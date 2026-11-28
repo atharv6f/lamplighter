@@ -373,3 +373,24 @@ def test_the_footprint_is_of_the_server_on_the_entry_s_port(tmp_path: Path) -> N
     bakeoff.settings.write_text(with_local().replace(":9931", ":8123"))
     assert measured(bakeoff) == 0, bakeoff.said()
     assert bakeoff.ports == [8123]
+
+
+def test_a_candidate_is_named_by_its_entry_and_not_the_name_it_is_served_as(
+    tmp_path: Path,
+) -> None:
+    # MLX-LM serves every model as one name, so only the entry tells two apart.
+    bakeoff = Bakeoff(tmp_path)
+    bakeoff.start()
+    mlx = (
+        with_local()
+        .replace('name = "local"', 'name = "made-up-mlx"')
+        .replace('model = "local"', 'model = "default_model"')
+        .replace('server = "llama.cpp b12826"', 'server = "mlx-lm 0.32.2"')
+        .replace('count = "llama_cpp"', 'count = "none"')
+        .replace('models = ["local"]', 'models = ["made-up-mlx"]')
+    )
+    bakeoff.settings.write_text(mlx)
+    found = run(bakeoff.measure(), bakeoff.settings, "made-up-mlx", bakeoff.notes)
+    assert asyncio.run(found) == 0, bakeoff.said()
+    [row] = candidate_rows(bakeoff)
+    assert (row.server, row.model) == ("mlx-lm", "made-up-mlx")

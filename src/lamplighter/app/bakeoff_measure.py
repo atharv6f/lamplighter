@@ -171,13 +171,17 @@ async def ready(parts: BakeoffParts, settings: Path, model: str) -> Ready | Fail
 
 
 def candidate_body(found: Ready, stage: BakeoffStage) -> BakeoffBody:
-    """Give a body of the stage under the rule row, naming the candidate."""
+    """Give a body of the stage under the rule row, naming the candidate.
+
+    The candidate's model is named by its entry, because MLX-LM serves
+    every model under one name.
+    """
     return dataclasses.replace(
         empty_body(stage, found.rule_row.rule_hash),
         capture_set_hash=found.rule_row.capture_set_hash,
         server=found.local.kind,
         server_version=found.local.server,
-        model=found.entry.profile.model,
+        model=found.entry.name,
         weights_sha256=found.local.weights_sha256,
     )
 

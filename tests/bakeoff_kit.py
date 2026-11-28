@@ -221,7 +221,8 @@ class Bakeoff:
             self.closed += 1
 
         clients = {entry.name: self.model for entry in config.models}
-        return ModelSet(clients, {"local": self.health}, close)
+        health = {e.name: self.health for e in config.models if e.local is not None}
+        return ModelSet(clients, health, close)
 
     def open_log(self, config: Config) -> tuple[EventLog, Callable[[], None]] | Failure:
         assert self.log is not None
