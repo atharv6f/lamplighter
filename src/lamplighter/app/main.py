@@ -608,6 +608,7 @@ def settings_portable_id(config: Config) -> str:
         dataclasses.asdict(config.tools),
         config.context,
         config.own.files,
+        config.policy,
     )
 
 

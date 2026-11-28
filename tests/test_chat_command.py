@@ -61,7 +61,7 @@ from lamplighter.app.own_context import OwnContext
 from lamplighter.app.own_files import ReadSkill
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.tool_folders import THROUGH_A_LINK
-from lamplighter.core import SkillEntry, config_id, front_texts
+from lamplighter.core import Rule, SkillEntry, config_id, front_texts
 from lamplighter.ports import (
     Command,
     EffectLedger,
@@ -470,6 +470,18 @@ def test_a_work_folder_reached_through_a_link_stops_the_start(tmp_path: Path) ->
     )
 
 
+def test_a_rule_for_a_tool_that_is_not_listed_stops_the_start(tmp_path: Path) -> None:
+    config = config_in(tmp_path)
+    typo = Rule(id="no_fetch", decision="deny", tool="web_fech")
+    rules = (*config.policy.rules, typo)
+    config = dataclasses.replace(
+        config, policy=dataclasses.replace(config.policy, rules=rules)
+    )
+    code, screen, errors = chat_with(tmp_path, typed(b"Hello.\n"), config=config)
+    assert (code, screen) == (1, "")
+    assert errors == "policy.rules[3] (no_fetch): web_fech is not a listed tool\n"
+
+
 async def waiting_work(saved: Saved) -> None:
     await an_open_run(saved, "sess-d")
     await saved.inbox.accept(inbound("b1", session="sess-b"))
@@ -554,7 +566,7 @@ def test_the_end_of_input_during_a_run_still_shows_the_reply(tmp_path: Path) -> 
     assert "Answer 1." in screen
 
 
-def test_the_run_spec_carries_the_wall_and_its_id_covers_all_nine(
+def test_the_run_spec_carries_the_wall_and_its_id_covers_all_ten(
     tmp_path: Path,
 ) -> None:
     config = config_in(tmp_path)
@@ -571,6 +583,7 @@ def test_the_run_spec_carries_the_wall_and_its_id_covers_all_nine(
         False,
         config.context,
         config.own.files,
+        config.policy,
     )
     moved = dataclasses.replace(
         config, tools=dataclasses.replace(config.tools, work_dir="/made-up/moved")

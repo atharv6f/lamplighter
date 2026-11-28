@@ -5,7 +5,24 @@ import dataclasses
 from lamplighter.app.config import Config
 from lamplighter.ports import ModelProfile
 
-GOOD = """
+# The policy of lamplighter.toml: reads and file changes run, all else asks.
+POLICY = """
+[policy]
+approval_minutes = 30
+
+[[policy.rules]]
+id = "reads"
+decision = "allow"
+action_class = "read"
+
+[[policy.rules]]
+id = "file_changes"
+decision = "allow"
+action_class = "reversible_write"
+"""
+
+GOOD = (
+    """
 [[models]]
 name = "frontier"
 adapter = "anthropic"
@@ -69,6 +86,9 @@ estimate_bytes_per_token = 2
 max_instructions_tokens = 4_000
 max_skills_index_tokens = 2_000
 """
+    + POLICY
+)
+
 
 # A model on this Mac, with made-up weights, and a private route to it.
 # Added to GOOD it makes a table that uses both kinds of model.

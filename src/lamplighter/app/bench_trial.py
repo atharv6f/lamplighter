@@ -15,9 +15,10 @@ from pathlib import Path
 
 from lamplighter.adapters.builtin_tools import LoadableSkill, ToolSettings
 from lamplighter.adapters.container import AsRoot, ContainerExecutor
-from lamplighter.app.chat import Stores, Tooling, check_schemas, run_spec
+from lamplighter.app.chat import Stores, Tooling, check_schemas, listed, run_spec
 from lamplighter.app.config import Config, load_config
 from lamplighter.app.model_set import ModelSet
+from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.work_bounds import out_of_bounds
 from lamplighter.bench import (
     OUTPUT_FAULT,
@@ -184,6 +185,7 @@ def _build(
         config.tools, store.stores.blobs, executor, config.own.loadable()
     )
     check_schemas(tools)
+    check_rules(config.policy.rules, listed(tools))
     return _Built(store, executor, Tooling(tools, executor), parts.models(config))
 
 

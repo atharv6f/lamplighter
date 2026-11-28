@@ -15,7 +15,8 @@ from lamplighter.app.model_settings import (
     read_routes,
 )
 from lamplighter.app.own_context import OwnContext, own_context
-from lamplighter.core import ContextSettings, Route, RunSettings
+from lamplighter.app.policy_settings import read_policy
+from lamplighter.core import ContextSettings, PolicySettings, Route, RunSettings
 from lamplighter.ports import from_plain
 
 # Folders a sync tool may copy while SQLite has the file open, which can
@@ -97,7 +98,8 @@ class Config:
     `models` and `routes` are in the order of the file. The first route
     whose `when` holds is a run's, and only the last route holds always.
     `own` is what your own folder held when the file was read, checked
-    against every model's limit.
+    against every model's limit. `policy` is the safety policy, its rules
+    in the order of the file.
     """
 
     models: tuple[ModelEntry, ...]
@@ -108,6 +110,7 @@ class Config:
     traces: TraceSettings
     context: ContextSettings
     own: OwnContext
+    policy: PolicySettings
 
     def default_model(self) -> ModelEntry:
         """Give the model an ordinary run starts on: the first of the default route."""
@@ -122,8 +125,9 @@ def load_config(path: Path) -> Config:
     setting, a run or tool setting out of its range, a trace setting that
     is empty or badly formed, a folder that is not allowed, a model or
     route that breaks a rule of the table, a context setting out of its
-    range, or an own folder whose files break a rule of `own_context`. A
-    wrong settings file is a mistake to fix before anything runs.
+    range, an own folder whose files break a rule of `own_context`, or a
+    policy section `read_policy` refuses. A wrong settings file is a
+    mistake to fix before anything runs.
     """
     with path.open("rb") as file:
         plain: dict[str, Any] = tomllib.load(file)
@@ -133,6 +137,9 @@ def load_config(path: Path) -> Config:
         )
     models = read_models(plain.pop("models", None))
     routes = read_routes(plain.pop("routes", None))
+    if "policy" not in plain:
+        raise ValueError("policy: the section is missing")
+    policy = read_policy(plain.pop("policy"))
     sections = from_plain(_Sections, plain)
     check_run(sections.run)
     check_table(models, routes, sections.run.model_max_output)
@@ -150,7 +157,15 @@ def load_config(path: Path) -> Config:
     }
     own = own_context(profiles, sections.run, tools, context)
     return Config(
-        models, routes, store, sections.run, tools, sections.traces, context, own
+        models,
+        routes,
+        store,
+        sections.run,
+        tools,
+        sections.traces,
+        context,
+        own,
+        policy,
     )
 
 

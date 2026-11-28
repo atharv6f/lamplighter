@@ -27,6 +27,7 @@ from lamplighter.core.observers import (
     ToolCallEnded,
     ToolCallStarted,
 )
+from lamplighter.core.policy import RESERVED_IDS, PolicySettings, Rule, Verdict
 from lamplighter.core.projector_loop import pass_to_the_end, project_while_open
 from lamplighter.core.prompt_front import SkillEntry, front_texts, skills_index
 from lamplighter.core.prompt_limit import prompt_limit
@@ -115,4 +116,8 @@ __all__ = [
     "prompt_limit",
     "skills_index",
     "tokens_at",
+    "PolicySettings",
+    "RESERVED_IDS",
+    "Rule",
+    "Verdict",
 ]

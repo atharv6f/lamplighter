@@ -13,6 +13,7 @@ from typing import NoReturn, TextIO
 from lamplighter.adapters import TerminalChannel
 from lamplighter.app.config import Config
 from lamplighter.app.ctrl_c import CtrlC
+from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.progress import progress_lines
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.tool_folders import make_tool_folders
@@ -47,6 +48,7 @@ from lamplighter.ports import (
     Inbox,
     ModelClient,
     Outbox,
+    ToolEntry,
     ToolProvider,
     TraceCursor,
     TraceSink,
@@ -198,6 +200,11 @@ def _open_and_serve(
         build = parts.private_tooling if private else parts.tooling
         tooling = build(stores.blobs)
         check_schemas(tooling.tools)
+        try:
+            check_rules(config.policy.rules, listed(tooling.tools))
+        except ValueError as wrong:
+            # A rule that fits no tool is a mistake in the settings file.
+            return _refused(str(wrong), parts)
         served = _serve(config, stores, tooling, session_id, private, parts)
         return asyncio.run(served)
     finally:
@@ -428,6 +435,11 @@ async def _wall_is_down(config: Config, executor: Executor) -> Failure | None:
     return None
 
 
+def listed(tools: ToolProvider) -> dict[str, ToolEntry]:
+    """Give the entry of each listed tool by its name."""
+    return {entry.spec.name: entry for entry in tools.list_tools()}
+
+
 def check_schemas(tools: ToolProvider) -> None:
     """Raise ValueError if a tool's schema has a part the argument check cannot read.
 
@@ -469,6 +481,7 @@ def run_spec(
             private,
             config.context,
             own.files,
+            config.policy,
         ),
         portable_config_id=portable_config_id(
             config.models,
@@ -478,6 +491,7 @@ def run_spec(
             tool_settings,
             config.context,
             own.files,
+            config.policy,
         ),
         code_revision=code_revision,
         models=tuple(entry.named() for entry in config.models),
