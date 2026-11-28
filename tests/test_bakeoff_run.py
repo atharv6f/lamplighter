@@ -113,6 +113,10 @@ def test_the_server_s_own_timings_are_kept_and_the_speeds_are_measured(
     [row] = candidate_rows(bakeoff)
     speeds = from_plain(CandidateMeasures, row.criteria).tokens_per_second
     assert set(speeds.server_timings) == {"8k", "32k"}
+    # The server's fraction is in the row as whole thousandths.
+    kept = speeds.server_timings["8k"]
+    assert isinstance(kept, list) and isinstance(first := kept[0], dict)
+    assert (first["prompt_ms_milli"], "prompt_ms" in first) == (27_688, False)
 
 
 def nothing_written(bakeoff: Bakeoff) -> None:

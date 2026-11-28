@@ -54,7 +54,8 @@ class Timed:
 
     The two times are from the start to the first and to the last event
     that carried a delta. `timings` is what `llama-server` says of its own
-    speed, or empty.
+    speed, or empty. Each of its fractions is kept as whole thousandths,
+    under its name with `_milli` added, because a row holds no float.
     """
 
     first_ms: float
@@ -254,7 +255,7 @@ class _Seen:
         if isinstance(data.get("usage"), dict):
             self.usage = data["usage"]
         if isinstance(data.get("timings"), dict):
-            self.timings = data["timings"]
+            self.timings = _in_thousandths(data["timings"])
 
     def timed(self, start: float) -> Timed | Failure:
         prompt = self.usage.get("prompt_tokens")
@@ -270,6 +271,15 @@ class _Seen:
             completion_tokens=completion,
             timings=self.timings,
         )
+
+
+def _in_thousandths(timings: dict[str, Any]) -> dict[str, Any]:
+    return {
+        f"{key}_milli" if type(value) is float else key: (
+            round(value * 1000) if type(value) is float else value
+        )
+        for key, value in timings.items()
+    }
 
 
 def _per_second(tokens: int, ms: float) -> int:
