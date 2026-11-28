@@ -167,7 +167,7 @@ def _check_ladders(routes: Sequence[Route], by_name: Mapping[str, ModelEntry]) -
 
 
 def _check_default_last(routes: Sequence[Route]) -> None:
-    # The contract: a rule table with no default rule is rejected.
+    # Every run must find a route, so the table ends with one that always holds.
     if routes[-1].when != "always":
         raise ValueError('the last route must have when = "always"')
     for route in routes[:-1]:

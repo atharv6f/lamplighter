@@ -61,7 +61,7 @@ class CapturedRun:
 
 @dataclass(frozen=True, slots=True)
 class FirstPass:
-    """The runs left after steps 4 to 6, and how many requests each step passed over."""
+    """The runs the first pass left, and how many requests each rule passed over."""
 
     runs: tuple[CapturedRun, ...]
     held_out: int
@@ -112,12 +112,13 @@ def run_requests(
 
 
 def first_pass(runs: Sequence[CapturedRun], held_out: Sequence[str]) -> FirstPass:
-    """Apply steps 4 to 6 to the runs, in their order.
+    """Pass over the requests the set must not hold, run by run, in order.
 
-    Step 4 passes over a chat request whose text holds the instruction of
-    a held-out task, compared after each run of spaces is made one space.
-    Step 5 keeps only the first of requests with the same bytes. Step 6
-    keeps the first 10 left of each run. A run left with none is dropped.
+    First a chat request whose text holds the instruction of a held-out
+    task is passed over, compared after each run of spaces is made one
+    space. Then only the first of requests with the same bytes is kept.
+    Then the first 10 left of each run are kept. A run left with none is
+    dropped.
     """
     texts = [_spaced(text) for text in held_out if _spaced(text)]
     seen: set[str] = set()
@@ -147,7 +148,7 @@ def chosen(
     window: int,
     max_tokens: int,
 ) -> Chosen:
-    """Apply steps 7 and 8: fit every count, then take runs in a fixed order.
+    """Keep the requests that fit every count, then take runs in a fixed order.
 
     `counts` holds, by each request's hash, its size by each counting
     model. A request is left out when any count plus `max_tokens` is above

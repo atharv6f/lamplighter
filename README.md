@@ -129,8 +129,10 @@ A model on this Mac is a `[[models]]` entry with `adapter = "openai_chat"`, an a
 Start an entry's server in the foreground with its weights:
 
 ```
-scripts/local_model.sh lamplighter.toml local ~/lamplighter-models/weights/WEIGHTS
+scripts/local_model.sh SETTINGS NAME WEIGHTS   # for example: lamplighter.toml local ~/lamplighter-models/weights/FILE
 ```
+
+`lamplighter.toml` has no entry on this Mac until the bake-off chooses one, so until then give the settings file that has the candidate's entry.
 
 It refuses weights whose hash is not the entry's, starts the server with none of your shell's variables, downloads and usage reports off, and only on 127.0.0.1. Each server's program is installed under the entry's `server_dir`, in `~/lamplighter-models/`.
 
