@@ -17,6 +17,10 @@ type HarnessKind = Literal[
     "out_of_time",
     "not_run",
     "unconfirmed",
+    "denied",
+    "declined",
+    "expired",
+    "superseded",
 ]
 
 # Why a change's outcome was not known when its result was written.
@@ -127,6 +131,43 @@ def unsettled(
 def not_run(name: str) -> str:
     """Tell the model a call was never started because the run ended."""
     return f"{name} was not run, because the run ended first."
+
+
+def denied(name: str, reason: str) -> str:
+    """Tell the model a safety rule refused the call, and what to do instead."""
+    return (
+        f"{name} was not run: a safety rule refuses it ({reason}). Do not try to do"
+        " the same thing another way. Tell the person what you wanted to do and why."
+    )
+
+
+def declined(name: str) -> str:
+    """Tell the model you said no to the call."""
+    return (
+        f"{name} was not run: the person said no. Do not run it again unless they ask."
+    )
+
+
+def expired(name: str) -> str:
+    """Tell the model nobody answered the question in time, which is not a no."""
+    return (
+        f"{name} was not run: nobody answered the question in time. Nobody said no."
+        " If it still matters, tell the person what you wanted to do."
+    )
+
+
+def superseded(name: str) -> str:
+    """Tell the model a message of yours came before an answer."""
+    return (
+        f"{name} was not run: the person sent a new message before answering. Read"
+        " it first."
+    )
+
+
+# The reasons of the refusals the loop itself gives, beside the policy's.
+SAFETY_CHECK_FAILED = "the safety check failed"
+CHANGED_AFTER_YES = "the call changed after it was approved"
+TOO_LONG_TO_READ = "the question for it would be too long to read"
 
 
 def tool_failed(name: str, kind: str, message: str) -> str:

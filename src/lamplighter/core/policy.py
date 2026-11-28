@@ -141,12 +141,13 @@ def _from_table(action: Action, rules: Sequence[Rule]) -> Decision:
     # Among the rules with the strictest decision, the first in the table.
     chosen, rule = next(pair for pair in matched if _STRICTNESS[pair[0]] == strictest)
     if rule.command is not None and words is None:
-        return Decision(
-            chosen,
-            rule.id,
-            f"the line cannot be read for sure, and rule {rule.id} may match it",
-        )
+        return Decision(chosen, rule.id, not_plain_reason(rule.id))
     return Decision(chosen, rule.id, f"rule {rule.id}")
+
+
+def not_plain_reason(rule_id: str) -> str:
+    """Give the reason of a decision a rule with `command` gave a line not plain."""
+    return f"the line cannot be read for sure, and rule {rule_id} may match it"
 
 
 def _match(rule: Rule, action: Action, words: tuple[str, ...] | None) -> Verdict | None:

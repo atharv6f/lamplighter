@@ -1,13 +1,23 @@
 """The driver: carries one session on, and sends its replies, until input ends."""
 
 import asyncio
+import dataclasses
 from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Literal
 
+from lamplighter.core.approval_step import Waiting
 from lamplighter.core.delivery import deliver_due
+from lamplighter.core.question import stays_open_text
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_turn import run_turn
-from lamplighter.ports import Channel, Failure
+from lamplighter.ports import Channel, Clock, Failure
+
+# The longest one wait for an answer lasts before the clock is read again:
+# a Mac that sleeps does not count its sleep on the clock a timer uses.
+WAIT_STEP_S = 60.0
 
 
 class Wake:
@@ -45,6 +55,16 @@ class Wake:
         """Return once the flag is up."""
         await self._flag.wait()
 
+    async def wait_at_most(self, seconds: float, clock: Clock) -> None:
+        """Return once the flag is up, or once `seconds` have passed on `clock`."""
+        flag = asyncio.ensure_future(self._flag.wait())
+        timer = asyncio.ensure_future(clock.sleep(seconds))
+        try:
+            await asyncio.wait((flag, timer), return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            flag.cancel()
+            timer.cancel()
+
 
 async def drive(
     session_id: str,
@@ -53,6 +73,7 @@ async def drive(
     channel: Channel,
     wake: Wake,
     show_prompt: Callable[[], None],
+    show_line: Callable[[str], None],
 ) -> Failure | None:
     """Carry the session on and send its replies, until it is idle and input ended.
 
@@ -64,18 +85,77 @@ async def drive(
     its last pass sends the driver round once more. The first trip sends
     any reply a kill left unsent before it carries on a run that was cut
     off. A `Failure` ends it.
+
+    When the run waits for your answer, the question is shown once in this
+    call, again if it was sent before a restart, and the driver waits for
+    the flag or for the question to close. When input ends, the question
+    stays open, and `show_line` says until when.
     """
+    screen = _Screen(channel, show_prompt, show_line)
     while True:
         wake.clear()
-        failed = await deliver_due(session_id, deps.outbox, channel)
-        if failed is not None:
-            return failed
+        delivered = await deliver_due(session_id, deps.outbox, channel)
+        if isinstance(delivered, Failure):
+            return delivered
+        screen.shown.update(delivered)
         turned = await run_turn(session_id, spec, deps)
         if isinstance(turned, Failure):
             return turned
+        if isinstance(turned, Waiting):
+            waited = await _wait_for_answer(turned, deps, wake, screen)
+            if waited is not None:
+                return None if waited == "input_ended" else waited
+            continue
         if turned is not None or wake.raised:
             continue
         if wake.input_ended:
             return None
         show_prompt()
         await wake.wait()
+
+
+@dataclass
+class _Screen:
+    # What one call of `drive` has shown: the out ids it delivered or sent
+    # again, and the questions it has shown the prompt for.
+    channel: Channel
+    show_prompt: Callable[[], None]
+    show_line: Callable[[str], None]
+    shown: set[str] = field(default_factory=set[str])
+    prompted: set[str] = field(default_factory=set[str])
+
+
+async def _wait_for_answer(
+    turned: Waiting, deps: Deps, wake: Wake, screen: _Screen
+) -> Failure | Literal["input_ended"] | None:
+    # Shows the question, then waits one step at most. None sends the
+    # driver round again.
+    question = turned.question
+    delivered = await deliver_due(question.session_id, deps.outbox, screen.channel)
+    if isinstance(delivered, Failure):
+        return delivered
+    screen.shown.update(delivered)
+    if question.out_id not in screen.shown:
+        # Sent before a restart: shown again, straight to the channel, since
+        # the outbox keeps one row for each message.
+        again = dataclasses.replace(question, maybe_duplicate=True)
+        sent = await screen.channel.send(again)
+        if isinstance(sent, Failure):
+            return sent
+        screen.shown.add(question.out_id)
+    if wake.raised:
+        return None
+    if wake.input_ended:
+        screen.show_line(stays_open_text(turned.until))
+        return "input_ended"
+    if question.out_id not in screen.prompted:
+        screen.show_prompt()
+        screen.prompted.add(question.out_id)
+    await wake.wait_at_most(_step_s(turned.until, deps.clock), deps.clock)
+    return None
+
+
+def _step_s(until: str, clock: Clock) -> float:
+    # A step of 0 once the question has closed: the next pass expires it.
+    left = (datetime.fromisoformat(until) - clock.now()).total_seconds()
+    return max(0.0, min(WAIT_STEP_S, left))

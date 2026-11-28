@@ -23,7 +23,7 @@ from tests.fake_clock import FakeClock
 from tests.kill_kit import answers
 from tests.loop_kit import in_memory
 from tests.model_by_request import ModelByRequest
-from tests.run_history import SPEC, TOOLS
+from tests.run_history import AT, SPEC, TOOLS
 from tests.sqlite.helpers import opened, run
 
 FROZEN = Path(__file__).parents[1] / "stores" / "version_2.sql"
@@ -119,7 +119,7 @@ def test_its_intent_with_no_class_is_answered_interrupted_and_not_run_again(
     assert "action_class" not in intent.payload
     cut_off = view_of(events[: intent.seq])
     assert isinstance(cut_off, RunView)
-    answered = next_move(cut_off, (), SPEC, TOOLS)
+    answered = next_move(cut_off, (), SPEC, TOOLS, AT)
     assert isinstance(answered, AnswerCall)
     assert answered.harness == "interrupted"
     # The same intent with a class would be run once more: the class decides.
@@ -128,7 +128,7 @@ def test_its_intent_with_no_class_is_answered_interrupted_and_not_run_again(
     )
     with_class = view_of((*events[: intent.seq - 1], classed))
     assert isinstance(with_class, RunView)
-    assert isinstance(next_move(with_class, (), SPEC, TOOLS), RunCall)
+    assert isinstance(next_move(with_class, (), SPEC, TOOLS, AT), RunCall)
 
 
 def test_it_holds_every_event_type_and_every_outbox_state(tmp_path: Path) -> None:
@@ -164,7 +164,9 @@ def test_the_frozen_outbox_sends_its_rows_and_labels_the_possible_repeats(
 ) -> None:
     _, _, outbox = stores(frozen(tmp_path))
     channel = ScriptedChannel([], FakeClock())
-    for session in ("sess-a", "sess-b"):
-        assert run(deliver_due(session, outbox, channel)) is None
+    sent = [
+        run(deliver_due(session, outbox, channel)) for session in ("sess-a", "sess-b")
+    ]
+    assert [len(ids) for ids in sent if not isinstance(ids, Failure)] == [2, 1]
     assert [out.maybe_duplicate for out in channel.sent] == [True, True, False]
     assert run(outbox.due()) == ()

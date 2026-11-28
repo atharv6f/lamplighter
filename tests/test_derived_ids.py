@@ -4,7 +4,9 @@ import hashlib
 import re
 
 from lamplighter.ports import (
+    bench_answer_id,
     canonical_json,
+    closed_out_id,
     effect_key,
     event_id_for,
     inbound_event_id,
@@ -60,6 +62,28 @@ def test_the_action_hash_example_follows_from_its_formula() -> None:
 def test_an_outbound_id_is_worked_out_from_the_session_and_the_seq() -> None:
     assert out_id_for("demo-session", 12) == (
         "9131f9196d24c6b60400011912c7ea9b0d0c4d966a4b0c60ff33d9f42ed17e2a"
+    )
+
+
+def test_a_closing_notice_id_is_worked_out_from_the_question_and_how_it_ended() -> None:
+    assert closed_out_id("demo-session", 12, "expired") == (
+        "784eb7929d250a908ed271479a83ae6938a80fea4c3be42ae0e381650b18f26d"
+    )
+    # Two endings of one question, and the question itself, never share a row.
+    ids = {
+        closed_out_id("demo-session", 12, "expired"),
+        closed_out_id("demo-session", 12, "set_aside"),
+        out_id_for("demo-session", 12),
+    }
+    assert len(ids) == 3
+
+
+def test_the_bench_answer_id_is_worked_out_from_the_question_alone() -> None:
+    assert bench_answer_id("made-up-approval") == (
+        "23cb0b0d23e45f922f1b18b724121ffd36581724491bbbf00a4d14aaff3d38b6"
+    )
+    assert bench_answer_id("made-up-approval") != inbound_event_id(
+        "bench", "made-up-approval"
     )
 
 

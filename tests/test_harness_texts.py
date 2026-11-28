@@ -44,6 +44,28 @@ def test_the_texts_of_harness_results_are_pinned() -> None:
     )
 
 
+def test_the_texts_of_a_refusal_or_a_question_are_pinned() -> None:
+    assert texts.denied("shell", "rule no_push") == (
+        "shell was not run: a safety rule refuses it (rule no_push). Do not try to"
+        " do the same thing another way. Tell the person what you wanted to do and"
+        " why."
+    )
+    assert texts.declined("shell") == (
+        "shell was not run: the person said no. Do not run it again unless they ask."
+    )
+    assert texts.expired("shell") == (
+        "shell was not run: nobody answered the question in time. Nobody said no."
+        " If it still matters, tell the person what you wanted to do."
+    )
+    assert texts.superseded("shell") == (
+        "shell was not run: the person sent a new message before answering. Read"
+        " it first."
+    )
+    assert texts.SAFETY_CHECK_FAILED == "the safety check failed"
+    assert texts.CHANGED_AFTER_YES == "the call changed after it was approved"
+    assert texts.TOO_LONG_TO_READ == "the question for it would be too long to read"
+
+
 def test_the_repeat_warning_is_pinned_and_comes_off_again() -> None:
     warned = texts.with_repeat_warning("12:00")
     assert warned == (

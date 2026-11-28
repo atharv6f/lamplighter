@@ -1,0 +1,128 @@
+"""Builds the question put to you for one call, and the notices when one closes.
+
+Every text here is made by harness code from the saved call, never from
+the model's words. A value is escaped so that what is shown is printable
+ASCII on one line: nothing in it can move the cursor, hide text, reorder
+it, or pass one letter for another.
+"""
+
+from lamplighter.core.policy import NO_RULE, TAINTED_OUTWARD, Decision, not_plain_reason
+from lamplighter.ports import ActionClass, JsonObject, JsonValue, saved_json
+
+# The most characters one argument may take once escaped. Nobody can check
+# a longer value, and a yes to it would be a guess.
+MOST_SHOWN_CHARS = 4_000
+_CLASS_WORDS: dict[ActionClass, str] = {
+    "read": "a read",
+    "reversible_write": "a change that can be undone",
+    "compensable": "a change that can be made up for",
+    "irreversible": "a change that cannot be undone",
+    "external_message": "a message to someone",
+}
+_OUTWARD_READ = "a read that sends something off this Mac"
+_NAMED = {"\\": "\\\\", "\n": "\\n", "\t": "\\t", "\r": "\\r"}
+
+
+def escaped(text: str) -> str:
+    """Give the text as printable ASCII, every other character written as an escape.
+
+    A space that follows another space is escaped too, so padding shows.
+    """
+    shown: list[str] = []
+    before = ""
+    for char in text:
+        shown.append(_escaped_char(char, before))
+        before = char
+    return "".join(shown)
+
+
+def value_text(value: JsonValue) -> str:
+    """Give an argument's value as shown: a text as it is, anything else as saved JSON.
+
+    The saved JSON is the form the action's hash is made from, so what you
+    read is what the yes is bound to.
+    """
+    return escaped(value if isinstance(value, str) else saved_json(value))
+
+
+def longest_value(arguments: JsonObject) -> int:
+    """Give the length of the longest argument value once escaped, or 0 with none."""
+    return max((len(value_text(value)) for value in arguments.values()), default=0)
+
+
+def summary_of(
+    tool: str,
+    action_class: ActionClass,
+    outward: bool,
+    arguments: JsonObject,
+    decision: Decision,
+) -> str:
+    """Give the summary of a call that asks: what it is, why, and every argument."""
+    words = _OUTWARD_READ if action_class == "read" and outward else None
+    first = f"{tool} asks for your yes: {words or _CLASS_WORDS[action_class]}."
+    lines = [f"{first} {_why(decision)}"]
+    for name in sorted(arguments):
+        lines.append(f"  {escaped(name)}: {value_text(arguments[name])}")
+    return "\n".join(lines)
+
+
+def minute_text(at: str) -> str:
+    """Give a time in the log's format as its date and minute, the seconds dropped."""
+    return f"{at[:10]} {at[11:16]}"
+
+
+def question_text(summary: str, expires_at: str) -> str:
+    """Give the question as you see it: the summary, how to answer, when it closes."""
+    return (
+        f"{summary}\nType yes to run it once, or no. Anything else you type sets it"
+        f" aside. It closes at {minute_text(expires_at)} UTC."
+    )
+
+
+def closed_text(tool: str, expires_at: str) -> str:
+    """Give the notice of a question that closed with no answer."""
+    return (
+        f"The question for {tool} closed at {minute_text(expires_at)} UTC with no"
+        " answer. Nothing ran."
+    )
+
+
+def set_aside_text(tool: str) -> str:
+    """Give the notice of a question your message set aside."""
+    return f"Your message set the question for {tool} aside. Nothing ran."
+
+
+def stays_open_text(expires_at: str) -> str:
+    """Give the line shown when the input ends with a question still open."""
+    return (
+        f"[The question stays open until {minute_text(expires_at)} UTC. Carry on"
+        " this session to answer it.]"
+    )
+
+
+def _why(decision: Decision) -> str:
+    if decision.rule_id == TAINTED_OUTWARD:
+        return "This session has read text from outside."
+    if decision.rule_id == NO_RULE:
+        return "No rule allows it."
+    if decision.reason == not_plain_reason(decision.rule_id):
+        return (
+            "The line cannot be read for sure, and the rule"
+            f" {decision.rule_id} may match it."
+        )
+    return f"The rule {decision.rule_id} asks for it."
+
+
+def _escaped_char(char: str, before: str) -> str:
+    if char in _NAMED:
+        return _NAMED[char]
+    if char == " ":
+        return "\\x20" if before == " " else " "
+    point = ord(char)
+    if 0x20 < point < 0x7F:
+        return char
+    if point <= 0xFF:
+        return f"\\x{point:02x}"
+    if point <= 0xFFFF:
+        return f"\\u{point:04x}"
+    return f"\\U{point:08x}"

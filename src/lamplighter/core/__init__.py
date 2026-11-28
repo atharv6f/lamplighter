@@ -1,6 +1,7 @@
 """The agent's own logic. Imports ports, never adapters."""
 
 from lamplighter.core import harness_texts
+from lamplighter.core.approval_step import Waiting
 from lamplighter.core.arguments_check import problems, unsupported
 from lamplighter.core.chat_session import Wake, drive
 from lamplighter.core.config_id import config_id, portable_config_id
@@ -86,6 +87,7 @@ __all__ = [
     "ToolCallStarted",
     "TraceProjector",
     "TurnEnd",
+    "Waiting",
     "Wake",
     "UnfinishedSession",
     "UnfinishedWork",

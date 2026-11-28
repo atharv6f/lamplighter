@@ -1,0 +1,377 @@
+"""Decides each tool call before it runs, and carries out the moves of a question.
+
+The decision comes before a change is planned, so a change that asks
+saves no undo copy and no ledger row until you say yes. Each notice that
+closes a question goes into the outbox before the event that closes it,
+under an id of its own, so a kill between the two makes the same move on
+the next pass and the outbox keeps one copy.
+"""
+
+import logging
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import timedelta
+
+from lamplighter.core import harness_texts
+from lamplighter.core.action import action_for
+from lamplighter.core.effect_step import run_change
+from lamplighter.core.event_types import (
+    APPROVAL_ANSWERED,
+    APPROVAL_ASKED,
+    APPROVAL_EXPIRED,
+    APPROVAL_SUPERSEDED,
+    TOOL_RESULT,
+)
+from lamplighter.core.next_move import Expire, RunCall, SaveAnswer, SetAside
+from lamplighter.core.policy import (
+    APPROVAL_MISMATCH,
+    POLICY_ERROR,
+    TAINTED_OUTWARD,
+    TOO_LONG_TO_SHOW,
+    Decision,
+    PolicyContext,
+    decide,
+)
+from lamplighter.core.question import (
+    MOST_SHOWN_CHARS,
+    closed_text,
+    longest_value,
+    question_text,
+    set_aside_text,
+    summary_of,
+)
+from lamplighter.core.run_deps import Deps
+from lamplighter.core.run_events import in_run
+from lamplighter.core.run_spec import RunSpec
+from lamplighter.core.run_view import OpenCall, Request, RunView
+from lamplighter.core.tool_step import harness_result, run_call, warned_if_repeated
+from lamplighter.ports import (
+    Action,
+    Failure,
+    JsonObject,
+    NewEvent,
+    Outbound,
+    ToolEntry,
+    bench_answer_id,
+    closed_out_id,
+    event_id_for,
+    inbound_event_id,
+    out_id_for,
+    utc_text,
+)
+
+_log = logging.getLogger(__name__)
+# The fields of a decision that a read run once more after a kill copies
+# from its first intent, so it is not decided a second time.
+_DECISION_FIELDS = ("decision", "rule_id", "approval_id")
+
+
+@dataclass(frozen=True, slots=True)
+class Waiting:
+    """The run waits for your answer to one question until `until`.
+
+    `question` is the notice in the outbox that asks it.
+    """
+
+    until: str
+    question: Outbound
+
+
+async def decide_and_run(
+    session_id: str,
+    view: RunView,
+    move: RunCall,
+    entry: ToolEntry,
+    spec: RunSpec,
+    deps: Deps,
+) -> Failure | None:
+    """Run an approved call, or decide a new one: run it, refuse it, or ask.
+
+    A read run once more after a kill keeps the decision its first intent
+    saved. An approved call runs only when its action is the one the
+    question was put for, byte for byte.
+    """
+    call = move.call
+    if call.intents:
+        first = call.intents[0].payload
+        fields = {name: first[name] for name in _DECISION_FIELDS if name in first}
+        return await run_call(session_id, view, call, entry, spec, deps, fields)
+    action = _action(session_id, call, entry, deps)
+    request = move.approved
+    if request is not None:
+        if action.action_hash != request.action_hash:
+            changed = Decision(
+                "deny", APPROVAL_MISMATCH, harness_texts.CHANGED_AFTER_YES
+            )
+            return await deny(session_id, view, call, changed, deps)
+        fields: JsonObject = {
+            "decision": "allow",
+            "rule_id": request.rule_id,
+            "approval_id": request.approval_id,
+        }
+        return await _run(session_id, view, call, entry, spec, deps, fields)
+    decision = _decided(action, view, spec)
+    match decision.decision:
+        case "allow":
+            fields = {"decision": "allow", "rule_id": decision.rule_id}
+            return await _run(session_id, view, call, entry, spec, deps, fields)
+        case "deny":
+            return await deny(session_id, view, call, decision, deps)
+        case "ask":
+            if move.messages_waiting:
+                # You wrote first: the reply's calls make way for the
+                # message, and no question was put, so none is closed.
+                return await make_way(session_id, view, deps)
+            return await ask(session_id, view, call, action, decision, spec, deps)
+
+
+def _action(session_id: str, call: OpenCall, entry: ToolEntry, deps: Deps) -> Action:
+    arguments = call.call.arguments
+    if arguments is None:
+        raise ValueError("a call whose arguments did not parse is never decided")
+    target = deps.tools.target(call.call.name, arguments)
+    return action_for(session_id, call, entry.action_class, target, entry.outward)
+
+
+def _decided(action: Action, view: RunView, spec: RunSpec) -> Decision:
+    context = PolicyContext(
+        tainted=view.tainted,
+        private=spec.private or view.session_private,
+        work_dir=spec.work_dir,
+        protected=spec.protected,
+    )
+    try:
+        return decide(action, context, spec.rules)
+    except Exception:
+        # The one place a bug becomes a value: a policy that raises must
+        # mean the action does not run, and the run goes on to say so.
+        _log.exception("The safety policy raised, so %s is refused.", action.tool)
+        return Decision("deny", POLICY_ERROR, harness_texts.SAFETY_CHECK_FAILED)
+
+
+async def _run(
+    session_id: str,
+    view: RunView,
+    call: OpenCall,
+    entry: ToolEntry,
+    spec: RunSpec,
+    deps: Deps,
+    fields: JsonObject,
+) -> Failure | None:
+    if entry.action_class == "read":
+        return await run_call(session_id, view, call, entry, spec, deps, fields)
+    return await run_change(session_id, view, call, entry, spec, deps, fields)
+
+
+async def deny(
+    session_id: str, view: RunView, call: OpenCall, decision: Decision, deps: Deps
+) -> Failure | None:
+    """Save the `denied` result of a call, with its rule and reason. Nothing runs."""
+    text = harness_texts.denied(call.call.name, decision.reason)
+    payload = {
+        **harness_result(call, "denied", warned_if_repeated(view, call, text)),
+        "decision": "deny",
+        "rule_id": decision.rule_id,
+        "reason": decision.reason,
+    }
+    return await _append(session_id, view, (_result(view, call, payload, deps),), deps)
+
+
+async def ask(
+    session_id: str,
+    view: RunView,
+    call: OpenCall,
+    action: Action,
+    decision: Decision,
+    spec: RunSpec,
+    deps: Deps,
+) -> Failure | None:
+    """Save the question for a call. In a trial, save the bench's answer with it.
+
+    A value too long to read is not asked about: the call is refused. The
+    question goes into the outbox on the next pass, which waits for it.
+    """
+    arguments = action.args
+    if longest_value(arguments) > MOST_SHOWN_CHARS:
+        too_long = Decision("deny", TOO_LONG_TO_SHOW, harness_texts.TOO_LONG_TO_READ)
+        return await deny(session_id, view, call, too_long, deps)
+    now = deps.clock.now()
+    at = utc_text(now)
+    approval_id = deps.ids.new_id()
+    summary = summary_of(
+        action.tool, action.action_class, action.outward, arguments, decision
+    )
+    asked: JsonObject = {
+        "reply_seq": call.reply_seq,
+        "call_index": call.place,
+        "call_id": call.call.id,
+        "approval_id": approval_id,
+        "action_hash": action.action_hash,
+        "summary": summary,
+        "expires_at": utc_text(now + timedelta(milliseconds=spec.approval_ms)),
+        "rule_id": decision.rule_id,
+        "reason": decision.reason,
+    }
+    batch = [in_run(view, at, APPROVAL_ASKED, asked, cause=call.reply_id)]
+    if spec.kind == "trial":
+        # Code is not a person: a yes from it to a call a page may have
+        # steered would send the page's choice of data off this Mac.
+        answer = "no" if decision.rule_id == TAINTED_OUTWARD else "yes"
+        answered: JsonObject = {
+            "approval_id": approval_id,
+            "answer": answer,
+            "answered_by": "bench",
+        }
+        batch.append(
+            in_run(
+                view,
+                at,
+                APPROVAL_ANSWERED,
+                answered,
+                cause=event_id_for(session_id, view.last_seq + 1),
+                event_id=bench_answer_id(approval_id),
+            )
+        )
+    return await _append(session_id, view, batch, deps)
+
+
+async def enqueue_question(
+    session_id: str, request: Request, deps: Deps
+) -> Outbound | Failure:
+    """Put the question in the outbox, under the id of its request. Again is a no-op."""
+    question = Outbound(
+        out_id=out_id_for(session_id, request.seq),
+        session_id=session_id,
+        kind="notice",
+        text=question_text(request.summary, request.expires_at),
+    )
+    queued = await deps.outbox.enqueue(question)
+    return queued if isinstance(queued, Failure) else question
+
+
+async def save_answer(
+    session_id: str, view: RunView, move: SaveAnswer, deps: Deps
+) -> Failure | None:
+    """Save your answer, with the event id of the message it came from.
+
+    So the message's inbox row is marked as used on the next pass, as a
+    message already in the log is, and it never reaches the model.
+    """
+    request = _request_of(move.call)
+    inbound = move.row.inbound
+    answered: JsonObject = {
+        "approval_id": request.approval_id,
+        "answer": move.answer,
+        "answered_by": "you",
+    }
+    event = in_run(
+        view,
+        utc_text(deps.clock.now()),
+        APPROVAL_ANSWERED,
+        answered,
+        cause=event_id_for(session_id, request.seq),
+        event_id=inbound_event_id(inbound.channel, inbound.native_id),
+    )
+    return await _append(session_id, view, (event,), deps)
+
+
+async def set_aside(
+    session_id: str, view: RunView, move: SetAside, deps: Deps
+) -> Failure | None:
+    """Close a question your message came before: its notice, then one batch.
+
+    The batch closes the question and answers each open call of the reply
+    `superseded`, so the message is taken into the run on the next pass.
+    """
+    request = move.request
+    notice = Outbound(
+        out_id=closed_out_id(session_id, request.seq, "set_aside"),
+        session_id=session_id,
+        kind="notice",
+        text=set_aside_text(move.calls[0].call.name),
+    )
+    queued = await deps.outbox.enqueue(notice)
+    if isinstance(queued, Failure):
+        return queued
+    at = utc_text(deps.clock.now())
+    closing = in_run(
+        view,
+        at,
+        APPROVAL_SUPERSEDED,
+        {"approval_id": request.approval_id, "by": "message"},
+        cause=event_id_for(session_id, request.seq),
+    )
+    batch = (closing, *_superseded(view, move.calls, at))
+    return await _append(session_id, view, batch, deps)
+
+
+async def make_way(session_id: str, view: RunView, deps: Deps) -> Failure | None:
+    """Answer each open call of the reply `superseded`, for a message that came first.
+
+    It is the move of a call that would ask while a message waits. No
+    question was put, so there is none to close and no notice.
+    """
+    at = utc_text(deps.clock.now())
+    return await _append(session_id, view, _superseded(view, view.open_calls, at), deps)
+
+
+def _superseded(
+    view: RunView, calls: tuple[OpenCall, ...], at: str
+) -> tuple[NewEvent, ...]:
+    results: list[NewEvent] = []
+    for call in calls:
+        text = harness_texts.superseded(call.call.name)
+        payload = harness_result(
+            call, "superseded", warned_if_repeated(view, call, text)
+        )
+        results.append(in_run(view, at, TOOL_RESULT, payload, cause=call.reply_id))
+    return tuple(results)
+
+
+async def expire(
+    session_id: str, view: RunView, move: Expire, deps: Deps
+) -> Failure | None:
+    """Close a question nobody answered in time: its notice, then the closing batch."""
+    call = move.call
+    request = _request_of(call)
+    notice = Outbound(
+        out_id=closed_out_id(session_id, request.seq, "expired"),
+        session_id=session_id,
+        kind="notice",
+        text=closed_text(call.call.name, request.expires_at),
+    )
+    queued = await deps.outbox.enqueue(notice)
+    if isinstance(queued, Failure):
+        return queued
+    at = utc_text(deps.clock.now())
+    text = harness_texts.expired(call.call.name)
+    payload = harness_result(call, "expired", warned_if_repeated(view, call, text))
+    batch = (
+        in_run(
+            view,
+            at,
+            APPROVAL_EXPIRED,
+            {"approval_id": request.approval_id},
+            cause=event_id_for(session_id, request.seq),
+        ),
+        in_run(view, at, TOOL_RESULT, payload, cause=call.reply_id),
+    )
+    return await _append(session_id, view, batch, deps)
+
+
+def _request_of(call: OpenCall) -> Request:
+    if call.request is None:
+        raise ValueError(f"the call {call.call.id} has no question")
+    return call.request
+
+
+def _result(view: RunView, call: OpenCall, payload: JsonObject, deps: Deps) -> NewEvent:
+    at = utc_text(deps.clock.now())
+    return in_run(view, at, TOOL_RESULT, payload, cause=call.reply_id)
+
+
+async def _append(
+    session_id: str, view: RunView, batch: Sequence[NewEvent], deps: Deps
+) -> Failure | None:
+    saved = await deps.log.append(session_id, batch, view.last_seq)
+    return saved if isinstance(saved, Failure) else None

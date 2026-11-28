@@ -1,4 +1,4 @@
-"""Six frozen stores of tool calls, as the loop wrote them, must read the same now.
+"""Seven frozen stores of tool calls, as the loop wrote them, must read the same now.
 
 Each holds every event the loop writes for reads and changes, and an effect
 row in each state the ledger can reach, as `tests/frozen_tool_samples.py`
@@ -7,8 +7,9 @@ a failed tool its failure kind, the second before a run saved its
 portable config id and its code revision, the third before runs had
 routes, the fourth before a model request saved its size, and the fifth
 before a result marked its outside text and an intent said whether it is
-outward, so each is read back row for row and read up through the
-upcasters. The sixth was made after, and is compared with what this code
+outward, and the sixth before an intent saved the decision that let its
+call run, so each is read back row for row and read up through the
+upcasters. The seventh was made after, and is compared with what this code
 writes today.
 """
 
@@ -57,6 +58,7 @@ WITH_REVISION = STORES / "version_2_tools_with_revision.sql"
 WITH_ROUTES = STORES / "version_2_routes.sql"
 WITH_CONTEXT = STORES / "version_2_context.sql"
 WITH_FLAGS = STORES / "version_2_flags.sql"
+WITH_DECISIONS = STORES / "version_2_decisions.sql"
 # What the upcasters add to each event type, from each version it was saved at.
 ADDED: dict[tuple[str, int], dict[str, object]] = {
     (RUN_STARTED, 1): {"private": False},
@@ -257,10 +259,27 @@ def test_the_frozen_tool_store_with_sizes_reads_back_what_its_rows_hold(
     assert marked > 0
 
 
-def test_the_frozen_tool_store_with_flags_reads_as_this_code_would_write_it(
+def test_the_frozen_tool_store_with_flags_reads_back_what_its_rows_hold(
     tmp_path: Path,
 ) -> None:
     connection = frozen(tmp_path, WITH_FLAGS)
+    log = SqliteEventLog(connection, {}, LIMIT)
+    intents = 0
+    for session in SESSIONS:
+        read = run(log.read(session, 0))
+        assert not isinstance(read, Failure), read
+        assert list(read) == rows_as_events(connection, session)
+        for event in read:
+            # It was written before an intent saved its decision.
+            assert "decision" not in event.payload
+            intents += event.type == "tool_intent"
+    assert intents > 0
+
+
+def test_the_frozen_tool_store_with_decisions_reads_as_this_code_would_write_it(
+    tmp_path: Path,
+) -> None:
+    connection = frozen(tmp_path, WITH_DECISIONS)
     expected, actions = fakes()
     from_file = run(
         everything(
@@ -360,3 +379,15 @@ def test_the_sixth_store_marks_outside_text_and_says_each_intent_is_inward(
     assert changes and all(payload["outward"] is False for payload in changes)
     marked = [payload for _, payload in payloads if payload.get("outside")]
     assert marked and all(payload["tainted"] is True for payload in marked)
+
+
+def test_the_seventh_store_saves_the_decision_and_its_rule_on_each_intent(
+    tmp_path: Path,
+) -> None:
+    connection = frozen(tmp_path, WITH_DECISIONS)
+    rows = connection.execute("SELECT payload FROM events WHERE type = 'tool_intent'")
+    intents = [json.loads(payload) for (payload,) in rows]
+    assert intents
+    for intent in intents:
+        assert intent["decision"] == "allow"
+        assert intent["rule_id"] == f"allow_{intent['action_class']}"

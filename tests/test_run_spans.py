@@ -255,6 +255,26 @@ def test_a_tool_the_harness_looked_up_is_named_from_the_reply_or_its_intent() ->
     ]
 
 
+@pytest.mark.parametrize("word", ["denied", "declined", "expired", "superseded"])
+def test_a_call_the_policy_or_your_answer_stopped_is_named_from_the_reply(
+    word: str,
+) -> None:
+    # The policy decides only on a call it has found and checked, so the
+    # name in the reply is one of the tools.
+    run = MadeUpLog().run()
+    run.start()
+    run.request()
+    stopped = tool_call("c1", "change_file", path="/made/up")
+    run.reply(stopped, reason="tool_calls")
+    run.result(stopped, text=f"The harness said {word}.", harness=word)
+    run.end()
+
+    span = one(run, "tool")
+    assert span.name == "execute_tool change_file"
+    assert span.attributes[names.TOOL_NAME] == "change_file"
+    assert span.attributes[names.HARNESS_KIND] == word
+
+
 def test_the_name_comes_from_the_intent_and_not_from_the_reply() -> None:
     run = MadeUpLog().run()
     run.start()

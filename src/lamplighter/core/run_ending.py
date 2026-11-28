@@ -5,7 +5,13 @@ from dataclasses import dataclass
 
 from lamplighter.core import harness_texts
 from lamplighter.core.effect_step import close_unstarted
-from lamplighter.core.event_types import CANCELLED, LIMIT_HIT, REPLY_READY, TOOL_RESULT
+from lamplighter.core.event_types import (
+    APPROVAL_SUPERSEDED,
+    CANCELLED,
+    LIMIT_HIT,
+    REPLY_READY,
+    TOOL_RESULT,
+)
 from lamplighter.core.next_move import EndRun
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import in_run, open_run_id
@@ -17,6 +23,7 @@ from lamplighter.ports import (
     InboxEntry,
     NewEvent,
     Outbound,
+    event_id_for,
     out_id_for,
     utc_text,
 )
@@ -37,6 +44,10 @@ async def end_run(
     """Save the end batch: why the run ended, a `not_run` result for each open
     call, and `reply_ready` with what you are told.
 
+    A question still open is closed in the batch, as set aside by the run's
+    end. One you answered is closed already and gets nothing more, so no
+    question is closed twice.
+
     First the ledger row of each open call that was begun and never started
     is closed as failed, with the call's `not_run` payload. Nothing is sent
     and the run stays open, so a kill after this batch is carried on by
@@ -53,6 +64,12 @@ async def end_run(
         batch.append(in_run(view, at, LIMIT_HIT, payload))
     if move.reason == "cancelled":
         batch.append(in_run(view, at, CANCELLED, {}))
+    for call in view.open_calls:
+        request = call.request
+        if request is not None and not request.closed:
+            closing = {"approval_id": request.approval_id, "by": "run_end"}
+            cause = event_id_for(session_id, request.seq)
+            batch.append(in_run(view, at, APPROVAL_SUPERSEDED, closing, cause=cause))
     answered = [
         (call, harness_result(call, "not_run", harness_texts.not_run(call.call.name)))
         for call in view.open_calls

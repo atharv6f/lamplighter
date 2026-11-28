@@ -6,6 +6,7 @@ wrapper around text from outside this machine.
 """
 
 import json
+from collections.abc import Callable
 
 from lamplighter.core import harness_texts
 from lamplighter.core.arguments_check import problems
@@ -46,11 +47,14 @@ async def run_call(
     entry: ToolEntry,
     spec: RunSpec,
     deps: Deps,
+    decision: JsonObject,
 ) -> Failure | None:
     """Save `tool_intent`, run the tool, and save its result.
 
-    The intent is saved first and carries the tool's class, so after a kill
-    a read may be run once more and anything else is never run again. A
+    The intent is saved first and carries the tool's class, whether it is
+    outward, and `decision`, the fields of the decision that let it run, so
+    after a kill a read may be run once more on that same decision and
+    anything else is never run again. A
     stop that is already known keeps the tool from starting. A stop, or the
     end of the run's time, cuts a running tool short. A tool that ends with
     a result inside the cancel bound has that result saved.
@@ -62,7 +66,13 @@ async def run_call(
         view,
         utc_text(deps.clock.now()),
         TOOL_INTENT,
-        {"call_id": part.id, "name": part.name, "action_class": entry.action_class},
+        {
+            "call_id": part.id,
+            "name": part.name,
+            "action_class": entry.action_class,
+            "outward": entry.outward,
+            **decision,
+        },
         cause=call.reply_id,
     )
     intent_seq = await deps.log.append(session_id, (intent,), view.last_seq)
@@ -205,8 +215,30 @@ def _cut_short(call: OpenCall, cut: CutShort) -> JsonObject:
 
 
 def harness_result(call: OpenCall, harness: HarnessKind, text: str) -> JsonObject:
-    """Give the payload of a result the harness writes. It is always an error."""
-    return {"call_id": call.call.id, "text": text, "is_error": True, "harness": harness}
+    """Give the payload of a result the harness writes. It is always an error.
+
+    The result of a call that a question was put for names the question.
+    """
+    payload: JsonObject = {
+        "call_id": call.call.id,
+        "text": text,
+        "is_error": True,
+        "harness": harness,
+    }
+    if call.request is not None:
+        payload["approval_id"] = call.request.approval_id
+    return payload
+
+
+# The texts that need nothing of the call but the tool's name.
+_NAMED_TEXTS: dict[HarnessKind, Callable[[str], str]] = {
+    "cut_off": harness_texts.cut_off,
+    "interrupted": harness_texts.interrupted,
+    "stopped": harness_texts.stopped,
+    "out_of_time": harness_texts.out_of_time,
+    "not_run": harness_texts.not_run,
+    "declined": harness_texts.declined,
+}
 
 
 def _harness_text(
@@ -222,19 +254,19 @@ def _harness_text(
             (schema,) = [t.arguments_schema for t in tools if t.name == name]
             found = problems(schema, call.call.arguments or {})
             return harness_texts.arguments_invalid(name, found)
-        case "cut_off":
-            return harness_texts.cut_off(name)
-        case "interrupted":
-            return harness_texts.interrupted(name)
-        case "stopped":
-            return harness_texts.stopped(name)
-        case "out_of_time":
-            return harness_texts.out_of_time(name)
-        case "not_run":
-            return harness_texts.not_run(name)
-        case "unconfirmed":
-            # Only the effect step writes it, with the tool's own failure.
-            raise ValueError("a call is never answered unconfirmed by the loop")
+        case (
+            "cut_off"
+            | "interrupted"
+            | "stopped"
+            | "out_of_time"
+            | "not_run"
+            | "declined"
+        ):
+            return _NAMED_TEXTS[harness](name)
+        case "unconfirmed" | "denied" | "expired" | "superseded":
+            # The effect step writes the first, with the tool's own failure,
+            # and the approval step the others, with the rule or the question.
+            raise ValueError(f"a call is never answered {harness} by the loop")
 
 
 def warned_if_repeated(view: RunView, call: OpenCall, text: str) -> str:

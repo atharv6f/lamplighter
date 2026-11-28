@@ -58,10 +58,13 @@ async def run_change(
     entry: ToolEntry,
     spec: RunSpec,
     deps: Deps,
+    decision: JsonObject,
 ) -> Failure | None:
     """Plan the change, begin its row, save the intent, apply it, and save how it ended.
 
-    A plan that gives a result changes nothing: the result is saved with no
+    It runs only once the call is allowed, and `decision`, the fields of
+    that decision, are saved on the intent. A plan that gives a result
+    changes nothing: the result is saved with no
     intent and no new row. A row an earlier process began is the truth: its
     own target, probe and undo are used, and a row that is no longer
     intended gives its saved result with no tool call.
@@ -96,6 +99,7 @@ async def run_change(
             "target": row.action.target,
             "outward": row.action.outward,
             "effect_id": row.effect_id,
+            **decision,
         },
         cause=call.reply_id,
     )

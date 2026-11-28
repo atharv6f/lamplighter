@@ -315,7 +315,13 @@ async def _talk(
         )
         try:
             driven = await drive(
-                session_id, spec, deps, terminal, wake, terminal.show_prompt
+                session_id,
+                spec,
+                deps,
+                terminal,
+                wake,
+                terminal.show_prompt,
+                terminal.show_line,
             )
         finally:
             # The input may still be open, as after Ctrl-C at the prompt.
@@ -463,7 +469,9 @@ def run_spec(
 
     `chat` and a trial of the bench both build their spec here, so one
     settings file gives one front and one tool list in both. `private` says
-    the runs may use only models whose calls stay on this Mac.
+    the runs may use only models whose calls stay on this Mac. The spec is
+    a chat's, with the protected paths of the settings: a trial puts its
+    own kind and adds its own paths, neither of which is in a config id.
     """
     run = config.run
     wall = tooling.executor.wall()
@@ -508,6 +516,11 @@ def run_spec(
         model_retries=run.model_retries,
         cancel_bound_ms=run.cancel_bound_ms,
         wall=wall,
+        rules=config.policy.rules,
+        approval_ms=config.policy.approval_minutes * 60_000,
+        protected=config.protected,
+        work_dir=os.path.realpath(config.tools.work_dir),
+        kind="chat",
     )
 
 

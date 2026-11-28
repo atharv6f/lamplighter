@@ -55,7 +55,8 @@ def test_only_the_sessions_own_rows_are_sent_in_order() -> None:
         outbox = InMemoryOutbox(10_000)
         channel = ScriptedChannel([], FakeClock())
         await enqueue(outbox, reply(3), reply(5, "sess-b"), reply(7, text="Bye."))
-        assert await deliver_due(SESSION, outbox, channel) is None
+        sent = await deliver_due(SESSION, outbox, channel)
+        assert sent == (out_id_for(SESSION, 3), out_id_for(SESSION, 7))
         assert [out.text for out in channel.sent] == ["Hi.", "Bye."]
         due = await outbox.due()
         assert not isinstance(due, Failure)
@@ -75,7 +76,8 @@ def test_a_failed_send_stops_and_the_next_call_sends_in_order() -> None:
         due = await outbox.due()
         assert not isinstance(due, Failure) and len(due) == 2
         channel.down = False
-        assert await deliver_due(SESSION, outbox, channel) is None
+        sent = await deliver_due(SESSION, outbox, channel)
+        assert sent == (out_id_for(SESSION, 3), out_id_for(SESSION, 7))
         assert [out.text for out in channel.sent] == ["First.", "Second."]
         assert not any(out.maybe_duplicate for out in channel.sent)
 
@@ -89,7 +91,7 @@ def test_a_send_cut_off_by_a_kill_is_sent_again_and_labelled() -> None:
         await enqueue(outbox, reply(3))
         # A kill after the send began and before it was marked.
         assert await outbox.start_send(out_id_for(SESSION, 3)) is None
-        assert await deliver_due(SESSION, outbox, channel) is None
+        assert await deliver_due(SESSION, outbox, channel) == (out_id_for(SESSION, 3),)
         assert [out.maybe_duplicate for out in channel.sent] == [True]
         assert await outbox.due() == ()
 
@@ -137,7 +139,7 @@ def test_a_send_is_saved_as_begun_so_a_kill_inside_it_is_labelled() -> None:
         await enqueue(outbox, reply(3))
         with pytest.raises(Killed):
             await deliver_due(SESSION, outbox, channel)
-        assert await deliver_due(SESSION, outbox, channel) is None
+        assert await deliver_due(SESSION, outbox, channel) == (out_id_for(SESSION, 3),)
         assert [out.maybe_duplicate for out in channel.sent] == [True]
 
     asyncio.run(scenario())

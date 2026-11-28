@@ -312,7 +312,10 @@ async def _one_process(
         # again, with what it still holds in memory. With no failure made,
         # the first drive must end well.
         for _ in range(1 if fail_at is None else 2):
-            if await drive(SESSION, spec, deps, channel, wake, lambda: None) is None:
+            if (
+                await drive(SESSION, spec, deps, channel, wake, lambda: None, _no_line)
+                is None
+            ):
                 break
         else:
             raise AssertionError("the drive failed twice")
@@ -320,6 +323,11 @@ async def _one_process(
         # The process is gone, killed or ended, before its loop shuts down:
         # nothing a tool left running reaches the world after this.
         made.gone()
+
+
+def _no_line(line: str) -> None:
+    # A kill test reads the log and the outbox, not the lines shown.
+    pass
 
 
 def _changing(world: World, made: WorldTools) -> ToolProvider:

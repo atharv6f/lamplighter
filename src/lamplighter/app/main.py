@@ -419,8 +419,15 @@ def trial_parts(api_key: str, revision: str) -> TrialParts:
     """Build the parts of a trial on the real stores, the container and the model.
 
     Web access is closed in a trial: every fetch gets the tool's own result
-    for a name that cannot be found.
+    for a name that cannot be found. The bench's ledger file and run sets
+    folder are protected in it, so the settings are read here too, and a
+    file that cannot be read raises ValueError, as the trial's own copy
+    does.
     """
+    bench = load_bench_settings(BENCH / "bench.toml", Path.home())
+    if isinstance(bench, Failure):
+        raise ValueError(bench.message)
+    folder = Path(bench.dir)
     clock = SystemClock()
 
     def executor(
@@ -447,6 +454,7 @@ def trial_parts(api_key: str, revision: str) -> TrialParts:
         executor=executor,
         tools=tools,
         models=models,
+        protected=(str(folder / "ledger.jsonl"), str(folder / "run_sets")),
     )
 
 

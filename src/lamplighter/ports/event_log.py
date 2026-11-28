@@ -8,6 +8,7 @@ from lamplighter.ports.failure import Failure
 from lamplighter.ports.json_value import JsonObject
 
 USER_MESSAGE = "user_message"
+APPROVAL_ANSWERED = "approval_answered"
 RUN_STARTED = "run_started"
 RUN_END = "run_end"
 
@@ -18,8 +19,9 @@ class NewEvent:
 
     `at` is the time text form, stamped by the caller. `step` counts the
     model requests of a run from 1. `event_id` is set only on a user message,
-    from its channel and the channel's own id. The log works out every other
-    id from the event's place.
+    from its channel and the channel's own id, and on an approval answer,
+    which carries the id of the message it came from or the bench's id for
+    it. The log works out every other id from the event's place.
     """
 
     type: str

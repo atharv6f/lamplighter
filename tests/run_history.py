@@ -4,6 +4,7 @@ from typing import Any, cast
 
 from lamplighter.core import ContextSettings, NamedModel, Prices, Reply, Route
 from lamplighter.core.event_types import READ_VERSION
+from lamplighter.core.policy import Rule
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.ports import (
     ErrorEvent,
@@ -54,6 +55,21 @@ CONTEXT = ContextSettings(
     max_instructions_tokens=4_000,
     max_skills_index_tokens=2_000,
 )
+# The kits' table: one allow rule for each class, so a kit's call never
+# asks unless a test means it to.
+ALLOW_ALL = tuple(
+    Rule(f"allow_{action_class}", "allow", action_class=action_class)
+    for action_class in (
+        "read",
+        "reversible_write",
+        "compensable",
+        "irreversible",
+        "external_message",
+    )
+)
+# The made-up work folder, and the paths no change may touch.
+WORK_DIR = "/made-up/work"
+PROTECTED = ("/made-up/settings", "/made-up/checkout", "/made-up/store")
 # The one model entry of the made-up settings, and its route.
 MODEL_NAME = "made-up"
 SPEC = RunSpec(
@@ -74,6 +90,11 @@ SPEC = RunSpec(
     model_retries=2,
     cancel_bound_ms=800,
     wall=WALL,
+    rules=ALLOW_ALL,
+    approval_ms=1_800_000,
+    protected=PROTECTED,
+    work_dir=WORK_DIR,
+    kind="chat",
 )
 TOOLS: dict[str, ToolEntry] = {
     entry.spec.name: entry for entry in StubTools(FakeClock()).list_tools()

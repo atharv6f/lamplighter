@@ -1,10 +1,14 @@
 """The settings one run keeps from its start to its end."""
 
 from dataclasses import dataclass
+from typing import Literal
 
 from lamplighter.core.context_settings import ContextSettings
+from lamplighter.core.policy import Rule
 from lamplighter.core.route_table import NamedModel, Route
 from lamplighter.ports import JsonObject
+
+type RunKind = Literal["chat", "trial"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,6 +59,12 @@ class RunSpec:
     a commit, a commit with a mark for uncommitted changes, or `unknown`.
     Both are saved on `run_started`, so a run can be traced to the config
     and the code that made it.
+
+    `rules` is the safety policy's table, in the order of the file, and
+    `approval_ms` how long a question to you stays open. `protected` are
+    the absolute paths no change may touch, and `work_dir` the folder a
+    relative target is joined to. `kind` says whether you answer the
+    questions at a chat, or the bench answers them in a trial.
     """
 
     config_id: str
@@ -74,6 +84,11 @@ class RunSpec:
     model_retries: int
     cancel_bound_ms: int
     wall: JsonObject
+    rules: tuple[Rule, ...]
+    approval_ms: int
+    protected: tuple[str, ...]
+    work_dir: str
+    kind: RunKind
 
     def model(self, name: str) -> NamedModel:
         """Give the model entry of this name. The settings name each one once."""

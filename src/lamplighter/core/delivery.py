@@ -5,8 +5,10 @@ from lamplighter.ports import Channel, Failure, Outbox
 
 async def deliver_due(
     session_id: str, outbox: Outbox, channel: Channel
-) -> Failure | None:
+) -> tuple[str, ...] | Failure:
     """Send each of the session's unsent messages, in the order they were enqueued.
+
+    Gives the out ids it sent, in their order.
 
     Each send is saved as begun before it is made, so a kill during it
     leads to a second copy that says it may be a repeat. A send that fails
@@ -18,6 +20,7 @@ async def deliver_due(
     due = await outbox.due()
     if isinstance(due, Failure):
         return due
+    sent_ids: list[str] = []
     for out in due:
         if out.session_id != session_id:
             continue
@@ -31,4 +34,5 @@ async def deliver_due(
         marked = await outbox.mark_sent(out.out_id, sent)
         if isinstance(marked, Failure):
             return marked
-    return None
+        sent_ids.append(out.out_id)
+    return tuple(sent_ids)

@@ -362,6 +362,18 @@ def _tool_attributes(
     return attributes
 
 
+# The answers the harness gives only once it has found the tool and checked
+# the arguments: a result with no harness word is the tool's own.
+_FOUND_FIRST = (
+    None,
+    "arguments_invalid",
+    "denied",
+    "declined",
+    "expired",
+    "superseded",
+)
+
+
 def _vetted_tool_name(
     intents: Sequence[Event], result: Event, reply: Event | None
 ) -> str | None:
@@ -370,13 +382,14 @@ def _vetted_tool_name(
     The model writes a call's name, and a model can be made to write
     anything. An intent is written only for a tool the harness found. With
     no intent, the harness looked the tool up before it answered when the
-    result has no harness word or the word `arguments_invalid`, and the name
+    result has no harness word, the word `arguments_invalid`, or one of the
+    four words of a decision or a question, and the name
     is taken from the reply only when exactly one call of it has the id.
     """
     if intents:
         return _text(intents[-1].payload, "name")
     harness = _text(result.payload, "harness")
-    if harness not in (None, "arguments_invalid") or reply is None:
+    if harness not in _FOUND_FIRST or reply is None:
         return None
     call_id = _text(result.payload, "call_id")
     named = [part for part in _tool_calls(reply) if part.get("id") == call_id]

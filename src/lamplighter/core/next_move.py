@@ -46,11 +46,13 @@ from lamplighter.core.route_signals import ending_signal
 from lamplighter.core.route_step import is_private, profiles
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import (
+    Answer,
     ContextTooLarge,
     Ending,
     FailedCompaction,
     MessageKind,
     OpenCall,
+    Request,
     RunReason,
     RunView,
 )
@@ -130,9 +132,48 @@ class SettleEffect:
 
 @dataclass(frozen=True, slots=True)
 class RunCall:
-    """Run one tool call: for the first time, or a read once more after a kill."""
+    """Decide one tool call and run it, or run a read once more after a kill.
+
+    `approved` is the question you said yes to, whose action the call must
+    still be. `messages_waiting` says a message waits, which a call that
+    would ask makes way for.
+    """
 
     call: OpenCall
+    approved: Request | None
+    messages_waiting: bool
+
+
+@dataclass(frozen=True, slots=True)
+class SaveAnswer:
+    """Save the waiting message `row` as your answer to the call's question."""
+
+    row: InboxEntry
+    call: OpenCall
+    answer: Answer
+
+
+@dataclass(frozen=True, slots=True)
+class SetAside:
+    """Close a question a message came before, with the reply's open calls."""
+
+    calls: tuple[OpenCall, ...]
+    request: Request
+
+
+@dataclass(frozen=True, slots=True)
+class Expire:
+    """Close the call's question, which nobody answered in time."""
+
+    call: OpenCall
+
+
+@dataclass(frozen=True, slots=True)
+class Wait:
+    """Put the call's question in the outbox, and wait for an answer until `until`."""
+
+    call: OpenCall
+    until: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -165,6 +206,10 @@ type Move = (
     | EndRun
     | SettleEffect
     | RunCall
+    | SaveAnswer
+    | SetAside
+    | Expire
+    | Wait
     | TakeMessages
     | CallModel
     | Escalate
@@ -181,10 +226,12 @@ def next_move(
     rows: Sequence[InboxEntry],
     spec: RunSpec,
     entries: Mapping[str, ToolEntry],
+    now: str,
 ) -> Move:
     """Pick the next move. `rows` are the session's pending inbox rows, oldest first.
 
-    `entries` are the tools listed now, by name.
+    `entries` are the tools listed now, by name, and `now` the wall clock
+    in the log's time form, read once for the pass.
 
     Raises ValueError for a row that is neither a message nor a stop,
     because the intake lets nothing else in, so such a row is a bug.
@@ -202,7 +249,29 @@ def next_move(
     if view.ending is not None:
         stops = tuple(row for row in rows if is_stop(row.inbound))
         return CloseRun(view.ending, stops)
-    return _in_open_run(view, rows, spec, entries)
+    return _in_open_run(view, rows, spec, entries, now)
+
+
+def is_answer(row: InboxEntry, request: Request, open_requests: int) -> Answer | None:
+    """Say whether a waiting row answers the question, and how: yes, no, or None.
+
+    The caller passes the first waiting row that is not a stop. Only a
+    message from a verified sender, while exactly one question is open,
+    received from when it was asked to before it closes, whose text is
+    `yes` or `no` in ASCII in any case with spaces and tabs around it.
+    """
+    inbound = row.inbound
+    text = inbound.text.strip(" \t")
+    if (
+        inbound.kind != "message"
+        or not inbound.sender.verified
+        or open_requests != 1
+        or not request.at <= inbound.received_at < request.expires_at
+        or not text.isascii()
+    ):
+        return None
+    word = text.lower()
+    return "yes" if word == "yes" else "no" if word == "no" else None
 
 
 def _already_saved(
@@ -240,6 +309,7 @@ def _in_open_run(
     rows: Sequence[InboxEntry],
     spec: RunSpec,
     entries: Mapping[str, ToolEntry],
+    now: str,
 ) -> Move:
     first = view.open_calls[0] if view.open_calls else None
     stop_pending = any(is_stop(row.inbound) for row in rows)
@@ -256,7 +326,8 @@ def _in_open_run(
     if stop_pending:
         return EndRun("cancelled", "", "notice", STOPPED_NOTICE)
     if first is not None:
-        return _for_open_call(view, first, spec, entries)
+        # A stop is a row too, and every stop has ended the run above.
+        return _for_open_call(view, first, spec, entries, rows, now)
     hit = first_limit_reached(view, spec)
     if hit is not None:
         return _limit_end(hit)
@@ -278,7 +349,7 @@ def _for_started_call(
     if first.intents[0].action_class not in (None, "read"):
         return SettleEffect(first)
     if _may_read_again(view, first, spec, entries, stop_pending):
-        return RunCall(first)
+        return RunCall(first, None, messages_waiting=False)
     return AnswerCall(first, "interrupted")
 
 
@@ -291,11 +362,14 @@ def _may_read_again(
 ) -> bool:
     # One intent only, so a read that kills the harness each time it runs
     # is started twice and then answered. The saved class says what the
-    # tool was, and today's entry says what it is.
+    # tool was, and today's entry says what it is. A read is never run
+    # again on a yes: it was asked about because it sends something off
+    # this Mac, and a second run sends it twice.
     entry = entries.get(first.call.name)
     return (
         len(first.intents) == 1
         and first.intents[0].action_class == "read"
+        and "approval_id" not in first.intents[0].payload
         and view.config_id == spec.config_id
         and entry is not None
         and entry.action_class == "read"
@@ -305,7 +379,12 @@ def _may_read_again(
 
 
 def _for_open_call(
-    view: RunView, first: OpenCall, spec: RunSpec, entries: Mapping[str, ToolEntry]
+    view: RunView,
+    first: OpenCall,
+    spec: RunSpec,
+    entries: Mapping[str, ToolEntry],
+    rows: Sequence[InboxEntry],
+    now: str,
 ) -> Move:
     if time_is_up(view, spec):
         return _limit_end(seconds_hit(view, spec))
@@ -321,7 +400,32 @@ def _for_open_call(
         return AnswerCall(first, "unknown_tool")
     if problems(entry.spec.arguments_schema, first.call.arguments):
         return AnswerCall(first, "arguments_invalid")
-    return RunCall(first)
+    if first.request is not None:
+        return _for_asked_call(view, first, first.request, rows, now)
+    return RunCall(first, None, messages_waiting=bool(rows))
+
+
+def _for_asked_call(
+    view: RunView,
+    first: OpenCall,
+    request: Request,
+    rows: Sequence[InboxEntry],
+    now: str,
+) -> Move:
+    # Expiry comes before any waiting message: once its notice may be out,
+    # nothing that arrives later can run the call.
+    if request.answer == "yes":
+        return RunCall(first, request, messages_waiting=bool(rows))
+    if request.answer == "no":
+        return AnswerCall(first, "declined")
+    if now >= request.expires_at:
+        return Expire(first)
+    if rows:
+        answer = is_answer(rows[0], request, view.open_requests)
+        if answer is not None:
+            return SaveAnswer(rows[0], first, answer)
+        return SetAside(view.open_calls, request)
+    return Wait(first, request.expires_at)
 
 
 def _limit_end(hit: LimitHit) -> EndRun:

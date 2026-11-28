@@ -226,6 +226,7 @@ class Trial:
             models=lambda config: ModelSet(
                 {entry.name: model for entry in config.models}, {}, close
             ),
+            protected=("/made-up/bench/ledger.jsonl", "/made-up/bench/run_sets"),
         )
 
     def _noted(self, made: TrialStore):  # noqa: ANN202 - the export's own type

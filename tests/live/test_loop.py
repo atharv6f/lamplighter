@@ -16,7 +16,7 @@ import asyncio
 import os
 import sqlite3
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import pytest
@@ -58,6 +58,7 @@ from lamplighter.ports import (
     utc_text,
 )
 from tests.builtin_kit import NO_WEB, PAGE_URL, served_page
+from tests.run_history import ALLOW_ALL
 from tests.stub_tools import StubTools
 from tests.tooling_kit import with_tool_folders
 
@@ -226,7 +227,10 @@ def chat(
     through `wrap`. A tool that dies ends this process, and a new one is
     started on the same store, as a restart would.
     """
+    # These chats test the tools and the wall, so every call is allowed.
+    # The questions have a live test of their own.
     config = with_tool_folders(config, folder / "store")
+    config = replace(config, policy=replace(config.policy, rules=ALLOW_ALL))
     store = Path(config.store.dir)
     store.mkdir()
     assert make_tool_folders(config.tools) is None
@@ -262,7 +266,9 @@ def chat(
         spec = run_spec(
             config, Tooling(given, executor), code_revision(REPO_ROOT), False
         )
-        assert await drive(SESSION, spec, deps, channel, wake, lambda: None) is None
+        assert (
+            await drive(SESSION, spec, deps, channel, wake, lambda: None, print) is None
+        )
 
     async def run_all() -> tuple[Event, ...]:
         saved = await SqliteInbox(connection, limit).accept(first)
