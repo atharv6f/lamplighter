@@ -7,6 +7,8 @@ import pytest
 from lamplighter.core.harness_texts import with_repeat_warning
 from lamplighter.core.run_view import (
     CallRecord,
+    ContextTooLarge,
+    FailedCompaction,
     RouteFact,
     RunView,
     call_key,
@@ -385,3 +387,78 @@ def test_the_session_size_is_the_estimate_on_the_newest_sized_request() -> None:
     assert view(history).session_size == 5_000
     history.add("model_request", {"deadline_ms": 1, "estimate": 6_000})
     assert view(history).session_size == 6_000
+
+
+# The context step's facts.
+
+TOO_LARGE = Failure(kind="too_large", effect="none", message="Too long.", source="t")
+
+
+def test_a_summary_call_is_a_step_and_its_reply_counts_toward_what_was_used() -> None:
+    history = History().start()
+    history.request()
+    cut = history.reply(TextPart(text="One."), cost=400, duration_ms=5_000).seq
+    usage = Usage(input_uncached=100, cache_read=10, cache_write=20, output=30)
+    history.summarized(cut, usage=usage, cost=250, duration_ms=2_000)
+    made = view(history)
+    assert (made.step, made.used_ms, made.used_tokens) == (2, 7_000, 160)
+    assert made.used_micro_dollars == 650
+    # The summary is never the reply the run reads.
+    assert made.last_reply is not None and made.last_reply.seq == cut
+
+
+def test_a_summary_request_does_not_clear_the_last_reply() -> None:
+    history = History().start()
+    history.request()
+    reply = history.reply(TextPart(text="One."))
+    history.summary_asked(reply.seq)
+    made = view(history)
+    assert made.last_reply is not None and made.last_reply.seq == reply.seq
+
+
+def test_the_context_failure_is_the_newest_event_when_it_failed() -> None:
+    history = History().start()
+    history.request()
+    cut = history.reply(TextPart(text="One.")).seq
+    assert view(history).context_failure is None
+    history.summarized(cut, TextPart("Half"), reason="max_output")
+    failed = view(history).context_failure
+    assert isinstance(failed, FailedCompaction)
+    assert failed.reply.message.parts == (TextPart("Half"),)
+    history.too_large(70_000, 49_536)
+    assert view(history).context_failure == ContextTooLarge(70_000, 49_536)
+    history.chose("frontier", 1, "too_large")
+    assert view(history).context_failure is None
+
+
+def test_a_whole_summary_is_no_failure_and_is_the_newest_compaction() -> None:
+    history = History().start()
+    history.request()
+    cut = history.reply(TextPart(text="One.")).seq
+    done = history.summarized(cut)
+    made = view(history)
+    assert made.context_failure is None
+    assert made.newest_compaction == done.seq
+
+
+def test_a_refusal_as_too_large_forces_a_compaction_in_the_view() -> None:
+    history = History().start()
+    history.request()
+    history.reply(error=TOO_LARGE)
+    assert view(history).forced_compaction
+    history.summarized(4)
+    assert not view(history).forced_compaction
+
+
+def test_the_session_size_is_an_estimate_too_large_in_the_open_run_only() -> None:
+    history = History().start()
+    history.step = 1
+    history.add("model_request", {"deadline_ms": 1, "estimate": 5_000})
+    history.reply(TextPart(text="One."))
+    history.too_large(70_000, 49_536)
+    assert view(history).session_size == 70_000
+    history.end("failed", "context_too_large")
+    history.start(native_id="m2", run_id="run-2")
+    # A new run asks with its own size, so the old run's refusal is passed
+    # over for the newest request's estimate.
+    assert view(history).session_size == 5_000

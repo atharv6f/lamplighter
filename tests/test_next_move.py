@@ -11,6 +11,11 @@ from lamplighter.core.harness_texts import (
     EMPTY_REPLY_NOTICE,
     REFUSED_NOTICE,
     STOPPED_NOTICE,
+    SUMMARY_CALLED_A_TOOL,
+    SUMMARY_CUT_OFF,
+    SUMMARY_EMPTY,
+    compaction_failed_notice,
+    context_too_large_notice,
     limit_notice,
     model_failed_notice,
     repeated_call_notice,
@@ -666,7 +671,7 @@ def test_an_ending_reply_below_the_top_moves_the_run_up() -> None:
 
 @pytest.mark.parametrize(
     ("failure", "signal"),
-    [(DENIED, "model_failed"), (TOO_LARGE, "too_large"), (TIMEOUT, "model_failed")],
+    [(DENIED, "model_failed"), (TIMEOUT, "model_failed")],
 )
 def test_a_failed_reply_below_the_top_moves_the_run_up_with_its_signal(
     failure: Failure, signal: str
@@ -678,6 +683,26 @@ def test_a_failed_reply_below_the_top_moves_the_run_up_with_its_signal(
     made = move(history, spec=LADDER)
     assert isinstance(made, Escalate)
     assert (made.signal, made.end.detail) == (signal, f"model_{failure.kind}")
+
+
+def test_a_prompt_refused_as_too_large_is_compacted_once_before_the_run_moves_up() -> (
+    None
+):
+    history = History().start()
+    history.chose(LOCAL, 0)
+    history.request()
+    history.reply(error=TOO_LARGE)
+    # The first refusal forces a compaction, which the next model call makes.
+    assert move(history, spec=LADDER) == CallModel()
+    # Once it is made, the step is made again.
+    history.summarized(3)
+    assert move(history, spec=LADDER) == CallModel()
+    # Refused again after that compaction, the run moves up as before.
+    history.request()
+    history.reply(error=TOO_LARGE)
+    made = move(history, spec=LADDER)
+    assert isinstance(made, Escalate)
+    assert (made.signal, made.end.detail) == ("too_large", "model_too_large")
 
 
 def test_a_second_empty_reply_below_the_top_moves_the_run_up() -> None:
@@ -745,5 +770,101 @@ def test_a_reply_older_than_the_last_choice_leads_to_nothing() -> None:
     assert move(history, spec=LADDER) == CallModel()
     # The rows after it run as after a whole reply: a stop ends the run.
     assert move(history, (row(2, stop("s1")),), spec=LADDER) == ended(
+        "cancelled", "", STOPPED_NOTICE
+    )
+
+
+# The rows after the context step.
+
+
+def summed_up(**reply: Any) -> History:
+    """A run whose one step was followed by a summary call, with its reply."""
+    history = opened()
+    history.request()
+    cut = history.reply(call("call_a"), reason="tool_calls").seq
+    history.ran(call("call_a"))
+    history.summarized(cut, *reply.pop("parts", ()), **reply)
+    return history
+
+
+@pytest.mark.parametrize(
+    ("reply", "why"),
+    [
+        ({"error": TIMEOUT}, "Too slow."),
+        ({"parts": (TextPart("Half a sum"),), "reason": "max_output"}, SUMMARY_CUT_OFF),
+        ({"parts": (TextPart("Look."), call("call_x"))}, SUMMARY_CALLED_A_TOOL),
+        ({"parts": (REASONING,)}, SUMMARY_EMPTY),
+    ],
+)
+def test_a_failed_summary_ends_the_run_with_why_it_failed(
+    reply: dict[str, Any], why: str
+) -> None:
+    assert move(summed_up(**reply)) == ended(
+        "failed", "compaction_failed", compaction_failed_notice(why)
+    )
+
+
+def test_a_whole_summary_leads_to_the_next_model_call() -> None:
+    assert move(summed_up()) == CallModel()
+
+
+def test_a_failed_summary_with_a_stop_pending_still_ends_as_failed() -> None:
+    history = summed_up(error=TIMEOUT)
+    assert move(history, (row(9, stop("m9")),)) == ended(
+        "failed", "compaction_failed", compaction_failed_notice("Too slow.")
+    )
+
+
+def test_a_summary_call_cut_by_the_run_s_own_time_ends_as_the_limit() -> None:
+    history = summed_up(error=TIMEOUT, duration_ms=1_200_000)
+    # The step's second and the summary's 1,200.
+    hit = LimitHit("seconds", 1_201, 1_200)
+    assert move(history) == ended(
+        "limit", "seconds", limit_notice("seconds", 1_200), hit
+    )
+
+
+def test_a_later_event_clears_the_failed_summary() -> None:
+    history = summed_up(error=TIMEOUT)
+    history.said("Try again.", "m2")
+    assert move(history) == CallModel()
+
+
+def test_a_request_too_large_for_the_limit_ends_the_run_with_the_numbers() -> None:
+    history = opened()
+    history.too_large(70_000, 49_536)
+    assert move(history) == ended(
+        "failed", "context_too_large", context_too_large_notice(49_536, 70_000)
+    )
+
+
+def test_too_large_below_the_top_moves_the_run_to_a_larger_window() -> None:
+    history = History().start()
+    history.chose(LOCAL, 0)
+    history.too_large(70_000, 49_536)
+    made = move(history, spec=LADDER)
+    assert made == Escalate(
+        "too_large",
+        ended("failed", "context_too_large", context_too_large_notice(49_536, 70_000)),
+    )
+
+
+def test_a_refusal_with_nothing_to_reduce_ends_as_the_refusal_would_have() -> None:
+    history = opened()
+    history.request()
+    history.reply(error=TOO_LARGE)
+    # The estimate fits, so only the server's refusal asked for a reduction.
+    history.too_large(900, 49_536)
+    assert move(history) == ended(
+        "failed", "model_too_large", model_failed_notice("too_large", "Too long.")
+    )
+
+
+def test_a_stop_comes_before_a_forced_compaction() -> None:
+    history = opened()
+    history.request()
+    history.reply(error=TOO_LARGE)
+    assert move(history) == CallModel()
+    assert move(history, (row(9, stop("m9")),)) == ended(
         "cancelled", "", STOPPED_NOTICE
     )

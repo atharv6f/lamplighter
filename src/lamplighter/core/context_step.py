@@ -1,0 +1,165 @@
+"""Keeps each request inside its model's limit: plans it, then sends, trims or compacts.
+
+It runs once the route step has kept the run's model. The plan is pure,
+so a pass killed before any write changed nothing. Every blob a request
+names is saved before the event that first lists it, so a kill leaves at
+worst a blob that nothing names yet. Only a send calls the model for the
+step. The other answers end the move, and the next pass plans again from
+the log, so one pass makes at most one model call.
+"""
+
+from collections.abc import Sequence
+
+from lamplighter.core.context_build import NamedText
+from lamplighter.core.context_plan import (
+    Compact,
+    PlanInput,
+    Send,
+    TooLarge,
+    Trim,
+    plan_context,
+)
+from lamplighter.core.event_types import CONTEXT_TOO_LARGE, CONTEXT_TRIMMED
+from lamplighter.core.model_step import call_for_summary, call_model
+from lamplighter.core.prompt_front import Front
+from lamplighter.core.prompt_limit import prompt_limit
+from lamplighter.core.run_deps import Deps
+from lamplighter.core.run_events import in_run
+from lamplighter.core.run_spec import RunSpec
+from lamplighter.core.run_view import RunView
+from lamplighter.ports import (
+    BlobHandle,
+    Event,
+    Failure,
+    JsonObject,
+    ToolSpec,
+    to_plain,
+    utc_text,
+)
+
+
+async def context_step(
+    session_id: str,
+    view: RunView,
+    events: Sequence[Event],
+    tools: tuple[ToolSpec, ...],
+    spec: RunSpec,
+    deps: Deps,
+) -> Failure | None:
+    """Plan the next request of the run's model, and do what the plan says.
+
+    A send saves the blobs the request names and makes the step's call. A
+    trim saves the blobs its stubs name, then `context_trimmed`. A
+    compaction saves the blobs its request names, then makes the summary
+    call. Too large saves `context_too_large`. Gives a store's failure, or
+    the builder's, as it is.
+    """
+    if view.route is None:
+        raise ValueError("the context is planned only after the run chose a model")
+    named = spec.model(view.route.model)
+    limit = prompt_limit(
+        named.profile.window, spec.model_max_output, spec.context.max_prompt_tokens
+    )
+    given = PlanInput(
+        Front(tools, spec.system_texts),
+        spec.context,
+        named,
+        limit,
+        spec.model_max_output,
+    )
+    plan = plan_context(events, given)
+    match plan:
+        case Failure():
+            return plan
+        case Send():
+            blobs = await _saved_blobs(plan.built.named, events, deps)
+            if isinstance(blobs, Failure):
+                return blobs
+            return await call_model(session_id, view, plan.built, blobs, spec, deps)
+        case Trim():
+            return await _trim(session_id, view, events, plan, deps)
+        case Compact():
+            blobs = await _saved_blobs(plan.request.named, events, deps)
+            if isinstance(blobs, Failure):
+                return blobs
+            return await call_for_summary(session_id, view, plan, blobs, spec, deps)
+        case TooLarge():
+            return await _too_large(session_id, view, named.name, plan, deps)
+
+
+async def _trim(
+    session_id: str, view: RunView, events: Sequence[Event], plan: Trim, deps: Deps
+) -> Failure | None:
+    blobs = await _saved_blobs(plan.built.named, events, deps)
+    if isinstance(blobs, Failure):
+        return blobs
+    payload: JsonObject = {
+        "upto": plan.upto,
+        "blobs": [to_plain(handle) for handle in blobs],
+    }
+    return await _append(session_id, view, CONTEXT_TRIMMED, payload, deps)
+
+
+async def _too_large(
+    session_id: str, view: RunView, model_name: str, plan: TooLarge, deps: Deps
+) -> Failure | None:
+    payload: JsonObject = {
+        "model_name": model_name,
+        "estimate": plan.estimate,
+        "limit": plan.limit,
+    }
+    return await _append(session_id, view, CONTEXT_TOO_LARGE, payload, deps)
+
+
+async def _append(
+    session_id: str, view: RunView, kind: str, payload: JsonObject, deps: Deps
+) -> Failure | None:
+    event = in_run(view, utc_text(deps.clock.now()), kind, payload)
+    saved = await deps.log.append(session_id, (event,), view.last_seq)
+    return saved if isinstance(saved, Failure) else None
+
+
+async def _saved_blobs(
+    named: Sequence[NamedText], events: Sequence[Event], deps: Deps
+) -> tuple[BlobHandle, ...] | Failure:
+    """Save each named text no earlier event listed, and give their handles.
+
+    A text an earlier event listed was saved before that event, and the
+    sweep keeps it while that event stays. A text that is already there,
+    from a pass a kill cut short, is not written again.
+    """
+    listed = _listed(events)
+    new: list[BlobHandle] = []
+    for text in named:
+        if text.handle.sha256 in listed:
+            continue
+        there = await deps.blobs.exists(text.handle)
+        if isinstance(there, Failure):
+            return there
+        if not there:
+            saved = await deps.blobs.put(
+                text.text.encode("utf-8"), text.handle.media_type
+            )
+            if isinstance(saved, Failure):
+                return saved
+            if saved != text.handle:
+                raise ValueError("the blob store gave another handle for the same text")
+        new.append(text.handle)
+    return tuple(new)
+
+
+def _listed(events: Sequence[Event]) -> frozenset[str]:
+    # The hashes in the `blobs` of every event the context step saves, read
+    # without trusting their shape: a field that is not a list of handles
+    # lists nothing, and its blob is saved again, which changes nothing.
+    found: set[str] = set()
+    for event in events:
+        blobs = event.payload.get("blobs")
+        if not isinstance(blobs, list):
+            continue
+        for handle in blobs:
+            if isinstance(handle, dict):
+                sha256 = handle.get("sha256")
+                if isinstance(sha256, str):
+                    found.add(sha256)
+    return frozenset(found)

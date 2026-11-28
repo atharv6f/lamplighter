@@ -1,5 +1,6 @@
 """The model choice: the worked cases, and its laws over random tables and runs."""
 
+import dataclasses
 import random
 from collections.abc import Mapping
 
@@ -55,7 +56,9 @@ UP = {"local": True, "frontier": True}
 
 
 def call(private: bool = False, size: int | None = None) -> ModelCall:
-    return ModelCall(private=private, size=size, max_output=16_000)
+    return ModelCall(
+        private=private, size=size, max_output=16_000, max_prompt_tokens=1_000_000
+    )
 
 
 def state(
@@ -124,6 +127,47 @@ def test_a_name_fits_only_with_room_for_the_whole_reply() -> None:
     assert choose((DEFAULT,), MODELS, over, state()) == Choice(
         "default", "frontier", 1, "skipped"
     )
+
+
+def test_a_name_fits_only_when_its_limit_holds_the_size() -> None:
+    # A cap of 30,000 binds under the local model's window less its output,
+    # 49,536, so the limit is the cap.
+    capped = ModelCall(
+        private=False, size=30_000, max_output=16_000, max_prompt_tokens=30_000
+    )
+    assert choose((DEFAULT,), MODELS, capped, state()) == Choice(
+        "default", "local", 0, "start"
+    )
+    # The cap binds the frontier model too, though its window holds far more.
+    # With no model that fits, the run starts on the first that is up.
+    over = dataclasses.replace(capped, size=30_001)
+    assert choose((DEFAULT,), MODELS, over, state()) == Choice(
+        "default", "local", 0, "start"
+    )
+
+
+def test_a_run_starts_on_the_first_model_up_when_none_fits_by_size() -> None:
+    # The context step can make the history shorter, so a size no limit
+    # holds never leaves a run with no model while one is up.
+    huge = call(size=2_000_000)
+    assert choose((DEFAULT,), MODELS, huge, state()) == Choice(
+        "default", "local", 0, "start"
+    )
+    local_down = state(health={"local": False, "frontier": True})
+    assert choose((DEFAULT,), MODELS, huge, local_down) == Choice(
+        "default", "frontier", 1, "skipped"
+    )
+    none_up = state(health={"local": False, "frontier": False})
+    assert choose((DEFAULT,), MODELS, huge, none_up) == NoModel(
+        "default", ("local", "frontier")
+    )
+
+
+def test_a_signal_moves_a_run_only_to_a_model_whose_limit_holds_the_size() -> None:
+    # After a run started on a model too small, a signal moves it only to
+    # a model that fits: here none, so it keeps its model.
+    huge = call(size=2_000_000)
+    assert choose((DEFAULT,), MODELS, huge, state(0, "model_failed")) == Keep()
 
 
 def test_too_large_moves_only_to_a_larger_window() -> None:
@@ -201,15 +245,20 @@ def test_the_laws_hold_over_random_tables_and_runs() -> None:
             signal = rng.choice((None, *SIGNALS)) if position is not None else None
             health = {n: rng.random() < 0.8 for n in NAMES}
             asked = ModelCall(
-                private, rng.choice((None, 1_000, 20_000, 60_000, 500_000)), 16_000
+                private,
+                rng.choice((None, 1_000, 20_000, 60_000, 500_000)),
+                16_000,
+                rng.choice((100_000, 1_000_000)),
             )
             where = RouteState(position, signal, health)
             answer = choose(routes, models, asked, where)
             # 1. The same inputs give the same answer.
             assert answer == choose(routes, models, asked, where)
             if isinstance(answer, NoModel):
-                # 6. Only before a run's first choice.
+                # 6. Only before a run's first choice, and only when no
+                # name left on the ladder is up, whatever the size.
                 assert position is None
+                assert not any(health[name] for _, name in ladder)
                 break
             if isinstance(answer, Keep):
                 continue

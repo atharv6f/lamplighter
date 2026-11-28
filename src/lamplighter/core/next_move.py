@@ -16,7 +16,12 @@ from lamplighter.core.harness_texts import (
     REFUSED_NOTICE,
     RETRYABLE_KINDS,
     STOPPED_NOTICE,
+    SUMMARY_CALLED_A_TOOL,
+    SUMMARY_CUT_OFF,
+    SUMMARY_EMPTY,
     HarnessKind,
+    compaction_failed_notice,
+    context_too_large_notice,
     limit_notice,
     model_failed_notice,
     repeated_call_notice,
@@ -29,6 +34,7 @@ from lamplighter.core.limits import (
 )
 from lamplighter.core.model_choice import Signal, has_model_above
 from lamplighter.core.repeat_rule import ends_the_run
+from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import (
     final_text,
     is_empty,
@@ -40,7 +46,9 @@ from lamplighter.core.route_signals import ending_signal
 from lamplighter.core.route_step import is_private, profiles
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import (
+    ContextTooLarge,
     Ending,
+    FailedCompaction,
     MessageKind,
     OpenCall,
     RunReason,
@@ -238,7 +246,9 @@ def _in_open_run(
     if first is not None and first.intents:
         return _for_started_call(view, first, spec, entries, stop_pending)
     if first is None:
-        ending = _what_the_reply_leads_to(view, spec)
+        ending = _after_the_context_step(view, spec)
+        if ending is None:
+            ending = _what_the_reply_leads_to(view, spec)
         if ending is not None:
             return _or_escalate(view, spec, ending, stop_pending)
     if view.config_id != spec.config_id:
@@ -339,6 +349,46 @@ def _or_escalate(
     return Escalate(signal, ending)
 
 
+def _after_the_context_step(view: RunView, spec: RunSpec) -> EndRun | None:
+    # These end a run as an ending reply does, so they come where endings
+    # come: a failed summary with a stop pending still ends as failed.
+    failure = view.context_failure
+    if isinstance(failure, ContextTooLarge):
+        return _too_large_end(view, failure)
+    if failure is None:
+        return None
+    end = failure.reply.end
+    timed_out = isinstance(end, ErrorEvent) and end.failure.kind == "timeout"
+    if timed_out and time_is_up(view, spec):
+        # The summary call ran out of time because the run did.
+        return _limit_end(seconds_hit(view, spec))
+    notice = compaction_failed_notice(_why_no_summary(failure))
+    return EndRun("failed", "compaction_failed", "notice", notice)
+
+
+def _too_large_end(view: RunView, failure: ContextTooLarge) -> EndRun:
+    refused = view.last_reply.reply.end if view.last_reply is not None else None
+    if failure.estimate <= failure.limit and isinstance(refused, ErrorEvent):
+        # Only the server's refusal forces a reduction the estimate does not
+        # ask for. With nothing to reduce, the run ends as that refusal
+        # would have ended it before reductions.
+        notice = model_failed_notice(refused.failure.kind, refused.failure.message)
+        return EndRun("failed", f"model_{refused.failure.kind}", "notice", notice)
+    notice = context_too_large_notice(failure.limit, failure.estimate)
+    return EndRun("failed", "context_too_large", "notice", notice)
+
+
+def _why_no_summary(failure: FailedCompaction) -> str:
+    reply: Reply = failure.reply
+    if isinstance(reply.end, ErrorEvent):
+        return reply.end.failure.message
+    if reply.end.reason in ("max_output", "other"):
+        return SUMMARY_CUT_OFF
+    if tool_calls(reply):
+        return SUMMARY_CALLED_A_TOOL
+    return SUMMARY_EMPTY
+
+
 def _what_the_reply_leads_to(view: RunView, spec: RunSpec) -> EndRun | None:
     last = view.last_reply
     if last is None:
@@ -349,6 +399,13 @@ def _what_the_reply_leads_to(view: RunView, spec: RunSpec) -> EndRun | None:
         return None
     reply = last.reply
     if isinstance(reply.end, ErrorEvent):
+        if reply.end.failure.kind == "too_large" and (
+            view.forced_compaction or view.newest_compaction > last.seq
+        ):
+            # The context step makes the forced compaction, or makes the
+            # step again after it. A stop, new settings or a limit still
+            # come first, by the rows below.
+            return None
         some_arrived = bool(reply.message.parts)
         return _after_a_failed_call(view, spec, reply.end.failure, some_arrived)
     if is_whole(reply):

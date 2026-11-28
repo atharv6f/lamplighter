@@ -4,6 +4,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
+from lamplighter.core.prompt_limit import prompt_limit
 from lamplighter.core.route_table import Route
 from lamplighter.ports import ModelProfile
 
@@ -22,14 +23,16 @@ type ChoiceReason = Literal["start", "skipped"] | Signal
 class ModelCall:
     """What the next call of a run needs from a model.
 
-    `size` is the session's last known prompt size in tokens, a lower bound
-    on the next prompt, or None in a new session. `max_output` is the most
-    output the run asks for in one call.
+    `size` is the session's last known prompt size in tokens, on the safe
+    side, or None in a new session. `max_output` is the most output the run
+    asks for in one call, and `max_prompt_tokens` the cap on every model's
+    limit. A model fits when its limit holds `size`.
     """
 
     private: bool
     size: int | None
     max_output: int
+    max_prompt_tokens: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,17 +103,24 @@ def choose(
 ) -> Choice | Keep | NoModel:
     """Give the model a run uses next.
 
-    A run starts on the first name that fits and moves only up, one choice
-    at a time, and only when a signal stands.
+    A run starts on the first name that is up and fits, and moves only up,
+    one choice at a time, and only when a signal stands. At the start, the
+    size only moves the run up the ladder: when no model that is up fits,
+    the run starts on the first that is up, since the context step can make
+    the history shorter. No model is given only when none is up.
     """
     route = route_for(routes, call.private)
     ladder = allowed(route, models, call.private)
     if state.position is None:
-        for place, name in ladder:
-            if _fits(models[name], name, call, state):
-                reason = "start" if place == ladder[0][0] else "skipped"
-                return Choice(route.id, name, place, reason)
-        return NoModel(route.id, tuple(name for _, name in ladder))
+        up = [(place, name) for place, name in ladder if state.health.get(name, True)]
+        fitting = [
+            entry for entry in up if _fits(models[entry[1]], entry[1], call, state)
+        ]
+        if not up:
+            return NoModel(route.id, tuple(name for _, name in ladder))
+        place, name = (fitting or up)[0]
+        reason = "start" if place == ladder[0][0] else "skipped"
+        return Choice(route.id, name, place, reason)
     if state.signal is None:
         return Keep()
     current = models[route.models[state.position]].window
@@ -138,5 +148,5 @@ def has_model_above(
 
 
 def _fits(profile: ModelProfile, name: str, call: ModelCall, state: RouteState) -> bool:
-    needed = (call.size or 0) + call.max_output
-    return state.health.get(name, True) and profile.window >= needed
+    limit = prompt_limit(profile.window, call.max_output, call.max_prompt_tokens)
+    return state.health.get(name, True) and limit >= (call.size or 0)

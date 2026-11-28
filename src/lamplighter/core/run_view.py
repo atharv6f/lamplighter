@@ -6,6 +6,9 @@ from dataclasses import dataclass
 from typing import Literal
 
 from lamplighter.core.event_types import (
+    COMPACTION,
+    COMPACTION_REQUEST,
+    CONTEXT_TOO_LARGE,
     MODEL_REQUEST,
     MODEL_RESPONSE,
     READ_VERSION,
@@ -16,6 +19,7 @@ from lamplighter.core.event_types import (
 )
 from lamplighter.core.harness_texts import without_repeat_warning
 from lamplighter.core.model_choice import Signal
+from lamplighter.core.reductions import forced_compaction, summary_of
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import is_whole, tool_calls
 from lamplighter.core.route_signals import standing_signal
@@ -127,6 +131,24 @@ class Ending:
 
 
 @dataclass(frozen=True, slots=True)
+class FailedCompaction:
+    """A summary call whose reply is no summary: what that reply was."""
+
+    reply: Reply
+
+
+@dataclass(frozen=True, slots=True)
+class ContextTooLarge:
+    """What must stay word for word did not fit: its estimate and the limit."""
+
+    estimate: int
+    limit: int
+
+
+type ContextFailure = FailedCompaction | ContextTooLarge
+
+
+@dataclass(frozen=True, slots=True)
 class RunView:
     """What the session's events say about its open run, and nothing else.
 
@@ -136,13 +158,25 @@ class RunView:
 
     `session_private` says whether any run of the session was private.
     `session_size` is the estimate saved on the session's newest model
-    request that has one, in this run or an earlier one. With none, it is
+    request that has one, in this run or an earlier one, or on a newer
+    `context_too_large` of the open run, which says what did not fit. A
+    run that has ended does not carry its `context_too_large` on, so a new
+    run is not held to it. With none, it is
     the prompt plus the output of the session's last reply whose counts
     split the prompt. The estimate is on the safe side, so it may be above
     the next prompt's true count. It is None when neither is saved. `route`
-    is the run's last choice, and `signal` the one standing since it. `bad_streak`
-    and the repeat rule count only what came after that choice, so a model
-    the run has just moved to starts with the chances the first one had.
+    is the run's last choice, and `signal` the one standing since it.
+    `bad_streak` and the repeat rule count only what came after that
+    choice, so a model the run has just moved to starts with the chances
+    the first one had.
+
+    A summary call counts as a step, and its reply's time, tokens and cost
+    are used as a step's are. `context_failure` is the run's newest event
+    when it says the context step could not go on: a summary that failed,
+    or `context_too_large`. Any later event clears it. `forced_compaction`
+    says the open run's newest reply was refused as too large and no
+    compaction has been made for it yet, and `newest_compaction` is the
+    seq of the run's newest `compaction`, or 0.
     """
 
     last_seq: int
@@ -163,6 +197,9 @@ class RunView:
     ending: Ending | None = None
     route: RouteFact | None = None
     signal: Signal | None = None
+    context_failure: ContextFailure | None = None
+    forced_compaction: bool = False
+    newest_compaction: int = 0
 
 
 @dataclass
@@ -182,6 +219,7 @@ class _Tally:
     ending: Ending | None = None
     route: RouteFact | None = None
     after_route: int = 0
+    newest_compaction: int = 0
 
 
 def view_of(events: Sequence[Event]) -> RunView | Failure:
@@ -200,15 +238,18 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
                 source=_SOURCE,
             )
     try:
+        start = _open_run_start(events)
         base = RunView(
             last_seq=events[-1].seq if events else 0,
             session_exists=bool(events),
             event_ids={event.event_id: event.seq for event in events},
             session_private=session_is_private(events),
-            session_size=_session_size(events),
+            session_size=_session_size(events, start),
         )
-        start = _open_run_start(events)
-        return base if start is None else _run_view(base, events[start:])
+        if start is None:
+            return base
+        run = events[start:]
+        return _run_view(base, run, forced_compaction(events))
     except ValueError:
         return Failure(
             kind="fatal",
@@ -227,7 +268,7 @@ def _open_run_start(events: Sequence[Event]) -> int | None:
     return None
 
 
-def _run_view(base: RunView, run: Sequence[Event]) -> RunView:
+def _run_view(base: RunView, run: Sequence[Event], forced: bool) -> RunView:
     first = run[0]
     config_id = first.payload.get("config_id")
     tally = _Tally(
@@ -259,7 +300,19 @@ def _run_view(base: RunView, run: Sequence[Event]) -> RunView:
         ending=tally.ending,
         route=tally.route,
         signal=standing_signal(run[tally.after_route :]) if tally.route else None,
+        context_failure=_context_failure(run[-1]),
+        forced_compaction=forced,
+        newest_compaction=tally.newest_compaction,
     )
+
+
+def _context_failure(newest: Event) -> ContextFailure | None:
+    if newest.type == CONTEXT_TOO_LARGE:
+        return ContextTooLarge(_whole(newest, "estimate"), _whole(newest, "limit"))
+    if newest.type == COMPACTION:
+        reply = from_stored(Reply, newest.payload)
+        return FailedCompaction(reply) if summary_of(reply) is None else None
+    return None
 
 
 def _count(
@@ -273,6 +326,11 @@ def _count(
         tally.last_reply = None
     elif event.type == MODEL_RESPONSE:
         _count_reply(tally, calls, intents, event)
+    elif event.type == COMPACTION_REQUEST:
+        tally.step += 1
+    elif event.type == COMPACTION:
+        _count_use(tally, event, from_stored(Reply, event.payload))
+        tally.newest_compaction = event.seq
     elif event.type == TOOL_INTENT:
         place = _unanswered(tally, calls, _text(event, "call_id"))
         if place is not None:
@@ -284,7 +342,13 @@ def _count(
             calls[place] = dataclasses.replace(
                 calls[place], result=without_repeat_warning(_text(event, "text"))
             )
-    elif event.type == ROUTE_DECIDED:
+    else:
+        _count_mark(tally, event)
+
+
+def _count_mark(tally: _Tally, event: Event) -> None:
+    # The events that mark where the run is: its choice and its ending.
+    if event.type == ROUTE_DECIDED:
         tally.route = RouteFact(
             route_id=_text(event, "route_id"),
             model=_text(event, "model"),
@@ -309,10 +373,7 @@ def _count_reply(
     event: Event,
 ) -> None:
     reply = from_stored(Reply, event.payload)
-    tally.used_ms += event.duration_ms or 0
-    tally.used_tokens += _tokens(reply.usage)
-    cost = event.payload.get("cost_micro_dollars")
-    tally.used_micro_dollars += cost if type(cost) is int else 0
+    _count_use(tally, event, reply)
     tally.last_reply = LastReply(reply=reply, event_id=event.event_id, seq=event.seq)
     if not is_whole(reply):
         tally.bad_streak += 1
@@ -327,6 +388,13 @@ def _count_reply(
         CallRecord(key=call_key(call), reply_seq=event.seq, result=None)
         for call in tool_calls(reply)
     )
+
+
+def _count_use(tally: _Tally, event: Event, reply: Reply) -> None:
+    tally.used_ms += event.duration_ms or 0
+    tally.used_tokens += _tokens(reply.usage)
+    cost = event.payload.get("cost_micro_dollars")
+    tally.used_micro_dollars += cost if type(cost) is int else 0
 
 
 def _unanswered(tally: _Tally, calls: list[CallRecord], call_id: str) -> int | None:
@@ -385,10 +453,16 @@ def call_key(call: ToolCallPart) -> tuple[str, str, str]:
     return (call.name, "json", saved_json(call.arguments))
 
 
-def _session_size(events: Sequence[Event]) -> int | None:
-    for event in reversed(events):
+def _session_size(events: Sequence[Event], run_start: int | None) -> int | None:
+    for place in range(len(events) - 1, -1, -1):
+        event = events[place]
         estimate = event.payload.get("estimate")
-        if event.type == MODEL_REQUEST and type(estimate) is int:
+        if type(estimate) is not int:
+            continue
+        if event.type == MODEL_REQUEST:
+            return estimate
+        in_open_run = run_start is not None and place > run_start
+        if event.type == CONTEXT_TOO_LARGE and in_open_run:
             return estimate
     # A session whose requests were all saved before they were sized.
     for event in reversed(events):
