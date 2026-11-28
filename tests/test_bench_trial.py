@@ -53,6 +53,7 @@ from lamplighter.ports import (
     canonical_json,
 )
 from tests.model_by_request import ModelByRequest, assistant_turns, model_set
+from tests.own_folder_guard import MADE_UP_OWN
 from tests.terminal_kit import Screen, typed
 from tests.tooling_kit import with_tool_folders
 
@@ -247,14 +248,20 @@ class Trial:
 def quick_settings(**values: str) -> str:
     """The repo's settings, fit to the scripted model's profile.
 
-    No model retries, so that an outage ends at once.
+    No model retries, so that an outage ends at once, and a made-up own
+    folder, since a child process that reads these settings has no guard.
     """
     return fitted(SETTINGS.read_text(), **values)
 
 
 def fitted(text: str, **values: str) -> str:
     """Give the settings text fit to the scripted model's profile, as above."""
-    fit = {"model_retries": "0", "cache_hints": "0", "model_max_output": "1_000"}
+    fit = {
+        "model_retries": "0",
+        "cache_hints": "0",
+        "model_max_output": "1_000",
+        "own_dir": f'"{MADE_UP_OWN}"',
+    }
     for name, value in {**fit, **values}.items():
         old = next(line for line in text.splitlines() if line.startswith(f"{name} ="))
         text = text.replace(old, f"{name} = {value}")

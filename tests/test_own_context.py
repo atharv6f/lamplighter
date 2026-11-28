@@ -1,12 +1,15 @@
 """Your own folder as the settings read it: kept, left out, or stopping all."""
 
+import re
 from pathlib import Path
 
 import pytest
 
+from lamplighter.adapters.builtin_tools import LoadableSkill, body_text
 from lamplighter.app.config import Config, load_config
 from lamplighter.app.main import tool_entries
-from tests.settings_text import GOOD
+from lamplighter.core import harness_texts
+from tests.settings_text import GOOD, with_local
 from tests.test_own_files import write_skill
 
 
@@ -65,6 +68,52 @@ def test_a_skill_over_its_share_of_the_room_is_left_out_with_its_line(
     assert line.startswith("The skill in skills/long is left out: its body would be")
     assert "over the 48" in line and "context.result_permille" in line
     assert all("long" not in path for path, _ in config.own.files)
+
+
+def test_a_skill_that_fits_only_without_the_repeat_warning_is_left_out(
+    tmp_path: Path,
+) -> None:
+    # The share is read from the line of a skill far over it. A loaded body
+    # may end in the repeat warning, so a body whose result is exactly the
+    # share without the warning is over it, and one shorter by the warning
+    # is kept. At 2 bytes a token the share is twice its tokens in bytes.
+    fifty = ("result_permille = 250", "result_permille = 50")
+    write_skill(tmp_path / "over" / "own", "long", body="x" * 12_000)
+    (line,) = loaded(tmp_path / "over", fifty).own.refused
+    found = re.search(r"over the (\d+) that", line)
+    assert found is not None
+    most = int(found.group(1))
+    wrapper = len(body_text(LoadableSkill("long", "", ())).encode("utf-8"))
+    warning = len(("\n\n" + harness_texts.REPEAT_WARNING).encode("utf-8"))
+    write_skill(tmp_path / "exact" / "own", "long", body="x" * (2 * most - wrapper))
+    exact = loaded(tmp_path / "exact", fifty).own
+    assert exact.skills == ()
+    assert f"over the {most} that" in exact.refused[0]
+    kept_body = "x" * (2 * most - wrapper - warning)
+    write_skill(tmp_path / "kept" / "own", "long", body=kept_body)
+    assert [skill.name for skill in loaded(tmp_path / "kept", fifty).own.skills] == [
+        "long"
+    ]
+
+
+def test_a_skill_must_fit_the_share_of_the_smallest_room_of_any_ladder(
+    tmp_path: Path,
+) -> None:
+    # The local model's limit is 64,536 and the frontier model's 99,000.
+    # At 50 permille a body of 8,000 bytes, about 4,000 tokens, is under
+    # the frontier model's share of about 4,840 and over the local one's of
+    # about 3,120.
+    write_skill(tmp_path / "own", "long", body="x" * 8_000)
+    fifty = ("result_permille = 250", "result_permille = 50")
+    assert [skill.name for skill in loaded(tmp_path, fifty).own.skills] == ["long"]
+    text = with_local(GOOD).replace(
+        'own_dir = "~/made-up-own"', f'own_dir = "{tmp_path / "own"}"'
+    )
+    path = tmp_path / "both.toml"
+    path.write_text(text.replace(*fifty))
+    both = load_config(path).own
+    assert both.skills == ()
+    assert "over the 31" in both.refused[0]
 
 
 def test_a_reference_over_the_characters_of_a_result_is_left_out(

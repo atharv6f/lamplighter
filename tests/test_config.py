@@ -467,6 +467,7 @@ def test_the_context_settings_are_read_with_the_home_folder_filled_in(
         ("after_reduction_permille = 500\n", "after_reduction_permille = 800\n"),
         ("after_reduction_permille = 500\n", "after_reduction_permille = 251\n"),
         ("result_permille = 250\n", "result_permille = 500\n"),
+        ("result_permille = 250\n", "result_permille = 50\n"),
         ("pinned_user_permille = 125\n", "pinned_user_permille = 0\n"),
         ("pinned_user_permille = 125\n", "pinned_user_permille = 250\n"),
         ("summary_max_output = 8_000\n", "summary_max_output = 500\n"),
@@ -474,7 +475,9 @@ def test_the_context_settings_are_read_with_the_home_folder_filled_in(
         ("estimate_bytes_per_token = 2\n", "estimate_bytes_per_token = 1\n"),
         ("estimate_bytes_per_token = 2\n", "estimate_bytes_per_token = 4\n"),
         ("max_instructions_tokens = 4_000\n", "max_instructions_tokens = 0\n"),
+        ("max_instructions_tokens = 4_000\n", "max_instructions_tokens = 32_000\n"),
         ("max_skills_index_tokens = 2_000\n", "max_skills_index_tokens = 32_000\n"),
+        ("max_skills_index_tokens = 2_000\n", "max_skills_index_tokens = 0\n"),
         ('own_dir = "~/made-up-own"', 'own_dir = "/made-up/own"'),
     ],
 )
@@ -483,6 +486,42 @@ def test_a_context_setting_at_the_edge_of_its_range_is_accepted(
 ) -> None:
     assert good in GOOD
     load_config(write(tmp_path, GOOD.replace(good, edge)))
+
+
+@pytest.mark.parametrize(
+    ("changes", "edge"),
+    [
+        (
+            [("max_prompt_tokens = 100_000", "max_prompt_tokens = 7_999")],
+            "max_prompt_tokens = 8_000",
+        ),
+        (
+            [("keep_recent_permille = 250", "keep_recent_permille = 501")],
+            "keep_recent_permille = 500",
+        ),
+    ],
+)
+def test_a_context_setting_just_past_its_range_is_refused_by_the_range_alone(
+    tmp_path: Path, changes: list[tuple[str, str]], edge: str
+) -> None:
+    # Every other check passes with these: four bytes a token make the
+    # front small enough for the least limit, and the mark after a
+    # reduction is above the most recent share.
+    others = [
+        ("estimate_bytes_per_token = 2", "estimate_bytes_per_token = 4"),
+        ("after_reduction_permille = 500", "after_reduction_permille = 800"),
+    ]
+    text = GOOD
+    for old, new in others + changes:
+        assert old in text
+        text = text.replace(old, new)
+    with pytest.raises(ValueError, match="must be from"):
+        load_config(write(tmp_path, text))
+    name = edge.split(" = ")[0]
+    taken = text.replace(changes[0][1], edge)
+    assert getattr(load_config(write(tmp_path, taken)).context, name) == int(
+        edge.split(" = ")[1].replace("_", "")
+    )
 
 
 def test_the_least_limit_passes_its_range_but_not_the_front_of_the_built_in_tools(

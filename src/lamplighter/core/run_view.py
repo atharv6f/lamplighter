@@ -138,9 +138,9 @@ class RunView:
     `session_size` is the estimate saved on the session's newest model
     request that has one, in this run or an earlier one. With none, it is
     the prompt plus the output of the session's last reply whose counts
-    split the prompt. It is a lower bound on the next prompt, or None when
-    neither is saved. `route` is the
-    run's last choice, and `signal` the one standing since it. `bad_streak`
+    split the prompt. The estimate is on the safe side, so it may be above
+    the next prompt's true count. It is None when neither is saved. `route`
+    is the run's last choice, and `signal` the one standing since it. `bad_streak`
     and the repeat rule count only what came after that choice, so a model
     the run has just moved to starts with the chances the first one had.
     """

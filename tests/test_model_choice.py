@@ -1,6 +1,5 @@
 """The model choice: the worked cases, and its laws over random tables and runs."""
 
-import dataclasses
 import random
 from collections.abc import Mapping
 
@@ -56,9 +55,7 @@ UP = {"local": True, "frontier": True}
 
 
 def call(private: bool = False, size: int | None = None) -> ModelCall:
-    return ModelCall(
-        private=private, size=size, max_output=16_000, max_prompt_tokens=1_000_000
-    )
+    return ModelCall(private=private, size=size, max_output=16_000)
 
 
 def state(
@@ -126,22 +123,6 @@ def test_a_name_fits_only_with_room_for_the_whole_reply() -> None:
     over = call(size=65_536 - 16_000 + 1)
     assert choose((DEFAULT,), MODELS, over, state()) == Choice(
         "default", "frontier", 1, "skipped"
-    )
-
-
-def test_a_name_fits_only_when_its_limit_holds_the_size() -> None:
-    # A cap of 30,000 binds under the local model's window less its output,
-    # 49,536, so the limit is the cap.
-    capped = ModelCall(
-        private=False, size=30_000, max_output=16_000, max_prompt_tokens=30_000
-    )
-    assert choose((DEFAULT,), MODELS, capped, state()) == Choice(
-        "default", "local", 0, "start"
-    )
-    # The cap binds the frontier model too, though its window holds far more.
-    over = dataclasses.replace(capped, size=30_001)
-    assert choose((DEFAULT,), MODELS, over, state()) == NoModel(
-        "default", ("local", "frontier")
     )
 
 
@@ -220,10 +201,7 @@ def test_the_laws_hold_over_random_tables_and_runs() -> None:
             signal = rng.choice((None, *SIGNALS)) if position is not None else None
             health = {n: rng.random() < 0.8 for n in NAMES}
             asked = ModelCall(
-                private,
-                rng.choice((None, 1_000, 20_000, 60_000, 500_000)),
-                16_000,
-                rng.choice((100_000, 1_000_000)),
+                private, rng.choice((None, 1_000, 20_000, 60_000, 500_000)), 16_000
             )
             where = RouteState(position, signal, health)
             answer = choose(routes, models, asked, where)

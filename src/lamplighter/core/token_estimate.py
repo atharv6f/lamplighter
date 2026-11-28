@@ -21,9 +21,6 @@ from lamplighter.ports import (
     saved_json,
 )
 
-# Each request type, with the reply type whose `cause` names it.
-_ASKED_AND_ANSWERED = {MODEL_RESPONSE: MODEL_REQUEST}
-
 
 @dataclass(frozen=True, slots=True)
 class Rate:
@@ -106,12 +103,12 @@ def find_anchor(events: Sequence[Event], model_name: str) -> Anchor | None:
     asked: dict[str, int] = {}
     found: Anchor | None = None
     for event in events:
-        if event.type in _ASKED_AND_ANSWERED.values():
+        if event.type == MODEL_REQUEST:
             size = event.payload.get("size_bytes")
             named = event.payload.get("model_name") == model_name
             if named and type(size) is int and size >= 1:
                 asked[event.event_id] = size
-        elif event.type in _ASKED_AND_ANSWERED and event.cause in asked:
+        elif event.type == MODEL_RESPONSE and event.cause in asked:
             tokens = input_tokens(event.payload)
             if tokens is not None:
                 found = Anchor(asked[event.cause], tokens)

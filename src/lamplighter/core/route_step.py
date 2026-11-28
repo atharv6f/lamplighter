@@ -67,12 +67,7 @@ async def route_step(
         name: "up" if answer is None else answer.kind
         for name, answer in (await ask_health(deps.health, asked)).items()
     }
-    call = ModelCall(
-        private,
-        view.session_size,
-        spec.model_max_output,
-        spec.context.max_prompt_tokens,
-    )
+    call = ModelCall(private, view.session_size, spec.model_max_output)
     position = None if view.route is None else view.route.position
     up = {name: answer == "up" for name, answer in answers.items()}
     answer = choose(spec.routes, known, call, RouteState(position, signal, up))

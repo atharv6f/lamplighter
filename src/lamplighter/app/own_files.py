@@ -9,6 +9,7 @@ refused and never followed.
 import errno
 import hashlib
 import os
+import re
 import stat
 from dataclasses import dataclass
 from pathlib import Path
@@ -26,6 +27,13 @@ _REFERENCE_ENDINGS = (".md", ".txt")
 MOST_SKILL_FILE_BYTES = 1_048_576
 
 type FileHash = tuple[str, str]
+
+# What a name is, looked at without following it.
+_LINK, _FOLDER, _FILE, _OTHER = "link", "folder", "file", "other"
+_LINK_REASON = "is a symbolic link, which is never followed"
+# The characters a reference's name may hold. A name is put in the model's
+# text and on the terminal as it is, so it holds no quote, tag or control.
+_PLAIN_NAME = re.compile(r"[A-Za-z0-9._-]+")
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,7 +84,7 @@ def read_own_folder(
     kind = _kind(None, str(own_dir))
     if kind is None:
         return OwnFolder(None, None, (), ())
-    if kind != "folder":
+    if kind != _FOLDER:
         raise ValueError(f"context.own_dir {own_dir} {_kind_reason(kind)}")
     try:
         folder = os.open(own_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
@@ -96,18 +104,28 @@ def read_own_folder(
 
 
 def refused_line(folder: str, reason: str) -> str:
-    """Give the line that says a skill was left out, and why."""
-    return f"The skill in {SKILLS}/{folder} is left out: {reason}."
+    """Give the line that says a skill was left out, and why.
+
+    A folder name of other characters than letters, digits, ".", "-" and
+    "_" is shown as Python writes it, so no character of it reaches the
+    terminal as itself.
+    """
+    return f"The skill in {SKILLS}/{_shown(folder)} is left out: {reason}."
+
+
+def _shown(name: str) -> str:
+    return name if _PLAIN_NAME.fullmatch(name) else ascii(name)
 
 
 def _instructions(
     folder: int, most_tokens: int, bytes_per_token: int
 ) -> tuple[str, str] | str | None:
     most_bytes = most_tokens * bytes_per_token
-    try:
-        found = os.stat(INSTRUCTIONS, dir_fd=folder, follow_symlinks=False)
-    except FileNotFoundError:
+    found = _look(folder, INSTRUCTIONS)
+    if found is None:
         return None
+    if isinstance(found, str):
+        return found
     size = found.st_size
     # A link or a folder is refused by the read below, with its own reason.
     if stat.S_ISREG(found.st_mode) and size > most_bytes:
@@ -131,7 +149,7 @@ def _skills(folder: int) -> tuple[tuple[ReadSkill, ...], tuple[str, ...]]:
     kind = _kind(folder, SKILLS)
     if kind is None:
         return (), ()
-    if kind != "folder":
+    if kind != _FOLDER:
         return (), (f"No skill is read: {SKILLS} {_kind_reason(kind)}.",)
     skills_folder = _open_folder(folder, SKILLS)
     if isinstance(skills_folder, str):
@@ -143,10 +161,11 @@ def _skills(folder: int) -> tuple[tuple[ReadSkill, ...], tuple[str, ...]]:
             if name.startswith("."):
                 continue
             kind = _kind(skills_folder, name)
-            if kind == "link":
-                refused.append(refused_line(name, _kind_reason(kind)))
+            # A name gone since the list was read is not a skill any more.
+            if kind is None or kind in (_FILE, _OTHER):
                 continue
-            if kind != "folder":
+            if kind != _FOLDER:
+                refused.append(refused_line(name, _kind_reason(kind)))
                 continue
             read = _skill(skills_folder, name)
             if isinstance(read, str):
@@ -211,47 +230,72 @@ def _references(folder: int) -> tuple[tuple[str, bytes], ...] | str:
     kind = _kind(folder, REFERENCES)
     if kind is None:
         return ()
-    if kind != "folder":
+    if kind != _FOLDER:
         return f"{REFERENCES} {_kind_reason(kind)}"
     opened = _open_folder(folder, REFERENCES)
     if isinstance(opened, str):
         return f"{REFERENCES} {opened}"
-    found: list[tuple[str, bytes]] = []
     try:
-        for file in sorted(os.listdir(opened)):
-            kind = _kind(opened, file)
-            if not file.endswith(_REFERENCE_ENDINGS) or kind not in ("file", "link"):
-                continue
-            data = _read_file(opened, file, MOST_SKILL_FILE_BYTES)
-            if isinstance(data, str):
-                return f"{REFERENCES}/{file} {data}"
-            if data is not None:
-                found.append((file, data))
+        return _reference_files(opened)
     finally:
         os.close(opened)
-    if len(found) > MOST_REFERENCES:
+
+
+def _reference_files(opened: int) -> tuple[tuple[str, bytes], ...] | str:
+    # The names are checked and counted before any file is read.
+    names: list[str] = []
+    for file in sorted(os.listdir(opened)):
+        kind = _kind(opened, file)
+        if not file.endswith(_REFERENCE_ENDINGS) or kind in (None, _FOLDER):
+            continue
+        if not _PLAIN_NAME.fullmatch(file):
+            return (
+                f"{REFERENCES}/{_shown(file)} has a name of other characters than"
+                ' letters, digits, ".", "-" and "_"'
+            )
+        names.append(file)
+    if len(names) > MOST_REFERENCES:
         return f"it has more than {MOST_REFERENCES} references"
+    found: list[tuple[str, bytes]] = []
+    for file in names:
+        data = _read_file(opened, file, MOST_SKILL_FILE_BYTES)
+        if isinstance(data, str):
+            return f"{REFERENCES}/{file} {data}"
+        if data is not None:
+            found.append((file, data))
     return tuple(found)
 
 
-def _kind(folder: int | None, name: str) -> str | None:
-    # What the name is, without following it: None when it is not there.
-    # A name with no folder is a path.
+def _look(folder: int | None, name: str) -> os.stat_result | str | None:
+    # What the name is, without following it: None when it is not there,
+    # or why it cannot be looked at. A name with no folder is a path.
     try:
-        found = os.stat(name, dir_fd=folder, follow_symlinks=False)
+        return os.stat(name, dir_fd=folder, follow_symlinks=False)
     except FileNotFoundError:
         return None
+    except OSError as error:
+        return _why(error)
+
+
+def _kind(folder: int | None, name: str) -> str | None:
+    # One of the four kinds, None when it is not there, or why it cannot be
+    # looked at.
+    found = _look(folder, name)
+    if found is None or isinstance(found, str):
+        return found
     if stat.S_ISLNK(found.st_mode):
-        return "link"
+        return _LINK
     if stat.S_ISDIR(found.st_mode):
-        return "folder"
-    return "file" if stat.S_ISREG(found.st_mode) else "other"
+        return _FOLDER
+    return _FILE if stat.S_ISREG(found.st_mode) else _OTHER
 
 
 def _kind_reason(kind: str) -> str:
-    if kind == "link":
-        return "is a symbolic link, which is never followed"
-    return "is not a folder"
+    if kind == _LINK:
+        return _LINK_REASON
+    if kind in (_FILE, _OTHER):
+        return "is not a folder"
+    return kind
 
 
 def _open_folder(folder: int, name: str) -> int | str:
@@ -265,28 +309,39 @@ def _open_folder(folder: int, name: str) -> int | str:
 
 def _read_file(folder: int, name: str, most_bytes: int) -> bytes | str | None:
     # The bytes of a regular file, None when there is none, or why it was
-    # refused. The read stops one byte past the limit, so a file that grows
-    # while it is read is refused too.
+    # refused. It is opened without waiting, so a pipe swapped in after the
+    # look cannot hold the start, and the open file must be a regular one.
+    # The read stops one byte past the limit, so a file that grows while it
+    # is read is refused too.
     kind = _kind(folder, name)
     if kind is None:
         return None
-    if kind == "link":
-        return _kind_reason(kind)
-    if kind != "file":
+    if kind not in (_FILE, _LINK, _FOLDER, _OTHER):
+        return kind
+    if kind == _LINK:
+        return _LINK_REASON
+    if kind != _FILE:
         return "is not a regular file"
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
     try:
-        opened = os.open(name, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=folder)
+        opened = os.open(name, flags, dir_fd=folder)
     except OSError as error:
         return _why(error)
     try:
-        size = os.fstat(opened).st_size
-        if size > most_bytes:
-            return f"is {size} bytes, over the most of {most_bytes}"
-        data = _read_up_to(opened, most_bytes + 1)
+        return _read_opened(opened, most_bytes)
     except OSError as error:
         return _why(error)
     finally:
         os.close(opened)
+
+
+def _read_opened(opened: int, most_bytes: int) -> bytes | str:
+    found = os.fstat(opened)
+    if not stat.S_ISREG(found.st_mode):
+        return "is not a regular file"
+    if found.st_size > most_bytes:
+        return f"is {found.st_size} bytes, over the most of {most_bytes}"
+    data = _read_up_to(opened, most_bytes + 1)
     if len(data) > most_bytes:
         return f"grew past the most of {most_bytes} bytes while it was read"
     return data
@@ -306,7 +361,7 @@ def _read_up_to(opened: int, most: int) -> bytes:
 
 def _why(error: OSError) -> str:
     if error.errno == errno.ELOOP:
-        return "is a symbolic link, which is never followed"
+        return _LINK_REASON
     if error.errno == errno.ENOTDIR:
         return "is not a folder"
     return f"cannot be read: {error.strerror}"

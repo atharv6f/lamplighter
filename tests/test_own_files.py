@@ -82,12 +82,17 @@ def a_link(own: Path) -> None:
     (own / "AGENTS.md").symlink_to(own / "elsewhere.md")
 
 
+def a_pipe(own: Path) -> None:
+    os.mkfifo(own / "AGENTS.md")
+
+
 @pytest.mark.parametrize(
     ("make", "why"),
     [
         (not_utf8, "not UTF-8"),
         (a_folder, "not a regular file"),
         (a_link, "symbolic link"),
+        (a_pipe, "not a regular file"),
     ],
 )
 def test_agents_md_that_cannot_be_used_stops_everything(
@@ -111,6 +116,12 @@ def test_an_own_folder_that_is_a_file_is_refused(tmp_path: Path) -> None:
     (tmp_path / "own").write_text("")
     with pytest.raises(ValueError, match="not a folder"):
         read(tmp_path / "own")
+
+
+def test_an_own_folder_under_a_file_is_refused(tmp_path: Path) -> None:
+    (tmp_path / "file").write_text("")
+    with pytest.raises(ValueError, match="own_dir .* is not a folder"):
+        read(tmp_path / "file" / "own")
 
 
 def test_a_skill_is_read_with_its_references_and_the_hash_of_each_file(
@@ -156,6 +167,14 @@ def test_a_hidden_folder_and_a_file_under_skills_are_passed_over_silently(
     write_skill(tmp_path, "kept")
     (tmp_path / "skills" / ".hidden").mkdir()
     (tmp_path / "skills" / "README.md").write_text("Not a skill.")
+    found = read(tmp_path)
+    assert [skill.name for skill in found.skills] == ["kept"]
+    assert found.refused == ()
+
+
+def test_a_pipe_under_skills_is_passed_over_silently(tmp_path: Path) -> None:
+    write_skill(tmp_path, "kept")
+    os.mkfifo(tmp_path / "skills" / "pipe")
     found = read(tmp_path)
     assert [skill.name for skill in found.skills] == ["kept"]
     assert found.refused == ()
@@ -277,3 +296,105 @@ def test_a_skill_file_that_cannot_be_opened_is_refused(tmp_path: Path) -> None:
     place = write_skill(tmp_path, "locked")
     (place / "SKILL.md").chmod(0)
     assert "SKILL.md cannot be read" in refusal(tmp_path, "locked")
+
+
+def test_a_skill_file_that_is_a_pipe_is_refused_without_waiting(
+    tmp_path: Path,
+) -> None:
+    write_skill(tmp_path, "kept")
+    place = write_skill(tmp_path, "piped")
+    (place / "SKILL.md").unlink()
+    os.mkfifo(place / "SKILL.md")
+    assert "SKILL.md is not a regular file" in refusal(tmp_path, "piped")
+
+
+def test_a_reference_that_is_a_pipe_is_refused(tmp_path: Path) -> None:
+    write_skill(tmp_path, "kept")
+    place = write_skill(tmp_path, "piped", references={})
+    os.mkfifo(place / "references" / "a.md")
+    assert "references/a.md is not a regular file" in refusal(tmp_path, "piped")
+
+
+def test_a_pipe_put_in_after_the_look_is_refused_without_waiting(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The look sees a regular file, as it would just before a pipe takes
+    # the file's place. The open must not wait for a writer, and the open
+    # file is looked at again.
+    write_skill(tmp_path, "kept")
+    place = write_skill(tmp_path, "swapped")
+    (place / "SKILL.md").rename(tmp_path / "regular.md")
+    os.mkfifo(place / "SKILL.md")
+    real_stat = os.stat
+    regular = real_stat(tmp_path / "regular.md")
+
+    def stat_as_before(
+        path: str, *, dir_fd: int | None = None, follow_symlinks: bool = True
+    ) -> os.stat_result:
+        if path == "SKILL.md":
+            return regular
+        return real_stat(path, dir_fd=dir_fd, follow_symlinks=follow_symlinks)
+
+    monkeypatch.setattr(os, "stat", stat_as_before)
+    assert "SKILL.md is not a regular file" in refusal(tmp_path, "swapped")
+
+
+def test_a_skill_file_that_grows_while_it_is_read_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The open file says it is small, as it was before it grew, and the
+    # read finds more than the most.
+    write_skill(tmp_path, "kept")
+    write_skill(tmp_path, "growing", body="x" * 1_048_576)
+    real_fstat = os.fstat
+
+    def small_then(opened: int) -> os.stat_result:
+        found = list(real_fstat(opened)[:10])
+        found[6] = 10
+        return os.stat_result(found)
+
+    monkeypatch.setattr(os, "fstat", small_then)
+    assert "grew past the most of 1048576 bytes" in refusal(tmp_path, "growing")
+
+
+def test_a_reference_with_a_name_of_other_characters_is_refused(
+    tmp_path: Path,
+) -> None:
+    write_skill(tmp_path, "kept")
+    place = write_skill(tmp_path, "odd", references={})
+    (place / "references" / 'a"<b>\x1b.md').write_text("R.")
+    line = refusal(tmp_path, "odd")
+    assert "has a name of other characters than letters" in line
+    assert "\x1b" not in line and "<b>" in line and "\\x1b" in line
+
+
+def test_names_are_checked_before_the_references_are_counted_or_read(
+    tmp_path: Path,
+) -> None:
+    write_skill(tmp_path, "kept")
+    many = {f"r{place:02}.md": "R." for place in range(33)}
+    place = write_skill(tmp_path, "odd", references=many)
+    (place / "references" / "r 99.md").write_text("R.")
+    (place / "references" / "r00.md").write_bytes(b"\xff")
+    assert "references/'r 99.md' has a name of other" in refusal(tmp_path, "odd")
+
+
+def test_a_skill_folder_name_of_other_characters_is_shown_escaped(
+    tmp_path: Path,
+) -> None:
+    write_skill(tmp_path, "kept")
+    write_skill(tmp_path, "odd\x1b[31m", name="odd")
+    (line,) = read(tmp_path).refused
+    assert line.startswith("The skill in skills/'odd\\x1b[31m' is left out: ")
+    assert "\x1b" not in line
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads a folder of mode 000")
+def test_a_skill_folder_that_cannot_be_opened_is_refused(tmp_path: Path) -> None:
+    write_skill(tmp_path, "kept")
+    place = write_skill(tmp_path, "locked")
+    place.chmod(0)
+    try:
+        assert "cannot be read" in refusal(tmp_path, "locked")
+    finally:
+        place.chmod(0o700)

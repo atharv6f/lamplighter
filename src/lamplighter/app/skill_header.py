@@ -19,16 +19,31 @@ _LONGEST_COMPATIBILITY = 500
 _KEYS = frozenset(
     {"name", "description", "license", "compatibility", "allowed-tools", "metadata"}
 )
-# YAML's marks for a block, a flow, an anchor, an alias, a tag, a comment,
-# a list item and a key, and its reserved marks. A plain value that starts
-# with one is read as something other than text.
-_PLAIN_STARTS = ("|", ">", "[", "{", "&", "*", "!", "#", "%", "@", "`", "- ", "? ")
-# Plain words and numbers that YAML reads as something other than text.
+# YAML's marks for a block, a flow and its separators, an anchor, an
+# alias, a tag, a comment, a list item and a key, and its reserved marks.
+# A plain value that starts with one is read as something other than text.
+_PLAIN_STARTS = (*"|>[]{},&*!#%@`", "- ", "? ")
+# Plain values that are YAML marks on their own: a list item, a key, and
+# the value and merge keys of YAML 1.1.
+_LONE_MARKS = frozenset({"-", "?", "=", "<<"})
+# Plain words and numbers that YAML reads as something other than text,
+# and the signs, points and underscores that some YAML readers take for
+# the start of a number and then fail on.
 _NOT_TEXT = re.compile(
     r"(~|null|true|false|yes|no|on|off|y|n|[-+]?[0-9._:]*[0-9][0-9a-fA-FxXoO._:+-]*"
-    r"|[-+]?\.(inf|nan))",
+    r"|[-+]?[._][0-9._]*|[-+]?\.(inf|nan))",
     re.IGNORECASE,
 )
+# A date and a time, which YAML 1.1 reads as a timestamp. A date alone is
+# a number to the pattern above.
+_TIMESTAMP = re.compile(
+    r"[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}([Tt]| +)[0-9]{1,2}:[0-9]{2}:[0-9]{2}"
+    r"(\.[0-9]*)? *(Z|[-+][0-9]{1,2}(:[0-9]{2})?)?"
+)
+# A tab, a control character, a line break YAML 1.1 reads that Python's
+# split does not, a byte order mark, and the two characters YAML never
+# takes. Any of them could make a YAML reader read the line another way.
+_NOT_IN_A_LINE = re.compile("[\x00-\x1f\x7f-\x9f\u2028\u2029\ufeff\ufffe\uffff]")
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,9 +99,9 @@ def _read_lines(lines: list[str]) -> dict[str, str] | str:
     metadata: set[str] = set()
     in_metadata = False
     for line in lines:
-        if "\t" in line[: len(line) - len(line.lstrip())]:
-            return "a header line starts with a tab"
-        if not line.strip():
+        if _NOT_IN_A_LINE.search(line) is not None:
+            return "a header line holds a tab or a control character"
+        if not line.strip(" "):
             continue
         if in_metadata and line.startswith("  "):
             problem = _metadata_line(line[2:], metadata)
@@ -104,6 +119,8 @@ def _metadata_line(line: str, seen: set[str]) -> str | None:
     read = _key_value(line, _METADATA_KEY, "metadata.")
     if isinstance(read, str):
         return read
+    if _not_text(read[0]):
+        return f"the metadata key {read[0]} is one YAML may not read as plain text"
     if read[0] in seen:
         return f"the header has metadata.{read[0]} twice"
     seen.add(read[0])
@@ -136,9 +153,9 @@ def _key_value(
     key, colon, rest = line.partition(":")
     if not colon or key_form.fullmatch(key) is None:
         return f"a header line is not key: value: {line[:60]!r}"
-    if not rest.startswith(" ") or not rest.strip():
+    if not rest.startswith(" ") or not rest.strip(" "):
         return f"{prefix}{key} has no value on its line"
-    value = _value(rest.strip())
+    value = _value(rest.strip(" "))
     if value is None:
         return (
             f"{prefix}{key} has a value that YAML may not read as plain text:"
@@ -157,9 +174,17 @@ def _value(raw: str) -> str | None:
         and ": " not in raw
         and " #" not in raw
         and not raw.endswith(":")
-        and _NOT_TEXT.fullmatch(raw) is None
+        and raw not in _LONE_MARKS
+        and not _not_text(raw)
     )
     return raw if plain_ok else None
+
+
+def _not_text(plain: str) -> bool:
+    return (
+        _NOT_TEXT.fullmatch(plain) is not None
+        or _TIMESTAMP.fullmatch(plain) is not None
+    )
 
 
 def _double_quoted(raw: str) -> str | None:
