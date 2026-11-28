@@ -2,7 +2,7 @@
 
 Working name. An always-on personal agent that runs on a Mac. It takes chores from a phone (Telegram) or a terminal chat, runs scheduled jobs, and checks its own results.
 
-The harness is written by hand in Python, to learn how one works.
+The harness is written in Python, with Claude writing the code and its author reviewing it, to learn how one works.
 
 ## Status
 
