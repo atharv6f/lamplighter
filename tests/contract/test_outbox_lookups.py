@@ -29,7 +29,7 @@ from tests.fake_clock import FakeClock
 ASK = ApprovalAsk(
     approval_id="appr-1",
     summary="Delete the made-up file notes.txt.",
-    needs_code=True,
+    code_reason="cannot_undo",
     expires_at="2026-11-26T08:35:13.000Z",
 )
 STAMP = Stamp(

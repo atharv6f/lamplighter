@@ -3,19 +3,29 @@
 from dataclasses import dataclass
 from typing import Literal
 
+# Why a question is answered only by typing its code, not by a press: the
+# change cannot be undone, the session has read text from outside, or the
+# change sets up a job that runs on its own.
+type CodeReason = Literal["cannot_undo", "outside_text", "standing_change"]
+
 
 @dataclass(frozen=True, slots=True)
 class ApprovalAsk:
     """What a channel needs to show a question as buttons.
 
-    `needs_code` is set for a change that cannot be undone, which only the
-    code answers. `expires_at` is in the saved time form.
+    `code_reason` is set for a question that only its code answers, and
+    says why. `expires_at` is in the saved time form.
     """
 
     approval_id: str
     summary: str
-    needs_code: bool
+    code_reason: CodeReason | None
     expires_at: str
+
+    @property
+    def needs_code(self) -> bool:
+        """Say whether only the code answers this question."""
+        return self.code_reason is not None
 
 
 @dataclass(frozen=True, slots=True)

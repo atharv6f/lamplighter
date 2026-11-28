@@ -7,6 +7,7 @@ again.
 
 import asyncio
 from collections.abc import Callable, Iterator, Sequence
+from contextlib import aclosing
 
 import pytest
 
@@ -15,7 +16,6 @@ from lamplighter.adapters.in_memory import InMemoryInbox
 from lamplighter.ports import (
     Accepted,
     Capabilities,
-    Channel,
     DeliveryReceipt,
     Failure,
     Inbound,
@@ -46,14 +46,25 @@ def note(text: str, seq: int = 3) -> Outbound:
     return Outbound(out_id=f"out-{seq}", session_id="sess-a", kind="reply", text=text)
 
 
-async def everything(channel: Channel) -> list[Inbound]:
-    return [message async for message in channel.receive()]
+async def everything(played: Played) -> list[Inbound]:
+    # Each message is acked, as the intake does, since a channel that keeps
+    # a place gives a message again until it is.
+    got: list[Inbound] = []
+    if played.count == 0:
+        return got
+    async with aclosing(played.channel.receive()) as arriving:
+        async for message in arriving:
+            got.append(message)
+            await played.channel.ack(message.native_id)
+            if len(got) == played.count:
+                break
+    return got
 
 
 def test_each_line_arrives_in_order_from_a_known_sender(kind: Kind) -> None:
     async def scenario() -> None:
         played = kind(["Hello there.", "Note one."])
-        got = await everything(played.channel)
+        got = await everything(played)
         assert [message.text for message in got] == ["Hello there.", "Note one."]
         assert [message.kind for message in got] == ["message", "message"]
         assert all(message.sender.verified for message in got)
@@ -66,7 +77,7 @@ def test_what_arrives_is_accepted_by_the_inbox_and_can_be_acked(kind: Kind) -> N
     async def scenario() -> None:
         played = kind(["Hello there."])
         inbox = InMemoryInbox(10_000)
-        for message in await everything(played.channel):
+        for message in await everything(played):
             accepted = await inbox.accept(message)
             assert isinstance(accepted, Accepted) and accepted.is_new
             assert await played.channel.ack(message.native_id) is None
@@ -77,7 +88,7 @@ def test_what_arrives_is_accepted_by_the_inbox_and_can_be_acked(kind: Kind) -> N
 def test_a_send_shows_the_text_and_gives_a_receipt(kind: Kind) -> None:
     async def scenario() -> None:
         played = kind([])
-        await everything(played.channel)
+        await everything(played)
         receipt = await played.channel.send(note("The kettle is on."))
         assert isinstance(receipt, DeliveryReceipt)
         assert "The kettle is on." in played.shown()
@@ -88,7 +99,7 @@ def test_a_send_shows_the_text_and_gives_a_receipt(kind: Kind) -> None:
 def test_a_second_send_shows_it_a_second_time(kind: Kind) -> None:
     async def scenario() -> None:
         played = kind([])
-        await everything(played.channel)
+        await everything(played)
         await played.channel.send(note("The kettle is on."))
         await played.channel.send(note("The kettle is on."))
         assert played.shown().count("The kettle is on.") == 2
@@ -100,21 +111,34 @@ def test_what_a_channel_can_do_stays_the_same_as_it_works(kind: Kind) -> None:
     async def scenario() -> None:
         played = kind(["Hello there."])
         before = played.channel.capabilities
-        await everything(played.channel)
+        await everything(played)
         await played.channel.send(note("The kettle is on."))
         assert played.channel.capabilities == before
 
     asyncio.run(scenario())
 
 
-def test_progress_returns_soon_and_shows_no_message(kind: Kind) -> None:
+def test_progress_returns_soon(kind: Kind) -> None:
     async def scenario() -> None:
         played = kind([])
-        await everything(played.channel)
         async with asyncio.timeout(10):
             await played.channel.show_progress("run-1", "Reading the made-up notes.")
             await played.channel.show_progress("run-1", "Writing the reply.")
-        assert "Reading the made-up notes." not in played.shown()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("name", ["scripted", "terminal"])
+def test_a_channel_that_cannot_edit_shows_no_progress(name: str) -> None:
+    # It could never replace the line, so each step would stay on screen.
+    async def scenario() -> None:
+        played = KINDS[name]([])
+        try:
+            assert not played.channel.capabilities.edits
+            await played.channel.show_progress("run-1", "Reading the made-up notes.")
+            assert "Reading the made-up notes." not in played.shown()
+        finally:
+            played.finish()
 
     asyncio.run(scenario())
 
@@ -153,7 +177,7 @@ def test_conversations_given_out_of_order_each_keep_their_own_order() -> None:
             inbound("a2", session="sess-a"),
         ]
         channel = ScriptedChannel(messages, FakeClock(), out_of_order=True)
-        got = [message.native_id for message in await everything(channel)]
+        got = [m.native_id for m in await everything(Played(channel, str, 3))]
         assert got == ["b1", "a1", "a2"]
 
     asyncio.run(scenario())

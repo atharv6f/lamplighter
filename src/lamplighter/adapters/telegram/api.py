@@ -1,0 +1,157 @@
+"""One call to the Telegram Bot API, and the Failure for each way it can go wrong.
+
+The token is revealed only to build a call's URL, and the URL is never
+logged or kept. No text of an `httpx` exception is used anywhere: each
+failure's message is this adapter's own.
+"""
+
+import logging
+import re
+from dataclasses import dataclass
+from typing import Any, Protocol, cast
+
+import httpx
+
+from lamplighter.adapters.wire_json import Unreadable, parse_object
+from lamplighter.ports import Failure, FailureEffect, FailureKind, JsonValue
+
+SOURCE = "Channel/telegram"
+_HOST = "api.telegram.org"
+_BASE = f"https://{_HOST}/bot"
+# A token of any other form would change the URL it is put in.
+_TOKEN_FORM = re.compile(r"[0-9]+:[A-Za-z0-9_-]+")
+# The longest part of Telegram's own words about a refusal that is kept.
+_MOST_DESCRIPTION = 200
+_MESSAGES: dict[int, tuple[FailureKind, str]] = {
+    400: ("invalid_input", "Telegram refused the request as wrong."),
+    401: ("fatal", "The Telegram token was refused."),
+    # A token that is not of the right form is not found.
+    404: ("fatal", "The Telegram token was refused."),
+    403: ("denied", "Telegram refused to deliver: the bot may be blocked."),
+    409: ("conflict", "Another program is reading this bot's messages."),
+    429: ("throttled", "Telegram asked for a slower pace."),
+}
+
+
+class _NoBotUrls(logging.Filter):
+    # httpx logs each request's URL at INFO, and a Bot API URL holds the
+    # token. A filter on httpx's own logger sees every record it makes.
+    def filter(self, record: logging.LogRecord) -> bool:
+        return _HOST not in record.getMessage()
+
+
+_HIDE_BOT_URLS = _NoBotUrls()
+
+
+class Revealing(Protocol):
+    """A secret that gives its value only when asked, as the token is."""
+
+    def reveal(self) -> str:
+        """Give the secret's value."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class Upload:
+    """A file sent with a call, as `multipart/form-data`."""
+
+    field: str
+    name: str
+    data: bytes
+
+
+class BotApi:
+    """Makes calls to one bot through one HTTP client that ignores the proxy settings.
+
+    Each call takes the effect its failure has when the request may have
+    reached Telegram, so a send that was cut off says it may have gone.
+    """
+
+    def __init__(self, token: Revealing, http: httpx.AsyncClient) -> None:
+        self._token = token
+        self._http = http
+        logging.getLogger("httpx").addFilter(_HIDE_BOT_URLS)
+
+    async def call(
+        self,
+        method: str,
+        body: dict[str, JsonValue],
+        timeout_s: float,
+        if_cut_off: FailureEffect,
+        upload: Upload | None = None,
+    ) -> Any | Failure:
+        """Make one call and give its `result`, or the Failure it ends in."""
+        token = self._token.reveal()
+        if _TOKEN_FORM.fullmatch(token) is None:
+            return _failure("fatal", "none", "The Telegram token was refused.")
+        url = f"{_BASE}{token}/{method}"
+        timeout = httpx.Timeout(timeout_s, connect=min(10.0, timeout_s))
+        try:
+            if upload is None:
+                response = await self._http.post(url, json=body, timeout=timeout)
+            else:
+                files = {upload.field: (upload.name, upload.data, "text/plain")}
+                form = {key: str(value) for key, value in body.items()}
+                response = await self._http.post(
+                    url, data=form, files=files, timeout=timeout
+                )
+        except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout):
+            return _failure("unavailable", "none", "Telegram could not be reached.")
+        except httpx.TransportError:
+            return _failure(
+                "unavailable", if_cut_off, "The connection to Telegram was lost."
+            )
+        return _answer(response, if_cut_off)
+
+
+def _answer(response: httpx.Response, if_cut_off: FailureEffect) -> Any | Failure:
+    try:
+        answer = parse_object(response.text)
+    except Unreadable:
+        answer = None
+    if response.status_code >= 500 or answer is None:
+        return _failure(
+            "unavailable", if_cut_off, "Telegram did not answer as it should."
+        )
+    if response.status_code == 200 and answer.get("ok") is True:
+        return answer.get("result")
+    return _refusal(response, answer)
+
+
+def _refusal(response: httpx.Response, answer: dict[str, Any]) -> Failure:
+    code = answer.get("error_code")
+    status = code if type(code) is int else response.status_code
+    kind, message = _MESSAGES.get(
+        status, ("invalid_input", "Telegram refused the request as wrong.")
+    )
+    detail: dict[str, JsonValue] = {"status": status}
+    description = answer.get("description")
+    if isinstance(description, str):
+        detail["description"] = description[:_MOST_DESCRIPTION]
+    wait_ms = _retry_after_ms(response, answer) if kind == "throttled" else None
+    return Failure(
+        kind=kind,
+        effect="none",
+        message=message,
+        source=SOURCE,
+        retry_after_ms=wait_ms,
+        detail=detail,
+    )
+
+
+def _retry_after_ms(response: httpx.Response, answer: dict[str, Any]) -> int:
+    # Telegram puts the wait in the answer. The header is the fallback, and
+    # a second is the wait when neither says.
+    parameters: object = answer.get("parameters")
+    if isinstance(parameters, dict):
+        seconds = cast(dict[str, object], parameters).get("retry_after")
+        if type(seconds) is int:
+            return max(1, seconds) * 1000
+    header = response.headers.get("retry-after", "")
+    if header.isascii() and header.isdigit():
+        return max(1, int(header)) * 1000
+    return 1000
+
+
+def _failure(kind: FailureKind, effect: FailureEffect, message: str) -> Failure:
+    return Failure(kind=kind, effect=effect, message=message, source=SOURCE)

@@ -17,6 +17,7 @@ from lamplighter.ports.channel import Capabilities, Channel
 from lamplighter.ports.clock import Clock, utc_text
 from lamplighter.ports.conversations import Conversations, check_conversation
 from lamplighter.ports.derived_ids import (
+    approval_code,
     bench_answer_id,
     closed_out_id,
     effect_key,
@@ -153,7 +154,13 @@ from lamplighter.ports.model import (
     Usage,
     UsageEvent,
 )
-from lamplighter.ports.outbound import ApprovalAsk, DeliveryReceipt, Outbound, Stamp
+from lamplighter.ports.outbound import (
+    ApprovalAsk,
+    CodeReason,
+    DeliveryReceipt,
+    Outbound,
+    Stamp,
+)
 from lamplighter.ports.outbox import Outbox, OutboxRow, OutboxState
 from lamplighter.ports.outbox_check import (
     check_enqueue,
@@ -188,6 +195,7 @@ __all__ = [
     "job_hash",
     "job_json",
     "job_session_id",
+    "approval_code",
     "read_jobs_file",
     "file_hash",
     "WEEKDAYS",
@@ -252,6 +260,7 @@ __all__ = [
     "ToolProvider",
     "Outbound",
     "ApprovalAsk",
+    "CodeReason",
     "Stamp",
     "DeliveryReceipt",
     "Channel",

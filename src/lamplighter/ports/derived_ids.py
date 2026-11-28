@@ -84,6 +84,17 @@ def span_id_for(layout: int, run_id: str, role: SpanKind, event_id: str) -> str:
     return _hash(["span", layout, run_id, role, event_id])[:16]
 
 
+def approval_code(approval_id: str) -> str:
+    """Give the four digits you type to answer a question that needs the code.
+
+    They are worked out from the question's id, so every copy of the
+    question, one shown again after a restart included, has the same code.
+    """
+    data = b"lamplighter approval code\x00" + approval_id.encode("utf-8")
+    number = int.from_bytes(hashlib.sha256(data).digest(), "big")
+    return f"{number % 10_000:04d}"
+
+
 def _hash(items: list[str | int]) -> str:
     # The first item names the kind of id, so two kinds never share a hash.
     return hashlib.sha256(canonical_json(items).encode("utf-8")).hexdigest()
