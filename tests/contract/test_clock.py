@@ -6,12 +6,13 @@ from datetime import timedelta
 import pytest
 
 from lamplighter.adapters import SystemClock
+from lamplighter.ports import Clock
+from tests.fake_clock import FakeClock
 from tests.waiting_clock import WaitingClock, settle
 
 
-def test_the_system_clock_never_wakes_before_its_time() -> None:
-    clock = SystemClock()
-
+@pytest.mark.parametrize("clock", [SystemClock(), FakeClock()], ids=["system", "fake"])
+def test_a_clock_never_wakes_before_its_time(clock: Clock) -> None:
     async def scene() -> None:
         for gap_ms in (0, 1, 30, 120):
             when = clock.now() + timedelta(milliseconds=gap_ms)
@@ -19,6 +20,13 @@ def test_the_system_clock_never_wakes_before_its_time() -> None:
             assert clock.now() >= when
 
     asyncio.run(scene())
+
+
+def test_the_fake_returns_at_once_for_a_time_gone_by() -> None:
+    clock = FakeClock()
+    before = clock.now()
+    asyncio.run(clock.sleep_until(before - timedelta(hours=1)))
+    assert (clock.now(), clock.seconds) == (before, 0.0)
 
 
 def test_the_system_clock_returns_at_once_for_a_time_gone_by() -> None:

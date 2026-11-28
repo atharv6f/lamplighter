@@ -7,8 +7,7 @@ the copy of the last good version.
 
 from dataclasses import dataclass
 
-from lamplighter.ports.failure import Failure
-from lamplighter.ports.jobs_file import JobLimits, JobsFile, file_hash, read_jobs_file
+from lamplighter.ports import Failure, JobLimits, JobsFile, file_hash, read_jobs_file
 
 
 @dataclass(frozen=True, slots=True)

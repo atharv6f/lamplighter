@@ -7,7 +7,7 @@ named zone and given in UTC, which is how the run ledger keys them.
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from lamplighter.ports.jobs_file import WEEKDAYS, ScheduledJob
+from lamplighter.ports import WEEKDAYS, ScheduledJob
 
 # The most minutes a missing local time is moved on to find one that exists.
 # No zone's clocks have jumped by more than three hours in one go, so a

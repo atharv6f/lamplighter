@@ -2,8 +2,8 @@
 
 import pytest
 
-from lamplighter.ports import Failure
-from lamplighter.ports.jobs_file import (
+from lamplighter.ports import (
+    Failure,
     JobLimits,
     JobsFile,
     ScheduledJob,
@@ -20,6 +20,7 @@ DAYS_RULE = (
 )
 LIMITS = JobLimits(max_steps=30, max_seconds=600, max_micro_dollars=1_000_000)
 HEAD = 'v = 1\nzone = "Pacific/Auckland"\n'
+ONCE_RULE = "once must be a local time YYYY-MM-DD HH:MM, in the years 2000 to 2999"
 JOB = '[[jobs]]\nid = "morning-notes"\ntimes = ["07:30"]\nbrief = "Read my notes."\n'
 
 
@@ -243,19 +244,34 @@ def test_each_top_level_refusal(text: str | bytes, line: str) -> None:
             "every_minutes must divide 1440",
         ),
         (
+            ('id = "a"', 'once = "9999-12-31 23:59"', 'brief = "x"'),
+            'job "a"',
+            ONCE_RULE,
+        ),
+        (
+            ('id = "a"', 'once = "1999-12-31 23:59"', 'brief = "x"'),
+            'job "a"',
+            ONCE_RULE,
+        ),
+        (
+            ('id = "a"', 'once = "2026-12-01 0\u0663:00"', 'brief = "x"'),
+            'job "a"',
+            ONCE_RULE,
+        ),
+        (
             ('id = "a"', 'once = "2026-02-30 09:00"', 'brief = "x"'),
             'job "a"',
-            "once must be a local time YYYY-MM-DD HH:MM",
+            ONCE_RULE,
         ),
         (
             ('id = "a"', 'once = "2026-12-01T09:00"', 'brief = "x"'),
             'job "a"',
-            "once must be a local time YYYY-MM-DD HH:MM",
+            ONCE_RULE,
         ),
         (
             ('id = "a"', "once = 2026-12-01 09:00:00", 'brief = "x"'),
             'job "a"',
-            "once must be a local time YYYY-MM-DD HH:MM",
+            ONCE_RULE,
         ),
         (('id = "a"', 'times = ["07:30"]'), 'job "a"', "brief is required"),
         (

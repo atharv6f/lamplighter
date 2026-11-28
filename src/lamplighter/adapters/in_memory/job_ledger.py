@@ -3,9 +3,9 @@
 import dataclasses
 from collections.abc import Mapping, Sequence
 
-from lamplighter.ports import Failure
-from lamplighter.ports.job_ledger import (
+from lamplighter.ports import (
     END_STATES,
+    Failure,
     OccurrenceRow,
     OccurrenceState,
     check_move,

@@ -3,7 +3,7 @@
 import dataclasses
 from datetime import UTC, datetime
 
-from lamplighter.ports.jobs_file import WEEKDAYS, JobsFile, ScheduledJob, Weekday
+from lamplighter.ports import WEEKDAYS, JobsFile, ScheduledJob, Weekday
 
 
 def job(

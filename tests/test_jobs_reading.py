@@ -1,7 +1,7 @@
 """Which jobs are in force from one read of the jobs file to the next."""
 
 from lamplighter.core.jobs_reading import NO_JOBS, first_reading, next_reading
-from lamplighter.ports.jobs_file import JobLimits
+from lamplighter.ports import JobLimits
 
 LIMITS = JobLimits(max_steps=30, max_seconds=600, max_micro_dollars=1_000_000)
 GOOD = b'v = 1\nzone = "UTC"\n[[jobs]]\nid = "a"\nevery_minutes = 60\nbrief = "x"\n'

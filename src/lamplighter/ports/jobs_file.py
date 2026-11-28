@@ -27,7 +27,9 @@ MOST_BRIEF_CHARS = 4_000
 _SOURCE = "jobs_file"
 _ID = re.compile(r"[a-z][a-z0-9-]{0,39}")
 _TIME = re.compile(r"([01][0-9]|2[0-3]):[0-5][0-9]")
-_ONCE = re.compile(r"\d{4}-\d{2}-\d{2} ([01][0-9]|2[0-3]):[0-5][0-9]")
+# The years 2000 to 2999. A year at either end of what Python's dates hold
+# would put the instant outside them in some zones, and a tick would raise.
+_ONCE = re.compile(r"2[0-9]{3}-[0-9]{2}-[0-9]{2} ([01][0-9]|2[0-3]):[0-5][0-9]")
 _LINE = re.compile(r"at line (\d+)")
 _FORMS = ("times", "every_minutes", "once")
 
@@ -317,7 +319,7 @@ def _check_every(value: object, limits: JobLimits) -> str | None:
 
 def _check_once(value: object, limits: JobLimits) -> str | None:
     del limits
-    wrong = "once must be a local time YYYY-MM-DD HH:MM"
+    wrong = "once must be a local time YYYY-MM-DD HH:MM, in the years 2000 to 2999"
     if not isinstance(value, str) or not _ONCE.fullmatch(value):
         return wrong
     try:

@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from lamplighter.core.schedule import local_instant, occurrence_key, occurrences
-from lamplighter.ports.jobs_file import WEEKDAYS
+from lamplighter.ports import WEEKDAYS
 from tests.schedule_kit import job, utc
 
 NEW_YORK = "America/New_York"
@@ -107,7 +107,8 @@ def test_days_pick_the_local_weekday() -> None:
 @pytest.mark.parametrize("zone", ["UTC", NEW_YORK, "Pacific/Auckland"])
 def test_a_daily_time_falls_once_a_local_day_all_year(zone: str) -> None:
     # 02:30 does not exist on the day the clocks jump forward, and runs at
-    # 03:00 there. On the day they fall back it happens twice and runs once.
+    # 03:00 there. On the day they fall back it runs once, whether it
+    # happens twice, as in Auckland, or once, as in New York.
     times = ("00:30", "02:30", "07:30", "23:59")
     tz = ZoneInfo(zone)
     found = occurrences(
@@ -131,6 +132,70 @@ def test_a_daily_time_falls_once_a_local_day_all_year(zone: str) -> None:
     assert tz.utcoffset(datetime.combine(day, time(0))) != tz.utcoffset(
         datetime.combine(day, time(23, 59))
     )
+
+
+@pytest.mark.parametrize(
+    ("zone", "at", "after", "local"),
+    [
+        # The clocks move by 30 minutes, from 02:00 to 02:30.
+        ("Australia/Lord_Howe", "02:15", "2026-10-03 12:00", "2026-10-04 02:30"),
+        # An offset of 12:45 that jumps from 02:45 to 03:45.
+        ("Pacific/Chatham", "03:00", "2026-09-26 12:00", "2026-09-27 03:45"),
+    ],
+)
+def test_a_jump_of_another_size_runs_at_the_first_minute_after_it(
+    zone: str, at: str, after: str, local: str
+) -> None:
+    start = utc(after)
+    (found,) = occurrences(job(times=(at,)), zone, start, start + timedelta(days=1))
+    assert found.astimezone(ZoneInfo(zone)).strftime("%Y-%m-%d %H:%M") == local
+
+
+def test_a_time_that_happens_twice_in_auckland_runs_at_the_first() -> None:
+    # The clocks fall back from 03:00 to 02:00, so 02:30 is at +13 and +12.
+    found = occurrences(
+        job(times=("02:30",)),
+        "Pacific/Auckland",
+        utc("2026-04-04 00:00"),
+        utc("2026-04-05 12:00"),
+    )
+    assert found == (utc("2026-04-04 13:30"),)
+
+
+def test_a_zone_half_an_hour_off_the_hour() -> None:
+    found = occurrences(
+        job(times=("09:00",)),
+        "Asia/Kolkata",
+        utc("2026-03-07 00:00"),
+        utc("2026-03-08 00:00"),
+    )
+    assert found == (utc("2026-03-07 03:30"),)
+
+
+def test_a_jump_at_midnight_keeps_the_local_weekday() -> None:
+    # Havana's clocks jump from 00:00 to 01:00 on a Sunday, so 00:30 that
+    # Sunday runs at 01:00, still Sunday.
+    sunday = job(times=("00:30",), days=("sun",))
+    found = occurrences(
+        sunday, "America/Havana", utc("2026-03-07 12:00"), utc("2026-03-15 12:00")
+    )
+    assert found == (utc("2026-03-08 05:00"), utc("2026-03-15 04:30"))
+
+
+@pytest.mark.parametrize(
+    ("once", "zone"),
+    [("2000-01-01 00:00", "Pacific/Kiritimati"), ("2999-12-31 23:59", "Etc/GMT+12")],
+)
+def test_a_once_job_at_either_end_of_its_years_has_an_instant(
+    once: str, zone: str
+) -> None:
+    whole = occurrences(
+        job(once=once),
+        zone,
+        datetime(1999, 1, 1, tzinfo=UTC),
+        datetime(3001, 1, 1, tzinfo=UTC),
+    )
+    assert len(whole) == 1
 
 
 def test_some_days_limit_a_times_job_to_their_weekdays() -> None:
