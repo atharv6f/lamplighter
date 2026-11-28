@@ -57,9 +57,11 @@ from lamplighter.app.chat import (
 )
 from lamplighter.app.config import Config, load_config
 from lamplighter.app.main import NO_KEY, builtin_tooling, chat_parts, main
+from lamplighter.app.own_context import OwnContext
+from lamplighter.app.own_files import ReadSkill
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.tool_folders import THROUGH_A_LINK
-from lamplighter.core import config_id
+from lamplighter.core import SkillEntry, config_id, front_texts
 from lamplighter.ports import (
     Command,
     EffectLedger,
@@ -552,7 +554,7 @@ def test_the_end_of_input_during_a_run_still_shows_the_reply(tmp_path: Path) -> 
     assert "Answer 1." in screen
 
 
-def test_the_run_spec_carries_the_wall_and_its_id_covers_all_seven(
+def test_the_run_spec_carries_the_wall_and_its_id_covers_all_nine(
     tmp_path: Path,
 ) -> None:
     config = config_in(tmp_path)
@@ -567,6 +569,8 @@ def test_the_run_spec_carries_the_wall_and_its_id_covers_all_seven(
         dataclasses.asdict(config.tools),
         {"adapter": "fake"},
         False,
+        config.context,
+        config.own.files,
     )
     moved = dataclasses.replace(
         config, tools=dataclasses.replace(config.tools, work_dir="/made-up/moved")
@@ -920,3 +924,32 @@ def test_the_last_passes_run_with_the_handlers_in_place_and_the_store_open(
     assert (code, errors) == (0, "")
     assert seen == [(True, True)]
     assert len(kept.held) == promised_spans(log_of(tmp_path)) > 0
+
+
+def test_your_own_folder_reaches_the_front_and_each_skill_left_out_is_said(
+    tmp_path: Path,
+) -> None:
+    skill = ReadSkill("pdf-forms", "Made-up skill.", "Do the made-up thing.\n", (), ())
+    own = OwnContext(
+        instructions="Answer in metric units.\n",
+        skills=(skill,),
+        refused=("The skill in skills/bad is left out: it has no description.",),
+        files=(),
+    )
+    config = dataclasses.replace(config_in(tmp_path), own=own)
+    seen: list[ModelRequest] = []
+
+    def noted(request: ModelRequest) -> ScriptedReply:
+        seen.append(request)
+        return answers(request)
+
+    code, _, errors = chat_with(
+        tmp_path, typed(b"Hello.\n"), choose=noted, config=config
+    )
+    assert (code, errors) == (0, own.refused[0] + "\n")
+    (request,) = seen
+    assert request.system == front_texts(
+        config.run.system,
+        own.instructions,
+        (SkillEntry("pdf-forms", "Made-up skill."),),
+    )

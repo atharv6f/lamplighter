@@ -54,7 +54,9 @@ max_steps = 40
 # The most seconds the run's model calls and tool calls may take, together.
 max_seconds = 1_200
 # The most tokens the run's model calls may use, input and output together.
-max_tokens = 1_000_000
+# A step reads the whole prompt, often near its limit of 100,000, so 40
+# steps of a full prompt are 4,000,000. The money limit binds first.
+max_tokens = 4_000_000
 # The most the run may cost, in micro-dollars. 1_000_000 is $1.00.
 max_micro_dollars = 1_000_000
 # The most output tokens one model call may ask for. It must not be above
@@ -88,6 +90,36 @@ output_cap_chars = 30_000
 # with its redirects may take.
 fetch_max_bytes = 5_242_880
 fetch_seconds = 30
+
+# How the prompt is built and kept inside its limit.
+[context]
+# Your own folder: AGENTS.md and skills/ in it. It must not be the work
+# folder, the scratch folder or the store, nor inside one, nor hold one.
+own_dir = "~/.config/lamplighter"
+# The most the prompt may hold, for any model. A model's own limit is this
+# or its window less run.model_max_output, whichever is smaller.
+max_prompt_tokens = 100_000
+# The share of the room, in thousandths, kept word for word after a
+# reduction: the recent part. The room is the limit less the front: the
+# tools and the system texts.
+keep_recent_permille = 250
+# After a reduction the estimate must be at most this share of the room.
+after_reduction_permille = 500
+# The most one tool result may take of the room, in thousandths. A longer
+# one is cut in the prompt, and the whole stays readable.
+result_permille = 250
+# The most your older messages may take of the room in the pinned part.
+pinned_user_permille = 125
+# The most a summary may be, in tokens. It is also cut to an eighth of the
+# room, and to run.model_max_output.
+summary_max_output = 8_000
+# The fewest bytes a token is taken to cover, for text whose count is not
+# known yet. Anthropic puts its tokenizer at about 2.5 characters a token,
+# so 2 counts most text high, which is the safe side.
+estimate_bytes_per_token = 2
+# The most AGENTS.md and the skills index may each be, in tokens.
+max_instructions_tokens = 4_000
+max_skills_index_tokens = 2_000
 
 # Where spans go. Phoenix runs on this Mac: start it with scripts/phoenix/start.sh.
 [traces]

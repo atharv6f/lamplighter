@@ -14,7 +14,14 @@ def _model_request_from_1(payload: JsonObject) -> JsonObject:
     return {**payload, "model_name": None}
 
 
+def _model_request_from_2(payload: JsonObject) -> JsonObject:
+    # Before the prompt was sized, a request had no size and no estimate,
+    # and named no blob of its own.
+    return {**payload, "size_bytes": None, "estimate": None, "blobs": []}
+
+
 UPCASTERS: Upcasters = {
     (RUN_STARTED, 1): _run_started_from_1,
     (MODEL_REQUEST, 1): _model_request_from_1,
+    (MODEL_REQUEST, 2): _model_request_from_2,
 }

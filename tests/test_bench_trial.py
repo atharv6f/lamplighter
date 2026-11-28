@@ -11,7 +11,12 @@ from pathlib import Path
 import pytest
 
 from lamplighter.adapters import CountingIds, ScriptedBreak, ScriptedReply, SystemClock
-from lamplighter.adapters.builtin_tools import BuiltinTools, ToolSettings, closed_web
+from lamplighter.adapters.builtin_tools import (
+    BuiltinTools,
+    LoadableSkill,
+    ToolSettings,
+    closed_web,
+)
 from lamplighter.adapters.container import AsRoot, ContainerExecutor
 from lamplighter.adapters.in_memory import (
     InMemoryBlobStore,
@@ -181,7 +186,7 @@ class Trial:
         config = trial_config(request)
         parts = self.parts(playing())
         executor = parts.executor(request.as_root, request.user, self.work)
-        tools = parts.tools(config.tools, InMemoryBlobStore(1 << 20), executor)
+        tools = parts.tools(config.tools, InMemoryBlobStore(1 << 20), executor, ())
         spec = run_spec(config, Tooling(tools, executor), REVISION, private=False)
         return spec.portable_config_id
 
@@ -200,9 +205,12 @@ class Trial:
             return ContainerExecutor(as_root, user[0], user[1], work, CountingIds())
 
         def tools(
-            settings: ToolSettings, blobs: BlobStore, wall: Executor
+            settings: ToolSettings,
+            blobs: BlobStore,
+            wall: Executor,
+            skills: tuple[LoadableSkill, ...],
         ) -> ToolProvider:
-            return BuiltinTools(settings, blobs, wall, clock, closed_web())
+            return BuiltinTools(settings, blobs, wall, clock, closed_web(), skills)
 
         async def close() -> None:
             self.closed.append("model")
@@ -514,7 +522,7 @@ def test_the_real_parts_of_a_trial_have_no_network(
     config = trial_config(trial.request())
     parts = trial_parts("made-up-key", REVISION)
     executor = parts.executor(trial.container, (1001, 1001), trial.work)
-    tools = parts.tools(config.tools, InMemoryBlobStore(1 << 20), executor)
+    tools = parts.tools(config.tools, InMemoryBlobStore(1 << 20), executor, ())
     fetched = asyncio.run(tools.call("web_fetch", {"url": "https://made-up.invalid/"}))
     assert not isinstance(fetched, Failure)
     assert "could not be found" in fetched.text and fetched.is_error

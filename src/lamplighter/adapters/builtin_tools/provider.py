@@ -1,10 +1,11 @@
 """The built-in tools as one provider: their entries, and a name handed to its tool."""
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 from lamplighter.adapters.builtin_tools import (
     edit_file,
+    load_skill,
     read_file,
     read_output,
     search_files,
@@ -43,7 +44,8 @@ class BuiltinTools:
     file change waits for its thread, even when it is cancelled, so it
     always answers with what the thread did. While that thread runs, a
     second change to the same file is refused. Searches and commands run
-    through the Executor, behind its wall.
+    through the Executor, behind its wall. `load_skill` is listed only when
+    there is at least one skill to load.
     """
 
     def __init__(
@@ -53,6 +55,7 @@ class BuiltinTools:
         executor: Executor,
         clock: Clock,
         web: web_fetch.WebAccess,
+        skills: tuple[load_skill.LoadableSkill, ...] = (),
     ) -> None:
         """Work as the settings say. Keep old copies and read cut results in `blobs`."""
         self._settings = settings
@@ -61,20 +64,8 @@ class BuiltinTools:
         self._executor = executor
         self._clock = clock
         self._web = web
-        self._entries = tuple(
-            sorted(
-                (
-                    self._entry(read_file.SPEC, "read"),
-                    self._entry(read_output.SPEC, "read", taints=True),
-                    self._entry(search_files.SPEC, "read"),
-                    self._entry(write_file.SPEC, "reversible_write"),
-                    self._entry(edit_file.SPEC, "reversible_write"),
-                    self._entry(shell.shell_spec(settings), "irreversible"),
-                    self._entry(web_fetch.SPEC, "read", taints=True),
-                ),
-                key=lambda entry: entry.spec.name,
-            )
-        )
+        self._skills = skills
+        self._entries = builtin_entries(settings, skills)
         # The probe and the target of each change whose thread has not ended.
         self._at_work: list[tuple[str, str]] = []
 
@@ -86,6 +77,8 @@ class BuiltinTools:
         """Run a read: a file in a worker thread, or a search behind the wall."""
         if name == "read_output":
             return await read_output.read_output(self._blobs, arguments)
+        if name == load_skill.NAME and self._skills:
+            return load_skill.load_skill(self._skills, arguments)
         if name == "read_file":
             cap = self._settings.output_cap_chars
             return await asyncio.to_thread(
@@ -160,13 +153,32 @@ class BuiltinTools:
             except asyncio.CancelledError:
                 continue
 
-    def _entry(
-        self, spec: ToolSpec, action_class: ActionClass, taints: bool = False
-    ) -> ToolEntry:
-        cap = self._settings.output_cap_chars
-        return ToolEntry(
-            spec=spec, action_class=action_class, output_cap=cap, taints=taints
-        )
+
+def builtin_entries(
+    settings: ToolSettings, skills: Sequence[load_skill.LoadableSkill]
+) -> tuple[ToolEntry, ...]:
+    """Give the entry of every built-in tool these settings and skills give, by name.
+
+    `load_skill` is one of them only when there is a skill. It reads text
+    from your own folder, which no tool can write, so it does not taint.
+    """
+    kinds: list[tuple[ToolSpec, ActionClass, bool]] = [
+        (read_file.SPEC, "read", False),
+        (read_output.SPEC, "read", True),
+        (search_files.SPEC, "read", False),
+        (write_file.SPEC, "reversible_write", False),
+        (edit_file.SPEC, "reversible_write", False),
+        (shell.shell_spec(settings), "irreversible", False),
+        (web_fetch.SPEC, "read", True),
+    ]
+    if skills:
+        kinds.append((load_skill.SPEC, "read", False))
+    cap = settings.output_cap_chars
+    entries = (
+        ToolEntry(spec=spec, action_class=action_class, output_cap=cap, taints=taints)
+        for spec, action_class, taints in kinds
+    )
+    return tuple(sorted(entries, key=lambda entry: entry.spec.name))
 
 
 def _no_tool(name: str, what: str) -> Failure:

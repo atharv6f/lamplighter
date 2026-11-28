@@ -13,7 +13,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from lamplighter.adapters.builtin_tools import ToolSettings
+from lamplighter.adapters.builtin_tools import LoadableSkill, ToolSettings
 from lamplighter.adapters.container import AsRoot, ContainerExecutor
 from lamplighter.app.chat import Stores, Tooling, check_schemas, run_spec
 from lamplighter.app.config import Config, load_config
@@ -104,7 +104,9 @@ class TrialParts:
     code_revision: str
     open_store: Callable[[Path, Config], TrialStore | Failure]
     executor: Callable[[AsRoot, tuple[int, int], Path], ContainerExecutor]
-    tools: Callable[[ToolSettings, BlobStore, Executor], ToolProvider]
+    tools: Callable[
+        [ToolSettings, BlobStore, Executor, tuple[LoadableSkill, ...]], ToolProvider
+    ]
     models: Callable[[Config], ModelSet]
 
 
@@ -178,7 +180,9 @@ def _build(
 ) -> _Built:
     work = Path(config.tools.work_dir)
     executor = parts.executor(request.as_root, request.user, work)
-    tools = parts.tools(config.tools, store.stores.blobs, executor)
+    tools = parts.tools(
+        config.tools, store.stores.blobs, executor, config.own.loadable()
+    )
     check_schemas(tools)
     return _Built(store, executor, Tooling(tools, executor), parts.models(config))
 

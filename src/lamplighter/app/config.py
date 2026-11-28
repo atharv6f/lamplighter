@@ -14,7 +14,8 @@ from lamplighter.app.model_settings import (
     read_models,
     read_routes,
 )
-from lamplighter.core import Route, RunSettings
+from lamplighter.app.own_context import OwnContext, own_context
+from lamplighter.core import ContextSettings, Route, RunSettings
 from lamplighter.ports import from_plain
 
 # Folders a sync tool may copy while SQLite has the file open, which can
@@ -39,6 +40,17 @@ _RANGES = {
     "fetch_max_bytes": (1, 8_388_608),
     "fetch_seconds": (1, 600),
 }
+_CONTEXT_RANGES = {
+    "max_prompt_tokens": (8_000, 1_000_000),
+    "keep_recent_permille": (100, 500),
+    "result_permille": (50, 500),
+    "pinned_user_permille": (0, 250),
+    "summary_max_output": (500, 32_000),
+    "estimate_bytes_per_token": (1, 4),
+    "max_instructions_tokens": (0, 32_000),
+    "max_skills_index_tokens": (0, 32_000),
+}
+_MOST_AFTER_REDUCTION_PERMILLE = 800
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,14 +87,17 @@ class _Sections:
     run: RunSettings
     tools: ToolSettings
     traces: TraceSettings
+    context: ContextSettings
 
 
 @dataclass(frozen=True, slots=True)
 class Config:
-    """Everything the settings file holds.
+    """Everything the settings file holds, and what your own folder gives.
 
     `models` and `routes` are in the order of the file. The first route
     whose `when` holds is a run's, and only the last route holds always.
+    `own` is what your own folder held when the file was read, checked
+    against every model's limit.
     """
 
     models: tuple[ModelEntry, ...]
@@ -91,6 +106,8 @@ class Config:
     run: RunSettings
     tools: ToolSettings
     traces: TraceSettings
+    context: ContextSettings
+    own: OwnContext
 
     def default_model(self) -> ModelEntry:
         """Give the model an ordinary run starts on: the first of the default route."""
@@ -103,9 +120,10 @@ def load_config(path: Path) -> Config:
 
     Raises ValueError when the file has a missing, extra or wrongly typed
     setting, a run or tool setting out of its range, a trace setting that
-    is empty or badly formed, a folder that is not allowed, or a model or
-    route that breaks a rule of the table. A wrong settings file is a
-    mistake to fix before anything runs.
+    is empty or badly formed, a folder that is not allowed, a model or
+    route that breaks a rule of the table, a context setting out of its
+    range, or an own folder whose files break a rule of `own_context`. A
+    wrong settings file is a mistake to fix before anything runs.
     """
     with path.open("rb") as file:
         plain: dict[str, Any] = tomllib.load(file)
@@ -118,17 +136,22 @@ def load_config(path: Path) -> Config:
     sections = from_plain(_Sections, plain)
     check_run(sections.run)
     check_table(models, routes, sections.run.model_max_output)
-    config = Config(
-        models, routes, sections.store, sections.run, sections.tools, sections.traces
-    )
-    check_traces(config.traces)
+    check_traces(sections.traces)
     home = Path.home()
     store = dataclasses.replace(
-        config.store, dir=str(store_folder(config.store.dir, home))
+        sections.store, dir=str(store_folder(sections.store.dir, home))
     )
-    tools = tool_settings(config.tools, home)
-    check_across(store, tools)
-    return dataclasses.replace(config, store=store, tools=tools)
+    tools = tool_settings(sections.tools, home)
+    context = context_settings(sections.context, home)
+    check_across(store, tools, context)
+    on_ladders = {name for route in routes for name in route.models}
+    profiles = {
+        entry.name: entry.profile for entry in models if entry.name in on_ladders
+    }
+    own = own_context(profiles, sections.run, tools, context)
+    return Config(
+        models, routes, store, sections.run, tools, sections.traces, context, own
+    )
 
 
 def check_run(run: RunSettings) -> None:
@@ -207,12 +230,41 @@ def tool_settings(tools: ToolSettings, home: Path) -> ToolSettings:
     )
 
 
-def check_across(store: StoreSettings, tools: ToolSettings) -> None:
-    """Raise ValueError for settings of two sections that do not fit together."""
+def context_settings(context: ContextSettings, home: Path) -> ContextSettings:
+    """Give the context settings with `~` filled in, or raise ValueError.
+
+    Your own folder is not resolved: it is opened without following a
+    link, so the settings must name the real place.
+    """
+    for name, (least, most) in _CONTEXT_RANGES.items():
+        value = getattr(context, name)
+        if not least <= value <= most:
+            raise ValueError(f"context.{name} must be from {least} to {most}: {value}")
+    after = context.after_reduction_permille
+    if not context.keep_recent_permille < after <= _MOST_AFTER_REDUCTION_PERMILLE:
+        raise ValueError(
+            "context.after_reduction_permille must be above"
+            " context.keep_recent_permille and at most"
+            f" {_MOST_AFTER_REDUCTION_PERMILLE}: {after}"
+        )
+    own_dir = _absolute("context.own_dir", context.own_dir, home)
+    return dataclasses.replace(context, own_dir=str(own_dir))
+
+
+def check_across(
+    store: StoreSettings, tools: ToolSettings, context: ContextSettings
+) -> None:
+    """Raise ValueError for settings of two sections that do not fit together.
+
+    No two of the store, the two tool folders and your own folder may be
+    the same, or one inside another: a tool can write in its folders, and
+    nothing a tool can write may lie in your own folder or the store.
+    """
     folders = {
         "store.dir": Path(store.dir).resolve(),
         "tools.work_dir": Path(tools.work_dir).resolve(),
         "tools.scratch_dir": Path(tools.scratch_dir).resolve(),
+        "context.own_dir": Path(context.own_dir).resolve(),
     }
     for name, folder in folders.items():
         for other, place in folders.items():
@@ -232,14 +284,17 @@ def check_across(store: StoreSettings, tools: ToolSettings) -> None:
 
 
 def _tool_folder(name: str, setting: str, home: Path) -> Path:
-    if setting == "~" or setting.startswith("~/"):
-        folder = home / setting[2:]
-    elif Path(setting).is_absolute():
-        folder = Path(setting)
-    else:
-        raise ValueError(f"{name} must start with ~/ or /, not {setting!r}")
+    folder = _absolute(name, setting, home)
     # A command may change anything in a tool folder, so one that holds the
     # home folder would put all of it in reach.
     if home.is_relative_to(folder):
         raise ValueError(f"{name} must not be {folder}, which holds the home folder")
     return folder
+
+
+def _absolute(name: str, setting: str, home: Path) -> Path:
+    if setting == "~" or setting.startswith("~/"):
+        return home / setting[2:]
+    if Path(setting).is_absolute():
+        return Path(setting)
+    raise ValueError(f"{name} must start with ~/ or /, not {setting!r}")

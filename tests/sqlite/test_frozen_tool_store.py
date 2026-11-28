@@ -1,12 +1,13 @@
-"""Three frozen stores of tool calls, as the loop wrote them, must read the same now.
+"""Five frozen stores of tool calls, as the loop wrote them, must read the same now.
 
 Each holds every event the loop writes for reads and changes, and an effect
 row in each state the ledger can reach, as `tests/frozen_tool_samples.py`
 made them. The first was made before a model request saved its model and
-a failed tool its failure kind, and the second before a run saved its
-portable config id and its code revision, so both are read back row for
-row. The third was made after, and is compared with what this code writes
-today.
+a failed tool its failure kind, the second before a run saved its
+portable config id and its code revision, the third before runs had
+routes, and the fourth before a model request saved its size, so each is
+read back row for row and read up through the upcasters. The fifth was
+made after, and is compared with what this code writes today.
 """
 
 import dataclasses
@@ -52,6 +53,13 @@ FIRST = STORES / "version_2_tools.sql"
 WITH_MODEL = STORES / "version_2_tools_with_model.sql"
 WITH_REVISION = STORES / "version_2_tools_with_revision.sql"
 WITH_ROUTES = STORES / "version_2_routes.sql"
+WITH_CONTEXT = STORES / "version_2_context.sql"
+# What the upcasters add to each event type, from each version it was saved at.
+ADDED: dict[tuple[str, int], dict[str, object]] = {
+    (RUN_STARTED, 1): {"private": False},
+    (MODEL_REQUEST, 1): {"model_name": None},
+    (MODEL_REQUEST, 2): {"size_bytes": None, "estimate": None, "blobs": []},
+}
 LIMIT = 4_194_304
 STATES = {"intended", "done", "failed", "unknown", "resolved"}
 SESSIONS = ("sess-a", "sess-b", "sess-c")
@@ -176,38 +184,57 @@ def test_the_frozen_tool_store_with_the_revision_reads_back_what_its_rows_hold(
         assert ROUTE_DECIDED not in {event.type for event in read}
 
 
-@pytest.mark.parametrize(
-    "text", [FIRST, WITH_MODEL, WITH_REVISION], ids=["first", "model", "revision"]
-)
-def test_a_store_from_before_routes_reads_up_as_ordinary_runs_of_no_named_model(
-    tmp_path: Path, text: Path
+def test_the_frozen_tool_store_with_routes_reads_back_what_its_rows_hold(
+    tmp_path: Path,
 ) -> None:
-    # Each run then was an ordinary one, on the one model of the settings,
-    # which had no name. Nothing else of the event changes.
+    connection = frozen(tmp_path, WITH_ROUTES)
+    log = SqliteEventLog(connection, {}, LIMIT)
+    asked = 0
+    for session in SESSIONS:
+        read = run(log.read(session, 0))
+        assert not isinstance(read, Failure), read
+        assert list(read) == rows_as_events(connection, session)
+        for event in read:
+            if event.type == MODEL_REQUEST:
+                asked += 1
+                assert event.v == 2 and "size_bytes" not in event.payload
+    assert asked == 8
+
+
+@pytest.mark.parametrize(
+    ("text", "raised"),
+    [(FIRST, 5 + 8), (WITH_MODEL, 5 + 8), (WITH_REVISION, 5 + 8), (WITH_ROUTES, 8)],
+    ids=["first", "model", "revision", "routes"],
+)
+def test_an_older_store_reads_up_with_only_the_fields_each_upcaster_adds(
+    tmp_path: Path, text: Path, raised: int
+) -> None:
+    # Before routes, each run was an ordinary one, on the one model of the
+    # settings, which had no name. Before sizes, a request had no size, no
+    # estimate and no blob of its own. Nothing else of an event changes.
     connection = frozen(tmp_path, text)
-    raised = 0
+    found = 0
     for session in SESSIONS:
         read = run(SqliteEventLog(connection, UPCASTERS, LIMIT).read(session, 0))
         assert not isinstance(read, Failure), read
         for event, row in zip(read, rows_as_events(connection, session), strict=True):
-            added = UPCASTERS.get((row.type, row.v))
-            if added is None:
+            if (row.type, row.v) not in UPCASTERS:
                 assert event == row
                 continue
-            raised += 1
-            assert event.v == row.v + 1 == READ_VERSION[row.type]
-            extra = {"private": False} if row.type == RUN_STARTED else {}
-            if row.type == MODEL_REQUEST:
-                extra = {"model_name": None}
+            found += 1
+            assert event.v == READ_VERSION[row.type]
+            extra: dict[str, object] = {}
+            for version in range(row.v, event.v):
+                extra.update(ADDED[(row.type, version)])
             assert event.payload == {**row.payload, **extra}
             assert dataclasses.replace(event, v=row.v, payload=row.payload) == row
-    assert raised == 5 + 8
+    assert found == raised
 
 
-def test_the_frozen_tool_store_with_routes_reads_as_this_code_would_write_it(
+def test_the_frozen_tool_store_with_sizes_reads_as_this_code_would_write_it(
     tmp_path: Path,
 ) -> None:
-    connection = frozen(tmp_path, WITH_ROUTES)
+    connection = frozen(tmp_path, WITH_CONTEXT)
     expected, actions = fakes()
     from_file = run(
         everything(
@@ -257,8 +284,8 @@ def test_the_second_store_saves_the_model_and_the_provider_on_each_request(
 
 @pytest.mark.parametrize(
     "text",
-    [FIRST, WITH_MODEL, WITH_REVISION, WITH_ROUTES],
-    ids=["first", "with_model", "with_revision", "with_routes"],
+    [FIRST, WITH_MODEL, WITH_REVISION, WITH_ROUTES, WITH_CONTEXT],
+    ids=["first", "with_model", "with_revision", "with_routes", "with_context"],
 )
 def test_it_holds_every_tool_payload_and_an_effect_in_each_state(
     tmp_path: Path, text: Path

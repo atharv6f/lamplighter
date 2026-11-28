@@ -24,6 +24,7 @@ from lamplighter.core import (
     Wake,
     config_id,
     drive,
+    front_texts,
     pass_to_the_end,
     portable_config_id,
     project_while_open,
@@ -222,6 +223,8 @@ async def _serve(
     if isinstance(waiting, Failure):
         return _refused(waiting.message, parts)
     unsettled, others = waiting
+    for line in config.own.refused:
+        parts.errors.write(line + "\n")
     if session_id is None:
         session_id = parts.ids.new_id()
         parts.writer.write(f"Session {session_id}\n")
@@ -447,25 +450,41 @@ def run_spec(
     """Build the spec every run of this process keeps, with its two config ids.
 
     `chat` and a trial of the bench both build their spec here, so one
-    settings file gives one system prompt and one tool list in both.
-    `private` says the runs may use only models whose calls stay on this Mac.
+    settings file gives one front and one tool list in both. `private` says
+    the runs may use only models whose calls stay on this Mac.
     """
     run = config.run
     wall = tooling.executor.wall()
     tools = tooling.tools.list_tools()
     tool_settings = dataclasses.asdict(config.tools)
+    own = config.own
     return RunSpec(
         config_id=config_id(
-            config.models, config.routes, run, tools, tool_settings, wall, private
+            config.models,
+            config.routes,
+            run,
+            tools,
+            tool_settings,
+            wall,
+            private,
+            config.context,
+            own.files,
         ),
         portable_config_id=portable_config_id(
-            config.models, config.routes, run, tools, tool_settings
+            config.models,
+            config.routes,
+            run,
+            tools,
+            tool_settings,
+            config.context,
+            own.files,
         ),
         code_revision=code_revision,
         models=tuple(entry.named() for entry in config.models),
         routes=config.routes,
         private=private,
-        system=run.system,
+        system_texts=front_texts(run.system, own.instructions, own.index()),
+        context=config.context,
         max_steps=run.max_steps,
         max_seconds=run.max_seconds,
         max_tokens=run.max_tokens,

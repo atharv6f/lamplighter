@@ -364,3 +364,24 @@ def test_the_session_size_is_the_last_reply_with_a_split_prompt_plus_its_output(
     newer = Usage(input_uncached=40, cache_read=0, cache_write=0, output=None)
     history.reply(TextPart(text="Two."), usage=newer)
     assert view(history).session_size == 40
+
+
+def test_the_session_size_is_the_estimate_on_the_newest_sized_request() -> None:
+    history = History().start()
+    history.request()
+    whole = Usage(input_uncached=1_000, cache_read=0, cache_write=0, output=200)
+    history.reply(TextPart(text="One."), usage=whole)
+    history.ready()
+    history.end()
+    history.start(native_id="m2", run_id="run-2")
+    history.step = 1
+    history.add("model_request", {"deadline_ms": 1, "estimate": 5_000})
+    history.reply(TextPart(text="Two."), usage=whole)
+    # The estimate is newer than any count the old rule reads, and wins.
+    assert view(history).session_size == 5_000
+    # A request saved before requests were sized has no estimate, and is
+    # passed over for the older one that has.
+    history.add("model_request", {"deadline_ms": 1, "estimate": None})
+    assert view(history).session_size == 5_000
+    history.add("model_request", {"deadline_ms": 1, "estimate": 6_000})
+    assert view(history).session_size == 6_000

@@ -29,7 +29,7 @@ TOOL = ToolSpec(
     arguments_schema={"type": "object", "properties": {"seconds": {"type": "number"}}},
 )
 REBUILD = Rebuild(
-    system="You are a made-up helper.",
+    system_texts=("You are a made-up helper.", "A made-up order."),
     tools=(TOOL,),
     max_output=16_000,
     deadline_ms=600_000,
@@ -82,7 +82,7 @@ def test_each_request_is_rebuilt_from_the_events_before_it() -> None:
         before = rebuild_messages(history.events[: seq - 1])
         assert not isinstance(before, Failure)
         assert captured.request == ModelRequest(
-            system=(REBUILD.system,),
+            system=REBUILD.system_texts,
             messages=before,
             tools=(TOOL,),
             max_output=16_000,

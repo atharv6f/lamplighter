@@ -39,6 +39,18 @@ def token_counts(reply: JsonObject) -> TokenCounts | None:
     return TokenCounts(uncached, read, written, output)
 
 
+def input_tokens(reply: JsonObject) -> int | None:
+    """Give a reply's three input counts added up, or None when one is missing."""
+    usage = _object(reply, "usage")
+    counts = [
+        _whole(usage, key) for key in ("input_uncached", "cache_read", "cache_write")
+    ]
+    uncached, read, written = counts
+    if uncached is None or read is None or written is None:
+        return None
+    return uncached + read + written
+
+
 def saved_cost(reply: JsonObject) -> int | None:
     """Give the cost a reply was saved with, in micro-dollars, or None."""
     return _whole(reply, "cost_micro_dollars")

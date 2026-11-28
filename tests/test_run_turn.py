@@ -118,12 +118,27 @@ def shape(event: Event) -> tuple[object, ...]:
 RUN = "id-0001"
 MESSAGE_ID = inbound_event_id("terminal", "n1")
 UNKNOWN_TEXT = "There is no tool named weather. The tools are: current_time, wait."
-ASKED = {
-    "deadline_ms": 600_000,
-    "model_name": MODEL_NAME,
-    "model": PROFILE.model,
-    "provider": PROFILE.adapter,
-}
+
+
+def asked(size_bytes: int, estimate: int) -> dict[str, object]:
+    """A request as the model step saves it, with its size and estimate."""
+    return {
+        "deadline_ms": 600_000,
+        "model_name": MODEL_NAME,
+        "model": PROFILE.model,
+        "provider": PROFILE.adapter,
+        "size_bytes": size_bytes,
+        "estimate": estimate,
+        "blobs": [],
+    }
+
+
+# The three requests' sizes, and their estimates worked by hand. The first
+# has no count to anchor on: 389 bytes at 2 a token. Each reply counts 100
+# input tokens, so the second is 100 for the first 389 bytes and its 96 new
+# bytes at the fixed rate, 48, which is more than at the session's. The
+# third is 100 and 102 new bytes past 485, 51.
+ASKED_1, ASKED_2, ASKED_3 = asked(389, 195), asked(485, 148), asked(587, 151)
 # The one model of the settings, chosen at the start, with no health to ask.
 CHOSEN = {
     "route_id": "default",
@@ -144,7 +159,7 @@ EXPECTED: list[tuple[object, ...]] = [
      RUN, None, MESSAGE_ID, None, FIRST_AT),
     (3, "user_message", {"text": QUESTION}, RUN, None, None, None, FIRST_AT),
     (4, "route_decided", CHOSEN, RUN, None, None, None, FIRST_AT),
-    (5, "model_request", ASKED, RUN, 1, None, None, FIRST_AT),
+    (5, "model_request", ASKED_1, RUN, 1, None, None, FIRST_AT),
     (6, "model_response",
      reply_payload(CURRENT_TIME, WAIT, reason="tool_calls"),
      RUN, 1, eid(5), 0, FIRST_AT),
@@ -159,14 +174,14 @@ EXPECTED: list[tuple[object, ...]] = [
     (10, "tool_result",
      {"call_id": "call_2", "text": "Waited 2 seconds.", "is_error": False},
      RUN, 1, eid(9), 2_000, AFTER_WAIT),
-    (11, "model_request", ASKED, RUN, 2, None, None, AFTER_WAIT),
+    (11, "model_request", ASKED_2, RUN, 2, None, None, AFTER_WAIT),
     (12, "model_response", reply_payload(WEATHER, reason="tool_calls"),
      RUN, 2, eid(11), 0, AFTER_WAIT),
     (13, "tool_result",
      {"call_id": "call_3", "text": UNKNOWN_TEXT, "is_error": True,
       "harness": "unknown_tool"},
      RUN, 2, eid(12), None, AFTER_WAIT),
-    (14, "model_request", ASKED, RUN, 3, None, None, AFTER_WAIT),
+    (14, "model_request", ASKED_3, RUN, 3, None, None, AFTER_WAIT),
     (15, "model_response", reply_payload(TextPart(text=ANSWER), reason="end"),
      RUN, 3, eid(14), 0, AFTER_WAIT),
     (16, "reply_ready",
@@ -212,7 +227,7 @@ def test_the_model_sees_each_result_and_the_tool_list() -> None:
         await run_turn(SESSION, SPEC, loop.deps)
         assert len(model.requests) == 3
         first = model.requests[0]
-        assert first.system == (SPEC.system,)
+        assert first.system == SPEC.system_texts
         assert first.tools == tuple(e.spec for e in loop.tools.list_tools())
         assert first.max_output == SPEC.model_max_output
         assert first.retries == SPEC.model_retries
