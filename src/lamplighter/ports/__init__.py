@@ -15,6 +15,7 @@ from lamplighter.ports.blob_check import blob_damage, check_handle, check_put
 from lamplighter.ports.blob_store import BlobHandle, BlobStore
 from lamplighter.ports.channel import Capabilities, Channel
 from lamplighter.ports.clock import Clock, utc_text
+from lamplighter.ports.conversations import Conversations, check_conversation
 from lamplighter.ports.derived_ids import (
     bench_answer_id,
     closed_out_id,
@@ -254,6 +255,8 @@ __all__ = [
     "Stamp",
     "DeliveryReceipt",
     "Channel",
+    "Conversations",
+    "check_conversation",
     "Capabilities",
     "IdSource",
     "Accepted",

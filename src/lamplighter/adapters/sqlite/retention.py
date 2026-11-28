@@ -223,7 +223,8 @@ async def delete_session(
 ) -> DeleteReport | Failure:
     """Export one session, then delete its events, effects, inbox and outbox rows.
 
-    The outbox rows take their native ids with them.
+    The outbox rows take their native ids with them, and a conversation
+    whose current session it was has none.
 
     A session that is unfinished, has an effect not yet settled, or has a
     message to you still waiting to be sent, is refused, because an open question about
@@ -261,6 +262,8 @@ async def delete_session(
         c.execute("DELETE FROM outbox WHERE session_id = ?", (session_id,))
         # The native ids are a copy of what the outbox's receipts hold.
         c.execute("DELETE FROM sent_native_ids WHERE session_id = ?", (session_id,))
+        # A conversation whose current session goes starts a new one.
+        c.execute("DELETE FROM conversations WHERE session_id = ?", (session_id,))
         return now.last_seq
 
     deleted = write(connection, _SOURCE, body)

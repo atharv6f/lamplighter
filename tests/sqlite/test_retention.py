@@ -15,6 +15,7 @@ from lamplighter.adapters.sqlite import (
     DeleteReport,
     ExportReport,
     SizeReport,
+    SqliteConversations,
     SqliteEffectLedger,
     SqliteEventLog,
     SqliteInbox,
@@ -446,3 +447,14 @@ def test_a_session_whose_message_was_given_up_can_be_deleted(
     assert run(store.outbox.start_send(out_id)) is None
     assert run(store.outbox.give_up(out_id, "The channel refused it.")) is None
     assert isinstance(store.delete("sess-d", tmp_path / "out"), DeleteReport)
+
+
+def test_a_delete_leaves_no_conversation_on_the_deleted_session(
+    store: Store, tmp_path: Path
+) -> None:
+    conversations = SqliteConversations(store.connection)
+    assert run(conversations.set_current("telegram", "c:1", "sess-a")) is None
+    assert run(conversations.set_current("telegram", "c:2", "sess-b")) is None
+    assert isinstance(store.delete("sess-a", tmp_path / "out"), DeleteReport)
+    assert run(conversations.current("telegram", "c:1")) is None
+    assert run(conversations.current("telegram", "c:2")) == "sess-b"

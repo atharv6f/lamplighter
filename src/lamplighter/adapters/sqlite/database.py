@@ -128,8 +128,9 @@ JOBS_LAYOUT = (
 )
 
 # What layout version 4 added to version 3: the reason a message was given
-# up, the approval id of a question, for finding its session, and the native
-# ids each sent message was shown with, for finding the session of a reply.
+# up, the approval id of a question, for finding its session, the native
+# ids each sent message was shown with, for finding the session of a reply,
+# and the current session of each conversation of a channel.
 LOOKUPS_LAYOUT = (
     "ALTER TABLE outbox ADD COLUMN reason TEXT",
     "ALTER TABLE outbox ADD COLUMN approval_id TEXT",
@@ -143,6 +144,13 @@ LOOKUPS_LAYOUT = (
   PRIMARY KEY (channel, native_id)
 ) STRICT""",
     "CREATE INDEX sent_native_ids_session ON sent_native_ids (session_id)",
+    """CREATE TABLE conversations (
+  channel       TEXT NOT NULL,
+  conversation  TEXT NOT NULL,
+  session_id    TEXT NOT NULL,
+  PRIMARY KEY (channel, conversation)
+) STRICT""",
+    "CREATE INDEX conversations_session ON conversations (session_id)",
 )
 
 # Each setting, the value it is set to, and what reading it back must give.
