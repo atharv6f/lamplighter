@@ -15,12 +15,14 @@ from lamplighter.adapters.in_memory import (
     InMemoryEffectLedger,
     InMemoryEventLog,
     InMemoryInbox,
+    InMemoryJobLedger,
     InMemoryOutbox,
 )
 from lamplighter.adapters.sqlite import (
     SqliteEffectLedger,
     SqliteEventLog,
     SqliteInbox,
+    SqliteJobLedger,
     SqliteOutbox,
     open_database,
 )
@@ -30,6 +32,7 @@ from lamplighter.ports import (
     EventLog,
     Failure,
     Inbox,
+    JobLedger,
     Outbox,
     Upcasters,
 )
@@ -61,6 +64,9 @@ class InMemoryStores:
     def outbox(self) -> Outbox:
         return InMemoryOutbox(MAX_RECORD_BYTES)
 
+    def job_ledger(self) -> JobLedger:
+        return InMemoryJobLedger()
+
     def close(self) -> None:
         pass
 
@@ -89,6 +95,9 @@ class SqliteStores:
 
     def outbox(self) -> Outbox:
         return SqliteOutbox(self.connection, self.clock, MAX_RECORD_BYTES)
+
+    def job_ledger(self) -> JobLedger:
+        return SqliteJobLedger(self.connection)
 
     def close(self) -> None:
         self.connection.close()

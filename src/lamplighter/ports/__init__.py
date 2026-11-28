@@ -21,6 +21,7 @@ from lamplighter.ports.derived_ids import (
     effect_key,
     event_id_for,
     inbound_event_id,
+    job_session_id,
     out_id_for,
     span_id_for,
     trace_id_for,
@@ -94,6 +95,12 @@ from lamplighter.ports.inbox_check import (
     check_mark_routed,
     unknown_inbox_row,
 )
+from lamplighter.ports.job_ledger import (
+    JobLedger,
+    OccurrenceMode,
+    OccurrenceRow,
+    OccurrenceState,
+)
 from lamplighter.ports.jobs_file import (
     JobLimits,
     JobsFile,
@@ -162,12 +169,17 @@ from lamplighter.ports.upcast import upcast
 from lamplighter.ports.value_rules import is_hash, is_id
 
 __all__ = [
+    "JobLedger",
     "JobLimits",
     "JobsFile",
+    "OccurrenceMode",
+    "OccurrenceRow",
+    "OccurrenceState",
     "ScheduledJob",
     "Weekday",
     "job_hash",
     "job_json",
+    "job_session_id",
     "read_jobs_file",
     "AgentSpec",
     "BenchJobs",

@@ -15,6 +15,7 @@ from pathlib import Path
 
 from lamplighter.adapters import ScriptedChannel
 from lamplighter.adapters.sqlite import SqliteEventLog, SqliteInbox, SqliteOutbox
+from lamplighter.adapters.sqlite.database import LAYOUT_VERSION
 from lamplighter.core import UPCASTERS, deliver_due, rebuild_messages, run_turn
 from lamplighter.core.next_move import AnswerCall, RunCall, next_move
 from lamplighter.core.run_view import RunView, view_of
@@ -89,7 +90,7 @@ def test_the_frozen_version_2_store_reads_back_what_its_rows_hold(
     tmp_path: Path,
 ) -> None:
     connection = frozen(tmp_path)
-    assert connection.execute("PRAGMA user_version").fetchone() == (2,)
+    assert connection.execute("PRAGMA user_version").fetchone() == (LAYOUT_VERSION,)
     _, inbox, _ = stores(connection)
     # Read row for row, so without the upcasters the loop reads it with.
     log = SqliteEventLog(connection, {}, LIMIT)

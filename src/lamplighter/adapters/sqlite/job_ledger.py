@@ -1,0 +1,174 @@
+"""The run ledger on the store's SQLite file."""
+
+import sqlite3
+from collections.abc import Mapping, Sequence
+from typing import cast
+
+from lamplighter.adapters.sqlite.transaction import read, write
+from lamplighter.ports import Failure
+from lamplighter.ports.job_ledger import (
+    END_STATES,
+    OccurrenceMode,
+    OccurrenceRow,
+    OccurrenceState,
+    check_move,
+    check_tick_rows,
+)
+from lamplighter.ports.jobs_file import DeliverTo
+
+_SOURCE = "JobLedger/sqlite"
+_COLUMNS = (
+    "key, job_id, due_at, state, reason, mode, session_id, deliver_to,"
+    " jobs_hash, job_hash, job_json, claimed_at, ended_at, v"
+)
+
+
+class SqliteJobLedger:
+    """Keeps the run ledger in the store's occurrences and horizons tables.
+
+    Satisfies JobLedger. It shares the connection that `open_database`
+    gave, and runs each call as one transaction, so a tick's rows and
+    horizons land together or not at all.
+    """
+
+    def __init__(self, connection: sqlite3.Connection) -> None:
+        self._connection = connection
+
+    async def horizons(self) -> Mapping[str, str] | Failure:
+        """Give each job's horizon, by job id."""
+        rows = read(
+            self._connection,
+            _SOURCE,
+            lambda connection: connection.execute(
+                "SELECT job_id, at FROM horizons"
+            ).fetchall(),
+        )
+        return rows if isinstance(rows, Failure) else dict(rows)
+
+    async def newest_due(self) -> Mapping[str, str] | Failure:
+        """Give the newest `due_at` of each job id that has a row."""
+        rows = read(
+            self._connection,
+            _SOURCE,
+            lambda connection: connection.execute(
+                "SELECT job_id, max(due_at) FROM occurrences GROUP BY job_id"
+            ).fetchall(),
+        )
+        return rows if isinstance(rows, Failure) else dict(rows)
+
+    async def record_tick(
+        self,
+        rows: Sequence[OccurrenceRow],
+        horizons: Mapping[str, str],
+        removed: Sequence[str],
+    ) -> None | Failure:
+        """Write one tick's rows, set its horizons and remove the ones named."""
+        refused = check_tick_rows(rows, horizons, _SOURCE)
+        if refused is not None:
+            return refused
+
+        def body(connection: sqlite3.Connection) -> None:
+            # A key already saved fails the insert, and the whole
+            # transaction with it, as `conflict`.
+            connection.executemany(
+                f"INSERT INTO occurrences ({_COLUMNS})"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                [_values(row) for row in rows],
+            )
+            connection.executemany(
+                "INSERT INTO horizons (job_id, at) VALUES (?, ?)"
+                " ON CONFLICT (job_id) DO UPDATE SET at = excluded.at",
+                list(horizons.items()),
+            )
+            connection.executemany(
+                "DELETE FROM horizons WHERE job_id = ?",
+                [(job_id,) for job_id in removed],
+            )
+
+        return write(self._connection, _SOURCE, body)
+
+    async def unsettled(self) -> tuple[OccurrenceRow, ...] | Failure:
+        """Give every row that is `running` or `waiting`, oldest first."""
+        rows = read(
+            self._connection,
+            _SOURCE,
+            lambda connection: connection.execute(
+                f"SELECT {_COLUMNS} FROM occurrences"
+                " WHERE state IN ('running', 'waiting') ORDER BY due_at, key"
+            ).fetchall(),
+        )
+        return rows if isinstance(rows, Failure) else tuple(map(_row, rows))
+
+    async def move(
+        self, key: str, state: OccurrenceState, reason: str | None, at: str
+    ) -> None | Failure:
+        """Move a row to a new state, with the reason and time of an end state."""
+        ended = state in END_STATES
+
+        def body(connection: sqlite3.Connection) -> None | Failure:
+            found = connection.execute(
+                "SELECT state FROM occurrences WHERE key = ?", (key,)
+            ).fetchone()
+            before = None if found is None else cast(OccurrenceState, found[0])
+            refused = check_move(before, state, at, _SOURCE)
+            if refused is not None or before == state:
+                return refused
+            connection.execute(
+                "UPDATE occurrences SET state = ?, reason = ?, ended_at = ?"
+                " WHERE key = ?",
+                (state, reason if ended else None, at if ended else None, key),
+            )
+            return None
+
+        return write(self._connection, _SOURCE, body)
+
+    async def rows(self, since: str, limit: int) -> tuple[OccurrenceRow, ...] | Failure:
+        """Give the rows due at or after `since`, newest first."""
+        rows = read(
+            self._connection,
+            _SOURCE,
+            lambda connection: connection.execute(
+                f"SELECT {_COLUMNS} FROM occurrences WHERE due_at >= ?"
+                " ORDER BY due_at DESC, key LIMIT ?",
+                (since, max(0, limit)),
+            ).fetchall(),
+        )
+        return rows if isinstance(rows, Failure) else tuple(map(_row, rows))
+
+
+def _values(row: OccurrenceRow) -> tuple[object, ...]:
+    return (
+        row.key,
+        row.job_id,
+        row.due_at,
+        row.state,
+        row.reason,
+        row.mode,
+        row.session_id,
+        row.deliver_to,
+        row.jobs_hash,
+        row.job_hash,
+        row.job_json,
+        row.claimed_at,
+        row.ended_at,
+        row.v,
+    )
+
+
+def _row(values: tuple[object, ...]) -> OccurrenceRow:
+    return OccurrenceRow(
+        key=cast(str, values[0]),
+        job_id=cast(str, values[1]),
+        due_at=cast(str, values[2]),
+        state=cast(OccurrenceState, values[3]),
+        reason=cast(str | None, values[4]),
+        mode=cast(OccurrenceMode | None, values[5]),
+        session_id=cast(str | None, values[6]),
+        deliver_to=cast(DeliverTo, values[7]),
+        jobs_hash=cast(str, values[8]),
+        job_hash=cast(str, values[9]),
+        job_json=cast(str, values[10]),
+        claimed_at=cast(str, values[11]),
+        ended_at=cast(str | None, values[12]),
+        v=cast(int, values[13]),
+    )
