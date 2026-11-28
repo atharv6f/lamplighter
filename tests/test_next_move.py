@@ -804,6 +804,19 @@ def test_a_failed_summary_ends_the_run_with_why_it_failed(
     )
 
 
+def test_a_failed_summary_below_the_top_moves_the_run_up() -> None:
+    history = History().start()
+    history.chose(LOCAL, 0)
+    history.request()
+    cut = history.reply(call("call_a"), reason="tool_calls").seq
+    history.ran(call("call_a"))
+    history.summarized(cut, error=TIMEOUT)
+    assert move(history, spec=LADDER) == Escalate(
+        "model_failed",
+        ended("failed", "compaction_failed", compaction_failed_notice("Too slow.")),
+    )
+
+
 def test_a_whole_summary_leads_to_the_next_model_call() -> None:
     assert move(summed_up()) == CallModel()
 

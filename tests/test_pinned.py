@@ -61,12 +61,14 @@ def test_older_messages_go_newest_first_to_the_share_and_the_first_misfit_ends()
     ended_run(history, "c" * 10, "run-3", "m3")
     assert lines(history, most=25) == [
         harness_texts.PINNED_MESSAGES_LINE,
+        harness_texts.messages_left_out(1),
         "<user_message>" + "b" * 40 + "</user_message>",
         "<user_message>" + "c" * 10 + "</user_message>",
     ]
     # The oldest would fit what is left, but the one before it did not.
     assert lines(history, most=24) == [
         harness_texts.PINNED_MESSAGES_LINE,
+        harness_texts.messages_left_out(2),
         "<user_message>" + "c" * 10 + "</user_message>",
     ]
 
@@ -82,6 +84,7 @@ def test_the_open_runs_messages_are_always_in_and_count_against_the_share() -> N
     # one fits, and both of the open run's are in all the same.
     assert lines(history, most=30) == [
         harness_texts.PINNED_MESSAGES_LINE,
+        harness_texts.messages_left_out(1),
         "<user_message>" + "b" * 100 + "</user_message>",
         "<user_message>" + "c" * 10 + "</user_message>",
     ]
@@ -100,7 +103,8 @@ def test_the_same_messages_are_chosen_after_the_open_run_ends() -> None:
     cut = len(history.events) + 1
     # 15 tokens of the open run leave 5 of the share, too few for the older.
     open_run = lines(history, cut, most=20)
-    assert len(open_run) == 2
+    assert open_run[1] == harness_texts.messages_left_out(1)
+    assert len(open_run) == 3
     history.request()
     history.reply(TextPart("Done."))
     history.end()
@@ -161,6 +165,54 @@ def test_only_the_newest_notes_are_kept_after_a_count_line() -> None:
         notes[-1]
         == f'<note target="f{MOST_NOTES + 2}.txt">Cut {MOST_NOTES + 2}.</note>'
     )
+
+
+def test_a_message_over_the_share_once_its_run_ends_is_counted_as_left_out() -> None:
+    history = History()
+    ended_run(history, "a" * 20, "run-1", "m1")
+    # 50 tokens, over a share of 30: in while its run is open, and not after.
+    ended_run(history, "b" * 100, "run-2", "m2")
+    assert lines(history, most=30) == [
+        harness_texts.PINNED_MESSAGES_LINE,
+        harness_texts.messages_left_out(2),
+    ]
+    history.start("c", "m3", "run-3")
+    assert lines(history, most=30) == [
+        harness_texts.PINNED_MESSAGES_LINE,
+        harness_texts.messages_left_out(2),
+        "<user_message>c</user_message>",
+    ]
+
+
+def test_a_read_started_twice_leaves_nothing_for_a_later_reply_s_call() -> None:
+    history = History().start("Write it.")
+    history.request()
+    read = call("call_0", "read_file")
+    history.reply(read, reason="tool_calls")
+    # A kill cut the read short, and it was started again.
+    history.intent(read, "read", "b.txt")
+    history.intent(read, "read", "b.txt")
+    history.result(read, "Read.")
+    history.request()
+    # A local server gives the next reply's call the same id.
+    write = call("call_0", "write_file")
+    history.reply(write, reason="tool_calls")
+    history.intent(write, "reversible_write", "a.txt")
+    history.result(write, "Cut short.", harness="interrupted")
+    assert '<note target="a.txt">Cut short.</note>' in lines(history)
+
+
+def test_a_read_started_twice_leaves_nothing_for_the_next_call_with_its_id() -> None:
+    history = History().start("Write it.")
+    history.request()
+    read, write = call("same", "read_file"), call("same", "write_file")
+    history.reply(read, write, reason="tool_calls")
+    history.intent(read, "read", "b.txt")
+    history.intent(read, "read", "b.txt")
+    history.result(read, "Read.")
+    history.intent(write, "reversible_write", "a.txt")
+    history.result(write, "Cut short.", harness="interrupted")
+    assert '<note target="a.txt">Cut short.</note>' in lines(history)
 
 
 def test_two_calls_with_one_id_each_take_their_own_intent() -> None:

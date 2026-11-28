@@ -165,8 +165,12 @@ def build_with(
     if failed is not None:
         return failed
     # A step's request extends every step's request since the newest
-    # reduction it is built with.
+    # reduction it is built with. With a summary in force, a new run's
+    # messages join the pinned part and may push older ones out of it, so
+    # then it extends only the requests of its own run.
     extends_after = rules.reductions.newest
+    if rules.reductions.summary is not None:
+        extends_after = max(extends_after, _newest_run_start(events))
     return _built(
         events, front, context, model, walk, tuple(walk.messages), extends_after
     )
@@ -201,6 +205,11 @@ def summary_request(
     # The anchor is read from the whole log, as for the step's request. A
     # summary request extends no request, so only the session's rate is read.
     return _built(events, front, context, model, walk, tuple(messages), None)
+
+
+def _newest_run_start(events: Sequence[Event]) -> int:
+    starts = (event.seq for event in reversed(events) if event.type == RUN_STARTED)
+    return next(starts, 0)
 
 
 def _built(
@@ -264,9 +273,9 @@ class _Walk:
         self.after_start = False
 
     def run(self) -> Failure | None:
-        if self.rules.reductions.summary is not None:
-            self.texts.append(TextPart(self._summary_message()))
-        for event in self.events:
+        # Every event is checked first, since the pinned part reads events
+        # the walk does not.
+        for event in self.whole:
             if READ_VERSION.get(event.type) != event.v:
                 return Failure(
                     kind="needs_user",
@@ -275,6 +284,12 @@ class _Walk:
                     f" {event.v}, at seq {event.seq}.",
                     source=_SOURCE,
                 )
+        if self.rules.reductions.summary is not None:
+            try:
+                self.texts.append(TextPart(self._summary_message()))
+            except ValueError:
+                return _does_not_fit("An event below the summary's cut")
+        for event in self.events:
             if event.seq < self.rules.start:
                 continue
             try:

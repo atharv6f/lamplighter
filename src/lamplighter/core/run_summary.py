@@ -106,7 +106,7 @@ def _models_called(events: list[Event]) -> tuple[str, ...]:
     names = [
         event.payload.get("model_name")
         for event in events
-        if event.type == MODEL_REQUEST
+        if event.type in (MODEL_REQUEST, COMPACTION_REQUEST)
     ]
     return tuple(dict.fromkeys(n for n in names if isinstance(n, str)))
 
@@ -119,7 +119,8 @@ def _escalated(events: list[Event]) -> bool:
             model = _text(event.payload.get("model"))
             moved_to = None if reason in _NOT_SIGNALS else model
             continue
-        asked = event.payload.get("model_name") if event.type == MODEL_REQUEST else None
+        called = event.type in (MODEL_REQUEST, COMPACTION_REQUEST)
+        asked = event.payload.get("model_name") if called else None
         if moved_to is not None and asked == moved_to:
             return True
     return False

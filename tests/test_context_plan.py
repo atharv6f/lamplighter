@@ -293,3 +293,42 @@ def test_a_reduction_event_that_does_not_fit_is_fatal() -> None:
     history.add("context_trimmed", {"upto": -1, "blobs": []})
     plan = plan_context(history.events, given())
     assert isinstance(plan, Failure) and plan.kind == "fatal"
+
+
+def test_no_summary_request_asks_to_sum_up_nothing() -> None:
+    # Your long message is in every form, so the only form that fits the
+    # window would hold the instruction alone.
+    history = History().start("Look.")
+    step(history, "Seen.", said="x" * 30_000)
+    step(history, "Seen.", said="ok")
+    step(history, "Seen.", said="ok")
+    plan = plan_context(history.events, given(window=12_000))
+    assert isinstance(plan, TooLarge)
+
+
+def test_with_a_summary_in_force_the_last_form_carries_that_summary_alone() -> None:
+    history = History().start("Look.")
+    old_cut = step(history, "Seen.")
+    history.summarized(old_cut, TextPart("Looked once."))
+    step(history, "Seen.", said="x" * 30_000)
+    step(history, "Seen.", said="ok")
+    step(history, "Seen.", said="ok")
+    plan = plan_context(history.events, given(window=12_000))
+    assert isinstance(plan, Compact)
+    shown = [p for m in plan.request.messages for p in m.parts]
+    assert len(shown) == 2
+    assert isinstance(shown[0], TextPart) and "Looked once." in shown[0].text
+    assert shown[1] == TextPart(harness_texts.SUMMARY_INSTRUCTION)
+
+
+def test_the_summary_request_shows_the_results_whole_when_that_fits() -> None:
+    history = History().start("Look.")
+    for n in range(3):
+        step(history, f"{n}" * 1_800)
+    for _ in range(10):
+        step(history, "r" * 500)
+    plan = plan_context(history.events, given())
+    assert isinstance(plan, Compact)
+    assert [text for text in results(plan) if len(text) == 1_800] == [
+        f"{n}" * 1_800 for n in range(3)
+    ]

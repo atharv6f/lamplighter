@@ -149,6 +149,7 @@ def test_the_place_of_a_signal_is_where_it_first_stood() -> None:
         ("model_invalid_input", "model_failed"),
         ("model_denied", "model_failed"),
         ("model_fatal", "model_failed"),
+        ("compaction_failed", "model_failed"),
     ],
 )
 def test_an_ending_of_the_model_gives_its_signal(detail: str, signal: str) -> None:

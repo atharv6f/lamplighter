@@ -27,7 +27,9 @@ def pinned_text(
     Every message of yours in the open run is in it. Older ones follow,
     newest first, while they fit in what `most_user_tokens` leaves once the
     open run's are counted, so the same ones are chosen again when that
-    run ends. Then the newest notes of changes whose outcome is not known,
+    run ends, as long as its own fit the share. A line counts the older
+    ones left out, so the model knows its view of them is the summary's.
+    Then the newest notes of changes whose outcome is not known,
     then the files changed and the count of shell commands.
 
     Raises ValueError for an event whose payload does not fit its type.
@@ -54,9 +56,11 @@ def _messages(
             break
         left -= cost
         chosen.append(event)
-    if not chosen:
+    if not messages:
         return ""
     lines = [harness_texts.PINNED_MESSAGES_LINE]
+    if len(chosen) < len(messages):
+        lines.append(harness_texts.messages_left_out(len(messages) - len(chosen)))
     for event in sorted(chosen, key=lambda event: event.seq):
         lines.append(f"<user_message>{_text(event.payload, 'text')}</user_message>")
     return "\n".join(lines)
@@ -97,15 +101,18 @@ def _files(below: Sequence[Event]) -> str:
 
 
 def _changes_answered(below: Sequence[Event]) -> list[tuple[JsonObject, JsonObject]]:
-    # Every call of a reply has its result before the next reply, so an
-    # intent waits only for a result of its own reply. Two calls of one
-    # reply may share an id, so a result answers the first intent left
-    # with its id, as the builder pairs a result with its call.
+    # Paired as the run view pairs them. Calls run one at a time, and each
+    # has its result before the next starts, so an intent with the id of a
+    # call still open is that call started again after a kill, not a new
+    # call. Two calls may share an id, in one reply or in two, since a
+    # local server may give each reply's calls the same ids.
     intents: list[JsonObject] = []
     found: list[tuple[JsonObject, JsonObject]] = []
     for event in below:
         if event.type == TOOL_INTENT:
-            intents.append(event.payload)
+            call_id = event.payload.get("call_id")
+            if all(intent.get("call_id") != call_id for intent in intents):
+                intents.append(event.payload)
         elif event.type == TOOL_RESULT:
             call_id = _text(event.payload, "call_id")
             place = next(

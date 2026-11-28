@@ -216,7 +216,10 @@ def _compaction(
     The plain form shows the history as it is in force. The shorter form
     stubs every result below the cut and cuts each message of yours to a
     result's share. The shortest leaves out the oldest steps, place by
-    place, up to the cut itself.
+    place, up to the cut itself when a summary is in force, which that
+    form then carries on alone. With none in force it stops at the last
+    place before the cut, since the instruction alone asks the model to
+    sum up nothing.
     """
     room = room_of(given.front, given.context, given.limit)
     most = min(given.context.summary_max_output, room // 8, given.step_output)
@@ -226,7 +229,8 @@ def _compaction(
         replace(found, trim_upto=cut), found.cut, stub_over=None, cut_yours=True
     )
     forms = [plain, shorter]
-    forms.extend(replace(shorter, start=place) for place in places)
+    shown = [p for p in places if p < cut or found.summary is not None]
+    forms.extend(replace(shorter, start=place) for place in shown)
     for rules in forms:
         request = summary_request(
             events, given.front, given.context, given.model, given.limit, rules, cut

@@ -449,3 +449,35 @@ def test_a_summary_request_reads_the_newest_count_of_either_kind_as_a_rate() -> 
     # more than the fixed rate gives.
     assert built.size_bytes < 5_000
     assert built.estimate == -(-built.size_bytes // 2)
+
+
+def test_with_a_summary_in_force_a_new_run_does_not_grow_from_the_last_run() -> None:
+    history = History().start("w" * 3_000)
+    cut = history.step_with(TextPart("Looked."), reason="end").seq
+    history.summarized(cut, TextPart("Looked."))
+    history.step = 2
+    asked = history.add(
+        "model_request",
+        {"deadline_ms": 1, "model_name": MODEL.name, "size_bytes": 1_000},
+    )
+    reply = history.reply(TextPart("Done."), usage=Usage(1, 0, 0, 5))
+    history.events[-1] = dataclasses.replace(reply, cause=asked.event_id)
+    history.end()
+    # The new run's message joins the open run's part of the pinned part,
+    # and may push an older one out of it, so the request may not hold the
+    # last one whole.
+    history.start("x" * 3_000, "m2", "run-2")
+    built = built_of(history)
+    assert built.size_bytes > 1_000
+    assert built.estimate == -(-built.size_bytes // 2)
+
+
+def test_a_bad_payload_below_a_summary_s_cut_is_refused_as_fatal() -> None:
+    history = History().start("Look.")
+    history.add("user_message", {"text": 3})
+    history.request()
+    cut = history.reply(TextPart("Seen.")).seq
+    history.summarized(cut, TextPart("Looked."))
+    built = build_request(history.events, FRONT, CONTEXT, MODEL, LIMIT)
+    assert isinstance(built, Failure)
+    assert built.kind == "fatal"

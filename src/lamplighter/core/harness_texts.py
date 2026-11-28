@@ -304,6 +304,13 @@ PINNED_NOTES_LINE = (
 )
 
 
+def messages_left_out(count: int) -> str:
+    """Give the line that says how many older messages the pinned part leaves out."""
+    if count == 1:
+        return "(1 older message of yours is left out here, to save room.)"
+    return f"({count} older messages of yours are left out here, to save room.)"
+
+
 def notes_left_out(count: int) -> str:
     """Give the line that says how many older notes the pinned part leaves out."""
     return f"({count} older ones are left out.)"
@@ -336,10 +343,11 @@ SUMMARY_INSTRUCTION = (
     " why, what has been done, what was found, what was decided and the reason,"
     " which files were read or changed, which skills were loaded, every error that"
     " has not been fixed, what is still open, and the next step. Keep names, paths,"
-    " numbers, commands and error texts exact. The user's own messages, the notes"
-    " on calls whose outcome is unknown, and the list of changed files are kept"
-    " word for word by the harness, so do not copy them. If an earlier summary is"
-    " above, carry everything in it that still matters into the new one."
+    " numbers, commands and error texts exact. The harness keeps the user's own"
+    " messages word for word while they fit, and the notes on calls whose outcome"
+    " is unknown and the list of changed files, so do not copy them. If an"
+    " earlier summary is above, carry everything in it that still matters into"
+    " the new one."
 )
 
 # Why a summary failed, when its reply did not end in an error.

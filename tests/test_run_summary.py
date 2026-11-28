@@ -137,6 +137,19 @@ def test_the_models_asked_are_named_once_each_in_order() -> None:
     assert summary.escalated
 
 
+def test_a_model_asked_only_for_a_summary_is_named_and_counts_as_a_move() -> None:
+    history = History().start()
+    history.chose("local")
+    asked(history, "local")
+    history.chose("frontier", 1, "model_failed")
+    history.add("compaction_request", {"cut": 1, "model_name": "frontier"})
+    history.end("failed", "compaction_failed")
+    summary = run_summary(history.events)
+    assert summary is not None
+    assert summary.models_called == ("local", "frontier")
+    assert summary.escalated
+
+
 def test_a_choice_on_a_signal_with_no_request_after_it_is_no_escalation() -> None:
     history = History().start()
     history.chose("local")
