@@ -196,6 +196,9 @@ class CountedTools:
     def list_tools(self) -> tuple[ToolEntry, ...]:
         return self.inner.list_tools()
 
+    def target(self, name: str, arguments: JsonObject) -> str:
+        return self.inner.target(name, arguments)
+
     async def call(self, name: str, arguments: JsonObject) -> ToolResult | Failure:
         return await self.counter.around(
             f"tools.call {name}", lambda: self.inner.call(name, arguments)

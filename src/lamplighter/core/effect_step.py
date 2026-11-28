@@ -72,7 +72,13 @@ async def run_change(
     planned = await deps.tools.plan(part.name, part.arguments)
     if not isinstance(planned, Plan):
         return await _nothing_to_change(session_id, view, call, entry, planned, deps)
-    action = action_for(session_id, call, entry.action_class, planned.target)
+    if planned.target != deps.tools.target(part.name, part.arguments):
+        # The policy decides on the target `target` gives, so a plan that
+        # touches something else breaks the port's promise.
+        raise ValueError(f"the plan of {part.name} has another target")
+    action = action_for(
+        session_id, call, entry.action_class, planned.target, entry.outward
+    )
     begun = await deps.ledger.begin(action, planned.probe, planned.undo)
     if isinstance(begun, Failure):
         return begun
@@ -88,6 +94,7 @@ async def run_change(
             "name": part.name,
             "action_class": entry.action_class,
             "target": row.action.target,
+            "outward": row.action.outward,
             "effect_id": row.effect_id,
         },
         cause=call.reply_id,
@@ -137,15 +144,19 @@ async def settle_effect(
 ) -> Failure | None:
     """Answer a change whose intent is saved and whose result is not, from its row.
 
-    The class and the target come from the saved intent, not from today's
-    tools, so this works after the settings changed. The tool's `apply` is
-    never called here.
+    The class, the target and whether it was outward come from the saved
+    intent, not from today's tools, so this works after the settings
+    changed. An intent saved before intents held `outward` was never
+    outward. The tool's `apply` is never called here.
     """
     intent = call.intents[0]
     target = intent.payload.get("target")
+    outward = intent.payload.get("outward", False)
     if intent.action_class not in _CHANGE_CLASSES or not isinstance(target, str):
         raise ValueError("the intent of a change has a class and a target")
-    action = action_for(session_id, call, intent.action_class, target)
+    if not isinstance(outward, bool):
+        raise ValueError("the intent of a change says whether it is outward")
+    action = action_for(session_id, call, intent.action_class, target, outward)
     # The row is saved before its intent, so `begin` gives it back and
     # writes nothing. A new row means the store lost one: a bug, not a case.
     begun = await deps.ledger.begin(action, None, None)

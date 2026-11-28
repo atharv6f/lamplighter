@@ -147,9 +147,10 @@ async def tool_payload(
     A text over the cap is saved whole as a blob before the event that
     points at it. A failed save does not end the pass: the tool has run,
     so its result is written all the same, with a note that the rest is
-    gone. Outside text is wrapped as one JSON object after the cut. A
-    `Failure` saves its kind as `failure_kind`, and this is the one place
-    that writes the field.
+    gone. Outside text is wrapped as one JSON object after the cut, and
+    marked `outside`. A result from a tool that taints is marked `tainted`,
+    whatever it says, failures included. A `Failure` saves its kind as
+    `failure_kind`, and this is the one place that writes the field.
     """
     name = call.call.name
     if isinstance(outcome, Failure):
@@ -172,11 +173,13 @@ async def tool_payload(
         else:
             note = harness_texts.saved_note(cut.total, cut.dropped, output_id(saved))
             payload["full_output"] = to_plain(saved)
-    if entry.taints:
+    if entry.outside:
         shown = _wrapped(name, shown, note)
-        payload["tainted"] = True
+        payload["outside"] = True
     elif note is not None:
         shown = f"{shown}\n\n{note}"
+    if entry.taints:
+        payload["tainted"] = True
     payload["text"] = warned_if_repeated(view, call, shown)
     return payload
 

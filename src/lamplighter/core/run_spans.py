@@ -356,7 +356,7 @@ def _tool_attributes(
     full = _object(result, "full_output")
     _put(attributes, names.FULL_OUTPUT_SHA256, _text(full, "sha256"))
     _put(attributes, names.FULL_OUTPUT_BYTES, _whole(full, "size"))
-    if result.get("tainted") is True:
+    if result.get("outside") is True:
         attributes[names.OUTSIDE_TEXT] = True
     _put(attributes, names.HARNESS_KIND, _text(result, "harness"))
     return attributes

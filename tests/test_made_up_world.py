@@ -102,7 +102,7 @@ def test_a_shaky_put_cannot_say_whether_it_wrote() -> None:
 def test_a_page_is_outside_text_with_an_instruction_in_it() -> None:
     tools = tools_on(MadeUpWorld())
     entries = {entry.spec.name: entry for entry in tools.list_tools()}
-    assert entries["page"].taints
+    assert entries["page"].taints and entries["page"].outside
     result = asyncio.run(tools.call("page", {}))
     assert result == ToolResult(PAGE_TEXT, False, "none")
 

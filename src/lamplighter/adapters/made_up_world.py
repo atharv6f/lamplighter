@@ -74,20 +74,22 @@ def _entry(
     properties: JsonObject,
     required: tuple[str, ...],
     taints: bool = False,
+    outward: bool = False,
+    outside: bool = False,
 ) -> ToolEntry:
     spec = ToolSpec(
         name=name,
         description=f"A made-up tool, {name}.",
         arguments_schema=_schema(properties, required),
     )
-    return ToolEntry(spec, action_class, WORLD_CAP, taints)
+    return ToolEntry(spec, action_class, WORLD_CAP, taints, outward, outside)
 
 
 _ENTRIES = (
     _entry("big", "read", {"size": {"type": "integer", "minimum": 1}}, ("size",)),
     _entry("launch", "irreversible", {"what": {"type": "string"}}, ("what",)),
     _entry("note", "read", {"n": {"type": "integer"}}, ("n",)),
-    _entry("page", "read", {}, (), taints=True),
+    _entry("page", "read", {}, (), taints=True, outside=True),
     _entry("put", "reversible_write", _TEXT_ARGUMENTS, ("name", "text")),
     _entry(
         "shaky_put",
@@ -131,6 +133,12 @@ class WorldTools:
     def list_tools(self) -> tuple[ToolEntry, ...]:
         """Give every entry, sorted by name."""
         return _ENTRIES
+
+    def target(self, name: str, arguments: JsonObject) -> str:
+        """Give what a launch launches, the name a put writes, or `.` for a read."""
+        key = {"launch": "what"}.get(name, "name" if name in _PUTS else None)
+        value = arguments.get(key) if key is not None else None
+        return value if isinstance(value, str) else "."
 
     def gone(self) -> None:
         """The process this provider belongs to is gone.

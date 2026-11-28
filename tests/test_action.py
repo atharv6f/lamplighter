@@ -1,5 +1,7 @@
 """The ledger's action for a call, with its key and hash, against literal values."""
 
+import dataclasses
+
 import pytest
 
 from lamplighter.core.action import action_for, action_hash
@@ -26,7 +28,9 @@ def open_call(arguments: dict[str, str] | None = ARGUMENTS) -> OpenCall:
 
 
 def test_the_action_of_a_call_is_built_from_where_it_came_from() -> None:
-    assert action_for("sess-a", open_call(), "reversible_write", "tea") == Action(
+    assert action_for(
+        "sess-a", open_call(), "reversible_write", "tea", False
+    ) == Action(
         session_id="sess-a",
         reply_seq=4,
         call_index=1,
@@ -49,4 +53,12 @@ def test_the_action_hash_holds_the_tool_the_saved_arguments_and_the_target() -> 
 
 def test_a_call_whose_arguments_did_not_parse_has_no_action() -> None:
     with pytest.raises(ValueError):
-        action_for("sess-a", open_call(None), "reversible_write", "tea")
+        action_for("sess-a", open_call(None), "reversible_write", "tea", False)
+
+
+def test_an_outward_call_gives_an_outward_action_with_the_same_key_and_hash() -> None:
+    inward = action_for("sess-a", open_call(), "reversible_write", "tea", False)
+    outward = action_for("sess-a", open_call(), "reversible_write", "tea", True)
+    assert outward.outward is True
+    assert (outward.effect_key, outward.action_hash) == (PUT_KEY, PUT_HASH)
+    assert outward == dataclasses.replace(inward, outward=True)

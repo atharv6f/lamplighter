@@ -50,7 +50,8 @@ def test_load_skill_is_listed_only_when_there_is_a_skill(tmp_path: Path) -> None
     write_skill(tmp_path / "own", "pdf-forms")
     entries = {entry.spec.name: entry for entry in tool_entries(loaded(tmp_path))}
     assert entries["load_skill"].action_class == "read"
-    assert not entries["load_skill"].taints
+    skill = entries["load_skill"]
+    assert (skill.taints, skill.outward, skill.outside) == (False, False, False)
 
 
 def test_a_skill_over_its_share_of_the_room_is_left_out_with_its_line(

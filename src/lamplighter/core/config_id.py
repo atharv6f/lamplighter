@@ -29,7 +29,7 @@ def config_id(
     fields and its prices, and `routes` the rule table, both in the order of
     the file. So a new weights hash, server version, window, ladder or
     route id each give a new id. `tools` are the entries, each with its
-    spec, class, cap and taint flag. `tool_settings` is the settings file's
+    spec, class, cap and three flags. `tool_settings` is the settings file's
     section for the tools, and `wall` the executor's record of its wall, so
     a new version of the system or a moved work folder each give a new id.
     `private` is the run's own flag, so a private run never carries on a run
