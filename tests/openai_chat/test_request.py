@@ -124,6 +124,13 @@ def test_reasoning_goes_back_in_the_field_it_came_in() -> None:
         assert sent[str(part.opaque["field"])] == part.text
 
 
+def test_reasoning_in_two_stretches_goes_back_whole_and_in_order() -> None:
+    first = own_reasoning("llama_cpp")
+    second = dataclasses.replace(first, text="Then the second file.")
+    sent = body(with_parts(first, TOOL_CALL, second, TOOL_CALL))["messages"][-1]
+    assert sent[str(first.opaque["field"])] == first.text + second.text
+
+
 def test_reasoning_of_another_adapter_is_dropped() -> None:
     foreign = ReasoningPart(text="Sealed.", made_by="anthropic", opaque={"s": "x"})
     sent = body(with_parts(foreign, TextPart(text="Yes.")))["messages"][-1]

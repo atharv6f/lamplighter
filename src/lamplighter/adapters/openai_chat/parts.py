@@ -76,10 +76,15 @@ def _messages(message: Message) -> list[JsonValue]:
     ]
     if calls:
         out["tool_calls"] = calls
+    # Sent back in the field it came in, which is the one this server reads.
+    # A reply that thought again between its calls has a part for each
+    # stretch, and they go back joined in order, as the text parts do.
+    reasoning: dict[str, str] = {}
     for part in message.parts:
         if isinstance(part, ReasoningPart) and part.made_by == ADAPTER:
-            # Sent back in the field it came in, which is the one this server reads.
-            out[str(part.opaque["field"])] = part.text
+            field = str(part.opaque["field"])
+            reasoning[field] = reasoning.get(field, "") + part.text
+    out.update(reasoning)
     return [out]
 
 
