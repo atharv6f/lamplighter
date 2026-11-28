@@ -1,0 +1,186 @@
+"""The tick's worked cases from the spec, and its rules for horizons."""
+
+from collections.abc import Mapping
+from datetime import datetime
+
+from lamplighter.core.tick import TickPlan, tick
+from lamplighter.ports import JobsFile, job_session_id, utc_text
+from tests.schedule_kit import disabled, job, jobs_file, utc
+
+
+def plan(
+    jobs: JobsFile | None,
+    horizon: Mapping[str, str],
+    now: datetime,
+    open_jobs: frozenset[str] = frozenset(),
+    newest: Mapping[str, str] | None = None,
+) -> TickPlan:
+    return tick(jobs, horizon, newest or {}, now, open_jobs)
+
+
+def at(text: str) -> str:
+    return utc_text(utc(text))
+
+
+def summary(found: TickPlan) -> list[tuple[str, str, str | None]]:
+    return [(row.key, row.state, row.reason or row.mode) for row in found.rows]
+
+
+HOURLY = jobs_file(job("hourly", every_minutes=60))
+DAILY = jobs_file(job("daily", times=("07:30",)))
+
+
+def test_an_hourly_job_after_a_sleep_collapses_all_but_the_newest() -> None:
+    found = plan(HOURLY, {"hourly": at("2026-11-30 01:10")}, utc("2026-11-30 07:30"))
+    assert summary(found) == [
+        *[
+            (f"hourly@2026-11-30T0{h}:00:00Z", "skipped", "collapsed")
+            for h in range(2, 7)
+        ],
+        ("hourly@2026-11-30T07:00:00Z", "running", "catch_up"),
+    ]
+    assert found.horizons == {"hourly": at("2026-11-30 07:30")}
+
+
+def test_a_tick_just_after_its_time_runs_it_on_time() -> None:
+    found = plan(
+        HOURLY, {"hourly": at("2026-11-30 06:59:50")}, utc("2026-11-30 07:00:05")
+    )
+    assert summary(found) == [("hourly@2026-11-30T07:00:00Z", "running", "on_time")]
+    (claimed,) = found.rows
+    assert claimed.session_id == job_session_id(claimed.key)
+    assert claimed.claimed_at == at("2026-11-30 07:00:05")
+    assert claimed.ended_at is None
+    assert found.horizons == {"hourly": at("2026-11-30 07:00:05")}
+
+
+def test_an_open_run_skips_the_newest_as_overlap() -> None:
+    found = plan(
+        HOURLY,
+        {"hourly": at("2026-11-30 06:59:50")},
+        utc("2026-11-30 07:00:05"),
+        frozenset({"hourly"}),
+    )
+    assert summary(found) == [("hourly@2026-11-30T07:00:00Z", "skipped", "overlap")]
+    (row,) = found.rows
+    assert (row.mode, row.session_id, row.ended_at) == (None, None, row.claimed_at)
+
+
+def test_a_daily_job_a_day_and_a_half_late_catches_up_the_newest() -> None:
+    found = plan(DAILY, {"daily": at("2026-11-29 07:00")}, utc("2026-11-30 18:00"))
+    assert summary(found) == [
+        ("daily@2026-11-29T07:30:00Z", "skipped", "collapsed"),
+        ("daily@2026-11-30T07:30:00Z", "running", "catch_up"),
+    ]
+
+
+def test_a_newest_occurrence_past_its_catch_up_window_is_too_late() -> None:
+    found = plan(DAILY, {"daily": at("2026-11-29 07:00")}, utc("2026-12-01 06:00"))
+    assert summary(found) == [
+        ("daily@2026-11-29T07:30:00Z", "skipped", "collapsed"),
+        ("daily@2026-11-30T07:30:00Z", "skipped", "too_late"),
+    ]
+
+
+def test_a_job_that_never_catches_up_is_too_late_after_a_wake() -> None:
+    never = jobs_file(job("daily", times=("07:30",), catch_up_hours=0))
+    found = plan(never, {"daily": at("2026-11-30 07:00")}, utc("2026-11-30 08:10"))
+    assert summary(found) == [("daily@2026-11-30T07:30:00Z", "skipped", "too_late")]
+    assert found.horizons == {"daily": at("2026-11-30 08:10")}
+
+
+def test_a_job_that_never_catches_up_still_runs_just_after_its_time() -> None:
+    never = jobs_file(job("daily", times=("07:30",), catch_up_hours=0))
+    found = plan(never, {"daily": at("2026-11-30 07:00")}, utc("2026-11-30 07:31:30"))
+    assert summary(found) == [("daily@2026-11-30T07:30:00Z", "running", "on_time")]
+
+
+def test_a_newest_within_two_minutes_is_on_time_even_behind_collapsed_ones() -> None:
+    found = plan(HOURLY, {"hourly": at("2026-11-30 01:10")}, utc("2026-11-30 07:01"))
+    assert summary(found)[-1] == ("hourly@2026-11-30T07:00:00Z", "running", "on_time")
+
+
+def test_a_wall_clock_that_stepped_back_writes_nothing_and_keeps_the_horizon() -> None:
+    found = plan(HOURLY, {"hourly": at("2026-11-30 08:00")}, utc("2026-11-30 07:00"))
+    assert found.rows == ()
+    assert found.horizons == {"hourly": at("2026-11-30 08:00")}
+
+
+def test_a_new_job_starts_at_now_with_no_rows() -> None:
+    found = plan(HOURLY, {}, utc("2026-11-30 07:30"))
+    assert found.rows == ()
+    assert found.horizons == {"hourly": at("2026-11-30 07:30")}
+
+
+def test_a_job_seen_again_starts_no_earlier_than_its_newest_row() -> None:
+    newest = {"hourly": at("2026-11-30 09:00")}
+    found = plan(HOURLY, {}, utc("2026-11-30 07:30"), newest=newest)
+    assert found.horizons == {"hourly": at("2026-11-30 09:00")}
+
+
+def test_a_job_removed_then_added_back_after_a_step_back_makes_no_key_twice() -> None:
+    first = plan(
+        HOURLY, {"hourly": at("2026-11-30 06:59:50")}, utc("2026-11-30 07:00:05")
+    )
+    newest = {"hourly": first.rows[-1].due_at}
+    gone = plan(jobs_file(), first.horizons, utc("2026-11-30 07:10"), newest=newest)
+    assert gone.removed == ("hourly",)
+    # The wall clock steps back an hour while the job is out of the file.
+    back = plan(HOURLY, {}, utc("2026-11-30 06:10"), newest=newest)
+    assert back.horizons == {"hourly": newest["hourly"]}
+    later = plan(HOURLY, back.horizons, utc("2026-11-30 07:00:30"), newest=newest)
+    assert later.rows == ()
+    after = plan(HOURLY, later.horizons, utc("2026-11-30 08:00:30"), newest=newest)
+    assert [row.key for row in after.rows] == ["hourly@2026-11-30T08:00:00Z"]
+
+
+def test_a_disabled_job_writes_no_rows_and_moves_its_horizon_on() -> None:
+    off = jobs_file(disabled(job("hourly", every_minutes=60)))
+    found = plan(off, {"hourly": at("2026-11-30 01:10")}, utc("2026-11-30 07:30"))
+    assert found.rows == ()
+    assert found.horizons == {"hourly": at("2026-11-30 07:30")}
+
+
+def test_every_horizon_of_a_job_not_in_the_file_is_removed() -> None:
+    found = plan(
+        HOURLY,
+        {"hourly": at("2026-11-30 07:00"), "gone": at("2026-11-29 07:00")},
+        utc("2026-11-30 07:30"),
+    )
+    assert found.removed == ("gone",)
+    assert "gone" not in found.horizons
+
+
+def test_no_valid_jobs_file_removes_every_horizon() -> None:
+    found = plan(
+        None,
+        {"a": at("2026-11-30 07:00"), "b": at("2026-11-30 07:00")},
+        utc("2026-11-30 07:30"),
+    )
+    assert found == TickPlan(rows=(), horizons={}, removed=("a", "b"))
+
+
+def test_rows_come_by_due_time_then_job_id_whatever_the_file_order() -> None:
+    two = (job("zz", every_minutes=60), job("aa", every_minutes=30))
+    horizons = {"zz": at("2026-11-30 05:10"), "aa": at("2026-11-30 05:10")}
+    now = utc("2026-11-30 07:00:30")
+    forward = plan(jobs_file(*two), horizons, now)
+    backward = plan(jobs_file(*reversed(two)), horizons, now)
+    assert forward == backward
+    assert [(r.due_at[11:16], r.job_id) for r in forward.rows] == [
+        ("05:30", "aa"),
+        ("06:00", "aa"),
+        ("06:00", "zz"),
+        ("06:30", "aa"),
+        ("07:00", "aa"),
+        ("07:00", "zz"),
+    ]
+
+
+def test_each_row_carries_the_job_as_it_was_and_the_file_s_hash() -> None:
+    found = plan(DAILY, {"daily": at("2026-11-30 07:00")}, utc("2026-11-30 07:31"))
+    (row,) = found.rows
+    assert row.jobs_hash == DAILY.hash
+    assert '"id":"daily"' in row.job_json
+    assert row.deliver_to == "telegram"
+    assert row.due_at == at("2026-11-30 07:30")

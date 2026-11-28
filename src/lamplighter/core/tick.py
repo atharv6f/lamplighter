@@ -1,0 +1,134 @@
+"""One round of the scheduler: which occurrences are due, and what row each gets.
+
+`tick` is pure and reads no clock. Its rule that a job's horizon never goes
+down is what keeps a wall clock that steps back from making a key twice.
+"""
+
+from collections.abc import Mapping, Set
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+
+from lamplighter.core.schedule import occurrence_key, occurrences
+from lamplighter.ports import (
+    JobsFile,
+    OccurrenceMode,
+    OccurrenceRow,
+    ScheduledJob,
+    job_hash,
+    job_json,
+    job_session_id,
+    utc_text,
+)
+
+# A run that starts within this of its time is on time, however late its
+# tick came, so a job that never catches up still runs just after a wake.
+ON_TIME = timedelta(minutes=2)
+
+
+@dataclass(frozen=True, slots=True)
+class TickPlan:
+    """What one tick writes: its rows, each job's new horizon, and the horizons to drop.
+
+    The rows are in the order of their `due_at`, then their job id.
+    """
+
+    rows: tuple[OccurrenceRow, ...]
+    horizons: Mapping[str, str]
+    removed: tuple[str, ...]
+
+
+def tick(
+    jobs: JobsFile | None,
+    horizons: Mapping[str, str],
+    newest_due: Mapping[str, str],
+    now: datetime,
+    open_jobs: Set[str],
+) -> TickPlan:
+    """Give the plan of one tick at `now`, from the jobs in force and the ledger.
+
+    `jobs` is None when no version of the jobs file has ever been valid.
+    `horizons` and `newest_due` are the ledger's, and `open_jobs` the ids of
+    the jobs with a run that has not ended. A job seen for the first time,
+    or again after it left the file, starts at the later of `now` and its
+    newest row, and gets no rows on that tick.
+    """
+    at = utc_text(now)
+    upto = datetime.fromisoformat(at)
+    in_file = jobs.jobs if jobs is not None else ()
+    rows: list[OccurrenceRow] = []
+    moved: dict[str, str] = {}
+    for job in in_file:
+        horizon = horizons.get(job.id)
+        if horizon is None:
+            moved[job.id] = max(at, newest_due.get(job.id, at))
+            continue
+        moved[job.id] = max(horizon, at)
+        if job.enabled and jobs is not None:
+            after = datetime.fromisoformat(horizon)
+            due = occurrences(job, jobs.zone, after, upto)
+            rows.extend(_rows_of(job, jobs, due, upto, job.id in open_jobs))
+    listed = {job.id for job in in_file}
+    removed = tuple(sorted(job_id for job_id in horizons if job_id not in listed))
+    rows.sort(key=lambda row: (row.due_at, row.job_id))
+    return TickPlan(rows=tuple(rows), horizons=moved, removed=removed)
+
+
+def _rows_of(
+    job: ScheduledJob,
+    jobs: JobsFile,
+    due: tuple[datetime, ...],
+    now: datetime,
+    run_open: bool,
+) -> list[OccurrenceRow]:
+    if not due:
+        return []
+    *older, newest = due
+    text = job_json(job, jobs.zone)
+    facts = _Facts(job, jobs.hash, text, job_hash(text), utc_text(now))
+    rows = [facts.skipped(instant, "collapsed") for instant in older]
+    late = now - newest
+    if run_open:
+        rows.append(facts.skipped(newest, "overlap"))
+    elif late <= ON_TIME:
+        rows.append(facts.claimed(newest, "on_time"))
+    elif late > timedelta(hours=job.catch_up_hours):
+        rows.append(facts.skipped(newest, "too_late"))
+    else:
+        rows.append(facts.claimed(newest, "catch_up"))
+    return rows
+
+
+@dataclass(frozen=True, slots=True)
+class _Facts:
+    # What every row of one job in one tick shares.
+    job: ScheduledJob
+    jobs_hash: str
+    job_json: str
+    job_hash: str
+    now: str
+
+    def skipped(self, instant: datetime, reason: str) -> OccurrenceRow:
+        return self._row(instant, reason=reason, claimed=None)
+
+    def claimed(self, instant: datetime, mode: OccurrenceMode) -> OccurrenceRow:
+        return self._row(instant, reason=None, claimed=mode)
+
+    def _row(
+        self, instant: datetime, reason: str | None, claimed: OccurrenceMode | None
+    ) -> OccurrenceRow:
+        key = occurrence_key(self.job.id, instant)
+        return OccurrenceRow(
+            key=key,
+            job_id=self.job.id,
+            due_at=utc_text(instant),
+            state="skipped" if claimed is None else "running",
+            reason=reason,
+            mode=claimed,
+            session_id=None if claimed is None else job_session_id(key),
+            deliver_to=self.job.channel,
+            jobs_hash=self.jobs_hash,
+            job_hash=self.job_hash,
+            job_json=self.job_json,
+            claimed_at=self.now,
+            ended_at=self.now if claimed is None else None,
+        )
