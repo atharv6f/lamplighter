@@ -8,18 +8,19 @@ failure's message is this adapter's own.
 import logging
 import re
 from dataclasses import dataclass
-from typing import Any, Protocol, cast
+from typing import Any, cast
 
 import httpx
 
 from lamplighter.adapters.wire_json import Unreadable, parse_object
-from lamplighter.ports import Failure, FailureEffect, FailureKind, JsonValue
+from lamplighter.ports import Failure, FailureEffect, FailureKind, JsonValue, Secret
 
 SOURCE = "Channel/telegram"
 _HOST = "api.telegram.org"
 _BASE = f"https://{_HOST}/bot"
-# A token of any other form would change the URL it is put in.
-_TOKEN_FORM = re.compile(r"[0-9]+:[A-Za-z0-9_-]+")
+# The form of a bot's token. One of any other form would change the URL it
+# is put in.
+TOKEN_FORM = re.compile(r"[0-9]+:[A-Za-z0-9_-]{30,}")
 # The longest part of Telegram's own words about a refusal that is kept.
 _MOST_DESCRIPTION = 200
 _MESSAGES: dict[int, tuple[FailureKind, str]] = {
@@ -43,14 +44,6 @@ class _NoBotUrls(logging.Filter):
 _HIDE_BOT_URLS = _NoBotUrls()
 
 
-class Revealing(Protocol):
-    """A secret that gives its value only when asked, as the token is."""
-
-    def reveal(self) -> str:
-        """Give the secret's value."""
-        ...
-
-
 @dataclass(frozen=True, slots=True)
 class Upload:
     """A file sent with a call, as `multipart/form-data`."""
@@ -67,7 +60,7 @@ class BotApi:
     reached Telegram, so a send that was cut off says it may have gone.
     """
 
-    def __init__(self, token: Revealing, http: httpx.AsyncClient) -> None:
+    def __init__(self, token: Secret, http: httpx.AsyncClient) -> None:
         self._token = token
         self._http = http
         logging.getLogger("httpx").addFilter(_HIDE_BOT_URLS)
@@ -82,7 +75,7 @@ class BotApi:
     ) -> Any | Failure:
         """Make one call and give its `result`, or the Failure it ends in."""
         token = self._token.reveal()
-        if _TOKEN_FORM.fullmatch(token) is None:
+        if TOKEN_FORM.fullmatch(token) is None:
             return _failure("fatal", "none", "The Telegram token was refused.")
         url = f"{_BASE}{token}/{method}"
         timeout = httpx.Timeout(timeout_s, connect=min(10.0, timeout_s))

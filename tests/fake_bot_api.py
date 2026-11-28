@@ -15,6 +15,7 @@ from typing import Any
 
 import httpx
 
+from lamplighter.ports import Secret
 from tests.fake_clock import FakeClock
 
 # Made-up ids and a made-up token, in the form Telegram gives them.
@@ -25,16 +26,16 @@ TOKEN = "4242424242:made-up-token-AAAAAAAAAAAAAAAAAAAAAAA"
 BOT_NAME = "made_up_lamp_bot"
 
 
-class MadeUpToken:
-    """A token that counts how often it was revealed."""
+class MadeUpToken(Secret):
+    """The bot's token as a secret that counts how often it was revealed."""
 
     def __init__(self, value: str = TOKEN) -> None:
-        self._value = value
+        super().__init__("telegram", value)
         self.reveals = 0
 
     def reveal(self) -> str:
         self.reveals += 1
-        return self._value
+        return super().reveal()
 
 
 class Drained(Exception):

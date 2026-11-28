@@ -32,3 +32,7 @@ class RedactingInbox:
     ) -> None | Failure:
         """Save the route in `inner`."""
         return await self._inner.mark_routed(inbox_id, session_id, seq)
+
+    async def session_of(self, channel: str, native_id: str) -> str | None | Failure:
+        """Give what `inner` gives."""
+        return await self._inner.session_of(channel, native_id)

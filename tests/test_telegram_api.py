@@ -172,7 +172,17 @@ def test_a_5xx_or_an_answer_that_is_not_as_documented_takes_the_effect_given(
 
 
 @pytest.mark.parametrize(
-    "token", ["", "4242:made/up", "4242:made-up?x=1", "made-up", "4242:made up", ":x"]
+    "token",
+    [
+        "",
+        "4242:" + "a" * 29,
+        "4242:" + "a" * 30 + "/getMe",
+        "4242:" + "a" * 30 + "?x=1",
+        "4242:" + "a" * 30 + " ",
+        "x4242:" + "a" * 30,
+        ":" + "a" * 30,
+        "4242" + "a" * 30,
+    ],
 )
 def test_a_token_of_the_wrong_form_is_refused_with_no_call(token: str) -> None:
     found, api = call(nothing_planned, token=token)

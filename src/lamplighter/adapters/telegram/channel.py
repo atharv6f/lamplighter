@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
-from lamplighter.adapters.telegram.api import SOURCE, BotApi, Revealing, Upload
+from lamplighter.adapters.telegram.api import SOURCE, BotApi, Upload
 from lamplighter.adapters.telegram.text import (
     FILE_NAME,
     parts_of,
@@ -37,6 +37,7 @@ from lamplighter.ports import (
     Inbound,
     JsonValue,
     Outbound,
+    Secret,
     utc_text,
 )
 
@@ -102,7 +103,7 @@ class TelegramChannel:
 
     def __init__(
         self,
-        token: Revealing,
+        token: Secret,
         owner_id: int,
         zone: ZoneInfo,
         clock: Clock,
