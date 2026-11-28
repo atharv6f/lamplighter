@@ -165,9 +165,11 @@ def progress_path(parts: BakeoffParts) -> Path:
 
 
 async def _cut_short(parts: BakeoffParts, found: Ready) -> Failure | None:
-    # The file of a soak that did not finish: write its row as not whole,
-    # unless its row went in before the file was removed, or it was under
-    # an earlier rule row, where there is nothing to write.
+    # The file of a soak whose row is not in: write the row, unless it went
+    # in before the file was removed, or the soak was under an earlier rule
+    # row, where there is nothing to write. A file that holds every minute
+    # is of a soak that ran its whole time and was stopped, or failed, only
+    # while its row was written, so its row is whole.
     path = progress_path(parts)
     try:
         text = path.read_text(encoding="utf-8")
@@ -182,15 +184,31 @@ async def _cut_short(parts: BakeoffParts, found: Ready) -> Failure | None:
     if progress is not None:
         start, samples = progress
         if _still_to_write(found, start):
-            answer = await _write(parts, start, soak_counts(samples, whole=False))
+            whole = len(samples) >= SOAK_MINUTES
+            counts = soak_counts(samples, whole)
+            answer = await _write(parts, start, counts)
             if answer is not None:
                 return answer
-            parts.say(
-                f"The soak of {start.body.server} {start.body.model} was cut short"
-                f" after {len(samples)} minutes. Its row is in, and it does not pass."
-            )
+            parts.say(_late_line(start, counts) if whole else _cut_line(start, counts))
     path.unlink()
     return None
+
+
+def _cut_line(start: SoakStart, counts: SoakCounts) -> str:
+    body = start.body
+    return (
+        f"The soak of {body.server} {body.model} was cut short after"
+        f" {counts.requests} minutes. Its row is in, and it does not pass."
+    )
+
+
+def _late_line(start: SoakStart, counts: SoakCounts) -> str:
+    body = start.body
+    passed = "passes" if stays_up(counts) else "does not pass"
+    return (
+        f"The soak of {body.server} {body.model} ran its whole time before its"
+        f" row went in. Its row is in now, and it {passed}."
+    )
 
 
 def _still_to_write(found: Ready, start: SoakStart) -> bool:

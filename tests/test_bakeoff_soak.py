@@ -1,7 +1,9 @@
 """The bake-off's `soak` on a made-up model and readings, whole, failed and killed."""
 
 import asyncio
+import dataclasses
 import os
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
@@ -23,6 +25,8 @@ from lamplighter.bench import SoakCounts, SoakMeasures, stays_up
 from lamplighter.ports import (
     BakeoffBody,
     BakeoffRow,
+    Failure,
+    LedgerRow,
     TextPart,
     from_plain,
     saved_json,
@@ -319,3 +323,41 @@ def test_a_candidate_measured_again_is_soaked_as_its_latest_row_says(
     assert soaked(bakeoff) == 0, bakeoff.said()
     [(row, _)] = soaks(bakeoff)
     assert row.quant == "Q8_0"
+
+
+class _RefusingSoakRows:
+    """A ledger that refuses one soak row, as a full disk would."""
+
+    def __init__(self, bakeoff: Bakeoff) -> None:
+        self._ledger = bakeoff.bench.ledger
+
+    async def append(self, row: LedgerRow) -> Failure | None:
+        if isinstance(row, BakeoffRow) and row.body.stage == "soak":
+            return Failure("unavailable", "none", "Made-up full disk.", "ledger")
+        return await self._ledger.append(row)
+
+    async def rows(self) -> Sequence[LedgerRow] | Failure:
+        return await self._ledger.rows()
+
+
+def test_a_soak_that_ran_its_whole_time_but_whose_row_failed_is_written_whole(
+    tmp_path: Path,
+) -> None:
+    bakeoff = measured_bakeoff(tmp_path)
+    parts = bakeoff.measure()
+    bench = dataclasses.replace(parts.bakeoff.bench, ledger=_RefusingSoakRows(bakeoff))
+    refused = dataclasses.replace(
+        parts, bakeoff=dataclasses.replace(parts.bakeoff, bench=bench)
+    )
+    assert asyncio.run(soak(refused, bakeoff.settings, "local")) == 1
+    assert "Made-up full disk." in bakeoff.said()
+    assert soaks(bakeoff) == []
+    assert progress_path(bakeoff.parts()).exists()
+    bakeoff.model.fail_from = 0
+    assert soaked(bakeoff) == 0, bakeoff.said()
+    late, again = soaks(bakeoff)
+    assert late[1].counts.whole and late[1].counts.requests == 1_440
+    assert late[1].passed
+    assert not again[1].passed
+    assert "ran its whole time before its row went in" in bakeoff.out()
+    assert "it passes." in bakeoff.out()
