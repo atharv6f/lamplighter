@@ -7,14 +7,17 @@ Run it on your Mac, from the repo's root, where the store and the key are:
 It reads the newest sessions of the store named in the settings, and
 rebuilds each step's request as the builder builds it now, from the events
 before that step and today's front. It estimates each and asks Anthropic's
-count of each, which costs nothing. It prints numbers only. No text of a
+count of each, which costs nothing. It prints numbers, and for a request
+the count rejects, the API's own error and the request's shape: the role
+and the kinds of parts of each message, never their text. No text of a
 request goes anywhere but to Anthropic's count, the same provider every
 chat already sends it to, and nothing is saved.
 
 The rule, written before the run: it passes when the estimate is at or
 above the count on at least 98% of the requests (196 of 200) and never
 under it by more than 2,000 tokens. Otherwise `estimate_bytes_per_token`
-goes down by one, and it runs again.
+goes down by one, and it runs again. A request the count rejects is one
+the API would reject when sent, so any such request fails the check too.
 """
 
 import argparse
@@ -32,12 +35,30 @@ from lamplighter.core import MODEL_REQUEST, NamedModel
 from lamplighter.core.context_build import Built, build_request
 from lamplighter.core.prompt_front import Front
 from lamplighter.core.prompt_limit import prompt_limit
-from lamplighter.ports import Event, EventLog, Failure, ModelClient
+from lamplighter.ports import (
+    Event,
+    EventLog,
+    Failure,
+    ModelClient,
+    ModelRequest,
+    ReasoningPart,
+    TextPart,
+    ToolCallPart,
+    ToolResultPart,
+)
 
 # The rule: the share of requests at or above the count, in thousandths,
 # and the most any one may be under it.
 LEAST_SAFE_PERMILLE = 980
 MOST_UNDER_TOKENS = 2_000
+# The rejected requests whose error and shape are printed.
+SHOWN_REJECTED = 3
+_KIND_NAMES = {
+    TextPart: "text",
+    ToolCallPart: "tool_call",
+    ToolResultPart: "tool_result",
+    ReasoningPart: "reasoning",
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,12 +70,22 @@ class Pair:
 
 
 @dataclass(frozen=True, slots=True)
+class Rejected:
+    """One rebuilt request the count rejected as wrong, and what the API said."""
+
+    shape: str
+    provider_message: str
+    request_id: str
+
+
+@dataclass(frozen=True, slots=True)
 class Verdict:
     """What the pairs show, and whether they pass the rule."""
 
     compared: int
     under: int
     worst_under: int
+    rejected: int
     passed: bool
 
 
@@ -87,16 +118,26 @@ def step_requests(
     return built, refused
 
 
-def verdict(pairs: Sequence[Pair]) -> Verdict:
-    """Judge the pairs by the rule written before the run."""
+def verdict(pairs: Sequence[Pair], rejected: int) -> Verdict:
+    """Judge the pairs, and the count of rejected requests, by the rule."""
     under = [pair.count - pair.estimate for pair in pairs if pair.estimate < pair.count]
     safe = len(pairs) - len(under)
     passed = (
         bool(pairs)
+        and rejected == 0
         and safe * 1_000 >= LEAST_SAFE_PERMILLE * len(pairs)
         and max(under, default=0) <= MOST_UNDER_TOKENS
     )
-    return Verdict(len(pairs), len(under), max(under, default=0), passed)
+    return Verdict(len(pairs), len(under), max(under, default=0), rejected, passed)
+
+
+def shape(request: ModelRequest) -> str:
+    """Name each message's role and the kinds of its parts, with no text."""
+    return "; ".join(
+        f"{place} {message.role}: "
+        + " ".join(_KIND_NAMES[type(part)] for part in message.parts)
+        for place, message in enumerate(request.messages)
+    )
 
 
 async def newest_requests(
@@ -130,19 +171,34 @@ async def newest_requests(
 
 async def counted(
     client: ModelClient, built: Sequence[Built], config: Config
-) -> list[Pair] | Failure:
-    """Ask the count of each request, one at a time."""
+) -> tuple[list[Pair], list[Rejected]] | Failure:
+    """Ask the count of each request, one at a time.
+
+    A request the count rejects as wrong is kept aside and the rest still
+    run. Any other failure, such as a refused key, stops the check.
+    """
     run = config.run
     pairs: list[Pair] = []
+    rejected: list[Rejected] = []
     for one in built:
         request = one.request(
             run.model_max_output, run.model_deadline_ms, run.model_retries
         )
         count = await client.count_tokens(request)
-        if isinstance(count, Failure):
+        if isinstance(count, Failure) and count.kind == "invalid_input":
+            said = count.detail
+            rejected.append(
+                Rejected(
+                    shape(request),
+                    str(said.get("provider_message")),
+                    str(said.get("request_id")),
+                )
+            )
+        elif isinstance(count, Failure):
             return count
-        pairs.append(Pair(one.estimate, count))
-    return pairs
+        else:
+            pairs.append(Pair(one.estimate, count))
+    return pairs, rejected
 
 
 async def check(config: Config, sessions: int, most: int) -> int:
@@ -167,17 +223,33 @@ async def check(config: Config, sessions: int, most: int) -> int:
     built, refused = found
     models = build_models(config, os.environ["ANTHROPIC_API_KEY"], clock)
     try:
-        pairs = await counted(models.clients[entry.name], built[:most], config)
+        counts = await counted(models.clients[entry.name], built[:most], config)
     finally:
         await models.close()
-    if isinstance(pairs, Failure):
-        print(f"A count failed: {pairs.kind}: {pairs.message}", file=sys.stderr)
+    if isinstance(counts, Failure):
+        said = counts.detail.get("provider_message")
+        print(
+            f"A count failed: {counts.kind}: {counts.message} {said}", file=sys.stderr
+        )
         return 1
-    judged = verdict(pairs)
-    ratios = sorted(pair.estimate / pair.count for pair in pairs if pair.count)
+    pairs, rejected = counts
+    judged = verdict(pairs, len(rejected))
     print(f"Requests rebuilt: {len(built)}, refused by the builder: {refused}")
+    report(judged, pairs, rejected)
+    return 0 if judged.passed else 1
+
+
+def report(
+    judged: Verdict, pairs: Sequence[Pair], rejected: Sequence[Rejected]
+) -> None:
+    """Print the verdict, the rejected requests and the spread of the ratios."""
+    ratios = sorted(pair.estimate / pair.count for pair in pairs if pair.count)
     print(f"Compared: {judged.compared}")
     print(f"Under the count: {judged.under}, the most under: {judged.worst_under}")
+    print(f"Rejected by the count: {judged.rejected}")
+    for one in rejected[:SHOWN_REJECTED]:
+        print(f"Rejected: {one.provider_message} (request {one.request_id})")
+        print(f"Its shape: {one.shape}")
     if ratios:
         middle = ratios[len(ratios) // 2]
         print(
@@ -185,7 +257,6 @@ async def check(config: Config, sessions: int, most: int) -> int:
             f" most {ratios[-1]:.3f}"
         )
     print("Pass" if judged.passed else "Fail")
-    return 0 if judged.passed else 1
 
 
 def main() -> int:

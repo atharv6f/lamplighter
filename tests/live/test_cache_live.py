@@ -12,14 +12,15 @@ rate. The real model takes over at the first reduction, or when the
 script runs out, and answers every summary call. Once the reduction a
 test is about is saved, the tool says there are no more pages, so the run
 ends soon after it. Each test prints what it measured and what its calls
-cost, and every run stops at its own money limit.
+cost, and every run stops at its own money limit. A call the API's safety
+check refuses fails the test, with the place it was saved.
 
 - `test_three_steps`: three runs of one step each. The second and third
   replies must read at least the front from the cache. About 3 cents.
 - `test_after_a_trim` and `test_after_a_compaction`: a limit of 12,000
   tokens, and a step right after the reduction, in a tool loop whose
   newest reply lost its reasoning to it. Both must be accepted and whole.
-  About 10 to 45 cents each, by how many steps the real model takes to
+  About 10 to 55 cents each, by how many steps the real model takes to
   reach the limit, and never more than 60 cents. The real estimate counts
   most text high, so the history must grow past the real count first.
 - `test_compaction`: a made-up history of about 60,000 tokens is summed
@@ -67,6 +68,7 @@ from lamplighter.ports import (
     ModelProfile,
     ModelRequest,
     ReasoningPart,
+    StopEvent,
     TextPart,
     ToolCallPart,
     ToolResult,
@@ -107,37 +109,28 @@ REDUCTIONS = (CONTEXT_TRIMMED, COMPACTION)
 # Replies of the scripted model report no input counts, so they are never
 # an anchor and the estimate reads them at the fixed rate.
 NOT_COUNTED = Usage(None, None, None, 5)
-# Made-up words of two or three syllables, which a tokenizer splits more
-# finely than common words, so the real count is nearer the estimate.
-SYLLABLES = [
-    "ka",
-    "ve",
-    "ri",
-    "to",
-    "mu",
-    "sel",
-    "dra",
-    "pon",
-    "wix",
-    "tal",
-    "gor",
-    "nev",
-    "lim",
-    "baz",
-    "ush",
-    "ore",
-]
+# The made-up report is plain English sentences about a made-up office.
+# Strings of made-up syllables were tried first, to bring the real count
+# nearer the estimate, and the API's safety check refused every call that
+# held them, as if they were a hidden message.
+TEAMS = ["The north office", "The audit team", "The front desk", "The night shift"]
+DID = ["filed", "checked", "stamped", "sorted", "counted", "sent back"]
+THINGS = ["forms", "invoices", "folders", "receipts", "memos", "ledgers"]
+WHEN = ["before noon", "on Tuesday", "for the third quarter", "after the review"]
 
 
 def prose(seed: int, size: int) -> str:
     rng = random.Random(seed)
-    words: list[str] = []
+    sentences: list[str] = []
     length = 0
     while length < size:
-        word = "".join(rng.choice(SYLLABLES) for _ in range(rng.randint(2, 3)))
-        words.append(word)
-        length += len(word) + 1
-    return " ".join(words)[:size]
+        sentence = (
+            f"{rng.choice(TEAMS)} {rng.choice(DID)} {rng.randint(2, 999)}"
+            f" {rng.choice(THINGS)} {rng.choice(WHEN)}."
+        )
+        sentences.append(sentence)
+        length += len(sentence) + 1
+    return " ".join(sentences)[:size]
 
 
 def is_summary(request: ModelRequest) -> bool:
@@ -292,6 +285,16 @@ def show(events: Sequence[Event], played: Played) -> None:
     )
 
 
+def no_refusal(events: Sequence[Event]) -> None:
+    """Fail plainly when the API's safety check refused a call, whatever the test."""
+    for event in events:
+        if event.type not in (MODEL_RESPONSE, COMPACTION):
+            continue
+        end = from_stored(Reply, event.payload).end
+        if isinstance(end, StopEvent) and end.reason == "refused":
+            pytest.fail(f"the model refused the call saved at seq {event.seq}")
+
+
 def around(events: Sequence[Event], kind: str) -> tuple[Reply, Reply]:
     """Give the newest reply before the first event of `kind`, and the next one."""
     found = next((event for event in events if event.type == kind), None)
@@ -345,6 +348,7 @@ def test_three_steps(config: Config) -> None:
 
     events, front, played = asyncio.run(measured())
     show(events, played)
+    no_refusal(events)
     read = [
         reply.usage.cache_read if reply.usage else None for _, reply in replies(events)
     ]
@@ -368,6 +372,7 @@ def at_twelve_thousand(
 
     events, played = asyncio.run(measured())
     show(events, played)
+    no_refusal(events)
     return events, played
 
 
@@ -382,7 +387,7 @@ def test_after_a_trim(config: Config) -> None:
 def test_after_a_compaction(config: Config) -> None:
     # Short results, which no trim stubs, and long notes, which only a
     # summary can take out.
-    events, played = at_twelve_thousand(config, seed_steps(5, 2_000), 480, COMPACTION)
+    events, played = at_twelve_thousand(config, seed_steps(5, 3_000), 480, COMPACTION)
     check_summary(events, played)
     before, after = around(events, COMPACTION)
     assert reasoning_lost(before), "inconclusive: the reply before had no reasoning"
@@ -405,6 +410,7 @@ def test_compaction(config: Config) -> None:
 
     events, front, played = asyncio.run(measured())
     show(events, played)
+    no_refusal(events)
     asked = next(event for event in events if event.type == "compaction_request")
     print(f"summary request estimate {asked.payload.get('estimate')}")
     summary = check_summary(events, played)
