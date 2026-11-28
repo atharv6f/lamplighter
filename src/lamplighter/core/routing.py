@@ -7,6 +7,7 @@ from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import in_run
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import RunView
+from lamplighter.core.user_message import user_message_payload
 from lamplighter.ports import (
     RUN_STARTED,
     USER_MESSAGE,
@@ -94,7 +95,7 @@ async def start_run(
         NewEvent(
             type=USER_MESSAGE,
             v=READ_VERSION[USER_MESSAGE],
-            payload={"text": row.inbound.text},
+            payload=user_message_payload(row.inbound),
             at=at,
             run_id=run_id,
             event_id=_event_id(row.inbound),
@@ -115,7 +116,7 @@ async def take_messages(
             view,
             at,
             USER_MESSAGE,
-            {"text": row.inbound.text},
+            user_message_payload(row.inbound),
             event_id=_event_id(row.inbound),
         )
         for row in messages

@@ -131,6 +131,8 @@ BROKEN = {
     ),
     "text that is no JSON": dataclasses.replace(inbound(), text="\ud800"),
     "v zero": dataclasses.replace(inbound(), v=0),
+    "an empty reply_to": dataclasses.replace(inbound(), reply_to=""),
+    "a reply_to that is too long": dataclasses.replace(inbound(), reply_to="1" * 257),
 }
 
 
@@ -149,3 +151,28 @@ def test_a_command_and_an_approval_answer_are_accepted(inbox: Inbox) -> None:
     run(inbox.accept(command))
     run(inbox.accept(answer))
     assert [e.inbound for e in pending(inbox)] == [command, answer]
+
+
+def test_a_forwarded_private_reply_keeps_its_three_marks(inbox: Inbox) -> None:
+    marked = dataclasses.replace(
+        inbound(), outside=True, reply_to="m:1:7", private=True
+    )
+    first = accepted(run(inbox.accept(marked)))
+    assert pending(inbox) == (InboxEntry(inbox_id=first.inbox_id, inbound=marked),)
+
+
+def test_a_message_not_routed_yet_is_in_its_conversation(inbox: Inbox) -> None:
+    run(inbox.accept(inbound("8812")))
+    assert run(inbox.session_of("telegram", "8812")) == "chat-1"
+
+
+def test_a_routed_message_is_in_the_session_it_was_routed_to(inbox: Inbox) -> None:
+    first = accepted(run(inbox.accept(inbound("8812"))))
+    run(inbox.mark_routed(first.inbox_id, "sess-b", 2))
+    assert run(inbox.session_of("telegram", "8812")) == "sess-b"
+
+
+def test_a_message_never_saved_has_no_session(inbox: Inbox) -> None:
+    run(inbox.accept(inbound("8812", channel="telegram")))
+    assert run(inbox.session_of("telegram", "8813")) is None
+    assert run(inbox.session_of("terminal", "8812")) is None

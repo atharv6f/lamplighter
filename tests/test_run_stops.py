@@ -301,6 +301,9 @@ class StopAfterRead:
     ) -> None | Failure:
         return await self.inner.mark_routed(inbox_id, session_id, seq)
 
+    async def session_of(self, channel: str, native_id: str) -> str | None | Failure:
+        return await self.inner.session_of(channel, native_id)
+
 
 def test_a_stop_saved_just_after_the_inbox_read_keeps_the_model_from_starting() -> None:
     async def scenario() -> None:

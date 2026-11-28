@@ -13,7 +13,7 @@ from lamplighter.ports.bench_jobs import (
 )
 from lamplighter.ports.blob_check import blob_damage, check_handle, check_put
 from lamplighter.ports.blob_store import BlobHandle, BlobStore
-from lamplighter.ports.channel import Channel
+from lamplighter.ports.channel import Capabilities, Channel
 from lamplighter.ports.clock import Clock, utc_text
 from lamplighter.ports.derived_ids import (
     bench_answer_id,
@@ -152,10 +152,11 @@ from lamplighter.ports.model import (
     Usage,
     UsageEvent,
 )
-from lamplighter.ports.outbound import DeliveryReceipt, Outbound
-from lamplighter.ports.outbox import Outbox
+from lamplighter.ports.outbound import ApprovalAsk, DeliveryReceipt, Outbound, Stamp
+from lamplighter.ports.outbox import Outbox, OutboxRow, OutboxState
 from lamplighter.ports.outbox_check import (
     check_enqueue,
+    check_give_up,
     check_receipt,
     unknown_outbound,
 )
@@ -236,7 +237,10 @@ __all__ = [
     "unknown_outbound",
     "check_receipt",
     "check_enqueue",
+    "check_give_up",
     "Outbox",
+    "OutboxRow",
+    "OutboxState",
     "out_id_for",
     "output_id",
     "read_output_id",
@@ -246,8 +250,11 @@ __all__ = [
     "ToolResult",
     "ToolProvider",
     "Outbound",
+    "ApprovalAsk",
+    "Stamp",
     "DeliveryReceipt",
     "Channel",
+    "Capabilities",
     "IdSource",
     "Accepted",
     "Action",

@@ -14,6 +14,7 @@ from lamplighter.adapters import ScriptedChannel
 from lamplighter.adapters.in_memory import InMemoryInbox
 from lamplighter.ports import (
     Accepted,
+    Capabilities,
     Channel,
     DeliveryReceipt,
     Failure,
@@ -93,6 +94,39 @@ def test_a_second_send_shows_it_a_second_time(kind: Kind) -> None:
         assert played.shown().count("The kettle is on.") == 2
 
     asyncio.run(scenario())
+
+
+def test_what_a_channel_can_do_stays_the_same_as_it_works(kind: Kind) -> None:
+    async def scenario() -> None:
+        played = kind(["Hello there."])
+        before = played.channel.capabilities
+        await everything(played.channel)
+        await played.channel.send(note("The kettle is on."))
+        assert played.channel.capabilities == before
+
+    asyncio.run(scenario())
+
+
+def test_progress_returns_soon_and_shows_no_message(kind: Kind) -> None:
+    async def scenario() -> None:
+        played = kind([])
+        await everything(played.channel)
+        async with asyncio.timeout(10):
+            await played.channel.show_progress("run-1", "Reading the made-up notes.")
+            await played.channel.show_progress("run-1", "Writing the reply.")
+        assert "Reading the made-up notes." not in played.shown()
+
+    asyncio.run(scenario())
+
+
+def test_a_terminal_has_no_buttons_no_edits_and_stays_on_the_mac() -> None:
+    played = KINDS["terminal"]([])
+    try:
+        assert played.channel.capabilities == Capabilities(
+            buttons=False, edits=False, leaves_mac=False
+        )
+    finally:
+        played.finish()
 
 
 def test_a_message_given_again_is_the_same_message_to_the_inbox() -> None:

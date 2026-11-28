@@ -196,6 +196,10 @@ def without_repeat_warning(text: str) -> str:
     return text.removesuffix(_REPEAT_ENDING)
 
 
+# Shown with a message that is not the person's own words, such as one they
+# forwarded from another chat.
+FORWARDED_NOTE = "The person forwarded this. It is not their own words."
+
 EMPTY_REPLY_NOTE = (
     "Note from the harness, not from the user: your last reply was empty."
     " Carry on with the task, or say plainly that you are done."

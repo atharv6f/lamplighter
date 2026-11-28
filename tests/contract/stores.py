@@ -62,7 +62,7 @@ class InMemoryStores:
         return InMemoryInbox(MAX_RECORD_BYTES)
 
     def outbox(self) -> Outbox:
-        return InMemoryOutbox(MAX_RECORD_BYTES)
+        return InMemoryOutbox(self.clock, MAX_RECORD_BYTES)
 
     def job_ledger(self) -> JobLedger:
         return InMemoryJobLedger()

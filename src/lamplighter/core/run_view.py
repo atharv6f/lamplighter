@@ -28,6 +28,7 @@ from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import is_whole, tool_calls
 from lamplighter.core.route_signals import standing_signal
 from lamplighter.core.session_privacy import session_is_private
+from lamplighter.core.taint import holds_outside_text
 from lamplighter.ports import (
     RUN_END,
     RUN_STARTED,
@@ -230,9 +231,10 @@ class RunView:
     compaction has been made for it yet, and `newest_compaction` is the
     seq of the run's newest `compaction`, or 0.
 
-    `tainted` says a tool result of the session, in any run, read text you
-    did not type. `open_requests` is the number of the session's questions
-    that no event has closed yet.
+    `tainted` says a tool result or a message of the session, in any run,
+    holds text you did not type, such as a forwarded message.
+    `open_requests` is the number of the session's questions that no event
+    has closed yet.
     """
 
     last_seq: int
@@ -303,7 +305,7 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
             session_exists=bool(events),
             event_ids={event.event_id: event.seq for event in events},
             session_private=session_is_private(events),
-            tainted=any(_is_tainted(event) for event in events),
+            tainted=any(holds_outside_text(event) for event in events),
             open_requests=sum(not request.closed for request in requests.values()),
             session_size=_session_size(events, start),
         )
@@ -519,10 +521,6 @@ def _open_calls(
             )
         )
     return tuple(found)
-
-
-def _is_tainted(event: Event) -> bool:
-    return event.type == TOOL_RESULT and event.payload.get("tainted") is True
 
 
 def _requests(events: Sequence[Event]) -> dict[tuple[int, int], Request]:

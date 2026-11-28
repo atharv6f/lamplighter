@@ -143,9 +143,9 @@ def test_an_export_writes_the_rows_the_blobs_and_a_manifest(
     (sent,) = lines(out / "outbox.jsonl")
     assert sent["state"] == "sent"
     assert sent["outbound"] == to_plain(to_you("sess-a", 3))
-    assert sent["receipt"] == {"at": AT}
+    assert sent["receipt"] == {"at": AT, "channel": None, "native_ids": []}
     manifest = json.loads((out / "manifest.json").read_text())
-    assert manifest["format"] == 2
+    assert manifest["format"] == 3
     assert manifest["session_id"] == "sess-a"
     assert manifest["exported_at"] == AT
     assert (manifest["last_seq"], manifest["events"]) == (3, 3)
@@ -421,3 +421,28 @@ def test_an_outbox_row_sent_between_the_export_and_the_delete_stops_the_delete(
     refused = failure_of(store.delete("sess-a", tmp_path / "out"))
     assert refused.kind == "conflict"
     assert store.connection.execute("SELECT count(*) FROM outbox").fetchone() == (3,)
+
+
+def test_a_delete_takes_the_native_ids_of_the_sessions_rows_with_it(
+    store: Store, tmp_path: Path
+) -> None:
+    shown = DeliveryReceipt(at=AT, channel="telegram", native_ids=("m:1:7",))
+    for session_id in ("sess-a", "sess-b"):
+        assert run(store.outbox.enqueue(to_you(session_id, 8))) is None
+        out_id = out_id_for(session_id, 8)
+        assert run(store.outbox.start_send(out_id)) is None
+        receipt = dataclasses.replace(shown, native_ids=(f"m:1:{session_id}",))
+        assert run(store.outbox.mark_sent(out_id, receipt)) is None
+    assert isinstance(store.delete("sess-a", tmp_path / "out"), DeleteReport)
+    assert run(store.outbox.session_of("telegram", "m:1:sess-a")) is None
+    assert run(store.outbox.session_of("telegram", "m:1:sess-b")) == "sess-b"
+
+
+def test_a_session_whose_message_was_given_up_can_be_deleted(
+    store: Store, tmp_path: Path
+) -> None:
+    store.append("sess-d", note("waiting"))
+    out_id = out_id_for("sess-d", 1)
+    assert run(store.outbox.start_send(out_id)) is None
+    assert run(store.outbox.give_up(out_id, "The channel refused it.")) is None
+    assert isinstance(store.delete("sess-d", tmp_path / "out"), DeleteReport)

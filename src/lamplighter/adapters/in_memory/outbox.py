@@ -2,16 +2,20 @@
 
 import dataclasses
 from dataclasses import dataclass
-from typing import Literal
 
 from lamplighter.ports import (
+    Clock,
     DeliveryReceipt,
     Failure,
     Outbound,
+    OutboxRow,
+    OutboxState,
     as_saved,
     check_enqueue,
+    check_give_up,
     check_receipt,
     unknown_outbound,
+    utc_text,
 )
 
 _SOURCE = "Outbox/in_memory"
@@ -20,18 +24,24 @@ _SOURCE = "Outbox/in_memory"
 @dataclass
 class _Row:
     outbound: Outbound
-    state: Literal["pending", "sending", "sent"] = "pending"
+    enqueued_at: str
+    state: OutboxState = "pending"
     may_have_gone: bool = False
     receipt: DeliveryReceipt | None = None
     last_failure: Failure | None = None
+    reason: str | None = None
+    sent_at: str | None = None
 
 
 class InMemoryOutbox:
     """Keeps every row in a dict, in the order enqueued. Satisfies Outbox."""
 
-    def __init__(self, max_record_bytes: int) -> None:
+    def __init__(self, clock: Clock, max_record_bytes: int) -> None:
+        self._clock = clock
         self._max_record_bytes = max_record_bytes
         self._rows: dict[str, _Row] = {}
+        # The session of each native id a receipt holds, by channel and id.
+        self._sent: dict[tuple[str, str], str] = {}
 
     async def enqueue(self, out: Outbound) -> None | Failure:
         """Save a message to send, or find the same one already saved."""
@@ -41,21 +51,22 @@ class InMemoryOutbox:
         saved = as_saved(Outbound, out)
         row = self._rows.get(out.out_id)
         if row is None:
-            self._rows[out.out_id] = _Row(outbound=saved)
+            at = utc_text(self._clock.now())
+            self._rows[out.out_id] = _Row(outbound=saved, enqueued_at=at)
             return None
         if row.outbound == saved:
             return None
         return _conflict("Another message is saved under this out_id.")
 
     async def due(self) -> tuple[Outbound, ...] | Failure:
-        """Give every message not yet sent, oldest first."""
+        """Give every message still waiting to be sent, oldest first."""
         return tuple(
             dataclasses.replace(
                 row.outbound,
                 maybe_duplicate=row.state == "sending" or row.may_have_gone,
             )
             for row in self._rows.values()
-            if row.state != "sent"
+            if row.state in ("pending", "sending")
         )
 
     async def start_send(self, out_id: str) -> None | Failure:
@@ -63,8 +74,8 @@ class InMemoryOutbox:
         row = self._rows.get(out_id)
         if row is None:
             return unknown_outbound(out_id, _SOURCE)
-        if row.state == "sent":
-            return _conflict("The message was already sent.")
+        if row.state in ("sent", "given_up"):
+            return _ended(row)
         if row.state == "sending":
             row.may_have_gone = True
         row.state = "sending"
@@ -83,8 +94,16 @@ class InMemoryOutbox:
             if row.receipt == saved:
                 return None
             return _conflict("The message was already sent with another receipt.")
+        if row.state == "given_up":
+            return _ended(row)
+        keys = [(saved.channel or "", native_id) for native_id in saved.native_ids]
+        if any(key in self._sent for key in keys):
+            return _conflict("A native id is in the receipt of another message.")
         row.state = "sent"
         row.receipt = saved
+        row.sent_at = utc_text(self._clock.now())
+        for key in keys:
+            self._sent[key] = row.outbound.session_id
         return None
 
     async def mark_failed(self, out_id: str, failure: Failure) -> None | Failure:
@@ -92,13 +111,60 @@ class InMemoryOutbox:
         row = self._rows.get(out_id)
         if row is None:
             return unknown_outbound(out_id, _SOURCE)
-        if row.state == "sent":
-            return _conflict("The message was already sent.")
+        if row.state in ("sent", "given_up"):
+            return _ended(row)
         row.state = "pending"
         row.last_failure = failure
         if failure.effect != "none":
             row.may_have_gone = True
         return None
+
+    async def give_up(self, out_id: str, reason: str) -> None | Failure:
+        """Save that the channel will never take this message, and why."""
+        refused = check_give_up(reason, _SOURCE)
+        if refused is not None:
+            return refused
+        row = self._rows.get(out_id)
+        if row is None:
+            return unknown_outbound(out_id, _SOURCE)
+        if row.state == "given_up" and row.reason == reason:
+            return None
+        if row.state != "sending":
+            return _conflict(f"A {row.state} message cannot be given up.")
+        row.state = "given_up"
+        row.reason = reason
+        return None
+
+    async def session_of(self, channel: str, native_id: str) -> str | None | Failure:
+        """Give the session of the message the channel showed with this id."""
+        return self._sent.get((channel, native_id))
+
+    async def session_of_approval(self, approval_id: str) -> str | None | Failure:
+        """Give the session of the approval request with this id."""
+        for row in self._rows.values():
+            approval = row.outbound.approval
+            if approval is not None and approval.approval_id == approval_id:
+                return row.outbound.session_id
+        return None
+
+    async def rows_of(self, session_id: str) -> tuple[OutboxRow, ...] | Failure:
+        """Give where each message of the session stands, oldest first."""
+        return tuple(
+            OutboxRow(
+                out_id=out_id,
+                state=row.state,
+                reason=row.reason,
+                enqueued_at=row.enqueued_at,
+                sent_at=row.sent_at,
+            )
+            for out_id, row in self._rows.items()
+            if row.outbound.session_id == session_id
+        )
+
+
+def _ended(row: _Row) -> Failure:
+    word = "sent" if row.state == "sent" else "given up"
+    return _conflict(f"The message was already {word}.")
 
 
 def _conflict(message: str) -> Failure:

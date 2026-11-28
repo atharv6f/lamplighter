@@ -12,6 +12,7 @@ from lamplighter.adapters.in_memory import InMemoryInbox, InMemoryOutbox
 from lamplighter.core import RunningSessions, deliver_due, run_intake, take
 from lamplighter.ports import (
     Accepted,
+    Capabilities,
     DeliveryReceipt,
     Failure,
     Inbound,
@@ -52,7 +53,7 @@ class FailingChannel(ScriptedChannel):
 
 def test_only_the_sessions_own_rows_are_sent_in_order() -> None:
     async def scenario() -> None:
-        outbox = InMemoryOutbox(10_000)
+        outbox = InMemoryOutbox(FakeClock(), 10_000)
         channel = ScriptedChannel([], FakeClock())
         await enqueue(outbox, reply(3), reply(5, "sess-b"), reply(7, text="Bye."))
         sent = await deliver_due(SESSION, outbox, channel)
@@ -67,7 +68,7 @@ def test_only_the_sessions_own_rows_are_sent_in_order() -> None:
 
 def test_a_failed_send_stops_and_the_next_call_sends_in_order() -> None:
     async def scenario() -> None:
-        outbox = InMemoryOutbox(10_000)
+        outbox = InMemoryOutbox(FakeClock(), 10_000)
         channel = FailingChannel()
         await enqueue(outbox, reply(3, text="First."), reply(7, text="Second."))
         failed = await deliver_due(SESSION, outbox, channel)
@@ -86,7 +87,7 @@ def test_a_failed_send_stops_and_the_next_call_sends_in_order() -> None:
 
 def test_a_send_cut_off_by_a_kill_is_sent_again_and_labelled() -> None:
     async def scenario() -> None:
-        outbox = InMemoryOutbox(10_000)
+        outbox = InMemoryOutbox(FakeClock(), 10_000)
         channel = ScriptedChannel([], FakeClock())
         await enqueue(outbox, reply(3))
         # A kill after the send began and before it was marked.
@@ -100,7 +101,7 @@ def test_a_send_cut_off_by_a_kill_is_sent_again_and_labelled() -> None:
 
 def test_a_send_that_may_have_gone_out_is_labelled_the_next_time() -> None:
     async def scenario() -> None:
-        outbox = InMemoryOutbox(10_000)
+        outbox = InMemoryOutbox(FakeClock(), 10_000)
         channel = ScriptedChannel([], FakeClock(), fail_first_send=True)
         await enqueue(outbox, reply(3), reply(7))
         await deliver_due(SESSION, outbox, channel)
@@ -134,7 +135,7 @@ class DiesDuringFirstSend(ScriptedChannel):
 
 def test_a_send_is_saved_as_begun_so_a_kill_inside_it_is_labelled() -> None:
     async def scenario() -> None:
-        outbox = InMemoryOutbox(10_000)
+        outbox = InMemoryOutbox(FakeClock(), 10_000)
         channel = DiesDuringFirstSend()
         await enqueue(outbox, reply(3))
         with pytest.raises(Killed):
@@ -166,8 +167,18 @@ class Recorder:
     ) -> None | Failure:
         return await self.inbox.mark_routed(inbox_id, session_id, seq)
 
+    async def session_of(self, channel: str, native_id: str) -> str | None | Failure:
+        return await self.inbox.session_of(channel, native_id)
+
     def receive(self) -> AsyncGenerator[Inbound]:
         return self.channel.receive()
+
+    @property
+    def capabilities(self) -> Capabilities:
+        return self.channel.capabilities
+
+    async def show_progress(self, run_id: str, text: str) -> None:
+        await self.channel.show_progress(run_id, text)
 
     async def ack(self, native_id: str) -> None:
         self.order.append(f"ack, stop flag {self.running.stop_asked(SESSION)}")

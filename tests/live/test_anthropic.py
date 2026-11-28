@@ -23,6 +23,7 @@ from lamplighter.app.main import build_models
 from lamplighter.core import (
     MODEL_RESPONSE,
     TOOL_RESULT,
+    UPCASTERS,
     Reply,
     cost_micro_dollars,
     fold_reply,
@@ -234,7 +235,7 @@ async def save_and_rebuild(
     for_reading = open_database(folder / "state.db", 5)
     assert not isinstance(for_reading, Failure), for_reading
     try:
-        read = await SqliteEventLog(for_reading, {}, limit).read(SESSION, 0)
+        read = await SqliteEventLog(for_reading, UPCASTERS, limit).read(SESSION, 0)
     finally:
         for_reading.close()
     assert not isinstance(read, Failure), read
