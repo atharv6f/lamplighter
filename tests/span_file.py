@@ -13,7 +13,14 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import cast
 
-from lamplighter.ports import Failure, JsonObject, Span, SpanKind, canonical_json
+from lamplighter.ports import (
+    Failure,
+    JsonObject,
+    Span,
+    SpanEvent,
+    SpanKind,
+    canonical_json,
+)
 
 SPANS_SENT = "spans_sent.jsonl"
 
@@ -58,6 +65,14 @@ def spans_in(path: Path) -> list[Span]:
                 duration_ms=cast(int, data["duration_ms"]),
                 error=cast(str | None, data["error"]),
                 attributes=cast(JsonObject, data["attributes"]),
+                events=tuple(
+                    SpanEvent(
+                        name=str(event["name"]),
+                        time_ms=cast(int, event["time_ms"]),
+                        attributes=cast(JsonObject, event["attributes"]),
+                    )
+                    for event in cast(list[JsonObject], data.get("events", []))
+                ),
             )
         )
     return spans

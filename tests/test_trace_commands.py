@@ -23,6 +23,7 @@ from lamplighter.app.traces import (
     export_spans,
     reset_cursor,
 )
+from lamplighter.core import SPAN_LAYOUT
 from lamplighter.ports import Event, Failure, NewEvent, canonical_json
 from tests.fake_clock import FakeClock
 from tests.phoenix_stand_in import stand_in
@@ -264,7 +265,7 @@ def test_an_export_from_the_entry_point_reaches_the_trace_store(
     )
     assert held == TRUTH
     written = (tmp_path / "store" / "trace_cursor.json").read_text()
-    target = canonical_json([server.url, "lamplighter", 1])
+    target = canonical_json([server.url, "lamplighter", SPAN_LAYOUT])
     assert written == canonical_json(
         {"cursors": {target: {"pos": EVENTS[-1].pos, "resets": 0}}, "v": 1}
     )
@@ -291,7 +292,7 @@ def test_the_report_prints_the_day_from_the_store(
         "Runs ended: 3 (1 done, 1 failed, 1 limit)",
         "Steps: 5",
     ]
-    assert len(lines) == 22
+    assert len(lines) == 23
 
 
 @pytest.mark.parametrize(

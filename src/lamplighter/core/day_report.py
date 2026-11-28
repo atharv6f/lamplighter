@@ -4,7 +4,8 @@ The events are handed over one at a time, in log order, from the start of
 the log, and none is kept. What is kept across days is small: the sums of
 each run that has not ended, since a run's line covers all of its replies,
 and the model each unanswered request named, since a reply can come on the
-day after its request.
+day after its request. A summary call is a step, and its reply is counted
+with the others.
 """
 
 from collections import Counter
@@ -12,7 +13,15 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import cast
 
-from lamplighter.core.event_types import MODEL_REQUEST, MODEL_RESPONSE, TOOL_RESULT
+from lamplighter.core.event_types import (
+    COMPACTION,
+    COMPACTION_REQUEST,
+    CONTEXT_TOO_LARGE,
+    CONTEXT_TRIMMED,
+    MODEL_REQUEST,
+    MODEL_RESPONSE,
+    TOOL_RESULT,
+)
 from lamplighter.core.run_spans import model_name
 from lamplighter.core.saved_facts import (
     reply_failure,
@@ -95,19 +104,22 @@ class DayReport:
         self._errors: Counter[str] = Counter()
         self._runs: dict[_RunKey, _Run] = {}
         self._run_lines: list[str] = []
+        self._context: Counter[str] = Counter()
 
     def count(self, event: Event) -> None:
         """Take the next event of the log into the counts."""
         today = event.at.startswith(self._day)
         run = self._run_of(event)
-        if event.type == MODEL_REQUEST:
+        if event.type in (MODEL_REQUEST, COMPACTION_REQUEST):
             self._request(event, today, run)
-        elif event.type == MODEL_RESPONSE:
+        elif event.type in (MODEL_RESPONSE, COMPACTION):
             self._reply(event, today, run)
         elif event.type == TOOL_RESULT:
             self._result(event, today, run)
         elif event.type == RUN_END:
             self._run_end(event, today)
+        if today and event.type in (CONTEXT_TRIMMED, COMPACTION, CONTEXT_TOO_LARGE):
+            self._context[event.type] += 1
 
     def lines(self) -> list[str]:
         """Give the report of the day, as counted so far, one line each."""
@@ -117,6 +129,9 @@ class DayReport:
             _runs_ended(self._ended),
             f"Steps: {self._steps}",
             f"Tool calls: {self._tool_calls}",
+            f"Context: {_counted(self._context[CONTEXT_TRIMMED], 'trim')},"
+            f" {_counted(self._context[COMPACTION], 'compaction')},"
+            f" {self._context[CONTEXT_TOO_LARGE]} too large.",
             f"Tokens in: {sums.input} ({sums.uncached} not cached, {sums.read} read"
             f" from the cache, {sums.written} written to the cache)",
             f"Tokens out: {sums.output}",

@@ -71,6 +71,29 @@ def test_the_counts_of_a_run_equal_those_of_the_day_report() -> None:
     assert (summary.steps, summary.tool_calls) == (2, 2)
 
 
+def test_a_summary_call_is_a_step_and_its_reply_is_summed() -> None:
+    log = MadeUpLog()
+    run = log.run("sess-a", "run-1")
+    run.start()
+    run.request()
+    run.reply(usage=Usage(300, 120, 30, 60), cost=1_000)
+    run.summary(cut=3)
+    run.request()
+    run.reply(TextPart(text="All done."), usage=Usage(10, 20, 0, 5), cost=500)
+    run.end()
+    summary = run_summary(log.events)
+    assert summary is not None
+    assert summary.steps == 3
+    assert summary.micro_dollars == 1_000 + 1_234 + 500
+    assert summary.tokens == TokenCounts(
+        300 + 100 + 10, 120 + 40 + 20, 30 + 10, 60 + 20 + 5
+    )
+    assert report_line(log.events, "Steps: ") == "Steps: 3"
+    assert report_line(log.events, "Tokens out: ") == (
+        f"Tokens out: {summary.tokens.output}"
+    )
+
+
 def test_a_run_that_has_not_ended_has_no_reason() -> None:
     summary = run_summary(
         [event for event in three_runs().events if event.session_id == "sess-b"]

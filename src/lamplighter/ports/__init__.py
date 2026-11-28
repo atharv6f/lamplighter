@@ -145,7 +145,7 @@ from lamplighter.ports.tool_provider import (
     ToolResult,
 )
 from lamplighter.ports.trace_cursor import CursorMark, TraceCursor
-from lamplighter.ports.trace_sink import Span, SpanKind, TraceSink
+from lamplighter.ports.trace_sink import Span, SpanEvent, SpanKind, TraceSink
 from lamplighter.ports.upcast import upcast
 from lamplighter.ports.value_rules import is_hash, is_id
 
@@ -184,6 +184,7 @@ __all__ = [
     "TrialFacts",
     "CursorMark",
     "Span",
+    "SpanEvent",
     "SpanKind",
     "TraceCursor",
     "TraceSink",
