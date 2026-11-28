@@ -7,7 +7,12 @@ is never rounded, and a count is rounded up only at its end.
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from lamplighter.core.event_types import MODEL_REQUEST, MODEL_RESPONSE
+from lamplighter.core.event_types import (
+    COMPACTION,
+    COMPACTION_REQUEST,
+    MODEL_REQUEST,
+    MODEL_RESPONSE,
+)
 from lamplighter.core.saved_facts import input_tokens
 from lamplighter.ports import (
     Event,
@@ -20,6 +25,10 @@ from lamplighter.ports import (
     ToolSpec,
     saved_json,
 )
+
+# The two kinds of request, and the reply whose `cause` names each.
+_REQUESTS = (MODEL_REQUEST, COMPACTION_REQUEST)
+_REPLIES = (MODEL_RESPONSE, COMPACTION)
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,11 +44,15 @@ class Anchor:
     """A request of the session whose size the provider counted.
 
     `size_bytes` is its size as `front_bytes` and `messages_bytes` give it,
-    and `tokens` the three input counts of its reply added up.
+    and `tokens` the three input counts of its reply added up. `extended`
+    says the request being estimated holds the whole of this one, so its
+    count stands for those bytes. Otherwise it gives only the session's
+    rate.
     """
 
     size_bytes: int
     tokens: int
+    extended: bool = True
 
 
 def fixed_rate(bytes_per_token: int) -> Rate:
@@ -92,44 +105,65 @@ def part_bytes(part: Part) -> int:
             return _utf8(part.text) + _utf8(saved_json(part.opaque))
 
 
-def find_anchor(events: Sequence[Event], model_name: str) -> Anchor | None:
-    """Give the session's newest request of this model whose reply has its counts.
+def find_anchor(
+    events: Sequence[Event], model_name: str, extends_after: int | None
+) -> Anchor | None:
+    """Give the anchor of a request of this model, from the session's counted requests.
+
+    A step's request saved after the seq `extends_after` is one that the
+    request being estimated extends: between two reductions each request
+    starts with the whole of the one before it. The newest such request
+    whose reply has its counts is the anchor, `extended`. With none, or
+    with `extends_after` None, the newest counted request of either kind
+    gives the session's rate: a summary request, or a request from before
+    a reduction, holds history the new one does not.
 
     A request is passed over when it has no size, which a request saved
     before sizes were saved does not, or when it names another model,
     because two models' tokenizers count the same text differently. A
     reply is passed over when any of its three input counts is missing.
     """
-    asked: dict[str, int] = {}
-    found: Anchor | None = None
+    asked: dict[str, tuple[int, bool]] = {}
+    newest: Anchor | None = None
+    extended: Anchor | None = None
     for event in events:
-        if event.type == MODEL_REQUEST:
+        if event.type in _REQUESTS:
             size = event.payload.get("size_bytes")
             named = event.payload.get("model_name") == model_name
             if named and type(size) is int and size >= 1:
-                asked[event.event_id] = size
-        elif event.type == MODEL_RESPONSE and event.cause in asked:
+                extends = (
+                    extends_after is not None
+                    and event.type == MODEL_REQUEST
+                    and event.seq > extends_after
+                )
+                asked[event.event_id] = (size, extends)
+        elif event.type in _REPLIES and event.cause in asked:
             tokens = input_tokens(event.payload)
             if tokens is not None:
-                found = Anchor(asked[event.cause], tokens)
-    return found
+                size, extends = asked[event.cause]
+                newest = Anchor(size, tokens, extended=False)
+                if extends:
+                    extended = Anchor(size, tokens)
+    return extended or newest
 
 
 def estimate(size_bytes: int, anchor: Anchor | None, fixed: Rate) -> int:
     """Give the tokens of a request of `size_bytes`, on the safe side.
 
-    With no anchor, every byte is at the fixed rate. A request at least as
-    large as the anchor is the anchor's count, plus its new bytes at the
-    session's rate or the fixed rate, whichever gives more. A smaller one,
-    which follows a reduction, is at the session's rate and a tenth more.
+    With no anchor, every byte is at the fixed rate. A request that extends
+    its anchor is the anchor's count, plus its new bytes at the session's
+    rate or the fixed rate, whichever gives more. Any other, which follows
+    a reduction or asks for a summary, is at the session's rate and a
+    tenth more.
     """
     if anchor is None:
         return tokens_at(fixed, size_bytes)
     session = Rate(anchor.tokens, anchor.size_bytes)
-    if size_bytes >= anchor.size_bytes:
+    if anchor.extended and size_bytes >= anchor.size_bytes:
         new = size_bytes - anchor.size_bytes
         return anchor.tokens + max(tokens_at(session, new), tokens_at(fixed, new))
-    return tokens_at(Rate(anchor.tokens * 11, anchor.size_bytes * 10), size_bytes)
+    rated = tokens_at(Rate(anchor.tokens * 11, anchor.size_bytes * 10), size_bytes)
+    return max(rated, tokens_at(fixed, size_bytes))
 
 
 def _utf8(text: str) -> int:

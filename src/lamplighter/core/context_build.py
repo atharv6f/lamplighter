@@ -1,15 +1,28 @@
 """Builds the request a model call reads, from the session's events and the front. Pure.
 
 No clock, no store, no network and no random number: the same events,
-front, settings and model always give the same request, byte for byte.
+front, settings, model and limit always give the same request, byte for
+byte. The history is rebuilt by the transcript's rules, with the reductions in
+force on top: the summary message, the stubs of a trim, the cut of a
+result too large for its share, and no reasoning before a reduction.
 """
 
+import hashlib
+import json
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from typing import cast
 
+from lamplighter.core import harness_texts
 from lamplighter.core.cache_hints import hints_for
 from lamplighter.core.context_settings import ContextSettings
+from lamplighter.core.event_types import MODEL_RESPONSE, READ_VERSION, TOOL_RESULT
+from lamplighter.core.pinned import pinned_text
 from lamplighter.core.prompt_front import Front
+from lamplighter.core.reductions import Reductions, reductions_in_force
+from lamplighter.core.reply import Reply
+from lamplighter.core.reply_shape import as_sent_back, is_empty, is_whole, tool_calls
+from lamplighter.core.result_fit import fit
 from lamplighter.core.route_table import NamedModel
 from lamplighter.core.token_estimate import (
     estimate,
@@ -17,9 +30,42 @@ from lamplighter.core.token_estimate import (
     fixed_rate,
     front_bytes,
     messages_bytes,
+    part_bytes,
+    tokens_at,
 )
-from lamplighter.core.transcript import rebuild_messages
-from lamplighter.ports import CacheHint, Event, Failure, Message, ModelRequest
+from lamplighter.core.tool_step import SAVED_TEXT
+from lamplighter.ports import (
+    RUN_END,
+    RUN_STARTED,
+    USER_MESSAGE,
+    BlobHandle,
+    CacheHint,
+    Event,
+    Failure,
+    Message,
+    ModelRequest,
+    Part,
+    ReasoningPart,
+    TextPart,
+    ToolResultPart,
+    from_stored,
+    output_id,
+)
+
+_SOURCE = "context_build"
+# A result this long or shorter is never trimmed: its stub would save little.
+STUB_OVER_CHARS = 500
+# The characters kept from a cut's cap for the note and the cut mark.
+_NOTE_CHARS = 300
+_LOAD_SKILL = "load_skill"
+
+
+@dataclass(frozen=True, slots=True)
+class NamedText:
+    """A text that a request names by the id of its blob, and that blob's handle."""
+
+    handle: BlobHandle
+    text: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,7 +73,10 @@ class Built:
     """A request as the builder gives it, before the step adds its own settings.
 
     `size_bytes` is its size by `token_estimate`'s rules, and `estimate`
-    its tokens by the session's own counts.
+    its tokens by the session's own counts. `named` are the texts its stubs
+    and cuts name, each to be saved as a blob before it is sent. `places`
+    are the seqs of the places for a cut in the events it was built from,
+    and `sizes` the bytes each event added to it, by seq.
     """
 
     front: Front
@@ -35,6 +84,9 @@ class Built:
     cache_hints: tuple[CacheHint, ...]
     size_bytes: int
     estimate: int
+    named: tuple[NamedText, ...]
+    places: tuple[int, ...]
+    sizes: tuple[tuple[int, int], ...]
 
     def request(self, max_output: int, deadline_ms: int, retries: int) -> ModelRequest:
         """Give the model request, with the step's output, deadline and retries."""
@@ -49,21 +101,346 @@ class Built:
         )
 
 
-def build_request(
-    events: Sequence[Event], front: Front, context: ContextSettings, model: NamedModel
-) -> Built | Failure:
-    """Give the request for the next call of `model`, from the session's events.
+@dataclass(frozen=True, slots=True)
+class HistoryRules:
+    """How the history is shown: the reductions, and what the plan changes of them.
 
-    The history is rebuilt by `rebuild_messages`, so it gives the same
-    `needs_user` and `fatal` failures. The hints are as many as the model's
-    profile allows, by `hints_for`. The estimate is anchored on the newest
-    count the provider gave for a request of the same model.
+    Events with a seq below `start` add nothing; it is at least the cut in
+    force. A result below the trim's reach is stubbed when it is longer
+    than `stub_over` characters, is not an unknown outcome and does not
+    answer `load_skill`; with `stub_over` None every such result is stubbed.
+    With `cut_yours` a message of yours over a result's share is cut as a
+    result is.
     """
-    messages = rebuild_messages(events)
-    if isinstance(messages, Failure):
-        return messages
+
+    reductions: Reductions
+    start: int
+    stub_over: int | None = STUB_OVER_CHARS
+    cut_yours: bool = False
+
+
+def rules_in_force(events: Sequence[Event]) -> HistoryRules:
+    """Give the rules the log holds, with which the step's request is built."""
+    found = reductions_in_force(events)
+    return HistoryRules(found, found.cut)
+
+
+def room_of(front: Front, context: ContextSettings, limit: int) -> int:
+    """Give what the history may hold: the limit less the front at the fixed rate."""
+    fixed = fixed_rate(context.estimate_bytes_per_token)
+    return limit - tokens_at(fixed, front_bytes(front.tools, front.system))
+
+
+def build_request(
+    events: Sequence[Event],
+    front: Front,
+    context: ContextSettings,
+    model: NamedModel,
+    limit: int,
+) -> Built | Failure:
+    """Give the request for the next call of `model`, with the reductions in force.
+
+    Gives `needs_user` for an event type or version this code cannot read,
+    and `fatal` for a payload that does not fit its type or a tool result
+    whose call is not in the reply before it, as `rebuild_messages` does.
+    """
+    try:
+        rules = rules_in_force(events)
+    except ValueError:
+        return _does_not_fit("A reduction event of the session")
+    return build_with(events, front, context, model, limit, rules)
+
+
+def build_with(
+    events: Sequence[Event],
+    front: Front,
+    context: ContextSettings,
+    model: NamedModel,
+    limit: int,
+    rules: HistoryRules,
+) -> Built | Failure:
+    """Give the request with the history shown by `rules`, as `build_request` does."""
+    walk = _Walk(events, events, front, context, limit, rules)
+    failed = walk.run()
+    if failed is not None:
+        return failed
+    # A step's request extends every step's request since the newest
+    # reduction it is built with.
+    extends_after = rules.reductions.newest
+    return _built(
+        events, front, context, model, walk, tuple(walk.messages), extends_after
+    )
+
+
+def summary_request(
+    events: Sequence[Event],
+    front: Front,
+    context: ContextSettings,
+    model: NamedModel,
+    limit: int,
+    rules: HistoryRules,
+    cut: int,
+) -> Built | Failure:
+    """Give the request for a summary of the history below `cut`, shown by `rules`.
+
+    `SUMMARY_INSTRUCTION` ends it: one more text of the last message when
+    that is on the user side, and one more user message after a reply.
+    """
+    below = [event for event in events if event.seq < cut]
+    walk = _Walk(below, events, front, context, limit, rules)
+    failed = walk.run()
+    if failed is not None:
+        return failed
+    messages = walk.messages
+    instruction = TextPart(harness_texts.SUMMARY_INSTRUCTION)
+    if messages and messages[-1].role == "user":
+        last = messages[-1]
+        messages[-1] = Message("user", (*last.parts, instruction))
+    else:
+        messages.append(Message("user", (instruction,)))
+    # The anchor is read from the whole log, as for the step's request. A
+    # summary request extends no request, so only the session's rate is read.
+    return _built(events, front, context, model, walk, tuple(messages), None)
+
+
+def _built(
+    events: Sequence[Event],
+    front: Front,
+    context: ContextSettings,
+    model: NamedModel,
+    walk: "_Walk",
+    messages: tuple[Message, ...],
+    extends_after: int | None,
+) -> Built:
     hints = hints_for(model.profile.cache_hints, len(front.system), len(messages))
     size = front_bytes(front.tools, front.system) + messages_bytes(messages)
-    anchor = find_anchor(events, model.name)
+    anchor = find_anchor(events, model.name, extends_after)
     fixed = fixed_rate(context.estimate_bytes_per_token)
-    return Built(front, messages, hints, size, estimate(size, anchor, fixed))
+    return Built(
+        front=front,
+        messages=messages,
+        cache_hints=hints,
+        size_bytes=size,
+        estimate=estimate(size, anchor, fixed),
+        named=tuple(walk.named.values()),
+        places=tuple(walk.places),
+        sizes=tuple(walk.sizes),
+    )
+
+
+class _Walk:
+    # One walk over the events, oldest first, as `rebuild_messages` makes
+    # it: the user side parts between two replies join into one message,
+    # tool results first and texts after.
+
+    def __init__(
+        self,
+        events: Sequence[Event],
+        whole: Sequence[Event],
+        front: Front,
+        context: ContextSettings,
+        limit: int,
+        rules: HistoryRules,
+    ) -> None:
+        self.events = events
+        # The pinned part reads the whole log, so a summary request shows
+        # the summary message as the step's request does.
+        self.whole = whole
+        self.context = context
+        self.rules = rules
+        self.fixed = fixed_rate(context.estimate_bytes_per_token)
+        self.room = room_of(front, context, limit)
+        self.cap_tokens = self.room * context.result_permille // 1_000
+        self.messages: list[Message] = []
+        self.results: list[Part] = []
+        self.texts: list[Part] = []
+        self.named: dict[str, NamedText] = {}
+        self.places: list[int] = []
+        self.sizes: list[tuple[int, int]] = []
+        # The calls of the newest whole reply with no result yet, as pairs
+        # of id and tool name, in the reply's order. Two calls may share an
+        # id, and a result answers the first open one with its id.
+        self.open: list[tuple[str, str]] = []
+        self.after_start = False
+
+    def run(self) -> Failure | None:
+        if self.rules.reductions.summary is not None:
+            self.texts.append(TextPart(self._summary_message()))
+        for event in self.events:
+            if READ_VERSION.get(event.type) != event.v:
+                return Failure(
+                    kind="needs_user",
+                    effect="none",
+                    message=f"This code cannot read a {event.type} event at version"
+                    f" {event.v}, at seq {event.seq}.",
+                    source=_SOURCE,
+                )
+            if event.seq < self.rules.start:
+                continue
+            try:
+                self._add(event)
+            except ValueError:
+                return _does_not_fit(f"The {event.type} event at seq {event.seq}")
+        if self.open:
+            return _does_not_fit("A tool call with no result")
+        self._close_user_side()
+        return None
+
+    def _summary_message(self) -> str:
+        found = self.rules.reductions
+        summary = found.summary or ""
+        if found.tainted:
+            summary = json.dumps(
+                {"from": "summary", "outside_text": summary}, ensure_ascii=False
+            )
+        most = self.room * self.context.pinned_user_permille // 1_000
+        pinned = pinned_text(self.whole, found.cut, most, self.fixed)
+        text = f"{harness_texts.SUMMARY_NOTE}\n<summary>\n{summary}\n</summary>"
+        return f"{text}\n{pinned}" if pinned else text
+
+    def _add(self, event: Event) -> None:
+        # A place for a cut is a whole reply, or the first message of a run,
+        # and never while a call is open, so no call is ever on one side of
+        # a cut and its result on the other.
+        added: list[Part] = []
+        place = False
+        if event.type == USER_MESSAGE:
+            added.append(TextPart(self._yours(event)))
+            place = self.after_start and not self.open
+        elif event.type == TOOL_RESULT:
+            added.append(self._result(event))
+        elif event.type == MODEL_RESPONSE:
+            added, place = self._reply(event)
+        elif event.type == RUN_END:
+            added.extend(_run_end_note(event))
+        if place:
+            self.places.append(event.seq)
+        self.after_start = event.type == RUN_STARTED
+        self.sizes.append((event.seq, sum(part_bytes(part) for part in added)))
+        if event.type == MODEL_RESPONSE:
+            return
+        for part in added:
+            if isinstance(part, ToolResultPart):
+                self.results.append(part)
+            else:
+                self.texts.append(part)
+
+    def _reply(self, event: Event) -> tuple[list[Part], bool]:
+        reply = from_stored(Reply, event.payload)
+        if is_whole(reply):
+            if self.open:
+                raise ValueError("a reply follows a call with no result")
+            self.open = [(call.id, call.name) for call in tool_calls(reply)]
+            self._close_user_side()
+            message = as_sent_back(reply.message)
+            if event.seq < self.rules.reductions.newest:
+                kept = (p for p in message.parts if not isinstance(p, ReasoningPart))
+                message = Message(message.role, tuple(kept))
+            self.messages.append(message)
+            return list(message.parts), True
+        if is_empty(reply):
+            # The empty reply is never sent back, so its note joins the user
+            # message that the empty reply answered.
+            note = TextPart(harness_texts.EMPTY_REPLY_NOTE)
+            self.texts.append(note)
+            return [note], False
+        return [], False
+
+    def _result(self, event: Event) -> ToolResultPart:
+        part = from_stored(ToolResultPart, event.payload)
+        place = next(
+            (
+                at
+                for at, (call_id, _) in enumerate(self.open)
+                if call_id == part.call_id
+            ),
+            None,
+        )
+        if place is None:
+            raise ValueError("a tool result whose call is not in the reply before it")
+        _, name = self.open.pop(place)
+        found = self.rules.reductions
+        if event.seq < found.trim_upto and self._stubbed(event, name, part.text):
+            named = self._name(part.text)
+            text = harness_texts.stub(name, len(part.text), output_id(named.handle))
+            return replace(part, text=text)
+        return replace(part, text=self._within_share(part.text, event))
+
+    def _stubbed(self, event: Event, name: str, text: str) -> bool:
+        over = self.rules.stub_over
+        if over is None:
+            return True
+        unsettled = event.payload.get("harness") in harness_texts.UNSETTLED_REASONS
+        return len(text) > over and not unsettled and name != _LOAD_SKILL
+
+    def _yours(self, event: Event) -> str:
+        text = from_stored(TextPart, event.payload).text
+        return self._within_share(text, None) if self.rules.cut_yours else text
+
+    def _within_share(self, text: str, result: Event | None) -> str:
+        # The cap is at the fixed rate and the text's own bytes per
+        # character, so the same text is cut at the same place at every step.
+        size = len(text.encode("utf-8"))
+        if tokens_at(self.fixed, size) <= self.cap_tokens:
+            return text
+        tainted = result is not None and result.payload.get("tainted") is True
+        inner, wrapper, warned = _unwrapped(text) if tainted else (text, None, "")
+        cap_bytes = self.cap_tokens * self.context.estimate_bytes_per_token
+        inner_size = max(1, len(inner.encode("utf-8")))
+        cut = fit(inner, max(0, cap_bytes * len(inner) // inner_size - _NOTE_CHARS))
+        if cut is None:
+            return text
+        named = self._name(text)
+        note = harness_texts.saved_note(len(text), cut.dropped, output_id(named.handle))
+        if wrapper is None:
+            return f"{cut.shown}\n\n{note}"
+        old = wrapper.get("note")
+        wrapper["outside_text"] = cut.shown
+        wrapper["note"] = f"{old}\n\n{note}" if isinstance(old, str) else note
+        return json.dumps(wrapper, ensure_ascii=False) + warned
+
+    def _name(self, text: str) -> NamedText:
+        data = text.encode("utf-8")
+        handle = BlobHandle(hashlib.sha256(data).hexdigest(), len(data), SAVED_TEXT)
+        self.named.setdefault(handle.sha256, NamedText(handle, text))
+        return self.named[handle.sha256]
+
+    def _close_user_side(self) -> None:
+        if self.results or self.texts:
+            self.messages.append(Message("user", (*self.results, *self.texts)))
+            self.results.clear()
+            self.texts.clear()
+
+
+def _unwrapped(text: str) -> tuple[str, dict[str, object] | None, str]:
+    # A tainted result is one JSON object, perhaps with the repeat warning
+    # after it. The text inside is cut, so the object stays whole.
+    bare = harness_texts.without_repeat_warning(text)
+    try:
+        loaded: object = json.loads(bare)
+    except ValueError:
+        return text, None, ""
+    if not isinstance(loaded, dict):
+        return text, None, ""
+    wrapper = dict(cast(dict[str, object], loaded))
+    inner = wrapper.get("outside_text")
+    if not isinstance(inner, str):
+        return text, None, ""
+    return inner, wrapper, text[len(bare) :]
+
+
+def _run_end_note(event: Event) -> list[Part]:
+    reason = event.payload.get("reason")
+    if not isinstance(reason, str):
+        raise ValueError("a run_end names its reason")
+    note = harness_texts.run_end_note(reason)
+    return [] if note is None else [TextPart(note)]
+
+
+def _does_not_fit(what: str) -> Failure:
+    return Failure(
+        kind="fatal",
+        effect="none",
+        message=f"{what} does not fit.",
+        source=_SOURCE,
+    )

@@ -83,10 +83,12 @@ class Chosen:
 def run_requests(
     events: Sequence[Event], run_id: str, rebuild: Rebuild, source: Source
 ) -> CapturedRun | Failure:
-    """Rebuild each request of the run `run_id`, as the loop built it.
+    """Rebuild each request of the run `run_id`, with the session's whole history.
 
     The messages are those rebuilt from every event of the session before
-    the request, and the rest is from the settings. A request whose reply
+    the request, with no reduction or cut applied, and the rest is from
+    the settings. So a request the loop sent after a reduction, or with a
+    long result cut, is rebuilt longer than it was sent. A request whose reply
     was never saved is left out, because there is nothing to compare its
     new reply with.
     """
