@@ -157,10 +157,10 @@ def expired(name: str) -> str:
 
 
 def superseded(name: str) -> str:
-    """Tell the model a message of yours came before an answer."""
+    """Tell the model a message of yours came before the call could run."""
     return (
-        f"{name} was not run: the person sent a new message before answering. Read"
-        " it first."
+        f"{name} was not run: the person sent a new message before it could run."
+        " Read the message first."
     )
 
 

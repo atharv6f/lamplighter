@@ -65,17 +65,12 @@ def test_an_outbound_id_is_worked_out_from_the_session_and_the_seq() -> None:
     )
 
 
-def test_a_closing_notice_id_is_worked_out_from_the_question_and_how_it_ended() -> None:
-    assert closed_out_id("demo-session", 12, "expired") == (
-        "784eb7929d250a908ed271479a83ae6938a80fea4c3be42ae0e381650b18f26d"
+def test_a_closing_notice_id_is_worked_out_from_the_question() -> None:
+    assert closed_out_id("demo-session", 12) == (
+        "bc423cea0af853b108b16c204b59eb384fa98eb0de618a42345db5091243583f"
     )
-    # Two endings of one question, and the question itself, never share a row.
-    ids = {
-        closed_out_id("demo-session", 12, "expired"),
-        closed_out_id("demo-session", 12, "set_aside"),
-        out_id_for("demo-session", 12),
-    }
-    assert len(ids) == 3
+    # The question and its closing never share a row.
+    assert closed_out_id("demo-session", 12) != out_id_for("demo-session", 12)
 
 
 def test_the_bench_answer_id_is_worked_out_from_the_question_alone() -> None:

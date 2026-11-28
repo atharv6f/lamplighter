@@ -1,10 +1,10 @@
 """Decides each tool call before it runs, and carries out the moves of a question.
 
 The decision comes before a change is planned, so a change that asks
-saves no undo copy and no ledger row until you say yes. Each notice that
+saves no undo copy and no ledger row until you say yes. The notice that
 closes a question goes into the outbox before the event that closes it,
-under an id of its own, so a kill between the two makes the same move on
-the next pass and the outbox keeps one copy.
+under the question's one closing id, so a kill between the two makes the
+same closing on the next pass and the outbox keeps one copy.
 """
 
 import logging
@@ -26,7 +26,6 @@ from lamplighter.core.next_move import Expire, RunCall, SaveAnswer, SetAside
 from lamplighter.core.policy import (
     APPROVAL_MISMATCH,
     POLICY_ERROR,
-    TAINTED_OUTWARD,
     TOO_LONG_TO_SHOW,
     Decision,
     PolicyContext,
@@ -215,8 +214,9 @@ async def ask(
     batch = [in_run(view, at, APPROVAL_ASKED, asked, cause=call.reply_id)]
     if spec.kind == "trial":
         # Code is not a person: a yes from it to a call a page may have
-        # steered would send the page's choice of data off this Mac.
-        answer = "no" if decision.rule_id == TAINTED_OUTWARD else "yes"
+        # steered would send the page's choice of data off this Mac, whatever
+        # rule asked.
+        answer = "no" if action.outward and view.tainted else "yes"
         answered: JsonObject = {
             "approval_id": approval_id,
             "answer": answer,
@@ -275,25 +275,63 @@ async def save_answer(
     return await _append(session_id, view, (event,), deps)
 
 
-async def set_aside(
-    session_id: str, view: RunView, move: SetAside, deps: Deps
+async def close_question(
+    session_id: str, view: RunView, move: SetAside | Expire, deps: Deps
 ) -> Failure | None:
-    """Close a question your message came before: its notice, then one batch.
+    """Close a question with nothing run: its notice, then one closing batch.
 
-    The batch closes the question and answers each open call of the reply
-    `superseded`, so the message is taken into the run on the next pass.
+    Both closings put their notice under the question's one closing id, so
+    the outbox keeps whichever was put first and refuses the other. A pass
+    that finds the other one there, after a kill between a notice and its
+    batch, makes that closing instead, so you are told of one ending and it
+    is the one saved.
     """
-    request = move.request
-    notice = Outbound(
-        out_id=closed_out_id(session_id, request.seq, "set_aside"),
+    queued = await deps.outbox.enqueue(_closing_notice(session_id, move))
+    if isinstance(queued, Failure):
+        if queued.kind != "conflict":
+            return queued
+        move = _other_closing(view, move)
+    at = utc_text(deps.clock.now())
+    match move:
+        case SetAside():
+            batch = _set_aside_batch(session_id, view, move, at)
+        case Expire():
+            batch = _expired_batch(session_id, view, move.call, at)
+    return await _append(session_id, view, batch, deps)
+
+
+def _closing_notice(session_id: str, move: SetAside | Expire) -> Outbound:
+    match move:
+        case SetAside():
+            seq = move.request.seq
+            text = set_aside_text(move.calls[0].call.name)
+        case Expire():
+            request = _request_of(move.call)
+            seq = request.seq
+            text = closed_text(move.call.call.name, request.expires_at)
+    return Outbound(
+        out_id=closed_out_id(session_id, seq),
         session_id=session_id,
         kind="notice",
-        text=set_aside_text(move.calls[0].call.name),
+        text=text,
     )
-    queued = await deps.outbox.enqueue(notice)
-    if isinstance(queued, Failure):
-        return queued
-    at = utc_text(deps.clock.now())
+
+
+def _other_closing(view: RunView, move: SetAside | Expire) -> SetAside | Expire:
+    # The asked call is the reply's first open call, in either move.
+    match move:
+        case SetAside():
+            return Expire(move.calls[0])
+        case Expire():
+            return SetAside(view.open_calls, _request_of(move.call))
+
+
+def _set_aside_batch(
+    session_id: str, view: RunView, move: SetAside, at: str
+) -> tuple[NewEvent, ...]:
+    # The calls are answered `superseded`, so the message is taken into the
+    # run on the next pass.
+    request = move.request
     closing = in_run(
         view,
         at,
@@ -301,8 +339,25 @@ async def set_aside(
         {"approval_id": request.approval_id, "by": "message"},
         cause=event_id_for(session_id, request.seq),
     )
-    batch = (closing, *_superseded(view, move.calls, at))
-    return await _append(session_id, view, batch, deps)
+    return (closing, *_superseded(view, move.calls, at))
+
+
+def _expired_batch(
+    session_id: str, view: RunView, call: OpenCall, at: str
+) -> tuple[NewEvent, ...]:
+    request = _request_of(call)
+    text = harness_texts.expired(call.call.name)
+    payload = harness_result(call, "expired", warned_if_repeated(view, call, text))
+    return (
+        in_run(
+            view,
+            at,
+            APPROVAL_EXPIRED,
+            {"approval_id": request.approval_id},
+            cause=event_id_for(session_id, request.seq),
+        ),
+        in_run(view, at, TOOL_RESULT, payload, cause=call.reply_id),
+    )
 
 
 async def make_way(session_id: str, view: RunView, deps: Deps) -> Failure | None:
@@ -326,37 +381,6 @@ def _superseded(
         )
         results.append(in_run(view, at, TOOL_RESULT, payload, cause=call.reply_id))
     return tuple(results)
-
-
-async def expire(
-    session_id: str, view: RunView, move: Expire, deps: Deps
-) -> Failure | None:
-    """Close a question nobody answered in time: its notice, then the closing batch."""
-    call = move.call
-    request = _request_of(call)
-    notice = Outbound(
-        out_id=closed_out_id(session_id, request.seq, "expired"),
-        session_id=session_id,
-        kind="notice",
-        text=closed_text(call.call.name, request.expires_at),
-    )
-    queued = await deps.outbox.enqueue(notice)
-    if isinstance(queued, Failure):
-        return queued
-    at = utc_text(deps.clock.now())
-    text = harness_texts.expired(call.call.name)
-    payload = harness_result(call, "expired", warned_if_repeated(view, call, text))
-    batch = (
-        in_run(
-            view,
-            at,
-            APPROVAL_EXPIRED,
-            {"approval_id": request.approval_id},
-            cause=event_id_for(session_id, request.seq),
-        ),
-        in_run(view, at, TOOL_RESULT, payload, cause=call.reply_id),
-    )
-    return await _append(session_id, view, batch, deps)
 
 
 def _request_of(call: OpenCall) -> Request:

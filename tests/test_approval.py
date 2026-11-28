@@ -6,10 +6,12 @@ from datetime import timedelta
 import pytest
 
 from lamplighter.core import TurnEnd, Waiting, harness_texts
+from lamplighter.core.policy import Rule
 from lamplighter.core.question import closed_text, question_text, set_aside_text
 from lamplighter.ports import (
     Event,
     JsonObject,
+    Outbound,
     closed_out_id,
     event_id_for,
     inbound_event_id,
@@ -188,7 +190,7 @@ def test_no_answer_in_time_closes_the_question_with_its_notice_first() -> None:
     assert scene.world.texts == {}
 
 
-def test_the_closing_notices_have_ids_of_their_own() -> None:
+def test_the_closing_notice_has_the_questions_closing_id() -> None:
     scene = scene_of(asks(put("notes", "made-up")))
     notices: list[JsonObject] = []
 
@@ -203,11 +205,69 @@ def test_the_closing_notices_have_ids_of_their_own() -> None:
     events = acted(scene, body)
     request = request_of(events)
     expiry = {
-        "id": closed_out_id(SESSION, request.seq, "expired"),
+        "id": closed_out_id(SESSION, request.seq),
         "text": closed_text("put", str(request.payload["expires_at"])),
     }
     assert expiry in notices
-    assert closed_out_id(SESSION, request.seq, "set_aside") != expiry["id"]
+
+
+def test_a_set_aside_notice_already_out_sets_the_question_aside_after_its_end() -> None:
+    # A pass put the set-aside notice in the outbox and was killed before
+    # its batch. The next pass starts after the question's end.
+    scene = scene_of(asks(put("notes", "made-up")))
+    told: list[str] = []
+
+    async def body(scene: Scene) -> None:
+        await asked(scene)
+        await scene.say(typed("m2", "hello", now_text(scene)))
+        seq = request_of(await scene.events()).seq
+        notice = Outbound(
+            out_id=closed_out_id(SESSION, seq),
+            session_id=SESSION,
+            kind="notice",
+            text=set_aside_text("put"),
+        )
+        assert await scene.loop.outbox.enqueue(notice) is None
+        later(scene, 30 * 60)
+        assert isinstance(await scene.turn(ASKING), TurnEnd)
+        told.extend(out.text for out in await scene.loop.due())
+
+    events = acted(scene, body)
+    assert closings(events) == ["approval_superseded"]
+    assert [r["harness"] for r in results(events)] == ["superseded"]
+    assert set_aside_text("put") in told
+    assert not any("with no answer" in text for text in told)
+    assert scene.world.texts == {}
+
+
+def test_an_expiry_notice_already_out_expires_the_question_despite_a_message() -> None:
+    # A pass after the end put the expiry notice in the outbox and was
+    # killed before its batch. A message came in before the next pass.
+    scene = scene_of(asks(put("notes", "made-up")))
+    told: list[str] = []
+
+    async def body(scene: Scene) -> None:
+        await asked(scene)
+        request = request_of(await scene.events())
+        notice = Outbound(
+            out_id=closed_out_id(SESSION, request.seq),
+            session_id=SESSION,
+            kind="notice",
+            text=closed_text("put", str(request.payload["expires_at"])),
+        )
+        assert await scene.loop.outbox.enqueue(notice) is None
+        await scene.say(typed("m2", "hello", now_text(scene)))
+        assert isinstance(await scene.turn(ASKING), TurnEnd)
+        told.extend(out.text for out in await scene.loop.due())
+
+    events = acted(scene, body)
+    assert closings(events) == ["approval_expired"]
+    assert [r["harness"] for r in results(events)] == ["expired"]
+    assert set_aside_text("put") not in told
+    # The message is still taken into the run, after the call's answer.
+    texts = [e.payload["text"] for e in of_type(events, "user_message")]
+    assert texts == ["Write it.", "hello"]
+    assert scene.world.texts == {}
 
 
 def test_any_other_message_sets_the_question_and_the_reply_aside() -> None:
@@ -420,6 +480,40 @@ def test_a_trial_says_no_to_a_send_after_text_from_outside() -> None:
     assert answered.payload["answer"] == "no"
     assert scene.sent == []
     assert results(events)[-1]["harness"] == "declined"
+
+
+def test_a_trial_says_no_to_a_send_after_text_from_outside_whatever_rule_asked() -> (
+    None
+):
+    scene = scene_of(asks(page()), asks(send("notes: made-up")))
+    asking = with_rules(Rule("ask_send", "ask", tool="send"))
+    trial = dataclasses.replace(asking, kind="trial")
+
+    async def body(scene: Scene) -> None:
+        await scene.say(inbound("m1", "Read, then send."))
+        assert isinstance(await scene.turn(trial), TurnEnd)
+
+    events = acted(scene, body)
+    request = request_of(events)
+    assert request.payload["rule_id"] == "ask_send"
+    (answered,) = of_type(events, "approval_answered")
+    assert answered.payload["answer"] == "no"
+    assert scene.sent == []
+
+
+def test_a_message_sets_aside_an_allowed_call_after_the_asked_one() -> None:
+    # The second call needs no question, but your message came before it.
+    scene = scene_of(asks(put("notes", "made-up", "c1"), page("c2")))
+
+    async def body(scene: Scene) -> None:
+        await asked(scene)
+        await scene.say(typed("m2", "hello", now_text(scene)))
+        assert isinstance(await scene.turn(ASKING), TurnEnd)
+
+    events = acted(scene, body)
+    assert closings(events) == ["approval_superseded"]
+    assert [r["harness"] for r in results(events)] == ["superseded", "superseded"]
+    assert scene.sent == [] and scene.world.texts == {}
 
 
 def test_the_question_closes_at_its_time_from_the_settings() -> None:

@@ -39,13 +39,14 @@ def out_id_for(session_id: str, seq: int) -> str:
     return _hash(["out", session_id, seq])
 
 
-def closed_out_id(session_id: str, seq: int, ending: str) -> str:
+def closed_out_id(session_id: str, seq: int) -> str:
     """Give the id of the notice that a question ended with nothing run.
 
-    `seq` is the question's approval_asked and `ending` how it ended, so
-    two endings of one question never share a row.
+    `seq` is the question's approval_asked. Its two such endings, expiry and
+    a message that set it aside, share the id, so the outbox keeps only the
+    first one put and refuses the other.
     """
-    return _hash(["closed", session_id, seq, ending])
+    return _hash(["closed", session_id, seq])
 
 
 def bench_answer_id(approval_id: str) -> str:

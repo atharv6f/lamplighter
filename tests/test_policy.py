@@ -1,5 +1,6 @@
 """The policy: its order of steps, its fixed rules, its table, and its laws."""
 
+import dataclasses
 import random
 import unicodedata
 from collections.abc import Sequence
@@ -253,6 +254,15 @@ def test_a_git_folder_is_protected_for_the_file_tools() -> None:
             ), (tool, target)
 
 
+def test_a_git_part_of_the_work_folders_own_path_is_not_refused() -> None:
+    work = "/Users/made-up/.git/lamplighter-work"
+    context = dataclasses.replace(CLEAN, work_dir=work)
+    assert decide(action(target="notes.md"), context, SHIPPED).decision == "allow"
+    for target in (".git/config", "/Users/made-up/.git/config"):
+        found = decide(action(target=target), context, SHIPPED)
+        assert found.rule_id == PROTECTED_PATH, target
+
+
 def test_a_git_folder_is_not_protected_for_another_tool_or_a_near_name() -> None:
     assert decide(action(target="notes.git/x"), CLEAN, SHIPPED).decision == "allow"
     assert decide(action(target=".github/x"), CLEAN, SHIPPED).decision == "allow"
@@ -367,15 +377,15 @@ def plain(made: Action) -> bool:
 
 def check_laws(made: Action, context: PolicyContext, rules: Sequence[Rule]) -> None:
     found = decide(made, context, rules)
-    # Law 1: every action gets one of the three.
+    # Every action gets one of the three.
     assert found.decision in STRICTNESS
-    # Law 2: the same inputs give the same decision.
+    # The same inputs give the same decision.
     assert decide(made, context, rules) == found
-    # Law 6: the rule id is the table's or a reserved one.
+    # The rule id is the table's or a reserved one.
     assert found.rule_id in {rule.id for rule in rules} | set(RESERVED_IDS)
     if found.decision != "allow":
         return
-    # Law 3: no table loosens a fixed rule, or reads a line it cannot.
+    # No table loosens a fixed rule, or reads a line it cannot.
     assert made.action_class == "read" or not in_protected(made.target, WORK, PROTECTED)
     assert not (made.outward and (context.private or context.tainted))
     rule = next(rule for rule in rules if rule.id == found.rule_id)
@@ -389,7 +399,7 @@ def test_the_laws_hold_on_random_actions_and_tables() -> None:
         context = random_context(rng)
         rules = [random_rule(rng, place) for place in range(rng.randrange(0, 6))]
         check_laws(made, context, rules)
-        # Law 7: an added rule, at any place, never loosens a decision but
+        # An added rule, at any place, never loosens a decision but
         # for a first allow where no rule matched.
         before = decide(made, context, rules)
         added = random_rule(rng, 99)

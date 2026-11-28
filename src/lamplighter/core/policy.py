@@ -122,9 +122,14 @@ def in_protected(path: str, work_dir: str, protected: Sequence[str]) -> bool:
 def _protected_target(action: Action, context: PolicyContext) -> bool:
     if in_protected(action.target, context.work_dir, context.protected):
         return True
-    return action.tool in _FILE_TOOLS and _GIT_FOLDER in _parts(
-        action.target, context.work_dir
-    )
+    if action.tool not in _FILE_TOOLS:
+        return False
+    # Only the parts below the work folder count, so a work folder whose own
+    # path holds a `.git` part is not refused as a whole.
+    parts = _parts(action.target, context.work_dir)
+    work = _absolute(context.work_dir)
+    below = parts[len(work) :] if parts[: len(work)] == work else parts
+    return _GIT_FOLDER in below
 
 
 def _from_table(action: Action, rules: Sequence[Rule]) -> Decision:

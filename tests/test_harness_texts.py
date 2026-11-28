@@ -58,8 +58,8 @@ def test_the_texts_of_a_refusal_or_a_question_are_pinned() -> None:
         " If it still matters, tell the person what you wanted to do."
     )
     assert texts.superseded("shell") == (
-        "shell was not run: the person sent a new message before answering. Read"
-        " it first."
+        "shell was not run: the person sent a new message before it could run."
+        " Read the message first."
     )
     assert texts.SAFETY_CHECK_FAILED == "the safety check failed"
     assert texts.CHANGED_AFTER_YES == "the call changed after it was approved"

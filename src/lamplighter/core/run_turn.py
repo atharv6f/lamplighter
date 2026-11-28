@@ -4,11 +4,10 @@ from collections.abc import Mapping
 
 from lamplighter.core.approval_step import (
     Waiting,
+    close_question,
     decide_and_run,
     enqueue_question,
-    expire,
     save_answer,
-    set_aside,
 )
 from lamplighter.core.context_step import context_step
 from lamplighter.core.effect_step import settle_effect
@@ -228,10 +227,8 @@ async def _question_move(
     match move:
         case SaveAnswer():
             return await save_answer(session_id, view, move, deps)
-        case SetAside():
-            return await set_aside(session_id, view, move, deps)
-        case Expire():
-            return await expire(session_id, view, move, deps)
+        case SetAside() | Expire():
+            return await close_question(session_id, view, move, deps)
 
 
 async def _tool_move(

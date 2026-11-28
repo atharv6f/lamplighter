@@ -2,8 +2,9 @@
 
 The answers are yes, no, nothing (the question closes) and a new message.
 Each process is killed in turn at each point, and later processes finish
-the chat. Then, with your answer saved and the launch not yet run, a stop,
-new settings or a run with no time left each end the run with nothing run.
+the chat, once also after the question's end. Then, with your answer saved
+and the launch not yet run, a stop, new settings or a run with no time left
+each end the run with nothing run.
 """
 
 import asyncio
@@ -64,6 +65,27 @@ def test_a_kill_at_any_port_call_of_any_process_keeps_every_rule(
             tried += 1
     assert wrong == []
     assert tried > 40
+
+
+def test_a_kill_in_a_set_aside_then_a_late_start_keeps_one_ending() -> None:
+    # Process 2 takes your message in. Each later process starts after the
+    # question's end, so a kill between the set-aside notice and its batch
+    # leaves a pass that would expire the question.
+    counts = calls_per_process("hello")
+    wrong: list[str] = []
+    endings: set[str] = set()
+    for point in points(counts[1]):
+        world = played("hello", (2, point), late_from=3)
+        events = ended(world).events
+        answers = [e.payload.get("harness") for e in of(events, "tool_result")]
+        found = chat_wrong(world, messages("hello"))
+        found += [] if len(answers) == 1 else [f"the call was answered {answers}"]
+        found += [f"launched {len(world.made.launched)}"] if world.made.launched else []
+        wrong += [f"{point}: {w}" for w in found]
+        endings.update(str(answer) for answer in answers)
+    assert wrong == []
+    # Both endings are reached, so the kills cross the set-aside notice.
+    assert endings == {"superseded", "expired"}
 
 
 def answered_and_not_run(answer: str) -> World:
