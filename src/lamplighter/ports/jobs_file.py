@@ -1,0 +1,407 @@
+"""The jobs file: its records, and the one reader that checks it whole.
+
+The reader is pure: it takes the file's bytes and the run settings' limits
+and gives the jobs in force, or the first problem found. It sits in the
+ports because the service and the tool that proposes a job read the file by
+the same rules, and an adapter may not import the core.
+"""
+
+import hashlib
+import math
+import re
+import tomllib
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Literal, cast
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from lamplighter.ports.failure import Failure
+from lamplighter.ports.json_text import canonical_json
+
+type Weekday = Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+type DeliverTo = Literal["telegram", "terminal"]
+
+WEEKDAYS: tuple[Weekday, ...] = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+MOST_BRIEF_CHARS = 4_000
+_SOURCE = "jobs_file"
+_ID = re.compile(r"[a-z][a-z0-9-]{0,39}")
+_TIME = re.compile(r"([01][0-9]|2[0-3]):[0-5][0-9]")
+_ONCE = re.compile(r"\d{4}-\d{2}-\d{2} ([01][0-9]|2[0-3]):[0-5][0-9]")
+_LINE = re.compile(r"at line (\d+)")
+_FORMS = ("times", "every_minutes", "once")
+
+
+@dataclass(frozen=True, slots=True)
+class JobLimits:
+    """The run settings' limits, which a job's own budgets may not pass."""
+
+    max_steps: int
+    max_seconds: int
+    max_micro_dollars: int
+
+
+@dataclass(frozen=True, slots=True)
+class ScheduledJob:
+    """One job of the jobs file, with every default filled in.
+
+    Exactly one of `times`, `every_minutes` and `once` is set. `times` is
+    sorted, and `days`, set only with `times`, is in the order of the week.
+    `once` is a local time in the file's zone, as `YYYY-MM-DD HH:MM`. The
+    three budgets are the job's own where it set them, else the run
+    settings'.
+    """
+
+    id: str
+    times: tuple[str, ...] | None
+    days: tuple[Weekday, ...] | None
+    every_minutes: int | None
+    once: str | None
+    brief: str
+    channel: DeliverTo
+    private: bool
+    outside: bool
+    catch_up_hours: int
+    wait_hours: int
+    max_steps: int
+    max_seconds: int
+    max_micro_dollars: int
+    enabled: bool
+
+
+@dataclass(frozen=True, slots=True)
+class JobsFile:
+    """The jobs in force: the file's zone, its jobs in file order, and its hash.
+
+    `hash` is the SHA-256 of the file's bytes, as 64 hex characters.
+    """
+
+    zone: str
+    jobs: tuple[ScheduledJob, ...]
+    hash: str
+
+
+def file_hash(data: bytes) -> str:
+    """Give the SHA-256 of a jobs file's bytes, as 64 hex characters."""
+    return hashlib.sha256(data).hexdigest()
+
+
+def job_json(job: ScheduledJob, zone: str) -> str:
+    """Give the job as the one JSON text its runs are built from and hashed by.
+
+    Every field is present, with each default filled in, and the zone the
+    job's times are read in, so a row of the run ledger holds the whole job
+    as it was when it was written.
+    """
+    return canonical_json(
+        {
+            "id": job.id,
+            "times": None if job.times is None else list(job.times),
+            "days": None if job.days is None else list(job.days),
+            "every_minutes": job.every_minutes,
+            "once": job.once,
+            "brief": job.brief,
+            "channel": job.channel,
+            "private": job.private,
+            "outside": job.outside,
+            "catch_up_hours": job.catch_up_hours,
+            "wait_hours": job.wait_hours,
+            "max_steps": job.max_steps,
+            "max_seconds": job.max_seconds,
+            "max_micro_dollars": job.max_micro_dollars,
+            "enabled": job.enabled,
+            "zone": zone,
+        }
+    )
+
+
+def job_hash(text: str) -> str:
+    """Give the SHA-256 of a job's JSON text, as 64 hex characters."""
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def read_jobs_file(data: bytes, limits: JobLimits) -> JobsFile | Failure:
+    """Read and check the whole file, or give its first problem as one line.
+
+    The checks run in a fixed order: the TOML itself, the top level, each
+    job in file order with its fields in a fixed order, the rules between
+    fields, then that ids are unique. The Failure's message is the line
+    `jobs.toml: <where>: <what>.`, and its kind is `invalid_input`.
+    """
+    try:
+        table = tomllib.loads(data.decode("utf-8"))
+    except UnicodeDecodeError:
+        return _problem("top level", "the file is not UTF-8")
+    except tomllib.TOMLDecodeError as error:
+        found = _LINE.search(str(error))
+        line = found.group(1) if found else str(data.count(b"\n") + 1)
+        return _whole_line(f"jobs.toml: not valid TOML near line {line}.")
+    top = _top_level(table)
+    if isinstance(top, Failure):
+        return top
+    zone, items = top
+    jobs: list[ScheduledJob] = []
+    for number, item in enumerate(items, start=1):
+        job = _job(item, number, limits)
+        if isinstance(job, Failure):
+            return job
+        jobs.append(job)
+    seen: set[str] = set()
+    for job in jobs:
+        if job.id in seen:
+            return _problem(f'job "{job.id}"', "id is used by another job")
+        seen.add(job.id)
+    return JobsFile(zone=zone, jobs=tuple(jobs), hash=file_hash(data))
+
+
+def is_zone(value: object) -> bool:
+    """Say whether a value names a time zone `zoneinfo` knows, other than localtime."""
+    if not isinstance(value, str) or value in ("", "localtime"):
+        return False
+    try:
+        ZoneInfo(value)
+    except (ZoneInfoNotFoundError, ValueError, OSError):
+        return False
+    return True
+
+
+def _top_level(
+    table: Mapping[str, object],
+) -> tuple[str, list[Mapping[str, object]]] | Failure:
+    where = "top level"
+    if table.get("v") != 1 or type(table.get("v")) is not int:
+        return _problem(where, "v must be 1")
+    zone = table.get("zone")
+    if not is_zone(zone):
+        return _problem(where, "zone must be a time zone name, and not localtime")
+    items = table.get("jobs", [])
+    if not isinstance(items, list) or not all(
+        isinstance(item, dict) for item in cast(list[object], items)
+    ):
+        return _problem(where, "jobs must be a list of tables")
+    for key in sorted(table):
+        if key not in ("v", "zone", "jobs"):
+            return _problem(where, f"{key} is not a key of the jobs file")
+    return cast(str, zone), cast(list[Mapping[str, object]], items)
+
+
+type _Check = Callable[[object, JobLimits], str | None]
+
+
+def _job(
+    item: Mapping[str, object], number: int, limits: JobLimits
+) -> ScheduledJob | Failure:
+    raw_id = item.get("id")
+    valid_id = isinstance(raw_id, str) and _ID.fullmatch(raw_id) is not None
+    where = f'job "{raw_id}"' if valid_id else f"job {number}"
+    for key, check in _CHECKS:
+        if key in item:
+            wrong = check(item[key], limits)
+            if wrong is not None:
+                return _problem(where, wrong)
+        elif key in _REQUIRED:
+            return _problem(where, f"{key} is required")
+    for key in sorted(item):
+        if key not in _KEYS:
+            return _problem(where, f"{key} is not a key of a job")
+    wrong = _between_fields(item)
+    if wrong is not None:
+        return _problem(where, wrong)
+    return _filled(item, limits)
+
+
+def _between_fields(item: Mapping[str, object]) -> str | None:
+    if sum(form in item for form in _FORMS) != 1:
+        return "exactly one of times, every_minutes and once must be set"
+    if "days" in item and "times" not in item:
+        return "days is only allowed with times"
+    if item.get("private") is True and item.get("channel") != "terminal":
+        return 'private = true needs channel = "terminal"'
+    return None
+
+
+def _filled(item: Mapping[str, object], limits: JobLimits) -> ScheduledJob:
+    times = item.get("times")
+    days = item.get("days")
+    has_times = isinstance(times, list)
+    dollars = item.get("max_dollars")
+    return ScheduledJob(
+        id=cast(str, item["id"]),
+        times=tuple(sorted(cast(list[str], times))) if has_times else None,
+        days=_in_week_order(cast(list[str] | None, days)) if has_times else None,
+        every_minutes=cast(int | None, item.get("every_minutes")),
+        once=cast(str | None, item.get("once")),
+        brief=cast(str, item["brief"]).strip(),
+        channel=cast(DeliverTo, item.get("channel", "telegram")),
+        private=cast(bool, item.get("private", False)),
+        outside=cast(bool, item.get("outside", False)),
+        catch_up_hours=cast(int, item.get("catch_up_hours", 12)),
+        wait_hours=cast(int, item.get("wait_hours", 12)),
+        max_steps=cast(int, item.get("max_steps", limits.max_steps)),
+        max_seconds=cast(int, item.get("max_seconds", limits.max_seconds)),
+        max_micro_dollars=limits.max_micro_dollars
+        if dollars is None
+        else _micro(cast(int | float, dollars)),
+        enabled=cast(bool, item.get("enabled", True)),
+    )
+
+
+def _in_week_order(days: list[str] | None) -> tuple[Weekday, ...]:
+    if days is None:
+        return WEEKDAYS
+    return tuple(day for day in WEEKDAYS if day in days)
+
+
+def _micro(dollars: float) -> int:
+    return math.floor(dollars * 1_000_000)
+
+
+def _is_whole(value: object) -> bool:
+    # A TOML true reads as Python's True, which is an int too.
+    return type(value) is int
+
+
+def _is_number(value: object) -> bool:
+    if type(value) is int:
+        return True
+    return type(value) is float and math.isfinite(value)
+
+
+def _whole_in(low: int, high: int) -> Callable[[object], bool]:
+    return lambda value: _is_whole(value) and low <= cast(int, value) <= high
+
+
+def _check_id(value: object, limits: JobLimits) -> str | None:
+    del limits
+    if isinstance(value, str) and _ID.fullmatch(value):
+        return None
+    return (
+        "id must be 1 to 40 characters of a to z, 0 to 9 and -, starting with a letter"
+    )
+
+
+def _check_times(value: object, limits: JobLimits) -> str | None:
+    del limits
+    wrong = "times must be a list of 1 to 24 different times HH:MM, 00:00 to 23:59"
+    if not isinstance(value, list):
+        return wrong
+    times = cast(list[object], value)
+    if not 1 <= len(times) <= 24 or len(set(map(repr, times))) != len(times):
+        return wrong
+    ok = all(isinstance(time, str) and _TIME.fullmatch(time) for time in times)
+    return None if ok else wrong
+
+
+def _check_days(value: object, limits: JobLimits) -> str | None:
+    del limits
+    wrong = (
+        "days must be a list of 1 to 7 different days of"
+        " mon, tue, wed, thu, fri, sat, sun"
+    )
+    if not isinstance(value, list):
+        return wrong
+    days = cast(list[object], value)
+    if not 1 <= len(days) <= 7 or len(set(map(repr, days))) != len(days):
+        return wrong
+    return None if all(day in WEEKDAYS for day in days) else wrong
+
+
+def _check_every(value: object, limits: JobLimits) -> str | None:
+    del limits
+    if not _whole_in(5, 1440)(value):
+        return "every_minutes must be a whole number from 5 to 1440"
+    if 1440 % cast(int, value):
+        return "every_minutes must divide 1440"
+    return None
+
+
+def _check_once(value: object, limits: JobLimits) -> str | None:
+    del limits
+    wrong = "once must be a local time YYYY-MM-DD HH:MM"
+    if not isinstance(value, str) or not _ONCE.fullmatch(value):
+        return wrong
+    try:
+        datetime.strptime(value, "%Y-%m-%d %H:%M")
+    except ValueError:
+        return wrong
+    return None
+
+
+def _check_brief(value: object, limits: JobLimits) -> str | None:
+    del limits
+    if isinstance(value, str) and 1 <= len(value.strip()) <= MOST_BRIEF_CHARS:
+        return None
+    return "brief must be 1 to 4,000 characters, spaces at both ends not counted"
+
+
+def _check_channel(value: object, limits: JobLimits) -> str | None:
+    del limits
+    return (
+        None
+        if value in ("telegram", "terminal")
+        else "channel must be telegram or terminal"
+    )
+
+
+def _flag(key: str) -> _Check:
+    def check(value: object, limits: JobLimits) -> str | None:
+        del limits
+        return None if isinstance(value, bool) else f"{key} must be true or false"
+
+    return check
+
+
+def _whole(key: str, low: int, high: int) -> _Check:
+    def check(value: object, limits: JobLimits) -> str | None:
+        del limits
+        ok = _whole_in(low, high)(value)
+        return None if ok else f"{key} must be a whole number from {low} to {high}"
+
+    return check
+
+
+def _budget(key: Literal["max_steps", "max_seconds"]) -> _Check:
+    def check(value: object, limits: JobLimits) -> str | None:
+        high = getattr(limits, key)
+        ok = _whole_in(1, high)(value)
+        return None if ok else f"{key} must be a whole number from 1 to {high}"
+
+    return check
+
+
+def _check_dollars(value: object, limits: JobLimits) -> str | None:
+    high = limits.max_micro_dollars / 1_000_000
+    wrong = f"max_dollars must be a number above 0 and at most {high:g}"
+    if not _is_number(value):
+        return wrong
+    micro = _micro(cast(int | float, value))
+    return None if 1 <= micro <= limits.max_micro_dollars else wrong
+
+
+_CHECKS: tuple[tuple[str, _Check], ...] = (
+    ("id", _check_id),
+    ("times", _check_times),
+    ("days", _check_days),
+    ("every_minutes", _check_every),
+    ("once", _check_once),
+    ("brief", _check_brief),
+    ("channel", _check_channel),
+    ("private", _flag("private")),
+    ("outside", _flag("outside")),
+    ("catch_up_hours", _whole("catch_up_hours", 0, 168)),
+    ("wait_hours", _whole("wait_hours", 1, 24)),
+    ("max_steps", _budget("max_steps")),
+    ("max_seconds", _budget("max_seconds")),
+    ("max_dollars", _check_dollars),
+    ("enabled", _flag("enabled")),
+)
+_KEYS = frozenset(key for key, _ in _CHECKS)
+_REQUIRED = frozenset({"id", "brief"})
+
+
+def _problem(where: str, what: str) -> Failure:
+    return _whole_line(f"jobs.toml: {where}: {what}.")
+
+
+def _whole_line(line: str) -> Failure:
+    return Failure(kind="invalid_input", effect="none", message=line, source=_SOURCE)

@@ -94,6 +94,15 @@ from lamplighter.ports.inbox_check import (
     check_mark_routed,
     unknown_inbox_row,
 )
+from lamplighter.ports.jobs_file import (
+    JobLimits,
+    JobsFile,
+    ScheduledJob,
+    Weekday,
+    job_hash,
+    job_json,
+    read_jobs_file,
+)
 from lamplighter.ports.json_text import (
     as_saved,
     canonical_json,
@@ -153,6 +162,13 @@ from lamplighter.ports.upcast import upcast
 from lamplighter.ports.value_rules import is_hash, is_id
 
 __all__ = [
+    "JobLimits",
+    "JobsFile",
+    "ScheduledJob",
+    "Weekday",
+    "job_hash",
+    "job_json",
+    "read_jobs_file",
     "AgentSpec",
     "BenchJobs",
     "HarnessAgentSpec",
