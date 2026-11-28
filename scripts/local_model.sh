@@ -73,6 +73,8 @@ case $server in
       --temp "$temp" --top-p "$top_p" --top-k "$top_k" --min-p "$min_p"
     ;;
   vllm-metal)
+    # Text only: Qwen3.8's weights name an image processor this vLLM's
+    # transformers does not have, and the image parts are not used here.
     bin="$dir/.venv/bin"
     sampling="{\"temperature\": $temp, \"top_p\": $top_p, \"top_k\": $top_k, \"min_p\": $min_p}"
     exec env -i HOME="$HOME" PATH="$bin:/usr/bin:/bin" \
@@ -83,7 +85,7 @@ case $server in
       --max-num-seqs "$slots" --gpu-memory-utilization "$vllm_fraction" \
       --enable-auto-tool-choice --tool-call-parser qwen3_coder \
       --reasoning-parser qwen3 --enable-prompt-tokens-details \
-      --override-generation-config "$sampling"
+      --language-model-only --override-generation-config "$sampling"
     ;;
   mlx-lm)
     bin="$dir/.venv/bin"

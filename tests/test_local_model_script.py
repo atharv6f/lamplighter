@@ -148,6 +148,7 @@ def test_vllm_metal_starts_with_its_parsers_limits_and_reports_off(
         " --max-num-seqs 2 --gpu-memory-utilization 0.55"
         " --enable-auto-tool-choice --tool-call-parser qwen3_coder"
         " --reasoning-parser qwen3 --enable-prompt-tokens-details"
+        " --language-model-only"
         ' --override-generation-config {"temperature": 0.6, "top_p": 0.95,'
         ' "top_k": 20, "min_p": 0}'
     )
