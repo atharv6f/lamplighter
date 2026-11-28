@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from lamplighter.adapters import FakeSecrets
 from lamplighter.app.bench_commands import plan_experiment
 from lamplighter.app.bench_parts import (
     AS_ROOT,
@@ -363,7 +364,14 @@ def test_settings_changed_since_the_plan_are_refused_before_the_start(
 
 
 def _no_key(bench: Bench) -> None:
-    bench.environ.clear()
+    bench.secrets = FakeSecrets({})
+
+
+# What the harness's run sets say with no key in the store.
+KEY_MISSING = (
+    "There is no secret named anthropic.\n"
+    "security add-generic-password -U -s lamplighter -a anthropic -w"
+)
 
 
 def _as_root(bench: Bench) -> None:
@@ -377,7 +385,7 @@ def _no_checkout(bench: Bench) -> None:
 @pytest.mark.parametrize(
     ("change", "line"),
     [
-        (_no_key, NO_KEY),
+        (_no_key, KEY_MISSING),
         (_as_root, AS_ROOT),
         (_no_checkout, NO_CHECKOUT),
         (Bench.change, NOT_CLEAN),
@@ -420,7 +428,7 @@ def test_a_plan_made_for_other_tasks_code_or_rule_is_refused(
 
 @pytest.mark.parametrize(
     ("change", "line"),
-    [(_no_key, NO_KEY), (_as_root, AS_ROOT), (_no_checkout, NO_CHECKOUT)],
+    [(_no_key, KEY_MISSING), (_as_root, AS_ROOT), (_no_checkout, NO_CHECKOUT)],
 )
 def test_a_loose_run_set_is_refused_before_anything_is_read(
     bench: Bench, change: object, line: str
@@ -430,6 +438,23 @@ def test_a_loose_run_set_is_refused_before_anything_is_read(
     assert _loose(bench) == 1
     assert bench.said() == line + "\n"
     assert bench.rows() == [] and bench.jobs.jobs == []
+
+
+@pytest.mark.parametrize("harness", ["terminus-2", "claude-code"])
+def test_harbors_own_agents_need_the_key_in_the_environment(
+    bench: Bench, harness: str
+) -> None:
+    bench.environ["LAMPLIGHTER_BENCH_KEY_IS_CAPPED"] = "yes"
+    del bench.environ["ANTHROPIC_API_KEY"]
+    assert _loose(bench, "made-up-loose", harness) == 1
+    assert bench.said() == NO_KEY + "\n"
+    # The Keychain is no stand-in: the agent reads only its environment.
+    assert bench.jobs.jobs == []
+
+
+def test_the_harness_needs_no_key_in_the_environment(bench: Bench) -> None:
+    bench.environ.clear()
+    assert _loose(bench) == 0
 
 
 def test_claude_code_needs_the_capped_key(bench: Bench) -> None:

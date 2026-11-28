@@ -10,13 +10,15 @@ from pathlib import Path
 
 import pytest
 
+from lamplighter.adapters import FakeSecrets
 from lamplighter.app.chat import OFF_THIS_MAC
 from lamplighter.app.config import Config, TraceSettings, load_config
-from lamplighter.app.main import NO_KEY, main, trace_cursor, trace_sink
+from lamplighter.app.main import main, trace_cursor, trace_sink
 from lamplighter.core import SPAN_LAYOUT
 from lamplighter.ports import CursorMark, canonical_json
 from tests.fake_clock import FakeClock
 from tests.phoenix_stand_in import stand_in
+from tests.redaction_kit import keychain_with_key
 from tests.test_phoenix_sink import BATCH
 
 SETTINGS = Path(__file__).parents[1] / "lamplighter.toml"
@@ -53,13 +55,11 @@ def settings_with(tmp_path: Path, phoenix_url: str) -> Path:
 )
 def test_a_chat_with_a_trace_store_off_this_mac_is_refused_before_anything_is_made(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     setting: str,
 ) -> None:
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "made-up-key-0000")
-
-    assert main(["--config", str(settings_with(tmp_path, setting)), "chat"]) == 1
+    settings = str(settings_with(tmp_path, setting))
+    assert main(["--config", settings, "chat"], keychain_with_key()) == 1
     err = capsys.readouterr().err
     assert err == OFF_THIS_MAC + "\n"
     assert MARKER not in err
@@ -69,16 +69,14 @@ def test_a_chat_with_a_trace_store_off_this_mac_is_refused_before_anything_is_ma
 @pytest.mark.usefixtures("no_input")
 def test_the_refusal_comes_after_the_key_and_the_session_id(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     settings = str(settings_with(tmp_path, "http://localhost:6006"))
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    assert main(["--config", settings, "chat"]) == 1
-    assert capsys.readouterr().err == NO_KEY + "\n"
+    assert main(["--config", settings, "chat"], FakeSecrets({})) == 1
+    assert capsys.readouterr().err.startswith("There is no secret named anthropic.")
 
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "made-up-key-0000")
-    assert main(["--config", settings, "chat", "--session", "a b"]) == 1
+    command = ["--config", settings, "chat", "--session", "a b"]
+    assert main(command, keychain_with_key()) == 1
     assert "breaks the id rule" in capsys.readouterr().err
 
 

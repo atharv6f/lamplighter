@@ -90,6 +90,7 @@ modules = [
     "lamplighter.adapters.in_memory",
     "lamplighter.adapters.openai_chat",
     "lamplighter.adapters.phoenix",
+    "lamplighter.adapters.redacting",
     "lamplighter.adapters.seatbelt",
     "lamplighter.adapters.sqlite",
 ]

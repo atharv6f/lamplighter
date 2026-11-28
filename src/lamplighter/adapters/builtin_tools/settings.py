@@ -26,8 +26,8 @@ class ToolSettings:
 def command_env(settings: ToolSettings) -> dict[str, str]:
     """Give the seven variables a command gets, and nothing of the harness's own.
 
-    The harness's environment holds the API key, so none of it is passed on.
-    zsh makes its temp files under `TMPPREFIX`, not `TMPDIR`, and its own
+    The harness's environment may hold anything of yours, so none of it is
+    passed on. zsh makes its temp files under `TMPPREFIX`, not `TMPDIR`, and its own
     default is in /tmp, which the wall closes.
     """
     return {

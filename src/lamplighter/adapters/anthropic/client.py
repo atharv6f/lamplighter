@@ -3,7 +3,7 @@
 import asyncio
 import contextlib
 import dataclasses
-from collections.abc import AsyncGenerator, AsyncIterator, Awaitable
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Generator
 from dataclasses import dataclass
 
 import httpx
@@ -29,6 +29,7 @@ from lamplighter.ports import (
     ModelEvent,
     ModelProfile,
     ModelRequest,
+    Secret,
     StopEvent,
     UsageEvent,
     check_request,
@@ -59,13 +60,32 @@ class _Refused:
     retry: bool
 
 
+class _KeyAuth(httpx.Auth):
+    """Sets the key on each request as it is sent, so no header store holds it."""
+
+    def __init__(self, key: Secret) -> None:
+        self._key = key
+
+    def auth_flow(
+        self, request: httpx.Request
+    ) -> Generator[httpx.Request, httpx.Response]:
+        request.headers["x-api-key"] = self._key.reveal()
+        yield request
+
+
 class AnthropicModel:
-    """One Claude model on Anthropic's API. Satisfies ModelClient."""
+    """One Claude model on Anthropic's API. Satisfies ModelClient.
+
+    The key reaches a request only as it is sent, so neither this client nor
+    the HTTP client shows it in a `repr` or in its headers. The HTTP client
+    should be built with `trust_env=False`, so it reads no proxy, no
+    `.netrc` and no key-log setting from the environment.
+    """
 
     def __init__(
         self,
         profile: ModelProfile,
-        api_key: str,
+        key: Secret,
         http: httpx.AsyncClient,
         clock: Clock,
     ) -> None:
@@ -75,8 +95,8 @@ class AnthropicModel:
             # A profile under another name would disagree with them.
             raise ValueError(f"this profile is for the adapter {profile.adapter!r}")
         self._profile = profile
+        self._auth = _KeyAuth(key)
         self._headers = {
-            "x-api-key": api_key,
             "anthropic-version": _API_VERSION,
             "content-type": "application/json",
         }
@@ -202,7 +222,7 @@ class AnthropicModel:
         )
         try:
             response = await self._in_time(
-                self._http.send(request, stream=True), deadline
+                self._http.send(request, stream=True, auth=self._auth), deadline
             )
         except _NETWORK_PROBLEMS as problem:
             return _refused(_network_failure(problem))

@@ -1,0 +1,24 @@
+"""The value of a secret is read in two places only, and held in one."""
+
+import re
+from pathlib import Path
+
+SOURCE = Path(__file__).parents[1] / "src" / "lamplighter"
+# The model adapter sets the header, and the scan builds its forms.
+REVEALS = {"adapters/anthropic/client.py", "adapters/redacting/forms.py"}
+
+
+def files_with(pattern: str) -> set[str]:
+    return {
+        str(path.relative_to(SOURCE))
+        for path in SOURCE.rglob("*.py")
+        if re.search(pattern, path.read_text())
+    }
+
+
+def test_reveal_is_called_only_where_the_value_must_be_used() -> None:
+    assert files_with(r"\.reveal\(") <= REVEALS
+
+
+def test_the_value_is_held_only_by_the_secret() -> None:
+    assert files_with(r"\._value\b") <= {"ports/secret_store.py"}

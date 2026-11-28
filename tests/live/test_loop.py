@@ -2,7 +2,7 @@
 
 The default test run leaves these out. Run them by hand:
 
-    uv run --env-file .env pytest -m live -s tests/live/test_loop.py
+    uv run pytest -m live -s tests/live/test_loop.py
 
 Each runs the real loop on a real SQLite store with the built-in tools on
 a work folder of its own, and prints what each model call cost and what
@@ -13,7 +13,6 @@ here is made up.
 """
 
 import asyncio
-import os
 import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -51,6 +50,7 @@ from lamplighter.ports import (
     JsonObject,
     ModelClient,
     Plan,
+    Secret,
     Sender,
     ToolEntry,
     ToolProvider,
@@ -94,8 +94,8 @@ def config() -> Config:
 
 
 @pytest.fixture
-def client(config: Config) -> ModelClient:
-    models = build_models(config, os.environ["ANTHROPIC_API_KEY"], SystemClock())
+def client(config: Config, anthropic_key: Secret) -> ModelClient:
+    models = build_models(config, anthropic_key, SystemClock())
     return models.clients[config.default_model().name]
 
 

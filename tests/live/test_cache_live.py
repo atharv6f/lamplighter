@@ -2,7 +2,7 @@
 
 The default test run leaves these out. Run each by hand:
 
-    uv run --env-file .env pytest -m live -s tests/live/test_cache_live.py::NAME
+    uv run pytest -m live -s tests/live/test_cache_live.py::NAME
 
 Each runs the real loop in memory on the settings' frontier model, with a
 made-up front and a made-up tool that reads pages of made-up text. A
@@ -29,7 +29,6 @@ cost, and every run stops at its own money limit.
 
 import asyncio
 import dataclasses
-import os
 import random
 from collections.abc import AsyncGenerator, Sequence
 from pathlib import Path
@@ -67,6 +66,7 @@ from lamplighter.ports import (
     ModelProfile,
     ModelRequest,
     ReasoningPart,
+    Secret,
     TextPart,
     ToolCallPart,
     ToolResult,
@@ -330,9 +330,9 @@ def reasoning_lost(reply: Reply) -> int:
     return lost
 
 
-def test_three_steps(config: Config) -> None:
+def test_three_steps(config: Config, anthropic_key: Secret) -> None:
     async def measured() -> tuple[tuple[Event, ...], int, Played]:
-        models = build_models(config, os.environ["ANTHROPIC_API_KEY"], SystemClock())
+        models = build_models(config, anthropic_key, SystemClock())
         try:
             live = models.clients[config.default_model().name]
             played = Played(live, (), 100, COMPACTION)
@@ -354,10 +354,14 @@ def test_three_steps(config: Config) -> None:
 
 
 def at_twelve_thousand(
-    config: Config, seed: list[ScriptedReply], page: int, stop_on: str
+    config: Config,
+    anthropic_key: Secret,
+    seed: list[ScriptedReply],
+    page: int,
+    stop_on: str,
 ) -> tuple[tuple[Event, ...], Played]:
     async def measured() -> tuple[tuple[Event, ...], Played]:
-        models = build_models(config, os.environ["ANTHROPIC_API_KEY"], SystemClock())
+        models = build_models(config, anthropic_key, SystemClock())
         try:
             live = models.clients[config.default_model().name]
             played = Played(live, seed, page, stop_on)
@@ -371,29 +375,33 @@ def at_twelve_thousand(
     return events, played
 
 
-def test_after_a_trim(config: Config) -> None:
+def test_after_a_trim(config: Config, anthropic_key: Secret) -> None:
     # Large results, which a trim stubs.
-    events, _ = at_twelve_thousand(config, seed_steps(2, 200), 4_000, CONTEXT_TRIMMED)
+    events, _ = at_twelve_thousand(
+        config, anthropic_key, seed_steps(2, 200), 4_000, CONTEXT_TRIMMED
+    )
     before, after = around(events, CONTEXT_TRIMMED)
     assert reasoning_lost(before), "inconclusive: the reply before had no reasoning"
     check_accepted(after)
 
 
-def test_after_a_compaction(config: Config) -> None:
+def test_after_a_compaction(config: Config, anthropic_key: Secret) -> None:
     # Short results, which no trim stubs, and long notes, which only a
     # summary can take out.
-    events, played = at_twelve_thousand(config, seed_steps(5, 2_000), 480, COMPACTION)
+    events, played = at_twelve_thousand(
+        config, anthropic_key, seed_steps(5, 2_000), 480, COMPACTION
+    )
     check_summary(events, played)
     before, after = around(events, COMPACTION)
     assert reasoning_lost(before), "inconclusive: the reply before had no reasoning"
     check_accepted(after)
 
 
-def test_compaction(config: Config) -> None:
+def test_compaction(config: Config, anthropic_key: Secret) -> None:
     # About 200,000 characters of notes, all scripted, so the summary call
     # is the first live call and the step after it the second.
     async def measured() -> tuple[tuple[Event, ...], int, Played]:
-        models = build_models(config, os.environ["ANTHROPIC_API_KEY"], SystemClock())
+        models = build_models(config, anthropic_key, SystemClock())
         try:
             live = models.clients[config.default_model().name]
             played = Played(live, seed_steps(80, 3_000), 300, COMPACTION)

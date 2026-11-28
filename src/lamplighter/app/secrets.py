@@ -1,0 +1,122 @@
+"""The `secrets` commands, and the lines that tell you where the key is read."""
+
+import sqlite3
+from collections.abc import Callable
+from pathlib import Path
+from typing import TextIO
+
+from lamplighter.ports import Clock, Failure, SecretStore
+
+KEY_NAME = "anthropic"
+ENV_KEY = "ANTHROPIC_API_KEY"
+# `-w` comes last, so the key is typed at its prompt and is in no shell
+# history or process list.
+ADD_KEY = "security add-generic-password -U -s lamplighter -a anthropic -w"
+KEY_IN_SHELL = (
+    "ANTHROPIC_API_KEY is set in this shell and is not used. The key is read from"
+    " the Keychain. Take it out of .env and of your shell."
+)
+# The SQLite adapters' tables that the scan reads, by their names in the file.
+EVENTS = "events"
+INBOX = "inbox"
+EFFECTS = "effects"
+_BLOBS = "blobs"
+
+type HasHit = Callable[[bytes], bool]
+
+
+def key_refusal(failure: Failure) -> str:
+    """Give the lines to print when the key cannot be read: why, and what to type."""
+    return f"{failure.message}\n{ADD_KEY}"
+
+
+def hit_line(store: str, name: str) -> str:
+    """Give the line the terminal shows when a secret's value reached a store."""
+    return (
+        f"[A secret's value ({name}) reached the {store} and was replaced."
+        " Run lamplighter secrets scan.]"
+    )
+
+
+def check_key(secrets: SecretStore, clock: Clock, out: TextIO, errors: TextIO) -> int:
+    """Read the key and say how long that took. Nothing of the key is shown."""
+    start = clock.monotonic()
+    found = secrets.get(KEY_NAME)
+    took_ms = round((clock.monotonic() - start) * 1000)
+    if isinstance(found, Failure):
+        print(key_refusal(found), file=errors)
+        return 1
+    print(f"{KEY_NAME}: found, read in {took_ms} ms", file=out)
+    return 0
+
+
+def scan_store(has_hit: HasHit, folder: Path, out: TextIO, errors: TextIO) -> int:
+    """Scan the event log, inbox, ledger and blobs in `folder` for a secret's forms.
+
+    Every row of the three tables and every blob is read. The outbox is
+    not: each of its texts is a copy of one the event log holds. It opens
+    the file read only and changes nothing. It prints the count of
+    items with a hit in each store, and their places, never a value, and
+    gives 0 only when every count is 0. It reads the tables directly
+    because no port lists every inbox row or ledger row.
+    """
+    state = folder / "state.db"
+    if not state.is_file():
+        print(f"There is no store at {state}.", file=errors)
+        return 1
+    connection = sqlite3.connect(f"{state.as_uri()}?mode=ro", uri=True)
+    try:
+        found = {
+            "event log": _rows(connection, EVENTS, has_hit, _event_place),
+            "inbox": _rows(connection, INBOX, has_hit, _inbox_place),
+            "effect ledger": _rows(connection, EFFECTS, has_hit, _effect_place),
+        }
+    finally:
+        connection.close()
+    found["blobs"] = _blobs(folder / _BLOBS, has_hit)
+    for store, places in found.items():
+        listed = f" ({', '.join(places)})" if places else ""
+        print(f"{store}: {len(places)}{listed}", file=out)
+    return 1 if any(found.values()) else 0
+
+
+def _rows(
+    connection: sqlite3.Connection,
+    table: str,
+    has_hit: HasHit,
+    place: Callable[[sqlite3.Row], str],
+) -> list[str]:
+    connection.row_factory = sqlite3.Row
+    places: list[str] = []
+    for row in connection.execute(f"SELECT * FROM {table}"):
+        texts = (value for value in tuple(row) if isinstance(value, str | bytes))
+        if any(has_hit(_bytes(text)) for text in texts):
+            places.append(place(row))
+    return places
+
+
+def _bytes(value: str | bytes) -> bytes:
+    return value.encode() if isinstance(value, str) else value
+
+
+def _event_place(row: sqlite3.Row) -> str:
+    # A seq is a place within a session, so the session is named too.
+    return f"{row['session_id']} seq {row['seq']}"
+
+
+def _inbox_place(row: sqlite3.Row) -> str:
+    return f"row {row['inbox_id']}"
+
+
+def _effect_place(row: sqlite3.Row) -> str:
+    return f"effect {row['effect_id']}"
+
+
+def _blobs(folder: Path, has_hit: HasHit) -> list[str]:
+    if not folder.is_dir():
+        return []
+    return sorted(
+        path.name
+        for path in folder.iterdir()
+        if path.is_file() and not path.is_symlink() and has_hit(path.read_bytes())
+    )

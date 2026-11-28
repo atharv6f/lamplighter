@@ -127,7 +127,7 @@ def test_a_long_session_stays_inside_the_window() -> None:
     )
 
     async def session() -> tuple[Counted, list[Reply], list[str]]:
-        models = build_models(config, "", SystemClock())
+        models = build_models(config, None, SystemClock())
         try:
             model = Counted(models.clients[entry.name])
             tools = ScriptedTools([ScriptedTool(READ_PAGE, read_page)])
