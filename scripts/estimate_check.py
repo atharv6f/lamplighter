@@ -2,16 +2,20 @@
 
 Run it on your Mac, from the repo's root, where the store and the key are:
 
-    uv run --env-file .env python -m scripts.estimate_check --sessions 20 --requests 200
+    uv run --env-file .env python -m scripts.estimate_check \
+        --sessions 1000 --requests 200
 
 It reads the newest sessions of the store named in the settings, and
 rebuilds each step's request as the builder builds it now, from the events
-before that step and today's front. It estimates each and asks Anthropic's
-count of each, which costs nothing. It prints numbers, and for a request
-the count rejects, the API's own error and the request's shape: the role
-and the kinds of parts of each message, never their text. No text of a
-request goes anywhere but to Anthropic's count, the same provider every
-chat already sends it to, and nothing is saved.
+before that step and today's front. The replies of a session saved
+under another front, other settings or another limit go back without
+their reasoning, as the builder would send them now. That covers every
+session saved before requests kept the hash of those. It estimates each
+and asks Anthropic's count of each, which costs nothing. It prints
+numbers, and for a request the count rejects, the API's own error and the
+request's shape: the role and the kinds of parts of each message, never
+their text. No text of a request goes anywhere but to Anthropic's count,
+the same provider every chat already sends it to, and nothing is saved.
 
 The rule, written before the run: it passes when the estimate is at or
 above the count on at least 98% of the requests (196 of 200) and never

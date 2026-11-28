@@ -3,7 +3,7 @@
 import dataclasses
 
 from lamplighter.core import harness_texts
-from lamplighter.core.context_build import room_of
+from lamplighter.core.context_build import built_under, room_of
 from lamplighter.core.context_plan import (
     Compact,
     PlanInput,
@@ -154,11 +154,17 @@ def test_the_recent_part_is_measured_without_the_reasoning_it_will_lose() -> Non
     for n in range(4):
         step(history, f"{n}" * 1_800)
     thought = ReasoningPart("t" * 1_800, "made-up", {})
+    under = built_under(FRONT, CONTEXT, LIMIT)
     places: list[int] = []
     for _ in range(3):
         made = call(f"call_{len(history.events)}")
-        history.request()
-        places.append(history.reply(thought, made, reason="tool_calls").seq)
+        history.step = (history.step or 0) + 1
+        asked = history.add("model_request", {"deadline_ms": 1, "built_under": under})
+        reply = history.reply(thought, made, reason="tool_calls")
+        # The reply answers a request built under the plan's own hash, so
+        # the step's request sends its reasoning.
+        history.events[-1] = dataclasses.replace(reply, cause=asked.event_id)
+        places.append(reply.seq)
         history.ran(made, "Seen.")
     plan = plan_context(history.events, given())
     # With their reasoning the three steps are over the share; without it,

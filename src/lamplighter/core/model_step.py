@@ -21,7 +21,6 @@ from lamplighter.core.harness_texts import MODEL_OUT_OF_TIME
 from lamplighter.core.interruptible import CutShort, Finished, NotStarted, interruptible
 from lamplighter.core.limits import time_left_ms
 from lamplighter.core.observers import ModelCallEnded, ModelCallStarted, notify
-from lamplighter.core.prompt_front import front_digest
 from lamplighter.core.reply import Reply, fold_reply
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import elapsed_ms, in_run, open_run_id
@@ -72,9 +71,9 @@ async def call_model(
 ) -> Failure | None:
     """Save `model_request`, call the run's model with `built`, and save its reply.
 
-    The request is saved with the digest of its front, its size, its
-    estimate and `blobs`, the handles of the blobs it brings into a prompt,
-    which are saved already.
+    The request is saved with the hash of what its history is shown under,
+    its size, its estimate and `blobs`, the handles of the blobs it brings
+    into a prompt, which are saved already.
     It is saved first, so a call lost to a kill still counts as a step. Its
     deadline is the smaller of the setting and the time the run has left,
     which is at least 1 ms because the time limit is checked before this
@@ -138,7 +137,7 @@ async def _exchange(
         "model_name": named.name,
         "model": named.profile.model,
         "provider": named.profile.adapter,
-        "front": front_digest(built.front),
+        "built_under": built.built_under,
         "size_bytes": built.size_bytes,
         "estimate": built.estimate,
         "blobs": [to_plain(handle) for handle in blobs],

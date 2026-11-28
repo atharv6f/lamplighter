@@ -5,13 +5,11 @@ no date, no id and no count that grows, so the provider's cache of it
 holds from one step to the next. Pure.
 """
 
-import hashlib
-import json
 from collections.abc import Sequence
 from dataclasses import dataclass
 
 from lamplighter.core.harness_texts import AUTHORITY_ORDER, LOAD_SKILL_LINE
-from lamplighter.ports import ToolSpec, to_plain
+from lamplighter.ports import ToolSpec
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,18 +26,6 @@ class Front:
 
     tools: tuple[ToolSpec, ...]
     system: tuple[str, ...]
-
-
-def front_digest(front: Front) -> str:
-    """Give a hash of the front's tools and texts, saved on each request.
-
-    A provider may sign a reply's reasoning with the front it was made
-    under, so the builder sends that reasoning back only under the same one.
-    """
-    plain = json.dumps(
-        to_plain(front), sort_keys=True, ensure_ascii=False, separators=(",", ":")
-    )
-    return hashlib.sha256(plain.encode("utf-8")).hexdigest()
 
 
 def front_texts(

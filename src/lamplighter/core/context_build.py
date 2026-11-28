@@ -25,7 +25,7 @@ from lamplighter.core.event_types import (
     TOOL_RESULT,
 )
 from lamplighter.core.pinned import pinned_text
-from lamplighter.core.prompt_front import Front, front_digest
+from lamplighter.core.prompt_front import Front
 from lamplighter.core.reductions import Reductions, reductions_in_force
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import as_sent_back, is_empty, is_whole, tool_calls
@@ -57,6 +57,7 @@ from lamplighter.ports import (
     ToolResultPart,
     from_stored,
     output_id,
+    to_plain,
 )
 
 _SOURCE = "context_build"
@@ -87,6 +88,7 @@ class Built:
     """
 
     front: Front
+    built_under: str
     messages: tuple[Message, ...]
     cache_hints: tuple[CacheHint, ...]
     size_bytes: int
@@ -138,6 +140,19 @@ def room_of(front: Front, context: ContextSettings, limit: int) -> int:
     return limit - tokens_at(fixed, front_bytes(front.tools, front.system))
 
 
+def built_under(front: Front, context: ContextSettings, limit: int) -> str:
+    """Give a hash of what the history is shown under, saved on each request.
+
+    The front, the settings and the limit decide every cut, stub and
+    pinned text of the messages. The provider signs a reply's reasoning
+    with all that came before it, so the builder sends that reasoning back
+    only under the same hash.
+    """
+    shown = {"front": to_plain(front), "context": to_plain(context), "limit": limit}
+    plain = json.dumps(shown, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(plain.encode("utf-8")).hexdigest()
+
+
 def build_request(
     events: Sequence[Event],
     front: Front,
@@ -167,14 +182,14 @@ def build_with(
     rules: HistoryRules,
 ) -> Built | Failure:
     """Give the request with the history shown by `rules`, as `build_request` does."""
-    extends_after = _extends_after(events, front, rules)
+    under = built_under(front, context, limit)
+    extends_after = _extends_after(events, under, rules)
     walk = _Walk(events, events, front, context, limit, rules, extends_after)
     failed = walk.run()
     if failed is not None:
         return failed
-    return _built(
-        events, front, context, model, walk, tuple(walk.messages), extends_after
-    )
+    messages = tuple(walk.messages)
+    return _built(events, front, under, context, model, walk, messages, extends_after)
 
 
 def summary_request(
@@ -192,7 +207,8 @@ def summary_request(
     that is on the user side, and one more user message after a reply.
     """
     below = [event for event in events if event.seq < cut]
-    extends_after = _extends_after(events, front, rules)
+    under = built_under(front, context, limit)
+    extends_after = _extends_after(events, under, rules)
     if rules != rules_in_force(events):
         # A shorter form changes the history the replies below the cut
         # answered, so none of them keeps its reasoning.
@@ -210,35 +226,33 @@ def summary_request(
         messages.append(Message("user", (instruction,)))
     # The anchor is read from the whole log, as for the step's request. A
     # summary request extends no request, so only the session's rate is read.
-    return _built(events, front, context, model, walk, tuple(messages), None)
+    return _built(events, front, under, context, model, walk, tuple(messages), None)
 
 
-def _extends_after(events: Sequence[Event], front: Front, rules: HistoryRules) -> int:
+def _extends_after(events: Sequence[Event], under: str, rules: HistoryRules) -> int:
     # A step's request extends every step's request since the newest
-    # reduction it is built with. With a summary in force, a new run's
-    # messages join the pinned part and may push older ones out of it, so
-    # then it extends only the requests of its own run. And it extends no
-    # request made under another front, or saved before fronts were.
+    # reduction it is built with. With a summary in force, the pinned part
+    # keeps every message of yours in the open run and may leave out
+    # those of the runs before it, so a new run changes what the older replies
+    # answered: then it extends only the requests of its own run. And it
+    # extends no request built under another hash, or saved before the
+    # hash was.
     after = rules.reductions.newest
     if rules.reductions.summary is not None:
-        after = max(after, _newest_run_start(events))
-    digest = front_digest(front)
+        starts = (e.seq for e in reversed(events) if e.type == RUN_STARTED)
+        after = max(after, next(starts, 0))
     other = (
         event.seq
         for event in reversed(events)
-        if event.type == MODEL_REQUEST and event.payload.get("front") != digest
+        if event.type == MODEL_REQUEST and event.payload.get("built_under") != under
     )
     return max(after, next(other, 0))
-
-
-def _newest_run_start(events: Sequence[Event]) -> int:
-    starts = (event.seq for event in reversed(events) if event.type == RUN_STARTED)
-    return next(starts, 0)
 
 
 def _built(
     events: Sequence[Event],
     front: Front,
+    under: str,
     context: ContextSettings,
     model: NamedModel,
     walk: "_Walk",
@@ -251,6 +265,7 @@ def _built(
     fixed = fixed_rate(context.estimate_bytes_per_token)
     return Built(
         front=front,
+        built_under=under,
         messages=messages,
         cache_hints=hints,
         size_bytes=size,
@@ -379,7 +394,9 @@ class _Walk:
             self.open = [(call.id, call.name) for call in tool_calls(reply)]
             self._close_user_side()
             message = as_sent_back(reply.message)
-            asked_at = self.asked_at.get(event.cause or "", event.seq)
+            # A reply whose request is not in the log answered something
+            # unknown, so it goes back with no reasoning.
+            asked_at = self.asked_at.get(event.cause or "", 0)
             if asked_at <= self.extends_after:
                 kept = (p for p in message.parts if not isinstance(p, ReasoningPart))
                 message = Message(message.role, tuple(kept))

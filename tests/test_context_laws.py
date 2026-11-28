@@ -478,7 +478,19 @@ def check_session(session: Session) -> None:
         plain, front_of(session.machine), spec.context, spec.models[0], 10**9
     )
     assert not isinstance(whole, Failure)
-    assert whole.messages == shown
+    # A limit the session never had shows its history under another hash,
+    # so the replies go back without their reasoning, and nothing else.
+    assert whole.messages == without_reasoning(shown)
+
+
+def without_reasoning(messages: Sequence[Message]) -> tuple[Message, ...]:
+    return tuple(
+        Message(
+            message.role,
+            tuple(p for p in message.parts if not isinstance(p, ReasoningPart)),
+        )
+        for message in messages
+    )
 
 
 REDUCTIONS = (

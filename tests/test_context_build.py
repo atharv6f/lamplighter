@@ -6,16 +6,19 @@ import json
 import re
 from typing import Any
 
+import pytest
+
 from lamplighter.core import harness_texts
 from lamplighter.core.context_build import (
     Built,
     HistoryRules,
     build_request,
+    built_under,
     room_of,
     rules_in_force,
     summary_request,
 )
-from lamplighter.core.prompt_front import Front, front_digest
+from lamplighter.core.prompt_front import Front
 from lamplighter.core.reductions import reductions_in_force
 from lamplighter.core.token_estimate import (
     Anchor,
@@ -91,7 +94,7 @@ def test_the_estimate_is_anchored_on_the_models_last_counted_request() -> None:
             "deadline_ms": 1,
             "model_name": MODEL.name,
             "size_bytes": 1,
-            "front": front_digest(FRONT),
+            "built_under": built_under(FRONT, CONTEXT, LIMIT),
         },
     )
     made = call("call_a")
@@ -114,7 +117,7 @@ def test_a_request_made_under_another_front_is_no_anchor_to_grow_from() -> None:
             "deadline_ms": 1,
             "model_name": MODEL.name,
             "size_bytes": 1,
-            "front": front_digest(other),
+            "built_under": built_under(other, CONTEXT, LIMIT),
         },
     )
     made = call("call_a")
@@ -316,34 +319,36 @@ def test_a_summary_that_stopped_at_its_output_limit_is_not_in_force() -> None:
 
 def test_a_reply_saved_before_the_newest_reduction_loses_only_its_reasoning() -> None:
     history = History().start("Look.")
-    thought = ReasoningPart("Thinking.", "made-up", {"id": 1})
     made = call("call_a")
-    history.request()
-    history.reply(thought, TextPart("First."), made, reason="tool_calls")
+    signed_step(history, THOUGHT, TextPart("First."), made)
     history.ran(made)
     history.trimmed(1)
-    history.request()
-    history.reply(thought, TextPart("Second."))
+    signed_step(history, THOUGHT, TextPart("Second."))
     replies = [m for m in built_of(history).messages if m.role == "assistant"]
     assert replies == [
         Message("assistant", (TextPart("First."), made)),
-        Message("assistant", (thought, TextPart("Second."))),
+        Message("assistant", (THOUGHT, TextPart("Second."))),
     ]
 
 
 THOUGHT = ReasoningPart("Thinking.", "made-up", {"id": 1})
+# What `built_of` shows the history under.
+UNDER = built_under(FRONT, CONTEXT, LIMIT)
 
 
-def signed_step(history: History, *parts: Part, front: Front | None = FRONT) -> None:
-    """A step whose request names its front, and a reply that answers it."""
+def signed_step(
+    history: History, *parts: Part, under: str | None = UNDER, answers: bool = True
+) -> None:
+    """A step whose request names its hash, and a reply that answers it."""
     history.step = (history.step or 0) + 1
     payload: dict[str, Any] = {"deadline_ms": 1}
-    if front is not None:
-        payload["front"] = front_digest(front)
+    if under is not None:
+        payload["built_under"] = under
     asked = history.add("model_request", payload)
     reason = "tool_calls" if any(isinstance(p, ToolCallPart) for p in parts) else "end"
     reply = history.reply(*parts, reason=reason)
-    history.events[-1] = dataclasses.replace(reply, cause=asked.event_id)
+    cause = asked.event_id if answers else None
+    history.events[-1] = dataclasses.replace(reply, cause=cause)
 
 
 def thoughts_of(built: Built) -> list[str]:
@@ -357,20 +362,40 @@ def thoughts_of(built: Built) -> list[str]:
     ]
 
 
-def test_a_reply_made_under_another_front_goes_back_without_its_reasoning() -> None:
-    other = Front(FRONT.tools, ("Made-up help of an older front.",))
+@pytest.mark.parametrize(
+    "first_under",
+    [
+        built_under(Front(FRONT.tools, ("Made-up older help.",)), CONTEXT, LIMIT),
+        built_under(FRONT, CONTEXT, LIMIT // 2),
+        built_under(FRONT, dataclasses.replace(CONTEXT, result_permille=100), LIMIT),
+        None,
+    ],
+    ids=["another_front", "another_limit", "another_setting", "no_hash"],
+)
+def test_a_reply_made_under_another_hash_goes_back_without_its_reasoning(
+    first_under: str | None,
+) -> None:
     history = History().start("Look.")
     made = call("call_a")
-    signed_step(history, THOUGHT, TextPart("First."), made, front=other)
+    signed_step(history, THOUGHT, TextPart("First."), made, under=first_under)
     history.ran(made)
     signed_step(history, THOUGHT, TextPart("Second."))
     assert thoughts_of(built_of(history)) == ["Second."]
 
 
-def test_a_reply_whose_request_names_no_front_goes_back_without_its_reasoning() -> None:
+def test_the_same_front_settings_and_limit_keep_every_replys_reasoning() -> None:
     history = History().start("Look.")
     made = call("call_a")
-    signed_step(history, THOUGHT, TextPart("First."), made, front=None)
+    signed_step(history, THOUGHT, TextPart("First."), made)
+    history.ran(made)
+    signed_step(history, THOUGHT, TextPart("Second."))
+    assert thoughts_of(built_of(history)) == ["First.", "Second."]
+
+
+def test_a_reply_whose_request_is_not_in_the_log_goes_back_without_reasoning() -> None:
+    history = History().start("Look.")
+    made = call("call_a")
+    signed_step(history, THOUGHT, TextPart("First."), made, answers=False)
     history.ran(made)
     signed_step(history, THOUGHT, TextPart("Second."))
     assert thoughts_of(built_of(history)) == ["Second."]
@@ -384,7 +409,8 @@ def test_under_a_summary_only_the_open_runs_replies_keep_their_reasoning() -> No
     history.end()
     history.start("Look again.", "m2", "run-2")
     signed_step(history, THOUGHT, TextPart("Second run."))
-    # The new run's message joins the pinned part, above the first run's reply.
+    # The first run is no longer the open one, so the pinned part may leave
+    # out its messages, which the first run's reply answered.
     assert thoughts_of(built_of(history)) == ["Second run."]
 
 

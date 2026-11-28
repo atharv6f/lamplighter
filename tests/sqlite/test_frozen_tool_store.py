@@ -6,9 +6,9 @@ made them. The first was made before a model request saved its model and
 a failed tool its failure kind, the second before a run saved its
 portable config id and its code revision, the third before runs had
 routes, the fourth before a model request saved its size, and the fifth
-before it saved the digest of its front, so each is read back row for row
-and read up through the upcasters. The sixth was made after, and is
-compared with what this code writes today.
+before it saved the hash of what its history was shown under, so each is
+read back row for row and read up through the upcasters. The sixth was
+made after, and is compared with what this code writes today.
 """
 
 import dataclasses
@@ -55,13 +55,13 @@ WITH_MODEL = STORES / "version_2_tools_with_model.sql"
 WITH_REVISION = STORES / "version_2_tools_with_revision.sql"
 WITH_ROUTES = STORES / "version_2_routes.sql"
 WITH_CONTEXT = STORES / "version_2_context.sql"
-WITH_FRONT = STORES / "version_2_front.sql"
+WITH_HASH = STORES / "version_2_built_under.sql"
 # What the upcasters add to each event type, from each version it was saved at.
 ADDED: dict[tuple[str, int], dict[str, object]] = {
     (RUN_STARTED, 1): {"private": False},
     (MODEL_REQUEST, 1): {"model_name": None},
     (MODEL_REQUEST, 2): {"size_bytes": None, "estimate": None, "blobs": []},
-    (MODEL_REQUEST, 3): {"front": None},
+    (MODEL_REQUEST, 3): {"built_under": None},
 }
 LIMIT = 4_194_304
 STATES = {"intended", "done", "failed", "unknown", "resolved"}
@@ -217,7 +217,7 @@ def test_the_frozen_tool_store_with_sizes_reads_back_what_its_rows_hold(
         for event in read:
             if event.type == MODEL_REQUEST:
                 asked += 1
-                assert event.v == 3 and "front" not in event.payload
+                assert event.v == 3 and "built_under" not in event.payload
     assert asked == 8
 
 
@@ -237,8 +237,8 @@ def test_an_older_store_reads_up_with_only_the_fields_each_upcaster_adds(
 ) -> None:
     # Before routes, each run was an ordinary one, on the one model of the
     # settings, which had no name. Before sizes, a request had no size, no
-    # estimate and no blob of its own. Before the front's digest, a request
-    # named no front. Nothing else of an event changes.
+    # estimate and no blob of its own. Before the hash, a request named
+    # nothing its history was shown under. Nothing else of an event changes.
     connection = frozen(tmp_path, text)
     found = 0
     for session in SESSIONS:
@@ -258,10 +258,10 @@ def test_an_older_store_reads_up_with_only_the_fields_each_upcaster_adds(
     assert found == raised
 
 
-def test_the_frozen_tool_store_with_the_front_reads_as_this_code_would_write_it(
+def test_the_frozen_tool_store_with_the_hash_reads_as_this_code_would_write_it(
     tmp_path: Path,
 ) -> None:
-    connection = frozen(tmp_path, WITH_FRONT)
+    connection = frozen(tmp_path, WITH_HASH)
     expected, actions = fakes()
     from_file = run(
         everything(
@@ -311,14 +311,14 @@ def test_the_second_store_saves_the_model_and_the_provider_on_each_request(
 
 @pytest.mark.parametrize(
     "text",
-    [FIRST, WITH_MODEL, WITH_REVISION, WITH_ROUTES, WITH_CONTEXT, WITH_FRONT],
+    [FIRST, WITH_MODEL, WITH_REVISION, WITH_ROUTES, WITH_CONTEXT, WITH_HASH],
     ids=[
         "first",
         "with_model",
         "with_revision",
         "with_routes",
         "with_context",
-        "with_front",
+        "with_hash",
     ],
 )
 def test_it_holds_every_tool_payload_and_an_effect_in_each_state(

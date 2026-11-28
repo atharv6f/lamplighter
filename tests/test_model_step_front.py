@@ -4,9 +4,10 @@ import asyncio
 from dataclasses import replace
 
 from lamplighter.adapters import ScriptedReply
-from lamplighter.core import NamedModel, TurnEnd, run_turn
+from lamplighter.core import NamedModel, TurnEnd, prompt_limit, run_turn
 from lamplighter.core.cache_hints import hints_for
-from lamplighter.core.prompt_front import Front, front_digest
+from lamplighter.core.context_build import built_under
+from lamplighter.core.prompt_front import Front
 from lamplighter.core.token_estimate import front_bytes, messages_bytes
 from lamplighter.ports import (
     Failure,
@@ -30,6 +31,10 @@ HINTING = replace(
     models=(NamedModel(MODEL.name, replace(MODEL.profile, cache_hints=4), None),),
     system_texts=("You are a made-up helper.", "A made-up second text."),
     max_steps=STEPS,
+)
+
+LIMIT = prompt_limit(
+    MODEL.profile.window, HINTING.model_max_output, HINTING.context.max_prompt_tokens
 )
 
 
@@ -73,7 +78,7 @@ def test_every_request_of_a_long_run_has_the_same_front_and_its_hints() -> None:
             assert payload["size_bytes"] == size + messages_bytes(request.messages)
             assert payload["blobs"] == []
             front = Front(request.tools, request.system)
-            assert payload["front"] == front_digest(front)
+            assert payload["built_under"] == built_under(front, HINTING.context, LIMIT)
         # The last request has three hints: after the second system text,
         # on the third message from the end and on the last.
         assert len(model.requests[-1].cache_hints) == 3

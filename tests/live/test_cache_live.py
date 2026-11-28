@@ -89,11 +89,17 @@ FRONT_TEXT = "You read made-up reports for a made-up office.\n" + "\n".join(
     f"Rule {n}: when a report has {n} pages, say so before reading page {n}."
     for n in range(1, 61)
 )
+# The ask names work to do, the main lines of each page and a sum of its
+# numbers, and never asks the model to write out how it thinks: the API's
+# safety check refuses a request that reads as asking for its reasoning in
+# the reply's text. The sum is there so the model has something to think
+# about, and a reply before a reduction has reasoning to lose.
 ASK = (
     "Read the pages of the made-up report with read_page, page 1 first, one"
-    " page per reply, until it says there are no more pages. Before each call,"
-    " think about what the page before it said. Then tell me in one line how"
-    " many pages you read."
+    " page per reply, until it says there are no more pages. In each reply,"
+    " copy out the main lines of the page before, then read the next one."
+    " At the end, tell me in one line how many pages you read and the sum"
+    " of all the numbers on them."
 )
 READ_PAGE = ToolSpec(
     "read_page",
@@ -141,7 +147,7 @@ def seed_steps(count: int, notes: int) -> list[ScriptedReply]:
     return [
         ScriptedReply(
             (
-                TextPart(f"Notes on page {page - 1}: " + prose(-page, notes)),
+                TextPart(f"Main lines of page {page - 1}: " + prose(-page, notes)),
                 ToolCallPart(f"seed_{page}", "read_page", {"page": page}),
             ),
             "tool_calls",

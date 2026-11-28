@@ -21,10 +21,10 @@ def _model_request_from_2(payload: JsonObject) -> JsonObject:
 
 
 def _model_request_from_3(payload: JsonObject) -> JsonObject:
-    # Before a request saved the digest of its front, nothing says which
-    # front it was made under. None never matches today's digest, so a
-    # reply to it is never sent with its reasoning.
-    return {**payload, "front": None}
+    # Before a request saved the hash of what its history was shown under,
+    # nothing says what that was. None never matches a hash, so a reply to
+    # it goes back with no reasoning.
+    return {**payload, "built_under": None}
 
 
 UPCASTERS: Upcasters = {
