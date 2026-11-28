@@ -54,6 +54,8 @@ from lamplighter.ports import (
 )
 from tests.model_by_request import ModelByRequest, assistant_turns, model_set
 from tests.own_folder_guard import MADE_UP_OWN
+from tests.redaction_kit import MADE_UP_KEY, NO_SECRETS, made_up_key
+from tests.run_history import inbound
 from tests.terminal_kit import Screen, typed
 from tests.tooling_kit import with_tool_folders
 
@@ -195,7 +197,7 @@ class Trial:
         clock = SystemClock()
 
         def open_store(folder: Path, config: Config) -> TrialStore | Failure:
-            made = trial_store(folder, config, clock)
+            made = trial_store(folder, config, clock, NO_SECRETS)
             if isinstance(made, Failure):
                 return made
             return TrialStore(made.stores, self._noted(made))
@@ -528,12 +530,29 @@ def test_the_real_parts_of_a_trial_have_no_network(
     monkeypatch.setattr(asyncio.BaseEventLoop, "getaddrinfo", no_lookup)
     trial = Trial(tmp_path)
     config = trial_config(trial.request())
-    parts = trial_parts("made-up-key", REVISION)
+    parts = trial_parts(made_up_key(), REVISION)
     executor = parts.executor(trial.container, (1001, 1001), trial.work)
     tools = parts.tools(config.tools, InMemoryBlobStore(1 << 20), executor, ())
     fetched = asyncio.run(tools.call("web_fetch", {"url": "https://made-up.invalid/"}))
     assert not isinstance(fetched, Failure)
     assert "could not be found" in fetched.text and fetched.is_error
+
+
+def test_the_stores_of_a_real_trial_scrub_the_key(tmp_path: Path) -> None:
+    trial = Trial(tmp_path)
+    parts = trial_parts(made_up_key(), REVISION)
+    opened = parts.open_store(tmp_path / "store", trial_config(trial.request()))
+    assert not isinstance(opened, Failure), opened
+    try:
+        said = inbound("m1", f"the key is {MADE_UP_KEY}")
+        assert not isinstance(asyncio.run(opened.stores.inbox.accept(said)), Failure)
+        pending = asyncio.run(opened.stores.inbox.pending())
+    finally:
+        opened.stores.close()
+    assert not isinstance(pending, Failure)
+    assert [entry.inbound.text for entry in pending] == [
+        "the key is <secret anthropic>"
+    ]
 
 
 # The tools of a trial, as the model sees them.
@@ -576,6 +595,7 @@ def test_the_prompt_front_is_that_of_a_chat_on_the_same_settings_file(
         screen,
         errors,
         REVISION,
+        NO_SECRETS,
     )
     assert chat(config, None, parts) == 0
     trial_front, chat_front = in_trial.requests[0], in_chat.requests[0]

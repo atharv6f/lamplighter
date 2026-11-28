@@ -171,6 +171,7 @@ from lamplighter.ports.outbox_check import (
 from lamplighter.ports.output_id import output_id, read_output_id
 from lamplighter.ports.plain import from_plain, from_stored, to_plain
 from lamplighter.ports.request_check import check_request
+from lamplighter.ports.secret_store import NAME_PATTERN, Secret, SecretStore
 from lamplighter.ports.tool_provider import (
     Plan,
     ToolEffect,
@@ -274,6 +275,9 @@ __all__ = [
     "Begun",
     "BlobHandle",
     "BlobStore",
+    "NAME_PATTERN",
+    "Secret",
+    "SecretStore",
     "CacheHint",
     "Clock",
     "Effect",

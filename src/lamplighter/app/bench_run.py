@@ -27,6 +27,7 @@ from lamplighter.app.bench_parts import (
     task_view,
 )
 from lamplighter.app.config import Config
+from lamplighter.app.secrets import ENV_KEY, KEY_NAME, key_refusal
 from lamplighter.bench import (
     HARNESS,
     ConfigLadder,
@@ -223,7 +224,11 @@ def _loose_job(
 
 
 def _process_fault(parts: BenchParts, harness: str) -> str | None:
-    if not parts.environ.get("ANTHROPIC_API_KEY"):
+    if harness == HARNESS:
+        found = parts.secrets.get(KEY_NAME)
+        if isinstance(found, Failure):
+            return key_refusal(found)
+    elif not parts.environ.get(ENV_KEY):
         return NO_KEY
     if parts.user[0] == 0:
         return AS_ROOT

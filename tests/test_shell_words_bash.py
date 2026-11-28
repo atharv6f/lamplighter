@@ -59,19 +59,30 @@ def _mixed_line(rng: random.Random) -> str:
 
 
 def _argv_lines(lines: list[str], folder: Path) -> Iterator[tuple[str, ...]]:
-    """Give, for each line, the words bash passes to a command it cannot find.
+    """Give, for each line, the words bash passes to the command it runs.
 
-    `command_not_found_handle` gets the whole argv of such a command, with
-    PATH set to an empty folder, so the first word is seen as bash sees it.
+    PATH is a folder that holds a program for each first word the reading
+    gives, and each prints its own name and its arguments. bash 3.2 has no
+    `command_not_found_handle`, so the first word is caught this way. The
+    program reads its name from the path bash ran, which is built from the
+    word as bash sees it, so a word that differs from the file only in case
+    is still its own. A first word bash sees otherwise runs no program and
+    gives no words.
     """
-    empty = folder / "empty"
-    empty.mkdir(exist_ok=True)
+    programs = folder / "programs"
+    programs.mkdir(exist_ok=True)
+    echo = folder / "echo"
+    echo.write_text('#!/bin/sh\nprintf \'%s\\0\' "${0##*/}" "$@"\n')
+    echo.chmod(0o755)
+    for line in lines:
+        words = shell_words(line)
+        assert words, line
+        program = programs / words[0]
+        if not program.exists():
+            program.symlink_to(echo)
     for start in range(0, len(lines), BATCH):
         chunk = lines[start : start + BATCH]
-        script = [
-            "command_not_found_handle() { printf '%s\\0' \"$@\"; }",
-            f"PATH={empty}",
-        ]
+        script = [f"PATH={programs}"]
         for line in chunk:
             script.append(f"{line}\nprintf '\\2'")
         records = _records("\n".join(script), len(chunk))
@@ -108,8 +119,10 @@ def _not_builtin(
     while len(found) < LINES:
         line = line_of(rng)
         words = shell_words(line)
-        # A first word with a slash is run as a path, never looked up.
-        if words and words[0] and words[0] not in builtins and "/" not in words[0]:
+        # A first word with a slash is run as a path, never looked up, and
+        # `..` names a folder, so no program can have that name.
+        first = words[0] if words else ""
+        if first and first not in builtins and "/" not in first and first != "..":
             found.append(line)
     return found
 

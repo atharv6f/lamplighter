@@ -1,0 +1,343 @@
+"""The forms of a secret are found and replaced in a text, in JSON and in bytes."""
+
+import asyncio
+import base64
+import dataclasses
+import io
+import json
+import logging
+import random
+import string
+import sys
+import urllib.parse
+
+import pytest
+
+from lamplighter.adapters.in_memory import (
+    InMemoryBlobStore,
+    InMemoryEffectLedger,
+    InMemoryEventLog,
+)
+from lamplighter.adapters.redacting import (
+    RedactingBlobStore,
+    RedactingEffectLedger,
+    RedactingEventLog,
+    Redaction,
+    ScrubbingFormatter,
+    scrubbing_excepthook,
+)
+from lamplighter.app.main import guarded
+from lamplighter.core import UPCASTERS
+from lamplighter.ports import (
+    Action,
+    Begun,
+    EffectResult,
+    Failure,
+    JsonObject,
+    NewEvent,
+    Outcome,
+    Secret,
+)
+from tests.fake_clock import FakeClock
+from tests.run_history import AT
+from tests.store_samples import action
+
+_RNG = random.Random(4)
+# Made up, with the letters a key of today has, so its JSON and URL forms
+# are the value itself.
+MARKER = "made-up-key-" + "".join(
+    _RNG.choice(string.ascii_letters + string.digits + "-_") for _ in range(80)
+)
+PLACEHOLDER = "<secret anthropic>"
+
+
+class Hits:
+    """Records each call of `on_hit`."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, str]] = []
+
+    def __call__(self, store: str, name: str) -> None:
+        self.calls.append((store, name))
+
+
+def redaction(value: str = MARKER) -> tuple[Redaction, Hits]:
+    hits = Hits()
+    return Redaction((Secret("anthropic", value),), hits), hits
+
+
+def b64_forms(value: str) -> list[str]:
+    raw = value.encode()
+    return [
+        base64.b64encode(prefix + raw + suffix).decode()
+        for prefix in (b"", b"a", b"ab")
+        for suffix in (b"", b"z", b"zz")
+    ]
+
+
+def test_each_form_is_found_at_each_offset_in_a_text() -> None:
+    scrub, hits = redaction()
+    wrapped = [
+        *(prefix + MARKER + "tail" for prefix in ("", "a", "ab", "abc")),
+        *b64_forms(MARKER),
+        MARKER.encode().hex(),
+        "x" + MARKER.encode().hex().upper() + "y",
+    ]
+    for text in wrapped:
+        hits.calls.clear()
+        out = scrub.text("event log", text)
+        assert MARKER not in out and PLACEHOLDER in out, text
+        assert hits.calls == [("event log", "anthropic")], text
+
+
+def test_a_value_that_json_and_a_url_write_otherwise_is_found_in_those_forms() -> None:
+    value = 'made-up/"value" with é and a long tail of letters 0123456789'
+    scrub, _ = redaction(value)
+    for text in (
+        json.dumps({"k": value}),
+        "q=" + urllib.parse.quote(value, safe="") + "&",
+        *b64_forms(value),
+    ):
+        out = scrub.text("inbox", text)
+        assert PLACEHOLDER in out, text
+
+
+def test_a_clean_text_is_the_same_object_and_calls_nothing() -> None:
+    scrub, hits = redaction()
+    text = "".join(["nothing ", "secret ", "here"])
+    assert scrub.text("inbox", text) is text
+    data = b"nothing secret here"
+    assert scrub.data("blob store", data) is data
+    value: JsonObject = {"a": ["b", {"c": 1, "d": None}], "e": True}
+    assert scrub.json("event log", value) is value
+    assert hits.calls == []
+
+
+def test_each_form_found_calls_on_hit_once_per_value() -> None:
+    scrub, hits = redaction()
+    text = f"{MARKER} {MARKER} {MARKER.encode().hex()}"
+    assert scrub.text("event log", text) == f"{PLACEHOLDER} {PLACEHOLDER} {PLACEHOLDER}"
+    # Two forms in one value: two calls, however often each is there.
+    assert hits.calls == [("event log", "anthropic")] * 2
+
+
+def test_json_is_scrubbed_in_every_text_keys_included() -> None:
+    scrub, hits = redaction()
+    value: JsonObject = {
+        "args": {"command": f"echo {MARKER}", MARKER: [1, f"x{MARKER}"]},
+        "kept": ["same", 2],
+    }
+    out = scrub.json("effect ledger", value)
+    assert out == {
+        "args": {"command": f"echo {PLACEHOLDER}", PLACEHOLDER: [1, f"x{PLACEHOLDER}"]},
+        "kept": ["same", 2],
+    }
+    assert not isinstance(out, Failure)
+    # A part with no hit is the same object.
+    assert out["kept"] is value["kept"]
+    assert hits.calls == [("effect ledger", "anthropic")]
+
+
+def test_two_keys_that_become_one_are_refused() -> None:
+    scrub, hits = redaction()
+    value: JsonObject = {f"{MARKER}": 1, PLACEHOLDER: 2}
+    found = scrub.json("event log", value)
+    assert isinstance(found, Failure) and found.kind == "invalid_input"
+    assert MARKER not in found.message
+    assert hits.calls == []
+
+
+def test_bytes_are_scrubbed_and_has_hit_only_says() -> None:
+    scrub, hits = redaction()
+    data = b"\x00\xff" + MARKER.encode() + b"\n"
+    assert scrub.has_hit(data) and not scrub.has_hit(b"clean")
+    assert hits.calls == []
+    assert scrub.data("blob store", data) == b"\x00\xff" + PLACEHOLDER.encode() + b"\n"
+    assert hits.calls == [("blob store", "anthropic")]
+
+
+def test_an_undo_copy_with_a_hit_is_refused_and_nothing_is_saved() -> None:
+    scrub, _ = redaction()
+    inner = InMemoryBlobStore(100_000)
+    blobs = RedactingBlobStore(inner, scrub)
+    data = b"line one\n" + MARKER.encode() + b"\n"
+    refused = asyncio.run(blobs.put(data, "application/octet-stream"))
+    assert isinstance(refused, Failure) and refused.kind == "invalid_input"
+    assert refused.message == (
+        "This file holds a secret's value, so no undo copy is kept."
+    )
+    assert inner.by_hash == {}
+    saved = asyncio.run(blobs.put(data, "text/plain"))
+    assert not isinstance(saved, Failure)
+    got = asyncio.run(inner.get(saved))
+    assert got == b"line one\n" + PLACEHOLDER.encode() + b"\n"
+
+
+def test_the_repr_names_the_secrets_only() -> None:
+    scrub, _ = redaction()
+    assert repr(scrub) == "Redaction(anthropic)"
+    # Its forms are in slots, so no `vars` shows them.
+    with pytest.raises(TypeError):
+        vars(scrub)
+
+
+def test_a_short_cut_of_base64_is_dropped() -> None:
+    # Eight bytes give cuts shorter than 16 characters, so only the value
+    # and its hex are looked for.
+    scrub, _ = redaction("made-up8")
+    text = base64.b64encode(b"made-up8").decode()
+    assert scrub.text("inbox", text) == text
+    assert scrub.text("inbox", "made-up8") == PLACEHOLDER
+
+
+def test_base64_with_random_bytes_around_the_value_is_always_found() -> None:
+    scrub, _ = redaction()
+    rng = random.Random(11)
+    missed = 0
+    for _ in range(3000):
+        before = bytes(rng.randrange(256) for _ in range(rng.randrange(0, 9)))
+        after = bytes(rng.randrange(256) for _ in range(rng.randrange(0, 9)))
+        text = base64.b64encode(before + MARKER.encode() + after).decode()
+        missed += PLACEHOLDER not in scrub.text("inbox", text)
+    assert missed == 0
+
+
+def test_an_event_saved_past_the_scrub_is_read_back_scrubbed() -> None:
+    # As an event saved before the scrub was built: read and tail both give
+    # it scrubbed.
+    scrub, hits = redaction()
+    inner = InMemoryEventLog(UPCASTERS, 100_000)
+    clean = NewEvent(type="made_up", v=1, payload={"text": "clean"}, at=AT)
+    held = NewEvent(type="made_up", v=1, payload={"text": f"key {MARKER}"}, at=AT)
+    assert asyncio.run(inner.append("sess-a", [clean, held], 0)) == 2
+    log = RedactingEventLog(inner, scrub)
+    for events in (
+        asyncio.run(log.read("sess-a", 0)),
+        asyncio.run(log.tail(0, 10)),
+    ):
+        assert not isinstance(events, Failure), events
+        assert [e.payload for e in events] == [
+            {"text": "clean"},
+            {"text": f"key {PLACEHOLDER}"},
+        ]
+    assert hits.calls == [("event log", "anthropic")] * 2
+
+
+def scrubbing_handler(scrub: Redaction) -> tuple[logging.Handler, io.StringIO]:
+    written = io.StringIO()
+    handler = logging.StreamHandler(written)
+    handler.setFormatter(ScrubbingFormatter(logging.Formatter(), scrub, "log"))
+    return handler, written
+
+
+def test_the_formatter_scrubs_a_record_from_a_child_logger_and_its_traceback() -> None:
+    scrub, hits = redaction()
+    handler, written = scrubbing_handler(scrub)
+    root = logging.getLogger()
+    root.addHandler(handler)
+    try:
+        logging.getLogger("made_up.child").warning("sent %s", MARKER)
+        try:
+            raise ValueError(f"bad key {MARKER}")
+        except ValueError:
+            logging.getLogger("made_up.other").exception("it failed")
+    finally:
+        root.removeHandler(handler)
+    text = written.getvalue()
+    assert MARKER not in text
+    assert f"sent {PLACEHOLDER}" in text
+    assert f"ValueError: bad key {PLACEHOLDER}" in text
+    assert hits.calls == [("log", "anthropic")] * 2
+
+
+def test_the_excepthook_prints_the_traceback_scrubbed(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    scrub, hits = redaction()
+    hook = scrubbing_excepthook(scrub, "traceback")
+    try:
+        raise RuntimeError(f"made-up failure {MARKER}")
+    except RuntimeError as error:
+        hook(type(error), error, error.__traceback__)
+    err = capsys.readouterr().err
+    assert MARKER not in err
+    assert f"RuntimeError: made-up failure {PLACEHOLDER}" in err
+    assert "Traceback (most recent call last)" in err
+    assert hits.calls == [("traceback", "anthropic")]
+    assert sys.excepthook is not hook
+
+
+def test_a_guarded_start_scrubs_a_traceback_no_code_caught(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    guarded(Secret("anthropic", MARKER))
+    try:
+        raise RuntimeError(f"made-up failure {MARKER}")
+    except RuntimeError as error:
+        sys.excepthook(type(error), error, error.__traceback__)
+    err = capsys.readouterr().err
+    assert MARKER not in err
+    assert f"RuntimeError: made-up failure {PLACEHOLDER}" in err
+    assert "[A secret's value (anthropic) reached the traceback" in err
+
+
+class SeenLedger(InMemoryEffectLedger):
+    """The ledger in memory, noting every value it was given to save."""
+
+    def __init__(self) -> None:
+        super().__init__(FakeClock(), 100_000)
+        self.begun: list[tuple[Action, JsonObject | None, JsonObject | None]] = []
+        self.finished: list[EffectResult] = []
+        self.resolved: list[Outcome] = []
+
+    async def begin(
+        self, action: Action, probe: JsonObject | None, undo: JsonObject | None
+    ) -> Begun | Failure:
+        self.begun.append((action, probe, undo))
+        return await super().begin(action, probe, undo)
+
+    async def finish(self, effect_id: int, result: EffectResult) -> None | Failure:
+        self.finished.append(result)
+        return await super().finish(effect_id, result)
+
+    async def resolve(self, effect_id: int, outcome: Outcome) -> None | Failure:
+        self.resolved.append(outcome)
+        return await super().resolve(effect_id, outcome)
+
+
+def test_the_ledger_scrubs_each_text_an_effect_saves() -> None:
+    scrub, _ = redaction()
+    inner = SeenLedger()
+    ledger = RedactingEffectLedger(inner, scrub)
+    made = dataclasses.replace(
+        action(), args={"path": "notes.txt", "text": MARKER}, target=f"file:{MARKER}"
+    )
+    begun = asyncio.run(ledger.begin(made, {"probe": MARKER}, {"undo": MARKER}))
+    assert not isinstance(begun, Failure)
+    # The same action again is the same row, since both are scrubbed alike.
+    again = asyncio.run(ledger.begin(made, None, None))
+    assert not isinstance(again, Failure) and not again.is_new
+    effect_id = begun.effect.effect_id
+    unknown = EffectResult("unknown", {"said": MARKER}, {"undo": MARKER}, MARKER)
+    assert asyncio.run(ledger.finish(effect_id, unknown)) is None
+    settled = Outcome(happened=True, settled_by="user", evidence={"note": MARKER})
+    assert asyncio.run(ledger.resolve(effect_id, settled)) is None
+    given = (inner.begun, inner.finished, inner.resolved)
+    assert [len(each) for each in given] == [2, 1, 1]
+    assert MARKER not in repr(given)
+    saved, _, _ = inner.begun[0]
+    assert saved.args["text"] == PLACEHOLDER
+    assert saved.target == f"file:{PLACEHOLDER}"
+
+
+def test_a_clean_effect_is_saved_as_it_was_given() -> None:
+    scrub, hits = redaction()
+    inner = SeenLedger()
+    ledger = RedactingEffectLedger(inner, scrub)
+    made = action()
+    begun = asyncio.run(ledger.begin(made, None, None))
+    assert not isinstance(begun, Failure)
+    done = EffectResult("done", {"bytes": 3})
+    assert asyncio.run(ledger.finish(begun.effect.effect_id, done)) is None
+    assert inner.begun[0][0] is made and inner.finished[0] is done
+    assert hits.calls == []
