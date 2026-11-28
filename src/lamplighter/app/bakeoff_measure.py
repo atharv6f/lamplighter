@@ -58,7 +58,8 @@ class MeasureParts:
 
     `http` gives a new client for the bake-off's own requests. `footprint`
     gives a reader of the footprint of the process that listens on
-    127.0.0.1 at a port, or the Failure of finding none. `pressure` reads
+    127.0.0.1 at a port and every process under it, or the Failure of
+    finding none. `pressure` reads
     the Mac's memory pressure level. `keep_awake` keeps the Mac awake until
     the function it gives is called.
     """
