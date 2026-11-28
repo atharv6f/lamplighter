@@ -1,0 +1,247 @@
+"""Decides what the context step does: send, trim, compact, or too large. Pure.
+
+The first row of the plan that holds wins. A trim is tried before a
+compaction, because it calls no model, and no second reduction follows
+the first until a step or a message of yours has come between them.
+"""
+
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
+
+from lamplighter.core.context_build import (
+    Built,
+    HistoryRules,
+    build_with,
+    room_of,
+    rules_in_force,
+    summary_request,
+)
+from lamplighter.core.context_settings import ContextSettings
+from lamplighter.core.event_types import COMPACTION, CONTEXT_TRIMMED, MODEL_RESPONSE
+from lamplighter.core.prompt_front import Front
+from lamplighter.core.reductions import (
+    Reductions,
+    forced_compaction,
+    reductions_in_force,
+    summary_of,
+)
+from lamplighter.core.reply import Reply
+from lamplighter.core.route_table import NamedModel
+from lamplighter.core.token_estimate import fixed_rate, tokens_at
+from lamplighter.ports import USER_MESSAGE, Event, Failure, from_stored
+
+
+@dataclass(frozen=True, slots=True)
+class Send:
+    """Send the step's request as it is built."""
+
+    built: Built
+
+
+@dataclass(frozen=True, slots=True)
+class Trim:
+    """Stub the results below `upto`. `built` is the request the trim gives."""
+
+    upto: int
+    built: Built
+
+
+@dataclass(frozen=True, slots=True)
+class Compact:
+    """Ask the model for a summary of the history below `cut`, with `request`."""
+
+    cut: int
+    request: Built
+    max_output: int
+
+
+@dataclass(frozen=True, slots=True)
+class TooLarge:
+    """Nothing the rules allow fits: the step's request is `estimate` tokens."""
+
+    estimate: int
+    limit: int
+
+
+type Plan = Send | Trim | Compact | TooLarge
+
+
+@dataclass(frozen=True, slots=True)
+class PlanInput:
+    """What the plan reads beside the events: the front, the settings and the model.
+
+    `limit` is the model's limit, and `step_output` the run's
+    `model_max_output`, which a summary's output is kept under too.
+    """
+
+    front: Front
+    context: ContextSettings
+    model: NamedModel
+    limit: int
+    step_output: int
+
+
+def plan_context(events: Sequence[Event], given: PlanInput) -> Plan | Failure:
+    """Give what the context step does next, by the first row of the plan that holds.
+
+    Gives the builder's `needs_user` or `fatal` for a log it cannot read.
+    """
+    built = _build(events, given, None)
+    if isinstance(built, Failure):
+        return built
+    try:
+        found = reductions_in_force(events)
+        forced = forced_compaction(events)
+        reduced_last = _reduced_since_news(events)
+    except ValueError:
+        return _does_not_fit()
+    if built.estimate <= given.limit and not forced:
+        return Send(built)
+    too_large = TooLarge(built.estimate, given.limit)
+    if reduced_last and not forced:
+        return too_large
+    cut = _recent_cut(events, given, found)
+    if isinstance(cut, Failure):
+        return cut
+    if cut is None:
+        return too_large
+    if not forced and cut > found.trim_upto:
+        # Measured as the next build shows it, once the trim is saved after
+        # every event so far: every reply then loses its reasoning.
+        after = replace(found, trim_upto=cut, newest=_after_all(events))
+        trimmed = _build(events, given, after)
+        if isinstance(trimmed, Failure):
+            return trimmed
+        if trimmed.estimate <= _after_mark(given):
+            return Trim(cut, trimmed)
+    places = [place for place in built.places if found.cut < place <= cut]
+    compact = _compaction(events, given, found, cut, places)
+    return too_large if compact is None else compact
+
+
+def _build(
+    events: Sequence[Event], given: PlanInput, reductions: Reductions | None
+) -> Built | Failure:
+    try:
+        rules = rules_in_force(events)
+    except ValueError:
+        return _does_not_fit()
+    if reductions is not None:
+        rules = replace(rules, reductions=reductions)
+    return build_with(
+        events, given.front, given.context, given.model, given.limit, rules
+    )
+
+
+def _reduced_since_news(events: Sequence[Event]) -> bool:
+    # No second reduction until a step or a message of yours gives the
+    # reduced history something new.
+    for event in reversed(events):
+        if event.type == CONTEXT_TRIMMED:
+            return True
+        if event.type == COMPACTION and summary_of(from_stored(Reply, event.payload)):
+            return True
+        if event.type in (MODEL_RESPONSE, USER_MESSAGE):
+            return False
+    return False
+
+
+def _recent_cut(
+    events: Sequence[Event], given: PlanInput, found: Reductions
+) -> int | Failure | None:
+    """Give the cut at the start of the recent part, or None with no place for one.
+
+    Walking back over the places above the cut in force, the cut is the
+    oldest from which the history to the end fits in the recent part's
+    share of the room. It is the newest place when even that does not fit.
+    The history is measured whole, since the recent part is kept word for
+    word, and with no reasoning, since every reply then comes before a
+    reduction.
+    """
+    measured = replace(found, trim_upto=0, newest=_after_all(events))
+    built = _build(events, given, measured)
+    if isinstance(built, Failure):
+        return built
+    # A place counts only when the history before it shows something, or a
+    # summary call would be asked to sum up nothing.
+    shown = [seq for seq, size in built.sizes if size > 0]
+    first = shown[0] if shown else None
+    places = [
+        place
+        for place in built.places
+        if place > found.cut and first is not None and place > first
+    ]
+    if not places:
+        return None
+    room = room_of(given.front, given.context, given.limit)
+    share = room * given.context.keep_recent_permille // 1_000
+    fixed = fixed_rate(given.context.estimate_bytes_per_token)
+    # The sizes are added from the newest event back, once, and each place
+    # is passed on the way.
+    newest_first = sorted(built.sizes, reverse=True)
+    cut, tail, taken = places[-1], 0, 0
+    for place in reversed(places):
+        while taken < len(newest_first) and newest_first[taken][0] >= place:
+            tail += newest_first[taken][1]
+            taken += 1
+        if tokens_at(fixed, tail) > share:
+            break
+        cut = place
+    return cut
+
+
+def _after_all(events: Sequence[Event]) -> int:
+    # The seq of a reduction saved after every event so far.
+    return (events[-1].seq if events else 0) + 1
+
+
+def _after_mark(given: PlanInput) -> int:
+    # After a reduction the estimate must leave the share of the room that
+    # `after_reduction_permille` does not take, so the request then grows
+    # for many steps before the next reduction.
+    room = room_of(given.front, given.context, given.limit)
+    free = 1_000 - given.context.after_reduction_permille
+    return given.limit - (-(-room * free // 1_000))
+
+
+def _compaction(
+    events: Sequence[Event],
+    given: PlanInput,
+    found: Reductions,
+    cut: int,
+    places: Sequence[int],
+) -> Compact | Failure | None:
+    """Give the first form of the summary request that fits the model's window.
+
+    The plain form shows the history as it is in force. The shorter form
+    stubs every result below the cut and cuts each message of yours to a
+    result's share. The shortest leaves out the oldest steps, place by
+    place, up to the cut itself.
+    """
+    room = room_of(given.front, given.context, given.limit)
+    most = min(given.context.summary_max_output, room // 8, given.step_output)
+    window = given.model.profile.window
+    plain = HistoryRules(found, found.cut)
+    shorter = HistoryRules(
+        replace(found, trim_upto=cut), found.cut, stub_over=None, cut_yours=True
+    )
+    forms = [plain, shorter]
+    forms.extend(replace(shorter, start=place) for place in places)
+    for rules in forms:
+        request = summary_request(
+            events, given.front, given.context, given.model, given.limit, rules, cut
+        )
+        if isinstance(request, Failure):
+            return request
+        if request.estimate + most <= window:
+            return Compact(cut, request, most)
+    return None
+
+
+def _does_not_fit() -> Failure:
+    return Failure(
+        kind="fatal",
+        effect="none",
+        message="A reduction event of the session does not fit.",
+        source="context_plan",
+    )

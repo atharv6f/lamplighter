@@ -1,0 +1,295 @@
+"""The plan of the context step: each row, with a session built by hand for each."""
+
+import dataclasses
+
+from lamplighter.core import harness_texts
+from lamplighter.core.context_build import room_of
+from lamplighter.core.context_plan import (
+    Compact,
+    PlanInput,
+    Send,
+    TooLarge,
+    Trim,
+    plan_context,
+)
+from lamplighter.core.prompt_front import Front
+from lamplighter.ports import Failure, ReasoningPart, TextPart, ToolResultPart, ToolSpec
+from tests.run_history import CONTEXT, SPEC, History, call
+
+FRONT = Front(
+    (ToolSpec("wait", "Wait a while.", {"type": "object"}),),
+    ("You are a made-up helper.",),
+)
+MODEL = SPEC.models[0]
+LIMIT = 4_000
+TOO_LARGE = Failure(kind="too_large", effect="none", message="Too long.", source="t")
+
+
+def given(limit: int = LIMIT, window: int = 200_000) -> PlanInput:
+    profile = dataclasses.replace(MODEL.profile, window=window)
+    model = dataclasses.replace(MODEL, profile=profile)
+    return PlanInput(FRONT, CONTEXT, model, limit, 1_000)
+
+
+def step(history: History, result: str, said: str = "Looking.") -> int:
+    """Add a step whose reply says `said` and calls a tool, and give the reply's seq."""
+    made = call(f"call_{len(history.events)}")
+    history.request()
+    reply = history.reply(TextPart(said), made, reason="tool_calls")
+    history.ran(made, result)
+    return reply.seq
+
+
+def answered(history: History, text: str = "Done.") -> int:
+    history.request()
+    return history.reply(TextPart(text)).seq
+
+
+def results(plan: object) -> list[str]:
+    assert isinstance(plan, Send | Trim | Compact), plan
+    built = plan.request if isinstance(plan, Compact) else plan.built
+    return [
+        part.text
+        for message in built.messages
+        for part in message.parts
+        if isinstance(part, ToolResultPart)
+    ]
+
+
+def test_a_request_within_the_limit_is_sent() -> None:
+    history = History().start("Look.")
+    step(history, "Seen.")
+    plan = plan_context(history.events, given())
+    assert isinstance(plan, Send)
+    assert plan.built.estimate <= LIMIT
+
+
+def test_a_request_over_the_limit_is_trimmed_up_to_the_recent_part() -> None:
+    history = History().start("Look.")
+    places = [step(history, f"{n}" * 1_800) for n in range(6)]
+    plan = plan_context(history.events, given())
+    # Each step is over the recent part's share, so the cut is the newest place.
+    assert isinstance(plan, Trim) and plan.upto == places[-1]
+    shown = results(plan)
+    assert shown[-1] == "5" * 1_800
+    assert all(text.startswith("[This result of wait") for text in shown[:-1])
+    room = room_of(FRONT, CONTEXT, LIMIT)
+    assert plan.built.estimate <= LIMIT - room // 2
+
+
+def test_the_recent_part_keeps_every_step_that_fits_its_share() -> None:
+    history = History().start("Look.")
+    for n in range(4):
+        step(history, f"{n}" * 1_800)
+    # Three small steps fit the share, about 990 tokens, together.
+    small = [step(history, "s" * 501) for _ in range(3)]
+    plan = plan_context(history.events, given())
+    assert isinstance(plan, Trim) and plan.upto == small[0]
+    assert results(plan)[-3:] == ["s" * 501] * 3
+
+
+def test_after_a_reduction_and_nothing_new_the_request_is_too_large() -> None:
+    history = History().start("Look.")
+    for n in range(6):
+        step(history, f"{n}" * 1_800)
+    # A trim that stubbed nothing still counts: no second reduction follows
+    # until a reply or a message of yours comes.
+    history.trimmed(3)
+    plan = plan_context(history.events, given())
+    assert isinstance(plan, TooLarge) and plan.limit == LIMIT
+    assert plan.estimate > LIMIT
+    history.said("And this.", "m2")
+    assert isinstance(plan_context(history.events, given()), Trim)
+
+
+def test_with_no_place_above_the_cut_the_request_is_too_large() -> None:
+    history = History().start("w" * 20_000)
+    plan = plan_context(history.events, given())
+    assert isinstance(plan, TooLarge)
+    assert plan.estimate > LIMIT
+
+
+def test_a_message_in_the_middle_of_a_run_is_never_a_place_for_a_cut() -> None:
+    history = History().start("Look.")
+    # One step, then a long message of yours inside the run: the only place
+    # above the first message is the step's reply, below the message.
+    reply = step(history, "Seen.")
+    history.said("w" * 20_000, "m2")
+    plan = plan_context(history.events, given(window=40_000))
+    assert isinstance(plan, Compact) and plan.cut == reply
+
+
+def test_a_trim_that_leaves_too_much_gives_way_to_a_compaction() -> None:
+    history = History().start("Look.")
+    # Results of 500 characters are never stubbed, so a trim saves nothing.
+    places = [step(history, "r" * 500) for _ in range(30)]
+    plan = plan_context(history.events, given())
+    assert isinstance(plan, Compact)
+    assert plan.cut in places
+    room = room_of(FRONT, CONTEXT, LIMIT)
+    assert plan.max_output == min(CONTEXT.summary_max_output, room // 8, 1_000)
+    last = plan.request.messages[-1].parts[-1]
+    assert last == TextPart(harness_texts.SUMMARY_INSTRUCTION)
+
+
+def test_a_trim_must_bring_the_request_to_the_after_mark_not_just_the_limit() -> None:
+    history = History().start("Look.")
+    for n in range(3):
+        step(history, f"{n}" * 1_800)
+    for _ in range(10):
+        step(history, "r" * 500)
+    room = room_of(FRONT, CONTEXT, LIMIT)
+    trimmed = plan_context([*history.events], given())
+    # Stubbing the three large results would bring it under the limit, but
+    # not to the front plus half the room, so it compacts.
+    assert isinstance(trimmed, Compact)
+    history.trimmed(trimmed.cut)
+    sent = plan_context(history.events, given())
+    assert isinstance(sent, Send)
+    assert LIMIT - room // 2 < sent.built.estimate <= LIMIT
+
+
+def test_the_recent_part_is_measured_without_the_reasoning_it_will_lose() -> None:
+    history = History().start("Look.")
+    for n in range(4):
+        step(history, f"{n}" * 1_800)
+    thought = ReasoningPart("t" * 1_800, "made-up", {})
+    places: list[int] = []
+    for _ in range(3):
+        made = call(f"call_{len(history.events)}")
+        history.request()
+        places.append(history.reply(thought, made, reason="tool_calls").seq)
+        history.ran(made, "Seen.")
+    plan = plan_context(history.events, given())
+    # With their reasoning the three steps are over the share; without it,
+    # as they will be sent after the reduction, they all fit.
+    assert isinstance(plan, Trim) and plan.upto <= places[0]
+
+
+def test_when_no_form_of_the_summary_fits_the_window_the_request_is_too_large() -> None:
+    history = History().start("w" * 20_000)
+    cut = step(history, "Seen.")
+    history.summarized(cut, TextPart("Read your long message."))
+    for _ in range(3):
+        step(history, "r" * 500)
+    # The open run's message is pinned whole, in every form of the summary
+    # request too, and it alone is over the window.
+    plan = plan_context(history.events, given(window=8_000))
+    assert isinstance(plan, TooLarge)
+
+
+def test_a_summary_request_that_fits_only_in_its_shorter_form() -> None:
+    history = History().start("Look.")
+    old_cut = step(history, "Seen.", said="First look.")
+    history.summarized(old_cut, TextPart("Looked once."))
+    answered(history)
+    history.end()
+    history.start("w" * 30_000, "m2", "run-2")
+    answered(history)
+    history.end()
+    history.start("Go on.", "m3", "run-3")
+    for _ in range(3):
+        step(history, "r" * 500)
+    plan = plan_context(history.events, given(window=12_000))
+    assert isinstance(plan, Compact)
+    texts = [
+        part.text
+        for message in plan.request.messages
+        for part in message.parts
+        if isinstance(part, TextPart)
+    ]
+    # The history starts at the cut in force, so no step is left out, and
+    # the old message of yours is cut to a result's share.
+    assert texts[0].startswith(harness_texts.SUMMARY_NOTE)
+    assert texts[1] == "First look."
+    (long,) = [text for text in texts if text.startswith("w")]
+    assert len(long) < 30_000 and "[The output was 30000 characters long" in long
+
+
+def test_a_summary_request_that_fits_only_in_its_shortest_form() -> None:
+    history = History().start("Look.")
+    for n in range(10):
+        step(history, "Seen.", said=f"{n}" * 3_000)
+    plan = plan_context(history.events, given(window=12_000))
+    assert isinstance(plan, Compact)
+    said = [
+        part.text
+        for message in plan.request.messages
+        for part in message.parts
+        if isinstance(part, TextPart)
+    ]
+    # The oldest steps are left out until the rest fits the window.
+    assert "0" * 3_000 not in said
+    assert "8" * 3_000 in said
+    assert plan.request.estimate + plan.max_output <= 12_000
+
+
+def test_a_refusal_as_too_large_forces_one_compaction_whatever_the_estimate() -> None:
+    history = History().start("Look.")
+    step(history, "Seen.")
+    step(history, "Seen again.")
+    history.request()
+    history.reply(error=TOO_LARGE)
+    plan = plan_context(history.events, given(limit=100_000))
+    assert isinstance(plan, Compact)
+    history.summarized(plan.cut)
+    assert isinstance(plan_context(history.events, given(limit=100_000)), Send)
+
+
+def test_the_recent_part_is_measured_without_the_stubs_of_an_earlier_trim() -> None:
+    history = History().start("Look.")
+    for n in range(4):
+        step(history, f"{n}" * 1_950)
+    kept = step(history, "Seen.")
+    history.trimmed(kept)
+    step(history, "Seen again.")
+    history.request()
+    history.reply(error=TOO_LARGE)
+    plan = plan_context(history.events, given())
+    # Stubbed, the four old results would fit the share, and the cut would
+    # go back past them. The recent part is kept word for word, so it is
+    # measured whole, and the cut stops above them.
+    assert isinstance(plan, Compact) and plan.cut == kept
+
+
+def test_a_refusal_in_a_run_that_has_ended_forces_nothing_in_the_next() -> None:
+    history = History().start("Look.")
+    step(history, "Seen.")
+    history.request()
+    history.reply(error=TOO_LARGE)
+    history.end("failed", "model_too_large")
+    history.start("Again.", "m2", "run-2")
+    assert isinstance(plan_context(history.events, given(limit=100_000)), Send)
+
+
+def test_after_a_run_ended_too_large_a_new_message_is_cut_at_and_then_sent() -> None:
+    history = History().start("Look.")
+    for n in range(3):
+        step(history, f"{n}" * 1_800)
+    history.trimmed(len(history.events))
+    for n in range(3, 8):
+        step(history, f"{n}" * 1_800)
+    # The last step's result is under a result's share, but with the run's
+    # end it is over the recent part's.
+    step(history, "8" * 1_950)
+    history.too_large(5_000, LIMIT)
+    history.end("failed", "context_too_large")
+    message = history.start("Go on.", "m2", "run-2").events[-1].seq
+    plan = plan_context(history.events, given())
+    assert isinstance(plan, Trim) and plan.upto == message
+    history.trimmed(plan.upto)
+    assert isinstance(plan_context(history.events, given()), Send)
+
+
+def test_a_log_the_builder_cannot_read_is_its_failure() -> None:
+    history = History().start("Look.")
+    history.add("user_message", {"text": 3})
+    plan = plan_context(history.events, given())
+    assert isinstance(plan, Failure) and plan.kind == "fatal"
+
+
+def test_a_reduction_event_that_does_not_fit_is_fatal() -> None:
+    history = History().start("Look.")
+    history.add("context_trimmed", {"upto": -1, "blobs": []})
+    plan = plan_context(history.events, given())
+    assert isinstance(plan, Failure) and plan.kind == "fatal"
