@@ -23,9 +23,17 @@ if [ "$want" != "$have" ]; then
   exit 1
 fi
 
-server=$(field server | cut -d ' ' -f 1)
-dir=$(field server_dir | sed "s|^~|$HOME|")
-port=$(field base_url | sed 's|.*:||; s|/$||')
+# Each field is read into its own variable first: a failed read in a pipe
+# would give the pipe's last status, and `set -e` would not stop.
+server=$(field server)
+server=${server%% *}
+dir=$(field server_dir)
+case $dir in
+  "~/"*) dir="$HOME/${dir#"~/"}" ;;
+esac
+url=$(field base_url)
+port=${url##*:}
+port=${port%/}
 model=$(field model)
 window=$(field window)
 slots=$(field concurrent_requests)

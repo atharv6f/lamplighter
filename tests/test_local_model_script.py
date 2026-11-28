@@ -8,6 +8,8 @@ import os
 import subprocess
 from pathlib import Path
 
+import pytest
+
 from lamplighter.app.code_revision import REPO_ROOT
 
 SCRIPT = REPO_ROOT / "scripts" / "local_model.sh"
@@ -48,6 +50,7 @@ def started(
     weights: str = "Qwen3.6-35B-A3B-Q4_K_M.gguf",
     weights_hash: str = WEIGHTS_HASH,
     script: Path = SCRIPT,
+    unknown: str = "",
     **changes: str,
 ) -> subprocess.CompletedProcess[str]:
     home = tmp_path / "home"
@@ -62,7 +65,9 @@ def started(
         path.chmod(0o755)
     tools = tmp_path / "tools"
     tools.mkdir(exist_ok=True)
-    made_up_uv(tools, {**FIELDS, **changes}, weights_hash)
+    fields = {**FIELDS, **changes}
+    fields.pop(unknown, None)
+    made_up_uv(tools, fields, weights_hash)
     return subprocess.run(
         ["/bin/sh", str(script), "made-up.toml", "local", f"/made-up/{weights}"],
         env={
@@ -163,6 +168,27 @@ def test_vllm_metal_starts_with_its_parsers_limits_and_reports_off(
     )
     assert "VLLM_NO_USAGE_STATS=1" in env
     assert "DO_NOT_TRACK=1" in env
+
+
+@pytest.mark.parametrize("field", ["server", "server_dir", "base_url"])
+def test_a_field_that_cannot_be_read_stops_the_script(
+    tmp_path: Path, field: str
+) -> None:
+    found = started(tmp_path, unknown=field)
+    assert found.returncode == 9
+    assert "made-up uv was asked: " in found.stderr
+    assert "ARGS" not in found.stdout
+
+
+def test_a_home_with_signs_in_its_path_is_kept_as_it_is(tmp_path: Path) -> None:
+    home = tmp_path / "a|b&c"
+    home.mkdir()
+    args, env = args_and_env(started(home))
+    assert any(
+        line == f"PATH={home}/home/lamplighter-models/server/bin:/usr/bin:/bin"
+        for line in env
+    )
+    assert args.startswith("ARGS: --host 127.0.0.1 --port 9931 ")
 
 
 def test_an_unknown_server_is_refused(tmp_path: Path) -> None:
