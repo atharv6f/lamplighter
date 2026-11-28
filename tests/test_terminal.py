@@ -6,6 +6,7 @@ import threading
 import pytest
 
 from lamplighter.adapters import CountingIds, TerminalChannel
+from lamplighter.adapters import terminal as terminal_module
 from lamplighter.adapters.terminal import PROMPT, REPEAT_LINE, read_lines
 from lamplighter.ports import DeliveryReceipt, Failure, Inbound, Outbound, utc_text
 from tests.fake_clock import FakeClock
@@ -180,6 +181,45 @@ def test_the_prompt_and_the_apps_own_lines() -> None:
     channel.show_prompt()
     assert screen.getvalue() == "[model call 1]\n> "
     assert PROMPT == "> "
+
+
+# Every character the terminal shows as an escape, by its code.
+ESCAPED = [
+    *(code for code in range(0x20) if code not in (0x0A, 0x09)),
+    *range(0x7F, 0xA0),
+    0x061C,
+    0x200E,
+    0x200F,
+    *range(0x202A, 0x202F),
+    *range(0x2066, 0x206A),
+]
+
+
+@pytest.mark.parametrize("code", ESCAPED, ids=[f"U+{code:04X}" for code in ESCAPED])
+def test_a_control_or_direction_character_is_shown_as_an_escape(code: int) -> None:
+    form = f"\\x{code:02x}" if code < 0x100 else f"\\u{code:04x}"
+    assert terminal_module.shown(f"a{chr(code)}b") == f"a{form}b"
+
+
+def test_the_escapes_are_in_replies_notices_and_the_apps_own_lines() -> None:
+    printed = shown(out("tea\x1b[2J"), out("cup\u202egnp", "notice"))
+    assert printed == "tea\\x1b[2J\n[cup\\u202egnp]\n"
+    screen = Screen()
+    terminal(0, screen).show_line("pot\r")
+    assert screen.getvalue() == "pot\\x0d\n"
+
+
+def test_a_reply_keeps_its_newlines_tabs_emoji_and_joiners() -> None:
+    # A family emoji is four emoji joined by zero-width joiners.
+    family = "\U0001f468\u200d\U0001f469\u200d\U0001f467\u200d\U0001f466"
+    text = f"Line one.\n\tLine two, {family}, caf\u00e9, \u03bf, \u00a0."
+    assert terminal_module.shown(text) == text
+    assert shown(out(text)) == text + "\n"
+
+
+def test_characters_just_outside_each_range_are_kept() -> None:
+    kept = "\x20\x7e\xa0\u061b\u061d\u200d\u2010\u2029\u202f\u2065\u206a"
+    assert terminal_module.shown(kept) == kept
 
 
 class ClosedScreen(Screen):
