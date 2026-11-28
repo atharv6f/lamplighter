@@ -109,10 +109,8 @@ REDUCTIONS = (CONTEXT_TRIMMED, COMPACTION)
 # Replies of the scripted model report no input counts, so they are never
 # an anchor and the estimate reads them at the fixed rate.
 NOT_COUNTED = Usage(None, None, None, 5)
-# The made-up report is plain English sentences about a made-up office.
-# Strings of made-up syllables were tried first, to bring the real count
-# nearer the estimate, and the API's safety check refused every call that
-# held them, as if they were a hidden message.
+# The made-up report is plain English sentences about a made-up office,
+# like the text a real session holds.
 TEAMS = ["The north office", "The audit team", "The front desk", "The night shift"]
 DID = ["filed", "checked", "stamped", "sorted", "counted", "sent back"]
 THINGS = ["forms", "invoices", "folders", "receipts", "memos", "ledgers"]
@@ -292,7 +290,10 @@ def no_refusal(events: Sequence[Event]) -> None:
             continue
         end = from_stored(Reply, event.payload).end
         if isinstance(end, StopEvent) and end.reason == "refused":
-            pytest.fail(f"the model refused the call saved at seq {event.seq}")
+            pytest.fail(
+                f"the model refused the call saved at seq {event.seq}:"
+                f" {end.provider_reason}"
+            )
 
 
 def around(events: Sequence[Event], kind: str) -> tuple[Reply, Reply]:

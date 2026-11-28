@@ -20,8 +20,16 @@ def _model_request_from_2(payload: JsonObject) -> JsonObject:
     return {**payload, "size_bytes": None, "estimate": None, "blobs": []}
 
 
+def _model_request_from_3(payload: JsonObject) -> JsonObject:
+    # Before a request saved the digest of its front, nothing says which
+    # front it was made under. None never matches today's digest, so a
+    # reply to it is never sent with its reasoning.
+    return {**payload, "front": None}
+
+
 UPCASTERS: Upcasters = {
     (RUN_STARTED, 1): _run_started_from_1,
     (MODEL_REQUEST, 1): _model_request_from_1,
     (MODEL_REQUEST, 2): _model_request_from_2,
+    (MODEL_REQUEST, 3): _model_request_from_3,
 }

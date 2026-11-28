@@ -17,7 +17,9 @@ The rule, written before the run: it passes when the estimate is at or
 above the count on at least 98% of the requests (196 of 200) and never
 under it by more than 2,000 tokens. Otherwise `estimate_bytes_per_token`
 goes down by one, and it runs again. A request the count rejects is one
-the API would reject when sent, so any such request fails the check too.
+the API would reject when sent, so any such request fails the check too,
+and so do fewer compared requests than were asked for, since a handful
+proves nothing.
 """
 
 import argparse
@@ -86,6 +88,7 @@ class Verdict:
     under: int
     worst_under: int
     rejected: int
+    wanted: int
     passed: bool
 
 
@@ -118,17 +121,18 @@ def step_requests(
     return built, refused
 
 
-def verdict(pairs: Sequence[Pair], rejected: int) -> Verdict:
-    """Judge the pairs, and the count of rejected requests, by the rule."""
+def verdict(pairs: Sequence[Pair], rejected: int, wanted: int) -> Verdict:
+    """Judge the pairs, the rejected requests and the number wanted, by the rule."""
     under = [pair.count - pair.estimate for pair in pairs if pair.estimate < pair.count]
     safe = len(pairs) - len(under)
     passed = (
-        bool(pairs)
+        len(pairs) >= max(1, wanted)
         and rejected == 0
         and safe * 1_000 >= LEAST_SAFE_PERMILLE * len(pairs)
         and max(under, default=0) <= MOST_UNDER_TOKENS
     )
-    return Verdict(len(pairs), len(under), max(under, default=0), rejected, passed)
+    worst = max(under, default=0)
+    return Verdict(len(pairs), len(under), worst, rejected, wanted, passed)
 
 
 def shape(request: ModelRequest) -> str:
@@ -233,7 +237,7 @@ async def check(config: Config, sessions: int, most: int) -> int:
         )
         return 1
     pairs, rejected = counts
-    judged = verdict(pairs, len(rejected))
+    judged = verdict(pairs, len(rejected), most)
     print(f"Requests rebuilt: {len(built)}, refused by the builder: {refused}")
     report(judged, pairs, rejected)
     return 0 if judged.passed else 1
@@ -244,7 +248,7 @@ def report(
 ) -> None:
     """Print the verdict, the rejected requests and the spread of the ratios."""
     ratios = sorted(pair.estimate / pair.count for pair in pairs if pair.count)
-    print(f"Compared: {judged.compared}")
+    print(f"Compared: {judged.compared}, of {judged.wanted} the rule needs")
     print(f"Under the count: {judged.under}, the most under: {judged.worst_under}")
     print(f"Rejected by the count: {judged.rejected}")
     for one in rejected[:SHOWN_REJECTED]:

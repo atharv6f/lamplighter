@@ -6,6 +6,7 @@ from dataclasses import replace
 from lamplighter.adapters import ScriptedReply
 from lamplighter.core import NamedModel, TurnEnd, run_turn
 from lamplighter.core.cache_hints import hints_for
+from lamplighter.core.prompt_front import Front, front_digest
 from lamplighter.core.token_estimate import front_bytes, messages_bytes
 from lamplighter.ports import (
     Failure,
@@ -71,6 +72,8 @@ def test_every_request_of_a_long_run_has_the_same_front_and_its_hints() -> None:
             size = front_bytes(request.tools, request.system)
             assert payload["size_bytes"] == size + messages_bytes(request.messages)
             assert payload["blobs"] == []
+            front = Front(request.tools, request.system)
+            assert payload["front"] == front_digest(front)
         # The last request has three hints: after the second system text,
         # on the third message from the end and on the last.
         assert len(model.requests[-1].cache_hints) == 3

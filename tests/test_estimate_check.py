@@ -57,16 +57,21 @@ def pairs(safe: int, under: int, by: int = 1) -> list[Pair]:
 def test_the_rule_needs_98_in_100_safe_and_none_far_under(
     given: list[Pair], passed: bool
 ) -> None:
-    assert verdict(given, 0).passed is passed
+    assert verdict(given, 0, 200).passed is passed
 
 
 def test_one_request_the_count_rejects_fails_the_rule() -> None:
-    assert verdict(pairs(200, 0), 0).passed
-    assert not verdict(pairs(200, 0), 1).passed
+    assert verdict(pairs(200, 0), 0, 200).passed
+    assert not verdict(pairs(200, 0), 1, 200).passed
+
+
+def test_fewer_requests_than_the_rule_needs_fail_however_safe() -> None:
+    assert not verdict(pairs(3, 0), 0, 200).passed
+    assert verdict(pairs(3, 0), 0, 3).passed
 
 
 def test_the_verdict_counts_those_under_and_the_worst() -> None:
-    found = verdict([Pair(100, 90), Pair(100, 130), Pair(100, 110)], 2)
+    found = verdict([Pair(100, 90), Pair(100, 130), Pair(100, 110)], 2, 3)
     assert (found.compared, found.under, found.worst_under, found.rejected) == (
         3,
         2,

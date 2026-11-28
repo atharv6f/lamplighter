@@ -15,8 +15,15 @@ from lamplighter.core.context_build import (
     rules_in_force,
     summary_request,
 )
-from lamplighter.core.prompt_front import Front
-from lamplighter.core.token_estimate import front_bytes, messages_bytes
+from lamplighter.core.prompt_front import Front, front_digest
+from lamplighter.core.reductions import reductions_in_force
+from lamplighter.core.token_estimate import (
+    Anchor,
+    estimate,
+    fixed_rate,
+    front_bytes,
+    messages_bytes,
+)
 from lamplighter.core.tool_step import SAVED_TEXT
 from lamplighter.core.transcript import rebuild_messages
 from lamplighter.ports import (
@@ -25,8 +32,10 @@ from lamplighter.ports import (
     Event,
     Failure,
     Message,
+    Part,
     ReasoningPart,
     TextPart,
+    ToolCallPart,
     ToolResultPart,
     ToolSpec,
     Usage,
@@ -77,7 +86,13 @@ def test_the_estimate_is_anchored_on_the_models_last_counted_request() -> None:
     history = History().start("What time is it?")
     history.step = 1
     asked = history.add(
-        "model_request", {"deadline_ms": 1, "model_name": MODEL.name, "size_bytes": 1}
+        "model_request",
+        {
+            "deadline_ms": 1,
+            "model_name": MODEL.name,
+            "size_bytes": 1,
+            "front": front_digest(FRONT),
+        },
     )
     made = call("call_a")
     reply = history.reply(made, reason="tool_calls", usage=Usage(900, 0, 100, 5))
@@ -87,6 +102,32 @@ def test_the_estimate_is_anchored_on_the_models_last_counted_request() -> None:
     assert not isinstance(built, Failure), built
     # 1,000 tokens for one byte, and every new byte at the larger rate.
     assert built.estimate == 1_000 + 1_000 * (built.size_bytes - 1)
+
+
+def test_a_request_made_under_another_front_is_no_anchor_to_grow_from() -> None:
+    other = Front(FRONT.tools, ("Made-up help of an older front.",))
+    history = History().start("What time is it?")
+    history.step = 1
+    asked = history.add(
+        "model_request",
+        {
+            "deadline_ms": 1,
+            "model_name": MODEL.name,
+            "size_bytes": 1,
+            "front": front_digest(other),
+        },
+    )
+    made = call("call_a")
+    reply = history.reply(made, reason="tool_calls", usage=Usage(900, 0, 100, 5))
+    history.events[-1] = dataclasses.replace(reply, cause=asked.event_id)
+    history.ran(made)
+    built = build_request(history.events, FRONT, CONTEXT, MODEL, LIMIT)
+    assert not isinstance(built, Failure), built
+    # Not extended, so the session's rate a tenth more, or the fixed one.
+    rates = Anchor(1, 1_000, extended=False)
+    fixed = fixed_rate(CONTEXT.estimate_bytes_per_token)
+    assert built.estimate == estimate(built.size_bytes, rates, fixed)
+    assert built.estimate != 1_000 + 1_000 * (built.size_bytes - 1)
 
 
 def test_the_hints_are_as_many_as_the_models_profile_allows() -> None:
@@ -288,6 +329,84 @@ def test_a_reply_saved_before_the_newest_reduction_loses_only_its_reasoning() ->
         Message("assistant", (TextPart("First."), made)),
         Message("assistant", (thought, TextPart("Second."))),
     ]
+
+
+THOUGHT = ReasoningPart("Thinking.", "made-up", {"id": 1})
+
+
+def signed_step(history: History, *parts: Part, front: Front | None = FRONT) -> None:
+    """A step whose request names its front, and a reply that answers it."""
+    history.step = (history.step or 0) + 1
+    payload: dict[str, Any] = {"deadline_ms": 1}
+    if front is not None:
+        payload["front"] = front_digest(front)
+    asked = history.add("model_request", payload)
+    reason = "tool_calls" if any(isinstance(p, ToolCallPart) for p in parts) else "end"
+    reply = history.reply(*parts, reason=reason)
+    history.events[-1] = dataclasses.replace(reply, cause=asked.event_id)
+
+
+def thoughts_of(built: Built) -> list[str]:
+    """Give the texts of the replies that go back with their reasoning."""
+    return [
+        part.text
+        for message in built.messages
+        if any(isinstance(other, ReasoningPart) for other in message.parts)
+        for part in message.parts
+        if isinstance(part, TextPart)
+    ]
+
+
+def test_a_reply_made_under_another_front_goes_back_without_its_reasoning() -> None:
+    other = Front(FRONT.tools, ("Made-up help of an older front.",))
+    history = History().start("Look.")
+    made = call("call_a")
+    signed_step(history, THOUGHT, TextPart("First."), made, front=other)
+    history.ran(made)
+    signed_step(history, THOUGHT, TextPart("Second."))
+    assert thoughts_of(built_of(history)) == ["Second."]
+
+
+def test_a_reply_whose_request_names_no_front_goes_back_without_its_reasoning() -> None:
+    history = History().start("Look.")
+    made = call("call_a")
+    signed_step(history, THOUGHT, TextPart("First."), made, front=None)
+    history.ran(made)
+    signed_step(history, THOUGHT, TextPart("Second."))
+    assert thoughts_of(built_of(history)) == ["Second."]
+
+
+def test_under_a_summary_only_the_open_runs_replies_keep_their_reasoning() -> None:
+    history = History().start("Look.")
+    signed_step(history, TextPart("Looked."))
+    history.summarized(history.events[-1].seq, TextPart("Looked once."))
+    signed_step(history, THOUGHT, TextPart("First run."))
+    history.end()
+    history.start("Look again.", "m2", "run-2")
+    signed_step(history, THOUGHT, TextPart("Second run."))
+    # The new run's message joins the pinned part, above the first run's reply.
+    assert thoughts_of(built_of(history)) == ["Second run."]
+
+
+def test_a_shorter_summary_form_sends_no_reasoning() -> None:
+    history = History().start("Look.")
+    made = call("call_a")
+    signed_step(history, THOUGHT, TextPart("First."), made)
+    history.ran(made)
+    signed_step(history, THOUGHT, TextPart("Second."))
+    cut = history.events[-1].seq + 1
+    found = reductions_in_force(history.events)
+    plain = HistoryRules(found, found.cut)
+    shorter = HistoryRules(
+        dataclasses.replace(found, trim_upto=cut), found.cut, stub_over=None
+    )
+    asked = [
+        summary_request(history.events, FRONT, CONTEXT, MODEL, LIMIT, rules, cut)
+        for rules in (plain, shorter)
+    ]
+    assert not isinstance(asked[0], Failure) and not isinstance(asked[1], Failure)
+    assert thoughts_of(asked[0]) == ["First.", "Second."]
+    assert thoughts_of(asked[1]) == []
 
 
 def test_a_result_over_its_share_of_the_room_is_cut_with_the_saved_note() -> None:

@@ -4,7 +4,9 @@ No clock, no store, no network and no random number: the same events,
 front, settings, model and limit always give the same request, byte for
 byte. The history is rebuilt by the transcript's rules, with the reductions in
 force on top: the summary message, the stubs of a trim, the cut of a
-result too large for its share, and no reasoning before a reduction.
+result too large for its share, and a reply's reasoning only in a request
+that starts with the whole of the one it answered, since the provider
+signs reasoning with what came before it.
 """
 
 import hashlib
@@ -16,9 +18,14 @@ from typing import cast
 from lamplighter.core import harness_texts
 from lamplighter.core.cache_hints import hints_for
 from lamplighter.core.context_settings import ContextSettings
-from lamplighter.core.event_types import MODEL_RESPONSE, READ_VERSION, TOOL_RESULT
+from lamplighter.core.event_types import (
+    MODEL_REQUEST,
+    MODEL_RESPONSE,
+    READ_VERSION,
+    TOOL_RESULT,
+)
 from lamplighter.core.pinned import pinned_text
-from lamplighter.core.prompt_front import Front
+from lamplighter.core.prompt_front import Front, front_digest
 from lamplighter.core.reductions import Reductions, reductions_in_force
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import as_sent_back, is_empty, is_whole, tool_calls
@@ -160,17 +167,11 @@ def build_with(
     rules: HistoryRules,
 ) -> Built | Failure:
     """Give the request with the history shown by `rules`, as `build_request` does."""
-    walk = _Walk(events, events, front, context, limit, rules)
+    extends_after = _extends_after(events, front, rules)
+    walk = _Walk(events, events, front, context, limit, rules, extends_after)
     failed = walk.run()
     if failed is not None:
         return failed
-    # A step's request extends every step's request since the newest
-    # reduction it is built with. With a summary in force, a new run's
-    # messages join the pinned part and may push older ones out of it, so
-    # then it extends only the requests of its own run.
-    extends_after = rules.reductions.newest
-    if rules.reductions.summary is not None:
-        extends_after = max(extends_after, _newest_run_start(events))
     return _built(
         events, front, context, model, walk, tuple(walk.messages), extends_after
     )
@@ -191,7 +192,12 @@ def summary_request(
     that is on the user side, and one more user message after a reply.
     """
     below = [event for event in events if event.seq < cut]
-    walk = _Walk(below, events, front, context, limit, rules)
+    extends_after = _extends_after(events, front, rules)
+    if rules != rules_in_force(events):
+        # A shorter form changes the history the replies below the cut
+        # answered, so none of them keeps its reasoning.
+        extends_after = max(extends_after, cut)
+    walk = _Walk(below, events, front, context, limit, rules, extends_after)
     failed = walk.run()
     if failed is not None:
         return failed
@@ -205,6 +211,24 @@ def summary_request(
     # The anchor is read from the whole log, as for the step's request. A
     # summary request extends no request, so only the session's rate is read.
     return _built(events, front, context, model, walk, tuple(messages), None)
+
+
+def _extends_after(events: Sequence[Event], front: Front, rules: HistoryRules) -> int:
+    # A step's request extends every step's request since the newest
+    # reduction it is built with. With a summary in force, a new run's
+    # messages join the pinned part and may push older ones out of it, so
+    # then it extends only the requests of its own run. And it extends no
+    # request made under another front, or saved before fronts were.
+    after = rules.reductions.newest
+    if rules.reductions.summary is not None:
+        after = max(after, _newest_run_start(events))
+    digest = front_digest(front)
+    other = (
+        event.seq
+        for event in reversed(events)
+        if event.type == MODEL_REQUEST and event.payload.get("front") != digest
+    )
+    return max(after, next(other, 0))
 
 
 def _newest_run_start(events: Sequence[Event]) -> int:
@@ -250,8 +274,15 @@ class _Walk:
         context: ContextSettings,
         limit: int,
         rules: HistoryRules,
+        extends_after: int,
     ) -> None:
         self.events = events
+        # A reply keeps its reasoning only when the request it answered was
+        # saved after this seq.
+        self.extends_after = extends_after
+        self.asked_at = {
+            event.event_id: event.seq for event in whole if event.type == MODEL_REQUEST
+        }
         # The pinned part reads the whole log, so a summary request shows
         # the summary message as the step's request does.
         self.whole = whole
@@ -348,7 +379,8 @@ class _Walk:
             self.open = [(call.id, call.name) for call in tool_calls(reply)]
             self._close_user_side()
             message = as_sent_back(reply.message)
-            if event.seq < self.rules.reductions.newest:
+            asked_at = self.asked_at.get(event.cause or "", event.seq)
+            if asked_at <= self.extends_after:
                 kept = (p for p in message.parts if not isinstance(p, ReasoningPart))
                 message = Message(message.role, tuple(kept))
             self.messages.append(message)

@@ -17,6 +17,7 @@ from lamplighter.adapters.sqlite import (
     open_database,
 )
 from lamplighter.core import Reply, RunSpec, TurnEnd, run_turn
+from lamplighter.core.prompt_front import Front, front_digest
 from lamplighter.ports import (
     DeliveryReceipt,
     Event,
@@ -56,6 +57,7 @@ from tests.run_history import (
     inbound,
     stop,
 )
+from tests.stub_tools import StubTools
 from tests.waiting_clock import JumpingClock
 
 QUESTION = "What time is it, and can you wait two seconds?"
@@ -120,13 +122,23 @@ MESSAGE_ID = inbound_event_id("terminal", "n1")
 UNKNOWN_TEXT = "There is no tool named weather. The tools are: current_time, wait."
 
 
+# The plain run's front: the stub tools and the made-up system texts.
+PLAIN_FRONT = front_digest(
+    Front(
+        tuple(entry.spec for entry in StubTools(JumpingClock()).list_tools()),
+        SPEC.system_texts,
+    )
+)
+
+
 def asked(size_bytes: int, estimate: int) -> dict[str, object]:
-    """A request as the model step saves it, with its size and estimate."""
+    """A request as the model step saves it, with its front, size and estimate."""
     return {
         "deadline_ms": 600_000,
         "model_name": MODEL_NAME,
         "model": PROFILE.model,
         "provider": PROFILE.adapter,
+        "front": PLAIN_FRONT,
         "size_bytes": size_bytes,
         "estimate": estimate,
         "blobs": [],
