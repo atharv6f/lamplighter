@@ -29,6 +29,9 @@ from lamplighter.bench import FirstToken, Speeds
 from lamplighter.core import problems
 from lamplighter.ports import Clock, Failure, JsonObject, JsonValue, Verdict
 
+# vLLM's server refuses a body that does not say it is JSON.
+_JSON = {"content-type": "application/json"}
+
 _PATH = "/v1/chat/completions"
 _DELTAS = ("content", "reasoning_content", "reasoning", "tool_calls")
 # A made-up paragraph. Each copy is numbered, so no two lines are the same.
@@ -192,7 +195,9 @@ class Wire:
     async def posted(self, body: dict[str, JsonValue]) -> dict[str, Any] | Failure:
         """Send one request that is not streamed, and give its answer."""
         try:
-            response = await self._http.post(self._url, content=json.dumps(body))
+            response = await self._http.post(
+                self._url, content=json.dumps(body), headers=_JSON
+            )
         except httpx.HTTPError as error:
             return _failed(f"The request did not complete: {error!r}.")
         if response.status_code != 200:
@@ -219,7 +224,7 @@ class Wire:
         start = self._clock.monotonic()
         try:
             async with self._http.stream(
-                "POST", self._url, content=json.dumps(body)
+                "POST", self._url, content=json.dumps(body), headers=_JSON
             ) as response:
                 if response.status_code != 200:
                     await response.aread()

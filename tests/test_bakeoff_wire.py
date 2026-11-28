@@ -51,8 +51,19 @@ USAGE: dict[str, object] = {
 type Handler = Callable[[httpx.Request], Coroutine[None, None, httpx.Response]]
 
 
+def json_only(handler: Handler) -> Handler:
+    """The server, refusing a body that does not say it is JSON, as vLLM's does."""
+
+    async def handle(request: httpx.Request) -> httpx.Response:
+        if request.headers.get("content-type") != "application/json":
+            return httpx.Response(400, text="Only 'application/json' is allowed")
+        return await handler(request)
+
+    return handle
+
+
 def wire(handler: Handler, clock: TickingClock | None = None) -> Wire:
-    http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    http = httpx.AsyncClient(transport=httpx.MockTransport(json_only(handler)))
     return Wire(http, BASE_URL, "made-up-local", clock or TickingClock())
 
 

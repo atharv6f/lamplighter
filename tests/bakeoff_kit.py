@@ -37,7 +37,7 @@ from tests.ladder_kit import SteeredHealth
 from tests.model_samples import PROFILE
 from tests.run_history import call
 from tests.settings_text import GOOD, LOCAL, with_local
-from tests.test_bakeoff_wire import Handler, body_of, counting
+from tests.test_bakeoff_wire import Handler, body_of, counting, json_only
 from tests.test_capture_set import REBUILD, made_up
 from tests.test_memory_watch import Readings, YieldingClock
 
@@ -233,7 +233,7 @@ class Bakeoff:
         return self.log, close
 
     def http(self) -> httpx.AsyncClient:
-        return httpx.AsyncClient(transport=httpx.MockTransport(self.server))
+        return httpx.AsyncClient(transport=httpx.MockTransport(json_only(self.server)))
 
     def footprint_of(self, port: int) -> Callable[[], int | None] | Failure:
         self.ports.append(port)
