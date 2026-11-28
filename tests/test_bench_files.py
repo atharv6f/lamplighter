@@ -78,3 +78,20 @@ def test_the_local_configs_differ_only_in_their_models_and_route() -> None:
             config, models=baseline.models, routes=baseline.routes
         )
         assert same == baseline
+
+
+def test_the_window_configs_differ_only_in_the_own_folder_and_the_limit() -> None:
+    baseline = load_config(REPO_ROOT / "lamplighter.toml")
+    full = load_config(BENCH / "configs" / "full_window.toml")
+    small = load_config(BENCH / "configs" / "small_window.toml")
+    assert full.context.own_dir == "/var/empty"
+    own = dataclasses.replace(full.context, own_dir=baseline.context.own_dir)
+    assert dataclasses.replace(full, context=own) == baseline
+    assert (small.context.max_prompt_tokens, small.run.model_max_output) == (
+        12_000,
+        4_000,
+    )
+    context = dataclasses.replace(small.context, max_prompt_tokens=100_000)
+    run = dataclasses.replace(small.run, model_max_output=16_000)
+    assert dataclasses.replace(small, context=context, run=run) == full
+    assert settings_portable_id(small) != settings_portable_id(full)
