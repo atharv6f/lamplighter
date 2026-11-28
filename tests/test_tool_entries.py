@@ -41,6 +41,7 @@ def test_the_list_holds_every_built_in_tool(tmp_path: Path) -> None:
     assert [entry.spec.name for entry in tool_entries(config)] == [
         "edit_file",
         "read_file",
+        "read_only_shell",
         "read_output",
         "search_files",
         "shell",

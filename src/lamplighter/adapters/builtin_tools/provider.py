@@ -98,7 +98,7 @@ class BuiltinTools:
         return value
 
     async def call(self, name: str, arguments: JsonObject) -> ToolResult | Failure:
-        """Run a read: a file in a worker thread, or a search behind the wall."""
+        """Run a read: a file in a worker thread, and the rest behind the wall."""
         if name == "read_output":
             return await read_output.read_output(self._blobs, arguments)
         if name == load_skill.NAME and self._skills:
@@ -115,6 +115,10 @@ class BuiltinTools:
         if name == "web_fetch":
             return await web_fetch.web_fetch(
                 self._settings, self._web, self._clock, arguments
+            )
+        if name == "read_only_shell":
+            return await shell.run_read_only_shell(
+                self._settings, self._executor, arguments
             )
         return _no_tool(name, "reads")
 
@@ -198,6 +202,7 @@ def builtin_entries(
         (write_file.SPEC, "reversible_write", False, False, False),
         (edit_file.SPEC, "reversible_write", False, False, False),
         (shell.shell_spec(settings), "irreversible", True, False, False),
+        (shell.read_only_shell_spec(settings), "read", True, False, False),
         (web_fetch.SPEC, "read", True, True, True),
     ]
     if skills:

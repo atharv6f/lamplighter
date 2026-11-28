@@ -594,13 +594,14 @@ def test_the_run_spec_holds_the_models_and_the_routes_of_the_settings(
     assert (only.profile.model, only.profile.adapter) == ("made-up-1", "scripted")
 
 
-def test_main_builds_the_seven_built_in_tools_behind_the_wall(tmp_path: Path) -> None:
+def test_main_builds_the_eight_built_in_tools_behind_the_wall(tmp_path: Path) -> None:
     config = config_in(tmp_path)
     Path(config.tools.work_dir).mkdir()
     built = builtin_tooling(config, SystemClock(), closed_web())(InMemoryBlobStore(10))
     assert [entry.spec.name for entry in built.tools.list_tools()] == [
         "edit_file",
         "read_file",
+        "read_only_shell",
         "read_output",
         "search_files",
         "shell",

@@ -209,7 +209,14 @@ KINDS = {
         make=_builtin,
         read=("read_file", {"path": "tea.txt"}),
         bad=("read_file", {"path": 7}),
-        taints=("read_file", "read_output", "search_files", "shell", "web_fetch"),
+        taints=(
+            "read_file",
+            "read_only_shell",
+            "read_output",
+            "search_files",
+            "shell",
+            "web_fetch",
+        ),
         outward=("web_fetch",),
         outside=("read_output", "web_fetch"),
         change=Change(
