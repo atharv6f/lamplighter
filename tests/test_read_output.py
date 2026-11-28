@@ -199,4 +199,5 @@ def test_the_provider_reads_from_its_own_store(tmp_path: Path) -> None:
     assert isinstance(result, ToolResult)
     assert _page(result)[4] == WHOLE[:5]
     entry = next(e for e in tools.list_tools() if e.spec.name == "read_output")
-    assert (entry.action_class, entry.taints) == ("read", True)
+    flags = (entry.taints, entry.outward, entry.outside)
+    assert (entry.action_class, flags) == ("read", (True, False, True))

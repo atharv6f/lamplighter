@@ -18,14 +18,20 @@ class ToolEntry:
     `spec` is all the model is told. `action_class` says whether a call
     reads or changes something, and comes from this repo's own code, never
     from the tool's word. `output_cap` is the most characters of the tool's
-    text that reach the model. `taints` says the text comes from outside
-    this machine.
+    text that reach the model. The three flags come from this repo's own
+    code too. `taints` says a result shows text you did not type, such as a
+    page, a file or a command's output, so a session that gets one is
+    tainted. `outward` says a call sends something off this machine, such
+    as the address of a fetch. `outside` says the text comes from off this
+    machine, so it is wrapped as outside text before the model reads it.
     """
 
     spec: ToolSpec
     action_class: ActionClass
     output_cap: int
     taints: bool
+    outward: bool
+    outside: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,7 +77,9 @@ class ToolProvider(Protocol):
       nothing in the world, though it may save a blob. It gives a Plan, or a
       ToolResult with `effect` "none" when nothing will be changed: a
       refusal, with `is_error` set, or a change already in place, without.
-    - The target of a plan depends only on the name and the arguments.
+    - `target` reads nothing and changes nothing: the same name and
+      arguments always give the same text. For a change, the target of
+      `plan` is the target `target` gives for the same name and arguments.
     - `apply` carries out exactly the plan it is given. If the world no
       longer matches the plan, it changes nothing and says so in a result
       with `effect` "none". It says truly what it did: `effect` is "none"
@@ -95,6 +103,10 @@ class ToolProvider(Protocol):
 
     def list_tools(self) -> tuple[ToolEntry, ...]:
         """Give the entry of every tool, sorted by name."""
+        ...
+
+    def target(self, name: str, arguments: JsonObject) -> str:
+        """Give the one short text that names what this call touches."""
         ...
 
     async def call(self, name: str, arguments: JsonObject) -> ToolResult | Failure:

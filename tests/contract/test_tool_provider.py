@@ -74,6 +74,8 @@ class ToolKind:
     slow: Call | None = None
     change: Change | None = None
     taints: tuple[str, ...] = field(default=())
+    outward: tuple[str, ...] = field(default=())
+    outside: tuple[str, ...] = field(default=())
 
 
 def _echo_spec(name: str) -> ToolSpec:
@@ -98,7 +100,7 @@ def _scripted(folder: Path, clock: WaitingClock) -> Made:
     tools = ScriptedTools(
         [
             ScriptedTool(_echo_spec("nap"), nap),
-            ScriptedTool(_echo_spec("echo"), echo, taints=True),
+            ScriptedTool(_echo_spec("echo"), echo, taints=True, outside=True),
         ]
     )
     return Made(tools, lambda: None, clock)
@@ -182,6 +184,7 @@ KINDS = {
         bad=("echo", {"text": 7}),
         slow=("nap", {}),
         taints=("echo",),
+        outside=("echo",),
     ),
     "stub": ToolKind(
         make=_stub,
@@ -200,12 +203,15 @@ KINDS = {
             stubborn=("stubborn_put", {"name": "tea", "text": "mint"}),
         ),
         taints=("page",),
+        outside=("page",),
     ),
     "built-in": ToolKind(
         make=_builtin,
         read=("read_file", {"path": "tea.txt"}),
         bad=("read_file", {"path": 7}),
-        taints=("read_output", "web_fetch"),
+        taints=("read_file", "read_output", "search_files", "shell", "web_fetch"),
+        outward=("web_fetch",),
+        outside=("read_output", "web_fetch"),
         change=Change(
             call=("write_file", {"path": "tea.txt", "content": "mint\n"}),
             held=("write_file", {"path": "tea.txt", "content": "mint\n"}),
@@ -261,12 +267,37 @@ def test_every_schema_uses_only_what_the_check_knows(
         assert unsupported(entry.spec.arguments_schema) == (), entry.spec.name
 
 
-def test_exactly_the_tools_whose_text_is_from_outside_taint(
+def test_exactly_the_listed_tools_have_each_flag(
     kind: ToolKind, tmp_path: Path
 ) -> None:
-    tools = kind.make(tmp_path, WaitingClock()).tools
-    tainting = {entry.spec.name for entry in tools.list_tools() if entry.taints}
-    assert tainting == set(kind.taints)
+    entries = kind.make(tmp_path, WaitingClock()).tools.list_tools()
+    assert {entry.spec.name for entry in entries if entry.taints} == set(kind.taints)
+    assert {entry.spec.name for entry in entries if entry.outward} == set(kind.outward)
+    assert {entry.spec.name for entry in entries if entry.outside} == set(kind.outside)
+
+
+def test_a_target_is_the_same_twice_and_leaves_the_world(
+    kind: ToolKind, tmp_path: Path
+) -> None:
+    made = kind.make(tmp_path, WaitingClock())
+    before = made.snapshot()
+    calls = [kind.read, kind.bad]
+    if kind.change is not None:
+        calls.append(kind.change.call)
+    for name, arguments in calls:
+        first = made.tools.target(name, arguments)
+        assert first == made.tools.target(name, arguments)
+        assert first
+    assert made.snapshot() == before
+
+
+def test_the_target_of_a_plan_is_the_target_of_its_call(
+    changing: ToolKind, tmp_path: Path
+) -> None:
+    made = changing.make(tmp_path, WaitingClock())
+    change = _change(changing)
+    plan = asyncio.run(_planned(made, change.call))
+    assert plan.target == made.tools.target(*change.call)
 
 
 def test_a_read_run_twice_leaves_the_world_and_gives_the_same_text(

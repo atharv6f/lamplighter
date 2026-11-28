@@ -743,6 +743,7 @@ def everything() -> MadeUpRun:
         read,
         text=f"The file says {MARKER}.",
         tainted=True,
+        outside=True,
         full_output={"sha256": "a" * 64, "size": 90_000},
     )
     run.intent(change, action_class="change", effect_id=3, target=f"/made/{MARKER}")
@@ -753,6 +754,27 @@ def everything() -> MadeUpRun:
     run.ready(f"It says {MARKER}.", "failed", "model_error")
     run.end("failed", "model_error")
     return run
+
+
+@pytest.mark.parametrize(
+    ("tainted", "outside"), [(True, False), (False, True), (True, True)]
+)
+def test_a_tool_span_marks_outside_text_only_when_the_result_was_wrapped(
+    tainted: bool, outside: bool
+) -> None:
+    run = MadeUpLog().run()
+    run.start()
+    read = tool_call("c1", "read_file", path="a")
+    run.request()
+    run.reply(read, reason="tool_calls")
+    run.intent(read)
+    run.result(read, tainted=tainted, outside=outside)
+    run.request()
+    run.reply(TextPart(text="All done."))
+    run.ready()
+    run.end()
+    (tool,) = of_kind(run, "tool")
+    assert tool.attributes.get(names.OUTSIDE_TEXT) is (True if outside else None)
 
 
 def test_no_outside_text_reaches_a_span() -> None:

@@ -285,6 +285,9 @@ class RecordedTools:
     def list_tools(self) -> tuple[ToolEntry, ...]:
         return self._inner.list_tools()
 
+    def target(self, name: str, arguments: JsonObject) -> str:
+        return self._inner.target(name, arguments)
+
     async def call(self, name: str, arguments: JsonObject) -> ToolResult | Failure:
         self._note(name, arguments)
         return await self._inner.call(name, arguments)

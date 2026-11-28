@@ -76,7 +76,14 @@ WAIT = ToolSpec(
         "properties": {"seconds": {"type": "number", "maximum": 0.5}},
     },
 )
-ENTRY = ToolEntry(spec=WAIT, action_class="read", output_cap=30_000, taints=False)
+ENTRY = ToolEntry(
+    spec=WAIT,
+    action_class="read",
+    output_cap=30_000,
+    taints=False,
+    outward=False,
+    outside=False,
+)
 TOOL_SETTINGS: JsonObject = {
     "work_dir": "/made-up/work",
     "scratch_dir": "/made-up/scratch",
@@ -108,11 +115,11 @@ OWN_FILES = (
 # Worked out once from the saved JSON text of the nine, checked by running
 # sha256sum on that text, and pinned here, so a change to how the id is
 # made shows up as a change to this value.
-PINNED = "55fe874c91c7b868d91dd0b83d291e13e13e7f13a9f6ad0740c55668e5da3025"
+PINNED = "90494358905468b80f08fe2ac09b473033d55a081c5bf277fcc32967d638a17e"
 # The portable id of the same seven, without the wall, the three settings
 # of where it runs and the path of your own folder, worked out and checked
 # the same way.
-PORTABLE_PINNED = "6febc583b6686ff9669a0dac641a3d62b862e648d7e03d69d78d45715a86c647"
+PORTABLE_PINNED = "60ea0a9f99d8e4dd08dbef521ff158af292980b194d5cefdeaa3189292a9ce31"
 
 
 def made(
@@ -210,6 +217,8 @@ def test_a_change_to_any_of_the_nine_gives_another_id() -> None:
         made(tools=(dataclasses.replace(ENTRY, action_class="irreversible"),)),
         made(tools=(dataclasses.replace(ENTRY, output_cap=26_000),)),
         made(tools=(dataclasses.replace(ENTRY, taints=True),)),
+        made(tools=(dataclasses.replace(ENTRY, outward=True),)),
+        made(tools=(dataclasses.replace(ENTRY, outside=True),)),
         made(tool_settings={**TOOL_SETTINGS, "work_dir": "/made-up/moved"}),
         made(wall={**WALL, "os_version": "26.5.1"}),
         made(wall={**WALL, "profile_sha256": "b" * 64}),
@@ -278,6 +287,8 @@ def test_a_change_to_any_of_the_seven_gives_another_portable_id() -> None:
         portable(run=dataclasses.replace(RUN, system="Hi.")),
         portable(tools=()),
         portable(tools=(dataclasses.replace(ENTRY, taints=True),)),
+        portable(tools=(dataclasses.replace(ENTRY, outward=True),)),
+        portable(tools=(dataclasses.replace(ENTRY, outside=True),)),
         portable(tool_settings={**TOOL_SETTINGS, "shell_default_seconds": 60}),
         portable(tool_settings={**TOOL_SETTINGS, "fetch_seconds": 31}),
         portable(context=dataclasses.replace(CONTEXT, max_prompt_tokens=12_000)),

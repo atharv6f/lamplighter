@@ -61,7 +61,14 @@ class StubTools:
 
     def list_tools(self) -> tuple[ToolEntry, ...]:
         """Give the two entries, sorted by name. Both are reads."""
-        return tuple(ToolEntry(spec, "read", _CAP, False) for spec in _SPECS)
+        return tuple(
+            ToolEntry(spec, "read", _CAP, False, False, False) for spec in _SPECS
+        )
+
+    def target(self, name: str, arguments: JsonObject) -> str:
+        """Give `.`: a stub read names nothing in particular."""
+        del name, arguments
+        return "."
 
     async def call(self, name: str, arguments: JsonObject) -> ToolResult | Failure:
         """Run one of the two tools."""

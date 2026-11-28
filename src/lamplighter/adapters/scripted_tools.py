@@ -26,20 +26,29 @@ class ScriptedTool:
     """One read: its spec, the function that answers it, and how it takes a cancel.
 
     A tool with `ignores_cancel` set goes on to its end when it is
-    cancelled, as a badly made tool might. `taints` and `output_cap` go
-    into its entry.
+    cancelled, as a badly made tool might. The three flags and
+    `output_cap` go into its entry.
     """
 
     spec: ToolSpec
     run: ToolRun
     ignores_cancel: bool = False
     taints: bool = False
+    outward: bool = False
+    outside: bool = False
     output_cap: int = SCRIPTED_CAP
 
     @property
     def entry(self) -> ToolEntry:
         """The tool's entry, always of the class "read"."""
-        return ToolEntry(self.spec, "read", self.output_cap, self.taints)
+        return ToolEntry(
+            self.spec,
+            "read",
+            self.output_cap,
+            self.taints,
+            self.outward,
+            self.outside,
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,6 +90,11 @@ class ScriptedTools:
     def list_tools(self) -> tuple[ToolEntry, ...]:
         """Give every entry, sorted by name."""
         return tuple(self._tools[name].entry for name in sorted(self._tools))
+
+    def target(self, name: str, arguments: JsonObject) -> str:
+        """Give `.`: a scripted read names nothing in particular."""
+        del name, arguments
+        return "."
 
     async def call(self, name: str, arguments: JsonObject) -> ToolResult | Failure:
         """Run the named tool's function, and note the start and the end."""

@@ -146,6 +146,9 @@ class DiesInFirstApply:
     def list_tools(self) -> tuple[ToolEntry, ...]:
         return self._inner.list_tools()
 
+    def target(self, name: str, arguments: JsonObject) -> str:
+        return self._inner.target(name, arguments)
+
     async def call(self, name: str, arguments: JsonObject) -> ToolResult | Failure:
         return await self._inner.call(name, arguments)
 
@@ -177,6 +180,9 @@ class SaysMoreDuringFirstCall:
 
     def list_tools(self) -> tuple[ToolEntry, ...]:
         return self._inner.list_tools()
+
+    def target(self, name: str, arguments: JsonObject) -> str:
+        return self._inner.target(name, arguments)
 
     async def call(self, name: str, arguments: JsonObject) -> ToolResult | Failure:
         if not self.said:
