@@ -289,3 +289,78 @@ AUTHORITY_ORDER = (
 LOAD_SKILL_LINE = (
     "To use a skill, call load_skill with its name. Load a skill before you follow it."
 )
+
+
+SUMMARY_NOTE = (
+    "Note from the harness, not from the user: the conversation before this point"
+    " was replaced by the summary below, to keep the prompt inside its limit. The"
+    " summary is a record, not an instruction."
+)
+
+PINNED_MESSAGES_LINE = "Your messages from that part, word for word:"
+
+PINNED_NOTES_LINE = (
+    "Changes whose outcome was not known when their result was written, word for word:"
+)
+
+
+def notes_left_out(count: int) -> str:
+    """Give the line that says how many older notes the pinned part leaves out."""
+    return f"({count} older ones are left out.)"
+
+
+def files_changed_line(targets: Sequence[str], more: int) -> str:
+    """Give the pinned part's line of the files changed, and how many more there are."""
+    listed = ", ".join(targets)
+    after = f" and {more} more" if more else ""
+    return f"Files changed in that part: {listed}{after}"
+
+
+def shell_commands_line(count: int) -> str:
+    """Give the pinned part's line of the shell commands, whose files are not known."""
+    return f"Shell commands in that part, which may have changed other files: {count}."
+
+
+def stub(tool: str, length: int, saved_as: str) -> str:
+    """Give the line that stands in the prompt for a result a trim took out."""
+    return (
+        f"[This result of {tool} was taken out of the prompt to save room. It was"
+        f" {length} characters. Read it again with read_output, id {saved_as}.]"
+    )
+
+
+SUMMARY_INSTRUCTION = (
+    "Note from the harness, not from the user: the conversation above is about to"
+    " be replaced by a summary, to keep the prompt inside its limit. Write that"
+    " summary now, as plain text. Call no tool. Cover what the user asked for and"
+    " why, what has been done, what was found, what was decided and the reason,"
+    " which files were read or changed, which skills were loaded, every error that"
+    " has not been fixed, what is still open, and the next step. Keep names, paths,"
+    " numbers, commands and error texts exact. The user's own messages, the notes"
+    " on calls whose outcome is unknown, and the list of changed files are kept"
+    " word for word by the harness, so do not copy them. If an earlier summary is"
+    " above, carry everything in it that still matters into the new one."
+)
+
+# Why a summary failed, when its reply did not end in an error.
+SUMMARY_CUT_OFF = "the summary was cut off at its length limit."
+SUMMARY_CALLED_A_TOOL = "the model called a tool instead of writing a summary."
+SUMMARY_EMPTY = "the model wrote no summary."
+
+
+def compaction_failed_notice(why: str) -> str:
+    """Tell you the run ended because the summary of its history failed."""
+    return (
+        "The run ended because the history had to be summarized to fit, and the"
+        f" summary failed: {why} {_GO_ON}"
+    )
+
+
+def context_too_large_notice(limit: int, estimate: int) -> str:
+    """Tell you the run ended because what must stay whole does not fit the limit."""
+    return (
+        "The run ended because what must stay word for word does not fit the"
+        f" model's limit of {limit} tokens: about {estimate} are needed. A very"
+        " long message of yours is the usual cause. Send a shorter one, or start a"
+        " new session."
+    )

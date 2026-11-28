@@ -11,6 +11,10 @@ LIMIT_HIT = "limit_hit"
 CANCELLED = "cancelled"
 REPLY_READY = "reply_ready"
 ROUTE_DECIDED = "route_decided"
+CONTEXT_TRIMMED = "context_trimmed"
+COMPACTION_REQUEST = "compaction_request"
+COMPACTION = "compaction"
+CONTEXT_TOO_LARGE = "context_too_large"
 
 # The payload version of each type this code reads. A newer version was
 # written by newer code, and old code never guesses at its meaning.
@@ -27,4 +31,8 @@ READ_VERSION = {
     REPLY_READY: 1,
     RUN_END: 1,
     ROUTE_DECIDED: 1,
+    CONTEXT_TRIMMED: 1,
+    COMPACTION_REQUEST: 1,
+    COMPACTION: 1,
+    CONTEXT_TOO_LARGE: 1,
 }
