@@ -39,12 +39,29 @@ make check
 
 `lamplighter.toml` holds the settings: the models, their limits and their prices, the routes that pick a run's model, where the saved state lives, how one run behaves, and where the tools work. No secret goes in it.
 
+## The key
+
+The Anthropic API key lives in the macOS Keychain, as the generic password of the service `lamplighter` and the account `anthropic`. Add it, or replace it, with:
+
+```
+security add-generic-password -U -s lamplighter -a anthropic -w
+```
+
+`-w` comes last, so `security` asks for the key at a prompt: it is typed there and never sits in your shell's history or in a process list. Then check it:
+
+```
+uv run lamplighter secrets check   # says the key was found, and how long the read took
+uv run lamplighter secrets scan    # looks for the key in the event log, inbox, ledger and blobs, and names each place
+```
+
+The key goes only to the model adapter, which puts it on each request's header. `ANTHROPIC_API_KEY` in your shell is taken out at start and not used, and the chat says so. Once a chat works, delete `.env` from the checkout and take the key out of your shell: until then, each start says that a `.env` is there. Every value the stores save, and every log line, is scrubbed of the key's forms, and the scan finds any that got past. The threat model is in [docs/threat_model.md](docs/threat_model.md).
+
 ## Chat
 
 ```
-uv run --env-file .env lamplighter chat                    # start a new session and print its id
-uv run --env-file .env lamplighter chat --session SESSION  # carry on a session
-uv run --env-file .env lamplighter chat --private          # a session that stays on this Mac
+uv run lamplighter chat                    # start a new session and print its id
+uv run lamplighter chat --session SESSION  # carry on a session
+uv run lamplighter chat --private          # a session that stays on this Mac
 ```
 
 `--private` makes the session private from then on: its runs use only models on this Mac, and `web_fetch` is off. If none is answering, the run ends at once and says that nothing was sent off this Mac. Settings with no model on this Mac cannot run a private session.
@@ -106,13 +123,15 @@ The bench needs Docker. It runs [Harbor](https://pypi.org/project/harbor/) 0.27.
 uv run lamplighter bench tasks                                  # list and check the tasks and the split
 uv run lamplighter bench check                                  # the reference solution must pass, doing nothing must fail
 uv run lamplighter bench plan NAME --candidate FILE             # plan an experiment: this settings file against FILE
-uv run --env-file .env lamplighter bench run --experiment NAME  # run both sides, then the gate
-uv run --env-file .env lamplighter bench run NAME               # one run set on the dev tasks, outside any experiment
+uv run lamplighter bench run --experiment NAME  # run both sides, then the gate
+uv run lamplighter bench run NAME               # one run set on the dev tasks, outside any experiment
 uv run lamplighter bench ledger                                 # one line per row; --experiment NAME for its rows in full
 uv run lamplighter bench show RUN_SET TASK                      # one trial's transcript
 ```
 
 The thirty tasks are in `bench/tasks/`, five in each of six groups, and `bench/split.toml` says which ten are dev tasks. The rule that decides an experiment is `bench/gate_rule.toml`. `bench/configs/planted_worse.toml` is `lamplighter.toml` made worse on purpose, with one model call per run, so an experiment against it must end in `reject`.
+
+The harness's trials read the key from the Keychain. Harbor's own agents, `--harness terminus-2` and `--harness claude-code` on a loose run set, read `ANTHROPIC_API_KEY` from the environment, so run those with `uv run --env-file .env.bench`, the file of a capped key. The bench leaves that variable in place for Harbor.
 
 A plan is made on the held-out tasks unless it says `--split dev`, and only a planned experiment runs them. `plan` and `run --experiment` need a checkout with every change committed, so the code an experiment names can be found again. A run that was cut off is carried on by the same command, and a run set stops starting model calls at 30 dollars.
 
@@ -161,16 +180,10 @@ uv run pytest -m mac
 
 Ten tests call the real Anthropic API. Five of them run the loop on a real store with the built-in tools, and their commands run in the sandbox, so they need macOS. They cost a little money, so `make check` leaves them out.
 
-Put your API key in a file named `.env` in this folder. Git ignores that file. It holds one line:
+They read the key from the Keychain, as the chat does. Run them with:
 
 ```
-ANTHROPIC_API_KEY=your-key-here
-```
-
-Then run:
-
-```
-uv run --env-file .env pytest -m live -s
+uv run pytest -m live -s
 ```
 
 Each test prints the token counts and the cost of its calls, and how many stream events it did not know and skipped.

@@ -18,6 +18,13 @@ from lamplighter.adapters.in_memory import (
     InMemoryJobLedger,
     InMemoryOutbox,
 )
+from lamplighter.adapters.redacting import (
+    RedactingBlobStore,
+    RedactingEffectLedger,
+    RedactingEventLog,
+    RedactingInbox,
+    Redaction,
+)
 from lamplighter.adapters.sqlite import (
     SqliteEffectLedger,
     SqliteEventLog,
@@ -34,6 +41,7 @@ from lamplighter.ports import (
     Inbox,
     JobLedger,
     Outbox,
+    Secret,
     Upcasters,
 )
 from tests.fake_clock import FakeClock
@@ -103,7 +111,36 @@ class SqliteStores:
         self.connection.close()
 
 
-type Stores = InMemoryStores | SqliteStores
+class RedactingStores(InMemoryStores):
+    """The stores in memory, each wrapped by its scrubbing store.
+
+    The secret is made up and in no value the tests save, so every port
+    promise must hold through the wrapper unchanged.
+    """
+
+    def __init__(self, folder: Path, clock: FakeClock) -> None:
+        super().__init__(folder, clock)
+        secret = Secret("anthropic", "made-up-contract-secret-5c1e0a9d4b27f3e8")
+        self.redaction = Redaction((secret,), _no_hit)
+
+    def log(self, upcasters: Upcasters) -> EventLog:
+        return RedactingEventLog(super().log(upcasters), self.redaction)
+
+    def ledger(self) -> EffectLedger:
+        return RedactingEffectLedger(super().ledger(), self.redaction)
+
+    def blobs(self) -> BlobStore:
+        return RedactingBlobStore(super().blobs(), self.redaction)
+
+    def inbox(self) -> Inbox:
+        return RedactingInbox(super().inbox(), self.redaction)
+
+
+def _no_hit(store: str, name: str) -> None:
+    raise AssertionError(f"a made-up secret {name} reached the {store}")
+
+
+type Stores = InMemoryStores | SqliteStores | RedactingStores
 
 
 @dataclass(frozen=True)
@@ -116,4 +153,5 @@ class StoreKind:
 KINDS = {
     "in_memory": StoreKind(make=InMemoryStores),
     "sqlite": StoreKind(make=SqliteStores),
+    "redacting": StoreKind(make=RedactingStores),
 }

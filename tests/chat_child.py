@@ -43,7 +43,7 @@ from lamplighter.adapters.seatbelt import SeatbeltExecutor
 from lamplighter.adapters.sqlite import SqliteEventLog, SqliteInbox, open_database
 from lamplighter.app.chat import Tooling, chat
 from lamplighter.app.config import Config, load_config
-from lamplighter.app.main import chat_parts, trace_cursor
+from lamplighter.app.main import chat_parts, guarded, trace_cursor
 from lamplighter.ports import (
     BlobStore,
     Executor,
@@ -66,6 +66,7 @@ from tests.kill_kit import Turn, answers, call, last_said
 from tests.model_by_request import Choose, ModelByRequest, model_set
 from tests.model_samples import PROFILE
 from tests.own_folder_guard import guard
+from tests.redaction_kit import made_up_key
 from tests.run_history import ALLOW_ALL, inbound, stop
 from tests.settings_text import with_profile
 from tests.span_file import SPANS_SENT, SpanFileSink
@@ -438,6 +439,8 @@ def main() -> int:
         sys.stdout,
         sys.stderr,
         "unknown",
+        # The real chat's scrub, with a made-up key that no test types.
+        guarded(made_up_key()),
     )
     return chat(config, session, parts)
 

@@ -3,11 +3,13 @@ import dataclasses
 import re
 from pathlib import Path
 
+import httpx
 import pytest
 
 from lamplighter.adapters import SystemClock
 from lamplighter.adapters.builtin_tools import ToolSettings
 from lamplighter.adapters.openai_chat import OpenAIChatModel
+from lamplighter.app import main as main_module
 from lamplighter.app.config import (
     StoreSettings,
     TraceSettings,
@@ -19,6 +21,7 @@ from lamplighter.app.model_set import ModelSet
 from lamplighter.app.model_settings import ModelEntry
 from lamplighter.core import ContextSettings, Prices, Route, RunSettings
 from lamplighter.ports import ModelProfile
+from tests.redaction_kit import made_up_key
 from tests.settings_text import GOOD, with_local
 
 SETTINGS = Path(__file__).parents[1] / "lamplighter.toml"
@@ -402,7 +405,7 @@ async def closed(models: ModelSet) -> None:
 
 def test_the_builder_gives_a_client_for_the_model_in_the_settings() -> None:
     config = load_config(SETTINGS)
-    models = build_models(config, "made-up-key-0000", SystemClock())
+    models = build_models(config, made_up_key(), SystemClock())
     try:
         assert {name: client.profile for name, client in models.clients.items()} == {
             entry.name: entry.profile for entry in config.models
@@ -413,11 +416,35 @@ def test_the_builder_gives_a_client_for_the_model_in_the_settings() -> None:
         asyncio.run(closed(models))
 
 
+def test_the_anthropic_client_reads_nothing_from_the_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    made: list[bool] = []
+
+    class Noted(httpx.AsyncClient):
+        def __init__(self, *, trust_env: bool = True) -> None:
+            made.append(trust_env)
+            super().__init__(trust_env=trust_env)
+
+    monkeypatch.setattr(main_module.httpx, "AsyncClient", Noted)
+    models = build_models(load_config(SETTINGS), made_up_key(), SystemClock())
+    asyncio.run(closed(models))
+    assert made == [False]
+
+
+def test_with_no_key_the_builder_leaves_the_anthropic_models_out() -> None:
+    models = build_models(load_config(SETTINGS), None, SystemClock())
+    try:
+        assert models.clients == {}
+    finally:
+        asyncio.run(closed(models))
+
+
 def test_a_model_on_this_mac_gets_its_own_client_and_a_health_check(
     tmp_path: Path,
 ) -> None:
     config = load_config(write(tmp_path, with_local()))
-    models = build_models(config, "made-up-key-0000", SystemClock())
+    models = build_models(config, made_up_key(), SystemClock())
     try:
         local = models.clients["local"]
         assert isinstance(local, OpenAIChatModel)

@@ -29,6 +29,7 @@ from lamplighter.ports import Event, Failure, ModelRequest, NewEvent, TextPart, 
 from tests.ladder_kit import DOWN, SteeredHealth
 from tests.loop_kit import note_tools
 from tests.model_by_request import ModelByRequest
+from tests.redaction_kit import NO_SECRETS
 from tests.run_history import AT
 from tests.settings_text import with_local
 from tests.stub_tools import StubTools
@@ -88,6 +89,7 @@ class Chat:
             screen,
             errors,
             REVISION,
+            NO_SECRETS,
         )
 
     def run(self, session: str | None, private: bool) -> tuple[int, str, str]:
