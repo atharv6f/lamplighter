@@ -3,7 +3,8 @@
 The language is Apple's sandbox profile language, which Apple does not
 document. In it the last rule that matches decides, so the order below is
 the meaning: reads are allowed, closed under the home folders and the temp
-folders, opened again for the two folders, and the store is closed last.
+folders, opened again for the two folders, and the store and then the
+protected paths are closed last.
 There is no rule about the network, so under `(deny default)` every
 connection is refused.
 """
@@ -119,7 +120,30 @@ PROFILES: dict[Profile, str] = {
 }
 
 
-def profiles_sha256() -> str:
+def protected_param(place: int) -> str:
+    """Give the name of the parameter that holds the protected path at `place`."""
+    return f"PROTECTED_{place}"
+
+
+def profile_text(profile: Profile, protected: int) -> str:
+    """Give the text of one profile for this many protected paths.
+
+    Each protected path is closed to reads and writes, as the store is. The
+    rule comes last, so no folder opened above opens one again.
+    """
+    if protected == 0:
+        return PROFILES[profile]
+    paths = "\n  ".join(
+        f'(subpath (param "{protected_param(place)}"))' for place in range(protected)
+    )
+    return f"{PROFILES[profile]}\n(deny file-read* file-write*\n  {paths})"
+
+
+def profiles_sha256(protected: int) -> str:
     """Give the SHA-256 of the two texts, as the wall's record names them."""
-    named = ["profiles", PROFILES["read_only"], PROFILES["workspace_write"]]
+    named = [
+        "profiles",
+        profile_text("read_only", protected),
+        profile_text("workspace_write", protected),
+    ]
     return hashlib.sha256(canonical_json(named).encode("utf-8")).hexdigest()

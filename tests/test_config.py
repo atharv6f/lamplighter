@@ -25,7 +25,9 @@ SETTINGS = Path(__file__).parents[1] / "lamplighter.toml"
 
 
 def write(folder: Path, text: str) -> Path:
-    path = folder / "settings.toml"
+    # A folder of its own, as no tool folder may lie in the settings folder.
+    path = folder / "settings" / "settings.toml"
+    path.parent.mkdir(exist_ok=True)
     path.write_text(text)
     return path
 

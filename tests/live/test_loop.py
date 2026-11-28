@@ -101,7 +101,11 @@ def client(config: Config) -> ModelClient:
 def behind_the_wall(config: Config) -> Executor:
     tools = config.tools
     return SeatbeltExecutor(
-        tools.work_dir, tools.scratch_dir, config.store.dir, SystemClock()
+        tools.work_dir,
+        tools.scratch_dir,
+        config.store.dir,
+        config.protected,
+        SystemClock(),
     )
 
 

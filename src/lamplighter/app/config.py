@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from lamplighter.adapters.builtin_tools import ToolSettings
+from lamplighter.app.code_revision import REPO_ROOT
 from lamplighter.app.model_settings import (
     ModelEntry,
     check_table,
@@ -16,7 +17,14 @@ from lamplighter.app.model_settings import (
 )
 from lamplighter.app.own_context import OwnContext, own_context
 from lamplighter.app.policy_settings import read_policy
-from lamplighter.core import ContextSettings, PolicySettings, Route, RunSettings
+from lamplighter.app.protected import checked_checkout
+from lamplighter.core import (
+    ContextSettings,
+    PolicySettings,
+    Route,
+    RunSettings,
+    in_protected,
+)
 from lamplighter.ports import from_plain
 
 # Folders a sync tool may copy while SQLite has the file open, which can
@@ -100,6 +108,10 @@ class Config:
     `own` is what your own folder held when the file was read, checked
     against every model's limit. `policy` is the safety policy, its rules
     in the order of the file.
+
+    `settings_dir` is the folder of the settings file that was read, and
+    `checkout` the checkout this code runs from, both resolved. With the
+    store they are the protected paths.
     """
 
     models: tuple[ModelEntry, ...]
@@ -111,6 +123,13 @@ class Config:
     context: ContextSettings
     own: OwnContext
     policy: PolicySettings
+    settings_dir: str
+    checkout: str
+
+    @property
+    def protected(self) -> tuple[str, ...]:
+        """Give the paths no change may touch: the settings, the checkout, the store."""
+        return (self.settings_dir, self.checkout, self.store.dir)
 
     def default_model(self) -> ModelEntry:
         """Give the model an ordinary run starts on: the first of the default route."""
@@ -150,7 +169,9 @@ def load_config(path: Path) -> Config:
     )
     tools = tool_settings(sections.tools, home)
     context = context_settings(sections.context, home)
-    check_across(store, tools, context)
+    settings_dir = str(path.resolve().parent)
+    checkout = str(checked_checkout(REPO_ROOT))
+    check_across(store, tools, context, (settings_dir, checkout))
     on_ladders = {name for route in routes for name in route.models}
     profiles = {
         entry.name: entry.profile for entry in models if entry.name in on_ladders
@@ -166,6 +187,8 @@ def load_config(path: Path) -> Config:
         context,
         own,
         policy,
+        settings_dir,
+        checkout,
     )
 
 
@@ -267,13 +290,19 @@ def context_settings(context: ContextSettings, home: Path) -> ContextSettings:
 
 
 def check_across(
-    store: StoreSettings, tools: ToolSettings, context: ContextSettings
+    store: StoreSettings,
+    tools: ToolSettings,
+    context: ContextSettings,
+    protected: tuple[str, str],
 ) -> None:
     """Raise ValueError for settings of two sections that do not fit together.
 
     No two of the store, the two tool folders and your own folder may be
     the same, or one inside another: a tool can write in its folders, and
     nothing a tool can write may lie in your own folder or the store.
+    `protected` is the settings file's folder and the checkout, and no tool
+    folder may be either of them, hold one or lie in one. They are compared
+    as the policy compares a path, without case.
     """
     folders = {
         "store.dir": Path(store.dir).resolve(),
@@ -285,6 +314,7 @@ def check_across(
         for other, place in folders.items():
             if name != other and folder.is_relative_to(place):
                 raise ValueError(f"{name} is {other} or inside it")
+    _check_protected(folders, protected)
     if store.max_blob_bytes < _LEAST_BLOB_BYTES:
         raise ValueError(
             f"store.max_blob_bytes must be at least {_LEAST_BLOB_BYTES}, so the"
@@ -296,6 +326,19 @@ def check_across(
             f"store.max_record_bytes must be at least {least}: 8 times"
             " tools.output_cap_chars, and 65,536"
         )
+
+
+def _check_protected(folders: dict[str, Path], protected: tuple[str, str]) -> None:
+    named = dict(
+        zip(("the settings file's folder", "the checkout"), protected, strict=True)
+    )
+    for name in ("tools.work_dir", "tools.scratch_dir"):
+        folder = str(folders[name])
+        for other, place in named.items():
+            if in_protected(folder, "/", (place,)):
+                raise ValueError(f"{name} is {other} or inside it")
+            if in_protected(place, "/", (folder,)):
+                raise ValueError(f"{other} is inside {name}")
 
 
 def _tool_folder(name: str, setting: str, home: Path) -> Path:

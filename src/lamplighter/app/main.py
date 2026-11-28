@@ -82,6 +82,7 @@ from lamplighter.app.keep_awake import keep_awake
 from lamplighter.app.memory_watch import pressure_level, server_footprint
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.models_command import entry_field, list_models
+from lamplighter.app.protected import env_notice
 from lamplighter.app.report import day_lines
 from lamplighter.app.traces import export_spans, reset_cursor
 from lamplighter.app.weights_hash import weights_hash
@@ -272,6 +273,9 @@ def _day(text: str) -> str:
 
 
 def _chat(config: Config, session_id: str | None, private: bool) -> int:
+    notice = env_notice(Path(config.checkout))
+    if notice is not None:
+        print(notice, file=sys.stderr)
     key = os.environ.get("ANTHROPIC_API_KEY", "")
     if not key and needs_key(config):
         print(NO_KEY, file=sys.stderr)
@@ -305,7 +309,7 @@ def builtin_tooling(
     def build(blobs: BlobStore) -> Tooling:
         tools = config.tools
         executor = SeatbeltExecutor(
-            tools.work_dir, tools.scratch_dir, config.store.dir, clock
+            tools.work_dir, tools.scratch_dir, config.store.dir, config.protected, clock
         )
         skills = config.own.loadable()
         built = BuiltinTools(tools, blobs, executor, clock, web, skills)

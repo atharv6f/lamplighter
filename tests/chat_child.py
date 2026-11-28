@@ -355,7 +355,13 @@ def builtin_tooling(
         tools = config.tools
         clock = SystemClock()
         executor: Executor = (
-            SeatbeltExecutor(tools.work_dir, tools.scratch_dir, config.store.dir, clock)
+            SeatbeltExecutor(
+                tools.work_dir,
+                tools.scratch_dir,
+                config.store.dir,
+                config.protected,
+                clock,
+            )
             if walled
             else DirectExecutor(Path(tools.work_dir), clock)
         )

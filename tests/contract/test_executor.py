@@ -80,7 +80,7 @@ def behind_the_wall(work: Path) -> Executor:
     scratch, state = work.parent / "scratch", work.parent / "state"
     (scratch / "tmp").mkdir(parents=True, exist_ok=True)
     state.mkdir(exist_ok=True)
-    return SeatbeltExecutor(str(work), str(scratch), str(state), SystemClock())
+    return SeatbeltExecutor(str(work), str(scratch), str(state), (), SystemClock())
 
 
 def in_a_container(container: RunningContainer) -> ExecutorKind:

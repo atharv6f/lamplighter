@@ -6,7 +6,7 @@ from collections import Counter
 from lamplighter.app.bench_parts import task_view
 from lamplighter.app.bench_settings import read_rule
 from lamplighter.app.code_revision import REPO_ROOT
-from lamplighter.app.config import load_config
+from lamplighter.app.config import Config, load_config
 from lamplighter.app.main import settings_portable_id
 from lamplighter.app.task_set_view import TaskSetView
 from lamplighter.bench import GROUPS, GateRule, rule_hash
@@ -50,12 +50,17 @@ def test_the_rule_is_the_one_the_spec_names() -> None:
     )
 
 
+def _here(config: Config) -> Config:
+    # A config read from bench/configs has that folder as its settings folder.
+    return dataclasses.replace(config, settings_dir=str(REPO_ROOT))
+
+
 def test_the_planted_worse_config_differs_only_in_max_steps() -> None:
     baseline = load_config(REPO_ROOT / "lamplighter.toml")
     worse = load_config(BENCH / "configs" / "planted_worse.toml")
     assert worse.run.max_steps == 1
     run = dataclasses.replace(worse.run, max_steps=baseline.run.max_steps)
-    assert dataclasses.replace(worse, run=run) == baseline
+    assert _here(dataclasses.replace(worse, run=run)) == baseline
     assert settings_portable_id(worse) != settings_portable_id(baseline)
 
 
@@ -77,7 +82,7 @@ def test_the_local_configs_differ_only_in_their_models_and_route() -> None:
         same = dataclasses.replace(
             config, models=baseline.models, routes=baseline.routes
         )
-        assert same == baseline
+        assert _here(same) == baseline
 
 
 def test_the_window_configs_differ_only_in_the_own_folder_and_the_limit() -> None:
@@ -86,7 +91,7 @@ def test_the_window_configs_differ_only_in_the_own_folder_and_the_limit() -> Non
     small = load_config(BENCH / "configs" / "small_window.toml")
     assert full.context.own_dir == "/var/empty"
     own = dataclasses.replace(full.context, own_dir=baseline.context.own_dir)
-    assert dataclasses.replace(full, context=own) == baseline
+    assert _here(dataclasses.replace(full, context=own)) == baseline
     assert (small.context.max_prompt_tokens, small.run.model_max_output) == (
         12_000,
         4_000,
