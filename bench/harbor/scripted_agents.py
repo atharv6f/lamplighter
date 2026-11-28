@@ -23,12 +23,13 @@ from lamplighter.app.config import Config
 from lamplighter.app.main import trial_parts
 from lamplighter.app.model_set import ModelSet
 from lamplighter.bench import TrialRecord
-from lamplighter.ports import Failure, TextPart, ToolCallPart, Usage
+from lamplighter.ports import Failure, Secret, TextPart, ToolCallPart, Usage
 
 type Turn = ScriptedReply | ScriptedBreak
 type Trial = Callable[[TrialRequest], Awaitable[TrialRecord]]
 
 _USAGE = Usage(input_uncached=1000, cache_read=0, cache_write=0, output=50)
+_KEY = "made-up-scripted-key-0000"
 _DONE = ScriptedReply((TextPart(text="Done."),), "end", _USAGE)
 _FIX = ToolCallPart(
     id="fix",
@@ -53,7 +54,8 @@ def scripted(*turns: Turn) -> Trial:
     """Give a trial whose model plays the turns, on every other real part."""
 
     async def trial(request: TrialRequest) -> TrialRecord:
-        parts = trial_parts("", code_revision(REPO_ROOT))
+        # A made-up key: the scripted model sends nothing anywhere.
+        parts = trial_parts(Secret("anthropic", _KEY), code_revision(REPO_ROOT))
 
         def models(config: Config) -> ModelSet:
             # One script, whichever model of the settings a step asks.
