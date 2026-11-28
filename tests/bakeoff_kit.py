@@ -196,7 +196,7 @@ class Bakeoff:
         self.awake: list[str] = []
         self.log: EventLog | None = None
         self.log_closed = 0
-        self.chat_ids: frozenset[str] = frozenset()
+        self.chat_ids: frozenset[str] | Failure = frozenset()
 
     def parts(self) -> BakeoffParts:
         return BakeoffParts(

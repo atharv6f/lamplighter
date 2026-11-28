@@ -61,7 +61,8 @@ class BakeoffParts:
     """What the bake-off's commands are built from. A test gives its own.
 
     `models` builds the clients of a settings file. `chat_ids` gives the
-    config ids, private and not, that a chat on a settings file saves.
+    config ids, private and not, that a chat on a settings file saves, or
+    the Failure of making the tools' folders.
     `rebuild` gives what a request takes from a settings file. `open_log`
     opens the store a settings file names, and gives its log and how to
     close it.
@@ -69,7 +70,7 @@ class BakeoffParts:
 
     bench: BenchParts
     models: Callable[[Config], ModelSet]
-    chat_ids: Callable[[Config], frozenset[str]]
+    chat_ids: Callable[[Config], frozenset[str] | Failure]
     rebuild: Callable[[Config], Rebuild]
     open_log: Callable[[Config], tuple[EventLog, Callable[[], None]] | Failure]
 
@@ -319,12 +320,15 @@ def capture_path(folder: Path, digest: str) -> Path:
 async def _gathered(
     parts: BakeoffParts, config: Config
 ) -> tuple[Gathered, Gathered] | Failure:
+    ids = parts.chat_ids(config)
+    if isinstance(ids, Failure):
+        return ids
     opened = parts.open_log(config)
     if isinstance(opened, Failure):
         return opened
     log, close = opened
     try:
-        chat = await chat_runs(log, parts.chat_ids(config), parts.rebuild(config))
+        chat = await chat_runs(log, ids, parts.rebuild(config))
     finally:
         close()
     if isinstance(chat, Failure):
