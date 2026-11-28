@@ -1,6 +1,7 @@
 """The daily report: every line on a made-up day, and the edges of a day."""
 
 from datetime import datetime, timedelta
+from typing import Any
 
 from lamplighter.core import DayReport
 from lamplighter.ports import Event, Failure, TextPart
@@ -73,6 +74,7 @@ def test_a_made_up_day_gives_every_line_of_the_report() -> None:
         "  run failed: model_timeout: 1",
         "  run limit: seconds: 1",
         "  tool tool_error: 1",
+        "Questions and refusals: none",
         "Runs:",
         "  07:35:13 done, 2 steps, 2 tool calls, cache 26.7%, $0.002468,"
         " session sess-a run run-1",
@@ -96,6 +98,7 @@ def test_a_day_with_no_events_says_so_on_every_line() -> None:
         "Cost: $0.000000",
         "By model: none",
         "Errors by kind: none",
+        "Questions and refusals: none",
         "Runs: none",
     ]
 
@@ -238,3 +241,95 @@ def test_a_summary_call_is_a_step_and_each_reduction_is_on_the_context_line() ->
     # The summary call's tokens and cost are with the replies'.
     assert "Tokens out: 60" in lines
     assert "Cost: $0.003702" in lines
+
+
+# The questions you were asked, how each ended, and the calls refused.
+
+
+def asked(run: MadeUpRun, approval_id: str, rule_id: str, **more: Any) -> None:
+    run.add("approval_asked", {"approval_id": approval_id, "rule_id": rule_id}, **more)
+
+
+def closed(run: MadeUpRun, kind: str, approval_id: str, **fields: str) -> None:
+    run.add(kind, {"approval_id": approval_id, **fields})
+
+
+def refused(run: MadeUpRun, call_id: str, rule_id: str) -> None:
+    payload = {"call_id": call_id, "text": "Refused.", "is_error": True}
+    run.add("tool_result", {**payload, "harness": "denied", "rule_id": rule_id})
+
+
+def questions_day() -> MadeUpLog:
+    """Seven questions, one of each ending and one the bench answered, and refusals."""
+    log = MadeUpLog()
+    run = log.run()
+    run.start()
+    run.request()
+    run.reply(TextPart(text="Asking."))
+    asked(run, "ap-1", "no_rule")
+    closed(run, "approval_answered", "ap-1", answer="yes", answered_by="you")
+    asked(run, "ap-2", "no_rule")
+    closed(run, "approval_answered", "ap-2", answer="no", answered_by="you")
+    asked(run, "ap-3", "tainted_outward")
+    closed(run, "approval_expired", "ap-3")
+    asked(run, "ap-4", "no_rule")
+    closed(run, "approval_superseded", "ap-4", by="message")
+    asked(run, "ap-5", "ask_put")
+    closed(run, "approval_superseded", "ap-5", by="run_end")
+    asked(run, "ap-6", "no_rule")
+    asked(run, "ap-7", "tainted_outward")
+    closed(run, "approval_answered", "ap-7", answer="no", answered_by="bench")
+    refused(run, "c1", "deny_put")
+    refused(run, "c2", "protected_path")
+    refused(run, "c3", "deny_put")
+    run.end()
+    return log
+
+
+QUESTIONS = [
+    "Questions and refusals:",
+    "  Questions asked: 7 (yes 1, no 2, no answer 1, set aside 2, still open 1)",
+    "  Asked by rule: ask_put 1, no_rule 4, tainted_outward 2",
+    "  Answered by the bench: 1",
+    "  Refused by rule: deny_put 2, protected_path 1",
+]
+
+
+def section(lines: list[str]) -> list[str]:
+    start = next(n for n, line in enumerate(lines) if line.startswith("Questions"))
+    end = next(n for n, line in enumerate(lines) if n > start and "Runs" in line)
+    return lines[start:end]
+
+
+def test_the_questions_add_up_by_ending_and_rule_with_the_refusals() -> None:
+    lines = report(questions_day().events)
+    assert section(lines) == QUESTIONS
+    assert "  tool denied: 3" in lines
+
+
+def test_a_question_closed_on_a_later_day_counts_on_the_day_it_was_asked() -> None:
+    log = MadeUpLog()
+    run = log.run()
+    run.start(at_ms=at("2026-11-26T23:59:58"))
+    asked(run, "ap-1", "no_rule", at_ms=at("2026-11-26T23:59:59"))
+    answer = {"approval_id": "ap-1", "answer": "yes", "answered_by": "you"}
+    run.add("approval_answered", answer, at_ms=at("2026-11-27T00:00:03"))
+    run.end(at_ms=at("2026-11-27T00:00:05"))
+    assert section(report(log.events)) == [
+        "Questions and refusals:",
+        "  Questions asked: 1 (yes 1, no 0, no answer 0, set aside 0, still open 0)",
+        "  Asked by rule: no_rule 1",
+    ]
+    assert section(report(log.events, "2026-11-27")) == ["Questions and refusals: none"]
+
+
+def test_with_only_refusals_the_question_lines_are_left_out() -> None:
+    log = MadeUpLog()
+    run = log.run()
+    run.start()
+    refused(run, "c1", "private_outward")
+    run.end()
+    assert section(report(log.events)) == [
+        "Questions and refusals:",
+        "  Refused by rule: private_outward 1",
+    ]

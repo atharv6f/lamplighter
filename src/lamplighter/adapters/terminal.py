@@ -29,9 +29,7 @@ _READ_BYTES = 65_536
 # tab are kept, so a reply keeps its shape, and so are emoji and the
 # zero-width joiners they are made with.
 _CONTROLS = {
-    code
-    for code in (*range(0x20), *range(0x7F, 0xA0))
-    if chr(code) not in "\n\t"
+    code for code in (*range(0x20), *range(0x7F, 0xA0)) if chr(code) not in "\n\t"
 }
 _DIRECTION = {0x061C, 0x200E, 0x200F, *range(0x202A, 0x202F), *range(0x2066, 0x206A)}
 

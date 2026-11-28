@@ -3,9 +3,10 @@
 The events are handed over one at a time, in log order, from the start of
 the log, and none is kept. What is kept across days is small: the sums of
 each run that has not ended, since a run's line covers all of its replies,
-and the model each unanswered request named, since a reply can come on the
-day after its request. A summary call is a step, and its reply is counted
-with the others.
+the model each unanswered request named, since a reply can come on the
+day after its request, and the questions of the day still waiting for
+their ending, since you can answer on the next day. A summary call is a
+step, and its reply is counted with the others.
 """
 
 from collections import Counter
@@ -14,6 +15,10 @@ from dataclasses import dataclass, field
 from typing import cast
 
 from lamplighter.core.event_types import (
+    APPROVAL_ANSWERED,
+    APPROVAL_ASKED,
+    APPROVAL_EXPIRED,
+    APPROVAL_SUPERSEDED,
     COMPACTION,
     COMPACTION_REQUEST,
     CONTEXT_TOO_LARGE,
@@ -40,6 +45,9 @@ COUNT_MISSING = (
     "Replies with a token count missing: {n}. They are in no token sum above."
 )
 _UNKNOWN_MODEL = "unknown"
+_STILL_OPEN = "still open"
+# How a question ended, in the order the report shows them.
+_ENDINGS = ("yes", "no", "no answer", "set aside", _STILL_OPEN)
 _MICROS_PER_DOLLAR = 1_000_000
 
 type _RunKey = tuple[str, str]
@@ -87,6 +95,46 @@ class _Run:
     replies: _Sums = field(default_factory=_Sums)
 
 
+@dataclass(slots=True)
+class _Questions:
+    """The questions asked on the day, how each ended, and the day's refusals."""
+
+    endings: dict[str, str] = field(default_factory=dict[str, str])
+    rules: Counter[str] = field(default_factory=Counter[str])
+    bench: int = 0
+    refused: Counter[str] = field(default_factory=Counter[str])
+
+    def asked(self, event: Event) -> None:
+        self.endings[str(event.payload.get("approval_id"))] = _STILL_OPEN
+        self.rules[str(event.payload.get("rule_id"))] += 1
+
+    def closed(self, event: Event) -> None:
+        # A question asked on another day is counted on that day.
+        approval_id = str(event.payload.get("approval_id"))
+        if approval_id not in self.endings:
+            return
+        if event.type == APPROVAL_ANSWERED:
+            self.endings[approval_id] = str(event.payload.get("answer"))
+            self.bench += event.payload.get("answered_by") == "bench"
+        elif event.type == APPROVAL_EXPIRED:
+            self.endings[approval_id] = "no answer"
+        else:
+            self.endings[approval_id] = "set aside"
+
+    def lines(self) -> list[str]:
+        rows: list[str] = []
+        if self.endings:
+            ended = Counter(self.endings.values())
+            split = ", ".join(f"{ending} {ended[ending]}" for ending in _ENDINGS)
+            rows.append(f"Questions asked: {len(self.endings)} ({split})")
+            rows.append(f"Asked by rule: {_by_rule(self.rules)}")
+        if self.bench:
+            rows.append(f"Answered by the bench: {self.bench}")
+        if self.refused:
+            rows.append(f"Refused by rule: {_by_rule(self.refused)}")
+        return _section("Questions and refusals", rows)
+
+
 class DayReport:
     """The counts of one day, built up one event at a time."""
 
@@ -105,6 +153,7 @@ class DayReport:
         self._runs: dict[_RunKey, _Run] = {}
         self._run_lines: list[str] = []
         self._context: Counter[str] = Counter()
+        self._questions = _Questions()
 
     def count(self, event: Event) -> None:
         """Take the next event of the log into the counts."""
@@ -118,6 +167,10 @@ class DayReport:
             self._result(event, today, run)
         elif event.type == RUN_END:
             self._run_end(event, today)
+        elif event.type == APPROVAL_ASKED and today:
+            self._questions.asked(event)
+        elif event.type in (APPROVAL_ANSWERED, APPROVAL_EXPIRED, APPROVAL_SUPERSEDED):
+            self._questions.closed(event)
         if today and event.type in (CONTEXT_TRIMMED, COMPACTION, CONTEXT_TOO_LARGE):
             self._context[event.type] += 1
 
@@ -147,6 +200,7 @@ class DayReport:
             lines.append(COUNT_MISSING.format(n=self._count_missing))
         errors = [f"{kind}: {n}" for kind, n in sorted(self._errors.items())]
         lines += _section("Errors by kind", errors)
+        lines += self._questions.lines()
         lines += _section("Runs", self._run_lines)
         return lines
 
@@ -193,6 +247,8 @@ class DayReport:
         word = tool_error(result.payload)
         if word is not None:
             self._errors[f"tool {word}"] += 1
+        if result.payload.get("harness") == "denied":
+            self._questions.refused[str(result.payload.get("rule_id"))] += 1
 
     def _run_end(self, ended: Event, today: bool) -> None:
         run = self._runs.pop((ended.session_id, ended.run_id or ""), None) or _Run()
@@ -234,6 +290,10 @@ def _model_row(model: str, sums: _Sums) -> str:
         f" in {sums.uncached} + {sums.read} read + {sums.written} written,"
         f" out {sums.output}, {_cost(sums)}"
     )
+
+
+def _by_rule(counts: Counter[str]) -> str:
+    return ", ".join(f"{rule} {n}" for rule, n in sorted(counts.items()))
 
 
 def _section(title: str, rows: list[str]) -> list[str]:
