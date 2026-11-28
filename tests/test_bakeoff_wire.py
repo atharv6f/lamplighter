@@ -32,6 +32,9 @@ class TickingClock:
     async def sleep(self, seconds: float) -> None:
         pass
 
+    async def sleep_until(self, when: datetime) -> None:
+        pass
+
 
 def sse(*events: object) -> bytes:
     lines = [f"data: {json.dumps(event)}\n\n" for event in events]

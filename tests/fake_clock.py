@@ -17,6 +17,7 @@ class FakeClock:
         self.seconds = 0.0
         self.wall = START
         self.slept: list[float] = []
+        self.slept_until: list[datetime] = []
 
     def monotonic(self) -> float:
         return self.seconds
@@ -28,3 +29,9 @@ class FakeClock:
         self.slept.append(seconds)
         self.seconds += seconds
         self.wall += timedelta(seconds=seconds)
+
+    async def sleep_until(self, when: datetime) -> None:
+        self.slept_until.append(when)
+        gap = max(0.0, (when - self.wall).total_seconds())
+        self.seconds += gap
+        self.wall += timedelta(seconds=gap)

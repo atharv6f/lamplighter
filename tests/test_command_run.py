@@ -110,6 +110,9 @@ class DeathAtTheLimit:
         with contextlib.suppress(ChildProcessError):
             os.waitid(os.P_PID, pid, os.WEXITED | os.WNOWAIT)
 
+    async def sleep_until(self, when: datetime) -> None:
+        raise AssertionError("a command's limit is a length of time")
+
 
 def test_a_command_that_a_limit_finds_dead_keeps_how_it_ended(tmp_path: Path) -> None:
     script = "echo $$ > pid; exec sleep 30"
