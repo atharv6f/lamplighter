@@ -38,15 +38,18 @@ model=$(field model)
 window=$(field window)
 slots=$(field concurrent_requests)
 
-# Each model's advised sampling with thinking on, and the KV cache one
-# token takes, by the model named in the weights. The KV sizes are from
-# each model's config: its layers, KV heads and head size.
-# TODO: check the sampling against each model card on the day the weights
-# are downloaded, and put the card's address beside it. Until then these
-# are the Qwen3 cards' values for thinking mode.
+# Each model's advised sampling with thinking on, from its model card,
+# and the KV cache one token takes, from its config: the full-attention
+# layers, KV heads and head size. Qwen3.6 takes the card's setting for
+# precise coding, because the work here is tool calls and code; its setting
+# for general tasks adds a presence penalty that pushes the model away from
+# repeating a path or a key it already wrote. Both settings leave the
+# presence penalty at 0, which every server already uses, so it is not sent.
+#   Qwen3.6-35B-A3B: https://huggingface.co/Qwen/Qwen3.6-35B-A3B
+#   Qwen3.8-27B: https://huggingface.co/Qwen/Qwen3.8-27B
 case $(basename "$weights") in
   *Qwen3.6-35B-A3B*) temp=0.6 top_p=0.95 top_k=20 min_p=0 kv_bytes=20480 ;;
-  *Qwen3.8-27B*) temp=0.6 top_p=0.95 top_k=20 min_p=0 kv_bytes=65536 ;;
+  *Qwen3.8-27B*) temp=1.0 top_p=0.95 top_k=20 min_p=0 kv_bytes=65536 ;;
   *)
     echo "no sampling is known for the weights $(basename "$weights")" >&2
     exit 2
@@ -54,10 +57,11 @@ case $(basename "$weights") in
 esac
 
 # The share of the GPU's working set vllm-metal may take for its weights
-# and KV pool together. vllm-metal takes 0.92 unless told, and keeps it.
-# TODO: set it from this Mac's working-set limit, as the largest step of
-# 0.05 that keeps the weights and pool under the bake-off's memory limit.
-vllm_fraction=""
+# and KV pool together. It takes 0.92 unless told. This Mac's working set
+# is 55,662,788,608 bytes, so 0.55 gives 30.6 GB, under the bake-off's
+# memory limit of 32 GB, and 0.60 would give 33.4 GB. On another Mac, take
+# the largest step of 0.05 that stays under the limit.
+vllm_fraction=0.55
 
 case $server in
   llama.cpp)
@@ -69,10 +73,6 @@ case $server in
       --temp "$temp" --top-p "$top_p" --top-k "$top_k" --min-p "$min_p"
     ;;
   vllm-metal)
-    if [ -z "$vllm_fraction" ]; then
-      echo "set vllm_fraction in $0 from this Mac's working-set limit first" >&2
-      exit 2
-    fi
     bin="$dir/.venv/bin"
     sampling="{\"temperature\": $temp, \"top_p\": $top_p, \"top_k\": $top_k, \"min_p\": $min_p}"
     exec env -i HOME="$HOME" PATH="$bin:/usr/bin:/bin" \

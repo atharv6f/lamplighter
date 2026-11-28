@@ -49,7 +49,6 @@ def started(
     tmp_path: Path,
     weights: str = "Qwen3.6-35B-A3B-Q4_K_M.gguf",
     weights_hash: str = WEIGHTS_HASH,
-    script: Path = SCRIPT,
     unknown: str = "",
     **changes: str,
 ) -> subprocess.CompletedProcess[str]:
@@ -69,7 +68,7 @@ def started(
     fields.pop(unknown, None)
     made_up_uv(tools, fields, weights_hash)
     return subprocess.run(
-        ["/bin/sh", str(script), "made-up.toml", "local", f"/made-up/{weights}"],
+        ["/bin/sh", str(SCRIPT), "made-up.toml", "local", f"/made-up/{weights}"],
         env={
             "PATH": f"{tools}{os.pathsep}/usr/bin{os.pathsep}/bin",
             "HOME": str(home),
@@ -120,10 +119,10 @@ def test_weights_of_a_model_with_no_known_sampling_are_refused(tmp_path: Path) -
     assert "no sampling is known for the weights made-up-model.gguf" in found.stderr
 
 
-def test_each_model_s_kv_size_sets_mlx_lm_s_cache_cap(tmp_path: Path) -> None:
-    for weights, kv_bytes in (
-        ("Qwen3.6-35B-A3B-4bit", 20_480),
-        ("Qwen3.8-27B-4bit", 65_536),
+def test_each_model_s_kv_size_and_sampling_reach_mlx_lm(tmp_path: Path) -> None:
+    for weights, kv_bytes, temp in (
+        ("Qwen3.6-35B-A3B-4bit", 20_480, "0.6"),
+        ("Qwen3.8-27B-4bit", 65_536, "1.0"),
     ):
         args, env = args_and_env(
             started(tmp_path, weights, server="mlx-lm 0.32.2", model="default_model")
@@ -133,34 +132,20 @@ def test_each_model_s_kv_size_sets_mlx_lm_s_cache_cap(tmp_path: Path) -> None:
             " --decode-concurrency 2 --prompt-concurrency 2"
             f" --prompt-cache-bytes {kv_bytes * 65_536 * 2}"
             " --allowed-origins http://127.0.0.1:9931"
-            " --temp 0.6 --top-p 0.95 --top-k 20 --min-p 0"
+            f" --temp {temp} --top-p 0.95 --top-k 20 --min-p 0"
         )
         assert "ANTHROPIC_API_KEY=made-up-key" not in env
-
-
-def test_vllm_metal_is_not_started_before_its_memory_share_is_set(
-    tmp_path: Path,
-) -> None:
-    found = started(tmp_path, server="vllm-metal 0.34.0")
-    assert found.returncode == 2
-    assert "set vllm_fraction" in found.stderr
-    assert "ARGS" not in found.stdout
 
 
 def test_vllm_metal_starts_with_its_parsers_limits_and_reports_off(
     tmp_path: Path,
 ) -> None:
-    script = tmp_path / "scripts" / "local_model.sh"
-    script.parent.mkdir()
-    script.write_text(
-        SCRIPT.read_text().replace('vllm_fraction=""', 'vllm_fraction="0.45"')
-    )
-    found = started(tmp_path, script=script, server="vllm-metal 0.34.0")
+    found = started(tmp_path, server="vllm-metal 0.34.0")
     args, env = args_and_env(found)
     assert args == (
         "ARGS: serve /made-up/Qwen3.6-35B-A3B-Q4_K_M.gguf --host 127.0.0.1"
         " --port 9931 --served-model-name local --max-model-len 65536"
-        " --max-num-seqs 2 --gpu-memory-utilization 0.45"
+        " --max-num-seqs 2 --gpu-memory-utilization 0.55"
         " --enable-auto-tool-choice --tool-call-parser qwen3_coder"
         " --reasoning-parser qwen3 --enable-prompt-tokens-details"
         ' --override-generation-config {"temperature": 0.6, "top_p": 0.95,'
