@@ -1,0 +1,416 @@
+"""The context step against the real Anthropic API. They cost money and need a key.
+
+The default test run leaves these out. Run each by hand:
+
+    uv run --env-file .env pytest -m live -s tests/live/test_cache_live.py::NAME
+
+Each runs the real loop in memory on the settings' frontier model, with a
+made-up front and a made-up tool that reads pages of made-up text. A
+history too long to pay for live is played first by a scripted model,
+whose replies report no counts, so the estimate reads them at the fixed
+rate. The real model takes over at the first reduction, or when the
+script runs out, and answers every summary call. Once the reduction a
+test is about is saved, the tool says there are no more pages, so the run
+ends soon after it. Each test prints what it measured and what its calls
+cost, and every run stops at its own money limit.
+
+- `test_three_steps`: three runs of one step each. The second and third
+  replies must read at least the front from the cache. About 3 cents.
+- `test_after_a_trim` and `test_after_a_compaction`: a limit of 12,000
+  tokens, and a step right after the reduction, in a tool loop whose
+  newest reply lost its reasoning to it. Both must be accepted and whole.
+  About 10 to 45 cents each, by how many steps the real model takes to
+  reach the limit, and never more than 60 cents. The real estimate counts
+  most text high, so the history must grow past the real count first.
+- `test_compaction`: a made-up history of about 60,000 tokens is summed
+  up. The summary must be whole and under its cap, and the next step must
+  read the front from the cache. About 30 to 50 cents.
+"""
+
+import asyncio
+import dataclasses
+import os
+import random
+from collections.abc import AsyncGenerator, Sequence
+from pathlib import Path
+
+import pytest
+
+from lamplighter.adapters import (
+    ScriptedModel,
+    ScriptedReply,
+    ScriptedTool,
+    ScriptedTools,
+    SystemClock,
+)
+from lamplighter.app.config import Config, load_config
+from lamplighter.app.main import build_models
+from lamplighter.core import NamedModel, TurnEnd, harness_texts, run_turn
+from lamplighter.core.event_types import (
+    COMPACTION,
+    CONTEXT_TOO_LARGE,
+    CONTEXT_TRIMMED,
+    MODEL_RESPONSE,
+)
+from lamplighter.core.reductions import summary_of
+from lamplighter.core.reply import Reply
+from lamplighter.core.reply_shape import is_whole
+from lamplighter.core.run_spec import RunSpec
+from lamplighter.ports import (
+    ErrorEvent,
+    Event,
+    Failure,
+    JsonObject,
+    Message,
+    ModelClient,
+    ModelEvent,
+    ModelProfile,
+    ModelRequest,
+    ReasoningPart,
+    TextPart,
+    ToolCallPart,
+    ToolResult,
+    ToolSpec,
+    Usage,
+    from_stored,
+)
+from tests.loop_kit import Loop, in_memory
+from tests.run_history import MODEL_NAME, SESSION, SPEC, inbound
+
+pytestmark = pytest.mark.live
+
+SETTINGS = Path(__file__).parents[2] / "lamplighter.toml"
+
+# A front long enough to be cached: the API caches nothing below a few
+# hundred tokens, and gives no error when it does not.
+FRONT_TEXT = "You read made-up reports for a made-up office.\n" + "\n".join(
+    f"Rule {n}: when a report has {n} pages, say so before reading page {n}."
+    for n in range(1, 61)
+)
+ASK = (
+    "Read the pages of the made-up report with read_page, page 1 first, one"
+    " page per reply, until it says there are no more pages. Before each call,"
+    " think about what the page before it said. Then tell me in one line how"
+    " many pages you read."
+)
+READ_PAGE = ToolSpec(
+    "read_page",
+    "Read one page of the made-up report.",
+    {
+        "type": "object",
+        "properties": {"page": {"type": "integer"}},
+        "required": ["page"],
+    },
+)
+NO_MORE = "There are no more pages. Answer now."
+REDUCTIONS = (CONTEXT_TRIMMED, COMPACTION)
+# Replies of the scripted model report no input counts, so they are never
+# an anchor and the estimate reads them at the fixed rate.
+NOT_COUNTED = Usage(None, None, None, 5)
+# Made-up words of two or three syllables, which a tokenizer splits more
+# finely than common words, so the real count is nearer the estimate.
+SYLLABLES = [
+    "ka",
+    "ve",
+    "ri",
+    "to",
+    "mu",
+    "sel",
+    "dra",
+    "pon",
+    "wix",
+    "tal",
+    "gor",
+    "nev",
+    "lim",
+    "baz",
+    "ush",
+    "ore",
+]
+
+
+def prose(seed: int, size: int) -> str:
+    rng = random.Random(seed)
+    words: list[str] = []
+    length = 0
+    while length < size:
+        word = "".join(rng.choice(SYLLABLES) for _ in range(rng.randint(2, 3)))
+        words.append(word)
+        length += len(word) + 1
+    return " ".join(words)[:size]
+
+
+def is_summary(request: ModelRequest) -> bool:
+    last = request.messages[-1].parts[-1]
+    return last == TextPart(harness_texts.SUMMARY_INSTRUCTION)
+
+
+def seed_steps(count: int, notes: int) -> list[ScriptedReply]:
+    """Scripted steps that read pages 1 on, each with `notes` characters of text."""
+    return [
+        ScriptedReply(
+            (
+                TextPart(f"Notes on page {page - 1}: " + prose(-page, notes)),
+                ToolCallPart(f"seed_{page}", "read_page", {"page": page}),
+            ),
+            "tool_calls",
+            NOT_COUNTED,
+        )
+        for page in range(1, count + 1)
+    ]
+
+
+class Played:
+    """One session on the real loop, with the page tool and a seed first.
+
+    Satisfies ModelClient, as the loop's model. A step's call goes to the
+    seed while it lasts and no reduction is saved, and every other call to
+    the real model. The tool says there are no more pages once an event
+    of the kind `stop_on` is saved.
+    """
+
+    def __init__(
+        self,
+        live: ModelClient,
+        seed: Sequence[ScriptedReply],
+        page_size: int,
+        stop_on: str,
+    ) -> None:
+        self._live = live
+        self._seed = list(seed)
+        self._page_size = page_size
+        self._stop_on = stop_on
+        self.summary_asks: list[ModelRequest] = []
+        self.live_calls = 0
+        tools = ScriptedTools([ScriptedTool(READ_PAGE, self._read_page)])
+        self.loop: Loop = in_memory(self, SystemClock(), tools)
+
+    @property
+    def profile(self) -> ModelProfile:
+        return self._live.profile
+
+    async def stream(self, request: ModelRequest) -> AsyncGenerator[ModelEvent]:
+        types = {event.type for event in await self.events()}
+        if self._seed and not types & set(REDUCTIONS) and not is_summary(request):
+            turn = self._seed.pop(0)
+            played = ScriptedModel(self.profile, [turn], random.Random(0))
+            async for event in played.stream(request):
+                yield event
+            return
+        self.live_calls += 1
+        if is_summary(request):
+            self.summary_asks.append(request)
+        async for event in self._live.stream(request):
+            yield event
+
+    async def count_tokens(self, request: ModelRequest) -> int | Failure:
+        return await self._live.count_tokens(request)
+
+    async def events(self) -> tuple[Event, ...]:
+        return await self.loop.events(SESSION)
+
+    async def run(self, spec: RunSpec, text: str, native_id: str) -> TurnEnd:
+        accepted = await self.loop.inbox.accept(inbound(native_id, text))
+        assert not isinstance(accepted, Failure), accepted
+        ended = await run_turn(SESSION, spec, self.loop.deps)
+        assert isinstance(ended, TurnEnd), ended
+        last = (await self.events())[-1]
+        print(f"the run ended {ended.reason} {last.payload.get('detail')}")
+        return ended
+
+    async def _read_page(self, arguments: JsonObject) -> ToolResult:
+        if any(event.type == self._stop_on for event in await self.events()):
+            return ToolResult(text=NO_MORE, is_error=False, effect="none")
+        page = arguments.get("page")
+        number = page if isinstance(page, int) else 0
+        text = f"Page {number}: " + prose(number, self._page_size)
+        return ToolResult(text=text, is_error=False, effect="none")
+
+
+@pytest.fixture
+def config() -> Config:
+    return load_config(SETTINGS)
+
+
+def spec_for(
+    config: Config, max_prompt_tokens: int, max_steps: int, most_micro_dollars: int
+) -> RunSpec:
+    entry = config.default_model()
+    return dataclasses.replace(
+        SPEC,
+        models=(NamedModel(MODEL_NAME, entry.profile, entry.prices),),
+        system_texts=(FRONT_TEXT,),
+        context=dataclasses.replace(
+            config.context, max_prompt_tokens=max_prompt_tokens
+        ),
+        max_steps=max_steps,
+        max_tokens=10_000_000,
+        max_micro_dollars=most_micro_dollars,
+        model_max_output=config.run.model_max_output,
+    )
+
+
+def replies(events: Sequence[Event]) -> list[tuple[Event, Reply]]:
+    return [
+        (event, from_stored(Reply, event.payload))
+        for event in events
+        if event.type == MODEL_RESPONSE
+    ]
+
+
+async def front_tokens(client: ModelClient) -> int:
+    """Count the front alone: a request with it, less the same request without it."""
+    asked = ModelRequest(
+        system=(FRONT_TEXT,),
+        messages=(Message("user", (TextPart("Hi."),)),),
+        tools=(READ_PAGE,),
+        max_output=100,
+        cache_hints=(),
+        deadline_ms=60_000,
+        retries=2,
+    )
+    whole = await client.count_tokens(asked)
+    without = await client.count_tokens(dataclasses.replace(asked, system=(), tools=()))
+    assert isinstance(whole, int) and isinstance(without, int), (whole, without)
+    return whole - without
+
+
+def show(events: Sequence[Event], played: Played) -> None:
+    total = 0
+    for event, reply in replies(events):
+        reasoning = sum(isinstance(p, ReasoningPart) for p in reply.message.parts)
+        cost = event.payload.get("cost_micro_dollars")
+        total += cost if isinstance(cost, int) else 0
+        print(f"seq {event.seq}: {reply.usage}, reasoning parts {reasoning}")
+    for event in events:
+        if event.type == COMPACTION:
+            cost = event.payload.get("cost_micro_dollars")
+            total += cost if isinstance(cost, int) else 0
+    kinds = [e.type for e in events if e.type in (*REDUCTIONS, CONTEXT_TOO_LARGE)]
+    print(
+        f"reductions {kinds}, live calls {played.live_calls}, cost ${total / 1e6:.4f}"
+    )
+
+
+def around(events: Sequence[Event], kind: str) -> tuple[Reply, Reply]:
+    """Give the newest reply before the first event of `kind`, and the next one."""
+    found = next((event for event in events if event.type == kind), None)
+    assert found is not None, f"inconclusive: the run saved no {kind}"
+    before = [reply for event, reply in replies(events) if event.seq < found.seq]
+    after = [reply for event, reply in replies(events) if event.seq > found.seq]
+    assert before and after, f"no step on both sides of the {kind}"
+    return before[-1], after[0]
+
+
+def check_accepted(reply: Reply) -> None:
+    if isinstance(reply.end, ErrorEvent):
+        failure = reply.end.failure
+        pytest.fail(
+            f"refused: {failure.kind}: {failure.message} {dict(failure.detail)}"
+        )
+    assert is_whole(reply), reply
+
+
+def check_summary(events: Sequence[Event], played: Played) -> Event:
+    """Check the first compaction holds a summary that stopped under its cap."""
+    summary = next((event for event in events if event.type == COMPACTION), None)
+    assert summary is not None, "inconclusive: the run saved no compaction"
+    reply = from_stored(Reply, summary.payload)
+    asked = played.summary_asks[0]
+    output = reply.usage.output if reply.usage else None
+    print(f"summary: cap {asked.max_output}, output {output}, end {reply.end}")
+    assert summary_of(reply) is not None, reply
+    assert isinstance(output, int) and output <= asked.max_output
+    return summary
+
+
+def reasoning_lost(reply: Reply) -> int:
+    lost = sum(isinstance(part, ReasoningPart) for part in reply.message.parts)
+    print(f"reasoning parts the reduction dropped from the newest reply: {lost}")
+    return lost
+
+
+def test_three_steps(config: Config) -> None:
+    async def measured() -> tuple[tuple[Event, ...], int, Played]:
+        models = build_models(config, os.environ["ANTHROPIC_API_KEY"], SystemClock())
+        try:
+            live = models.clients[config.default_model().name]
+            played = Played(live, (), 100, COMPACTION)
+            spec = spec_for(config, config.context.max_prompt_tokens, 5, 200_000)
+            for number, word in enumerate(("one", "two", "three")):
+                await played.run(spec, f"Say {word}. Use no tool.", f"m{number}")
+            return await played.events(), await front_tokens(live), played
+        finally:
+            await models.close()
+
+    events, front, played = asyncio.run(measured())
+    show(events, played)
+    read = [
+        reply.usage.cache_read if reply.usage else None for _, reply in replies(events)
+    ]
+    print(f"front {front} tokens, cache reads {read}")
+    assert len(read) == 3
+    assert all(isinstance(n, int) and n >= front for n in read[1:]), (front, read)
+
+
+def at_twelve_thousand(
+    config: Config, seed: list[ScriptedReply], page: int, stop_on: str
+) -> tuple[tuple[Event, ...], Played]:
+    async def measured() -> tuple[tuple[Event, ...], Played]:
+        models = build_models(config, os.environ["ANTHROPIC_API_KEY"], SystemClock())
+        try:
+            live = models.clients[config.default_model().name]
+            played = Played(live, seed, page, stop_on)
+            await played.run(spec_for(config, 12_000, 40, 600_000), ASK, "m1")
+            return await played.events(), played
+        finally:
+            await models.close()
+
+    events, played = asyncio.run(measured())
+    show(events, played)
+    return events, played
+
+
+def test_after_a_trim(config: Config) -> None:
+    # Large results, which a trim stubs.
+    events, _ = at_twelve_thousand(config, seed_steps(2, 200), 4_000, CONTEXT_TRIMMED)
+    before, after = around(events, CONTEXT_TRIMMED)
+    assert reasoning_lost(before), "inconclusive: the reply before had no reasoning"
+    check_accepted(after)
+
+
+def test_after_a_compaction(config: Config) -> None:
+    # Short results, which no trim stubs, and long notes, which only a
+    # summary can take out.
+    events, played = at_twelve_thousand(config, seed_steps(5, 2_000), 480, COMPACTION)
+    check_summary(events, played)
+    before, after = around(events, COMPACTION)
+    assert reasoning_lost(before), "inconclusive: the reply before had no reasoning"
+    check_accepted(after)
+
+
+def test_compaction(config: Config) -> None:
+    # About 200,000 characters of notes, all scripted, so the summary call
+    # is the first live call and the step after it the second.
+    async def measured() -> tuple[tuple[Event, ...], int, Played]:
+        models = build_models(config, os.environ["ANTHROPIC_API_KEY"], SystemClock())
+        try:
+            live = models.clients[config.default_model().name]
+            played = Played(live, seed_steps(80, 3_000), 300, COMPACTION)
+            limit = config.context.max_prompt_tokens
+            await played.run(spec_for(config, limit, 100, 1_000_000), ASK, "m1")
+            return await played.events(), await front_tokens(live), played
+        finally:
+            await models.close()
+
+    events, front, played = asyncio.run(measured())
+    show(events, played)
+    asked = next(event for event in events if event.type == "compaction_request")
+    print(f"summary request estimate {asked.payload.get('estimate')}")
+    summary = check_summary(events, played)
+    after = [reply for event, reply in replies(events) if event.seq > summary.seq]
+    assert after, "no step after the summary"
+    check_accepted(after[0])
+    read = after[0].usage.cache_read if after[0].usage else None
+    print(f"front {front} tokens, the step after the summary read {read}")
+    assert isinstance(read, int) and read >= front
