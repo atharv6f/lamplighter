@@ -2,7 +2,9 @@
 
 import asyncio
 import dataclasses
+import fcntl
 import os
+import threading
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -492,6 +494,29 @@ def test_a_copy_a_kill_left_linked_to_a_check_is_never_written_through(
     assert check_file(tmp_path).read_text() == "#!/bin/bash\nexit 1\n"
     assert sorted(p.name for p in (tmp_path / "checks").iterdir()) == ["notes-tidy.sh"]
     assert not (tmp_path / "jobs.toml").exists()
+
+
+def test_a_proposal_waits_while_another_process_holds_the_jobs_lock(
+    tmp_path: Path,
+) -> None:
+    # A lock taken on its own open file is held apart from the tool's, as
+    # another process's would be.
+    held = os.open(tmp_path / "jobs.toml.lock", os.O_RDWR | os.O_CREAT, 0o600)
+    fcntl.flock(held, fcntl.LOCK_EX)
+    found: list[ToolResult | Failure] = []
+    waiting = threading.Thread(
+        target=lambda: found.append(propose(tool(tmp_path), proposed(check=TIDY)))
+    )
+    waiting.start()
+    waiting.join(timeout=0.5)
+    try:
+        assert waiting.is_alive()
+        assert not (tmp_path / "jobs.toml").exists()
+        assert not check_file(tmp_path).exists()
+    finally:
+        os.close(held)
+    waiting.join()
+    assert found == [saved("evening-walk")]
 
 
 def test_a_job_the_reader_refuses_writes_no_script(tmp_path: Path) -> None:

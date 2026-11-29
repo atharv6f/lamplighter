@@ -3,7 +3,8 @@
 The file is written whole and renamed over the old one, so a kill leaves
 the old file or the new one. The new text is read back and compared
 before it is saved, so a brief that closed its own string cannot slip a
-second job in.
+second job in. A chat and the service that propose at once take turns
+on a lock beside the file, so neither saves over the other's job.
 
 A job may bring its check and its wake test as scripts. Each is shown
 whole in the question, so one that holds a character that does not show
@@ -12,9 +13,11 @@ is linked into the checks folder under its name, which never writes over
 another script, and only then is the job saved.
 """
 
+import fcntl
 import math
 import os
 import tomllib
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Literal
 
@@ -170,6 +173,7 @@ class JobProposals:
         """Write to the jobs file in `store`, read the ids used from `ledger`."""
         self._file = store / _JOBS_FILE
         self._checks = store / _CHECKS_FOLDER
+        self._lock = store / f"{_JOBS_FILE}.lock"
         self._zone = zone
         self._limits = limits
         self._ledger = ledger
@@ -210,8 +214,8 @@ class JobProposals:
         script has, is refused here, before anything is written.
         """
         if _name_of(arguments, "check") == _name_of(arguments, "wake_test") != "":
-            # One name is one file. Even one script is refused as both,
-            # since a check and a wake test read its exit 0 differently.
+            # One name is one file, which the job would name twice. The
+            # same script as both is refused too: no job needs it.
             return _refused(SAME_NAME)
         for key in _SCRIPT_KEYS:
             if key in arguments:
@@ -263,6 +267,28 @@ class JobProposals:
         newest = await self._ledger.newest_due()
         if isinstance(newest, Failure):
             return newest
+        try:
+            lock = os.open(self._lock, os.O_RDWR | os.O_CREAT, 0o600)
+        except OSError as error:
+            return Failure(
+                kind="unavailable",
+                effect="none",
+                message=f"jobs.toml's lock could not be opened: {error.strerror}.",
+                source=PROPOSE_JOB,
+            )
+        try:
+            # Held from the file's read to its write, so a chat and the
+            # service that propose at once take turns: neither saves over
+            # the other's job, or links a script into the other's save. The
+            # wait blocks the loop, but only for the other's few writes.
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            return self._added_held(job_id, arguments, newest)
+        finally:
+            os.close(lock)
+
+    def _added_held(
+        self, job_id: str, arguments: JsonObject, newest: Mapping[str, str]
+    ) -> ToolResult | Failure:
         old = self._old_text()
         if isinstance(old, ToolResult):
             return old
@@ -360,7 +386,7 @@ class JobProposals:
         A link fails when the name is taken, so a script is never written
         over another. One with exactly these bytes counts as linked, as when
         a kill came after the link. When a name was taken since the plan,
-        as another process can take it, the links this call made are taken
+        as by a check you added by hand, the links this call made are taken
         back, so a refusal leaves the folder as it found it.
         """
         made: list[Path] = []
@@ -376,19 +402,24 @@ class JobProposals:
                     f"The check {name} could not be written: {error.strerror}."
                 )
             if linked == "taken":
-                return self._unlinked(made, ADDED_SINCE.format(name=name))
+                return self._unlinked(made, name)
             if linked == "made":
                 made.append(path)
         return None
 
-    def _unlinked(self, made: list[Path], why: str) -> ToolResult | Failure:
-        # Take back this call's own links, then refuse with why.
+    def _unlinked(self, made: list[Path], taken: str) -> ToolResult | Failure:
+        # Take back this call's own links, then refuse, naming the check
+        # whose name was taken.
         try:
             for path in made:
                 path.unlink()
+            flush_folder(self._checks)
         except OSError as error:
-            return _unwritten(f"A new check could not be removed: {error.strerror}.")
-        return _refused(why)
+            return _unwritten(
+                f"A check named {taken} was added after this was proposed,"
+                f" and a new check could not be removed: {error.strerror}."
+            )
+        return _refused(ADDED_SINCE.format(name=taken))
 
     def _link(self, path: Path, data: bytes) -> Literal["made", "kept", "taken"]:
         # Whether the link was made, a script of these bytes was there, or
