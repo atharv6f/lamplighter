@@ -59,6 +59,7 @@ from lamplighter.core.run_view import (
     RunReason,
     RunView,
 )
+from lamplighter.core.undo_pending import PendingUndo
 from lamplighter.ports import (
     ErrorEvent,
     Failure,
@@ -76,6 +77,13 @@ class FinishRouting:
     """Mark each inbox row whose message is already in the log: (inbox id, seq)."""
 
     routes: tuple[tuple[int, int], ...]
+
+
+@dataclass(frozen=True, slots=True)
+class FinishUndo:
+    """Carry out the saved undo to its end, from its saved plan."""
+
+    pending: PendingUndo
 
 
 @dataclass(frozen=True, slots=True)
@@ -208,6 +216,7 @@ class Escalate:
 
 type Move = (
     FinishRouting
+    | FinishUndo
     | Idle
     | DropStops
     | StartRun
@@ -257,6 +266,10 @@ def next_move(
     routes = _already_saved(view, rows)
     if routes:
         return FinishRouting(routes)
+    # No run is open while an undo is pending: an undo is saved only with
+    # no open run, and a pending one comes before any run can start.
+    if view.pending_undo is not None:
+        return FinishUndo(view.pending_undo)
     if view.run_id is None:
         return _with_no_run(view, rows)
     if view.ending is not None:

@@ -18,6 +18,7 @@ from lamplighter.ports import (
     ModelClient,
     Outbox,
     ToolProvider,
+    Undoer,
 )
 
 
@@ -32,7 +33,9 @@ class Deps:
     `running` are not ports. They touch nothing outside the process, and
     `running` is shared by the whole of it. `daily_cap` gives the daily
     caps reached so far, read before every model call. A caller with no
-    daily caps leaves it out.
+    daily caps leaves it out. `undoer` puts the work folder's paths back
+    for an undo you said yes to. A caller that never undoes, such as a
+    trial of the bench, leaves it out.
     """
 
     log: EventLog
@@ -48,3 +51,4 @@ class Deps:
     observers: Observers
     running: RunningSessions
     daily_cap: Callable[[], Awaitable[CapsReached | Failure]] = never_reached
+    undoer: Undoer | None = None

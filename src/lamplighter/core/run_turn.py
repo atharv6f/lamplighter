@@ -23,6 +23,7 @@ from lamplighter.core.next_move import (
     Escalate,
     Expire,
     FinishRouting,
+    FinishUndo,
     Idle,
     Move,
     RunCall,
@@ -47,6 +48,7 @@ from lamplighter.core.run_ending import TurnEnd, close_run, end_run
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import RunView, view_of
 from lamplighter.core.tool_step import answer_call
+from lamplighter.core.undo_step import finish_undo
 from lamplighter.ports import Event, Failure, ToolEntry, ToolSpec, utc_text
 
 _SOURCE = "run_turn"
@@ -59,8 +61,10 @@ async def run_turn(
 
     Callers can rely on this:
 
-    - With no open run and no pending inbox row for the session, it returns
-      None and appends nothing.
+    - With no open run, no pending undo and no pending inbox row for the
+      session, it returns None and appends nothing.
+    - A pending undo is carried out to its end before anything else, so
+      no run starts while one is pending.
     - It ends at most one run, and returns that run's `TurnEnd` as soon as
       its `run_end` is saved. If more messages wait, the caller calls again.
     - It returns `Waiting` when a question to you is open and nothing has
@@ -156,6 +160,8 @@ async def _carry_out(
             )
         case RunCheck():
             return await run_check(session_id, view, move, deps)
+        case FinishUndo():
+            return await finish_undo(session_id, view, move.pending, deps)
         case EndRun():
             return await end_run(session_id, view, move, deps)
         case Idle() | CloseRun() | Wait():

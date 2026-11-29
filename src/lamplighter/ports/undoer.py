@@ -134,7 +134,7 @@ class Undoer(Protocol):
     It works in one work folder, whose handle it holds. Callers can rely on
     this:
 
-    - `changes` and `now` only read, and never follow a link.
+    - `changes`, `now` and `entry_of` only read, and never follow a link.
     - `changes` gives a reason, never a change, for an effect whose recipe
       names another work folder, or that changed a path with a part named
       `.git`.
@@ -154,6 +154,14 @@ class Undoer(Protocol):
 
     async def now(self) -> dict[str, Entry] | Failure:
         """Give every entry of the work folder now, by its path, hashes only."""
+        ...
+
+    async def entry_of(self, path: str) -> Entry | None:
+        """Give the path's entry now, hash and all, or None when nothing is there.
+
+        A path the system will not let it read is `other`, which matches
+        no side, so a caller never takes it for one.
+        """
         ...
 
     async def put_back(

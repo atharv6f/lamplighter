@@ -336,3 +336,29 @@ def test_a_folder_with_more_than_the_owner_s_bits_is_no_half_made_one(
     result = put_back(held, "d", None, Entry("dir", mode=0o755))
     assert result == PutBack("changed_since")
     assert now(held) == {"d": Entry("dir", mode=0o750)}
+
+
+def entry_of(held: Held, path: str) -> Entry | None:
+    return asyncio.run(held.undoer.entry_of(path))
+
+
+def test_entry_of_gives_a_path_as_now_lists_it(held: Held, tmp_path: Path) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "secret.txt").write_bytes(b"Made-up words outside.\n")
+    (held.work / "d").mkdir()
+    os.chmod(held.work / "d", 0o750)
+    written(held, "d/a.txt", OLD, 0o600)
+    os.symlink(str(outside), held.work / "out")
+    listed = now(held)
+    for path in ("d", "d/a.txt", "out"):
+        assert entry_of(held, path) == listed[path]
+    assert entry_of(held, "d/gone.txt") is None
+
+
+def test_entry_of_never_reads_through_a_link(held: Held, tmp_path: Path) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "secret.txt").write_bytes(b"Made-up words outside.\n")
+    os.symlink(str(outside), held.work / "out")
+    assert entry_of(held, "out/secret.txt") is None

@@ -3,19 +3,23 @@
 from collections.abc import Sequence
 
 from lamplighter.core.event_types import (
+    EFFECTS_UNDONE,
     MODEL_RESPONSE,
     READ_VERSION,
     TOOL_RESULT,
 )
-from lamplighter.core.harness_texts import EMPTY_REPLY_NOTE, run_end_note
+from lamplighter.core.harness_texts import EMPTY_REPLY_NOTE, run_end_note, undo_note
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import as_sent_back, is_empty, is_whole
+from lamplighter.core.undo_plan import UndoScope
+from lamplighter.core.undo_text import scope_words
 from lamplighter.core.user_message import shown_text
 from lamplighter.ports import (
     RUN_END,
     USER_MESSAGE,
     Event,
     Failure,
+    JsonObject,
     Message,
     Part,
     TextPart,
@@ -29,13 +33,13 @@ _SOURCE = "transcript"
 def rebuild_messages(events: Sequence[Event]) -> tuple[Message, ...] | Failure:
     """Give the transcript of one session's events, oldest first.
 
-    A user message, a tool result, the note after an empty reply and the
-    note after a run that did not end `done` each add a part on the user
-    side. The user side parts between two replies become one message, tool
-    results first and texts after, each in event order. A whole reply is
-    added as one assistant message, without its blank text parts. A reply
-    that failed or was refused is left out, and no missing tool result is
-    ever made up. Every other event adds nothing.
+    A user message, a tool result, the note after an empty reply, the note
+    after a run that did not end `done` and the note after an undo each add
+    a part on the user side. The user side parts between two replies become
+    one message, tool results first and texts after, each in event order.
+    A whole reply is added as one assistant message, without its blank
+    text parts. A reply that failed or was refused is left out, and no
+    missing tool result is ever made up. Every other event adds nothing.
 
     Gives `needs_user` for a type or version this code cannot read, and
     `fatal` for a payload that does not fit its type.
@@ -85,7 +89,18 @@ def _read(event: Event) -> TextPart | ToolResultPart | Message | None:
             raise ValueError("a run_end names its reason")
         note = run_end_note(reason)
         return None if note is None else TextPart(text=note)
+    if event.type == EFFECTS_UNDONE:
+        return TextPart(text=_undo_note(event.payload))
     return None
+
+
+def _undo_note(payload: JsonObject) -> str:
+    scope, undone = payload.get("scope"), payload.get("undone")
+    left = payload.get("left")
+    if not isinstance(undone, list) or type(left) is not int:
+        raise ValueError("effects_undone counts what it put back and what it left")
+    words = scope_words(from_stored(UndoScope, scope))
+    return undo_note(words, len(undone), left)
 
 
 def _from_reply(reply: Reply) -> TextPart | Message | None:

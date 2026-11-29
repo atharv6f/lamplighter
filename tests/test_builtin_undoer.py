@@ -5,6 +5,7 @@ import json
 import os
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -437,3 +438,29 @@ def test_a_rename_that_fails_leaves_no_file_beside(
     put = asyncio.run(BuiltinUndoer(str(work), blobs).put_back("a.txt", after, before))
     assert put == PutBack("failed", "a.txt could not be put back: Made-up refusal")
     assert os.listdir(work) == ["a.txt"]
+
+
+def test_a_path_whose_folder_cannot_be_opened_is_other(
+    work: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (work / "d").mkdir()
+    (work / "d" / "a.txt").write_bytes(OLD)
+    real = os.open
+
+    def refusing(path: Any, *args: Any, **kwargs: Any) -> int:
+        if path == "d":
+            raise PermissionError(13, "Made-up refusal.")
+        return real(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "open", refusing)
+    undoer = BuiltinUndoer(str(work), Counted())
+    assert asyncio.run(undoer.entry_of("d/a.txt")) == Entry("other")
+
+
+@pytest.mark.parametrize("path", ["../outside.txt", "/etc/hosts", "a//b", "./a"])
+def test_entry_of_a_path_that_is_not_below_the_folder_is_a_bug(
+    work: Path, path: str
+) -> None:
+    undoer = BuiltinUndoer(str(work), Counted())
+    with pytest.raises(ValueError, match="not a path below the work folder"):
+        asyncio.run(undoer.entry_of(path))

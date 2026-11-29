@@ -30,6 +30,7 @@ from lamplighter.core.reply_shape import is_whole, tool_calls
 from lamplighter.core.route_signals import standing_signal
 from lamplighter.core.session_privacy import session_is_private
 from lamplighter.core.taint import holds_outside_text
+from lamplighter.core.undo_pending import PendingUndo, pending_undo
 from lamplighter.ports import (
     RUN_END,
     RUN_STARTED,
@@ -208,7 +209,7 @@ type ContextFailure = FailedCompaction | ContextTooLarge
 class RunView:
     """What the session's events say about its open run, and nothing else.
 
-    With no open run, every field after `session_size` is empty. What the
+    With no open run, every field after `pending_undo` is empty. What the
     run has used is summed over its saved events, so a resumed run keeps
     counting from where it was.
 
@@ -238,7 +239,8 @@ class RunView:
     holds text you did not type, such as a forwarded message.
     `open_requests` is the number of the session's questions that no event
     has closed yet. `verdict` is the open run's saved `check_verdict`,
-    which a run has at most one of.
+    which a run has at most one of. `pending_undo` is the undo saved at
+    your yes whose `effects_undone` is not saved yet.
     """
 
     last_seq: int
@@ -248,6 +250,7 @@ class RunView:
     tainted: bool = False
     open_requests: int = 0
     session_size: int | None = None
+    pending_undo: PendingUndo | None = None
     run_id: str | None = None
     config_id: str | None = None
     step: int = 0
@@ -314,6 +317,7 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
             tainted=any(holds_outside_text(event) for event in events),
             open_requests=sum(not request.closed for request in requests.values()),
             session_size=_session_size(events, start),
+            pending_undo=pending_undo(events),
         )
         if start is None:
             return base

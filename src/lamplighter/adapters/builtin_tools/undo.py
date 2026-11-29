@@ -95,6 +95,12 @@ class BuiltinUndoer:
             )
         return {path: _entry_of(raw) for path, raw in entries.items()}
 
+    async def entry_of(self, path: str) -> Entry | None:
+        """Give the path's entry now, hash and all, or None when nothing is there."""
+        _parts(path)
+        now = await asyncio.to_thread(_now_at, self._work, path)
+        return Entry("other") if isinstance(now, PutBack) else now
+
     async def put_back(
         self, path: str, after: Entry | None, before: Entry | None
     ) -> PutBack | Failure:

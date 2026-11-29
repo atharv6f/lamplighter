@@ -45,12 +45,11 @@ def plan_text(plan: UndoPlan, most_paths: int | None) -> str:
 def _first_line(plan: UndoPlan) -> str:
     count = len(plan.items)
     effects = "1 effect" if count == 1 else f"{count} effects"
-    return (
-        f"Undo of {_scope_words(plan.scope)} of session {plan.session_id}: {effects}."
-    )
+    return f"Undo of {scope_words(plan.scope)} of session {plan.session_id}: {effects}."
 
 
-def _scope_words(scope: UndoScope) -> str:
+def scope_words(scope: UndoScope) -> str:
+    """Name what an undo covers, as "run 3" or "effect 12"."""
     if scope.effect_id is not None:
         return f"effect {scope.effect_id}"
     if scope.and_later:
