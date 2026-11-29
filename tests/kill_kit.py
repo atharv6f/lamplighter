@@ -76,7 +76,7 @@ from tests.projection_checks import quick_wrong
 from tests.real_folder import RealFolder, new_folder
 from tests.run_history import MODEL_NAME, SESSION, SPEC
 from tests.span_checks import spans_wrong
-from tests.waiting_clock import JumpingClock, WaitingClock
+from tests.waiting_clock import JumpingClock, JumpingPastThreadsClock, WaitingClock
 
 type Point = tuple[int, When]
 type Turn = ScriptedReply | ScriptedBreak
@@ -124,6 +124,10 @@ class Scenario:
     whenever every task waits, or stands still. The built-in tools wait on
     threads and processes, which a jump would take for a long wait, so for
     them time stands, except where a command is meant to outlast a limit.
+    Then time waits for their threads, such as the copy before a command,
+    and jumps only while a command runs. With `arrives_on` set to
+    `command`, `during_tool` arrives when a command on the folder starts,
+    after the copy before it.
     """
 
     name: str
@@ -288,7 +292,7 @@ async def _one_process(
     tools: ToolProvider = (
         _tools(world, arrival)
         if scenario.tools == "notes"
-        else ArrivingTools(_changing(world, made), arrival)
+        else ArrivingTools(_changing(world, made, arrival), arrival)
     )
     deps = Deps(
         log=CountedLog(stores.log, counter),
@@ -330,10 +334,10 @@ def _no_line(line: str) -> None:
     pass
 
 
-def _changing(world: World, made: WorldTools) -> ToolProvider:
+def _changing(world: World, made: WorldTools, arrival: Arrival) -> ToolProvider:
     if world.folder is None:
         return made
-    return world.folder.tools(world.stores.blobs)
+    return world.folder.tools(world.stores.blobs, arrival.now)
 
 
 def run_process(
@@ -361,10 +365,18 @@ def run_process(
     return counter
 
 
+def _clock(scenario: Scenario) -> WaitingClock:
+    if scenario.clock == "still":
+        return WaitingClock()
+    if scenario.tools == "folder":
+        return JumpingPastThreadsClock()
+    return JumpingClock()
+
+
 def new_world(scenario: Scenario) -> World:
     """Give a world with the scenario's messages waiting in the inbox."""
     world = World(
-        clock=JumpingClock() if scenario.clock == "jumping" else WaitingClock(),
+        clock=_clock(scenario),
         folder=new_folder() if scenario.tools == "folder" else None,
     )
 

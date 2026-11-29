@@ -47,12 +47,17 @@ class _File:
     steady: bool
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(slots=True)
 class _Walked:
-    """The manifest's entries by path, and what was read of each file."""
+    """The manifest's entries by path, what was read of each file, and their size.
+
+    `size` adds up each file's size as the walk first saw it, before any
+    read, so a file past the bound is never hashed.
+    """
 
     entries: dict[str, JsonObject]
     files: dict[str, _File]
+    size: int = 0
 
 
 class FolderCopies:
@@ -94,7 +99,8 @@ class FolderCopies:
 
         It is `no_copy` when either walk was past the bounds. None when the
         "after" manifest could not be saved: the command has run, so its
-        result stands, and its undo then says it has no copy.
+        result stands. An effect with no recipe is one undo says it has no
+        copy of, and the run's reply says so under "Cannot undo".
         """
         if before is None:
             return NO_COPY
@@ -124,7 +130,8 @@ class FolderCopies:
             return "yes"
         data = await asyncio.to_thread(_bytes_of, self._work, path, handle.size)
         if data is None or hashlib.sha256(data).hexdigest() != handle.sha256:
-            # It changed since the walk read it.
+            # It changed since the walk read it, or went, or a second read
+            # failed: either way these bytes cannot be kept.
             return "changing"
         saved = await self._blobs.put(data, _FILE_TYPE)
         if isinstance(saved, Failure):
@@ -162,7 +169,6 @@ def _walk(work: WorkFolder) -> _Walked | None:
     It blocks.
     """
     walked = _Walked({}, {})
-    total = 0
     # A handle of its own on the root, so this walk shares no read position.
     folders = [("", os.open(".", _FOLDER_FLAGS, dir_fd=work.fd))]
     try:
@@ -171,11 +177,11 @@ def _walk(work: WorkFolder) -> _Walked | None:
             try:
                 for name in sorted(os.listdir(fd)):
                     path = prefix + name
-                    if not _add(walked, fd, name, path, folders):
-                        continue
-                    read = walked.files.get(path)
-                    total += 0 if read is None else read.size
-                    if len(walked.entries) > MOST_ENTRIES or total > MOST_FILE_BYTES:
+                    _add(walked, fd, name, path, folders)
+                    if (
+                        len(walked.entries) > MOST_ENTRIES
+                        or walked.size > MOST_FILE_BYTES
+                    ):
                         return None
             finally:
                 os.close(fd)
@@ -187,42 +193,69 @@ def _walk(work: WorkFolder) -> _Walked | None:
 
 def _add(
     walked: _Walked, folder: int, name: str, path: str, folders: list[tuple[str, int]]
-) -> bool:
-    """Add one entry, and a folder to the walk. False for a name gone already."""
+) -> None:
+    """Add one entry, and a folder to the walk. A name gone already adds nothing.
+
+    An entry the system will not let the walk read is `other`, which an
+    undo refuses to touch, so one odd entry never stops a command.
+    """
     try:
         seen = os.stat(name, dir_fd=folder, follow_symlinks=False)
+        entry = _entry(walked, folder, name, path, seen, folders)
     except FileNotFoundError:
-        return False
+        return
+    except OSError:
+        entry = {"kind": "other"}
+    if entry is not None:
+        walked.entries[path] = entry
+
+
+def _entry(
+    walked: _Walked,
+    folder: int,
+    name: str,
+    path: str,
+    seen: os.stat_result,
+    folders: list[tuple[str, int]],
+) -> JsonObject | None:
+    """Give the entry of what `seen` found. None past the bytes bound."""
     mode = stat.S_IMODE(seen.st_mode)
-    entry: JsonObject = {"kind": "other"}
     if stat.S_ISLNK(seen.st_mode):
-        entry = {"kind": "link", "to": os.readlink(name, dir_fd=folder)}
-    elif stat.S_ISDIR(seen.st_mode):
+        return {"kind": "link", "to": os.readlink(name, dir_fd=folder)}
+    if stat.S_ISDIR(seen.st_mode):
         try:
             folders.append((path + "/", os.open(name, _FOLDER_FLAGS, dir_fd=folder)))
-            entry = {"kind": "dir", "mode": mode}
         except OSError:
             # A folder that cannot be read cannot be copied whole, so it
             # stays `other`, which an undo refuses to touch.
-            pass
-    elif stat.S_ISREG(seen.st_mode):
-        read = _read_file(folder, name, seen.st_size)
-        if read is not None:
-            walked.files[path] = read
-            entry = {"kind": "file", "mode": mode, "hash": read.check}
-    walked.entries[path] = entry
-    return True
+            return {"kind": "other"}
+        return {"kind": "dir", "mode": mode}
+    if not stat.S_ISREG(seen.st_mode):
+        return {"kind": "other"}
+    walked.size += seen.st_size
+    if walked.size > MOST_FILE_BYTES:
+        # Past the bound the walk gives no copy, so no read is wasted.
+        return None
+    read = _read_file(folder, name, seen.st_size)
+    if read is None:
+        return {"kind": "other"}
+    walked.files[path] = read
+    return {"kind": "file", "mode": mode, "hash": read.check}
 
 
 def _read_file(folder: int, name: str, size: int) -> _File | None:
     """Hash a file, and read it again once if it changed while it was read.
 
-    None when it cannot be opened, or is not a regular file once opened.
+    The second read takes the size the file has then, so a file that grew
+    once and then held still is kept. None when it cannot be opened, or is
+    not a regular file once opened. A read the system refuses raises, and
+    the walk lists the entry as `other`.
     """
     first = _hash_once(folder, name, size)
     if first is None or first.steady:
         return first
-    return _hash_once(folder, name, size)
+    again = os.stat(name, dir_fd=folder, follow_symlinks=False)
+    return _hash_once(folder, name, again.st_size)
 
 
 def _hash_once(folder: int, name: str, size: int) -> _File | None:
@@ -254,7 +287,10 @@ def _hash_once(folder: int, name: str, size: int) -> _File | None:
 
 
 def _bytes_of(work: WorkFolder, path: str, size: int) -> bytes | None:
-    """Read a file the walk found, through the handle, or None when it is gone."""
+    """Read a file the walk found, through the handle.
+
+    None when it is gone, or can no longer be opened or read.
+    """
     *folders, name = path.split("/")
     try:
         fd = os.open(".", _FOLDER_FLAGS, dir_fd=work.fd)
@@ -278,6 +314,8 @@ def _bytes_of(work: WorkFolder, path: str, size: int) -> bytes | None:
         while left > 0 and (chunk := os.read(file, min(left, _CHUNK))):
             chunks.append(chunk)
             left -= len(chunk)
+    except OSError:
+        return None
     finally:
         os.close(file)
     return b"".join(chunks)
