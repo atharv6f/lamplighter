@@ -276,6 +276,12 @@ from lamplighter.ports.rollout_ledger import (
     WithdrawWhy,
 )
 from lamplighter.ports.rollout_state import Rollout, RolloutState, Stage, rollout_state
+from lamplighter.ports.screen import (
+    MOST_PROMPT_BYTES,
+    MOST_SCORE_PPM,
+    Screen,
+    WindowScore,
+)
 from lamplighter.ports.secret_store import NAME_PATTERN, Secret, SecretStore
 from lamplighter.ports.test_rules import RepoEnv, TestRules
 from lamplighter.ports.tool_provider import (
@@ -677,4 +683,8 @@ __all__ = [
     "entries_match",
     "now_matches",
     "on_the_way",
+    "MOST_PROMPT_BYTES",
+    "MOST_SCORE_PPM",
+    "Screen",
+    "WindowScore",
 ]

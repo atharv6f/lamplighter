@@ -119,6 +119,9 @@ READS: Mapping[str, frozenset[str]] = {
     "ConfigStore": frozenset({"get", "ids"}),
     "RolloutLedger": frozenset({"rows"}),
     "Workspace": frozenset({"newest", "workspaces"}),
+    # The screen changes nothing: a kill during a score is a kill before
+    # the batch of screen results.
+    "Screen": frozenset({"score"}),
 }
 
 # Each event type `EventLog.append` may be given. A batch reaches the point

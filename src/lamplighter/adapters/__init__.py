@@ -4,6 +4,7 @@ from lamplighter.adapters.counting_ids import CountingIds
 from lamplighter.adapters.drive import flush_folder, write_flushed
 from lamplighter.adapters.fake_check import FakeCheck, HeldCheck
 from lamplighter.adapters.fake_executor import FakeExecutor
+from lamplighter.adapters.fake_screen import AIMED_MARKER, FakeScreen
 from lamplighter.adapters.fake_secrets import FakeSecrets
 from lamplighter.adapters.file_blob_store import BlobTotals, FileBlobStore
 from lamplighter.adapters.file_config_store import FileConfigStore
@@ -31,6 +32,7 @@ from lamplighter.adapters.system_ids import SystemIds
 from lamplighter.adapters.terminal import TerminalChannel, shown
 
 __all__ = [
+    "AIMED_MARKER",
     "flush_folder",
     "write_flushed",
     "shown",
@@ -47,6 +49,7 @@ __all__ = [
     "ScriptedChannel",
     "ScriptedTool",
     "ScriptedTools",
+    "FakeScreen",
     "FakeSecrets",
     "KeychainSecrets",
     "SystemIds",
