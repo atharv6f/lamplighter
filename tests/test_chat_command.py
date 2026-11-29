@@ -1046,19 +1046,21 @@ def test_the_chat_keeps_the_count_of_the_day_s_runs(tmp_path: Path) -> None:
 
     def person(screen: Screen) -> None:
         keyboard.type(b"Hello.\n")
-        if screen.wait_for("Answer 1.\n> "):
+        if screen.wait_for(f"{passed('Answer 1.')}\n> "):
             keyboard.type(b"Again.\n")
-            screen.wait_for("00:00 UTC.]\n> ")
+            screen.wait_for("daily_cap.]\n> ")
         keyboard.close()
 
     code, screen, errors = chat_with(tmp_path, keyboard, person=person, config=config)
     assert (code, errors) == (0, "")
     session = screen.splitlines()[0].removeprefix("Session ")
-    assert screen == (
-        f"Session {session}\n"
-        "> [model call 1]\nAnswer 1.\n> "
+    capped = not_run_footed(
         "[Today's runs have reached the cap of 1 set in lamplighter.toml, so this"
-        " run did not start. It resets at 00:00 UTC.]\n> "
+        " run did not start. It resets at 00:00 UTC.]",
+        "limit, daily_cap",
+    )
+    assert screen == (
+        f"Session {session}\n> [model call 1]\n{passed('Answer 1.')}\n> {capped}\n> "
     )
 
 

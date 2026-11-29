@@ -32,6 +32,7 @@ from lamplighter.ports import (
     ToolCallPart,
     utc_text,
 )
+from tests.footer_kit import passed
 from tests.loop_kit import Loop, in_memory, in_order, note_tools
 from tests.model_by_request import ModelByRequest
 from tests.question_kit import (
@@ -233,7 +234,7 @@ def test_chats_are_carried_on_before_other_sessions_each_oldest_first() -> None:
         "sess-late-chat",
         "sess-other",
     ]
-    assert [out.text for out in made.phone.sent] == ["Done."]
+    assert [out.text for out in made.phone.sent] == [passed("Done.")]
 
 
 def test_a_message_saved_while_the_worker_runs_is_taken_up_when_it_is_woken() -> None:
@@ -253,7 +254,7 @@ def test_a_message_saved_while_the_worker_runs_is_taken_up_when_it_is_woken() ->
         await asyncio.wait([task, sender])
 
     asyncio.run(scenario())
-    assert [out.text for out in made.phone.sent] == ["Done."]
+    assert [out.text for out in made.phone.sent] == [passed("Done.")]
     # The worker wakes the sender, so the reply does not wait for its round.
     assert made.phone.sent_at == [0.0]
     assert made.ready.working is None
@@ -272,7 +273,10 @@ def test_a_private_message_runs_its_session_with_the_private_parts() -> None:
 
     asyncio.run(scenario())
     assert made.specs == [True, False]
-    assert [out.text for out in made.screen.sent] == ["Done, privately.", "Done."]
+    assert [out.text for out in made.screen.sent] == [
+        passed("Done, privately."),
+        passed("Done."),
+    ]
 
 
 def test_an_open_run_left_by_a_kill_is_made_ready_at_the_start() -> None:
