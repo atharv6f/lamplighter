@@ -99,6 +99,7 @@ from lamplighter.app.bench_settings import (
     BenchSettings,
     harbor_version,
     load_bench_settings,
+    read_rollout_rule,
 )
 from lamplighter.app.bench_trial import (
     TrialParts,
@@ -722,6 +723,7 @@ def service_parts(
         code_revision=code_revision(REPO_ROOT),
         pid=os.getpid(),
         rollout=rollout_ledger(config.store.dir),
+        rollout_rule=read_rollout_rule(REPO_ROOT / "bench" / "rollout_rule.toml"),
         configs=config_store(config.store.dir),
         place=place,
     )

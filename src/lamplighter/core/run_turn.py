@@ -41,6 +41,7 @@ from lamplighter.core.next_move import (
     next_move,
 )
 from lamplighter.core.not_taken import drop_press, use_up
+from lamplighter.core.rehearsals import rehearsal_tools
 from lamplighter.core.route_step import is_private, route_step
 from lamplighter.core.routing import (
     finish_routing,
@@ -104,14 +105,19 @@ async def run_turn(
         deps.running.end(session_id)
 
 
-async def _passes(
-    session_id: str, spec: RunSpec, deps: Deps
-) -> TurnEnd | Waiting | Failure | None:
+def _listed(spec: RunSpec, deps: Deps) -> tuple[ToolEntry, ...]:
+    # The tools a run's model is told of, which are the ones it can call.
     listed = described(
         with_memory(deps.tools.list_tools(), spec.memory),
         dict(spec.tool_descriptions),
     )
-    entries = {entry.spec.name: entry for entry in listed}
+    return rehearsal_tools(listed) if spec.kind == "shadow" else listed
+
+
+async def _passes(
+    session_id: str, spec: RunSpec, deps: Deps
+) -> TurnEnd | Waiting | Failure | None:
+    entries = {entry.spec.name: entry for entry in _listed(spec, deps)}
     events: list[Event] = []
     while True:
         # Cleared before the inbox is read: a stop saved before this finds

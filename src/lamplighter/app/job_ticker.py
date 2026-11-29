@@ -16,6 +16,7 @@ from zoneinfo import ZoneInfo
 from lamplighter.adapters.drive import replace_flushed
 from lamplighter.app.chat import Tooling, run_spec
 from lamplighter.app.config import Config
+from lamplighter.app.config_record import config_record
 from lamplighter.core import (
     NO_JOBS,
     JobsReading,
@@ -40,6 +41,7 @@ from lamplighter.ports import (
     OccurrenceRow,
     Outbound,
     Outbox,
+    config_record_id,
     job_notice_out_id,
     utc_text,
 )
@@ -61,7 +63,8 @@ class JobParts:
     gives the health checks of the models that stay on this Mac in the
     config a private job would run on now, one of which it needs. `tell`
     sends a service notice to Telegram, and `wake` wakes the worker and the
-    sender once a tick has put work in.
+    sender once a tick has put work in. `rehearse(row)` puts the rehearsal
+    of an occurrence whose run starts, when one is wanted.
     """
 
     folder: Path
@@ -74,6 +77,7 @@ class JobParts:
     local_models: Callable[[], Awaitable[Mapping[str, HealthCheck] | Failure]]
     tell: Callable[[str], Awaitable[None]]
     wake: Callable[[], None]
+    rehearse: Callable[[OccurrenceRow], Awaitable[Failure | None]]
 
 
 class JobTicker:
@@ -220,6 +224,11 @@ class JobTicker:
                 return answers
             if not answers:
                 return await self._refuse(row)
+        # The rehearsal goes in before the brief, so a kill between them
+        # puts it again with the brief at the next tick.
+        rehearsed = await parts.rehearse(row)
+        if rehearsed is not None:
+            return rehearsed
         accepted = await parts.inbox.accept(job_inbound(row))
         return accepted if isinstance(accepted, Failure) else None
 
@@ -310,7 +319,8 @@ def job_settings(config: Config, row: OccurrenceRow) -> Config:
     so a change to the jobs file never changes a run already claimed. A
     budget is never above the run setting in force: the row holds the
     setting of when it was written, which may since have been lowered.
-    The wait is in the config id, as every run setting is.
+    The wait is in the config id, as every run setting is. The portable id
+    stays the given config's.
     """
     job, _ = job_of(row)
     limits = config.run
@@ -321,7 +331,10 @@ def job_settings(config: Config, row: OccurrenceRow) -> Config:
         max_micro_dollars=min(job.max_micro_dollars, limits.max_micro_dollars),
     )
     policy = dataclasses.replace(config.policy, approval_minutes=job.wait_hours * 60)
-    return dataclasses.replace(config, run=run, policy=policy)
+    # The job runs on the config it was given, so its runs save that
+    # config's portable id, which a later run of the session is built from.
+    own = config.stored_as or config_record_id(config_record(config))
+    return dataclasses.replace(config, run=run, policy=policy, stored_as=own)
 
 
 def job_spec(

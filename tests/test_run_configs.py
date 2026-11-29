@@ -6,6 +6,8 @@ from collections.abc import Sequence
 
 from lamplighter.adapters.in_memory import InMemoryRolloutLedger
 from lamplighter.core import NO_CONFIG, ConfigRunParts, RunConfigs, TurnParts
+from lamplighter.core.observers import ModelCallStarted, Observers
+from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.ports import (
     RUN_STARTED,
@@ -30,9 +32,10 @@ PRIVATE_DEPS = dataclasses.replace(DEPS, models={})
 class Built:
     """Each config's parts, told apart by the config id their specs carry."""
 
-    def __init__(self, failure: Failure | None = None) -> None:
+    def __init__(self, failure: Failure | None = None, deps: Deps = DEPS) -> None:
         self.asked: list[str] = []
         self._failure = failure
+        self._deps = deps
 
     async def __call__(self, config_id: str) -> ConfigRunParts | Failure:
         self.asked.append(config_id)
@@ -49,7 +52,12 @@ class Built:
                 spec(private), portable_config_id=f"{config_id} for {row.key}"
             )
 
-        return ConfigRunParts(DEPS, PRIVATE_DEPS, spec, job_spec)
+        def shadow_spec(row: OccurrenceRow) -> RunSpec:
+            return dataclasses.replace(
+                spec(False), portable_config_id=f"{config_id} rehearsing {row.key}"
+            )
+
+        return ConfigRunParts(self._deps, PRIVATE_DEPS, spec, job_spec, shadow_spec)
 
 
 class Unreadable(InMemoryRolloutLedger):
@@ -157,3 +165,48 @@ def test_with_no_active_config_no_run_starts() -> None:
 def test_a_failure_of_the_ledger_or_of_the_parts_is_given_as_it_is() -> None:
     assert turn(Unreadable()) == GONE
     assert turn(ledger(override(FIRST, None)), built=Built(GONE)) == GONE
+
+
+def in_shadow(config: str = SECOND, active: str = FIRST) -> list[RolloutRow]:
+    """Give the rows from the first override to a candidate in shadow."""
+    return in_share(config, active)[:4]
+
+
+async def shown(started: ModelCallStarted) -> None:
+    del started
+
+
+# Parts whose runs a chat attached to the session would be shown.
+WATCHED = dataclasses.replace(DEPS, observers=Observers(before_model=(shown,)))
+
+
+def rehearsal(
+    rollout: InMemoryRolloutLedger, events: Sequence[Event] = ()
+) -> TurnParts | None | Failure:
+    chooser = RunConfigs(rollout, Built(deps=WATCHED))
+    return asyncio.run(chooser.rehearsal(events, row_of()))
+
+
+def test_a_rehearsal_takes_the_candidate_in_shadow_with_nobody_watching() -> None:
+    found = rehearsal(ledger(*in_shadow()))
+    assert isinstance(found, TurnParts), found
+    assert found.spec.portable_config_id == f"{SECOND} rehearsing {row_of().key}"
+    assert found.deps == dataclasses.replace(WATCHED, observers=Observers())
+
+
+def test_a_rehearsal_that_has_not_started_once_the_shadow_is_over_never_starts() -> (
+    None
+):
+    assert rehearsal(ledger(*in_share())) is None
+    assert rehearsal(ledger(override(FIRST, None))) is None
+
+
+def test_a_rehearsal_already_open_carries_on_on_its_config() -> None:
+    found = rehearsal(ledger(*in_share()), open_on(SECOND))
+    assert isinstance(found, TurnParts), found
+    assert found.spec.portable_config_id == f"{SECOND} rehearsing {row_of().key}"
+
+
+def test_a_failure_of_the_ledger_ends_a_rehearsal_s_turn() -> None:
+    chooser = RunConfigs(Unreadable(), Built())
+    assert asyncio.run(chooser.rehearsal((), row_of())) == GONE

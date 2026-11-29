@@ -1,9 +1,11 @@
 """The spec and parts of a turn's run, from the stored config that run takes."""
 
+import dataclasses
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 
 from lamplighter.core.job_runs import job_of
+from lamplighter.core.observers import Observers
 from lamplighter.core.run_config import RunFrom, config_for_run
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_spec import RunSpec
@@ -27,13 +29,15 @@ class ConfigRunParts:
     `deps` and `spec(private)` are for an ordinary session. `private_deps`
     has the web closed, for a session that is private. A job's session
     runs on `job_spec(row, private)`, built from the job its row holds and
-    private when the session is.
+    private when the session is. A shadow session rehearses the job of its
+    row on `shadow_spec(row)`, with `deps`: no private job is rehearsed.
     """
 
     deps: Deps
     private_deps: Deps
     spec: Callable[[bool], RunSpec]
     job_spec: Callable[[OccurrenceRow, bool], RunSpec]
+    shadow_spec: Callable[[OccurrenceRow], RunSpec]
 
 
 @dataclass(frozen=True)
@@ -57,6 +61,8 @@ class RunConfigs:
       revert is seen by the next run that starts.
     - `needs_user` with `NO_CONFIG` when the ledger names no active config,
       and a failure of the ledger or of `built` as it is.
+    - A rehearsal that has not started gets None once its rollout has left
+      the shadow stage, so it never starts.
     """
 
     def __init__(
@@ -85,6 +91,25 @@ class RunConfigs:
         spec = parts.spec(private) if job is None else parts.job_spec(job, private)
         return TurnParts(spec, parts.private_deps if private else parts.deps)
 
+    async def rehearsal(
+        self, events: Sequence[Event], row: OccurrenceRow
+    ) -> TurnParts | None | Failure:
+        """Give the parts of a turn of a shadow session, which rehearses `row`.
+
+        `events` is the session's log. None when the rehearsal is not to
+        start: no candidate is in shadow.
+        """
+        run = RunFrom("shadow", row.key, private=False, first_config=None)
+        config_id = await _config_id(self._rollout, events, run)
+        if config_id is None or isinstance(config_id, Failure):
+            return config_id
+        parts = await self._built(config_id)
+        if isinstance(parts, Failure):
+            return parts
+        # Nobody watches a rehearsal, so no line of it is shown anywhere.
+        deps = dataclasses.replace(parts.deps, observers=Observers())
+        return TurnParts(parts.shadow_spec(row), deps)
+
 
 async def run_config_id(
     rollout: RolloutLedger, events: Sequence[Event], job: OccurrenceRow | None
@@ -98,6 +123,18 @@ async def run_config_id(
     with `NO_CONFIG` when the ledger names no active config, and a failure
     of the ledger as it is.
     """
+    chosen = await _config_id(rollout, events, _run_from(events, job))
+    if chosen is None:
+        return Failure(
+            kind="needs_user", effect="none", message=NO_CONFIG, source="config"
+        )
+    return chosen
+
+
+async def _config_id(
+    rollout: RolloutLedger, events: Sequence[Event], run: RunFrom
+) -> str | None | Failure:
+    # The config of a run still open, or else the rollout's choice now.
     view = view_of(events)
     if isinstance(view, Failure):
         return view
@@ -107,12 +144,7 @@ async def run_config_id(
     rows = await rollout.rows()
     if isinstance(rows, Failure):
         return rows
-    chosen = config_for_run(rollout_state(rows), _run_from(events, job))
-    if chosen is None:
-        return Failure(
-            kind="needs_user", effect="none", message=NO_CONFIG, source="config"
-        )
-    return chosen
+    return config_for_run(rollout_state(rows), run)
 
 
 def _run_from(events: Sequence[Event], job: OccurrenceRow | None) -> RunFrom:

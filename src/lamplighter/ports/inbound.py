@@ -8,6 +8,9 @@ from lamplighter.ports.blob_store import BlobHandle
 # The channel of a job's brief, put in the inbox by the service's tick. Its
 # native id is the occurrence's key, `<job id>@<due time>`.
 JOBS_CHANNEL = "jobs"
+# The channel of a rehearsal's brief: a job's, put again for a shadow
+# session of the candidate in rollout. Its native id is the occurrence's key.
+SHADOW_CHANNEL = "shadow"
 
 
 @dataclass(frozen=True, slots=True)

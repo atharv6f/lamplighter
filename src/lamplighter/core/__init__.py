@@ -143,6 +143,7 @@ from lamplighter.core.proposer import (
 )
 from lamplighter.core.question import escaped
 from lamplighter.core.recovery import UnfinishedSession, UnfinishedWork, unfinished_work
+from lamplighter.core.rehearsals import rehearsal_of, shadow_inbound
 from lamplighter.core.reply import Reply, fold_reply
 from lamplighter.core.rollout_rule import RolloutRule, rollout_rule, rollout_rule_hash
 from lamplighter.core.route_step import ask_health
@@ -244,6 +245,8 @@ __all__ = [
     "SHADOW_BUDGET",
     "RunEnd",
     "Rehearsal",
+    "rehearsal_of",
+    "shadow_inbound",
     "shadow_ran_out",
     "shadow_report",
     "shadow_room",

@@ -41,6 +41,7 @@ from lamplighter.ports.derived_ids import (
     not_taken_out_id,
     out_id_for,
     session_id_for,
+    shadow_session_id,
     span_id_for,
     trace_id_for,
 )
@@ -117,7 +118,7 @@ from lamplighter.ports.experiment_ledger import (
 from lamplighter.ports.failure import Failure, FailureEffect, FailureKind
 from lamplighter.ports.health import HealthCheck
 from lamplighter.ports.id_source import IdSource
-from lamplighter.ports.inbound import JOBS_CHANNEL, Inbound, Sender
+from lamplighter.ports.inbound import JOBS_CHANNEL, SHADOW_CHANNEL, Inbound, Sender
 from lamplighter.ports.inbox import Accepted, Inbox, InboxEntry
 from lamplighter.ports.inbox_check import (
     check_accept,
@@ -388,6 +389,7 @@ __all__ = [
     "job_json",
     "job_notice_out_id",
     "job_session_id",
+    "shadow_session_id",
     "not_taken_out_id",
     "session_id_for",
     "approval_code",
@@ -500,6 +502,7 @@ __all__ = [
     "FailureKind",
     "Inbound",
     "JOBS_CHANNEL",
+    "SHADOW_CHANNEL",
     "Inbox",
     "InboxEntry",
     "JsonObject",

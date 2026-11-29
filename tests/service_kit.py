@@ -25,6 +25,7 @@ from lamplighter.adapters.sqlite import (
     open_database,
 )
 from lamplighter.adapters.telegram import TelegramChannel
+from lamplighter.app.bench_settings import read_rollout_rule
 from lamplighter.app.config import Config, Place, load_config
 from lamplighter.app.config_record import config_record, refused_config
 from lamplighter.app.job_ticker import run_limits
@@ -52,6 +53,7 @@ from tests.redaction_kit import NO_SECRETS
 from tests.rollout_kit import override
 from tests.settings_text import with_profile
 from tests.stub_tools import StubTools
+from tests.test_rollout_rule import RULE_FILE
 from tests.tooling_kit import undoing_tooling_for, with_tool_folders
 from tests.waiting_clock import WaitingClock
 
@@ -244,6 +246,7 @@ def served(
         code_revision=REVISION,
         pid=PID,
         rollout=in_use(config),
+        rollout_rule=read_rollout_rule(RULE_FILE),
         configs=InMemoryConfigStore(refused_config),
         place=place_of(config),
     )

@@ -1,6 +1,7 @@
 """The service: carries every session on, takes your messages, and sends replies."""
 
 import asyncio
+import dataclasses
 import logging
 import os
 import signal
@@ -29,6 +30,7 @@ from lamplighter.app.model_set import ModelSet
 from lamplighter.app.owner import Owner, read_owner, zone_of
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.progress import session_progress_lines
+from lamplighter.app.rollout_ticker import RolloutParts, RolloutTicker
 from lamplighter.app.safe_mode import SAFE_NOTICE, clear_starts, count_start
 from lamplighter.app.service_status import StatusParts, status_of
 from lamplighter.app.service_undo import answer_undo
@@ -46,6 +48,7 @@ from lamplighter.core import (
     OpenQuestions,
     OutOfUse,
     ReadySessions,
+    RolloutRule,
     RouteDeps,
     RunConfigs,
     RunningSessions,
@@ -131,6 +134,8 @@ class ServiceParts:
     process's id, for the count of starts. `rollout` is the rollout ledger,
     read for the config each run starts on, before each step of a run and
     while a run is parked, so a run on a config taken out of use ends.
+    `rollout_rule` is the rollout's rule from the checkout, or why it could
+    not be read.
     """
 
     models: Callable[[Config], ModelSet]
@@ -150,6 +155,7 @@ class ServiceParts:
     code_revision: str
     pid: int
     rollout: RolloutLedger
+    rollout_rule: RolloutRule | Failure
     configs: ConfigStore
     place: Place
 
@@ -347,6 +353,19 @@ class _Service:
                 stores.outbox, stores.log, parts.clock, self._channels, self._pick
             )
         )
+        self._rollout = RolloutTicker(
+            RolloutParts(
+                rollout=parts.rollout,
+                jobs=self._opened.jobs,
+                inbox=stores.inbox,
+                log=stores.log,
+                clock=parts.clock,
+                ids=parts.ids,
+                code_revision=parts.code_revision,
+                rule=parts.rollout_rule,
+                tell=self._told,
+            )
+        )
         self._jobs = JobTicker(self._job_parts())
 
     def _job_parts(self) -> JobParts:
@@ -365,6 +384,7 @@ class _Service:
             local_models=self._active_local_models,
             tell=self._told,
             wake=self._woken,
+            rehearse=self._rollout.rehearse,
         )
 
     async def run(self, safe: bool) -> int:
@@ -480,10 +500,12 @@ class _Service:
         built.keep(first.spec(False).portable_config_id, first)
         self._config_parts_of = built
 
+        configs = RunConfigs(self._parts.rollout, built)
         worker = Worker(
             WorkerParts(
                 deps=first.deps,
-                run_parts=RunConfigs(self._parts.rollout, built),
+                run_parts=configs,
+                rehearsal_parts=configs.rehearsal,
                 jobs=self._job_sessions,
                 settled=self._jobs.settled,
                 ready=self._ready,
@@ -541,11 +563,15 @@ class _Service:
         def spec_of_job(row: OccurrenceRow, session_private: bool) -> RunSpec:
             return job_spec(config, row, tooling, private, revision, session_private)
 
+        def spec_of_rehearsal(row: OccurrenceRow) -> RunSpec:
+            return dataclasses.replace(spec_of_job(row, False), kind="shadow")
+
         return ConfigRunParts(
             deps=self._deps(tooling, models, link),
             private_deps=self._deps(private, models, link),
             spec=specs.__getitem__,
             job_spec=spec_of_job,
+            shadow_spec=spec_of_rehearsal,
         )
 
     def _deps(self, tooling: Tooling, models: ModelSet, link: TerminalLink) -> Deps:
@@ -622,8 +648,16 @@ class _Service:
             safe_mode=safe,
             woken=self._woken,
             watchers=pinging if safe else (*pinging, self._health),
-            jobs=None if safe else self._jobs.tick,
+            jobs=None if safe else self._tick,
         )
+
+    async def _tick(self) -> Failure | None:
+        # The rollout moves first, so a job started in the same tick is
+        # rehearsed by a candidate that has just moved into shadow.
+        moved = await self._rollout.tick()
+        if moved is not None:
+            return moved
+        return await self._jobs.tick()
 
     def _unwell(self) -> bool:
         # The fail URL is pinged in safe mode, and while another program

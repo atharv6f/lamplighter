@@ -79,6 +79,15 @@ def job_session_id(key: str) -> str:
     return _hash(["job_session", key])
 
 
+def shadow_session_id(candidate: str, key: str) -> str:
+    """Give the session that rehearses one occurrence of a job on a candidate.
+
+    Each candidate gets its own, so a later rollout of another candidate
+    never carries on a rehearsal of this one.
+    """
+    return _hash(["shadow_session", candidate, key])
+
+
 def job_notice_out_id(session_id: str, key: str) -> str:
     """Give the id of the notice that a job's occurrence was not run.
 

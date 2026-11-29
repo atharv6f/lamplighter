@@ -8,7 +8,7 @@ from lamplighter.core.memory_snapshot import snapshot_payload
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import in_run
 from lamplighter.core.run_spec import RunSpec
-from lamplighter.core.run_view import RunView
+from lamplighter.core.run_view import RunView, view_of
 from lamplighter.core.user_message import user_message_payload
 from lamplighter.ports import (
     JOBS_CHANNEL,
@@ -34,6 +34,27 @@ async def finish_routing(
         if isinstance(marked, Failure):
             return marked
     return None
+
+
+async def use_up_unstarted(session_id: str, deps: Deps) -> Failure | None:
+    """Use up every pending row of a session whose run is not to start.
+
+    Each row is routed to the session with no run, so it is never taken
+    again.
+    """
+    events = await deps.log.read(session_id, 0)
+    if isinstance(events, Failure):
+        return events
+    view = view_of(events)
+    if isinstance(view, Failure):
+        return view
+    pending = await deps.inbox.pending()
+    if isinstance(pending, Failure):
+        return pending
+    rows = [row for row in pending if row.inbound.conversation == session_id]
+    if not rows:
+        return None
+    return await use_up_with_no_run(session_id, view, rows, not events, deps)
 
 
 async def use_up_with_no_run(
