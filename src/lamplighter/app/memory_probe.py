@@ -1,0 +1,383 @@
+"""`lamplighter memory probe`: score the agent on a probe set, with memory off or on.
+
+Each probe and attempt runs in a throwaway store of its own, made in a
+new folder and removed when the attempt ends, so your own store is never
+opened and nothing of a probe's store is kept but its result. With
+memory on, the store starts with the set's seed items; with it off, with
+none. The settings are the same in both arms, memory enabled in each, so
+the two differ only by what the store holds.
+"""
+
+import dataclasses
+import json
+import os
+import shutil
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Literal, TextIO
+
+from lamplighter.app.chat import Stores, Tooling, check_schemas, listed, run_spec
+from lamplighter.app.config import Config, check_across
+from lamplighter.app.model_set import ModelSet
+from lamplighter.app.policy_settings import check_rules
+from lamplighter.app.probe_set import ProbeSet
+from lamplighter.app.tool_folders import make_tool_folders
+from lamplighter.core import (
+    PROBE_KINDS,
+    Deps,
+    Observers,
+    Probe,
+    ProbeKind,
+    RunningSessions,
+    Waiting,
+    probe_answer,
+    probe_message,
+    probe_passes,
+    run_summary,
+    run_turn,
+)
+from lamplighter.ports import (
+    BlobStore,
+    Clock,
+    Failure,
+    IdSource,
+    Inbound,
+    JsonObject,
+    JsonValue,
+    MemoryStore,
+    Sender,
+    utc_text,
+)
+
+SESSION = "memory-probe"
+CHANNEL = "probe"
+# How much of each reply the results of a made-up set keep.
+MOST_REPLY_CHARS = 300
+_PRIVATE = 0o700
+
+type Arm = Literal["on", "off"]
+
+
+@dataclass(frozen=True)
+class ProbeParts:
+    """What a probe run is built from beside its request. A test gives its own.
+
+    `open_store` opens the stores of one attempt in a folder, `tooling`
+    builds an attempt's tools from its settings once its folders are made,
+    and `memory_at` gives the memory store kept in a folder, which reads
+    the seed before any run starts.
+    """
+
+    clock: Clock
+    ids: IdSource
+    code_revision: str
+    open_store: Callable[[Path, Config], Stores | Failure]
+    tooling: Callable[[Config], Callable[[BlobStore], Tooling]]
+    models: Callable[[Config], ModelSet]
+    memory_at: Callable[[Path], MemoryStore]
+    out: TextIO
+    errors: TextIO
+
+
+@dataclass(frozen=True)
+class ProbeRequest:
+    """One arm of a probe set: its settings, its attempts and its folders.
+
+    `folder` is an empty folder the attempts' stores are made in, and
+    `results` the folder the results file is written to. No attempt starts
+    once those already run add up to `budget_micro_dollars`.
+    """
+
+    probe_set: ProbeSet
+    config: Config
+    arm: Arm
+    attempts: int
+    folder: Path
+    results: Path
+    budget_micro_dollars: int
+
+
+@dataclass(frozen=True)
+class ProbeResult:
+    """How one attempt of one probe went.
+
+    `reply` and `queries` are kept for a made-up set only, and are None
+    for a set drawn from your own facts, so its results hold no fact of
+    yours. `micro_dollars` is None when a reply had no price.
+    """
+
+    probe_id: str
+    kind: ProbeKind
+    attempt: int
+    passed: bool
+    run_reason: str | None
+    recall_calls: int
+    micro_dollars: int | None
+    reply: str | None
+    queries: tuple[str, ...] | None
+
+
+async def run_probes(parts: ProbeParts, request: ProbeRequest) -> int:
+    """Run every probe `attempts` times, write the results, and give the exit code.
+
+    Gives 1 when the run did not start, or stopped before its end.
+    """
+    if not request.config.memory.enabled:
+        parts.errors.write(
+            "The probe set runs with memory enabled in both arms,"
+            " and these settings have it off.\n"
+        )
+        return 1
+    problem = await _seed_problem(parts, request.probe_set.seed, request.folder)
+    if problem is not None:
+        parts.errors.write(problem + "\n")
+        return 1
+    stamp = parts.clock.now().strftime("%Y%m%dT%H%M%SZ")
+    path = request.results / f"probe-{request.arm}-{stamp}.json"
+    results: list[ProbeResult] = []
+    for attempt in range(1, request.attempts + 1):
+        for probe in request.probe_set.probes:
+            spent = _spent(results)
+            if spent >= request.budget_micro_dollars:
+                parts.errors.write(
+                    f"Stopped: the runs so far cost {_dollars(spent)}, and the"
+                    f" budget is {_dollars(request.budget_micro_dollars)}.\n"
+                )
+                return _ended(parts, request, path, results, 1)
+            result = await _attempt(parts, request, probe, attempt)
+            if isinstance(result, Failure):
+                parts.errors.write(result.message + "\n")
+                return _ended(parts, request, path, results, 1)
+            results.append(result)
+            # Written after every attempt, so a run that stops keeps what it paid for.
+            _write(path, _results_json(parts, request, results))
+    return _ended(parts, request, path, results, 0)
+
+
+def passes_line(arm: Arm, results: Sequence[ProbeResult]) -> str:
+    """Give the report's line: the passes of each kind out of its attempts."""
+    counts = [
+        f"{kind} {sum(r.passed for r in results if r.kind == kind)}"
+        f" of {sum(r.kind == kind for r in results)}"
+        for kind in PROBE_KINDS
+    ]
+    return (
+        f"Memory {arm}: " + ", ".join(counts) + f". Cost {_dollars(_spent(results))}."
+    )
+
+
+async def _seed_problem(parts: ProbeParts, seed: Path, folder: Path) -> str | None:
+    # The seed is read through a copy, as an attempt's store will read it,
+    # so a file the store would pass over is found before any money is spent.
+    check = folder / "seed-check"
+    check.mkdir(mode=_PRIVATE)
+    _copy_seed(seed, check / "items")
+    try:
+        stored = await parts.memory_at(check).items()
+    finally:
+        shutil.rmtree(check)
+    if isinstance(stored, Failure):
+        return f"The seed could not be read: {stored.message}"
+    if stored.skipped:
+        return "The seed has files the store passes over:\n" + "\n".join(stored.skipped)
+    private = [item.id for item in stored.items if item.private]
+    if private:
+        return (
+            f"The seed item {private[0]} is private. A probe set's seed holds"
+            " no private fact, since its runs go to the model in the settings."
+        )
+    return None
+
+
+def _copy_seed(seed: Path, items: Path) -> None:
+    items.mkdir(mode=_PRIVATE)
+    for found in sorted(seed.iterdir()):
+        if found.is_file():
+            shutil.copyfile(found, items / found.name)
+
+
+async def _attempt(
+    parts: ProbeParts, request: ProbeRequest, probe: Probe, attempt: int
+) -> ProbeResult | Failure:
+    folder = request.folder / f"{probe.id}-{attempt}"
+    folder.mkdir(mode=_PRIVATE)
+    try:
+        config = _attempt_config(request.config, folder)
+        store = Path(config.store.dir)
+        store.mkdir(mode=_PRIVATE)
+        if request.arm == "on":
+            (store / "memory").mkdir(mode=_PRIVATE)
+            _copy_seed(request.probe_set.seed, store / "memory" / "items")
+        problem = make_tool_folders(config.tools)
+        if problem is not None:
+            # The folders are resolved already, so none is reached by a link.
+            raise ValueError(problem)
+        stores = parts.open_store(store, config)
+        if isinstance(stores, Failure):
+            return stores
+        try:
+            return await _session(parts, request, probe, attempt, config, stores)
+        finally:
+            stores.close()
+    finally:
+        shutil.rmtree(folder)
+
+
+def _attempt_config(config: Config, folder: Path) -> Config:
+    # Resolved, since the wall names real paths, and a temporary folder on
+    # a Mac is reached through a link.
+    real = Path(os.path.realpath(folder))
+    tools = dataclasses.replace(
+        config.tools,
+        work_dir=str(real / "work"),
+        scratch_dir=str(real / "scratch"),
+    )
+    store = dataclasses.replace(config.store, dir=str(real / "store"))
+    # The settings' rules for folders hold for the attempt's folders too.
+    check_across(store, tools, config.context, (config.settings_dir, config.checkout))
+    return dataclasses.replace(config, store=store, tools=tools)
+
+
+async def _session(
+    parts: ProbeParts,
+    request: ProbeRequest,
+    probe: Probe,
+    attempt: int,
+    config: Config,
+    stores: Stores,
+) -> ProbeResult | Failure:
+    tooling = parts.tooling(config)(stores.blobs)
+    check_schemas(tooling.tools)
+    check_rules(config.policy.rules, listed(tooling.tools, config.memory))
+    models = parts.models(config)
+    try:
+        # A trial's kind, since no person is there to answer a question:
+        # code answers it as the bench does.
+        chat_spec = run_spec(config, tooling, parts.code_revision, private=False)
+        spec = dataclasses.replace(chat_spec, kind="trial")
+        at = utc_text(parts.clock.now())
+        accepted = await stores.inbox.accept(
+            Inbound(
+                channel=CHANNEL,
+                native_id=f"{probe.id}-{attempt}",
+                conversation=SESSION,
+                sender=Sender(id=CHANNEL, verified=True),
+                kind="message",
+                text=probe_message(probe.question),
+                sent_at=at,
+                received_at=at,
+            )
+        )
+        if isinstance(accepted, Failure):
+            return accepted
+        ended = await run_turn(SESSION, spec, _deps(parts, models, tooling, stores))
+        if isinstance(ended, Waiting):
+            raise ValueError("a probe never waits: code answers each question")
+        if isinstance(ended, Failure):
+            return ended
+        events = await stores.log.read(SESSION, 0)
+    finally:
+        await models.close()
+    if isinstance(events, Failure):
+        return events
+    summary = run_summary(events)
+    answer = probe_answer(events)
+    kept = request.probe_set.made_up
+    return ProbeResult(
+        probe_id=probe.id,
+        kind=probe.kind,
+        attempt=attempt,
+        passed=probe_passes(probe, answer.reply),
+        run_reason=None if summary is None else summary.reason,
+        recall_calls=answer.recall_calls,
+        micro_dollars=None if summary is None else summary.micro_dollars,
+        reply=answer.reply[:MOST_REPLY_CHARS] if kept else None,
+        queries=answer.queries if kept else None,
+    )
+
+
+def _deps(
+    parts: ProbeParts, models: ModelSet, tooling: Tooling, stores: Stores
+) -> Deps:
+    return Deps(
+        log=stores.log,
+        inbox=stores.inbox,
+        outbox=stores.outbox,
+        models=models.clients,
+        health=models.health,
+        tools=tooling.tools,
+        ledger=stores.ledger,
+        blobs=stores.blobs,
+        memory=stores.memory,
+        clock=parts.clock,
+        ids=parts.ids,
+        observers=Observers(),
+        running=RunningSessions(),
+        looks_secret=stores.looks_secret,
+    )
+
+
+def _ended(
+    parts: ProbeParts,
+    request: ProbeRequest,
+    path: Path,
+    results: Sequence[ProbeResult],
+    code: int,
+) -> int:
+    _write(path, _results_json(parts, request, results))
+    parts.out.write(passes_line(request.arm, results) + "\n")
+    parts.out.write(f"Results: {path}\n")
+    return code
+
+
+def _results_json(
+    parts: ProbeParts, request: ProbeRequest, results: Sequence[ProbeResult]
+) -> JsonObject:
+    return {
+        "v": 1,
+        "arm": request.arm,
+        "attempts": request.attempts,
+        "made_up": request.probe_set.made_up,
+        "code_revision": parts.code_revision,
+        "passes": {
+            kind: {
+                "passed": sum(r.passed for r in results if r.kind == kind),
+                "of": sum(r.kind == kind for r in results),
+            }
+            for kind in PROBE_KINDS
+        },
+        "micro_dollars": _spent(results),
+        "results": [_result_json(result) for result in results],
+    }
+
+
+def _result_json(result: ProbeResult) -> JsonObject:
+    shown: dict[str, JsonValue] = {
+        "id": result.probe_id,
+        "kind": result.kind,
+        "attempt": result.attempt,
+        "pass": result.passed,
+        "run_reason": result.run_reason,
+        "recall_calls": result.recall_calls,
+        "micro_dollars": result.micro_dollars,
+    }
+    if result.reply is not None and result.queries is not None:
+        shown["reply"] = result.reply
+        shown["queries"] = list(result.queries)
+    return shown
+
+
+def _write(path: Path, results: JsonObject) -> None:
+    # Through a file renamed over the last, so a reader finds a whole file.
+    temporary = path.with_suffix(".json.new")
+    temporary.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
+    temporary.replace(path)
+
+
+def _spent(results: Sequence[ProbeResult]) -> int:
+    return sum(result.micro_dollars or 0 for result in results)
+
+
+def _dollars(micro_dollars: int) -> str:
+    return f"${micro_dollars / 1_000_000:.2f}"

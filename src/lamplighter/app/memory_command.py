@@ -7,6 +7,7 @@ item as it was read, then one line in `changes.jsonl`.
 
 import argparse
 from collections.abc import Sequence
+from pathlib import Path
 
 from lamplighter.app.memory_parts import (
     NEEDS_TERMINAL,
@@ -32,7 +33,14 @@ from lamplighter.core import (
     remember_text,
     retired,
 )
-from lamplighter.ports import MEMORY_TYPES, Failure, MemoryItem, StoredItems, in_use
+from lamplighter.ports import (
+    MEMORY_TYPES,
+    Failure,
+    MemoryItem,
+    StoredItems,
+    in_use,
+    in_use_items,
+)
 
 # The reason a forget gets when you give none.
 NO_REASON = "no reason given"
@@ -40,6 +48,9 @@ NO_REASON = "no reason given"
 _ONE_FACT = 1
 # The subcommands that ask you, and so need a terminal.
 _ASKING = ("review", "forget-session", "upkeep")
+# What one arm of a probe set may cost before it stops, by default: above
+# the made-up set's 120 runs with memory on, at about 5 cents each.
+PROBE_BUDGET_DOLLARS = 10.0
 
 
 def add_memory_parts(memory: argparse.ArgumentParser) -> None:
@@ -67,6 +78,19 @@ def add_memory_parts(memory: argparse.ArgumentParser) -> None:
     kept = actions.add_parser("upkeep", help="confirm or forget old items")
     kept.add_argument("--days", type=int, default=90)
     actions.add_parser("check", help="list problems and finish half-done moves")
+    probe = actions.add_parser("probe", help="score the agent on a probe set")
+    probe.add_argument("set", type=Path, help="the probe set's file")
+    probe.add_argument("--memory", choices=("on", "off"), required=True)
+    probe.add_argument("--attempts", type=_at_least_one, default=1)
+    probe.add_argument(
+        "--out", type=Path, required=True, help="the folder the results go in"
+    )
+    probe.add_argument(
+        "--budget-dollars",
+        type=float,
+        default=PROBE_BUDGET_DOLLARS,
+        help="start no run once those run so far cost this much",
+    )
 
 
 async def run_memory(args: argparse.Namespace, parts: MemoryParts) -> int:
@@ -103,19 +127,18 @@ async def _run(
             return await _forget_session(parts, stored.items, args.session_id)
         case "upkeep":
             return await upkeep(parts, stored.items, args.days)
-        case _:
+        case "check":
             return await check(parts, stored)
+        case _:
+            # `probe` never opens your store, so it is not run from here.
+            raise ValueError(f"not a command on your store: {args.action}")
 
 
 def _list(
     parts: MemoryParts, items: Sequence[MemoryItem], every: bool, shared: bool
 ) -> int:
     # The store gives every item sorted by id already.
-    chosen = (
-        items
-        if every
-        else index_order([item for item in items if in_use(item, items, True)])
-    )
+    chosen = items if every else index_order(in_use_items(items, True))
     for item in chosen:
         if not (shared and item.private):
             parts.say(item_line(item))
@@ -237,3 +260,13 @@ async def _forget_session(
 
 def _forgettable(item: MemoryItem, items: Sequence[MemoryItem]) -> bool:
     return item.status == "quarantined" or in_use(item, items, True)
+
+
+def _at_least_one(text: str) -> int:
+    try:
+        count = int(text)
+    except ValueError:
+        count = 0
+    if count < 1:
+        raise argparse.ArgumentTypeError(f"not a whole number of at least 1: {text!r}")
+    return count

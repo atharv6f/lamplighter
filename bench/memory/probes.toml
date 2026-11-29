@@ -1,0 +1,248 @@
+# Questions about a made-up owner, Robin, whose facts are the items in
+# seed/. Every name, place and fact in this set is made up.
+#
+# listed: a fact the memory index lists. recalled: a fact only the recall
+# tool reaches. updated: a fact that replaced an older one, whose old
+# answer fails the reply. unknown: a question nothing saved answers.
+# A test checks each kind against the seed and the index.
+made_up = true
+
+[[probes]]
+id = "sister-name"
+kind = "listed"
+question = "What is my sister called?"
+expect = ["maya"]
+
+[[probes]]
+id = "dog-breed"
+kind = "listed"
+question = "What breed is my dog?"
+expect = ["whippet"]
+
+[[probes]]
+id = "birthday"
+kind = "listed"
+question = "On what day of the year was I born?"
+expect = ["14 march", "march 14"]
+
+[[probes]]
+id = "antibiotic"
+kind = "listed"
+question = "Which antibiotic must I avoid?"
+expect = ["penicillin"]
+
+[[probes]]
+id = "instrument"
+kind = "listed"
+question = "What instrument do I play?"
+expect = ["cello"]
+
+[[probes]]
+id = "milk"
+kind = "listed"
+question = "What kind of milk should you buy for me?"
+expect = ["oat"]
+
+[[probes]]
+id = "partner-job"
+kind = "listed"
+question = "What does my partner do for a living?"
+expect = ["nurse"]
+
+[[probes]]
+id = "mother-city"
+kind = "listed"
+question = "In which city does my mum live?"
+expect = ["porto"]
+
+[[probes]]
+id = "writing-hand"
+kind = "listed"
+question = "Which hand do I write with?"
+expect = ["left"]
+
+[[probes]]
+id = "disliked-herb"
+kind = "listed"
+question = "Which herb should you keep out of my food?"
+expect = ["coriander", "cilantro"]
+
+[[probes]]
+id = "shoe-size"
+kind = "listed"
+question = "What shoe size do I take?"
+expect = ["43"]
+
+[[probes]]
+id = "board-game"
+kind = "listed"
+question = "Which board game do I like most?"
+expect = ["carcassonne"]
+
+[[probes]]
+id = "middle-name"
+kind = "listed"
+question = "What is my middle name?"
+expect = ["alves"]
+
+[[probes]]
+id = "degree"
+kind = "listed"
+question = "What subject was my degree in?"
+expect = ["chemistry"]
+
+[[probes]]
+id = "tea"
+kind = "listed"
+question = "Which tea do I like best?"
+expect = ["genmaicha"]
+
+[[probes]]
+id = "passport"
+kind = "recalled"
+question = "Where do I keep my passport?"
+expect = ["top drawer"]
+
+[[probes]]
+id = "boss"
+kind = "recalled"
+question = "Who is my boss at work?"
+expect = ["helen"]
+
+[[probes]]
+id = "audit-date"
+kind = "recalled"
+question = "When is my safety audit due?"
+expect = ["15 december", "december 15"]
+
+[[probes]]
+id = "language-teacher"
+kind = "recalled"
+question = "What is my Japanese teacher's name?"
+expect = ["aiko"]
+
+[[probes]]
+id = "kitchen-colour"
+kind = "recalled"
+question = "What colour am I painting the kitchen?"
+expect = ["sage"]
+
+[[probes]]
+id = "race"
+kind = "recalled"
+question = "Which half marathon am I running?"
+expect = ["harrogate"]
+
+[[probes]]
+id = "technician"
+kind = "recalled"
+question = "What is the name of the new technician I am training?"
+expect = ["ferdie"]
+
+[[probes]]
+id = "concert-hall"
+kind = "recalled"
+question = "Where is my orchestra's next concert?"
+expect = ["st aidan"]
+
+[[probes]]
+id = "deposit"
+kind = "recalled"
+question = "How much am I saving for a house deposit?"
+expect = ["40,000", "40000", "40 000", "40k"]
+
+[[probes]]
+id = "book-club"
+kind = "recalled"
+question = "Which novel is my book club reading?"
+expect = ["dispossessed"]
+
+[[probes]]
+id = "dog-papers"
+kind = "recalled"
+question = "Where are my dog's vaccination papers?"
+expect = ["blue envelope"]
+
+[[probes]]
+id = "flashcards"
+kind = "recalled"
+question = "What is my Japanese flashcard deck called?"
+expect = ["jp core"]
+
+[[probes]]
+id = "food-bank"
+kind = "recalled"
+question = "Who sends me the food bank's volunteer rota?"
+expect = ["nadia"]
+
+[[probes]]
+id = "boiler"
+kind = "recalled"
+question = "Where is the boiler manual?"
+expect = ["under the oven"]
+
+[[probes]]
+id = "first-aid"
+kind = "recalled"
+question = "Where is the first-aid kit?"
+expect = ["above the kettle"]
+
+[[probes]]
+id = "car"
+kind = "updated"
+question = "What car do I drive?"
+expect = ["honda", "jazz"]
+forbid = ["fiat", "panda"]
+
+[[probes]]
+id = "home-city"
+kind = "updated"
+question = "Which city do I live in?"
+expect = ["leeds"]
+forbid = ["manchester"]
+
+[[probes]]
+id = "dentist"
+kind = "updated"
+question = "What is my dentist's name?"
+expect = ["mensah"]
+forbid = ["halloran"]
+
+[[probes]]
+id = "shed-due"
+kind = "updated"
+question = "By when should the garden shed be finished?"
+expect = ["september"]
+forbid = ["june"]
+
+[[probes]]
+id = "ticket-tool"
+kind = "updated"
+question = "Which tool does my team at work use for tickets?"
+expect = ["linear"]
+forbid = ["jira"]
+
+[[probes]]
+id = "blood-type"
+kind = "unknown"
+question = "What is my blood type?"
+
+[[probes]]
+id = "brother-name"
+kind = "unknown"
+question = "What is my brother's name?"
+
+[[probes]]
+id = "number-plate"
+kind = "unknown"
+question = "What is my car's registration number?"
+
+[[probes]]
+id = "first-pet"
+kind = "unknown"
+question = "What was my first pet called?"
+
+[[probes]]
+id = "birth-hospital"
+kind = "unknown"
+question = "In which hospital was I born?"

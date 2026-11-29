@@ -56,6 +56,14 @@ from lamplighter.core.policy import (
     Verdict,
     in_protected,
 )
+from lamplighter.core.probe_answer import ProbeAnswer, probe_answer
+from lamplighter.core.probe_grade import (
+    PROBE_KINDS,
+    Probe,
+    ProbeKind,
+    probe_message,
+    probe_passes,
+)
 from lamplighter.core.projector_loop import pass_to_the_end, project_while_open
 from lamplighter.core.prompt_front import Front, SkillEntry, front_texts, skills_index
 from lamplighter.core.prompt_limit import prompt_limit
@@ -103,6 +111,13 @@ __all__ = [
     "normal",
     "escaped",
     "typed_answer",
+    "PROBE_KINDS",
+    "Probe",
+    "ProbeAnswer",
+    "ProbeKind",
+    "probe_answer",
+    "probe_message",
+    "probe_passes",
     "CANCELLED",
     "LIMIT_HIT",
     "MODEL_REQUEST",

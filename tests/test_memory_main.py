@@ -90,3 +90,38 @@ def test_the_commands_store_refuses_a_secret_in_use_as_a_second_wall(
     refused = asyncio.run(parts.store.put(item(text=f"The key is {MADE_UP_KEY}.")))
     assert isinstance(refused, Failure) and refused.kind == "invalid_input"
     assert parts.looks_secret(f"it is {MADE_UP_KEY}") == "known_secret"
+
+
+def test_probe_needs_no_store_and_refuses_a_bad_set_with_its_line(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    probes = tmp_path / "set" / "probes.toml"
+    probes.parent.mkdir()
+    probes.write_text("made_up = true\nprobes = []\n")
+    store = FakeSecrets({"anthropic": MADE_UP_KEY})
+    settings = settings_in(tmp_path)
+    argv = ["--config", str(settings), "memory", "probe", str(probes)]
+    out = ["--memory", "on", "--out", str(tmp_path / "results")]
+    assert main([*argv, *out], store) == 1
+    assert capsys.readouterr().err.endswith(f"{probes}: it has no probe.\n")
+    assert not (tmp_path / "store").exists()
+
+
+def test_probe_attempts_are_at_least_one(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit):
+        main(
+            [
+                "memory",
+                "probe",
+                "set.toml",
+                "--memory",
+                "on",
+                "--out",
+                "r",
+                "--attempts",
+                "0",
+            ]
+        )
+    assert "not a whole number of at least 1: '0'" in capsys.readouterr().err

@@ -10,6 +10,7 @@ import re
 import shutil
 import sqlite3
 import sys
+import tempfile
 from collections.abc import Callable, Sequence
 from datetime import date
 from pathlib import Path
@@ -95,9 +96,11 @@ from lamplighter.app.config import Config, load_config
 from lamplighter.app.keep_awake import keep_awake
 from lamplighter.app.memory_command import add_memory_parts, run_memory
 from lamplighter.app.memory_parts import MemoryParts
+from lamplighter.app.memory_probe import ProbeParts, ProbeRequest, run_probes
 from lamplighter.app.memory_watch import pressure_level, server_footprint
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.models_command import entry_field, list_models
+from lamplighter.app.probe_set import load_probe_set
 from lamplighter.app.protected import env_notice
 from lamplighter.app.report import day_lines
 from lamplighter.app.secrets import (
@@ -384,6 +387,8 @@ def _memory(
     if key is None:
         return 1
     _notices(config, key_in_shell)
+    if args.action == "probe":
+        return _probe(args, config, key)
     # As a store command, a memory command never makes a store, so a
     # mistyped path cannot leave a new empty one behind.
     folder = Path(config.store.dir)
@@ -429,6 +434,54 @@ def memory_parts(
         looks_secret=secret_rule(redaction),
         clock=clock,
         ask=ask,
+        out=sys.stdout,
+        errors=sys.stderr,
+    )
+
+
+def _probe(args: argparse.Namespace, config: Config, key: Secret) -> int:
+    probe_set = load_probe_set(args.set)
+    if isinstance(probe_set, Failure):
+        print(probe_set.message, file=sys.stderr)
+        return 1
+    args.out.mkdir(parents=True, exist_ok=True)
+    # Made by the system, private to you, and removed whatever happens, so
+    # no probe's store outlives the command.
+    folder = Path(tempfile.mkdtemp(prefix="lamplighter-probe-"))
+    try:
+        request = ProbeRequest(
+            probe_set=probe_set,
+            config=config,
+            arm=args.memory,
+            attempts=args.attempts,
+            folder=folder,
+            results=args.out,
+            budget_micro_dollars=round(args.budget_dollars * 1_000_000),
+        )
+        return asyncio.run(run_probes(probe_parts(key, SystemClock()), request))
+    finally:
+        shutil.rmtree(folder)
+
+
+def probe_parts(key: Secret, clock: Clock) -> ProbeParts:
+    """Build what a probe run is built from: new stores, the wall, the models.
+
+    Each attempt's stores are a chat's, with the key scrubbed from every
+    value, and its web access is closed: a fetch reaches nothing.
+    """
+    redaction = guarded(key)
+
+    def open_store(folder: Path, config: Config) -> Stores | Failure:
+        return sqlite_stores(folder, config, clock, redaction)
+
+    return ProbeParts(
+        clock=clock,
+        ids=SystemIds(),
+        code_revision=code_revision(REPO_ROOT),
+        open_store=open_store,
+        tooling=lambda config: builtin_tooling(config, clock, closed_web()),
+        models=lambda config: build_models(config, key, clock),
+        memory_at=FileMemoryStore,
         out=sys.stdout,
         errors=sys.stderr,
     )
