@@ -241,7 +241,9 @@ class RunView:
     run is not held to it. With none, it is
     the prompt plus the output of the session's last reply whose counts
     split the prompt. The estimate is on the safe side, so it may be above
-    the next prompt's true count. It is None when neither is saved. `route`
+    the next prompt's true count. It is None when neither is saved. A
+    repair run reads only its own events for it, since its model is shown
+    nothing of the attempt before it. `route`
     is the run's last choice, and `signal` the one standing since it.
     `bad_streak` and the repeat rule count only what came after that
     choice, so a model the run has just moved to starts with the chances
@@ -368,12 +370,15 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
         # No run starts after the open one, so every start counts up to it.
         number = sum(1 for event in events if event.type == RUN_STARTED)
         view = _run_view(base, run, forced_compaction(events), requests)
+        if view.trigger != "repair":
+            return dataclasses.replace(view, run_number=number)
+        # A repair's model reads only its own run, so the attempt's requests
+        # say nothing of the size of the repair's.
         return dataclasses.replace(
             view,
             run_number=number,
-            first_attempt_config_id=_first_attempt_config_id(events)
-            if view.trigger == "repair"
-            else None,
+            first_attempt_config_id=_first_attempt_config_id(events),
+            session_size=_session_size(run, 0),
         )
     except ValueError:
         return Failure(

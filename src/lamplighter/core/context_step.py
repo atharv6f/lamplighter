@@ -23,7 +23,7 @@ from lamplighter.core.event_types import CONTEXT_TOO_LARGE, CONTEXT_TRIMMED
 from lamplighter.core.model_step import call_for_summary, call_model
 from lamplighter.core.prompt_front import Front
 from lamplighter.core.prompt_limit import prompt_limit
-from lamplighter.core.repair_context import repair_shown
+from lamplighter.core.repair_context import repair_shown, shown_events
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import in_run
 from lamplighter.core.run_spec import RunSpec
@@ -73,11 +73,7 @@ async def context_step(
         spec.model_max_output,
         repair,
     )
-    # A repair starts fresh: what came before its run is shown only as its
-    # check message tells it, so no step, message or reduction of the
-    # attempt it repairs reaches the model.
-    seen = events if repair is None else [e for e in events if e.seq >= repair.start]
-    plan = plan_context(seen, given)
+    plan = plan_context(shown_events(events, repair), given)
     match plan:
         case Failure():
             return plan
@@ -182,7 +178,7 @@ def _repair_unreadable() -> Failure:
     return Failure(
         kind="fatal",
         effect="none",
-        message="The verdict or the reply of the attempt a repair repairs is not"
-        " in the log.",
+        message="The attempt a repair repairs is not whole in the log: its verdict,"
+        " its evidence or its reply is missing.",
         source="context_step",
     )

@@ -12,7 +12,12 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from lamplighter.core import harness_texts
-from lamplighter.core.event_types import CHECK_VERDICT, REPLY_READY
+from lamplighter.core.event_types import (
+    CHECK_VERDICT,
+    COMPACTION,
+    CONTEXT_TRIMMED,
+    REPLY_READY,
+)
 from lamplighter.ports import RUN_END, RUN_STARTED, USER_MESSAGE, Event
 
 
@@ -69,6 +74,30 @@ def repair_shown(events: Sequence[Event]) -> RepairShown | None:
         (harness_texts.PINNED_EVIDENCE_LINE, _wrapped("\n".join(lines)))
     )
     return RepairShown(started.seq, first.seq, _wrapped(told), evidence)
+
+
+def shown_events(events: Sequence[Event], repair: RepairShown | None) -> list[Event]:
+    """Give the events the open run's model is shown, as `repair_shown` found it.
+
+    A repair starts fresh: no step, message or reduction of the attempt it
+    repairs reaches its model, which is told of that attempt only by the
+    check's message. Any other run is shown the whole log, but for the
+    compactions and trims of repair runs: those were made over a repair's
+    own events alone, so a later run would read the attempts below their
+    cut through a summary that never saw them.
+    """
+    if repair is not None:
+        return [event for event in events if event.seq >= repair.start]
+    repairs = {
+        event.run_id
+        for event in events
+        if event.type == RUN_STARTED and event.payload.get("trigger") == "repair"
+    }
+    return [
+        event
+        for event in events
+        if not (event.type in (COMPACTION, CONTEXT_TRIMMED) and event.run_id in repairs)
+    ]
 
 
 def _open_run_started(events: Sequence[Event]) -> Event | None:

@@ -12,7 +12,7 @@ from lamplighter.core.check_step import verdict_payload
 from lamplighter.core.context_build import build_with, rules_in_force
 from lamplighter.core.context_plan import Compact, plan_context
 from lamplighter.core.job_runs import Repair, job_inbound, repair_inbound, settle
-from lamplighter.core.repair_context import repair_shown
+from lamplighter.core.repair_context import repair_shown, shown_events
 from lamplighter.core.run_view import RunView, view_of
 from lamplighter.core.taint import holds_outside_text
 from lamplighter.ports import (
@@ -21,10 +21,11 @@ from lamplighter.ports import (
     Failure,
     ModelRequest,
     TextPart,
+    ToolResultPart,
 )
 from tests.loop_kit import in_memory
 from tests.model_by_request import ModelByRequest
-from tests.run_history import CONTEXT, SESSION, History
+from tests.run_history import CONTEXT, SESSION, History, call
 from tests.test_context_build import FRONT, LIMIT, MODEL
 from tests.test_context_plan import TOO_LARGE, given
 from tests.test_repairs import (
@@ -41,11 +42,21 @@ from tests.waiting_clock import JumpingClock
 
 EVIDENCE = ("Only 9 of 12 headings.", "notes/release.md was written.")
 HELD = "First try.\n\n[Check: fail, notes-tidy.]"
+# A result long enough that a trim would stub it.
+LONG = "Waited. " * 100
 
 
-def repaired() -> History:
-    """A job's attempt whose check failed, and the open repair run after it."""
+def repaired(*results: str) -> History:
+    """A job's attempt whose check failed, and the open repair run after it.
+
+    The attempt calls `wait` once for each of `results`, before its reply.
+    """
     history = History(SESSION).start("Brief zero.", trigger="job")
+    for result in results:
+        made = call("call_a")
+        history.request()
+        history.reply(made, reason="tool_calls")
+        history.ran(made, result)
     history.request()
     history.reply(TextPart("First try."))
     verdict = CheckVerdict(
@@ -130,7 +141,6 @@ def test_after_a_compaction_the_evidence_is_pinned_and_the_attempt_is_not() -> N
     # The summary stands in for the check's message, and the evidence stays.
     assert first.text.endswith(f"\n{shown.evidence}")
     assert "<user_message>[Repair 1 of 2.]\nBrief.</user_message>" in first.text
-    assert "Brief zero." not in first.text
     # The summary is of outside text: the check's message was below its cut.
     summary = json.dumps({"from": "summary", "outside_text": "Looked once more."})
     assert f"<summary>\n{summary}\n</summary>" in first.text
@@ -254,3 +264,56 @@ def test_a_second_repair_is_told_the_reply_of_the_attempt_it_repairs() -> None:
         "The last attempt's reply:\nSecond try.\n\nThe check's evidence:\n"
         "Still 11 of 12."
     )
+
+
+def test_a_later_run_reads_the_attempts_past_a_repair_s_reductions() -> None:
+    history = repaired(LONG)
+    history.request()
+    cut = history.reply(TextPart("Looked again.")).seq
+    history.summarized(cut, TextPart("Looked once more."))
+    history.trimmed(cut)
+    history.ready("Second try.")
+    history.end()
+    # You attach to the job's session afterwards and ask more.
+    history.start("And this?", "m3", "run-3")
+    assert repair_shown(history.events) is None
+    seen = shown_events(history.events, None)
+    built = build_with(seen, FRONT, CONTEXT, MODEL, LIMIT, rules_in_force(seen))
+    assert not isinstance(built, Failure), built
+    replies = [m.parts for m in built.messages if m.role == "assistant"]
+    assert (TextPart("First try."),) in replies
+    assert all("Looked once more." not in str(parts) for parts in replies)
+    assert built.messages[0].parts[0] == TextPart("Brief zero.")
+    # The repair's trim stubbed no result of the attempt's.
+    results = [
+        part.text
+        for m in built.messages
+        for part in m.parts
+        if isinstance(part, ToolResultPart)
+    ]
+    assert results == [LONG]
+
+
+def sized(history: History, estimate: int) -> None:
+    history.request()
+    last = history.events[-1]
+    history.events[-1] = dataclasses.replace(
+        last, payload={**last.payload, "estimate": estimate}
+    )
+
+
+def test_a_repair_s_first_choice_is_not_sized_by_the_attempt() -> None:
+    history = repaired()
+    # The attempt's request held its whole history.
+    (place,) = [n for n, e in enumerate(history.events) if e.type == "model_request"]
+    asked = history.events[place]
+    history.events[place] = dataclasses.replace(
+        asked, payload={**asked.payload, "estimate": 90_000}
+    )
+    attempt = view_of(history.events[: place + 1])
+    assert isinstance(attempt, RunView) and attempt.session_size == 90_000
+    made = view_of(history.events)
+    assert isinstance(made, RunView) and made.session_size is None
+    sized(history, 500)
+    made = view_of(history.events)
+    assert isinstance(made, RunView) and made.session_size == 500

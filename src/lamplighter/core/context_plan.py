@@ -74,7 +74,7 @@ class PlanInput:
     `limit` is the model's limit, and `step_output` the run's
     `model_max_output`, which a summary's output is kept under too.
     `repair` is what a repair run is shown of the attempt it repairs: its
-    events then start at the repair's first message.
+    events then start at the repair's `run_started`.
     """
 
     front: Front
