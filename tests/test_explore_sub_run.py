@@ -22,6 +22,7 @@ from tests.loop_kit import Loop, in_memory
 from tests.model_by_request import ModelByRequest, assistant_turns, check_request
 from tests.run_history import SESSION, SPEC, inbound
 from tests.sub_run_kit import of_type, reads, says
+from tests.waiting_clock import WaitingClock
 
 TASK = "Which file in the work folder holds the made-up lamp's price?"
 REPORT = "notes/lamp.txt holds it: 42."
@@ -55,7 +56,10 @@ def _loop(work: Path, child: Sequence[ScriptedReply]) -> Loop:
         turns = child if EXPLORE_SYSTEM in request.system else parent
         return turns[min(assistant_turns(request), len(turns) - 1)]
 
-    return in_memory(ModelByRequest(choose), tools=tools_on(work))
+    # The tools run real commands, which the loop waits on. A clock that
+    # jumps whenever every task waits would pass the child's time limit
+    # during one of them, so time here moves only when a test moves it.
+    return in_memory(ModelByRequest(choose), tools=tools_on(work), clock=WaitingClock())
 
 
 async def _run(loop: Loop, spec: RunSpec) -> TurnEnd:

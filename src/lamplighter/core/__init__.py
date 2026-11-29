@@ -137,6 +137,7 @@ from lamplighter.core.run_ending import TurnEnd
 from lamplighter.core.run_spans import SPAN_LAYOUT
 from lamplighter.core.run_spec import RunSettings, RunSpec
 from lamplighter.core.run_summary import RunSummary, run_summary
+from lamplighter.core.run_tools import run_tools
 from lamplighter.core.run_turn import run_turn
 from lamplighter.core.running_sessions import RunningSessions
 from lamplighter.core.saved_facts import TokenCounts, saved_cost
@@ -157,7 +158,11 @@ from lamplighter.core.status_text import (
     working_of,
 )
 from lamplighter.core.sub_run_kinds import EXPLORE, READ_TOOLS
-from lamplighter.core.sub_run_settings import DEFAULT_SUB_RUNS, SubRunSettings
+from lamplighter.core.sub_run_settings import (
+    DEFAULT_SUB_RUNS,
+    SubRunSettings,
+    offered_sub_runs,
+)
 from lamplighter.core.tick import TickPlan, tick
 from lamplighter.core.token_estimate import Rate, fixed_rate, front_bytes, tokens_at
 from lamplighter.core.tool_descriptions import described
@@ -180,6 +185,8 @@ __all__ = [
     "EXPLORE",
     "READ_TOOLS",
     "SubRunSettings",
+    "offered_sub_runs",
+    "run_tools",
     "CONFIG_CHARS",
     "Case",
     "CaseSource",

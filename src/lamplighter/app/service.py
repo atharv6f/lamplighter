@@ -455,9 +455,7 @@ class _Service:
         private = _with_job_tools(parts.private_tooling(stores.blobs), jobs)
         for each in (tooling, private):
             check_schemas(each.tools)
-            check_rules(
-                self._config.policy.rules, listed(each.tools, self._config.memory)
-            )
+            check_rules(self._config.policy.rules, listed(each.tools, self._config))
         specs = {
             False: run_spec(self._config, tooling, parts.code_revision, False),
             True: run_spec(self._config, private, parts.code_revision, True),

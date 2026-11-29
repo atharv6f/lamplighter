@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass
 
+from lamplighter.core.sub_run_kinds import EXPLORE
+
 
 @dataclass(frozen=True, slots=True)
 class SubRunSettings:
@@ -17,3 +19,8 @@ class SubRunSettings:
 
 # What a stored config that was saved before sub-runs existed runs with.
 DEFAULT_SUB_RUNS = SubRunSettings(max_per_run=4)
+
+
+def offered_sub_runs(settings: SubRunSettings) -> tuple[str, ...]:
+    """Give the kinds of sub-run a run is offered: an explorer, unless none may."""
+    return (EXPLORE,) if settings.max_per_run > 0 else ()

@@ -58,6 +58,7 @@ from lamplighter.app.chat import (
     ChatParts,
     Stores,
     chat,
+    listed,
     run_spec,
 )
 from lamplighter.app.config import Config, load_config
@@ -65,6 +66,7 @@ from lamplighter.app.config_record import config_record
 from lamplighter.app.main import builtin_tooling, chat_parts, main
 from lamplighter.app.own_context import OwnContext
 from lamplighter.app.own_files import ReadSkill
+from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.secrets import KEY_IN_SHELL
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.tool_folders import THROUGH_A_LINK
@@ -510,6 +512,18 @@ def test_a_rule_for_a_tool_that_is_not_listed_stops_the_start(tmp_path: Path) ->
     code, screen, errors = chat_with(tmp_path, typed(b"Hello.\n"), config=config)
     assert (code, screen) == (1, "")
     assert errors == "policy.rules[3] (no_fetch): web_fech is not a listed tool\n"
+
+
+def test_a_rule_for_the_explorer_is_checked_against_the_listed_tools(
+    tmp_path: Path,
+) -> None:
+    config = config_in(tmp_path)
+    tooling = tooling_for(config, StubTools(SystemClock()))(InMemoryBlobStore(10))
+    explore = Rule(id="no_explore", decision="deny", tool="explore")
+    assert "explore" in listed(tooling.tools, config)
+    check_rules((*config.policy.rules, explore), listed(tooling.tools, config))
+    none = dataclasses.replace(config, sub_runs=SubRunSettings(max_per_run=0))
+    assert "explore" not in listed(tooling.tools, none)
 
 
 async def waiting_work(saved: Saved) -> None:

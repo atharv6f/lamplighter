@@ -10,7 +10,7 @@ from lamplighter.app.config import load_config
 from lamplighter.app.main import rebuild_of, settings_portable_id, tool_entries
 from lamplighter.app.own_context import OwnContext
 from lamplighter.app.own_files import ReadSkill
-from lamplighter.core import with_memory
+from lamplighter.core import run_tools
 from tests.fake_clock import FakeClock
 from tests.stub_tools import StubTools
 from tests.test_bench_trial import Trial
@@ -52,12 +52,14 @@ def test_the_capture_rebuild_holds_the_front_a_run_sends(tmp_path: Path) -> None
     rebuild = rebuild_of(config)
     assert rebuild.system_texts == spec.system_texts
     assert len(rebuild.system_texts) == 4
-    # A run with memory on lists memory's tools beside the built-in ones.
-    assert [tool.name for tool in rebuild.tools] == [
-        entry.spec.name for entry in with_memory(tool_entries(config), config.memory)
-    ]
+    # A run lists memory's tools and the explorer beside the built-in ones,
+    # as the loop lists them from its spec.
+    run_lists = run_tools(
+        tool_entries(config), spec.memory, spec.sub_runs, spec.sub_run_output_cap
+    )
+    assert rebuild.tools == tuple(entry.spec for entry in run_lists)
     names = [tool.name for tool in rebuild.tools]
-    assert "load_skill" in names and "remember" in names
+    assert "load_skill" in names and "remember" in names and "explore" in names
 
 
 def test_a_run_and_the_capture_rebuild_list_your_own_tool_descriptions(

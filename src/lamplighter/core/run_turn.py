@@ -14,7 +14,6 @@ from lamplighter.core.context_step import context_step
 from lamplighter.core.day_tally import CapsReached
 from lamplighter.core.effect_step import settle_effect
 from lamplighter.core.harness_texts import no_model_notice, private_no_model_notice
-from lamplighter.core.memory_tools import with_memory
 from lamplighter.core.model_choice import Choice, Keep, NoModel
 from lamplighter.core.next_move import (
     AnswerCall,
@@ -52,9 +51,9 @@ from lamplighter.core.routing import (
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_ending import TurnEnd, close_run, end_run
 from lamplighter.core.run_spec import RunSpec
+from lamplighter.core.run_tools import run_tools
 from lamplighter.core.run_view import RunView, view_of
 from lamplighter.core.sub_run_carry import carry_child
-from lamplighter.core.sub_run_kinds import with_sub_runs
 from lamplighter.core.tool_descriptions import described
 from lamplighter.core.tool_step import answer_call
 from lamplighter.core.undo_step import finish_undo
@@ -114,11 +113,10 @@ async def run_turn(
 async def _passes(
     session_id: str, spec: RunSpec, deps: Deps
 ) -> TurnEnd | Waiting | Failure | None:
-    provided = with_memory(deps.tools.list_tools(), spec.memory)
-    listed = described(
-        with_sub_runs(provided, spec.sub_runs, spec.sub_run_output_cap),
-        dict(spec.tool_descriptions),
+    provided = run_tools(
+        deps.tools.list_tools(), spec.memory, spec.sub_runs, spec.sub_run_output_cap
     )
+    listed = described(provided, dict(spec.tool_descriptions))
     entries = {entry.spec.name: entry for entry in listed}
     events: list[Event] = []
     while True:
