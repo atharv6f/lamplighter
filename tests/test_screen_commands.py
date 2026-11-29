@@ -5,6 +5,10 @@ import dataclasses
 import hashlib
 import io
 import json
+import os
+import signal
+import sys
+import time
 import tomllib
 from collections.abc import Callable, Mapping
 from pathlib import Path
@@ -21,9 +25,14 @@ from lamplighter.app.screen_commands import (
 )
 from lamplighter.app.screen_dataset_job import DatasetParts
 from lamplighter.app.screen_mark import MarkParts
+from lamplighter.app.screen_python import run_python
 from lamplighter.app.screen_survey import SurveyParts
 from lamplighter.app.single_instance import lock_store
 from lamplighter.ports import Failure
+from scripts.made_up_fit_data import write_folder
+from tests.fake_clock import FakeClock
+from tests.made_up_fit import MadeUpFit
+from tests.screen_kit import made_up_home
 from tests.test_screen_dataset_job import Building
 from tests.test_screen_inputs import World
 from tests.test_screen_mark import JOB, Marking
@@ -81,6 +90,7 @@ def made_up_parts(
         open_survey=no_survey,
         open_mark=no_mark,
         open_dataset=no_dataset,
+        clock=FakeClock(),
         out=out,
         errors=errors,
     )
@@ -326,3 +336,68 @@ def test_a_refused_dataset_prints_why_and_closes_its_parts(tmp_path: Path) -> No
     assert screen_command(words, parts) == 1
     assert errors.getvalue() == "No job named screen-other has a mark.\n"
     assert closed == [True]
+
+
+def test_a_fit_check_waits_for_no_other_screen_command(tmp_path: Path) -> None:
+    parts, _, errors = made_up_parts(tmp_path)
+    assert lock_store(parts.home) is not None
+    words = argparse.Namespace(action="fit-check", dataset=tmp_path / "made-up")
+    assert screen_command(words, parts) == 1
+    assert errors.getvalue() == BUSY + "\n"
+
+
+def test_a_fit_check_prints_what_the_fit_gave(tmp_path: Path) -> None:
+    home = tmp_path / "screen"
+    made_up_home(home)
+    write_folder(tmp_path / "made-up-data")
+    parts, out, errors = made_up_parts(tmp_path)
+    parts = dataclasses.replace(
+        parts, home=home, repo=REPO_ROOT, run_python=MadeUpFit()
+    )
+    words = argparse.Namespace(action="fit-check", dataset=tmp_path / "made-up-data")
+    assert screen_command(words, parts) == 0, errors.getvalue()
+    assert out.getvalue().startswith("Adapter: ")
+
+
+_OUTLIVES = """import os, sys, time
+if os.fork() == 0:
+    # Off the pipe the command reads, so the command ends while this goes
+    # on, as a training left running by a kill would.
+    os.dup2(os.open(os.devnull, os.O_WRONLY), 1)
+    with open(sys.argv[1] + ".tmp", "w") as told:
+        told.write(str(os.getpid()))
+    os.rename(sys.argv[1] + ".tmp", sys.argv[1])
+    time.sleep(30)
+    os._exit(0)
+"""
+
+
+def test_a_script_that_outlives_its_command_holds_the_lock(tmp_path: Path) -> None:
+    home = tmp_path / "screen"
+    made_up_home(home)
+    write_folder(tmp_path / "made-up-data")
+    script = tmp_path / "outlives.py"
+    script.write_text(_OUTLIVES)
+    told = tmp_path / "pid"
+
+    def started(
+        python: Path, given: Path, words: list[str], env: Mapping[str, str]
+    ) -> tuple[int, str]:
+        return run_python(Path(sys.executable), script, [str(told)], {})
+
+    parts, _, _ = made_up_parts(tmp_path)
+    parts = dataclasses.replace(parts, home=home, repo=REPO_ROOT, run_python=started)
+    words = argparse.Namespace(action="fit-check", dataset=tmp_path / "made-up-data")
+    # The script prints no counts, so the check is refused, and ends.
+    assert screen_command(words, parts) == 1
+    while not told.exists():
+        time.sleep(0.01)
+    assert lock_store(home) is None
+    os.kill(int(told.read_text()), signal.SIGKILL)
+    for _ in range(400):
+        held = lock_store(home)
+        if held is not None:
+            os.close(held)
+            return
+        time.sleep(0.05)
+    raise AssertionError("The script's child never let go of the lock.")

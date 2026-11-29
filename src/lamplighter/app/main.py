@@ -1253,6 +1253,7 @@ def _screen(args: argparse.Namespace) -> int:
         open_survey=lambda: open_survey(args.config, home),
         open_mark=lambda: open_mark(home),
         open_dataset=lambda: open_dataset(args.config, home),
+        clock=SystemClock(),
         out=sys.stdout,
         errors=sys.stderr,
     )

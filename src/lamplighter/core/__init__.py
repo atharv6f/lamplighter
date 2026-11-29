@@ -160,7 +160,21 @@ from lamplighter.core.screen_dataset import (
 )
 from lamplighter.core.screen_family import ScreenFamily, read_family
 from lamplighter.core.screen_family_split import TooFewFamilies
-from lamplighter.core.screen_job import ScreenJob, check_job, read_job
+from lamplighter.core.screen_fit_record import (
+    FitCounts,
+    FitLosses,
+    fit_refusal,
+    fit_settings,
+    read_counts,
+    read_losses,
+)
+from lamplighter.core.screen_job import (
+    LoraSettings,
+    ScreenFit,
+    ScreenJob,
+    check_job,
+    read_job,
+)
 from lamplighter.core.screen_mark_values import (
     mark_values,
     marked_bases,
@@ -456,4 +470,12 @@ __all__ = [
     "TooFewOutside",
     "build_dataset",
     "dataset_id",
+    "FitCounts",
+    "FitLosses",
+    "LoraSettings",
+    "ScreenFit",
+    "fit_refusal",
+    "fit_settings",
+    "read_counts",
+    "read_losses",
 ]

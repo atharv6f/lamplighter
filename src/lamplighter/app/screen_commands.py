@@ -12,12 +12,14 @@ from lamplighter.app.base_add import BaseParts, BaseRequest, add_base
 from lamplighter.app.outside_file import add_outside
 from lamplighter.app.screen_dataset_job import DatasetParts, build_job_dataset
 from lamplighter.app.screen_env import RunUv, make_env
+from lamplighter.app.screen_fit_check import CheckParts, fit_check
+from lamplighter.app.screen_fit_run import RunParts
 from lamplighter.app.screen_mark import MarkParts, MarkRequest, mark_job
 from lamplighter.app.screen_python import RunPython
 from lamplighter.app.screen_survey import SurveyParts, survey
 from lamplighter.app.server_check import check_server
 from lamplighter.app.single_instance import lock_store
-from lamplighter.ports import Failure
+from lamplighter.ports import Clock, Failure
 
 BUSY = "Another screen command is running."
 
@@ -51,6 +53,7 @@ class ScreenParts:
     open_survey: OpenSurvey
     open_mark: OpenMark
     open_dataset: OpenDataset
+    clock: Clock
     out: TextIO
     errors: TextIO
 
@@ -68,6 +71,10 @@ def add_screen_parts(screen: argparse.ArgumentParser) -> None:
     mark.add_argument("--why", default="")
     dataset = actions.add_parser("dataset", help="build a marked job's dataset")
     dataset.add_argument("job")
+    fit_check = actions.add_parser(
+        "fit-check", help="train the job file's first fit on a made-up dataset"
+    )
+    fit_check.add_argument("dataset", type=Path)
     actions.add_parser("env", help="make the screen's Python from the lock")
     outside = actions.add_parser("outside", help="keep the outside set's file")
     steps = outside.add_subparsers(dest="step", required=True)
@@ -90,11 +97,12 @@ def screen_command(args: argparse.Namespace, parts: ScreenParts) -> int:
     """Run one `screen` command, holding the screen's lock, and give its exit code.
 
     The lock is held for the whole command, so two commands never share
-    the training server's port or remove each other's files. A kill lets
-    go of it with the process. `check-server` takes no lock: the start
-    script runs it while the command that started the script holds it.
-    Nor does `mark`, which only reads the screen's folder and appends to
-    the ledger, as the bench's own commands do.
+    the training server's port or remove each other's files. It is let go
+    once the process and every script it started have ended, however they
+    end. `check-server` takes no lock: the start script runs it while the
+    command that started the script holds it. Nor does `mark`, which only
+    reads the screen's folder and appends to the ledger, as the bench's
+    own commands do.
     """
     if args.action == "mark":
         return _marked(args, parts)
@@ -109,6 +117,10 @@ def screen_command(args: argparse.Namespace, parts: ScreenParts) -> int:
     if held is None:
         print(BUSY, file=parts.errors)
         return 1
+    # Every script the command starts holds the lock too, so a training
+    # left running by a kill of this command keeps the next one out
+    # until it ends, rather than writing into that one's folders.
+    os.set_inheritable(held, True)
     try:
         return _locked_command(args, parts)
     finally:
@@ -130,6 +142,8 @@ def _locked_command(args: argparse.Namespace, parts: ScreenParts) -> int:
         return _surveyed(args.days, parts)
     if args.action == "dataset":
         return _dataset_built(args.job, parts)
+    if args.action == "fit-check":
+        return _fit_checked(args.dataset, parts)
     added = add_outside(args.file, parts.home / "outside")
     if isinstance(added, Failure):
         return _printed_failure(added, parts.errors)
@@ -157,6 +171,19 @@ def _marked(args: argparse.Namespace, parts: ScreenParts) -> int:
         return _printed_failure(opened, parts.errors)
     request = MarkRequest(args.job, args.replaces, args.why)
     return _printed_failure(asyncio.run(mark_job(request, opened)), parts.errors)
+
+
+def _fit_checked(dataset: Path, parts: ScreenParts) -> int:
+    run = RunParts(
+        home=parts.home,
+        scripts=parts.repo / "models" / "screen",
+        user_home=parts.user_home,
+        run_python=parts.run_python,
+        clock=parts.clock,
+    )
+    job_file = parts.repo / "bench" / "screen" / "job.toml"
+    checked = fit_check(dataset, CheckParts(run, job_file, parts.out))
+    return _printed_failure(checked, parts.errors)
 
 
 def _dataset_built(job: str, parts: ScreenParts) -> int:

@@ -18,6 +18,7 @@ from lamplighter.app.base_add import BaseParts, BaseRequest, add_base, token_che
 from lamplighter.app.screen_commands import ScreenParts, screen_command
 from lamplighter.app.weights_hash import weights_hash
 from lamplighter.ports import Failure
+from tests.fake_clock import FakeClock
 
 REQUEST = BaseRequest("made-up-base", "made-up/tiny-base", "a" * 40)
 YES, NO = 1001, 1002
@@ -305,6 +306,7 @@ def test_the_command_prints_the_base_s_hash(tmp_path: Path) -> None:
         open_survey=lambda: Failure("invalid_input", "none", "no survey here", "test"),
         open_mark=lambda: Failure("invalid_input", "none", "no mark here", "test"),
         open_dataset=lambda: Failure("invalid_input", "none", "no data here", "test"),
+        clock=FakeClock(),
         out=out,
         errors=errors,
     )

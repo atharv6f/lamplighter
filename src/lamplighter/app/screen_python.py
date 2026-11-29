@@ -17,7 +17,9 @@ def run_python(
     `env -i` gives the script no variable but the ones named, and `-I`
     keeps Python from reading any of its own from the environment or the
     user's folder. Its errors go to this process's, so a download's
-    progress is seen as it goes.
+    progress is seen as it goes. It is given the descriptors this process
+    marks inheritable, which is only the screen's lock while a screen
+    command holds it.
     """
     variables = [f"{name}={value}" for name, value in environment.items()]
     found = subprocess.run(
@@ -25,5 +27,6 @@ def run_python(
         stdout=subprocess.PIPE,
         text=True,
         check=False,
+        close_fds=False,
     )
     return found.returncode, found.stdout
