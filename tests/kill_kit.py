@@ -619,7 +619,11 @@ class MirroredLedger:
         finished = await self._inner.finish(effect_id, result)
         if finished is None:
             row = self._rows[effect_id]
-            self._rows[effect_id] = replace(row, state=result.outcome, result=result)
+            # As the port says: a result's recipe takes the place of begin's.
+            undo = row.undo if result.undo is None else result.undo
+            self._rows[effect_id] = replace(
+                row, state=result.outcome, result=result, undo=undo
+            )
         return finished
 
     async def resolve(self, effect_id: int, outcome: Settled) -> None | Failure:

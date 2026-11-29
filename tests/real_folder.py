@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from lamplighter.adapters import SystemClock
-from lamplighter.adapters.builtin_tools import BuiltinTools
+from lamplighter.adapters.builtin_tools import BuiltinTools, FolderCopies
 from lamplighter.ports import (
     BlobStore,
     Command,
@@ -170,12 +170,14 @@ class FolderTools:
         self._folder = folder
         self._applying: Key | None = None
         executor = _StartsNoted(DirectExecutor(folder.work, SystemClock()), self)
+        settings = settings_for(folder.work)
         self._inner = BuiltinTools(
-            settings_for(folder.work),
+            settings,
             blobs,
             executor,
             SystemClock(),
             served_page(),
+            copies=FolderCopies(settings.work_dir, blobs),
         )
 
     def list_tools(self) -> tuple[ToolEntry, ...]:

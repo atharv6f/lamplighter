@@ -8,7 +8,12 @@ from typing import Any
 import httpx
 
 from lamplighter.adapters import SystemClock
-from lamplighter.adapters.builtin_tools import BuiltinTools, ToolSettings, WebAccess
+from lamplighter.adapters.builtin_tools import (
+    BuiltinTools,
+    FolderCopies,
+    ToolSettings,
+    WebAccess,
+)
 from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.ports import (
     BlobStore,
@@ -85,18 +90,23 @@ def tools_on(
     clock: Clock | None = None,
     web: WebAccess = NO_WEB,
     blobs: BlobStore | None = None,
+    copies: bool = False,
 ) -> BuiltinTools:
     """The built-in tools on `work`, with blobs kept in memory.
 
     Commands run on the direct executor and time is the system's, unless
-    others are given.
+    others are given. With `copies`, the folder is copied before each
+    command, as a chat's is.
     """
+    settings = settings_for(work, cap)
+    kept = blobs or InMemoryBlobStore(16_000_000)
     return BuiltinTools(
-        settings_for(work, cap),
-        blobs or InMemoryBlobStore(16_000_000),
+        settings,
+        kept,
         executor or DirectExecutor(work, SystemClock()),
         clock or SystemClock(),
         web,
+        copies=FolderCopies(settings.work_dir, kept) if copies else None,
     )
 
 

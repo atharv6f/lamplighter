@@ -29,6 +29,7 @@ from lamplighter.adapters import (
 from lamplighter.adapters.anthropic import AnthropicModel
 from lamplighter.adapters.builtin_tools import (
     BuiltinTools,
+    FolderCopies,
     LoadableSkill,
     ToolSettings,
     WebAccess,
@@ -432,7 +433,8 @@ def builtin_tooling(
             tools.work_dir, tools.scratch_dir, config.store.dir, config.protected, clock
         )
         skills = config.own.loadable()
-        built = BuiltinTools(tools, blobs, executor, clock, web, skills)
+        copies = FolderCopies(tools.work_dir, blobs)
+        built = BuiltinTools(tools, blobs, executor, clock, web, skills, copies=copies)
         return Tooling(built, executor)
 
     return build
@@ -580,7 +582,11 @@ def trial_parts(key: Secret, revision: str) -> TrialParts:
         wall: Executor,
         skills: tuple[LoadableSkill, ...],
     ) -> ToolProvider:
-        return BuiltinTools(settings, blobs, wall, clock, closed_web(), skills)
+        # No copy: a command's writes outside the work folder land in its
+        # container, so a copy of the folder would not be whole.
+        return BuiltinTools(
+            settings, blobs, wall, clock, closed_web(), skills, copies=None
+        )
 
     def models(config: Config) -> ModelSet:
         return build_models(config, key, clock)
