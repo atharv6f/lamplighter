@@ -9,7 +9,11 @@ so under its own id, so the two never clash.
 
 from collections.abc import Sequence
 
-from lamplighter.core.button_answers import not_taken_text, pressed_text
+from lamplighter.core.button_answers import (
+    late_answer_text,
+    not_taken_text,
+    pressed_text,
+)
 from lamplighter.core.event_types import ANSWER_NOT_TAKEN
 from lamplighter.core.next_move import DropPress, UseUp
 from lamplighter.core.routing import use_up_with_no_run
@@ -17,8 +21,10 @@ from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import in_run
 from lamplighter.core.run_view import RunView
 from lamplighter.ports import (
+    SUB_RUN_CHANNEL,
     Event,
     Failure,
+    Inbound,
     JsonObject,
     Outbound,
     closed_answer_out_id,
@@ -79,4 +85,26 @@ async def drop_press(
         return queued
     return await use_up_with_no_run(
         session_id, view, (move.row,), move.new_session, deps
+    )
+
+
+def late_notice(
+    root: str, inbound: Inbound, events: Sequence[Event]
+) -> Outbound | None:
+    """Give the notice for a row of a sub-run's child used up once it is done, or None.
+
+    Only your answer is routed to a child from your channels, so only it
+    is told: a row from its parent is used up with nothing said. The notice
+    goes under `root`, the session you talk to, and is keyed by the row, as
+    a press for a session with no run open is: so a kill before the row is
+    used up puts the same notice again, which the outbox keeps once.
+    `events` is the child's log, which says how a pressed question closed.
+    """
+    if inbound.channel == SUB_RUN_CHANNEL:
+        return None
+    return Outbound(
+        out_id=closed_answer_out_id(inbound.channel, inbound.native_id),
+        session_id=root,
+        kind="notice",
+        text=late_answer_text(inbound, events),
     )
