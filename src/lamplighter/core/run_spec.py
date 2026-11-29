@@ -7,7 +7,7 @@ from lamplighter.core.context_settings import ContextSettings
 from lamplighter.core.memory_settings import MemorySettings
 from lamplighter.core.policy import Rule
 from lamplighter.core.route_table import NamedModel, Route
-from lamplighter.ports import JsonObject
+from lamplighter.ports import FrozenPath, JsonObject
 
 type RunKind = Literal["chat", "trial"]
 
@@ -66,7 +66,9 @@ class RunSpec:
     `approval_ms` how long a question to you stays open. `protected` are
     the absolute paths no change may touch, and `work_dir` the folder a
     relative target is joined to. `kind` says whether you answer the
-    questions at a chat, or the bench answers them in a trial.
+    questions at a chat, or the bench answers them in a trial. `frozen`
+    are the paths of a coding session's copy that the file tools may read
+    and not change, and is empty outside one.
 
     `memory` is the memory settings when memory is on, and None when it is
     off. With it on, a session's first run saves the memory index it gets.
@@ -111,6 +113,7 @@ class RunSpec:
     sub_run_output_cap: int = 0
     sub_run_kind: str | None = None
     depth: int = 0
+    frozen: tuple[FrozenPath, ...] = ()
 
     def model(self, name: str) -> NamedModel:
         """Give the model entry of this name. The settings name each one once."""

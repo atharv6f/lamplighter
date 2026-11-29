@@ -21,6 +21,7 @@ from lamplighter.ports import (
     SUB_RUN_CHANNEL,
     Event,
     Failure,
+    FrozenPath,
     Inbound,
     Sender,
     event_id_for,
@@ -336,6 +337,9 @@ def test_a_child_spec_is_the_same_for_the_same_parent_and_brief() -> None:
     assert child_spec(changed, brief).config_id != first.config_id
     longer = dataclasses.replace(brief, max_seconds=101)
     assert child_spec(PARENT_SPEC, longer).config_id != first.config_id
+    frozen = (FrozenPath("file", "/made-up/copy/tests/test_notes.py"),)
+    coding = dataclasses.replace(PARENT_SPEC, frozen=frozen)
+    assert child_spec(coding, brief).frozen == frozen
 
 
 def test_a_child_has_no_memory_even_when_its_parent_does() -> None:

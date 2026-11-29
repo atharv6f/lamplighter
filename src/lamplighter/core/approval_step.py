@@ -169,6 +169,7 @@ def _decided(
         work_dir=spec.work_dir,
         protected=spec.protected,
         standing=entry.standing,
+        frozen=spec.frozen,
     )
     try:
         return decide(action, context, spec.rules)
