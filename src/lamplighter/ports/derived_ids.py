@@ -49,14 +49,16 @@ def closed_out_id(session_id: str, seq: int) -> str:
     return _hash(["closed", session_id, seq])
 
 
-def not_taken_out_id(session_id: str, event_id: str) -> str:
+def not_taken_out_id(session_id: str, event_id: str, text: str) -> str:
     """Give the id of the notice that a message was not taken as an answer.
 
     `event_id` is the used-up message's own, which exists before anything
     is saved, so a pass that makes the same move after a kill puts the same
-    row, which the outbox keeps once.
+    row, which the outbox keeps once. `text` is the notice's: a pass after a
+    kill may find the question closed meanwhile and say so, which is a new
+    notice and not a clash with the first.
     """
-    return _hash(["not_taken", session_id, event_id])
+    return _hash(["not_taken", session_id, event_id, text])
 
 
 def closed_answer_out_id(channel: str, native_id: str) -> str:

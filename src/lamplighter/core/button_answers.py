@@ -13,7 +13,6 @@ from lamplighter.core.event_types import (
     APPROVAL_EXPIRED,
     APPROVAL_SUPERSEDED,
 )
-from lamplighter.core.policy import TAINTED_OUTWARD
 from lamplighter.ports import (
     ActionClass,
     CodeReason,
@@ -33,16 +32,18 @@ _CANNOT_UNDO: tuple[ActionClass, ...] = ("irreversible", "external_message")
 type NotTaken = Literal["closed", "typed", "needs_code"]
 
 
-def code_reason_of(action_class: ActionClass, rule_id: str) -> CodeReason | None:
+def code_reason_of(action_class: ActionClass, steered: bool) -> CodeReason | None:
     """Give why only the question's code may say yes to it, or None when a press may.
 
     An action that cannot be undone, and an outward one from a session
-    that read outside text, are not left to one press.
+    that read outside text, are not left to one press. `steered` is the
+    second, whatever rule asked: a table's ask is no safer than its allow.
+    Outside text comes first, since it is the graver reason.
     """
+    if steered:
+        return "outside_text"
     if action_class in _CANNOT_UNDO:
         return "cannot_undo"
-    if rule_id == TAINTED_OUTWARD:
-        return "outside_text"
     return None
 
 
@@ -110,5 +111,12 @@ def pressed_text(approval_id: str | None, events: Sequence[Event]) -> str:
         if event.type == APPROVAL_EXPIRED:
             return f"That question was already closed with no answer. {_NOTHING}"
         if event.type == APPROVAL_SUPERSEDED:
-            return f"That question was already set aside by your message. {_NOTHING}"
+            return f"That question was already {_set_aside(event)}. {_NOTHING}"
     return NOT_OPEN_NOTICE
+
+
+def _set_aside(superseded: Event) -> str:
+    # A question is set aside by your message, or closed by its run's end.
+    if superseded.payload.get("by") == "run_end":
+        return "closed when its run ended"
+    return "set aside by your message"

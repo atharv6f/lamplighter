@@ -548,6 +548,8 @@ def test_a_trial_says_no_to_a_send_after_text_from_outside_whatever_rule_asked()
     events = acted(scene, body)
     request = request_of(events)
     assert request.payload["rule_id"] == "ask_send"
+    # The table asked, but the session read outside text: one press is not enough.
+    assert request.payload["code_reason"] == "outside_text"
     (answered,) = of_type(events, "approval_answered")
     assert answered.payload["answer"] == "no"
     assert scene.sent == []

@@ -209,6 +209,7 @@ def test_a_closed_question_s_press_is_told_how_it_closed() -> None:
         ("approval_answered", {"answer": "no"}, "already answered no"),
         ("approval_expired", {}, "already closed with no answer"),
         ("approval_superseded", {"by": "message"}, "already set aside by your message"),
+        ("approval_superseded", {"by": "run_end"}, "already closed when its run ended"),
     ):
         history = waiting()
         closed(history, kind, **fields)
@@ -235,11 +236,13 @@ def test_the_code_s_test_vector_and_its_notice() -> None:
 
 
 def test_only_what_cannot_be_undone_or_sends_outside_text_needs_the_code() -> None:
-    assert code_reason_of("irreversible", "ask_put") == "cannot_undo"
-    assert code_reason_of("external_message", "ask_send") == "cannot_undo"
-    assert code_reason_of("read", "tainted_outward") == "outside_text"
-    assert code_reason_of("reversible_write", "no_rule") is None
-    assert code_reason_of("compensable", "ask_put") is None
+    assert code_reason_of("irreversible", False) == "cannot_undo"
+    assert code_reason_of("external_message", False) == "cannot_undo"
+    assert code_reason_of("read", True) == "outside_text"
+    # Outside text is the graver reason, so it is the one named.
+    assert code_reason_of("external_message", True) == "outside_text"
+    assert code_reason_of("reversible_write", False) is None
+    assert code_reason_of("compensable", False) is None
 
 
 def test_a_question_saved_before_buttons_takes_a_press() -> None:

@@ -1,8 +1,10 @@
 """Carries out the use of a waiting row that is not taken as an answer.
 
 The notice goes into the outbox before anything is saved, under an id
-worked out from the row itself, so a kill between the two makes the same
-move on the next pass and the outbox keeps one copy.
+worked out from the row itself and the notice's words. A kill between the
+two makes the same move on the next pass, and the outbox keeps one copy.
+When the next pass finds the question closed meanwhile, its notice says
+so under its own id, so the two never clash.
 """
 
 from collections.abc import Sequence
@@ -42,7 +44,7 @@ async def use_up(
     event_id = inbound_event_id(inbound.channel, inbound.native_id)
     text = not_taken_text(move.reason, inbound.approval_id, move.open_id, events)
     notice = Outbound(
-        out_id=not_taken_out_id(session_id, event_id),
+        out_id=not_taken_out_id(session_id, event_id, text),
         session_id=session_id,
         kind="notice",
         text=text,

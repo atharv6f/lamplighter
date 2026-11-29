@@ -200,6 +200,8 @@ async def ask(
     now = deps.clock.now()
     at = utc_text(now)
     approval_id = deps.ids.new_id()
+    # A page the session read may have chosen what this call sends.
+    steered = action.outward and view.tainted
     asked: JsonObject = {
         "reply_seq": call.reply_seq,
         "call_index": call.place,
@@ -210,14 +212,14 @@ async def ask(
         "expires_at": utc_text(now + timedelta(milliseconds=spec.approval_ms)),
         "rule_id": decision.rule_id,
         "reason": decision.reason,
-        "code_reason": code_reason_of(action.action_class, decision.rule_id),
+        "code_reason": code_reason_of(action.action_class, steered),
     }
     batch = [in_run(view, at, APPROVAL_ASKED, asked, cause=call.reply_id)]
     if spec.kind == "trial":
         # Code is not a person: a yes from it to a call a page may have
         # steered would send the page's choice of data off this Mac, whatever
         # rule asked.
-        answer = "no" if action.outward and view.tainted else "yes"
+        answer = "no" if steered else "yes"
         answered: JsonObject = {
             "approval_id": approval_id,
             "answer": answer,

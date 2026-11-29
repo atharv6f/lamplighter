@@ -170,8 +170,12 @@ def test_a_job_s_notice_id_is_worked_out_from_its_session_and_occurrence() -> No
 
 
 def test_a_not_taken_notice_id_is_worked_out_from_the_used_up_message() -> None:
-    assert not_taken_out_id("demo-session", "e" * 64) == (
-        "bf399f6c8a9a8f4d6ceba4f90d2145349ab63b761377b3318d2aa5b762528ca9"
+    assert not_taken_out_id("demo-session", "e" * 64, "Use the buttons.") == (
+        "c26bbfd68980ef546e1d2b14d706cdd0053a99947e7c944b3328e21979702134"
+    )
+    # Other words for the same message are another notice.
+    assert not_taken_out_id("demo-session", "e" * 64, "Other words.") != (
+        not_taken_out_id("demo-session", "e" * 64, "Use the buttons.")
     )
 
 
