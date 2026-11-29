@@ -183,6 +183,7 @@ from lamplighter.app.service_commands import (
     update,
 )
 from lamplighter.app.service_log import LOG_FOLDER, log_to_file
+from lamplighter.app.single_instance import lock_store
 from lamplighter.app.socket_client import ask_status
 from lamplighter.app.stored_configs import configs_folder
 from lamplighter.app.telegram_pair import TOKEN_NAME, PairParts, pair
@@ -1772,9 +1773,15 @@ async def _store_command(
             _say_gone(report.blobs_gone)
             return 0
         case _:
-            return await _delete(
+            deleted = await _delete(
                 connection, Path(config.store.dir), blobs, args.session, args.export_to
             )
+            # Swept whatever the delete gave: a step after its commit can
+            # fail with the session gone already.
+            swept = await _screen_swept(
+                SweptStore(log, dataset_store_name(config), _kept)
+            )
+            return max(deleted, swept)
 
 
 async def _sessions(config: Config, connection: sqlite3.Connection) -> int:
@@ -1859,6 +1866,35 @@ async def _delete(
     if not report.packets_removed:
         print(f"The session's audit packets in {report.packets} could not be removed.")
         print("Remove that folder yourself.")
+    return 0
+
+
+def _kept() -> None:
+    # The store's connection is the command's own, closed when it ends.
+    return None
+
+
+async def _screen_swept(store: SweptStore) -> int:
+    # Once a session is deleted, no screen dataset may keep it. A screen
+    # command that holds the lock swept when it began, so the next one
+    # finds the dataset then.
+    home = Path(os.path.expanduser(SCREEN_HOME))
+    if not home.is_dir():
+        return 0
+    held = lock_store(home)
+    if held is None:
+        print(
+            "A screen command is running, so the screen's datasets are swept"
+            " at the start of the next one."
+        )
+        return 0
+    try:
+        swept = await sweep_datasets(lambda: store, home)
+    finally:
+        os.close(held)
+    if swept is not None:
+        print(f"The screen's datasets were not swept: {swept.message}", file=sys.stderr)
+        return 1
     return 0
 
 
