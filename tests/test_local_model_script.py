@@ -93,7 +93,8 @@ def test_llama_server_starts_on_loopback_with_a_window_for_each_slot(
     weights = "/made-up/Qwen3.6-35B-A3B-Q4_K_M.gguf"
     assert args == (
         f"ARGS: --host 127.0.0.1 --port 9931 -m {weights} --alias local --jinja"
-        " -np 2 -c 131072 --no-webui --temp 0.6 --top-p 0.95 --top-k 20 --min-p 0"
+        " -np 2 -c 131072 --no-webui --cache-ram 0"
+        " --temp 0.6 --top-p 0.95 --top-k 20 --min-p 0"
     )
     home = tmp_path / "home"
     server_bin = home / "lamplighter-models" / "server" / "bin"

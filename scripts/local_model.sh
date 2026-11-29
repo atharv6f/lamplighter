@@ -65,11 +65,15 @@ vllm_fraction=0.55
 
 case $server in
   llama.cpp)
+    # llama-server keeps a cache of past prompts in memory, 8 GiB unless
+    # told, beside each slot's own KV cache. It is off, so the server's
+    # memory is the weights, the slots and their buffers, as for the others.
     bin="$dir/bin"
     exec env -i HOME="$HOME" PATH="$bin:/usr/bin:/bin" \
       HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 \
       "$bin/llama-server" --host 127.0.0.1 --port "$port" -m "$weights" \
       --alias "$model" --jinja -np "$slots" -c "$((window * slots))" --no-webui \
+      --cache-ram 0 \
       --temp "$temp" --top-p "$top_p" --top-k "$top_k" --min-p "$min_p"
     ;;
   vllm-metal)
