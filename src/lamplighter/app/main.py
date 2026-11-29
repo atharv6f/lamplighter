@@ -1055,7 +1055,8 @@ def probe_parts(key: Secret, clock: Clock) -> ProbeParts:
     """Build what a probe run is built from: new stores, the wall, the models.
 
     Each attempt's stores are a chat's, with the key scrubbed from every
-    value, and its web access is closed: a fetch reaches nothing.
+    value, and its web access is closed: a fetch reaches nothing, and no
+    reader is built, so a reader's start fails as a fetch does.
     """
     redaction = guarded(key)
 
@@ -1299,8 +1300,9 @@ def reader_tools(place: ReaderPlace) -> OpenChild:
     """Give the builder of a reader's tools, for the site its start names.
 
     A reader of a site reaches only that site's hosts, and an open reader
-    the public web. A site the settings no longer have fails: the child's
-    config id holds its site, so such a child is ended before this.
+    the public web. A site the settings no longer have, as when a child
+    is carried on after the settings changed, gives a failure, which ends
+    the child or answers its parent's call.
     """
 
     async def open_reader(start: ChildStart) -> OpenedChild | Failure:

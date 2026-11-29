@@ -52,9 +52,10 @@ def config_id(
     the kinds of sub-run a run may start, since each gives the model a
     tool. A kind's own row is hashed into its child's id, not this one.
     `browser` is the whole `[browser]` section with its sites, where its
-    programs are and the networks its guard refuses included, since each
-    changes what a reader does. It is left out when there is none, so a
-    config with no browser keeps the id it had before there was one.
+    programs are and the networks its guard refuses included, as the
+    tools' settings include their folders. It is left out when there is
+    none, so a config with no browser keeps the id it had before there
+    was one.
 
     A run saves it when it starts, so a run found open under other settings
     after a restart is ended and not carried on. The saved form is hashed,

@@ -131,10 +131,9 @@ MEMORY = MemorySettings(
 )
 SUB_RUNS = SubRunSettings(max_per_run=4)
 OFFERED = ("explore",)
-# Worked out once from the saved JSON text of the thirteen with no browser,
-# checked by running
-# sha256sum on that text, and pinned here, so a change to how the id is
-# made shows up as a change to this value.
+# Worked out once from the saved JSON text of the thirteen, with no browser,
+# checked by running sha256sum on that text, and pinned here, so a change
+# to how the id is made shows up as a change to this value.
 PINNED = "2237049e93c3c2e9e57085f0bba69fa8472d948d5feff01965e4ed75ff642790"
 
 

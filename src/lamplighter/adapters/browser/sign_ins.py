@@ -112,7 +112,8 @@ def save_sign_in(secrets: SecretStore, site: Site, written: bytes) -> Saved | Fa
     Old pieces past the new count are deleted first, then the pieces are
     written, then the head, each through the port, which reads each item
     back. The new pieces take the old ones' names, so a save that fails
-    part way leaves no sign-in that reads, and the failure says so.
+    part way leaves no sign-in that reads, and the failure says so. A save
+    whose first change fails changed nothing, and says that instead.
     """
     found = _state_of(written)
     if found is None:
@@ -132,14 +133,17 @@ def save_sign_in(secrets: SecretStore, site: Site, written: bytes) -> Saved | Fa
     # With no old head that reads, the old count is not known, so every
     # piece past the new count goes.
     old = _count(secrets.get(head_name(site)))
+    changed = False
     for number in range(len(items) - 1, MOST_PIECES if old is None else old):
         removed = secrets.remove(piece_name(site, number))
         if removed is not None:
-            return _not_kept(site, removed)
+            return _not_kept(site, removed) if changed else _unchanged(site, removed)
+        changed = True
     for name, value in items:
         put = secrets.put(name, Secret(name, value))
         if put is not None:
-            return _not_kept(site, put)
+            return _not_kept(site, put) if changed else _unchanged(site, put)
+        changed = True
     return Saved(len(cookies), len(origins))
 
 
@@ -162,9 +166,9 @@ def delete_sign_in(secrets: SecretStore, site: Site) -> Failure | None:
 
     The head goes first, so a sign-in whose pieces could not all be
     deleted no longer reads. Every piece from 0 to the most is deleted,
-    so pieces left by a lost head go too. The port's remove fails for a
-    locked Keychain, so a sign-out is never said to have worked when it
-    may not have.
+    so pieces left by a lost head go too. The port's remove gives `None`
+    only when the value is gone, a locked Keychain failing, so a sign-out
+    is never said to have worked when it may not have.
     """
     names = (head_name(site), *(piece_name(site, k) for k in range(MOST_PIECES)))
     for name in names:
@@ -333,6 +337,19 @@ def _not_kept(site: Site, failed: Failure) -> Failure:
             f"The Keychain did not keep the sign-in to {site.name}, so no sign-in to"
             f" it can be read now. {failed.message} Run lamplighter browser"
             f" sign-in {site.name} again."
+        ),
+        source=SOURCE,
+    )
+
+
+def _unchanged(site: Site, failed: Failure) -> Failure:
+    return Failure(
+        kind=failed.kind,
+        effect="none",
+        message=(
+            f"The Keychain did not take the sign-in to {site.name}, and nothing"
+            f" was changed. {failed.message} Run lamplighter browser sign-in"
+            f" {site.name} again."
         ),
         source=SOURCE,
     )

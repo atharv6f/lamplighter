@@ -188,12 +188,30 @@ def test_an_old_piece_that_was_not_deleted_stops_the_save() -> None:
     assert keychain.changed == [piece_name(SITE, k) for k in range(1, 6)]
 
 
+def test_a_save_whose_first_change_fails_keeps_the_old_sign_in() -> None:
+    keychain = MadeUpKeychain()
+    save_sign_in(keychain, SITE, written(state(1, 100)))
+    kept = read_sign_in(keychain, SITE)
+    keychain.refuse = frozenset({piece_name(SITE, 0)})
+    saved = save_sign_in(keychain, SITE, written(state(2, 100)))
+    assert isinstance(saved, Failure) and saved.effect == "none"
+    assert saved.message.startswith(
+        "The Keychain did not take the sign-in to shop, and nothing was changed."
+    )
+    # As the failure says, the old sign-in still reads.
+    assert read_sign_in(keychain, SITE) == kept
+
+
 def test_a_locked_keychain_keeps_no_sign_in_and_says_so() -> None:
     keychain = MadeUpKeychain()
     keychain.locked = True
     saved = save_sign_in(keychain, SITE, written(state(4, 100)))
     assert isinstance(saved, Failure) and saved.kind == "needs_user"
-    assert "The Keychain is locked." in saved.message
+    assert saved.effect == "none"
+    assert saved.message == (
+        "The Keychain did not take the sign-in to shop, and nothing was changed."
+        " The Keychain is locked. Run lamplighter browser sign-in shop again."
+    )
     assert keychain.changed == []
 
 
