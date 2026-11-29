@@ -173,6 +173,70 @@ def open_database(path: Path, timeout_s: float) -> sqlite3.Connection | Failure:
     return connection
 
 
+def open_read_only(path: Path, timeout_s: float) -> sqlite3.Connection | Failure:
+    """Open the store at `path` to read only, beside the process that writes it.
+
+    Nothing is written to the file: no setting, no change of layout. The
+    WAL mode the writer set lets this read while it writes. A missing
+    file, one of another program, and a store at a layout other than this
+    code's are refused, the last since only the writer may bring it up to
+    date.
+    """
+    if not path.is_file():
+        return Failure(
+            kind="needs_user",
+            effect="none",
+            message=f"There is no store at {path}.",
+            source=_SOURCE,
+        )
+    try:
+        connection = sqlite3.connect(
+            f"{path.as_uri()}?mode=ro", timeout=timeout_s, autocommit=True, uri=True
+        )
+    except sqlite3.Error as error:
+        return _sqlite_failure(error)
+    try:
+        refused = _read_only_refusal(connection)
+    except BaseException as error:
+        connection.close()
+        if isinstance(error, sqlite3.Error):
+            return _sqlite_failure(error)
+        raise
+    if refused is not None:
+        connection.close()
+        return refused
+    return connection
+
+
+def _read_only_refusal(connection: sqlite3.Connection) -> Failure | None:
+    identity = read(connection, _SOURCE, _identity)
+    if isinstance(identity, Failure):
+        return identity
+    refused = _refusal(*identity)
+    if refused is not None:
+        return refused
+    application_id, version, _ = identity
+    # Only an empty file passes the refusal with another id: no store was
+    # ever made in it.
+    if application_id != APPLICATION_ID:
+        return Failure(
+            kind="needs_user",
+            effect="none",
+            message="The store is empty: nothing has run in it yet.",
+            source=_SOURCE,
+        )
+    if version < LAYOUT_VERSION:
+        return Failure(
+            kind="needs_user",
+            effect="none",
+            message=f"The store is at layout {version}, older than this code's"
+            f" {LAYOUT_VERSION}. Start the service or a chat once to bring it up"
+            " to date.",
+            source=_SOURCE,
+        )
+    return None
+
+
 def _create_empty(path: Path) -> None:
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     # Made here with mode 0600, so SQLite gives its two side files the same.

@@ -136,6 +136,7 @@ from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.ledger_check import (
     LEAST_RIGHT_CASES,
     LEAST_WRONG_CASES,
+    audit_packet,
     held_out_uses,
     read_row,
     refused_row,
@@ -270,6 +271,7 @@ __all__ = [
     "SplitName",
     "StartBody",
     "StartRow",
+    "audit_packet",
     "held_out_uses",
     "read_row",
     "refused_row",

@@ -7,6 +7,7 @@ transaction, and only the owner of the file can do that.
 import hashlib
 import os
 import re
+import shutil
 import sqlite3
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
@@ -95,11 +96,15 @@ class DeleteReport:
     """What a delete did. `log_cleared` is false when another process was busy.
 
     In that case the deleted rows stay readable in the write-ahead log file
-    until the next open of the store clears it.
+    until the next open of the store clears it. `packets_removed` is false
+    when the session's audit packets are still in `packets`, which could
+    not be removed.
     """
 
     export: ExportReport
     log_cleared: bool
+    packets: Path
+    packets_removed: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -219,8 +224,14 @@ async def delete_session(
     session_id: str,
     export_to: Path,
     clock: Clock,
+    audit_dir: Path,
 ) -> DeleteReport | Failure:
     """Export one session, then delete its events, effects, inbox and outbox rows.
+
+    After the delete commits, the session's audit packets go too: its
+    folder in `audit_dir`. Its labels stay in the ledger without their
+    text. The audit writes a packet before it reads the session again, so
+    either this removes the packet or the audit sees the session gone.
 
     A session that is unfinished, has an effect not yet settled, or has a
     message to you not yet sent, is refused, because an open question about
@@ -261,7 +272,24 @@ async def delete_session(
     deleted = write(connection, _SOURCE, body)
     if isinstance(deleted, Failure):
         return deleted
-    return DeleteReport(export=exported, log_cleared=_clear_log(connection))
+    packets = audit_dir / session_id
+    return DeleteReport(
+        export=exported,
+        log_cleared=_clear_log(connection),
+        packets=packets,
+        packets_removed=_remove_folder(packets),
+    )
+
+
+def _remove_folder(folder: Path) -> bool:
+    # The rows are gone by now, so a failure here is reported, not undone.
+    try:
+        shutil.rmtree(folder)
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
+    return True
 
 
 def _clear_log(connection: sqlite3.Connection) -> bool:

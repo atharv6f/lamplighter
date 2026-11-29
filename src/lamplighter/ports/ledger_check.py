@@ -229,7 +229,7 @@ def _audit_fault(row: AuditRow) -> str | None:
         return "an audit row whose session or run id breaks the rule of an id"
     if not is_hash(body.packet_hash):
         return "an audit row whose packet hash is not a hash"
-    if body.packet != _audit_packet(body.session_id, body.run_id):
+    if body.packet != audit_packet(body.session_id, body.run_id):
         return "an audit row whose packet is not that of its run"
     return _audit_check_fault(body)
 
@@ -261,7 +261,7 @@ def _audit_check_fault(body: AuditBody) -> str | None:
     return None
 
 
-def _audit_packet(session_id: str, run_id: str) -> str:
+def audit_packet(session_id: str, run_id: str) -> str:
     """Give the path, below the store, of the text shown for a run's label."""
     return f"audit/{session_id}/{run_id}.txt"
 

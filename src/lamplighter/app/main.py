@@ -62,9 +62,11 @@ from lamplighter.adapters.sqlite import (
     export_session,
     hashes_in_use,
     open_database,
+    open_read_only,
     store_sizes,
 )
 from lamplighter.app.audit import AuditParts, add_audit_parts, audit_report
+from lamplighter.app.audit_label import LabelParts, label_runs
 from lamplighter.app.bakeoff import BakeoffParts
 from lamplighter.app.bakeoff_command import add_bakeoff_parts, bakeoff_command
 from lamplighter.app.bakeoff_measure import MeasureParts
@@ -724,17 +726,42 @@ def _audit(args: argparse.Namespace) -> int:
     # bench's own command makes it.
     folder = Path(settings.dir)
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-    parts = AuditParts(
-        ledger=FileLedger(folder / "ledger.jsonl"),
-        clock=SystemClock(),
+    ledger = FileLedger(folder / "ledger.jsonl")
+    if args.action == "report":
+        parts = AuditParts(ledger, SystemClock(), sys.stdout, sys.stderr)
+        return asyncio.run(audit_report(parts))
+    return _label(load_config(args.config), ledger)
+
+
+def _label(config: Config, ledger: FileLedger) -> int:
+    # Read only and without the store's lock, beside the service. It reads
+    # no key: every value was scrubbed of it when it was saved.
+    store = Path(config.store.dir)
+    connection = open_read_only(store / "state.db", STORE_TIMEOUT_S)
+    if isinstance(connection, Failure):
+        return _failed(connection)
+    clock = SystemClock()
+    limit = config.store.max_record_bytes
+    parts = LabelParts(
+        log=SqliteEventLog(connection, UPCASTERS, limit),
+        effects=SqliteEffectLedger(connection, clock, limit),
+        store_dir=store,
+        ledger=ledger,
+        clock=clock,
+        ids=SystemIds(),
+        root=REPO_ROOT,
+        ask=sys.stdin.readline,
         out=sys.stdout,
         errors=sys.stderr,
     )
-    return asyncio.run(audit_report(parts))
+    try:
+        return asyncio.run(label_runs(parts))
+    finally:
+        connection.close()
 
 
-# The commands that read no key and open no store database. Each loads the
-# settings it needs itself.
+# The commands that read no key, and open no store database or only read
+# one. Each loads the settings it needs itself.
 _NO_KEY_NO_STORE: dict[str, Callable[[argparse.Namespace], int]] = {
     "models": _models,
     "checks": _checks,
@@ -902,7 +929,9 @@ async def _store_command(
             )
             return 0
         case _:
-            return await _delete(connection, blobs, args.session, args.export_to)
+            return await _delete(
+                connection, Path(config.store.dir), blobs, args.session, args.export_to
+            )
 
 
 async def _sessions(config: Config, connection: sqlite3.Connection) -> int:
@@ -947,12 +976,13 @@ def _sizes(connection: sqlite3.Connection, folder: Path, blobs: FileBlobStore) -
 
 async def _delete(
     connection: sqlite3.Connection,
+    folder: Path,
     blobs: FileBlobStore,
     session_id: str,
     export_to: Path,
 ) -> int:
     report = await delete_session(
-        connection, blobs, session_id, export_to, SystemClock()
+        connection, blobs, session_id, export_to, SystemClock(), folder / "audit"
     )
     if isinstance(report, Failure):
         return _failed(report)
@@ -970,6 +1000,9 @@ async def _delete(
     )
     if not report.log_cleared:
         print("Another process was busy, so the next start clears the log file.")
+    if not report.packets_removed:
+        print(f"The session's audit packets in {report.packets} could not be removed.")
+        print("Remove that folder yourself.")
     return 0
 
 

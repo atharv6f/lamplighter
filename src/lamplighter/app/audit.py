@@ -1,4 +1,4 @@
-"""The `audit` command: report how often runs that passed their check were wrong.
+"""The `audit report` command: how often runs that passed their check were wrong.
 
 Each part gives the exit code: 0 when it did its job, 1 when it refused.
 """
@@ -23,7 +23,8 @@ class AuditParts:
 
 def add_audit_parts(audit: argparse.ArgumentParser) -> None:
     """Add the actions of `lamplighter audit` to its parser."""
-    actions = audit.add_subparsers(dest="action", required=True)
+    # With no action, it labels this week's sample.
+    actions = audit.add_subparsers(dest="action")
     actions.add_parser("report", help="how often runs that passed were wrong")
 
 
