@@ -5,8 +5,9 @@
 #   scripts/screen_server.sh PORT WEIGHTS_SHA256 ADAPTER_SHA256 CONCURRENCY
 #
 # ADAPTER_SHA256 is `none` for the base alone. The server gets no variable
-# of your shell but the ones named here, and downloads are off, so it reads
-# only the base and the adapter given.
+# of your shell but the ones named here, downloads are off, and Python is
+# isolated, so no module in the folder the script was started from is
+# imported. It reads only the base and the adapter given.
 set -eu
 
 [ $# -eq 4 ] || {
@@ -34,7 +35,7 @@ bin="$home/env/bin"
 # entries, so a run of large windows never holds the memory.
 exec env -i HOME="$HOME" PATH="$bin:/usr/bin:/bin" \
   HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 \
-  "$bin/python" -m mlx_lm.server --host 127.0.0.1 --port "$port" \
+  "$bin/python" -I -m mlx_lm.server --host 127.0.0.1 --port "$port" \
   --model "$home/bases/$weights" "$@" \
   --decode-concurrency "$slots" --prompt-concurrency "$slots" \
   --prompt-cache-bytes 268435456 \

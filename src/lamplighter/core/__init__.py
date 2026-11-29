@@ -145,6 +145,7 @@ from lamplighter.core.schedule import next_after
 from lamplighter.core.screen_outside import read_outside
 from lamplighter.core.screen_settings import (
     DEFAULT_SCREEN,
+    MOST_CONCURRENCY,
     RUN_PORTS,
     SCREEN_HOME,
     SCREEN_PORTS,
@@ -192,6 +193,7 @@ from lamplighter.core.worker_queue import ReadySessions
 
 __all__ = [
     "DEFAULT_SCREEN",
+    "MOST_CONCURRENCY",
     "RUN_PORTS",
     "SCREEN_HOME",
     "SCREEN_PORTS",

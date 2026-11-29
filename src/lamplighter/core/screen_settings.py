@@ -20,11 +20,13 @@ RUN_PORTS = (ACTIVE_PORT, CANDIDATE_PORT, BASELINE_BENCH_PORT, CANDIDATE_BENCH_P
 SCREEN_PORTS = (*RUN_PORTS, TRAINING_PORT)
 NO_HASH = "0" * 64
 NEVER_PPM = 1_000_000
+# The most windows one screen server scores at once.
+MOST_CONCURRENCY = 8
 
 _HASH = re.compile(r"[0-9a-f]{64}")
 _RANGES: dict[str, tuple[int, int]] = {
     "threshold_ppm": (1, 1_000_000),
-    "concurrency": (1, 8),
+    "concurrency": (1, MOST_CONCURRENCY),
     "max_ms": (1_000, 120_000),
 }
 
