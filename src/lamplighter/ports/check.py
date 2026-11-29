@@ -6,6 +6,9 @@ from typing import Protocol
 from lamplighter.ports.job_result import JobResult
 from lamplighter.ports.verdict import CheckVerdict
 
+# The largest script a check may be, in bytes.
+MOST_SCRIPT_BYTES = 65_536
+
 
 @dataclass(frozen=True, slots=True)
 class CheckRef:

@@ -19,7 +19,7 @@ from lamplighter.ports.blob_check import (
 )
 from lamplighter.ports.blob_store import BlobHandle, BlobStore
 from lamplighter.ports.channel import Capabilities, Channel
-from lamplighter.ports.check import Check, CheckRef
+from lamplighter.ports.check import MOST_SCRIPT_BYTES, Check, CheckRef
 from lamplighter.ports.clock import Clock, utc_text
 from lamplighter.ports.conversations import Conversations, check_conversation
 from lamplighter.ports.derived_ids import (
@@ -110,6 +110,7 @@ from lamplighter.ports.experiment_ledger import (
 )
 from lamplighter.ports.failure import Failure, FailureEffect, FailureKind
 from lamplighter.ports.health import HealthCheck
+from lamplighter.ports.hidden_text import hidden_character
 from lamplighter.ports.id_source import IdSource
 from lamplighter.ports.inbound import JOBS_CHANNEL, Inbound, Sender
 from lamplighter.ports.inbox import Accepted, Inbox, InboxEntry
@@ -249,6 +250,8 @@ __all__ = [
     "Check",
     "CheckOutcome",
     "CheckRef",
+    "MOST_SCRIPT_BYTES",
+    "hidden_character",
     "CheckVerdict",
     "Evidence",
     "EvidenceKind",

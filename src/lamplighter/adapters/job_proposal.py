@@ -4,14 +4,22 @@ The file is written whole and renamed over the old one, so a kill leaves
 the old file or the new one. The new text is read back and compared
 before it is saved, so a brief that closed its own string cannot slip a
 second job in.
+
+A job may bring its check and its wake test as scripts. Each is shown
+whole in the question, so one that holds a character that does not show
+as itself there is refused, and nothing is written. After your yes each
+is linked into the checks folder under its name, which never writes over
+another script, and only then is the job saved.
 """
 
 import math
+import os
 import tomllib
 from pathlib import Path
 
-from lamplighter.adapters.drive import replace_flushed
+from lamplighter.adapters.drive import flush_folder, replace_flushed, write_flushed
 from lamplighter.ports import (
+    MOST_SCRIPT_BYTES,
     Failure,
     JobLedger,
     JobLimits,
@@ -21,6 +29,8 @@ from lamplighter.ports import (
     ToolEntry,
     ToolResult,
     ToolSpec,
+    hidden_character,
+    is_check_name,
     read_jobs_file,
 )
 
@@ -37,7 +47,14 @@ NOT_WRITABLE = (
     "A job holds only text, numbers, true or false, and lists of text."
     " Give its fields as those."
 )
+ADDED_SINCE = (
+    "A check named {name} was added after this was proposed. Nothing was saved."
+)
 _JOBS_FILE = "jobs.toml"
+_CHECKS_FOLDER = "checks"
+# The two keys whose value is a script, written to the checks folder and
+# named in the file.
+_SCRIPT_KEYS = ("check", "wake_test")
 _PROBE_KIND = "job_in_file"
 # A result is short, so this is room enough.
 _OUTPUT_CAP = 2_000
@@ -57,6 +74,9 @@ _KEYS = (
     "max_steps",
     "max_seconds",
     "max_dollars",
+    "check",
+    "wake_test",
+    "wake_on_change",
 )
 _WHOLE = {"type": "integer"}
 _SCHEMA: JsonObject = {
@@ -95,6 +115,33 @@ _SCHEMA: JsonObject = {
         "max_steps": _WHOLE,
         "max_seconds": _WHOLE,
         "max_dollars": {"type": "number"},
+        "check": {
+            "type": "object",
+            "description": "A script that judges each run: exit 0 passes, 1"
+            " fails. Left out, the run is judged by what its tools did.",
+            "properties": {
+                "name": {"type": "string", "description": "As an id is named."},
+                "script": {"type": "string", "description": "A bash script."},
+            },
+            "required": ["name", "script"],
+            "additionalProperties": False,
+        },
+        "wake_test": {
+            "type": "object",
+            "description": "A script run before each time: exit 0 runs the job,"
+            " 1 skips it as nothing new. Not with wake_on_change.",
+            "properties": {
+                "name": {"type": "string", "description": "As an id is named."},
+                "script": {"type": "string", "description": "A bash script."},
+            },
+            "required": ["name", "script"],
+            "additionalProperties": False,
+        },
+        "wake_on_change": {
+            "type": "array",
+            "description": "1 to 5 https:// pages: the job runs only when one"
+            " changed since its last good run. Not with private.",
+        },
     },
     "required": ["id", "brief", "private", "outside"],
     "additionalProperties": False,
@@ -119,6 +166,7 @@ class JobProposals:
     ) -> None:
         """Write to the jobs file in `store`, read the ids used from `ledger`."""
         self._file = store / _JOBS_FILE
+        self._checks = store / _CHECKS_FOLDER
         self._zone = zone
         self._limits = limits
         self._ledger = ledger
@@ -153,7 +201,16 @@ class JobProposals:
     async def plan(
         self, name: str, arguments: JsonObject
     ) -> Plan | ToolResult | Failure:
-        """Give the job's target, and a probe that finds its id in the file."""
+        """Give the job's target, and a probe that finds its id in the file.
+
+        A script that was not shown as itself, or whose name another
+        script has, is refused here, before anything is written.
+        """
+        for key in _SCRIPT_KEYS:
+            if key in arguments:
+                problem = self._script_problem(key, arguments[key])
+                if problem is not None:
+                    return _refused(problem)
         probe: JsonObject = {
             "kind": _PROBE_KIND,
             "path": str(self._file),
@@ -211,21 +268,29 @@ class JobProposals:
             # An id is never used again, so a new job never takes an old
             # one's rows in the ledger.
             return _refused(f"The id {job_id} was used before. Pick a new one.")
-        new = _with_job(old, arguments)
+        fields = _fields_of(arguments)
+        new = _with_job(old, fields)
         if new is None:
             return _refused(NOT_WRITABLE)
-        problem = self._problem(old, new, arguments)
+        problem = self._problem(old, new, fields)
         if problem is not None:
             return _refused(problem)
+        return self._saved(job_id, arguments, new)
+
+    def _saved(
+        self, job_id: str, arguments: JsonObject, new: str
+    ) -> ToolResult | Failure:
+        # The scripts go first: a kill before the file is saved leaves a
+        # check no job names, which is harmless and listed.
+        for key in _SCRIPT_KEYS:
+            if key in arguments:
+                linked = self._linked(_script_of(arguments[key]))
+                if linked is not None:
+                    return linked
         try:
             replace_flushed(self._file, new.encode("utf-8"))
         except OSError as error:
-            return Failure(
-                kind="unavailable",
-                effect="unknown",
-                message=f"jobs.toml could not be written: {error.strerror}.",
-                source=PROPOSE_JOB,
-            )
+            return _unwritten(f"jobs.toml could not be written: {error.strerror}.")
         return ToolResult(
             f"Saved job {job_id}. The service runs it from its next tick, and"
             " lamplighter jobs list shows its next time.",
@@ -249,12 +314,73 @@ class JobProposals:
         except UnicodeDecodeError:
             return _refused(OLD_FILE_PROBLEM)
 
-    def _problem(self, old: str, new: str, arguments: JsonObject) -> str | None:
+    def _problem(self, old: str, new: str, fields: JsonObject) -> str | None:
         read = read_jobs_file(new.encode("utf-8"), self._limits)
         if isinstance(read, Failure):
             return read.message
-        proposed = {key: arguments[key] for key in _KEYS if key in arguments}
+        proposed = {key: fields[key] for key in _KEYS if key in fields}
         return None if added_as_written(old, new, proposed) else NOT_AS_WRITTEN
+
+    def _script_problem(self, key: str, value: JsonValue) -> str | None:
+        # Why a script may not be proposed as it is, or None.
+        script = _script_of(value)
+        name, text = script
+        if not is_check_name(name):
+            return f"The {key}'s name must be named as an id is, and not claims."
+        data = text.encode("utf-8")
+        if not 1 <= len(data) <= MOST_SCRIPT_BYTES:
+            return f"The {key}'s script must be 1 to {MOST_SCRIPT_BYTES:,} bytes."
+        fault = hidden_character(text)
+        if fault is not None:
+            return f"The {key}'s script holds {fault}, which would not show."
+        there = self._bytes_of(name)
+        if isinstance(there, str):
+            return there
+        if there is not None and there != data:
+            return f"A check named {name} is there already. Pick a new name."
+        return None
+
+    def _bytes_of(self, name: str) -> bytes | None | str:
+        # The bytes of the check of this name, None when there is none, or
+        # why they could not be read.
+        try:
+            return (self._checks / f"{name}.sh").read_bytes()
+        except FileNotFoundError:
+            return None
+        except OSError as error:
+            return f"The check {name} could not be read: {error.strerror}."
+
+    def _linked(self, script: tuple[str, str]) -> ToolResult | Failure | None:
+        """Link the script into the checks folder under its name, or say why not.
+
+        The link fails when the name is taken, so a script is never written
+        over another. One with exactly these bytes counts as linked, as when
+        a kill came after the link.
+        """
+        name, text = script
+        try:
+            taken = self._link(name, text.encode("utf-8"))
+        except OSError as error:
+            return _unwritten(
+                f"The check {name} could not be written: {error.strerror}."
+            )
+        return _refused(ADDED_SINCE.format(name=name)) if taken else None
+
+    def _link(self, name: str, data: bytes) -> bool:
+        # Whether another script holds the name. Raises OSError when the
+        # drive refuses.
+        self._checks.mkdir(mode=0o700, parents=True, exist_ok=True)
+        path = self._checks / f"{name}.sh"
+        new = self._checks / f".{name}.sh.proposed"
+        write_flushed(new, data, os.O_TRUNC)
+        try:
+            os.link(new, path)
+        except FileExistsError:
+            return path.read_bytes() != data
+        finally:
+            new.unlink()
+        flush_folder(self._checks)
+        return False
 
 
 def added_as_written(old: str, new: str, proposed: JsonObject) -> bool:
@@ -268,6 +394,24 @@ def added_as_written(old: str, new: str, proposed: JsonObject) -> bool:
     jobs_before: list[object] = list(before.get("jobs", []))
     same_top = _top(before) == _top(after)
     return same_top and after.get("jobs") == [*jobs_before, proposed]
+
+
+def _script_of(value: JsonValue) -> tuple[str, str]:
+    # The schema's check lets through only an object of the two texts.
+    if not isinstance(value, dict):
+        raise ValueError("a script is given as its name and its text")
+    name, text = value.get("name"), value.get("script")
+    if not isinstance(name, str) or not isinstance(text, str):
+        raise ValueError("a script is given as its name and its text")
+    return name, text
+
+
+def _fields_of(arguments: JsonObject) -> JsonObject:
+    # The job as the file holds it: each script by its name alone.
+    return {
+        key: _script_of(value)[0] if key in _SCRIPT_KEYS else value
+        for key, value in arguments.items()
+    }
 
 
 def _with_job(old: str, arguments: JsonObject) -> str | None:
@@ -295,7 +439,7 @@ def _value(value: JsonValue) -> str | None:
     if isinstance(value, str):
         return _string(value)
     if isinstance(value, list):
-        # Only times and days are lists, and both hold text.
+        # Only times, days and wake_on_change are lists, and all hold text.
         texts = [item for item in value if isinstance(item, str)]
         if len(texts) != len(value):
             return None
@@ -319,6 +463,13 @@ def _string(text: str) -> str:
 
 def _top(table: dict[str, object]) -> dict[str, object]:
     return {key: value for key, value in table.items() if key != "jobs"}
+
+
+def _unwritten(message: str) -> Failure:
+    # A write the drive refused may have happened in part.
+    return Failure(
+        kind="unavailable", effect="unknown", message=message, source=PROPOSE_JOB
+    )
 
 
 def _refused(text: str) -> ToolResult:
