@@ -16,13 +16,14 @@ class TestRules:
     it, and a path the base lacks cannot be made. `runner_files` are file
     names that may be made or changed nowhere, since the test runner or
     Python loads them on their own. `modules` are the names the command
-    runs with `-m`, which a change may not add at the top of the tree.
-    Paths and names are compared after case folding and Unicode form NFD,
-    as a Mac's disk compares them. `env` says whether the harness builds a
-    uv environment for the tests, `loopback` whether they may use the
-    Mac's own network, and `record` the folders whose Python files the
-    recorder watches. `max_lines` and `max_files` cap a change; None means
-    no cap.
+    runs with `-m`, which a change may not add at the top of the tree. A
+    file or link the change puts where a protected path's folder is, is
+    not taken either. Paths and names are compared after case folding and
+    Unicode form NFD, as a Mac's disk compares them. `env` says whether
+    the harness builds a uv environment for the tests, `loopback` whether
+    they may use the Mac's own network, and `record` the folders whose
+    Python files the recorder watches. `max_lines` and `max_files` cap a
+    change; None means no cap.
 
     A review's rules protect nothing and cap nothing, so its tests run the
     head of the pull request as it is.

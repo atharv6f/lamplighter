@@ -31,7 +31,15 @@ SHOP_DISCOUNT = {
     "shop/discount.py": b"def off(price):\n    return price * 0.9\n",
 }
 
-SHOP = MadeUpRepo(branches={"main": SHOP_MAIN, "discount": SHOP_DISCOUNT})
+# A branch with a conftest.py of its own beside the code.
+SHOP_FIXTURES = {
+    **SHOP_MAIN,
+    "shop/conftest.py": b"import pytest\n",
+}
+
+SHOP = MadeUpRepo(
+    branches={"main": SHOP_MAIN, "discount": SHOP_DISCOUNT, "fixtures": SHOP_FIXTURES}
+)
 REPOS = {"shop": SHOP}
 
 CODE_RULES = TestRules(
@@ -103,9 +111,15 @@ def listed(result: tuple[WorkspaceInfo, ...] | Failure) -> tuple[WorkspaceInfo, 
 
 
 def files_in(folder: Path) -> dict[str, bytes]:
-    """Give every file under a folder as its path to its bytes, links left out."""
+    """Give every file under a folder as its path to its bytes.
+
+    Links are left out, and so is a copy's own `.git`, which is the
+    agent's and never saved.
+    """
     return {
         path.relative_to(folder).as_posix(): path.read_bytes()
         for path in sorted(folder.rglob("*"))
-        if path.is_file() and not path.is_symlink()
+        if path.is_file()
+        and not path.is_symlink()
+        and path.relative_to(folder).parts[0] != ".git"
     }

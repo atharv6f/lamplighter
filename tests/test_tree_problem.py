@@ -8,6 +8,7 @@ from lamplighter.ports import (
     LINK_MODE,
     NESTED_MODE,
     TreeEntry,
+    is_above,
     is_runner_name,
     is_under,
     name_key,
@@ -145,7 +146,8 @@ def test_two_ways_to_write_one_accented_name_are_refused() -> None:
 @pytest.mark.parametrize(
     ("path", "shown"),
     [
-        ("shop/a\nb.py", "shop/a\nb.py"),
+        ("shop/a\nb.py", "shop/a⟨U+000A⟩b.py"),
+        ("shop/a\tb.py", "shop/a⟨U+0009⟩b.py"),
         ("shop/a\x7fb.py", "shop/a⟨U+007F⟩b.py"),
         ("shop/a\x01b.py", "shop/a⟨U+0001⟩b.py"),
     ],
@@ -157,12 +159,21 @@ def test_a_path_with_a_control_byte_is_refused(path: str, shown: str) -> None:
 
 
 def test_a_path_over_the_most_bytes_is_refused_and_shown_cut() -> None:
-    long = "shop/" + "a" * 4_092
+    long = "shop/" + "/".join(["a" * 99] * 40) + "/" + "a" * 92
+    assert len(long) == 4_097
     problem = tree_problem([*FINE, blob(long)])
     assert problem == (
         f"The tree holds a path that cannot be written safely: {long[:300]}…."
     )
     assert tree_problem([*FINE, blob(long[:-1])]) is None
+
+
+def test_a_name_over_the_most_bytes_a_mac_takes_is_refused() -> None:
+    assert tree_problem([*FINE, blob("shop/" + "a" * 255)]) is None
+    long = "shop/" + "é" * 128
+    assert tree_problem([*FINE, blob(long)]) == (
+        f"The tree holds a path that cannot be written safely: {long}."
+    )
 
 
 def test_a_path_that_is_not_utf8_is_refused_with_its_byte_shown() -> None:
@@ -205,9 +216,18 @@ def test_a_name_key_folds_case_and_the_ways_to_write_one_letter() -> None:
 
 def test_a_path_is_under_a_protected_one_in_any_case() -> None:
     assert is_under("Tests/t.py", "tests")
+    assert is_under("tests/t.py", "tests/")
     assert is_under("tests", "TESTS")
     assert not is_under("tests_old/t.py", "tests")
     assert not is_under("shop/tests/t.py", "tests")
+
+
+def test_a_folder_a_protected_path_lies_in_is_above_it() -> None:
+    assert is_above("Config", "config/settings.toml")
+    assert is_above("a/b", "a/b/c/d.toml")
+    assert not is_above("config/settings.toml", "config/settings.toml")
+    assert not is_above("conf", "config/settings.toml")
+    assert not is_above("config/other.toml", "config/settings.toml")
 
 
 def test_a_runner_name_matches_in_any_case() -> None:

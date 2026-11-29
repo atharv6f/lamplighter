@@ -25,6 +25,7 @@ from lamplighter.ports import (
     WorkspaceHandle,
     WorkspaceInfo,
     WorkspaceRequest,
+    is_above,
     is_runner_name,
     is_under,
     name_key,
@@ -253,11 +254,13 @@ def _read_files(folder: Path) -> dict[str, tuple[str, bytes]]:
         for name in [*names, *(d for d in dirs if (place / d).is_symlink())]:
             path = place / name
             relative = path.relative_to(folder).as_posix()
-            if path.is_symlink():
+            found = path.lstat().st_mode
+            if stat.S_ISLNK(found):
                 files[relative] = (LINK_MODE, os.readlink(path).encode())
-            else:
-                runs = path.stat().st_mode & stat.S_IXUSR
+            elif stat.S_ISREG(found):
+                runs = found & stat.S_IXUSR
                 files[relative] = (_RUN_MODE if runs else _FILE_MODE, path.read_bytes())
+            # As git does, a socket, a pipe or a device is never saved.
     return files
 
 
@@ -298,8 +301,15 @@ def _exported(snapshot: _Files, base: _Files, rules: TestRules) -> _Files:
         guarded = any(is_under(path, p) for p in protected)
         return guarded or is_runner_name(name, rules.runner_files)
 
+    def in_the_way(path: str) -> bool:
+        return any(is_above(path, p) for p in protected)
+
     return {
-        **{path: f for path, f in snapshot.items() if not kept(path)},
+        **{
+            path: f
+            for path, f in snapshot.items()
+            if not kept(path) and not in_the_way(path)
+        },
         **{path: f for path, f in base.items() if kept(path)},
     }
 

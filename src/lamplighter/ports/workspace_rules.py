@@ -21,10 +21,15 @@ LINK_MODE = "120000"
 NESTED_MODE = "160000"
 # The folder of a long job's notes, which no snapshot holds.
 NOTES_FOLDER = ".lamplighter"
-# Past this a path cannot be written on a Mac, and some tools cut it.
+# A longer path is more than tools are written to take. A Mac takes at most
+# 1,024 bytes in one call, which is why the export writes each file
+# relative to its own folder.
 MOST_PATH_BYTES = 4_096
-# Links followed through one path before it is taken as a loop, as the
-# kernel's own limit is about this.
+# A Mac's disk takes no longer file or folder name.
+MOST_NAME_BYTES = 255
+# Links followed through one path before it is taken as a loop. A Mac's
+# kernel gives up after 32 and Linux's after 40, so a longer chain never
+# resolves on either.
 _MOST_LINKS = 40
 # The code points git's `is_hfs_dotgit` leaves out when it compares a name
 # with `.git`, since the Mac's older disk format leaves them out too.
@@ -56,8 +61,18 @@ def name_key(text: str) -> str:
 
 def is_under(path: str, protected: str) -> bool:
     """Say whether a relative path is the protected path or lies inside it."""
-    key, under = name_key(path), name_key(protected)
+    key, under = name_key(path), name_key(protected.rstrip("/"))
     return key == under or key.startswith(under + "/")
+
+
+def is_above(path: str, protected: str) -> bool:
+    """Say whether a relative path is a folder the protected path lies in.
+
+    A file or a link there could stand in for that folder, so it would
+    hide the protected path or lead it somewhere else.
+    """
+    key, under = name_key(path), name_key(protected.rstrip("/"))
+    return under.startswith(key + "/")
 
 
 def is_runner_name(part: str, names: Iterable[str]) -> bool:
@@ -194,6 +209,7 @@ def _unsafe_path(entries: Sequence[TreeEntry]) -> str | None:
         raw = entry.path.encode("utf-8", "surrogateescape")
         if (
             len(raw) > MOST_PATH_BYTES
+            or any(len(part) > MOST_NAME_BYTES for part in raw.split(b"/"))
             or any(b < 0x20 or b == 0x7F for b in raw)
             or _not_utf8(entry.path)
         ):
@@ -219,5 +235,7 @@ def _notes_folder(entries: Sequence[TreeEntry]) -> str | None:
 
 
 def _shown(path: str) -> str:
-    # A path too long to read is cut, so a reason stays one line.
-    return visible_text(path if len(path) <= 300 else path[:300] + "…")
+    # A reason stays one line: a path too long to read is cut, and a tab or
+    # a newline in it is shown too, so a name cannot write a line of its own.
+    cut = path if len(path) <= 300 else path[:300] + "…"
+    return visible_text(cut).replace("\t", "⟨U+0009⟩").replace("\n", "⟨U+000A⟩")

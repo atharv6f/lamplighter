@@ -136,7 +136,8 @@ class Workspace(Protocol):
       saw. None when no save has run.
     - `export` writes the files of a snapshot into an empty folder, with
       every path the given rules protect exactly as the base has it, and
-      without the files the snapshot added under a protected folder.
+      without the files the snapshot added under a protected folder, or
+      put where a protected path's folder is.
       With rules that protect nothing, it writes the snapshot as it is.
       It runs nothing from the tree.
     - `discard` removes the copy, its scratch and its branches and keeps

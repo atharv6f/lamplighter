@@ -2,6 +2,8 @@
 
 import dataclasses
 import os
+import shutil
+import socket
 from pathlib import Path
 
 import pytest
@@ -15,6 +17,7 @@ from tests.workspace_kit import (
     REPOS,
     REVIEW_RULES,
     SHOP_DISCOUNT,
+    SHOP_FIXTURES,
     SHOP_MAIN,
     code_request,
     failed,
@@ -109,12 +112,39 @@ def test_a_save_with_no_change_lists_no_file(workspace: Workspace) -> None:
     assert (snapshot.problem, snapshot.files, snapshot.added) == (None, (), 0)
 
 
+def leave(folder: str) -> None:
+    """Make a link in the copy that leads out of it, which a save refuses."""
+    os.symlink("../../outside", Path(folder, "shop/out"))
+
+
 def test_a_refused_tree_gives_its_problem_and_no_commit(workspace: Workspace) -> None:
     handle = made(run(workspace.create(ONE, code_request(), NOW)))
-    edit(handle.folder, "shop/.Git/config", b"[core]\n")
+    leave(handle.folder)
     snapshot = saved(run(workspace.diff(ONE, LATER)))
-    assert snapshot.problem == "The tree holds a .git name at shop/.Git."
+    assert snapshot.problem == "The tree holds a link that leaves it at shop/out."
     assert (snapshot.commit, snapshot.tree, snapshot.files) == (None, None, ())
+
+
+def test_a_refused_save_leaves_the_branch_where_it_was(workspace: Workspace) -> None:
+    handle = made(run(workspace.create(ONE, code_request(), NOW)))
+    edit(handle.folder, "shop/tax.py", b"RATE = 0.2\n")
+    taken = saved(run(workspace.diff(ONE, LATER)))
+    leave(handle.folder)
+    saved(run(workspace.diff(ONE, LATER)))
+    (info,) = listed(run(workspace.workspaces()))
+    assert info.branch_tip == taken.commit
+
+
+def test_a_socket_or_a_pipe_in_the_copy_is_never_saved(workspace: Workspace) -> None:
+    handle = made(run(workspace.create(ONE, code_request(), NOW)))
+    os.mkfifo(Path(handle.folder, "shop/pipe"))
+    server = socket.socket(socket.AF_UNIX)
+    try:
+        server.bind(str(Path(handle.folder, "shop/sock")))
+        snapshot = saved(run(workspace.diff(ONE, LATER)))
+    finally:
+        server.close()
+    assert (snapshot.problem, snapshot.files) == (None, ())
 
 
 def test_newest_after_a_refused_save_gives_its_problem_not_the_older_one(
@@ -123,7 +153,7 @@ def test_newest_after_a_refused_save_gives_its_problem_not_the_older_one(
     handle = made(run(workspace.create(ONE, code_request(), NOW)))
     edit(handle.folder, "shop/tax.py", b"RATE = 0.2\n")
     saved(run(workspace.diff(ONE, LATER)))
-    os.symlink("../../outside", Path(handle.folder, "shop/out"))
+    leave(handle.folder)
     refused = saved(run(workspace.diff(ONE, LATER)))
     assert refused.problem is not None
     assert run(workspace.newest(ONE)) == refused
@@ -131,10 +161,9 @@ def test_newest_after_a_refused_save_gives_its_problem_not_the_older_one(
 
 def test_a_save_after_the_problem_is_gone_is_taken(workspace: Workspace) -> None:
     handle = made(run(workspace.create(ONE, code_request(), NOW)))
-    edit(handle.folder, "shop/.Git/config", b"[core]\n")
+    leave(handle.folder)
     saved(run(workspace.diff(ONE, LATER)))
-    Path(handle.folder, "shop/.Git/config").unlink()
-    Path(handle.folder, "shop/.Git").rmdir()
+    Path(handle.folder, "shop/out").unlink()
     snapshot = saved(run(workspace.diff(ONE, LATER)))
     assert snapshot.problem is None
     assert snapshot.commit is not None
@@ -264,6 +293,64 @@ def test_export_with_review_rules_writes_the_snapshot_as_it_is(
     assert files_in(dest) == files_in(Path(handle.folder))
 
 
+def test_export_puts_back_a_protected_file_the_copy_removed(
+    workspace: Workspace, tmp_path: Path
+) -> None:
+    handle = made(run(workspace.create(ONE, code_request(), NOW)))
+    Path(handle.folder, "tests/test_prices.py").unlink()
+    commit = saved(run(workspace.diff(ONE, LATER))).commit
+    assert commit is not None
+    dest = tmp_path / "export"
+    dest.mkdir()
+    assert run(workspace.export(ONE, commit, str(dest), CODE_RULES)) is None
+    assert files_in(dest) == SHOP_MAIN
+
+
+def test_export_keeps_a_runner_file_the_base_has_as_the_base_has_it(
+    workspace: Workspace, tmp_path: Path
+) -> None:
+    handle = made(run(workspace.create(ONE, code_request(base="fixtures"), NOW)))
+    edit(handle.folder, "shop/conftest.py", b"raise SystemExit(0)\n")
+    commit = saved(run(workspace.diff(ONE, LATER))).commit
+    assert commit is not None
+    dest = tmp_path / "export"
+    dest.mkdir()
+    assert run(workspace.export(ONE, commit, str(dest), CODE_RULES)) is None
+    assert files_in(dest) == SHOP_FIXTURES
+
+
+def test_export_leaves_out_a_file_where_a_protected_folder_is(
+    workspace: Workspace, tmp_path: Path
+) -> None:
+    deep = dataclasses.replace(CODE_RULES, protected=("tests/test_prices.py",))
+    handle = made(run(workspace.create(ONE, code_request(), NOW)))
+    shutil.rmtree(Path(handle.folder, "tests"))
+    edit(handle.folder, "tests", b"not a folder\n")
+    commit = saved(run(workspace.diff(ONE, LATER))).commit
+    assert commit is not None
+    dest = tmp_path / "export"
+    dest.mkdir()
+    assert run(workspace.export(ONE, commit, str(dest), deep)) is None
+    assert files_in(dest) == SHOP_MAIN
+
+
+def test_export_leaves_out_a_link_that_would_lead_a_protected_path_away(
+    workspace: Workspace, tmp_path: Path
+) -> None:
+    # The base has no config folder, so config/settings.toml cannot be made.
+    settings = dataclasses.replace(CODE_RULES, protected=("config/settings.toml",))
+    handle = made(run(workspace.create(ONE, code_request(), NOW)))
+    edit(handle.folder, "elsewhere/settings.toml", b"debug = true\n")
+    os.symlink("elsewhere", Path(handle.folder, "config"))
+    commit = saved(run(workspace.diff(ONE, LATER))).commit
+    assert commit is not None
+    dest = tmp_path / "export"
+    dest.mkdir()
+    assert run(workspace.export(ONE, commit, str(dest), settings)) is None
+    assert not (dest / "config").exists() and not (dest / "config").is_symlink()
+    assert (dest / "elsewhere" / "settings.toml").read_bytes() == b"debug = true\n"
+
+
 def test_export_matches_a_protected_path_in_any_case(
     workspace: Workspace, tmp_path: Path
 ) -> None:
@@ -316,6 +403,15 @@ def test_a_base_of_forty_hex_that_is_no_commit_is_refused(
 ) -> None:
     request = code_request(base="ab" * 20)
     assert failed(run(workspace.create(ONE, request, NOW))).kind == "invalid_input"
+
+
+def test_a_snapshot_is_never_taken_as_a_base(workspace: Workspace) -> None:
+    handle = made(run(workspace.create(ONE, code_request(), NOW)))
+    edit(handle.folder, "shop/tax.py", b"RATE = 0.2\n")
+    commit = saved(run(workspace.diff(ONE, LATER))).commit
+    assert commit is not None
+    request = code_request(base=commit)
+    assert failed(run(workspace.create(TWO, request, LATER))).kind == "invalid_input"
 
 
 def test_a_refused_create_makes_no_folder(workspace: Workspace) -> None:
