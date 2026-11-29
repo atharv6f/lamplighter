@@ -298,6 +298,11 @@ class CountedLedger:
             "ledger.resolve", lambda: self.inner.resolve(effect_id, outcome)
         )
 
+    async def mark_undone(self, effect_id: int, by: int) -> None | Failure:
+        return await self.counter.around(
+            "ledger.mark_undone", lambda: self.inner.mark_undone(effect_id, by)
+        )
+
     async def unresolved(self) -> tuple[Effect, ...] | Failure:
         return await self.counter.around("ledger.unresolved", self.inner.unresolved)
 

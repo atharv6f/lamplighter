@@ -15,7 +15,7 @@ from lamplighter.ports import Failure
 # The letters LAMP read as one number, so a file of another program is never
 # mistaken for a store.
 APPLICATION_ID = 1279348048
-LAYOUT_VERSION = 4
+LAYOUT_VERSION = 5
 
 # SQLite's WAL page describes a bug, fixed in 3.51.3, that can damage a file
 # when two connections write or checkpoint at the same instant. A retention
@@ -151,6 +151,13 @@ LOOKUPS_LAYOUT = (
   PRIMARY KEY (channel, conversation)
 ) STRICT""",
     "CREATE INDEX conversations_session ON conversations (session_id)",
+)
+
+# What layout version 5 added to version 4: which undo's own effect put an
+# effect back, and when.
+UNDONE_LAYOUT = (
+    "ALTER TABLE effects ADD COLUMN undone_by INTEGER",
+    "ALTER TABLE effects ADD COLUMN undone_at TEXT",
 )
 
 # Each setting, the value it is set to, and what reading it back must give.
@@ -368,7 +375,7 @@ def _create_layout(connection: sqlite3.Connection) -> bool:
     # Read again under the write lock: another process may have just made it.
     if _table_count(connection) > 0:
         return False
-    for statement in (*LAYOUT, *OUTBOX_LAYOUT, *JOBS_LAYOUT, *LOOKUPS_LAYOUT):
+    for statement in _EVERY_STATEMENT:
         connection.execute(statement)
     connection.execute(f"PRAGMA application_id = {APPLICATION_ID}")
     connection.execute(f"PRAGMA user_version = {LAYOUT_VERSION}")
@@ -389,7 +396,8 @@ def _step(connection: sqlite3.Connection, start: int) -> bool:
 
 
 # What each step adds, by the version it starts at.
-_STEPS = (OUTBOX_LAYOUT, JOBS_LAYOUT, LOOKUPS_LAYOUT)
+_STEPS = (OUTBOX_LAYOUT, JOBS_LAYOUT, LOOKUPS_LAYOUT, UNDONE_LAYOUT)
+_EVERY_STATEMENT = (*LAYOUT, *(statement for step in _STEPS for statement in step))
 
 
 def _table_count(connection: sqlite3.Connection) -> int:

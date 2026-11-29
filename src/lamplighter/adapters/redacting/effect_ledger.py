@@ -78,6 +78,10 @@ class RedactingEffectLedger:
             outcome = dataclasses.replace(outcome, evidence=evidence)
         return await self._inner.resolve(effect_id, outcome)
 
+    async def mark_undone(self, effect_id: int, by: int) -> None | Failure:
+        """Pass the mark on to `inner`: it holds two ids and no text."""
+        return await self._inner.mark_undone(effect_id, by)
+
     async def unresolved(self) -> tuple[Effect, ...] | Failure:
         """Give what `inner` gives."""
         return await self._inner.unresolved()

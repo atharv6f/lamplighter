@@ -645,6 +645,13 @@ class MirroredLedger:
             self._rows[effect_id] = replace(row, state="resolved", resolution=outcome)
         return resolved
 
+    async def mark_undone(self, effect_id: int, by: int) -> None | Failure:
+        marked = await self._inner.mark_undone(effect_id, by)
+        if marked is None:
+            row = self._rows[effect_id]
+            self._rows[effect_id] = replace(row, state="undone", undone_by=by)
+        return marked
+
     async def unresolved(self) -> tuple[Effect, ...] | Failure:
         return await self._inner.unresolved()
 

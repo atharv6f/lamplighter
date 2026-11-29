@@ -39,6 +39,7 @@ from lamplighter.ports.effect_check import (
     check_begin,
     check_finish,
     check_resolve,
+    check_undone,
     unknown_effect,
 )
 from lamplighter.ports.effect_ledger import (
@@ -418,6 +419,7 @@ __all__ = [
     "check_read",
     "check_request",
     "check_resolve",
+    "check_undone",
     "check_tail",
     "bench_answer_id",
     "closed_out_id",

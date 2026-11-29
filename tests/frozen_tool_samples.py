@@ -140,6 +140,9 @@ class _Breaking:
     async def resolve(self, effect_id: int, outcome: Any) -> Any:
         return await self.inner.resolve(effect_id, outcome)
 
+    async def mark_undone(self, effect_id: int, by: int) -> Any:
+        return await self.inner.mark_undone(effect_id, by)
+
     async def unresolved(self) -> Any:
         return await self.inner.unresolved()
 
