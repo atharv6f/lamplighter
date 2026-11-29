@@ -39,6 +39,12 @@ JWT = "ey" + "JmadeUpHeader01" + "." + "ey" + "JmadeUpBody0001" + ".sig"
         ("Card 4111111111111111 expires", "card_number"),
         # Digits over 4 in the doubled places, so the Luhn sum must take 9 off.
         ("Card 5555 5555 5555 4444 expires", "card_number"),
+        # A card beside other numbers: its expiry, its code, or a number before.
+        ("Card 4111 1111 1111 1111 1228", "card_number"),
+        ("Card 4111 1111 1111 1111 123", "card_number"),
+        ("4111 1111 1111 1111 12 28", "card_number"),
+        ("Room 3 4111 1111 1111 1111", "card_number"),
+        ("Order 123456 4111 1111 1111 1111", "card_number"),
     ],
 )
 def test_each_rule_fires_on_a_made_up_case(text: str, rule: str) -> None:
@@ -54,6 +60,8 @@ def test_each_rule_fires_on_a_made_up_case(text: str, rule: str) -> None:
         "AK" + "IA" + "EXAMPLE1",
         "4111 1111 1111 1112 is not a card",
         "5555 5555 5555 4445 is not a card",
+        # Eight digits that pass the check digit test are too few for a card.
+        "Sam's locker code is 2026 1129.",
         "-----BEGIN CERTIFICATE----- is public",
         "Xq7pL2mZ9vR4tK8wN3yB6c is 22 characters",
         "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa is long but plain",
