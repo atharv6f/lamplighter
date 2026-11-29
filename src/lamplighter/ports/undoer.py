@@ -106,6 +106,28 @@ def now_matches(now: Entry | None, side: Entry | None) -> bool:
     )
 
 
+def on_the_way(now: Entry | None, after: Entry | None, before: Entry | None) -> bool:
+    """Say whether a path as it is now is a side of its change, or between the two.
+
+    As `now_matches` for either side. Putting back a path whose kind
+    changes takes two writes, the old entry removed and the new one made,
+    and a folder is made with the owner's bits only and given its mode
+    after. So a kill between them leaves nothing there, or a folder with no
+    bit beyond the owner's, and the next put back carries on from it.
+    """
+    if now_matches(now, after) or now_matches(now, before):
+        return True
+    if before is None or (after is not None and after.kind == before.kind):
+        return False
+    if now is None:
+        return True
+    return (
+        before.kind == now.kind == "dir"
+        and now.mode is not None
+        and now.mode & ~OWNER_BITS == 0
+    )
+
+
 class Undoer(Protocol):
     """Reads undo recipes into change sets, reads the folder, and puts paths back.
 
@@ -117,10 +139,12 @@ class Undoer(Protocol):
       names another work folder, or that changed a path with a part named
       `.git`.
     - `put_back` changes at most the one path, and only when it is now its
-      `after` side, as `now_matches` judges. It never writes outside the work
-      folder or in a path with a part named `.git`, and reaches every path
-      through the folder's handle without following a link. Run again once
-      it is done, it gives `already` and changes nothing.
+      `after` side or on the way to its `before` side, as `on_the_way`
+      judges. It never writes outside the work folder or in a path with a
+      part named `.git`, and reaches every path through the folder's handle
+      without following a link. It gives `already`, and changes nothing,
+      only when the path is its `before` side as `entries_match` judges, so
+      a folder with the owner's bits added still gets its own mode back.
     - An expected failure is returned, never raised.
     """
 

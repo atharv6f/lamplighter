@@ -7,13 +7,17 @@ reach theirs, so a link planted in the folder cannot lead a write out of it.
 """
 
 import asyncio
+import contextlib
+import errno
 import json
 import os
-from typing import Any, cast
+import stat
+from typing import Any, Literal, cast
 
 from lamplighter.adapters.builtin_tools.file_change import NEW_SUFFIX, write_beside
 from lamplighter.adapters.builtin_tools.tree_copy import (
     MOST_ENTRIES,
+    entry_in,
     folder_entries,
     path_entry,
 )
@@ -28,9 +32,10 @@ from lamplighter.ports import (
     JsonObject,
     PathChange,
     PutBack,
+    entries_match,
     from_stored,
     is_blob_damage,
-    now_matches,
+    on_the_way,
 )
 
 NO_COPY = "it has no copy of what was there"
@@ -49,9 +54,9 @@ FOLDER_TOO_LARGE = (
 )
 _SOURCE = "Undoer/builtin"
 _FOLDER_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
-# The mode a file tool gives a file it makes, kept by a file put back that
-# has no mode of its own and nothing in its place.
-_NEW_FILE_MODE = 0o644
+# An entry opened only to set its mode: a pipe put there since the read
+# opens without waiting for a writer, and is then refused.
+_MODE_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
 
 
 class BuiltinUndoer:
@@ -100,9 +105,9 @@ class BuiltinUndoer:
         now = await asyncio.to_thread(_now_at, self._work, path)
         if isinstance(now, PutBack):
             return now
-        if now_matches(now, before):
+        if entries_match(now, before):
             return PutBack("already")
-        if not now_matches(now, after):
+        if not on_the_way(now, after, before):
             return PutBack("changed_since")
         data = await self._bytes_for(after, before)
         if isinstance(data, PutBack | Failure):
@@ -279,7 +284,9 @@ def _make(
     """Make the path its `before` side, after reading it once more. It blocks.
 
     The read again closes the time since the first read, while the bytes
-    were fetched. Each step is forced to the drive with its folder.
+    were fetched, and it reads through the same handle the writes go
+    through, so a folder moved since cannot pass it. Each step is forced
+    to the drive with its folder.
     """
     path = "/".join(parts)
     try:
@@ -289,20 +296,50 @@ def _make(
             "failed", f"the folder of {path} could not be opened: {error.strerror}"
         )
     try:
-        now = _now_at(work, path)
-        if isinstance(now, PutBack):
-            return now
-        if now_matches(now, before):
-            return PutBack("already")
-        if not now_matches(now, after):
-            return PutBack("changed_since")
-        _put(folder, parts[-1], now, before, data)
-        os.fsync(folder)
+        return _make_in(folder, parts[-1], path, after, before, data)
     except OSError as error:
         return PutBack("failed", f"{path} could not be put back: {error.strerror}")
     finally:
         os.close(folder)
+
+
+def _make_in(
+    folder: int,
+    name: str,
+    path: str,
+    after: Entry | None,
+    before: Entry | None,
+    data: bytes | None,
+) -> PutBack:
+    """Guard and write the one name in its open folder. It raises OSError."""
+    raw = entry_in(folder, name)
+    now = None if raw is None else _entry_of(raw)
+    if entries_match(now, before):
+        return PutBack("already")
+    if not on_the_way(now, after, before):
+        return PutBack("changed_since")
+    if data is not None and _beside_taken(folder, name, before):
+        return PutBack("failed", f"{path}{NEW_SUFFIX} is in the way of its copy")
+    _put(folder, name, now, before, data)
+    os.fsync(folder)
     return PutBack("done")
+
+
+def _beside_taken(folder: int, name: str, before: Entry | None) -> bool:
+    """Say whether the name a file is written under first holds something else.
+
+    A kill between the write and the rename leaves the very bytes to put
+    back there, which the write may take over. Anything else is a path of
+    the folder that no change names, so it is not removed.
+    """
+    raw = entry_in(folder, name + NEW_SUFFIX)
+    if raw is None:
+        return False
+    return not (
+        before is not None
+        and raw.get("kind") == "file"
+        and raw.get("hash") == before.hash
+    )
 
 
 def _put(
@@ -325,26 +362,30 @@ def _put_folder(folder: int, name: str, now: Entry | None, before: Entry) -> Non
         _remove(folder, name, now)
         os.mkdir(name, 0o700, dir_fd=folder)
     # A folder in a manifest always has a mode.
-    _set_mode(folder, name, cast(int, before.mode))
+    _set_mode(folder, name, cast(int, before.mode), "dir")
 
 
 def _put_file(
     folder: int, name: str, now: Entry | None, before: Entry, data: bytes | None
 ) -> None:
     # A file the file tools wrote has no mode in its recipe, and keeps the
-    # mode it has now.
-    mode = before.mode
-    if mode is None:
-        kept = now.mode if now is not None and now.kind == "file" else None
-        mode = _NEW_FILE_MODE if kept is None else kept
+    # mode it has now. Its two sides are files, so the guard found a file.
+    mode = before.mode if before.mode is not None else cast(Entry, now).mode
+    mode = cast(int, mode)
     if data is None:
         # Only the mode differs: the bytes there are the ones to put back.
-        _set_mode(folder, name, mode)
+        _set_mode(folder, name, mode, "file")
         return
     if now is not None and now.kind == "dir":
         os.rmdir(name, dir_fd=folder)
     write_beside(folder, name, data, mode)
-    os.rename(name + NEW_SUFFIX, name, src_dir_fd=folder, dst_dir_fd=folder)
+    try:
+        os.rename(name + NEW_SUFFIX, name, src_dir_fd=folder, dst_dir_fd=folder)
+    except OSError:
+        # The file beside is this write's own, and would be left as a path.
+        with contextlib.suppress(OSError):
+            os.unlink(name + NEW_SUFFIX, dir_fd=folder)
+        raise
 
 
 def _remove(folder: int, name: str, now: Entry | None) -> None:
@@ -358,10 +399,23 @@ def _remove(folder: int, name: str, now: Entry | None) -> None:
         os.unlink(name, dir_fd=folder)
 
 
-def _set_mode(folder: int, name: str, mode: int) -> None:
-    # No link is followed: a link put there since the read is refused, or
-    # has its own mode set, never its target's.
-    os.chmod(name, mode, dir_fd=folder, follow_symlinks=False)
+def _set_mode(folder: int, name: str, mode: int, kind: Literal["dir", "file"]) -> None:
+    """Set the mode of the folder or file under the name, never of a link.
+
+    It goes through a handle opened with no link followed, since Linux has
+    no `chmod` that leaves a link alone. Every entry that gets here was
+    read by the guard, a folder opened and a file hashed, so it opens.
+    """
+    fd = os.open(name, _MODE_FLAGS, dir_fd=folder)
+    try:
+        found = os.fstat(fd).st_mode
+        if kind == "dir" and not stat.S_ISDIR(found):
+            raise OSError(errno.EINVAL, "it is no longer a folder")
+        if kind == "file" and not stat.S_ISREG(found):
+            raise OSError(errno.EINVAL, "it is no longer a file")
+        os.fchmod(fd, mode)
+    finally:
+        os.close(fd)
 
 
 def _open_parent(work: WorkFolder, parts: list[str]) -> int:

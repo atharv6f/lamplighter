@@ -1,7 +1,9 @@
 """The built-in undoer: the change set it reads from each recipe, and its bounds."""
 
 import asyncio
+import json
 import os
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -22,6 +24,7 @@ from lamplighter.ports import (
     Plan,
     PutBack,
     ToolResult,
+    to_plain,
 )
 from tests.builtin_kit import Counted, planned, tools_on
 from tests.store_samples import action
@@ -259,3 +262,178 @@ def test_a_file_too_large_to_hash_now_is_never_its_side(
     )
     assert put == PutBack("changed_since")
     assert (work / "big.txt").exists()
+
+
+def test_a_command_that_changed_only_a_file_s_mode_has_that_change(work: Path) -> None:
+    (work / "run.sh").write_bytes(OLD)
+    os.chmod(work / "run.sh", 0o644)
+    blobs = Counted()
+    changes = changes_of(
+        work, blobs, ran(tools_on(work, blobs=blobs, copies=True), "chmod 755 run.sh")
+    )
+    assert [
+        (c.path, c.before and c.before.mode, c.after and c.after.mode)
+        for c in changes.changes
+    ] == [("run.sh", 0o644, 0o755)]
+
+
+def _recipe(
+    work: Path, blobs: BlobStore, before: JsonObject, after: JsonObject
+) -> Effect:
+    """An effect whose command left these two manifests, made up by hand."""
+
+    def kept(entries: JsonObject) -> JsonObject:
+        text = json.dumps({"v": 1, "root": str(work), "entries": entries})
+        handle = asyncio.run(blobs.put(text.encode(), "application/json"))
+        assert isinstance(handle, BlobHandle)
+        return to_plain(handle)  # pyright: ignore[reportReturnType] - a record is an object
+
+    recipe: JsonObject = {
+        "kind": "restore_tree",
+        "v": 1,
+        "root": str(work),
+        "before": kept(before),
+        "after": kept(after),
+    }
+    return row(recipe)
+
+
+_FILE: JsonObject = {"kind": "file", "mode": 0o644, "hash": "1" * 64}
+
+
+@pytest.mark.parametrize("kept", ["too_large", "changing"])
+def test_a_changed_file_whose_copy_was_not_kept_says_why(work: Path, kept: str) -> None:
+    blobs = Counted()
+    effect = _recipe(work, blobs, {"a": {**_FILE, "kept": kept}}, {})
+    assert reason_of(work, blobs, effect) == builtin_undo.NOT_KEPT[kept]
+
+
+@pytest.mark.parametrize(
+    ("before", "reason"),
+    [
+        (
+            {".git/x": _FILE, "o": {"kind": "other"}, "a": {**_FILE, "kept": "secret"}},
+            builtin_undo.GIT,
+        ),
+        (
+            {"o": {"kind": "other"}, "a": {**_FILE, "kept": "secret"}},
+            builtin_undo.NOT_A_FILE,
+        ),
+    ],
+)
+def test_the_first_reason_in_the_spec_s_order_is_given(
+    work: Path, before: JsonObject, reason: str
+) -> None:
+    blobs = Counted()
+    assert reason_of(work, blobs, _recipe(work, blobs, before, {})) == reason
+
+
+def _swapped_after_the_read(
+    monkeypatch: pytest.MonkeyPatch, swap: Callable[[], None]
+) -> None:
+    """Run `swap` once, just after the guard's last read of the path."""
+    read = builtin_undo.entry_in
+    done: list[bool] = []
+
+    def then_swap(folder: int, name: str) -> JsonObject | None:
+        entry = read(folder, name)
+        if not done:
+            done.append(True)
+            swap()
+        return entry
+
+    monkeypatch.setattr(builtin_undo, "entry_in", then_swap)
+
+
+def test_a_folder_moved_out_before_the_last_read_is_not_written(
+    work: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (work / "d").mkdir()
+    (work / "d" / "x.txt").write_bytes(NEW)
+    blobs = InMemoryBlobStore(1_000)
+    copy = asyncio.run(blobs.put(OLD, "text/plain"))
+    assert isinstance(copy, BlobHandle)
+    moved = tmp_path / "moved"
+    read = builtin_undo.entry_in
+    calls: list[bool] = []
+
+    def moved_first(folder: int, name: str) -> JsonObject | None:
+        # The folder is moved out and edited, and a new one made in its
+        # place, after its handle was opened and before the read.
+        if not calls:
+            calls.append(True)
+            os.rename(work / "d", moved)
+            (moved / "x.txt").write_bytes(b"Made-up words you wrote.\n")
+            (work / "d").mkdir()
+            (work / "d" / "x.txt").write_bytes(NEW)
+        return read(folder, name)
+
+    monkeypatch.setattr(builtin_undo, "entry_in", moved_first)
+    after = Entry("file", hash=check_hash(NEW))
+    before = Entry("file", hash=check_hash(OLD), blob=copy)
+    put = asyncio.run(
+        BuiltinUndoer(str(work), blobs).put_back("d/x.txt", after, before)
+    )
+    assert put == PutBack("changed_since")
+    assert (moved / "x.txt").read_bytes() == b"Made-up words you wrote.\n"
+
+
+def test_a_link_put_in_place_of_a_folder_before_its_mode_is_set_is_refused(
+    work: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    os.chmod(outside, 0o755)
+    (work / "d").mkdir()
+    os.chmod(work / "d", 0o755)
+
+    def swap() -> None:
+        os.rmdir(work / "d")
+        os.symlink(str(outside), work / "d")
+
+    _swapped_after_the_read(monkeypatch, swap)
+    undoer = BuiltinUndoer(str(work), Counted())
+    put = asyncio.run(
+        undoer.put_back("d", Entry("dir", mode=0o755), Entry("dir", mode=0o700))
+    )
+    assert isinstance(put, PutBack) and put.outcome == "failed"
+    assert os.stat(outside).st_mode & 0o777 == 0o755
+
+
+def test_a_pipe_put_in_place_of_a_file_before_its_mode_is_set_is_refused(
+    work: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (work / "a.txt").write_bytes(OLD)
+    os.chmod(work / "a.txt", 0o755)
+
+    def swap() -> None:
+        os.unlink(work / "a.txt")
+        os.mkfifo(work / "a.txt", 0o644)
+
+    _swapped_after_the_read(monkeypatch, swap)
+    after = Entry("file", mode=0o755, hash=check_hash(OLD))
+    before = Entry("file", mode=0o600, hash=check_hash(OLD))
+    put = asyncio.run(
+        BuiltinUndoer(str(work), Counted()).put_back("a.txt", after, before)
+    )
+    assert isinstance(put, PutBack) and put.outcome == "failed"
+    assert os.stat(work / "a.txt").st_mode & 0o777 == 0o644
+
+
+def test_a_rename_that_fails_leaves_no_file_beside(
+    work: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (work / "a.txt").write_bytes(NEW)
+    blobs = InMemoryBlobStore(1_000)
+    copy = asyncio.run(blobs.put(OLD, "text/plain"))
+    assert isinstance(copy, BlobHandle)
+
+    def refused(*args: object, **kwargs: object) -> None:
+        raise OSError(18, "Made-up refusal")
+
+    monkeypatch.setattr(builtin_undo.os, "rename", refused)
+    after = Entry("file", hash=check_hash(NEW))
+    before = Entry("file", hash=check_hash(OLD), blob=copy)
+    put = asyncio.run(BuiltinUndoer(str(work), blobs).put_back("a.txt", after, before))
+    assert put == PutBack("failed", "a.txt could not be put back: Made-up refusal")
+    assert os.listdir(work) == ["a.txt"]
