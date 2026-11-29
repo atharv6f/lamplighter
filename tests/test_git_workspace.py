@@ -25,7 +25,7 @@ from lamplighter.ports import (
     JsonObject,
     Snapshot,
 )
-from tests.contract.workspaces import GIT, made_up_source
+from tests.contract.workspaces import GIT, UV, made_up_source
 from tests.direct_executor import DirectExecutor
 from tests.workspace_kit import (
     CODE_RULES,
@@ -81,7 +81,7 @@ class Shop:
         self.after: Callable[[CopyWall], None] = lambda _: None
         repo = GitRepo("shop", str(self.source), "main", CODE_RULES)
         self.workspace = GitWorkspace(
-            str(self.root), {"shop": repo}, GIT, PATH, self._wall
+            str(self.root), {"shop": repo}, GIT, UV, PATH, self._wall
         )
 
     def _wall(self, wall: CopyWall) -> AfterEachCommand:

@@ -17,20 +17,22 @@ from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from pathlib import Path
 
+from lamplighter.adapters.git_workspace import uv_env
+from lamplighter.adapters.git_workspace.command_end import ended
 from lamplighter.adapters.git_workspace.locks import held
 from lamplighter.adapters.git_workspace.remove_tree import remove_tree
-from lamplighter.adapters.git_workspace.stage_git import OPTIONS, GitResult, StageGit
+from lamplighter.adapters.git_workspace.stage_git import OPTIONS, ProcessEnd, StageGit
 from lamplighter.adapters.git_workspace.wall_files import Unread, read_regular
 from lamplighter.ports import (
     LINK_MODE,
     MOST_FROZEN,
     SAVE_GIT,
     SNAPSHOT,
+    VENV,
     ChangedFile,
     ChangeStatus,
     Command,
     CopyWall,
-    ExecResult,
     Executor,
     Failure,
     FrozenPath,
@@ -57,7 +59,6 @@ _CAPTURE = 65_536
 _MOST_PACK_BYTES = 50 * 1024 * 1024
 _MOST_COMMIT_BYTES = 64
 _MOST_DIFF_BYTES = 4 * 1024 * 1024
-_LAST_LINES = 20
 _HEX40 = re.compile(r"[0-9a-f]{40}")
 # What git names a file that is not there.
 _ZERO = "0" * 40
@@ -121,13 +122,15 @@ class GitWorkspace:
         root: str,
         repos: Mapping[str, GitRepo],
         git: str,
+        uv: str,
         path: str,
         walls: Callable[[CopyWall], Executor],
     ) -> None:
-        """Keep copies under `root`, running the git at `git` with `path` as PATH."""
+        """Keep copies under `root`, running `git` and `uv` with `path` as PATH."""
         self._root = Path(root)
         self._repos = repos
         self._git_program = git
+        self._uv = uv
         self._path = path
         self._git = StageGit(git, str(self._root / "home-git"), path)
         self._walls = walls
@@ -211,17 +214,7 @@ class GitWorkspace:
             return snapshot
         if isinstance(base, Failure):
             return base
-        chosen = _exported(snapshot, base, rules)
-        blobs = await self._blobs(stage, [entry.sha for entry in chosen])
-        if isinstance(blobs, Failure):
-            return blobs
-        try:
-            _write_tree(dest, chosen, blobs)
-        except OSError as error:
-            # The folder is yours, so a full disk or a change made in it
-            # while the export wrote stops it.
-            return _unavailable(f"The export into {dest} stopped: {error.strerror}.")
-        return None
+        return await self._write_entries(stage, _exported(snapshot, base, rules), dest)
 
     async def discard(self, workspace_id: str) -> None | Failure:
         """Remove the copy, its scratch and its branches, and keep the record."""
@@ -286,7 +279,13 @@ class GitWorkspace:
         frozen = await self._frozen(repo, base, folder, scratch)
         if isinstance(frozen, Failure):
             return frozen
+        inputs = await self._env_inputs(repo, base) if repo.rules.env == "uv" else None
+        if isinstance(inputs, Failure):
+            return inputs
         made = await self._make_copy(workspace_id, repo, base)
+        if made is None and inputs is not None:
+            stamp = uv_env.stamp_of(inputs)
+            made = await self._make_env(workspace_id, repo, base, frozen, stamp)
         if isinstance(made, Failure):
             # A folder left here shows as unfinished, and the next create
             # removes it again before it starts.
@@ -456,7 +455,7 @@ class GitWorkspace:
         )
         env = {**self._copy_env(scratch), "GIT_DIR": copy_git, "GIT_WORK_TREE": folder}
         ran = await checkout.run(_command(command, folder, env))
-        return _ended(ran, "The copy's checkout")
+        return ended(ran, "The copy's checkout")
 
     async def _make_scratch(self, workspace_id: str, copy_git: str) -> None | Failure:
         _, scratch = self._folders(workspace_id)
@@ -477,6 +476,123 @@ class GitWorkspace:
         )
         Path(self._marker(workspace_id)).touch()
         return None
+
+    # The uv environment.
+
+    async def _env_inputs(
+        self, repo: GitRepo, base: str
+    ) -> dict[str, bytes | None] | Failure:
+        """Give the base's files that decide what a fill fetches, `uv.lock` first.
+
+        Each is a file at the top of the base's tree, or None, and a base
+        with no `uv.lock` is refused.
+        """
+        stage = self._stage(repo.name)
+        args = ["ls-tree", "-z", "--full-tree", base, "--", *uv_env.INPUTS]
+        listed = await self._run(stage, *args)
+        if isinstance(listed, Failure):
+            return listed
+        files = {
+            e.path: e.sha
+            for e in _tree_entries(listed.out)
+            if e.mode in ("100644", "100755")
+        }
+        if uv_env.LOCK not in files:
+            return _invalid("The repository's env is uv and its base has no uv.lock.")
+        blobs = await self._blobs(stage, list(files.values()))
+        if isinstance(blobs, Failure):
+            return blobs
+        return {
+            name: blobs[files[name]] if name in files else None
+            for name in uv_env.INPUTS
+        }
+
+    async def _make_env(
+        self,
+        workspace_id: str,
+        repo: GitRepo,
+        base: str,
+        frozen: tuple[FrozenPath, ...],
+        stamp: str,
+    ) -> Failure | None:
+        """Sync the copy's venv offline, behind its wall, from a clone of the cache."""
+        _, scratch = self._folders(workspace_id)
+        cache = str(self._root / "cache" / repo.name)
+        clone = os.path.join(scratch, "uv-cache")
+        # Its own lock, so no fill changes the cache while it is copied and
+        # two creates never fill it at once, while saves and discards of the
+        # repository's other copies, which take the stage's lock, go on.
+        async with held(f"{cache}.lock"):
+            ready = None
+            if not uv_env.holds(cache, stamp):
+                ready = await self._fill(repo, base, cache, stamp)
+            if ready is None:
+                ready = await uv_env.clone(cache, clone)
+        if ready is not None:
+            return ready
+        synced = await self._sync(workspace_id, frozen, clone)
+        removed = self._set_aside_and_remove(clone, f"uv-cache-{workspace_id}")
+        if synced is not None:
+            async with held(f"{cache}.lock"):
+                uv_env.forget(cache)
+            return replace(
+                synced, message=f"{synced.message} The cache is filled again next time."
+            )
+        return removed or await self._keep_out_of_saves(repo, base, workspace_id)
+
+    async def _sync(
+        self, workspace_id: str, frozen: tuple[FrozenPath, ...], clone: str
+    ) -> Failure | None:
+        folder, scratch = self._folders(workspace_id)
+        # The sync writes the venv, which every other wall of the copy freezes.
+        venv = FrozenPath("folder", os.path.join(scratch, VENV))
+        sync_wall = self._walls(
+            CopyWall(
+                folder,
+                scratch,
+                tuple(rule for rule in frozen if rule != venv),
+                self._marker(workspace_id),
+            )
+        )
+        command = uv_env.sync_command(self._uv, folder, clone, self._copy_env(scratch))
+        return ended(await sync_wall.run(command), "The sync of the copy's venv")
+
+    async def _keep_out_of_saves(
+        self, repo: GitRepo, base: str, workspace_id: str
+    ) -> Failure | None:
+        """Leave out of every save what the sync wrote in the copy.
+
+        An editable install by setuptools writes `<name>.egg-info` beside
+        the code. The agent did not write it, so no snapshot holds it. The
+        save's own git folder is frozen, so the agent cannot change the list.
+        """
+        entries = await self._entries(self._stage(repo.name), base, folders=True)
+        if isinstance(entries, Failure):
+            return entries
+        folder, scratch = self._folders(workspace_id)
+        made = uv_env.made_in(folder, (entry.path for entry in entries))
+        info = Path(scratch, SAVE_GIT, "info")
+        info.mkdir(exist_ok=True)
+        (info / "exclude").write_text(uv_env.exclude_lines(made), encoding="utf-8")
+        return None
+
+    async def _fill(
+        self, repo: GitRepo, base: str, cache: str, stamp: str
+    ) -> Failure | None:
+        """Fill the cache from an export of the base, outside every wall."""
+        place = str(self._root / "checks" / f"fill-{repo.name}")
+        if not remove_tree(place):
+            return _unavailable(f"The folder {place} could not be removed.")
+        tree = os.path.join(place, "tree")
+        Path(tree).mkdir(parents=True)
+        entries = await self._entries(self._stage(repo.name), base, folders=False)
+        if isinstance(entries, Failure):
+            return entries
+        written = await self._write_entries(self._stage(repo.name), entries, tree)
+        filled = written or await uv_env.fill(self._uv, tree, cache, stamp, self._path)
+        if not remove_tree(place):
+            return filled or _unavailable(f"The folder {place} could not be removed.")
+        return filled
 
     # Save.
 
@@ -503,9 +619,9 @@ class GitWorkspace:
         }
         argv = ("/bin/bash", "-c", _SAVE_SCRIPT, "save", handle.base, date)
         ran = await self._save_wall(record).run(_command(argv, handle.folder, env))
-        ended = _ended(ran, "The save")
-        if ended is not None:
-            return ended
+        failed = ended(ran, "The save")
+        if failed is not None:
+            return failed
         return await self._take_in(record, snap)
 
     async def _take_in(self, record: _Record, snap: str) -> _Save | Failure:
@@ -666,6 +782,19 @@ class GitWorkspace:
             for e in entries
         ]
 
+    async def _write_entries(
+        self, stage: str, entries: Sequence[TreeEntry], dest: str
+    ) -> Failure | None:
+        blobs = await self._blobs(stage, [entry.sha for entry in entries])
+        if isinstance(blobs, Failure):
+            return blobs
+        try:
+            _write_tree(dest, entries, blobs)
+        except OSError as error:
+            # A folder of yours can fill the disk, or change while it is written.
+            return _unavailable(f"The export into {dest} stopped: {error.strerror}.")
+        return None
+
     async def _blobs(
         self, stage: str, shas: Sequence[str]
     ) -> dict[str, bytes] | Failure:
@@ -726,7 +855,8 @@ class GitWorkspace:
     # Places, records and git.
 
     def _make_folders(self) -> None:
-        for name in ("records", "repos", "copies", "scratch", "walls", "home-git"):
+        folders = ("records", "repos", "copies", "scratch", "walls", "cache")
+        for name in (*folders, "home-git"):
             (self._root / name).mkdir(parents=True, exist_ok=True)
 
     def _folders(self, workspace_id: str) -> tuple[str, str]:
@@ -806,6 +936,12 @@ class GitWorkspace:
             "GIT_CONFIG_NOSYSTEM": "1",
             "GIT_CONFIG_GLOBAL": "/dev/null",
             "GIT_TERMINAL_PROMPT": "0",
+            # uv in the copy uses only the venv the sync made, and never
+            # reaches the network or a cache.
+            "UV_PROJECT_ENVIRONMENT": os.path.join(scratch, VENV),
+            "UV_OFFLINE": "1",
+            "UV_NO_CACHE": "1",
+            "UV_PYTHON_DOWNLOADS": "never",
         }
 
     def _read(self, workspace_id: str) -> _Record | None | Failure:
@@ -834,7 +970,7 @@ class GitWorkspace:
 
     async def _run(
         self, git_dir: str, *args: str, stdin: bytes | None = None
-    ) -> GitResult | Failure:
+    ) -> ProcessEnd | Failure:
         """Run the stage's git, and give `unavailable` for a non-zero exit."""
         ran = await self._git.run(git_dir, args, stdin)
         if isinstance(ran, Failure) or ran.code == 0:
@@ -854,23 +990,6 @@ def _command(argv: Sequence[str], cwd: str, env: Mapping[str, str]) -> Command:
         profile="workspace_write",
         wall_ms=_SAVE_MS,
         capture_bytes=_CAPTURE,
-    )
-
-
-def _ended(ran: ExecResult | Failure, what: str) -> Failure | None:
-    """Give `unavailable` for a command in a copy that did not end with 0."""
-    if isinstance(ran, Failure):
-        return ran
-    if ran.exit_code == 0:
-        return None
-    lines = ran.output.decode("utf-8", "replace").splitlines()[-_LAST_LINES:]
-    how = "ran out of time" if ran.timed_out else f"ended with {ran.exit_code}"
-    return Failure(
-        kind="unavailable",
-        effect="none",
-        message=f"{what} {how}.",
-        source=_SOURCE,
-        detail={"output": "\n".join(lines)},
     )
 
 

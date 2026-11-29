@@ -123,7 +123,14 @@ class Workspace(Protocol):
       way is begun again. Two ids give two folders and two branches.
     - A repository not in the settings, a base that is not a commit of
       your repository's branches (in review mode, of the fetched base
-      branch), or a head that does not resolve, is `invalid_input`.
+      branch), a head that does not resolve, or a base with no `uv.lock`
+      for a repository whose env is uv, is `invalid_input`.
+    - For a repository whose env is uv, `create` gives the copy a venv in
+      its scratch, synced offline behind the copy's wall. The packages
+      are fetched, with the network and outside a wall, only from an
+      export of the base, and only when the base's lock, its
+      `pyproject.toml` or its `.python-version` differ from the last fill.
+      The sync's own files in the copy are in no snapshot.
     - `diff` saves the copy as a snapshot and gives the change from the
       base. The snapshot holds the files of the copy as they are on disk,
       though an adapter may leave out those that a `.gitignore` in the
@@ -154,8 +161,8 @@ class Workspace(Protocol):
       stage, the stage's lock, so two processes never write one record,
       one copy's save or one stage at once.
     - Only `create` reads the source, and nothing in this port contacts a
-      remote. Every command that reads the copy after `create` has handed
-      it out runs behind the copy's wall.
+      remote but a fill of a uv cache, above. Every command that reads the
+      copy after `create` has handed it out runs behind the copy's wall.
     - No method raises for an expected failure.
     """
 

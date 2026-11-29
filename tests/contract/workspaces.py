@@ -16,6 +16,7 @@ from tests.direct_executor import DirectExecutor
 from tests.workspace_kit import CODE_RULES
 
 GIT = shutil.which("git") or "/usr/bin/git"
+UV = shutil.which("uv") or "/opt/homebrew/bin/uv"
 # The made-up commits' author and dates, so a source is the same each time.
 _MADE_UP = {
     "GIT_CONFIG_NOSYSTEM": "1",
@@ -96,7 +97,7 @@ def _git_kind(root: Path, repos: Mapping[str, MadeUpRepo]) -> WorkspaceKind:
     def walls(wall: CopyWall) -> Executor:
         return DirectExecutor(Path(wall.work), SystemClock())
 
-    workspace = GitWorkspace(str(root), settings, GIT, _MADE_UP["PATH"], walls)
+    workspace = GitWorkspace(str(root), settings, GIT, UV, _MADE_UP["PATH"], walls)
     return WorkspaceKind(workspace, lambda name: _tree_hash(sources / name))
 
 
