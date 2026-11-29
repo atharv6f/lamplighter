@@ -1,5 +1,7 @@
 """The jobs file's reader: every refusal of the spec's table, and the defaults."""
 
+import json
+
 import pytest
 
 from lamplighter.ports import (
@@ -23,6 +25,12 @@ LIMITS = JobLimits(max_steps=30, max_seconds=600, max_micro_dollars=1_000_000)
 HEAD = 'v = 1\nzone = "Pacific/Auckland"\n'
 ONCE_RULE = "once must be a local time YYYY-MM-DD HH:MM, in the years 2000 to 2999"
 JOB = '[[jobs]]\nid = "morning-notes"\ntimes = ["07:30"]\nbrief = "Read my notes."\n'
+
+
+WAKE_URLS = (
+    "wake_on_change must be a list of 1 to 5 different https:// addresses"
+    " of at most 2,000 characters"
+)
 
 
 def read(text: str) -> JobsFile:
@@ -70,6 +78,9 @@ def test_the_spec_s_example_reads_with_every_default_filled_in() -> None:
             max_seconds=600,
             max_micro_dollars=1_000_000,
             enabled=True,
+            check="claims",
+            wake_test=None,
+            wake_on_change=None,
         ),
         ScheduledJob(
             id="tidy-downloads",
@@ -87,6 +98,9 @@ def test_the_spec_s_example_reads_with_every_default_filled_in() -> None:
             max_seconds=600,
             max_micro_dollars=1_000_000,
             enabled=True,
+            check="claims",
+            wake_test=None,
+            wake_on_change=None,
         ),
     )
     assert len(found.hash) == 64
@@ -363,7 +377,92 @@ def test_each_top_level_refusal(text: str | bytes, line: str) -> None:
         (
             ('id = "a"', 'times = ["07:30"]', 'brief = "x"', "check = true"),
             'job "a"',
-            "check is not a key of a job",
+            "check must be claims, or a check's name by the rule of an id",
+        ),
+        (
+            ('id = "a"', 'times = ["07:30"]', 'brief = "x"', 'check = "Tidy"'),
+            'job "a"',
+            "check must be claims, or a check's name by the rule of an id",
+        ),
+        (
+            ('id = "a"', 'times = ["07:30"]', 'brief = "x"', 'wake_test = "a b"'),
+            'job "a"',
+            "wake_test must be a check's name by the rule of an id",
+        ),
+        (
+            ('id = "a"', 'times = ["07:30"]', 'brief = "x"', "wake_on_change = []"),
+            'job "a"',
+            WAKE_URLS,
+        ),
+        (
+            (
+                'id = "a"',
+                'times = ["07:30"]',
+                'brief = "x"',
+                'wake_on_change = ["http://example.com/"]',
+            ),
+            'job "a"',
+            WAKE_URLS,
+        ),
+        (
+            (
+                'id = "a"',
+                'times = ["07:30"]',
+                'brief = "x"',
+                'wake_on_change = ["https://example.com/", "https://example.com/"]',
+            ),
+            'job "a"',
+            WAKE_URLS,
+        ),
+        (
+            (
+                'id = "a"',
+                'times = ["07:30"]',
+                'brief = "x"',
+                "wake_on_change = ["
+                + ", ".join(f'"https://e.com/{n}"' for n in range(6))
+                + "]",
+            ),
+            'job "a"',
+            WAKE_URLS,
+        ),
+        (
+            (
+                'id = "a"',
+                'times = ["07:30"]',
+                'brief = "x"',
+                'wake_on_change = ["https://e.com/' + "x" * 1_987 + '"]',
+            ),
+            'job "a"',
+            WAKE_URLS,
+        ),
+        (
+            ('id = "a"', 'times = ["07:30"]', 'brief = "x"', "wake_on_change = [7]"),
+            'job "a"',
+            WAKE_URLS,
+        ),
+        (
+            (
+                'id = "a"',
+                'times = ["07:30"]',
+                'brief = "x"',
+                'wake_test = "is-new"',
+                'wake_on_change = ["https://example.com/"]',
+            ),
+            'job "a"',
+            "wake_test and wake_on_change cannot both be set",
+        ),
+        (
+            (
+                'id = "a"',
+                'times = ["07:30"]',
+                'brief = "x"',
+                "private = true",
+                'channel = "terminal"',
+                'wake_on_change = ["https://example.com/"]',
+            ),
+            'job "a"',
+            "wake_on_change is not allowed with private = true",
         ),
         (
             ('id = "a"', 'brief = "x"'),
@@ -428,10 +527,12 @@ def test_the_job_s_json_holds_every_field_sorted_with_its_zone() -> None:
     text = job_json(job, "Pacific/Auckland")
     assert text == (
         '{"brief":"Read my notes.","catch_up_hours":12,"channel":"telegram",'
+        '"check":"claims",'
         '"days":["mon","tue","wed","thu","fri","sat","sun"],"enabled":true,'
         '"every_minutes":null,"id":"morning-notes","max_micro_dollars":1000000,'
         '"max_seconds":600,"max_steps":30,"once":null,"outside":false,'
         '"private":false,"times":["07:30"],"wait_hours":12,'
+        '"wake_on_change":null,"wake_test":null,'
         '"zone":"Pacific/Auckland"}'
     )
     assert len(job_hash(text)) == 64
@@ -443,11 +544,66 @@ def test_a_job_s_json_gives_the_job_and_its_zone_back() -> None:
     every = read(
         one_job('id = "b"', "every_minutes = 30", 'brief = "x"', "enabled = false")
     ).jobs[0]
-    for job in (timed, every):
+    checked = read(
+        one_job(
+            'id = "c"',
+            "every_minutes = 30",
+            'brief = "x"',
+            'check = "notes-tidy"',
+            'wake_on_change = ["https://example.com/a", "https://example.com/b"]',
+        )
+    ).jobs[0]
+    for job in (timed, every, checked):
         assert job_from_json(job_json(job, "Pacific/Auckland")) == (
             job,
             "Pacific/Auckland",
         )
+
+
+def test_a_job_s_json_from_before_checks_reads_with_their_defaults() -> None:
+    (job,) = read(HEAD + JOB).jobs
+    written = json.loads(job_json(job, "UTC"))
+    for key in ("check", "wake_test", "wake_on_change"):
+        del written[key]
+    assert job_from_json(json.dumps(written)) == (job, "UTC")
+
+
+def test_a_check_and_a_wake_test_read_as_named() -> None:
+    (job,) = read(
+        one_job(
+            'id = "a"',
+            'times = ["07:30"]',
+            'brief = "x"',
+            'check = "notes-tidy"',
+            'wake_test = "is-new"',
+        )
+    ).jobs
+    assert (job.check, job.wake_test, job.wake_on_change) == (
+        "notes-tidy",
+        "is-new",
+        None,
+    )
+    (urls,) = read(
+        one_job(
+            'id = "a"',
+            'times = ["07:30"]',
+            'brief = "x"',
+            'wake_on_change = ["https://example.com/b", "https://example.com/a"]',
+        )
+    ).jobs
+    longest = "https://e.com/" + "x" * 1_986
+    (at_most,) = read(
+        one_job(
+            'id = "a"',
+            'times = ["07:30"]',
+            'brief = "x"',
+            f'wake_on_change = ["{longest}"]',
+        )
+    ).jobs
+    assert at_most.wake_on_change == (longest,)
+    # Fetched in the order you gave, so a page's place is kept.
+    assert urls.wake_on_change == ("https://example.com/b", "https://example.com/a")
+    assert urls.check == "claims"
 
 
 @pytest.mark.parametrize("text", ["[]", '{"id":"a"}', '{"zone":"UTC"}'])

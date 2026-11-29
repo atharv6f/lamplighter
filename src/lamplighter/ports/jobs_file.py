@@ -34,6 +34,10 @@ _TIME = re.compile(r"([01][0-9]|2[0-3]):[0-5][0-9]")
 _ONCE = re.compile(r"2[0-9]{3}-[0-9]{2}-[0-9]{2} ([01][0-9]|2[0-3]):[0-5][0-9]")
 _LINE = re.compile(r"at line (\d+)")
 _FORMS = ("times", "every_minutes", "once")
+# The check every run has, which needs no file in the checks folder.
+CLAIMS_CHECK = "claims"
+MOST_WAKE_URLS = 5
+MOST_URL_CHARS = 2_000
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,7 +57,9 @@ class ScheduledJob:
     sorted, and `days`, set only with `times`, is in the order of the week.
     `once` is a local time in the file's zone, as `YYYY-MM-DD HH:MM`. The
     three budgets are the job's own where it set them, else the run
-    settings'.
+    settings'. `check` is `claims` or the name of a check in the checks
+    folder. At most one of `wake_test`, a check's name, and
+    `wake_on_change`, the pages whose change wakes it, is set.
     """
 
     id: str
@@ -71,8 +77,18 @@ class ScheduledJob:
     max_seconds: int
     max_micro_dollars: int
     enabled: bool
+    check: str
+    wake_test: str | None
+    wake_on_change: tuple[str, ...] | None
 
 
+# The keys a job's JSON text gained with checks. A text written before
+# them, as a row of the run ledger may hold, reads with their defaults.
+_CHECK_DEFAULTS: dict[str, Any] = {
+    "check": CLAIMS_CHECK,
+    "wake_test": None,
+    "wake_on_change": None,
+}
 # The keys of a job's JSON text: its fields, and the zone of its times.
 _JSON_KEYS = frozenset(field.name for field in dataclasses.fields(ScheduledJob)) | {
     "zone"
@@ -120,6 +136,11 @@ def job_json(job: ScheduledJob, zone: str) -> str:
             "max_seconds": job.max_seconds,
             "max_micro_dollars": job.max_micro_dollars,
             "enabled": job.enabled,
+            "check": job.check,
+            "wake_test": job.wake_test,
+            "wake_on_change": None
+            if job.wake_on_change is None
+            else list(job.wake_on_change),
             "zone": zone,
         }
     )
@@ -134,11 +155,11 @@ def job_from_json(text: str) -> tuple[ScheduledJob, str]:
     item: object = json.loads(text)
     if not isinstance(item, dict):
         raise ValueError("a job's JSON is an object")
-    fields = cast(dict[str, Any], item)
+    fields = {**_CHECK_DEFAULTS, **cast(dict[str, Any], item)}
     if frozenset(fields) != _JSON_KEYS:
         raise ValueError("a job's JSON has every field of the job and its zone")
     zone = fields.pop("zone")
-    for key in ("times", "days"):
+    for key in ("times", "days", "wake_on_change"):
         if fields[key] is not None:
             fields[key] = tuple(fields[key])
     return ScheduledJob(**fields), zone
@@ -246,6 +267,11 @@ def _between_fields(item: Mapping[str, object]) -> str | None:
         return "days is only allowed with times"
     if item.get("private") is True and item.get("channel") != "terminal":
         return 'private = true needs channel = "terminal"'
+    if "wake_test" in item and "wake_on_change" in item:
+        return "wake_test and wake_on_change cannot both be set"
+    if item.get("private") is True and "wake_on_change" in item:
+        # A private job sends nothing off this Mac, and a page is fetched.
+        return "wake_on_change is not allowed with private = true"
     return None
 
 
@@ -272,7 +298,14 @@ def _filled(item: Mapping[str, object], limits: JobLimits) -> ScheduledJob:
         if dollars is None
         else _micro(cast(int | float, dollars)),
         enabled=cast(bool, item.get("enabled", True)),
+        check=cast(str, item.get("check", CLAIMS_CHECK)),
+        wake_test=cast(str | None, item.get("wake_test")),
+        wake_on_change=_urls(item.get("wake_on_change")),
     )
+
+
+def _urls(value: object) -> tuple[str, ...] | None:
+    return None if value is None else tuple(cast(list[str], value))
 
 
 def _in_week_order(days: list[str] | None) -> tuple[Weekday, ...]:
@@ -407,6 +440,40 @@ def _check_dollars(value: object, limits: JobLimits) -> str | None:
     return None if 1 <= micro <= limits.max_micro_dollars else wrong
 
 
+def _check_check(value: object, limits: JobLimits) -> str | None:
+    del limits
+    if value == CLAIMS_CHECK or (isinstance(value, str) and is_job_id(value)):
+        return None
+    return f"check must be {CLAIMS_CHECK}, or a check's name by the rule of an id"
+
+
+def _check_wake_test(value: object, limits: JobLimits) -> str | None:
+    del limits
+    if isinstance(value, str) and is_job_id(value):
+        return None
+    return "wake_test must be a check's name by the rule of an id"
+
+
+def _check_wake_urls(value: object, limits: JobLimits) -> str | None:
+    del limits
+    wrong = (
+        f"wake_on_change must be a list of 1 to {MOST_WAKE_URLS} different"
+        f" https:// addresses of at most {MOST_URL_CHARS:,} characters"
+    )
+    if not isinstance(value, list):
+        return wrong
+    urls = cast(list[object], value)
+    if not 1 <= len(urls) <= MOST_WAKE_URLS or len(set(map(repr, urls))) != len(urls):
+        return wrong
+    ok = all(
+        isinstance(url, str)
+        and url.startswith("https://")
+        and len(url) <= MOST_URL_CHARS
+        for url in urls
+    )
+    return None if ok else wrong
+
+
 _CHECKS: tuple[tuple[str, _Check], ...] = (
     ("id", _check_id),
     ("times", _check_times),
@@ -423,6 +490,9 @@ _CHECKS: tuple[tuple[str, _Check], ...] = (
     ("max_seconds", _budget("max_seconds")),
     ("max_dollars", _check_dollars),
     ("enabled", _flag("enabled")),
+    ("check", _check_check),
+    ("wake_test", _check_wake_test),
+    ("wake_on_change", _check_wake_urls),
 )
 _KEYS = frozenset(key for key, _ in _CHECKS)
 _REQUIRED = frozenset({"id", "brief"})
