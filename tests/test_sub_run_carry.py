@@ -248,6 +248,8 @@ async def _tools_that_cannot_be_built_answer_the_call_and_use_up_the_brief() -> 
     assert await loop.pending() == ()
     native_id = event_id_for(SESSION, intent.seq)
     assert await loop.inbox.session_of(SUB_RUN_CHANNEL, native_id) == SESSION
+    # The brief is the parent's, so it is used up with nothing said.
+    assert [out.kind for out in await loop.due()] == ["reply"]
 
 
 def test_a_stop_for_the_parent_stops_the_child_and_then_the_parent() -> None:
