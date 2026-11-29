@@ -260,8 +260,11 @@ def test_cache_with_memory(tmp_path: Path, anthropic_key: Secret) -> None:
 async def front_tokens(client: ModelClient, asked: ModelRequest) -> int:
     """Count the front alone: the request's system texts and tools, with one message."""
     one = (Message("user", (TextPart("Hi."),)),)
-    whole = await client.count_tokens(dataclasses.replace(asked, messages=one))
-    bare = dataclasses.replace(asked, system=(), tools=(), messages=one)
+    # A cache hint changes no count, and one left pointing at a text or a
+    # message taken away here would be refused, so both counts drop them.
+    front = dataclasses.replace(asked, messages=one, cache_hints=())
+    bare = dataclasses.replace(front, system=(), tools=())
+    whole = await client.count_tokens(front)
     without = await client.count_tokens(bare)
     assert isinstance(whole, int) and isinstance(without, int), (whole, without)
     return whole - without
