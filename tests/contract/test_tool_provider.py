@@ -76,6 +76,7 @@ class ToolKind:
     taints: tuple[str, ...] = field(default=())
     outward: tuple[str, ...] = field(default=())
     outside: tuple[str, ...] = field(default=())
+    seen_by_others: tuple[str, ...] = field(default=())
 
 
 def _echo_spec(name: str) -> ToolSpec:
@@ -210,6 +211,7 @@ KINDS = {
         taints=("page",),
         outward=("post",),
         outside=("page",),
+        seen_by_others=("post",),
     ),
     "built-in": ToolKind(
         make=_builtin,
@@ -225,6 +227,7 @@ KINDS = {
         ),
         outward=("web_fetch",),
         outside=("read_output", "web_fetch"),
+        seen_by_others=("web_fetch",),
         change=Change(
             call=("write_file", {"path": "tea.txt", "content": "mint\n"}),
             held=("write_file", {"path": "tea.txt", "content": "mint\n"}),
@@ -287,6 +290,10 @@ def test_exactly_the_listed_tools_have_each_flag(
     assert {entry.spec.name for entry in entries if entry.taints} == set(kind.taints)
     assert {entry.spec.name for entry in entries if entry.outward} == set(kind.outward)
     assert {entry.spec.name for entry in entries if entry.outside} == set(kind.outside)
+    seen = {entry.spec.name for entry in entries if entry.seen_by_others}
+    assert seen == set(kind.seen_by_others)
+    # Only what leaves this Mac can be seen by someone else.
+    assert seen <= set(kind.outward)
 
 
 def test_a_target_is_the_same_twice_and_leaves_the_world(

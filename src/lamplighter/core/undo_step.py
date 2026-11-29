@@ -256,6 +256,7 @@ def _action(
         effect_key=effect_key(session_id, pending.planned_seq, place, 0),
         action_hash=pending.plan_hash,
         outward=False,
+        seen_by_others=False,
     )
 
 

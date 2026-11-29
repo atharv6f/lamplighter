@@ -23,7 +23,10 @@ class Action:
     of the model reply that asked for it, its place in that reply from 0, and
     which run of the call this is, from 0. `effect_key` is worked out from
     those four. `action_hash` is what an approval is bound to. The ledger
-    saves both and checks neither.
+    saves both and checks neither. `outward` and `seen_by_others` are the
+    tool's flags of the same names. A row saved before `seen_by_others`
+    existed is read with it equal to `outward`, the flag the policy read
+    then, so its decision stays the one it had.
     """
 
     session_id: str
@@ -37,6 +40,7 @@ class Action:
     effect_key: str
     action_hash: str
     outward: bool
+    seen_by_others: bool
     v: int = 1
 
 

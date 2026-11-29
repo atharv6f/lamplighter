@@ -94,6 +94,7 @@ INTENT = {
     "name": "look",
     "action_class": "read",
     "outward": False,
+    "seen_by_others": False,
     "decision": "allow",
     "rule_id": "allow_read",
 }

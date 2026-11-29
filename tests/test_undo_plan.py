@@ -60,6 +60,7 @@ def effect(
             effect_key=effect_key("sess-a", 40 + effect_id, 0, 0),
             action_hash="a" * 64,
             outward=False,
+            seen_by_others=False,
         ),
         state=state,
         probe=None,

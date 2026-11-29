@@ -88,6 +88,7 @@ ENTRY = ToolEntry(
     taints=False,
     outward=False,
     outside=False,
+    seen_by_others=False,
 )
 TOOL_SETTINGS: JsonObject = {
     "work_dir": "/made-up/work",
@@ -130,7 +131,7 @@ MEMORY = MemorySettings(
 # Worked out once from the saved JSON text of the eleven, checked by running
 # sha256sum on that text, and pinned here, so a change to how the id is
 # made shows up as a change to this value.
-PINNED = "843950f4214d1bab976ada8d7eb0b8e7784209da9d7928071ee6df668c7a7e93"
+PINNED = "1653afd09b11a53f7b672afd8eff390cd83058092e1004ed6113c50716b33fe6"
 
 
 def made(

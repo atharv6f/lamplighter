@@ -32,6 +32,7 @@ def action(
         effect_key=effect_key(session_id, reply_seq, call_index, attempt),
         action_hash="a" * 64,
         outward=False,
+        seen_by_others=False,
     )
 
 

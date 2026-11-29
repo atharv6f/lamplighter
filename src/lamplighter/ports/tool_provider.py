@@ -16,16 +16,21 @@ class ToolEntry:
     """The harness's record of one tool: what the model is told, and more.
 
     `spec` is all the model is told. `action_class` says whether a call
-    reads or changes something, and comes from this repo's own code, never
-    from the tool's word. `output_cap` is the most characters of the tool's
-    text that reach the model. The three flags come from this repo's own
-    code too. `taints` says a result shows text you did not type, such as a
-    page, a file or a command's output, so a session that gets one is
-    tainted. `outward` says a call sends something off this machine, such
-    as the address of a fetch. `outside` says the text comes from off this
+    reads or changes something. `output_cap` is the most characters of the
+    tool's text that reach the model. The class and the flags come from
+    this repo's own code, never from the tool's word.
+
+    `taints` says a result shows text you did not type, such as a page, a
+    file or a command's output, so a session that gets one is tainted.
+    `outward` says a call sends something off this machine, such as the
+    address of a fetch. `outside` says the text comes from off this
     machine, so it is wrapped as outside text before the model reads it.
-    `standing` says a call sets up something that runs on its own later,
-    such as a job, so it always asks and no table can allow it.
+    `seen_by_others` says someone other than you can see what a call sends,
+    as a page's owner sees a fetch's address. A call can be outward and
+    seen by no one else: a search sent to a service that already holds
+    what it searches. `standing` says a call sets up something that runs
+    on its own later, such as a job, so it always asks and no table can
+    allow it.
     """
 
     spec: ToolSpec
@@ -34,6 +39,7 @@ class ToolEntry:
     taints: bool
     outward: bool
     outside: bool
+    seen_by_others: bool
     standing: bool = False
 
 

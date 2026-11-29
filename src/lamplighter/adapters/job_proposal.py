@@ -136,6 +136,7 @@ class JobProposals:
                 taints=False,
                 outward=False,
                 outside=False,
+                seen_by_others=False,
                 standing=True,
             ),
         )

@@ -19,12 +19,13 @@ def action_for(
     action_class: ActionClass,
     target: str,
     outward: bool,
+    seen_by_others: bool,
 ) -> Action:
     """Give the action of a call, from where it came from and what it changes.
 
     Every field is worked out from the saved reply, the class, the target
-    and whether the call sends something off this machine, so a pass after
-    a kill builds the same action and `begin` finds the row it saved.
+    and the two flags that say who sees what the call sends, so a pass
+    after a kill builds the same action and `begin` finds the row it saved.
     Raises ValueError for a call whose arguments did not parse, because
     such a call is never planned.
     """
@@ -43,6 +44,7 @@ def action_for(
         effect_key=effect_key(session_id, call.reply_seq, call.place, 0),
         action_hash=action_hash(call.call.name, arguments, target),
         outward=outward,
+        seen_by_others=seen_by_others,
     )
 
 

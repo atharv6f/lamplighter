@@ -267,7 +267,7 @@ def test_a_star_as_the_last_word_is_taken() -> None:
 
 def entry(name: str, action_class: Any) -> ToolEntry:
     spec = ToolSpec(name=name, description="d", arguments_schema={"type": "object"})
-    return ToolEntry(spec, action_class, 30_000, False, False, False)
+    return ToolEntry(spec, action_class, 30_000, False, False, False, False)
 
 
 ENTRIES = {

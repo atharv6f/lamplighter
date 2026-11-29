@@ -52,12 +52,12 @@ async def run_call(
     """Save `tool_intent`, run the tool, and save its result.
 
     The intent is saved first and carries the tool's class, whether it is
-    outward, and `decision`, the fields of the decision that let it run, so
-    after a kill a read may be run once more on that same decision and
-    anything else is never run again. A
-    stop that is already known keeps the tool from starting. A stop, or the
-    end of the run's time, cuts a running tool short. A tool that ends with
-    a result inside the cancel bound has that result saved.
+    outward and seen by others, and `decision`, the fields of the decision
+    that let it run, so after a kill a read may be run once more on that
+    same decision and anything else is never run again. A stop that is
+    already known keeps the tool from starting. A stop, or the end of the
+    run's time, cuts a running tool short. A tool that ends with a result
+    inside the cancel bound has that result saved.
     """
     part = call.call
     if part.arguments is None:
@@ -71,6 +71,7 @@ async def run_call(
             "name": part.name,
             "action_class": entry.action_class,
             "outward": entry.outward,
+            "seen_by_others": entry.seen_by_others,
             **decision,
         },
         cause=call.reply_id,

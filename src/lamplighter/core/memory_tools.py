@@ -147,6 +147,7 @@ def _entry(spec: ToolSpec) -> ToolEntry:
         taints=False,
         outward=False,
         outside=False,
+        seen_by_others=False,
     )
 
 

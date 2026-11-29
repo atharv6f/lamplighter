@@ -109,6 +109,7 @@ async def _saved_run(session: str, stores: Stores, work: Path) -> None:
         effect_key=effect_key(session, seq, 0, 0),
         action_hash="a" * 64,
         outward=False,
+        seen_by_others=False,
     )
     begun = await ledger.begin(action, None, None)
     assert not isinstance(begun, Failure), begun

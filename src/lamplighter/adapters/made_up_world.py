@@ -85,7 +85,9 @@ def _entry(
         description=f"A made-up tool, {name}.",
         arguments_schema=_schema(properties, required),
     )
-    return ToolEntry(spec, action_class, WORLD_CAP, taints, outward, outside)
+    # The world is made up and no one else is in it: what an outward tool
+    # sends is seen by others exactly as a built-in one's is.
+    return ToolEntry(spec, action_class, WORLD_CAP, taints, outward, outside, outward)
 
 
 _ENTRIES = (

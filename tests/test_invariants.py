@@ -164,6 +164,7 @@ def _effect() -> Effect:
         effect_key="k" * 64,
         action_hash="h" * 64,
         outward=True,
+        seen_by_others=True,
     )
     return Effect(
         effect_id=1,
@@ -394,6 +395,19 @@ BREAKS: dict[str, tuple[str, Break]] = {
             seen,
         ),
     ),
+    "a call others see, in a tainted session, with no yes": (
+        "outward_asked",
+        lambda saved, seen: (
+            _with_events(
+                saved,
+                lambda e: (
+                    _drop(e, 12, "approval_id"),
+                    _edit(e, 12, outward=False, seen_by_others=True),
+                ),
+            ),
+            seen,
+        ),
+    ),
     "a run with no code revision": (
         "config_named",
         lambda saved, seen: (
@@ -438,6 +452,17 @@ BREAKS: dict[str, tuple[str, Break]] = {
         ),
     ),
 }
+
+
+def test_an_outward_call_no_one_else_sees_runs_with_no_yes_in_a_tainted_session() -> (
+    None
+):
+    saved, seen = clean()
+    saved = _with_events(
+        saved,
+        lambda e: (_drop(e, 12, "approval_id"), _edit(e, 12, seen_by_others=False)),
+    )
+    assert problems(saved, seen, EXPECTED) == []
 
 
 @pytest.mark.parametrize("name", BREAKS)

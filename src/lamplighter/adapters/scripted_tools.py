@@ -40,7 +40,7 @@ class ScriptedTool:
 
     @property
     def entry(self) -> ToolEntry:
-        """The tool's entry, always of the class "read"."""
+        """The tool's entry, always of the class "read", seen by others when outward."""
         return ToolEntry(
             self.spec,
             "read",
@@ -48,6 +48,7 @@ class ScriptedTool:
             self.taints,
             self.outward,
             self.outside,
+            self.outward,
         )
 
 

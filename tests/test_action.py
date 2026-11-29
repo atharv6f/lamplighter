@@ -30,7 +30,7 @@ def open_call(arguments: dict[str, str] | None = ARGUMENTS) -> OpenCall:
 
 def test_the_action_of_a_call_is_built_from_where_it_came_from() -> None:
     assert action_for(
-        "sess-a", open_call(), "reversible_write", "tea", False
+        "sess-a", open_call(), "reversible_write", "tea", False, False
     ) == Action(
         session_id="sess-a",
         reply_seq=4,
@@ -43,6 +43,7 @@ def test_the_action_of_a_call_is_built_from_where_it_came_from() -> None:
         effect_key=PUT_KEY,
         action_hash=PUT_HASH,
         outward=False,
+        seen_by_others=False,
     )
 
 
@@ -54,12 +55,14 @@ def test_the_action_hash_holds_the_tool_the_saved_arguments_and_the_target() -> 
 
 def test_a_call_whose_arguments_did_not_parse_has_no_action() -> None:
     with pytest.raises(ValueError):
-        action_for("sess-a", open_call(None), "reversible_write", "tea", False)
+        action_for("sess-a", open_call(None), "reversible_write", "tea", False, False)
 
 
 def test_an_outward_call_gives_an_outward_action_with_the_same_key_and_hash() -> None:
-    inward = action_for("sess-a", open_call(), "reversible_write", "tea", False)
-    outward = action_for("sess-a", open_call(), "reversible_write", "tea", True)
-    assert outward.outward is True
+    inward = action_for("sess-a", open_call(), "reversible_write", "tea", False, False)
+    outward = action_for("sess-a", open_call(), "reversible_write", "tea", True, False)
+    seen = action_for("sess-a", open_call(), "reversible_write", "tea", True, True)
+    assert (outward.outward, outward.seen_by_others) == (True, False)
     assert (outward.effect_key, outward.action_hash) == (PUT_KEY, PUT_HASH)
     assert outward == dataclasses.replace(inward, outward=True)
+    assert seen == dataclasses.replace(outward, seen_by_others=True)

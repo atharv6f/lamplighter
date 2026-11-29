@@ -133,6 +133,7 @@ def file_row(undo: Undoing, reply_seq: int, recipe: JsonObject) -> None:
         effect_key=effect_key(SESSION, reply_seq, 1, 0),
         action_hash="b" * 64,
         outward=False,
+        seen_by_others=False,
     )
     begun = run(undo.loop.ledger.begin(action, None, None))
     assert not isinstance(begun, Failure), begun

@@ -97,6 +97,7 @@ class Undoing:
             effect_key=effect_key(SESSION, seq, 0, 0),
             action_hash="a" * 64,
             outward=False,
+            seen_by_others=False,
         )
         begun = run(self.loop.ledger.begin(action, None, None))
         assert not isinstance(begun, Failure), begun

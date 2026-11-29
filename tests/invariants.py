@@ -370,7 +370,10 @@ def stable_prompt_front(seen: Seen) -> list[str]:
 
 
 def outward_asked(saved: Saved) -> list[str]:
-    """No call that sends something off the Mac runs, once tainted, without a yes."""
+    """No call whose sending others can see runs, once tainted, without a yes.
+
+    An intent saved before `seen_by_others` existed is read as its `outward`.
+    """
     wrong: list[str] = []
     for session_id, events in sorted(saved.events.items()):
         yes = _yes_for(events)
@@ -383,11 +386,8 @@ def outward_asked(saved: Saved) -> list[str]:
             None,
         )
         for intent in of(events, "tool_intent"):
-            if (
-                intent.payload.get("outward") is not True
-                or tainted_at is None
-                or intent.seq < tainted_at
-            ):
+            seen = intent.payload.get("seen_by_others", intent.payload.get("outward"))
+            if seen is not True or tainted_at is None or intent.seq < tainted_at:
                 continue
             if str(intent.payload.get("approval_id")) not in yes:
                 wrong.append(
