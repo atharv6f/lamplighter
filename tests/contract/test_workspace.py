@@ -135,12 +135,17 @@ def test_a_refused_save_leaves_the_branch_where_it_was(workspace: Workspace) -> 
     assert info.branch_tip == taken.commit
 
 
-def test_a_socket_or_a_pipe_in_the_copy_is_never_saved(workspace: Workspace) -> None:
+def test_a_socket_or_a_pipe_in_the_copy_is_never_saved(
+    workspace: Workspace, monkeypatch: pytest.MonkeyPatch
+) -> None:
     handle = made(run(workspace.create(ONE, code_request(), NOW)))
     os.mkfifo(Path(handle.folder, "shop/pipe"))
     server = socket.socket(socket.AF_UNIX)
+    # A socket's path may be at most about 100 bytes, so it is named from
+    # inside its folder.
+    monkeypatch.chdir(Path(handle.folder, "shop"))
     try:
-        server.bind(str(Path(handle.folder, "shop/sock")))
+        server.bind("sock")
         snapshot = saved(run(workspace.diff(ONE, LATER)))
     finally:
         server.close()

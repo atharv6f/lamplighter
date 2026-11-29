@@ -82,6 +82,14 @@ WRITES: tuple[Write, ...] = (
     # service offers a sub-run yet.
     Write("ChildTools", "open", "children", on_service_path=False),
     Write("ChildTools", "close", "children", on_service_path=False),
+    # A copy of a repository and its saves. No caller of the service makes
+    # a workspace yet.
+    Write("Workspace", "create", "workspace", on_service_path=False),
+    Write("Workspace", "diff", "workspace", on_service_path=False),
+    Write("Workspace", "export", "workspace", on_service_path=False),
+    Write("Workspace", "discard", "workspace", on_service_path=False),
+    Write("Workspace", "mark_tainted", "workspace", on_service_path=False),
+    Write("Workspace", "mark_private", "workspace", on_service_path=False),
 )
 
 READS: Mapping[str, frozenset[str]] = {
@@ -110,6 +118,7 @@ READS: Mapping[str, frozenset[str]] = {
     "MemoryStore": frozenset({"get", "items", "recall"}),
     "ConfigStore": frozenset({"get", "ids"}),
     "RolloutLedger": frozenset({"rows"}),
+    "Workspace": frozenset({"newest", "workspaces"}),
 }
 
 # Each event type `EventLog.append` may be given. A batch reaches the point
