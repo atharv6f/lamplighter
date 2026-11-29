@@ -33,6 +33,22 @@ from lamplighter.core.intake import (
     run_safe_intake,
     take,
 )
+from lamplighter.core.job_runs import (
+    Settled,
+    job_inbound,
+    job_of,
+    result_waiting_line,
+    run_is_open,
+    settle,
+)
+from lamplighter.core.job_sessions import JobSessions
+from lamplighter.core.jobs_reading import (
+    NO_JOBS,
+    JobsReading,
+    first_reading,
+    next_reading,
+)
+from lamplighter.core.jobs_report import jobs_lines
 from lamplighter.core.observers import (
     ModelCallEnded,
     ModelCallStarted,
@@ -64,6 +80,7 @@ from lamplighter.core.run_summary import RunSummary, run_summary
 from lamplighter.core.run_turn import run_turn
 from lamplighter.core.running_sessions import RunningSessions
 from lamplighter.core.saved_facts import TokenCounts
+from lamplighter.core.schedule import next_after
 from lamplighter.core.sender import Sender, SenderParts
 from lamplighter.core.session_channels import SessionChannels
 from lamplighter.core.session_privacy import session_is_private
@@ -73,9 +90,11 @@ from lamplighter.core.status_text import (
     Health,
     StatusFacts,
     asking_of,
+    next_jobs,
     status_text,
     working_of,
 )
+from lamplighter.core.tick import TickPlan, tick
 from lamplighter.core.token_estimate import Rate, fixed_rate, front_bytes, tokens_at
 from lamplighter.core.trace_projector import PassDone, TraceProjector
 from lamplighter.core.transcript import rebuild_messages
@@ -100,6 +119,22 @@ __all__ = [
     "iso_week",
     "wilson_bounds",
     "wilson_text",
+    "TickPlan",
+    "tick",
+    "Settled",
+    "job_inbound",
+    "result_waiting_line",
+    "run_is_open",
+    "settle",
+    "NO_JOBS",
+    "JobsReading",
+    "first_reading",
+    "jobs_lines",
+    "next_reading",
+    "next_after",
+    "next_jobs",
+    "JobSessions",
+    "job_of",
     "CANCELLED",
     "LIMIT_HIT",
     "MODEL_REQUEST",

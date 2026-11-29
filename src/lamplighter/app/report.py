@@ -2,19 +2,32 @@
 
 from datetime import UTC, date, datetime, time, timedelta
 
-from lamplighter.core import DayReport, audit_due
-from lamplighter.ports import AuditRow, EventLog, ExperimentLedger, Failure
+from lamplighter.core import DayReport, audit_due, jobs_lines
+from lamplighter.ports import AuditRow, EventLog, ExperimentLedger, Failure, JobLedger
 
 # Events read at a time. None is kept once it is counted.
 _BATCH = 1_000
 AUDIT_DUE = "The weekly audit is due: lamplighter audit"
 
 
-async def day_lines(log: EventLog, day: str, audit: str | None) -> list[str] | Failure:
-    """Read the whole log and give the report of `day`, written as YYYY-MM-DD.
+async def day_lines(
+    log: EventLog, ledger: JobLedger, day: str, audit: str | None
+) -> list[str] | Failure:
+    """Give the report of `day`, written as YYYY-MM-DD, from the log and the ledger.
 
     `audit` is the line about the weekly audit shown under Checks, or None.
     """
+    lines = await _log_lines(log, day, audit)
+    if isinstance(lines, Failure):
+        return lines
+    next_day = (date.fromisoformat(day) + timedelta(days=1)).isoformat()
+    rows = await ledger.due_between(f"{day}T00:00:00.000Z", f"{next_day}T00:00:00.000Z")
+    if isinstance(rows, Failure):
+        return rows
+    return [*lines, *jobs_lines(rows)]
+
+
+async def _log_lines(log: EventLog, day: str, audit: str | None) -> list[str] | Failure:
     report = DayReport(day, audit)
     after = 0
     while True:

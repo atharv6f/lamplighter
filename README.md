@@ -16,6 +16,8 @@ Seven tools are built in. `read_file`, `write_file` and `edit_file` work on file
 
 Each run picks its model from a rule table in the settings. A model can be a frontier model on Anthropic's API or one served on this Mac, on 127.0.0.1, through the chat completions shape. A run starts on the first model of its route's ladder that is up and fits, and moves up when that model struggles. A private chat uses only models on this Mac and never the frontier. A bake-off picks the server and model to run on this Mac, by a rule written before any candidate is measured.
 
+A service runs all day under launchd. It answers you on Telegram and in terminal chats, one session at a time, runs scheduled jobs from a file, and stops itself in safe mode when it keeps crashing. A question that cannot be undone, or that sets up a job, needs a code typed on the phone, not a press.
+
 A bench measures the harness. Each task runs in a Docker container with no network, the agent's commands run in that container, and a check in a second container grades what the agent left. A gate compares two configs on the same tasks with an exact paired test and a rule fixed before any trial, and every plan, run set and decision goes into a ledger that only grows.
 
 ## Layout
@@ -71,6 +73,88 @@ Each line you type is one message. One line is printed before each model call an
 One process at a time can use a store. At start, any other session with work waiting is listed with the command that carries it on, and so is the count of actions whose outcome is not known.
 
 The tools work in `~/lamplighter-work`, and commands get a home folder and a temp folder in `~/Library/Caches/Lamplighter`. Both are made at start if they are missing. A folder reached through a symbolic link is refused: write its real path in the settings. If the sandbox cannot be put up, the chat says so and starts anyway: commands and searches then fail, and the file tools and `web_fetch` still work.
+
+## The service
+
+The service runs all day under launchd. It takes your messages from Telegram and from terminal chats, runs one session at a time, and runs the jobs in `jobs.toml` at their times. How it behaves, and what to do when it goes wrong, is in [docs/service.md](docs/service.md).
+
+It must run from a clone outside `~/Documents`, `~/Desktop` and `~/Downloads`, which macOS guards from programs that launchd starts:
+
+```
+git clone REPO_URL ~/lamplighter-service   # this repo's URL
+cd ~/lamplighter-service && uv sync --frozen
+```
+
+Make a bot with Telegram's @BotFather, then put its token and, if you use [Healthchecks.io](https://healthchecks.io), the check's ping URL in the Keychain. `-w` comes last, so each is typed at a prompt:
+
+```
+security add-generic-password -U -s lamplighter -a telegram -w
+security add-generic-password -U -s lamplighter -a heartbeat -w
+```
+
+Then pair the bot with your account, giving your time zone, and start the service:
+
+```
+uv run lamplighter telegram pair --zone ZONE   # for example Pacific/Auckland; send the bot the code it prints
+uv run lamplighter service install             # write the launchd agents and start them
+```
+
+`install --model NAME --weights PATH` also starts the model on this Mac. The other commands:
+
+```
+uv run lamplighter service status     # what it is doing, or when it was last alive
+uv run lamplighter service stop       # stop all three agents; or name one: service, phoenix or model
+uv run lamplighter service start      # start them again
+uv run lamplighter service restart    # kill the service and start it again
+uv run lamplighter service update     # pull the clone, sync it, and restart
+uv run lamplighter service resume     # leave safe mode, and restart
+uv run lamplighter service uninstall  # stop the agents and remove them
+```
+
+A terminal chat attaches to the running service, so `lamplighter chat` works the same with the service up. `[service]` in `lamplighter.toml` caps each UTC day's spend and runs. The log is `~/Library/Logs/Lamplighter/service.log`.
+
+On Telegram, `/new` starts a session, `/status` shows the status and `/stop` stops the run. A question for your yes has buttons. One that cannot be undone, sends off the Mac after the session read text from outside, or sets up a job shows a four-digit code to type instead.
+
+## Jobs
+
+A job is a brief that runs on its own at set times. The jobs are in `<store>/jobs.toml`, which you write by hand, or which Lamplighter adds to after your yes when you ask it in a chat. An example, made up:
+
+```toml
+v = 1
+zone = "Pacific/Auckland"
+
+[[jobs]]
+id = "morning-notes"
+times = ["07:30"]
+days = ["mon", "tue", "wed", "thu", "fri"]
+brief = "Read my notes folder and tell me what I left open yesterday."
+
+[[jobs]]
+id = "tidy-downloads"
+every_minutes = 360
+brief = "List files in the work folder's inbox folder older than a week."
+channel = "terminal"
+```
+
+Each job has an `id` that is never used again, a `brief`, and exactly one of `times` (with `days`, every day if left out), `every_minutes`, which divides 1440, or `once`, a local time `YYYY-MM-DD HH:MM`. The rest have defaults:
+
+| Key | Default | What it does |
+|---|---|---|
+| `channel` | `telegram` | Where the reply goes: `telegram` or `terminal` |
+| `private` | false | Runs only on the model on this Mac. Needs `channel = "terminal"` |
+| `outside` | false | The brief holds text from outside, so the run starts as having read it |
+| `catch_up_hours` | 12 | How late a missed occurrence may still run |
+| `wait_hours` | 12 | How long a question of the run waits for your yes |
+| `max_steps`, `max_seconds`, `max_dollars` | The run's | Lower budgets for this job |
+| `enabled` | true | false keeps the job in the file but never runs it |
+
+A key that is not in this list is refused, so a mistyped key is never ignored. A change is picked up within 15 seconds. A file that fails its checks leaves the last good version in force, and you are told once.
+
+```
+uv run lamplighter jobs check   # read jobs.toml as the service would, and say what is wrong
+uv run lamplighter jobs list    # the jobs in force with their next times, and the last 20 runs
+uv run lamplighter report       # the day's report has a Jobs section from the ledger
+```
 
 ## Saved state
 

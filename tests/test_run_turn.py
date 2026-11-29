@@ -32,6 +32,7 @@ from lamplighter.ports import (
     OutboxRow,
     SessionInfo,
     SessionState,
+    Stamp,
     StopEvent,
     TextPart,
     ToolCallPart,
@@ -235,6 +236,10 @@ def test_the_plain_run_saves_exactly_these_events() -> None:
                 session_id=SESSION,
                 kind="reply",
                 text=passed(ANSWER),
+                # The message was sent and seen at once, so it is on time.
+                stamp=Stamp(
+                    sent_at=FIRST_AT, seen_at=FIRST_AT, job_id=None, catch_up=False
+                ),
             ),
         )
 

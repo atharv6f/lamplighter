@@ -116,8 +116,12 @@ class TerminalChannel:
         del run_id, text
 
     async def send(self, out: Outbound) -> DeliveryReceipt | Failure:
-        """Print the message. Each line of a notice is put in square brackets."""
-        text = _bracketed(out.text) if out.kind == "notice" else out.text
+        """Print the message. Each line of a notice or a question is in square brackets.
+
+        A question has no buttons here: its text says to type yes or no.
+        """
+        harness = out.kind in ("notice", "approval_request")
+        text = _bracketed(out.text) if harness else out.text
         if out.maybe_duplicate:
             text = f"{REPEAT_LINE}\n{text}"
         try:

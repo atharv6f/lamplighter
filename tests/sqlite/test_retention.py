@@ -19,6 +19,7 @@ from lamplighter.adapters.sqlite import (
     SqliteEffectLedger,
     SqliteEventLog,
     SqliteInbox,
+    SqliteJobLedger,
     SqliteOutbox,
     delete_session,
     export_session,
@@ -39,6 +40,7 @@ from lamplighter.ports import (
 from tests.fake_clock import FakeClock
 from tests.sqlite.helpers import AT, failure_of, note, opened, run
 from tests.store_samples import DONE, TIMED_OUT, action, inbound
+from tests.test_job_runs import row_of as job_row
 
 LIMIT = 100_000
 
@@ -344,6 +346,21 @@ def test_a_session_with_an_unsettled_effect_is_not_deleted(
     failure = failure_of(store.delete("sess-b", tmp_path / "out"))
     assert failure.kind == "conflict"
     assert count(store.connection, "SELECT count(*) FROM events") == 4
+
+
+def test_a_job_s_session_whose_occurrence_is_not_settled_is_not_deleted(
+    store: Store, tmp_path: Path
+) -> None:
+    ledger = SqliteJobLedger(store.connection)
+    row = dataclasses.replace(job_row(), session_id="sess-b")
+    assert run(ledger.record_tick((row,), {}, ())) is None
+    refused = failure_of(store.delete("sess-b", tmp_path / "out"))
+    assert refused.kind == "conflict"
+    assert "job run not yet settled" in refused.message
+    assert not (tmp_path / "out").exists()
+    at = "2026-11-26T09:30:00.000Z"
+    assert run(ledger.move(row.key, "ok", None, at)) is None
+    assert isinstance(store.delete("sess-b", tmp_path / "out"), DeleteReport)
 
 
 def test_an_event_saved_between_the_export_and_the_delete_stops_the_delete(

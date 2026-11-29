@@ -26,7 +26,8 @@ class TickerParts:
     called after a gap, so the worker and the sender look again at once.
     Each of `watchers` is called at every tick, last, with the tick's
     `monotonic` reading, and keeps its own pace: the heartbeat ping and the
-    health watch.
+    health watch. `jobs` is the jobs part of the tick, None in safe mode,
+    where nothing runs.
     """
 
     folder: Path
@@ -35,10 +36,11 @@ class TickerParts:
     safe_mode: bool
     woken: Callable[[], None]
     watchers: tuple[Callable[[float], Awaitable[None]], ...] = ()
+    jobs: Callable[[], Awaitable[Failure | None]] | None = None
 
 
 async def run_ticker(parts: TickerParts) -> Failure:
-    """Tick every few seconds on `monotonic`, until a file cannot be written.
+    """Tick every few seconds on `monotonic`, until a file or a store fails.
 
     The wall clock is read for what is written, never for when to tick, so
     a wall clock set back does not stop the ticks.
@@ -63,5 +65,9 @@ async def run_ticker(parts: TickerParts) -> Failure:
             counted = True
         for watch in parts.watchers:
             await watch(at)
+        if parts.jobs is not None:
+            failed = await parts.jobs()
+            if failed is not None:
+                return failed
         last = at
         await clock.sleep(max(0.0, at + TICK_S - clock.monotonic()))

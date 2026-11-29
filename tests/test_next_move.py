@@ -43,7 +43,6 @@ from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import RunView, view_of
 from lamplighter.ports import (
     Failure,
-    Inbound,
     InboxEntry,
     TextPart,
     ToolEntry,
@@ -638,18 +637,9 @@ def test_when_steps_and_tokens_are_both_reached_steps_is_named() -> None:
 # A row the intake never lets in
 
 
-@pytest.mark.parametrize(
-    "odd",
-    [
-        dataclasses.replace(stop("s1"), command="pause"),
-        dataclasses.replace(
-            inbound("a1"), kind="approval_answer", approval_id="ap-1", answer="yes"
-        ),
-    ],
-    ids=["another command", "an approval answer"],
-)
-def test_a_row_that_is_neither_a_message_nor_a_stop_is_a_bug(odd: Inbound) -> None:
-    with pytest.raises(ValueError, match="neither a message nor a stop"):
+def test_a_command_other_than_stop_is_a_bug() -> None:
+    odd = dataclasses.replace(stop("s1"), command="pause")
+    with pytest.raises(ValueError, match="not a message, a stop or a press"):
         move(opened(), (row(1, odd),))
 
 

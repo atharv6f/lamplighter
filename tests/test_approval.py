@@ -14,6 +14,7 @@ from lamplighter.core.question import (
     set_aside_text,
 )
 from lamplighter.ports import (
+    ApprovalAsk,
     Event,
     JsonObject,
     Outbound,
@@ -99,7 +100,11 @@ def test_a_question_is_saved_put_in_the_outbox_once_and_waited_on() -> None:
         "expires_at",
         "rule_id",
         "reason",
+        "code_reason",
     }
+    # A change that can be undone, from a session with no outside text,
+    # takes a press.
+    assert payload["code_reason"] is None
     assert (payload["call_index"], payload["call_id"], payload["rule_id"]) == (
         0,
         "c1",
@@ -116,7 +121,13 @@ def test_a_question_is_saved_put_in_the_outbox_once_and_waited_on() -> None:
     assert first.question.text == question_text(
         str(payload["summary"]), str(payload["expires_at"])
     )
-    assert first.question.kind == "notice"
+    assert first.question.kind == "approval_request"
+    assert first.question.approval == ApprovalAsk(
+        approval_id=str(payload["approval_id"]),
+        summary=str(payload["summary"]),
+        code_reason=None,
+        expires_at=str(payload["expires_at"]),
+    )
     # Nothing ran, and the second wait added no event.
     assert results(events) == []
     assert events[-1].seq == request.seq
@@ -515,6 +526,8 @@ def test_a_trial_says_no_to_a_send_after_text_from_outside() -> None:
         assert isinstance(await scene.turn(trial), TurnEnd)
 
     events = acted(scene, body)
+    # On a channel with buttons only its code could say yes to it.
+    assert request_of(events).payload["code_reason"] == "outside_text"
     (answered,) = of_type(events, "approval_answered")
     assert answered.payload["answer"] == "no"
     assert scene.sent == []
@@ -535,6 +548,8 @@ def test_a_trial_says_no_to_a_send_after_text_from_outside_whatever_rule_asked()
     events = acted(scene, body)
     request = request_of(events)
     assert request.payload["rule_id"] == "ask_send"
+    # The table asked, but the session read outside text: one press is not enough.
+    assert request.payload["code_reason"] == "outside_text"
     (answered,) = of_type(events, "approval_answered")
     assert answered.payload["answer"] == "no"
     assert scene.sent == []

@@ -22,6 +22,7 @@ from lamplighter.adapters import (
     FileBlobStore,
     FileLedger,
     FileTraceCursor,
+    JobProposals,
     KeychainSecrets,
     SystemClock,
     SystemIds,
@@ -68,6 +69,7 @@ from lamplighter.adapters.sqlite import (
     SqliteEffectLedger,
     SqliteEventLog,
     SqliteInbox,
+    SqliteJobLedger,
     SqliteOutbox,
     delete_session,
     export_session,
@@ -110,6 +112,8 @@ from lamplighter.app.check_parts import CheckParts
 from lamplighter.app.checks import add_checks_parts, checks_command
 from lamplighter.app.code_revision import REPO_ROOT, code_revision
 from lamplighter.app.config import Config, load_config
+from lamplighter.app.job_ticker import run_limits
+from lamplighter.app.jobs_commands import jobs_check, jobs_list
 from lamplighter.app.keep_awake import keep_awake
 from lamplighter.app.launchd import AGENTS, run_program
 from lamplighter.app.memory_watch import pressure_level, server_footprint
@@ -262,19 +266,9 @@ def main(argv: Sequence[str] | None = None, secrets: SecretStore | None = None) 
     config = load_config(args.config)
     if args.command in ("chat", "secrets", "telegram", "service"):
         return _keyed(args, config, secrets, key_in_shell)
-    if args.command == "traces":
-        # Refused before the cursor is touched, so none is ever kept for an
-        # address off this Mac.
-        if trace_sink(config, SystemClock()).leaves_this_mac:
-            print(OFF_THIS_MAC, file=sys.stderr)
-            return 1
-        if args.action == "reset":
-            cursor = trace_cursor(config)
-            return asyncio.run(reset_cursor(cursor, sys.stdout, sys.stderr))
-    return _on_the_store(args, config)
-
-
-def _on_the_store(args: argparse.Namespace, config: Config) -> int:
+    done = _without_store(args, config)
+    if done is not None:
+        return done
     state = Path(config.store.dir) / "state.db"
     # A store command never makes a store, so a mistyped path cannot leave
     # a new empty one behind.
@@ -290,6 +284,25 @@ def _on_the_store(args: argparse.Namespace, config: Config) -> int:
         return asyncio.run(_store_command(args, config, connection))
     finally:
         connection.close()
+
+
+def _without_store(args: argparse.Namespace, config: Config) -> int | None:
+    # The exit code of a command that opens no store, or None for one that does.
+    if args.command == "jobs" and args.action == "check":
+        # The file is read as the service reads it, with no store opened.
+        folder, limits = Path(config.store.dir), run_limits(config)
+        return jobs_check(folder, limits, sys.stdout, sys.stderr)
+    if args.command != "traces":
+        return None
+    # Refused before the cursor is touched, so none is ever kept for an
+    # address off this Mac.
+    if trace_sink(config, SystemClock()).leaves_this_mac:
+        print(OFF_THIS_MAC, file=sys.stderr)
+        return 1
+    if args.action == "reset":
+        cursor = trace_cursor(config)
+        return asyncio.run(reset_cursor(cursor, sys.stdout, sys.stderr))
+    return None
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -333,6 +346,10 @@ def _parser() -> argparse.ArgumentParser:
     pairing.add_argument(
         "--zone", required=True, help="your time zone, such as Europe/Lisbon"
     )
+    jobs = commands.add_parser("jobs", help="the jobs that run on their own")
+    job_steps = jobs.add_subparsers(dest="action", required=True)
+    job_steps.add_parser("list", help="list the jobs in force and the last runs")
+    job_steps.add_parser("check", help="read jobs.toml as the service would")
     service = commands.add_parser("service", help="the service that runs all day")
     service_steps = service.add_subparsers(dest="action", required=True)
     service_steps.add_parser("run", help="run the service, as launchd does")
@@ -515,7 +532,9 @@ def service_parts(
         if isinstance(connection, Failure):
             return connection
         stores = stores_on(connection, folder, config, clock, redaction)
-        return ServiceStores(stores, SqliteConversations(connection))
+        return ServiceStores(
+            stores, SqliteConversations(connection), SqliteJobLedger(connection)
+        )
 
     def telegram(token: Secret, owner: Owner) -> TelegramChannel:
         zone = zone_of(owner.zone)
@@ -533,6 +552,9 @@ def service_parts(
         health=models.health,
         tooling=builtin_tooling(config, clock, system_web()),
         private_tooling=builtin_tooling(config, clock, closed_web()),
+        job_tools=lambda ledger, zone: JobProposals(
+            Path(config.store.dir), zone, run_limits(config), ledger
+        ),
         clock=clock,
         ids=ids,
         open_stores=open_stores,
@@ -1179,7 +1201,13 @@ async def _store_command(
         sink, cursor = trace_sink(config, clock), trace_cursor(config)
         return await export_spans(log, sink, cursor, clock, sys.stdout, sys.stderr)
     if args.command == "report":
-        return await _report(log, args.day or clock.now().date().isoformat())
+        day = args.day or clock.now().date().isoformat()
+        return await _report(log, SqliteJobLedger(connection), day)
+    if args.command == "jobs":
+        ledger = SqliteJobLedger(connection)
+        folder, limits = Path(config.store.dir), run_limits(config)
+        now = clock.now()
+        return await jobs_list(folder, limits, ledger, now, sys.stdout, sys.stderr)
     blobs = FileBlobStore(
         Path(config.store.dir) / "blobs", clock, config.store.max_blob_bytes
     )
@@ -1314,8 +1342,8 @@ async def _sweep(connection: sqlite3.Connection, blobs: FileBlobStore) -> int | 
     return blobs.remove_unused(in_use | in_copies)
 
 
-async def _report(log: SqliteEventLog, day: str) -> int:
-    lines = await day_lines(log, day, await _audit_line(day))
+async def _report(log: SqliteEventLog, ledger: SqliteJobLedger, day: str) -> int:
+    lines = await day_lines(log, ledger, day, await _audit_line(day))
     if isinstance(lines, Failure):
         return _failed(lines)
     for line in lines:

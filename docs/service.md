@@ -1,0 +1,89 @@
+# The service
+
+The service is the process that runs all day on the Mac. launchd starts it at login and again after a crash. It takes your messages from Telegram and from terminal chats, runs one session at a time, sends the replies, and runs the jobs in `jobs.toml` at their times. This page says how it behaves, and what to do when something goes wrong. The commands are in the README.
+
+## What it reads
+
+| What | Where | When it is missing |
+|---|---|---|
+| The settings | `lamplighter.toml`, with its `[service]` section of daily caps | The service does not start |
+| Your Telegram account and zone | `<store>/owner.toml`, written by `lamplighter telegram pair` | No Telegram channel. `status` and the log say so |
+| The bot's token | The Keychain: service `lamplighter`, account `telegram` | No Telegram channel |
+| The heartbeat's ping URL | The Keychain: service `lamplighter`, account `heartbeat` | No ping. `status` says `Heartbeat: not set up.` |
+| The jobs | `<store>/jobs.toml` | No jobs |
+
+A token or URL of the wrong form counts as a missing one. The log says which item and that its form is wrong, never its value.
+
+## One session at a time
+
+The worker runs one turn of one session at a time. It takes a chat with a message waiting first, then any other session with work waiting, then the job runs by their due times, each group oldest first. A message saved while a job is working gets `Job <id> is running. Your message is saved and will be read when it ends. Send /stop to stop the job.`, once for each job run.
+
+The sender sends the outbox's rows in order, one at a time. A send that fails is tried again later, and one that keeps failing is given up and logged. Each row has an id worked out from what it answers, so a reply put in twice, as after a kill, is kept once.
+
+## Telegram
+
+Only the account in `owner.toml` is answered. Messages from anyone else are dropped and counted in `status`.
+
+| You send | What happens |
+|---|---|
+| A message | It goes to your current session, or to the session of the message you reply to |
+| `/new` | A new session, from your next message on |
+| `/status` | The status text |
+| `/stop` | Stops the run that is working |
+
+A question for your yes comes with the buttons `Yes` and `No`. Pressing a button answers it. A typed `yes` or `no` answers nothing: you are told to use the buttons, since a typed word is easy to send by mistake. Any other message sets the question aside, and the run carries on with your message.
+
+Some questions need their four-digit code, not a press: an action that cannot be undone, a send off the Mac from a session that has read text from outside, and every proposed job. Such a question has only the `No` button and shows the code. Type the code as a message to say yes once. A forwarded code is outside text and never counts.
+
+## Jobs
+
+`<store>/jobs.toml` lists the jobs. The README has an example and the rules of each field. The service reads the file at each tick, every 15 seconds.
+
+- A file that passes its checks is in force from that tick on, and is copied to `jobs.last_good.toml`.
+- A file that fails leaves the jobs in force as they were. You are told once for each version that fails: in the log, in `status`, and on Telegram, with a notice that names no job. `lamplighter jobs check` shows the problem.
+- At a start, a failing `jobs.toml` is replaced by its last good copy.
+
+Each time a job is due, the ledger in `state.db` gets one row for that occurrence, and the job runs in a session of its own. Its first message tells the model that nobody is watching. A question it asks waits up to `wait_hours`. The reply goes to the job's `channel`: Telegram, or the terminal, where it waits until a chat attaches to the session.
+
+When the Mac was off or asleep through several occurrences, only the newest runs, as a catch-up, and only when it is at most `catch_up_hours` late. The others are written to the ledger as skipped, with the reason. A job never runs twice at once: an occurrence that comes due while the last one is still open is skipped as `overlap`.
+
+A private job runs only on the model on this Mac. When that model is not answering, the occurrence is refused, and the job's session says so.
+
+### Asking for a job
+
+In a chat you can ask Lamplighter to set up a job, and it may propose one with its `propose_job` tool. That always asks for your yes, whatever the rules in `lamplighter.toml` say, and on Telegram the yes needs the question's code. A job can do things later with nobody watching, so it is never left to a rule or a slip of the thumb.
+
+- The job carries the session's marks. A job from a private session is private, and one from a session that has read text from outside starts its runs as having read outside text, so its questions ask as that session's would.
+- An id is never used twice, even after its job is taken out of the file, so a new job never mixes with an old job's rows.
+- The brief can be about 3,300 characters, since it is shown whole in the question. Write a longer one in `jobs.toml` by hand, which takes 4,000.
+- The bench never says yes to a job.
+
+The tool adds the job at the end of `jobs.toml`, checks the new file as the service would and reads it back, then renames it over the old one. Nothing else in the file changes.
+
+## The daily caps
+
+`[service]` in `lamplighter.toml` caps one UTC day: `daily_dollars` of model calls, and `daily_runs` runs started. A run that reaches the dollars cap stops before its next model call, and a run past the runs cap does not start. Each says why, and the cap resets at 00:00 UTC. A day can pass the dollars cap by at most the model calls that were already in flight.
+
+## Status
+
+`lamplighter service status`, or `/status` on Telegram, shows what the service is doing: since when it is up, what is running, the question waiting for you, the next jobs, today's spend and runs against their caps, the heartbeat, and whether Phoenix and the model on this Mac answer. On Telegram a private job is named `a private job`.
+
+When the service is not running, `service status` says when it was last alive, from its heartbeat file, and the state of each launchd agent.
+
+## The heartbeat
+
+With a ping URL in the Keychain, the service pings it every 5 minutes. A service of [Healthchecks.io](https://healthchecks.io) then tells you when the pings stop, which is how you hear that the Mac is off or the service is down.
+
+## Safe mode
+
+When the service has started three times within 10 minutes, or five times within an hour, it starts in safe mode. It keeps taking your messages into the inbox, but runs nothing: no run, no job, no resend. Each message you send gets a note that it is in safe mode, and the heartbeat pings its fail URL, so you hear of it.
+
+To leave safe mode, read the log, fix the cause, and run `lamplighter service resume`.
+
+## The log
+
+`~/Library/Logs/Lamplighter/service.log`, kept to 5 MB with three old files. Every line is scrubbed of the API key, the bot's token and the ping URL. A line names a session, an occurrence or a kind of failure, never a message's text or a Telegram id. What Python itself writes when it crashes goes to `service.out.log` beside it.
+
+## Stopping it
+
+`lamplighter service stop service` stops the service politely: it stops taking messages, cancels the run in flight, and gives the sender 5 seconds. Everything it saved is safe after a kill too, so the next start carries on from where it was.

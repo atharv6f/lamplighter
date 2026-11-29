@@ -3,17 +3,21 @@
 import json
 
 from lamplighter.core.harness_texts import FORWARDED_NOTE
-from lamplighter.ports import Inbound, JsonObject
+from lamplighter.ports import JOBS_CHANNEL, Inbound, JsonObject
 
 
 def user_message_payload(inbound: Inbound) -> JsonObject:
-    """Give the payload of the event that saves one arriving message."""
+    """Give the payload of the event that saves one arriving message.
+
+    A job's brief names its job: the part of its key before the `@`.
+    """
+    from_job = inbound.channel == JOBS_CHANNEL
     return {
         "text": inbound.text,
         "outside": inbound.outside,
         "sent_at": inbound.sent_at,
         "received_at": inbound.received_at,
-        "job_id": None,
+        "job_id": inbound.native_id.partition("@")[0] if from_job else None,
     }
 
 

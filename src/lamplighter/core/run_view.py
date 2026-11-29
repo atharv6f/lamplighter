@@ -3,6 +3,7 @@
 import dataclasses
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Literal
 
 from lamplighter.core.event_types import (
@@ -30,14 +31,18 @@ from lamplighter.core.reply_shape import is_whole, tool_calls
 from lamplighter.core.route_signals import standing_signal
 from lamplighter.core.session_privacy import session_is_private
 from lamplighter.core.taint import holds_outside_text
+from lamplighter.core.tick import ON_TIME
 from lamplighter.core.undo_pending import PendingUndo, pending_undo
 from lamplighter.ports import (
     RUN_END,
     RUN_STARTED,
+    USER_MESSAGE,
     CheckVerdict,
+    CodeReason,
     Event,
     Failure,
     JsonObject,
+    Stamp,
     ToolCallPart,
     Usage,
     from_stored,
@@ -56,6 +61,7 @@ _REASONS: tuple[RunReason, ...] = ("done", "limit", "cancelled", "failed")
 _KINDS: tuple[MessageKind, ...] = ("reply", "notice")
 _ANSWERS: tuple[Answer, ...] = ("yes", "no")
 _CLOSINGS = (APPROVAL_ANSWERED, APPROVAL_EXPIRED, APPROVAL_SUPERSEDED)
+_CODE_REASONS = ("cannot_undo", "outside_text", "standing_change")
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,6 +129,16 @@ class Request:
     def rule_id(self) -> str:
         """Give the id of the rule that asked."""
         return _field(self.payload, "rule_id")
+
+    @property
+    def code_reason(self) -> CodeReason | None:
+        """Give why only the question's code may say yes, or None when a press may."""
+        value = self.payload.get("code_reason")
+        if value is None:
+            return None
+        if value not in _CODE_REASONS:
+            raise ValueError(f"approval_asked has no code reason {value}")
+        return value
 
 
 @dataclass(frozen=True, slots=True)
@@ -236,7 +252,8 @@ class RunView:
     seq of the run's newest `compaction`, or 0.
 
     `tainted` says a tool result or a message of the session, in any run,
-    holds text you did not type, such as a forwarded message.
+    holds text you did not type, such as a forwarded message. `stamp` is
+    when the open run's first message was sent and seen, for its reply.
     `open_requests` is the number of the session's questions that no event
     has closed yet. `verdict` is the open run's saved `check_verdict`,
     which a run has at most one of. `pending_undo` is the undo saved at
@@ -271,6 +288,7 @@ class RunView:
     forced_compaction: bool = False
     newest_compaction: int = 0
     verdict: CheckVerdict | None = None
+    stamp: Stamp | None = None
 
 
 @dataclass
@@ -390,6 +408,24 @@ def _run_view(
         forced_compaction=forced,
         newest_compaction=tally.newest_compaction,
         verdict=tally.verdict,
+        stamp=_stamp_of(run),
+    )
+
+
+def _stamp_of(run: Sequence[Event]) -> Stamp | None:
+    # A run on time is seen within the tick's own rule for on time.
+    first = next((event for event in run if event.type == USER_MESSAGE), None)
+    if first is None:
+        return None
+    sent_at = _text(first, "sent_at")
+    seen_at = _text(first, "received_at")
+    job_id = first.payload.get("job_id")
+    late = datetime.fromisoformat(seen_at) - datetime.fromisoformat(sent_at)
+    return Stamp(
+        sent_at=sent_at,
+        seen_at=seen_at,
+        job_id=job_id if isinstance(job_id, str) else None,
+        catch_up=late > ON_TIME,
     )
 
 

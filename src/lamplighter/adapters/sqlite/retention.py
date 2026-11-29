@@ -254,8 +254,9 @@ async def delete_session(
     text. The audit writes a packet before it reads the session again, so
     either this removes the packet or the audit sees the session gone.
 
-    A session that is unfinished, has an effect not yet settled, or has a
-    message to you still waiting to be sent, is refused, because an open question about
+    A session that is unfinished, has an effect not yet settled, has a
+    message to you still waiting to be sent, or is a job's run whose
+    occurrence is not settled, is refused, because an open question about
     the world must be settled before its record goes. Inside its transaction
     the delete builds the export's texts again from the rows as they now
     are. If anything was added or changed since the export, it deletes
@@ -427,6 +428,15 @@ def _refusal(c: sqlite3.Connection, session_id: str) -> Failure | None:
     ).fetchone()
     if unsent:
         return _refused(f"The session {session_id} has a message not yet sent.")
+    (unsettled,) = c.execute(
+        "SELECT count(*) FROM occurrences WHERE session_id = ?"
+        " AND state IN ('running', 'waiting')",
+        (session_id,),
+    ).fetchone()
+    if unsettled:
+        # The ticker puts a job's brief in again for a session with no
+        # events, so deleting it before its row settles would run it twice.
+        return _refused(f"The session {session_id} is a job run not yet settled.")
     return None
 
 

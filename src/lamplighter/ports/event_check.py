@@ -2,7 +2,12 @@
 
 from collections.abc import Sequence
 
-from lamplighter.ports.event_log import APPROVAL_ANSWERED, USER_MESSAGE, NewEvent
+from lamplighter.ports.event_log import (
+    ANSWER_NOT_TAKEN,
+    APPROVAL_ANSWERED,
+    USER_MESSAGE,
+    NewEvent,
+)
 from lamplighter.ports.failure import Failure
 from lamplighter.ports.json_text import saved_size
 from lamplighter.ports.value_rules import is_event_type, is_hash, is_id, is_time_text
@@ -100,8 +105,15 @@ def _id_problem(event: NewEvent) -> str | None:
         if event.event_id is None or not is_hash(event.event_id):
             return "an approval answer must carry the id of what it came from."
         return None
+    if event.type == ANSWER_NOT_TAKEN:
+        if event.event_id is None or not is_hash(event.event_id):
+            return "an answer not taken must carry the id of the message it used up."
+        return None
     if event.event_id is not None:
-        return "only a user message or an approval answer carries its own id."
+        return (
+            "only a user message, an approval answer or an answer not taken"
+            " carries its own id."
+        )
     return None
 
 

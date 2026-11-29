@@ -119,6 +119,23 @@ def test_an_approval_answer_keeps_the_id_it_carries(log: EventLog) -> None:
     assert saved.event_id == inbound_event_id("terminal", "8812")
 
 
+def test_an_answer_not_taken_keeps_the_id_it_carries_and_needs_one(
+    log: EventLog,
+) -> None:
+    used_up = NewEvent(
+        type="answer_not_taken",
+        v=1,
+        payload={"approval_id": None, "reason": "closed"},
+        at=AT,
+        event_id=inbound_event_id("telegram", "8812"),
+    )
+    run(log.append("sess-a", [used_up], 0))
+    saved = events_of(run(log.read("sess-a", 0)))[0]
+    assert saved.event_id == inbound_event_id("telegram", "8812")
+    bare = dataclasses.replace(used_up, event_id=None)
+    assert failure_of(run(log.append("sess-a", [bare], 1))).kind == "invalid_input"
+
+
 def test_an_answer_with_the_id_of_a_message_already_saved_is_a_conflict(
     log: EventLog,
 ) -> None:

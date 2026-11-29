@@ -25,11 +25,14 @@ from lamplighter.ports.conversations import Conversations, check_conversation
 from lamplighter.ports.derived_ids import (
     approval_code,
     bench_answer_id,
+    closed_answer_out_id,
     closed_out_id,
     effect_key,
     event_id_for,
     inbound_event_id,
+    job_notice_out_id,
     job_session_id,
+    not_taken_out_id,
     out_id_for,
     session_id_for,
     span_id_for,
@@ -54,6 +57,7 @@ from lamplighter.ports.effect_ledger import (
 )
 from lamplighter.ports.event_check import check_append, check_read, check_tail
 from lamplighter.ports.event_log import (
+    ANSWER_NOT_TAKEN,
     APPROVAL_ANSWERED,
     EFFECTS_UNDONE,
     RUN_END,
@@ -107,7 +111,7 @@ from lamplighter.ports.experiment_ledger import (
 from lamplighter.ports.failure import Failure, FailureEffect, FailureKind
 from lamplighter.ports.health import HealthCheck
 from lamplighter.ports.id_source import IdSource
-from lamplighter.ports.inbound import Inbound, Sender
+from lamplighter.ports.inbound import JOBS_CHANNEL, Inbound, Sender
 from lamplighter.ports.inbox import Accepted, Inbox, InboxEntry
 from lamplighter.ports.inbox_check import (
     check_accept,
@@ -132,6 +136,7 @@ from lamplighter.ports.jobs_file import (
     ScheduledJob,
     Weekday,
     file_hash,
+    job_from_json,
     job_hash,
     job_json,
     read_jobs_file,
@@ -259,9 +264,12 @@ __all__ = [
     "OccurrenceState",
     "ScheduledJob",
     "Weekday",
+    "job_from_json",
     "job_hash",
     "job_json",
+    "job_notice_out_id",
     "job_session_id",
+    "not_taken_out_id",
     "session_id_for",
     "approval_code",
     "read_jobs_file",
@@ -372,6 +380,7 @@ __all__ = [
     "FailureEffect",
     "FailureKind",
     "Inbound",
+    "JOBS_CHANNEL",
     "Inbox",
     "InboxEntry",
     "JsonObject",
@@ -403,6 +412,7 @@ __all__ = [
     "ToolResultPart",
     "ToolSpec",
     "USER_MESSAGE",
+    "ANSWER_NOT_TAKEN",
     "APPROVAL_ANSWERED",
     "Upcaster",
     "Upcasters",
@@ -426,6 +436,7 @@ __all__ = [
     "check_undone",
     "check_tail",
     "bench_answer_id",
+    "closed_answer_out_id",
     "closed_out_id",
     "effect_key",
     "event_id_for",

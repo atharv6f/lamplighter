@@ -6,7 +6,14 @@ ASCII on one line: nothing in it can move the cursor, hide text, reorder
 it, or pass one letter for another.
 """
 
-from lamplighter.core.policy import NO_RULE, TAINTED_OUTWARD, Decision, not_plain_reason
+from lamplighter.core.policy import (
+    NO_RULE,
+    STANDING_CHANGE,
+    TAINTED_OUTWARD,
+    TAINTED_STANDING,
+    Decision,
+    not_plain_reason,
+)
 from lamplighter.ports import ActionClass, JsonObject, JsonValue, saved_json
 
 # The most characters the whole summary may take. Nobody can check a
@@ -102,6 +109,10 @@ def stays_open_text(expires_at: str) -> str:
 def _why(decision: Decision) -> str:
     if decision.rule_id == TAINTED_OUTWARD:
         return "This session has read text from outside."
+    if decision.rule_id == TAINTED_STANDING:
+        return "This session has read text from outside, and this sets up a job."
+    if decision.rule_id == STANDING_CHANGE:
+        return "A job runs on its own, so it always asks."
     if decision.rule_id == NO_RULE:
         return "No rule allows it."
     if decision.reason == not_plain_reason(decision.rule_id):

@@ -145,6 +145,8 @@ async def close_run(
         session_id=session_id,
         kind=ending.kind,
         text=ending.text,
+        # Only the model's own reply says when its message was seen.
+        stamp=view.stamp if ending.kind == "reply" else None,
     )
     queued = await deps.outbox.enqueue(out)
     if isinstance(queued, Failure):

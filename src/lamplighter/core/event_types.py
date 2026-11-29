@@ -1,6 +1,7 @@
 """The names of the event types the loop writes, and the version it reads of each."""
 
 from lamplighter.ports import (
+    ANSWER_NOT_TAKEN,
     APPROVAL_ANSWERED,
     EFFECTS_UNDONE,
     RUN_END,
@@ -46,11 +47,12 @@ READ_VERSION = {
     COMPACTION_REQUEST: 1,
     COMPACTION: 1,
     CONTEXT_TOO_LARGE: 1,
-    APPROVAL_ASKED: 1,
+    APPROVAL_ASKED: 2,
     APPROVAL_ANSWERED: 1,
     APPROVAL_EXPIRED: 1,
     APPROVAL_SUPERSEDED: 1,
     CHECK_VERDICT: 1,
     UNDO_PLANNED: 1,
     EFFECTS_UNDONE: 1,
+    ANSWER_NOT_TAKEN: 1,
 }

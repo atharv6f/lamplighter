@@ -18,6 +18,7 @@ from lamplighter.core.next_move import (
     AnswerCall,
     CallModel,
     CloseRun,
+    DropPress,
     DropStops,
     EndRun,
     Escalate,
@@ -33,15 +34,17 @@ from lamplighter.core.next_move import (
     SettleEffect,
     StartRun,
     TakeMessages,
+    UseUp,
     Wait,
     next_move,
 )
+from lamplighter.core.not_taken import drop_press, use_up
 from lamplighter.core.route_step import is_private, route_step
 from lamplighter.core.routing import (
-    drop_stops,
     finish_routing,
     start_run,
     take_messages,
+    use_up_with_no_run,
 )
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_ending import TurnEnd, close_run, end_run
@@ -154,18 +157,31 @@ async def _carry_out(
             return await _tool_move(session_id, view, move, entries, spec, deps)
         case SaveAnswer() | SetAside() | Expire():
             return await _question_move(session_id, view, move, deps)
+        case UseUp():
+            return await use_up(session_id, view, move, events, deps)
+        case DropPress():
+            return await drop_press(session_id, view, move, events, deps)
         case AnswerCall():
             return await answer_call(
                 session_id, view, move.call, move.harness, tools, deps
             )
+        case RunCheck() | FinishUndo() | EndRun():
+            return await _closing_move(session_id, view, move, deps)
+        case Idle() | CloseRun() | Wait():
+            raise ValueError("the loop itself handles this move")
+
+
+async def _closing_move(
+    session_id: str, view: RunView, move: RunCheck | FinishUndo | EndRun, deps: Deps
+) -> Failure | None:
+    # The moves that close a piece of work: a run's check and end, or an undo.
+    match move:
         case RunCheck():
             return await run_check(session_id, view, move, deps)
         case FinishUndo():
             return await finish_undo(session_id, view, move.pending, deps)
         case EndRun():
             return await end_run(session_id, view, move, deps)
-        case Idle() | CloseRun() | Wait():
-            raise ValueError("the loop itself handles this move")
 
 
 async def _model_move(
@@ -223,7 +239,7 @@ async def _routing_move(
         case FinishRouting():
             return await finish_routing(session_id, move.routes, deps)
         case DropStops():
-            return await drop_stops(
+            return await use_up_with_no_run(
                 session_id, view, move.stops, move.new_session, deps
             )
         case StartRun():

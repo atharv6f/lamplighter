@@ -7,10 +7,13 @@ from lamplighter.ports import (
     approval_code,
     bench_answer_id,
     canonical_json,
+    closed_answer_out_id,
     closed_out_id,
     effect_key,
     event_id_for,
     inbound_event_id,
+    job_notice_out_id,
+    not_taken_out_id,
     out_id_for,
     saved_json,
     span_id_for,
@@ -152,3 +155,31 @@ def test_an_approval_code_is_four_digits_worked_out_from_the_id() -> None:
     codes = {approval_code(f"{place:016x}") for place in range(200)}
     assert all(len(code) == 4 and code.isascii() and code.isdigit() for code in codes)
     assert len(codes) > 150
+
+
+def test_a_job_s_notice_id_is_worked_out_from_its_session_and_occurrence() -> None:
+    key = "notes@2026-11-26T07:40:00Z"
+    assert job_notice_out_id("demo-session", key) == (
+        "81824d8d0ee315b0d5400d0ddc83afa18c3e4c736cdd83b6dbc78e8db191ce86"
+    )
+    # Each occurrence of one session has its own notice.
+    later = "notes@2026-11-26T07:45:00Z"
+    assert job_notice_out_id("demo-session", key) != job_notice_out_id(
+        "demo-session", later
+    )
+
+
+def test_a_not_taken_notice_id_is_worked_out_from_the_used_up_message() -> None:
+    assert not_taken_out_id("demo-session", "e" * 64, "Use the buttons.") == (
+        "c26bbfd68980ef546e1d2b14d706cdd0053a99947e7c944b3328e21979702134"
+    )
+    # Other words for the same message are another notice.
+    assert not_taken_out_id("demo-session", "e" * 64, "Other words.") != (
+        not_taken_out_id("demo-session", "e" * 64, "Use the buttons.")
+    )
+
+
+def test_a_closed_answer_notice_id_is_worked_out_from_the_press() -> None:
+    assert closed_answer_out_id("telegram", "p:42") == (
+        "8a9c673cc19d68e5bff0afc426688f1ac89983e029168bec0bddbd6b87c707d2"
+    )

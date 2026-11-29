@@ -7,8 +7,11 @@ from dataclasses import dataclass, field
 from zoneinfo import ZoneInfo
 
 from lamplighter.adapters import ScriptedReply
+from lamplighter.adapters.in_memory import InMemoryJobLedger
 from lamplighter.adapters.made_up_world import MadeUpWorld, WorldTools
 from lamplighter.core.event_types import SESSION_STARTED
+from lamplighter.core.job_runs import job_inbound
+from lamplighter.core.job_sessions import JobSessions
 from lamplighter.core.open_questions import OpenQuestions
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.sender import Sender, SenderParts
@@ -16,6 +19,7 @@ from lamplighter.core.session_channels import SessionChannels
 from lamplighter.core.worker import Worker, WorkerParts
 from lamplighter.core.worker_queue import ReadySessions
 from lamplighter.ports import (
+    RUN_END,
     RUN_STARTED,
     ApprovalAsk,
     Capabilities,
@@ -27,6 +31,7 @@ from lamplighter.ports import (
     Inbound,
     InboxEntry,
     NewEvent,
+    OccurrenceRow,
     Outbound,
     TextPart,
     ToolCallPart,
@@ -47,6 +52,8 @@ from tests.question_kit import (
     with_rules,
 )
 from tests.run_history import MODEL_NAME, SPEC, inbound
+from tests.test_job_runs import SESSION as JOB_SESSION
+from tests.test_job_runs import row_of as job_row
 from tests.waiting_clock import JumpingClock, settle
 
 PHONE = Capabilities(buttons=True, edits=True, leaves_mac=True)
@@ -100,7 +107,10 @@ class Service:
     def __post_init__(self) -> None:
         self.ready = ReadySessions()
         self.questions = OpenQuestions()
-        channels = SessionChannels(self.loop.log)
+        self.ledger = InMemoryJobLedger()
+        self.settled: list[OccurrenceRow] = []
+        self.job_specs: list[tuple[OccurrenceRow, bool]] = []
+        channels = SessionChannels(self.loop.log, JobSessions(self.ledger))
         self.sender = Sender(
             SenderParts(
                 self.loop.outbox, self.loop.log, self.loop.clock, channels, self.pick
@@ -118,6 +128,9 @@ class Service:
                 deps=self.loop.deps,
                 private_deps=self.private_deps,
                 spec=self.spec_for,
+                jobs=JobSessions(self.ledger),
+                job_spec=self.job_spec,
+                settled=self.settle,
                 ready=self.ready,
                 questions=self.questions,
                 channels=channels,
@@ -126,6 +139,14 @@ class Service:
                 zone=UTC,
             )
         )
+
+    def job_spec(self, row: OccurrenceRow, private: bool) -> RunSpec:
+        self.job_specs.append((row, private))
+        return self.spec
+
+    async def settle(self, row: OccurrenceRow) -> Failure | None:
+        self.settled.append(row)
+        return None
 
     def _yielding_inbox(self) -> None:
         # Each read of the inbox gives the other tasks a turn, as a store on
@@ -215,7 +236,7 @@ def test_chats_are_carried_on_before_other_sessions_each_oldest_first() -> None:
 
     async def scenario() -> list[str]:
         await made.say(
-            chat("n1", "sess-other", "jobs", AT_1),
+            chat("n1", "sess-other", "elsewhere", AT_1),
             chat("n2", "sess-late-chat", "telegram", AT_3),
             chat("n3", "sess-early-chat", "terminal", AT_2),
         )
@@ -317,7 +338,7 @@ def test_a_session_with_nothing_to_do_is_no_longer_ready_and_the_next_goes() -> 
     async def scenario() -> None:
         # Marked ready, as at a start, with no message and no run.
         made.ready.mark_ready("sess-a", AT_1)
-        await made.say(chat("n1", "sess-b", "jobs", "2026-11-26T09:00:00.000Z"))
+        await made.say(chat("n1", "sess-b", "elsewhere", "2026-11-26T09:00:00.000Z"))
         await made.work_until(lambda: bool(made.screen.sent))
 
     asyncio.run(scenario())
@@ -360,6 +381,34 @@ def test_a_run_that_asks_parks_its_session_and_opens_its_question() -> None:
     # Sent by the sender, so not shown a second time.
     assert [out.maybe_duplicate for out in made.phone.sent] == [False]
     assert until > AT_1
+
+
+def test_a_press_of_yes_on_the_phone_takes_the_session_up_and_runs_the_call() -> None:
+    made, scene = asking_service()
+
+    async def scenario() -> None:
+        await made.say(chat("n1", "sess-a", "telegram", AT_1))
+        await made.work_until(lambda: bool(made.ready.parked) and bool(made.phone.sent))
+        question = made.questions.of("sess-a")
+        assert question is not None and question.approval is not None
+        at = utc_text(made.loop.clock.now())
+        pressed = dataclasses.replace(
+            chat("p1", "sess-a", "telegram", at),
+            kind="approval_answer",
+            approval_id=question.approval.approval_id,
+            answer="yes",
+        )
+        await made.say(pressed)
+        await made.work_until(lambda: len(made.phone.sent) >= 2)
+
+    asyncio.run(scenario())
+    # The question went with its buttons, and the press said yes to it.
+    assert made.phone.sent[0].kind == "approval_request"
+    assert made.questions.of("sess-a") is None
+    assert scene.world.texts == {"notes": "made-up"}
+    assert made.phone.sent[-1].text == (
+        "Done.\n\n[Check: pass, claims, necessary only.]\n[Changed: put notes.]"
+    )
 
 
 def test_a_message_for_a_parked_session_takes_it_up_again() -> None:
@@ -500,3 +549,72 @@ def test_a_run_shown_working_before_it_waits_shows_its_end_after_the_answer() ->
     lines = [text for _, text in made.phone.progress]
     assert lines[-1].startswith("Finished at ")
     assert len({run_id for run_id, _ in made.phone.progress}) == 1
+
+
+# After the job's row was claimed, so only its due time puts the job last.
+AFTER_CLAIM = "2026-11-26T09:10:00.000Z"
+
+
+def test_a_job_s_brief_runs_on_its_job_s_spec_after_other_work_and_is_settled() -> None:
+    made = service()
+    row = job_row()
+
+    async def scenario() -> list[str]:
+        assert await made.ledger.record_tick((row,), {}, ()) is None
+        await made.say(
+            job_inbound(row), chat("n1", "sess-other", "elsewhere", AFTER_CLAIM)
+        )
+        await made.work_until(
+            lambda: len(made.phone.sent) == 1 and len(made.screen.sent) == 1
+        )
+        return run_order(
+            {sid: await made.events(sid) for sid in (JOB_SESSION, "sess-other")}
+        )
+
+    assert asyncio.run(scenario()) == ["sess-other", JOB_SESSION]
+    # The job's reply goes where its job says, on its job's spec.
+    assert [out.session_id for out in made.phone.sent] == [JOB_SESSION]
+    assert made.job_specs == [(row, False)]
+    assert made.specs == [False]
+    assert made.settled == [row]
+
+
+def test_a_private_line_in_a_job_s_session_makes_its_run_private() -> None:
+    made = service()
+    row = job_row()
+
+    async def scenario() -> None:
+        assert await made.ledger.record_tick((row,), {}, ()) is None
+        typed = chat("t1", JOB_SESSION, "terminal", AFTER_CLAIM)
+        await made.say(dataclasses.replace(typed, private=True))
+        await made.work_until(lambda: bool(made.job_specs))
+
+    asyncio.run(scenario())
+    assert made.job_specs[0] == (row, True)
+
+
+def test_a_job_s_session_left_open_by_a_kill_still_goes_after_other_work() -> None:
+    made = service()
+    row = job_row()
+
+    async def scenario() -> list[str]:
+        assert await made.ledger.record_tick((row,), {}, ()) is None
+        at = utc_text(made.loop.clock.now())
+        started = NewEvent(SESSION_STARTED, 1, {"channel": "jobs"}, at)
+        cut_off = NewEvent(RUN_STARTED, 2, {"private": False}, at, run_id="r1")
+        saved = await made.loop.log.append(JOB_SESSION, (started, cut_off), 0)
+        assert not isinstance(saved, Failure), saved
+        assert await made.worker.mark_unfinished() is None
+        await made.say(chat("n1", "sess-other", "elsewhere", AFTER_CLAIM))
+        await made.work_until(
+            lambda: len(made.phone.sent) == 1 and len(made.screen.sent) == 1
+        )
+        ends = [
+            (event.pos, session_id)
+            for session_id in (JOB_SESSION, "sess-other")
+            for event in await made.events(session_id)
+            if event.type == RUN_END
+        ]
+        return [session_id for _, session_id in sorted(ends)]
+
+    assert asyncio.run(scenario()) == ["sess-other", JOB_SESSION]

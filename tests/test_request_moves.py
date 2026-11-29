@@ -39,6 +39,7 @@ def asked(history: History, reply_seq: int, **fields: Any) -> None:
         "expires_at": UNTIL,
         "rule_id": "ask_wait",
         "reason": "rule ask_wait",
+        "code_reason": None,
         **fields,
     }
     history.add("approval_asked", payload)

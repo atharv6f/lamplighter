@@ -8,8 +8,13 @@ from dataclasses import dataclass, field
 
 import pytest
 
-from lamplighter.adapters.in_memory import InMemoryEventLog, InMemoryOutbox
+from lamplighter.adapters.in_memory import (
+    InMemoryEventLog,
+    InMemoryJobLedger,
+    InMemoryOutbox,
+)
 from lamplighter.core.event_types import SESSION_STARTED
+from lamplighter.core.job_sessions import JobSessions
 from lamplighter.core.sender import HELD_PRIVATE, Sender, SenderParts
 from lamplighter.core.session_channels import SessionChannels
 from lamplighter.ports import (
@@ -90,7 +95,7 @@ class World:
                 outbox=self.outbox,
                 log=self.log,
                 clock=self.clock,
-                channels=SessionChannels(self.log),
+                channels=SessionChannels(self.log, JobSessions(InMemoryJobLedger())),
                 pick=self.pick,
             )
         )
