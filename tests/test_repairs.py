@@ -19,8 +19,15 @@ from lamplighter.core.job_runs import (
     run_is_open,
     settle,
 )
-from lamplighter.core.next_move import StartRun, TakeMessages, WakeTest, next_move
-from lamplighter.core.run_view import view_of
+from lamplighter.core.next_move import (
+    EndRun,
+    StartRun,
+    TakeMessages,
+    Wait,
+    WakeTest,
+    next_move,
+)
+from lamplighter.core.run_view import RunView, view_of
 from lamplighter.ports import (
     CheckOutcome,
     CheckRef,
@@ -28,18 +35,21 @@ from lamplighter.ports import (
     Event,
     Evidence,
     Failure,
+    JobResult,
     NewEvent,
     OccurrenceRow,
     OutboxRow,
     RepairOf,
     TextPart,
+    WakeAnswer,
     check_accept,
     inbound_event_id,
 )
 from tests.loop_kit import Loop, in_memory, in_order
 from tests.model_by_request import ModelByRequest
-from tests.run_history import AT, SESSION, SPEC, TOOLS, History, inbound
+from tests.run_history import AT, SESSION, SPEC, TOOLS, History, inbound, row, stop
 from tests.test_job_runs import row_of
+from tests.test_request_moves import waiting
 from tests.test_run_rules import USAGE
 from tests.waiting_clock import JumpingClock
 
@@ -171,7 +181,7 @@ def test_your_message_in_the_attempt_gets_its_reply_and_a_repair_follows() -> No
     asyncio.run(loop.inbox.accept(inbound("n1", "And add the totals.")))
     turn(loop, check)
     (ready,) = of_type(loop, "reply_ready")
-    assert ready.payload["held"] is False
+    assert (ready.payload["held"], ready.payload["repair"]) == (False, True)
     assert texts(loop)[0].startswith("First try.")
     assert isinstance(settled(loop), Repair)
 
@@ -185,14 +195,70 @@ def test_a_passing_or_unknown_attempt_is_not_held() -> None:
         assert settled(loop) == Settled("ok", None)
 
 
-def test_a_run_that_is_no_job_s_is_never_held() -> None:
-    clock = JumpingClock()
-    loop = in_memory(ModelByRequest(in_order(said("First try.")), clock), clock)
-    asyncio.run(loop.inbox.accept(inbound("n1", "Note a number.")))
-    check = FakeCheck({TIDY.name: HeldCheck(SCRIPT_HASH, {"First try.": "fail"})})
-    turn(loop, check)
+def failed_reply(trigger: str) -> RunView:
+    """A run of a job's session whose whole reply failed its check."""
+    history = History(SESSION).start(trigger=trigger)
+    if trigger == "job":
+        # The job's brief names its job, so the run took no message of yours.
+        history.events[-1] = dataclasses.replace(
+            history.events[-1],
+            payload={**history.events[-1].payload, "job_id": "morning-notes"},
+        )
+    history.request()
+    history.reply(TextPart(text="First try."))
+    history.add("check_verdict", verdict_payload(verdict_of("fail"), 0))
+    made = view_of(history.events)
+    assert isinstance(made, RunView), made
+    return made
+
+
+def test_a_run_that_is_no_job_s_is_never_repaired_nor_held() -> None:
+    # Your reply to a job runs under the job's spec, so only its trigger
+    # tells it apart from the job's own attempt.
+    caps = CapsReached(None, None)
+    job = next_move(failed_reply("job"), (), REPAIRING, TOOLS, AT, caps)
+    assert isinstance(job, EndRun) and (job.repair, job.held) == (True, True)
+    yours = next_move(failed_reply("message"), (), REPAIRING, TOOLS, AT, caps)
+    assert isinstance(yours, EndRun) and (yours.repair, yours.held) == (False, False)
+
+
+class StopsDuringCheck:
+    """A check that a stop of the session arrives during, then the fake's verdict."""
+
+    def __init__(self, loop: Loop, inner: FakeCheck) -> None:
+        self._loop = loop
+        self._inner = inner
+
+    async def run(self, ref: CheckRef, result: JobResult) -> CheckVerdict:
+        await self._loop.inbox.accept(stop("s1"))
+        return await self._inner.run(ref, result)
+
+    async def wake(self, ref: CheckRef, job_id: str, due_at: str) -> WakeAnswer:
+        return await self._inner.wake(ref, job_id, due_at)
+
+
+def test_a_stop_during_the_check_sends_the_failed_reply_and_repairs_nothing() -> None:
+    loop, check = scene("fail", "pass")
+    deps = dataclasses.replace(loop.deps, check=StopsDuringCheck(loop, check))
+    ended = asyncio.run(run_turn(SESSION, REPAIRING, deps))
+    assert isinstance(ended, TurnEnd) and ended.reason == "done"
     (ready,) = of_type(loop, "reply_ready")
-    assert ready.payload["held"] is False
+    assert (ready.payload["held"], ready.payload["repair"]) == (False, False)
+    assert texts(loop)[0].startswith("First try.")
+    # The end used the stop up, and no repair's row is put.
+    assert asyncio.run(loop.inbox.pending()) == ()
+    assert settled(loop) == Settled("failed", "check:notes-tidy")
+    assert not run_is_open(events_of(loop))
+
+
+def test_a_repair_s_brief_sets_no_question_of_an_open_run_aside() -> None:
+    # Your run is open with a question when the job's repair row is put.
+    history = waiting()
+    brief = row(9, repair_inbound(ROW, Repair(1, 7)))
+    made = view_of(history.events)
+    assert isinstance(made, RunView), made
+    move = next_move(made, (brief,), REPAIRING, TOOLS, AT, CapsReached(None, None))
+    assert isinstance(move, Wait), move
 
 
 def test_a_repair_under_other_settings_ends_at_once() -> None:
@@ -212,25 +278,33 @@ def test_a_repair_under_other_settings_ends_at_once() -> None:
     assert settled(loop) == Settled("failed", "failed:config_changed")
 
 
+def verdict_of(outcome: CheckOutcome) -> CheckVerdict:
+    return CheckVerdict(
+        outcome=outcome,
+        strength="necessary_only",
+        measured="none",
+        evidence=(Evidence("note", "Made up."),),
+        check_id=TIDY.name,
+        check_hash=TIDY.hash,
+        tainted=False,
+    )
+
+
 def chain(*attempts: tuple[str, int, CheckOutcome]) -> History:
-    """A session whose runs each end done with one verdict, in this order."""
+    """A session whose runs each end done with one verdict, in this order.
+
+    Each failed attempt of the job's ends as one with a repair left does.
+    """
     history = History(SESSION)
     for place, (trigger, attempt, outcome) in enumerate(attempts):
         history.start(
             "Brief.", f"m{place}", f"run-{place}", trigger=trigger, attempt=attempt
         )
         history.request()
-        verdict = CheckVerdict(
-            outcome=outcome,
-            strength="necessary_only",
-            measured="none",
-            evidence=(Evidence("note", "Made up."),),
-            check_id=TIDY.name,
-            check_hash=TIDY.hash,
-            tainted=False,
-        )
+        verdict = verdict_of(outcome)
         history.add("check_verdict", verdict_payload(verdict, attempt))
-        history.ready("Done.", held=outcome == "fail")
+        repair = outcome == "fail" and trigger != "message"
+        history.ready("Done.", held=repair, repair=repair)
         history.end()
     return history
 
@@ -247,12 +321,23 @@ def test_two_attempts_of_the_same_number_are_a_broken_log() -> None:
         settle(ROW, history.events, ())
 
 
+@pytest.mark.parametrize("attempt", [-1, True, "1"])
+def test_an_attempt_that_is_no_count_is_a_broken_log(attempt: object) -> None:
+    history = chain(("job", 0, "fail"))
+    history.start("Repair.", "m9", "run-9", trigger="repair")
+    history.events[-2] = dataclasses.replace(
+        history.events[-2], payload={**history.events[-2].payload, "attempt": attempt}
+    )
+    with pytest.raises(ValueError, match="no attempt"):
+        settle(ROW, history.events, ())
+
+
 def test_a_brief_starts_its_own_run_and_is_never_taken_into_one() -> None:
     brief = job_inbound(ROW)
     yours = inbound("n1", "Hello.")
     loop = in_memory(ModelByRequest(in_order(), JumpingClock()), JumpingClock())
-    for row in (yours, brief):
-        asyncio.run(loop.inbox.accept(row))
+    for made in (yours, brief):
+        asyncio.run(loop.inbox.accept(made))
     rows = asyncio.run(loop.inbox.pending())
     assert not isinstance(rows, Failure)
     empty = view_of(())
@@ -316,7 +401,7 @@ def test_events_from_before_repairs_read_as_first_attempts_sent() -> None:
     started, message, ready = events
     assert started.payload["attempt"] == 0
     assert message.payload["repair"] is None
-    assert ready.payload["held"] is False
+    assert (ready.payload["held"], ready.payload["repair"]) == (False, False)
 
 
 def test_a_private_job_s_repair_with_no_model_failed_and_was_not_refused() -> None:

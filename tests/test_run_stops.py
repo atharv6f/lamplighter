@@ -45,6 +45,7 @@ STOPPED_READY = {
     "run_reason": "cancelled",
     "run_detail": "",
     "held": False,
+    "repair": False,
 }
 
 
@@ -463,6 +464,7 @@ def test_a_model_past_its_own_deadline_with_run_time_left_is_a_failed_call() -> 
             "run_reason": "failed",
             "run_detail": "model_timeout",
             "held": False,
+            "repair": False,
         }
         assert clock.seconds == pytest.approx(100.8)
 

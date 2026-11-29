@@ -10,9 +10,9 @@ from dataclasses import dataclass
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from lamplighter.core.event_types import APPROVAL_EXPIRED, CHECK_VERDICT
+from lamplighter.core.event_types import APPROVAL_EXPIRED, CHECK_VERDICT, REPLY_READY
 from lamplighter.core.progress_text import open_run_id
-from lamplighter.core.run_view import view_of
+from lamplighter.core.run_view import attempt_of, view_of
 from lamplighter.ports import (
     JOBS_CHANNEL,
     NOTHING_NEW,
@@ -142,7 +142,7 @@ def run_is_open(events: Sequence[Event]) -> bool:
     A session that has not started its run yet counts as open, so a kill
     between the claim and the run, or between the wake test and the run,
     does not let the next occurrence of the job start beside it. So does
-    one whose last attempt failed its check with a repair left, so the gap
+    one whose last attempt's end said a repair follows, so the gap
     before the repair's run lets no next occurrence in. One whose wake test
     found nothing new will start no run of the job's, so it is not.
     """
@@ -166,9 +166,9 @@ def settle(
     message up, so the occurrence is skipped, whatever run of yours came
     after it in the session. Otherwise the run read is the chain's last
     attempt: the job's own run, then its repairs. Runs of yours in the
-    session are no attempt, and change nothing. An attempt that ended
-    `done` with a failed check and a repair left gives `Repair`, and the
-    row stays as it is. None is for no change.
+    session are no attempt, and change nothing. An attempt whose end said
+    a repair follows gives `Repair`, and the row stays as it is. None is
+    for no change.
     """
     if _found_nothing_new(events):
         return Settled("skipped", NOTHING_NEW)
@@ -216,7 +216,7 @@ def _after_end(
         return Settled("refused", "daily_cap")
     job, _ = job_of(row)
     # A repair was started because the local model did answer the first.
-    first = _attempt_of(run[0]) == 0
+    first = attempt_of(run[0]) == 0
     if job.private and first and (reason, detail) == ("failed", "no_model"):
         return Settled("refused", "local_model_down")
     if reason != "done":
@@ -250,8 +250,8 @@ def _chain(events: Sequence[Event]) -> list[Sequence[Event]]:
     if start is not None:
         runs.append(events[start:])
     chain = [run for run in runs if _text(run[0], "trigger") in ("job", "repair")]
-    chain.sort(key=lambda run: _attempt_of(run[0]))
-    attempts = [_attempt_of(run[0]) for run in chain]
+    chain.sort(key=lambda run: attempt_of(run[0]))
+    attempts = [attempt_of(run[0]) for run in chain]
     if len(set(attempts)) != len(attempts):
         # The inbox keeps one row for each repair's attempt.
         raise ValueError("two runs of a job's occurrence have the same attempt")
@@ -259,29 +259,22 @@ def _chain(events: Sequence[Event]) -> list[Sequence[Event]]:
 
 
 def _repair_after(run: Sequence[Event]) -> Repair | None:
-    # Only an attempt that ended done can be judged, and only a fail with a
-    # repair left is repaired.
-    if run[-1].type != RUN_END or _text(run[-1], "reason") != "done":
+    # The run's end decided it, as its `reply_ready` saved: that one choice
+    # weighed the verdict, the repairs left and a stop, so nothing here
+    # weighs them again.
+    if run[-1].type != RUN_END:
         return None
-    attempt = _attempt_of(run[0])
+    ready = next((event for event in run if event.type == REPLY_READY), None)
+    if ready is None or ready.payload.get("repair") is not True:
+        return None
     verdict = _verdict_of(run)
-    if verdict is None or verdict.payload.get("outcome") != "fail":
-        return None
-    if attempt >= MAX_REPAIRS:
-        return None
-    return Repair(attempt + 1, verdict.seq)
+    if verdict is None:
+        raise ValueError("a run a repair follows holds no verdict")
+    return Repair(attempt_of(run[0]) + 1, verdict.seq)
 
 
 def _verdict_of(run: Sequence[Event]) -> Event | None:
     return next((event for event in run if event.type == CHECK_VERDICT), None)
-
-
-def _attempt_of(started: Event) -> int:
-    # Read through the upcasters, every `run_started` holds its attempt.
-    found = started.payload.get("attempt")
-    if not isinstance(found, int):
-        raise ValueError("a run_started holds no attempt")
-    return found
 
 
 def _of_run(

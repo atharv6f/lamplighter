@@ -435,7 +435,7 @@ def _run_view(
         config_id=tally.config_id,
         check=_check_of(first),
         trigger=_text(first, "trigger"),
-        attempt=_attempt_of(first),
+        attempt=attempt_of(first),
         took_yours=any(_is_yours(event) for event in run),
         step=tally.step,
         used_ms=tally.used_ms,
@@ -479,9 +479,12 @@ def _first_attempt_config_id(events: Sequence[Event]) -> str:
     raise ValueError("a repair runs in a session with no first attempt")
 
 
-def _attempt_of(started: Event) -> int:
-    # Every `run_started` read holds its attempt, by the upcaster for older
-    # ones: 0 for a first attempt or a run that is no job's.
+def attempt_of(started: Event) -> int:
+    """Give the attempt a `run_started` saved: 0 for a job's brief or a run of yours.
+
+    Read through the upcasters, every one holds it, so one without it is
+    a broken log and raises ValueError.
+    """
     found = started.payload.get("attempt")
     if not isinstance(found, int) or isinstance(found, bool) or found < 0:
         raise ValueError("a run_started holds no attempt")

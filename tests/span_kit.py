@@ -295,6 +295,7 @@ class MadeUpRun:
                 "run_reason": reason,
                 "run_detail": detail,
                 "held": False,
+                "repair": False,
             },
         )
 

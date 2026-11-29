@@ -80,7 +80,7 @@ ADDED: dict[tuple[str, int], dict[str, object]] = {
     (MODEL_REQUEST, 2): {"size_bytes": None, "estimate": None, "blobs": []},
     (USER_MESSAGE, 1): {"outside": False, "job_id": None},
     (USER_MESSAGE, 2): {"repair": None},
-    (REPLY_READY, 1): {"held": False},
+    (REPLY_READY, 1): {"held": False, "repair": False},
 }
 # The fields an upcaster takes from the event's own time, by the same key.
 FROM_AT = {(USER_MESSAGE, 1): ("sent_at", "received_at")}

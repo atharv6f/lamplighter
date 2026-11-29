@@ -378,6 +378,7 @@ class History:
         reason: str = "done",
         detail: str = "",
         held: bool = False,
+        repair: bool = False,
     ) -> Event:
         kind = "reply" if reason == "done" else "notice"
         return self.add(
@@ -388,6 +389,7 @@ class History:
                 "run_reason": reason,
                 "run_detail": detail,
                 "held": held,
+                "repair": repair,
             },
         )
 

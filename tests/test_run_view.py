@@ -207,6 +207,7 @@ def test_an_ending_with_an_unknown_kind_or_reason_is_fatal(
             "run_reason": reason,
             "run_detail": "",
             "held": False,
+            "repair": False,
         },
     )
     made = view_of(history.events)

@@ -49,9 +49,9 @@ def _user_message_from_2(payload: JsonObject, at: str) -> JsonObject:
 
 
 def _reply_ready_from_1(payload: JsonObject, at: str) -> JsonObject:
-    # Before repairs, every reply was sent.
+    # Before repairs, every reply was sent, and no repair followed one.
     del at
-    return {**payload, "held": False}
+    return {**payload, "held": False, "repair": False}
 
 
 def _model_request_from_1(payload: JsonObject, at: str) -> JsonObject:

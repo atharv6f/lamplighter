@@ -108,6 +108,7 @@ async def end_run(
         "run_reason": move.reason,
         "run_detail": move.detail,
         "held": move.held,
+        "repair": move.repair,
     }
     batch.append(in_run(view, at, REPLY_READY, ready))
     saved = await deps.log.append(session_id, batch, view.last_seq)
