@@ -304,3 +304,59 @@ def test_changes_are_appended_one_saved_json_line_each(tmp_path: Path) -> None:
         '{"id":"m-3f2a9c1e5b7d","to":"forgotten","v":1}\n'
         '{"id":"m-91f0e5c2b8a4","to":"active","v":1}\n'
     )
+
+
+def failing_flush(monkeypatch: pytest.MonkeyPatch, of: str) -> None:
+    """Make the full flush of a folder, or of a file, fail as a drive error would."""
+
+    def flush(descriptor: int) -> None:
+        mode = os.fstat(descriptor).st_mode
+        if ("folder" if stat.S_ISDIR(mode) else "file") == of:
+            raise OSError(5, "made-up drive error")
+
+    monkeypatch.setattr(drive, "flush", flush)
+
+
+def test_a_write_that_fails_after_its_rename_may_have_happened(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    memory = folder_with(tmp_path, SISTER)
+    failing_flush(monkeypatch, "folder")
+    store = FileMemoryStore(memory)
+    put = failed(run(store.put(FISH)))
+    assert (put.kind, put.effect) == ("unavailable", "unknown")
+    later = dataclasses.replace(SISTER, confirmed_at=LATER)
+    changed = failed(run(store.change(SISTER, later)))
+    assert (changed.kind, changed.effect) == ("unavailable", "unknown")
+    # Readers see both writes, as the effect says they may.
+    assert got(run(store.get(FISH.id))) == FISH
+    assert got(run(store.get(SISTER.id))) == later
+
+
+def test_a_write_that_fails_before_its_rename_did_not_happen(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    memory = folder_with(tmp_path)
+    failing_flush(monkeypatch, "file")
+    store = FileMemoryStore(memory)
+    put = failed(run(store.put(FISH)))
+    assert (put.kind, put.effect) == ("unavailable", "none")
+    assert failed(run(store.get(FISH.id))).kind == "invalid_input"
+
+
+def test_a_line_whose_flush_fails_after_its_bytes_may_have_been_added(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    memory = folder_with(tmp_path)
+    failing_flush(monkeypatch, "file")
+    appended = append_change(memory, {"v": 1, "id": FISH.id})
+    assert isinstance(appended, Failure)
+    assert (appended.kind, appended.effect) == ("unavailable", "unknown")
+    assert (memory / "changes.jsonl").read_text().count("\n") == 1
+
+
+def test_a_folder_another_process_made_first_is_used(tmp_path: Path) -> None:
+    memory = tmp_path / "memory"
+    memory.mkdir(mode=0o700)
+    (memory / "items").mkdir(mode=0o700)
+    assert run(FileMemoryStore(memory).put(FISH)) is None

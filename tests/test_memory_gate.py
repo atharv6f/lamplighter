@@ -9,6 +9,7 @@ from lamplighter.core.memory_gate import (
     Decision,
     gate,
     item_id,
+    reaches_as_far,
     retirements,
     twins,
 )
@@ -173,6 +174,17 @@ def test_replaces_must_name_an_item_in_use() -> None:
     assert decide(candidate(replaces=hidden.id), hidden).reason == "bad_replaces"
 
 
+def test_a_private_correction_cannot_name_a_shared_item() -> None:
+    shared = item("m-1a1a1a1a1a1a", "Sam eats fish.")
+    mine = item("m-2b2b2b2b2b2b", "Sam eats fish on Fridays.", private=True)
+    in_private = candidate(private=True, sees_private=True, replaces=shared.id)
+    assert decide(in_private, shared, mine).reason == "bad_replaces"
+    # A shared correction of a private item loses no session the fact.
+    seen_all = candidate(sees_private=True, replaces=mine.id)
+    decided = decide(seen_all, shared, mine)
+    assert (decided.outcome, decided.replace) == ("accepted", (mine.id,))
+
+
 def test_an_untainted_twin_in_use_makes_a_duplicate_and_is_confirmed() -> None:
     same = twin("m-2b2b2b2b2b2b")
     decided = decide(candidate(), same)
@@ -214,6 +226,46 @@ def test_a_twin_the_session_cannot_see_is_no_twin() -> None:
     private_twin = twin("m-2b2b2b2b2b2b", private=True)
     decided = decide(candidate(), private_twin)
     assert decided.outcome == "accepted"
+    assert decided.replace == ()
+
+
+def test_a_twin_of_the_other_privacy_is_no_twin() -> None:
+    # Your add of a fact a private item holds still gives every session
+    # the fact.
+    mine = twin("m-2b2b2b2b2b2b", private=True)
+    made = candidate(
+        proposed_by="you",
+        session_id=None,
+        reply_seq=None,
+        call_index=None,
+        quote=None,
+        sees_private=True,
+        at=AT,
+    )
+    decided = decide(made, mine)
+    assert (decided.outcome, decided.reason) == ("accepted", "command")
+    assert decided.item is not None and not decided.item.private
+    assert decided.replace == ()
+
+
+def test_a_shared_twin_in_use_makes_a_private_candidate_a_duplicate() -> None:
+    shared = twin("m-2b2b2b2b2b2b")
+    decided = decide(candidate(private=True, sees_private=True), shared)
+    assert (decided.reason, decided.item) == ("duplicate", shared)
+
+
+def test_a_shared_item_retires_a_private_held_twin() -> None:
+    mine = twin("m-bbbbbbbbbbbb", "quarantined", reason="inferred", private=True)
+    decided = decide(candidate(sees_private=True), mine)
+    assert (decided.outcome, decided.replace) == ("accepted", (mine.id,))
+
+
+def test_a_private_session_leaves_a_shared_tainted_twin_alone() -> None:
+    # Retiring it would leave ordinary sessions without the fact.
+    shared = twin("m-0a0a0a0a0a0a", tainted=True, source="agent", reason="approved")
+    held = twin("m-bbbbbbbbbbbb", "quarantined", reason="inferred")
+    decided = decide(candidate(private=True, sees_private=True), shared, held)
+    assert (decided.outcome, decided.reason) == ("accepted", "your_words")
     assert decided.replace == ()
 
 
@@ -316,6 +368,12 @@ def test_twins_are_visible_items_with_the_same_normal_text_but_its_own() -> None
     found = twins(FACT, (own, same, hidden, other), False, own.id)
     assert found == (same,)
     assert twins(FACT, (own, same, hidden, other), True, own.id) == (same, hidden)
+
+
+def test_only_a_private_item_falls_short_of_a_shared_one() -> None:
+    assert reaches_as_far(False, False) and reaches_as_far(False, True)
+    assert reaches_as_far(True, True)
+    assert not reaches_as_far(True, False)
 
 
 def test_retirements_of_a_tainted_or_held_item_are_none() -> None:

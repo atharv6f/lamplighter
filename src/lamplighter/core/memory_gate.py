@@ -1,17 +1,21 @@
 """The write gate: what happens to a fact proposed for memory. Pure.
 
-The first step whose condition holds gives the answer:
+The first check whose condition holds gives the answer, in this order. An
+agent's candidate with no source is rejected. One whose id is saved
+already answers as saved, so a call run again after a kill gives its first
+answer and finishes its writes. Then a run past its most proposals, an
+empty or long text, a hidden character, an unknown type, or the look of a
+secret is rejected. A correction must name an item in use. A twin, an
+item with the same normal text, makes a duplicate, and a fact you said no
+to before is not held again. Last, your command is accepted, a tainted
+call is held, a quote found in your words is accepted as yours, and
+anything else is held as inferred.
 
-1. An agent's candidate with no source is rejected.
-2. One whose id is saved already answers as saved, so a call run again
-   after a kill gives its first answer and finishes its writes.
-3. to 7. A run past its most proposals, an empty or long text, a hidden
-   character, an unknown type, or the look of a secret: rejected.
-8. A correction must name an item in use.
-9. and 10. A twin, an item with the same normal text, makes a duplicate;
-   a fact you said no to before is not held again.
-11. to 14. Your command is accepted. A tainted call is held. A quote found
-   in your words is accepted as yours. Anything else is held as inferred.
+A private item reaches only private sessions. So an item never takes the
+place of one that reaches further: a private correction cannot name a
+shared item, a private twin is no duplicate of a shared candidate, and a
+private item never retires a shared twin. Each would leave ordinary
+sessions without the fact.
 """
 
 import hashlib
@@ -173,10 +177,20 @@ def retirements(
     named = next((other for other in items if other.id == item.replaces), None)
     if named is not None and named.status == "active":
         found.append(named.id)
-    same = twins(item.text, items, private, item.id)
+    found_twins = twins(item.text, items, private, item.id)
+    same = [twin for twin in found_twins if reaches_as_far(item.private, twin.private)]
     found += [twin.id for twin in same if twin.status == "quarantined"]
     found += [twin.id for twin in same if twin.status == "active" and twin.tainted]
     return tuple(dict.fromkeys(found))
+
+
+def reaches_as_far(private: bool, other_private: bool) -> bool:
+    """Say whether an item of `private` reaches all that one of `other_private` does.
+
+    A shared item reaches every session, and a private one only private
+    sessions.
+    """
+    return other_private or not private
 
 
 def _no_source(candidate: Candidate) -> bool:
@@ -218,7 +232,9 @@ def _refused(
 
 def _names_one_in_use(candidate: Candidate, stored: Sequence[MemoryItem]) -> bool:
     return any(
-        item.id == candidate.replaces and in_use(item, stored, candidate.sees_private)
+        item.id == candidate.replaces
+        and reaches_as_far(candidate.private, item.private)
+        and in_use(item, stored, candidate.sees_private)
         for item in stored
     )
 
@@ -241,7 +257,10 @@ def _twin_decision(
     own_id: str,
     verdict: _Verdict,
 ) -> Decision | None:
-    same = twins(text, stored, candidate.sees_private, own_id)
+    # Only a twin that reaches every session the candidate would reach
+    # makes it a duplicate.
+    found = twins(text, stored, candidate.sees_private, own_id)
+    same = [twin for twin in found if reaches_as_far(twin.private, candidate.private)]
     used = [twin for twin in same if in_use(twin, stored, candidate.sees_private)]
     accepted = verdict.outcome == "accepted"
     clean = [twin for twin in used if not twin.tainted]
