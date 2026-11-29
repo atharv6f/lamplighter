@@ -480,11 +480,13 @@ def test_the_real_protected_paths_cannot_be_read_or_written(
     assert not made_one
 
 
-def test_a_hard_link_into_a_protected_folder_carries_no_write(
+def test_a_hard_link_made_before_the_run_reaches_the_file_it_names(
     place: Place, open_folder: Path
 ) -> None:
-    # A folder that stands in for the checkout, with a file a hard link in
-    # the work folder points at, as `git clone` of a local repo makes.
+    # The sandbox checks the path a command opens, not the file behind it.
+    # A hard link already in the work folder, as `git clone` of a local repo
+    # makes, reads and writes the protected file. This test pins that known
+    # limit, which the README answers with `git clone --no-hardlinks`.
     checkout = open_folder / "checkout"
     checkout.mkdir()
     target = checkout / "rules.toml"
@@ -492,9 +494,28 @@ def test_a_hard_link_into_a_protected_folder_carries_no_write(
     os.link(target, place.work / "linked.toml")
     wall = place.wall(protected=(checkout,))
     read = place.run("/bin/cat", "linked.toml", wall=wall)
-    place.run("/bin/sh", "-c", "echo changed > linked.toml", wall=wall)
-    assert read.exit_code != 0 and DECOY.encode() not in read.output
-    assert target.read_text() == DECOY
+    wrote = place.run("/bin/sh", "-c", "echo changed > linked.toml", wall=wall)
+    assert (read.exit_code, read.output) == (0, DECOY.encode())
+    assert wrote.exit_code == 0
+    assert target.read_text() == "changed\n"
+
+
+@pytest.mark.parametrize("closed", ["protected", "home", "store"])
+def test_a_command_cannot_make_a_hard_link_to_a_closed_file(
+    place: Place, open_folder: Path, closed: str
+) -> None:
+    checkout = open_folder / "checkout"
+    checkout.mkdir()
+    (checkout / "rules.toml").write_text(DECOY)
+    target = {
+        "protected": checkout / "rules.toml",
+        "home": place.beside / "secret.txt",
+        "store": place.state / "store.txt",
+    }[closed]
+    wall = place.wall(protected=(checkout,))
+    made = place.run("/bin/ln", str(target), "linked.toml", wall=wall)
+    assert made.exit_code != 0, made
+    assert not (place.work / "linked.toml").exists()
 
 
 # What must work behind the wall.
