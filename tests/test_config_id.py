@@ -1,4 +1,4 @@
-"""The config ids: one hash over the twelve parts of a run, and one without its place.
+"""The config ids: one hash over the thirteen parts of a run, and one without its place.
 
 Each pinned value was checked by running sha256sum on the saved JSON text.
 """
@@ -148,6 +148,7 @@ def made(
     policy: PolicySettings = POLICY,
     memory: MemorySettings = MEMORY,
     connector_sets: tuple[GrantedSet, ...] = (),
+    preloaded_sets: tuple[str, ...] = (),
 ) -> str:
     return config_id(
         models,
@@ -162,6 +163,7 @@ def made(
         policy,
         memory,
         connector_sets,
+        preloaded_sets,
     )
 
 
@@ -279,7 +281,7 @@ def sets_changed() -> list[tuple[GrantedSet, ...]]:
     ]
 
 
-def test_a_change_to_any_of_the_twelve_gives_another_id() -> None:
+def test_a_change_to_any_of_the_thirteen_gives_another_id() -> None:
     changed = [
         *(made(models=models) for models in models_changed()),
         *(made(routes=routes) for routes in routes_changed()),
@@ -309,6 +311,7 @@ def test_a_change_to_any_of_the_twelve_gives_another_id() -> None:
         *(made(policy=policy) for policy in policies_changed()),
         *(made(memory=memory) for memory in memories_changed()),
         *(made(connector_sets=sets) for sets in sets_changed()),
+        made(connector_sets=(NOTES,), preloaded_sets=("notes",)),
     ]
     assert made() not in changed
     assert len(set(changed)) == len(changed)

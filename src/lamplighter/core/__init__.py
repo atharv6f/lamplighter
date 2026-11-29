@@ -13,6 +13,8 @@ from lamplighter.core.connector_grant import (
     GrantedSet,
     granted_sets,
     is_connector_name,
+    narrowed_sets,
+    server_of,
 )
 from lamplighter.core.context_settings import ContextSettings
 from lamplighter.core.conversation_routing import RouteDeps
@@ -364,5 +366,7 @@ __all__ = [
     "working_of",
     "granted_sets",
     "is_connector_name",
+    "narrowed_sets",
+    "server_of",
     "sets_too_large",
 ]

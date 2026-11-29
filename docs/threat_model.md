@@ -53,7 +53,7 @@ The bottom line: assume an attacker's text reaches the model and changes what th
 | Text you paste into the chat, such as an email or a log | Yes | No. It arrives as your own message, and a terminal cannot tell a paste from typing |
 | `recall` of a memory first proposed after outside text was read, which you approved | Yes | Yes, and its text is wrapped. Such a memory is never put in the prompt at the start of a session |
 | An email body, a file in Downloads | No tool reads them yet | When a tool does, its entry marks it |
-| A connector server's tool descriptions | Yes, once its set is loaded | Yes: a `load_tools` call marks the session |
+| A connector server's tool descriptions | Yes, once its set is loaded | Yes: a `load_tools` call marks the session, and a job that names connector tools starts its run marked |
 | A connector server's tool results | Yes | Yes, and wrapped |
 | A skill written by someone else | Not yet | Its descriptions will taint every session that lists them |
 | A stolen Telegram account | Not yet | Not taint: it is a false "you", stopped by the sender check |

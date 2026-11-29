@@ -8,9 +8,10 @@ from lamplighter.adapters import FakeSecrets, ScriptedReply, ScriptedTool, Scrip
 from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.app.chat import Connectors, Tooling
 from lamplighter.app.held_back import HeldBackNotices
+from lamplighter.app.job_ticker import JOBS_FILE
 from lamplighter.app.joined_tools import JoinedTools
-from lamplighter.app.main import service_parts
-from lamplighter.app.service import run_service
+from lamplighter.app.main import connector_rows, service_parts
+from lamplighter.app.service import CLOSE_BOUND_S, run_service
 from lamplighter.core import GrantedSet
 from lamplighter.ports import (
     BlobStore,
@@ -26,6 +27,7 @@ from tests.model_by_request import ModelByRequest, assistant_turns, model_set
 from tests.redaction_kit import NO_SECRETS
 from tests.service_kit import (
     Served,
+    answers,
     ended,
     sent_starting,
     served,
@@ -34,6 +36,7 @@ from tests.service_kit import (
 )
 from tests.test_chat_connectors import closed, with_folders
 from tests.test_connector_approval import copy_text
+from tests.test_service_jobs import JOBS, ledger_rows
 
 NOTES = GrantedSet("notes", "Made-up notes.", ("notes__find",))
 SCHEMA: JsonObject = {"type": "object", "properties": {}}
@@ -126,6 +129,12 @@ def test_main_gives_the_service_s_chats_your_reviewed_servers(tmp_path: Path) ->
     tooling, private = built.tooling(blobs), built.private_tooling(blobs)
     assert "notes__list_notes" in [e.spec.name for e in tooling.tools.list_tools()]
     assert tooling.connectors.sets != ()
+    # A job's start asks the broker about the servers that need a sign-in.
+    assert tooling.connectors.broker is not None
+    assert tooling.connectors.signed_in == frozenset({"notes"})
+    # jobs check reads the same rows as the chats get.
+    names = {e.spec.name for e in tooling.tools.list_tools() if "__" in e.spec.name}
+    assert connector_rows(config) == names
     # A private chat of the service is built without them.
     assert not any("__" in e.spec.name for e in private.tools.list_tools())
     assert private.connectors.sets == ()
@@ -134,3 +143,66 @@ def test_main_gives_the_service_s_chats_your_reviewed_servers(tmp_path: Path) ->
 
 def answers_once(request: ModelRequest) -> ScriptedReply:
     return ScriptedReply((TextPart("Answer 1."),), "end")
+
+
+def test_a_service_job_runs_with_the_tool_it_names_loaded_from_the_start(
+    short_tmp: Path,
+) -> None:
+    offered: list[list[str]] = []
+
+    def answered(request: ModelRequest) -> ScriptedReply:
+        offered.append([spec.name for spec in request.tools])
+        return answers(request)
+
+    async def scene(made: Served) -> int:
+        named = JOBS + 'connector_tools = ["notes__find"]\n'
+        (made.folder / JOBS_FILE).write_text(named)
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        await until_in_time(lambda: made.model.begun > 0, made.clock, "run the job")
+        stop_politely()
+        return await ended(running)
+
+    made = served(short_tmp, answered)
+    with_notes(made, HeldBackNotices(), [], "Find a made-up note.")
+    assert asyncio.run(scene(made)) == 0
+    # The service's own connectors reached the job's start, so it ran.
+    (row,) = ledger_rows(made.folder)
+    assert row.reason != "connector_missing"
+    assert "notes__find" in offered[0] and "load_tools" not in offered[0]
+
+
+def test_a_close_past_its_bound_kills_the_local_programs_and_still_exits_0(
+    short_tmp: Path,
+) -> None:
+    killed: list[str] = []
+    stuck = asyncio.Event()
+
+    async def never_closes() -> None:
+        await stuck.wait()
+
+    async def scene(made: Served) -> int:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        await until_in_time(lambda: made.model.begun > 0, made.clock, "answer")
+        stop_politely()
+        while not killed and not running.done():
+            await made.clock.advance(1.0)
+            await asyncio.sleep(0.002)
+        return await ended(running)
+
+    made = served(short_tmp)
+    plain = made.parts.tooling
+
+    def tooling(blobs: BlobStore) -> Tooling:
+        return dataclasses.replace(
+            plain(blobs),
+            connectors=Connectors(
+                close=never_closes, kill=lambda: killed.append("killed")
+            ),
+        )
+
+    made.parts = dataclasses.replace(made.parts, tooling=tooling)
+    made.api.message("Hello.")
+    start = made.clock.seconds
+    assert asyncio.run(scene(made)) == 0
+    assert killed == ["killed"]
+    assert made.clock.seconds - start < 60 + CLOSE_BOUND_S

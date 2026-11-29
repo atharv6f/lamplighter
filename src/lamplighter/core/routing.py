@@ -17,6 +17,7 @@ from lamplighter.ports import (
     Failure,
     Inbound,
     InboxEntry,
+    JsonValue,
     NewEvent,
     Outbound,
     inbound_event_id,
@@ -84,18 +85,23 @@ async def start_run(
     snapshot = await _snapshot(view, spec, deps, run_id, at)
     if snapshot is not None:
         batch.append(snapshot)
+    started: dict[str, JsonValue] = {
+        "config_id": spec.config_id,
+        "portable_config_id": spec.portable_config_id,
+        "code_revision": spec.code_revision,
+        "trigger": "job" if first.channel == JOBS_CHANNEL else "message",
+        "wall": spec.wall,
+        "private": spec.private,
+    }
+    if spec.preloaded_sets:
+        # Their servers' own descriptions are in the run's first request,
+        # so the start itself brings outside text in, as a load would.
+        started["preloaded_sets"] = [name for name in spec.preloaded_sets]
     batch.append(
         NewEvent(
             type=RUN_STARTED,
             v=READ_VERSION[RUN_STARTED],
-            payload={
-                "config_id": spec.config_id,
-                "portable_config_id": spec.portable_config_id,
-                "code_revision": spec.code_revision,
-                "trigger": "job" if first.channel == JOBS_CHANNEL else "message",
-                "wall": spec.wall,
-                "private": spec.private,
-            },
+            payload=started,
             at=at,
             run_id=run_id,
             cause=_event_id(first),

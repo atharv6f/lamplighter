@@ -48,6 +48,7 @@ from lamplighter.ports import (
     BlobStore,
     Clock,
     Command,
+    CredentialBroker,
     EffectLedger,
     EventLog,
     Executor,
@@ -148,6 +149,8 @@ class Connectors:
     `held_back` says a server held back while the process runs. `kill`
     kills every local server's program at once, for a process that leaves
     with no clean-up.
+    `preloaded` names the sets a run starts with loaded, as a job's do.
+    `broker` holds the sign-ins of the servers named in `signed_in`.
     """
 
     sets: tuple[GrantedSet, ...] = ()
@@ -155,6 +158,9 @@ class Connectors:
     close: Callable[[], Awaitable[None]] = _nothing_to_close
     held_back: HeldBackNotices = field(default_factory=HeldBackNotices)
     kill: Callable[[], None] = _nothing_to_kill
+    preloaded: tuple[str, ...] = ()
+    broker: CredentialBroker | None = None
+    signed_in: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -601,6 +607,7 @@ def run_spec(
             config.policy,
             config.memory,
             tooling.connectors.sets,
+            tooling.connectors.preloaded,
         ),
         portable_config_id=(
             config_record_id(config_record(config))
@@ -630,6 +637,7 @@ def run_spec(
         memory=config.memory if config.memory.enabled else None,
         tool_descriptions=own.tool_descriptions,
         connector_sets=tooling.connectors.sets,
+        preloaded_sets=tooling.connectors.preloaded,
     )
 
 

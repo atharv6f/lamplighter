@@ -16,7 +16,9 @@ from lamplighter.core.connector_grant import (
     is_connector_name,
     loaded_before_reply,
     loaded_sets,
+    narrowed_sets,
     offered_entries,
+    server_of,
 )
 from lamplighter.core.load_tools import (
     LOAD_TOOLS,
@@ -26,7 +28,9 @@ from lamplighter.core.load_tools import (
     sets_too_large,
 )
 from lamplighter.core.reply import Reply
+from lamplighter.core.taint import holds_outside_text
 from lamplighter.ports import (
+    RUN_STARTED,
     ConnectorServer,
     ConnectorSet,
     Event,
@@ -578,3 +582,37 @@ def test_the_start_check_keeps_room_for_the_largest_memory_index() -> None:
     memory = replace(MEMORY, max_index_tokens=5_000)
     too_large = sets_too_large(replace(GRANTED, memory=memory), listed)
     assert list(too_large) == ["notes.read"]
+
+
+def test_a_narrowed_grant_keeps_only_the_named_tools_and_their_sets() -> None:
+    both = GrantedSet("notes.all", "All made-up notes.", ("notes__add", "notes__find"))
+    narrowed = narrowed_sets((FILES, both), ("notes__find", "mail__read"))
+    assert narrowed == (
+        GrantedSet("notes.all", "All made-up notes.", ("notes__find",)),
+    )
+    assert narrowed_sets((FILES, both), ()) == ()
+
+
+def test_a_connector_tool_s_server_is_the_part_before_two_underscores() -> None:
+    assert server_of("notes__find") == "notes"
+    assert server_of("notes__find__again") == "notes"
+
+
+def test_a_run_with_sets_loaded_from_the_start_begins_as_having_read_outside_text() -> (
+    None
+):
+    async def scenario() -> None:
+        model = ModelByRequest(calls_then_ends())
+        loop = in_memory(model, tools=tools())
+        await one_run(loop, replace(GRANTED, preloaded_sets=("notes.read",)))
+        [started] = [e for e in await loop.events(SESSION) if e.type == RUN_STARTED]
+        assert started.payload["preloaded_sets"] == ["notes.read"]
+        assert holds_outside_text(started)
+        # A run that loads nothing at its start keeps the start it had.
+        plain = in_memory(ModelByRequest(calls_then_ends()), tools=tools())
+        await one_run(plain, GRANTED)
+        [start] = [e for e in await plain.events(SESSION) if e.type == RUN_STARTED]
+        assert "preloaded_sets" not in start.payload
+        assert not holds_outside_text(start)
+
+    asyncio.run(scenario())

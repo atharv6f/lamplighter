@@ -79,13 +79,14 @@ def job_session_id(key: str) -> str:
     return _hash(["job_session", key])
 
 
-def job_notice_out_id(session_id: str, key: str) -> str:
+def job_notice_out_id(session_id: str, key: str, reason: str) -> str:
     """Give the id of the notice that a job's occurrence was not run.
 
     A start that tries the occurrence again after a kill puts the same row,
-    which the outbox keeps once.
+    which the outbox keeps once. The reason is part of the id, so the next
+    start can tell from the outbox alone why a refusal it finds was made.
     """
-    return _hash(["job_notice", session_id, key])
+    return _hash(["job_notice", session_id, key, reason])
 
 
 def session_id_for(channel: str, native_id: str) -> str:

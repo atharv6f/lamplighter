@@ -51,6 +51,27 @@ def granted_sets(servers: Sequence[ConnectorServer]) -> tuple[GrantedSet, ...]:
     return tuple(sorted(granted, key=lambda one: one.name))
 
 
+def narrowed_sets(
+    sets: Sequence[GrantedSet], tools: Sequence[str]
+) -> tuple[GrantedSet, ...]:
+    """Give each set that holds any of `tools`, with only those of its tools.
+
+    A run given these may call no other tool of the sets, so a job that
+    names one tool of a set is not given the rest.
+    """
+    asked = set(tools)
+    narrowed = (
+        GrantedSet(each.name, each.about, tuple(t for t in each.tools if t in asked))
+        for each in sets
+    )
+    return tuple(each for each in narrowed if each.tools)
+
+
+def server_of(name: str) -> str:
+    """Give the server of a connector tool's name, the part before `__`."""
+    return name.split(SERVER_SEPARATOR, 1)[0]
+
+
 def is_connector_name(name: str) -> bool:
     """Say whether a tool name is a connector tool's."""
     return SERVER_SEPARATOR in name

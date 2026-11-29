@@ -351,7 +351,9 @@ def _without_store(args: argparse.Namespace, config: Config) -> int | None:
     if args.command == "jobs" and args.action == "check":
         # The file is read as the service reads it, with no store opened.
         folder, limits = Path(config.store.dir), run_limits(config)
-        return jobs_check(folder, limits, sys.stdout, sys.stderr)
+        return jobs_check(
+            folder, limits, connector_rows(config), sys.stdout, sys.stderr
+        )
     if args.command != "traces":
         return None
     # Refused before the cursor is touched, so none is ever kept for an
@@ -560,6 +562,14 @@ def connector_limits(config: Config) -> FileLimits:
         sys.executable,
         str(BENCH / "connectors" / "fake_server.py"),
     )
+
+
+def connector_rows(config: Config) -> frozenset[str]:
+    """Give the model name of every row of each server that passed its checks."""
+    ready = ready_servers(
+        config.context.own_dir, config.store.dir, connector_limits(config)
+    )
+    return frozenset(row.model_name for server in ready.servers for row in server.rows)
 
 
 def connector_link_for(
@@ -1220,6 +1230,10 @@ def connector_tooling(
                 close,
                 held_back,
                 kill=kill,
+                broker=broker,
+                signed_in=frozenset(
+                    s.name for s in ready.servers if s.sign_in.kind != "none"
+                ),
             ),
         )
 

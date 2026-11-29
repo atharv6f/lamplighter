@@ -719,6 +719,7 @@ def test_the_run_spec_carries_the_wall_and_its_id_covers_every_part(
         config.policy,
         config.memory,
         (),
+        (),
     )
     assert spec.memory == config.memory
     moved = dataclasses.replace(
