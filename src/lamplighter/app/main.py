@@ -64,6 +64,7 @@ from lamplighter.adapters.sqlite import (
     open_database,
     store_sizes,
 )
+from lamplighter.app.audit import AuditParts, add_audit_parts, audit_report
 from lamplighter.app.bakeoff import BakeoffParts
 from lamplighter.app.bakeoff_command import add_bakeoff_parts, bakeoff_command
 from lamplighter.app.bakeoff_measure import MeasureParts
@@ -284,6 +285,7 @@ def _parser() -> argparse.ArgumentParser:
     reads.add_parser("scan", help="look for the key in every store")
     add_bench_parts(commands.add_parser("bench", help="run the bench and the gate"))
     add_checks_parts(commands.add_parser("checks", help="list, show and plant checks"))
+    add_audit_parts(commands.add_parser("audit", help="label runs that passed"))
     _add_models_parts(commands.add_parser("models", help="list the models, and more"))
     return parser
 
@@ -713,11 +715,30 @@ def _checks(args: argparse.Namespace) -> int:
     return asyncio.run(checks_command(check_parts(config, settings), args))
 
 
+def _audit(args: argparse.Namespace) -> int:
+    settings = load_bench_settings(BENCH / "bench.toml", Path.home())
+    if isinstance(settings, Failure):
+        return _failed(settings)
+    # Labels go in the bench's ledger, beside the planted rows, and the
+    # ledger is read under a lock in its folder, which is made here as the
+    # bench's own command makes it.
+    folder = Path(settings.dir)
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    parts = AuditParts(
+        ledger=FileLedger(folder / "ledger.jsonl"),
+        clock=SystemClock(),
+        out=sys.stdout,
+        errors=sys.stderr,
+    )
+    return asyncio.run(audit_report(parts))
+
+
 # The commands that read no key and open no store database. Each loads the
 # settings it needs itself.
 _NO_KEY_NO_STORE: dict[str, Callable[[argparse.Namespace], int]] = {
     "models": _models,
     "checks": _checks,
+    "audit": _audit,
 }
 
 

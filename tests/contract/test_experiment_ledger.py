@@ -14,6 +14,7 @@ from lamplighter.ports import ExperimentLedger, Failure, LedgerRow
 from tests.ledger_kit import (
     BAKEOFF_RULE,
     CANDIDATE_ID,
+    audited,
     bakeoff_candidate,
     bakeoff_choice,
     bakeoff_rule,
@@ -358,6 +359,52 @@ def test_planted_rows_of_one_check_come_back_as_they_were_added(
     ],
 )
 def test_a_planted_row_whose_counts_or_cases_do_not_hold_is_refused(
+    book: ExperimentLedger, broken: Callable[[], LedgerRow]
+) -> None:
+    refused(book, broken(), "invalid_input")
+
+
+def _audit_body(**fields: Any) -> LedgerRow:
+    row = audited()
+    return dataclasses.replace(row, body=dataclasses.replace(row.body, **fields))
+
+
+def test_labels_of_runs_come_back_as_they_were_added(book: ExperimentLedger) -> None:
+    first = audited()
+    claims = audited("made-up-other-run", answer="wrong", check_id="claims")
+    added(book, first, claims)
+    assert list(rows(book)) == [first, claims]
+
+
+def test_a_run_is_labelled_once_ever(book: ExperimentLedger) -> None:
+    added(book, audited())
+    refused(book, audited(week="2026-W49", answer="wrong"), "conflict")
+    # The same run id in another session is another run.
+    added(book, audited(session_id="made-up-other-session"))
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        lambda: dataclasses.replace(audited(), experiment="made-up"),
+        lambda: dataclasses.replace(audited(), config_ids=("one",)),
+        lambda: _audit_body(week="2026-48"),
+        lambda: _audit_body(week="2026-W54"),
+        lambda: _audit_body(week="2026-W00"),
+        # Arabic-Indic digits, which a bare \d would take for 2026.
+        lambda: _audit_body(week="\u0662\u0660\u0662\u0666-W48"),
+        # Each with the packet path its ids would give, so only the id rule refuses.
+        lambda: _audit_body(session_id="..", packet="audit/../made-up-run.txt"),
+        lambda: _audit_body(run_id="", packet="audit/made-up-session/.txt"),
+        lambda: _audit_body(check_id="Not a name"),
+        lambda: _audit_body(check_hash="not-a-hash"),
+        lambda: _audit_body(packet_hash="not-a-hash"),
+        lambda: _audit_body(packet="audit/made-up-session/another-run.txt"),
+        lambda: _audit_body(answer="skip"),
+        lambda: _audit_body(strength="strong"),
+    ],
+)
+def test_a_label_whose_fields_do_not_hold_is_refused(
     book: ExperimentLedger, broken: Callable[[], LedgerRow]
 ) -> None:
     refused(book, broken(), "invalid_input")

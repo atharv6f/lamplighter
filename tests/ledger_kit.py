@@ -10,6 +10,9 @@ from pathlib import Path
 from typing import Any
 
 from lamplighter.ports import (
+    Answer,
+    AuditBody,
+    AuditRow,
     BakeoffBody,
     BakeoffRow,
     BakeoffStage,
@@ -236,6 +239,35 @@ def planted(
             caught=sum(o == "fail" for o in outcomes[:wrong]),
             right=right,
             passed=sum(o == "pass" for o in outcomes[wrong:]),
+        ),
+    )
+
+
+def audited(
+    run_id: str = "made-up-run",
+    week: str = "2026-W48",
+    answer: Answer = "right",
+    session_id: str = "made-up-session",
+    check_id: str = "made-up-check",
+) -> AuditRow:
+    """A label of one run, its packet where the audit writes it."""
+    return AuditRow(
+        kind="audit",
+        row_id=new_id(),
+        at="2026-11-28T15:00:00.000000Z",
+        experiment="",
+        config_ids=(),
+        code_revision="unknown",
+        body=AuditBody(
+            week=week,
+            session_id=session_id,
+            run_id=run_id,
+            check_id=check_id,
+            check_hash=CHECK_HASH,
+            strength="verifies",
+            answer=answer,
+            packet=f"audit/{session_id}/{run_id}.txt",
+            packet_hash="b" * 64,
         ),
     )
 

@@ -14,6 +14,7 @@ type Side = Literal["baseline", "candidate"]
 type RunSetSide = Literal["baseline", "candidate", ""]
 type BakeoffStage = Literal["rule", "candidate", "soak", "choice"]
 type Expected = Literal["wrong", "right"]
+type Answer = Literal["right", "wrong"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -165,6 +166,27 @@ class PlantedBody:
 
 
 @dataclass(frozen=True, slots=True)
+class AuditBody:
+    """Your label of one run that its check passed: was the run right or wrong?
+
+    `week` is the ISO week the label was given in, such as `2026-W48`. The
+    check is the one whose verdict passed the run. `packet` is the path,
+    below the store, of the text you were shown, and `packet_hash` its
+    SHA-256, so the ledger holds no text of a message.
+    """
+
+    week: str
+    session_id: str
+    run_id: str
+    check_id: str
+    check_hash: str
+    strength: Strength
+    answer: Answer
+    packet: str
+    packet_hash: str
+
+
+@dataclass(frozen=True, slots=True)
 class PlanRow:
     """An experiment's plan. `config_ids` are the baseline's and the candidate's."""
 
@@ -265,6 +287,20 @@ class PlantedRow:
     v: int = 1
 
 
+@dataclass(frozen=True, slots=True)
+class AuditRow:
+    """One run you labelled. It names no experiment and no config id."""
+
+    kind: Literal["audit"]
+    row_id: str
+    at: str
+    experiment: str
+    config_ids: tuple[str, ...]
+    code_revision: str
+    body: AuditBody
+    v: int = 1
+
+
 type LedgerRow = (
     PlanRow
     | StartRow
@@ -273,6 +309,7 @@ type LedgerRow = (
     | CorrectionRow
     | BakeoffRow
     | PlantedRow
+    | AuditRow
 )
 
 
@@ -296,6 +333,10 @@ class ExperimentLedger(Protocol):
     For a check's planted cases, `refused_row` refuses a row whose counts
     are not those of its cases, whose case names repeat or break the rule
     of a job id, or that has fewer than 5 wrong cases or 2 right ones.
+
+    For the audit, `refused_row` refuses a row whose session and run are
+    labelled by a row already there, in any week, with `conflict`: a run
+    is labelled once, ever.
     """
 
     async def append(self, row: LedgerRow) -> Failure | None:

@@ -65,6 +65,9 @@ from lamplighter.ports.executor import (
     refused_command,
 )
 from lamplighter.ports.experiment_ledger import (
+    Answer,
+    AuditBody,
+    AuditRow,
     BakeoffBody,
     BakeoffRow,
     BakeoffStage,
@@ -239,6 +242,9 @@ __all__ = [
     "HarnessAgentSpec",
     "Job",
     "RunnerAgentSpec",
+    "Answer",
+    "AuditBody",
+    "AuditRow",
     "BakeoffBody",
     "Expected",
     "LEAST_RIGHT_CASES",

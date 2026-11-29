@@ -43,7 +43,7 @@ from lamplighter.ports import (
 )
 from tests.bench.test_run_set import PLAN, built_run_set, whole_trials
 from tests.bench_kit import HARBOR_VERSION, RULE, USER, Bench, git
-from tests.ledger_kit import bakeoff_candidate, bakeoff_rule, planted
+from tests.ledger_kit import audited, bakeoff_candidate, bakeoff_rule, planted
 from tests.test_bench_trial import quick_settings
 
 NAME = "made-up"
@@ -290,6 +290,15 @@ def test_a_planted_row_is_printed_with_its_check_and_its_counts(bench: Bench) ->
     [line] = bench.out.getvalue().splitlines()
     assert line.split("  ", 4)[4] == (
         "made-up-check caught 3 of 5 wrong cases, passed 1 of 2 right"
+    )
+
+
+def test_a_label_is_printed_with_its_check_run_and_answer(bench: Bench) -> None:
+    assert asyncio.run(bench.ledger.append(audited(answer="wrong"))) is None
+    assert asyncio.run(show_ledger(bench.parts(), None)) == 0
+    [line] = bench.out.getvalue().splitlines()
+    assert line.split("  ", 4)[4] == (
+        "made-up-check passed made-up-run, labelled wrong"
     )
 
 

@@ -4,6 +4,7 @@ from collections.abc import Sequence
 
 from lamplighter.bench import GateDecision, RunSet, SideSummary
 from lamplighter.ports import (
+    AuditRow,
     BakeoffRow,
     CorrectionRow,
     DecisionRow,
@@ -113,6 +114,9 @@ def ledger_line(row: LedgerRow) -> str:
                 f"{planted.check} caught {planted.caught} of {planted.wrong} wrong"
                 f" cases, passed {planted.passed} of {planted.right} right"
             )
+        case AuditRow():
+            label = row.body
+            what = f"{label.check_id} passed {label.run_id}, labelled {label.answer}"
     return f"{head}  {what}"
 
 

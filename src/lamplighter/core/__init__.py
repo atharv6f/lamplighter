@@ -3,6 +3,7 @@
 from lamplighter.core import harness_texts
 from lamplighter.core.approval_step import Waiting
 from lamplighter.core.arguments_check import problems, unsupported
+from lamplighter.core.audit_report import audit_lines, iso_week
 from lamplighter.core.chat_session import Wake, drive
 from lamplighter.core.config_id import config_id, portable_config_id
 from lamplighter.core.context_settings import ContextSettings
@@ -59,6 +60,8 @@ from lamplighter.core.usable_reply import ReplyReason, ReplyVerdict, judge_reply
 from lamplighter.core.wilson import wilson_bounds, wilson_text
 
 __all__ = [
+    "audit_lines",
+    "iso_week",
     "wilson_bounds",
     "wilson_text",
     "CANCELLED",
