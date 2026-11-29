@@ -161,6 +161,49 @@ def test_a_job_s_run_is_judged_by_the_check_it_names_as_claimed(
     )
 
 
+def test_a_job_whose_wake_test_finds_nothing_new_is_skipped_unseen(
+    short_tmp: Path,
+) -> None:
+    made = served(short_tmp)
+    due = "2026-11-26T07:40:00.000Z"
+    held = HeldCheck(hashlib.sha256(SCRIPT).hexdigest(), {}, {due: "nothing_new"})
+    check = FakeCheck({"notes-new": held})
+    built = made.parts.tooling
+
+    def checking(blobs: BlobStore) -> Tooling:
+        return dataclasses.replace(built(blobs), check=check)
+
+    parts = dataclasses.replace(made.parts, tooling=checking)
+
+    async def scene() -> int:
+        (made.folder / "checks").mkdir()
+        (made.folder / "checks" / "notes-new.sh").write_bytes(SCRIPT)
+        (made.folder / JOBS_FILE).write_text(JOBS + 'wake_test = "notes-new"\n')
+        running = asyncio.ensure_future(run_service(made.config, parts))
+        await until_in_time(lambda: bool(check.wake_calls), made.clock, "test it")
+        # A tick or two more, so the turn's end settles the occurrence.
+        for _ in range(40):
+            await made.clock.advance(1.0)
+            await asyncio.sleep(0.002)
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scene()) == 0
+    (row,) = ledger_rows(made.folder)
+    assert (row.key, row.state, row.reason) == (
+        "notes@2026-11-26T07:40:00Z",
+        "skipped",
+        "nothing_new",
+    )
+    ((ref, job_id, due_at),) = check.wake_calls
+    assert (ref, job_id, due_at) == (CheckRef("notes-new", held.hash), "notes", due)
+    # No run started, so no model was asked and nothing was sent.
+    events = session_events(made.folder, row.session_id or "")
+    assert [event.type for event in events] == ["session_started", "wake_checked"]
+    assert made.model.begun == 0
+    assert sent_starting(made.api, "") == []
+
+
 # Once a day at 03:00 UTC, which is 16:45 in the owner's zone, so it does
 # not come due while the test runs.
 PRIVATE = (

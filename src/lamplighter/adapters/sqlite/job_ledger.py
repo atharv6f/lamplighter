@@ -110,7 +110,7 @@ class SqliteJobLedger:
                 "SELECT state FROM occurrences WHERE key = ?", (key,)
             ).fetchone()
             before = None if found is None else cast(OccurrenceState, found[0])
-            refused = check_move(before, state, at, _SOURCE)
+            refused = check_move(before, state, reason, at, _SOURCE)
             if refused is not None or before == state:
                 return refused
             connection.execute(

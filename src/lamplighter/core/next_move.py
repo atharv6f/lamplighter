@@ -67,6 +67,8 @@ from lamplighter.core.run_view import (
 )
 from lamplighter.core.undo_pending import PendingUndo
 from lamplighter.ports import (
+    JOBS_CHANNEL,
+    CheckRef,
     ErrorEvent,
     Failure,
     Inbound,
@@ -95,6 +97,14 @@ class FinishUndo:
 @dataclass(frozen=True, slots=True)
 class Idle:
     """Nothing to do: no open run and no waiting row."""
+
+
+@dataclass(frozen=True, slots=True)
+class WakeTest:
+    """Run the job's wake test before its message starts a run, and save its answer."""
+
+    row: InboxEntry
+    ref: CheckRef
 
 
 @dataclass(frozen=True, slots=True)
@@ -244,6 +254,7 @@ type Move = (
     FinishRouting
     | FinishUndo
     | Idle
+    | WakeTest
     | DropStops
     | DropPress
     | StartRun
@@ -299,7 +310,7 @@ def next_move(
     if view.pending_undo is not None:
         return FinishUndo(view.pending_undo)
     if view.run_id is None:
-        return _with_no_run(view, rows)
+        return _with_no_run(view, rows, spec)
     if view.ending is not None:
         stops = tuple(row for row in rows if is_stop(row.inbound))
         return CloseRun(view.ending, stops)
@@ -344,12 +355,15 @@ def _event_id(inbound: Inbound) -> str:
     return inbound_event_id(inbound.channel, inbound.native_id)
 
 
-def _with_no_run(view: RunView, rows: Sequence[InboxEntry]) -> Move:
+def _with_no_run(view: RunView, rows: Sequence[InboxEntry], spec: RunSpec) -> Move:
     if not rows:
         return Idle()
     if _is_press(rows[0]):
         # A press never starts a run.
         return DropPress(rows[0], new_session=not view.session_exists)
+    wake = _wake_test(view, rows[0], spec)
+    if wake is not None:
+        return wake
     leading_stop = is_stop(rows[0].inbound)
     front: list[InboxEntry] = []
     for row in rows:
@@ -359,6 +373,21 @@ def _with_no_run(view: RunView, rows: Sequence[InboxEntry]) -> Move:
     if leading_stop:
         return DropStops(tuple(front), new_session=not view.session_exists)
     return StartRun(tuple(front), new_session=not view.session_exists)
+
+
+def _wake_test(view: RunView, row: InboxEntry, spec: RunSpec) -> WakeTest | None:
+    # Only the job's own message is tested, and only once: an answer of
+    # nothing new uses the message up, and any other lets the run start.
+    inbound = row.inbound
+    if (
+        spec.wake is None
+        or inbound.channel != JOBS_CHANNEL
+        or inbound.kind != "message"
+    ):
+        return None
+    if _event_id(inbound) in view.wake_checks:
+        return None
+    return WakeTest(row, spec.wake)
 
 
 def _in_open_run(

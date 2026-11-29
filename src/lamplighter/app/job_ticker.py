@@ -389,15 +389,24 @@ def job_spec(
     """Give a job's run spec: its settings, its check, and the private tools if private.
 
     It is private when the job is, or when the session has become private,
-    as when you attach to it with --private. The check's hash is the one
-    its row kept at the claim, never the file's now, so every run of the
-    occurrence is judged by the same script.
+    as when you attach to it with --private. The hashes of the check and
+    the wake test are the ones its row kept at the claim, never the files'
+    now, so every run of the occurrence is judged by the same scripts.
     """
     job = job_of(row)[0]
     private = job.private or session_private
     each = private_tooling if private else tooling
     settings = job_settings(config, row)
-    return run_spec(settings, each, code_revision, private, _check_of(row, job))
+    spec = run_spec(settings, each, code_revision, private, _check_of(row, job))
+    return dataclasses.replace(spec, wake=_wake_of(row, job))
+
+
+def _wake_of(row: OccurrenceRow, job: ScheduledJob) -> CheckRef | None:
+    # A row whose wake test was missing is refused before its run starts,
+    # as one whose check was missing is.
+    if job.wake_test is None or row.wake_hash in (None, MISSING_CHECK):
+        return None
+    return CheckRef(job.wake_test, row.wake_hash)
 
 
 def _check_of(row: OccurrenceRow, job: ScheduledJob) -> CheckRef:

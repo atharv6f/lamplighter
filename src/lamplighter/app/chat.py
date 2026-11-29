@@ -597,6 +597,7 @@ def run_spec(
         work_dir=os.path.realpath(config.tools.work_dir),
         kind="chat",
         check=check,
+        wake=None,
     )
 
 

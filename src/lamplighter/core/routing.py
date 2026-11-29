@@ -46,7 +46,7 @@ async def use_up_with_no_run(
     """
     seq = view.last_seq
     if new_session:
-        started = _session_started(rows[0].inbound, utc_text(deps.clock.now()))
+        started = session_started(rows[0].inbound, utc_text(deps.clock.now()))
         saved = await deps.log.append(session_id, (started,), view.last_seq)
         if isinstance(saved, Failure):
             return saved
@@ -77,7 +77,7 @@ async def start_run(
     at = utc_text(deps.clock.now())
     batch: list[NewEvent] = []
     if new_session:
-        batch.append(_session_started(first, at))
+        batch.append(session_started(first, at))
     batch.append(
         NewEvent(
             type=RUN_STARTED,
@@ -130,7 +130,8 @@ async def take_messages(
     return saved if isinstance(saved, Failure) else None
 
 
-def _session_started(inbound: Inbound, at: str) -> NewEvent:
+def session_started(inbound: Inbound, at: str) -> NewEvent:
+    """Give the first event of a new session, which names where it came from."""
     return NewEvent(
         type=SESSION_STARTED,
         v=READ_VERSION[SESSION_STARTED],

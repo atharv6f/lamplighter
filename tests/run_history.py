@@ -108,6 +108,7 @@ SPEC = RunSpec(
     work_dir=WORK_DIR,
     kind="chat",
     check=CLAIMS_REF,
+    wake=None,
 )
 TOOLS: dict[str, ToolEntry] = {
     entry.spec.name: entry for entry in StubTools(FakeClock()).list_tools()

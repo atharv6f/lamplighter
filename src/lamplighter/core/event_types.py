@@ -8,6 +8,7 @@ from lamplighter.ports import (
     RUN_STARTED,
     UNDO_PLANNED,
     USER_MESSAGE,
+    WAKE_CHECKED,
 )
 
 SESSION_STARTED = "session_started"
@@ -55,4 +56,5 @@ READ_VERSION = {
     UNDO_PLANNED: 1,
     EFFECTS_UNDONE: 1,
     ANSWER_NOT_TAKEN: 1,
+    WAKE_CHECKED: 1,
 }

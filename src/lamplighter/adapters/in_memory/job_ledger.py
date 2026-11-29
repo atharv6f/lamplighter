@@ -80,7 +80,7 @@ class InMemoryJobLedger:
         """Move a row to a new state, with the reason and time of an end state."""
         row = self._rows.get(key)
         failed = self._failed() or check_move(
-            None if row is None else row.state, state, at, _SOURCE
+            None if row is None else row.state, state, reason, at, _SOURCE
         )
         if failed is not None or row is None or row.state == state:
             return failed

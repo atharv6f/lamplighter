@@ -38,6 +38,7 @@ from lamplighter.ports import (
     RUN_END,
     RUN_STARTED,
     USER_MESSAGE,
+    WAKE_CHECKED,
     CheckRef,
     CheckVerdict,
     CodeReason,
@@ -263,11 +264,15 @@ class RunView:
     your yes whose `effects_undone` is not saved yet. `run_number` is the
     open run's place among the session's runs, counted from 1, as the
     footer and `undo` name it.
+
+    `wake_checks` are the ids of the job's messages whose wake test has
+    been run, so a test whose answer is saved is never run again.
     """
 
     last_seq: int
     session_exists: bool
     event_ids: Mapping[str, int]
+    wake_checks: frozenset[str] = frozenset()
     session_private: bool = False
     tainted: bool = False
     open_requests: int = 0
@@ -338,6 +343,7 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
             last_seq=events[-1].seq if events else 0,
             session_exists=bool(events),
             event_ids={event.event_id: event.seq for event in events},
+            wake_checks=_wake_checks(events),
             session_private=session_is_private(events),
             tainted=any(holds_outside_text(event) for event in events),
             open_requests=sum(not request.closed for request in requests.values()),
@@ -358,6 +364,17 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
             message="An event of the session does not fit its type.",
             source=_SOURCE,
         )
+
+
+def _wake_checks(events: Sequence[Event]) -> frozenset[str]:
+    found: set[str] = set()
+    for event in events:
+        if event.type == WAKE_CHECKED:
+            row_event = event.payload.get("row_event")
+            if not isinstance(row_event, str):
+                raise ValueError("a wake check names no message")
+            found.add(row_event)
+    return frozenset(found)
 
 
 def _open_run_start(events: Sequence[Event]) -> int | None:
@@ -391,6 +408,7 @@ def _run_view(
         last_seq=base.last_seq,
         session_exists=base.session_exists,
         event_ids=base.event_ids,
+        wake_checks=base.wake_checks,
         session_private=base.session_private,
         tainted=base.tainted,
         open_requests=base.open_requests,

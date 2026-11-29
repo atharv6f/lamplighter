@@ -19,7 +19,14 @@ from lamplighter.ports.blob_check import (
 )
 from lamplighter.ports.blob_store import BlobHandle, BlobStore
 from lamplighter.ports.channel import Capabilities, Channel
-from lamplighter.ports.check import MOST_SCRIPT_BYTES, Check, CheckRef
+from lamplighter.ports.check import (
+    MOST_SCRIPT_BYTES,
+    MOST_WAKE_EVIDENCE_CHARS,
+    Check,
+    CheckRef,
+    WakeAnswer,
+    WakeResult,
+)
 from lamplighter.ports.clock import Clock, utc_text
 from lamplighter.ports.conversations import Conversations, check_conversation
 from lamplighter.ports.derived_ids import (
@@ -64,6 +71,7 @@ from lamplighter.ports.event_log import (
     RUN_STARTED,
     UNDO_PLANNED,
     USER_MESSAGE,
+    WAKE_CHECKED,
     Event,
     EventLog,
     NewEvent,
@@ -123,6 +131,7 @@ from lamplighter.ports.job_ledger import (
     CHECKED_ROW_VERSION,
     END_STATES,
     MISSING_CHECK,
+    NOTHING_NEW,
     JobLedger,
     OccurrenceMode,
     OccurrenceRow,
@@ -251,6 +260,9 @@ __all__ = [
     "CheckOutcome",
     "CheckRef",
     "MOST_SCRIPT_BYTES",
+    "MOST_WAKE_EVIDENCE_CHARS",
+    "WakeAnswer",
+    "WakeResult",
     "CheckVerdict",
     "Evidence",
     "EvidenceKind",
@@ -282,6 +294,7 @@ __all__ = [
     "DeliverTo",
     "END_STATES",
     "MISSING_CHECK",
+    "NOTHING_NEW",
     "CHECKED_ROW_VERSION",
     "check_move",
     "check_tick_rows",
@@ -419,6 +432,7 @@ __all__ = [
     "ToolResultPart",
     "ToolSpec",
     "USER_MESSAGE",
+    "WAKE_CHECKED",
     "ANSWER_NOT_TAKEN",
     "APPROVAL_ANSWERED",
     "Upcaster",

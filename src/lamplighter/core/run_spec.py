@@ -74,6 +74,11 @@ class RunSpec:
     trial's and your reply in a job's session, is judged by the claim
     check whatever the spec says, so a job's script never judges what you
     asked for yourself.
+
+    `wake` is the wake test of a job's run, with the hash its file had at
+    the claim, which is run before the run starts, or None for a run with
+    none. It is not in the config id: it decides whether a run starts,
+    and nothing of how a run behaves once it has.
     """
 
     config_id: str
@@ -99,6 +104,7 @@ class RunSpec:
     work_dir: str
     kind: RunKind
     check: CheckRef
+    wake: CheckRef | None
 
     def model(self, name: str) -> NamedModel:
         """Give the model entry of this name. The settings name each one once."""

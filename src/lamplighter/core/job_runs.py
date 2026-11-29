@@ -14,8 +14,10 @@ from lamplighter.core.progress_text import open_run_id
 from lamplighter.core.run_view import view_of
 from lamplighter.ports import (
     JOBS_CHANNEL,
+    NOTHING_NEW,
     RUN_END,
     RUN_STARTED,
+    WAKE_CHECKED,
     Event,
     Failure,
     Inbound,
@@ -95,11 +97,14 @@ def result_waiting_line(row: OccurrenceRow, zone: ZoneInfo) -> str:
 def run_is_open(events: Sequence[Event]) -> bool:
     """Say whether an occurrence's session has a run that has not ended.
 
-    A session with no events has not started its run yet, which counts as
-    open, so a kill between the claim and the run does not let the next
-    occurrence of the job start beside it.
+    A session that has not started its run yet counts as open, so a kill
+    between the claim and the run, or between the wake test and the run,
+    does not let the next occurrence of the job start beside it. One whose
+    wake test found nothing new will start none, so it is not.
     """
-    return not events or open_run_id(events) is not None
+    if not any(event.type == RUN_STARTED for event in events):
+        return _before_any_run(events) is None
+    return open_run_id(events) is not None
 
 
 def settle(
@@ -113,13 +118,22 @@ def settle(
     """
     run = _first_run(events)
     if run is None:
-        return None
+        return _before_any_run(events)
     ended = run[-1] if run[-1].type == RUN_END else None
     if ended is None:
         return _while_open(row, events)
     if any(event.type == APPROVAL_EXPIRED for event in run):
         return Settled("expired", None)
     return _after_end(row, run, ended, outbox_rows)
+
+
+def _before_any_run(events: Sequence[Event]) -> Settled | None:
+    # A wake test that found nothing new used the job's message up, so no
+    # run will start: the occurrence is skipped.
+    for event in events:
+        if event.type == WAKE_CHECKED and event.payload.get("result") == "nothing_new":
+            return Settled("skipped", NOTHING_NEW)
+    return None
 
 
 def _while_open(row: OccurrenceRow, events: Sequence[Event]) -> Settled | None:
