@@ -64,6 +64,7 @@ from lamplighter.ports import (
     canonical_json,
     config_record_id,
     from_plain,
+    read_saved_json,
 )
 
 SOURCE = "config_record"
@@ -206,6 +207,18 @@ def config_from_record(record: JsonObject, place: Place) -> Config:
         checkout=place.checkout,
         stored_as=config_record_id(record),
     )
+
+
+def record_of(data: bytes) -> JsonObject:
+    """Read a stored config's file back into its record.
+
+    Raises ValueError when the bytes are not UTF-8 JSON text of an object.
+    Whether the record may be run is `config_from_record`'s to say.
+    """
+    record = read_saved_json(data.decode("utf-8"))
+    if not isinstance(record, dict):
+        raise ValueError("a stored config is a JSON object")
+    return record
 
 
 def own_folder_of(record: JsonObject) -> OwnFolder:

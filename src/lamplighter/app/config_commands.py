@@ -11,6 +11,7 @@ from lamplighter.app.active_config import NO_CONFIG
 from lamplighter.app.config import load_config
 from lamplighter.app.config_files import changed_files, config_files, files_diff
 from lamplighter.app.config_record import config_record, refused_config
+from lamplighter.app.stored_configs import LEAST_PREFIX, stored_id
 from lamplighter.core import typed_answer
 from lamplighter.ports import (
     Approval,
@@ -37,9 +38,6 @@ QUESTION = "Use your draft? Type yes: "
 DRAFT_REASON = "Your draft."
 # A put still going on is never this old, so what is left is a cut write.
 _CUT_WRITE_AGE = timedelta(days=1)
-# The fewest characters of an id that may name a config, as the rows'
-# messages show it.
-_LEAST_PREFIX = 8
 
 
 @dataclass(frozen=True, slots=True)
@@ -186,7 +184,7 @@ async def diff_configs(parts: ConfigParts, old: str, new: str) -> int:
     """Print the unified diff of two stored configs, file by file."""
     records: list[JsonObject] = []
     for named in (old, new):
-        config_id = await _stored_id(parts, named)
+        config_id = await stored_id(parts.configs, named)
         if isinstance(config_id, Failure):
             return _failed(parts, config_id)
         record = await parts.configs.get(config_id)
@@ -194,9 +192,9 @@ async def diff_configs(parts: ConfigParts, old: str, new: str) -> int:
             return _failed(parts, record)
         records.append(record)
     diff = files_diff(
-        old[:_LEAST_PREFIX],
+        old[:LEAST_PREFIX],
         config_files(records[0]),
-        new[:_LEAST_PREFIX],
+        new[:LEAST_PREFIX],
         config_files(records[1]),
     )
     parts.out.write(diff or "The two configs are the same.\n")
@@ -304,7 +302,7 @@ def _print_changed(parts: ConfigParts, active: JsonObject, draft: JsonObject) ->
 
 async def _named_or_active(parts: ConfigParts, named: str | None) -> str | Failure:
     if named is not None:
-        return await _stored_id(parts, named)
+        return await stored_id(parts.configs, named)
     rows = await parts.rollout.rows()
     if isinstance(rows, Failure):
         return rows
@@ -316,30 +314,8 @@ async def _named_or_active(parts: ConfigParts, named: str | None) -> str | Failu
     return active
 
 
-async def _stored_id(parts: ConfigParts, named: str) -> str | Failure:
-    # A whole id, or a start of one that names one stored config.
-    ids = await parts.configs.ids()
-    if isinstance(ids, Failure):
-        return ids
-    found = [
-        config_id
-        for config_id in ids
-        if len(named) >= _LEAST_PREFIX and config_id.startswith(named)
-    ]
-    if len(found) == 1:
-        return found[0]
-    reason = "names more than one" if found else "names no"
-    return Failure(
-        kind="invalid_input",
-        effect="none",
-        message=f"{named[:64]!r} {reason} stored config. Give at least"
-        f" {_LEAST_PREFIX} characters of its id.",
-        source="config",
-    )
-
-
 def _short(config_id: str | None) -> str:
-    return "none" if config_id is None else config_id[:_LEAST_PREFIX]
+    return "none" if config_id is None else config_id[:LEAST_PREFIX]
 
 
 def _failed(parts: ConfigParts, failure: Failure) -> int:

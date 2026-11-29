@@ -6,6 +6,7 @@ kill or interrupt the whole chain at once: the child, the start script,
 """
 
 import asyncio
+import dataclasses
 import fcntl
 import json
 import os
@@ -19,8 +20,17 @@ from pathlib import Path
 from lamplighter.adapters.harbor_jobs import HarborJobs, HarborPaths
 from lamplighter.app.code_revision import REPO_ROOT, code_revision
 from lamplighter.app.config import load_config
+from lamplighter.app.config_record import config_record
 from lamplighter.app.main import settings_portable_id
-from lamplighter.ports import HarnessAgentSpec, Job, from_plain, to_plain
+from lamplighter.ports import (
+    HarnessAgentSpec,
+    Job,
+    canonical_json,
+    config_record_id,
+    from_plain,
+    to_plain,
+)
+from tests.config_kit import with_skill
 from tests.container_kit import command_user
 from tests.test_bench_trial import quick_settings
 
@@ -61,6 +71,7 @@ def harness_job(bench: Path, run_set: str, task: str, attempts: int = 1) -> Job:
     agent = HarnessAgentSpec(
         kind="harness",
         settings=str(settings),
+        config=None,
         shell_path=SHELL_PATH,
         budget_micro_dollars=BUDGET,
         portable_config_id=portable,
@@ -68,6 +79,25 @@ def harness_job(bench: Path, run_set: str, task: str, attempts: int = 1) -> Job:
         run_as=command_user(),
     )
     return Job(run_set, (task,), attempts, 2, False, agent)
+
+
+def stored_job(bench: Path, run_set: str, task: str) -> Job:
+    """A job of the harness on a stored config, which has a skill no folder holds.
+
+    The config is that of the settings copy with one more skill, kept in
+    `config.json` beside the copy, and the planned id is its id.
+    """
+    job = harness_job(bench, run_set, task)
+    agent = job.agent
+    assert isinstance(agent, HarnessAgentSpec)
+    settings = Path(agent.settings)
+    record = with_skill(config_record(load_config(settings)))
+    config = settings.with_name("config.json")
+    config.write_text(canonical_json(record), encoding="utf-8")
+    stored = dataclasses.replace(
+        agent, config=str(config), portable_config_id=config_record_id(record)
+    )
+    return dataclasses.replace(job, agent=stored)
 
 
 def child_run(paths: HarborPaths, job: Job) -> subprocess.Popen[bytes]:

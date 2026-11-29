@@ -92,6 +92,22 @@ class FixesThePort(HarnessAgent):
     )
 
 
+class LoadsASkill(HarnessAgent):
+    """Loads the skill named read-first, then fixes the line."""
+
+    trial = staticmethod(
+        scripted(
+            _calls(
+                ToolCallPart(
+                    id="k", name="load_skill", arguments={"name": "read-first"}
+                )
+            ),
+            _calls(_FIX),
+            _DONE,
+        )
+    )
+
+
 class DoesNothing(HarnessAgent):
     """Says it is done and changes nothing."""
 

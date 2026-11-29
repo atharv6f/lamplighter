@@ -63,12 +63,14 @@ def bench(tmp_path: Path) -> Bench:
 def _plan(bench: Bench, split: SplitName = "held_out", same: bool = False) -> int:
     candidate = bench.baseline if same else bench.candidate
     return asyncio.run(
-        plan_experiment(bench.parts(), NAME, bench.baseline, candidate, split, "")
+        plan_experiment(
+            bench.parts(), NAME, bench.baseline, (bench.baseline, candidate), split, ""
+        )
     )
 
 
 def _experiment(bench: Bench) -> int:
-    return asyncio.run(run_experiment(bench.parts(), NAME))
+    return asyncio.run(run_experiment(bench.parts(), NAME, bench.baseline))
 
 
 def _loose(
@@ -288,7 +290,7 @@ def test_an_experiment_cut_off_at_any_point_and_run_again_writes_each_row_once(
             jobs=_StoppingJobs(bench, points),
         )
         try:
-            asyncio.run(run_experiment(parts, NAME))
+            asyncio.run(run_experiment(parts, NAME, bench.baseline))
         except _Stop:
             points_tried += 1
         else:
@@ -353,11 +355,16 @@ def test_settings_changed_since_the_plan_are_refused_before_the_start(
     bench: Bench,
 ) -> None:
     _plan(bench)
-    bench.baseline.write_text(bench.baseline.read_text() + "\n# A made-up change.\n")
+    planned = bench.baseline.read_text()
+    bench.baseline.write_text(planned + "\n# A made-up change.\n")
     assert _experiment(bench) == 1
-    assert "are not those the plan names. Plan a new experiment." in bench.said()
+    assert "is not the one the plan names. Plan a new experiment." in bench.said()
     assert [k for k, _, _ in bench.kinds()] == ["plan"]
     assert bench.jobs.jobs == []
+    # The refused copy is not kept: with the planned settings back, it runs.
+    bench.baseline.write_text(planned)
+    assert _experiment(bench) == 0
+    assert bench.kinds() == WHOLE
 
 
 # The refusals of `bench run`.
@@ -680,5 +687,5 @@ def _older(row: LedgerRow) -> LedgerRow:
 def test_a_decision_reads_run_sets_kept_before_their_ladders(bench: Bench) -> None:
     assert _plan(bench) == 0
     parts = dataclasses.replace(bench.parts(), ledger=_OlderLedger(bench))
-    assert asyncio.run(run_experiment(parts, NAME)) == 0
+    assert asyncio.run(run_experiment(parts, NAME, bench.baseline)) == 0
     assert bench.kinds() == WHOLE

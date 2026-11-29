@@ -16,7 +16,8 @@ from pathlib import Path
 from lamplighter.adapters.builtin_tools import LoadableSkill, ToolSettings
 from lamplighter.adapters.container import AsRoot, ContainerExecutor
 from lamplighter.app.chat import Stores, Tooling, check_schemas, listed, run_spec
-from lamplighter.app.config import Config, load_config
+from lamplighter.app.config import Config, load_config, read_place
+from lamplighter.app.config_record import config_from_record, record_of
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.work_bounds import out_of_bounds
@@ -64,7 +65,9 @@ class TrialRequest:
     """What one trial is given.
 
     `trial_folder` holds the box, which the container sees at the same path,
-    and `harness/`, which no container sees. The job folder is the folder
+    and `harness/`, which no container sees. `config` is a stored config's
+    file, or None when `settings` holds the config; with one, `settings`
+    says only where the trial runs. The job folder is the folder
     above it. The run set stops starting trials once the records in its job
     folder add up to `budget_micro_dollars`. The two planned values are
     what the run set was planned with, and a trial on anything else does
@@ -76,6 +79,7 @@ class TrialRequest:
     user: tuple[int, int]
     trial_folder: Path
     settings: Path
+    config: Path | None
     shell_path: str
     budget_micro_dollars: int
     planned_portable_id: str
@@ -126,8 +130,9 @@ class _Built:
 async def run_trial(parts: TrialParts, request: TrialRequest) -> TrialRecord:
     """Run one trial, write its record last, and give the record.
 
-    The settings copy is read with its own checks, and then its work
-    folder, scratch folder and command path are those of the trial.
+    The trial's config is read with its own checks, as `trial_config`
+    says, and then its work folder, scratch folder and command path are
+    those of the trial.
     """
     began = parts.clock.monotonic()
     config = trial_config(request)
@@ -152,11 +157,20 @@ async def run_trial(parts: TrialParts, request: TrialRequest) -> TrialRecord:
 
 
 def trial_config(request: TrialRequest) -> Config:
-    """Read the settings copy, with the trial's folders and command path in it.
+    """Read the trial's config, with the trial's folders and command path in it.
 
-    Raises ValueError as `load_config` does.
+    A stored config's texts are those of its record, held in memory, so
+    nothing of it is written into the work folder. Raises ValueError as
+    `load_config` or `config_from_record` does, and OSError when a file
+    cannot be read.
     """
-    config = load_config(request.settings)
+    config = (
+        load_config(request.settings)
+        if request.config is None
+        else config_from_record(
+            record_of(request.config.read_bytes()), read_place(request.settings)
+        )
+    )
     box = request.trial_folder / "box"
     tools = dataclasses.replace(
         config.tools,

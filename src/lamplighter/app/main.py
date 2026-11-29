@@ -121,6 +121,7 @@ from lamplighter.app.secrets import (
     key_refusal,
     scan_store,
 )
+from lamplighter.app.stored_configs import configs_folder
 from lamplighter.app.traces import export_spans, reset_cursor
 from lamplighter.app.weights_hash import weights_hash
 from lamplighter.bench import TrialRecord
@@ -403,9 +404,7 @@ def _active(settings: Path) -> Config | Failure:
 
 def config_store(store_dir: str) -> FileConfigStore:
     """Build the store of configs in the store's folder, each checked as it is put."""
-    return FileConfigStore(
-        Path(store_dir) / "loop" / "configs", refused_config, SystemIds()
-    )
+    return FileConfigStore(configs_folder(store_dir), refused_config, SystemIds())
 
 
 def rollout_ledger(store_dir: str) -> FileRolloutLedger:
@@ -960,6 +959,7 @@ def bench_parts(settings: BenchSettings, version: str) -> BenchParts:
         settings=settings,
         harbor_version=version,
         portable_id=settings_portable_id,
+        configs=config_store,
         environ=os.environ,
         secrets=KeychainSecrets(),
         user=(os.getuid(), os.getgid()),

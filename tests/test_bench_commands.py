@@ -65,8 +65,8 @@ def _plan(
         plan_experiment(
             bench.parts(),
             name,
-            baseline or bench.baseline,
-            candidate or bench.candidate,
+            bench.baseline,
+            (baseline or bench.baseline, candidate or bench.candidate),
             split,
             "A made-up note.",
         )
@@ -228,7 +228,7 @@ def test_a_broken_task_set_is_refused_with_its_first_fault(bench: Bench) -> None
 
 def test_the_ledger_prints_one_line_per_row(bench: Bench) -> None:
     _plan(bench)
-    asyncio.run(run_experiment(bench.parts(), NAME))
+    asyncio.run(run_experiment(bench.parts(), NAME, bench.baseline))
     bench.out.truncate(0)
     bench.out.seek(0)
     assert asyncio.run(show_ledger(bench.parts(), None)) == 0
@@ -251,7 +251,7 @@ def test_a_run_set_row_kept_before_its_ladders_prints_without_them(
     bench: Bench,
 ) -> None:
     _plan(bench)
-    asyncio.run(run_experiment(bench.parts(), NAME))
+    asyncio.run(run_experiment(bench.parts(), NAME, bench.baseline))
     row = next(r for r in bench.rows() if isinstance(r, RunSetRow))
     old = dict(row.body.run_set)
     del old["models"], old["ladders"]
@@ -288,7 +288,7 @@ def test_one_experiments_rows_are_printed_in_full_with_the_noise_floor(
     bench: Bench,
 ) -> None:
     _plan(bench, candidate=bench.baseline)
-    asyncio.run(run_experiment(bench.parts(), NAME))
+    asyncio.run(run_experiment(bench.parts(), NAME, bench.baseline))
     bench.out.truncate(0)
     bench.out.seek(0)
     assert asyncio.run(show_ledger(bench.parts(), NAME)) == 0
@@ -390,7 +390,7 @@ def test_show_prints_a_trials_transcript_and_outcome(bench: Bench) -> None:
         {"type": "run_end", "payload": {"reason": "done", "detail": ""}},
     ]
     _plan(bench, split="dev")
-    asyncio.run(run_experiment(bench.parts(), NAME))
+    asyncio.run(run_experiment(bench.parts(), NAME, bench.baseline))
     run_set = f"{NAME}--baseline"
     task = _dev(bench)[0]
     # The second attempt is the second to start.
@@ -450,7 +450,7 @@ def test_no_bench_command_opens_the_services_store(
     assert list_tasks(parts) == 0
     assert asyncio.run(check_tasks(parts)) == 0
     assert _plan(bench) == 0
-    assert asyncio.run(run_experiment(parts, NAME)) == 0
+    assert asyncio.run(run_experiment(parts, NAME, bench.baseline)) == 0
     assert (
         asyncio.run(run_loose(parts, "made-up-loose", HARNESS, (), bench.baseline, ""))
         == 0

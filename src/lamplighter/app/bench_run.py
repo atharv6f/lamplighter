@@ -4,6 +4,10 @@ An experiment can be started again after any interruption. For each side
 it skips the side whose run set is in the ledger, carries on the job of a
 side whose `start` row is there, or writes the `start` row and only then
 starts the job. So no trial of a side exists without its `start` row.
+
+A side is a settings file, or a stored config that runs where the settings
+file of `bench run` says. A plan names a stored config by its file, which
+ends `.json`, and a settings file never does: `bench plan` refuses one.
 """
 
 import dataclasses
@@ -23,6 +27,7 @@ from lamplighter.app.bench_parts import (
     LoadedSettings,
     ledger_rows,
     loaded,
+    loaded_stored,
     revision_fault,
     task_view,
 )
@@ -65,6 +70,11 @@ from lamplighter.ports import (
     utc_text,
 )
 
+# The ending of a stored config's file, as the file store names it. A plan
+# names the file itself, since a side's copy is of its bytes.
+STORED_ENDING = ".json"
+SETTINGS_COPY = "settings.toml"
+CONFIG_COPY = "config.json"
 STALE_PLAN = "The plan was made for other tasks, code or rule. Plan a new experiment."
 CAPPED = "LAMPLIGHTER_BENCH_KEY_IS_CAPPED"
 # Harbor's own agents, each with the options of the bench's baselines.
@@ -95,8 +105,11 @@ class _Owner:
     config_ids: tuple[str, ...]
 
 
-async def run_experiment(parts: BenchParts, name: str) -> int:
-    """Run the planned experiment's baseline, then its candidate, then the gate."""
+async def run_experiment(parts: BenchParts, name: str, settings_file: Path) -> int:
+    """Run the planned experiment's baseline, then its candidate, then the gate.
+
+    `settings_file` says where a side that is a stored config runs.
+    """
     refused = _process_fault(parts, HARNESS)
     revision = parts.revision()
     refused = refused or revision_fault(revision, clean=True)
@@ -114,7 +127,7 @@ async def run_experiment(parts: BenchParts, name: str) -> int:
     if stale is not None:
         return parts.refuse(stale)
     for side in _SIDES:
-        code = await _side(parts, plan, side, revision)
+        code = await _side(parts, plan, side, revision, settings_file)
         if code != 0:
             return code
     return await _decide(parts, plan)
@@ -249,25 +262,21 @@ def _stale(parts: BenchParts, plan: PlanRow, revision: str) -> str | None:
     return STALE_PLAN if now != planned else None
 
 
-async def _side(parts: BenchParts, plan: PlanRow, side: Side, revision: str) -> int:
+async def _side(
+    parts: BenchParts, plan: PlanRow, side: Side, revision: str, settings_file: Path
+) -> int:
     rows = await ledger_rows(parts)
     if isinstance(rows, Failure):
         return parts.refuse(rows.message)
     if any(isinstance(r, RunSetRow) and _of(r, plan, side) for r in rows):
         return 0
     name = f"{plan.experiment}--{side}"
-    named = plan.body.baseline if side == "baseline" else plan.body.candidate
     planned_id = plan.config_ids[_SIDES.index(side)]
-    source = loaded(parts, Path(named.path))
-    copy = source if isinstance(source, str) else _settings_copy(parts, name, source)
+    started = any(isinstance(r, StartRow) and _of(r, plan, side) for r in rows)
+    copy = _checked_copy(parts, plan, side, settings_file, started)
     if isinstance(copy, str):
         return parts.refuse(copy)
-    if (copy.sha256, copy.portable_id) != (named.sha256, planned_id):
-        return parts.refuse(
-            f"The {side}'s settings, {copy.path}, are not those the plan names."
-            " Plan a new experiment."
-        )
-    if not any(isinstance(r, StartRow) and _of(r, plan, side) for r in rows):
+    if not started:
         start = StartRow(
             kind="start",
             row_id=parts.ids.new_id(),
@@ -409,21 +418,87 @@ def _decision(rows: list[LedgerRow], plan: PlanRow) -> GateDecision | Failure:
     return compare(sides["baseline"], sides["candidate"], rule)
 
 
+def _checked_copy(
+    parts: BenchParts, plan: PlanRow, side: Side, settings_file: Path, started: bool
+) -> LoadedSettings | str:
+    # Give the side's copies, checked against the plan, or why not.
+    name = f"{plan.experiment}--{side}"
+    named = plan.body.baseline if side == "baseline" else plan.body.candidate
+    planned_id = plan.config_ids[_SIDES.index(side)]
+    if not started:
+        # No trial reads a copy before the side's start row is written, so
+        # a copy that a refused try left is made again from the files as
+        # they are now: a person who fixes a file can carry on.
+        dropped = _dropped_copies(parts.run_sets() / name)
+        if dropped is not None:
+            return dropped
+    copy = (
+        _stored_copy(parts, name, Path(named.path), settings_file)
+        if named.path.endswith(STORED_ENDING)
+        else _side_settings_copy(parts, name, Path(named.path))
+    )
+    if isinstance(copy, str):
+        return copy
+    if (copy.sha256, copy.portable_id) != (named.sha256, planned_id):
+        return (
+            f"The {side}'s config, {copy.file()}, is not the one the plan names."
+            " Plan a new experiment."
+        )
+    return copy
+
+
+def _dropped_copies(folder: Path) -> str | None:
+    for copy in (folder / SETTINGS_COPY, folder / CONFIG_COPY):
+        try:
+            copy.unlink(missing_ok=True)
+        except OSError as error:
+            return f"The copy {copy} could not be removed: {error.strerror}."
+    return None
+
+
+def _side_settings_copy(
+    parts: BenchParts, run_set_name: str, settings: Path
+) -> LoadedSettings | str:
+    source = loaded(parts, settings)
+    return (
+        source
+        if isinstance(source, str)
+        else _settings_copy(parts, run_set_name, source)
+    )
+
+
 def _settings_copy(
     parts: BenchParts, run_set_name: str, source: LoadedSettings
 ) -> LoadedSettings | str:
+    copy = parts.run_sets() / run_set_name / SETTINGS_COPY
+    failed = _copied(source.path, copy)
+    return failed if failed is not None else loaded(parts, copy)
+
+
+def _stored_copy(
+    parts: BenchParts, run_set_name: str, record: Path, settings_file: Path
+) -> LoadedSettings | str:
+    # The config and the place are copied apart: the plan names the config,
+    # and the place is what this Mac holds when the side starts.
+    folder = parts.run_sets() / run_set_name
+    record_copy = folder / CONFIG_COPY
+    settings_copy = folder / SETTINGS_COPY
+    failed = _copied(record, record_copy) or _copied(settings_file, settings_copy)
+    return failed if failed is not None else loaded_stored(settings_copy, record_copy)
+
+
+def _copied(source: Path, copy: Path) -> str | None:
     # Made once, from the file as it is then. A copy that is there is kept,
-    # so a job that is carried on runs on the settings it started with.
-    copy = parts.run_sets() / run_set_name / "settings.toml"
+    # so a job that is carried on runs on the files it started with.
     try:
         if not copy.exists():
             copy.parent.mkdir(parents=True, exist_ok=True)
             temporary = copy.with_name(f"{copy.name}.new")
-            temporary.write_bytes(source.path.read_bytes())
+            temporary.write_bytes(source.read_bytes())
             temporary.replace(copy)
     except OSError as error:
-        return f"The settings copy {copy} could not be made: {error.strerror}."
-    return loaded(parts, copy)
+        return f"The copy {copy} could not be made: {error.strerror}."
+    return None
 
 
 def _harness_job(
@@ -437,6 +512,7 @@ def _harness_job(
     agent = HarnessAgentSpec(
         kind="harness",
         settings=str(copy.path),
+        config=None if copy.record is None else str(copy.record),
         shell_path=parts.settings.shell_path,
         budget_micro_dollars=parts.settings.run_set_max_micro_dollars,
         portable_config_id=copy.portable_id,
