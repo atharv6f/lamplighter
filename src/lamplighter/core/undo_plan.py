@@ -133,7 +133,7 @@ def _item(effect: Effect, change_set: ChangeSet, state: dict[str, Entry]) -> Und
     The first rule that holds decides the heading. Only "will undo"
     changes `state`, to each path's "before".
     """
-    reason = _cannot_undo(effect, change_set)
+    reason = cannot_undo_reason(effect, change_set)
     if reason is not None:
         return _judged(effect, "cannot_undo", reason)
     paths = change_set.changes
@@ -160,7 +160,8 @@ def _left_by_undo(before: Entry, there: Entry | None) -> Entry:
     return before
 
 
-def _cannot_undo(effect: Effect, change_set: ChangeSet) -> str | None:
+def cannot_undo_reason(effect: Effect, change_set: ChangeSet) -> str | None:
+    """Give why the effect cannot be undone whatever the folder holds, or None."""
     if effect.state in ("intended", "unknown"):
         return NOT_KNOWN
     if effect.action.action_class == "external_message":

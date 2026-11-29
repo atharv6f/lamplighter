@@ -240,7 +240,9 @@ class RunView:
     `open_requests` is the number of the session's questions that no event
     has closed yet. `verdict` is the open run's saved `check_verdict`,
     which a run has at most one of. `pending_undo` is the undo saved at
-    your yes whose `effects_undone` is not saved yet.
+    your yes whose `effects_undone` is not saved yet. `run_number` is the
+    open run's place among the session's runs, counted from 1, as the
+    footer and `undo` name it.
     """
 
     last_seq: int
@@ -252,6 +254,7 @@ class RunView:
     session_size: int | None = None
     pending_undo: PendingUndo | None = None
     run_id: str | None = None
+    run_number: int = 0
     config_id: str | None = None
     step: int = 0
     used_ms: int = 0
@@ -322,7 +325,10 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
         if start is None:
             return base
         run = events[start:]
-        return _run_view(base, run, forced_compaction(events), requests)
+        # No run starts after the open one, so every start counts up to it.
+        number = sum(1 for event in events if event.type == RUN_STARTED)
+        view = _run_view(base, run, forced_compaction(events), requests)
+        return dataclasses.replace(view, run_number=number)
     except ValueError:
         return Failure(
             kind="fatal",

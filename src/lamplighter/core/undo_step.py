@@ -19,7 +19,6 @@ from lamplighter.core.undo_plan import UNDO_TOOL, UndoItem, UndoPlan
 from lamplighter.core.undo_saved import PLAN_TYPE, plan_bytes, saved_plan
 from lamplighter.ports import (
     OWNER_BITS,
-    RUN_STARTED,
     Action,
     Begun,
     BlobStore,
@@ -107,7 +106,7 @@ async def save_undo(
     view = view_of(events)
     if isinstance(view, Failure):
         return view
-    refused = undo_refusal(events, view)
+    refused = undo_refusal(view)
     if refused is not None:
         return Failure(kind="conflict", effect="none", message=refused, source=_SOURCE)
     handle = await deps.blobs.put(plan_bytes(plan), PLAN_TYPE)
@@ -128,17 +127,16 @@ async def save_undo(
     return await deps.log.append(plan.session_id, (planned,), view.last_seq)
 
 
-def undo_refusal(events: Sequence[Event], view: RunView) -> str | None:
+def undo_refusal(view: RunView) -> str | None:
     """Say why the session cannot be undone now, or None when it can."""
     if view.pending_undo is not None:
         return "An earlier undo of this session is not finished yet."
     if view.run_id is None:
         return None
     if view.open_requests:
-        run = sum(1 for event in events if event.type == RUN_STARTED)
         return (
-            f"Run {run} of this session is still open. Answer its question or"
-            " stop it, then undo."
+            f"Run {view.run_number} of this session is still open. Answer its"
+            " question or stop it, then undo."
         )
     return "This session has a run working. Wait for it to end, or stop it, then undo."
 

@@ -78,7 +78,7 @@ async def undo_offered(
     view = view_of(events)
     if isinstance(view, Failure):
         return view
-    refused = undo_refusal(events, view)
+    refused = undo_refusal(view)
     if refused is not None:
         return Failure(kind="conflict", effect="none", message=refused, source=_SOURCE)
     rows = await deps.ledger.effects_of(session_id)

@@ -14,6 +14,7 @@ from lamplighter.core.event_types import (
     REPLY_READY,
     TOOL_RESULT,
 )
+from lamplighter.core.footer_undo import undo_lines
 from lamplighter.core.next_move import EndRun
 from lamplighter.core.reply_footer import with_footer
 from lamplighter.core.run_changes import changes_of_run
@@ -23,6 +24,7 @@ from lamplighter.core.run_view import Ending, RunReason, RunView
 from lamplighter.core.tool_step import harness_result
 from lamplighter.ports import (
     RUN_END,
+    CheckVerdict,
     Failure,
     InboxEntry,
     NewEvent,
@@ -96,11 +98,11 @@ async def end_run(
         batch.append(in_run(view, at, CHECK_VERDICT, verdict_payload(verdict)))
     # Read after the unstarted rows are closed, so the footer sees them as
     # they now stand.
-    effects = await deps.ledger.effects_of(session_id)
-    if isinstance(effects, Failure):
-        return effects
+    text = await _footed(session_id, view, move.text, verdict, deps)
+    if isinstance(text, Failure):
+        return text
     ready = {
-        "text": with_footer(move.text, verdict, changes_of_run(view, effects)),
+        "text": text,
         "kind": move.kind,
         "run_reason": move.reason,
         "run_detail": move.detail,
@@ -108,6 +110,18 @@ async def end_run(
     batch.append(in_run(view, at, REPLY_READY, ready))
     saved = await deps.log.append(session_id, batch, view.last_seq)
     return saved if isinstance(saved, Failure) else None
+
+
+async def _footed(
+    session_id: str, view: RunView, text: str, verdict: CheckVerdict, deps: Deps
+) -> str | Failure:
+    effects = await deps.ledger.effects_of(session_id)
+    if isinstance(effects, Failure):
+        return effects
+    undo = await undo_lines(session_id, view, effects, deps.undoer)
+    if isinstance(undo, Failure):
+        return undo
+    return with_footer(text, verdict, changes_of_run(view, effects), undo)
 
 
 async def close_run(

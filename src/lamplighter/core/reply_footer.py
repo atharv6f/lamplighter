@@ -1,4 +1,4 @@
-"""The footer under every reply: its verdict and what the run changed. Pure.
+"""The footer under every reply: its verdict, what the run changed, and undo. Pure.
 
 Each line is in square brackets, and every line is built from the saved
 verdict and the effect ledger, never from the model's words. So a reply
@@ -18,16 +18,25 @@ _WHITE = re.compile(r"\s+")
 _VERBS = {"write_file": "wrote", "edit_file": "edited"}
 
 
-def with_footer(text: str, verdict: CheckVerdict, changes: Sequence[Change]) -> str:
+def with_footer(
+    text: str,
+    verdict: CheckVerdict,
+    changes: Sequence[Change],
+    undo: Sequence[str] = (),
+) -> str:
     """Give the text with a blank line and the footer after it."""
-    return f"{text}\n\n{footer(verdict, changes)}"
+    return f"{text}\n\n{footer(verdict, changes, undo)}"
 
 
-def footer(verdict: CheckVerdict, changes: Sequence[Change]) -> str:
-    """Give the footer's lines: the check, its evidence, and what was changed.
+def footer(
+    verdict: CheckVerdict, changes: Sequence[Change], undo: Sequence[str] = ()
+) -> str:
+    """Give the footer's lines: the check, its evidence, what was changed, and undo.
 
     The evidence line is there only for a fail or an unknown, and the
-    changes line only when a change of the run happened.
+    changes line only when a change of the run happened. `undo` are the
+    Undo and Cannot undo lines, worked out with the undoer, which this
+    pure code cannot call.
     """
     lines = [_check_line(verdict)]
     if verdict.outcome != "pass":
@@ -35,6 +44,7 @@ def footer(verdict: CheckVerdict, changes: Sequence[Change]) -> str:
     changed = changed_phrases(changes)
     if changed:
         lines.append(f"[Changed: {changed}.]")
+    lines.extend(undo)
     return "\n".join(lines)
 
 

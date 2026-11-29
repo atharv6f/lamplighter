@@ -71,8 +71,12 @@ class Undoing:
         assert made is not None
         return made
 
-    def command(self, change: Change) -> Effect:
-        """Run `change` as a command, with the copy around it, and save its row done."""
+    def command(self, change: Change, reply_seq: int | None = None) -> Effect:
+        """Run `change` as a command, with the copy around it, and save its row done.
+
+        Its row is of the reply at `reply_seq`, or of a made-up one after
+        every seeded event.
+        """
         copies = FolderCopies(str(self.work), self.loop.blobs)
         before = run(copies.before())
         assert isinstance(before, BlobHandle), before
@@ -80,7 +84,7 @@ class Undoing:
         recipe = run(copies.recipe(before))
         assert recipe is not None and recipe["kind"] == "restore_tree", recipe
         self.commands += 1
-        seq = 100 + self.commands
+        seq = 100 + self.commands if reply_seq is None else reply_seq
         action = Action(
             session_id=SESSION,
             reply_seq=seq,
