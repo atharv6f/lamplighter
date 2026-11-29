@@ -125,12 +125,15 @@ READ_PAGE = ToolSpec(
 )
 # A whole copy of each page, for the test whose history must grow past
 # what a trim can take out.
+# Copying alone is easy enough that the model was seen to stop reasoning
+# after a few pages, so the reply before the summary had none to lose. A
+# total to keep gives each step some work to do.
 COPY_ASK = (
     "Read the pages of the made-up report with read_page, page 1 first, one"
     " page per reply, until it says there are no more pages. In each reply,"
-    " copy out the page before word for word, then read the next one. At"
-    " the end, tell me in one line how many pages you read and the sum of"
-    " all the numbers on them."
+    " copy out the page before word for word, add up the numbers on it, and"
+    " give the total of all the pages so far, then read the next one. At"
+    " the end, tell me in one line how many pages you read and that total."
 )
 # Each page names how many there are, so the model reads on rather than
 # deciding the report has ended.
