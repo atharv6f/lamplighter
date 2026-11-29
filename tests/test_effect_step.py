@@ -426,6 +426,9 @@ class KillAfterBegin:
     async def unresolved(self) -> Any:
         return await self.inner.unresolved()
 
+    async def effects_of(self, session_id: str) -> Any:
+        return await self.inner.effects_of(session_id)
+
 
 def test_the_end_of_a_run_closes_a_row_left_open_with_the_not_run_payload() -> None:
     scene = scene_of(asks(put("tea", "mint")))
@@ -492,6 +495,9 @@ class FinishFailsOnce:
 
     async def unresolved(self) -> Any:
         return await self.inner.unresolved()
+
+    async def effects_of(self, session_id: str) -> Any:
+        return await self.inner.effects_of(session_id)
 
 
 def test_a_lost_finish_is_settled_by_the_check_on_the_next_call() -> None:

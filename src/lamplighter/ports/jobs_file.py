@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from lamplighter.ports.failure import Failure
 from lamplighter.ports.json_text import canonical_json
+from lamplighter.ports.value_rules import is_job_id
 
 type Weekday = Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 type DeliverTo = Literal["telegram", "terminal"]
@@ -25,7 +26,6 @@ type DeliverTo = Literal["telegram", "terminal"]
 WEEKDAYS: tuple[Weekday, ...] = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 MOST_BRIEF_CHARS = 4_000
 _SOURCE = "jobs_file"
-_ID = re.compile(r"[a-z][a-z0-9-]{0,39}")
 _TIME = re.compile(r"([01][0-9]|2[0-3]):[0-5][0-9]")
 # The years 2000 to 2999. A year at either end of what Python's dates hold
 # would put the instant outside them in some zones, and a tick would raise.
@@ -194,7 +194,7 @@ def _job(
     item: Mapping[str, object], number: int, limits: JobLimits
 ) -> ScheduledJob | Failure:
     raw_id = item.get("id")
-    valid_id = isinstance(raw_id, str) and _ID.fullmatch(raw_id) is not None
+    valid_id = isinstance(raw_id, str) and is_job_id(raw_id)
     where = f'job "{raw_id}"' if valid_id else f"job {number}"
     for key, check in _CHECKS:
         if key in item:
@@ -275,7 +275,7 @@ def _whole_in(low: int, high: int) -> Callable[[object], bool]:
 
 def _check_id(value: object, limits: JobLimits) -> str | None:
     del limits
-    if isinstance(value, str) and _ID.fullmatch(value):
+    if isinstance(value, str) and is_job_id(value):
         return None
     return (
         "id must be 1 to 40 characters of a to z, 0 to 9 and -, starting with a letter"

@@ -632,6 +632,9 @@ class MirroredLedger:
     async def unresolved(self) -> tuple[Effect, ...] | Failure:
         return await self._inner.unresolved()
 
+    async def effects_of(self, session_id: str) -> tuple[Effect, ...] | Failure:
+        return await self._inner.effects_of(session_id)
+
 
 def changes_wrong(
     events: Sequence[Event],

@@ -143,6 +143,9 @@ class _Breaking:
     async def unresolved(self) -> Any:
         return await self.inner.unresolved()
 
+    async def effects_of(self, session_id: str) -> Any:
+        return await self.inner.effects_of(session_id)
+
     def _once(self, name: str, value: object) -> object:
         if self.fail == name:
             self.fail = None

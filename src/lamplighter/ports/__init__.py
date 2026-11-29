@@ -104,6 +104,7 @@ from lamplighter.ports.job_ledger import (
     check_move,
     check_tick_rows,
 )
+from lamplighter.ports.job_result import Change, JobResult
 from lamplighter.ports.jobs_file import (
     WEEKDAYS,
     DeliverTo,
@@ -173,9 +174,38 @@ from lamplighter.ports.tool_provider import (
 from lamplighter.ports.trace_cursor import CursorMark, TraceCursor
 from lamplighter.ports.trace_sink import Span, SpanEvent, SpanKind, TraceSink
 from lamplighter.ports.upcast import upcast
-from lamplighter.ports.value_rules import is_hash, is_id
+from lamplighter.ports.value_rules import is_hash, is_id, is_job_id
+from lamplighter.ports.verdict import (
+    CLAIMS,
+    CLAIMS_CHECK_HASH,
+    MOST_EVIDENCE,
+    MOST_EVIDENCE_CHARS,
+    CheckOutcome,
+    CheckVerdict,
+    Evidence,
+    EvidenceKind,
+    Measured,
+    Strength,
+    is_check_name,
+    verdict_problems,
+)
 
 __all__ = [
+    "CLAIMS",
+    "CLAIMS_CHECK_HASH",
+    "MOST_EVIDENCE",
+    "MOST_EVIDENCE_CHARS",
+    "Change",
+    "CheckOutcome",
+    "CheckVerdict",
+    "Evidence",
+    "EvidenceKind",
+    "JobResult",
+    "Measured",
+    "Strength",
+    "is_check_name",
+    "is_job_id",
+    "verdict_problems",
     "JobLedger",
     "JobLimits",
     "JobsFile",

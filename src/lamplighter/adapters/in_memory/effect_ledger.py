@@ -115,6 +115,14 @@ class InMemoryEffectLedger:
             if effect.state in ("intended", "unknown")
         )
 
+    async def effects_of(self, session_id: str) -> tuple[Effect, ...] | Failure:
+        """Give every effect of the session, in effect id order."""
+        return tuple(
+            effect
+            for _, effect in sorted(self._by_id.items())
+            if effect.action.session_id == session_id
+        )
+
 
 def _plain(recipe: JsonObject | None) -> JsonObject | None:
     if recipe is None:

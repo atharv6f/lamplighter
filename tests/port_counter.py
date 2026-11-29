@@ -263,6 +263,11 @@ class CountedLedger:
     async def unresolved(self) -> tuple[Effect, ...] | Failure:
         return await self.counter.around("ledger.unresolved", self.inner.unresolved)
 
+    async def effects_of(self, session_id: str) -> tuple[Effect, ...] | Failure:
+        return await self.counter.around(
+            "ledger.effects_of", lambda: self.inner.effects_of(session_id)
+        )
+
 
 class CountedBlobs:
     def __init__(self, inner: BlobStore, counter: Counter) -> None:

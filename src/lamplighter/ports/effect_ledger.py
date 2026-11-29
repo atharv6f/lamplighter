@@ -116,6 +116,8 @@ class EffectLedger(Protocol):
     - An effect id the ledger never gave out is `invalid_input`. Any saved
       value over the size limit is `too_large`, and nothing is written.
     - `unresolved` gives every effect in "intended" or "unknown", oldest first.
+    - `effects_of` gives every effect of one session, in effect id order,
+      whatever its state, and nothing for a session it holds none of.
     """
 
     async def begin(
@@ -134,4 +136,8 @@ class EffectLedger(Protocol):
 
     async def unresolved(self) -> tuple[Effect, ...] | Failure:
         """Give every effect that is intended or unknown, oldest first."""
+        ...
+
+    async def effects_of(self, session_id: str) -> tuple[Effect, ...] | Failure:
+        """Give every effect of the session, in effect id order."""
         ...

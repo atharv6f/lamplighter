@@ -272,6 +272,36 @@ def test_an_empty_ledger_has_nothing_unresolved(ledger: EffectLedger) -> None:
     assert effects(ledger) == ()
 
 
+def of_session(ledger: EffectLedger, session_id: str) -> tuple[Effect, ...]:
+    listed = run(ledger.effects_of(session_id))
+    assert not isinstance(listed, Failure), listed
+    return listed
+
+
+def test_effects_of_gives_every_row_of_one_session_in_each_state_oldest_first(
+    ledger: EffectLedger,
+) -> None:
+    ids = [
+        begun(run(ledger.begin(action(call_index=n), None, None))).effect.effect_id
+        for n in range(4)
+    ]
+    other = begun(run(ledger.begin(action("sess-b"), None, None))).effect.effect_id
+    run(ledger.finish(ids[0], DONE))
+    run(ledger.finish(ids[1], TIMED_OUT))
+    run(ledger.resolve(ids[1], HAPPENED))
+    run(ledger.finish(ids[2], FAILED))
+    listed = of_session(ledger, "sess-a")
+    assert [e.effect_id for e in listed] == ids
+    assert [e.state for e in listed] == ["done", "resolved", "failed", "intended"]
+    assert listed[1].resolution == HAPPENED
+    assert [e.effect_id for e in of_session(ledger, "sess-b")] == [other]
+
+
+def test_a_session_with_no_effect_has_none(ledger: EffectLedger) -> None:
+    run(ledger.begin(action("sess-b"), None, None))
+    assert of_session(ledger, "sess-a") == ()
+
+
 BROKEN_ACTIONS = {
     "a session id that breaks the rule": dataclasses.replace(
         action(), session_id="-sess"

@@ -154,12 +154,22 @@ class SqliteEffectLedger:
 
     async def unresolved(self) -> tuple[Effect, ...] | Failure:
         """Give every effect that is intended or unknown, oldest first."""
+        return self._select(
+            "WHERE state IN ('intended', 'unknown') ORDER BY effect_id", ()
+        )
+
+    async def effects_of(self, session_id: str) -> tuple[Effect, ...] | Failure:
+        """Give every effect of the session, in effect id order."""
+        return self._select("WHERE session_id = ? ORDER BY effect_id", (session_id,))
+
+    def _select(
+        self, where: str, values: tuple[str, ...]
+    ) -> tuple[Effect, ...] | Failure:
         rows = read(
             self._connection,
             _SOURCE,
             lambda connection: connection.execute(
-                f"SELECT {_COLUMNS} FROM effects"
-                " WHERE state IN ('intended', 'unknown') ORDER BY effect_id"
+                f"SELECT {_COLUMNS} FROM effects {where}", values
             ).fetchall(),
         )
         if isinstance(rows, Failure):
