@@ -28,10 +28,11 @@ from lamplighter.app.job_ticker import (
     job_settings,
     job_spec,
 )
-from lamplighter.core import UPCASTERS
+from lamplighter.core import CLAIMS_REF, UPCASTERS
 from lamplighter.ports import (
     JOBS_CHANNEL,
     USER_MESSAGE,
+    CheckRef,
     DeliveryReceipt,
     Failure,
     Inbound,
@@ -551,4 +552,26 @@ def test_a_private_job_runs_on_the_private_tools(tmp_path: Path) -> None:
     ordinary = run_spec(config, tooling, "rev", True)
     assert (
         ordinary.config_id != run_spec(config, private_tooling, "rev", True).config_id
+    )
+
+
+def test_a_job_s_run_names_its_check_with_the_hash_kept_at_the_claim(
+    tmp_path: Path,
+) -> None:
+    config = service_config(tmp_path)
+    tooling = tooling_for(config, StubTools(FakeClock()))(InMemoryBlobStore(MOST))
+    plain = job_row()
+    checked = dataclasses.replace(
+        job_row('check = "notes-tidy"'), v=2, check_hash="c" * 64
+    )
+    claims = job_spec(config, plain, tooling, tooling, "rev", False)
+    spec = job_spec(config, checked, tooling, tooling, "rev", False)
+    assert claims.check == CLAIMS_REF
+    assert spec.check == CheckRef("notes-tidy", "c" * 64)
+    # Another check, or another version of it, is another config.
+    assert spec.config_id != claims.config_id
+    newer = dataclasses.replace(checked, check_hash="d" * 64)
+    assert job_spec(config, newer, tooling, tooling, "rev", False).config_id not in (
+        spec.config_id,
+        claims.config_id,
     )

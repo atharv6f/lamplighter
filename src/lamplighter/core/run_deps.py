@@ -8,6 +8,7 @@ from lamplighter.core.observers import Observers
 from lamplighter.core.running_sessions import RunningSessions
 from lamplighter.ports import (
     BlobStore,
+    Check,
     Clock,
     EffectLedger,
     EventLog,
@@ -35,7 +36,8 @@ class Deps:
     caps reached so far, read before every model call. A caller with no
     daily caps leaves it out. `undoer` puts the work folder's paths back
     for an undo you said yes to. A caller that never undoes, such as a
-    trial of the bench, leaves it out.
+    trial of the bench, leaves it out. `check` runs a job's own check. A
+    caller that never runs a job, such as a chat, leaves it out.
     """
 
     log: EventLog
@@ -52,3 +54,4 @@ class Deps:
     running: RunningSessions
     daily_cap: Callable[[], Awaitable[CapsReached | Failure]] = never_reached
     undoer: Undoer | None = None
+    check: Check | None = None

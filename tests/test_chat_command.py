@@ -66,7 +66,7 @@ from lamplighter.app.own_files import ReadSkill
 from lamplighter.app.secrets import KEY_IN_SHELL
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.tool_folders import THROUGH_A_LINK
-from lamplighter.core import Rule, SkillEntry, config_id, front_texts
+from lamplighter.core import CLAIMS_REF, Rule, SkillEntry, config_id, front_texts
 from lamplighter.ports import (
     Command,
     EffectLedger,
@@ -638,7 +638,7 @@ def test_the_end_of_input_during_a_run_still_shows_the_reply(tmp_path: Path) -> 
     assert "Answer 1." in screen
 
 
-def test_the_run_spec_carries_the_wall_and_its_id_covers_all_ten(
+def test_the_run_spec_carries_the_wall_and_its_id_covers_all_eleven(
     tmp_path: Path,
 ) -> None:
     config = config_in(tmp_path)
@@ -656,6 +656,7 @@ def test_the_run_spec_carries_the_wall_and_its_id_covers_all_ten(
         config.context,
         config.own.files,
         config.policy,
+        CLAIMS_REF,
     )
     moved = dataclasses.replace(
         config, tools=dataclasses.replace(config.tools, work_dir="/made-up/moved")

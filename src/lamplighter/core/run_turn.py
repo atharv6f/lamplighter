@@ -166,18 +166,22 @@ async def _carry_out(
                 session_id, view, move.call, move.harness, tools, deps
             )
         case RunCheck() | FinishUndo() | EndRun():
-            return await _closing_move(session_id, view, move, deps)
+            return await _closing_move(session_id, view, move, spec, deps)
         case Idle() | CloseRun() | Wait():
             raise ValueError("the loop itself handles this move")
 
 
 async def _closing_move(
-    session_id: str, view: RunView, move: RunCheck | FinishUndo | EndRun, deps: Deps
+    session_id: str,
+    view: RunView,
+    move: RunCheck | FinishUndo | EndRun,
+    spec: RunSpec,
+    deps: Deps,
 ) -> Failure | None:
     # The moves that close a piece of work: a run's check and end, or an undo.
     match move:
         case RunCheck():
-            return await run_check(session_id, view, move, deps)
+            return await run_check(session_id, view, move, spec.check, deps)
         case FinishUndo():
             return await finish_undo(session_id, view, move.pending, deps)
         case EndRun():

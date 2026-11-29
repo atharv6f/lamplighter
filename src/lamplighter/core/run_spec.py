@@ -6,9 +6,12 @@ from typing import Literal
 from lamplighter.core.context_settings import ContextSettings
 from lamplighter.core.policy import Rule
 from lamplighter.core.route_table import NamedModel, Route
-from lamplighter.ports import JsonObject
+from lamplighter.ports import CLAIMS, CLAIMS_CHECK_HASH, CheckRef, JsonObject
 
 type RunKind = Literal["chat", "trial"]
+# The claim check, named as a check that is a file would be: it has no
+# file, so its hash is the hash of its rules.
+CLAIMS_REF = CheckRef(CLAIMS, CLAIMS_CHECK_HASH)
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,6 +68,12 @@ class RunSpec:
     the absolute paths no change may touch, and `work_dir` the folder a
     relative target is joined to. `kind` says whether you answer the
     questions at a chat, or the bench answers them in a trial.
+
+    `check` judges a job's run: the job's own check, with the hash its
+    file had at the claim, or `CLAIMS_REF`. Every other run, a chat's, a
+    trial's and your reply in a job's session, is judged by the claim
+    check whatever the spec says, so a job's script never judges what you
+    asked for yourself.
     """
 
     config_id: str
@@ -89,6 +98,7 @@ class RunSpec:
     protected: tuple[str, ...]
     work_dir: str
     kind: RunKind
+    check: CheckRef
 
     def model(self, name: str) -> NamedModel:
         """Give the model entry of this name. The settings name each one once."""

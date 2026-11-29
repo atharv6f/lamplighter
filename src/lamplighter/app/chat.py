@@ -20,6 +20,7 @@ from lamplighter.app.single_instance import lock_store
 from lamplighter.app.socket_client import attach
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.core import (
+    CLAIMS_REF,
     DailyCaps,
     Deps,
     RunningSessions,
@@ -40,6 +41,8 @@ from lamplighter.core import (
 )
 from lamplighter.ports import (
     BlobStore,
+    Check,
+    CheckRef,
     Clock,
     Command,
     EffectLedger,
@@ -123,11 +126,14 @@ class Tooling:
 
     `undoer` puts back what the tools did in the work folder, for an undo
     you said yes to. Tools that never undo, such as a test's, leave it out.
+    `check` runs a job's own check on the work folder. Only the service
+    runs jobs, so tools that never judge a job leave it out.
     """
 
     tools: ToolProvider
     executor: Executor
     undoer: Undoer | None = None
+    check: Check | None = None
 
 
 @dataclass(frozen=True)
@@ -497,7 +503,11 @@ def check_schemas(tools: ToolProvider) -> None:
 
 
 def run_spec(
-    config: Config, tooling: Tooling, code_revision: str, private: bool
+    config: Config,
+    tooling: Tooling,
+    code_revision: str,
+    private: bool,
+    check: CheckRef = CLAIMS_REF,
 ) -> RunSpec:
     """Build the spec every run of this process keeps, with its two config ids.
 
@@ -506,6 +516,7 @@ def run_spec(
     the runs may use only models whose calls stay on this Mac. The spec is
     a chat's, with the protected paths of the settings: a trial puts its
     own kind and adds its own paths, neither of which is in a config id.
+    `check` is the claim check but for a job's run, which names its own.
     """
     run = config.run
     wall = tooling.executor.wall()
@@ -524,6 +535,7 @@ def run_spec(
             config.context,
             own.files,
             config.policy,
+            check,
         ),
         portable_config_id=portable_config_id(
             config.models,
@@ -555,6 +567,7 @@ def run_spec(
         protected=config.protected,
         work_dir=os.path.realpath(config.tools.work_dir),
         kind="chat",
+        check=check,
     )
 
 

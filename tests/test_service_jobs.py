@@ -2,12 +2,14 @@
 
 import asyncio
 import dataclasses
+import hashlib
 import sqlite3
 from pathlib import Path
 
-from lamplighter.adapters import ScriptedReply
+from lamplighter.adapters import FakeCheck, HeldCheck, ScriptedReply
 from lamplighter.adapters.in_memory import InMemoryJobLedger
 from lamplighter.adapters.sqlite import SqliteEventLog, SqliteJobLedger, open_database
+from lamplighter.app.chat import Tooling
 from lamplighter.app.job_ticker import JOBS_FILE, LAST_GOOD_FILE, PROBLEM_NOTICE
 from lamplighter.app.main import service_parts
 from lamplighter.app.service import run_service
@@ -15,6 +17,8 @@ from lamplighter.core import UPCASTERS
 from lamplighter.ports import (
     RUN_STARTED,
     USER_MESSAGE,
+    BlobStore,
+    CheckRef,
     Event,
     Failure,
     JobLedger,
@@ -117,6 +121,44 @@ def test_a_job_runs_at_its_time_and_its_reply_reaches_telegram_stamped(
     assert started.payload["trigger"] == "job"
     assert brief.payload["job_id"] == "notes"
     assert str(brief.payload["text"]).endswith("\nRead my made-up notes.")
+
+
+SCRIPT = b"#!/bin/sh\nexit 1\n"
+
+
+def test_a_job_s_run_is_judged_by_the_check_it_names_as_claimed(
+    short_tmp: Path,
+) -> None:
+    made = served(short_tmp)
+    held = HeldCheck(hashlib.sha256(SCRIPT).hexdigest(), {"Answer 1.": "fail"})
+    check = FakeCheck({"notes-tidy": held})
+    built = made.parts.tooling
+
+    def checking(blobs: BlobStore) -> Tooling:
+        return dataclasses.replace(built(blobs), check=check)
+
+    parts = dataclasses.replace(made.parts, tooling=checking)
+
+    async def scene() -> int:
+        (made.folder / "checks").mkdir()
+        (made.folder / "checks" / "notes-tidy.sh").write_bytes(SCRIPT)
+        (made.folder / JOBS_FILE).write_text(JOBS + 'check = "notes-tidy"\n')
+        running = asyncio.ensure_future(run_service(made.config, parts))
+        await until_in_time(
+            lambda: bool(sent_starting(made.api, "Answer 1.")), made.clock, "run it"
+        )
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scene()) == 0
+    (ref, result), *_ = check.calls
+    assert ref == CheckRef("notes-tidy", held.hash)
+    assert result.job_id == "notes"
+    (reply,) = sent_starting(made.api, "Answer 1.")
+    assert reply == (
+        "Answer 1.\n\n[Check: fail, notes-tidy, necessary only, not measured,"
+        " read the reply.]\n[The reply was judged fail.]\n\n(job notes, due 21:25)"
+    )
 
 
 # Once a day at 03:00 UTC, which is 16:45 in the owner's zone, so it does

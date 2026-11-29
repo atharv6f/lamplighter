@@ -19,6 +19,7 @@ from lamplighter.app.chat import Tooling, run_spec
 from lamplighter.app.check_parts import CHECKS_FOLDER
 from lamplighter.app.config import Config
 from lamplighter.core import (
+    CLAIMS_REF,
     NO_JOBS,
     JobsReading,
     RunSpec,
@@ -34,6 +35,7 @@ from lamplighter.ports import (
     CLAIMS,
     JOBS_CHANNEL,
     MISSING_CHECK,
+    CheckRef,
     Clock,
     EventLog,
     Failure,
@@ -384,11 +386,25 @@ def job_spec(
     code_revision: str,
     session_private: bool,
 ) -> RunSpec:
-    """Give a job's run spec: its settings, and the private tools if it is private.
+    """Give a job's run spec: its settings, its check, and the private tools if private.
 
     It is private when the job is, or when the session has become private,
-    as when you attach to it with --private.
+    as when you attach to it with --private. The check's hash is the one
+    its row kept at the claim, never the file's now, so every run of the
+    occurrence is judged by the same script.
     """
-    private = job_of(row)[0].private or session_private
+    job = job_of(row)[0]
+    private = job.private or session_private
     each = private_tooling if private else tooling
-    return run_spec(job_settings(config, row), each, code_revision, private)
+    settings = job_settings(config, row)
+    return run_spec(settings, each, code_revision, private, _check_of(row, job))
+
+
+def _check_of(row: OccurrenceRow, job: ScheduledJob) -> CheckRef:
+    if job.check == CLAIMS:
+        return CLAIMS_REF
+    if row.check_hash is None or row.check_hash == MISSING_CHECK:
+        # A row from before checks names the claim check, and one whose
+        # check was missing is refused before it starts.
+        raise ValueError(f"the row {row.key} starts with no hash of its check")
+    return CheckRef(job.check, row.check_hash)

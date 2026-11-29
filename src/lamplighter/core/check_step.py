@@ -12,10 +12,12 @@ from lamplighter.core.next_move import RunCheck
 from lamplighter.core.run_changes import changes_of_run
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import in_run, open_run_id
+from lamplighter.core.run_spec import CLAIMS_REF
 from lamplighter.core.run_view import RunReason, RunView
 from lamplighter.ports import (
     CLAIMS,
     CLAIMS_CHECK_HASH,
+    CheckRef,
     CheckVerdict,
     Evidence,
     Failure,
@@ -28,36 +30,50 @@ from lamplighter.ports import (
 
 
 async def run_check(
-    session_id: str, view: RunView, move: RunCheck, deps: Deps
+    session_id: str, view: RunView, move: RunCheck, check: CheckRef, deps: Deps
 ) -> Failure | None:
-    """Judge the run's changes by the claim check, and append `check_verdict`.
+    """Judge the run's changes by its check, and append `check_verdict`.
 
-    The claim check is a pure function of the ledger, and no change can be
-    added to a run whose last reply is whole. So a kill before the verdict
-    is saved runs the check again at the next pass, on the run's rows as
-    they then stand.
+    `check` is the spec's. It judges only a run that a job's own message
+    started: any other run, such as the one that answers your reply to a
+    job, is judged by the claim check. No change can be added to a run
+    whose last reply is whole, so a kill before the verdict is saved runs
+    the check again at the next pass, on the same changes. A cancelled
+    turn saves no verdict, since the check lets the cancellation through.
     """
     effects = await deps.ledger.effects_of(session_id)
     if isinstance(effects, Failure):
         return effects
+    job_id = view.stamp.job_id if view.stamp is not None else None
     result = JobResult(
         session_id=session_id,
         run_id=open_run_id(view),
         reply=move.end.text,
         changes=changes_of_run(view, effects),
-        job_id=None,
+        job_id=job_id,
         attempt=0,
     )
+    ref = check if job_id is not None else CLAIMS_REF
+    verdict = await _verdict(ref, result, deps)
     cause = view.last_reply.event_id if view.last_reply is not None else None
     event = in_run(
         view,
         utc_text(deps.clock.now()),
         CHECK_VERDICT,
-        verdict_payload(claim_check(result)),
+        verdict_payload(verdict),
         cause=cause,
     )
     appended = await deps.log.append(session_id, (event,), view.last_seq)
     return appended if isinstance(appended, Failure) else None
+
+
+async def _verdict(ref: CheckRef, result: JobResult, deps: Deps) -> CheckVerdict:
+    if ref == CLAIMS_REF:
+        return claim_check(result)
+    if deps.check is None:
+        # Only the service builds a job's spec, and it gives the check.
+        raise ValueError(f"no check runs {ref.name} for this caller")
+    return await deps.check.run(ref, result)
 
 
 def not_run_verdict(reason: RunReason, detail: str) -> CheckVerdict:

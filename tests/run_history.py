@@ -2,7 +2,14 @@
 
 from typing import Any, cast
 
-from lamplighter.core import ContextSettings, NamedModel, Prices, Reply, Route
+from lamplighter.core import (
+    CLAIMS_REF,
+    ContextSettings,
+    NamedModel,
+    Prices,
+    Reply,
+    Route,
+)
 from lamplighter.core.check_step import verdict_payload
 from lamplighter.core.claim_check import claim_check
 from lamplighter.core.event_types import READ_VERSION
@@ -98,6 +105,7 @@ SPEC = RunSpec(
     protected=PROTECTED,
     work_dir=WORK_DIR,
     kind="chat",
+    check=CLAIMS_REF,
 )
 TOOLS: dict[str, ToolEntry] = {
     entry.spec.name: entry for entry in StubTools(FakeClock()).list_tools()
