@@ -9,6 +9,9 @@ from lamplighter.core.harness_texts import without_repeat_warning
 WINDOW_CHARS = 2_000
 OVERLAP_CHARS = 500
 _STEP_CHARS = WINDOW_CHARS - OVERLAP_CHARS
+# A line this long or longer, in its form, is one the dataset compares.
+LONG_LINE_CHARS = 40
+_DIGITS = re.compile(r"[0-9]+")
 
 # The tool step's note at the end of a result that was cut, in both its forms,
 # as `harness_texts.saved_note` and `harness_texts.lost_note` write it.
@@ -60,6 +63,25 @@ def windows(text: str) -> tuple[str, ...]:
     last = len(text) - WINDOW_CHARS
     starts = range(0, last, _STEP_CHARS)
     return (*(text[start : start + WINDOW_CHARS] for start in starts), text[last:])
+
+
+def normal_form(text: str) -> str:
+    """Give the text with each run of white space made one space, case-folded."""
+    return " ".join(text.split()).casefold()
+
+
+def folded_form(text: str) -> str:
+    """Give the normal form with each run of digits made one 0.
+
+    So two reads that differ only by a time or a count are alike.
+    """
+    return _DIGITS.sub("0", normal_form(text))
+
+
+def long_lines(text: str) -> frozenset[str]:
+    """Give the folded form of each line of 40 characters or more in that form."""
+    lines = (folded_form(line) for line in text.split("\n"))
+    return frozenset(line for line in lines if len(line) >= LONG_LINE_CHARS)
 
 
 def screen_prompt(window: str) -> str:
