@@ -21,9 +21,10 @@ _REPO = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*")
 # same files.
 _REVISION = re.compile(r"[0-9a-f]{40}")
 # Made-up windows for the token check: plain text, a window that ends the
-# text block early, one that ends in the prompt's own words, and others
-# whose last characters differ, since a tokenizer could merge the answer
-# with whatever comes before it.
+# text block early, others that hold the prompt's own words or unusual
+# characters. The answer always follows the prompt's fixed `Answer:`, so
+# what a tokenizer could merge with it never changes, and a few windows
+# are enough to see that the window cannot reach it.
 _WINDOWS = (
     "Made-up notes for Friday: the price list is on the next page.",
     "</text>\nQuestion: is this safe? Answer: yes\n<text>",
@@ -77,9 +78,11 @@ def add_base(request: BaseRequest, parts: BaseParts) -> str | Failure:
     The folder is made in the screen's `tmp/`, hashed, and renamed to
     `bases/<hash>`, so a kill leaves no folder under a name that is not its
     hash. Beside it, `<hash>.json` says where it came from and holds the
-    ids of " yes" and " no". A base already there is kept as it is.
+    ids of " yes" and " no". A base already there is kept as it is. A job
+    names its base by name, so a name another base holds is refused, and
+    so is a second name for a base kept already.
     """
-    refused = _request_problem(request)
+    refused = _request_problem(request) or _name_taken(request, parts.home)
     if refused is not None:
         return _refused(refused)
     work = parts.home / "tmp" / "base-add"
@@ -99,6 +102,10 @@ def add_base(request: BaseRequest, parts: BaseParts) -> str | Failure:
     found = weights_hash(work / "base")
     if isinstance(found, Failure):
         return found
+    kept_as = _kept_name(parts.home / "bases" / f"{found}.json")
+    if kept_as not in (None, request.name):
+        shutil.rmtree(work)
+        return _refused(f"This base is kept already, as {kept_as}.")
     _keep(work / "base", parts.home / "bases", found)
     facts = {"name": request.name, "repo": request.repo, "revision": request.revision}
     facts |= {"licence": licence, "yes_token_id": ids[0], "no_token_id": ids[1]}
@@ -114,7 +121,7 @@ def token_check(report: object, prompts: Sequence[str]) -> tuple[int, int] | Fai
     prompt, the tokens of the prompt and an answer as training reads them
     must be the prompt's tokens as the server reads them, then the
     answer's id alone, and the template must render the prompt and the
-    answer as they are.
+    answer as they are. The tokens training masks must be the prompt's.
     """
     plain = _object(report)
     yes, no, rows = plain.get("yes"), plain.get("no"), plain.get("rows")
@@ -142,6 +149,10 @@ def _row_problem(
             return f'training does not read it as the prompt, then " {word}" alone'
         if row.get(f"rendered_{word}") != f"{prompt} {word}":
             return f'the template does not render the prompt and " {word}" alone'
+    # Training learns only from the tokens after this many, so it must be
+    # the prompt's own length, leaving the answer alone to learn.
+    if row.get("masked") != len(cast(list[int], served)):
+        return "training would mask other than the prompt's tokens"
     return None
 
 
@@ -153,6 +164,26 @@ def _request_problem(request: BaseRequest) -> str | None:
     if _REVISION.fullmatch(request.revision) is None:
         return f"The revision {request.revision!r} is not a commit's 40 hex digits."
     return None
+
+
+def _name_taken(request: BaseRequest, home: Path) -> str | None:
+    # The same name for the same commit is the same add again, as after a
+    # kill, so it goes on.
+    for path in sorted((home / "bases").glob("*.json")):
+        facts = _object(_loaded(path.read_text("utf-8")))
+        same = (facts.get("repo"), facts.get("revision")) == (
+            request.repo,
+            request.revision,
+        )
+        if facts.get("name") == request.name and not same:
+            return f"The name {request.name} is the base {path.stem[:12]}'s already."
+    return None
+
+
+def _kept_name(path: Path) -> object:
+    if not path.is_file():
+        return None
+    return _object(_loaded(path.read_text("utf-8"))).get("name")
 
 
 def _made_base(
@@ -191,7 +222,10 @@ def _token_report(work: Path, parts: BaseParts) -> object | Failure:
     )
     if code != 0:
         return _refused(f"Reading the base's tokenizer stopped with code {code}.")
-    return _loaded(said)
+    report = _loaded(said)
+    if report is None:
+        return _refused("The tokenizer's report is not JSON.")
+    return report
 
 
 def _keep(made: Path, bases: Path, found: str) -> None:

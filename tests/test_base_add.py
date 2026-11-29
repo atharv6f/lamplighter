@@ -33,6 +33,7 @@ def report_of(prompts: list[str]) -> Report:
         rows.append(
             {
                 "prompt": ids,
+                "masked": len(ids),
                 "with_yes": [*ids, YES],
                 "with_no": [*ids, NO],
                 "rendered_yes": prompt + " yes",
@@ -188,14 +189,56 @@ def test_a_base_that_fails_the_token_check_is_not_kept(tmp_path: Path) -> None:
     assert not (parts.home / "bases").exists()
 
 
-def test_a_base_there_already_is_kept_as_it_is(tmp_path: Path) -> None:
+def test_a_base_added_again_is_kept_as_it_is(tmp_path: Path) -> None:
+    parts = made_up_parts(tmp_path, MadeUpEnv())
+    first = add_base(REQUEST, parts)
+    assert isinstance(first, str)
+    facts = parts.home / "bases" / f"{first}.json"
+    before = facts.read_text()
+    assert add_base(REQUEST, parts) == first
+    assert facts.read_text() == before
+
+
+def test_a_second_name_for_a_kept_base_is_refused(tmp_path: Path) -> None:
     parts = made_up_parts(tmp_path, MadeUpEnv())
     first = add_base(REQUEST, parts)
     again = add_base(BaseRequest("made-up-again", REQUEST.repo, "b" * 40), parts)
-    assert first == again
-    assert isinstance(first, str)
+    assert isinstance(again, Failure)
+    assert again.message == "This base is kept already, as made-up-base."
     facts = json.loads((parts.home / "bases" / f"{first}.json").read_text())
-    assert facts["name"] == "made-up-again"
+    assert facts["name"] == "made-up-base"
+    assert list((parts.home / "tmp").iterdir()) == []
+
+
+def test_a_name_another_base_holds_is_refused_before_any_download(
+    tmp_path: Path,
+) -> None:
+    env = MadeUpEnv()
+    parts = made_up_parts(tmp_path, env)
+    first = add_base(REQUEST, parts)
+    assert isinstance(first, str)
+    other = BaseRequest(REQUEST.name, "made-up/other-base", REQUEST.revision)
+    refused = add_base(other, parts)
+    assert isinstance(refused, Failure)
+    assert refused.message == (
+        f"The name made-up-base is the base {first[:12]}'s already."
+    )
+    assert len(env.runs) == 2
+
+
+def test_a_tokenizer_report_that_is_not_json_is_named(tmp_path: Path) -> None:
+    class Warns(MadeUpEnv):
+        def __call__(
+            self, python: Path, script: Path, words: list[str], env: Mapping[str, str]
+        ) -> tuple[int, str]:
+            code, said = super().__call__(python, script, words, env)
+            if script.name == "screen_tokens.py":
+                return code, "A made-up warning.\n" + said
+            return code, said
+
+    failure = add_base(REQUEST, made_up_parts(tmp_path, Warns()))
+    assert isinstance(failure, Failure)
+    assert failure.message == "The tokenizer's report is not JSON."
 
 
 def test_a_folder_left_by_a_kill_is_removed_first(tmp_path: Path) -> None:
@@ -237,6 +280,8 @@ def _row_changed(**changes: object) -> Report:
             'render the prompt and " yes"',
         ),
         (_row_changed(rendered_no="Answer:no"), 'render the prompt and " no"'),
+        (_row_changed(masked=6), "would mask other than the prompt's tokens"),
+        (_row_changed(masked=None), "would mask other than the prompt's tokens"),
         (None, "are not one token each"),
     ],
 )

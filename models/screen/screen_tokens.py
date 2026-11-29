@@ -6,8 +6,9 @@ Run in the screen's env by `lamplighter screen base add`:
 
 PROMPTS is a JSON list of prompts. It prints one JSON object: the ids of
 " yes" and of " no" alone, and for each prompt its ids as the server reads
-it, its ids with each answer as training reads them, and the text the
-template renders for each, so the harness can check they agree.
+it, its ids with each answer as training reads them, the count of ids
+training masks, and the text the template renders for each, so the
+harness can check they agree.
 """
 
 import json
@@ -25,6 +26,14 @@ def report(base: Path, prompts: list[str]) -> dict[str, object]:
     rows: list[dict[str, object]] = []
     for prompt in prompts:
         row: dict[str, object] = {"prompt": tokenizer.encode(prompt)}
+        asked = [{"role": "user", "content": prompt}]
+        # The call MLX-LM's completions dataset makes for the masked part
+        # of a row when it is told to mask the prompt.
+        row["masked"] = len(
+            tokenizer.apply_chat_template(
+                asked, add_generation_prompt=True, return_dict=False
+            )
+        )
         for answer in ANSWERS:
             messages = [
                 {"role": "user", "content": prompt},
