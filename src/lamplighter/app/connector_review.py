@@ -25,10 +25,9 @@ from lamplighter.app.connector_approval import (
     read_copy,
 )
 from lamplighter.app.connector_file import (
-    SERVER_NAME,
     FileLimits,
     MappingFile,
-    mapping_path,
+    mapping_bytes,
     read_mapping,
 )
 from lamplighter.core import CLASS_WORDS, escaped
@@ -40,10 +39,16 @@ from lamplighter.ports import (
     Failure,
     JsonObject,
     Secret,
+    ServerTransport,
+    SignIn,
     definition_hash,
     saved_json,
     utc_text,
 )
+
+# `link_for(server, transport, sign_in, hashes)` gives a link to a server
+# held to `hashes`, which a listing that compares nothing leaves empty.
+type LinkFor = Callable[[str, ServerTransport, SignIn, Mapping[str, str]], ServerLink]
 
 YES = "yes"
 NOTHING = "Nothing was approved."
@@ -63,25 +68,21 @@ class ReviewParts:
     store_dir: str
     limits: FileLimits
     broker: CredentialBroker
-    link_for: Callable[[MappingFile], ServerLink]
+    link_for: LinkFor
     clock: Clock
     ask: Callable[[], str]
     say: Callable[[str], None]
 
 
-def review_command(server: str, parts: ReviewParts) -> int:
+async def review_command(server: str, parts: ReviewParts) -> int:
     """Show a server's file and live tools, and write its approved copy at your yes."""
-    if SERVER_NAME.fullmatch(server) is None:
-        parts.say(f"{escaped(server)} is not a server's name. {NOTHING}")
-        return 1
-    path = mapping_path(parts.own_dir, server)
-    if not path.is_file():
-        parts.say(f"There is no connectors/{server}.toml in your folder. {NOTHING}")
-        return 1
     # Every later step uses these bytes, so an edit made during the review
     # is not covered by your yes, and its hash will not match at the start.
-    text = path.read_bytes()
-    checked = asyncio.run(_checked(server, text, parts))
+    text = mapping_bytes(parts.own_dir, server)
+    if isinstance(text, str):
+        parts.say(f"{text} {NOTHING}")
+        return 1
+    checked = await _checked(server, text, parts)
     if isinstance(checked, str):
         parts.say(f"{checked} {NOTHING}")
         return 1
@@ -128,8 +129,8 @@ async def _live(mapping: MappingFile, parts: ReviewParts) -> LiveTools | str:
         if isinstance(got, Failure) and got.kind != "needs_user":
             return f"The sign-in of {server} could not be read: {escaped(got.message)}"
         token = got if isinstance(got, Secret) else None
-    link = parts.link_for(mapping)
-    live = await _listed(link, mapping, token)
+    link = parts.link_for(mapping.server, mapping.transport, mapping.sign_in, {})
+    live = await listed_tools(link, mapping, token)
     if (
         isinstance(live, SessionFailure)
         and live.kind == "sign_in_needed"
@@ -139,7 +140,7 @@ async def _live(mapping: MappingFile, parts: ReviewParts) -> LiveTools | str:
         # that only ran out does not ask you for a new sign-in.
         renewed = await parts.broker.renew(server, token)
         if isinstance(renewed, Secret):
-            live = await _listed(link, mapping, renewed)
+            live = await listed_tools(link, mapping, renewed)
         elif renewed.kind != "needs_user":
             return (
                 f"The sign-in of {server} could not be renewed:"
@@ -150,10 +151,13 @@ async def _live(mapping: MappingFile, parts: ReviewParts) -> LiveTools | str:
     return live
 
 
-async def _listed(
+async def listed_tools(
     link: ServerLink, mapping: MappingFile, token: Secret | None
 ) -> LiveTools | SessionFailure | str:
-    """List the live tools within the server's time."""
+    """List the live tools within the server's time, or say why they are not listed.
+
+    A start the launcher refused is said in its escaped line.
+    """
     server, seconds = mapping.server, mapping.timeout_seconds
     try:
         async with asyncio.timeout(seconds):

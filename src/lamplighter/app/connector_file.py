@@ -168,6 +168,19 @@ def mapping_path(own_dir: str, server: str) -> Path:
     return Path(own_dir) / "connectors" / f"{server}.toml"
 
 
+def mapping_bytes(own_dir: str, server: str) -> bytes | str:
+    """Give the bytes of a server's mapping file, or the line that says there are none.
+
+    A name that is not a server's is refused before any path is made of it.
+    """
+    if SERVER_NAME.fullmatch(server) is None:
+        return f"{escaped(server)} is not a server's name."
+    path = mapping_path(own_dir, server)
+    if not path.is_file():
+        return f"There is no connectors/{server}.toml in your folder."
+    return path.read_bytes()
+
+
 def read_mapping(server: str, text: bytes, limits: FileLimits) -> MappingFile | str:
     """Run the first three checks on a file's bytes.
 

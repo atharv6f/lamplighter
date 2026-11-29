@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 import json
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -13,12 +14,14 @@ from lamplighter.adapters.mcp import ServerLink
 from lamplighter.adapters.mcp_http import HttpTransport
 from lamplighter.adapters.mcp_wire import MODERN
 from lamplighter.app.connector_approval import copy_path, read_connector, read_copy
-from lamplighter.app.connector_file import MappingFile, mapping_path
+from lamplighter.app.connector_file import mapping_path
 from lamplighter.app.connector_review import ReviewParts, review_command
 from lamplighter.ports import (
     ConnectorServer,
     Failure,
     Secret,
+    ServerTransport,
+    SignIn,
     definition_hash,
     utc_text,
 )
@@ -56,7 +59,13 @@ class Review:
     def write(self, text: str) -> None:
         mapping_path(str(self.own), "notes").write_text(text)
 
-    def link_for(self, mapping: MappingFile) -> ServerLink:
+    def link_for(
+        self,
+        server: str,
+        transport: ServerTransport,
+        sign_in: SignIn,
+        hashes: Mapping[str, str],
+    ) -> ServerLink:
         async def open_transport(token: Secret | None) -> HttpTransport | Failure:
             if self.refusal is not None:
                 return self.refusal
@@ -64,7 +73,7 @@ class Review:
             transport.use_token(token)
             return transport
 
-        return ServerLink(mapping.server, {}, open_transport, FakeClock(), print, "0")
+        return ServerLink(server, hashes, open_transport, FakeClock(), print, "0")
 
     def ask(self) -> str:
         return self.answer
@@ -81,7 +90,7 @@ class Review:
             ask=self.ask,
             say=self.said.append,
         )
-        return review_command(server, parts)
+        return asyncio.run(review_command(server, parts))
 
     def copy(self) -> Path:
         return copy_path(str(self.store), "notes")
