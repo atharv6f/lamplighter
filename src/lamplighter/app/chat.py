@@ -46,6 +46,7 @@ from lamplighter.ports import (
     HealthCheck,
     IdSource,
     Inbox,
+    MemoryStore,
     ModelClient,
     Outbox,
     ToolEntry,
@@ -107,6 +108,7 @@ class Stores:
     outbox: Outbox
     ledger: EffectLedger
     blobs: BlobStore
+    memory: MemoryStore
     close: Callable[[], None]
 
 
@@ -255,6 +257,7 @@ async def _serve(
         tools=tooling.tools,
         ledger=stores.ledger,
         blobs=stores.blobs,
+        memory=stores.memory,
         clock=parts.clock,
         ids=parts.ids,
         observers=progress_lines(terminal.show_line),
@@ -490,6 +493,7 @@ def run_spec(
             config.context,
             own.files,
             config.policy,
+            config.memory,
         ),
         portable_config_id=portable_config_id(
             config.models,
@@ -500,6 +504,7 @@ def run_spec(
             config.context,
             own.files,
             config.policy,
+            config.memory,
         ),
         code_revision=code_revision,
         models=tuple(entry.named() for entry in config.models),
@@ -521,6 +526,7 @@ def run_spec(
         protected=config.protected,
         work_dir=os.path.realpath(config.tools.work_dir),
         kind="chat",
+        memory=config.memory if config.memory.enabled else None,
     )
 
 

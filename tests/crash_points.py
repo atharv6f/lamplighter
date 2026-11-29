@@ -110,6 +110,7 @@ EVENT_TYPES: frozenset[str] = frozenset(
         "approval_answered",
         "approval_expired",
         "approval_superseded",
+        "memory_snapshot",
     }
 )
 

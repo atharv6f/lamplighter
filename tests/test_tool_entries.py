@@ -32,6 +32,7 @@ def test_the_listed_tools_give_the_portable_id_a_trial_works_out(
         config.context,
         config.own.files,
         config.policy,
+        config.memory,
     )
     assert listed == trial.portable(request)
     assert trial_config(request).tools.work_dir != config.tools.work_dir

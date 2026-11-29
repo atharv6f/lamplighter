@@ -32,8 +32,9 @@ def effect_key(session_id: str, reply_seq: int, call_index: int, attempt: int) -
 def out_id_for(session_id: str, seq: int) -> str:
     """Give the id of the message to you made from the event at `seq`.
 
-    The event is the run's reply_ready, or the approval_asked of a question,
-    so a step that runs again after a kill enqueues the same row and the
+    The event is the run's reply_ready, the approval_asked of a question,
+    or the memory_snapshot of a session whose memory could not be read, so
+    a step that runs again after a kill enqueues the same row and the
     outbox keeps one.
     """
     return _hash(["out", session_id, seq])

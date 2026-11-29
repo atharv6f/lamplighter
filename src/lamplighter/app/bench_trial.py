@@ -277,6 +277,7 @@ async def _one_run(
         tools=built.tooling.tools,
         ledger=stores.ledger,
         blobs=stores.blobs,
+        memory=stores.memory,
         clock=parts.clock,
         ids=parts.ids,
         observers=Observers(),

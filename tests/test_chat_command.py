@@ -629,7 +629,7 @@ def test_the_end_of_input_during_a_run_still_shows_the_reply(tmp_path: Path) -> 
     assert "Answer 1." in screen
 
 
-def test_the_run_spec_carries_the_wall_and_its_id_covers_all_ten(
+def test_the_run_spec_carries_the_wall_and_its_id_covers_all_eleven(
     tmp_path: Path,
 ) -> None:
     config = config_in(tmp_path)
@@ -647,7 +647,9 @@ def test_the_run_spec_carries_the_wall_and_its_id_covers_all_ten(
         config.context,
         config.own.files,
         config.policy,
+        config.memory,
     )
+    assert spec.memory == config.memory
     moved = dataclasses.replace(
         config, tools=dataclasses.replace(config.tools, work_dir="/made-up/moved")
     )
@@ -655,6 +657,13 @@ def test_the_run_spec_carries_the_wall_and_its_id_covers_all_ten(
     private = run_spec(config, tooling, REVISION, private=True)
     assert private.config_id != spec.config_id
     assert private.portable_config_id == spec.portable_config_id
+    off = dataclasses.replace(
+        config, memory=dataclasses.replace(config.memory, enabled=False)
+    )
+    without_memory = run_spec(off, tooling, REVISION, private=False)
+    assert without_memory.memory is None
+    assert without_memory.config_id != spec.config_id
+    assert without_memory.portable_config_id != spec.portable_config_id
 
 
 def test_the_run_spec_holds_the_models_and_the_routes_of_the_settings(

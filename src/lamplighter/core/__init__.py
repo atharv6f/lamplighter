@@ -21,6 +21,7 @@ from lamplighter.core.event_types import (
     TOOL_RESULT,
 )
 from lamplighter.core.intake import run_intake, take
+from lamplighter.core.memory_settings import MemorySettings
 from lamplighter.core.observers import (
     ModelCallEnded,
     ModelCallStarted,
@@ -36,7 +37,7 @@ from lamplighter.core.policy import (
     in_protected,
 )
 from lamplighter.core.projector_loop import pass_to_the_end, project_while_open
-from lamplighter.core.prompt_front import SkillEntry, front_texts, skills_index
+from lamplighter.core.prompt_front import Front, SkillEntry, front_texts, skills_index
 from lamplighter.core.prompt_limit import prompt_limit
 from lamplighter.core.recovery import UnfinishedSession, UnfinishedWork, unfinished_work
 from lamplighter.core.reply import Reply, fold_reply
@@ -50,6 +51,7 @@ from lamplighter.core.run_summary import RunSummary, run_summary
 from lamplighter.core.run_turn import run_turn
 from lamplighter.core.running_sessions import RunningSessions
 from lamplighter.core.saved_facts import TokenCounts
+from lamplighter.core.session_front import session_front
 from lamplighter.core.session_privacy import session_is_private
 from lamplighter.core.token_estimate import Rate, fixed_rate, front_bytes, tokens_at
 from lamplighter.core.trace_projector import PassDone, TraceProjector
@@ -129,4 +131,7 @@ __all__ = [
     "RESERVED_IDS",
     "Rule",
     "Verdict",
+    "Front",
+    "MemorySettings",
+    "session_front",
 ]

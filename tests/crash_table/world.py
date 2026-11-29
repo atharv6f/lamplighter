@@ -25,6 +25,7 @@ from lamplighter.adapters import (
     WorldTools,
 )
 from lamplighter.adapters.file_blob_store import FileBlobStore
+from lamplighter.adapters.memory_files import FileMemoryStore
 from lamplighter.adapters.sqlite import (
     SqliteEffectLedger,
     SqliteEventLog,
@@ -316,6 +317,7 @@ async def _one_process(world: FolderWorld, hook: FaultHook) -> None:
                 SqliteEffectLedger(connection, world.clock, MOST_RECORD_BYTES), counter
             ),
             blobs=CountedBlobs(blobs, counter),
+            memory=FileMemoryStore(world.folder / "memory"),
             clock=world.clock,
             ids=world.ids,
             observers=Observers(),

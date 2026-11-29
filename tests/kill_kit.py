@@ -302,6 +302,7 @@ async def _one_process(
         tools=CountedTools(tools, counter),
         ledger=CountedLedger(MirroredLedger(stores.ledger, world.rows), counter),
         blobs=CountedBlobs(stores.blobs, counter),
+        memory=stores.memory,
         clock=world.clock,
         ids=world.ids,
         observers=Observers(),

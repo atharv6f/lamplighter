@@ -13,6 +13,7 @@ from lamplighter.ports import (
     HealthCheck,
     IdSource,
     Inbox,
+    MemoryStore,
     ModelClient,
     Outbox,
     ToolProvider,
@@ -26,7 +27,8 @@ class Deps:
     `models` holds a client for each model entry of the settings, by its
     name, and `health` the health check of each that runs in a separate
     process on this Mac. `ledger` records every change before and after its
-    tool runs. `blobs` holds the whole text of a result that was cut. `observers` and
+    tool runs. `blobs` holds the whole text of a result that was cut, and
+    `memory` the facts kept across sessions. `observers` and
     `running` are not ports. They touch nothing outside the process, and
     `running` is shared by the whole of it.
     """
@@ -39,6 +41,7 @@ class Deps:
     tools: ToolProvider
     ledger: EffectLedger
     blobs: BlobStore
+    memory: MemoryStore
     clock: Clock
     ids: IdSource
     observers: Observers

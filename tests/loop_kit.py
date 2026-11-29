@@ -14,6 +14,7 @@ from lamplighter.adapters.in_memory import (
     InMemoryEffectLedger,
     InMemoryEventLog,
     InMemoryInbox,
+    InMemoryMemoryStore,
     InMemoryOutbox,
 )
 from lamplighter.core import Deps, Observers, RunningSessions
@@ -53,6 +54,7 @@ class Loop:
     tools: ToolProvider
     ledger: InMemoryEffectLedger
     blobs: InMemoryBlobStore
+    memory: InMemoryMemoryStore
     clock: Clock
     ids: CountingIds
     running: RunningSessions
@@ -69,6 +71,7 @@ class Loop:
             tools=self.tools,
             ledger=self.ledger,
             blobs=self.blobs,
+            memory=self.memory,
             clock=self.clock,
             ids=self.ids,
             observers=self.observers,
@@ -106,6 +109,7 @@ def in_memory(
         tools=tools or StubTools(clock),
         ledger=InMemoryEffectLedger(clock, MAX_RECORD_BYTES),
         blobs=InMemoryBlobStore(MAX_BLOB_BYTES),
+        memory=InMemoryMemoryStore(),
         clock=clock,
         ids=CountingIds(),
         running=RunningSessions(),

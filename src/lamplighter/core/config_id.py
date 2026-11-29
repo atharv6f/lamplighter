@@ -5,6 +5,7 @@ import hashlib
 from collections.abc import Sequence
 
 from lamplighter.core.context_settings import ContextSettings
+from lamplighter.core.memory_settings import MemorySettings
 from lamplighter.core.policy import PolicySettings
 from lamplighter.core.route_table import Route
 from lamplighter.core.run_spec import RunSettings
@@ -24,8 +25,9 @@ def config_id(
     context: ContextSettings,
     own_files: OwnFiles,
     policy: PolicySettings,
+    memory: MemorySettings,
 ) -> str:
-    """Give the SHA-256 of the saved JSON of the ten, as 64 hex characters.
+    """Give the SHA-256 of the saved JSON of the eleven, as 64 hex characters.
 
     `models` are the settings' model entries, each a record with all its
     fields and its prices, and `routes` the rule table, both in the order of
@@ -41,6 +43,9 @@ def config_id(
     to AGENTS.md or a skill, or a file moved from one skill to another,
     gives a new id. `policy` is the settings file's policy, every rule with
     every field in the order of the file, so a changed rule gives a new id.
+    `memory` is the whole `[memory]` table. What memory holds is not in
+    it, since it changes many times a day: each session records the index
+    it got instead.
 
     A run saves it when it starts, so a run found open under other settings
     after a restart is ended and not carried on. The saved form is hashed,
@@ -59,6 +64,7 @@ def config_id(
             "context": context,
             "own_files": own_files,
             "policy": policy,
+            "memory": memory,
         }
     )
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
@@ -78,6 +84,7 @@ def portable_config_id(
     context: ContextSettings,
     own_files: OwnFiles,
     policy: PolicySettings,
+    memory: MemorySettings,
 ) -> str:
     """Give one hash that names the same settings on any machine, as 64 hex characters.
 
@@ -104,6 +111,7 @@ def portable_config_id(
             },
             "own_files": own_files,
             "policy": policy,
+            "memory": memory,
         }
     )
     return hashlib.sha256(text.encode("utf-8")).hexdigest()

@@ -39,6 +39,7 @@ from lamplighter.adapters.builtin_tools import (
 from lamplighter.adapters.container import AsRoot, ContainerExecutor
 from lamplighter.adapters.harbor_jobs import HarborJobs, HarborPaths
 from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryEventLog
+from lamplighter.adapters.memory_files import FileMemoryStore
 from lamplighter.adapters.openai_chat import OpenAIChatModel, port_owner
 from lamplighter.adapters.phoenix import PhoenixSink
 from lamplighter.adapters.redacting import (
@@ -519,6 +520,7 @@ def stores_on(
             SqliteEffectLedger(connection, clock, max_record_bytes), redaction
         ),
         blobs=RedactingBlobStore(blobs, redaction),
+        memory=FileMemoryStore(folder / "memory"),
         close=connection.close,
     )
 
@@ -752,6 +754,7 @@ def settings_portable_id(config: Config) -> str:
         config.context,
         config.own.files,
         config.policy,
+        config.memory,
     )
 
 

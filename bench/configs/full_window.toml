@@ -164,6 +164,14 @@ estimate_bytes_per_token = 2
 max_instructions_tokens = 4_000
 max_skills_index_tokens = 2_000
 
+# Memory is off in every trial: a trial starts with no memory, so a
+# config is judged with memory held fixed at empty.
+[memory]
+enabled = false
+max_index_tokens = 2_000
+recall_max = 10
+max_per_run = 10
+
 # Where spans go. Phoenix runs on this Mac: start it with scripts/phoenix/start.sh.
 [traces]
 # Phoenix's address: http://127.0.0.1: and its port. No other form is taken.

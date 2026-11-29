@@ -288,6 +288,11 @@ def _listed(names: Sequence[str]) -> str:
     return ", ".join(names) or "none"
 
 
+MEMORY_UNREAD_NOTICE = (
+    "Memory could not be read, so this session has no memory index. Recall may"
+    " still work."
+)
+
 CONFIG_CHANGED_NOTICE = (
     "The settings changed while this run was open, so it was ended. Send your"
     " message again."

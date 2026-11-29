@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from lamplighter.core.context_settings import ContextSettings
+from lamplighter.core.memory_settings import MemorySettings
 from lamplighter.core.policy import Rule
 from lamplighter.core.route_table import NamedModel, Route
 from lamplighter.ports import JsonObject
@@ -65,6 +66,9 @@ class RunSpec:
     the absolute paths no change may touch, and `work_dir` the folder a
     relative target is joined to. `kind` says whether you answer the
     questions at a chat, or the bench answers them in a trial.
+
+    `memory` is the memory settings when memory is on, and None when it is
+    off. With it on, a session's first run saves the memory index it gets.
     """
 
     config_id: str
@@ -89,6 +93,7 @@ class RunSpec:
     protected: tuple[str, ...]
     work_dir: str
     kind: RunKind
+    memory: MemorySettings | None
 
     def model(self, name: str) -> NamedModel:
         """Give the model entry of this name. The settings name each one once."""

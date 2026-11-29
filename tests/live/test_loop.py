@@ -27,6 +27,7 @@ from lamplighter.adapters import (
     SystemIds,
 )
 from lamplighter.adapters.builtin_tools import BuiltinTools, WebAccess
+from lamplighter.adapters.memory_files import FileMemoryStore
 from lamplighter.adapters.seatbelt import SeatbeltExecutor
 from lamplighter.adapters.sqlite import (
     SqliteEffectLedger,
@@ -256,6 +257,7 @@ def chat(
             tools=given,
             ledger=SqliteEffectLedger(connection, clock, limit),
             blobs=blobs,
+            memory=FileMemoryStore(store / "memory"),
             clock=clock,
             ids=SystemIds(),
             observers=Observers(),

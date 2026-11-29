@@ -24,6 +24,7 @@ from lamplighter.adapters import (
     ScriptedReply,
     WorldTools,
 )
+from lamplighter.adapters.in_memory import InMemoryMemoryStore
 from lamplighter.core import Deps, Observers, RunningSessions, RunSpec, run_turn
 from lamplighter.ports import (
     Action,
@@ -174,6 +175,7 @@ async def write_tool_samples(
         tools=tools,
         ledger=breaking,
         blobs=blobs,
+        memory=InMemoryMemoryStore(),
         clock=clock,
         ids=CountingIds(),
         observers=Observers(),

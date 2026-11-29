@@ -13,6 +13,7 @@ from lamplighter.core.event_types import (
     COMPACTION,
     COMPACTION_REQUEST,
     CONTEXT_TOO_LARGE,
+    MEMORY_SNAPSHOT,
     MODEL_REQUEST,
     MODEL_RESPONSE,
     READ_VERSION,
@@ -232,7 +233,8 @@ class RunView:
 
     `tainted` says a tool result of the session, in any run, read text you
     did not type. `open_requests` is the number of the session's questions
-    that no event has closed yet.
+    that no event has closed yet. `memory_snapshot` is the text of the
+    session's first `memory_snapshot`, in any run, or None when it has none.
     """
 
     last_seq: int
@@ -241,6 +243,7 @@ class RunView:
     session_private: bool = False
     tainted: bool = False
     open_requests: int = 0
+    memory_snapshot: str | None = None
     session_size: int | None = None
     run_id: str | None = None
     config_id: str | None = None
@@ -305,6 +308,7 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
             session_private=session_is_private(events),
             tainted=any(_is_tainted(event) for event in events),
             open_requests=sum(not request.closed for request in requests.values()),
+            memory_snapshot=_memory_snapshot(events),
             session_size=_session_size(events, start),
         )
         if start is None:
@@ -354,6 +358,7 @@ def _run_view(
         session_private=base.session_private,
         tainted=base.tainted,
         open_requests=base.open_requests,
+        memory_snapshot=base.memory_snapshot,
         session_size=base.session_size,
         run_id=tally.run_id,
         config_id=tally.config_id,
@@ -519,6 +524,11 @@ def _open_calls(
             )
         )
     return tuple(found)
+
+
+def _memory_snapshot(events: Sequence[Event]) -> str | None:
+    first = next((event for event in events if event.type == MEMORY_SNAPSHOT), None)
+    return None if first is None else _text(first, "text")
 
 
 def _is_tainted(event: Event) -> bool:

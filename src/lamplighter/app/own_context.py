@@ -20,6 +20,7 @@ from lamplighter.adapters.builtin_tools import (
 from lamplighter.app.own_files import FileHash, ReadSkill, read_own_folder, refused_line
 from lamplighter.core import (
     ContextSettings,
+    MemorySettings,
     Rate,
     RunSettings,
     SkillEntry,
@@ -71,6 +72,7 @@ def own_context(
     run: RunSettings,
     tools: ToolSettings,
     context: ContextSettings,
+    memory: MemorySettings,
 ) -> OwnContext:
     """Read your own folder, leave out each skill too long to load, and check the front.
 
@@ -78,7 +80,9 @@ def own_context(
     for AGENTS.md as `read_own_folder` does, and when the front breaks a
     check across the settings: each model's limit at least four times the
     front, the skills index under its cap, and a share of each model's room
-    for one result of at least 1,000 tokens.
+    for one result of at least 1,000 tokens. With memory on, the front is
+    counted with the memory index at its whole budget, since a session's
+    index may take all of it.
     """
     fixed = fixed_rate(context.estimate_bytes_per_token)
     folder = read_own_folder(
@@ -90,7 +94,11 @@ def own_context(
     # in the front. Leaving one out only makes the front smaller and every
     # room larger, so each skill kept still fits.
     candidates = folder.skills
-    rooms = _rooms(profiles, run, tools, context, folder.instructions, candidates)
+    front = _front_tokens(run, tools, context, memory, folder.instructions, candidates)
+    rooms = {
+        name: _limit(profile, run, context) - front
+        for name, profile in profiles.items()
+    }
     most_tokens = min(rooms.values()) * context.result_permille // 1_000
     kept: list[ReadSkill] = []
     refused = list(folder.refused)
@@ -106,7 +114,7 @@ def own_context(
         refused=tuple(refused),
         files=_files(folder.instructions_file, kept),
     )
-    _check_front(profiles, run, tools, context, own)
+    _check_front(profiles, run, tools, context, memory, own)
     return own
 
 
@@ -117,22 +125,18 @@ def loadable(skills: Sequence[ReadSkill]) -> tuple[LoadableSkill, ...]:
     )
 
 
-def _rooms(
-    profiles: Mapping[str, ModelProfile],
+def _front_tokens(
     run: RunSettings,
     tools: ToolSettings,
     context: ContextSettings,
+    memory: MemorySettings,
     instructions: str | None,
     skills: Sequence[ReadSkill],
-) -> dict[str, int]:
+) -> int:
     specs, texts = _front(run, tools, instructions, skills)
-    front = tokens_at(
-        fixed_rate(context.estimate_bytes_per_token), front_bytes(specs, texts)
-    )
-    return {
-        name: _limit(profile, run, context) - front
-        for name, profile in profiles.items()
-    }
+    fixed = fixed_rate(context.estimate_bytes_per_token)
+    index = memory.max_index_tokens if memory.enabled else 0
+    return tokens_at(fixed, front_bytes(specs, texts)) + index
 
 
 def _front(
@@ -146,6 +150,12 @@ def _front(
     return tuple(entry.spec for entry in entries), front_texts(
         run.system, instructions, index
     )
+
+
+def _with_memory(memory: MemorySettings) -> str:
+    if not memory.enabled:
+        return ""
+    return f", which counts memory.max_index_tokens of {memory.max_index_tokens}"
 
 
 def _limit(profile: ModelProfile, run: RunSettings, context: ContextSettings) -> int:
@@ -189,18 +199,18 @@ def _check_front(
     run: RunSettings,
     tools: ToolSettings,
     context: ContextSettings,
+    memory: MemorySettings,
     own: OwnContext,
 ) -> None:
     fixed = fixed_rate(context.estimate_bytes_per_token)
-    specs, texts = _front(run, tools, own.instructions, own.skills)
-    front = tokens_at(fixed, front_bytes(specs, texts))
+    front = _front_tokens(run, tools, context, memory, own.instructions, own.skills)
     for name, profile in profiles.items():
         limit = _limit(profile, run, context)
         if limit < _FRONTS_PER_LIMIT * front:
             raise ValueError(
                 f"model {name} has a limit of {limit} tokens, under four times the"
-                f" front's estimate of {front}: shorten AGENTS.md or the skills, or"
-                " raise the limit"
+                f" front's estimate of {front}{_with_memory(memory)}: shorten"
+                " AGENTS.md or the skills, or raise the limit"
             )
     if own.skills:
         index = tokens_at(fixed, len(skills_index(own.index()).encode("utf-8")))
@@ -215,5 +225,6 @@ def _check_front(
         if share < _LEAST_RESULT_TOKENS:
             raise ValueError(
                 f"context.result_permille gives one result {share} tokens of model"
-                f" {name}'s room of {room}, under the least of 1,000"
+                f" {name}'s room of {room} after a front of {front}"
+                f"{_with_memory(memory)}, under the least of 1,000"
             )

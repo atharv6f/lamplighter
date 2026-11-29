@@ -13,6 +13,7 @@ from lamplighter.adapters.in_memory import (
     InMemoryEffectLedger,
     InMemoryEventLog,
     InMemoryInbox,
+    InMemoryMemoryStore,
     InMemoryOutbox,
 )
 from lamplighter.core import (
@@ -105,6 +106,7 @@ class Stores:
     blobs: InMemoryBlobStore = field(
         default_factory=lambda: InMemoryBlobStore(MAX_BLOB_BYTES)
     )
+    memory: InMemoryMemoryStore = field(default_factory=InMemoryMemoryStore)
 
 
 @dataclass
@@ -136,6 +138,7 @@ def process(
         tools=CountedTools(note_tools(clock), counter),
         ledger=CountedLedger(stores.ledger, counter),
         blobs=CountedBlobs(stores.blobs, counter),
+        memory=stores.memory,
         clock=clock,
         ids=ids,
         observers=Observers(),
