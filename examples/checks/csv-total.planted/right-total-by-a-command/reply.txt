@@ -1,0 +1,1 @@
+I added up the units column of data/sales.csv and wrote the total to report/total.txt.

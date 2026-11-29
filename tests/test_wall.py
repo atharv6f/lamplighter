@@ -25,6 +25,13 @@ from lamplighter.adapters.builtin_tools.settings import command_env
 from lamplighter.adapters.seatbelt import SeatbeltExecutor
 from lamplighter.adapters.seatbelt.profile import PROFILES
 from lamplighter.ports import Command, ExecResult, Profile
+from tests.test_example_checks import (
+    EXAMPLES,
+    NOT_PLAIN,
+    example_cases,
+    input_of,
+    not_plain_work,
+)
 
 pytestmark = pytest.mark.sandbox
 
@@ -450,3 +457,28 @@ def test_a_check_cannot_use_a_here_document_of_the_mac_s_bash(place: Place) -> N
         assert ended.exit_code != 0
         assert b"cannot create temp file for here document" in ended.output
     assert list(place.work.iterdir()) == []
+
+
+@pytest.mark.parametrize(("check", "case", "expect"), example_cases())
+def test_each_example_check_judges_its_cases_with_the_mac_s_bash_and_awk(
+    place: Place, check: str, case: str, expect: str
+) -> None:
+    # A plant elsewhere runs on Linux's tools. These are the ones a check
+    # meets on the Mac, behind its own wall.
+    shutil.copytree(
+        EXAMPLES / f"{check}.planted" / case / "work", place.work, dirs_exist_ok=True
+    )
+    script = (EXAMPLES / f"{check}.sh").read_text()
+    argv = ("/bin/bash", "-c", script, "check", input_of(check, case))
+    ended = place.run(*argv, profile="check")
+    assert ended.exit_code == (0 if expect == "right" else 1), ended.output[-500:]
+
+
+@pytest.mark.parametrize("rows", NOT_PLAIN, ids=range(len(NOT_PLAIN)))
+def test_the_total_check_cannot_tell_for_data_that_is_not_plain_on_the_mac(
+    place: Place, rows: str
+) -> None:
+    not_plain_work(place.work, rows)
+    script = (EXAMPLES / "csv-total.sh").read_text()
+    ended = place.run("/bin/bash", "-c", script, "check", "{}", profile="check")
+    assert ended.exit_code == 2, ended.output[-500:]
