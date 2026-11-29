@@ -11,8 +11,6 @@ from lamplighter.core.question import escaped
 from lamplighter.core.undo_plan import UndoHeading, UndoItem, UndoPlan, UndoScope
 from lamplighter.ports import PathChange
 
-# The paths shown for one item, unless every one is asked for.
-MOST_PATHS_SHOWN = 50
 NOTHING_TO_UNDO = "Nothing can be undone."
 _HEADINGS: tuple[tuple[UndoHeading, str], ...] = (
     ("will_undo", "Will undo"),
@@ -64,6 +62,9 @@ def _item_lines(item: UndoItem, most_paths: int | None) -> list[str]:
     name = _name(item)
     if item.heading != "will_undo":
         return [f"  {name}: {escaped(item.reason or '')}"]
+    if not item.paths:
+        # A command that changed nothing undo looks at: it is only marked.
+        return [f"  {name}: nothing to put back"]
     only = item.paths[0] if len(item.paths) == 1 else None
     if item.tool != SHELL and only is not None and only.path == item.target:
         # A file tool's one path is its target, so the verb alone says it.
@@ -83,10 +84,11 @@ def _name(item: UndoItem) -> str:
 
 
 def _in_write_order(paths: tuple[PathChange, ...]) -> list[PathChange]:
-    """Order the paths as an undo writes them: removals deepest first, then the rest.
+    """Order the paths to list: removals deepest first, then the rest shallowest first.
 
-    The rest go shallowest first, since a folder is made before what goes
-    in it.
+    So they read in the order the removals and makes are written: what is
+    in a folder goes before the folder, and a folder is made before what
+    goes in it.
     """
     removals = [change for change in paths if change.before is None]
     others = [change for change in paths if change.before is not None]
