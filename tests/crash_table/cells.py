@@ -17,18 +17,21 @@ type Cell = tuple[str, ActionClass | None]
 SIDES = ("before", "after")
 
 
-def cells_of(passed: Sequence[Passed], action_class: ActionClass) -> list[list[Cell]]:
+def cells_of(
+    passed: Sequence[Passed], action_class: ActionClass | None
+) -> list[list[Cell]]:
     """Give the cells each write reaches.
 
-    A point from the reply that names the call to the result that answers
-    it is on the call's path, and its cell carries the class. Any
-    other point is a cell of its own, with no class.
+    A point from the reply that names the first call to the result that
+    answers it is on the call's path, and its cell carries the call's
+    class. Any other point is a cell of its own, with no class, as is
+    every point of a run that `action_class` None says makes no call.
     """
     found: list[list[Cell]] = []
     on_path = answered = False
     for write in passed:
-        # A scenario's first reply names its one call, and its later
-        # replies name none.
+        # Only the first call's path carries its class: a later reply may
+        # name another call, or a first reply none.
         if "log.append:model_response" in write.points and not answered:
             on_path = True
         found.append(

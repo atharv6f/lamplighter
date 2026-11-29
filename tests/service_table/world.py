@@ -7,19 +7,21 @@ process at a planned write: the loop stops, and every task of the process
 is ended where it waits, so nothing it held in memory reaches the next
 process. The store's connection is closed, as the operating system would
 close it, and the store's lock must then be free, as it is after a kill.
-You are part of the world: your message waits on Telegram before the
-first process, and you type your answer to a question when the scenario
-says you do.
+You are part of the world: your messages wait on Telegram before the
+first process, each from its own time, and you type your answer to a
+question, or a stop, when the scenario says you do. The scenario may also
+have the service stopped politely, as launchd stops it, once in a run.
 """
 
 import asyncio
+import contextlib
 import dataclasses
 import os
 import shutil
 import signal
 import sqlite3
 import tempfile
-from collections.abc import Callable, Coroutine, Sequence
+from collections.abc import AsyncGenerator, Callable, Coroutine, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -27,9 +29,8 @@ from typing import Any
 
 from lamplighter.adapters import (
     CountingIds,
+    FakeExecutor,
     MadeUpWorld,
-    ScriptedBreak,
-    ScriptedReply,
     WorldTools,
 )
 from lamplighter.adapters.file_trace_cursor import FileTraceCursor
@@ -37,24 +38,28 @@ from lamplighter.adapters.in_memory import InMemoryTraceSink
 from lamplighter.adapters.socket_terminal import SOCKET_FILE, SocketTerminals
 from lamplighter.adapters.sqlite import SqliteConversations, open_database
 from lamplighter.adapters.telegram import TelegramChannel
+from lamplighter.app.chat import Tooling
 from lamplighter.app.config import Config
 from lamplighter.app.main import stores_on
 from lamplighter.app.owner import Owner, write_owner, zone_of
 from lamplighter.app.service import ServiceParts, ServiceStores, run_service
 from lamplighter.app.single_instance import lock_store
-from lamplighter.core.policy import PolicySettings, Rule
+from lamplighter.core.policy import PolicySettings
 from lamplighter.ports import (
+    BlobStore,
     Failure,
+    ModelClient,
+    ModelEvent,
+    ModelProfile,
     ModelRequest,
     Outbound,
     Secret,
-    session_id_for,
 )
-from tests.crash_table.world import ASKED_TEXT, ClassScenario, nothing_left
+from tests.crash_table.world import ASKED_TEXT, nothing_left
 from tests.fake_bot_api import OWNER_ID, MadeUpToken
 from tests.faults.hook import FaultHook, Passed, Point
 from tests.invariants import Saved, Seen, SeenRequest
-from tests.kill_kit import Killed, answers
+from tests.kill_kit import Killed
 from tests.lying_tools import Lie, LyingTools
 from tests.model_by_request import ModelByRequest, model_set
 from tests.model_samples import PROFILE
@@ -62,6 +67,7 @@ from tests.port_counter import (
     CountedBlobs,
     CountedConversations,
     CountedCursor,
+    CountedExecutor,
     CountedInbox,
     CountedLedger,
     CountedLog,
@@ -74,15 +80,19 @@ from tests.port_counter import (
 from tests.redaction_kit import NO_SECRETS
 from tests.service_kit import PID, REVISION, ZONE, service_config
 from tests.service_table.counted_telegram import CountedTelegram, sending
+from tests.service_table.scenarios import (
+    APPROVAL_MINUTES,
+    ServiceScenario,
+    your_texts,
+)
 from tests.sim_bot_api import SimBotApi, Update
 from tests.store_reading import read_saved
-from tests.tooling_kit import tooling_for
+from tests.tooling_kit import ENDED_WELL
 from tests.waiting_clock import JumpingClock
 
 STORE_TIMEOUT_S = 5.0
-APPROVAL_MINUTES = 30
-# Past the time a question stays open.
-LATER_S = APPROVAL_MINUTES * 60 + 1
+# The command the service acts on at once and never saves.
+NEW = "/new"
 # How often, on the clock, the world looks whether all is done, and how
 # long a process may take before it is stopped politely all the same.
 LOOK_S = 60.0
@@ -105,12 +115,14 @@ class ServiceWorld:
 
     `clock` is the running process's clock, or the last one's once it
     has ended: each process's clock starts where the last one's stopped.
-    `answered` says you have typed your answer to the question.
+    `answered` says you have typed your answer to the question,
+    `stop_typed` that you have typed your stop, and `stopped` that the
+    service was stopped politely.
     """
 
     root: Path
     config: Config
-    scenario: ClassScenario
+    scenario: ServiceScenario
     api: SimBotApi = field(default_factory=SimBotApi)
     made: MadeUpWorld = field(default_factory=MadeUpWorld)
     sink: InMemoryTraceSink = field(default_factory=InMemoryTraceSink)
@@ -121,6 +133,8 @@ class ServiceWorld:
     requests: list[ModelRequest] = field(default_factory=list[ModelRequest])
     passed: list[Passed] = field(default_factory=list[Passed])
     answered: bool = False
+    stop_typed: bool = False
+    stopped: bool = False
     processes: int = 0
 
     @property
@@ -128,24 +142,24 @@ class ServiceWorld:
         """Give the store's folder."""
         return Path(self.config.store.dir)
 
-    @property
-    def session(self) -> str:
-        """Give the session your first message starts."""
-        return session_id_for("telegram", native_id(self.api.updates[0]))
-
     def now(self) -> datetime:
         """Give the time of day on the world's clock."""
         return self.clock.now()
 
     def seen(self) -> Seen:
-        """Give what the outside saw."""
+        """Give what the outside saw, but a `/new`, which the service never saves."""
         stays = PROFILE.stays_on_mac
+        session_of = _sessions_by_text(self.saved())
         return Seen(
-            given=tuple(("telegram", native_id(u)) for u in self.api.updates),
+            given=tuple(
+                ("telegram", native_id(u)) for u in self.api.updates if not is_new(u)
+            ),
             shown=tuple(self.shown),
             starts=tuple(self.made.started),
             changes=tuple(self.made.changed),
-            requests=tuple(SeenRequest(self.session, stays, r) for r in self.requests),
+            requests=tuple(
+                SeenRequest(session_of[_first_said(r)], stays, r) for r in self.requests
+            ),
         )
 
     def saved(self) -> Saved:
@@ -159,35 +173,56 @@ def native_id(update: Update) -> str:
     return f"m:{message['chat']['id']}:{message['message_id']}"
 
 
+def is_new(update: Update) -> bool:
+    """Say whether the update is a `/new`."""
+    return update.body["message"]["text"] == NEW
+
+
+def _sessions_by_text(saved: Saved) -> dict[str, str]:
+    # Each text you sent, and the session it was taken into.
+    return {
+        row.inbound.text: row.routed[0] for row in saved.inbox if row.routed is not None
+    }
+
+
+def _first_said(request: ModelRequest) -> str:
+    # The first text you wrote in a request is the message that began its
+    # session, which a compaction quotes.
+    return your_texts(request)[0]
+
+
 def is_done(world: ServiceWorld) -> bool:
-    """Say whether every update is taken and nothing is left to do with it."""
+    """Say whether every update is taken and nothing is left to do with it.
+
+    A `/new` is taken once Telegram has it confirmed, since the service
+    confirms it only after it has acted on it.
+    """
     saved = world.saved()
     taken = {row.inbound.native_id for row in saved.inbox}
-    given = {native_id(update) for update in world.api.updates}
-    return given <= taken and nothing_left(saved)
+    api = world.api
+    saved_ones = {native_id(u) for u in api.updates if not is_new(u)}
+    acted_on = all(u.update_id < api.confirmed_below for u in api.updates if is_new(u))
+    return saved_ones <= taken and acted_on and nothing_left(saved)
 
 
-def new_world(scenario: ClassScenario) -> ServiceWorld:
-    """Give a world with an empty store, paired with you, and your message waiting.
+def new_world(scenario: ServiceScenario) -> ServiceWorld:
+    """Give a world with an empty store, paired with you, and your messages waiting.
 
     The folder is in /tmp, since the socket's path must be short.
     """
     root = Path(os.path.realpath(tempfile.mkdtemp(prefix="ll", dir="/tmp")))
     config = service_config(root)
-    config = dataclasses.replace(config, policy=_policy(scenario))
+    policy = PolicySettings(approval_minutes=APPROVAL_MINUTES, rules=scenario.rules)
+    config = dataclasses.replace(config, policy=policy)
     world = ServiceWorld(root=root, config=config, scenario=scenario)
     world.store.mkdir(mode=0o700, parents=True)
     assert write_owner(world.store, Owner(OWNER_ID, ZONE)) is None
     world.api.on_sent = lambda body: _taken(world, body)
-    world.api.message(scenario.message, world.now())
+    start = world.now()
+    for said in scenario.said:
+        at = start + timedelta(seconds=said.after_s)
+        world.api.message(said.text, at, said.twice)
     return world
-
-
-def _policy(scenario: ClassScenario) -> PolicySettings:
-    # One rule, for the scenario's tool alone: it asks when the scenario does.
-    verdict = "ask" if scenario.asks else "allow"
-    rule = Rule(f"{verdict}_{scenario.tool}", verdict, tool=scenario.tool)
-    return PolicySettings(approval_minutes=APPROVAL_MINUTES, rules=(rule,))
 
 
 def _taken(world: ServiceWorld, body: dict[str, Any]) -> None:
@@ -202,12 +237,25 @@ def _answer(world: ServiceWorld, body: dict[str, Any]) -> None:
     # You type your answer the first time the question shows, at once or,
     # for a late yes, after it has closed. A question shown again after a
     # kill gets no second answer.
-    answer = world.scenario.answer
-    if answer is None or world.answered or ASKED_TEXT not in body["text"]:
+    scenario = world.scenario
+    if scenario.answer is None or world.answered or ASKED_TEXT not in body["text"]:
         return
     world.answered = True
-    late = world.scenario.variant == "asked, late yes"
-    world.api.message(answer, world.now() + timedelta(seconds=LATER_S if late else 0))
+    later = timedelta(seconds=scenario.answer_after_s)
+    world.api.message(scenario.answer, world.now() + later)
+
+
+def _asked(world: ServiceWorld, request: ModelRequest) -> None:
+    # The model is asked: you may type your stop, or launchd may stop the
+    # service, each once in a run, so a request asked again after a kill
+    # does neither again.
+    scenario = world.scenario
+    if not world.stop_typed and scenario.stop_typed(request):
+        world.stop_typed = True
+        world.api.message("/stop", world.now())
+    if not world.stopped and scenario.stopped(request):
+        world.stopped = True
+        signal.raise_signal(signal.SIGTERM)
 
 
 def remove(world: ServiceWorld) -> None:
@@ -215,7 +263,7 @@ def remove(world: ServiceWorld) -> None:
     shutil.rmtree(world.root)
 
 
-def played(scenario: ClassScenario, kills: Sequence[Point] = ()) -> ServiceWorld:
+def played(scenario: ServiceScenario, kills: Sequence[Point] = ()) -> ServiceWorld:
     """Run processes until every update is done, killing at each point of `kills`."""
     world = new_world(scenario)
     try:
@@ -236,14 +284,20 @@ def run_process(world: ServiceWorld, kills: Sequence[Point] = ()) -> None:
     world.clock = clock
     world.processes += 1
     loop = asyncio.new_event_loop()
-    hook = FaultHook(world.passed, kills, die=_frozen(loop))
+    hook = FaultHook(
+        world.passed, kills, die=_frozen(loop), die_at_once=_frozen_at_once(loop)
+    )
     tracked = _Tracked()
-    parts = _parts(world, clock, Counter(hook=hook), tracked, lambda: not hook.dead)
+    counter = Counter(hook=hook, hook_at_once=hook.at_once)
+    parts = _parts(world, clock, counter, tracked, lambda: not hook.dead)
     try:
         ended = loop.run_until_complete(_process(world, clock, parts))
         assert ended == 0, f"the service ended with exit code {ended}"
         _end_what_is_left(loop)
-    except RuntimeError:
+    except (RuntimeError, Killed):
+        # A kill stops the loop before the service's task ends, or ends that
+        # task with `Killed` when it came at a call that does not wait, in
+        # that task's last step.
         if not hook.dead:
             raise
         _end_where_waiting(loop)
@@ -262,6 +316,16 @@ def _frozen(loop: asyncio.AbstractEventLoop) -> Callable[[], Coroutine[Any, Any,
     async def die() -> None:
         loop.stop()
         await loop.create_future()
+
+    return die
+
+
+def _frozen_at_once(loop: asyncio.AbstractEventLoop) -> Callable[[], None]:
+    # The kill at a call that does not wait: the loop stops as above, and
+    # this task dies at once, since it cannot wait.
+    def die() -> None:
+        loop.stop()
+        raise Killed
 
     return die
 
@@ -334,6 +398,29 @@ def _end(work: Any) -> None:
     raise AssertionError(f"{work} did not end when its process was killed.")
 
 
+class _Asked:
+    # The model, telling the world of each request as its call starts and
+    # before its wait, so a stop typed then, or a polite stop, comes while
+    # the call is under way.
+
+    def __init__(self, inner: ModelClient, world: ServiceWorld) -> None:
+        self._inner, self._world = inner, world
+
+    @property
+    def profile(self) -> ModelProfile:
+        return self._inner.profile
+
+    async def stream(self, request: ModelRequest) -> AsyncGenerator[ModelEvent]:
+        self._world.requests.append(request)
+        _asked(self._world, request)
+        async with contextlib.aclosing(self._inner.stream(request)) as events:
+            async for event in events:
+                yield event
+
+    async def count_tokens(self, request: ModelRequest) -> int | Failure:
+        return await self._inner.count_tokens(request)
+
+
 @dataclass
 class _Tracked:
     # The files a process opened that the operating system closes at a kill.
@@ -394,22 +481,23 @@ def _parts(
     def terminals(at: Path) -> SocketTerminals:
         return SocketTerminals(at / SOCKET_FILE, clock, world.ids, os.getuid())
 
-    choose = answers(world.scenario.script())
-
-    def recorded(request: ModelRequest) -> ScriptedReply | ScriptedBreak:
-        world.requests.append(request)
-        return choose(request)
-
-    models = model_set(config, CountedModel(ModelByRequest(recorded), counter))
+    model = ModelByRequest(world.scenario.choose, clock, world.scenario.model_seconds)
+    models = model_set(config, CountedModel(_Asked(model, world), counter))
     made = WorldTools(world.made, clock)
     tracked.tools.append(made)
-    lies = world.scenario.variant == "lies"
-    tools = CountedTools(LyingTools(made, world.lie) if lies else made, counter)
+    lying = LyingTools(made, world.lie)
+    tools = CountedTools(lying if world.scenario.lies else made, counter)
+
+    def tooling(blobs: BlobStore) -> Tooling:
+        del blobs
+        executor = FakeExecutor(Path(config.tools.work_dir), lambda _: ENDED_WELL)
+        return Tooling(tools, CountedExecutor(executor, counter))
+
     return ServiceParts(
         models=models.clients,
         health=models.health,
-        tooling=tooling_for(config, tools),
-        private_tooling=tooling_for(config, tools),
+        tooling=tooling,
+        private_tooling=tooling,
         clock=clock,
         ids=world.ids,
         open_stores=open_stores,

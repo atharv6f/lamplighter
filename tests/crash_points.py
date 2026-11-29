@@ -149,6 +149,21 @@ PATH_POINTS: Mapping[str, frozenset[ActionClass]] = {
 _POINTS = {f"{write.short}.{write.method}" for write in WRITES}
 
 
+def _points_of_write(write: Write) -> frozenset[str]:
+    if (write.short, write.method) == ("log", "append"):
+        return frozenset(f"log.append:{kind}" for kind in EVENT_TYPES)
+    return frozenset({f"{write.short}.{write.method}"})
+
+
+# Every crash point the running service may reach.
+SERVICE_POINTS: frozenset[str] = frozenset(
+    point
+    for write in WRITES
+    if write.on_service_path
+    for point in _points_of_write(write)
+)
+
+
 def points_of(name: str) -> tuple[str, ...]:
     """Give the crash points a counted call reaches: none for a read.
 

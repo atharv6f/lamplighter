@@ -1,0 +1,240 @@
+"""The service table's scenarios: the class scenarios over Telegram, and the service's.
+
+A class scenario is one tool call under one variant, as on the chat path.
+The service's own scenarios each reach points, or an end state, that no
+class scenario reaches: an update Telegram gives twice and a reply too
+long for one message, `/new`, and a long run with a compaction, a stop,
+and a polite stop of the service in the run after it.
+"""
+
+import re
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from lamplighter.adapters import ScriptedBreak, ScriptedReply
+from lamplighter.core.harness_texts import SUMMARY_INSTRUCTION
+from lamplighter.core.policy import Rule
+from lamplighter.ports import (
+    ActionClass,
+    Failure,
+    ModelRequest,
+    TextPart,
+    ToolCallPart,
+)
+from tests.crash_table.scenarios import SCENARIOS as CLASS_SCENARIOS
+from tests.crash_table.world import ClassScenario
+from tests.kill_kit import HARNESS_NOTE, answers
+from tests.kill_scenarios import calls, text
+from tests.model_by_request import Choose, check_request
+
+type Asked = Callable[[ModelRequest], bool]
+
+# How a compaction's note quotes your messages from the part it replaced.
+_QUOTED = re.compile(r"<user_message>(.*?)</user_message>", re.DOTALL)
+
+
+def your_texts(request: ModelRequest) -> list[str]:
+    """Give each text you wrote that the request holds, in order.
+
+    A compaction replaces the start of a run with its note, which quotes
+    your messages from that part word for word, so those count too.
+    """
+    found: list[str] = []
+    for message in request.messages:
+        for part in message.parts:
+            if not isinstance(part, TextPart) or message.role != "user":
+                continue
+            if part.text.startswith(HARNESS_NOTE):
+                found += _QUOTED.findall(part.text)
+            else:
+                found.append(part.text)
+    return found
+
+
+@dataclass(frozen=True, slots=True)
+class Said:
+    """One message you send, when after the start, and if Telegram gives it twice."""
+
+    text: str
+    after_s: float = 0.0
+    twice: bool = False
+
+
+def _never(request: ModelRequest) -> bool:
+    del request
+    return False
+
+
+@dataclass(frozen=True, slots=True)
+class ServiceScenario:
+    """What you send, what the model and the policy answer, and what the run must reach.
+
+    `action_class` is the class of the scenario's first tool call, whose
+    path its cells follow, or None for a scenario with no call. You type
+    `answer` when a question shows, `answer_after_s` later. You type
+    `/stop` the first time the model is asked a request that `stop_typed`
+    holds for, and the service is stopped politely, as launchd stops it,
+    the first time it is asked one that `stopped` holds for. `changes`
+    are the tools whose change a run with no kill makes, and `reaches`
+    the crash points it must pass that no class scenario passes.
+    """
+
+    name: str
+    action_class: ActionClass | None
+    said: tuple[Said, ...]
+    choose: Choose
+    rules: tuple[Rule, ...] = ()
+    answer: str | None = None
+    answer_after_s: float = 0.0
+    lies: bool = False
+    model_seconds: float = 0.0
+    stop_typed: Asked = _never
+    stopped: Asked = _never
+    changes: frozenset[str] = frozenset()
+    reaches: frozenset[str] = frozenset()
+
+    @property
+    def stops(self) -> int:
+        """Give how many polite stops a run with no kill has before its last."""
+        return 0 if self.stopped is _never else 1
+
+
+# Past the time a question stays open, as the policy below sets it.
+APPROVAL_MINUTES = 30
+LATER_S = APPROVAL_MINUTES * 60 + 1
+
+
+def of_class(scenario: ClassScenario) -> ServiceScenario:
+    """Give the class scenario as the service plays it, with one rule for its tool."""
+    verdict = "ask" if scenario.asks else "allow"
+    unanswered = scenario.variant == "asked, no answer"
+    changes_nothing = unanswered or scenario.variant == "asked, late yes"
+    return ServiceScenario(
+        name=scenario.name,
+        action_class=scenario.action_class,
+        said=(Said(scenario.message),),
+        choose=answers(scenario.script()),
+        rules=(Rule(f"{verdict}_{scenario.tool}", verdict, tool=scenario.tool),),
+        answer=scenario.answer,
+        answer_after_s=LATER_S if scenario.variant == "asked, late yes" else 0.0,
+        lies=scenario.variant == "lies",
+        changes=frozenset()
+        if changes_nothing or scenario.action_class == "read"
+        else frozenset({scenario.tool}),
+    )
+
+
+# Longer than one Telegram message, so it goes as a first part and a file.
+LONG_REPLY = "A made-up line of a long reply. " * 160
+# Longer than the wait before a run's first progress line.
+SLOW_MODEL_S = 12.0
+
+TWICE_AND_LONG = ServiceScenario(
+    name="an update given twice, and a reply too long for one message",
+    action_class=None,
+    said=(Said("Write a long one.", twice=True),),
+    choose=answers({"Write a long one.": (text(LONG_REPLY),)}),
+    model_seconds=SLOW_MODEL_S,
+    reaches=frozenset({"channel.show_progress"}),
+)
+
+NEW_SESSION = ServiceScenario(
+    name="a message, then /new, then a message in the new session",
+    action_class=None,
+    said=(Said("Hi."), Said("/new"), Said("Hi again.")),
+    choose=answers({"Hi.": (text("Hello."),), "Hi again.": (text("Hello again."),)}),
+)
+
+# The long run reads this many big texts, unless it is stopped first.
+READS = 6
+# The read whose next step the model refuses as too large, once, so the
+# run compacts, and the read after which you type `/stop`.
+REFUSED_AFTER = 2
+STOP_AFTER = 3
+SUMMARY = "Read some big texts. Next: the one after the newest."
+TOO_LARGE = Failure(
+    kind="too_large", effect="none", message="The prompt is too long.", source="t"
+)
+FIRST = "Read the big texts."
+NEXT = "Say hi."
+# Long after the first run has ended, even with a kill or two before.
+NEXT_AFTER_S = 3600.0
+# Each model call takes this long, so a stop typed during one is taken
+# before the run goes on.
+STEP_MODEL_S = 5.0
+
+
+def _reads_done(request: ModelRequest) -> int:
+    # Each read's call carries its count in its id, and the newest is kept
+    # word for word by a compaction.
+    found = [
+        int(part.id.removeprefix("read-"))
+        for message in request.messages
+        for part in message.parts
+        if isinstance(part, ToolCallPart) and part.id.startswith("read-")
+    ]
+    return max(found, default=0)
+
+
+def _is_summary(request: ModelRequest) -> bool:
+    return request.messages[-1].parts[-1] == TextPart(SUMMARY_INSTRUCTION)
+
+
+def _compacted(request: ModelRequest) -> bool:
+    return any(
+        isinstance(part, TextPart) and SUMMARY in part.text
+        for message in request.messages
+        for part in message.parts
+    )
+
+
+def _reader(request: ModelRequest) -> ScriptedReply | ScriptedBreak:
+    # Reads the big texts one call at a time, sums up when asked, and says
+    # hi to the next message. It depends only on the request, so a request
+    # made again after a kill gets the same reply.
+    check_request(request)
+    if _is_summary(request):
+        return text(SUMMARY)
+    if your_texts(request)[-1] == NEXT:
+        return text("Hi.")
+    done = _reads_done(request)
+    if done == REFUSED_AFTER and not _compacted(request):
+        return ScriptedBreak((), TOO_LARGE)
+    if done == READS:
+        return text("Read them all.")
+    n = done + 1
+    return calls(ToolCallPart(id=f"read-{n}", name="big", arguments={"size": 900 + n}))
+
+
+def _asked_after_stop_read(request: ModelRequest) -> bool:
+    return your_texts(request)[-1] == FIRST and _reads_done(request) == STOP_AFTER
+
+
+def _asked_next(request: ModelRequest) -> bool:
+    return your_texts(request)[-1] == NEXT
+
+
+LONG_RUN = ServiceScenario(
+    name="a long run with a compaction and a stop, and a polite stop in the next",
+    action_class="read",
+    said=(Said(FIRST), Said(NEXT, after_s=NEXT_AFTER_S)),
+    choose=_reader,
+    rules=(Rule("allow_big", "allow", tool="big"),),
+    model_seconds=STEP_MODEL_S,
+    stop_typed=_asked_after_stop_read,
+    stopped=_asked_next,
+    reaches=frozenset(
+        {
+            "log.append:compaction_request",
+            "log.append:compaction",
+            "log.append:cancelled",
+        }
+    ),
+)
+
+SCENARIOS: tuple[ServiceScenario, ...] = (
+    *(of_class(scenario) for scenario in CLASS_SCENARIOS),
+    TWICE_AND_LONG,
+    NEW_SESSION,
+    LONG_RUN,
+)

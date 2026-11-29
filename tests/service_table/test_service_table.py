@@ -3,9 +3,11 @@
 Each scenario of the chat path's table runs here on the whole service,
 over Telegram: your message waits on Telegram, the service takes it, runs
 the tool call, asks for your yes when the policy says so, and shows its
-reply, and the world stops it politely once all is done. The default run
-plays each scenario with no kill, checks it, and checks that its writes
-reach every cell on a tool call's path. Under `sim`, each write of each
+reply, and the world stops it politely once all is done. The service's own
+scenarios add an update given twice, a long reply, `/new`, a compaction, a
+stop and a polite stop part way. The default run plays each scenario with
+no kill, checks it, and checks that its writes reach every cell on a tool
+call's path and every point the scenario is for. Under `sim`, each write of each
 calm run is killed in turn on each side, a new process starts 11 minutes
 later and carries on, and the checker reads what is left. Under `crash`,
 each process after such a kill is killed again at each of its writes.
@@ -16,13 +18,26 @@ from collections.abc import Iterator, Sequence
 
 import pytest
 
-from tests.crash_points import PATH_POINTS
+from lamplighter.ports import session_id_for
+from tests.crash_points import PATH_POINTS, SERVICE_POINTS
 from tests.crash_table.cells import SIDES, Cell, cells_of, in_order, in_part
-from tests.crash_table.scenarios import SCENARIOS
-from tests.crash_table.world import ClassScenario
 from tests.faults.hook import Point
-from tests.invariants import Expected, problems
-from tests.service_table.world import ServiceWorld, is_done, played, remove
+from tests.invariants import Expected, Saved, problems
+from tests.service_table.scenarios import (
+    LONG_RUN,
+    NEW_SESSION,
+    SCENARIOS,
+    TWICE_AND_LONG,
+    ServiceScenario,
+)
+from tests.service_table.world import (
+    ServiceWorld,
+    is_done,
+    is_new,
+    native_id,
+    played,
+    remove,
+)
 
 NAMES = [scenario.name for scenario in SCENARIOS]
 
@@ -30,7 +45,27 @@ NAMES = [scenario.name for scenario in SCENARIOS]
 def wrong_in(world: ServiceWorld) -> list[str]:
     """Give each rule the world breaks, and say if work was left undone."""
     done = [] if is_done(world) else ["went_quiet: work was left undone"]
-    return done + problems(world.saved(), world.seen(), Expected())
+    saved = world.saved()
+    return done + new_kept(world, saved) + problems(saved, world.seen(), Expected())
+
+
+def new_kept(world: ServiceWorld, saved: Saved) -> list[str]:
+    """Each message after a `/new` is taken into the session the `/new` began."""
+    session_of = {
+        row.inbound.native_id: row.routed[0]
+        for row in saved.inbox
+        if row.routed is not None
+    }
+    wrong: list[str] = []
+    current: str | None = None
+    for update in world.api.updates:
+        if is_new(update):
+            current = session_id_for("telegram", native_id(update))
+        elif current is not None and session_of.get(native_id(update)) != current:
+            wrong.append(
+                f"new_kept: {native_id(update)} is not in the session /new began"
+            )
+    return wrong
 
 
 _CALM: dict[str, ServiceWorld] = {}
@@ -44,7 +79,7 @@ def _remove_calm_worlds() -> Iterator[None]:
     _CALM.clear()
 
 
-def calm(scenario: ClassScenario) -> ServiceWorld:
+def calm(scenario: ServiceScenario) -> ServiceWorld:
     """Give the scenario's run with no kill, played once per test process."""
     if scenario.name not in _CALM:
         _CALM[scenario.name] = played(scenario)
@@ -63,7 +98,7 @@ def every_cell() -> list[Cell]:
     )
 
 
-def kills_of(scenario: ClassScenario, part: str) -> list[Point]:
+def kills_of(scenario: ServiceScenario, part: str) -> list[Point]:
     """Give each point to kill the scenario at, in the part asked for."""
     passed = calm(scenario).passed
     table = every_cell()
@@ -78,16 +113,39 @@ def kills_of(scenario: ClassScenario, part: str) -> list[Point]:
 
 
 @pytest.mark.parametrize("scenario", SCENARIOS, ids=NAMES)
-def test_with_no_kill_each_scenario_ends_clean(scenario: ClassScenario) -> None:
+def test_with_no_kill_each_scenario_ends_clean(scenario: ServiceScenario) -> None:
     world = calm(scenario)
     assert wrong_in(world) == []
-    assert world.processes == 1
-    changes = {name for name, _ in world.made.changed}
-    unanswered = ("asked, no answer", "asked, late yes")
-    if scenario.variant in unanswered or scenario.action_class == "read":
-        assert changes == set()
-    else:
-        assert changes == {scenario.tool}
+    assert world.processes == 1 + scenario.stops
+    assert {name for name, _ in world.made.changed} == scenario.changes
+    reached = {point for write in world.passed for point in write.points}
+    assert sorted(scenario.reaches - reached) == []
+
+
+def test_an_update_given_twice_is_taken_once_and_a_long_reply_has_its_file() -> None:
+    world = calm(TWICE_AND_LONG)
+    assert world.api.given_again
+    assert len(world.saved().inbox) == 1
+    assert world.api.files == 1
+
+
+def test_after_new_the_next_message_starts_a_session_of_its_own() -> None:
+    world = calm(NEW_SESSION)
+    first, new, then = world.api.updates
+    session_of = {
+        row.inbound.native_id: row.routed[0]
+        for row in world.saved().inbox
+        if row.routed is not None
+    }
+    assert set(session_of) == {native_id(first), native_id(then)}
+    assert session_of[native_id(then)] == session_id_for("telegram", native_id(new))
+    assert session_of[native_id(first)] != session_of[native_id(then)]
+
+
+def test_the_long_run_is_stopped_and_the_next_carries_on_past_a_polite_stop() -> None:
+    world = calm(LONG_RUN)
+    assert world.stop_typed and world.stopped
+    assert [out.text for out in world.shown][-1] == "Hi."
 
 
 def test_every_cell_on_a_calls_path_is_reached_by_some_scenario() -> None:
@@ -99,6 +157,28 @@ def test_every_cell_on_a_calls_path_is_reached_by_some_scenario() -> None:
     assert sorted(expected - set(every_cell())) == []
 
 
+# The service's points that no scenario here reaches yet, and why.
+NOT_YET: dict[str, str] = {
+    "jobs.record_tick": "the service here runs no jobs yet",
+    "jobs.move": "the service here runs no jobs yet",
+    "log.append:limit_hit": "no scenario's run reaches one of its limits",
+    "outbox.mark_failed": "no scenario has Telegram refuse a send",
+    "outbox.give_up": "no scenario has Telegram refuse a send",
+    "executor.run": "no made-up tool runs a command",
+    "blobs.put": "no scenario's tool result is past its share of the prompt",
+    "log.append:context_trimmed": "no scenario's prompt is past its model's limit",
+    "log.append:context_too_large": "no scenario's prompt is past its model's limit",
+    "log.append:approval_superseded": "no scenario writes while a question is open",
+}
+
+
+def test_every_point_of_the_service_is_reached_or_named_as_not_yet() -> None:
+    reached = {cell[0] for cell in every_cell()}
+    assert sorted(SERVICE_POINTS - reached - set(NOT_YET)) == []
+    # A point a scenario has come to reach leaves the list.
+    assert sorted(reached & set(NOT_YET)) == []
+
+
 def test_the_service_takes_telegram_s_updates_at_writes_of_its_own() -> None:
     # A kill between the poll that gives an update and its ack is what a
     # message lost or saved twice would come from, so both must be points.
@@ -106,7 +186,7 @@ def test_the_service_takes_telegram_s_updates_at_writes_of_its_own() -> None:
     assert {"channel.receive", "channel.ack", "conversations.set_current"} <= reached
 
 
-def _killed(scenario: ClassScenario, kills: Sequence[Point]) -> list[str]:
+def _killed(scenario: ServiceScenario, kills: Sequence[Point]) -> list[str]:
     world = played(scenario, kills)
     try:
         return [f"{scenario.name} {kills}: {line}" for line in wrong_in(world)]
@@ -117,7 +197,7 @@ def _killed(scenario: ClassScenario, kills: Sequence[Point]) -> list[str]:
 @pytest.mark.sim
 @pytest.mark.parametrize("scenario", SCENARIOS, ids=NAMES)
 def test_a_kill_at_any_write_keeps_every_rule(
-    scenario: ClassScenario, request: pytest.FixtureRequest
+    scenario: ServiceScenario, request: pytest.FixtureRequest
 ) -> None:
     part = str(request.config.getoption("--part"))
     wrong = [
@@ -131,7 +211,7 @@ def test_a_kill_at_any_write_keeps_every_rule(
 @pytest.mark.crash
 @pytest.mark.parametrize("scenario", SCENARIOS, ids=NAMES)
 def test_a_second_kill_in_the_recovery_keeps_every_rule(
-    scenario: ClassScenario, request: pytest.FixtureRequest
+    scenario: ServiceScenario, request: pytest.FixtureRequest
 ) -> None:
     part = str(request.config.getoption("--part"))
     wrong: list[str] = []
