@@ -9,6 +9,7 @@ from typing import Any
 
 from lamplighter.adapters.builtin_tools import ToolSettings
 from lamplighter.app.code_revision import REPO_ROOT
+from lamplighter.app.hidden_text import hidden_in
 from lamplighter.app.model_settings import (
     ModelEntry,
     check_table,
@@ -161,6 +162,9 @@ def load_config(path: Path) -> Config:
     """
     with path.open("rb") as file:
         plain: dict[str, Any] = tomllib.load(file)
+    hidden = hidden_in(plain, "the settings")
+    if hidden is not None:
+        raise ValueError(hidden)
     if "model" in plain or "prices" in plain:
         raise ValueError(
             "the settings now list models under [[models]] and routes under [[routes]]"

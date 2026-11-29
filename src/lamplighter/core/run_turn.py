@@ -45,6 +45,7 @@ from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_ending import TurnEnd, close_run, end_run
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import RunView, view_of
+from lamplighter.core.tool_descriptions import described
 from lamplighter.core.tool_step import answer_call
 from lamplighter.ports import Event, Failure, ToolEntry, ToolSpec, utc_text
 
@@ -93,7 +94,10 @@ async def run_turn(
 async def _passes(
     session_id: str, spec: RunSpec, deps: Deps
 ) -> TurnEnd | Waiting | Failure | None:
-    listed = with_memory(deps.tools.list_tools(), spec.memory)
+    listed = described(
+        with_memory(deps.tools.list_tools(), spec.memory),
+        dict(spec.tool_descriptions),
+    )
     entries = {entry.spec.name: entry for entry in listed}
     events: list[Event] = []
     while True:

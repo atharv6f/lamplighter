@@ -182,8 +182,24 @@ def test_a_description_of_a_listed_tool_is_kept_and_of_no_tool_left_out(
     assert [path for path, _ in config.own.files] == ["tools/shell.md"]
     # load_skill is listed only when there is a skill, and there is none.
     assert config.own.refused == (
-        "The tool description in tools/load_skill.md is left out: no tool is"
-        " named load_skill.",
+        "The tool description in tools/load_skill.md is left out: a run lists"
+        " no tool named load_skill.",
+    )
+
+
+def test_a_load_skill_description_goes_when_every_skill_is_left_out(
+    tmp_path: Path,
+) -> None:
+    own = tmp_path / "own"
+    write_skill(own, "too-long", body="Read it.\n" * 4_000)
+    write_tool_description(own, "load_skill.md", "Load a made-up skill.")
+    config = loaded(tmp_path)
+    assert config.own.skills == ()
+    assert config.own.tool_descriptions == ()
+    assert config.own.files == ()
+    assert config.own.refused[-1] == (
+        "The tool description in tools/load_skill.md is left out: a run lists"
+        " no tool named load_skill."
     )
 
 

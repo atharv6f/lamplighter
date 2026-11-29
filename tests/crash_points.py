@@ -62,7 +62,7 @@ WRITES: tuple[Write, ...] = (
     Write("BenchJobs", "run", "bench", on_service_path=False),
     Write("MemoryStore", "put", "memory"),
     Write("MemoryStore", "change", "memory"),
-    # Only the config commands store a config so far.
+    # Nothing on the service's path stores a config.
     Write("ConfigStore", "put", "config", on_service_path=False),
 )
 

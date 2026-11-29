@@ -69,3 +69,23 @@ def test_the_capture_rebuild_holds_the_front_a_run_sends(tmp_path: Path) -> None
     ]
     names = [tool.name for tool in rebuild.tools]
     assert "load_skill" in names and "remember" in names
+
+
+def test_a_run_and_the_capture_rebuild_list_your_own_tool_descriptions(
+    tmp_path: Path,
+) -> None:
+    config = load_config(Trial(tmp_path).settings)
+    own = dataclasses.replace(
+        config.own, tool_descriptions=(("shell", "Run one made-up command."),)
+    )
+    config = dataclasses.replace(config, own=own)
+    tools = StubTools(FakeClock())
+    tooling = tooling_for(config, tools)(InMemoryBlobStore(1_000))
+    assert run_spec(config, tooling, "", False).tool_descriptions == (
+        ("shell", "Run one made-up command."),
+    )
+    rebuild = rebuild_of(config)
+    listed = {tool.name: tool.description for tool in rebuild.tools}
+    assert listed["shell"] == "Run one made-up command."
+    coded = {entry.spec.name: entry.spec.description for entry in tool_entries(config)}
+    assert listed["read_file"] == coded["read_file"]

@@ -69,6 +69,10 @@ class RunSpec:
 
     `memory` is the memory settings when memory is on, and None when it is
     off. With it on, a session's first run saves the memory index it gets.
+
+    `tool_descriptions` are your own texts for tools, as pairs of a tool's
+    name and its text, each put in place of the code's description in the
+    list of tools the model reads.
     """
 
     config_id: str
@@ -94,6 +98,7 @@ class RunSpec:
     work_dir: str
     kind: RunKind
     memory: MemorySettings | None
+    tool_descriptions: tuple[tuple[str, str], ...]
 
     def model(self, name: str) -> NamedModel:
         """Give the model entry of this name. The settings name each one once."""

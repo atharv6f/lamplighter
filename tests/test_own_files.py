@@ -476,3 +476,22 @@ def test_a_tools_that_is_not_a_folder_reads_no_description(tmp_path: Path) -> No
     found = read(tmp_path)
     assert found.tool_descriptions == ()
     assert found.refused == ("No tool description is read: tools is not a folder.",)
+
+
+def test_a_skill_reference_or_tool_description_with_a_hidden_character_is_left_out(
+    tmp_path: Path,
+) -> None:
+    write_skill(tmp_path, "hidden-body", body="Do it.​\n")
+    write_skill(tmp_path, "hidden-note", references={"note.md": "Then‮ stop."})
+    write_tool_description(tmp_path, "shell.md", "Run\x1b[2K one command.")
+    found = read(tmp_path)
+    assert found.skills == ()
+    assert found.tool_descriptions == ()
+    assert [line.split(": ", 1)[1] for line in found.refused] == [
+        "SKILL.md holds the character U+200B: a text may hold no control"
+        " character but a tab or a newline, and no format character.",
+        "references/note.md holds the character U+202E: a text may hold no"
+        " control character but a tab or a newline, and no format character.",
+        "it holds the character U+001B: a text may hold no control character"
+        " but a tab or a newline, and no format character.",
+    ]

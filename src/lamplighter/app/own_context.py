@@ -7,7 +7,7 @@ starting, with one line that says why.
 """
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from lamplighter.adapters.builtin_tools import (
@@ -141,6 +141,14 @@ def checked_own(
             kept.append(skill)
         else:
             refused.append(refused_line(skill.name, problem))
+    # With every skill left out, load_skill is not listed, so its
+    # description goes too.
+    descriptions, unlisted = _known_descriptions(
+        replace(folder, skills=tuple(kept), tool_descriptions=descriptions),
+        tools,
+        memory,
+    )
+    refused.extend(unlisted)
     kept_tools = {name for name, _ in descriptions}
     tool_files = tuple(
         (path, sha256)
@@ -169,7 +177,7 @@ def _known_descriptions(
         (name, text) for name, text in folder.tool_descriptions if name in names
     )
     unknown = [
-        tool_refused_line(f"{name}.md", f"no tool is named {name}")
+        tool_refused_line(f"{name}.md", f"a run lists no tool named {name}")
         for name, _ in folder.tool_descriptions
         if name not in names
     ]

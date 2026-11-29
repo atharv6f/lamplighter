@@ -89,12 +89,13 @@ def put_each(
     answers.put(found)
 
 
-def put_forever(records_file: str, folder: str) -> None:
-    """In a second process: put the file's records over and over until killed."""
-    records = json.loads(Path(records_file).read_text(encoding="utf-8"))
+def put_forever(record_file: str, folder: str) -> None:
+    """In a second process: put new records, each one not stored, until killed."""
+    record = json.loads(Path(record_file).read_text(encoding="utf-8"))
     store = file_store(Path(folder), f"k{os.getpid()}")
     for number in itertools.count():
-        asyncio.run(store.put(records[number % len(records)]))
+        text = f"Made-up instruction {os.getpid()}-{number}.\n" * 200
+        asyncio.run(store.put(changed(record, "instructions", to=text)))
 
 
 def stored_ids(store: ConfigStore) -> list[str]:

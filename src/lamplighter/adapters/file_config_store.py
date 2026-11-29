@@ -90,6 +90,9 @@ class FileConfigStore(ConfigStore):
         final = self._folder / f"{config_id}{_ENDING}"
         try:
             if final.read_bytes() == text:
+                # A writer killed after its rename may not have forced the
+                # folder, so the name is forced here before it is relied on.
+                flush_folder(self._folder)
                 return
         except FileNotFoundError:
             pass
