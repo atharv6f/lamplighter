@@ -15,6 +15,7 @@ type Signal = Literal[
     "refused",
     "model_failed",
     "too_large",
+    "check_failed",
 ]
 type ChoiceReason = Literal["start", "skipped"] | Signal
 
@@ -58,6 +59,14 @@ class Choice:
     model: str
     position: int
     reason: ChoiceReason
+
+
+@dataclass(frozen=True, slots=True)
+class LastChoice:
+    """Where a run's last choice was: its route, and its place on that ladder."""
+
+    route_id: str
+    position: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,15 +121,7 @@ def choose(
     route = route_for(routes, call.private)
     ladder = allowed(route, models, call.private)
     if state.position is None:
-        up = [(place, name) for place, name in ladder if state.health.get(name, True)]
-        fitting = [
-            entry for entry in up if _fits(models[entry[1]], entry[1], call, state)
-        ]
-        if not up:
-            return NoModel(route.id, tuple(name for _, name in ladder))
-        place, name = (fitting or up)[0]
-        reason = "start" if place == ladder[0][0] else "skipped"
-        return Choice(route.id, name, place, reason)
+        return _start(route, ladder, models, call, state)
     if state.signal is None:
         return Keep()
     current = models[route.models[state.position]].window
@@ -131,6 +132,51 @@ def choose(
             continue
         return Choice(route.id, name, place, state.signal)
     return Keep()
+
+
+def choose_repair(
+    routes: Sequence[Route],
+    models: Mapping[str, ModelProfile],
+    call: ModelCall,
+    repaired: LastChoice | None,
+    health: Mapping[str, bool],
+) -> Choice | NoModel:
+    """Give a repair run's first model: one up from the attempt it repairs.
+
+    `repaired` is the last choice of that attempt. On the same route as
+    now, the repair takes the first name above it that fits, or else the
+    name at its place when the veto left it and it fits, with the reason
+    `check_failed`, and with neither no model. So a repair at the top
+    keeps its model, and never names one the veto struck. On another
+    route, or with no choice to start from, it starts as any run does.
+    """
+    route = route_for(routes, call.private)
+    ladder = allowed(route, models, call.private)
+    fresh = RouteState(None, None, health)
+    if repaired is None or repaired.route_id != route.id:
+        return _start(route, ladder, models, call, fresh)
+    above = [entry for entry in ladder if entry[0] > repaired.position]
+    same = [entry for entry in ladder if entry[0] == repaired.position]
+    for place, name in (*above, *same):
+        if _fits(models[name], name, call, fresh):
+            return Choice(route.id, name, place, "check_failed")
+    return NoModel(route.id, tuple(name for _, name in ladder))
+
+
+def _start(
+    route: Route,
+    ladder: Sequence[tuple[int, str]],
+    models: Mapping[str, ModelProfile],
+    call: ModelCall,
+    state: RouteState,
+) -> Choice | NoModel:
+    up = [(place, name) for place, name in ladder if state.health.get(name, True)]
+    fitting = [entry for entry in up if _fits(models[entry[1]], entry[1], call, state)]
+    if not up:
+        return NoModel(route.id, tuple(name for _, name in ladder))
+    place, name = (fitting or up)[0]
+    reason = "start" if place == ladder[0][0] else "skipped"
+    return Choice(route.id, name, place, reason)
 
 
 def has_model_above(

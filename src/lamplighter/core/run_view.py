@@ -24,7 +24,7 @@ from lamplighter.core.event_types import (
     TOOL_RESULT,
 )
 from lamplighter.core.harness_texts import without_repeat_warning
-from lamplighter.core.model_choice import Signal
+from lamplighter.core.model_choice import LastChoice, Signal
 from lamplighter.core.reductions import forced_compaction, summary_of
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import is_whole, tool_calls
@@ -280,6 +280,9 @@ class RunView:
     no job's brief. `first_attempt_config_id` is, for a repair, the config
     id the job's first attempt saved, since a repair carries on that run
     and never one under other settings. It is None for any other run.
+    `repaired_choice` is, for a repair, the last choice of a model of the
+    attempt it repairs, from which its own first choice moves up, or None
+    when that attempt made none.
     """
 
     last_seq: int
@@ -298,6 +301,7 @@ class RunView:
     trigger: str = "message"
     attempt: int = 0
     took_yours: bool = False
+    repaired_choice: LastChoice | None = None
     first_attempt_config_id: str | None = None
     step: int = 0
     used_ms: int = 0
@@ -382,6 +386,7 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
             run_number=number,
             first_attempt_config_id=_first_attempt_config_id(events),
             session_size=_session_size(run, 0),
+            repaired_choice=_repaired_choice(events, view.attempt - 1),
         )
     except ValueError:
         return Failure(
@@ -487,6 +492,23 @@ def _check_of(started: Event) -> CheckRef:
     if not isinstance(name, str) or not isinstance(hashed, str):
         raise ValueError("a run_started holds a check that is not a name and a hash")
     return CheckRef(name, hashed)
+
+
+def _repaired_choice(events: Sequence[Event], attempt: int) -> LastChoice | None:
+    # The attempt a repair repairs is the run of the job's chain one before
+    # it. A run of yours in the session has attempt 0 too, but is no job's.
+    runs = {
+        event.run_id
+        for event in events
+        if event.type == RUN_STARTED
+        and event.payload.get("trigger") in ("job", "repair")
+        and attempt_of(event) == attempt
+    }
+    found: LastChoice | None = None
+    for event in events:
+        if event.type == ROUTE_DECIDED and event.run_id in runs:
+            found = LastChoice(_text(event, "route_id"), _whole(event, "position"))
+    return found
 
 
 def _first_attempt_config_id(events: Sequence[Event]) -> str:
