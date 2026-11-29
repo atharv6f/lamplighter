@@ -16,6 +16,7 @@ import math
 import os
 import tomllib
 from pathlib import Path
+from typing import Literal
 
 from lamplighter.adapters.drive import flush_folder, replace_flushed, write_flushed
 from lamplighter.ports import (
@@ -50,6 +51,7 @@ NOT_WRITABLE = (
 ADDED_SINCE = (
     "A check named {name} was added after this was proposed. Nothing was saved."
 )
+SAME_NAME = "The check and the wake test need names of their own."
 _JOBS_FILE = "jobs.toml"
 _CHECKS_FOLDER = "checks"
 # The two keys whose value is a script, written to the checks folder and
@@ -79,6 +81,7 @@ _KEYS = (
     "wake_on_change",
 )
 _WHOLE = {"type": "integer"}
+_SCRIPT_NAME = "1 to 40 of a-z, 0-9 and -, starting with a letter, and not claims."
 _SCHEMA: JsonObject = {
     "type": "object",
     "properties": {
@@ -120,7 +123,7 @@ _SCHEMA: JsonObject = {
             "description": "A script that judges each run: exit 0 passes, 1"
             " fails. Left out, the run is judged by what its tools did.",
             "properties": {
-                "name": {"type": "string", "description": "As an id is named."},
+                "name": {"type": "string", "description": _SCRIPT_NAME},
                 "script": {"type": "string", "description": "A bash script."},
             },
             "required": ["name", "script"],
@@ -131,7 +134,7 @@ _SCHEMA: JsonObject = {
             "description": "A script run before each time: exit 0 runs the job,"
             " 1 skips it as nothing new. Not with wake_on_change.",
             "properties": {
-                "name": {"type": "string", "description": "As an id is named."},
+                "name": {"type": "string", "description": _SCRIPT_NAME},
                 "script": {"type": "string", "description": "A bash script."},
             },
             "required": ["name", "script"],
@@ -206,6 +209,10 @@ class JobProposals:
         A script that was not shown as itself, or whose name another
         script has, is refused here, before anything is written.
         """
+        if _name_of(arguments, "check") == _name_of(arguments, "wake_test") != "":
+            # One name is one file. Even one script is refused as both,
+            # since a check and a wake test read its exit 0 differently.
+            return _refused(SAME_NAME)
         for key in _SCRIPT_KEYS:
             if key in arguments:
                 problem = self._script_problem(key, arguments[key])
@@ -282,11 +289,9 @@ class JobProposals:
     ) -> ToolResult | Failure:
         # The scripts go first: a kill before the file is saved leaves a
         # check no job names, which is harmless and listed.
-        for key in _SCRIPT_KEYS:
-            if key in arguments:
-                linked = self._linked(_script_of(arguments[key]))
-                if linked is not None:
-                    return linked
+        linked = self._linked(arguments)
+        if linked is not None:
+            return linked
         try:
             replace_flushed(self._file, new.encode("utf-8"))
         except OSError as error:
@@ -323,8 +328,7 @@ class JobProposals:
 
     def _script_problem(self, key: str, value: JsonValue) -> str | None:
         # Why a script may not be proposed as it is, or None.
-        script = _script_of(value)
-        name, text = script
+        name, text = _script_of(value)
         if not is_check_name(name):
             return f"The {key}'s name must be named as an id is, and not claims."
         data = text.encode("utf-8")
@@ -350,37 +354,61 @@ class JobProposals:
         except OSError as error:
             return f"The check {name} could not be read: {error.strerror}."
 
-    def _linked(self, script: tuple[str, str]) -> ToolResult | Failure | None:
-        """Link the script into the checks folder under its name, or say why not.
+    def _linked(self, arguments: JsonObject) -> ToolResult | Failure | None:
+        """Link each script into the checks folder under its name, or say why not.
 
-        The link fails when the name is taken, so a script is never written
+        A link fails when the name is taken, so a script is never written
         over another. One with exactly these bytes counts as linked, as when
-        a kill came after the link.
+        a kill came after the link. When a name was taken since the plan,
+        as another process can take it, the links this call made are taken
+        back, so a refusal leaves the folder as it found it.
         """
-        name, text = script
-        try:
-            taken = self._link(name, text.encode("utf-8"))
-        except OSError as error:
-            return _unwritten(
-                f"The check {name} could not be written: {error.strerror}."
-            )
-        return _refused(ADDED_SINCE.format(name=name)) if taken else None
+        made: list[Path] = []
+        for key in _SCRIPT_KEYS:
+            if key not in arguments:
+                continue
+            name, text = _script_of(arguments[key])
+            path = self._checks / f"{name}.sh"
+            try:
+                linked = self._link(path, text.encode("utf-8"))
+            except OSError as error:
+                return _unwritten(
+                    f"The check {name} could not be written: {error.strerror}."
+                )
+            if linked == "taken":
+                return self._unlinked(made, ADDED_SINCE.format(name=name))
+            if linked == "made":
+                made.append(path)
+        return None
 
-    def _link(self, name: str, data: bytes) -> bool:
-        # Whether another script holds the name. Raises OSError when the
-        # drive refuses.
+    def _unlinked(self, made: list[Path], why: str) -> ToolResult | Failure:
+        # Take back this call's own links, then refuse with why.
+        try:
+            for path in made:
+                path.unlink()
+        except OSError as error:
+            return _unwritten(f"A new check could not be removed: {error.strerror}.")
+        return _refused(why)
+
+    def _link(self, path: Path, data: bytes) -> Literal["made", "kept", "taken"]:
+        # Whether the link was made, a script of these bytes was there, or
+        # another script holds the name. Raises OSError when the drive
+        # refuses.
         self._checks.mkdir(mode=0o700, parents=True, exist_ok=True)
-        path = self._checks / f"{name}.sh"
-        new = self._checks / f".{name}.sh.proposed"
-        write_flushed(new, data, os.O_TRUNC)
+        new = path.with_name(f".{path.name}.proposed")
+        # A copy left by a kill after its link is the live script under
+        # another name. Removed first, the copy is written on a new file,
+        # so the live one is never opened to write.
+        new.unlink(missing_ok=True)
+        write_flushed(new, data)
         try:
             os.link(new, path)
         except FileExistsError:
-            return path.read_bytes() != data
+            return "kept" if path.read_bytes() == data else "taken"
         finally:
             new.unlink()
         flush_folder(self._checks)
-        return False
+        return "made"
 
 
 def added_as_written(old: str, new: str, proposed: JsonObject) -> bool:
@@ -404,6 +432,11 @@ def _script_of(value: JsonValue) -> tuple[str, str]:
     if not isinstance(name, str) or not isinstance(text, str):
         raise ValueError("a script is given as its name and its text")
     return name, text
+
+
+def _name_of(arguments: JsonObject, key: str) -> str:
+    # The script's name under this key, or "" when the job has none.
+    return _script_of(arguments[key])[0] if key in arguments else ""
 
 
 def _fields_of(arguments: JsonObject) -> JsonObject:

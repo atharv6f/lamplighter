@@ -2,6 +2,7 @@
 
 import asyncio
 import dataclasses
+import os
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -13,6 +14,7 @@ from lamplighter.adapters.job_proposal import (
     NOT_WRITABLE,
     OLD_FILE_PROBLEM,
     PROPOSE_JOB,
+    SAME_NAME,
     added_as_written,
 )
 from lamplighter.app.joined_tools import JoinedTools
@@ -433,6 +435,63 @@ def test_a_check_added_after_the_proposal_is_never_written_over(
     assert check_file(tmp_path).read_text() == "#!/bin/bash\nexit 1\n"
     assert not (tmp_path / "jobs.toml").exists()
     assert sorted(p.name for p in (tmp_path / "checks").iterdir()) == ["notes-tidy.sh"]
+
+
+def test_a_check_and_wake_test_of_one_name_are_refused(tmp_path: Path) -> None:
+    woken: JsonObject = {"name": "notes-tidy", "script": "#!/bin/bash\nexit 0\n"}
+    for wake_test in (woken, TIDY):
+        found = refused(
+            propose(tool(tmp_path), proposed(check=TIDY, wake_test=wake_test))
+        )
+        assert found == SAME_NAME
+    assert not (tmp_path / "checks").exists()
+    assert not (tmp_path / "jobs.toml").exists()
+
+
+def test_a_wake_test_s_name_taken_after_the_proposal_takes_back_its_check(
+    tmp_path: Path,
+) -> None:
+    made = tool(tmp_path)
+    woken: JsonObject = {"name": "is-new", "script": "#!/bin/bash\nexit 0\n"}
+    arguments = proposed(check=TIDY, wake_test=woken)
+
+    async def scene() -> ToolResult | Failure:
+        plan = await made.plan(PROPOSE_JOB, arguments)
+        assert isinstance(plan, Plan)
+        # Another process took the wake test's name after the plan.
+        check_file(tmp_path).parent.mkdir()
+        check_file(tmp_path, "is-new").write_text("#!/bin/bash\nexit 1\n")
+        return await made.apply(PROPOSE_JOB, arguments, plan)
+
+    found = refused(asyncio.run(scene()))
+    assert found == ADDED_SINCE.format(name="is-new")
+    # The check this call linked is taken back: nothing was saved.
+    assert sorted(p.name for p in (tmp_path / "checks").iterdir()) == ["is-new.sh"]
+    assert check_file(tmp_path, "is-new").read_text() == "#!/bin/bash\nexit 1\n"
+    assert not (tmp_path / "jobs.toml").exists()
+
+
+def test_a_copy_a_kill_left_linked_to_a_check_is_never_written_through(
+    tmp_path: Path,
+) -> None:
+    made = tool(tmp_path)
+    arguments = proposed(check=TIDY)
+
+    async def scene() -> ToolResult | Failure:
+        plan = await made.plan(PROPOSE_JOB, arguments)
+        assert isinstance(plan, Plan)
+        # Another proposal linked its own script, and was killed before it
+        # removed its copy, which is the same file under another name.
+        check_file(tmp_path).parent.mkdir()
+        check_file(tmp_path).write_text("#!/bin/bash\nexit 1\n")
+        os.link(check_file(tmp_path), tmp_path / "checks" / ".notes-tidy.sh.proposed")
+        return await made.apply(PROPOSE_JOB, arguments, plan)
+
+    found = refused(asyncio.run(scene()))
+    assert found == ADDED_SINCE.format(name="notes-tidy")
+    assert check_file(tmp_path).read_text() == "#!/bin/bash\nexit 1\n"
+    assert sorted(p.name for p in (tmp_path / "checks").iterdir()) == ["notes-tidy.sh"]
+    assert not (tmp_path / "jobs.toml").exists()
 
 
 def test_a_job_the_reader_refuses_writes_no_script(tmp_path: Path) -> None:
