@@ -27,6 +27,7 @@ from lamplighter.core.event_types import (
     CONTEXT_TRIMMED,
     MODEL_REQUEST,
     MODEL_RESPONSE,
+    SCREEN_RESULT,
     TOOL_RESULT,
 )
 from lamplighter.core.harness_texts import CHECK_NOT_RUN
@@ -37,6 +38,7 @@ from lamplighter.core.saved_facts import (
     token_counts,
     tool_error,
 )
+from lamplighter.core.screen_report import ScreenDay
 from lamplighter.ports import RUN_END, RUN_STARTED, Event, JsonObject
 
 NO_REPLY = (
@@ -197,6 +199,7 @@ class DayReport:
         self._context: Counter[str] = Counter()
         self._questions = _Questions()
         self._checks = _Checks(audit)
+        self._screen = ScreenDay()
 
     def count(self, event: Event) -> None:
         """Take the next event of the log into the counts."""
@@ -216,6 +219,8 @@ class DayReport:
             self._questions.closed(event)
         elif event.type == CHECK_VERDICT and today:
             self._checks.judged(event)
+        elif event.type == SCREEN_RESULT and today:
+            self._screen.count(event)
         if today and event.type in (CONTEXT_TRIMMED, COMPACTION, CONTEXT_TOO_LARGE):
             self._context[event.type] += 1
 
@@ -247,6 +252,7 @@ class DayReport:
         lines += _section("Errors by kind", errors)
         lines += self._questions.lines()
         lines += self._checks.lines()
+        lines += self._screen.lines()
         lines += _section("Runs", self._run_lines)
         return lines
 

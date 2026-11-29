@@ -856,6 +856,11 @@ TABLE = [
     "lamp.run.tool_calls",
     "lamp.run.trigger",
     "lamp.run_id",
+    "lamp.screen.duration_ms",
+    "lamp.screen.hits",
+    "lamp.screen.results",
+    "lamp.screen.unscreened",
+    "lamp.screen.windows",
     "lamp.seq",
     "lamp.starts",
     "lamp.step",
@@ -1038,6 +1043,77 @@ def test_a_verdict_is_whole_before_the_run_and_the_run_holds_it() -> None:
 
 # The rules every run keeps.
 
+
+def screened_run(*outcomes: str, then: bool = True) -> MadeUpRun:
+    """A run whose step-1 results the screen read in one batch of 900 ms."""
+    run = plain_run_start()
+    calls = [tool_call(f"c{n}", "read_page") for n in range(1, len(outcomes) + 1)]
+    run.request()
+    run.reply(*calls, reason="tool_calls")
+    results = [run.ran(made) for made in calls]
+    for place, (result, outcome) in enumerate(zip(results, outcomes, strict=True)):
+        run.add(
+            "screen_result",
+            {
+                "call_id": result.payload["call_id"],
+                "result_seq": result.seq,
+                "outcome": outcome,
+                "windows": 2,
+            },
+            duration_ms=900 if place == 0 else None,
+            at_ms=run.log.now_ms + (100 if place == 0 else 0),
+        )
+    if then:
+        run.request()
+        run.reply(TextPart(text="All done."))
+        run.ready()
+        run.end()
+    return run
+
+
+def plain_run_start() -> MadeUpRun:
+    run = MadeUpLog().run()
+    run.start()
+    return run
+
+
+def test_a_screening_move_gives_one_screen_span_under_the_run() -> None:
+    run = screened_run("hit", "hit", "clear", "unscreened")
+    screen = one(run, "screen")
+    first = next(e for e in run.events if e.type == "screen_result")
+    assert screen.parent_id == one(run, "run").span_id
+    assert screen.span_id == span_id_for(SPAN_LAYOUT, "run-1", "screen", first.event_id)
+    assert screen.name == names.SCREEN_SPAN
+    assert ends(screen) == (at(first.pos) - 900, at(first.pos))
+    assert {
+        key: screen.attributes[key]
+        for key in (
+            names.SEQ,
+            names.SCREEN_RESULTS,
+            names.SCREEN_WINDOWS,
+            names.SCREEN_HITS,
+            names.SCREEN_UNSCREENED,
+            names.SCREEN_DURATION_MS,
+        )
+    } == {
+        names.SEQ: first.seq,
+        names.SCREEN_RESULTS: 4,
+        names.SCREEN_WINDOWS: 8,
+        names.SCREEN_HITS: 2,
+        names.SCREEN_UNSCREENED: 1,
+        names.SCREEN_DURATION_MS: 900,
+    }
+    assert spans_wrong(run.log.events) == []
+
+
+def test_a_screen_span_is_whole_only_at_the_event_after_its_batch() -> None:
+    run = screened_run("hit", "clear", then=False)
+    assert of_kind(run, "screen") == []
+    after = run.request()
+    (made,) = [made for made in spans(run) if made.span.kind == "screen"]
+    assert made.pos == after.pos
+
+
 LOGS: dict[str, Callable[[], MadeUpRun]] = {
     "kept small": kept_small,
     "plain": plain_run,
@@ -1051,6 +1127,7 @@ LOGS: dict[str, Callable[[], MadeUpRun]] = {
     "everything": everything,
     "checked": checked_run,
     "stopped before its check": stopped_before_its_check,
+    "screened": lambda: screened_run("hit", "clear", "unscreened"),
     **{f"reported {name!r}": (lambda n=name: reported(n)) for name in LEFT_OUT},
 }
 

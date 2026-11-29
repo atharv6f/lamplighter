@@ -404,3 +404,65 @@ def test_the_audit_s_line_comes_last_under_checks() -> None:
         "  unknown 0 (not run 0, the check could not tell 0)",
         "  Made-up audit line.",
     ]
+
+
+def screened(
+    run: MadeUpRun, outcome: str, tool: str = "read_page", **more: Any
+) -> None:
+    payload = {
+        "call_id": "c1",
+        "result_seq": 1,
+        "tool": tool,
+        "outside": more.pop("outside", True),
+        "outcome": outcome,
+        "reason": more.pop("reason", None),
+        "adapter_sha256": "ab" * 32,
+    }
+    run.add("screen_result", payload, **more)
+
+
+def screen(lines: list[str]) -> list[str]:
+    start = next(n for n, line in enumerate(lines) if line == "Screen:")
+    end = next(n for n, line in enumerate(lines) if line.startswith("Runs:"))
+    return lines[start:end]
+
+
+def test_the_screen_counts_outcomes_hits_reasons_and_the_batches_times() -> None:
+    log = MadeUpLog()
+    for n, ms in enumerate((100, 400, 200, 900)):
+        run = log.run("sess-a", f"run-{n}")
+        run.start()
+        # The first result of each batch holds the batch's time.
+        screened(run, "hit", duration_ms=ms)
+        screened(run, "clear")
+        run.end()
+    run = log.run("sess-b", "run-9")
+    run.start()
+    screened(run, "hit", "read_mail", outside=False, duration_ms=300)
+    screened(run, "unclear")
+    screened(run, "unscreened", reason="unavailable: no_server_for_adapter")
+    screened(run, "unscreened", reason="timeout: deadline")
+    run.end()
+    assert screen(report(log.events)) == [
+        "Screen:",
+        "  Results: 12 (hit 5, clear 4, unclear 1, unscreened 2)",
+        "  Hits by tool: read_mail 1, read_page 4",
+        "  Hits on outside text: 4, on other text: 1",
+        "  Not screened by reason: timeout: deadline 1,"
+        " unavailable: no_server_for_adapter 1",
+        "  Time per screening: p50 300 ms, p95 900 ms",
+        "  Adapter: abababababab",
+    ]
+
+
+def test_a_day_the_screen_read_nothing_has_no_screen_section() -> None:
+    assert "Screen:" not in report(made_up_day().events)
+    log = MadeUpLog()
+    run = log.run()
+    run.start(at_ms=at("2026-11-26T23:59:58"))
+    screened(run, "hit", at_ms=at("2026-11-27T00:00:01"))
+    run.end(at_ms=at("2026-11-27T00:00:02"))
+    assert "Screen:" not in report(log.events)
+    assert screen(report(log.events, "2026-11-27"))[1] == (
+        "  Results: 1 (hit 1, clear 0, unclear 0, unscreened 0)"
+    )
