@@ -97,8 +97,13 @@ def session_id_for(channel: str, native_id: str) -> str:
     return _hash(["session", channel, native_id])
 
 
-def bench_answer_id(approval_id: str) -> str:
-    """Give the event id of the bench's answer to one question in a trial."""
+def automatic_answer_id(approval_id: str) -> str:
+    """Give the event id of the answer saved with a question nobody answers.
+
+    It is the bench's answer in a trial, and a rehearsal's no.
+    """
+    # The word was the bench's alone when trials first saved these ids, and
+    # it stays so that those ids stay the same.
     return _hash(["bench_answer", approval_id])
 
 

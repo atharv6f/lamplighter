@@ -21,6 +21,7 @@ type HarnessKind = Literal[
     "declined",
     "expired",
     "superseded",
+    "shadow_skipped",
 ]
 
 # Why a change's outcome was not known when its result was written.
@@ -139,6 +140,14 @@ def denied(name: str, reason: str) -> str:
         f"{name} was not run: a safety rule refuses it ({reason}). Do not try to do"
         " the same thing another way. Tell the person what you wanted to do and why."
     )
+
+
+# The result of a change or an outward call in a shadow run, which is a
+# rehearsal: the model is told to carry on without it.
+SHADOW_SKIPPED = (
+    "This is a rehearsal, so this action was recorded and not done. Go on with"
+    " the job as far as you can without its result."
+)
 
 
 def declined(name: str) -> str:
@@ -267,6 +276,14 @@ def daily_dollars_notice(micro_dollars: int) -> str:
         " lamplighter.toml, so the run stopped before its next model call."
         f" {_RESETS}"
     )
+
+
+# The end of a rehearsal the day's spend stopped. A rehearsal sends no
+# notice, so this is read only in its saved events.
+SHADOW_BUDGET_NOTICE = (
+    "The rehearsal stopped before its next model call: today's spend has reached"
+    " half of the cap set in lamplighter.toml, and the rest is kept for real runs."
+)
 
 
 def daily_runs_notice(runs: int) -> str:

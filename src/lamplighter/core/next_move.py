@@ -23,6 +23,7 @@ from lamplighter.core.harness_texts import (
     EMPTY_REPLY_NOTICE,
     REFUSED_NOTICE,
     RETRYABLE_KINDS,
+    SHADOW_BUDGET_NOTICE,
     STOPPED_NOTICE,
     SUMMARY_CALLED_A_TOOL,
     SUMMARY_CUT_OFF,
@@ -66,6 +67,7 @@ from lamplighter.core.run_view import (
     RunReason,
     RunView,
 )
+from lamplighter.core.shadow_report import SHADOW_BUDGET
 from lamplighter.core.typed_answer import typed_answer
 from lamplighter.core.undo_pending import PendingUndo
 from lamplighter.ports import (
@@ -137,7 +139,10 @@ class StartRun:
 
 @dataclass(frozen=True, slots=True)
 class CloseRun:
-    """Use up the pending stops, enqueue the ending, and save `run_end`."""
+    """Use up the pending stops, enqueue the ending, and save `run_end`.
+
+    A rehearsal's ending is not enqueued: nobody is sent it.
+    """
 
     ending: Ending
     stops: tuple[InboxEntry, ...]
@@ -409,7 +414,7 @@ def _in_open_run(
     hit = first_limit_reached(view, spec)
     if hit is not None:
         return _limit_end(hit)
-    return _before_the_call(view, rows, caps)
+    return _before_the_call(view, rows, spec, caps)
 
 
 def _ending_move(
@@ -586,20 +591,26 @@ def _limit_end(hit: LimitHit) -> EndRun:
 
 
 def _before_the_call(
-    view: RunView, rows: Sequence[InboxEntry], caps: CapsReached
+    view: RunView, rows: Sequence[InboxEntry], spec: RunSpec, caps: CapsReached
 ) -> Move:
     # Messages are taken first, so a message that came after the cap is
     # saved, and the notice answers it. Only a run with no model call yet
-    # is held to the runs cap: it is the one that is one too many.
+    # is held to the runs cap: it is the one that is one too many. A
+    # rehearsal is held to half of the dollars cap instead of either.
     messages = tuple(row for row in rows if row.inbound.kind == "message")
     if messages:
         return TakeMessages(messages)
+    if spec.kind == "shadow":
+        return _SHADOW_BUDGET_END if caps.half_spent else CallModel()
     if caps.micro_dollars is not None:
         notice = daily_dollars_notice(caps.micro_dollars)
         return EndRun("limit", "daily_cap", "notice", notice)
     if caps.runs is not None and view.step == 0:
         return EndRun("limit", "daily_cap", "notice", daily_runs_notice(caps.runs))
     return CallModel()
+
+
+_SHADOW_BUDGET_END = EndRun("limit", SHADOW_BUDGET, "notice", SHADOW_BUDGET_NOTICE)
 
 
 def _or_escalate(
@@ -622,11 +633,16 @@ def _or_escalate(
         or view.portable_config_id in out_of_use
         or stop_pending
         or first_limit_reached(view, spec) is not None
-        or caps.micro_dollars is not None
     ):
         return ending
     private = is_private(view, spec)
     if not has_model_above(spec.routes, profiles(spec), private, view.route.position):
+        return ending
+    # A rehearsal the budget kept from moving up ends on the budget, so the
+    # shadow report does not hold the candidate to an end it did not reach.
+    if spec.kind == "shadow" and caps.half_spent:
+        return _SHADOW_BUDGET_END
+    if caps.micro_dollars is not None:
         return ending
     return Escalate(signal, ending)
 

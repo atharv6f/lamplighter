@@ -20,6 +20,7 @@ from lamplighter.core.reply_footer import with_footer
 from lamplighter.core.run_changes import changes_of_run
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import in_run, open_run_id
+from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import Ending, RunReason, RunView
 from lamplighter.core.tool_step import harness_result
 from lamplighter.ports import (
@@ -127,6 +128,7 @@ async def close_run(
     view: RunView,
     ending: Ending,
     stops: Sequence[InboxEntry],
+    spec: RunSpec,
     deps: Deps,
 ) -> TurnEnd | Failure:
     """Use up the pending stops, enqueue the reply, then save `run_end`.
@@ -134,6 +136,8 @@ async def close_run(
     The enqueue comes before `run_end`, so a kill between them leaves an
     open run that the next pass closes, and never a closed run whose reply
     is in no outbox. Each write is a no-op when it is made a second time.
+    A rehearsal's reply goes to no outbox: it is in its log, as every
+    reply is, and nobody is sent it.
     """
     run_id = open_run_id(view)
     for stop in stops:
@@ -148,9 +152,10 @@ async def close_run(
         # Only the model's own reply says when its message was seen.
         stamp=view.stamp if ending.kind == "reply" else None,
     )
-    queued = await deps.outbox.enqueue(out)
-    if isinstance(queued, Failure):
-        return queued
+    if spec.kind != "shadow":
+        queued = await deps.outbox.enqueue(out)
+        if isinstance(queued, Failure):
+            return queued
     payload = {"reason": ending.run_reason, "detail": ending.run_detail}
     end = in_run(view, utc_text(deps.clock.now()), RUN_END, payload)
     seq = await deps.log.append(session_id, (end,), view.last_seq)

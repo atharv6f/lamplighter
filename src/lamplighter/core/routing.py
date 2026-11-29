@@ -58,6 +58,13 @@ async def use_up_with_no_run(
     return await finish_routing(session_id, [(row.inbox_id, seq) for row in rows], deps)
 
 
+def _trigger(first: Inbound, spec: RunSpec) -> str:
+    # What started the run: a rehearsal of a job, a job, or your message.
+    if spec.kind == "shadow":
+        return "shadow"
+    return "job" if first.channel == JOBS_CHANNEL else "message"
+
+
 async def start_run(
     session_id: str,
     view: RunView,
@@ -71,9 +78,9 @@ async def start_run(
     The inbox rows are marked by the next pass, which finds the messages
     in the log. With memory on, a session's first run also saves the
     memory index the session gets, before `run_started`. When memory could
-    not be read, the index is empty and you are told once, after the batch.
-    A kill between the batch and the notice loses only the notice: the
-    snapshot records the failure.
+    not be read, the index is empty and you are told once, after the batch,
+    unless the run is a rehearsal. A kill between the batch and the notice
+    loses only the notice: the snapshot records the failure.
     """
     first = messages[0].inbound
     run_id = deps.ids.new_id()
@@ -92,7 +99,7 @@ async def start_run(
                 "config_id": spec.config_id,
                 "portable_config_id": spec.portable_config_id,
                 "code_revision": spec.code_revision,
-                "trigger": "job" if first.channel == JOBS_CHANNEL else "message",
+                "trigger": _trigger(first, spec),
                 "wall": spec.wall,
                 "private": spec.private,
             },
@@ -115,7 +122,8 @@ async def start_run(
     saved = await deps.log.append(session_id, batch, view.last_seq)
     if isinstance(saved, Failure):
         return saved
-    if snapshot is None or "failed" not in snapshot.payload:
+    # A rehearsal sends nothing, so it says nothing of memory either.
+    if snapshot is None or "failed" not in snapshot.payload or spec.kind == "shadow":
         return None
     seq = view.last_seq + batch.index(snapshot) + 1
     notice = Outbound(

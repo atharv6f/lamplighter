@@ -30,7 +30,7 @@ from lamplighter.ports.config_store import (
 from lamplighter.ports.conversations import Conversations, check_conversation
 from lamplighter.ports.derived_ids import (
     approval_code,
-    bench_answer_id,
+    automatic_answer_id,
     closed_answer_out_id,
     closed_out_id,
     effect_key,
@@ -554,7 +554,7 @@ __all__ = [
     "check_resolve",
     "check_undone",
     "check_tail",
-    "bench_answer_id",
+    "automatic_answer_id",
     "closed_answer_out_id",
     "closed_out_id",
     "effect_key",

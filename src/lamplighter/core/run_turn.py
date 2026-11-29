@@ -77,6 +77,9 @@ async def run_turn(
       answered it, once the question is in the outbox. The caller shows it
       and calls again when a message arrives or the question closes. A
       trial never waits: the bench answers each question as it is put.
+    - A rehearsal, a run whose spec's kind is `shadow`, never waits and
+      puts nothing in the outbox: its questions are answered no as they are
+      put, and its reply and notices stay in its log.
     - A `Failure` from a store ends the call and is returned as it is. What
       was saved stays saved, and the next call carries on from there.
     - After a kill at any moment, the next call carries on. A tool call that
@@ -135,7 +138,9 @@ async def _passes(
         if isinstance(move, Idle):
             return None
         if isinstance(move, CloseRun):
-            return await close_run(session_id, view, move.ending, move.stops, deps)
+            return await close_run(
+                session_id, view, move.ending, move.stops, spec, deps
+            )
         if isinstance(move, Wait):
             return await _wait(session_id, view, move, deps)
         failed = await _carry_out(
