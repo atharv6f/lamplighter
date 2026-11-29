@@ -18,6 +18,7 @@ from lamplighter.ports import (
     ActionClass,
     CodeReason,
     Event,
+    Inbound,
     InboxEntry,
     approval_code,
 )
@@ -27,6 +28,7 @@ BUTTON_CHANNELS = ("telegram",)
 TYPED_NOTICE = "Use the buttons. The question is still open."
 _NOTHING = "This press changed nothing."
 NOT_OPEN_NOTICE = f"That question is not open. {_NOTHING}"
+NOT_OPEN_ANSWER = "That question is not open. Your answer changed nothing."
 _CANNOT_UNDO: tuple[ActionClass, ...] = ("irreversible", "external_message")
 
 # Why a message was used up without being taken as an answer.
@@ -102,6 +104,16 @@ def not_taken_text(
             return needs_code_text(open_id)
         case "closed":
             return pressed_text(pressed, events)
+
+
+def late_answer_text(inbound: Inbound, events: Sequence[Event]) -> str:
+    """Give the notice of an answer that came for a child once it was done.
+
+    `events` is the child's log, which says how a pressed question closed.
+    """
+    if inbound.kind == "approval_answer":
+        return pressed_text(inbound.approval_id, events)
+    return NOT_OPEN_ANSWER
 
 
 def pressed_text(approval_id: str | None, events: Sequence[Event]) -> str:

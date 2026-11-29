@@ -19,6 +19,7 @@ from lamplighter.core.intake import (
     take_from_chat,
 )
 from lamplighter.core.running_sessions import RunningSessions
+from lamplighter.core.session_roots import SessionRoots
 from lamplighter.ports import (
     ApprovalAsk,
     DeliveryReceipt,
@@ -377,16 +378,18 @@ def intake_of(setting: Setting, told: Told, woken: list[int]) -> ChatIntake:
     async def status() -> str:
         return "Made-up status."
 
+    log = InMemoryEventLog({}, 20_000)
     return ChatIntake(
         # The intake of a chat calls only ack on its channel.
         channel=AckingChannel(told),  # pyright: ignore[reportArgumentType]
         inbox=setting.inbox,
-        log=InMemoryEventLog({}, 20_000),
+        log=log,
         routes=setting.deps(),
         running=RunningSessions(),
         wake=lambda: woken.append(1),
         tell=told.tell,
         status=status,
+        roots=SessionRoots(log),
     )
 
 

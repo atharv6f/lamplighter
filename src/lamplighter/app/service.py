@@ -47,6 +47,7 @@ from lamplighter.core import (
     Sender,
     SenderParts,
     SessionChannels,
+    SessionRoots,
     TraceProjector,
     UndoDeps,
     Worker,
@@ -550,6 +551,7 @@ class _Service:
             wake=(lambda: None) if worker is None else worker.wake.wake,
             tell=telegram.tell,
             status=lambda: self._status(safe, leaves_mac=True),
+            roots=SessionRoots(stores.log),
         )
 
     def _ticker_parts(self, safe: bool) -> TickerParts:

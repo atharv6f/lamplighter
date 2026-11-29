@@ -1,35 +1,53 @@
-"""Sends a yes, a no or a code you type to the question a sub-run's child waits on."""
+"""Sends a row to your session, or to its child when it answers the child's question."""
 
 import dataclasses
 
+from lamplighter.core.button_answers import BUTTON_CHANNELS
 from lamplighter.core.run_view import view_of
+from lamplighter.core.session_roots import SessionRoots
 from lamplighter.core.sub_run_brief import brief_of
 from lamplighter.core.typed_answer import typed_answer
 from lamplighter.ports import EventLog, Failure, Inbound, approval_code
 
 
-async def to_open_child(inbound: Inbound, log: EventLog) -> Inbound | Failure:
-    """Give the message for the child when it answers the child's open question.
+async def to_open_child(
+    inbound: Inbound, roots: SessionRoots, log: EventLog
+) -> Inbound | Failure:
+    """Give the row for the session it is for: your session, or its asking child.
 
-    You talk to your session, not to its child, so a child's question is
-    answered in your session's chat. A message of your own words that is
-    yes, no or the question's code goes to the child while its question is
-    open. Any other message stays your session's, which takes it once the
-    child is done, so nothing you say to it sets the child's question aside.
+    You talk to your session, not to its child, so only an answer reaches
+    a child. A row routed to a child, as a reply to one of the child's
+    messages is, goes to the child's root instead, so nothing else you say
+    sets the child's question aside or reaches its model. A press names
+    its question, so it stays where routing put it. A message of your own
+    words that is yes or no goes to the child while its question is open,
+    and so does the question's code on a channel that shows it.
     """
+    if inbound.kind == "approval_answer":
+        return inbound
+    root = await roots.root_of(inbound.conversation)
+    if isinstance(root, Failure):
+        return root
+    at_root = dataclasses.replace(inbound, conversation=root)
     if inbound.kind != "message" or inbound.outside:
-        return inbound
+        return at_root
     typed = inbound.text.strip(" \t")
-    if typed_answer(typed) is None and not (typed.isascii() and typed.isdigit()):
-        # Read no log for a line that could answer nothing.
-        return inbound
-    child = await _child_asking(inbound.conversation, log)
+    yes_or_no = typed_answer(typed) is not None
+    if not yes_or_no and not _may_be_code(inbound.channel, typed):
+        # Read no more of the log for a line that could answer nothing.
+        return at_root
+    child = await _child_asking(root, log)
     if child is None or isinstance(child, Failure):
-        return inbound if child is None else child
+        return at_root if child is None else child
     session_id, approval_id = child
-    if typed_answer(typed) is None and typed != approval_code(approval_id):
-        return inbound
+    if not yes_or_no and typed != approval_code(approval_id):
+        return at_root
     return dataclasses.replace(inbound, conversation=session_id)
+
+
+def _may_be_code(channel: str, typed: str) -> bool:
+    # Only a channel with buttons shows a question's code.
+    return channel in BUTTON_CHANNELS and typed.isascii() and typed.isdigit()
 
 
 async def _child_asking(

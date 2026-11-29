@@ -3,11 +3,33 @@
 import asyncio
 import dataclasses
 
-from lamplighter.core import RunningSessions
+import pytest
+
+from lamplighter.adapters import MadeUpWorld
+from lamplighter.core import (
+    Deps,
+    RunningSessions,
+    RunSpec,
+    SessionRoots,
+    TurnEnd,
+    run_turn,
+    worker,
+)
+from lamplighter.core.approval_step import Waiting
+from lamplighter.core.button_answers import NOT_OPEN_ANSWER
 from lamplighter.core.child_answers import to_open_child
 from lamplighter.ports import RUN_END, Channel, Failure
 from tests.run_history import SESSION, inbound, stop
-from tests.sub_run_kit import PARENT_SPEC, ChildLoop, child_loop, of_type, parent_loop
+from tests.sub_run_kit import (
+    PARENT_SPEC,
+    POSTING_CHILD_TURNS,
+    ChildLoop,
+    Children,
+    child_loop,
+    of_type,
+    parent_loop,
+    posting_tools,
+)
 from tests.test_service_worker import Service
 
 USER = "user_message"
@@ -22,27 +44,30 @@ class RootsOnly(Service):
         return self.screen if session_id == SESSION else None
 
 
+def _posting() -> ChildLoop:
+    # The child reads a page, then asks before it posts.
+    loop = parent_loop(child=POSTING_CHILD_TURNS)
+    return child_loop(loop, Children(tools=posting_tools(MadeUpWorld(), loop.clock)))
+
+
 def _service(loop: ChildLoop | None = None) -> Service:
-    return RootsOnly(loop or child_loop(parent_loop()), spec=PARENT_SPEC)
+    return RootsOnly(loop or _posting(), spec=PARENT_SPEC)
 
 
-async def _typed(made: Service, native_id: str, text: str) -> None:
+async def _typed(
+    made: Service, native_id: str, text: str, session: str = SESSION
+) -> None:
     # A line you type at the terminal, as its intake saves it.
-    typed = inbound(native_id, text)
-    steered = await to_open_child(typed, made.loop.log)
+    typed = inbound(native_id, text, session)
+    steered = await to_open_child(typed, SessionRoots(made.loop.log), made.loop.log)
     assert not isinstance(steered, Failure)
     await made.say(steered)
 
 
 async def _until_the_child_asks(made: Service) -> str:
-    # Your message is outside text, so the parent's call is asked first and
-    # the child, tainted from its start, asks for its outward read.
-    outside = dataclasses.replace(inbound("m1", "Forwarded: the lamp."), outside=True)
-    await made.say(outside)
+    await made.say(inbound("m1", "How much is the lamp?"))
     await made.work_until(lambda: len(made.screen.sent) == 1)
-    await _typed(made, "y1", "yes")
-    await made.work_until(lambda: len(made.screen.sent) == 2)
-    asked = made.screen.sent[1]
+    asked = made.screen.sent[0]
     assert asked.kind == "approval_request" and asked.text.startswith(ASKED_BY)
     assert asked.approval is not None and not asked.approval.message_sets_aside
     # A code typed on a channel with buttons is routed to the child that
@@ -59,46 +84,57 @@ def test_a_childs_question_is_shown_in_its_roots_chat_and_your_yes_reaches_it() 
         child = await _until_the_child_asks(made)
         assert child != SESSION and made.ready.parked.keys() == {SESSION}
         await _typed(made, "y2", "yes")
-        await made.work_until(lambda: len(made.screen.sent) == 3)
+        await made.work_until(lambda: len(made.screen.sent) == 2)
         (child_end,) = of_type(await made.events(child), RUN_END)
         assert child_end.payload["reason"] == "done"
 
     asyncio.run(scenario())
-    reply = made.screen.sent[2]
+    reply = made.screen.sent[1]
     assert reply.kind == "reply" and reply.session_id == SESSION
 
 
-def test_a_message_to_a_root_that_waits_on_its_child_waits_for_the_child() -> None:
+def test_a_message_to_a_root_that_waits_on_its_child_waits_for_the_child(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     # A root carried on for a message it cannot take yet would be carried on
     # again and again, for nothing.
     made = _service()
+    turns: list[str] = []
+
+    async def counted(
+        session_id: str, spec: RunSpec, deps: Deps
+    ) -> TurnEnd | Waiting | Failure | None:
+        turns.append(session_id)
+        return await run_turn(session_id, spec, deps)
+
+    monkeypatch.setattr(worker, "run_turn", counted)
 
     async def scenario() -> None:
         child = await _until_the_child_asks(made)
         before = len(await made.events(child))
-        turns: list[str] = []
-        begin = made.ready.begin
-
-        def counted(session_id: str) -> None:
-            turns.append(session_id)
-            begin(session_id)
-
-        made.ready.begin = counted  # type: ignore[method-assign]  # counts turns
+        turns.clear()
         await _typed(made, "m2", "How long will it take?")
+        # A reply to the child's question is routed to the child, and is
+        # still yours.
+        await _typed(made, "m3", "Which page is it?", child)
         made.worker.wake.wake()
         await made.work_until(lambda: False, most_s=120)
         assert turns == []
         assert len(await made.events(child)) == before
-        assert [r.inbound.native_id for r in await made.loop.pending()] == ["m2"]
+        waiting = [r.inbound for r in await made.loop.pending()]
+        assert [(w.native_id, w.conversation) for w in waiting] == [
+            ("m2", SESSION),
+            ("m3", SESSION),
+        ]
         await _typed(made, "y2", "yes")
-        await made.work_until(lambda: len(made.screen.sent) == 3)
-        # Once the child is done, the parent's open run takes your message.
+        await made.work_until(lambda: len(made.screen.sent) == 2)
+        # Once the child is done, the parent's open run takes your messages.
         assert await made.loop.pending() == ()
         said = [e.payload["text"] for e in of_type(await made.events(SESSION), USER)]
-        assert said[-1] == "How long will it take?"
+        assert said[-2:] == ["How long will it take?", "Which page is it?"]
 
     asyncio.run(scenario())
-    assert made.screen.sent[2].kind == "reply"
+    assert made.screen.sent[1].kind == "reply"
 
 
 def test_a_stop_for_a_root_that_waits_on_its_child_stops_both() -> None:
@@ -108,7 +144,7 @@ def test_a_stop_for_a_root_that_waits_on_its_child_stops_both() -> None:
         child = await _until_the_child_asks(made)
         await made.say(stop("stop1"))
         made.loop.running.ask_stop(SESSION)
-        await made.work_until(lambda: len(made.screen.sent) == 3)
+        await made.work_until(lambda: len(made.screen.sent) == 2)
         return child
 
     child = asyncio.run(scenario())
@@ -147,17 +183,32 @@ def test_after_a_restart_the_root_carries_its_child_and_shows_its_question_again
     assert reply.kind == "reply" and reply.session_id == SESSION
 
 
-def test_a_row_for_a_child_whose_root_is_done_is_used_up() -> None:
+def test_an_answer_for_a_child_that_is_done_is_used_up_with_a_notice() -> None:
     made = _service()
 
     async def scenario() -> None:
         child = await _until_the_child_asks(made)
+        approval = made.screen.sent[0].approval
+        assert approval is not None
         await _typed(made, "y2", "yes")
-        await made.work_until(lambda: len(made.screen.sent) == 3)
-        await made.say(inbound("late", "yes", child))
-        made.worker.wake.wake()
-        await made.work_until(lambda: False, most_s=60)
+        await made.work_until(lambda: len(made.screen.sent) == 2)
+        # A press of the old question's button, and a yes steered to the
+        # child just as it ended.
+        pressed = dataclasses.replace(
+            inbound("late1", "", child),
+            kind="approval_answer",
+            approval_id=approval.approval_id,
+            answer="yes",
+        )
+        await made.say(pressed, inbound("late2", "yes", child))
+        await made.work_until(lambda: len(made.screen.sent) == 4)
         assert await made.loop.pending() == ()
         assert len(of_type(await made.events(child), RUN_END)) == 1
 
     asyncio.run(scenario())
+    told = made.screen.sent[2:]
+    assert [(out.kind, out.session_id) for out in told] == [("notice", SESSION)] * 2
+    assert [out.text for out in told] == [
+        "That question was already answered yes. This press changed nothing.",
+        NOT_OPEN_ANSWER,
+    ]

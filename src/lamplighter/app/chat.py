@@ -26,6 +26,7 @@ from lamplighter.core import (
     MemorySettings,
     RunningSessions,
     RunSpec,
+    SessionRoots,
     TraceProjector,
     Wake,
     config_id,
@@ -77,6 +78,10 @@ NO_WALL = (
 WAITING = (
     "Session {id} has unfinished work."
     " Carry it on with: lamplighter chat --session {id}"
+)
+NOT_A_ROOT = (
+    "Session {id} is a sub-run of session {root}, which carries it on."
+    " Carry that one on with: lamplighter chat --session {root}"
 )
 PRIVATE_LINE = (
     "This session is private: only models on this Mac are used, and web access is off."
@@ -228,6 +233,9 @@ def _open_and_serve(
         refused = make_tool_folders(config.tools)
         if refused is not None:
             return _refused(refused, parts)
+        not_a_root = asyncio.run(_not_a_root(stores, session_id))
+        if not_a_root is not None:
+            return _refused(not_a_root, parts)
         # Read before the tools are built, so a private session never gets
         # the web, even for a moment.
         was_private = asyncio.run(_was_private(stores, session_id))
@@ -247,6 +255,17 @@ def _open_and_serve(
         return asyncio.run(served)
     finally:
         stores.close()
+
+
+async def _not_a_root(stores: Stores, session_id: str | None) -> str | None:
+    # A child runs only inside its root's pass, under its own spec, so a
+    # chat never carries one on by itself.
+    if session_id is None:
+        return None
+    root = await SessionRoots(stores.log).root_of(session_id)
+    if isinstance(root, Failure):
+        return root.message
+    return None if root == session_id else NOT_A_ROOT.format(id=session_id, root=root)
 
 
 async def _was_private(stores: Stores, session_id: str | None) -> bool | Failure:
@@ -471,11 +490,17 @@ async def _waiting_elsewhere(
     due = await stores.outbox.due()
     if isinstance(due, Failure):
         return due
-    waiting = (
-        {open_.session.session_id for open_ in work.sessions}
-        | {row.inbound.conversation for row in pending}
-        | {out.session_id for out in due}
-    )
+    roots = SessionRoots(stores.log)
+    # Each is named by its root, which is the session a chat carries on.
+    found = [
+        *[await roots.root_of(open_.session.session_id) for open_ in work.sessions],
+        *[await roots.root_of_row(row.inbound) for row in pending],
+        *[await roots.root_of(out.session_id) for out in due],
+    ]
+    failed = next((root for root in found if isinstance(root, Failure)), None)
+    if failed is not None:
+        return failed
+    waiting = {root for root in found if not isinstance(root, Failure)}
     return unsettled, sorted(waiting - {session_id})
 
 

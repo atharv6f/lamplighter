@@ -50,6 +50,7 @@ from lamplighter.app.active_config import NO_CONFIG
 from lamplighter.app.chat import (
     LOCK_HELD,
     NO_WALL,
+    NOT_A_ROOT,
     NOT_SENT,
     PROJECTOR_RAISED,
     SENDING_STOPPED,
@@ -70,6 +71,7 @@ from lamplighter.app.single_instance import lock_store
 from lamplighter.app.tool_folders import THROUGH_A_LINK
 from lamplighter.core import Rule, SkillEntry, config_id, front_texts
 from lamplighter.ports import (
+    SUB_RUN_CHANNEL,
     Command,
     EffectLedger,
     Event,
@@ -78,6 +80,7 @@ from lamplighter.ports import (
     Failure,
     Inbox,
     JsonObject,
+    JsonValue,
     ModelRequest,
     NewEvent,
     Outbound,
@@ -535,6 +538,47 @@ def test_other_sessions_with_work_waiting_are_listed(tmp_path: Path) -> None:
         " Carry it on with: lamplighter chat --session sess-b"
     )
     assert "Answer 1." in screen
+
+
+CHILD = "c" + "1" * 24
+
+
+async def a_childs_open_run(saved: Saved) -> None:
+    # A sub-run's child of sess-b, with a run open and a notice left.
+    parent: JsonValue = {
+        "session_id": "sess-b",
+        "run_id": "r-1",
+        "intent_seq": 3,
+        "kind": "read_pages",
+        "depth": 1,
+    }
+    payload: JsonObject = {"channel": SUB_RUN_CHANNEL, "parent": parent}
+    batch = [
+        NewEvent(type="session_started", v=1, payload=payload, at=AT),
+        NewEvent(type="run_started", v=1, payload={}, at=AT, run_id="r-2"),
+    ]
+    assert await saved.log.append(CHILD, batch, 0) == 2
+    left = Outbound(
+        out_id=out_id_for(CHILD, 4), session_id=CHILD, kind="notice", text="Hi."
+    )
+    assert await saved.outbox.enqueue(left) is None
+
+
+def test_a_childs_work_is_listed_under_the_session_that_carries_it_on(
+    tmp_path: Path,
+) -> None:
+    fill(tmp_path, a_childs_open_run)
+    code, screen, _ = chat_with(tmp_path, typed(b""), session="sess-a")
+    assert code == 0
+    listed = [line for line in screen.splitlines() if "unfinished work" in line]
+    assert listed == [WAITING.format(id="sess-b")]
+
+
+def test_a_chat_will_not_carry_on_a_sub_runs_child(tmp_path: Path) -> None:
+    fill(tmp_path, a_childs_open_run)
+    code, screen, errors = chat_with(tmp_path, typed(b"Hello.\n"), session=CHILD)
+    assert (code, screen) == (1, "")
+    assert errors == NOT_A_ROOT.format(id=CHILD, root="sess-b") + "\n"
 
 
 def test_a_missing_key_is_said_and_nothing_is_made(

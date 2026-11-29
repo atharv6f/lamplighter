@@ -9,6 +9,7 @@ from lamplighter.core.child_answers import to_open_child
 from lamplighter.core.conversation_routing import RouteDeps, route
 from lamplighter.core.next_move import is_stop
 from lamplighter.core.running_sessions import RunningSessions
+from lamplighter.core.session_roots import SessionRoots
 from lamplighter.ports import Channel, EventLog, Failure, Inbound, Inbox, session_id_for
 
 NEW_SESSION = "New session."
@@ -22,7 +23,7 @@ class ChatIntake:
     """What the intake of a channel whose chats are not sessions uses.
 
     `tell` sends a line straight to the chat, not through the outbox, and
-    `status` gives the status text.
+    `status` gives the status text. `roots` reads from `log`.
     """
 
     channel: Channel
@@ -33,6 +34,7 @@ class ChatIntake:
     wake: Callable[[], None]
     tell: Callable[[str], Awaitable[None]]
     status: Callable[[], Awaitable[str]]
+    roots: SessionRoots
 
 
 async def take(
@@ -89,10 +91,11 @@ async def run_intake(
     `input_ended` is called either way, so the driver finishes what is
     waiting and leaves.
     """
+    roots = SessionRoots(log)
     try:
         async with aclosing(channel.receive()) as arriving:
             async for arrived in arriving:
-                inbound = await to_open_child(arrived, log)
+                inbound = await to_open_child(arrived, roots, log)
                 if isinstance(inbound, Failure):
                     return inbound
                 failed = await take(inbound, inbox, channel, running, wake)
@@ -137,7 +140,7 @@ async def take_from_chat(inbound: Inbound, intake: ChatIntake) -> Failure | None
         await channel.ack(inbound.native_id)
         await intake.tell(NOT_OPEN)
         return None
-    steered = await to_open_child(routed, intake.log)
+    steered = await to_open_child(routed, intake.roots, intake.log)
     if isinstance(steered, Failure):
         return steered
     return await take(steered, intake.inbox, channel, intake.running, intake.wake)

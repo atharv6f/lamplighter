@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from zoneinfo import ZoneInfo
 
 from lamplighter.core.approval_step import Waiting
+from lamplighter.core.button_answers import late_answer_text
 from lamplighter.core.chat_session import Wake
 from lamplighter.core.job_sessions import JobSessions
 from lamplighter.core.next_move import is_stop
@@ -25,10 +26,15 @@ from lamplighter.core.session_roots import SessionRoots
 from lamplighter.core.worker_queue import UNDO, Place, ReadySessions, place_of
 from lamplighter.ports import (
     JOBS_CHANNEL,
+    SUB_RUN_CHANNEL,
     Channel,
+    Event,
     Failure,
     Inbound,
+    InboxEntry,
     OccurrenceRow,
+    Outbound,
+    closed_answer_out_id,
     utc_text,
 )
 
@@ -330,6 +336,10 @@ class Worker:
     ) -> Failure | None:
         # Once its root's turn is over, a child's row answers nothing, but
         # the row of the child whose question is open may be its answer.
+        # Only an answer of yours is routed to a child, so each such row
+        # gets a notice under its root before it is used up: a kill
+        # between the two puts the same notice again, which the outbox
+        # keeps once. A brief from its parent is used up silently.
         deps = self._parts.deps
         pending = await deps.inbox.pending()
         if isinstance(pending, Failure):
@@ -346,6 +356,10 @@ class Worker:
             events = await deps.log.read(child, 0)
             if isinstance(events, Failure):
                 return events
+            if entry.inbound.channel != SUB_RUN_CHANNEL:
+                told = await deps.outbox.enqueue(_late_notice(root, entry, events))
+                if isinstance(told, Failure):
+                    return told
             seq = events[-1].seq if events else 0
             marked = await deps.inbox.mark_routed(entry.inbox_id, child, seq)
             if isinstance(marked, Failure):
@@ -417,3 +431,14 @@ class _Progress:
         line = finished_line(events, self.shown, self._parts.zone)
         await self._channel.show_progress(self.shown, line)
         self.shown = None
+
+
+def _late_notice(root: str, entry: InboxEntry, events: Sequence[Event]) -> Outbound:
+    # Keyed by the row, as a press for a session with no run open is.
+    inbound = entry.inbound
+    return Outbound(
+        out_id=closed_answer_out_id(inbound.channel, inbound.native_id),
+        session_id=root,
+        kind="notice",
+        text=late_answer_text(inbound, events),
+    )
