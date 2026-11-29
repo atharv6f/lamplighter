@@ -1,6 +1,6 @@
 # Review instructions
 
-The author types the code under `src/lamplighter/` by hand, to learn how an agent harness works. A review here finds real problems and explains them. It does not rewrite the code.
+Claude writes the code under `src/lamplighter/`, and the author reads it to learn how an agent harness works. A review here finds real problems and explains them. It does not rewrite the code.
 
 ## How to report
 
