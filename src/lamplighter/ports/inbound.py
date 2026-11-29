@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from lamplighter.ports.blob_store import BlobHandle
+from lamplighter.ports.workspace import WorkspaceRequest
 
 # The channel of the rows a parent run puts in its child's inbox: the
 # brief, and a stop. The native id of the brief is the event id of the
@@ -39,6 +40,18 @@ class SubRunOrigin:
 
 
 @dataclass(frozen=True, slots=True)
+class WorkspaceAsk:
+    """The copy a coding session works in: its workspace's id and request.
+
+    The id is worked out from what the copy is for, a session or a job, so
+    a row put again after a kill asks for the same copy, never a second.
+    """
+
+    workspace_id: str
+    request: WorkspaceRequest
+
+
+@dataclass(frozen=True, slots=True)
 class Inbound:
     """One message from a channel.
 
@@ -52,9 +65,10 @@ class Inbound:
     forwarded message. `reply_to` is the native id, in the same channel, of
     the message this one answers. `private` is set for a line typed into a
     private chat at the terminal. `sub_run` is set on the rows a parent
-    run puts for its child: the call that started the child. A row saved
-    before these existed reads as your own words, answering nothing, not
-    private, and no child's.
+    run puts for its child: the call that started the child. `workspace`
+    is set on the first row of a coding session: the copy it works in. A
+    row saved before these existed reads as your own words, answering
+    nothing, not private, no child's and no coding session's.
     """
 
     channel: str
@@ -73,4 +87,5 @@ class Inbound:
     reply_to: str | None = None
     private: bool = False
     sub_run: SubRunOrigin | None = None
+    workspace: WorkspaceAsk | None = None
     v: int = 1

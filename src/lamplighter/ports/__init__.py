@@ -126,6 +126,7 @@ from lamplighter.ports.inbound import (
     Inbound,
     Sender,
     SubRunOrigin,
+    WorkspaceAsk,
 )
 from lamplighter.ports.inbox import Accepted, Inbox, InboxEntry
 from lamplighter.ports.inbox_check import (
@@ -594,6 +595,7 @@ __all__ = [
     "ReasoningPart",
     "Sender",
     "SubRunOrigin",
+    "WorkspaceAsk",
     "SessionInfo",
     "SessionState",
     "StopEvent",

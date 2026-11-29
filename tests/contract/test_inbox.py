@@ -7,7 +7,15 @@ from typing import Any
 
 import pytest
 
-from lamplighter.ports import Accepted, Failure, Inbound, Inbox, InboxEntry
+from lamplighter.ports import (
+    Accepted,
+    Failure,
+    Inbound,
+    Inbox,
+    InboxEntry,
+    WorkspaceAsk,
+    WorkspaceRequest,
+)
 from tests.contract.stores import MAX_RECORD_BYTES, Stores
 from tests.store_samples import inbound
 
@@ -159,6 +167,26 @@ def test_a_forwarded_private_reply_keeps_its_three_marks(inbox: Inbox) -> None:
     )
     first = accepted(run(inbox.accept(marked)))
     assert pending(inbox) == (InboxEntry(inbox_id=first.inbox_id, inbound=marked),)
+
+
+def test_a_coding_sessions_first_row_keeps_the_copy_it_asks_for(
+    inbox: Inbox,
+) -> None:
+    request = WorkspaceRequest(
+        repo="shop",
+        base="main",
+        head=None,
+        mode="code",
+        pull=None,
+        private=True,
+        head_is_own=True,
+        job="nightly-shop",
+    )
+    asking = dataclasses.replace(
+        inbound(), workspace=WorkspaceAsk("w" + "1" * 16, request)
+    )
+    first = accepted(run(inbox.accept(asking)))
+    assert pending(inbox) == (InboxEntry(inbox_id=first.inbox_id, inbound=asking),)
 
 
 def test_a_message_not_routed_yet_is_in_its_conversation(inbox: Inbox) -> None:

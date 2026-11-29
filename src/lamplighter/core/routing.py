@@ -9,6 +9,7 @@ from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import in_run
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import RunView
+from lamplighter.core.session_copy import kept_handle
 from lamplighter.core.user_message import user_message_payload
 from lamplighter.ports import (
     JOBS_CHANNEL,
@@ -97,6 +98,7 @@ async def start_run(
                 "trigger": _trigger(first),
                 "wall": spec.wall,
                 "private": spec.private,
+                **_run_workspace(first, spec),
             },
             at=at,
             run_id=run_id,
@@ -195,6 +197,20 @@ def _session_started(inbound: Inbound, at: str) -> NewEvent:
         payload=payload,
         at=at,
     )
+
+
+def _run_workspace(first: Inbound, spec: RunSpec) -> dict[str, JsonValue]:
+    # Each run of a coding session names its copy, with the marks the copy
+    # had when the run began. The first run also keeps the copy its first
+    # message asked for, so each later run asks for the same one.
+    if first.workspace is not None and spec.workspace is None:
+        raise ValueError("a coding session's first run needs the copy's spec")
+    if spec.workspace is None:
+        return {}
+    kept: dict[str, JsonValue] = {"workspace": kept_handle(spec.workspace)}
+    if first.workspace is not None:
+        kept["asked"] = to_plain(first.workspace)
+    return kept
 
 
 def _event_id(inbound: Inbound) -> str:
