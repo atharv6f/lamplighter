@@ -124,7 +124,7 @@ def test_a_wake_test_that_lets_the_run_start_waits_for_the_run(result: str) -> N
     history = wake_checked(result)
     assert settle(row_of(), history.events, []) is None
     assert run_is_open(history.events)
-    history.start()
+    history.start(trigger="job")
     history.answered()
     history.end()
     assert settle(row_of(), history.events, []) == Settled("ok", None)
@@ -158,8 +158,19 @@ def outbox(history: History, *states: OutboxState) -> list[OutboxRow]:
     ]
 
 
+def as_job(history: History) -> History:
+    """Make the history's runs a job's own: started by its brief."""
+    history.events[:] = [
+        dataclasses.replace(event, payload={**event.payload, "trigger": "job"})
+        if event.type == "run_started"
+        else event
+        for event in history.events
+    ]
+    return history
+
+
 def ended(reason: str = "done", detail: str = "") -> History:
-    history = History(SESSION).start()
+    history = History(SESSION).start(trigger="job")
     history.request()
     history.ready("Done." if reason == "done" else "Stopped.", reason, detail)
     history.end(reason, detail)
@@ -171,7 +182,7 @@ def test_a_run_not_started_changes_nothing() -> None:
 
 
 def test_an_open_run_with_a_question_waits_and_without_one_runs() -> None:
-    history = waiting()
+    history = as_job(waiting())
     events = [dataclasses.replace(e, session_id=SESSION) for e in history.events]
     assert settle(row_of(), events, ()) == Settled("waiting", None)
     waits = dataclasses.replace(row_of(), state="waiting")
@@ -182,7 +193,7 @@ def test_an_open_run_with_a_question_waits_and_without_one_runs() -> None:
 
 
 def test_a_run_whose_question_closed_unanswered_is_expired() -> None:
-    history = waiting()
+    history = as_job(waiting())
     closed(history, "approval_expired")
     history.ready("Closed.", "failed", "x")
     history.end("failed", "x")
@@ -243,7 +254,7 @@ def test_a_row_of_another_session_or_a_later_run_does_not_count() -> None:
 
 def test_a_done_run_whose_closing_notice_was_given_up_failed_delivery() -> None:
     # A message set the question aside: its notice is a row of the run too.
-    history = waiting()
+    history = as_job(waiting())
     closed(history, "approval_superseded", by="message")
     history.ready("Done.")
     history.end()

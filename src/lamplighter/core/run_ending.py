@@ -95,7 +95,8 @@ async def end_run(
         if move.reason == "done":
             raise ValueError("a run ends done only after its check")
         verdict = not_run_verdict(view.check, move.reason, move.detail)
-        batch.append(in_run(view, at, CHECK_VERDICT, verdict_payload(verdict)))
+        payload = verdict_payload(verdict, view.attempt)
+        batch.append(in_run(view, at, CHECK_VERDICT, payload))
     # Read after the unstarted rows are closed, so the footer sees them as
     # they now stand.
     text = await _footed(session_id, view, move.text, verdict, deps)
@@ -106,6 +107,8 @@ async def end_run(
         "kind": move.kind,
         "run_reason": move.reason,
         "run_detail": move.detail,
+        "held": move.held,
+        "repair": move.repair,
     }
     batch.append(in_run(view, at, REPLY_READY, ready))
     saved = await deps.log.append(session_id, batch, view.last_seq)
@@ -134,23 +137,26 @@ async def close_run(
     The enqueue comes before `run_end`, so a kill between them leaves an
     open run that the next pass closes, and never a closed run whose reply
     is in no outbox. Each write is a no-op when it is made a second time.
+    A held reply is not enqueued: it stays in the log, and the repair that
+    follows it answers instead.
     """
     run_id = open_run_id(view)
     for stop in stops:
         marked = await deps.inbox.mark_routed(stop.inbox_id, session_id, ending.seq)
         if isinstance(marked, Failure):
             return marked
-    out = Outbound(
-        out_id=out_id_for(session_id, ending.seq),
-        session_id=session_id,
-        kind=ending.kind,
-        text=ending.text,
-        # Only the model's own reply says when its message was seen.
-        stamp=view.stamp if ending.kind == "reply" else None,
-    )
-    queued = await deps.outbox.enqueue(out)
-    if isinstance(queued, Failure):
-        return queued
+    if not ending.held:
+        out = Outbound(
+            out_id=out_id_for(session_id, ending.seq),
+            session_id=session_id,
+            kind=ending.kind,
+            text=ending.text,
+            # Only the model's own reply says when its message was seen.
+            stamp=view.stamp if ending.kind == "reply" else None,
+        )
+        queued = await deps.outbox.enqueue(out)
+        if isinstance(queued, Failure):
+            return queued
     payload = {"reason": ending.run_reason, "detail": ending.run_detail}
     end = in_run(view, utc_text(deps.clock.now()), RUN_END, payload)
     seq = await deps.log.append(session_id, (end,), view.last_seq)

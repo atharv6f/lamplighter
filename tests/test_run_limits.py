@@ -354,6 +354,8 @@ def test_a_run_open_under_other_settings_ends_after_its_started_call_is_answered
             "kind": "notice",
             "run_reason": "failed",
             "run_detail": "config_changed",
+            "held": False,
+            "repair": False,
         }
         assert len(tools.started) == 1
 

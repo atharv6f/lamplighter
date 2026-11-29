@@ -122,10 +122,10 @@ POLICY = PolicySettings(
         Rule(id="tests", decision="allow", tool="shell", command=("uv", "run", "*")),
     ),
 )
-# Worked out once from the saved JSON text of the eleven, checked by running
+# Worked out once from the saved JSON text of the twelve, checked by running
 # sha256sum on that text, and pinned here, so a change to how the id is
 # made shows up as a change to this value.
-PINNED = "0108755b14182e6025850c5552cd9d8a0d19611e8dc45bab6b1f084fa14e65cb"
+PINNED = "df3ce68059d873fb8249c63e2dcffd9a1c526a81f1387a04d29521059a3f0da1"
 # The portable id of the same eight, without the wall, the three settings
 # of where it runs and the path of your own folder, worked out and checked
 # the same way.
@@ -144,6 +144,7 @@ def made(
     own_files: tuple[tuple[str, str], ...] = OWN_FILES,
     policy: PolicySettings = POLICY,
     check: CheckRef = CLAIMS_REF,
+    max_repairs: int = 0,
 ) -> str:
     return config_id(
         models,
@@ -157,6 +158,7 @@ def made(
         own_files,
         policy,
         check,
+        max_repairs,
     )
 
 
@@ -278,6 +280,7 @@ def test_a_change_to_any_of_the_eleven_gives_another_id() -> None:
         made(check=CheckRef("notes-tidy", "a" * 64)),
         made(check=CheckRef("notes-tidy", "b" * 64)),
         made(check=CheckRef("csv-total", "a" * 64)),
+        made(max_repairs=2),
     ]
     assert made() not in changed
     assert len(set(changed)) == len(changed)

@@ -537,6 +537,7 @@ def run_spec(
     code_revision: str,
     private: bool,
     check: CheckRef = CLAIMS_REF,
+    max_repairs: int = 0,
 ) -> RunSpec:
     """Build the spec every run of this process keeps, with its two config ids.
 
@@ -545,7 +546,8 @@ def run_spec(
     the runs may use only models whose calls stay on this Mac. The spec is
     a chat's, with the protected paths of the settings: a trial puts its
     own kind and adds its own paths, neither of which is in a config id.
-    `check` is the claim check but for a job's run, which names its own.
+    `check` is the claim check but for a job's run, which names its own,
+    and `max_repairs` is 0 but for a job's run, which may be repaired.
     """
     run = config.run
     wall = tooling.executor.wall()
@@ -565,6 +567,7 @@ def run_spec(
             own.files,
             config.policy,
             check,
+            max_repairs,
         ),
         portable_config_id=portable_config_id(
             config.models,
@@ -597,6 +600,7 @@ def run_spec(
         work_dir=os.path.realpath(config.tools.work_dir),
         kind="chat",
         check=check,
+        max_repairs=max_repairs,
         wake=None,
     )
 

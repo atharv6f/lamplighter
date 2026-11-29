@@ -20,14 +20,17 @@ from lamplighter.app.check_parts import CHECKS_FOLDER
 from lamplighter.app.config import Config
 from lamplighter.core import (
     CLAIMS_REF,
+    MAX_REPAIRS,
     NO_JOBS,
     JobsReading,
+    Repair,
     RunSpec,
     WakePages,
     first_reading,
     job_inbound,
     job_of,
     next_reading,
+    repair_inbound,
     run_is_open,
     settle,
     tick,
@@ -311,6 +314,11 @@ class JobTicker:
         found = settle(row, events, rows)
         if found is None:
             return None
+        if isinstance(found, Repair):
+            # The row stays as it is. A kill before the put settles the
+            # same again at the next tick, and the inbox keeps one row.
+            accepted = await parts.inbox.accept(repair_inbound(row, found))
+            return accepted if isinstance(accepted, Failure) else None
         at = utc_text(parts.clock.now())
         return await parts.ledger.move(row.key, found.state, found.reason, at)
 
@@ -398,7 +406,8 @@ def job_spec(
     private = job.private or session_private
     each = private_tooling if private else tooling
     settings = job_settings(config, row)
-    spec = run_spec(settings, each, code_revision, private, _check_of(row, job))
+    check = _check_of(row, job)
+    spec = run_spec(settings, each, code_revision, private, check, MAX_REPAIRS)
     return dataclasses.replace(spec, wake=_wake_of(row, job))
 
 

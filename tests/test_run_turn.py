@@ -80,6 +80,7 @@ SAID = {
     "sent_at": FIRST_AT,
     "received_at": FIRST_AT,
     "job_id": None,
+    "repair": None,
 }
 AFTER_WAIT = "2026-11-26T07:35:14.345Z"
 
@@ -168,7 +169,7 @@ EXPECTED: list[tuple[object, ...]] = [
     (2, "run_started",
      {"config_id": CONFIG, "portable_config_id": PORTABLE,
       "code_revision": REVISION, "trigger": "message", "wall": WALL,
-      "private": False, "check": CLAIMS_CHECK},
+      "private": False, "check": CLAIMS_CHECK, "attempt": 0},
      RUN, None, MESSAGE_ID, None, FIRST_AT),
     (3, "user_message", SAID, RUN, None, None, None, FIRST_AT),
     (4, "route_decided", CHOSEN, RUN, None, None, None, FIRST_AT),
@@ -211,7 +212,8 @@ EXPECTED: list[tuple[object, ...]] = [
      RUN, 3, eid(15), None, AFTER_WAIT),
     (17, "reply_ready",
      {"text": passed(ANSWER),
-      "kind": "reply", "run_reason": "done", "run_detail": ""},
+      "kind": "reply", "run_reason": "done", "run_detail": "", "held": False,
+      "repair": False},
      RUN, 3, None, None, AFTER_WAIT),
     (18, "run_end", {"reason": "done", "detail": ""},
      RUN, 3, None, None, AFTER_WAIT),
@@ -492,6 +494,8 @@ def test_a_stop_behind_a_message_waits_for_the_run_the_message_starts() -> None:
             "kind": "notice",
             "run_reason": "cancelled",
             "run_detail": "",
+            "held": False,
+            "repair": False,
         }
         assert await loop.inbox.pending() == ()
 

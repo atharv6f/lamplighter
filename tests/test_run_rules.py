@@ -130,6 +130,8 @@ def ends(ran: Ran, reason: str, detail: str, text: str) -> None:
         "kind": "reply" if reason == "done" else "notice",
         "run_reason": reason,
         "run_detail": detail,
+        "held": False,
+        "repair": False,
     }
 
 

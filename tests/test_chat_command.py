@@ -644,7 +644,7 @@ def test_the_end_of_input_during_a_run_still_shows_the_reply(tmp_path: Path) -> 
     assert "Answer 1." in screen
 
 
-def test_the_run_spec_carries_the_wall_and_its_id_covers_all_eleven(
+def test_the_run_spec_carries_the_wall_and_its_id_covers_all_twelve(
     tmp_path: Path,
 ) -> None:
     config = config_in(tmp_path)
@@ -663,6 +663,7 @@ def test_the_run_spec_carries_the_wall_and_its_id_covers_all_eleven(
         config.own.files,
         config.policy,
         CLAIMS_REF,
+        0,
     )
     moved = dataclasses.replace(
         config, tools=dataclasses.replace(config.tools, work_dir="/made-up/moved")

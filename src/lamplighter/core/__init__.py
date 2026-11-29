@@ -34,9 +34,12 @@ from lamplighter.core.intake import (
     take,
 )
 from lamplighter.core.job_runs import (
+    MAX_REPAIRS,
+    Repair,
     Settled,
     job_inbound,
     job_of,
+    repair_inbound,
     result_waiting_line,
     run_is_open,
     settle,
@@ -126,6 +129,9 @@ __all__ = [
     "job_inbound",
     "result_waiting_line",
     "run_is_open",
+    "MAX_REPAIRS",
+    "Repair",
+    "repair_inbound",
     "settle",
     "NO_JOBS",
     "JobsReading",
