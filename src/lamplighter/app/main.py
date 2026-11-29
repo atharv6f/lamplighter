@@ -1022,9 +1022,12 @@ async def _audit_line(day: str) -> str | None:
     # says the audit is due.
     settings = load_bench_settings(BENCH / "bench.toml", Path.home())
     if isinstance(settings, Failure):
-        return audit_not_checked(settings)
+        return audit_not_checked(settings.message)
     folder = Path(settings.dir)
-    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    try:
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    except OSError as error:
+        return audit_not_checked(f"{folder} could not be made: {error.strerror}.")
     return await audit_line(FileLedger(folder / "ledger.jsonl"), day)
 
 

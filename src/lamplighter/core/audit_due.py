@@ -1,11 +1,10 @@
-"""Whether the weekly audit is due, which the daily report says under Checks. Pure."""
+"""Whether the weekly audit is due, which the daily report says. Pure."""
 
 from collections.abc import Sequence
 from datetime import datetime, timedelta
 
 from lamplighter.ports import AuditRow, utc_text
 
-AUDIT_DUE = "The weekly audit is due: lamplighter audit"
 _WEEK = timedelta(days=7)
 
 

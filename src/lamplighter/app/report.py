@@ -2,11 +2,12 @@
 
 from datetime import UTC, date, datetime, time, timedelta
 
-from lamplighter.core import AUDIT_DUE, DayReport, audit_due
+from lamplighter.core import DayReport, audit_due
 from lamplighter.ports import AuditRow, EventLog, ExperimentLedger, Failure
 
 # Events read at a time. None is kept once it is counted.
 _BATCH = 1_000
+AUDIT_DUE = "The weekly audit is due: lamplighter audit"
 
 
 async def day_lines(log: EventLog, day: str, audit: str | None) -> list[str] | Failure:
@@ -35,12 +36,12 @@ async def audit_line(ledger: ExperimentLedger, day: str) -> str | None:
     """
     rows = await ledger.rows()
     if isinstance(rows, Failure):
-        return audit_not_checked(rows)
+        return audit_not_checked(rows.message)
     labels = [row for row in rows if isinstance(row, AuditRow)]
     end = datetime.combine(date.fromisoformat(day) + timedelta(days=1), time(), UTC)
     return AUDIT_DUE if audit_due(labels, end) else None
 
 
-def audit_not_checked(failure: Failure) -> str:
+def audit_not_checked(why: str) -> str:
     """Give the report's line for an audit that could not be checked, and why."""
-    return f"The weekly audit could not be checked: {failure.message}"
+    return f"The weekly audit could not be checked: {why}"

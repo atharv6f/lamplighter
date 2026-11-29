@@ -329,6 +329,32 @@ def test_the_report_says_no_more_once_a_label_of_the_week_is_kept(
     )
 
 
+def test_a_bench_folder_that_cannot_be_made_is_said_in_the_report(
+    tmp_path: Path, bench: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    saved(tmp_path, made_up_day().events)
+    bench.write_text("Made-up file where the bench's folder goes.\n")
+    assert main(["--config", settings(tmp_path), "report", "--day", "2026-11-26"]) == 0
+    assert f"  The weekly audit could not be checked: {bench} could not be made:" in (
+        capsys.readouterr().out
+    )
+
+
+@pytest.mark.usefixtures("bench")
+def test_bench_settings_that_cannot_be_read_are_said_in_the_report(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    saved(tmp_path, made_up_day().events)
+    (tmp_path / "bench").mkdir()
+    (tmp_path / "bench" / "bench.toml").write_text('dir = "~/made-up"\n')
+    monkeypatch.setattr("lamplighter.app.main.BENCH", tmp_path / "bench")
+    assert main(["--config", settings(tmp_path), "report", "--day", "2026-11-26"]) == 0
+    (said,) = [line for line in capsys.readouterr().out.splitlines() if "audit" in line]
+    assert said.startswith(
+        f"  The weekly audit could not be checked: {tmp_path / 'bench' / 'bench.toml'}"
+    )
+
+
 def test_a_bench_ledger_that_cannot_be_read_is_said_in_the_report(
     tmp_path: Path, bench: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

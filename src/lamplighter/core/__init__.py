@@ -3,7 +3,7 @@
 from lamplighter.core import harness_texts
 from lamplighter.core.approval_step import Waiting
 from lamplighter.core.arguments_check import problems, unsupported
-from lamplighter.core.audit_due import AUDIT_DUE, audit_due
+from lamplighter.core.audit_due import audit_due
 from lamplighter.core.audit_packet import packet_text
 from lamplighter.core.audit_report import audit_lines, iso_week
 from lamplighter.core.audit_sample import PassedRun, PassedRuns, audit_sample
@@ -66,7 +66,6 @@ from lamplighter.core.wilson import wilson_bounds, wilson_text
 __all__ = [
     "PassedRun",
     "PassedRuns",
-    "AUDIT_DUE",
     "audit_due",
     "audit_lines",
     "audit_sample",
