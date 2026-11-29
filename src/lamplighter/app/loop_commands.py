@@ -85,15 +85,15 @@ def add_loop_parts(loop: argparse.ArgumentParser) -> None:
     how = promotion.add_mutually_exclusive_group()
     how.add_argument(
         "--override",
-        dest="override",
-        metavar="REASON",
-        help="promote it at any stage, or not in rollout, for this reason",
+        action="store_true",
+        help="promote it at any stage, or not in rollout, with --reason",
     )
     how.add_argument(
         "--unmeasured",
         action="store_true",
         help="promote an agent's skill that has no bench tasks of its kind",
     )
+    promotion.add_argument("--reason", help="why you promote it with --override")
 
 
 async def loop_command(args: argparse.Namespace, parts: LoopParts) -> int:
@@ -139,11 +139,21 @@ async def _candidate_action(args: argparse.Namespace, parts: LoopParts) -> int:
         case "show":
             return await show_candidate(parts, args.candidate)
         case "promote":
-            return await promote(parts, args.candidate, args.override, args.unmeasured)
+            return await _promote(parts, args)
         case "withdraw":
             return await withdraw(parts)
-        case _:
+        case "revert":
             return await revert(parts, args.config_id)
+        case _:
+            # The parser lets in only the actions above.
+            raise AssertionError(args.action)
+
+
+async def _promote(parts: LoopParts, args: argparse.Namespace) -> int:
+    # A reason belongs to an override, and an override needs one.
+    if args.override != (args.reason is not None):
+        return parts.refuse("Give --override with --reason, and --reason only with it.")
+    return await promote(parts, args.candidate, args.reason, args.unmeasured)
 
 
 async def list_failures(

@@ -6,6 +6,7 @@ it got.
 """
 
 from collections.abc import Sequence
+from typing import Literal
 
 from lamplighter.app.config_files import config_files, files_diff
 from lamplighter.app.loop_parts import LoopParts
@@ -20,7 +21,9 @@ from lamplighter.ports import (
     LedgerRow,
     MoveRow,
     OverrideRow,
+    PromotedMove,
     ReportRow,
+    RevertedMove,
     RolloutRow,
     TagRow,
     WithdrawnMove,
@@ -127,15 +130,69 @@ def _measured(
 
 
 def how_far(rows: Sequence[RolloutRow], candidate: str) -> str:
-    """Say the candidate's last step and when, or that it is only stored."""
-    steps = [
-        row
-        for row in rows
-        if isinstance(row, MoveRow | OverrideRow) and row.body.candidate == candidate
-    ]
-    if not steps:
-        return "stored"
-    return f"{_step(steps[-1])}, at {steps[-1].at}"
+    """Say the candidate's last step and when, or that it is only stored.
+
+    When a later row that names no candidate, or another, ended its
+    rollout or took it out of use, or a revert brought it back, that is
+    said too: an override or a revert ends a rollout, and a config in use
+    stays so only until another is made active.
+    """
+    step: str | None = None
+    then = ""
+    phase: _Phase = "out"
+    for row in rows:
+        if isinstance(row, MoveRow | OverrideRow) and row.body.candidate == candidate:
+            step, then, phase = f"{_step(row)}, at {row.at}", "", _phase_after(row)
+            continue
+        changed = None if step is None else _changed(phase, row, candidate)
+        if changed is not None:
+            phase, what = changed
+            then = f", then {what}, at {row.at}"
+    return "stored" if step is None else step + then
+
+
+# Where a candidate stands as the rows are read: in rollout, the config in
+# use, or neither.
+type _Phase = Literal["rollout", "in_use", "out"]
+
+
+def _phase_after(row: MoveRow | OverrideRow) -> _Phase:
+    if isinstance(row, OverrideRow) or isinstance(row.body, PromotedMove):
+        return "in_use"
+    if isinstance(row.body, WithdrawnMove):
+        return "out"
+    return "rollout"
+
+
+def _changed(
+    phase: _Phase, row: RolloutRow, candidate: str
+) -> tuple[_Phase, str] | None:
+    # A row that names no candidate, or another, and moves this one.
+    reverted = isinstance(row, MoveRow) and isinstance(row.body, RevertedMove)
+    if phase == "rollout" and (isinstance(row, OverrideRow) or reverted):
+        return "out", "its rollout was ended by " + _ender(row)
+    made_active = _made_active(row)
+    if phase == "in_use" and made_active not in (None, candidate):
+        return "out", "out of use"
+    if phase == "out" and made_active == candidate:
+        return "in_use", "in use again"
+    return None
+
+
+def _ender(row: RolloutRow) -> str:
+    if isinstance(row, OverrideRow):
+        return "your config use" if row.body.candidate is None else "an override"
+    return "a revert"
+
+
+def _made_active(row: RolloutRow) -> str | None:
+    if isinstance(row, OverrideRow):
+        return row.body.config
+    if isinstance(row, MoveRow) and isinstance(row.body, PromotedMove):
+        return row.body.candidate
+    if isinstance(row, MoveRow) and isinstance(row.body, RevertedMove):
+        return row.body.to
+    return None
 
 
 def _gate(gate: MoveRow, ledger: Sequence[LedgerRow]) -> list[str]:
@@ -180,5 +237,7 @@ def _step(row: MoveRow | OverrideRow) -> str:
     if isinstance(body, WithdrawnMove):
         return f"withdrawn, {body.why}"
     if body.stage == "promoted":
-        return f"promoted by {body.approved_by.kind}"
+        return "promoted by " + (
+            "the wait" if body.approved_by.kind == "wait" else "you"
+        )
     return body.stage
