@@ -270,6 +270,41 @@ def test_a_split_that_cannot_be_filled_gives_the_days_at_the_rate_seen() -> None
     )
 
 
+def test_a_short_test_gives_the_days_that_fill_every_split() -> None:
+    # Three carriers in a day fill none of valid or train either, so the
+    # six more that every split lacks take two days, not one.
+    carriers = [real(number) for number in range(3)]
+    found = select_carriers(inputs(carriers), job(test=4, valid=4, train=1))
+    assert found == TooSmall("test", 3, 4, 2)
+
+
+def test_the_days_count_no_carrier_dropped_for_its_overlap() -> None:
+    # Of four carriers in a day the newest overlaps an older one, so the
+    # five more that every split lacks take two days.
+    carriers = [real(number) for number in range(4)]
+    carriers[3] = real(3, text=made_up_text(2) + "\na made-up line seen once only")
+    found = select_carriers(inputs(carriers), job(test=4, valid=3, train=1))
+    assert found == TooSmall("test", 3, 4, 2)
+
+
+def test_the_days_count_the_bench_carriers_toward_train() -> None:
+    # Five bench carriers fill train, so the three more test and valid
+    # lack take one day at three a day.
+    carriers = [real(number) for number in range(3)]
+    carriers += [bench(number) for number in range(30, 35)]
+    found = select_carriers(inputs(carriers), job(test=4, valid=2, train=1))
+    assert found == TooSmall("test", 3, 4, 1)
+
+
+def test_a_test_short_for_the_spent_data_waits_for_its_own_gap() -> None:
+    # The other splits could be filled from older carriers, but only the
+    # 7 newer than the spent data may be tested on: 33 more take 2 days.
+    carriers = [real(number) for number in range(48)]
+    spent = SpentData(test_to=carriers[40].at)
+    found = select_carriers(inputs(carriers, spent=spent), job(test=40))
+    assert found == TooSmall("test", 7, 40, 2)
+
+
 def test_train_must_hold_its_least_count_with_the_bench_carriers() -> None:
     carriers = [real(number) for number in range(8)] + [bench(30), bench(31)]
     assert isinstance(select_carriers(inputs(carriers), job(train=6)), Selected)

@@ -28,6 +28,7 @@ FIXED_PROGRAMS = {
     "app/launchd.py": {"/bin/launchctl", "git", "uv"},
     "app/screen_env.py": {"uv"},
     "app/screen_python.py": {"/usr/bin/env"},
+    "app/screen_server.py": {"/bin/sh"},
 }
 # The starts whose first word can be read: a list written in the call.
 NAMED_STARTS = {"subprocess.run", "subprocess.Popen"}

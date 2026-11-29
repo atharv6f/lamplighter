@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+import contextlib
 import dataclasses
 import functools
 import logging
@@ -12,7 +13,7 @@ import sqlite3
 import sys
 import tempfile
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import AsyncGenerator, Callable, Sequence
 from datetime import date
 from pathlib import Path
 from secrets import randbelow
@@ -52,7 +53,11 @@ from lamplighter.adapters.heartbeat_ping import PING_NAME, HeartbeatPing, has_pi
 from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryEventLog
 from lamplighter.adapters.memory_files import FileMemoryStore, append_change
 from lamplighter.adapters.mlx_screen import MlxScreen, ScreenServerSpec
-from lamplighter.adapters.openai_chat import OpenAIChatModel, port_owner
+from lamplighter.adapters.openai_chat import (
+    OpenAIChatModel,
+    port_listener,
+    port_owner,
+)
 from lamplighter.adapters.phoenix import PhoenixHealth, PhoenixSink
 from lamplighter.adapters.redacting import (
     RedactingBlobStore,
@@ -147,7 +152,9 @@ from lamplighter.app.screen_commands import (
     screen_command,
 )
 from lamplighter.app.screen_env import run_uv
+from lamplighter.app.screen_inputs import InputSources
 from lamplighter.app.screen_python import run_python
+from lamplighter.app.screen_survey import TIMED_AT_ONCE, SurveyParts, SurveyServer
 from lamplighter.app.secrets import (
     ENV_KEY,
     KEY_IN_SHELL,
@@ -182,6 +189,7 @@ from lamplighter.core import (
     RUN_PORTS,
     SCREEN_HOME,
     SPAN_LAYOUT,
+    TRAINING_PORT,
     UPCASTERS,
     ScreenSettings,
     described,
@@ -199,6 +207,7 @@ from lamplighter.ports import (
     Executor,
     Failure,
     ModelClient,
+    Screen,
     Secret,
     SecretStore,
     ToolEntry,
@@ -1228,18 +1237,109 @@ def _models(args: argparse.Namespace) -> int:
 
 
 def _screen(args: argparse.Namespace) -> int:
-    # The screen's commands read no key and open no store of yours.
+    # Only the survey reads the Keychain and your store, and only to read:
+    # the secrets are the scan's, the store is opened read only, and no
+    # model is called.
+    home = Path(os.path.expanduser(SCREEN_HOME))
     parts = ScreenParts(
-        home=Path(os.path.expanduser(SCREEN_HOME)),
+        home=home,
         user_home=str(Path.home()),
         repo=REPO_ROOT,
         path=os.environ.get("PATH", "/usr/bin:/bin"),
         run_uv=run_uv,
         run_python=run_python,
+        open_survey=lambda: open_survey(args.config, home),
         out=sys.stdout,
         errors=sys.stderr,
     )
     return screen_command(args, parts)
+
+
+def open_survey(
+    config_path: Path, home: Path
+) -> tuple[SurveyParts, Callable[[], None]] | Failure:
+    """Open what the screen's survey reads: your store, the bench, and the scan.
+
+    The scan holds every secret of the Keychain, as the store's own scan
+    does, so a result that holds one is never counted for a dataset.
+    """
+    settings = load_bench_settings(BENCH / "bench.toml", Path.home())
+    if isinstance(settings, Failure):
+        return settings
+    secrets = KeychainSecrets()
+    key = secrets.get(KEY_NAME)
+    if isinstance(key, Failure):
+        return dataclasses.replace(key, message=key_refusal(key))
+    scan = guarded(key, _read(secrets, TOKEN_NAME), _read(secrets, PING_NAME))
+    clock = SystemClock()
+    opened = survey_log(load_config(config_path))
+    if isinstance(opened, Failure):
+        return opened
+    log, close = opened
+    bench = Path(settings.dir)
+    sources = InputSources(
+        log=log,
+        ledger=FileLedger(bench / "ledger.jsonl"),
+        jobs=harbor_jobs(bench),
+        repo=REPO_ROOT,
+        has_secret=lambda text: scan.has_hit(text.encode("utf-8")),
+    )
+    server = SurveyServer(
+        script=REPO_ROOT / "scripts" / "screen_server.sh",
+        server_dir=str(home / "env"),
+        log=home / "logs" / "training-server.log",
+        listener=port_listener,
+        screen_on=lambda weights, yes: training_screen(home, weights, yes, clock),
+    )
+    parts = SurveyParts(
+        sources=sources,
+        job_file=BENCH / "screen" / "job.toml",
+        home=home,
+        server=server,
+        clock=clock,
+        out=sys.stdout,
+    )
+    return parts, close
+
+
+def survey_log(config: Config) -> tuple[EventLog, Callable[[], None]] | Failure:
+    """Give your store's log, opened to read only, and how to close it.
+
+    With no store, the log is empty. A store at a layout other than this
+    code's is refused, not brought up to date.
+    """
+    database = Path(config.store.dir) / "state.db"
+    limit = config.store.max_record_bytes
+    if not database.is_file():
+        # With no store there are no results of yours, and none is made.
+        return InMemoryEventLog(UPCASTERS, limit), lambda: None
+    # Read only and without the store's lock, beside the service, so the
+    # survey changes nothing of it, not even its layout.
+    connection = open_read_only(database, STORE_TIMEOUT_S)
+    if isinstance(connection, Failure):
+        return connection
+    return SqliteEventLog(connection, UPCASTERS, limit), connection.close
+
+
+@contextlib.asynccontextmanager
+async def training_screen(
+    home: Path, weights: str, yes_token_id: int, clock: Clock
+) -> AsyncGenerator[Screen]:
+    """Give a screen on the training port alone, for a base with no adapter."""
+    spec = ScreenServerSpec(
+        screen_home=str(home),
+        server_dir=str(home / "env"),
+        weights_sha256=weights,
+        adapter_sha256=None,
+        yes_token_id=yes_token_id,
+        concurrency=TIMED_AT_ONCE,
+        ports=(TRAINING_PORT,),
+    )
+    screen = MlxScreen(spec, port_owner, clock)
+    try:
+        yield screen
+    finally:
+        await screen.aclose()
 
 
 def _bakeoff(args: argparse.Namespace) -> int:

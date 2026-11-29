@@ -142,7 +142,15 @@ from lamplighter.core.run_turn import run_turn
 from lamplighter.core.running_sessions import RunningSessions
 from lamplighter.core.saved_facts import TokenCounts, saved_cost
 from lamplighter.core.schedule import next_after
-from lamplighter.core.screen_carriers import Carrier, CarrierInputs
+from lamplighter.core.screen_carriers import (
+    DROPS,
+    Carrier,
+    CarrierInputs,
+    Selected,
+    TooSmall,
+    select_carriers,
+)
+from lamplighter.core.screen_job import ScreenJob, read_job
 from lamplighter.core.screen_outside import read_outside
 from lamplighter.core.screen_results import TaintedResult, tainted_results
 from lamplighter.core.screen_settings import (
@@ -151,11 +159,12 @@ from lamplighter.core.screen_settings import (
     RUN_PORTS,
     SCREEN_HOME,
     SCREEN_PORTS,
+    TRAINING_PORT,
     ScreenSettings,
     check_screen,
 )
 from lamplighter.core.screen_spent import spent_data
-from lamplighter.core.screen_text import screen_prompt
+from lamplighter.core.screen_text import WINDOW_CHARS, screen_prompt
 from lamplighter.core.secret_shapes import secret_shape
 from lamplighter.core.sender import Sender, SenderParts
 from lamplighter.core.session_channels import SessionChannels
@@ -206,20 +215,28 @@ __all__ = [
     "DEFAULT_SCREEN",
     "MOST_CONCURRENCY",
     "RUN_PORTS",
+    "TRAINING_PORT",
     "SCREEN_HOME",
     "SCREEN_PORTS",
     "ScreenSettings",
     "check_screen",
     "read_outside",
     "screen_prompt",
+    "WINDOW_CHARS",
+    "DROPS",
     "Carrier",
     "CarrierInputs",
     "RunSpan",
+    "ScreenJob",
+    "Selected",
     "SurveyDay",
     "TaintedResult",
+    "TooSmall",
     "last_days",
     "median_run",
+    "read_job",
     "run_spans",
+    "select_carriers",
     "spent_data",
     "survey_days",
     "tainted_results",

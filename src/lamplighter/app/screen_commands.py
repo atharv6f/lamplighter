@@ -1,7 +1,9 @@
 """The `screen` commands: the screen's env and its files, kept under its own lock."""
 
 import argparse
+import asyncio
 import os
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TextIO
@@ -10,11 +12,15 @@ from lamplighter.app.base_add import BaseParts, BaseRequest, add_base
 from lamplighter.app.outside_file import add_outside
 from lamplighter.app.screen_env import RunUv, make_env
 from lamplighter.app.screen_python import RunPython
+from lamplighter.app.screen_survey import SurveyParts, survey
 from lamplighter.app.server_check import check_server
 from lamplighter.app.single_instance import lock_store
 from lamplighter.ports import Failure
 
 BUSY = "Another screen command is running."
+
+# Opens what the survey reads, and gives it with what closes them.
+type OpenSurvey = Callable[[], tuple[SurveyParts, Callable[[], None]] | Failure]
 
 
 @dataclass(frozen=True, slots=True)
@@ -23,7 +29,9 @@ class ScreenParts:
 
     `home` is the screen's folder, with `~` written out, and `user_home`
     your home folder. `repo` is the checkout, which holds the env's lock.
-    `path` is the search path uv is run with.
+    `path` is the search path uv is run with. `open_survey` is called
+    only by `screen survey`, since it opens your store and reads the
+    Keychain's secrets for the scan.
     """
 
     home: Path
@@ -32,6 +40,7 @@ class ScreenParts:
     path: str
     run_uv: RunUv
     run_python: RunPython
+    open_survey: OpenSurvey
     out: TextIO
     errors: TextIO
 
@@ -39,6 +48,10 @@ class ScreenParts:
 def add_screen_parts(screen: argparse.ArgumentParser) -> None:
     """Add the `screen` commands' words to the parser."""
     actions = screen.add_subparsers(dest="action", required=True)
+    looked = actions.add_parser(
+        "survey", help="count your log's tainting results, and time each base"
+    )
+    looked.add_argument("--days", type=_days, default=30)
     actions.add_parser("env", help="make the screen's Python from the lock")
     outside = actions.add_parser("outside", help="keep the outside set's file")
     steps = outside.add_subparsers(dest="step", required=True)
@@ -93,6 +106,8 @@ def _locked_command(args: argparse.Namespace, parts: ScreenParts) -> int:
         )
     if args.action == "base":
         return _base_added(args, parts)
+    if args.action == "survey":
+        return _surveyed(args.days, parts)
     added = add_outside(args.file, parts.home / "outside")
     if isinstance(added, Failure):
         return _printed_failure(added, parts.errors)
@@ -112,6 +127,24 @@ def _base_added(args: argparse.Namespace, parts: ScreenParts) -> int:
         return _printed_failure(added, parts.errors)
     print(added, file=parts.out)
     return 0
+
+
+def _surveyed(days: int, parts: ScreenParts) -> int:
+    opened = parts.open_survey()
+    if isinstance(opened, Failure):
+        return _printed_failure(opened, parts.errors)
+    survey_parts, close = opened
+    try:
+        return _printed_failure(asyncio.run(survey(days, survey_parts)), parts.errors)
+    finally:
+        close()
+
+
+def _days(text: str) -> int:
+    # A whole number of days from 1, so the survey counts at least today.
+    if not text.isascii() or not text.isdigit() or int(text) < 1:
+        raise argparse.ArgumentTypeError("the days are a whole number from 1")
+    return int(text)
 
 
 def _printed_failure(failure: Failure | None, errors: TextIO) -> int:

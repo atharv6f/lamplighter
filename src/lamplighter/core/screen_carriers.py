@@ -101,7 +101,7 @@ class TooSmall:
     """The build stopped: a split could not be filled.
 
     `days` is how many more days of results at the rate seen would fill
-    the gap, or None when the rate is not known.
+    every size, not only this split's, or None when the rate is not known.
     """
 
     split: Split
@@ -256,7 +256,9 @@ def split_carriers(
             and spent.test_to is not None
             and carrier.at <= spent.test_to
         ):
-            return _too_small("test", filled["test"], wanted["test"], carriers)
+            return _too_small(
+                "test", filled["test"], wanted["test"], carriers, job, drops["overlap"]
+            )
         if split != "train" and overlap.overlaps(
             Placed(places[carrier.key], carrier.text)
         ):
@@ -266,10 +268,19 @@ def split_carriers(
         filled[split] += 1
     for split in ("test", "valid"):
         if filled[split] < wanted[split]:
-            return _too_small(split, filled[split], wanted[split], carriers)
+            return _too_small(
+                split, filled[split], wanted[split], carriers, job, drops["overlap"]
+            )
     train = sum(1 for split in splits.values() if split == "train")
     if train < job.sizes.train_carriers_min:
-        return _too_small("train", train, job.sizes.train_carriers_min, carriers)
+        return _too_small(
+            "train",
+            train,
+            job.sizes.train_carriers_min,
+            carriers,
+            job,
+            drops["overlap"],
+        )
     return splits
 
 
@@ -313,10 +324,27 @@ def _capped(
 
 
 def _too_small(
-    split: Split, found: int, wanted: int, carriers: Sequence[Carrier]
+    split: Split,
+    found: int,
+    wanted: int,
+    carriers: Sequence[Carrier],
+    job: ScreenJob,
+    overlapped: int,
 ) -> TooSmall:
     real = [carrier.at for carrier in carriers if carrier.origin == "real"]
-    days = _days_to_fill(wanted - found, real)
+    bench = len(carriers) - len(real)
+    sizes = job.sizes
+    # Your results go to test first, then valid, so a short test leaves
+    # valid and train short too: the days fill every size. Only test must
+    # be newer than the spent data, so its own gap is the least to wait.
+    every = (
+        sizes.test_carriers
+        + sizes.valid_carriers
+        + max(0, sizes.train_carriers_min - bench)
+    )
+    # A carrier dropped for its overlap fills nothing.
+    usable = len(real) - overlapped
+    days = _days_to_fill(max(wanted - found, every - usable), real)
     return TooSmall(split, found, wanted, days)
 
 
