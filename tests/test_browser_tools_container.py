@@ -17,6 +17,7 @@ from lamplighter.adapters.browser.run_lines import Fixture
 from lamplighter.adapters.system_clock import SystemClock
 from lamplighter.adapters.system_ids import SystemIds
 from lamplighter.ports import Failure, JsonObject, Plan, ToolResult
+from tests.made_up_keychain import MadeUpKeychain
 from tests.test_browser_reader_start import SETTINGS, runner
 
 pytestmark = pytest.mark.container
@@ -50,6 +51,8 @@ def with_tools(tmp_path: Path, scene: Scene, extra: Path | None = None) -> Path:
     """
     docker = runner(tmp_path)
     log = tmp_path / "requests.jsonl"
+    # A reader with no site never reads the Keychain.
+    asked = MadeUpKeychain()
     place = ReaderPlace(
         settings=SETTINGS,
         mode=Fixture(readable_pages(tmp_path, extra)),
@@ -61,8 +64,9 @@ def with_tools(tmp_path: Path, scene: Scene, extra: Path | None = None) -> Path:
         token=uuid.uuid4().hex[:12],
         client_version="0",
         log_path=lambda unique: log,
+        secrets=asked,
     )
-    tools = BrowserTools(SETTINGS, None, browser_opener(place), SystemClock())
+    tools = BrowserTools(SETTINGS, None, browser_opener(place, None), SystemClock())
 
     async def run() -> list[str]:
         try:
@@ -72,6 +76,7 @@ def with_tools(tmp_path: Path, scene: Scene, extra: Path | None = None) -> Path:
         return await left_of(docker, place)
 
     assert asyncio.run(run()) == []
+    assert asked.asked == []
     return log
 
 

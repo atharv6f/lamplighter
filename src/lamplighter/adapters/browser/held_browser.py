@@ -6,7 +6,7 @@ test can hold the provider to its rules with a made-up browser.
 """
 
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 from lamplighter.adapters.mcp_wire import SessionFailure
@@ -44,7 +44,8 @@ class HeldBrowser:
     guard_ended: Callable[[], bool]
     guard_lines: Callable[[], list[JsonObject]]
     close: Callable[[], Awaitable[None]]
-    sign_in_values: frozenset[str]
+    # Left out of the repr, so a printed browser shows none of the values.
+    sign_in_values: frozenset[str] = field(repr=False)
 
 
 type OpenBrowser = Callable[[], Awaitable[HeldBrowser | Failure]]

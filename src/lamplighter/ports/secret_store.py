@@ -68,7 +68,8 @@ class SecretStore(Protocol):
       any output of the store's program.
     - A name matches `NAME_PATTERN`. Any other name is `invalid_input`.
 
-    `get` is not async: it runs once, at start, before the loop.
+    `get` is not async: it blocks on the store, so a caller inside the
+    loop runs it in a thread.
     """
 
     def get(self, name: str) -> Secret | Failure:

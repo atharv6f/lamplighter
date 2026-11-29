@@ -25,6 +25,7 @@ FIXED_PROGRAMS = {
     "app/memory_watch.py": {"/usr/sbin/lsof"},
     "app/keep_awake.py": {"/usr/bin/caffeinate"},
     "adapters/keychain.py": {"/usr/bin/security"},
+    "adapters/browser/sign_ins.py": {"/usr/bin/security"},
     "app/launchd.py": {"/bin/launchctl", "git", "uv"},
 }
 # Files that start only the program a setting names, such as `[browser]
