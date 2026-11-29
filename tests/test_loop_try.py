@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from lamplighter.adapters import CountingIds
-from lamplighter.adapters.in_memory import InMemoryRolloutLedger
+from lamplighter.adapters.in_memory import InMemoryLedger, InMemoryRolloutLedger
 from lamplighter.app.bench_commands import plan_experiment
 from lamplighter.app.bench_parts import NOT_CLEAN
 from lamplighter.app.bench_run import run_experiment
@@ -636,14 +636,22 @@ def test_a_try_with_nothing_left_to_run_is_not_stopped_by_the_limit(
     held_out = held_out_of(kit)
     kit.candidate_passes = lambda task: task not in held_out
     assert kit.tried() == 0
+    # As if the try were stopped after the held-out run sets and before
+    # their decision: the bench ledger without its last row.
+    kept = kit.ledger()[:-1]
+    assert kept[-1].kind == "run_set"
+    kit.bench.ledger = InMemoryLedger()
+    for row in kept:
+        assert asyncio.run(kit.bench.ledger.append(row)) is None
     kit.set_loop("month_dollars", 1)
     row = proposal_refused()
     proposer = dataclasses.replace(row.body.proposer, micro_dollars=1_000_000)
     kit.append(
         dataclasses.replace(row, body=dataclasses.replace(row.body, proposer=proposer))
     )
-    # Every side has run, so the try spends nothing and says its outcome again.
+    # Every side has run, so the try spends nothing and goes on to decide.
     assert kit.tried() == 0, kit.said()
+    assert kit.ledger()[-1].kind == "decision"
     assert "is inconclusive" in kit.out.getvalue()
 
 
@@ -651,3 +659,49 @@ def test_a_loop_limit_that_is_no_whole_number_is_refused(kit: Trying) -> None:
     text = kit.settings.read_text()
     kit.settings.write_text(text.replace("month_dollars = 40", 'month_dollars = "40"'))
     assert refused(kit).startswith(f"{kit.settings}: the [loop] table cannot be read:")
+
+
+def test_an_inconclusive_dev_set_goes_on_to_the_held_out_set(kit: Trying) -> None:
+    dev = dev_of(kit)
+    kit.candidate_passes = lambda task: task not in dev
+    assert kit.tried() == 0, kit.said()
+    decision = next(
+        r
+        for r in kit.ledger()
+        if isinstance(r, DecisionRow) and r.experiment == kit.names()[0]
+    )
+    assert from_plain(GateDecision, decision.body.decision).outcome == "inconclusive"
+    assert kit.gate_passed().body.candidate == kit.candidate
+
+
+def test_the_limits_are_checked_again_before_the_held_out_set(kit: Trying) -> None:
+    jobs = kit.bench.jobs
+    dev_side = f"{kit.names()[0]}--candidate"
+
+    def used_meanwhile(job: Job) -> None:
+        # While the dev set runs, the month's held-out uses are lowered to
+        # the one already made, as another use elsewhere would leave it.
+        if job.run_set == dev_side:
+            kit.set_loop("held_out_uses_per_month", 1)
+
+    jobs.when_run = used_meanwhile
+    assert kit.tried() == 1
+    assert kit.said() == "The held-out set has been used 1 times this month.\n"
+    assert plans(kit) == [EARLIER, kit.names()[0]]
+    assert kit.rows()[-1].kind == "candidate"
+
+
+def test_a_try_carried_on_after_a_dev_stop_only_says_it_again(kit: Trying) -> None:
+    kit.candidate_passes = is_guarded
+    kit.baseline_passes = lambda task: True
+    assert kit.tried() == 0
+    # The held-out set was never planned, and will not be: no limit applies.
+    kit.set_loop("month_dollars", 1)
+    kit.set_loop("held_out_uses_per_month", 1)
+    row = proposal_refused()
+    proposer = dataclasses.replace(row.body.proposer, micro_dollars=1_000_000)
+    kit.append(
+        dataclasses.replace(row, body=dataclasses.replace(row.body, proposer=proposer))
+    )
+    assert kit.tried() == 0, kit.said()
+    assert "rejected" in kit.out.getvalue()

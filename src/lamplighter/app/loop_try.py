@@ -5,6 +5,12 @@ experiment only when the bench ledger has no plan of that name, and
 `bench run` carries a planned experiment on from where it stopped. The
 experiments are named by the candidate and the code revision, so a try
 on new code makes new experiments and never reads the old decisions.
+
+The limits on spend and on the held-out set are checked before each
+experiment that has no decision yet, so a try whose dev experiment ran
+for hours is checked again before it uses the held-out set. Two tries
+started within the same minutes can still both pass a check: nothing
+holds the bench between a check and the start row it allows.
 """
 
 from collections.abc import Mapping, Sequence
@@ -94,23 +100,25 @@ async def try_candidate(parts: LoopParts, named: str) -> int:
 
     `named` is the candidate's id, or a start of it of at least 8
     characters. It refuses, writing nothing, when the candidate cannot be
-    tried now. On a keep of the held-out set that the guard lets through
-    on both sets, it appends the `gate_passed` move, and the rollout
-    starts. A reject, an inconclusive held-out set, or the guard stops it
-    with the outcome said: the command did its job, so the exit code is 0.
+    tried now, and before the held-out experiment when the limits no
+    longer let it use the held-out set. On a keep of the held-out set
+    that the guard lets through on both sets, it appends the
+    `gate_passed` move, and the rollout starts. A reject, an inconclusive
+    held-out set, or the guard stops it with the outcome said: the command
+    did its job, so the exit code is 0.
     """
     revision = parts.bench.revision()
     chosen = await _chosen(parts, named, revision)
     if isinstance(chosen, str):
         return parts.refuse(chosen)
-    dev = await _through(parts, chosen, chosen.dev, "dev")
+    dev = await _step(parts, chosen, chosen.dev, "dev")
     if isinstance(dev, int):
         return dev
     if dev.outcome == "reject" or dev.guard_down >= chosen.rule.guard_margin:
         # The guard is read on both sets, so a dev set that lost guarded
         # passes stops before the held-out set is used up on it.
         return _stopped(parts, chosen, dev)
-    held_out = await _through(parts, chosen, chosen.held_out, "held_out")
+    held_out = await _step(parts, chosen, chosen.held_out, "held_out")
     if isinstance(held_out, int):
         return held_out
     if held_out.outcome != "keep" or held_out.guard_down >= chosen.rule.guard_margin:
@@ -137,16 +145,30 @@ async def _chosen(parts: LoopParts, named: str, revision: str) -> _Try | str:
     refused = _rollout_fault(read.rows, state, found, revision)
     if refused is not None:
         return refused
-    active = found.body.parent
     dev, held_out = experiment_names(candidate, revision)
+    active = found.body.parent
+    return _Try(candidate, active, revision, read.rule, read.groups, dev, held_out)
+
+
+async def _step(
+    parts: LoopParts, chosen: _Try, name: str, split: SplitName
+) -> GateSide | int:
+    # The limits come first, unless the experiment is decided already: a
+    # try carried on after it stopped then only says its outcome again.
     # A changed checkout is refused by `bench plan` and `bench run`
     # themselves, before they write a row.
-    refused = _spend_fault(read, dev, held_out) or _held_out_fault(
-        read, held_out, active
-    )
-    if refused is not None:
-        return refused
-    return _Try(candidate, active, revision, read.rule, read.groups, dev, held_out)
+    read = await _read(parts)
+    if isinstance(read, str):
+        return parts.refuse(read)
+    if not any(
+        isinstance(r, DecisionRow) and r.experiment == name for r in read.ledger
+    ):
+        refused = _spend_fault(read, chosen.dev, chosen.held_out) or _held_out_fault(
+            read, chosen.held_out, chosen.active
+        )
+        if refused is not None:
+            return parts.refuse(refused)
+    return await _through(parts, chosen, name, split)
 
 
 async def _read(parts: LoopParts) -> _Read | str:
@@ -189,10 +211,8 @@ def _candidate(rows: Sequence[RolloutRow], named: str) -> CandidateRow | str:
         row
         for row in rows
         if isinstance(row, CandidateRow)
-        and (
-            row.body.candidate == named
-            or (len(named) >= LEAST_PREFIX and row.body.candidate.startswith(named))
-        )
+        and len(named) >= LEAST_PREFIX
+        and row.body.candidate.startswith(named)
     ]
     if len(found) > 1:
         return f"{named} names more than one candidate. Give more of its id."
