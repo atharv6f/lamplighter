@@ -4,10 +4,8 @@ import pytest
 
 from lamplighter.core.policy import NO_RULE, TAINTED_OUTWARD, Decision
 from lamplighter.core.question import (
-    MOST_SHOWN_CHARS,
     closed_text,
     escaped,
-    longest_value,
     minute_text,
     question_text,
     set_aside_text,
@@ -117,14 +115,6 @@ def test_values_that_are_not_text_are_shown_as_saved_json() -> None:
         "  n: null",
         '  o: {"b":[1,"x"]}',
     ]
-
-
-def test_the_longest_value_is_measured_after_escaping() -> None:
-    assert MOST_SHOWN_CHARS == 4_000
-    assert longest_value({}) == 0
-    assert longest_value({"a": "xx", "b": "\u03bf"}) == len("\\u03bf")
-    assert longest_value({"a": 12345}) == 5
-    assert longest_value({"a": " " * 3}) == len(" \\x20\\x20")
 
 
 def test_the_question_and_its_closing_time() -> None:

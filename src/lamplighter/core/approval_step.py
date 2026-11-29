@@ -32,9 +32,8 @@ from lamplighter.core.policy import (
     decide,
 )
 from lamplighter.core.question import (
-    MOST_SHOWN_CHARS,
+    MOST_SUMMARY_CHARS,
     closed_text,
-    longest_value,
     question_text,
     set_aside_text,
     summary_of,
@@ -187,19 +186,18 @@ async def ask(
 ) -> Failure | None:
     """Save the question for a call. In a trial, save the bench's answer with it.
 
-    A value too long to read is not asked about: the call is refused. The
+    A question too long to read is not asked: the call is refused. The
     question goes into the outbox on the next pass, which waits for it.
     """
-    arguments = action.args
-    if longest_value(arguments) > MOST_SHOWN_CHARS:
+    summary = summary_of(
+        action.tool, action.action_class, action.outward, action.args, decision
+    )
+    if len(summary) > MOST_SUMMARY_CHARS:
         too_long = Decision("deny", TOO_LONG_TO_SHOW, harness_texts.TOO_LONG_TO_READ)
         return await deny(session_id, view, call, too_long, deps)
     now = deps.clock.now()
     at = utc_text(now)
     approval_id = deps.ids.new_id()
-    summary = summary_of(
-        action.tool, action.action_class, action.outward, arguments, decision
-    )
     asked: JsonObject = {
         "reply_seq": call.reply_seq,
         "call_index": call.place,
