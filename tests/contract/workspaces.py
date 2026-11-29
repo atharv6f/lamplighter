@@ -77,7 +77,8 @@ def _git(folder: Path, *args: str) -> None:
     subprocess.run([GIT, *args], cwd=folder, env=_MADE_UP, check=True)
 
 
-def _tree_hash(folder: Path) -> str:
+def tree_hash(folder: Path) -> str:
+    """Hash every path under `folder`, and the bytes of each file."""
     digest = hashlib.sha256()
     for path in sorted(folder.rglob("*")):
         digest.update(str(path.relative_to(folder)).encode() + b"\0")
@@ -98,7 +99,7 @@ def _git_kind(root: Path, repos: Mapping[str, MadeUpRepo]) -> WorkspaceKind:
         return DirectExecutor(Path(wall.work), SystemClock())
 
     workspace = GitWorkspace(str(root), settings, GIT, UV, _MADE_UP["PATH"], walls)
-    return WorkspaceKind(workspace, lambda name: _tree_hash(sources / name))
+    return WorkspaceKind(workspace, lambda name: tree_hash(sources / name))
 
 
 KINDS: dict[str, Callable[[Path, Mapping[str, MadeUpRepo]], WorkspaceKind]] = {
