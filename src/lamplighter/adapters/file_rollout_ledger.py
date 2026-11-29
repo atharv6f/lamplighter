@@ -5,6 +5,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from lamplighter.adapters.jsonl_book import JsonlBook, RowForm
+from lamplighter.adapters.private_folder import make_private_folder
 from lamplighter.ports import (
     Failure,
     RolloutLedger,
@@ -62,7 +63,7 @@ class FileRolloutLedger(RolloutLedger):
 
     def _made(self) -> Failure | None:
         try:
-            self._folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+            make_private_folder(self._folder)
         except OSError as error:
             return self._unusable("made", error)
         return None
