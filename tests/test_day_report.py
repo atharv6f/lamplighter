@@ -43,8 +43,8 @@ def made_up_day() -> MadeUpLog:
     return log
 
 
-def report(events: list[Event], day: str = DAY) -> list[str]:
-    counts = DayReport(day)
+def report(events: list[Event], day: str = DAY, audit: str | None = None) -> list[str]:
+    counts = DayReport(day, audit)
     for event in events:
         counts.count(event)
     return counts.lines()
@@ -385,4 +385,22 @@ def test_a_verdict_counts_on_the_day_it_was_saved() -> None:
         "Checks:",
         "  pass 0, fail 1",
         "  unknown 0 (not run 0, the check could not tell 0)",
+    ]
+
+
+def test_the_audit_s_line_comes_last_under_checks() -> None:
+    log = MadeUpLog()
+    assert checks(report(log.events, audit="Made-up audit line.")) == [
+        "Checks:",
+        "  Made-up audit line.",
+    ]
+    run = log.run()
+    run.start()
+    judged(run, "pass", "Right.")
+    run.end()
+    assert checks(report(log.events, audit="Made-up audit line.")) == [
+        "Checks:",
+        "  pass 1, fail 0",
+        "  unknown 0 (not run 0, the check could not tell 0)",
+        "  Made-up audit line.",
     ]

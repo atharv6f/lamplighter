@@ -101,7 +101,7 @@ from lamplighter.app.memory_watch import pressure_level, server_footprint
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.models_command import entry_field, list_models
 from lamplighter.app.protected import env_notice
-from lamplighter.app.report import day_lines
+from lamplighter.app.report import audit_line, audit_not_checked, day_lines
 from lamplighter.app.secrets import (
     ENV_KEY,
     KEY_IN_SHELL,
@@ -1007,12 +1007,25 @@ async def _delete(
 
 
 async def _report(log: SqliteEventLog, day: str) -> int:
-    lines = await day_lines(log, day)
+    lines = await day_lines(log, day, await _audit_line(day))
     if isinstance(lines, Failure):
         return _failed(lines)
     for line in lines:
         print(line)
     return 0
+
+
+async def _audit_line(day: str) -> str | None:
+    # The labels are in the bench's ledger. A bench that cannot be read is
+    # said in the report, and the rest of the report is still shown. The
+    # folder is made as `audit` makes it, so a bench with no ledger yet
+    # says the audit is due.
+    settings = load_bench_settings(BENCH / "bench.toml", Path.home())
+    if isinstance(settings, Failure):
+        return audit_not_checked(settings)
+    folder = Path(settings.dir)
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return await audit_line(FileLedger(folder / "ledger.jsonl"), day)
 
 
 def _failed(failure: Failure) -> int:

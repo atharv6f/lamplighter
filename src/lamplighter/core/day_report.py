@@ -140,8 +140,13 @@ class _Questions:
 
 @dataclass(slots=True)
 class _Checks:
-    """The day's verdicts by outcome, and how many unknowns were checks not run."""
+    """The day's verdicts by outcome, and how many unknowns were checks not run.
 
+    `audit` is the line about the weekly audit, which the bench's ledger
+    gives and the log cannot, or None when there is nothing to say.
+    """
+
+    audit: str | None
     outcomes: Counter[str] = field(default_factory=Counter[str])
     not_run: int = 0
 
@@ -152,8 +157,9 @@ class _Checks:
             self.not_run += 1
 
     def lines(self) -> list[str]:
+        audit = [] if self.audit is None else [self.audit]
         if not self.outcomes:
-            return _section("Checks", [])
+            return _section("Checks", audit)
         unknown = self.outcomes["unknown"]
         told = unknown - self.not_run
         return _section(
@@ -162,6 +168,7 @@ class _Checks:
                 f"pass {self.outcomes['pass']}, fail {self.outcomes['fail']}",
                 f"unknown {unknown} (not run {self.not_run}, the check could not"
                 f" tell {told})",
+                *audit,
             ],
         )
 
@@ -169,8 +176,12 @@ class _Checks:
 class DayReport:
     """The counts of one day, built up one event at a time."""
 
-    def __init__(self, day: str) -> None:
-        """Count the day `day`, written as YYYY-MM-DD."""
+    def __init__(self, day: str, audit: str | None) -> None:
+        """Count the day `day`, written as YYYY-MM-DD.
+
+        `audit` is a line shown last under Checks, about the weekly audit,
+        or None for no line.
+        """
         self._day = day
         self._ended: Counter[str] = Counter()
         self._steps = 0
@@ -185,7 +196,7 @@ class DayReport:
         self._run_lines: list[str] = []
         self._context: Counter[str] = Counter()
         self._questions = _Questions()
-        self._checks = _Checks()
+        self._checks = _Checks(audit)
 
     def count(self, event: Event) -> None:
         """Take the next event of the log into the counts."""

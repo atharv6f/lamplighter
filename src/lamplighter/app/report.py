@@ -1,15 +1,20 @@
 """The report command: what one day in UTC cost, used and got wrong, from the log."""
 
-from lamplighter.core import DayReport
-from lamplighter.ports import EventLog, Failure
+from datetime import UTC, date, datetime, time, timedelta
+
+from lamplighter.core import AUDIT_DUE, DayReport, audit_due
+from lamplighter.ports import AuditRow, EventLog, ExperimentLedger, Failure
 
 # Events read at a time. None is kept once it is counted.
 _BATCH = 1_000
 
 
-async def day_lines(log: EventLog, day: str) -> list[str] | Failure:
-    """Read the whole log and give the report of `day`, written as YYYY-MM-DD."""
-    report = DayReport(day)
+async def day_lines(log: EventLog, day: str, audit: str | None) -> list[str] | Failure:
+    """Read the whole log and give the report of `day`, written as YYYY-MM-DD.
+
+    `audit` is the line about the weekly audit shown under Checks, or None.
+    """
+    report = DayReport(day, audit)
     after = 0
     while True:
         events = await log.tail(after, _BATCH)
@@ -20,3 +25,22 @@ async def day_lines(log: EventLog, day: str) -> list[str] | Failure:
         for event in events:
             report.count(event)
         after = events[-1].pos
+
+
+async def audit_line(ledger: ExperimentLedger, day: str) -> str | None:
+    """Give the report's line about the weekly audit at the end of `day`, or None.
+
+    A ledger that cannot be read is said in the line, so the rest of the
+    report is still shown and the failure is not hidden.
+    """
+    rows = await ledger.rows()
+    if isinstance(rows, Failure):
+        return audit_not_checked(rows)
+    labels = [row for row in rows if isinstance(row, AuditRow)]
+    end = datetime.combine(date.fromisoformat(day) + timedelta(days=1), time(), UTC)
+    return AUDIT_DUE if audit_due(labels, end) else None
+
+
+def audit_not_checked(failure: Failure) -> str:
+    """Give the report's line for an audit that could not be checked, and why."""
+    return f"The weekly audit could not be checked: {failure.message}"
