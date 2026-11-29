@@ -87,6 +87,9 @@ from lamplighter.core.projector_loop import pass_to_the_end, project_while_open
 from lamplighter.core.prompt_front import Front, SkillEntry, front_texts, skills_index
 from lamplighter.core.prompt_limit import prompt_limit
 from lamplighter.core.proposer import (
+    EARLIER_SHOWN,
+    MOST_CASES,
+    PROPOSED_SURFACES,
     ActiveTexts,
     Described,
     Earlier,
@@ -131,6 +134,9 @@ __all__ = [
     "packet",
     "proposer_request",
     "read_proposal",
+    "EARLIER_SHOWN",
+    "MOST_CASES",
+    "PROPOSED_SURFACES",
     "ActiveTexts",
     "Described",
     "Earlier",

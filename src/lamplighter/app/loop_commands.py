@@ -1,65 +1,24 @@
-"""The `loop` commands about failure cases: list them, read one, tag them, and brief.
+"""The `loop` commands: list the failure cases, read one, tag them, brief, propose.
 
 Each command reads the two ledgers and the bench's trials, and writes at
-most one row of the rollout ledger. None calls a model.
+most one row of the rollout ledger. Only `propose` calls a model.
 """
 
 import argparse
 import json
 from collections.abc import Sequence
-from dataclasses import dataclass
-from pathlib import Path
-from typing import TextIO
 
-from lamplighter.app.bench_cases import FoundCase, bench_cases
-from lamplighter.app.bench_parts import task_view
-from lamplighter.core import kept_from_proposer, packet
+from lamplighter.app.bench_cases import FoundCase
+from lamplighter.app.loop_parts import Known, LoopParts, read_known
+from lamplighter.app.loop_propose import propose
+from lamplighter.core import PROPOSED_SURFACES, kept_from_proposer, packet
 from lamplighter.ports import (
-    BenchJobs,
-    Clock,
-    ExperimentLedger,
-    Failure,
-    IdSource,
-    RolloutLedger,
-    RolloutRow,
     SourceBody,
     SourceRow,
     TagBody,
     TagRow,
     utc_text,
 )
-
-
-@dataclass(frozen=True, slots=True)
-class LoopParts:
-    """What the `loop` commands use.
-
-    `bench_ledger` and `jobs` are the bench's, where the trials of its
-    run sets are. `root` is the checkout, whose task set says which tasks
-    are held out. `revision` is the code's revision, saved on each row.
-    """
-
-    rollout: RolloutLedger
-    bench_ledger: ExperimentLedger
-    jobs: BenchJobs
-    root: Path
-    clock: Clock
-    ids: IdSource
-    revision: str
-    out: TextIO
-    errors: TextIO
-
-    def refuse(self, message: str) -> int:
-        """Print why the command stops, and give its exit code."""
-        print(message, file=self.errors)
-        return 1
-
-
-@dataclass(frozen=True, slots=True)
-class _Known:
-    rows: Sequence[RolloutRow]
-    cases: list[FoundCase]
-    tasks: frozenset[str]
 
 
 def add_loop_parts(loop: argparse.ArgumentParser) -> None:
@@ -81,6 +40,12 @@ def add_loop_parts(loop: argparse.ArgumentParser) -> None:
     source.add_argument("cases", nargs="+")
     brief = parts.add_parser("brief", help="print a type's cases, to write tasks from")
     brief.add_argument("type")
+    proposal = parts.add_parser(
+        "propose", help="ask a model for one change, made from a type's cases"
+    )
+    proposal.add_argument("type")
+    proposal.add_argument("--surface", required=True, choices=PROPOSED_SURFACES)
+    proposal.add_argument("--target", required=True)
 
 
 async def loop_command(args: argparse.Namespace, parts: LoopParts) -> int:
@@ -94,6 +59,8 @@ async def loop_command(args: argparse.Namespace, parts: LoopParts) -> int:
             return await tag_case(parts, args.case, args.type)
         case "source":
             return await record_source(parts, args.task, args.cases)
+        case "propose":
+            return await propose(parts, args.type, args.surface, args.target)
         case _:
             return await brief_type(parts, args.type)
 
@@ -106,7 +73,7 @@ async def list_failures(
     `config` keeps the cases whose config's whole id starts with it, so
     the start a line shows, or more of the id, or all of it, is enough.
     """
-    known = await _known(parts)
+    known = await read_known(parts)
     if isinstance(known, str):
         return parts.refuse(known)
     for found in known.cases:
@@ -138,7 +105,7 @@ async def show_case(parts: LoopParts, case_id: str) -> int:
 
     The proposer is given the same packet in its compact form.
     """
-    known = await _known(parts)
+    known = await read_known(parts)
     if isinstance(known, str):
         return parts.refuse(known)
     found = _case(known, case_id)
@@ -154,7 +121,7 @@ async def show_case(parts: LoopParts, case_id: str) -> int:
 
 async def tag_case(parts: LoopParts, case_id: str, failure_type: str) -> int:
     """Give a case a failure type, in one `tag` row. A later tag takes its place."""
-    known = await _known(parts)
+    known = await read_known(parts)
     if isinstance(known, str):
         return parts.refuse(known)
     if _case(known, case_id) is None:
@@ -180,7 +147,7 @@ async def record_source(parts: LoopParts, task: str, case_ids: Sequence[str]) ->
     A case a held-out task was made from is kept from the proposer from
     then on, so the proposer never learns what a held-out task tests.
     """
-    known = await _known(parts)
+    known = await read_known(parts)
     if isinstance(known, str):
         return parts.refuse(known)
     if task not in known.tasks:
@@ -209,7 +176,7 @@ async def brief_type(parts: LoopParts, failure_type: str) -> int:
     A case the proposer may never see is left out, so a task written from
     the brief holds nothing it should not.
     """
-    known = await _known(parts)
+    known = await read_known(parts)
     if isinstance(known, str):
         return parts.refuse(known)
     sourced = {
@@ -234,26 +201,7 @@ async def brief_type(parts: LoopParts, failure_type: str) -> int:
     return 0
 
 
-async def _known(parts: LoopParts) -> _Known | str:
-    rows = await parts.rollout.rows()
-    if isinstance(rows, Failure):
-        return rows.message
-    ledger = await parts.bench_ledger.rows()
-    if isinstance(ledger, Failure):
-        return ledger.message
-    view = task_view(parts.root)
-    if isinstance(view, Failure):
-        return view.message
-    if view.split is None:
-        return view.faults[0]
-    held_out = [task for task in view.groups if view.side(task) == "held_out"]
-    cases = await bench_cases(ledger, parts.jobs, rows, held_out)
-    if isinstance(cases, Failure):
-        return cases.message
-    return _Known(rows, cases, frozenset(view.groups))
-
-
-def _case(known: _Known, case_id: str) -> FoundCase | None:
+def _case(known: Known, case_id: str) -> FoundCase | None:
     return next((found for found in known.cases if found.case.case == case_id), None)
 
 

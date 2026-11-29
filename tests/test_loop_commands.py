@@ -3,7 +3,7 @@
 import asyncio
 import io
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import pytest
@@ -14,18 +14,21 @@ from lamplighter.app.bench_cases import CHECK_OUTPUT
 from lamplighter.app.bench_commands import plan_experiment
 from lamplighter.app.bench_run import run_experiment, run_loose
 from lamplighter.app.capture_sources import EXPORTED_EVENTS
+from lamplighter.app.config import Config, read_place
 from lamplighter.app.loop_commands import (
-    LoopParts,
     brief_type,
     list_failures,
     record_source,
     show_case,
     tag_case,
 )
+from lamplighter.app.loop_parts import LoopParts
 from lamplighter.app.main import main
+from lamplighter.app.model_set import ModelSet
 from lamplighter.bench import HARNESS
 from lamplighter.core import case_id, trial_run
 from lamplighter.ports import (
+    ConfigStore,
     Event,
     Failure,
     HarnessAgentSpec,
@@ -39,11 +42,18 @@ from lamplighter.ports import (
     to_plain,
 )
 from tests.bench_kit import Bench
-from tests.config_kit import settings_file
+from tests.config_kit import file_store, settings_file
+from tests.settings_text import GOOD
 from tests.test_transcript import END, event, replied, result, said
 
 RUN_SET = "made-up-loose"
 CANARY = "CANARY-5d1e"
+# The proposer asks for up to 4,000 tokens, more than the made-up model's 2,000.
+PROPOSER_SETTINGS = GOOD.replace("max_output = 2_000", "max_output = 8_000", 1)
+
+
+def no_models(config: Config) -> ModelSet | Failure:
+    raise AssertionError("a command that calls no model built the models")
 
 
 class Loop:
@@ -61,6 +71,12 @@ class Loop:
         loose = run_loose(parts, RUN_SET, HARNESS, (), self.bench.baseline, "")
         assert asyncio.run(loose) == 0
         self.rollout = InMemoryRolloutLedger()
+        store = tmp_path / "store"
+        text = PROPOSER_SETTINGS.replace('dir = "~/.lamplighter"', f'dir = "{store}"')
+        self.settings = settings_file(tmp_path / "loop", text)
+        self.place = read_place(self.settings)
+        self.configs: ConfigStore = file_store(tmp_path / "configs")
+        self.models: Callable[[Config], ModelSet | Failure] = no_models
         self.ids = CountingIds("loop")
         self.out = io.StringIO()
         self.errors = io.StringIO()
@@ -77,17 +93,17 @@ class Loop:
         line = next(line for line in text.splitlines() if line.startswith("held_out"))
         return json.loads(line.split("=", 1)[1])
 
-    def folder(self, attempt: int) -> Path:
+    def folder(self, attempt: int, run_set: str = RUN_SET) -> Path:
         # The fake job runner names a trial's folder by its attempt from 0.
-        return self.bench.trial_folders / RUN_SET / f"{self.failing}__{attempt - 1}"
+        return self.bench.trial_folders / run_set / f"{self.failing}__{attempt - 1}"
 
     def config_id(self) -> str:
         agent = self.bench.jobs.jobs[0].agent
         assert isinstance(agent, HarnessAgentSpec)
         return agent.portable_config_id
 
-    def case(self, attempt: int) -> str:
-        return case_id("bench", trial_run(RUN_SET, self.failing, attempt))
+    def case(self, attempt: int, run_set: str = RUN_SET) -> str:
+        return case_id("bench", trial_run(run_set, self.failing, attempt))
 
     def run_of(self, attempt: int) -> list[Event]:
         return [
@@ -102,8 +118,10 @@ class Loop:
             event(5, "run_end", {"reason": "done", "detail": ""}),
         ]
 
-    def write_trial(self, attempt: int, events: list[Event]) -> None:
-        folder = self.folder(attempt)
+    def write_trial(
+        self, attempt: int, events: list[Event], run_set: str = RUN_SET
+    ) -> None:
+        folder = self.folder(attempt, run_set)
         export = folder / EXPORTED_EVENTS
         export.parent.mkdir(parents=True, exist_ok=True)
         lines = (canonical_json(to_plain(one)) for one in events)
@@ -115,6 +133,9 @@ class Loop:
     def parts(self) -> LoopParts:
         return LoopParts(
             rollout=self.rollout,
+            configs=self.configs,
+            place=self.place,
+            models=self.models,
             bench_ledger=self.bench.ledger,
             jobs=self.bench.jobs,
             root=self.bench.root,

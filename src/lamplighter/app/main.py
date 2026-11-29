@@ -103,7 +103,8 @@ from lamplighter.app.config_commands import (
 )
 from lamplighter.app.config_record import config_record, refused_config
 from lamplighter.app.keep_awake import keep_awake
-from lamplighter.app.loop_commands import LoopParts, add_loop_parts, loop_command
+from lamplighter.app.loop_commands import add_loop_parts, loop_command
+from lamplighter.app.loop_parts import LoopParts
 from lamplighter.app.memory_command import add_memory_parts, run_memory
 from lamplighter.app.memory_parts import MemoryParts
 from lamplighter.app.memory_probe import ProbeParts, ProbeRequest, run_probes
@@ -309,7 +310,9 @@ def _parser() -> argparse.ArgumentParser:
         commands.add_parser("memory", help="look at and look after what is kept")
     )
     add_bench_parts(commands.add_parser("bench", help="run the bench and the gate"))
-    add_loop_parts(commands.add_parser("loop", help="read and tag the failure cases"))
+    add_loop_parts(
+        commands.add_parser("loop", help="read the failure cases, and propose changes")
+    )
     add_config_parts(
         commands.add_parser("config", help="show the config in use, or use your draft")
     )
@@ -390,7 +393,7 @@ def _without_draft(
         parts = config_parts(args.config, read_place(args.config))
         return asyncio.run(config_command(args, parts))
     if args.command == "loop":
-        return _loop(args)
+        return _loop(args, KeychainSecrets() if secrets is None else secrets)
     active = _active(args.config)
     if isinstance(active, Failure):
         return _failed(active)
@@ -406,28 +409,45 @@ def _active(settings: Path) -> Config | Failure:
     )
 
 
-def _loop(args: argparse.Namespace) -> int:
+def _loop(args: argparse.Namespace, secrets: SecretStore) -> int:
     settings = load_bench_settings(BENCH / "bench.toml", Path.home())
     if isinstance(settings, Failure):
         return _failed(settings)
-    parts = loop_parts(read_place(args.config), settings)
+    parts = loop_parts(read_place(args.config), settings, secrets)
     return asyncio.run(loop_command(args, parts))
 
 
-def loop_parts(place: Place, bench: BenchSettings) -> LoopParts:
-    """Build the `loop` commands on the rollout ledger, bench files and terminal.
+def loop_parts(place: Place, bench: BenchSettings, secrets: SecretStore) -> LoopParts:
+    """Build the `loop` commands on the ledgers, the store, bench files and terminal.
 
     The bench folder is made here, as `bench` makes it, since the bench
-    ledger's lock is a file in it. Nothing is made in the store.
+    ledger's lock is a file in it. Nothing is made in the store. The key
+    is read from `secrets` only when a command builds a config's models,
+    and only when one of them is on Anthropic's API.
     """
     folder = Path(bench.dir)
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    clock = SystemClock()
+
+    def models(config: Config) -> ModelSet | Failure:
+        key: Secret | None = None
+        if needs_key(config):
+            found = secrets.get(KEY_NAME)
+            if isinstance(found, Failure):
+                return dataclasses.replace(found, message=key_refusal(found))
+            key = found
+        guarded(key)
+        return build_models(config, key, clock)
+
     return LoopParts(
         rollout=rollout_ledger(place.store.dir),
+        configs=config_store(place.store.dir),
+        place=place,
+        models=models,
         bench_ledger=FileLedger(folder / "ledger.jsonl"),
         jobs=harbor_jobs(folder),
         root=REPO_ROOT,
-        clock=SystemClock(),
+        clock=clock,
         ids=SystemIds(),
         revision=code_revision(REPO_ROOT),
         out=sys.stdout,
