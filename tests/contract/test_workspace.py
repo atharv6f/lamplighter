@@ -135,12 +135,17 @@ def test_a_refused_save_leaves_the_branch_where_it_was(workspace: Workspace) -> 
     assert info.branch_tip == taken.commit
 
 
-def test_a_socket_or_a_pipe_in_the_copy_is_never_saved(workspace: Workspace) -> None:
+def test_a_socket_or_a_pipe_in_the_copy_is_never_saved(
+    workspace: Workspace, monkeypatch: pytest.MonkeyPatch
+) -> None:
     handle = made(run(workspace.create(ONE, code_request(), NOW)))
     os.mkfifo(Path(handle.folder, "shop/pipe"))
     server = socket.socket(socket.AF_UNIX)
+    # A socket's path may be at most about 100 bytes, so it is named from
+    # inside its folder.
+    monkeypatch.chdir(Path(handle.folder, "shop"))
     try:
-        server.bind(str(Path(handle.folder, "shop/sock")))
+        server.bind("sock")
         snapshot = saved(run(workspace.diff(ONE, LATER)))
     finally:
         server.close()
@@ -332,6 +337,22 @@ def test_export_leaves_out_a_file_where_a_protected_folder_is(
     dest.mkdir()
     assert run(workspace.export(ONE, commit, str(dest), deep)) is None
     assert files_in(dest) == SHOP_MAIN
+
+
+def test_export_leaves_out_a_file_where_a_kept_runner_files_folder_is(
+    workspace: Workspace, tmp_path: Path
+) -> None:
+    handle = made(run(workspace.create(ONE, code_request(base="fixtures"), NOW)))
+    shutil.rmtree(Path(handle.folder, "shop"))
+    edit(handle.folder, "shop", b"not a folder\n")
+    commit = saved(run(workspace.diff(ONE, LATER))).commit
+    assert commit is not None
+    dest = tmp_path / "export"
+    dest.mkdir()
+    assert run(workspace.export(ONE, commit, str(dest), CODE_RULES)) is None
+    kept = {"shop/conftest.py": SHOP_FIXTURES["shop/conftest.py"]}
+    rest = {p: d for p, d in SHOP_FIXTURES.items() if not p.startswith("shop/")}
+    assert files_in(dest) == {**rest, **kept}
 
 
 def test_export_leaves_out_a_link_that_would_lead_a_protected_path_away(

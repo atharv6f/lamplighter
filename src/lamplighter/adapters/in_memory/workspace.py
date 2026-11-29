@@ -301,8 +301,12 @@ def _exported(snapshot: _Files, base: _Files, rules: TestRules) -> _Files:
         guarded = any(is_under(path, p) for p in protected)
         return guarded or is_runner_name(name, rules.runner_files)
 
+    # A path where a protected path's folder is, or a folder of a file
+    # kept from the base, would take that file's place.
+    taken = [*protected, *(path for path in base if kept(path))]
+
     def in_the_way(path: str) -> bool:
-        return any(is_above(path, p) for p in protected)
+        return any(is_above(path, p) for p in taken)
 
     return {
         **{

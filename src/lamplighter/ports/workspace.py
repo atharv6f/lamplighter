@@ -137,7 +137,7 @@ class Workspace(Protocol):
     - `export` writes the files of a snapshot into an empty folder, with
       every path the given rules protect exactly as the base has it, and
       without the files the snapshot added under a protected folder, or
-      put where a protected path's folder is.
+      put where the folder of a protected path or of a kept file is.
       With rules that protect nothing, it writes the snapshot as it is.
       It runs nothing from the tree.
     - `discard` removes the copy, its scratch and its branches and keeps

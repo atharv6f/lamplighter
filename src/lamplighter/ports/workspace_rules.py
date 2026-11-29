@@ -6,6 +6,7 @@ case or in how an accented letter is written as one file, so every path
 here is compared by its key: Unicode form NFD, case folded.
 """
 
+import os
 import unicodedata
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -26,6 +27,11 @@ NOTES_FOLDER = ".lamplighter"
 # 1,024 bytes in one call, which is why the export writes each file
 # relative to its own folder.
 MOST_PATH_BYTES = 4_096
+# More frozen paths than this make a wall's profile too large to trust.
+MOST_FROZEN = 20_000
+# The save's own git folder and the copy's environment, in its scratch.
+SAVE_GIT = ".save-git"
+VENV = "venv"
 # A Mac's disk takes no longer file or folder name.
 MOST_NAME_BYTES = 255
 # Links followed through one path before it is taken as a loop. A Mac's
@@ -130,6 +136,47 @@ def tree_problem(entries: Sequence[TreeEntry]) -> str | None:
     return next(
         (found for check in checks if (found := check(entries)) is not None), None
     )
+
+
+def frozen_set(
+    entries: Sequence[TreeEntry], rules: TestRules, copy: str, scratch: str
+) -> tuple[FrozenPath, ...]:
+    """Give the wall's frozen paths for a copy whose head has these entries.
+
+    Each protected folder freezes the files and links the head has in it
+    and keeps its folders, so a new file may be made there and none of
+    yours changed. Any other protected path is frozen as a file, whether
+    the head has it or not, so it can be neither changed nor made. The
+    save's own git folder and the environment in the scratch folder are
+    frozen whole, and each runner file name everywhere.
+    """
+    # The tree's own spelling of a path, for a setting that spells it in
+    # another case: the wall's rules name paths as the disk holds them.
+    spelled = {name_key(e.path): e for e in entries}
+    frozen: list[FrozenPath] = []
+    for protected in protected_paths(rules):
+        found = spelled.get(name_key(protected.rstrip("/")))
+        path = protected.rstrip("/") if found is None else found.path
+        if found is not None and found.kind == "tree":
+            frozen.extend(_frozen_folder(entries, path, copy))
+        else:
+            frozen.append(FrozenPath("file", os.path.join(copy, path)))
+    frozen.append(FrozenPath("folder", os.path.join(scratch, SAVE_GIT)))
+    frozen.append(FrozenPath("folder", os.path.join(scratch, VENV)))
+    frozen.extend(FrozenPath("name", name) for name in rules.runner_files)
+    return tuple(dict.fromkeys(frozen))
+
+
+def _frozen_folder(
+    entries: Sequence[TreeEntry], folder: str, copy: str
+) -> list[FrozenPath]:
+    inside = [e for e in entries if e.path.startswith(folder + "/")]
+    kept = [folder, *(e.path for e in inside if e.kind == "tree")]
+    files = [e.path for e in inside if e.kind != "tree"]
+    return [
+        *(FrozenPath("kept", os.path.join(copy, path)) for path in kept),
+        *(FrozenPath("file", os.path.join(copy, path)) for path in files),
+    ]
 
 
 def _parts(path: str) -> list[str]:

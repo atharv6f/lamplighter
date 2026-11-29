@@ -29,6 +29,7 @@ from lamplighter.ports.config_store import (
     is_config_id,
 )
 from lamplighter.ports.conversations import Conversations, check_conversation
+from lamplighter.ports.copy_wall import CopyWall
 from lamplighter.ports.derived_ids import (
     approval_code,
     bench_answer_id,
@@ -329,11 +330,15 @@ from lamplighter.ports.workspace import (
 )
 from lamplighter.ports.workspace_rules import (
     LINK_MODE,
+    MOST_FROZEN,
     NESTED_MODE,
     NOTES_FOLDER,
+    SAVE_GIT,
+    VENV,
     FrozenHow,
     FrozenPath,
     TreeEntry,
+    frozen_set,
     is_above,
     is_runner_name,
     is_under,
@@ -349,6 +354,7 @@ __all__ = [
     "ChangedFile",
     "ChangeStatus",
     "Snapshot",
+    "CopyWall",
     "Workspace",
     "WorkspaceHandle",
     "WorkspaceInfo",
@@ -356,6 +362,10 @@ __all__ = [
     "WorkspaceRequest",
     "WorkspaceState",
     "LINK_MODE",
+    "MOST_FROZEN",
+    "SAVE_GIT",
+    "VENV",
+    "frozen_set",
     "NESTED_MODE",
     "NOTES_FOLDER",
     "FrozenPath",
