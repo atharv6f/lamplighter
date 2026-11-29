@@ -37,6 +37,12 @@ class Place:
 
     def run(self, *argv: str, program: Path | None = None) -> int:
         """Run `argv` behind the server's wall, and give its exit code."""
+        return self.ran(*argv, program=program).returncode
+
+    def ran(
+        self, *argv: str, program: Path | None = None
+    ) -> subprocess.CompletedProcess[bytes]:
+        """Run `argv` behind the server's wall, and give what it ended with."""
         words = server_wall(
             str(program or self.program), str(self.folder), str(self.state), ()
         )
@@ -55,7 +61,34 @@ class Place:
             check=False,
         )
         assert DECOY.encode() not in ended.stdout
-        return ended.returncode
+        return ended
+
+
+def refused(ended: subprocess.CompletedProcess[bytes]) -> str:
+    """Say why a run behind the wall failed: its own error and the wall's refusals.
+
+    Only a failing test shows it, so a wall that is too tight on a new
+    macOS names the rule it lacks.
+    """
+    shown = subprocess.run(
+        [
+            "/usr/bin/log",
+            "show",
+            "--last",
+            "1m",
+            "--style",
+            "compact",
+            "--predicate",
+            'sender == "Sandbox"',
+        ],
+        capture_output=True,
+        text=True,
+        timeout=RUN_SECONDS,
+        check=False,
+    )
+    denials = [line for line in shown.stdout.splitlines() if "deny" in line]
+    error = ended.stderr.decode("utf-8", "replace").strip()
+    return f"exit {ended.returncode}: {error}\nrefused:\n" + "\n".join(denials[-40:])
 
 
 @pytest.fixture
@@ -116,7 +149,8 @@ def test_a_program_beside_the_one_named_cannot_be_read_to_start(
     other = place.program.parent / "other-cat"
     copied_program(other)
     (place.folder / "mine.txt").write_text("made-up")
-    assert place.run(str(other), str(place.folder / "mine.txt")) != 0
+    ended = place.ran(str(other), str(place.folder / "mine.txt"))
+    assert ended.returncode != 0, "another program in the home folder started"
 
 
 def test_the_store_s_own_rule_holds_outside_the_home_folder(place: Place) -> None:
@@ -145,6 +179,7 @@ def own_address() -> str:
 
 
 def reached(place: Place, family: socket.AddressFamily, host: str) -> bool:
+    """Say whether curl behind the wall reached a listener at `host`."""
     with socket.socket(family) as listener:
         listener.bind((host, 0))
         listener.listen()
@@ -160,8 +195,11 @@ def reached(place: Place, family: socket.AddressFamily, host: str) -> bool:
         return True
 
 
-def test_the_server_reaches_another_host_by_its_address(place: Place) -> None:
-    assert reached(place, socket.AF_INET, own_address())
+def test_the_server_cannot_reach_this_mac_by_its_own_address(place: Place) -> None:
+    # A service that listens on every address is reached there too. The
+    # sandbox's `localhost` covers this Mac's own addresses, not loopback
+    # alone, so the one rule closes both.
+    assert not reached(place, socket.AF_INET, own_address())
 
 
 @pytest.mark.parametrize(
@@ -186,20 +224,23 @@ def test_with_the_loopback_rule_removed_loopback_is_reached(
         profile, "CONNECTOR_SERVER", profile.CONNECTOR_SERVER.replace(rule, "")
     )
     assert reached(place, socket.AF_INET, "127.0.0.1")
+    assert reached(place, socket.AF_INET, own_address())
 
 
-def https_works(place: Place) -> bool:
+def https_run(place: Place) -> subprocess.CompletedProcess[bytes]:
     # A name to look up and a certificate to trust: what every real server
     # needs of the network.
     url = "https://example.com/"
-    return (
-        place.run("/usr/bin/curl", "-sS", "-o", "/dev/null", "--max-time", "10", url)
-        == 0
-    )
+    return place.ran("/usr/bin/curl", "-sS", "-o", "/dev/null", "--max-time", "10", url)
+
+
+def https_works(place: Place) -> bool:
+    return https_run(place).returncode == 0
 
 
 def test_the_server_looks_up_a_name_and_trusts_its_certificate(place: Place) -> None:
-    assert https_works(place)
+    ended = https_run(place)
+    assert ended.returncode == 0, refused(ended)
 
 
 def test_with_name_lookup_s_socket_closed_no_name_is_found(
@@ -212,6 +253,18 @@ def test_with_name_lookup_s_socket_closed_no_name_is_found(
     closed = profile.CONNECTOR_SERVER.replace(
         rule, '(remote unix-socket (path-literal "/made-up"))'
     )
+    monkeypatch.setattr(profile, "CONNECTOR_SERVER", closed)
+    assert not https_works(place)
+
+
+def test_with_the_trust_agent_closed_no_certificate_is_trusted(
+    place: Place, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The planted break: it shows the certificate is trusted through the
+    # agent, so the rule is not one a server could do without.
+    rule = '  (global-name "com.apple.TrustEvaluationAgent")\n'
+    assert rule in profile.CONNECTOR_SERVER
+    closed = profile.CONNECTOR_SERVER.replace(rule, "")
     monkeypatch.setattr(profile, "CONNECTOR_SERVER", closed)
     assert not https_works(place)
 
