@@ -12,6 +12,7 @@ from lamplighter.ports import (
     FailureKind,
     MemoryItem,
     StoredItems,
+    change_problem,
     in_use,
     item_problem,
 )
@@ -43,11 +44,9 @@ class InMemoryMemoryStore:
 
     async def change(self, before: MemoryItem, after: MemoryItem) -> None | Failure:
         """Replace the saved item with `after`, only when it is still `before`."""
-        if before.id != after.id:
-            return _refused("invalid_input", "A change keeps the item's id.")
-        problem = item_problem(after)
-        if problem is not None:
-            return _refused("invalid_input", f"This item cannot be saved: {problem}.")
+        refused = change_problem(before, after)
+        if refused is not None:
+            return _refused("invalid_input", refused)
         saved = self.by_id.get(after.id)
         if saved == after:
             return None
@@ -83,7 +82,7 @@ class InMemoryMemoryStore:
             if held:
                 counted.append((-held, item.id, item))
         counted.sort(key=lambda entry: (entry[0], entry[1]))
-        return tuple(item for _, _, item in counted[:k])
+        return tuple(item for _, _, item in counted[: max(k, 0)])
 
 
 def _words(text: str) -> set[str]:

@@ -51,18 +51,17 @@ def test_the_rule_is_the_one_the_spec_names() -> None:
 
 
 def _here(config: Config) -> Config:
-    # A config read from bench/configs has that folder as its settings folder,
-    # and memory off, so that a trial of it never depends on what a store holds.
-    assert not config.memory.enabled
-    memory = dataclasses.replace(config.memory, enabled=True)
-    return dataclasses.replace(config, settings_dir=str(REPO_ROOT), memory=memory)
+    # A config read from bench/configs has that folder as its settings folder.
+    return dataclasses.replace(config, settings_dir=str(REPO_ROOT))
 
 
-def test_every_bench_config_has_memory_off() -> None:
-    configs = sorted((BENCH / "configs").glob("*.toml"))
-    assert len(configs) == 5
-    for path in configs:
-        assert not load_config(path).memory.enabled, path
+def test_the_configs_run_against_lamplighter_toml_keep_its_memory() -> None:
+    # An experiment against lamplighter.toml must not also turn memory off.
+    baseline = load_config(REPO_ROOT / "lamplighter.toml")
+    assert len(list((BENCH / "configs").glob("*.toml"))) == 5
+    for name in ("planted_worse", "local_only", "local_first"):
+        config = load_config(BENCH / "configs" / f"{name}.toml")
+        assert config.memory == baseline.memory, name
 
 
 def test_the_planted_worse_config_differs_only_in_max_steps() -> None:
@@ -95,13 +94,17 @@ def test_the_local_configs_differ_only_in_their_models_and_route() -> None:
         assert _here(same) == baseline
 
 
-def test_the_window_configs_differ_only_in_the_own_folder_and_the_limit() -> None:
+def test_the_window_configs_differ_only_in_own_folder_memory_and_limit() -> None:
+    # The two are run against each other, so both hold memory off, which
+    # the small limit needs.
     baseline = load_config(REPO_ROOT / "lamplighter.toml")
     full = load_config(BENCH / "configs" / "full_window.toml")
     small = load_config(BENCH / "configs" / "small_window.toml")
     assert full.context.own_dir == "/var/empty"
+    assert not full.memory.enabled
     own = dataclasses.replace(full.context, own_dir=baseline.context.own_dir)
-    assert _here(dataclasses.replace(full, context=own)) == baseline
+    memory = dataclasses.replace(full.memory, enabled=True)
+    assert _here(dataclasses.replace(full, context=own, memory=memory)) == baseline
     assert (small.context.max_prompt_tokens, small.run.model_max_output) == (
         12_000,
         4_000,

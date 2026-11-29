@@ -115,10 +115,3 @@ def test_the_settings_file_in_the_repo_has_memory_on() -> None:
     assert config.memory == MemorySettings(
         enabled=True, max_index_tokens=2_000, recall_max=10, max_per_run=10
     )
-
-
-@pytest.mark.parametrize(
-    "path", sorted((REPO / "bench" / "configs").glob("*.toml")), ids=lambda p: p.name
-)
-def test_every_settings_file_of_the_bench_has_memory_off(path: Path) -> None:
-    assert load_config(path).memory.enabled is False

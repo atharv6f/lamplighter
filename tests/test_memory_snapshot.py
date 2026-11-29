@@ -7,6 +7,7 @@ from pathlib import Path
 
 from lamplighter.adapters import ScriptedReply
 from lamplighter.adapters.in_memory import InMemoryMemoryStore
+from lamplighter.adapters.memory_files import FileMemoryStore
 from lamplighter.app.capture_set import Rebuild, run_requests
 from lamplighter.app.config import load_config
 from lamplighter.core import (
@@ -34,7 +35,7 @@ from tests.loop_kit import Loop, in_memory
 from tests.memory_kit import item
 from tests.model_by_request import ModelByRequest
 from tests.run_history import SESSION, SPEC, inbound
-from tests.test_bench_trial import DONE, Trial, playing, saved_events
+from tests.test_bench_trial import DONE, Trial, playing, quick_settings, saved_events
 from tests.waiting_clock import JumpingClock
 
 USAGE = Usage(input_uncached=100, cache_read=0, cache_write=0, output=20)
@@ -253,12 +254,20 @@ def test_a_rebuilt_request_holds_the_index_the_session_sent() -> None:
 def test_a_trial_with_memory_on_starts_from_an_empty_memory_of_its_own(
     tmp_path: Path,
 ) -> None:
-    trial = Trial(tmp_path)
+    # The settings name a store of yours that holds a fact the index would list.
+    mine = tmp_path / "mine"
+    (mine / "memory").mkdir(mode=0o700, parents=True)
+    yours = FileMemoryStore(mine / "memory")
+    assert not isinstance(asyncio.run(yours.put(item())), Failure)
+    trial = Trial(tmp_path, quick_settings(dir=f'"{mine}"'))
+    assert load_config(trial.settings).store.dir == str(mine)
     assert load_config(trial.settings).memory.enabled
     trial.run(playing(DONE))
     (snapshot,) = snapshots(saved_events(trial))
     assert snapshot.payload["text"] == ""
     assert (snapshot.payload["listed"], snapshot.payload["more"]) == ([], 0)
+    kept = asyncio.run(yours.items())
+    assert not isinstance(kept, Failure) and kept.items == (item(),)
     # The trial's own store is removed when it ends, so none of it is kept.
     store = trial.folder / "harness" / "store"
     assert (store / "state.db").is_file() and not (store / "memory").exists()

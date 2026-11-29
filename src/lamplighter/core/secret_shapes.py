@@ -32,7 +32,8 @@ _KEYWORD_VALUE = re.compile(
 )
 _RUN = re.compile(r"[A-Za-z0-9+/=_-]{23,}")
 _MOST_RANDOM_BITS = 4.5
-_DIGITS = re.compile(r"\d(?:[ -]?\d){12,18}")
+# A run of digit groups, each joined to the next by one space or hyphen.
+_DIGITS = re.compile(r"\d+(?:[ -]\d+)*")
 _SEPARATORS = re.compile(r"[ -]")
 
 
@@ -50,7 +51,7 @@ def secret_shape(text: str) -> str | None:
         return "keyword_value"
     if any(_entropy(run.group()) >= _MOST_RANDOM_BITS for run in _RUN.finditer(text)):
         return "random_token"
-    if any(_is_card(run.group()) for run in _DIGITS.finditer(text)):
+    if any(_holds_card(run.group()) for run in _DIGITS.finditer(text)):
         return "card_number"
     return None
 
@@ -63,9 +64,22 @@ def _entropy(run: str) -> float:
     )
 
 
-def _is_card(run: str) -> bool:
-    digits = _SEPARATORS.sub("", run)
-    return 13 <= len(digits) <= 19 and _luhn(digits)
+def _holds_card(run: str) -> bool:
+    """Say whether some groups in a row of the run make a card number.
+
+    A card can sit beside other numbers, such as its expiry or its code,
+    so each stretch of whole groups is tried, not only the whole run.
+    """
+    groups = _SEPARATORS.split(run)
+    for first in range(len(groups)):
+        for last in range(first + 1, len(groups) + 1):
+            digits = "".join(groups[first:last])
+            if len(digits) > 19:
+                # Longer stretches from this group are longer still.
+                break
+            if len(digits) >= 13 and _luhn(digits):
+                return True
+    return False
 
 
 def _luhn(digits: str) -> bool:
