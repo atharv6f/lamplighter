@@ -2,6 +2,7 @@
 
 import asyncio
 import dataclasses
+from collections.abc import Callable
 from typing import Any
 
 import pytest
@@ -19,7 +20,7 @@ from lamplighter.adapters.browser.settings import BrowserSettings, Site
 from lamplighter.adapters.mcp_wire import SessionFailure
 from lamplighter.ports import Failure, JsonObject, Plan, ToolResult
 from tests.fake_clock import FakeClock
-from tests.fake_playwright import FakeBrowsers, FakePage
+from tests.fake_playwright import FakeBrowsers, FakePage, FakePlaywright
 from tests.test_browser_run_lines import SETTINGS
 
 SHOP = "http://shop.fixture.invalid/"
@@ -594,7 +595,9 @@ def test_a_download_is_read_back_as_text_or_dropped(
     name: str, data: bytes, said: str
 ) -> None:
     pages = {
-        SHOP: dataclasses.replace(PAGES[SHOP], presses={"e5": ("download", name, data)})
+        SHOP: dataclasses.replace(
+            PAGES[SHOP], presses={"e5": ("download", name, name, data)}
+        )
     }
     m = made(pages)
 
@@ -916,3 +919,274 @@ def test_a_press_plan_cancelled_during_its_snapshot_drops_the_page() -> None:
         return text_of(await m.tools.call("browser_follow", {"ref": "e8"}))
 
     assert run(scene()) == "There is no e8 on this page. Look again with browser_look."
+
+
+# What the review found.
+
+
+def downloading(*downloads: tuple[str, str, bytes], tab: bool = False) -> Made:
+    # A press of e5 goes to the specs, downloads each file and, with
+    # `tab`, opens the specs in a tab too.
+    each = [("download", *download) for download in downloads]
+    press_does = ("all", ("go", SPECS), *each, *([("tab", SPECS)] if tab else []))
+    return made(
+        {**PAGES, SHOP: dataclasses.replace(PAGES[SHOP], presses={"e5": press_does})}
+    )
+
+
+def test_a_hostile_download_name_is_shown_escaped_and_never_put_into_code() -> None:
+    hostile = "a'b`c${x}\"q;(1).txt"
+    m = downloading((hostile, "a-b-c-x-q-1.txt", b"made-up text"))
+
+    async def scene() -> ToolResult | Failure:
+        await opened(m)
+        return await pressed(m, press())
+
+    result = run(scene())
+    assert 'Downloaded "a\'b`c${x}\\"q;(1).txt", 12 bytes:\nmade-up text' in text_of(
+        result
+    )
+    (code,) = [
+        arguments["code"]
+        for tool, arguments in m.browsers.session.calls
+        if tool == "browser_run_code_unsafe"
+    ]
+    assert "'/tmp/out/' + \"a-b-c-x-q-1.txt\"" in code and "${x}" not in code
+
+
+@pytest.mark.parametrize(
+    ("name", "error", "said"),
+    [
+        (
+            "../../etc/made-up.csv",
+            None,
+            "Its file was not where a download goes, so it was dropped.",
+        ),
+        (
+            "list.csv",
+            "Error: made-up failure",
+            "It could not be read back, so it was dropped.",
+        ),
+    ],
+)
+def test_a_download_that_cannot_be_read_back_is_said_and_dropped(
+    name: str, error: str | None, said: str
+) -> None:
+    m = downloading(("list.csv", name, b"lamp,price\n"))
+    if error is not None:
+        m.browsers.setup = _and_error(
+            m.browsers.setup, "browser_run_code_unsafe", error
+        )
+
+    async def scene() -> ToolResult | Failure:
+        await opened(m)
+        return await pressed(m, press())
+
+    assert f'Downloaded "list.csv". {said}' in text_of(run(scene()))
+
+
+def _and_error(
+    setup: Callable[[FakePlaywright], None], tool: str, error: str
+) -> Callable[[FakePlaywright], None]:
+    def both(session: FakePlaywright) -> None:
+        setup(session)
+        session.errors[tool] = error
+
+    return both
+
+
+def test_a_long_download_leaves_the_tab_note_whole_and_says_how_much_it_shows() -> None:
+    long_text = "".join(f"made-up row {n}\n" for n in range(2_000)).encode()
+    m = downloading(("list.csv", "list.csv", long_text), tab=True)
+
+    async def scene() -> ToolResult | Failure:
+        await opened(m)
+        return await pressed(m, press())
+
+    text = text_of(run(scene()))
+    assert len(text) <= SETTINGS.result_cap_chars
+    assert f"The page opened a tab, which was closed: Lamp specs ({SPECS})\n" in text
+    shown = int(text.split("so only its first ")[1].split(" ")[0])
+    head = f'Downloaded "list.csv", {len(long_text)} bytes'
+    assert f"{head}, so only its first {shown} characters are shown:\n" in text
+    assert shown > 100
+
+
+def test_downloads_past_the_notes_share_are_counted() -> None:
+    files = [(f"f{n}.csv", f"f{n}.csv", b"x" * 3_000) for n in range(30)]
+    m = downloading(*files)
+
+    async def scene() -> ToolResult | Failure:
+        await opened(m)
+        return await pressed(m, press())
+
+    text = text_of(run(scene()))
+    assert len(text) <= SETTINGS.result_cap_chars
+    left_out = int(text.split(" more downloaded files were not shown.")[0].split()[-1])
+    shown = text.count('Downloaded "f')
+    assert left_out > 0 and shown + left_out == 30
+
+
+def test_a_press_the_browser_answered_with_an_error_is_done_and_an_error() -> None:
+    m = made()
+    error = "Error: locator.click: made-up element intercepts pointer events"
+
+    async def scene() -> ToolResult | Failure:
+        await opened(m)
+        plan = await m.tools.plan("browser_press", press())
+        assert isinstance(plan, Plan)
+        m.browsers.session.errors["browser_click"] = error
+        return await m.tools.apply("browser_press", press(), plan)
+
+    result = run(scene())
+    assert isinstance(result, ToolResult)
+    assert (result.effect, result.is_error) == ("done", True)
+    assert result.text.startswith(
+        "The browser gave an error for the press, which may still have reached the"
+        f" site: ### Error\n{error}\nPage: {SHOP}"
+    )
+    assert m.browsers.session.tool_names().count("browser_click") == 1
+
+
+def test_a_signed_in_typing_the_browser_refused_is_done_an_error_and_not_kept() -> None:
+    m = made(SIGNED_PAGES, SIGNED_IN)
+    typing: JsonObject = {
+        "ref": "e13",
+        "field": "Note",
+        "text": "made-up",
+        "page": SHOP_HTTPS,
+    }
+
+    async def scene() -> ToolResult | Failure:
+        plan = await m.tools.plan("browser_open", {"url": SHOP_HTTPS})
+        assert isinstance(plan, Plan)
+        await m.tools.apply("browser_open", {"url": SHOP_HTTPS}, plan)
+        plan = await m.tools.plan("browser_type", typing)
+        assert isinstance(plan, Plan), plan
+        m.browsers.session.errors["browser_type"] = "Error: made-up refusal"
+        return await m.tools.apply("browser_type", typing, plan)
+
+    result = run(scene())
+    assert isinstance(result, ToolResult)
+    assert (result.effect, result.is_error) == ("done", True)
+    assert "The browser gave an error for the typing" in result.text
+    assert "Typed on this page" not in result.text
+
+
+def test_a_signed_in_open_that_fails_to_load_is_done_and_an_error() -> None:
+    m = made(SIGNED_PAGES, SIGNED_IN)
+    missing = "https://shop.example/missing"
+
+    async def scene() -> ToolResult | Failure:
+        plan = await m.tools.plan("browser_open", {"url": missing})
+        assert isinstance(plan, Plan)
+        return await m.tools.apply("browser_open", {"url": missing}, plan)
+
+    result = run(scene())
+    assert isinstance(result, ToolResult)
+    assert (result.effect, result.is_error) == ("done", True)
+    assert "ERR_HTTP_RESPONSE_CODE_FAILURE" in result.text
+
+
+def test_a_signed_in_open_finding_a_dialog_opens_nothing() -> None:
+    m = made(SIGNED_PAGES, SIGNED_IN)
+
+    async def scene() -> ToolResult | Failure:
+        plan = await m.tools.plan("browser_open", {"url": SHOP_HTTPS})
+        assert isinstance(plan, Plan)
+        await m.tools.apply("browser_open", {"url": SHOP_HTTPS}, plan)
+        m.browsers.session.dialog = ("alert", "Made-up timer")
+        plan = await m.tools.plan("browser_open", {"url": SHOP_HTTPS})
+        assert isinstance(plan, Plan)
+        return await m.tools.apply("browser_open", {"url": SHOP_HTTPS}, plan)
+
+    result = run(scene())
+    assert isinstance(result, ToolResult)
+    assert (result.effect, result.is_error) == ("none", True)
+    assert result.text.startswith("Nothing was opened: the page shows a dialog.")
+    assert m.browsers.session.tool_names().count("browser_navigate") == 1
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "resent"),
+    [
+        ("browser_look", {}, "browser_snapshot"),
+        ("browser_find", {"text": "lamp"}, "browser_find"),
+        (
+            "browser_type",
+            {"ref": "e13", "field": "Note", "text": "made-up"},
+            "browser_type",
+        ),
+    ],
+)
+def test_a_read_held_by_a_dialog_is_sent_again_once_it_is_cleared(
+    tool: str, arguments: JsonObject, resent: str
+) -> None:
+    m = made()
+
+    async def scene() -> ToolResult | Failure:
+        await opened(m)
+        m.browsers.session.dialog = ("alert", "Made-up timer")
+        return await m.tools.call(tool, arguments)
+
+    result = run(scene())
+    assert isinstance(result, ToolResult) and not result.is_error, result
+    assert 'dismissed: "Made-up timer"' in result.text
+    names = m.browsers.session.tool_names()
+    held_at = names.index("browser_handle_dialog")
+    assert names[held_at - 1] == resent and resent in names[held_at + 1 :]
+
+
+def test_a_cancelled_press_drops_the_page() -> None:
+    m = made()
+
+    async def scene() -> str:
+        await opened(m)
+        plan = await m.tools.plan("browser_press", press())
+        assert isinstance(plan, Plan)
+        m.browsers.session.waits.add("browser_click")
+        task = asyncio.ensure_future(m.tools.apply("browser_press", press(), plan))
+        for _ in range(5):
+            await asyncio.sleep(0)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        m.browsers.session.waits.clear()
+        return text_of(await m.tools.call("browser_follow", {"ref": "e8"}))
+
+    assert run(scene()) == "There is no e8 on this page. Look again with browser_look."
+
+
+@pytest.mark.parametrize("at", [1_990, 1_995, 2_000])
+def test_a_sign_in_value_across_a_cut_is_hidden_whole(at: int) -> None:
+    value = "made-up-cookie-0123456789"
+    m = made(SIGNED_PAGES, SIGNED_IN)
+    m.browsers.sign_in_values = frozenset({value})
+    error = "E" * (at - len("### Error\n")) + value + " made-up tail"
+
+    async def scene() -> ToolResult | Failure:
+        plan = await m.tools.plan("browser_open", {"url": SHOP_HTTPS})
+        assert isinstance(plan, Plan)
+        await m.tools.apply("browser_open", {"url": SHOP_HTTPS}, plan)
+        m.browsers.session.errors["browser_find"] = error
+        return await m.tools.call("browser_find", {"text": "lamp"})
+
+    text = text_of(run(scene()))
+    # The mark may itself be cut, but no piece of the value is left.
+    assert "made" not in text
+    assert text.startswith("### Error\nEEE") and text.endswith("…")
+
+
+def test_a_sign_in_value_in_a_downloaded_file_is_hidden_whole() -> None:
+    value = "made-up-cookie-0123456789"
+    rows = "".join(f"row {n} {value}\n" for n in range(500)).encode()
+    # The page's name for the file holds the value where the name is cut.
+    m = downloading(("n" * 190 + value + ".csv", "export.csv", rows))
+    m.browsers.sign_in_values = frozenset({value})
+
+    async def scene() -> ToolResult | Failure:
+        await opened(m)
+        return await pressed(m, press())
+
+    text = text_of(run(scene()))
+    assert "made-up" not in text and SIGN_IN_VALUE in text

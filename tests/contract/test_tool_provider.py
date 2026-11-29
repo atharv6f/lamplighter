@@ -80,6 +80,9 @@ class ToolKind:
     outward: tuple[str, ...] = field(default=())
     outside: tuple[str, ...] = field(default=())
     seen_by_others: tuple[str, ...] = field(default=())
+    # False for a provider whose changes have no probe, cannot be held by
+    # the clock, and give no value when cancelled, as the browser's do.
+    probes_and_holds: bool = True
 
 
 def _echo_spec(name: str) -> ToolSpec:
@@ -201,13 +204,31 @@ _SHOP = "http://shop.fixture.invalid/"
 _SLOW = "http://slow.fixture.invalid/"
 
 
+_BROWSER_PAGES = {
+    _SHOP: FakePage(
+        _SHOP, "Made-up shop", '- heading "Made-up" [ref=e2]\n- button "Buy" [ref=e3]'
+    ),
+    _SLOW: FakePage(_SLOW, "Made-up slow page", "", slow=True),
+}
+_PRESS: JsonObject = {
+    "ref": "e3",
+    "element": "Buy",
+    "within": "",
+    "page": _SHOP,
+    "fields": [],
+}
+
+
 def _browser(folder: Path, clock: WaitingClock) -> Made:
     del folder
-    pages = {
-        _SHOP: FakePage(_SHOP, "Made-up shop", '- heading "Made-up" [ref=e2]'),
-        _SLOW: FakePage(_SLOW, "Made-up slow page", "", slow=True),
-    }
-    browsers = FakeBrowsers(pages)
+    browsers = FakeBrowsers(_BROWSER_PAGES)
+    tools = BrowserTools(SETTINGS, None, browsers.open, clock)
+    # A press needs a page, so the shop is open before the suite's calls.
+    # A suite's make may run inside its loop, and the made-up browser never
+    # waits, so the open is run to its end in one step, with no loop.
+    opening = tools.call("browser_open", {"url": _SHOP})
+    with pytest.raises(StopIteration):
+        opening.send(None)
 
     def snapshot() -> object:
         # What the sites would hold of a change: each press and typing. A
@@ -218,7 +239,21 @@ def _browser(folder: Path, clock: WaitingClock) -> Made:
             for ref in made.pressed
         ] + [made.values for made in browsers.started if made.values]
 
-    return Made(BrowserTools(SETTINGS, None, browsers.open, clock), snapshot, clock)
+    def disturb() -> None:
+        # The page's script names the button anew, so a press planned for
+        # "Buy" no longer matches it.
+        browsers.session.current = FakePage(
+            _SHOP, "Made-up shop", '- button "Buy now" [ref=e3]'
+        )
+
+    elsewhere = FakeBrowsers(_BROWSER_PAGES)
+    return Made(
+        tools,
+        snapshot,
+        clock,
+        elsewhere=BrowserTools(SETTINGS, None, elsewhere.open, clock),
+        disturb=disturb,
+    )
 
 
 KINDS = {
@@ -282,6 +317,13 @@ KINDS["browser"] = ToolKind(
     read=("browser_open", {"url": _SHOP}),
     bad=("browser_look", {"part": "two"}),
     slow=("browser_open", {"url": _SLOW}),
+    change=Change(
+        call=("browser_press", _PRESS),
+        held=("browser_press", _PRESS),
+        hold_s=0,
+        stubborn=("browser_press", _PRESS),
+    ),
+    probes_and_holds=False,
     taints=BROWSER_TOOLS,
     outward=(
         "browser_back",
@@ -300,6 +342,9 @@ KINDS["browser"] = ToolKind(
     ),
 )
 WITH_CHANGES = {name: kind for name, kind in KINDS.items() if kind.change}
+WITH_PROBES = {
+    name: kind for name, kind in WITH_CHANGES.items() if kind.probes_and_holds
+}
 SLOW_READS = {name: kind for name, kind in KINDS.items() if kind.slow}
 
 
@@ -310,6 +355,11 @@ def kind(request: pytest.FixtureRequest) -> ToolKind:
 
 @pytest.fixture(params=list(WITH_CHANGES.values()), ids=list(WITH_CHANGES))
 def changing(request: pytest.FixtureRequest) -> ToolKind:
+    return request.param
+
+
+@pytest.fixture(params=list(WITH_PROBES.values()), ids=list(WITH_PROBES))
+def probing(request: pytest.FixtureRequest) -> ToolKind:
     return request.param
 
 
@@ -473,10 +523,10 @@ def test_apply_after_the_world_changed_refuses_and_changes_nothing(
 
 
 def test_check_says_false_before_the_apply_and_true_after(
-    changing: ToolKind, tmp_path: Path
+    probing: ToolKind, tmp_path: Path
 ) -> None:
-    made = changing.make(tmp_path, WaitingClock())
-    change = _change(changing).call
+    made = probing.make(tmp_path, WaitingClock())
+    change = _change(probing).call
 
     async def scene() -> tuple[bool | None, bool | None]:
         plan = await _planned(made, change)
@@ -497,11 +547,11 @@ def test_check_cannot_tell_for_a_probe_of_an_unknown_kind(
 
 
 def test_check_cannot_tell_for_a_probe_made_in_another_place(
-    changing: ToolKind, tmp_path: Path
+    probing: ToolKind, tmp_path: Path
 ) -> None:
-    made = changing.make(tmp_path, WaitingClock())
+    made = probing.make(tmp_path, WaitingClock())
     assert made.elsewhere is not None
-    plan = asyncio.run(_planned(made, _change(changing).call))
+    plan = asyncio.run(_planned(made, _change(probing).call))
     assert plan.probe is not None
     assert asyncio.run(made.elsewhere.check(plan.probe)) is None
 
@@ -521,12 +571,12 @@ def test_apply_of_a_plan_made_in_another_place_refuses_and_changes_nothing(
 
 
 def test_check_cannot_tell_while_the_apply_of_its_change_is_at_work(
-    changing: ToolKind, tmp_path: Path
+    probing: ToolKind, tmp_path: Path
 ) -> None:
-    change = _change(changing)
+    change = _change(probing)
 
     async def scene() -> tuple[bool | None, bool | None]:
-        made = changing.make(tmp_path, WaitingClock())
+        made = probing.make(tmp_path, WaitingClock())
         plan = await _planned(made, change.held)
         assert plan.probe is not None
         made.hold()
@@ -542,12 +592,12 @@ def test_check_cannot_tell_while_the_apply_of_its_change_is_at_work(
 
 
 def test_a_cancelled_apply_that_goes_on_still_answers_truly(
-    changing: ToolKind, tmp_path: Path
+    probing: ToolKind, tmp_path: Path
 ) -> None:
-    change = _change(changing)
+    change = _change(probing)
 
     async def scene() -> None:
-        made = changing.make(tmp_path, WaitingClock())
+        made = probing.make(tmp_path, WaitingClock())
         before = made.snapshot()
         plan = await _planned(made, change.stubborn)
         made.hold()
