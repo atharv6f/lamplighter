@@ -34,7 +34,8 @@ async def wake_test(
     A kill before the answer is saved runs the test again at the next
     pass, since nothing of it stands yet. Once it is saved the test is
     never run again for the message. A cancelled turn saves nothing, as
-    the check lets the cancellation through.
+    the check, or the race of the page fetches, lets the cancellation
+    through.
     """
     inbound = move.row.inbound
     # A job's message is named by its occurrence's key: the job's id, an

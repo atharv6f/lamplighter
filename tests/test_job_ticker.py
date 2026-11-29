@@ -618,7 +618,10 @@ def test_a_job_that_wakes_on_page_changes_names_its_pages_in_order(
     config = service_config(tmp_path)
     tooling = tooling_for(config, StubTools(FakeClock()))(InMemoryBlobStore(MOST))
     pages = 'wake_on_change = ["https://example.com/b", "https://example.com/a"]'
-    spec = job_spec(config, job_row(pages), tooling, tooling, "rev", False)
+    row = job_row(pages)
+    spec = job_spec(config, row, tooling, tooling, "rev", False)
     plain = job_spec(config, job_row(), tooling, tooling, "rev", False)
-    assert spec.wake == WakePages(("https://example.com/b", "https://example.com/a"))
+    urls = ("https://example.com/b", "https://example.com/a")
+    # With the job's hash at the claim, so an edit is compared with no older run.
+    assert spec.wake == WakePages(urls, row.job_hash)
     assert spec.config_id == plain.config_id

@@ -10,7 +10,9 @@ import pytest
 from lamplighter.adapters import ScriptedTool, ScriptedTools
 from lamplighter.adapters.in_memory import InMemoryJobLedger
 from lamplighter.core import TurnEnd, Waiting, WakePages, run_turn
+from lamplighter.core.wake_pages import PageCheck, check_pages
 from lamplighter.ports import (
+    MOST_WAKE_EVIDENCE_CHARS,
     Event,
     Failure,
     JsonObject,
@@ -19,6 +21,7 @@ from lamplighter.ports import (
     OccurrenceState,
     ToolResult,
     ToolSpec,
+    WakeAnswer,
 )
 from tests.loop_kit import Loop, in_memory, in_order
 from tests.model_by_request import ModelByRequest
@@ -30,7 +33,7 @@ from tests.waiting_clock import JumpingClock
 
 FEED = "https://example.com/made-up-feed"
 NEWS = "https://example.com/made-up-news"
-PAGES = WakePages((FEED, NEWS))
+PAGES = WakePages((FEED, NEWS), row_of().job_hash)
 WAKING = dataclasses.replace(SPEC, wake=PAGES)
 OLD_SESSION = "old-session"
 FETCH = ToolSpec(
@@ -88,10 +91,16 @@ def scene_of(
     return Scene(loop, InMemoryJobLedger(), fetched)
 
 
-def last_good(scene: Scene, pages: JsonValue, state: OccurrenceState = "ok") -> None:
+def last_good(
+    scene: Scene,
+    pages: JsonValue,
+    state: OccurrenceState = "ok",
+    job_hash: str = PAGES.job_hash,
+) -> None:
     """Save an earlier occurrence of the job that ended so, with its wake check."""
     earlier = dataclasses.replace(
         row_of(),
+        job_hash=job_hash,
         key="notes@2026-11-30T07:35:00Z",
         job_id="notes",
         due_at="2026-11-30T07:35:00.000Z",
@@ -127,6 +136,7 @@ def kinds(scene: Scene) -> list[str]:
 
 
 SAME = {FEED: "two notes", NEWS: "no news"}
+SAVED: JsonValue = [{"url": u, "hash": hashed(u, b)} for u, b in SAME.items()]
 
 
 def test_the_first_time_has_nothing_to_compare_with_and_runs() -> None:
@@ -149,7 +159,7 @@ def test_the_first_time_has_nothing_to_compare_with_and_runs() -> None:
 
 def test_the_same_pages_as_the_last_good_run_are_nothing_new() -> None:
     scene = scene_of(SAME)
-    last_good(scene, [{"url": u, "hash": hashed(u, b)} for u, b in SAME.items()])
+    last_good(scene, SAVED)
     assert turn(scene) is None
     assert kinds(scene) == ["session_started", "wake_checked"]
     found = checked(scene)
@@ -159,7 +169,7 @@ def test_the_same_pages_as_the_last_good_run_are_nothing_new() -> None:
 
 def test_a_page_that_changed_wakes_the_job_and_is_named() -> None:
     scene = scene_of({FEED: "two notes", NEWS: "big news"})
-    last_good(scene, [{"url": u, "hash": hashed(u, b)} for u, b in SAME.items()])
+    last_good(scene, SAVED)
     ended = turn(scene)
     assert isinstance(ended, TurnEnd) and ended.reason == "done"
     found = checked(scene)
@@ -185,10 +195,6 @@ def test_a_page_that_changed_wakes_the_job_and_is_named() -> None:
             "made-up",
             {"url": NEWS, "hash": hashed(NEWS, "no news")},
         ],
-        [
-            {"url": FEED, "hash": hashed(FEED, "two notes")},
-            {"url": NEWS, "hash": 7},
-        ],
     ],
 )
 def test_other_pages_in_the_last_good_run_wake_the_job(pages: JsonValue) -> None:
@@ -198,11 +204,21 @@ def test_other_pages_in_the_last_good_run_wake_the_job(pages: JsonValue) -> None
     assert checked(scene).payload["result"] == "wake"
 
 
+def test_a_good_run_of_the_job_before_it_was_edited_is_no_baseline() -> None:
+    # Your edit, or another job given the same id, runs once at least.
+    scene = scene_of(SAME)
+    last_good(scene, SAVED, job_hash="f" * 64)
+    assert isinstance(turn(scene), TurnEnd)
+    found = checked(scene)
+    assert (found.payload["result"], found.payload["evidence"]) == (
+        "wake",
+        "No good run fetched these pages.",
+    )
+
+
 def test_only_a_run_that_ended_ok_counts_as_the_last_good_one() -> None:
     scene = scene_of(SAME)
-    last_good(
-        scene, [{"url": u, "hash": hashed(u, b)} for u, b in SAME.items()], "failed"
-    )
+    last_good(scene, SAVED, "failed")
     assert isinstance(turn(scene), TurnEnd)
     assert checked(scene).payload["result"] == "wake"
 
@@ -211,6 +227,20 @@ def test_only_a_run_that_ended_ok_counts_as_the_last_good_one() -> None:
     "broken",
     [
         ToolResult("The page could not be read.", is_error=True, effect="none"),
+        # A notice that nothing was fetched is no page, though no error.
+        ToolResult(
+            "The page redirects to another host: https://example.net/made-up."
+            " Nothing was fetched from it.",
+            is_error=False,
+            effect="none",
+        ),
+        # A page cut at the size cap may have changed past the cut.
+        ToolResult(
+            page_text(FEED, "two notes")
+            + "\n[The page was longer than 100 bytes. This is its start.]",
+            is_error=False,
+            effect="none",
+        ),
         Failure(kind="unavailable", effect="none", message="Made up.", source="web"),
     ],
 )
@@ -218,7 +248,7 @@ def test_a_page_that_could_not_be_fetched_is_unclear_and_the_job_runs(
     broken: ToolResult | Failure,
 ) -> None:
     scene = scene_of({FEED: broken, NEWS: "no news"})
-    last_good(scene, [{"url": u, "hash": hashed(u, b)} for u, b in SAME.items()])
+    last_good(scene, SAVED)
     assert isinstance(turn(scene), TurnEnd)
     found = checked(scene)
     assert (found.payload["result"], found.payload["evidence"]) == (
@@ -234,7 +264,7 @@ def test_a_page_that_could_not_be_fetched_is_unclear_and_the_job_runs(
 def test_pages_that_take_longer_than_30_seconds_are_unclear() -> None:
     # Each page takes 20 seconds, so the second is cut off.
     scene = scene_of(SAME, seconds=20.0)
-    last_good(scene, [{"url": u, "hash": hashed(u, b)} for u, b in SAME.items()])
+    last_good(scene, SAVED)
     assert isinstance(turn(scene), TurnEnd)
     found = checked(scene)
     assert (found.payload["result"], found.payload["evidence"]) == (
@@ -249,8 +279,9 @@ def test_pages_that_take_longer_than_30_seconds_are_unclear() -> None:
 
 def test_a_stop_cuts_the_fetches_short_and_is_unclear() -> None:
     scene = scene_of({FEED: AsksStop(), NEWS: "no news"})
-    last_good(scene, [{"url": u, "hash": hashed(u, b)} for u, b in SAME.items()])
-    turn(scene)
+    last_good(scene, SAVED)
+    # The job's run starts, and the stop that was saved ends it.
+    assert isinstance(turn(scene), TurnEnd)
     found = checked(scene)
     assert (found.payload["result"], found.payload["evidence"]) == (
         "unclear",
@@ -261,6 +292,30 @@ def test_a_stop_cuts_the_fetches_short_and_is_unclear() -> None:
         {"url": NEWS, "hash": None},
     ]
     assert scene.fetched == [FEED]
+
+
+def test_a_stop_already_asked_for_fetches_nothing_and_is_unclear() -> None:
+    scene = scene_of(SAME)
+    deps = dataclasses.replace(scene.loop.deps, jobs=scene.jobs)
+    deps.running.ask_stop(SESSION)
+    found = asyncio.run(check_pages(SESSION, PAGES, "notes", 1.0, deps))
+    assert isinstance(found, PageCheck)
+    assert found.answer == WakeAnswer("unclear", "A stop cut the page fetches short.")
+    assert found.pages == ((FEED, None), (NEWS, None))
+    assert scene.fetched == []
+
+
+def test_evidence_naming_a_long_address_is_cut_to_one_short_line() -> None:
+    long = "https://example.com/" + "made-up/" * 240
+    scene = scene_of({long: "big news"})
+    last_good(scene, [{"url": long, "hash": hashed(long, "no news")}])
+    deps = dataclasses.replace(scene.loop.deps, jobs=scene.jobs)
+    pages = WakePages((long,), PAGES.job_hash)
+    found = asyncio.run(check_pages(SESSION, pages, "notes", 1.0, deps))
+    assert isinstance(found, PageCheck)
+    evidence = found.answer.evidence
+    assert len(evidence) == MOST_WAKE_EVIDENCE_CHARS
+    assert evidence == f"{long} has changed."[: MOST_WAKE_EVIDENCE_CHARS - 6] + " (cut)"
 
 
 def test_a_ledger_that_fails_saves_nothing_and_is_returned() -> None:

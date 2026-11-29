@@ -26,6 +26,8 @@ from lamplighter.ports import (
 # All the pages together, so a job with many pages waits no longer.
 PAGES_S = 30.0
 _CUT_MARK = " (cut)"
+# The last words of web_fetch's note under a page longer than its size cap.
+_PAGE_CUT_NOTE = "bytes. This is its start.]"
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,7 +51,9 @@ async def check_pages(
     """Fetch the pages in order, then say whether any changed since the last good run.
 
     The last good run is the job's newest occurrence that ended `ok`, and
-    its pages are the ones its own wake check saved. A failed fetch, or
+    its pages are the ones its own wake check saved. One of another
+    version of the job, edited since or another job of the same id, gives
+    none. A failed fetch, or
     the time running out, or a stop, is `unclear`. No pages to compare with, or other
     pages, is `wake`. The same text on every page is `nothing_new`.
     """
@@ -59,7 +63,7 @@ async def check_pages(
     failed = next((url for url, found in fetched if found is None), None)
     if failed is not None:
         return PageCheck(_answer("unclear", f"{failed} could not be fetched."), fetched)
-    baseline = await _baseline(job_id, deps)
+    baseline = await _baseline(job_id, pages.job_hash, deps)
     if isinstance(baseline, Failure):
         return baseline
     if baseline is None or [url for url, _ in baseline] != list(pages.urls):
@@ -90,7 +94,7 @@ async def _fetched(
     async def each() -> None:
         for url in pages.urls:
             got = await deps.tools.call("web_fetch", {"url": url})
-            if isinstance(got, ToolResult) and not got.is_error:
+            if isinstance(got, ToolResult) and _whole_page(got):
                 hashes.append(_hash(got.text))
             else:
                 hashes.append(None)
@@ -114,6 +118,19 @@ def _cut_by(raced: Raced[None]) -> str | None:
     return "A stop cut the page fetches short."
 
 
+def _whole_page(got: ToolResult) -> bool:
+    # A fetched page's text starts with its address. Any other text that is
+    # no error is a notice that nothing was fetched, such as a redirect to
+    # another host, and a page cut at the size cap may have changed past
+    # the cut. Hashing either would skip the job for ever, so each counts
+    # as a failed fetch, and the job runs.
+    return (
+        not got.is_error
+        and got.text.startswith("URL: ")
+        and not got.text.endswith(_PAGE_CUT_NOTE)
+    )
+
+
 def _hash(text: str) -> str:
     # The text starts with the address, the status and the type, and holds
     # nothing that changes from one fetch of the same page to the next.
@@ -121,15 +138,17 @@ def _hash(text: str) -> str:
 
 
 async def _baseline(
-    job_id: str, deps: Deps
+    job_id: str, job_hash: str, deps: Deps
 ) -> tuple[tuple[str, str | None], ...] | None | Failure:
     if deps.jobs is None:
         # Only a job's spec names pages, and the service, which runs jobs,
         # gives its ledger.
         raise ValueError(f"no job ledger holds the last good run of {job_id}")
     good = await deps.jobs.newest_ok(job_id)
-    if isinstance(good, Failure) or good is None or good.session_id is None:
-        return good if isinstance(good, Failure) else None
+    if isinstance(good, Failure):
+        return good
+    if good is None or good.session_id is None or good.job_hash != job_hash:
+        return None
     events = await deps.log.read(good.session_id, 0)
     if isinstance(events, Failure):
         return events
