@@ -26,7 +26,7 @@ _HOST = "api.telegram.org"
 _BASE = f"https://{_HOST}/bot"
 # The form of a bot's token. One of any other form would change the URL it
 # is put in.
-TOKEN_FORM = re.compile(r"[0-9]+:[A-Za-z0-9_-]{30,}")
+_TOKEN_FORM = re.compile(r"[0-9]+:[A-Za-z0-9_-]{30,}")
 # The longest part of Telegram's own words about a refusal that is kept.
 _MOST_DESCRIPTION = 200
 _MESSAGES: dict[int, tuple[FailureKind, str]] = {
@@ -66,6 +66,11 @@ class Upload:
     data: bytes
 
 
+def has_token_form(token: Secret) -> bool:
+    """Say whether the token is in a bot token's form, without showing it."""
+    return _TOKEN_FORM.fullmatch(token.reveal()) is not None
+
+
 class BotApi:
     """Makes calls to one bot through one HTTP client that ignores the proxy settings.
 
@@ -88,7 +93,7 @@ class BotApi:
     ) -> Any | Failure:
         """Make one call and give its `result`, or the Failure it ends in."""
         token = self._token.reveal()
-        if TOKEN_FORM.fullmatch(token) is None:
+        if _TOKEN_FORM.fullmatch(token) is None:
             return _failure("fatal", "none", "The Telegram token was refused.")
         url = f"{_BASE}{token}/{method}"
         timeout = httpx.Timeout(timeout_s, connect=min(10.0, timeout_s))

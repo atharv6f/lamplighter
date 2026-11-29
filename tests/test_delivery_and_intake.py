@@ -214,6 +214,24 @@ def test_a_stop_raises_its_flag_before_the_ack() -> None:
     asyncio.run(scenario())
 
 
+def press(native_id: str) -> Inbound:
+    return replace(
+        inbound(native_id), kind="approval_answer", approval_id="ap-1", answer="yes"
+    )
+
+
+def test_a_press_of_a_question_is_saved_then_acked_then_the_driver_is_woken() -> None:
+    async def scenario() -> None:
+        seen = Recorder()
+        assert await seen.take(press("a1")) is None
+        assert seen.order == ["accept", "ack, stop flag False", "wake"]
+        rows = await seen.inbox.pending()
+        assert not isinstance(rows, Failure)
+        assert [row.inbound.approval_id for row in rows] == ["ap-1"]
+
+    asyncio.run(scenario())
+
+
 def test_a_stop_given_again_raises_no_flag() -> None:
     async def scenario() -> None:
         seen = Recorder()
@@ -231,9 +249,7 @@ def test_a_stop_given_again_raises_no_flag() -> None:
     "made",
     [
         replace(stop("c1"), command="status", text="status"),
-        replace(
-            inbound("a1"), kind="approval_answer", approval_id="ap-1", answer="yes"
-        ),
+        replace(press("a1"), sender=Sender(id="stranger", verified=False)),
         replace(inbound("u1"), sender=Sender(id="stranger", verified=False)),
         replace(stop("u2"), sender=Sender(id="stranger", verified=False)),
     ],

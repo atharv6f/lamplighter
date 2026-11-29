@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TextIO
 
-from lamplighter.adapters.telegram import TOKEN_FORM, Account, NoCode, PairingBot
+from lamplighter.adapters.telegram import Account, NoCode, PairingBot, has_token_form
 from lamplighter.app.owner import Owner, write_owner, zone_of
 from lamplighter.app.single_instance import lock_store
 from lamplighter.ports import Failure, Secret, SecretStore
@@ -44,7 +44,7 @@ def token_of(secrets: SecretStore, errors: TextIO) -> Secret | None:
     if isinstance(found, Failure):
         print(f"{found.message}\n{ADD_TOKEN}", file=errors)
         return None
-    if TOKEN_FORM.fullmatch(found.reveal()) is None:
+    if not has_token_form(found):
         print(f"{BAD_TOKEN}\n{ADD_TOKEN}", file=errors)
         return None
     return found
