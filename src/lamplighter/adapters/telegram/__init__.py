@@ -1,6 +1,14 @@
-"""Telegram as a channel: your private chat with the bot."""
+"""Telegram as a channel: your private chat with the bot, and pairing you with it."""
 
-from lamplighter.adapters.telegram.api import TOKEN_FORM
-from lamplighter.adapters.telegram.channel import BotInfo, TelegramChannel
+from lamplighter.adapters.telegram.api import TOKEN_FORM, BotInfo
+from lamplighter.adapters.telegram.channel import TelegramChannel
+from lamplighter.adapters.telegram.pairing import Account, NoCode, PairingBot
 
-__all__ = ["TOKEN_FORM", "BotInfo", "TelegramChannel"]
+__all__ = [
+    "TOKEN_FORM",
+    "Account",
+    "BotInfo",
+    "NoCode",
+    "PairingBot",
+    "TelegramChannel",
+]

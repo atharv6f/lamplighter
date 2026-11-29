@@ -12,7 +12,13 @@ from typing import Any, cast
 
 import httpx
 
-from lamplighter.adapters.wire_json import Unreadable, parse_object
+from lamplighter.adapters.wire_json import (
+    Unreadable,
+    as_object,
+    parse_object,
+    text_in,
+    whole_in,
+)
 from lamplighter.ports import Failure, FailureEffect, FailureKind, JsonValue, Secret
 
 SOURCE = "Channel/telegram"
@@ -42,6 +48,13 @@ class _NoBotUrls(logging.Filter):
 
 
 _HIDE_BOT_URLS = _NoBotUrls()
+
+
+@dataclass(frozen=True, slots=True)
+class BotInfo:
+    """Who the bot is, as Telegram names it."""
+
+    user_name: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,6 +108,41 @@ class BotApi:
                 "unavailable", if_cut_off, "The connection to Telegram was lost."
             )
         return _answer(response, if_cut_off)
+
+
+async def check_bot(api: BotApi) -> BotInfo | Failure:
+    """Check the token, and make sure no webhook takes the bot's messages."""
+    found = await api.call("getMe", {}, 10, "none")
+    if isinstance(found, Failure):
+        return found
+    try:
+        info = BotInfo(user_name=text_in(as_object(found), "username"))
+    except Unreadable:
+        return _failure("unavailable", "none", "Telegram did not answer as it should.")
+    hook = await api.call("deleteWebhook", {"drop_pending_updates": False}, 10, "none")
+    return hook if isinstance(hook, Failure) else info
+
+
+def update_list(found: Any) -> list[Any] | Failure:
+    """Give the result of `getUpdates` as its list, when every update has an id.
+
+    An update with no id could never be moved past, so an answer with one
+    is read as one Telegram should not have given.
+    """
+    if not isinstance(found, list):
+        return _failure("unavailable", "none", "Telegram did not answer as it should.")
+    updates = cast(list[Any], found)
+    if not all(_has_id(update) for update in updates):
+        return _failure("unavailable", "none", "Telegram did not answer as it should.")
+    return updates
+
+
+def _has_id(update: object) -> bool:
+    try:
+        whole_in(as_object(update), "update_id")
+    except Unreadable:
+        return False
+    return True
 
 
 def _answer(response: httpx.Response, if_cut_off: FailureEffect) -> Any | Failure:

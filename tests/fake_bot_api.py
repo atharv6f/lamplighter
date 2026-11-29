@@ -84,6 +84,9 @@ class FakeBotApi:
         self._next_message = 61
         # Called after a poll has confirmed the updates below its offset.
         self.after_poll: Callable[[], None] = lambda: None
+        # False makes a poll that finds nothing wait out its timeout on the
+        # clock and give nothing, as Telegram's does.
+        self.ends_when_empty = True
 
     def message(
         self,
@@ -225,7 +228,10 @@ class FakeBotApi:
         self.after_poll()
         # Only a poll that would wait for more ends a test's reading.
         if not self.queue and body.get("timeout", 0) > 0:
-            raise Drained
+            if self.ends_when_empty:
+                raise Drained
+            self.clock.seconds += body["timeout"]
+            return []
         return list(self.queue[:100])
 
     def _sent(self, body: dict[str, Any]) -> dict[str, Any]:

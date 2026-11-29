@@ -1,0 +1,122 @@
+"""The `telegram pair` command: tells the service which Telegram account is yours."""
+
+import os
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TextIO
+
+from lamplighter.adapters.telegram import TOKEN_FORM, Account, NoCode, PairingBot
+from lamplighter.app.owner import Owner, write_owner, zone_of
+from lamplighter.app.single_instance import lock_store
+from lamplighter.ports import Failure, Secret, SecretStore
+
+TOKEN_NAME = "telegram"
+ADD_TOKEN = "security add-generic-password -U -s lamplighter -a telegram -w"
+SERVICE_RUNNING = "Stop the service first: lamplighter service stop service."
+BAD_TOKEN = "The Telegram token in the Keychain is not in a bot token's form."
+CONFIRM = "Pair with this account? Type y to confirm."
+TOO_MANY_WRONG = "Too many wrong codes. Nothing was changed."
+NO_CODE = "No code arrived. Nothing was changed."
+NOT_PAIRED = "Nothing was changed."
+PAIRED = "Paired."
+
+
+@dataclass(frozen=True)
+class PairParts:
+    """What the command uses, so a test can give its own.
+
+    `bot` makes the bot's side from the token. `new_code` gives six digits.
+    `ask` shows a question and gives the line typed.
+    """
+
+    secrets: SecretStore
+    bot: Callable[[Secret], PairingBot]
+    new_code: Callable[[], str]
+    ask: Callable[[str], str]
+    out: TextIO
+    errors: TextIO
+
+
+def token_of(secrets: SecretStore, errors: TextIO) -> Secret | None:
+    """Read the bot's token, or say why it cannot be used. Its value is never shown."""
+    found = secrets.get(TOKEN_NAME)
+    if isinstance(found, Failure):
+        print(f"{found.message}\n{ADD_TOKEN}", file=errors)
+        return None
+    if TOKEN_FORM.fullmatch(found.reveal()) is None:
+        print(f"{BAD_TOKEN}\n{ADD_TOKEN}", file=errors)
+        return None
+    return found
+
+
+async def pair(folder: Path, zone: str, parts: PairParts) -> int:
+    """Pair the bot with the account that sends the code, once you confirm it.
+
+    Refused while the service holds the store. Nothing is saved until you
+    type y.
+    """
+    held = lock_store(folder)
+    if held is None:
+        print(SERVICE_RUNNING, file=parts.errors)
+        return 1
+    try:
+        checked = zone_of(zone)
+        if isinstance(checked, Failure):
+            print(checked.message, file=parts.errors)
+            return 1
+        token = token_of(parts.secrets, parts.errors)
+        if token is None:
+            return 1
+        bot = parts.bot(token)
+        try:
+            return await _pair_with(bot, folder, zone, parts)
+        finally:
+            await bot.close()
+    finally:
+        os.close(held)
+
+
+async def _pair_with(bot: PairingBot, folder: Path, zone: str, parts: PairParts) -> int:
+    info = await bot.check()
+    if isinstance(info, Failure):
+        return _failed(info, parts)
+    skipped = await bot.skip_waiting()
+    if isinstance(skipped, Failure):
+        return _failed(skipped, parts)
+    code = parts.new_code()
+    print(
+        f"Send this code to @{info.user_name} from your Telegram account: {code}",
+        file=parts.out,
+    )
+    found = await bot.wait_for_code(code)
+    if isinstance(found, Failure):
+        return _failed(found, parts)
+    if isinstance(found, NoCode):
+        print(TOO_MANY_WRONG if found.too_many_wrong else NO_CODE, file=parts.errors)
+        return 1
+    print(_account_line(found), file=parts.out)
+    if parts.ask(CONFIRM).strip() != "y":
+        print(NOT_PAIRED, file=parts.out)
+        return 1
+    write_owner(folder, Owner(telegram_user_id=found.user_id, zone=zone))
+    finished = await bot.finish(found)
+    if isinstance(finished, Failure):
+        # The pairing is saved. Only the line in the chat is missing.
+        print(
+            f"Paired, but the line in the chat failed: {finished.message}",
+            file=parts.out,
+        )
+        return 0
+    print(PAIRED, file=parts.out)
+    return 0
+
+
+def _account_line(account: Account) -> str:
+    name = "" if account.user_name is None else f" (@{account.user_name})"
+    return f"The code came from {account.first_name}{name}."
+
+
+def _failed(failure: Failure, parts: PairParts) -> int:
+    print(f"{failure.message} {NOT_PAIRED}", file=parts.errors)
+    return 1

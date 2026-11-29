@@ -6,12 +6,19 @@ import logging
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass
 from datetime import date
-from typing import Any, cast
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import httpx
 
-from lamplighter.adapters.telegram.api import SOURCE, BotApi, Upload
+from lamplighter.adapters.telegram.api import (
+    SOURCE,
+    BotApi,
+    BotInfo,
+    Upload,
+    check_bot,
+    update_list,
+)
 from lamplighter.adapters.telegram.text import (
     FILE_NAME,
     parts_of,
@@ -26,7 +33,7 @@ from lamplighter.adapters.telegram.updates import (
     native_message_id,
     read_update,
 )
-from lamplighter.adapters.wire_json import Unreadable, as_object, text_in, whole_in
+from lamplighter.adapters.wire_json import Unreadable, as_object, whole_in
 from lamplighter.ports import (
     Capabilities,
     Clock,
@@ -72,13 +79,6 @@ PROGRESS_LIMIT_S = 10.0
 _UPDATES = ["message", "callback_query"]
 _NO_PREVIEW: JsonValue = {"is_disabled": True}
 _log = logging.getLogger(__name__)
-
-
-@dataclass(frozen=True, slots=True)
-class BotInfo:
-    """Who the bot is, as Telegram names it."""
-
-    user_name: str
 
 
 @dataclass(slots=True)
@@ -131,17 +131,7 @@ class TelegramChannel:
 
     async def check(self) -> BotInfo | Failure:
         """Check the token, and make sure no webhook takes the bot's messages."""
-        found = await self._api.call("getMe", {}, 10, "none")
-        if isinstance(found, Failure):
-            return found
-        try:
-            info = BotInfo(user_name=text_in(as_object(found), "username"))
-        except Unreadable:
-            return _unreadable("none")
-        hook = await self._api.call(
-            "deleteWebhook", {"drop_pending_updates": False}, 10, "none"
-        )
-        return hook if isinstance(hook, Failure) else info
+        return await check_bot(self._api)
 
     async def close(self) -> None:
         """Close the HTTP client."""
@@ -309,14 +299,7 @@ class TelegramChannel:
             task.cancel()
         if isinstance(found, Failure):
             return found
-        if not isinstance(found, list):
-            return _unreadable("none")
-        updates = cast(list[Any], found)
-        # An update with no id could never be moved past, so the whole
-        # answer is read as one Telegram should not have given.
-        if not all(_has_id(update) for update in updates):
-            return _unreadable("none")
-        return updates
+        return update_list(found)
 
     async def _read(self, update: Any) -> Inbound | None:
         found = read_update(update, self._owner, utc_text(self._clock.now()))
@@ -404,18 +387,6 @@ def _pressed(inbound: Inbound) -> tuple[int, int] | None:
         return None
     _, chat_id, message_id = inbound.reply_to.split(":")
     return int(chat_id), int(message_id)
-
-
-def _has_id(update: object) -> bool:
-    try:
-        whole_in(as_object(update), "update_id")
-    except Unreadable:
-        return False
-    return True
-
-
-def _unreadable(effect: FailureEffect) -> Failure:
-    return _failure("unavailable", "Telegram did not answer as it should.", effect)
 
 
 def _failure(
