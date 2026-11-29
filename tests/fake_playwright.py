@@ -28,8 +28,9 @@ class FakePage:
     """A made-up page: its address, title and YAML, and what pressing a ref does.
 
     A press is `("go", <address>)`, `("dialog", <kind>, <text>)`, `("tab",
-    <address>)`, `("download", <name>, <bytes>)`, `("chooser",)` or `("set",
-    <ref>, <text>)`, which a script of the page does to a field. A `slow`
+    <address>)`, `("download", <suggested name>, <file name>, <bytes>)`,
+    `("chooser",)`, `("set", <ref>, <text>)`, which a script of the page
+    does to a field, or `("all", <press>, ...)`, each in turn. A `slow`
     page never ends loading.
     """
 
@@ -47,7 +48,8 @@ class FakePlaywright:
     """A session with a made-up Playwright, which a test can make fail or wait.
 
     `fail` maps the number of a call, from 0, to the failure it gives.
-    `waits` names tools whose call waits until it is cancelled. A dialog
+    `errors` maps a tool to the error Playwright gives for it, having done
+    nothing. `waits` names tools whose call waits until it is cancelled. A dialog
     that `dialog_comes_back` more times opens again as soon as it is
     cleared, as a page's script can make it.
     """
@@ -57,6 +59,7 @@ class FakePlaywright:
         default_factory=list[tuple[str, dict[str, Any]]]
     )
     fail: dict[int, SessionFailure] = field(default_factory=dict[int, SessionFailure])
+    errors: dict[str, str] = field(default_factory=dict[str, str])
     waits: set[str] = field(default_factory=set[str])
     gone: bool = False
     current: FakePage | None = None
@@ -100,6 +103,8 @@ class FakePlaywright:
         held = self._held_by_modal(name)
         if held is not None:
             return held, True
+        if name in self.errors:
+            return f"### Error\n{self.errors[name]}", True
         answer = self._answers().get(name)
         if answer is None:
             return f"### Error\nError: no tool {name}", True
@@ -148,8 +153,8 @@ class FakePlaywright:
 
     def _held_by_modal(self, name: str) -> str | None:
         # The tools Playwright lets run while a dialog is open, as the
-        # prototype found: the tabs, the clearing itself, and a navigation,
-        # which then does nothing.
+        # container tests saw: the tabs, the clearing itself, and a
+        # navigation, which then does nothing.
         if self.dialog is None and not self.chooser:
             return None
         if name in ("browser_tabs", "browser_handle_dialog", "browser_file_upload"):
@@ -190,7 +195,10 @@ class FakePlaywright:
     def _click(self, ref: str) -> str:
         self.pressed.append(ref)
         page = self.current
-        press = page.presses.get(ref, ()) if page else ()
+        self._do(page.presses.get(ref, ()) if page else ())
+        return self._tabs_section() + self._page_section() + self._modal_section()
+
+    def _do(self, press: tuple[Any, ...]) -> None:
         match press:
             case ("go", url):
                 self._navigate(url)
@@ -198,18 +206,20 @@ class FakePlaywright:
                 self.dialog = (kind, text)
             case ("tab", url):
                 self.tabs.append(url)
-            case ("download", name, data):
+            case ("download", suggested, name, data):
                 self.downloads[name] = data
                 self.events.append(
-                    f'- Downloaded file {name} to "../../tmp/out/{name}"'
+                    f'- Downloaded file {suggested} to "../../tmp/out/{name}"'
                 )
             case ("chooser",):
                 self.chooser = True
             case ("set", target, text):
                 self.values[target] = text
+            case ("all", *each):
+                for one in each:
+                    self._do(one)
             case _:
                 pass
-        return self._tabs_section() + self._page_section() + self._modal_section()
 
     def _find(self, text: str) -> str:
         found = [
@@ -222,8 +232,9 @@ class FakePlaywright:
         )
 
     def _run_code(self, code: str) -> str:
-        name = json.loads(re.search(r"'/tmp/out/' \+ (\"[^\"]*\")", code)[1])  # type: ignore[index]
-        data = self.downloads.pop(name)
+        found = re.search(r"'/tmp/out/' \+ (\"[^\"]*\")", code)
+        assert found is not None, code
+        data = self.downloads.pop(json.loads(found[1]))
         shown = base64.b64encode(data).decode() if len(data) <= 5 * 1_048_576 else None
         return "### Result\n" + json.dumps([len(data), shown])
 

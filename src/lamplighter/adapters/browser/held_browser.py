@@ -14,7 +14,7 @@ from lamplighter.ports import Failure, JsonObject
 
 
 class BrowserSession(Protocol):
-    """What the provider uses of layer 15's session with Playwright MCP."""
+    """What the provider uses of the stdio MCP session with Playwright MCP."""
 
     @property
     def ended(self) -> bool:

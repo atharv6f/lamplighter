@@ -16,7 +16,11 @@ from dataclasses import dataclass
 
 from lamplighter.ports import JsonObject
 
-NOT_HANDLED = "does not handle the modal state"
+# Playwright's own first line of the error, so an element's HTML that a
+# call log quotes further down cannot pass for it.
+_NOT_HANDLED_LINE = re.compile(
+    r'Error: Tool "browser_[a-z_]+" does not handle the modal state\.'
+)
 OUTPUT_FOLDER = "/tmp/out"
 _HEADER = "### "
 # Playwright's sections, in the order it writes them.
@@ -79,7 +83,7 @@ class Reply:
     `result` is the text of `### Result`, such as a find's matches or the
     value a piece of code gave. `error` is the text of `### Error`, and
     `not_handled` says that it is Playwright's answer that a dialog first
-    has to be cleared.
+    has to be cleared: its own first line, with the dialog it names.
     """
 
     address: str
@@ -118,7 +122,8 @@ def read_reply(text: str) -> Reply:
         downloads=_downloads(sections.get("Events", "")),
         result=sections.get("Result", "").strip(),
         error=error,
-        not_handled=NOT_HANDLED in error,
+        not_handled=_NOT_HANDLED_LINE.fullmatch(error.split("\n", 1)[0]) is not None
+        and (dialog is not None or _FILE_CHOOSER in modal),
     )
 
 
