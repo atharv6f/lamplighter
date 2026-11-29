@@ -82,6 +82,14 @@ WRITES: tuple[Write, ...] = (
     # service offers a sub-run yet.
     Write("ChildTools", "open", "children", on_service_path=False),
     Write("ChildTools", "close", "children", on_service_path=False),
+    # Each may refresh a sign-in and save the new tokens. Nothing on the
+    # service's path asks for a token until the sign-in step wires it in.
+    Write("CredentialBroker", "token", "broker", on_service_path=False),
+    Write("CredentialBroker", "renew", "broker", on_service_path=False),
+    Write("CredentialBroker", "ensure_fresh", "broker", on_service_path=False),
+    # Only the broker saves or removes a secret, and nothing builds it yet.
+    Write("SecretStore", "put", "secrets", on_service_path=False),
+    Write("SecretStore", "remove", "secrets", on_service_path=False),
 )
 
 READS: Mapping[str, frozenset[str]] = {

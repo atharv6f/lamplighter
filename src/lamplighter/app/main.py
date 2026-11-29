@@ -4,6 +4,8 @@ import argparse
 import asyncio
 import dataclasses
 import functools
+import getpass
+import importlib.metadata
 import logging
 import os
 import re
@@ -12,7 +14,7 @@ import sqlite3
 import sys
 import tempfile
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import date
 from pathlib import Path
 from secrets import randbelow
@@ -34,6 +36,7 @@ from lamplighter.adapters import (
     local_address,
 )
 from lamplighter.adapters.anthropic import AnthropicModel
+from lamplighter.adapters.broker import OAuthBroker, SignInParts
 from lamplighter.adapters.builtin_tools import (
     BuiltinTools,
     BuiltinUndoer,
@@ -50,6 +53,10 @@ from lamplighter.adapters.container import AsRoot, ContainerExecutor
 from lamplighter.adapters.harbor_jobs import HarborJobs, HarborPaths
 from lamplighter.adapters.heartbeat_ping import PING_NAME, HeartbeatPing, has_ping_form
 from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryEventLog
+from lamplighter.adapters.mcp import Launcher, ServerLink, WallPrefix
+from lamplighter.adapters.mcp_http import HttpTransport
+from lamplighter.adapters.mcp_stdio import StdioTransport
+from lamplighter.adapters.mcp_wire import SessionFailure
 from lamplighter.adapters.memory_files import FileMemoryStore, append_change
 from lamplighter.adapters.openai_chat import OpenAIChatModel, port_owner
 from lamplighter.adapters.phoenix import PhoenixHealth, PhoenixSink
@@ -64,7 +71,7 @@ from lamplighter.adapters.redacting import (
     scrubbing_excepthook,
 )
 from lamplighter.adapters.script_check import CheckWall, ScriptCheck
-from lamplighter.adapters.seatbelt import SeatbeltExecutor
+from lamplighter.adapters.seatbelt import SeatbeltExecutor, server_wall
 from lamplighter.adapters.socket_terminal import (
     MAX_LINE_BYTES,
     SOCKET_FILE,
@@ -125,6 +132,16 @@ from lamplighter.app.config_commands import (
     config_command,
 )
 from lamplighter.app.config_record import config_record, refused_config
+from lamplighter.app.connector_commands import (
+    ConnectorParts,
+    check_command,
+    folder_servers,
+    list_command,
+    sign_in_command,
+    sign_out_command,
+)
+from lamplighter.app.connector_file import FileLimits
+from lamplighter.app.connector_review import LinkFor, ReviewParts, review_command
 from lamplighter.app.job_ticker import run_limits
 from lamplighter.app.jobs_commands import jobs_check, jobs_list
 from lamplighter.app.keep_awake import keep_awake
@@ -136,8 +153,10 @@ from lamplighter.app.memory_probe import ProbeParts, ProbeRequest, run_probes
 from lamplighter.app.memory_watch import pressure_level, server_footprint
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.models_command import entry_field, list_models
+from lamplighter.app.open_url import open_in_browser
 from lamplighter.app.owner import Owner, zone_of
 from lamplighter.app.probe_set import load_probe_set
+from lamplighter.app.prompt_stop import stops_at_ctrl_c
 from lamplighter.app.protected import env_notice
 from lamplighter.app.report import audit_line, audit_not_checked, day_lines
 from lamplighter.app.secrets import (
@@ -186,9 +205,12 @@ from lamplighter.ports import (
     EventLog,
     Executor,
     Failure,
+    HttpServer,
     ModelClient,
     Secret,
     SecretStore,
+    ServerTransport,
+    SignIn,
     ToolEntry,
     ToolProvider,
     TraceCursor,
@@ -199,6 +221,9 @@ from lamplighter.ports import (
 )
 
 BENCH = REPO_ROOT / "bench"
+# A local connector server's own folder, its HOME and TMPDIR: a cache,
+# since nothing in it is kept for you.
+SERVER_HOMES = Path.home() / "Library" / "Caches" / "Lamplighter" / "connectors"
 # How long a write waits for another process that holds the store's lock.
 STORE_TIMEOUT_S = 5.0
 _DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
@@ -294,7 +319,7 @@ def main(argv: Sequence[str] | None = None, secrets: SecretStore | None = None) 
     if args.command in _NO_KEY_NO_STORE:
         return _NO_KEY_NO_STORE[args.command](args)
     config = load_config(args.config)
-    if args.command in ("secrets", "memory", "telegram", "service"):
+    if args.command in ("secrets", "memory", "telegram", "service", "connectors"):
         return _keyed(args, config, secrets, key_in_shell)
     done = _without_store(args, config)
     if done is not None:
@@ -406,7 +431,25 @@ def _parser() -> argparse.ArgumentParser:
     add_audit_parts(commands.add_parser("audit", help="label runs that passed"))
     add_undo_parts(commands.add_parser("undo", help="put back what a run changed"))
     _add_models_parts(commands.add_parser("models", help="list the models, and more"))
+    _add_connectors_parts(
+        commands.add_parser("connectors", help="review, sign in to and check servers")
+    )
     return parser
+
+
+def _add_connectors_parts(connectors: argparse.ArgumentParser) -> None:
+    actions = connectors.add_subparsers(dest="action", required=True)
+    actions.add_parser("list", help="one line for each server file")
+    actions.add_parser("check", help="check each server as a job would use it")
+    review = actions.add_parser("review", help="show a server, and approve it")
+    review.add_argument("server")
+    sign_in = actions.add_parser("sign-in", help="sign in to a server")
+    sign_in.add_argument("server")
+    sign_in.add_argument(
+        "--register", action="store_true", help="register a new client first"
+    )
+    sign_out = actions.add_parser("sign-out", help="remove a server's sign-in")
+    sign_out.add_argument("server")
 
 
 def _add_models_parts(models: argparse.ArgumentParser) -> None:
@@ -425,6 +468,155 @@ def _add_models_parts(models: argparse.ArgumentParser) -> None:
     add_bakeoff_parts(
         actions.add_parser("bakeoff", help="choose the model to run on this Mac")
     )
+
+
+async def _connectors(
+    args: argparse.Namespace, config: Config, secrets: SecretStore
+) -> int:
+    # Each secret the broker reads is added to the scrub as it is read.
+    redaction = guarded()
+    # One client for every request of the command, in one event loop. A
+    # proxy named in the environment would see each token, and a redirect
+    # could take one to another host.
+    async with httpx.AsyncClient(trust_env=False, follow_redirects=False) as http:
+        parts = connector_parts(config, http, secrets, redaction)
+        if args.action == "list":
+            return await list_command(parts)
+        if args.action == "check":
+            return await check_command(parts)
+        if args.action == "review":
+            return await review_command(args.server, review_parts(parts))
+        if args.action == "sign-in":
+            return await sign_in_command(args.server, args.register, parts)
+        return await sign_out_command(args.server, parts)
+
+
+def connector_parts(
+    config: Config,
+    http: httpx.AsyncClient,
+    secrets: SecretStore,
+    redaction: Redaction,
+) -> ConnectorParts:
+    """Build the connectors commands on your folder, the store and the Keychain."""
+    clock = SystemClock()
+    limits = FileLimits(
+        config.tools.output_cap_chars,
+        sys.executable,
+        str(BENCH / "connectors" / "fake_server.py"),
+    )
+    servers = folder_servers(config.context.own_dir, limits)
+    broker = OAuthBroker(
+        servers.signed,
+        secrets,
+        clock,
+        http,
+        str(Path(config.store.dir) / "connectors"),
+        redaction.add,
+        unread_files=servers.unread,
+    )
+    sign_in = SignInParts(
+        http=http,
+        entropy=os.urandom,
+        clock=clock,
+        say=print,
+        open_url=open_in_browser,
+        typed_client=functools.partial(typed_client, on_new_secret=redaction.add),
+    )
+    return ConnectorParts(
+        own_dir=config.context.own_dir,
+        store_dir=config.store.dir,
+        limits=limits,
+        broker=broker,
+        sign_in=sign_in,
+        link_for=connector_link_for(config),
+        read_hidden=stops_at_ctrl_c(getpass.getpass),
+        ask=stops_at_ctrl_c(input),
+        on_new_secret=redaction.add,
+        clock=clock,
+        say=print,
+    )
+
+
+def review_parts(parts: ConnectorParts) -> ReviewParts:
+    """Build the review command on the parts the other connectors commands use."""
+    return ReviewParts(
+        own_dir=parts.own_dir,
+        store_dir=parts.store_dir,
+        limits=parts.limits,
+        broker=parts.broker,
+        link_for=parts.link_for,
+        clock=parts.clock,
+        ask=stops_at_ctrl_c(input),
+        say=parts.say,
+    )
+
+
+def connector_link_for(config: Config) -> LinkFor:
+    """Give the builder of a server's link: its HTTP address, or its program walled.
+
+    A command prints a link's refusal itself, so the link says nothing more.
+    """
+    version = importlib.metadata.version("lamplighter")
+
+    def link_for(
+        server: str,
+        transport: ServerTransport,
+        sign_in: SignIn,
+        hashes: Mapping[str, str],
+    ) -> ServerLink:
+        wall = connector_wall(config, sign_in)
+
+        async def open_transport(
+            token: Secret | None,
+        ) -> HttpTransport | StdioTransport | SessionFailure | Failure:
+            if isinstance(transport, HttpServer):
+                opened = HttpTransport(transport.url)
+                opened.use_token(token)
+                return opened
+            launcher = Launcher(server, transport, sign_in, str(SERVER_HOMES), wall)
+            return await launcher.start(token)
+
+        return ServerLink(
+            server,
+            hashes,
+            open_transport,
+            SystemClock(),
+            lambda server, text: None,
+            version,
+        )
+
+    return link_for
+
+
+def connector_wall(config: Config, sign_in: SignIn) -> WallPrefix:
+    """Give the words before a local server's command: its wall, from the settings.
+
+    A server with no sign-in is only ever the bench's made-up one, which
+    runs unwalled, as the bench runs it.
+    """
+    if sign_in.kind == "none":
+        return lambda program, folder: ()
+    return lambda program, folder: server_wall(
+        program, folder, config.store.dir, config.protected
+    )
+
+
+def typed_client(
+    with_secret: bool, on_new_secret: Callable[[Secret], None]
+) -> tuple[str, Secret | None]:
+    """Read the id of a client you made at the service, and its secret unshown.
+
+    The scrub is told of the secret before it is first sent.
+    """
+    client_id = stops_at_ctrl_c(input)("Client id: ").strip()
+    if not with_secret:
+        return client_id, None
+    secret = Secret(
+        "connector_client_secret",
+        stops_at_ctrl_c(getpass.getpass)("Client secret: ").strip(),
+    )
+    on_new_secret(secret)
+    return client_id, secret
 
 
 def _day(text: str) -> str:
@@ -727,6 +919,9 @@ def _keyed(
     key_in_shell: bool,
 ) -> int:
     store = KeychainSecrets() if secrets is None else secrets
+    if args.command == "connectors":
+        # No key is read: the connectors' own sign-ins are their secrets.
+        return asyncio.run(_connectors(args, config, store))
     if args.command == "chat":
         return _chat(config, args.session, args.private, store, key_in_shell)
     if args.command == "memory":

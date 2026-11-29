@@ -28,7 +28,26 @@ from lamplighter.ports.config_store import (
     config_record_id,
     is_config_id,
 )
+from lamplighter.ports.connector_server import (
+    ConnectorRow,
+    ConnectorServer,
+    ConnectorSet,
+    HttpServer,
+    NoSignIn,
+    OAuthSignIn,
+    ServerTransport,
+    SignIn,
+    StaticSignIn,
+    StdioServer,
+    UndoRule,
+    definition_hash,
+)
 from lamplighter.ports.conversations import Conversations, check_conversation
+from lamplighter.ports.credential_broker import (
+    CredentialBroker,
+    Freshness,
+    FreshnessReport,
+)
 from lamplighter.ports.derived_ids import (
     approval_code,
     bench_answer_id,
@@ -316,6 +335,21 @@ from lamplighter.ports.verdict import (
 )
 
 __all__ = [
+    "ConnectorRow",
+    "ConnectorServer",
+    "ConnectorSet",
+    "CredentialBroker",
+    "Freshness",
+    "FreshnessReport",
+    "HttpServer",
+    "NoSignIn",
+    "OAuthSignIn",
+    "ServerTransport",
+    "SignIn",
+    "StaticSignIn",
+    "StdioServer",
+    "UndoRule",
+    "definition_hash",
     "Approval",
     "ApprovalKind",
     "CandidateBody",

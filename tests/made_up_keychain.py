@@ -38,6 +38,23 @@ class MadeUpKeychain:
             return Failure("unavailable", "none", "Not one line of text.", "made-up")
         return Secret(name, value)
 
+    def put(self, name: str, value: Secret) -> None | Failure:
+        assert NAME_PATTERN.fullmatch(name), name
+        if self.locked:
+            return Failure("needs_user", "none", "The Keychain is locked.", "made-up")
+        if name not in self.refuse:
+            self.items[name] = value.reveal()
+        if self.items.get(name) != value.reveal():
+            return Failure("unavailable", "unknown", "Did not read back.", "made-up")
+        return None
+
+    def remove(self, name: str) -> None | Failure:
+        assert NAME_PATTERN.fullmatch(name), name
+        if self.locked:
+            return Failure("needs_user", "none", "The Keychain is locked.", "made-up")
+        self.items.pop(name, None)
+        return None
+
     def run(self, commands: str) -> int | None:
         self.runs.append(commands)
         if self.locked:

@@ -496,6 +496,24 @@ def test_a_result_naming_input_it_wants_is_input_required_at_once(
     assert served.methods().count("tools/call") == 1
 
 
+def test_a_result_asking_for_input_with_no_state_is_not_asked_again(
+    tmp_path: Path,
+) -> None:
+    # Nothing would tie a second request to the first, so it could run a
+    # change twice.
+    served = serving(tmp_path, "--input-without-state")
+
+    async def scenario() -> dict[str, Any] | SessionFailure:
+        session = await served.opened()
+        got = await session.call_tool("echo", {}, 5)
+        await session.close()
+        return got
+
+    got = run(scenario)
+    assert isinstance(got, SessionFailure) and got.kind == "input_required"
+    assert served.methods().count("tools/call") == 1
+
+
 def test_a_result_of_a_type_this_client_does_not_know_is_a_bad_reply(
     tmp_path: Path,
 ) -> None:
