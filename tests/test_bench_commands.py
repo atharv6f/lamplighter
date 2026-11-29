@@ -298,7 +298,7 @@ def test_a_label_is_printed_with_its_check_run_and_answer(bench: Bench) -> None:
     assert asyncio.run(show_ledger(bench.parts(), None)) == 0
     [line] = bench.out.getvalue().splitlines()
     assert line.split("  ", 4)[4] == (
-        "made-up-check passed made-up-run, labelled wrong"
+        "made-up-check passed made-up-session/made-up-run, labelled wrong"
     )
 
 

@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from lamplighter.adapters import FileLedger
 from lamplighter.adapters.in_memory import InMemoryLedger
 from lamplighter.app.audit import AuditParts, audit_report
 from lamplighter.app.main import main
@@ -65,6 +66,23 @@ def test_the_rate_is_shown_for_all_weeks_each_check_and_each_of_the_last_four() 
     ]
 
 
+@pytest.mark.parametrize(
+    ("today", "weeks"),
+    [
+        # A Sunday and the Monday after it: the last day of a week and the first.
+        (date(2026, 11, 29), ["2026-W45", "2026-W46", "2026-W47", "2026-W48"]),
+        (date(2026, 11, 30), ["2026-W46", "2026-W47", "2026-W48", "2026-W49"]),
+        # Across the end of 2026, which has a week 53.
+        (date(2027, 1, 4), ["2026-W51", "2026-W52", "2026-W53", "2027-W01"]),
+    ],
+)
+def test_the_weeks_shown_are_this_one_and_the_3_before(
+    today: date, weeks: list[str]
+) -> None:
+    shown = [line.split(":")[0] for line in audit_lines([], today)[1:]]
+    assert shown == [f"Week {week}" for week in weeks]
+
+
 def test_no_wrong_label_is_a_rate_of_nothing_with_its_interval_above_it() -> None:
     labels = [audited(f"run-{n}") for n in range(10)]
     assert audit_lines(labels, TODAY)[0] == (
@@ -117,9 +135,15 @@ def test_the_command_reads_the_bench_s_ledger_without_a_settings_file(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.setenv("HOME", str(tmp_path))
+    bench = tmp_path / "lamplighter-bench"
+    bench.mkdir()
+    label = audited(answer="wrong")
+    assert asyncio.run(FileLedger(bench / "ledger.jsonl").append(label)) is None
     missing = tmp_path / "missing.toml"
     assert main(["--config", str(missing), "audit", "report"]) == 0
     out, errors = capsys.readouterr()
-    assert out.splitlines()[0] == "All weeks: no labels yet"
-    assert len(out.splitlines()) == 5
+    assert out.splitlines()[0] == (
+        "All weeks: 1 wrong of 1: 100.0%, Wilson 95% 20.7% to 100.0%"
+    )
+    assert len(out.splitlines()) == 6
     assert errors == ""

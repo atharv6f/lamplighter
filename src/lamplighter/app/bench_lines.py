@@ -116,7 +116,8 @@ def ledger_line(row: LedgerRow) -> str:
             )
         case AuditRow():
             label = row.body
-            what = f"{label.check_id} passed {label.run_id}, labelled {label.answer}"
+            run = f"{label.session_id}/{label.run_id}"
+            what = f"{label.check_id} passed {run}, labelled {label.answer}"
     return f"{head}  {what}"
 
 

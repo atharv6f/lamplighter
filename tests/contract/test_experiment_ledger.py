@@ -10,7 +10,7 @@ import pytest
 
 from lamplighter.adapters import FileLedger
 from lamplighter.adapters.in_memory import InMemoryLedger
-from lamplighter.ports import ExperimentLedger, Failure, LedgerRow
+from lamplighter.ports import CLAIMS_CHECK_HASH, ExperimentLedger, Failure, LedgerRow
 from tests.ledger_kit import (
     BAKEOFF_RULE,
     CANDIDATE_ID,
@@ -372,13 +372,18 @@ def _audit_body(**fields: Any) -> LedgerRow:
 def test_labels_of_runs_come_back_as_they_were_added(book: ExperimentLedger) -> None:
     first = audited()
     claims = audited("made-up-other-run", answer="wrong", check_id="claims")
-    added(book, first, claims)
-    assert list(rows(book)) == [first, claims]
+    # Given on 2 January 2027, in the last ISO week of 2026.
+    new_year = audited("made-up-third-run", at="2027-01-02T09:00:00.000Z")
+    assert new_year.body.week == "2026-W53"
+    added(book, first, claims, new_year)
+    assert list(rows(book)) == [first, claims, new_year]
 
 
 def test_a_run_is_labelled_once_ever(book: ExperimentLedger) -> None:
     added(book, audited())
-    refused(book, audited(week="2026-W49", answer="wrong"), "conflict")
+    later = audited(answer="wrong", at="2026-12-02T09:00:00.000Z")
+    assert later.body.week == "2026-W49"
+    refused(book, later, "conflict")
     # The same run id in another session is another run.
     added(book, audited(session_id="made-up-other-session"))
 
@@ -388,16 +393,25 @@ def test_a_run_is_labelled_once_ever(book: ExperimentLedger) -> None:
     [
         lambda: dataclasses.replace(audited(), experiment="made-up"),
         lambda: dataclasses.replace(audited(), config_ids=("one",)),
+        # Each week but the ISO week of the label's day is refused.
         lambda: _audit_body(week="2026-48"),
-        lambda: _audit_body(week="2026-W54"),
-        lambda: _audit_body(week="2026-W00"),
-        # Arabic-Indic digits, which a bare \d would take for 2026.
+        lambda: _audit_body(week="2026-W48x"),
+        lambda: _audit_body(week="2026-W47"),
+        lambda: _audit_body(week="2025-W48"),
         lambda: _audit_body(week="\u0662\u0660\u0662\u0666-W48"),
+        lambda: dataclasses.replace(audited(), at="not a time"),
         # Each with the packet path its ids would give, so only the id rule refuses.
         lambda: _audit_body(session_id="..", packet="audit/../made-up-run.txt"),
         lambda: _audit_body(run_id="", packet="audit/made-up-session/.txt"),
         lambda: _audit_body(check_id="Not a name"),
         lambda: _audit_body(check_hash="not-a-hash"),
+        # The claim check's hash and strength go only with the claim check.
+        lambda: _audit_body(check_hash=CLAIMS_CHECK_HASH),
+        lambda: _audit_body(check_id="claims"),
+        lambda: _audit_body(check_id="claims", strength="necessary_only"),
+        lambda: _audit_body(
+            check_id="claims", check_hash=CLAIMS_CHECK_HASH, strength="verifies"
+        ),
         lambda: _audit_body(packet_hash="not-a-hash"),
         lambda: _audit_body(packet="audit/made-up-session/another-run.txt"),
         lambda: _audit_body(answer="skip"),

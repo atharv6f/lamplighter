@@ -4,12 +4,15 @@ import asyncio
 import dataclasses
 import itertools
 import os
+from datetime import date
 from multiprocessing.queues import Queue
 from multiprocessing.synchronize import Barrier
 from pathlib import Path
 from typing import Any
 
 from lamplighter.ports import (
+    CLAIMS,
+    CLAIMS_CHECK_HASH,
     Answer,
     AuditBody,
     AuditRow,
@@ -245,26 +248,33 @@ def planted(
 
 def audited(
     run_id: str = "made-up-run",
-    week: str = "2026-W48",
+    week: str | None = None,
     answer: Answer = "right",
     session_id: str = "made-up-session",
     check_id: str = "made-up-check",
+    at: str = "2026-11-28T15:00:00.000Z",
 ) -> AuditRow:
-    """A label of one run, its packet where the audit writes it."""
+    """A label of one run given at `at`, in its week unless `week` says otherwise.
+
+    The packet is where the audit writes it. A label of the claim check
+    carries the claim check's hash and strength, as its verdict does.
+    """
+    year, number, _ = date.fromisoformat(at[:10]).isocalendar()
+    claims = check_id == CLAIMS
     return AuditRow(
         kind="audit",
         row_id=new_id(),
-        at="2026-11-28T15:00:00.000000Z",
+        at=at,
         experiment="",
         config_ids=(),
         code_revision="unknown",
         body=AuditBody(
-            week=week,
+            week=week or f"{year}-W{number:02d}",
             session_id=session_id,
             run_id=run_id,
             check_id=check_id,
-            check_hash=CHECK_HASH,
-            strength="verifies",
+            check_hash=CLAIMS_CHECK_HASH if claims else CHECK_HASH,
+            strength="necessary_only" if claims else "verifies",
             answer=answer,
             packet=f"audit/{session_id}/{run_id}.txt",
             packet_hash="b" * 64,

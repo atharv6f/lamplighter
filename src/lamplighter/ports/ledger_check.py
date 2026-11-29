@@ -6,8 +6,10 @@ was let in can make the book unreadable.
 
 import re
 from collections.abc import Sequence
+from datetime import date
 
 from lamplighter.ports.experiment_ledger import (
+    AuditBody,
     AuditRow,
     BakeoffBody,
     BakeoffRow,
@@ -25,12 +27,10 @@ from lamplighter.ports.json_text import canonical_json, read_saved_json
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.plain import from_plain
 from lamplighter.ports.value_rules import is_hash, is_id, is_job_id
-from lamplighter.ports.verdict import CLAIMS, is_check_name
+from lamplighter.ports.verdict import CLAIMS, CLAIMS_CHECK_HASH, is_check_name
 
 SOURCE = "experiment_ledger"
 _NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
-# An ISO week, such as 2026-W48.
-_WEEK = re.compile(r"[0-9]{4}-W(?:0[1-9]|[1-4][0-9]|5[0-3])")
 MOST_NAME = 40
 _ROWS: dict[str, type[LedgerRow]] = {
     "plan": PlanRow,
@@ -105,7 +105,7 @@ def refused_row(rows: Sequence[LedgerRow], row: LedgerRow) -> Failure | None:
         return _refused("invalid_input", f"The row is not one of the book's: {error}")
     if any(r.row_id == row.row_id for r in rows):
         return _refused("conflict", f"The row id {row.row_id} is already used.")
-    if isinstance(row, AuditRow) and labelled(
+    if isinstance(row, AuditRow) and _labelled(
         rows, row.body.session_id, row.body.run_id
     ):
         return _refused("conflict", "That run is labelled already.")
@@ -125,7 +125,7 @@ def refused_row(rows: Sequence[LedgerRow], row: LedgerRow) -> Failure | None:
     return None
 
 
-def labelled(rows: Sequence[LedgerRow], session_id: str, run_id: str) -> bool:
+def _labelled(rows: Sequence[LedgerRow], session_id: str, run_id: str) -> bool:
     """Say whether an audit row labels the run, known by its session and run id."""
     return any(
         isinstance(r, AuditRow)
@@ -223,20 +223,45 @@ def _audit_fault(row: AuditRow) -> str | None:
     body = row.body
     if row.experiment:
         return f"an audit row of the experiment {row.experiment!r}"
-    if _WEEK.fullmatch(body.week) is None:
-        return f"an audit row of the week {body.week!r}"
+    if body.week != _iso_week_of(row.at):
+        return f"an audit row of the week {body.week!r}, given at {row.at!r}"
     if not is_id(body.session_id) or not is_id(body.run_id):
         return "an audit row whose session or run id breaks the rule of an id"
+    if not is_hash(body.packet_hash):
+        return "an audit row whose packet hash is not a hash"
+    if body.packet != _audit_packet(body.session_id, body.run_id):
+        return "an audit row whose packet is not that of its run"
+    return _audit_check_fault(body)
+
+
+def _iso_week_of(at: str) -> str | None:
+    # The week a label was given in is the ISO week of its time's day in
+    # UTC, so no label can be counted in a week it was not given in.
+    try:
+        year, week, _ = date.fromisoformat(at[:10]).isocalendar()
+    except ValueError:
+        return None
+    return f"{year}-W{week:02d}"
+
+
+def _audit_check_fault(body: AuditBody) -> str | None:
+    # The same rules as a verdict's, so a label names a verdict that could
+    # have passed the run.
     if body.check_id != CLAIMS and not is_check_name(body.check_id):
         return "an audit row whose check id is not claims or a name"
-    if not is_hash(body.check_hash) or not is_hash(body.packet_hash):
-        return "an audit row whose check hash or packet hash is not a hash"
-    if body.packet != audit_packet(body.session_id, body.run_id):
-        return "an audit row whose packet is not that of its run"
+    if not is_hash(body.check_hash):
+        return "an audit row whose check hash is not a hash"
+    claims_hash = body.check_hash == CLAIMS_CHECK_HASH
+    if body.check_id == CLAIMS and (
+        not claims_hash or body.strength != "necessary_only"
+    ):
+        return "an audit row of the claim check with another hash or strength"
+    if body.check_id != CLAIMS and claims_hash:
+        return "an audit row of a check with the claim check's hash"
     return None
 
 
-def audit_packet(session_id: str, run_id: str) -> str:
+def _audit_packet(session_id: str, run_id: str) -> str:
     """Give the path, below the store, of the text shown for a run's label."""
     return f"audit/{session_id}/{run_id}.txt"
 
