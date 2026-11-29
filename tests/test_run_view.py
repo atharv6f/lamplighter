@@ -36,7 +36,7 @@ def test_a_run_that_ended_leaves_no_open_run_but_its_ids_stay() -> None:
     made = view(history)
     assert made.run_id is None
     assert made.step == 0
-    assert made.last_seq == 7
+    assert made.last_seq == 8
     assert made.event_ids[history.events[2].event_id] == 3
 
 
@@ -462,3 +462,46 @@ def test_the_session_size_is_an_estimate_too_large_in_the_open_run_only() -> Non
     # A new run asks with its own size, so the old run's refusal is passed
     # over for the newest request's estimate.
     assert view(history).session_size == 5_000
+
+
+# The verdict of the open run.
+
+
+def test_the_open_run_s_verdict_is_in_the_view_and_an_ended_run_s_is_not() -> None:
+    history = History().start()
+    history.request()
+    history.reply(TextPart(text="Done."))
+    assert view(history).verdict is None
+    history.checked()
+    held = view(history).verdict
+    assert held is not None and held.outcome == "pass"
+    history.ready()
+    history.end()
+    assert view(history).verdict is None
+
+
+def test_a_second_verdict_in_one_run_is_fatal() -> None:
+    history = History().start()
+    history.request()
+    history.reply(TextPart(text="Done."))
+    history.checked()
+    history.checked()
+    made = view_of(history.events)
+    assert isinstance(made, Failure) and made.kind == "fatal"
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"evidence": []}, {"outcome": "maybe"}, {"check_hash": "0" * 64}],
+    ids=["no evidence", "no such outcome", "another hash for claims"],
+)
+def test_a_saved_verdict_that_breaks_the_rules_is_fatal(
+    change: dict[str, object],
+) -> None:
+    history = History().start()
+    history.request()
+    history.reply(TextPart(text="Done."))
+    good = history.checked()
+    history.events[-1] = dataclasses.replace(good, payload={**good.payload, **change})
+    made = view_of(history.events)
+    assert isinstance(made, Failure) and made.kind == "fatal"

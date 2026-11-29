@@ -10,6 +10,7 @@ from lamplighter.core.event_types import (
     APPROVAL_ASKED,
     APPROVAL_EXPIRED,
     APPROVAL_SUPERSEDED,
+    CHECK_VERDICT,
     COMPACTION,
     COMPACTION_REQUEST,
     CONTEXT_TOO_LARGE,
@@ -31,6 +32,7 @@ from lamplighter.core.session_privacy import session_is_private
 from lamplighter.ports import (
     RUN_END,
     RUN_STARTED,
+    CheckVerdict,
     Event,
     Failure,
     JsonObject,
@@ -38,6 +40,7 @@ from lamplighter.ports import (
     Usage,
     from_stored,
     saved_json,
+    verdict_problems,
 )
 
 _SOURCE = "run_view"
@@ -232,7 +235,8 @@ class RunView:
 
     `tainted` says a tool result of the session, in any run, read text you
     did not type. `open_requests` is the number of the session's questions
-    that no event has closed yet.
+    that no event has closed yet. `verdict` is the open run's saved
+    `check_verdict`, which a run has at most one of.
     """
 
     last_seq: int
@@ -258,6 +262,7 @@ class RunView:
     context_failure: ContextFailure | None = None
     forced_compaction: bool = False
     newest_compaction: int = 0
+    verdict: CheckVerdict | None = None
 
 
 @dataclass
@@ -278,6 +283,7 @@ class _Tally:
     route: RouteFact | None = None
     after_route: int = 0
     newest_compaction: int = 0
+    verdict: CheckVerdict | None = None
 
 
 def view_of(events: Sequence[Event]) -> RunView | Failure:
@@ -371,6 +377,7 @@ def _run_view(
         context_failure=_context_failure(run[-1]),
         forced_compaction=forced,
         newest_compaction=tally.newest_compaction,
+        verdict=tally.verdict,
     )
 
 
@@ -415,7 +422,8 @@ def _count(
 
 
 def _count_mark(tally: _Tally, event: Event) -> None:
-    # The events that mark where the run is: its choice and its ending.
+    # The events that mark where the run is: its choice, its verdict and its
+    # ending.
     if event.type == ROUTE_DECIDED:
         tally.route = RouteFact(
             route_id=_text(event, "route_id"),
@@ -424,6 +432,14 @@ def _count_mark(tally: _Tally, event: Event) -> None:
             seq=event.seq,
         )
         tally.bad_streak = 0
+    elif event.type == CHECK_VERDICT:
+        # Every run carries exactly one verdict, so a second is a broken log.
+        if tally.verdict is not None:
+            raise ValueError("a run has a second check_verdict")
+        verdict = from_stored(CheckVerdict, event.payload)
+        if verdict_problems(verdict):
+            raise ValueError("a saved verdict breaks the rules of a verdict")
+        tally.verdict = verdict
     elif event.type == REPLY_READY:
         tally.ending = Ending(
             seq=event.seq,

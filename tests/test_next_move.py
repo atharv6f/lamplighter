@@ -32,6 +32,7 @@ from lamplighter.core.next_move import (
     Idle,
     Move,
     RunCall,
+    RunCheck,
     SettleEffect,
     StartRun,
     TakeMessages,
@@ -280,6 +281,8 @@ def test_a_whole_text_reply_ends_the_run_done_with_its_visible_text() -> None:
     history.reply(
         TextPart(text="One."), REASONING, TextPart(text=" "), TextPart(text="Two.")
     )
+    assert move(history) == RunCheck(ended("done", "", "One.\n\nTwo."))
+    history.checked()
     assert move(history) == ended("done", "", "One.\n\nTwo.")
 
 
@@ -288,6 +291,7 @@ def test_a_text_reply_that_was_cut_says_so(reason: str) -> None:
     history = opened()
     history.request()
     history.reply(TextPart(text="Half"), reason=reason)  # type: ignore[arg-type]
+    history.checked()
     assert move(history) == ended(
         "done", "", "Half\n\n[The reply was cut off before the model finished.]"
     )
@@ -576,7 +580,11 @@ def test_a_saved_final_reply_wins_over_a_stop_and_changed_settings() -> None:
     history = History().start(config_id="d" * 64)
     history.request()
     history.reply(TextPart(text="Here it is."))
-    assert move(history, (row(2, stop("s2")),)) == ended("done", "", "Here it is.")
+    # The check runs first: the reply is whole, so the stop waits for it.
+    stopped = (row(2, stop("s2")),)
+    assert move(history, stopped) == RunCheck(ended("done", "", "Here it is."))
+    history.checked()
+    assert move(history, stopped) == ended("done", "", "Here it is.")
 
 
 def test_a_saved_ending_with_a_stop_pending_closes_with_no_second_ending() -> None:

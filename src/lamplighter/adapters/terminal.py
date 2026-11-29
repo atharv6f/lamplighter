@@ -105,8 +105,8 @@ class TerminalChannel:
         del native_id
 
     async def send(self, out: Outbound) -> DeliveryReceipt | Failure:
-        """Print the message. A notice is put in square brackets."""
-        text = f"[{out.text}]" if out.kind == "notice" else out.text
+        """Print the message. Each line of a notice is put in square brackets."""
+        text = _bracketed(out.text) if out.kind == "notice" else out.text
         if out.maybe_duplicate:
             text = f"{REPEAT_LINE}\n{text}"
         try:
@@ -194,3 +194,14 @@ def _hand_over(
         # The loop is closed: the process is leaving, and no one reads now.
         return False
     return True
+
+
+def _bracketed(text: str) -> str:
+    # A blank line stays blank, and a line in brackets already, as each line
+    # of the footer under a reply is, gets no second pair.
+    return "\n".join(
+        line
+        if not line or (line.startswith("[") and line.endswith("]"))
+        else f"[{line}]"
+        for line in text.split("\n")
+    )

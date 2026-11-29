@@ -9,6 +9,7 @@ from lamplighter.core.approval_step import (
     enqueue_question,
     save_answer,
 )
+from lamplighter.core.check_step import run_check
 from lamplighter.core.context_step import context_step
 from lamplighter.core.effect_step import settle_effect
 from lamplighter.core.harness_texts import no_model_notice, private_no_model_notice
@@ -25,6 +26,7 @@ from lamplighter.core.next_move import (
     Idle,
     Move,
     RunCall,
+    RunCheck,
     SaveAnswer,
     SetAside,
     SettleEffect,
@@ -149,6 +151,8 @@ async def _carry_out(
             return await answer_call(
                 session_id, view, move.call, move.harness, tools, deps
             )
+        case RunCheck():
+            return await run_check(session_id, view, move, deps)
         case EndRun():
             return await end_run(session_id, view, move, deps)
         case Idle() | CloseRun() | Wait():

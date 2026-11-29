@@ -1,4 +1,4 @@
-"""Seven frozen stores of tool calls, as the loop wrote them, must read the same now.
+"""Eight frozen stores of tool calls, as the loop wrote them, must read the same now.
 
 Each holds every event the loop writes for reads and changes, and an effect
 row in each state the ledger can reach, as `tests/frozen_tool_samples.py`
@@ -7,10 +7,10 @@ a failed tool its failure kind, the second before a run saved its
 portable config id and its code revision, the third before runs had
 routes, the fourth before a model request saved its size, and the fifth
 before a result marked its outside text and an intent said whether it is
-outward, and the sixth before an intent saved the decision that let its
-call run, so each is read back row for row and read up through the
-upcasters. The seventh was made after, and is compared with what this code
-writes today.
+outward, the sixth before an intent saved the decision that let its call
+run, and the seventh before a run saved its check's verdict, so each is
+read back row for row and read up through the upcasters. The eighth was
+made after, and is compared with what this code writes today.
 """
 
 import dataclasses
@@ -59,6 +59,7 @@ WITH_ROUTES = STORES / "version_2_routes.sql"
 WITH_CONTEXT = STORES / "version_2_context.sql"
 WITH_FLAGS = STORES / "version_2_flags.sql"
 WITH_DECISIONS = STORES / "version_2_decisions.sql"
+WITH_VERDICTS = STORES / "version_3_verdicts.sql"
 # What the upcasters add to each event type, from each version it was saved at.
 ADDED: dict[tuple[str, int], dict[str, object]] = {
     (RUN_STARTED, 1): {"private": False},
@@ -276,10 +277,26 @@ def test_the_frozen_tool_store_with_flags_reads_back_what_its_rows_hold(
     assert intents > 0
 
 
-def test_the_frozen_tool_store_with_decisions_reads_as_this_code_would_write_it(
+def test_the_frozen_tool_store_with_decisions_reads_back_what_its_rows_hold(
     tmp_path: Path,
 ) -> None:
     connection = frozen(tmp_path, WITH_DECISIONS)
+    log = SqliteEventLog(connection, {}, LIMIT)
+    ended = 0
+    for session in SESSIONS:
+        read = run(log.read(session, 0))
+        assert not isinstance(read, Failure), read
+        assert list(read) == rows_as_events(connection, session)
+        # It was written before a run saved its check's verdict.
+        assert "check_verdict" not in {event.type for event in read}
+        ended += sum(event.type == "run_end" for event in read)
+    assert ended == 4
+
+
+def test_the_frozen_tool_store_with_verdicts_reads_as_this_code_would_write_it(
+    tmp_path: Path,
+) -> None:
+    connection = frozen(tmp_path, WITH_VERDICTS)
     expected, actions = fakes()
     from_file = run(
         everything(
@@ -329,7 +346,16 @@ def test_the_second_store_saves_the_model_and_the_provider_on_each_request(
 
 @pytest.mark.parametrize(
     "text",
-    [FIRST, WITH_MODEL, WITH_REVISION, WITH_ROUTES, WITH_CONTEXT, WITH_FLAGS],
+    [
+        FIRST,
+        WITH_MODEL,
+        WITH_REVISION,
+        WITH_ROUTES,
+        WITH_CONTEXT,
+        WITH_FLAGS,
+        WITH_DECISIONS,
+        WITH_VERDICTS,
+    ],
     ids=[
         "first",
         "with_model",
@@ -337,6 +363,8 @@ def test_the_second_store_saves_the_model_and_the_provider_on_each_request(
         "with_routes",
         "with_context",
         "with_flags",
+        "with_decisions",
+        "with_verdicts",
     ],
 )
 def test_it_holds_every_tool_payload_and_an_effect_in_each_state(
@@ -391,3 +419,19 @@ def test_the_seventh_store_saves_the_decision_and_its_rule_on_each_intent(
     for intent in intents:
         assert intent["decision"] == "allow"
         assert intent["rule_id"] == f"allow_{intent['action_class']}"
+
+
+def test_the_eighth_store_saves_one_verdict_before_each_reply_with_its_footer(
+    tmp_path: Path,
+) -> None:
+    connection = frozen(tmp_path, WITH_VERDICTS)
+    for session in SESSIONS:
+        events = rows_as_events(connection, session)
+        runs = {event.run_id for event in events if event.type == "run_end"}
+        for run_id in runs:
+            of_run = [event.type for event in events if event.run_id == run_id]
+            assert of_run.count("check_verdict") == 1
+            assert of_run[-3:] == ["check_verdict", "reply_ready", "run_end"]
+        for event in events:
+            if event.type == "reply_ready":
+                assert "\n\n[Check: " in str(event.payload["text"])

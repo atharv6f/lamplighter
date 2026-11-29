@@ -29,6 +29,7 @@ from lamplighter.ports import (
     ToolResult,
     Usage,
 )
+from tests.footer_kit import not_run_footed, passed
 from tests.loop_kit import NOTE_SPEC, Loop, in_memory, in_order, stop_now
 from tests.model_by_request import ModelByRequest
 from tests.model_samples import PROFILE
@@ -37,9 +38,9 @@ from tests.test_run_rules import DONE, QUESTION, calls, note
 from tests.waiting_clock import JumpingClock, WaitingClock, settle
 
 USAGE = Usage(input_uncached=100, cache_read=0, cache_write=0, output=20)
-STOPPED_TAIL = ["cancelled", "reply_ready", "run_end"]
+STOPPED_TAIL = ["cancelled", "check_verdict", "reply_ready", "run_end"]
 STOPPED_READY = {
-    "text": "Stopped.",
+    "text": not_run_footed("Stopped.", "cancelled"),
     "kind": "notice",
     "run_reason": "cancelled",
     "run_detail": "",
@@ -113,7 +114,7 @@ def test_a_stop_during_a_tool_ends_the_run_at_that_moment() -> None:
         assert isinstance(ended, TurnEnd) and ended.reason == "cancelled"
         assert clock.seconds == 10
         events = await loop.events(SESSION)
-        assert types(events)[-5:] == ["tool_intent", "tool_result", *STOPPED_TAIL]
+        assert types(events)[-6:] == ["tool_intent", "tool_result", *STOPPED_TAIL]
         assert results(events) == [
             {
                 "call_id": "c1",
@@ -122,7 +123,7 @@ def test_a_stop_during_a_tool_ends_the_run_at_that_moment() -> None:
                 "harness": "stopped",
             }
         ]
-        assert events[-4].duration_ms == 10_000
+        assert events[-5].duration_ms == 10_000
         assert events[-2].payload == STOPPED_READY
         assert tools.finished == ()
         assert await loop.pending() == ()
@@ -143,7 +144,7 @@ def test_a_stop_during_a_model_call_closes_its_stream_and_saves_no_reply() -> No
         assert isinstance(ended, TurnEnd) and ended.reason == "cancelled"
         assert model.closed == 1
         events = await loop.events(SESSION)
-        assert types(events)[-4:] == ["model_request", *STOPPED_TAIL]
+        assert types(events)[-5:] == ["model_request", *STOPPED_TAIL]
         assert "model_response" not in types(events)
 
     asyncio.run(scenario())
@@ -163,7 +164,7 @@ def test_a_tool_that_ends_with_a_result_inside_the_bound_has_it_saved() -> None:
         assert results(events) == [
             {"call_id": "c1", "text": "Noted, just in time.", "is_error": False}
         ]
-        assert events[-4].duration_ms == 10_100
+        assert events[-5].duration_ms == 10_100
         assert len(tools.started) == 1
 
     asyncio.run(scenario())
@@ -190,7 +191,7 @@ def test_a_tool_that_ignores_the_cancel_is_left_after_the_bound(
                 "note was cut short because the user stopped the run. Its outcome"
                 " is unknown. It did not stop when asked and may still be running."
             )
-            assert events[-4].duration_ms == 10_800
+            assert events[-5].duration_ms == 10_800
             assert tools.finished == ()
         finally:
             # The tool is still running, and ends on its own time. A tool
@@ -248,17 +249,18 @@ def test_a_tool_is_not_started_once_a_stop_is_known() -> None:
         assert isinstance(ended, TurnEnd) and ended.reason == "cancelled"
         events = await loop.events(SESSION)
         assert tools.started == ()
-        assert types(events)[-6:] == [
+        assert types(events)[-7:] == [
             "tool_intent",
             "tool_result",
             "cancelled",
             "tool_result",
+            "check_verdict",
             "reply_ready",
             "run_end",
         ]
         assert [r["harness"] for r in results(events)] == ["not_run", "not_run"]
-        assert events[-5].duration_ms is None
-        assert events[-5].cause == events[-6].event_id
+        assert events[-6].duration_ms is None
+        assert events[-6].cause == events[-7].event_id
 
     asyncio.run(scenario())
 
@@ -269,7 +271,7 @@ def test_a_final_reply_then_a_stop_ends_done_and_uses_the_stop_up() -> None:
         loop.log = StopDuringAppend(loop.log, loop, "model_response")
         ended = await (await start(loop))
         assert isinstance(ended, TurnEnd) and ended.reason == "done"
-        assert [out.text for out in await loop.due()] == ["All done."]
+        assert [out.text for out in await loop.due()] == [passed("All done.")]
         assert await loop.pending() == ()
 
     asyncio.run(scenario())
@@ -313,7 +315,7 @@ def test_a_stop_saved_just_after_the_inbox_read_keeps_the_model_from_starting() 
         assert isinstance(ended, TurnEnd) and ended.reason == "cancelled"
         assert model.requests == []
         events = await loop.events(SESSION)
-        assert types(events)[-4:] == ["model_request", *STOPPED_TAIL]
+        assert types(events)[-5:] == ["model_request", *STOPPED_TAIL]
 
     asyncio.run(scenario())
 
@@ -448,8 +450,11 @@ def test_a_model_past_its_own_deadline_with_run_time_left_is_a_failed_call() -> 
         assert isinstance(ended, TurnEnd) and ended.reason == "failed"
         events = await loop.events(SESSION)
         assert events[-2].payload == {
-            "text": "The run ended because the model call failed: The model did"
-            " not answer in the time it was given. Send a message to try again.",
+            "text": not_run_footed(
+                "The run ended because the model call failed: The model did not"
+                " answer in the time it was given. Send a message to try again.",
+                "failed, model_timeout",
+            ),
             "kind": "notice",
             "run_reason": "failed",
             "run_detail": "model_timeout",

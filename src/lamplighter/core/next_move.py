@@ -124,6 +124,13 @@ class EndRun:
 
 
 @dataclass(frozen=True, slots=True)
+class RunCheck:
+    """Check the run whose whole reply would end it as `end`, and save the verdict."""
+
+    end: EndRun
+
+
+@dataclass(frozen=True, slots=True)
 class SettleEffect:
     """Answer a change whose intent is saved from its ledger row, without a run."""
 
@@ -204,6 +211,7 @@ type Move = (
     | CloseRun
     | AnswerCall
     | EndRun
+    | RunCheck
     | SettleEffect
     | RunCall
     | SaveAnswer
@@ -320,7 +328,7 @@ def _in_open_run(
         if ending is None:
             ending = _what_the_reply_leads_to(view, spec)
         if ending is not None:
-            return _or_escalate(view, spec, ending, stop_pending)
+            return _ending_move(view, spec, ending, stop_pending)
     if view.config_id != spec.config_id:
         return EndRun("failed", "config_changed", "notice", CONFIG_CHANGED_NOTICE)
     if stop_pending:
@@ -335,6 +343,16 @@ def _in_open_run(
     if messages:
         return TakeMessages(messages)
     return CallModel()
+
+
+def _ending_move(
+    view: RunView, spec: RunSpec, ending: EndRun, stop_pending: bool
+) -> Move:
+    if ending.reason == "done" and view.verdict is None:
+        # The check runs after the last action and before the reply is
+        # final. A stop waits for it: the reply is already whole.
+        return RunCheck(ending)
+    return _or_escalate(view, spec, ending, stop_pending)
 
 
 def _for_started_call(

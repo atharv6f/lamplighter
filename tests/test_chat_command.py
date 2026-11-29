@@ -89,6 +89,7 @@ from lamplighter.ports import (
     Usage,
     out_id_for,
 )
+from tests.footer_kit import not_run_footed, passed
 from tests.model_by_request import (
     Choose,
     ModelByRequest,
@@ -228,9 +229,9 @@ def test_a_first_start_makes_the_folder_and_answers_each_line(
         # Each line is typed once the answer before it is shown. A line typed
         # during a run joins that run, and gets no answer of its own.
         keyboard.type(b"Hello.\n")
-        if screen.wait_for("Answer 1.\n> "):
+        if screen.wait_for(f"{passed('Answer 1.')}\n> "):
             keyboard.type(b"Again.\n")
-            screen.wait_for("Answer 2.\n> ")
+            screen.wait_for(f"{passed('Answer 2.')}\n> ")
         keyboard.close()
 
     code, screen, errors = chat_with(tmp_path, keyboard, person=person)
@@ -241,8 +242,8 @@ def test_a_first_start_makes_the_folder_and_answers_each_line(
     session = screen.splitlines()[0].removeprefix("Session ")
     assert screen == (
         f"Session {session}\n"
-        "> [model call 1]\nAnswer 1.\n> "
-        "[model call 1]\nAnswer 2.\n> "
+        f"> [model call 1]\n{passed('Answer 1.')}\n> "
+        f"[model call 1]\n{passed('Answer 2.')}\n> "
     )
 
 
@@ -612,7 +613,8 @@ def test_ctrl_c_during_a_tool_call_stops_the_run_and_the_prompt_comes_back(
         keyboard.type(b"Wait a minute.\n")
         if screen.wait_for("[tool wait]"):
             press_ctrl_c()
-            seen.append(screen.wait_for("[Stopped.]\n> "))
+            stopped = not_run_footed("[Stopped.]", "cancelled")
+            seen.append(screen.wait_for(f"{stopped}\n> "))
         keyboard.close()
 
     code, screen, _ = chat_with(

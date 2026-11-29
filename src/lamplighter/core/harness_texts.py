@@ -218,6 +218,10 @@ def run_end_note(reason: str) -> str | None:
 
 STOPPED_NOTICE = "Stopped."
 
+# How the evidence of a run that ended before its check begins. The daily
+# report counts these unknowns apart from the ones the check gave.
+CHECK_NOT_RUN = "The check did not run"
+
 _GO_ON = "The work so far is saved. Send a message to go on."
 
 
