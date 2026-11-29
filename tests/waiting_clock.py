@@ -2,7 +2,11 @@
 
 import asyncio
 import heapq
+import threading
+from collections.abc import Callable
+from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import datetime, timedelta
+from typing import Any
 
 from tests.fake_clock import START
 
@@ -154,3 +158,69 @@ class JumpingClock(WaitingClock):
 
     def _earliest(self) -> float | None:
         return self._next_wake()
+
+
+class JumpingPastThreadsClock(JumpingClock):
+    """A jumping clock that never jumps while a thread of the loop is at work.
+
+    Work in a thread, such as the walk of the folder before a command,
+    takes real time but little of it, so on a real machine no time limit
+    passes during it. Only a thread that ends is waited for: each one the
+    built-in tools start reads or writes one folder and ends.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._threads: dict[asyncio.AbstractEventLoop, _CountedThreads] = {}
+
+    async def sleep(self, seconds: float) -> None:
+        self._count_threads()
+        await super().sleep(seconds)
+
+    async def sleep_until(self, when: datetime) -> None:
+        self._count_threads()
+        await super().sleep_until(when)
+
+    async def _keep_time(self) -> None:
+        threads = self._count_threads()
+        while True:
+            await settle()
+            if threads.busy:
+                # A real wait, so the thread gets the time it needs.
+                await asyncio.sleep(0.001)
+                continue
+            wake_at = self._earliest()
+            if wake_at is None:
+                return
+            await self.advance(wake_at - self.seconds)
+
+    def _count_threads(self) -> "_CountedThreads":
+        # Each process of a kill test runs its own loop, which shuts down
+        # its own threads when it ends.
+        loop = asyncio.get_running_loop()
+        if loop not in self._threads:
+            self._threads[loop] = _CountedThreads()
+            loop.set_default_executor(self._threads[loop])
+        return self._threads[loop]
+
+
+class _CountedThreads(ThreadPoolExecutor):
+    """The loop's threads, with a count of the jobs not yet done."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.busy = 0
+        self._lock = threading.Lock()
+
+    def submit[**P, T](
+        self, fn: Callable[P, T], /, *args: P.args, **kwargs: P.kwargs
+    ) -> Future[T]:
+        with self._lock:
+            self.busy += 1
+        future = super().submit(fn, *args, **kwargs)
+        future.add_done_callback(self._done)
+        return future
+
+    def _done(self, _: Future[Any]) -> None:
+        with self._lock:
+            self.busy -= 1

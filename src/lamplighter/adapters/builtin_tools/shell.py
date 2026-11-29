@@ -4,6 +4,7 @@
 under the profile that can write nothing, so it is a read.
 """
 
+import asyncio
 from dataclasses import replace
 
 from lamplighter.adapters.builtin_tools.settings import ToolSettings, command_env
@@ -22,6 +23,7 @@ from lamplighter.ports import (
 )
 
 CAPTURE_BYTES = 8_388_608
+NOT_STARTED = "[stopped before it started, so nothing ran]"
 MOST_COMMAND_CHARS = 100_000
 
 
@@ -97,12 +99,19 @@ async def run_shell(
 
     With `copies`, the work folder is copied right before the command, and
     the result's undo is the recipe made from that copy. A stopped command
-    gets no recipe, as what it left is not known to be its end.
+    gets no recipe, as what it left is not known to be its end. A cancel
+    during either copy still answers with the true result: during the
+    first nothing ran, and during the second the command's result stands.
     """
     command = _command("shell", "workspace_write", settings, arguments)
-    if isinstance(command, ToolResult) or copies is None:
+    if isinstance(command, ToolResult):
+        return command
+    if copies is None:
         return await _ran(command, "done", executor)
-    before = await copies.before()
+    try:
+        before = await copies.before()
+    except asyncio.CancelledError:
+        return ToolResult(NOT_STARTED, True, "none")
     if isinstance(before, Failure):
         return before
     ran = await executor.run(command)
@@ -111,7 +120,10 @@ async def run_shell(
     result = _result(ran, command, "done")
     if ran.cancelled:
         return result
-    return replace(result, undo=await copies.recipe(before))
+    try:
+        return replace(result, undo=await copies.recipe(before))
+    except asyncio.CancelledError:
+        return result
 
 
 async def run_read_only_shell(
@@ -122,6 +134,8 @@ async def run_read_only_shell(
     The wall refuses every write, so the effect is "none".
     """
     command = _command("read_only_shell", "read_only", settings, arguments)
+    if isinstance(command, ToolResult):
+        return command
     return await _ran(command, "none", executor)
 
 
@@ -154,10 +168,8 @@ def _command(
 
 
 async def _ran(
-    command: Command | ToolResult, effect: ToolEffect, executor: Executor
+    command: Command, effect: ToolEffect, executor: Executor
 ) -> ToolResult | Failure:
-    if isinstance(command, ToolResult):
-        return command
     ran = await executor.run(command)
     if isinstance(ran, Failure):
         # Nothing was started.

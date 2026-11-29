@@ -4,14 +4,14 @@ import asyncio
 import hashlib
 import json
 import os
-from collections.abc import Callable
+import stat
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from lamplighter.adapters import FakeExecutor
-from lamplighter.adapters.builtin_tools import tree_copy
+from lamplighter.adapters.builtin_tools import shell, tree_copy
 from lamplighter.adapters.builtin_tools.file_change import check_hash
 from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.ports import (
@@ -22,7 +22,7 @@ from lamplighter.ports import (
     Plan,
     ToolResult,
 )
-from tests.builtin_kit import tools_on
+from tests.builtin_kit import Counted, tools_on
 
 PLAN = Plan(target=".", probe=None, undo=None)
 FILE = "application/octet-stream"
@@ -33,24 +33,6 @@ def work(tmp_path: Path) -> Path:
     folder = tmp_path / "work"
     folder.mkdir()
     return folder.resolve()
-
-
-class Counted(InMemoryBlobStore):
-    """Blobs in memory, with each put noted, and a hook that runs at `exists`."""
-
-    def __init__(self, limit: int = 16_000_000) -> None:
-        super().__init__(limit)
-        self.puts: list[bytes] = []
-        self.on_exists: Callable[[], None] | None = None
-
-    async def put(self, data: bytes, media_type: str) -> BlobHandle | Failure:
-        self.puts.append(data)
-        return await super().put(data, media_type)
-
-    async def exists(self, handle: BlobHandle) -> bool | Failure:
-        if self.on_exists is not None:
-            self.on_exists()
-        return await super().exists(handle)
 
 
 class RefusesSecrets(Counted):
@@ -305,3 +287,232 @@ def test_a_name_outside_ascii_is_kept_exactly(work: Path) -> None:
     undo = command(work, "true", blobs).undo
     assert undo is not None
     assert list(manifest(blobs, undo["before"])) == ["café.txt"]
+
+
+class Stalls(Counted):
+    """Blobs in memory, where the put numbered `at` waits until it is cancelled."""
+
+    def __init__(self, at: int) -> None:
+        super().__init__()
+        self.at = at
+        self.waiting = asyncio.Event()
+
+    async def put(self, data: bytes, media_type: str) -> BlobHandle | Failure:
+        if len(self.puts) + 1 == self.at:
+            self.waiting.set()
+            await asyncio.Event().wait()
+        return await super().put(data, media_type)
+
+
+def stopped_at_put(work: Path, at: int) -> tuple[ToolResult, FakeExecutor]:
+    """Stop a command while the copy's put numbered `at` waits."""
+    blobs = Stalls(at)
+    ran = ExecResult(0, None, b"Made-up output.\n", False, False, False)
+    fake = FakeExecutor(work, lambda _: ran)
+    tools = tools_on(work, executor=fake, blobs=blobs, copies=True)
+
+    async def stop() -> ToolResult | Failure:
+        task = asyncio.ensure_future(tools.apply("shell", {"command": "true"}, PLAN))
+        await blobs.waiting.wait()
+        task.cancel()
+        return await task
+
+    result = asyncio.run(stop())
+    assert isinstance(result, ToolResult), result
+    return result, fake
+
+
+def test_a_stop_during_the_copy_before_says_nothing_ran(work: Path) -> None:
+    (work / "a.txt").write_bytes(b"Made-up words.\n")
+    result, fake = stopped_at_put(work, 1)
+    assert (result.text, result.effect, result.undo) == (
+        shell.NOT_STARTED,
+        "none",
+        None,
+    )
+    assert fake.commands == []
+
+
+def test_a_stop_during_the_copy_after_keeps_the_command_s_result(work: Path) -> None:
+    # The folder is empty, so the first put is the "before" manifest and
+    # the second the "after" one.
+    result, fake = stopped_at_put(work, 2)
+    assert result.text == "[exit code 0]\nMade-up output.\n"
+    assert (result.effect, result.undo) == ("done", None)
+    assert len(fake.commands) == 1
+
+
+def test_an_entry_the_system_will_not_show_is_listed_as_other(
+    work: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (work / "locked.txt").write_bytes(b"Made-up words.\n")
+    real = os.stat
+
+    def refusing(path: Any, *args: Any, **kwargs: Any) -> os.stat_result:
+        if path == "locked.txt":
+            raise PermissionError(13, "Made-up refusal.")
+        return real(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "stat", refusing)
+    blobs = Counted()
+    undo = command(work, "true", blobs).undo
+    assert undo is not None and undo["kind"] == "restore_tree"
+    assert manifest(blobs, undo["before"]) == {"locked.txt": {"kind": "other"}}
+
+
+def test_a_file_that_cannot_be_read_is_listed_as_other(
+    work: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (work / "a.txt").write_bytes(b"Made-up words.\n")
+    real = os.read
+
+    def failing(fd: int, size: int) -> bytes:
+        if stat.S_ISREG(os.fstat(fd).st_mode):
+            raise OSError(5, "Made-up I/O error.")
+        return real(fd, size)
+
+    monkeypatch.setattr(os, "read", failing)
+    blobs = Counted()
+    undo = command(work, "true", blobs).undo
+    assert undo is not None and undo["kind"] == "restore_tree"
+    assert manifest(blobs, undo["before"]) == {"a.txt": {"kind": "other"}}
+
+
+def test_a_file_that_grew_once_while_read_is_kept_as_it_is_then(
+    work: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    log = work / "log.txt"
+    log.write_bytes(b"one\n")
+    real = os.read
+    grown: list[bool] = []
+
+    def growing(fd: int, size: int) -> bytes:
+        if not grown and stat.S_ISREG(os.fstat(fd).st_mode):
+            grown.append(True)
+            with log.open("ab") as more:
+                more.write(b"two\n")
+        return real(fd, size)
+
+    monkeypatch.setattr(os, "read", growing)
+    blobs = Counted()
+    undo = command(work, "true", blobs).undo
+    assert undo is not None
+    entry = manifest(blobs, undo["before"])["log.txt"]
+    assert entry["kept"] == "yes"
+    assert entry["blob"] == handle_of(b"one\ntwo\n")
+
+
+def test_a_file_past_the_bytes_bound_is_never_read(
+    work: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(tree_copy, "MOST_FILE_BYTES", 10)
+    (work / "big.txt").write_bytes(b"x" * 100)
+    real = os.read
+    reads: list[int] = []
+
+    def counted(fd: int, size: int) -> bytes:
+        if stat.S_ISREG(os.fstat(fd).st_mode):
+            reads.append(fd)
+        return real(fd, size)
+
+    monkeypatch.setattr(os, "read", counted)
+    assert command(work, "true").undo == {"kind": "no_copy", "v": 1}
+    assert reads == []
+
+
+def test_a_pipe_put_in_place_of_a_file_is_listed_as_other(
+    work: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A file the walk saw is swapped for a pipe before it is opened.
+    (work / "plain.txt").write_bytes(b"Made-up words.\n")
+    os.mkfifo(work / "swapped")
+    real = os.stat
+
+    def swapped(path: Any, *args: Any, **kwargs: Any) -> os.stat_result:
+        if path == "swapped":
+            return real("plain.txt", *args, **kwargs)
+        return real(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "stat", swapped)
+    blobs = Counted()
+    undo = command(work, "true", blobs).undo
+    assert undo is not None
+    assert manifest(blobs, undo["before"])["swapped"] == {"kind": "other"}
+
+
+def test_a_before_manifest_too_large_to_keep_runs_the_command_with_no_copy(
+    work: Path,
+) -> None:
+    class RefusesManifests(Counted):
+        async def put(self, data: bytes, media_type: str) -> BlobHandle | Failure:
+            if media_type == tree_copy.MANIFEST_TYPE:
+                return Failure(
+                    kind="too_large",
+                    effect="none",
+                    message="Past the made-up limit.",
+                    source="test",
+                )
+            return await super().put(data, media_type)
+
+    ran = ExecResult(0, None, b"", False, False, False)
+    fake = FakeExecutor(work, lambda _: ran)
+    tools = tools_on(work, executor=fake, blobs=RefusesManifests(), copies=True)
+    result = asyncio.run(tools.apply("shell", {"command": "true"}, PLAN))
+    assert isinstance(result, ToolResult)
+    assert result.undo == {"kind": "no_copy", "v": 1}
+    assert len(fake.commands) == 1
+
+
+def test_an_after_manifest_the_store_fails_keeps_the_result_with_no_undo(
+    work: Path,
+) -> None:
+    class FailsSecondPut(Counted):
+        async def put(self, data: bytes, media_type: str) -> BlobHandle | Failure:
+            if len(self.puts) == 1:
+                return Failure(
+                    kind="unavailable",
+                    effect="none",
+                    message="The made-up store is down.",
+                    source="test",
+                )
+            return await super().put(data, media_type)
+
+    ran = ExecResult(0, None, b"Made-up output.\n", False, False, False)
+    fake = FakeExecutor(work, lambda _: ran)
+    tools = tools_on(work, executor=fake, blobs=FailsSecondPut(), copies=True)
+    result = asyncio.run(tools.apply("shell", {"command": "true"}, PLAN))
+    assert isinstance(result, ToolResult)
+    assert (result.text, result.undo) == ("[exit code 0]\nMade-up output.\n", None)
+
+
+def test_a_name_that_is_not_utf_8_is_kept_exactly(work: Path) -> None:
+    name = b"caf\xe9.txt"
+    fd = os.open(os.fsencode(work) + b"/" + name, os.O_WRONLY | os.O_CREAT, 0o600)
+    os.close(fd)
+    blobs = Counted()
+    undo = command(work, "true", blobs).undo
+    assert undo is not None and undo["kind"] == "restore_tree"
+    assert list(manifest(blobs, undo["before"])) == [os.fsdecode(name)]
+
+
+def test_a_file_whose_second_read_fails_is_listed_as_changing(
+    work: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (work / "a.txt").write_bytes(b"Made-up words.\n")
+    real = os.read
+    reads: list[int] = []
+
+    def failing_later(fd: int, size: int) -> bytes:
+        if stat.S_ISREG(os.fstat(fd).st_mode):
+            reads.append(fd)
+            # The walk's hash reads twice: the bytes, then the end.
+            if len(reads) > 2:
+                raise OSError(5, "Made-up I/O error.")
+        return real(fd, size)
+
+    monkeypatch.setattr(os, "read", failing_later)
+    blobs = Counted()
+    undo = command(work, "true", blobs).undo
+    assert undo is not None
+    entry = manifest(blobs, undo["before"])["a.txt"]
+    assert (entry["kept"], entry["blob"]) == ("changing", None)

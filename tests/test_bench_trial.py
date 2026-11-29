@@ -62,12 +62,12 @@ from lamplighter.ports import (
     Usage,
     canonical_json,
 )
+from tests.builtin_kit import Counted
 from tests.model_by_request import ModelByRequest, assistant_turns, model_set
 from tests.own_folder_guard import MADE_UP_OWN
 from tests.redaction_kit import MADE_UP_KEY, NO_SECRETS, made_up_key
 from tests.run_history import inbound
 from tests.terminal_kit import Screen, typed
-from tests.test_tree_copy import Counted
 from tests.tooling_kit import with_tool_folders
 
 SETTINGS = Path(__file__).parents[1] / "lamplighter.toml"

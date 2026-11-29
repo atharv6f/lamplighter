@@ -11,7 +11,7 @@ import shutil
 import stat
 import tempfile
 import weakref
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -42,6 +42,8 @@ FILE_TOOLS = ("write_file", "edit_file")
 COMMAND_FILE = "launches.txt"
 
 type Key = tuple[str, str]
+# Awaited with where the run is, so a message can arrive there.
+type Arrive = Callable[[str], Awaitable[None]]
 type Snapshot = dict[str, bytes]
 
 
@@ -66,9 +68,12 @@ class RealFolder:
     def outside(self) -> Path:
         return self.root / "outside"
 
-    def tools(self, blobs: BlobStore) -> "FolderTools":
-        """Give a new process's tools, which note what they start and change."""
-        return FolderTools(self, blobs)
+    def tools(self, blobs: BlobStore, arrival: Arrive) -> "FolderTools":
+        """Give a new process's tools, which note what they start and change.
+
+        `arrival` is awaited with `command` right before each command starts.
+        """
+        return FolderTools(self, blobs, arrival)
 
     def release(self) -> None:
         """Close the handles on the work folder that a gone process left open.
@@ -166,10 +171,12 @@ def _happened(row: Effect) -> bool:
 class FolderTools:
     """The built-in tools on the folder, noting each start and each change."""
 
-    def __init__(self, folder: RealFolder, blobs: BlobStore) -> None:
+    def __init__(self, folder: RealFolder, blobs: BlobStore, arrival: Arrive) -> None:
         self._folder = folder
         self._applying: Key | None = None
-        executor = _StartsNoted(DirectExecutor(folder.work, SystemClock()), self)
+        executor = _StartsNoted(
+            DirectExecutor(folder.work, SystemClock()), self, arrival
+        )
         settings = settings_for(folder.work)
         self._inner = BuiltinTools(
             settings,
@@ -221,11 +228,13 @@ class FolderTools:
 class _StartsNoted:
     """The direct executor, telling the tools each time a command was started."""
 
-    def __init__(self, inner: Executor, tools: FolderTools) -> None:
+    def __init__(self, inner: Executor, tools: FolderTools, arrival: Arrive) -> None:
         self._inner = inner
         self._tools = tools
+        self._arrival = arrival
 
     async def run(self, command: Command) -> ExecResult | Failure:
+        await self._arrival("command")
         ran = await self._inner.run(command)
         if isinstance(ran, ExecResult):
             self._tools.command_started()
