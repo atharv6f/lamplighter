@@ -23,6 +23,7 @@ from lamplighter.core import (
     NO_JOBS,
     JobsReading,
     RunSpec,
+    WakePages,
     first_reading,
     job_inbound,
     job_of,
@@ -401,9 +402,12 @@ def job_spec(
     return dataclasses.replace(spec, wake=_wake_of(row, job))
 
 
-def _wake_of(row: OccurrenceRow, job: ScheduledJob) -> CheckRef | None:
-    # A row whose wake test was missing is refused before its run starts,
-    # as one whose check was missing is.
+def _wake_of(row: OccurrenceRow, job: ScheduledJob) -> CheckRef | WakePages | None:
+    # A job has a wake test or pages, never both. A row whose wake test was
+    # missing is refused before its run starts, as one whose check was
+    # missing is.
+    if job.wake_on_change is not None:
+        return WakePages(job.wake_on_change)
     if job.wake_test is None or row.wake_hash in (None, MISSING_CHECK):
         return None
     return CheckRef(job.wake_test, row.wake_hash)

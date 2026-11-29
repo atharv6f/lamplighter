@@ -114,6 +114,8 @@ class JobLedger(Protocol):
       ever held a row for.
     - `of_session` gives the claimed row whose session is the one named, in
       its state now, or None when no row names that session.
+    - `newest_ok` gives the job's row in `ok` with the newest `due_at`, or
+      None when the job has none. A job has one row for each due time.
     - An expected failure is returned, never raised.
     """
 
@@ -156,6 +158,10 @@ class JobLedger(Protocol):
 
     async def of_session(self, session_id: str) -> OccurrenceRow | None | Failure:
         """Give the row whose run is that session, or None for any other session."""
+        ...
+
+    async def newest_ok(self, job_id: str) -> OccurrenceRow | None | Failure:
+        """Give the job's newest row that ended `ok`, or None when none did."""
         ...
 
 

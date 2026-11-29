@@ -247,7 +247,7 @@ async def _routing_move(
                 session_id, view, move.stops, move.new_session, deps
             )
         case WakeTest():
-            return await wake_test(session_id, view, move, deps)
+            return await wake_test(session_id, view, move, spec, deps)
         case StartRun():
             return await start_run(
                 session_id, view, move.messages, move.new_session, spec, deps

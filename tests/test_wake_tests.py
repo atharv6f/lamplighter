@@ -201,7 +201,7 @@ def test_a_saved_wake_answer_leads_to_the_run_and_nothing_new_to_routing() -> No
     caps = CapsReached(None, None)
     move = next_move(view, rows, WAKING, TOOLS, AT, caps)
     assert isinstance(move, WakeTest)
-    assert move.ref == WAKING.wake
+    assert move.test == WAKING.wake
     tested = dataclasses.replace(view, wake_checks=frozenset({ROW_EVENT}))
     assert isinstance(next_move(tested, rows, WAKING, TOOLS, AT, caps), StartRun)
     # Nothing new carries the message's id, which routes the message.

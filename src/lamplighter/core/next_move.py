@@ -53,7 +53,7 @@ from lamplighter.core.reply_shape import (
 )
 from lamplighter.core.route_signals import ending_signal
 from lamplighter.core.route_step import is_private, profiles
-from lamplighter.core.run_spec import RunSpec
+from lamplighter.core.run_spec import RunSpec, WakePages
 from lamplighter.core.run_view import (
     Answer,
     ContextTooLarge,
@@ -104,7 +104,7 @@ class WakeTest:
     """Run the job's wake test before its message starts a run, and save its answer."""
 
     row: InboxEntry
-    ref: CheckRef
+    test: CheckRef | WakePages
 
 
 @dataclass(frozen=True, slots=True)

@@ -6,7 +6,13 @@ import hashlib
 import sqlite3
 from pathlib import Path
 
-from lamplighter.adapters import FakeCheck, HeldCheck, ScriptedReply
+from lamplighter.adapters import (
+    FakeCheck,
+    HeldCheck,
+    ScriptedReply,
+    ScriptedTool,
+    ScriptedTools,
+)
 from lamplighter.adapters.in_memory import InMemoryJobLedger
 from lamplighter.adapters.sqlite import SqliteEventLog, SqliteJobLedger, open_database
 from lamplighter.app.chat import Tooling
@@ -15,6 +21,7 @@ from lamplighter.app.main import service_parts
 from lamplighter.app.service import run_service
 from lamplighter.core import UPCASTERS
 from lamplighter.ports import (
+    NOTHING_NEW,
     RUN_STARTED,
     USER_MESSAGE,
     BlobStore,
@@ -28,6 +35,7 @@ from lamplighter.ports import (
     Plan,
     ToolProvider,
     ToolResult,
+    ToolSpec,
 )
 from tests.fake_clock import FakeClock
 from tests.footer_kit import passed
@@ -202,6 +210,60 @@ def test_a_job_whose_wake_test_finds_nothing_new_is_skipped_unseen(
     assert [event.type for event in events] == ["session_started", "wake_checked"]
     assert made.model.begun == 0
     assert sent_starting(made.api, "") == []
+
+
+PAGE = "https://example.com/made-up-notes"
+FETCH = ToolSpec(
+    name="web_fetch",
+    description="Fetch a made-up page.",
+    arguments_schema={"type": "object", "properties": {"url": {"type": "string"}}},
+)
+
+
+def test_a_job_runs_when_its_page_is_new_and_not_again_for_the_same_page(
+    short_tmp: Path,
+) -> None:
+    made = served(short_tmp)
+    fetched: list[str] = []
+
+    async def fetch(arguments: JsonObject) -> ToolResult:
+        fetched.append(str(arguments.get("url")))
+        return ToolResult("URL: made-up\n\nTwo notes.", is_error=False, effect="none")
+
+    built = made.parts.tooling
+
+    def fetching(blobs: BlobStore) -> Tooling:
+        tools = ScriptedTools([ScriptedTool(FETCH, fetch)])
+        return dataclasses.replace(built(blobs), tools=tools)
+
+    parts = dataclasses.replace(made.parts, tooling=fetching)
+
+    async def scene() -> int:
+        (made.folder / JOBS_FILE).write_text(JOBS + f'wake_on_change = ["{PAGE}"]\n')
+        running = asyncio.ensure_future(run_service(made.config, parts))
+        # The first occurrence has no good run to compare with, so it runs;
+        # the next, five minutes on, finds the same page and is skipped.
+        await until_in_time(lambda: len(fetched) == 2, made.clock, "fetch twice")
+        # A tick or two more, so the turn's end settles the occurrence.
+        for _ in range(40):
+            await made.clock.advance(1.0)
+            await asyncio.sleep(0.002)
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scene()) == 0
+    assert fetched == [PAGE, PAGE]
+    assert len(sent_starting(made.api, "Answer 1.")) == 1
+    skipped, ran = ledger_rows(made.folder)
+    assert (ran.state, skipped.state, skipped.reason) == ("ok", "skipped", NOTHING_NEW)
+    checks = [
+        event.payload
+        for row in (ran, skipped)
+        for event in session_events(made.folder, row.session_id or "")
+        if event.type == "wake_checked"
+    ]
+    assert [check["result"] for check in checks] == ["wake", "nothing_new"]
+    assert checks[0]["pages"] == checks[1]["pages"]
 
 
 # Once a day at 03:00 UTC, which is 16:45 in the owner's zone, so it does

@@ -9,6 +9,15 @@ from lamplighter.core.route_table import NamedModel, Route
 from lamplighter.ports import CLAIMS, CLAIMS_CHECK_HASH, CheckRef, JsonObject
 
 type RunKind = Literal["chat", "trial"]
+
+
+@dataclass(frozen=True, slots=True)
+class WakePages:
+    """The pages whose change wakes a job, in the order of its file."""
+
+    urls: tuple[str, ...]
+
+
 # The claim check, named as a check that is a file would be: it has no
 # file, so its hash is the hash of its rules.
 CLAIMS_REF = CheckRef(CLAIMS, CLAIMS_CHECK_HASH)
@@ -75,10 +84,11 @@ class RunSpec:
     check whatever the spec says, so a job's script never judges what you
     asked for yourself.
 
-    `wake` is the wake test of a job's run, with the hash its file had at
-    the claim, which is run before the run starts, or None for a run with
-    none. It is not in the config id: it decides whether a run starts,
-    and nothing of how a run behaves once it has.
+    `wake` is the wake test of a job's run, run before the run starts: its
+    script, with the hash its file had at the claim, or the pages whose
+    change wakes it. It is None for a run with none. It is not in the
+    config id: it decides whether a run starts, and nothing of how a run
+    behaves once it has.
     """
 
     config_id: str
@@ -104,7 +114,7 @@ class RunSpec:
     work_dir: str
     kind: RunKind
     check: CheckRef
-    wake: CheckRef | None
+    wake: CheckRef | WakePages | None
 
     def model(self, name: str) -> NamedModel:
         """Give the model entry of this name. The settings name each one once."""

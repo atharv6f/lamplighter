@@ -28,7 +28,7 @@ from lamplighter.app.job_ticker import (
     job_settings,
     job_spec,
 )
-from lamplighter.core import CLAIMS_REF, UPCASTERS
+from lamplighter.core import CLAIMS_REF, UPCASTERS, WakePages
 from lamplighter.ports import (
     JOBS_CHANNEL,
     USER_MESSAGE,
@@ -610,3 +610,15 @@ def test_a_job_s_run_names_its_wake_test_with_the_hash_kept_at_the_claim(
     # A row whose test was missing is refused, and so has no test to run.
     missing = dataclasses.replace(woken, wake_hash="missing", state="refused")
     assert job_spec(config, missing, tooling, tooling, "rev", False).wake is None
+
+
+def test_a_job_that_wakes_on_page_changes_names_its_pages_in_order(
+    tmp_path: Path,
+) -> None:
+    config = service_config(tmp_path)
+    tooling = tooling_for(config, StubTools(FakeClock()))(InMemoryBlobStore(MOST))
+    pages = 'wake_on_change = ["https://example.com/b", "https://example.com/a"]'
+    spec = job_spec(config, job_row(pages), tooling, tooling, "rev", False)
+    plain = job_spec(config, job_row(), tooling, tooling, "rev", False)
+    assert spec.wake == WakePages(("https://example.com/b", "https://example.com/a"))
+    assert spec.config_id == plain.config_id

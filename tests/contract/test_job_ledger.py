@@ -350,3 +350,20 @@ def test_a_claimed_row_is_found_by_its_session_in_its_state_now(
     found = ok(run(ledger.of_session(claimed.session_id)))
     assert found == dataclasses.replace(claimed, state="ok", ended_at=LATER)
     assert ok(run(ledger.of_session(job_session_id("c@2026-11-30T06:00:00Z")))) is None
+
+
+def test_the_newest_row_of_a_job_that_ended_ok_is_found(ledger: JobLedger) -> None:
+    keys = (
+        "a@2026-11-30T06:00:00Z",
+        "a@2026-11-30T07:00:00Z",
+        "a@2026-11-30T08:00:00Z",
+        "a@2026-11-30T09:00:00Z",
+        "b@2026-11-30T10:00:00Z",
+    )
+    tick(ledger, [row(key) for key in keys])
+    for key, to in zip(keys, ("ok", "ok", "failed", "running", "ok"), strict=True):
+        run(ledger.move(key, to, None, LATER))
+    found = ok(run(ledger.newest_ok("a")))
+    assert found is not None
+    assert (found.key, found.state) == ("a@2026-11-30T07:00:00Z", "ok")
+    assert run(ledger.newest_ok("c")) is None

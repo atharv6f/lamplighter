@@ -16,6 +16,7 @@ from lamplighter.ports import (
     HealthCheck,
     IdSource,
     Inbox,
+    JobLedger,
     ModelClient,
     Outbox,
     ToolProvider,
@@ -38,7 +39,8 @@ class Deps:
     for an undo you said yes to. A caller that never undoes, such as a
     trial of the bench, leaves it out. `check` runs a job's own check. A
     caller that never carries on a job's run, such as a trial, leaves it
-    out.
+    out. `jobs` is the job ledger, which a test of a job's pages reads its
+    last good run from. Only the service, which runs jobs, gives it.
     """
 
     log: EventLog
@@ -56,3 +58,4 @@ class Deps:
     daily_cap: Callable[[], Awaitable[CapsReached | Failure]] = never_reached
     undoer: Undoer | None = None
     check: Check | None = None
+    jobs: JobLedger | None = None
