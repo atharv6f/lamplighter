@@ -20,11 +20,14 @@ check refuses fails the test, with the place it was saved.
 - `test_after_a_trim` and `test_after_a_compaction`: a limit of 12,000
   tokens, and a step right after the reduction, in a tool loop whose
   newest reply lost its reasoning to it. Both must be accepted and whole.
-  Two short scripted steps, then the real model reads pages of 4,000 and
-  2,000 characters until the limit, about 4 and 10 to 20 steps. About
-  15 cents and 30 to 80 cents, and never more than $1 each. The real
-  estimate counts most text high, so the history must grow past the real
-  count first.
+  Two short scripted steps, then the real model reads pages. For the
+  trim, pages of 4,000 characters grow the history to the limit, in
+  about 4 steps and 15 cents. The real estimate counts most text high,
+  so the history must grow past the real count first. For the summary,
+  the step after the first live reply that reasons is answered as the
+  API answers a prompt over its limit, so the loop sums up at once and
+  makes the step again: about 4 live calls and 10 cents. Each stops at
+  $1.
 - `test_compaction`: a made-up history of about 60,000 tokens is summed
   up. The summary must be whole and the request after it must fit, and
   the next step must read the front from the cache. Its words against
@@ -45,12 +48,13 @@ import dataclasses
 import os
 import random
 import re
-from collections.abc import AsyncGenerator, Sequence
+from collections.abc import AsyncGenerator, Callable, Sequence
 from pathlib import Path
 
 import pytest
 
 from lamplighter.adapters import (
+    ScriptedBreak,
     ScriptedModel,
     ScriptedReply,
     ScriptedTool,
@@ -69,7 +73,7 @@ from lamplighter.core.event_types import (
 )
 from lamplighter.core.reductions import summary_of
 from lamplighter.core.reply import Reply
-from lamplighter.core.reply_shape import is_whole
+from lamplighter.core.reply_shape import is_whole, tool_calls
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.ports import (
     ErrorEvent,
@@ -122,18 +126,6 @@ READ_PAGE = ToolSpec(
         "properties": {"page": {"type": "integer"}},
         "required": ["page"],
     },
-)
-# A whole copy of each page, for the test whose history must grow past
-# what a trim can take out.
-# Copying alone is easy enough that the model was seen to stop reasoning
-# after a few pages, so the reply before the summary had none to lose. A
-# total to keep gives each step some work to do.
-COPY_ASK = (
-    "Read the pages of the made-up report with read_page, page 1 first, one"
-    " page per reply, until it says there are no more pages. In each reply,"
-    " copy out the page before word for word, add up the numbers on it, and"
-    " give the total of all the pages so far, then read the next one. At"
-    " the end, tell me in one line how many pages you read and that total."
 )
 # Each page names how many there are, so the model reads on rather than
 # deciding the report has ended.
@@ -250,6 +242,58 @@ class Played:
         number = page if isinstance(page, int) else 0
         text = f"Page {number} of {PAGES}: " + prose(number, self._page_size)
         return ToolResult(text=text, is_error=False, effect="none")
+
+
+# The API's answer to a prompt over its limit, played by the test.
+TOO_LARGE = Failure(
+    kind="too_large", effect="none", message="The prompt is too long.", source="test"
+)
+# Live replies with no reasoning before a forced test stops reading: every
+# first live step so far had some.
+MOST_TRIES = 4
+
+
+class RefusedOnce(Played):
+    """A session whose step after the first live tool call that reasons is too large.
+
+    The loop answers that failure with a summary and the same step again,
+    as it would for a real prompt over the API's limit, so the reply that
+    reasoned loses its reasoning to the summary. Only a whole reply that
+    calls a tool counts, since only that one is kept for the step after.
+    The tool says there are no more pages after the summary, or once
+    `MOST_TRIES` live calls have been made with none that counts.
+    """
+
+    def __init__(self, live: ModelClient) -> None:
+        super().__init__(live, seed_steps(2, 200), 2_000, COMPACTION)
+        self.reasoned: Reply | None = None
+        self.again: ModelRequest | None = None
+
+    async def stream(self, request: ModelRequest) -> AsyncGenerator[ModelEvent]:
+        found = replies(await self.events())
+        newest = found[-1][1] if found else None
+        if self.reasoned is None and newest is not None and reasons_to_call(newest):
+            self.reasoned = newest
+            refused = ScriptedBreak((), TOO_LARGE)
+            played = ScriptedModel(self.profile, [refused], random.Random(0))
+            async for event in played.stream(request):
+                yield event
+            return
+        later = self.reasoned is not None and self.again is None
+        if later and not is_summary(request):
+            self.again = request
+        async for event in super().stream(request):
+            yield event
+
+    async def _read_page(self, arguments: JsonObject) -> ToolResult:
+        if self.reasoned is None and self.live_calls >= MOST_TRIES:
+            return ToolResult(text=NO_MORE, is_error=False, effect="none")
+        return await super()._read_page(arguments)
+
+
+def reasons_to_call(reply: Reply) -> bool:
+    reasoned = any(isinstance(part, ReasoningPart) for part in reply.message.parts)
+    return reasoned and is_whole(reply) and bool(tool_calls(reply))
 
 
 @pytest.fixture
@@ -403,15 +447,14 @@ def test_three_steps(config: Config) -> None:
     assert all(reads_the_front(n) for n in read[1:]), read
 
 
-def at_twelve_thousand(
-    config: Config, seed: list[ScriptedReply], page: int, stop_on: str, ask: str
-) -> tuple[tuple[Event, ...], Played]:
-    async def measured() -> tuple[tuple[Event, ...], Played]:
+def at_twelve_thousand[P: Played](
+    config: Config, session: Callable[[ModelClient], P]
+) -> tuple[tuple[Event, ...], P]:
+    async def measured() -> tuple[tuple[Event, ...], P]:
         models = build_models(config, os.environ["ANTHROPIC_API_KEY"], SystemClock())
         try:
-            live = models.clients[config.default_model().name]
-            played = Played(live, seed, page, stop_on)
-            await played.run(spec_for(config, 12_000, 40, 1_000_000), ask, "m1")
+            played = session(models.clients[config.default_model().name])
+            await played.run(spec_for(config, 12_000, 40, 1_000_000), ASK, "m1")
             return await played.events(), played
         finally:
             await models.close()
@@ -425,7 +468,7 @@ def at_twelve_thousand(
 def test_after_a_trim(config: Config) -> None:
     # Large results, which a trim stubs.
     events, _ = at_twelve_thousand(
-        config, seed_steps(2, 200), 4_000, CONTEXT_TRIMMED, ASK
+        config, lambda live: Played(live, seed_steps(2, 200), 4_000, CONTEXT_TRIMMED)
     )
     before, after = around(events, CONTEXT_TRIMMED)
     assert reasoning_lost(before), "inconclusive: the reply before had no reasoning"
@@ -433,16 +476,25 @@ def test_after_a_trim(config: Config) -> None:
 
 
 def test_after_a_compaction(config: Config) -> None:
-    # The real model's own copies of the pages, which no trim stubs, grow
-    # the history until only a summary can take them out. A trim may come
-    # first: it stubs the pages, and the copies grow on.
-    events, played = at_twelve_thousand(
-        config, seed_steps(2, 200), 2_000, COMPACTION, COPY_ASK
-    )
+    # The test, not the history's growth, picks the reply whose reasoning
+    # the summary drops: a model asked for no long text reasons on its
+    # first live steps, and long text of any kind was refused by the API's
+    # check for reasoning written out.
+    events, played = at_twelve_thousand(config, RefusedOnce)
+    reasoned = played.reasoned
+    assert reasoned is not None, "inconclusive: no live tool call had reasoning"
     check_summary(events, played, 12_000)
-    before, after = around(events, COMPACTION)
-    assert reasoning_lost(before), "inconclusive: the reply before had no reasoning"
-    check_accepted(after)
+    again = played.again
+    assert again is not None, "no step after the summary"
+    parts = [part for message in again.messages for part in message.parts]
+    kept = {part.id for part in parts if isinstance(part, ToolCallPart)}
+    calls = {part.id for part in tool_calls(reasoned)}
+    assert calls and calls <= kept, "the reply that reasoned was not kept"
+    assert not any(isinstance(part, ReasoningPart) for part in parts), parts
+    summary = next(event for event in events if event.type == COMPACTION)
+    after = [reply for event, reply in replies(events) if event.seq > summary.seq]
+    assert after, "no reply after the summary"
+    check_accepted(after[0])
 
 
 def test_compaction(config: Config) -> None:
