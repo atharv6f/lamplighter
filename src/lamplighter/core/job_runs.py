@@ -10,9 +10,10 @@ from dataclasses import dataclass
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+from lamplighter.core.attempts import attempt_of
 from lamplighter.core.event_types import APPROVAL_EXPIRED, CHECK_VERDICT, REPLY_READY
 from lamplighter.core.progress_text import open_run_id
-from lamplighter.core.run_view import attempt_of, view_of
+from lamplighter.core.run_view import view_of
 from lamplighter.ports import (
     JOBS_CHANNEL,
     NOTHING_NEW,

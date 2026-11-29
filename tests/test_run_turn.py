@@ -211,7 +211,7 @@ EXPECTED: list[tuple[object, ...]] = [
     (17, "reply_ready",
      {"text": passed(ANSWER),
       "kind": "reply", "run_reason": "done", "run_detail": "", "held": False,
-      "repair": False},
+      "repair": False, "own_text": None},
      RUN, 3, None, None, AFTER_WAIT),
     (18, "run_end", {"reason": "done", "detail": ""},
      RUN, 3, None, None, AFTER_WAIT),
@@ -494,6 +494,7 @@ def test_a_stop_behind_a_message_waits_for_the_run_the_message_starts() -> None:
             "run_detail": "",
             "held": False,
             "repair": False,
+            "own_text": None,
         }
         assert await loop.inbox.pending() == ()
 

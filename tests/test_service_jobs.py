@@ -185,8 +185,12 @@ def test_a_job_s_run_is_judged_by_the_check_it_names_as_claimed(
     assert [ref for ref, _ in check.calls] == [CheckRef("notes-tidy", held.hash)] * 3
     assert all(result.job_id == "notes" for _, result in check.calls)
     (reply,) = sent_starting(made.api, "Answer 3.")
+    # The one reply that reaches you reports the two attempts it follows.
     assert reply == (
-        "Answer 3.\n\n[Check: fail, notes-tidy, necessary only, not measured,"
+        "Answer 3.\n\n[Earlier attempts of this job:]"
+        "\n[First attempt: fail. The reply was judged fail.]"
+        "\n[Repair 1: fail. The reply was judged fail.]"
+        "\n\n[Check: fail, notes-tidy, necessary only, not measured,"
         " read the reply.]\n[The reply was judged fail.]\n\n(job notes, due 21:25)"
     )
 
@@ -220,8 +224,11 @@ def test_a_job_whose_check_fails_once_is_repaired_and_only_the_repair_is_sent(
         return await ended(running)
 
     assert asyncio.run(scene()) == 0
-    # The failed attempt was held: its reply never reached Telegram.
+    # The failed attempt was held: its reply never reached Telegram, and
+    # the repair's reply says what became of it.
     assert sent_starting(made.api, "Answer 1.") == []
+    (reply,) = sent_starting(made.api, "Answer 2.")
+    assert "\n\n[Earlier attempts of this job:]\n[First attempt: fail." in reply
     assert [result.attempt for _, result in check.calls] == [0, 1]
     (row,) = ledger_rows(made.folder)
     assert (row.state, row.reason) == ("ok", None)

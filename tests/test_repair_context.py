@@ -71,6 +71,7 @@ def repaired(*results: str) -> History:
     )
     judged = history.add("check_verdict", verdict_payload(verdict, 0))
     history.ready(HELD, held=True, repair=True)
+    own(history, "First try.")
     history.end()
     history.start("[Repair 1 of 2.]\nBrief.", "m2", "run-2", trigger="repair")
     repair = {"attempt": 1, "verdict_seq": judged.seq}
@@ -79,6 +80,13 @@ def repaired(*results: str) -> History:
         first, payload={**first.payload, "repair": repair}
     )
     return history
+
+
+def own(history: History, text: str) -> None:
+    """Give the last `reply_ready` its own text, apart from what is shown under it."""
+    ready = history.events[-1]
+    payload = {**ready.payload, "own_text": text}
+    history.events[-1] = dataclasses.replace(ready, payload=payload)
 
 
 def wrapped(text: str) -> str:
@@ -94,7 +102,8 @@ def test_a_repair_is_told_the_held_reply_and_each_line_of_evidence() -> None:
         history.events[-1].seq,
     )
     assert shown.check_message == wrapped(
-        f"The last attempt's reply:\n{HELD}\n\nThe check's evidence:\n"
+        # The reply's own text, without the footer under it.
+        "The last attempt's reply:\nFirst try.\n\nThe check's evidence:\n"
         "Only 9 of 12 headings.\nnotes/release.md was written."
     )
     assert shown.evidence == (
@@ -191,7 +200,9 @@ def test_a_repair_s_model_reads_only_its_brief_and_the_check_s_message() -> None
     brief, told = only.parts
     assert isinstance(brief, TextPart) and isinstance(told, TextPart)
     assert brief.text == repair_inbound(ROW, found).text
+    # The held reply is told as the model wrote it, without its footer.
     (ready,) = [e for e in of_type(loop, "reply_ready") if e.payload["held"]]
+    assert ready.payload["text"] != "First try."
     (verdict, _) = of_type(loop, "check_verdict")
     items = verdict.payload["evidence"]
     assert isinstance(items, list)
@@ -200,7 +211,7 @@ def test_a_repair_s_model_reads_only_its_brief_and_the_check_s_message() -> None
         "\n".join(
             (
                 "The last attempt's reply:",
-                str(ready.payload["text"]),
+                "First try.",
                 "",
                 "The check's evidence:",
                 *lines,
@@ -251,7 +262,10 @@ def test_a_second_repair_is_told_the_reply_of_the_attempt_it_repairs() -> None:
         tainted=False,
     )
     judged = history.add("check_verdict", verdict_payload(verdict, 1))
-    history.ready("Second try.", held=True, repair=True)
+    # Its text holds the report of the attempt before it, which it is not told.
+    report = "Second try.\n\n[Earlier attempts of this job:]\n[First attempt: fail.]"
+    history.ready(report, held=True, repair=True)
+    own(history, "Second try.")
     history.end()
     history.start("[Repair 2 of 2.]\nBrief.", "m3", "run-3", trigger="repair")
     first = history.events[-1]

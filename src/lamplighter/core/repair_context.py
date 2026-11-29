@@ -2,9 +2,10 @@
 
 A repair starts fresh: its model reads the session only from the
 repair's own `run_started` on, so nothing of the failed attempt's steps
-steers it. What it is told of that attempt is the held reply and the
-check's evidence, both wrapped as outside text, since the reply and the
-evidence may quote files the attempt wrote and pages it read.
+steers it. What it is told of that attempt is its reply, as the model
+wrote it with no footer or report under it, and the check's evidence,
+both wrapped as outside text, since the reply and the evidence may
+quote files the attempt wrote and pages it read.
 """
 
 import json
@@ -42,7 +43,7 @@ def repair_shown(events: Sequence[Event]) -> RepairShown | None:
     """Give what the open run is shown of the attempt it repairs, or None.
 
     None is for a session with no open run, or an open run that is no
-    repair. Raises ValueError for a repair whose verdict or held reply is
+    repair. Raises ValueError for a repair whose verdict or reply is
     not in the log, since a repair's row is put only after both are saved.
     """
     started = _open_run_started(events)
@@ -64,7 +65,7 @@ def repair_shown(events: Sequence[Event]) -> RepairShown | None:
     told = "\n".join(
         (
             harness_texts.REPAIR_LAST_REPLY_LINE,
-            _text(ready, "text"),
+            _text(ready, "own_text"),
             "",
             harness_texts.REPAIR_EVIDENCE_LINE,
             *lines,

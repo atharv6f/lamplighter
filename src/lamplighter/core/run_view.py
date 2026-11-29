@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 
+from lamplighter.core.attempts import Attempt, attempt_of, earlier_attempts
 from lamplighter.core.event_types import (
     APPROVAL_ANSWERED,
     APPROVAL_ASKED,
@@ -282,7 +283,9 @@ class RunView:
     and never one under other settings. It is None for any other run.
     `repaired_choice` is, for a repair, the last choice of a model of the
     attempt it repairs, from which its own first choice moves up, or None
-    when that attempt made none.
+    when that attempt made none. `earlier` are, for a repair, the chain's
+    attempts before it, oldest first, which its reply reports and its
+    footer covers. It is empty for any other run.
     """
 
     last_seq: int
@@ -302,6 +305,7 @@ class RunView:
     attempt: int = 0
     took_yours: bool = False
     repaired_choice: LastChoice | None = None
+    earlier: tuple[Attempt, ...] = ()
     first_attempt_config_id: str | None = None
     step: int = 0
     used_ms: int = 0
@@ -387,6 +391,7 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
             first_attempt_config_id=_first_attempt_config_id(events),
             session_size=_session_size(run, 0),
             repaired_choice=_repaired_choice(events, view.attempt - 1),
+            earlier=earlier_attempts(events, view.attempt),
         )
     except ValueError:
         return Failure(
@@ -520,18 +525,6 @@ def _first_attempt_config_id(events: Sequence[Event]) -> str:
             if isinstance(found, str):
                 return found
     raise ValueError("a repair runs in a session with no first attempt")
-
-
-def attempt_of(started: Event) -> int:
-    """Give the attempt a `run_started` saved: 0 for a job's brief or a run of yours.
-
-    Read through the upcasters, every one holds it, so one without it is
-    a broken log and raises ValueError.
-    """
-    found = started.payload.get("attempt")
-    if not isinstance(found, int) or isinstance(found, bool) or found < 0:
-        raise ValueError("a run_started holds no attempt")
-    return found
 
 
 def _is_yours(event: Event) -> bool:

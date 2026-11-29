@@ -132,6 +132,7 @@ def ends(ran: Ran, reason: str, detail: str, text: str) -> None:
         "run_detail": detail,
         "held": False,
         "repair": False,
+        "own_text": None,
     }
 
 

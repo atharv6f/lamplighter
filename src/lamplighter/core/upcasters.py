@@ -49,9 +49,10 @@ def _user_message_from_2(payload: JsonObject, at: str) -> JsonObject:
 
 
 def _reply_ready_from_1(payload: JsonObject, at: str) -> JsonObject:
-    # Before repairs, every reply was sent, and no repair followed one.
+    # Before repairs, every reply was sent and no repair followed one, so
+    # none kept its own text apart.
     del at
-    return {**payload, "held": False, "repair": False}
+    return {**payload, "held": False, "repair": False, "own_text": None}
 
 
 def _model_request_from_1(payload: JsonObject, at: str) -> JsonObject:

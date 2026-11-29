@@ -296,6 +296,7 @@ class MadeUpRun:
                 "run_detail": detail,
                 "held": False,
                 "repair": False,
+                "own_text": None,
             },
         )
 
