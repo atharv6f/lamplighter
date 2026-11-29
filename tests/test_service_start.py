@@ -7,14 +7,17 @@ import os
 from datetime import timedelta
 from pathlib import Path
 
+import httpx
 import pytest
 
 from lamplighter.adapters.telegram import TelegramChannel
 from lamplighter.adapters.telegram.text import REPEAT_LINE
+from lamplighter.app import service as service_module
 from lamplighter.app.heartbeat_file import HEARTBEAT_FILE, write_heartbeat
 from lamplighter.app.owner import Owner
 from lamplighter.app.safe_mode import STARTS_FILE
 from lamplighter.app.service import (
+    CANCEL_BOUND_S,
     EXIT_CRASH,
     EXIT_LOCK_HELD,
     EXIT_STORE,
@@ -289,3 +292,51 @@ def test_status_on_telegram_gives_the_status_text(short_tmp: Path) -> None:
         "Today (UTC): $0.00 of $3.00, 1 of 100 runs.",
         "Heartbeat: not set up.",
     ]
+
+
+def test_a_stop_past_its_bound_ends_the_commands_and_still_exits_0(
+    short_tmp: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    free = asyncio.Event()
+    reached = [False]
+    cancels = [0]
+
+    async def stubborn(request: httpx.Request) -> httpx.Response:
+        # A send that does not end on a cancel, as a thread stuck in a write.
+        if request.url.path.endswith("/sendMessage"):
+            reached[0] = True
+            while not free.is_set():
+                try:
+                    await free.wait()
+                except asyncio.CancelledError:
+                    cancels[0] += 1
+        return await inner.handle_async_request(request)
+
+    async def scene(made: Served) -> int:
+        try:
+            return await stopped_past_its_bound(made)
+        finally:
+            # Freed, so this test's own loop can end.
+            free.set()
+
+    async def stopped_past_its_bound(made: Served) -> int:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        made.api.message("Hello.")
+        await until(lambda: reached[0], "send")
+        stop_politely()
+        start = made.clock.seconds
+        while not running.done():
+            await made.clock.advance(1.0)
+            assert made.clock.seconds - start < bound + 2 * CANCEL_BOUND_S
+        assert cancels[0] > 0
+        return await ended(running)
+
+    # A bound shorter than the sender's own, so the stop goes past it.
+    bound = SENDER_BOUND_S / 2
+    monkeypatch.setattr(service_module, "STOP_BOUND_S", bound)
+    made = served(short_tmp)
+    inner = made.api.transport
+    made.api.transport = httpx.MockTransport(stubborn)
+    assert asyncio.run(scene(made)) == 0
+    # A stop past its bound is still polite: the count of starts is emptied.
+    assert starts_in(made.folder) == []

@@ -35,7 +35,9 @@ def _logging_put_back() -> Iterator[None]:
     handlers, level = list(root.handlers), root.level
     quiet = {name: logging.getLogger(name).level for name in _QUIETED}
     hook = sys.excepthook
+    raising = logging.raiseExceptions
     yield
+    logging.raiseExceptions = raising
     for added in root.handlers:
         if added not in handlers:
             # The service's log file is closed, not left open.

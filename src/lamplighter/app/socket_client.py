@@ -18,6 +18,8 @@ NOT_REACHED = (
 )
 ENDED = "[The service ended this chat.]"
 LEAVE_CODE = 130
+STATUS_S = 10.0
+NO_STATUS = "The service did not give its status within 10 seconds."
 _KINDS = ("reply", "notice", "approval_request")
 
 
@@ -69,6 +71,35 @@ async def attach(
         sending.close()
         with contextlib.suppress(OSError):
             await sending.wait_closed()
+
+
+async def ask_status(path: Path, frame_bytes: int) -> str | None:
+    """Give the running service's status text, or None when no service answers.
+
+    A service that refuses the ask, as one of another version does, gives
+    its refusal, since it is running.
+
+    A service that takes the connection but gives no status within ten
+    seconds gives `NO_STATUS`, so a stuck service is not shown as gone.
+    """
+    try:
+        reader, sending = await asyncio.open_unix_connection(path, limit=frame_bytes)
+    except OSError:
+        return None
+    try:
+        if not await _write(sending, {"v": VERSION, "type": "status"}):
+            return None
+        answer = await asyncio.wait_for(_read(reader), STATUS_S)
+    except TimeoutError:
+        return NO_STATUS
+    finally:
+        sending.close()
+        with contextlib.suppress(OSError):
+            await sending.wait_closed()
+    if answer is None or answer.get("type") not in ("status", "refused"):
+        return None
+    # A refusal, such as of another version, comes from a running service.
+    return _text(answer)
 
 
 class _Chat:

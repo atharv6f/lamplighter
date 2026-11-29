@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from lamplighter.core.event_types import MODEL_RESPONSE
+from lamplighter.core.event_types import COMPACTION, MODEL_RESPONSE
 from lamplighter.ports import RUN_STARTED, Clock, Event, EventLog, Failure, utc_text
 
 # How many events one read of the log gives while the tally catches up.
@@ -51,7 +51,8 @@ class DayTally:
                 continue
             if day > self._day:
                 self._day, self._micro_dollars, self._runs = day, 0, 0
-            if event.type == MODEL_RESPONSE:
+            # A compaction's summary is a model call, paid for like a reply.
+            if event.type in (MODEL_RESPONSE, COMPACTION):
                 cost = event.payload.get("cost_micro_dollars")
                 self._micro_dollars += cost if type(cost) is int else 0
             elif event.type == RUN_STARTED:

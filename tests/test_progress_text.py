@@ -2,7 +2,7 @@
 
 from zoneinfo import ZoneInfo
 
-from lamplighter.core.event_types import MODEL_REQUEST, TOOL_INTENT
+from lamplighter.core.event_types import COMPACTION_REQUEST, MODEL_REQUEST, TOOL_INTENT
 from lamplighter.core.progress_text import finished_line, open_run_id, working_line
 from lamplighter.ports import RUN_END, RUN_STARTED, Event, JsonObject
 
@@ -58,6 +58,17 @@ def test_a_run_that_has_called_no_tool_is_thinking() -> None:
 def test_the_finished_line_gives_the_end_time_and_the_steps() -> None:
     assert finished_line([*FIRST, *SECOND], "r1", ZONE) == (
         "Finished at 12:55 after 2 steps."
+    )
+
+
+def test_a_compaction_counts_as_a_step() -> None:
+    compacted = [
+        *SECOND,
+        event(9, COMPACTION_REQUEST, "r2", "2026-11-26T08:00:05.000Z"),
+        event(10, MODEL_REQUEST, "r2", "2026-11-26T08:00:09.000Z"),
+    ]
+    assert working_line(compacted, "r2", ZONE) == (
+        "Working: step 3, thinking. Started 13:45."
     )
 
 

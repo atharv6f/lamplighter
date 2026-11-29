@@ -13,10 +13,20 @@ from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import pytest
+
 from lamplighter.adapters import CountingIds, TerminalChannel
 from lamplighter.adapters.socket_terminal import SOCKET_FILE
+from lamplighter.app import socket_client
 from lamplighter.app.service import run_service
-from lamplighter.app.socket_client import ENDED, LEAVE_CODE, NOT_REACHED, attach
+from lamplighter.app.socket_client import (
+    ENDED,
+    LEAVE_CODE,
+    NO_STATUS,
+    NOT_REACHED,
+    ask_status,
+    attach,
+)
 from lamplighter.ports import JsonValue
 from tests.fake_clock import FakeClock
 from tests.service_kit import ended, served, stop_politely, until
@@ -64,7 +74,7 @@ def write(writer: asyncio.StreamWriter, frame: Frame) -> None:
     writer.write(json.dumps(frame).encode() + b"\n")
 
 
-async def with_server(played: Played, chat: Awaitable[int | None]) -> int | None:
+async def with_server[T](played: Played, chat: Awaitable[T]) -> T:
     """Run the chat against the server, and raise what the server's side raised."""
     answering: list[asyncio.Task[None]] = []
 
@@ -305,3 +315,51 @@ def test_ctrl_c_stops_the_run_then_leaves_and_at_the_prompt_ends_the_input(
     finally:
         keyboard.done()
     assert second.frames[-1] == {"type": "bye"}
+
+
+def test_the_status_is_asked_of_the_running_service(short_tmp: Path) -> None:
+    made = served(short_tmp, paired=False)
+
+    async def scene() -> str | None:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        path = made.folder / SOCKET_FILE
+        await until(path.exists, "open its socket")
+        text = await ask_status(path, FRAME_BYTES)
+        stop_politely()
+        assert await ended(running) == 0
+        return text
+
+    text = asyncio.run(scene())
+    assert text is not None and text.startswith("Up since ")
+    assert "Telegram: not set up." in text
+
+
+def test_a_status_not_given_in_time_or_refused_is_said_and_none_with_no_service(
+    short_tmp: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def silent(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
+        await played.read(reader)
+        await asyncio.sleep(1.0)
+
+    async def answers_otherwise(
+        reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+    ):
+        await played.read(reader)
+        write(writer, {"type": "made-up"})
+
+    async def refuses(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
+        await played.read(reader)
+        write(writer, {"type": "refused", "text": "Made-up refusal."})
+
+    monkeypatch.setattr(socket_client, "STATUS_S", 0.05)
+    played = Played(short_tmp / SOCKET_FILE, silent)
+    asked = ask_status(played.path, FRAME_BYTES)
+    assert asyncio.run(with_server(played, asked)) == NO_STATUS
+    assert played.frames == [{"v": 1, "type": "status"}]
+    played = Played(short_tmp / SOCKET_FILE, refuses)
+    asked = ask_status(played.path, FRAME_BYTES)
+    assert asyncio.run(with_server(played, asked)) == "Made-up refusal."
+    played = Played(short_tmp / SOCKET_FILE, answers_otherwise)
+    asked = ask_status(played.path, FRAME_BYTES)
+    assert asyncio.run(with_server(played, asked)) is None
+    assert asyncio.run(ask_status(short_tmp / "none.sock", FRAME_BYTES)) is None

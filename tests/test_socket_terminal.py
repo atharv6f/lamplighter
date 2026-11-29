@@ -27,6 +27,7 @@ from lamplighter.adapters.socket_terminal import (
     MAX_LINE_BYTES,
     MAX_PATH_BYTES,
     SOCKET_FILE,
+    WRITE_BOUND_S,
     SocketTerminals,
     read_peer_uid,
 )
@@ -55,8 +56,9 @@ from lamplighter.ports import (
     Outbound,
     utc_text,
 )
-from tests.fake_clock import FakeClock
 from tests.loop_kit import MAX_RECORD_BYTES
+from tests.service_kit import until
+from tests.waiting_clock import WaitingClock
 
 STATUS = "Up since made-up time."
 TERM = "sess-terminal"
@@ -115,7 +117,8 @@ class Served:
     folder: Path
     refusing: str | None = None
     peer_uid: int = field(default_factory=os.getuid)
-    clock: FakeClock = field(default_factory=FakeClock)
+    # Its sleeps wait until a test moves it, as the bounds of a write do.
+    clock: WaitingClock = field(default_factory=WaitingClock)
     working: set[str] = field(default_factory=lambda: set[str]())
     worker_woken: int = 0
     sender_woken: int = 0
@@ -259,7 +262,8 @@ def test_a_line_is_saved_before_its_ack_and_wakes_the_worker(short_tmp: Path) ->
         )
         assert (row.kind, row.text, row.private) == ("message", "Hello.", False)
         assert row.sender.verified
-        assert served.worker_woken == 2
+        # The intake wakes the worker once the ack is written.
+        await until(lambda: served.worker_woken == 2, "wake the worker")
 
     scene(served, play())
 
@@ -635,6 +639,72 @@ def test_a_socket_path_too_long_for_macos_is_refused(short_tmp: Path) -> None:
         assert opened.message == (
             f"The socket's path {served.path} is longer than {MAX_PATH_BYTES} bytes."
         )
+        assert not served.path.exists()
+
+    asyncio.run(whole())
+
+
+async def slow_reader(served: Served) -> Chat:
+    # A small buffer, so the chat's side takes in little that it has not read.
+    reader, writer = await asyncio.open_unix_connection(served.path, limit=1024)
+    return Chat(reader, writer)
+
+
+def test_a_chat_that_stops_reading_is_cut_off_and_holds_no_send(
+    short_tmp: Path,
+) -> None:
+    served = Served(short_tmp)
+    # Far more than a socket's buffers hold, so its write must wait.
+    out = Outbound(
+        out_id="o1", session_id=TERM, kind="reply", text="Made up. " * 400_000
+    )
+
+    async def play() -> None:
+        chat = await slow_reader(served)
+        await chat.hello(TERM)
+        through = served.link.channel_of(TERM)
+        assert through is not None
+        # The chat reads nothing more, as one put in the background.
+        sending = asyncio.ensure_future(through.send(out))
+        await asyncio.sleep(0.05)
+        assert not sending.done()
+        await served.clock.advance(WRITE_BOUND_S)
+        sent = await asyncio.wait_for(sending, WAIT_S)
+        assert isinstance(sent, Failure)
+        assert (sent.kind, sent.effect) == ("unavailable", "unknown")
+        # Cut off: the link lets the chat go, and its socket is ended.
+        await until(lambda: served.link.channel_of(TERM) is None, "drop the chat")
+
+    scene(served, play())
+
+
+def test_closing_with_a_chat_that_reads_nothing_ends_within_its_bound(
+    short_tmp: Path,
+) -> None:
+    served = Served(short_tmp)
+    out = Outbound(
+        out_id="o1", session_id=TERM, kind="reply", text="Made up. " * 400_000
+    )
+
+    async def whole() -> None:
+        assert await served.terminals.open(served.link.handle) is None
+        chat = await slow_reader(served)
+        await chat.hello(TERM)
+        through = served.link.channel_of(TERM)
+        assert through is not None
+        # The prompt is read, so no other write is under way.
+        assert await chat.read() == {"type": "prompt"}
+        sending = asyncio.ensure_future(through.send(out))
+        await asyncio.sleep(0.05)
+        # The send is cancelled, as a stop cancels the sender, and what it
+        # wrote stays waiting for the chat to read it.
+        sending.cancel()
+        await asyncio.gather(sending, return_exceptions=True)
+        closing = asyncio.ensure_future(served.terminals.close())
+        await asyncio.sleep(0.05)
+        assert not closing.done()
+        await served.clock.advance(WRITE_BOUND_S)
+        await asyncio.wait_for(closing, WAIT_S)
         assert not served.path.exists()
 
     asyncio.run(whole())

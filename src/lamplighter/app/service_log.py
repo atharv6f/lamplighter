@@ -56,6 +56,10 @@ def log_to_file(folder: Path, redaction: Redaction) -> str | None:
     for noisy in _QUIET:
         logging.getLogger(noisy).setLevel(logging.WARNING)
     sys.excepthook = _logged
+    # A line that cannot be written, as on a full drive, is dropped. Python
+    # would otherwise print its raw message and arguments, unscrubbed, to
+    # standard error.
+    logging.raiseExceptions = False
     return None
 
 

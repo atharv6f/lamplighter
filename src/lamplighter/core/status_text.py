@@ -5,9 +5,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from lamplighter.core.event_types import MODEL_REQUEST
 from lamplighter.core.harness_texts import dollars
-from lamplighter.core.progress_text import open_run_id
+from lamplighter.core.progress_text import open_run_id, steps_in
 from lamplighter.core.run_view import RunView, view_of
 from lamplighter.ports import RUN_STARTED, Event
 
@@ -15,6 +14,9 @@ SAFE_LINE = "Safe mode: the service crashed again and again."
 IDLE_LINE = "Nothing is running."
 NO_TELEGRAM_LINE = "Telegram: not set up."
 NO_HEARTBEAT_LINE = "Heartbeat: not set up."
+# Set up, but no ping got through, as with a wrong key: Healthchecks.io
+# never alerts for a check that was never pinged, so this says it.
+NO_PING_YET_LINE = "Heartbeat: no ping has got through yet."
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,7 +113,9 @@ def _watched(facts: StatusFacts) -> list[str]:
     lines: list[str] = []
     if not facts.heartbeat_set_up:
         lines.append(NO_HEARTBEAT_LINE)
-    elif facts.last_ping is not None:
+    elif facts.last_ping is None:
+        lines.append(NO_PING_YET_LINE)
+    else:
         ping = facts.last_ping.astimezone(facts.zone).strftime("%H:%M")
         lines.append(f"Heartbeat: last ping {ping}.")
     if facts.health:
@@ -153,7 +157,7 @@ def working_of(session_id: str, events: Sequence[Event]) -> Working | None:
         return None
     run = [event for event in events if event.run_id == run_id]
     started = [event.at for event in run if event.type == RUN_STARTED]
-    steps = sum(1 for event in run if event.type == MODEL_REQUEST)
+    steps = steps_in(run)
     return Working(session_id, steps, started[0] if started else run[0].at)
 
 

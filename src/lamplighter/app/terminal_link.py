@@ -108,7 +108,9 @@ class TerminalLink:
             failed = await self._answer(connection)
         except Exception as error:
             # A bug: the service ends on it, as on one in any of its tasks.
-            self._failure().set_exception(error)
+            # The first is kept, so a second does not hide it.
+            if not self._failure().done():
+                self._failure().set_exception(error)
             return
         if failed is not None and not self._failure().done():
             self._failure().set_result(failed)

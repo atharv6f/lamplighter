@@ -9,6 +9,7 @@ import os
 import re
 import sqlite3
 import sys
+import time
 from collections.abc import Callable, Sequence
 from datetime import date
 from pathlib import Path
@@ -53,7 +54,11 @@ from lamplighter.adapters.redacting import (
     scrubbing_excepthook,
 )
 from lamplighter.adapters.seatbelt import SeatbeltExecutor
-from lamplighter.adapters.socket_terminal import SOCKET_FILE, SocketTerminals
+from lamplighter.adapters.socket_terminal import (
+    MAX_LINE_BYTES,
+    SOCKET_FILE,
+    SocketTerminals,
+)
 from lamplighter.adapters.sqlite import (
     SqliteConversations,
     SqliteEffectLedger,
@@ -95,6 +100,7 @@ from lamplighter.app.chat import (
 from lamplighter.app.code_revision import REPO_ROOT, code_revision
 from lamplighter.app.config import Config, load_config
 from lamplighter.app.keep_awake import keep_awake
+from lamplighter.app.launchd import AGENTS, run_program
 from lamplighter.app.memory_watch import pressure_level, server_footprint
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.models_command import entry_field, list_models
@@ -111,7 +117,20 @@ from lamplighter.app.secrets import (
     scan_store,
 )
 from lamplighter.app.service import EXIT_STORE, ServiceParts, ServiceStores, serve
+from lamplighter.app.service_commands import (
+    Mac,
+    install,
+    local_model,
+    restart,
+    resume,
+    start,
+    status,
+    stop,
+    uninstall,
+    update,
+)
 from lamplighter.app.service_log import LOG_FOLDER, log_to_file
+from lamplighter.app.socket_client import ask_status
 from lamplighter.app.telegram_pair import TOKEN_NAME, PairParts, pair
 from lamplighter.app.traces import export_spans, reset_cursor
 from lamplighter.app.weights_hash import weights_hash
@@ -297,6 +316,17 @@ def _parser() -> argparse.ArgumentParser:
     service = commands.add_parser("service", help="the service that runs all day")
     service_steps = service.add_subparsers(dest="action", required=True)
     service_steps.add_parser("run", help="run the service, as launchd does")
+    setup = service_steps.add_parser("install", help="write the agents and start them")
+    setup.add_argument("--model", help="also run this local model entry")
+    setup.add_argument("--weights", type=Path, help="the local model's weights")
+    service_steps.add_parser("uninstall", help="stop the agents and remove them")
+    for verb in ("stop", "start"):
+        each = service_steps.add_parser(verb, help=f"{verb} one agent, or all")
+        each.add_argument("agent", nargs="?", choices=AGENTS)
+    service_steps.add_parser("restart", help="kill the service and start it again")
+    service_steps.add_parser("status", help="show the service's status")
+    service_steps.add_parser("update", help="pull the clone, sync it, and restart")
+    service_steps.add_parser("resume", help="leave safe mode, and restart")
     add_bench_parts(commands.add_parser("bench", help="run the bench and the gate"))
     _add_models_parts(commands.add_parser("models", help="list the models, and more"))
     return parser
@@ -387,6 +417,57 @@ def _service(config: Config, secrets: SecretStore, key_in_shell: bool) -> int:
     return serve(config, parts)
 
 
+def _service_command(args: argparse.Namespace, config: Config) -> int:
+    mac = Mac(
+        Path.home(),
+        REPO_ROOT,
+        os.getuid(),
+        run_program,
+        time.sleep,
+        sys.stdout,
+        sys.stderr,
+    )
+    store = Path(config.store.dir)
+    if args.action == "install":
+        return _install(mac, config, args)
+    if args.action == "status":
+        asked = ask_status(store / SOCKET_FILE, MAX_LINE_BYTES)
+        return status(mac, store, asyncio.run(asked))
+    if args.action == "resume":
+        return resume(mac, store)
+    if args.action == "stop":
+        return stop(mac, args.agent)
+    if args.action == "start":
+        return start(mac, args.agent)
+    steps: dict[str, Callable[[Mac], int]] = {
+        "uninstall": uninstall,
+        "restart": restart,
+        "update": update,
+    }
+    return steps[args.action](mac)
+
+
+def _install(mac: Mac, config: Config, args: argparse.Namespace) -> int:
+    if (args.model is None) != (args.weights is None):
+        print("--model and --weights go together.", file=sys.stderr)
+        return 2
+    if args.model is None:
+        return install(mac, None)
+    model = local_model(config, args.config, args.model, args.weights)
+    if isinstance(model, str):
+        print(model, file=sys.stderr)
+        return 1
+    return install(mac, model)
+
+
+def _phoenix(config: Config) -> PhoenixHealth | None:
+    # Watched only on this Mac, where its launchd agent keeps it running.
+    if local_address(config.traces.phoenix_url) is None:
+        return None
+    http = httpx.AsyncClient(trust_env=False, follow_redirects=False)
+    return PhoenixHealth(config.traces.phoenix_url, http)
+
+
 def _read(secrets: SecretStore, name: str) -> Secret | None:
     # A secret the service can run without: a missing one turns its part off.
     found = secrets.get(name)
@@ -436,10 +517,7 @@ def service_parts(
         telegram=telegram,
         terminals=terminals,
         ping=_ping(ping_url),
-        phoenix=PhoenixHealth(
-            config.traces.phoenix_url,
-            httpx.AsyncClient(trust_env=False, follow_redirects=False),
-        ),
+        phoenix=_phoenix(config),
         sink=trace_sink(config, clock),
         cursor=trace_cursor(config),
         code_revision=code_revision(REPO_ROOT),
@@ -487,8 +565,11 @@ def _keyed(
         return _chat(config, args.session, args.private, store, key_in_shell)
     if args.command == "telegram":
         return _telegram_pair(config, args.zone, store)
-    if args.command == "service":
+    if args.command == "service" and args.action == "run":
         return _service(config, store, key_in_shell)
+    if args.command == "service":
+        # Only the running service reads the Keychain.
+        return _service_command(args, config)
     return _secrets(args.action, config, store, key_in_shell)
 
 

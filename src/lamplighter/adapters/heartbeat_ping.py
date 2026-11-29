@@ -1,5 +1,6 @@
 """Tells Healthchecks.io the service is alive, or that it is not well."""
 
+import asyncio
 import re
 
 import httpx
@@ -8,7 +9,10 @@ from lamplighter.ports import Failure, Secret
 
 PING_NAME = "heartbeat"
 PING_TIMEOUT_S = 10.0
-_FORM = re.compile(r"https://hc-ping\.com/[A-Za-z0-9._~-]+(?:/[A-Za-z0-9._~-]+)*")
+# One plain part after the host: the check's own key. The form with a
+# project's key and a slug is refused, since its secret is not its last part,
+# which is the part the scrub looks for.
+_FORM = re.compile(r"https://hc-ping\.com/[A-Za-z0-9._~-]+")
 _HEADERS = {"User-Agent": "lamplighter"}
 _SOURCE = "HeartbeatPing"
 _OK = 200
@@ -17,8 +21,8 @@ _OK = 200
 def has_ping_form(url: Secret) -> bool:
     """Say whether the Keychain's value is a Healthchecks.io ping URL.
 
-    Only a path of plain parts after the host is let in, so no value can
-    change the host, the query or anything else of the request.
+    Only one plain part after the host is let in, so no value can change
+    the host, the query or anything else of the request.
     """
     return _FORM.fullmatch(url.reveal()) is not None
 
@@ -58,7 +62,10 @@ class HeartbeatPing:
 
     async def _get(self, url: str) -> Failure | None:
         try:
-            answer = await self._http.get(url)
+            # httpx's timeout is for each phase; this bounds the whole ping.
+            answer = await asyncio.wait_for(self._http.get(url), PING_TIMEOUT_S)
+        except TimeoutError:
+            return _failure("The heartbeat ping got no answer within 10 seconds.")
         except httpx.HTTPError:
             # The library's own text stays out: it holds the URL.
             return _failure("The heartbeat ping did not get through.")

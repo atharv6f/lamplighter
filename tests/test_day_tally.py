@@ -5,7 +5,7 @@ from datetime import timedelta
 
 from lamplighter.adapters.in_memory import InMemoryEventLog
 from lamplighter.core.day_tally import NONE_REACHED, CapsReached, DailyCaps, DayTally
-from lamplighter.core.event_types import MODEL_RESPONSE
+from lamplighter.core.event_types import COMPACTION, MODEL_RESPONSE
 from lamplighter.ports import (
     RUN_STARTED,
     Event,
@@ -60,6 +60,15 @@ def test_the_spend_reaches_the_cap_at_the_cap_and_not_below() -> None:
     tally.add([reply(DAY, 10_000), reply(DAY, 19_999)])
     assert tally.reached(DAY, CAP, RUNS) == NONE_REACHED
     tally.add([reply(DAY, 1)])
+    assert tally.reached(DAY, CAP, RUNS) == CapsReached(micro_dollars=CAP, runs=None)
+
+
+def test_a_compaction_summary_is_paid_for_like_a_reply() -> None:
+    tally = DayTally()
+    tally.add([reply(DAY, CAP - 1)])
+    summary = event(COMPACTION, f"{DAY}T07:00:00.000Z", {"cost_micro_dollars": 1})
+    tally.add([summary])
+    assert tally.used(DAY) == (CAP, 0)
     assert tally.reached(DAY, CAP, RUNS) == CapsReached(micro_dollars=CAP, runs=None)
 
 

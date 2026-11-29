@@ -70,6 +70,10 @@ OFF_A_DAY = (
 # The whole polite stop, and the part of it the sender may take.
 STOP_BOUND_S = 20.0
 SENDER_BOUND_S = 5.0
+# How long a cancelled task is waited for. One that does not end by then,
+# such as a thread stuck in a write, is left: what is saved is safe after
+# a kill, and the stop must keep its bound.
+CANCEL_BOUND_S = 5.0
 _OFF_FOR = timedelta(hours=24)
 _STOP_SIGNALS = (signal.SIGTERM, signal.SIGINT)
 _UTC = ZoneInfo("UTC")
@@ -123,11 +127,18 @@ def serve(config: Config, parts: ServiceParts) -> int:
     when a store fails, and 70 after an exception, which is a bug.
     """
     os.umask(0o077)
+    loop = asyncio.new_event_loop()
     try:
-        return asyncio.run(run_service(config, parts))
+        return loop.run_until_complete(run_service(config, parts))
     except Exception:
         _log.exception("The service crashed.")
         return EXIT_CRASH
+    finally:
+        # Not `asyncio.run`, which waits for every task left at the end
+        # however long it takes. A task a stop past its bound left is not
+        # waited for, since what is saved is safe after a kill.
+        if not asyncio.all_tasks(loop):
+            loop.close()
 
 
 async def run_service(config: Config, parts: ServiceParts) -> int:
@@ -140,6 +151,12 @@ async def run_service(config: Config, parts: ServiceParts) -> int:
     if held is None:
         _log.error(LOCK_HELD)
         return EXIT_LOCK_HELD
+    # A stop asked for while the service starts is kept for when it serves,
+    # so it still ends politely, with exit 0.
+    stopping = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for signal_number in _STOP_SIGNALS:
+        loop.add_signal_handler(signal_number, stopping.set)
     try:
         # Counted before anything else can fail, so a start that crashes
         # at once still counts.
@@ -150,10 +167,12 @@ async def run_service(config: Config, parts: ServiceParts) -> int:
         if isinstance(opened, Failure):
             return _store_failed(opened)
         try:
-            return await _with_telegram(config, folder, opened, safe, parts)
+            return await _with_telegram(config, folder, opened, safe, stopping, parts)
         finally:
             opened.stores.close()
     finally:
+        for signal_number in _STOP_SIGNALS:
+            loop.remove_signal_handler(signal_number)
         os.close(held)
 
 
@@ -162,6 +181,7 @@ async def _with_telegram(
     folder: Path,
     opened: ServiceStores,
     safe: bool,
+    stopping: asyncio.Event,
     parts: ServiceParts,
 ) -> int:
     owner = _owner(folder)
@@ -172,7 +192,7 @@ async def _with_telegram(
             if alive is not None and parts.clock.now() - alive > _OFF_FOR:
                 await _notice(telegram, OFF_A_DAY)
         zone = _UTC if owner is None else _zone(owner)
-        service = _Service(config, folder, opened, parts, telegram, zone)
+        service = _Service(config, folder, opened, parts, telegram, zone, stopping)
         return await service.run(safe)
     finally:
         if telegram is not None:
@@ -233,6 +253,7 @@ class _Service:
         parts: ServiceParts,
         telegram: TelegramChannel | None,
         zone: ZoneInfo,
+        stopping: asyncio.Event,
     ) -> None:
         self._config = config
         self._folder = folder
@@ -240,7 +261,7 @@ class _Service:
         self._parts = parts
         self._telegram = telegram
         self._zone = zone
-        self._stopping = asyncio.Event()
+        self._stopping = stopping
         self._up_at = parts.clock.monotonic()
         self._up_since = parts.clock.now()
         stores = opened.stores
@@ -273,9 +294,6 @@ class _Service:
 
     async def run(self, safe: bool) -> int:
         self._safe = safe
-        loop = asyncio.get_running_loop()
-        for stopping in _STOP_SIGNALS:
-            loop.add_signal_handler(stopping, self._stopping.set)
         link = TerminalLink(self._link_parts(safe))
         self._link = link
         terminals = self._parts.terminals(self._folder)
@@ -288,8 +306,6 @@ class _Service:
             return await self._serving(link, terminals)
         finally:
             await terminals.close()
-            for stopping in _STOP_SIGNALS:
-                loop.remove_signal_handler(stopping)
 
     def _link_parts(self, safe: bool) -> LinkParts:
         stores = self._opened.stores
@@ -333,7 +349,7 @@ class _Service:
         try:
             return await self._until_stopped(tasks)
         finally:
-            await _cancel(tasks.values())
+            await _cancel(tasks.values(), self._parts.clock)
 
     async def _serving(self, link: TerminalLink, terminals: SocketTerminals) -> int:
         built = self._built(link)
@@ -355,8 +371,8 @@ class _Service:
         finally:
             # A failure, a crash or a stop that took too long leaves tasks
             # and commands running, which must not outlive the stores.
-            await _cancel(tasks.values())
             _kill_all(executors)
+            await _cancel(tasks.values(), self._parts.clock)
 
     def _built(
         self, link: TerminalLink
@@ -533,12 +549,14 @@ class _Service:
         bound = asyncio.ensure_future(clock.sleep(STOP_BOUND_S))
         await asyncio.wait({stopped, bound}, return_when=asyncio.FIRST_COMPLETED)
         bound.cancel()
-        if not stopped.done():
-            # The caller kills the commands and cancels what is left.
+        if stopped.done():
+            stopped.result()
+        else:
+            # Past its bound the stop is still polite: the commands are
+            # ended now, and the caller leaves what is left.
             _log.warning("The stop took too long. Ending the commands and leaving.")
             stopped.cancel()
-            return
-        stopped.result()
+            _kill_all(executors)
         cleared = clear_starts(self._folder)
         if cleared is not None:
             _log.error("The count of starts could not be emptied: %s", cleared.message)
@@ -550,17 +568,18 @@ class _Service:
         terminals: SocketTerminals,
     ) -> None:
         intake = tasks.get("intake")
-        await _cancel(() if intake is None else (intake,))
+        clock = self._parts.clock
+        await _cancel(() if intake is None else (intake,), clock)
         # No line comes in after this, from Telegram or from a chat.
         await terminals.close()
-        await _cancel((tasks["worker"],))
+        await _cancel((tasks["worker"],), clock)
         _kill_all(executors)
         self._sender.stop()
         sender = tasks["sender"]
-        bound = asyncio.ensure_future(self._parts.clock.sleep(SENDER_BOUND_S))
+        bound = asyncio.ensure_future(clock.sleep(SENDER_BOUND_S))
         await asyncio.wait({sender, bound}, return_when=asyncio.FIRST_COMPLETED)
         bound.cancel()
-        await _cancel(tasks.values())
+        await _cancel(tasks.values(), clock)
 
 
 def _watched(parts: ServiceParts) -> dict[str, HealthCheck]:
@@ -594,12 +613,21 @@ async def _projecting(projector: TraceProjector, clock: Clock) -> Failure | None
     return None
 
 
-async def _cancel(tasks: Iterable[asyncio.Task[Failure | None]]) -> None:
+async def _cancel(tasks: Iterable[asyncio.Task[Failure | None]], clock: Clock) -> None:
+    # Cancels each task and waits for them, at most `CANCEL_BOUND_S`.
     waiting = [task for task in tasks if not task.done()]
     for task in waiting:
         task.cancel()
-    if waiting:
-        await asyncio.wait(waiting)
+    if not waiting:
+        return
+    ended = asyncio.ensure_future(asyncio.wait(waiting))
+    bound = asyncio.ensure_future(clock.sleep(CANCEL_BOUND_S))
+    await asyncio.wait({ended, bound}, return_when=asyncio.FIRST_COMPLETED)
+    bound.cancel()
+    ended.cancel()
+    left = sum(1 for task in waiting if not task.done())
+    if left:
+        _log.warning("%d tasks did not end when cancelled, and are left.", left)
 
 
 def _kill_all(executors: tuple[Tooling, Tooling]) -> None:

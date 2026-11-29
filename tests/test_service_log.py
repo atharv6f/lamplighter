@@ -10,6 +10,8 @@ import sys
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
+import pytest
+
 from lamplighter.adapters.redacting import Redaction
 from lamplighter.app.service_log import LOG_FILE, MOST_BYTES, OLD_FILES, log_to_file
 from tests.redaction_kit import MADE_UP_KEY, made_up_key
@@ -123,3 +125,19 @@ def test_a_folder_that_cannot_be_made_is_said_and_nothing_changes(
     assert said.startswith(f"The service's log {tmp_path}/Logs/Lamplighter/")
     assert said.endswith("could not be opened: Not a directory.")
     assert logging.getLogger().handlers == before
+
+
+def test_a_line_that_cannot_be_written_prints_nothing_unscrubbed(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    redaction, _ = scrub()
+    assert log_to_file(tmp_path, redaction) is None
+    [handler] = logging.getLogger().handlers
+    assert isinstance(handler, RotatingFileHandler)
+    # As a full drive would: the write fails.
+    assert handler.stream is not None
+    handler.stream.close()
+    logging.getLogger("lamplighter.made_up").warning("Made-up %s.", MADE_UP_KEY)
+    assert MADE_UP_KEY not in capsys.readouterr().err
+    # Its file is closed already, so the fixture must not flush it.
+    logging.getLogger().removeHandler(handler)

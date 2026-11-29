@@ -4,7 +4,11 @@ from collections.abc import Sequence
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from lamplighter.core.event_types import MODEL_REQUEST, TOOL_INTENT
+from lamplighter.core.event_types import (
+    COMPACTION_REQUEST,
+    MODEL_REQUEST,
+    TOOL_INTENT,
+)
 from lamplighter.ports import RUN_END, RUN_STARTED, Event
 
 
@@ -32,7 +36,7 @@ def working_line(events: Sequence[Event], run_id: str, zone: ZoneInfo) -> str:
         name = tools[-1].payload.get("name")
         doing = name if isinstance(name, str) else doing
     return (
-        f"Working: step {_steps(run)}, {doing}."
+        f"Working: step {steps_in(run)}, {doing}."
         f" Started {_clock_time(_started_at(run), zone)}."
     )
 
@@ -42,11 +46,13 @@ def finished_line(events: Sequence[Event], run_id: str, zone: ZoneInfo) -> str:
     run = [event for event in events if event.run_id == run_id]
     ended = [event.at for event in run if event.type == RUN_END]
     at = ended[-1] if ended else run[-1].at
-    return f"Finished at {_clock_time(at, zone)} after {_steps(run)} steps."
+    return f"Finished at {_clock_time(at, zone)} after {steps_in(run)} steps."
 
 
-def _steps(run: Sequence[Event]) -> int:
-    return sum(1 for event in run if event.type == MODEL_REQUEST)
+def steps_in(run: Sequence[Event]) -> int:
+    """Give how many steps a run's events have taken, a compaction among them."""
+    # A compaction counts as a step, as the run itself counts it.
+    return sum(1 for event in run if event.type in (MODEL_REQUEST, COMPACTION_REQUEST))
 
 
 def _started_at(run: Sequence[Event]) -> str:

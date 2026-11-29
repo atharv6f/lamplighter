@@ -71,6 +71,9 @@ class Worker:
         """Start with its wake flag down."""
         self._parts = parts
         self._working_channel: str | None = None
+        # The run whose progress was shown, by session, while it waits for
+        # an answer: its end is shown by the turn that ends it.
+        self._shown_runs: dict[str, str] = {}
         self.wake = Wake()
 
     def working_session(self, channel: str) -> str | None:
@@ -144,7 +147,10 @@ class Worker:
         progress = None if private else self._progress_channel(session_id, name)
         parts.ready.begin(session_id)
         self._working_channel = name
-        showing = None if progress is None else _Progress(session_id, progress, parts)
+        shown = self._shown_runs.pop(session_id, None)
+        showing = (
+            None if progress is None else _Progress(session_id, progress, parts, shown)
+        )
         task = None if showing is None else asyncio.ensure_future(showing.show())
         try:
             turned = await run_turn(session_id, parts.spec(private), deps)
@@ -156,6 +162,8 @@ class Worker:
                 await asyncio.wait([task])
         if showing is not None:
             await showing.finish()
+            if showing.shown is not None:
+                self._shown_runs[session_id] = showing.shown
         return await self._after(session_id, turned)
 
     def _progress_channel(self, session_id: str, name: str | None) -> Channel | None:
@@ -206,11 +214,18 @@ class _Progress:
     # Shows how one turn's run is going, on a channel that can edit what it
     # showed: first some seconds in, then every few seconds, then its end.
 
-    def __init__(self, session_id: str, channel: Channel, parts: WorkerParts) -> None:
+    def __init__(
+        self,
+        session_id: str,
+        channel: Channel,
+        parts: WorkerParts,
+        shown: str | None,
+    ) -> None:
         self._session_id = session_id
         self._channel = channel
         self._parts = parts
-        self._shown: str | None = None
+        # The run whose working line is showing, from this turn or one before.
+        self.shown = shown
 
     async def show(self) -> None:
         clock = self._parts.deps.clock
@@ -222,14 +237,17 @@ class _Progress:
                 if run_id is not None:
                     line = working_line(events, run_id, self._parts.zone)
                     await self._channel.show_progress(run_id, line)
-                    self._shown = run_id
+                    self.shown = run_id
             await clock.sleep(PROGRESS_EVERY_S)
 
     async def finish(self) -> None:
-        if self._shown is None:
+        # Shows the end of the run shown, once it has ended. One still open
+        # keeps `shown`, for the turn that carries it on.
+        if self.shown is None:
             return
         events = await self._parts.deps.log.read(self._session_id, 0)
-        if isinstance(events, Failure) or open_run_id(events) == self._shown:
+        if isinstance(events, Failure) or open_run_id(events) == self.shown:
             return
-        line = finished_line(events, self._shown, self._parts.zone)
-        await self._channel.show_progress(self._shown, line)
+        line = finished_line(events, self.shown, self._parts.zone)
+        await self._channel.show_progress(self.shown, line)
+        self.shown = None

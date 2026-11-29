@@ -32,6 +32,10 @@ MAX_PATH_BYTES = 103
 # A line from a chat is at most what one read of the terminal gives.
 MAX_LINE_BYTES = 65_536
 VERSION = 1
+# The longest a frame waits for a chat to read what is sent before it.
+# A chat that stops reading, such as one put in the background, is cut
+# off then, so it cannot hold the service's other sends.
+WRITE_BOUND_S = 5.0
 # The same channel as a chat in its own process, so a session carries on
 # whichever way the terminal reached it.
 CHANNEL = "terminal"
@@ -286,18 +290,23 @@ class TerminalConnection:
         data = json.dumps(frame, ensure_ascii=False).encode("utf-8") + b"\n"
         try:
             self._writer.write(data)
-            await self._writer.drain()
+            drained = await _within(self._writer.drain(), self.clock)
         except OSError:
             self._writer.close()
             return False
-        return True
+        if not drained:
+            self._writer.transport.abort()
+        # A drain also ends when another write cut the chat off, with this
+        # frame perhaps not read.
+        return drained and not self._writer.is_closing()
 
     async def close(self) -> None:
-        """End the connection."""
+        """End the connection, at once when the chat does not read what is left."""
         self._writer.close()
         # The other end may have gone first: the connection is ended either way.
         with contextlib.suppress(OSError):
-            await self._writer.wait_closed()
+            if not await _within(self._writer.wait_closed(), self.clock):
+                self._writer.transport.abort()
 
 
 class SocketTerminals:
@@ -379,9 +388,28 @@ class SocketTerminals:
         # asyncio removes the socket file it made, once it is closed.
         server.close()
         server.close_clients()
-        await server.wait_closed()
+        if not await _within(server.wait_closed(), self._clock):
+            # A chat that does not read keeps its connection open.
+            server.abort_clients()
+            await server.wait_closed()
 
     def _failed(self, message: str) -> Failure:
         return Failure(
             kind="unavailable", effect="none", message=message, source=_SOURCE
         )
+
+
+async def _within(work: Awaitable[None], clock: Clock) -> bool:
+    # Says whether `work` ended within WRITE_BOUND_S on `clock`; it is
+    # cancelled when it did not.
+    done = asyncio.ensure_future(work)
+    bound = asyncio.ensure_future(clock.sleep(WRITE_BOUND_S))
+    try:
+        await asyncio.wait({done, bound}, return_when=asyncio.FIRST_COMPLETED)
+    finally:
+        bound.cancel()
+    if not done.done():
+        done.cancel()
+        return False
+    done.result()
+    return True

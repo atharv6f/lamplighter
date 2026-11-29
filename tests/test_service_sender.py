@@ -249,6 +249,8 @@ def test_a_private_sessions_message_never_leaves_the_mac(
     world.enqueue("sess-private", "secret two")
     with caplog.at_level(logging.WARNING):
         world.round()
+        # Held again each round, but logged once.
+        world.round()
     assert world.phone.texts() == []
     assert world.due() == ["secret one", "secret two"]
     held = [line for line in caplog.messages if HELD_PRIVATE in line]

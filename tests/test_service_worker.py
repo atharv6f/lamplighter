@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from zoneinfo import ZoneInfo
 
 from lamplighter.adapters import ScriptedReply
+from lamplighter.adapters.made_up_world import MadeUpWorld, WorldTools
 from lamplighter.core.event_types import SESSION_STARTED
 from lamplighter.core.open_questions import OpenQuestions
 from lamplighter.core.run_spec import RunSpec
@@ -37,6 +38,7 @@ from tests.question_kit import (
     ASK_PUT,
     DONE,
     USAGE,
+    Joined,
     Scene,
     asks,
     put,
@@ -469,3 +471,28 @@ def test_a_short_run_and_a_channel_without_edits_show_no_progress() -> None:
     asyncio.run(scenario())
     assert made.phone.progress == []
     assert made.screen.progress == []
+
+
+def test_a_run_shown_working_before_it_waits_shows_its_end_after_the_answer() -> None:
+    clock = JumpingClock()
+    note = ToolCallPart(id="c1", name="note", arguments={"n": 1})
+    tools = Joined(WorldTools(MadeUpWorld(texts={}), clock), note_tools(clock, 30))
+    played = in_order(asks(note), asks(put("notes", "made-up", "c2")), DONE, DONE)
+    made = Service(in_memory(ModelByRequest(played), clock, tools), spec=ASKING)
+
+    async def scenario() -> list[str]:
+        await made.say(chat("n1", "sess-a", "telegram", AT_1))
+        await made.work_until(lambda: bool(made.ready.parked) and bool(made.phone.sent))
+        before = [text for _, text in made.phone.progress]
+        # The answer ends the run at once, before any line of its own turn.
+        await made.say(chat("n2", "sess-a", "telegram", AT_2))
+        await made.work_until(
+            lambda: made.ready.parked == {} and len(made.phone.sent) >= 2
+        )
+        return before
+
+    before = asyncio.run(scenario())
+    assert before and all(line.startswith("Working: ") for line in before)
+    lines = [text for _, text in made.phone.progress]
+    assert lines[-1].startswith("Finished at ")
+    assert len({run_id for run_id, _ in made.phone.progress}) == 1

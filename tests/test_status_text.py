@@ -46,7 +46,8 @@ def test_an_idle_service_says_when_it_started_and_what_today_cost() -> None:
     assert status_text(FACTS) == (
         "Up since 2026-11-26 19:14 (2 h 5 min).\n"
         "Nothing is running.\n"
-        "Today (UTC): $1.23 of $3.00, 7 of 100 runs."
+        "Today (UTC): $1.23 of $3.00, 7 of 100 runs.\n"
+        "Heartbeat: no ping has got through yet."
     )
 
 
@@ -96,10 +97,10 @@ def test_with_no_telegram_channel_it_says_so() -> None:
     assert "dropped" not in status_text(facts)
 
 
-def test_with_no_ping_url_it_says_so_and_a_ping_not_yet_made_says_nothing() -> None:
+def test_with_no_ping_url_or_no_ping_yet_it_says_so() -> None:
     lines = status_text(dataclasses.replace(FACTS, heartbeat_set_up=False))
     assert lines.splitlines()[-1] == "Heartbeat: not set up."
-    assert "Heartbeat" not in status_text(FACTS)
+    assert "Heartbeat: no ping has got through yet." in status_text(FACTS)
 
 
 def event(seq: int, kind: str, run_id: str, at: str) -> Event:

@@ -61,7 +61,8 @@ class Sender:
         self._held_until: dict[str, float] = {}
         self._stopped: dict[str, str] = {}
         self._sent_here: set[str] = set()
-        self._held_this_round: set[str] = set()
+        # Each session whose held message was logged: once per process.
+        self._held_told: set[str] = set()
         self._stopping = False
         self.wake = Wake()
 
@@ -73,10 +74,6 @@ class Sender:
     def sent_here(self, out_id: str) -> bool:
         """Say whether this process has shown the message with this out id."""
         return out_id in self._sent_here
-
-    def note_shown(self, out_id: str) -> None:
-        """Note a message shown straight to a channel, outside the outbox."""
-        self._sent_here.add(out_id)
 
     async def show_again(self, question: Outbound) -> Failure | None:
         """Show once more a question this process has not shown, marked as a repeat.
@@ -124,7 +121,6 @@ class Sender:
         if isinstance(due, Failure):
             return due
         failed_sessions: set[str] = set()
-        self._held_this_round.clear()
         for out in due:
             if self._stopping:
                 break
@@ -162,9 +158,9 @@ class Sender:
             if isinstance(events, Failure):
                 return events
             if session_is_private(events):
-                if session_id not in self._held_this_round:
+                if session_id not in self._held_told:
                     _log.warning("%s Session %s.", HELD_PRIVATE, session_id[:8])
-                    self._held_this_round.add(session_id)
+                    self._held_told.add(session_id)
                 return None
         return name, through
 
