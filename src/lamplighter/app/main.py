@@ -1032,7 +1032,8 @@ async def _store_command(
         sink, cursor = trace_sink(config, clock), trace_cursor(config)
         return await export_spans(log, sink, cursor, clock, sys.stdout, sys.stderr)
     if args.command == "report":
-        return await _report(log, args.day or clock.now().date().isoformat())
+        day = args.day or clock.now().date().isoformat()
+        return await _report(log, SqliteJobLedger(connection), day)
     if args.command == "jobs":
         ledger = SqliteJobLedger(connection)
         folder, limits = Path(config.store.dir), run_limits(config)
@@ -1131,8 +1132,8 @@ async def _delete(
     return 0
 
 
-async def _report(log: SqliteEventLog, day: str) -> int:
-    lines = await day_lines(log, day)
+async def _report(log: SqliteEventLog, ledger: SqliteJobLedger, day: str) -> int:
+    lines = await day_lines(log, ledger, day)
     if isinstance(lines, Failure):
         return _failed(lines)
     for line in lines:

@@ -273,6 +273,19 @@ def test_rows_since_a_time_come_newest_first_up_to_the_limit(
     ]
 
 
+def test_rows_due_between_two_times_come_oldest_first(ledger: JobLedger) -> None:
+    keys = [f"b@2026-11-{day}T06:00:00Z" for day in ("27", "28", "29")]
+    other, later = "a@2026-11-28T06:00:00Z", "a@2026-11-28T09:00:00Z"
+    tick(ledger, [*(skipped(key) for key in keys), skipped(later), skipped(other)])
+    start, end = "2026-11-28T00:00:00.000Z", "2026-11-29T00:00:00.000Z"
+    found = ok(run(ledger.due_between(start, end)))
+    assert [r.key for r in found] == [other, keys[1], later]
+    # The start is in, the end is not.
+    exact = ok(run(ledger.due_between(found[0].due_at, "2026-11-29T06:00:00.000Z")))
+    assert [r.key for r in exact] == [other, keys[1], later]
+    assert ok(run(ledger.due_between(end, end))) == ()
+
+
 def test_newest_due_names_every_job_that_ever_had_a_row(ledger: JobLedger) -> None:
     tick(
         ledger,
