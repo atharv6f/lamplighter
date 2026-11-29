@@ -278,3 +278,28 @@ def test_a_file_directly_in_the_output_folder_is_read_back_by_its_name(
 )
 def test_any_other_download_is_dropped(path: str) -> None:
     assert download_name(path) is None
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        # A call log quoting the page's own HTML, with no dialog.
+        "Error: locator.click: Timeout\nCall log:\n  - <p>does not handle the modal"
+        " state</p>",
+        # Playwright's words, but past the first line.
+        'Error: made-up\nError: Tool "browser_click" does not handle the modal state.',
+    ],
+)
+def test_only_playwrights_own_first_line_with_its_dialog_says_not_handled(
+    error: str,
+) -> None:
+    text = f"### Error\n{error}\n### Page\n- Page URL: https://shop.example/\n"
+    assert not read_reply(text).not_handled
+    held = 'Error: Tool "browser_click" does not handle the modal state.'
+    no_dialog = f"### Error\n{held}\n### Page\n- Page URL: https://shop.example/\n"
+    assert not read_reply(no_dialog).not_handled
+    with_dialog = no_dialog + (
+        '### Modal state\n- ["alert" dialog with message "made-up"]: can be'
+        " handled by browser_handle_dialog\n"
+    )
+    assert read_reply(with_dialog).not_handled

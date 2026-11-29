@@ -7,9 +7,11 @@ import pytest
 from lamplighter.adapters.browser.page_parts import (
     MOST_KEPT_PARTS,
     TOO_LONG,
+    DownloadText,
     PageInput,
     cut,
     first_result,
+    fitted_notes,
     fitted_text,
     later_result,
 )
@@ -94,3 +96,31 @@ def test_a_cut_text_ends_with_a_mark_and_fits() -> None:
     assert cut("abcdef", 10) == "abcdef"
     assert cut("abcdef", 4) == "abc…"
     assert len(fitted_text(2_000, (), "z" * 5_000)) == 2_000
+
+
+def test_a_download_is_fitted_into_what_the_other_notes_left() -> None:
+    tab = "The page opened a tab, which was closed: Made-up (https://shop.example/a)"
+    rows = "".join(f"made-up row {n}\n" for n in range(1_000))
+    said = fitted_notes(
+        2_000, (), (DownloadText('Downloaded "a.csv", 9 bytes', rows), tab)
+    )
+    assert said.startswith(tab + "\n")
+    assert len(said) <= 400
+    shown = int(said.split("so only its first ")[1].split(" ")[0])
+    assert said.endswith(rows[:shown])
+
+
+def test_a_whole_download_fits_and_one_with_no_room_is_counted() -> None:
+    small = DownloadText('Downloaded "a.csv", 4 bytes', "a,b\n")
+    big = DownloadText('Downloaded "b.csv", 9 bytes', "x" * 5_000)
+    said = fitted_notes(2_000, (), (small, *[big] * 10))
+    assert said.startswith('Downloaded "a.csv", 4 bytes:\na,b\n')
+    assert said.endswith(" more downloaded files were not shown.")
+    assert len(said) <= 400
+
+
+def test_a_value_in_a_download_is_hidden_before_it_is_cut() -> None:
+    value = "made-up-1234"
+    text = "x" * 200 + value * 50
+    said = fitted_notes(2_000, (value,), (DownloadText('Downloaded "a.csv"', text),))
+    assert "made-" not in said and SIGN_IN_VALUE in said

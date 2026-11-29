@@ -36,9 +36,12 @@ from lamplighter.adapters.browser.entries import (
 )
 from lamplighter.adapters.browser.held_browser import HeldBrowser, OpenBrowser
 from lamplighter.adapters.browser.page_parts import (
+    DownloadText,
+    Note,
     PageInput,
     cut,
     first_result,
+    fitted_notes,
     fitted_text,
     later_result,
 )
@@ -49,7 +52,11 @@ from lamplighter.adapters.browser.replies import (
     download_name,
     read_reply,
 )
-from lamplighter.adapters.browser.result_text import network_line, typed_json
+from lamplighter.adapters.browser.result_text import (
+    network_line,
+    replace_values,
+    typed_json,
+)
 from lamplighter.adapters.browser.settings import BrowserSettings, Site
 from lamplighter.adapters.browser.snapshot import (
     Snapshot,
@@ -159,7 +166,7 @@ class BrowserTools:
         self._signed_in = site is not None and site.signed_in
         self._entries = (
             signed_in_reader(settings, site)
-            if site is not None and site.signed_in
+            if site is not None and self._signed_in
             else open_reader(settings, site)
         )
         self._classes = {entry.spec.name: entry.action_class for entry in self._entries}
@@ -337,7 +344,7 @@ class BrowserTools:
         held = await self._started()
         if isinstance(held, _ENDED):
             return held
-        notes: list[str] = []
+        notes: list[Note] = []
         cleared = await self._clear_dialog(notes)
         if cleared is not None:
             return cleared
@@ -364,7 +371,7 @@ class BrowserTools:
             outside = checks.outside_site(address, self._site)
             if outside is not None:
                 return self._error(outside)
-        notes: list[str] = []
+        notes: list[Note] = []
         cleared = await self._clear_dialog(notes)
         if cleared is not None:
             return cleared
@@ -374,7 +381,7 @@ class BrowserTools:
         return await self._load(_NAVIGATE, {"url": address}, notes, followed)
 
     async def _back(self) -> _Ended:
-        notes: list[str] = []
+        notes: list[Note] = []
         cleared = await self._clear_dialog(notes)
         if cleared is not None:
             return cleared
@@ -396,7 +403,7 @@ class BrowserTools:
         return ToolResult(text=text, is_error=False, effect="none")
 
     async def _find(self, text: str) -> _Ended:
-        notes: list[str] = []
+        notes: list[Note] = []
         said = await self._read_action(
             _FIND, {"text": text, "maxResults": FIND_RESULTS}, notes
         )
@@ -415,7 +422,7 @@ class BrowserTools:
                 if snapshot
                 else []
             ),
-            *notes,
+            fitted_notes(self._cap, self._values(), notes),
             reply.result,
             self._network(),
         ]
@@ -435,7 +442,7 @@ class BrowserTools:
         wrong = type_mismatch(held.snapshot, ref, field_name)
         if wrong is not None:
             return self._error(wrong)
-        notes: list[str] = []
+        notes: list[Note] = []
         said = await self._read_action(_TYPE, _typing(ref, field_name, text), notes)
         if isinstance(said, _ENDED):
             return said
@@ -448,7 +455,7 @@ class BrowserTools:
         return await self._page(notes, "")
 
     async def _load(
-        self, tool: str, arguments: dict[str, Any], notes: list[str], first: str
+        self, tool: str, arguments: dict[str, Any], notes: list[Note], first: str
     ) -> _Ended:
         said = await self._read_action(tool, arguments, notes)
         if isinstance(said, _ENDED):
@@ -552,25 +559,41 @@ class BrowserTools:
         said = _said(reply)
         if said is None:
             return _unknown(UNREADABLE)
-        notes: list[str] = []
+        notes: list[Note] = []
         if read_reply(said.text).not_handled:
             # A dialog opened between the check and the action, so the
             # action was not carried out.
             worked = await self._after_work(said, notes)
             if worked is not None:
                 return _nothing_done(worked)
-            text = "\n".join(
-                [f"Nothing was {_DONE_WORD[name]}: a dialog opened first.", *notes]
+            lines = (
+                f"Nothing was {_DONE_WORD[name]}: a dialog opened first.",
+                fitted_notes(self._cap, self._values(), notes),
             )
-            return self._error(text)
-        if name == TYPE:
-            held = self._held_now()
-            held.typed[str(arguments["ref"])] = Typed(
-                str(arguments["field"]), str(arguments["text"])
+            return self._error("\n".join(line for line in lines if line))
+        if said.is_error:
+            # The action was sent, so it may have reached the site whatever
+            # the browser answered: the result is an error with effect done.
+            first = "\n".join(
+                line
+                for line in (
+                    note,
+                    f"The browser gave an error for {_DOING_WORD[name]}, which"
+                    f" may still have reached the site: {self._error_text(said)}",
+                )
+                if line
             )
+        else:
+            first = note
+            if name == TYPE:
+                self._held_now().typed[str(arguments["ref"])] = Typed(
+                    str(arguments["field"]), str(arguments["text"])
+                )
         worked = await self._after_work(said, notes)
         if worked is None:
-            worked = await self._page(notes, note)
+            worked = await self._page(notes, first)
+        if said.is_error and isinstance(worked, ToolResult):
+            worked = replace(worked, is_error=True)
         return _done(worked)
 
     async def _action_failed(self, name: str, failure: SessionFailure) -> Failure:
@@ -620,7 +643,7 @@ class BrowserTools:
                 )
 
     async def _read_action(
-        self, tool: str, arguments: dict[str, Any], notes: list[str]
+        self, tool: str, arguments: dict[str, Any], notes: list[Note]
     ) -> _Said | _Ended:
         # A read's action is sent once more after a dialog that held it is
         # cleared, since it did nothing the first time.
@@ -632,7 +655,7 @@ class BrowserTools:
             return worked
         return await self._send(tool, arguments, self._seconds)
 
-    async def _clear_dialog(self, notes: list[str]) -> _Ended | None:
+    async def _clear_dialog(self, notes: list[Note]) -> _Ended | None:
         # A navigation does nothing, and says nothing, while a dialog is
         # open, so the tabs are listed first and what they show cleared.
         said = await self._send(_TABS, {"action": "list"}, self._seconds)
@@ -640,7 +663,7 @@ class BrowserTools:
             return said
         return await self._after_work(said, notes)
 
-    async def _after_work(self, said: _Said, notes: list[str]) -> _Ended | None:
+    async def _after_work(self, said: _Said, notes: list[Note]) -> _Ended | None:
         # Clear what each reply shows, at most five rounds, reading back
         # the downloads of every reply on the way.
         for round_number in range(MOST_ROUNDS + 1):
@@ -665,10 +688,12 @@ class BrowserTools:
                 said = sent
         return self._error(KEEPS_OPENING)
 
-    async def _read_back(self, download: Download) -> str | _Ended:
+    async def _read_back(self, download: Download) -> Note | _Ended:
         # The suggested name is the page's own text, so it is shown escaped
-        # and cut, and never put into code.
-        shown = cut(json.dumps(download.suggested, ensure_ascii=False), 200)
+        # and cut, with values hidden first, and never put into code.
+        shown = cut(
+            json.dumps(self._hidden(download.suggested), ensure_ascii=False), 200
+        )
         name = download_name(download.path)
         if name is None:
             return (
@@ -692,15 +717,10 @@ class BrowserTools:
             return (
                 f"Downloaded {shown}, {size} bytes. It is not text, so it was dropped."
             )
-        room = self._cap // 5 - len(shown) - 100
-        if len(text) <= room:
-            return f"Downloaded {shown}, {size} bytes:\n{text}"
-        return (
-            f"Downloaded {shown}, {size} bytes:\n{text[:room]}\nOnly the first"
-            f" {room} characters are shown."
-        )
+        # It is fitted with the other notes, once they are all known.
+        return DownloadText(f"Downloaded {shown}, {size} bytes", text)
 
-    async def _page(self, notes: list[str], first: str) -> _Ended:
+    async def _page(self, notes: list[Note], first: str) -> _Ended:
         # Take the snapshot, keep it and its parts, and give part 1.
         said = await self._read_action(_SNAPSHOT, {}, notes)
         if isinstance(said, _ENDED):
@@ -712,7 +732,7 @@ class BrowserTools:
             return worked
         snapshot = read_snapshot(said.text)
         if snapshot is None:
-            return self._error(KEEPS_OPENING)
+            return self._error(UNREADABLE)
         held = self._held_now()
         held.snapshot = snapshot
         held.typed = still_on_page(snapshot, held.typed)
@@ -767,9 +787,16 @@ class BrowserTools:
             effect="none",
         )
 
+    def _hidden(self, text: str) -> str:
+        return replace_values(text, self._values())
+
+    def _error_text(self, said: _Said) -> str:
+        # Values are hidden before the cut, so no value cut in two is shown.
+        return cut(self._hidden(said.text.strip()), MOST_ERROR_CHARS)
+
     def _playwright_error(self, said: _Said) -> ToolResult:
         network = self._network()
-        text = cut(said.text.strip(), MOST_ERROR_CHARS)
+        text = self._error_text(said)
         return self._error(f"{text}\n{network}" if network else text)
 
 
