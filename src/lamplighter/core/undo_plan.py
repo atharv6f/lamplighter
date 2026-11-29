@@ -184,12 +184,14 @@ def _misfit(paths: Sequence[PathChange], state: Mapping[str, Entry]) -> str | No
         if change.before is not None
         and not _folder_there(_parent(change.path), by_path, state)
     ]
+    # The folder is a whole tree, so a folder that holds anything holds a
+    # name directly in it, and that name comes first in path order.
     removed = {change.path for change in paths if _removes_folder(change)}
     if removed:
         misfits.extend(
             path
             for path in state
-            if _below_any(path, removed) and _kept(by_path.get(path))
+            if _parent(path) in removed and _kept(by_path.get(path))
         )
     if not misfits:
         return None
@@ -214,15 +216,6 @@ def _removes_folder(change: PathChange) -> bool:
         and after.kind == "dir"
         and (before is None or before.kind != "dir")
     )
-
-
-def _below_any(path: str, folders: set[str]) -> bool:
-    folder = _parent(path)
-    while folder != "":
-        if folder in folders:
-            return True
-        folder = _parent(folder)
-    return False
 
 
 def _kept(change: PathChange | None) -> bool:

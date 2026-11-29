@@ -169,9 +169,11 @@ def test_a_path_to_make_needs_a_folder_the_undo_leaves_there() -> None:
 
 
 def test_a_folder_to_remove_must_hold_only_what_the_undo_removes() -> None:
-    # It made d/, and you then wrote d/mine.txt in it.
+    # It made d/, and you then wrote two files in it: the first is named.
     made = plan(
-        [effect(1)], {1: (PathChange("d", None, DIR),)}, {"d": DIR, "d/mine.txt": YOURS}
+        [effect(1)],
+        {1: (PathChange("d", None, DIR),)},
+        {"d": DIR, "d/mine.txt": YOURS, "d/zz.txt": YOURS},
     )
     assert headings(made) == [
         (1, "changed_since", "the folder of d/mine.txt changed after the run")

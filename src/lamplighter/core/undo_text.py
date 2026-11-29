@@ -115,9 +115,4 @@ def _mode_only(change: PathChange) -> bool:
         return False
     if before.kind == "dir":
         return True
-    return (
-        before.kind == "file"
-        and after.hash == before.hash
-        and before.mode is not None
-        and before.mode != after.mode
-    )
+    return before.kind == "file" and after.hash == before.hash

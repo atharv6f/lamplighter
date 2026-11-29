@@ -1,6 +1,6 @@
 """The text of an undo's plan: its headings, its paths, and what is escaped."""
 
-from lamplighter.core.undo_plan import UndoItem, UndoPlan, UndoScope
+from lamplighter.core.undo_plan import UndoHeading, UndoItem, UndoPlan, UndoScope
 from lamplighter.core.undo_text import NOTHING_TO_UNDO, plan_text
 from lamplighter.ports import Entry, PathChange
 
@@ -12,7 +12,7 @@ RUN = UndoScope(run=2, and_later=False, effect_id=None)
 
 def item(
     effect_id: int,
-    heading: str = "will_undo",
+    heading: UndoHeading = "will_undo",
     tool: str = "shell",
     target: str = ".",
     command: str | None = "made-up command",
@@ -25,7 +25,7 @@ def item(
         tool=tool,
         target=target,
         command=command,
-        heading=heading,  # pyright: ignore[reportArgumentType] - made-up headings
+        heading=heading,
         reason=reason,
         paths=paths,
     )
@@ -125,8 +125,9 @@ def test_an_item_shows_at_most_the_bound_of_paths_unless_all() -> None:
         "    remove f02",
         "    and 2 more",
     ]
-    every = text(item(1, paths=paths), most=None).splitlines()
-    assert every[4:9] == [f"    remove f{n:02}" for n in range(5)]
+    many = tuple(PathChange(f"f{n:02}", None, FILE) for n in range(55))
+    every = text(item(1, paths=many), most=None).splitlines()
+    assert every[4:59] == [f"    remove f{n:02}" for n in range(55)]
     assert not any("more" in line for line in every)
 
 
