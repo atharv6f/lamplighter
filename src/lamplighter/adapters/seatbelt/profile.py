@@ -149,14 +149,24 @@ PROFILES: dict[Profile, str] = {
 # A connector server is a program of its own, not a command in a work
 # folder. It reads its program file, which may be under `/Users`, and keeps
 # whatever it writes in its own folder, which is its `HOME` and `TMPDIR`.
-# It reaches other hosts by IP, never this Mac's own loopback, where the
-# trace store and the local models listen with no sign-in. Of the Unix
-# sockets it reaches only name lookup's: an open `network-outbound` would
-# let it reach the service's own socket and answer a question in your
-# place. `trustd` and `configd` are what a TLS client asks for its
-# certificates and the system's proxies.
+# A program is started without being read, so no other program in the
+# places closed to reads may start: not one beside its own, and not one it
+# wrote in its folder.
+# It reaches other hosts by IP, never this Mac itself, where the trace store
+# and the local models listen with no sign-in. The sandbox's `localhost`
+# covers this Mac's own addresses as well as loopback, so a service that
+# listens on every address is closed too. Of the Unix sockets it reaches
+# only name lookup's: an open `network-outbound` would let it reach the
+# service's own socket and answer a question in your place. `trustd`, the
+# trust agent and `configd` are what a TLS client asks to trust a
+# certificate and to find the system's proxies.
 _SERVER = """
 (allow file-read* (literal (param "PROGRAM")))
+(deny process-exec
+  (subpath "/Users")
+  (subpath "/Volumes")
+  (subpath "/private/var/folders"))
+(allow process-exec (literal (param "PROGRAM")))
 (allow file-read* file-write* (subpath (param "SERVER")))
 (deny file-write-unlink
   (require-all (literal (param "SERVER")) (vnode-type DIRECTORY)))
@@ -166,6 +176,7 @@ _SERVER = """
   (remote unix-socket (path-literal "/private/var/run/mDNSResponder")))
 (allow mach-lookup
   (global-name "com.apple.trustd.agent")
+  (global-name "com.apple.TrustEvaluationAgent")
   (global-name "com.apple.SystemConfiguration.configd"))
 """
 
