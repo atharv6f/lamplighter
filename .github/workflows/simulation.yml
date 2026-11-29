@@ -1,0 +1,39 @@
+name: simulation
+
+on:
+  pull_request:
+  schedule:
+    - cron: "17 3 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  simulation:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - id: paths
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.base_ref }}
+        run: uv run --no-project python scripts/service_paths_changed.py "$EVENT" "$BASE"
+      # Each night each of the four shards takes the double kills of one
+      # part in 28, four in all, so every cell's double kills run once a week.
+      - id: part
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: echo "nightly=$(( ($(date -u +%s) / 86400 % 7) * 4 + SHARD ))" >> "$GITHUB_OUTPUT"
+      - if: steps.paths.outputs.changed == 'yes'
+        run: uv sync --locked
+      - if: github.event_name == 'pull_request' && steps.paths.outputs.changed == 'yes'
+        run: uv run pytest -q -m sim tests/crash_table --part "${{ matrix.shard }}/4"
+      - if: github.event_name == 'schedule'
+        run: uv run pytest -q -m crash tests/crash_table --part "${{ steps.part.outputs.nightly }}/28"
