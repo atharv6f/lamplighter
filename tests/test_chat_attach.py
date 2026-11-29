@@ -29,6 +29,7 @@ from lamplighter.app.socket_client import (
 )
 from lamplighter.ports import JsonValue
 from tests.fake_clock import FakeClock
+from tests.footer_kit import passed
 from tests.service_kit import ended, served, stop_politely, until
 from tests.terminal_kit import Keyboard, Screen
 
@@ -113,7 +114,8 @@ def test_a_line_typed_is_answered_through_the_running_service(short_tmp: Path) -
         chatting = asyncio.ensure_future(attached(path, None, keyboard, screen, errs))
         await until(lambda: screen.getvalue().endswith("> "), "show the prompt")
         keyboard.type(b"Hello.\n")
-        await until(lambda: "Answer 1.\n> " in screen.getvalue(), "answer")
+        shown = f"{passed('Answer 1.')}\n> "
+        await until(lambda: shown in screen.getvalue(), "answer")
         keyboard.close()
         code = await asyncio.wait_for(chatting, WAIT_S)
         stop_politely()
@@ -126,7 +128,9 @@ def test_a_line_typed_is_answered_through_the_running_service(short_tmp: Path) -
         keyboard.done()
     session = screen.getvalue().splitlines()[0].removeprefix("Session ")
     # As a chat in its own process shows it.
-    assert screen.getvalue() == (f"Session {session}\n> [model call 1]\nAnswer 1.\n> ")
+    assert screen.getvalue() == (
+        f"Session {session}\n> [model call 1]\n{passed('Answer 1.')}\n> "
+    )
     assert errs.getvalue() == ""
     assert len(made.model.requests) == 1
 
