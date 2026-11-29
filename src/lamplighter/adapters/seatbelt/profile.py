@@ -152,12 +152,14 @@ PROFILES: dict[Profile, str] = {
 # A program is started without being read, so no other program in the
 # places closed to reads may start: not one beside its own, and not one it
 # wrote in its folder.
-# It reaches other hosts by IP, never this Mac's own loopback, where the
-# trace store and the local models listen with no sign-in. Of the Unix
-# sockets it reaches only name lookup's: an open `network-outbound` would
-# let it reach the service's own socket and answer a question in your
-# place. `trustd` and `configd` are what a TLS client asks for its
-# certificates and the system's proxies.
+# It reaches other hosts by IP, never this Mac itself, where the trace store
+# and the local models listen with no sign-in. The sandbox's `localhost`
+# covers this Mac's own addresses as well as loopback, so a service that
+# listens on every address is closed too. Of the Unix sockets it reaches
+# only name lookup's: an open `network-outbound` would let it reach the
+# service's own socket and answer a question in your place. `trustd`, the
+# trust agent and `configd` are what a TLS client asks to trust a
+# certificate and to find the system's proxies.
 _SERVER = """
 (allow file-read* (literal (param "PROGRAM")))
 (deny process-exec
@@ -174,6 +176,7 @@ _SERVER = """
   (remote unix-socket (path-literal "/private/var/run/mDNSResponder")))
 (allow mach-lookup
   (global-name "com.apple.trustd.agent")
+  (global-name "com.apple.TrustEvaluationAgent")
   (global-name "com.apple.SystemConfiguration.configd"))
 """
 

@@ -179,33 +179,27 @@ def own_address() -> str:
 
 
 def reached(place: Place, family: socket.AddressFamily, host: str) -> bool:
-    return reached_with(place, family, host)[0]
-
-
-def reached_with(
-    place: Place, family: socket.AddressFamily, host: str
-) -> tuple[bool, str]:
-    """Say whether curl behind the wall reached a listener at `host`, and why not."""
+    """Say whether curl behind the wall reached a listener at `host`."""
     with socket.socket(family) as listener:
         listener.bind((host, 0))
         listener.listen()
         listener.settimeout(1)
         port = listener.getsockname()[1]
         shown = f"[{host}]" if family == socket.AF_INET6 else host
-        ended = place.ran(
-            "/usr/bin/curl", "-sS", "--max-time", "2", f"http://{shown}:{port}/"
-        )
+        place.run("/usr/bin/curl", "-sS", "--max-time", "2", f"http://{shown}:{port}/")
         try:
             connection, _ = listener.accept()
         except TimeoutError:
-            return False, refused(ended)
+            return False
         connection.close()
-        return True, ""
+        return True
 
 
-def test_the_server_reaches_another_host_by_its_address(place: Place) -> None:
-    got, why = reached_with(place, socket.AF_INET, own_address())
-    assert got, why
+def test_the_server_cannot_reach_this_mac_by_its_own_address(place: Place) -> None:
+    # A service that listens on every address is reached there too. The
+    # sandbox's `localhost` covers this Mac's own addresses, not loopback
+    # alone, so the one rule closes both.
+    assert not reached(place, socket.AF_INET, own_address())
 
 
 @pytest.mark.parametrize(
@@ -230,6 +224,7 @@ def test_with_the_loopback_rule_removed_loopback_is_reached(
         profile, "CONNECTOR_SERVER", profile.CONNECTOR_SERVER.replace(rule, "")
     )
     assert reached(place, socket.AF_INET, "127.0.0.1")
+    assert reached(place, socket.AF_INET, own_address())
 
 
 def https_run(place: Place) -> subprocess.CompletedProcess[bytes]:
@@ -258,6 +253,18 @@ def test_with_name_lookup_s_socket_closed_no_name_is_found(
     closed = profile.CONNECTOR_SERVER.replace(
         rule, '(remote unix-socket (path-literal "/made-up"))'
     )
+    monkeypatch.setattr(profile, "CONNECTOR_SERVER", closed)
+    assert not https_works(place)
+
+
+def test_with_the_trust_agent_closed_no_certificate_is_trusted(
+    place: Place, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The planted break: it shows the certificate is trusted through the
+    # agent, so the rule is not one a server could do without.
+    rule = '  (global-name "com.apple.TrustEvaluationAgent")\n'
+    assert rule in profile.CONNECTOR_SERVER
+    closed = profile.CONNECTOR_SERVER.replace(rule, "")
     monkeypatch.setattr(profile, "CONNECTOR_SERVER", closed)
     assert not https_works(place)
 
