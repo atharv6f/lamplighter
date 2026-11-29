@@ -1,4 +1,7 @@
-"""The one argument a check script gets: the run's result as JSON, cut to fit."""
+"""The one argument a check script gets: the run's result as JSON, cut to fit.
+
+A wake test gets its occurrence instead, which always fits.
+"""
 
 from collections.abc import Callable, Sequence
 
@@ -36,6 +39,11 @@ def check_input(result: JobResult, reads_reply: bool) -> str:
             cut_base, changes[len(changes) - n :], kept, reply_cut=bool(reply)
         ),
     )
+
+
+def wake_input(job_id: str, due_at: str) -> str:
+    """Give a wake test's input object as compact JSON, keys sorted."""
+    return saved_json({"v": 1, "job_id": job_id, "due_at": due_at})
 
 
 def _change(change: Change) -> JsonObject:

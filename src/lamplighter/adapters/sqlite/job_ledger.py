@@ -110,7 +110,7 @@ class SqliteJobLedger:
                 "SELECT state FROM occurrences WHERE key = ?", (key,)
             ).fetchone()
             before = None if found is None else cast(OccurrenceState, found[0])
-            refused = check_move(before, state, at, _SOURCE)
+            refused = check_move(before, state, reason, at, _SOURCE)
             if refused is not None or before == state:
                 return refused
             connection.execute(
@@ -160,6 +160,22 @@ class SqliteJobLedger:
             lambda connection: connection.execute(
                 f"SELECT {_COLUMNS} FROM occurrences WHERE session_id = ?",
                 (session_id,),
+            ).fetchone(),
+        )
+        if isinstance(found, Failure) or found is None:
+            return found
+        return _row(found)
+
+    async def newest_ok(self, job_id: str) -> OccurrenceRow | None | Failure:
+        """Give the job's newest row that ended `ok`, or None when none did."""
+        # The index on the job and its due time walks only its rows, newest first.
+        found = read(
+            self._connection,
+            _SOURCE,
+            lambda connection: connection.execute(
+                f"SELECT {_COLUMNS} FROM occurrences WHERE job_id = ? AND state = 'ok'"
+                " ORDER BY due_at DESC LIMIT 1",
+                (job_id,),
             ).fetchone(),
         )
         if isinstance(found, Failure) or found is None:

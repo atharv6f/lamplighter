@@ -75,7 +75,7 @@ from lamplighter.core.run_changes import changes_of_replies
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_ending import TurnEnd
 from lamplighter.core.run_spans import SPAN_LAYOUT
-from lamplighter.core.run_spec import RunSettings, RunSpec
+from lamplighter.core.run_spec import CLAIMS_REF, RunSettings, RunSpec, WakePages
 from lamplighter.core.run_summary import RunSummary, run_summary
 from lamplighter.core.run_turn import run_turn
 from lamplighter.core.running_sessions import RunningSessions
@@ -170,6 +170,8 @@ __all__ = [
     "Reply",
     "RunSettings",
     "RunSpec",
+    "WakePages",
+    "CLAIMS_REF",
     "RunningSessions",
     "ToolCallEnded",
     "ToolCallStarted",

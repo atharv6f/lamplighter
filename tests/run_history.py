@@ -2,7 +2,14 @@
 
 from typing import Any, cast
 
-from lamplighter.core import ContextSettings, NamedModel, Prices, Reply, Route
+from lamplighter.core import (
+    CLAIMS_REF,
+    ContextSettings,
+    NamedModel,
+    Prices,
+    Reply,
+    Route,
+)
 from lamplighter.core.check_step import verdict_payload
 from lamplighter.core.claim_check import claim_check
 from lamplighter.core.event_types import READ_VERSION
@@ -36,6 +43,8 @@ from tests.stub_tools import StubTools
 AT = "2026-11-26T07:35:12.345Z"
 SESSION = "sess-a"
 CONFIG = "c" * 64
+# How a run saves the claim check that judges it.
+CLAIMS_CHECK = {"name": CLAIMS_REF.name, "hash": CLAIMS_REF.hash}
 PORTABLE = "p" * 64
 REVISION = "unknown"
 WALL = {"adapter": "fake"}
@@ -98,6 +107,8 @@ SPEC = RunSpec(
     protected=PROTECTED,
     work_dir=WORK_DIR,
     kind="chat",
+    check=CLAIMS_REF,
+    wake=None,
 )
 TOOLS: dict[str, ToolEntry] = {
     entry.spec.name: entry for entry in StubTools(FakeClock()).list_tools()
@@ -215,7 +226,12 @@ class History:
         if not self.events:
             self.add("session_started", {"channel": "terminal", "conversation": "s"})
         self.run_id, self.step = run_id, None
-        started = {"config_id": config_id, "trigger": "message", "private": private}
+        started = {
+            "config_id": config_id,
+            "trigger": "message",
+            "private": private,
+            "check": CLAIMS_CHECK,
+        }
         self.add("run_started", started)
         self.said(text, native_id)
         return self

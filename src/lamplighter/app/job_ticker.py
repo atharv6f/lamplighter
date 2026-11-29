@@ -19,9 +19,11 @@ from lamplighter.app.chat import Tooling, run_spec
 from lamplighter.app.check_parts import CHECKS_FOLDER
 from lamplighter.app.config import Config
 from lamplighter.core import (
+    CLAIMS_REF,
     NO_JOBS,
     JobsReading,
     RunSpec,
+    WakePages,
     first_reading,
     job_inbound,
     job_of,
@@ -34,6 +36,7 @@ from lamplighter.ports import (
     CLAIMS,
     JOBS_CHANNEL,
     MISSING_CHECK,
+    CheckRef,
     Clock,
     EventLog,
     Failure,
@@ -384,11 +387,37 @@ def job_spec(
     code_revision: str,
     session_private: bool,
 ) -> RunSpec:
-    """Give a job's run spec: its settings, and the private tools if it is private.
+    """Give a job's run spec: its settings, its check, and the private tools if private.
 
     It is private when the job is, or when the session has become private,
-    as when you attach to it with --private.
+    as when you attach to it with --private. The hashes of the check and
+    the wake test are the ones its row kept at the claim, never the files'
+    now, so every run of the occurrence is judged by the same scripts.
     """
-    private = job_of(row)[0].private or session_private
+    job = job_of(row)[0]
+    private = job.private or session_private
     each = private_tooling if private else tooling
-    return run_spec(job_settings(config, row), each, code_revision, private)
+    settings = job_settings(config, row)
+    spec = run_spec(settings, each, code_revision, private, _check_of(row, job))
+    return dataclasses.replace(spec, wake=_wake_of(row, job))
+
+
+def _wake_of(row: OccurrenceRow, job: ScheduledJob) -> CheckRef | WakePages | None:
+    # A job has a wake test or pages, never both. A row whose wake test was
+    # missing is refused before its run starts, as one whose check was
+    # missing is.
+    if job.wake_on_change is not None:
+        return WakePages(job.wake_on_change, row.job_hash)
+    if job.wake_test is None or row.wake_hash in (None, MISSING_CHECK):
+        return None
+    return CheckRef(job.wake_test, row.wake_hash)
+
+
+def _check_of(row: OccurrenceRow, job: ScheduledJob) -> CheckRef:
+    # A row whose check was missing is refused before the job's run starts,
+    # so only your replies to its notice run in its session, and they are
+    # judged by the claim check whatever the spec says. A row from before
+    # checks names the claim check.
+    if job.check == CLAIMS or row.check_hash is None or row.check_hash == MISSING_CHECK:
+        return CLAIMS_REF
+    return CheckRef(job.check, row.check_hash)

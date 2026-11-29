@@ -678,8 +678,11 @@ def builtin_tooling(
     """Build the built-in tools behind the wall, once their folders are made.
 
     `web` is how `web_fetch` reaches the web, or the closed access that
-    reaches nothing.
+    reaches nothing. A job's check runs on the same work folder, behind
+    the check's own wall.
     """
+    checks_dir = str(Path(config.store.dir) / CHECKS_FOLDER)
+    wall = check_wall(config, clock)
 
     def build(blobs: BlobStore) -> Tooling:
         tools = config.tools
@@ -689,7 +692,10 @@ def builtin_tooling(
         skills = config.own.loadable()
         copies = FolderCopies(tools.work_dir, blobs)
         built = BuiltinTools(tools, blobs, executor, clock, web, skills, copies=copies)
-        return Tooling(built, executor, BuiltinUndoer(tools.work_dir, blobs))
+        undoer = BuiltinUndoer(tools.work_dir, blobs)
+        scratch = config.checks.scratch_dir
+        check = ScriptCheck(checks_dir, tools.work_dir, scratch, wall, SystemIds())
+        return Tooling(built, executor, undoer, check)
 
     return build
 

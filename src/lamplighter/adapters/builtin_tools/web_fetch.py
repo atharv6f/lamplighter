@@ -259,6 +259,8 @@ async def _answer(
     text = kept.decode(_charset(rest), errors="replace")
     if media_type in _HTML:
         text = await asyncio.to_thread(page_text, text)
+    # A job's wake test on pages reads these words: a text that starts with
+    # "URL: " is a fetched page, and one that ends with the note below is cut.
     lines = [
         f"URL: {url}",
         f"Status: {response.status_code}",

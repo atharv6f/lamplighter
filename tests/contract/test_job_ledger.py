@@ -239,15 +239,36 @@ def test_a_skipped_row_moves_nowhere_and_an_unsettled_one_never_to_skipped(
 ) -> None:
     gone, claimed = skipped("a@2026-11-30T06:00:00Z"), row()
     tick(ledger, [gone, claimed])
-    moves: tuple[tuple[str, OccurrenceState], ...] = (
-        (gone.key, "running"),
-        (gone.key, "ok"),
-        (claimed.key, "skipped"),
+    moves: tuple[tuple[str, OccurrenceState, str | None], ...] = (
+        (gone.key, "running", None),
+        (gone.key, "ok", None),
+        (claimed.key, "skipped", None),
+        (claimed.key, "skipped", "overlap"),
     )
-    for key, to in moves:
-        found = failure_of(run(ledger.move(key, to, None, LATER)))
+    for key, to, reason in moves:
+        found = failure_of(run(ledger.move(key, to, reason, LATER)))
         assert found.kind == "invalid_input"
     assert run(ledger.move(gone.key, "skipped", None, LATER)) is None
+
+
+def test_a_running_row_whose_wake_test_found_nothing_new_is_skipped(
+    ledger: JobLedger,
+) -> None:
+    claimed, asking = row(), row("a@2026-11-30T07:00:00Z")
+    tick(ledger, [claimed, asking])
+    assert run(ledger.move(claimed.key, "skipped", "nothing_new", LATER)) is None
+    # A row waiting for your answer has started its run, so no test skips it.
+    run(ledger.move(asking.key, "waiting", None, LATER))
+    found = failure_of(run(ledger.move(asking.key, "skipped", "nothing_new", LATER)))
+    assert found.kind == "invalid_input"
+    saved = {found.key: found for found in ok(run(ledger.rows("", 10)))}
+    moved = saved[claimed.key]
+    assert (moved.state, moved.reason, moved.ended_at) == (
+        "skipped",
+        "nothing_new",
+        LATER,
+    )
+    assert ok(run(ledger.unsettled())) == (saved[asking.key],)
 
 
 def test_a_move_of_a_key_never_saved_or_with_a_bad_time_is_refused(
@@ -329,3 +350,20 @@ def test_a_claimed_row_is_found_by_its_session_in_its_state_now(
     found = ok(run(ledger.of_session(claimed.session_id)))
     assert found == dataclasses.replace(claimed, state="ok", ended_at=LATER)
     assert ok(run(ledger.of_session(job_session_id("c@2026-11-30T06:00:00Z")))) is None
+
+
+def test_the_newest_row_of_a_job_that_ended_ok_is_found(ledger: JobLedger) -> None:
+    keys = (
+        "a@2026-11-30T06:00:00Z",
+        "a@2026-11-30T07:00:00Z",
+        "a@2026-11-30T08:00:00Z",
+        "a@2026-11-30T09:00:00Z",
+        "b@2026-11-30T10:00:00Z",
+    )
+    tick(ledger, [row(key) for key in keys])
+    for key, to in zip(keys, ("ok", "ok", "failed", "running", "ok"), strict=True):
+        run(ledger.move(key, to, None, LATER))
+    found = ok(run(ledger.newest_ok("a")))
+    assert found is not None
+    assert (found.key, found.state) == ("a@2026-11-30T07:00:00Z", "ok")
+    assert run(ledger.newest_ok("c")) is None

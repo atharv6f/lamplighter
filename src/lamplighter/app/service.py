@@ -506,6 +506,8 @@ class _Service:
             running=self._running,
             daily_cap=self._caps,
             undoer=tooling.undoer,
+            check=tooling.check,
+            jobs=self._opened.jobs,
         )
 
     def _tasks(

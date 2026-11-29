@@ -47,6 +47,7 @@ from lamplighter.adapters.sqlite import (
 )
 from lamplighter.app import main as main_module
 from lamplighter.app.chat import (
+    JOB_RUN_WAITS,
     LOCK_HELD,
     NO_WALL,
     NOT_SENT,
@@ -66,20 +67,25 @@ from lamplighter.app.own_files import ReadSkill
 from lamplighter.app.secrets import KEY_IN_SHELL
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.tool_folders import THROUGH_A_LINK
-from lamplighter.core import Rule, SkillEntry, config_id, front_texts
+from lamplighter.core import CLAIMS_REF, Rule, SkillEntry, config_id, front_texts
 from lamplighter.ports import (
+    JOBS_CHANNEL,
+    CheckRef,
     Command,
     EffectLedger,
     Event,
     EventLog,
     ExecResult,
     Failure,
+    Inbound,
     Inbox,
+    JobResult,
     JsonObject,
     ModelRequest,
     NewEvent,
     Outbound,
     Outbox,
+    Sender,
     Span,
     TextPart,
     ToolCallPart,
@@ -638,7 +644,7 @@ def test_the_end_of_input_during_a_run_still_shows_the_reply(tmp_path: Path) -> 
     assert "Answer 1." in screen
 
 
-def test_the_run_spec_carries_the_wall_and_its_id_covers_all_ten(
+def test_the_run_spec_carries_the_wall_and_its_id_covers_all_eleven(
     tmp_path: Path,
 ) -> None:
     config = config_in(tmp_path)
@@ -656,6 +662,7 @@ def test_the_run_spec_carries_the_wall_and_its_id_covers_all_ten(
         config.context,
         config.own.files,
         config.policy,
+        CLAIMS_REF,
     )
     moved = dataclasses.replace(
         config, tools=dataclasses.replace(config.tools, work_dir="/made-up/moved")
@@ -1108,3 +1115,75 @@ def test_a_chat_goes_to_the_service_when_one_answers_on_the_socket(
     assert (code, screen, errors) == (1, "", "Made-up refusal.\n")
     # The chat never opened the store itself.
     assert not (folder / "state.db").exists()
+
+
+def test_main_builds_a_job_s_check_on_the_store_s_checks_folder(
+    tmp_path: Path,
+) -> None:
+    config = config_in(tmp_path)
+    Path(config.tools.work_dir).mkdir()
+    checks = Path(config.store.dir) / "checks"
+    checks.mkdir(parents=True)
+    (checks / "notes-tidy.sh").write_bytes(b"#!/bin/sh\nexit 0\n")
+    built = builtin_tooling(config, SystemClock(), closed_web())(InMemoryBlobStore(10))
+    assert built.check is not None
+    result = JobResult("s", "r", "Done.", (), "notes", 0)
+    # The file there is read and hashed before anything runs, so another
+    # hash and another name each say what they found in that folder.
+    changed = asyncio.run(built.check.run(CheckRef("notes-tidy", "a" * 64), result))
+    gone = asyncio.run(built.check.run(CheckRef("csv-total", "a" * 64), result))
+    assert [verdict.evidence[0].text for verdict in (changed, gone)] == [
+        "The check changed after this occurrence was claimed.",
+        "The check csv-total is not there.",
+    ]
+
+
+def a_brief(session: str) -> Inbound:
+    return Inbound(
+        channel=JOBS_CHANNEL,
+        native_id="notes@2026-11-30T07:40:00Z",
+        conversation=session,
+        sender=Sender(id="jobs", verified=True),
+        kind="message",
+        text="Read my made-up notes.",
+        sent_at=AT,
+        received_at=AT,
+    )
+
+
+def waiting(*rows: Inbound) -> Callable[[Saved], Coroutine[Any, Any, None]]:
+    async def put(saved: Saved) -> None:
+        for row in rows:
+            assert await saved.inbox.accept(row) is not None
+
+    return put
+
+
+def test_a_chat_leaves_a_job_s_waiting_brief_to_the_service(tmp_path: Path) -> None:
+    fill(tmp_path, waiting(a_brief("sess-j")))
+    code, _, errors = chat_with(tmp_path, typed(b"Hello.\n"), session="sess-j")
+    assert (code, errors) == (1, JOB_RUN_WAITS + "\n")
+    # Nothing was started: the brief waits for the service.
+    connection = open_database(tmp_path / "store" / "state.db", 5.0)
+    assert not isinstance(connection, Failure)
+    try:
+        events = asyncio.run(SqliteEventLog(connection, {}, 10_000).read("sess-j", 0))
+        pending = asyncio.run(SqliteInbox(connection, 10_000).pending())
+    finally:
+        connection.close()
+    assert events == ()
+    assert not isinstance(pending, Failure) and len(pending) == 1
+
+
+@pytest.mark.parametrize(
+    "row",
+    [a_brief("sess-other"), inbound("n1", "Hello.", "sess-j")],
+    ids=["a brief in another session", "your own line in this one"],
+)
+def test_only_a_brief_in_this_session_holds_a_chat_back(
+    tmp_path: Path, row: Inbound
+) -> None:
+    fill(tmp_path, waiting(row))
+    code, _, errors = chat_with(tmp_path, typed(b""), session="sess-j")
+    assert JOB_RUN_WAITS not in errors
+    assert code == 0

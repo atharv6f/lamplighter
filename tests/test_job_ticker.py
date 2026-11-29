@@ -28,10 +28,11 @@ from lamplighter.app.job_ticker import (
     job_settings,
     job_spec,
 )
-from lamplighter.core import UPCASTERS
+from lamplighter.core import CLAIMS_REF, UPCASTERS, WakePages
 from lamplighter.ports import (
     JOBS_CHANNEL,
     USER_MESSAGE,
+    CheckRef,
     DeliveryReceipt,
     Failure,
     Inbound,
@@ -552,3 +553,75 @@ def test_a_private_job_runs_on_the_private_tools(tmp_path: Path) -> None:
     assert (
         ordinary.config_id != run_spec(config, private_tooling, "rev", True).config_id
     )
+
+
+def test_a_job_s_run_names_its_check_with_the_hash_kept_at_the_claim(
+    tmp_path: Path,
+) -> None:
+    config = service_config(tmp_path)
+    tooling = tooling_for(config, StubTools(FakeClock()))(InMemoryBlobStore(MOST))
+    plain = job_row()
+    checked = dataclasses.replace(
+        job_row('check = "notes-tidy"'), v=2, check_hash="c" * 64
+    )
+    claims = job_spec(config, plain, tooling, tooling, "rev", False)
+    spec = job_spec(config, checked, tooling, tooling, "rev", False)
+    assert claims.check == CLAIMS_REF
+    assert spec.check == CheckRef("notes-tidy", "c" * 64)
+    # Another check, or another version of it, is another config.
+    assert spec.config_id != claims.config_id
+    newer = dataclasses.replace(checked, check_hash="d" * 64)
+    assert job_spec(config, newer, tooling, tooling, "rev", False).config_id not in (
+        spec.config_id,
+        claims.config_id,
+    )
+
+
+def test_a_session_whose_check_was_missing_still_gets_a_spec(tmp_path: Path) -> None:
+    # The row was refused, but your reply to its notice runs in its session.
+    config = service_config(tmp_path)
+    tooling = tooling_for(config, StubTools(FakeClock()))(InMemoryBlobStore(MOST))
+    refused = dataclasses.replace(
+        job_row('check = "notes-tidy"'),
+        v=2,
+        check_hash="missing",
+        state="refused",
+        reason="check_missing",
+    )
+    assert job_spec(config, refused, tooling, tooling, "rev", False).check == (
+        CLAIMS_REF
+    )
+
+
+def test_a_job_s_run_names_its_wake_test_with_the_hash_kept_at_the_claim(
+    tmp_path: Path,
+) -> None:
+    config = service_config(tmp_path)
+    tooling = tooling_for(config, StubTools(FakeClock()))(InMemoryBlobStore(MOST))
+    woken = dataclasses.replace(
+        job_row('wake_test = "notes-new"'), v=2, wake_hash="b" * 64
+    )
+    spec = job_spec(config, woken, tooling, tooling, "rev", False)
+    plain = job_spec(config, job_row(), tooling, tooling, "rev", False)
+    assert spec.wake == CheckRef("notes-new", "b" * 64)
+    assert plain.wake is None
+    # It decides whether a run starts, not how a run behaves.
+    assert spec.config_id == plain.config_id
+    # A row whose test was missing is refused, and so has no test to run.
+    missing = dataclasses.replace(woken, wake_hash="missing", state="refused")
+    assert job_spec(config, missing, tooling, tooling, "rev", False).wake is None
+
+
+def test_a_job_that_wakes_on_page_changes_names_its_pages_in_order(
+    tmp_path: Path,
+) -> None:
+    config = service_config(tmp_path)
+    tooling = tooling_for(config, StubTools(FakeClock()))(InMemoryBlobStore(MOST))
+    pages = 'wake_on_change = ["https://example.com/b", "https://example.com/a"]'
+    row = job_row(pages)
+    spec = job_spec(config, row, tooling, tooling, "rev", False)
+    plain = job_spec(config, job_row(), tooling, tooling, "rev", False)
+    urls = ("https://example.com/b", "https://example.com/a")
+    # With the job's hash at the claim, so an edit is compared with no older run.
+    assert spec.wake == WakePages(urls, row.job_hash)
+    assert spec.config_id == plain.config_id

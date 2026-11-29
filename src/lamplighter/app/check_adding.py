@@ -14,14 +14,12 @@ from pathlib import Path
 
 from lamplighter.adapters import flush_folder, shown, write_flushed
 from lamplighter.adapters.script_check import (
-    MOST_SCRIPT_BYTES,
     read_script,
     remove_folder,
     write_script,
 )
 from lamplighter.app.check_parts import CheckParts, under_store_lock
 from lamplighter.app.check_plant import plant_locked
-from lamplighter.app.hidden_text import hidden_character
 from lamplighter.app.planted_cases import (
     STAGED_PREFIX,
     Case,
@@ -29,6 +27,7 @@ from lamplighter.app.planted_cases import (
     read_cases,
 )
 from lamplighter.app.work_tree import Tree, read_work_file, read_work_folder
+from lamplighter.ports import MOST_SCRIPT_BYTES, hidden_character
 
 YES = "yes"
 NOTHING_ADDED = "Nothing was added."

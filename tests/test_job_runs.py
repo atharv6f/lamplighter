@@ -98,6 +98,39 @@ def test_a_row_written_skipped_starts_no_run() -> None:
         job_inbound(row)
 
 
+def wake_checked(result: str) -> History:
+    history = History(SESSION)
+    history.add("session_started", {"channel": "jobs", "conversation": SESSION})
+    test = {"name": "notes-new", "hash": "b" * 64}
+    payload = {"row_event": "e" * 64, "result": result, "evidence": "Made up."}
+    history.add("wake_checked", {**payload, "test": test})
+    return history
+
+
+def test_a_wake_test_that_found_nothing_new_skips_the_occurrence() -> None:
+    history = wake_checked("nothing_new")
+    assert settle(row_of(), history.events, []) == Settled("skipped", "nothing_new")
+    # No run of the job's will start, so the next occurrence need not wait.
+    assert not run_is_open(history.events)
+    # A run of yours in its session after it is not the job's run.
+    history.start()
+    history.answered()
+    assert settle(row_of(), history.events, []) == Settled("skipped", "nothing_new")
+    assert not run_is_open(history.events)
+
+
+@pytest.mark.parametrize("result", ["wake", "unclear"])
+def test_a_wake_test_that_lets_the_run_start_waits_for_the_run(result: str) -> None:
+    history = wake_checked(result)
+    assert settle(row_of(), history.events, []) is None
+    assert run_is_open(history.events)
+    history.start()
+    history.answered()
+    history.end()
+    assert settle(row_of(), history.events, []) == Settled("ok", None)
+    assert not run_is_open(history.events)
+
+
 def test_a_session_with_no_events_or_an_open_run_is_open() -> None:
     assert run_is_open(())
     history = History(SESSION).start()

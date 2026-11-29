@@ -7,8 +7,8 @@ from pathlib import Path
 import pytest
 
 from lamplighter.adapters.script_check.input import check_input
-from lamplighter.app.hidden_text import hidden_character
 from lamplighter.app.planted_cases import read_cases
+from lamplighter.ports import hidden_character
 from tests.planted_kit import planting
 from tests.test_checks_command import run
 

@@ -8,8 +8,8 @@ import pytest
 
 from lamplighter.adapters.script_check import read_script, script_path
 from lamplighter.app.check_parts import STOP_THE_SERVICE
-from lamplighter.app.hidden_text import hidden_character
 from lamplighter.app.single_instance import lock_store
+from lamplighter.ports import hidden_character
 from tests.planted_kit import CASES, NAME, TOTAL, Planting, planting, put_case
 from tests.test_checks_command import run
 

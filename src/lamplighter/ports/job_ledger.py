@@ -30,6 +30,8 @@ END_STATES: tuple[OccurrenceState, ...] = (
     "expired",
 )
 SKIP_REASONS = ("collapsed", "overlap", "too_late")
+# The reason of a claimed row skipped by its wake test.
+NOTHING_NEW = "nothing_new"
 # The hash a row gives a check or a wake test whose file was not there at
 # its claim.
 MISSING_CHECK = "missing"
@@ -98,8 +100,10 @@ class JobLedger(Protocol):
     - A move to the state the row already has changes nothing and succeeds,
       an end state included, so two callers that settle the same row do
       not clash. `running` and `waiting` move to each other and to every
-      end state but `skipped`. Any other move, out of an end state or of a
-      key that is not saved, is `invalid_input`.
+      end state but `skipped`. `running` moves to `skipped` only with the
+      reason `nothing_new`, when its wake test found nothing new. Any
+      other move, out of an end state or of a key that is not saved, is
+      `invalid_input`.
     - `unsettled` gives every row in `running` or `waiting`, oldest
       `due_at` first, then by key.
     - `rows` gives the rows with `due_at` at or after `since`, newest first,
@@ -110,6 +114,8 @@ class JobLedger(Protocol):
       ever held a row for.
     - `of_session` gives the claimed row whose session is the one named, in
       its state now, or None when no row names that session.
+    - `newest_ok` gives the job's row in `ok` with the newest `due_at`, or
+      None when the job has none. A job has one row for each due time.
     - An expected failure is returned, never raised.
     """
 
@@ -154,6 +160,10 @@ class JobLedger(Protocol):
         """Give the row whose run is that session, or None for any other session."""
         ...
 
+    async def newest_ok(self, job_id: str) -> OccurrenceRow | None | Failure:
+        """Give the job's newest row that ended `ok`, or None when none did."""
+        ...
+
 
 def check_tick_rows(
     rows: Sequence[OccurrenceRow], horizons: Mapping[str, str], source: str
@@ -182,7 +192,11 @@ def check_tick_rows(
 
 
 def check_move(
-    before: OccurrenceState | None, after: OccurrenceState, at: str, source: str
+    before: OccurrenceState | None,
+    after: OccurrenceState,
+    reason: str | None,
+    at: str,
+    source: str,
 ) -> Failure | None:
     """Give `invalid_input` for a move the states forbid. None for one they allow.
 
@@ -196,6 +210,8 @@ def check_move(
     if before == after:
         return None
     if before in UNSETTLED and (after in UNSETTLED or after in SETTLED_STATES):
+        return None
+    if (before, after, reason) == ("running", "skipped", NOTHING_NEW):
         return None
     return _invalid(f"A row cannot move from {before} to {after}.", source)
 

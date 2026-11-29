@@ -1,4 +1,7 @@
-"""Runs a check script behind the check wall, and reads its exit as a verdict."""
+"""Runs a check script behind the check wall, and reads its exit as a verdict.
+
+A wake test runs the same way, and its exit is read as whether to run.
+"""
 
 import asyncio
 import stat
@@ -6,7 +9,7 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 
 from lamplighter.adapters.script_check.folders import remove_folder
-from lamplighter.adapters.script_check.input import check_input
+from lamplighter.adapters.script_check.input import check_input, wake_input
 from lamplighter.adapters.script_check.labels import labels_of
 from lamplighter.adapters.script_check.measured import (
     measured_of,
@@ -16,6 +19,7 @@ from lamplighter.adapters.script_check.measured import (
 from lamplighter.adapters.script_check.script import read_script
 from lamplighter.ports import (
     MOST_EVIDENCE_CHARS,
+    MOST_WAKE_EVIDENCE_CHARS,
     CheckOutcome,
     CheckRef,
     CheckVerdict,
@@ -28,6 +32,8 @@ from lamplighter.ports import (
     JobResult,
     Measured,
     Strength,
+    WakeAnswer,
+    WakeResult,
     is_check_name,
     is_hash,
     verdict_problems,
@@ -35,6 +41,8 @@ from lamplighter.ports import (
 
 BASH = "/bin/bash"
 CHECK_WALL_MS = 60_000
+# A wake test runs before every time of its job, so it gets half as long.
+WAKE_WALL_MS = 30_000
 CAPTURE_BYTES = 1_048_576
 _CUT_MARK = " (cut)"
 _SOURCE = "Check/script"
@@ -91,7 +99,7 @@ class ScriptCheck:
             return _verdict(ref, "unknown", (script,), _UNMEASURED, tainted=False)
         labels = labels_of(script)
         argv = (BASH, "-c", script, "check", check_input(result, labels.reads_reply))
-        ran = await self._run_in_new_folder(argv)
+        ran = await self._run_in_new_folder(argv, CHECK_WALL_MS)
         if isinstance(ran, Failure):
             # No word of the script is read, so the verdict rests on nothing
             # it said, and on no count of its planted cases.
@@ -104,6 +112,25 @@ class ScriptCheck:
         outcome, evidence = _answer(ran)
         return _verdict(ref, outcome, evidence, strength, labels.reads_reply)
 
+    async def wake(self, ref: CheckRef, job_id: str, due_at: str) -> WakeAnswer:
+        """Run the wake test named by `ref`: exit 0 wakes the job, exit 1 does not.
+
+        Anything else is `unclear`, which the job runs on, as one with no
+        test would. Raises ValueError for a ref that names no check or no
+        hash, as the port says.
+        """
+        if not is_check_name(ref.name) or not is_hash(ref.hash):
+            raise ValueError(f"a check ref names no check: {ref}")
+        script = self._script(ref)
+        if isinstance(script, Evidence):
+            return _wake_answer("unclear", script.text)
+        argv = (BASH, "-c", script, "wake", wake_input(job_id, due_at))
+        ran = await self._run_in_new_folder(argv, WAKE_WALL_MS)
+        if isinstance(ran, Failure):
+            why = ran.message.rstrip(".")
+            return _wake_answer("unclear", f"The wake test could not run: {why}.")
+        return _woken(ran)
+
     def _script(self, ref: CheckRef) -> str | Evidence:
         """Give the script's text, or why it is not run, as a note."""
         script = read_script(self._checks, ref.name)
@@ -113,7 +140,9 @@ class ScriptCheck:
             return _note("The check changed after this occurrence was claimed.")
         return script.text
 
-    async def _run_in_new_folder(self, argv: tuple[str, ...]) -> ExecResult | Failure:
+    async def _run_in_new_folder(
+        self, argv: tuple[str, ...], wall_ms: int
+    ) -> ExecResult | Failure:
         folder = self._scratch_root / self._ids.new_id()
         try:
             folder.mkdir(mode=stat.S_IRWXU, parents=True)
@@ -131,7 +160,7 @@ class ScriptCheck:
             cwd=self._work,
             env=env,
             profile="check",
-            wall_ms=CHECK_WALL_MS,
+            wall_ms=wall_ms,
             capture_bytes=CAPTURE_BYTES,
         )
         try:
@@ -167,13 +196,38 @@ def _answer(ran: ExecResult) -> tuple[CheckOutcome, tuple[Evidence, ...]]:
         if output is None:
             return "unknown", (_note(_NO_EVIDENCE),)
         return ("pass" if ran.exit_code == 0 else "fail"), (output,)
-    ended = _note(f"{_ENDED}{_how(ran)}.")
+    ended = _note(f"{_ENDED}{_how(ran, CHECK_WALL_MS)}.")
     return "unknown", (ended,) if output is None else (ended, output)
 
 
-def _how(ran: ExecResult) -> str:
+def _woken(ran: ExecResult) -> WakeAnswer:
+    # Output more than the cap was cut off, so the exit is not the script's
+    # own answer.
+    if ran.overflowed:
+        return _wake_answer("unclear", "The wake test printed more than 1 MiB.")
+    if ran.exit_code in (0, 1) and not ran.timed_out and ran.signal is None:
+        result: WakeResult = "wake" if ran.exit_code == 0 else "nothing_new"
+        line = _first_line(ran)
+        return _wake_answer(result, line or f"The wake test exited {ran.exit_code}.")
+    return _wake_answer("unclear", f"The wake test ended {_how(ran, WAKE_WALL_MS)}.")
+
+
+def _first_line(ran: ExecResult) -> str:
+    text = ran.output.decode("utf-8", errors="replace")
+    return next((line.strip() for line in text.splitlines() if line.strip()), "")
+
+
+def _wake_answer(result: WakeResult, text: str) -> WakeAnswer:
+    # One line for the log, so a script's output cannot add lines of its own.
+    line = " ".join(text.split())
+    if len(line) > MOST_WAKE_EVIDENCE_CHARS:
+        line = line[: MOST_WAKE_EVIDENCE_CHARS - len(_CUT_MARK)] + _CUT_MARK
+    return WakeAnswer(result, line)
+
+
+def _how(ran: ExecResult, wall_ms: int) -> str:
     if ran.timed_out:
-        return f"at its time limit of {CHECK_WALL_MS // 1000} seconds"
+        return f"at its time limit of {wall_ms // 1000} seconds"
     if ran.signal is not None:
         return f"by signal {ran.signal}"
     return f"with exit code {ran.exit_code}"
