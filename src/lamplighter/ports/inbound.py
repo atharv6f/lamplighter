@@ -23,6 +23,12 @@ class Inbound:
     `approval_id` and `answer` only when it is "approval_answer". Both times
     are in the saved time form. A channel with no clock of its own sets them
     equal. The bytes of each attachment are put in the blob store first.
+
+    `outside` is set when the text is not your own words, such as a
+    forwarded message. `reply_to` is the native id, in the same channel, of
+    the message this one answers. `private` is set for a line typed into a
+    private chat at the terminal. A row saved before these existed reads as
+    your own words, answering nothing, and not private.
     """
 
     channel: str
@@ -37,4 +43,7 @@ class Inbound:
     command: str | None = None
     approval_id: str | None = None
     answer: Literal["yes", "no"] | None = None
+    outside: bool = False
+    reply_to: str | None = None
+    private: bool = False
     v: int = 1

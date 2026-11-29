@@ -5,6 +5,7 @@ from typing import Any
 
 import pytest
 
+from lamplighter.core.day_tally import NONE_REACHED
 from lamplighter.core.harness_texts import STOPPED_NOTICE
 from lamplighter.core.next_move import (
     AnswerCall,
@@ -62,7 +63,7 @@ def view(history: History) -> RunView:
 
 
 def move(history: History, *rows: InboxEntry, now: str = AT) -> Move:
-    return next_move(view(history), rows, SPEC, TOOLS, now)
+    return next_move(view(history), rows, SPEC, TOOLS, now, NONE_REACHED)
 
 
 def typed(native_id: str, text: str, at: str = JUST_AFTER) -> InboxEntry:

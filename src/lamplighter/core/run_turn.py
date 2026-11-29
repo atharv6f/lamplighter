@@ -112,7 +112,10 @@ async def _passes(
             return view
         # Read once for the pass, so every check of it sees one time.
         now = utc_text(deps.clock.now())
-        move = next_move(view, rows, spec, entries, now)
+        caps = await deps.daily_cap()
+        if isinstance(caps, Failure):
+            return caps
+        move = next_move(view, rows, spec, entries, now, caps)
         if isinstance(move, Idle):
             return None
         if isinstance(move, CloseRun):

@@ -164,6 +164,10 @@ max_instructions_tokens = 4_000
 max_skills_index_tokens = 2_000
 
 # Where spans go. Phoenix runs on this Mac: start it with scripts/phoenix/start.sh.
+[service]
+daily_dollars = 3.0
+daily_runs = 100
+
 [traces]
 # Phoenix's address: http://127.0.0.1: and its port. No other form is taken.
 phoenix_url = "http://127.0.0.1:6006"

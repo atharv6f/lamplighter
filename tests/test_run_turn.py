@@ -28,6 +28,7 @@ from lamplighter.ports import (
     NewEvent,
     Outbound,
     Outbox,
+    OutboxRow,
     SessionInfo,
     SessionState,
     StopEvent,
@@ -68,6 +69,14 @@ WAIT = ToolCallPart(id="call_2", name="wait", arguments={"seconds": 2})
 WEATHER = ToolCallPart(id="call_3", name="weather", arguments={"city": "Lisbon"})
 WAIT_SPEC = ToolSpec(name="wait", description="Wait.", arguments_schema={})
 FIRST_AT = "2026-11-26T07:35:12.345Z"
+# The question as the run saves it: your own words, sent and seen at once.
+SAID = {
+    "text": QUESTION,
+    "outside": False,
+    "sent_at": FIRST_AT,
+    "received_at": FIRST_AT,
+    "job_id": None,
+}
 AFTER_WAIT = "2026-11-26T07:35:14.345Z"
 
 
@@ -157,7 +166,7 @@ EXPECTED: list[tuple[object, ...]] = [
       "code_revision": REVISION, "trigger": "message", "wall": WALL,
       "private": False},
      RUN, None, MESSAGE_ID, None, FIRST_AT),
-    (3, "user_message", {"text": QUESTION}, RUN, None, None, None, FIRST_AT),
+    (3, "user_message", SAID, RUN, None, None, None, FIRST_AT),
     (4, "route_decided", CHOSEN, RUN, None, None, None, FIRST_AT),
     (5, "model_request", ASKED_1, RUN, 1, None, None, FIRST_AT),
     (6, "model_response",
@@ -536,6 +545,18 @@ class FailingOutbox:
 
     async def mark_failed(self, out_id: str, failure: Failure) -> None | Failure:
         return await self.inner.mark_failed(out_id, failure)
+
+    async def give_up(self, out_id: str, reason: str) -> None | Failure:
+        return await self.inner.give_up(out_id, reason)
+
+    async def session_of(self, channel: str, native_id: str) -> str | None | Failure:
+        return await self.inner.session_of(channel, native_id)
+
+    async def session_of_approval(self, approval_id: str) -> str | None | Failure:
+        return await self.inner.session_of_approval(approval_id)
+
+    async def rows_of(self, session_id: str) -> tuple[OutboxRow, ...] | Failure:
+        return await self.inner.rows_of(session_id)
 
 
 def test_a_run_is_not_closed_before_its_reply_is_in_the_outbox() -> None:

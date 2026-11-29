@@ -10,6 +10,7 @@ from lamplighter.core.event_types import (
 from lamplighter.core.harness_texts import EMPTY_REPLY_NOTE, run_end_note
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import as_sent_back, is_empty, is_whole
+from lamplighter.core.user_message import shown_text
 from lamplighter.ports import (
     RUN_END,
     USER_MESSAGE,
@@ -73,7 +74,7 @@ def rebuild_messages(events: Sequence[Event]) -> tuple[Message, ...] | Failure:
 
 def _read(event: Event) -> TextPart | ToolResultPart | Message | None:
     if event.type == USER_MESSAGE:
-        return from_stored(TextPart, event.payload)
+        return TextPart(text=shown_text(event.payload))
     if event.type == TOOL_RESULT:
         return from_stored(ToolResultPart, event.payload)
     if event.type == MODEL_RESPONSE:

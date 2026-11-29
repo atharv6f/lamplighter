@@ -1,8 +1,9 @@
 """The ports one call of the loop uses, handed in together."""
 
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 
+from lamplighter.core.day_tally import CapsReached, never_reached
 from lamplighter.core.observers import Observers
 from lamplighter.core.running_sessions import RunningSessions
 from lamplighter.ports import (
@@ -10,6 +11,7 @@ from lamplighter.ports import (
     Clock,
     EffectLedger,
     EventLog,
+    Failure,
     HealthCheck,
     IdSource,
     Inbox,
@@ -28,7 +30,9 @@ class Deps:
     process on this Mac. `ledger` records every change before and after its
     tool runs. `blobs` holds the whole text of a result that was cut. `observers` and
     `running` are not ports. They touch nothing outside the process, and
-    `running` is shared by the whole of it.
+    `running` is shared by the whole of it. `daily_cap` gives the daily
+    caps reached so far, read before every model call. A caller with no
+    daily caps leaves it out.
     """
 
     log: EventLog
@@ -43,3 +47,4 @@ class Deps:
     ids: IdSource
     observers: Observers
     running: RunningSessions
+    daily_cap: Callable[[], Awaitable[CapsReached | Failure]] = never_reached

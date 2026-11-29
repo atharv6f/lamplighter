@@ -115,6 +115,12 @@ uv run pytest -m "sandbox and not crash"
 
 They try each known way out of the sandbox and check what must still work inside it. CI runs them on a macOS runner.
 
+The sandbox checks the path a command opens, not the file behind it, so a hard link in the work folder reaches the file it names. To put a copy of a local repo in the work folder, clone it with no hard links:
+
+```
+git clone --no-hardlinks PATH ~/lamplighter-work/NAME
+```
+
 ## Bench
 
 The bench needs Docker. It runs [Harbor](https://pypi.org/project/harbor/) 0.27.0, pinned with its own lock in `bench/harbor/`, and the harness itself on this machine. Each command the agent runs goes into the task's container, as your user, with no network. Job folders and the ledger go in `~/lamplighter-bench/`, as `bench/bench.toml` says.

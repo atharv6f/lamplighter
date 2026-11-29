@@ -60,7 +60,7 @@ testpaths = ["tests"]
 # command line runs them.
 addopts = "-m 'not live and not crash and not sandbox and not phoenix and not container and not mac and not live_local and not slow and not sim'"
 markers = [
-    "live: calls the real Anthropic API and needs ANTHROPIC_API_KEY",
+    "live: calls the real Anthropic API and needs the key in the Keychain",
     "crash: kills a process that writes to a real store, 200 times",
     "sandbox: runs commands behind the real wall and needs macOS's sandbox-exec",
     "phoenix: starts the pinned Phoenix through scripts/phoenix/start.sh",
@@ -98,6 +98,7 @@ modules = [
     "lamplighter.adapters.redacting",
     "lamplighter.adapters.seatbelt",
     "lamplighter.adapters.sqlite",
+    "lamplighter.adapters.telegram",
 ]
 
 [[tool.importlinter.contracts]]

@@ -12,6 +12,7 @@ from pathlib import Path
 from lamplighter.adapters import FileBlobStore
 from lamplighter.adapters.in_memory import (
     InMemoryBlobStore,
+    InMemoryConversations,
     InMemoryEffectLedger,
     InMemoryEventLog,
     InMemoryInbox,
@@ -26,6 +27,7 @@ from lamplighter.adapters.redacting import (
     Redaction,
 )
 from lamplighter.adapters.sqlite import (
+    SqliteConversations,
     SqliteEffectLedger,
     SqliteEventLog,
     SqliteInbox,
@@ -35,6 +37,7 @@ from lamplighter.adapters.sqlite import (
 )
 from lamplighter.ports import (
     BlobStore,
+    Conversations,
     EffectLedger,
     EventLog,
     Failure,
@@ -70,10 +73,13 @@ class InMemoryStores:
         return InMemoryInbox(MAX_RECORD_BYTES)
 
     def outbox(self) -> Outbox:
-        return InMemoryOutbox(MAX_RECORD_BYTES)
+        return InMemoryOutbox(self.clock, MAX_RECORD_BYTES)
 
     def job_ledger(self) -> JobLedger:
         return InMemoryJobLedger()
+
+    def conversations(self) -> Conversations:
+        return InMemoryConversations()
 
     def close(self) -> None:
         pass
@@ -106,6 +112,9 @@ class SqliteStores:
 
     def job_ledger(self) -> JobLedger:
         return SqliteJobLedger(self.connection)
+
+    def conversations(self) -> Conversations:
+        return SqliteConversations(self.connection)
 
     def close(self) -> None:
         self.connection.close()

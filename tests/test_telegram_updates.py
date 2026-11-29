@@ -1,0 +1,194 @@
+"""How one Telegram update is read: who it is from, what kind it is, and its ids."""
+
+from typing import Any
+
+import pytest
+
+from lamplighter.adapters.telegram.updates import Arrived, Skipped, read_update
+from lamplighter.adapters.wire_json import Unreadable
+from tests.fake_bot_api import GROUP_ID, OWNER_ID, STRANGER_ID, FakeBotApi
+from tests.fake_clock import FakeClock
+
+RECEIVED = "2026-11-26T07:35:12.345Z"
+APPROVAL = "0123456789abcdef"
+
+
+@pytest.fixture
+def api() -> FakeBotApi:
+    return FakeBotApi(FakeClock())
+
+
+def read(update: dict[str, Any]) -> Arrived | Skipped:
+    return read_update(update, OWNER_ID, RECEIVED)
+
+
+def arrived(update: dict[str, Any]) -> Arrived:
+    found = read(update)
+    assert isinstance(found, Arrived)
+    return found
+
+
+def test_a_message_from_you_arrives_with_its_ids_and_times(api: FakeBotApi) -> None:
+    update = api.message("Water the made-up plants.")
+    found = arrived(update)
+    message_id = update["message"]["message_id"]
+    assert found.update_id == update["update_id"]
+    inbound = found.inbound
+    assert inbound.channel == "telegram"
+    assert inbound.native_id == f"m:{OWNER_ID}:{message_id}"
+    assert inbound.conversation == f"chat:{OWNER_ID}"
+    assert inbound.sender.id == str(OWNER_ID) and inbound.sender.verified
+    assert inbound.kind == "message" and inbound.command is None
+    assert inbound.text == "Water the made-up plants."
+    assert inbound.sent_at == "2026-09-21T14:13:20.000Z"
+    assert inbound.received_at == RECEIVED
+    assert inbound.reply_to is None and not inbound.outside
+
+
+@pytest.mark.parametrize(
+    ("sender", "chat", "chat_type"),
+    [
+        (STRANGER_ID, STRANGER_ID, "private"),
+        (OWNER_ID, GROUP_ID, "group"),
+        (OWNER_ID, OWNER_ID, "group"),
+        (STRANGER_ID, OWNER_ID, "private"),
+    ],
+)
+def test_a_message_from_anyone_else_or_anywhere_else_is_not_verified(
+    api: FakeBotApi, sender: int, chat: int, chat_type: str
+) -> None:
+    update = api.message("/stop", sender=sender, chat=chat, chat_type=chat_type)
+    inbound = arrived(update).inbound
+    assert not inbound.sender.verified
+    assert inbound.sender.id == str(sender)
+    assert inbound.kind == "message" and inbound.command is None
+    assert inbound.text == ""
+    assert inbound.conversation == f"chat:{chat}"
+
+
+def test_a_message_from_a_stranger_with_no_text_is_still_not_verified(
+    api: FakeBotApi,
+) -> None:
+    inbound = arrived(api.message(None, sender=STRANGER_ID)).inbound
+    assert not inbound.sender.verified
+
+
+@pytest.mark.parametrize(
+    ("sender", "chat"), [(STRANGER_ID, OWNER_ID), (OWNER_ID, GROUP_ID)]
+)
+def test_a_press_from_anyone_else_or_anywhere_else_is_not_verified(
+    api: FakeBotApi, sender: int, chat: int
+) -> None:
+    update = api.press(f"y:{APPROVAL}", sender=sender, chat=chat)
+    inbound = arrived(update).inbound
+    assert not inbound.sender.verified
+    assert inbound.kind == "message" and inbound.approval_id is None
+    assert inbound.native_id == f"c:{update['callback_query']['id']}"
+
+
+def test_a_message_from_you_with_no_text_is_answered_by_the_adapter(
+    api: FakeBotApi,
+) -> None:
+    update = api.message(None, sticker={"file_id": "made-up"})
+    assert read(update) == Skipped(update["update_id"], tell_chat=OWNER_ID)
+
+
+@pytest.mark.parametrize(
+    ("text", "command"),
+    [
+        ("/stop", "stop"),
+        ("stop", "stop"),
+        ("Stop", "stop"),
+        ("  stop \n", "stop"),
+        ("/status", "status"),
+        ("/status@made_up_lamp_bot", "status"),
+        ("/new", "new"),
+        (" /new@made_up_lamp_bot ", "new"),
+    ],
+)
+def test_a_command_word_is_a_command(api: FakeBotApi, text: str, command: str) -> None:
+    inbound = arrived(api.message(text)).inbound
+    assert inbound.kind == "command" and inbound.command == command
+    assert inbound.text == text
+
+
+@pytest.mark.parametrize("text", ["STOP", "stop now", "/stop now", "/start", "status"])
+def test_any_other_text_is_a_message(api: FakeBotApi, text: str) -> None:
+    inbound = arrived(api.message(text)).inbound
+    assert inbound.kind == "message" and inbound.command is None
+
+
+@pytest.mark.parametrize(
+    "outside",
+    [
+        {"forward_origin": {"type": "hidden_user", "date": 1, "sender_user_name": "A"}},
+        {"external_reply": {"origin": {"type": "hidden_user", "date": 1}}},
+        {"via_bot": {"id": 9, "is_bot": True, "first_name": "Made-up bot"}},
+    ],
+)
+def test_text_that_is_not_your_own_words_is_outside_and_never_a_command(
+    api: FakeBotApi, outside: dict[str, Any]
+) -> None:
+    inbound = arrived(api.message("/stop", **outside)).inbound
+    assert inbound.outside
+    assert inbound.kind == "message" and inbound.command is None
+    assert inbound.text == "/stop"
+
+
+def test_a_reply_names_the_message_it_answers(api: FakeBotApi) -> None:
+    replied = {"message_id": 12, "chat": {"id": OWNER_ID, "type": "private"}}
+    inbound = arrived(api.message("Yes.", reply_to_message=replied)).inbound
+    assert inbound.reply_to == f"m:{OWNER_ID}:12"
+
+
+@pytest.mark.parametrize(("letter", "answer"), [("y", "yes"), ("n", "no")])
+def test_a_press_of_a_question_button_is_an_answer(
+    api: FakeBotApi, letter: str, answer: str
+) -> None:
+    update = api.press(f"{letter}:{APPROVAL}", on_message=31)
+    inbound = arrived(update).inbound
+    assert inbound.sender.verified
+    assert inbound.kind == "approval_answer"
+    assert inbound.approval_id == APPROVAL and inbound.answer == answer
+    assert inbound.native_id == f"c:{update['callback_query']['id']}"
+    assert inbound.reply_to == f"m:{OWNER_ID}:31"
+    assert inbound.text == ""
+    assert inbound.sent_at == RECEIVED and inbound.received_at == RECEIVED
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        "x:0123456789abcdef",
+        "y:0123456789ABCDEF",
+        "y:0123456789abcde",
+        "y:0123456789abcdef0",
+        "y0123456789abcdef",
+        "",
+    ],
+)
+def test_a_press_with_other_data_is_answered_and_moved_past(
+    api: FakeBotApi, data: str
+) -> None:
+    update = api.press(data)
+    press_id = update["callback_query"]["id"]
+    assert read(update) == Skipped(update["update_id"], answer=press_id)
+
+
+@pytest.mark.parametrize(
+    "update",
+    [
+        {"update_id": 5, "edited_message": {"message_id": 1}},
+        {"update_id": 5, "message": {"message_id": 1, "date": 1}},
+        {"update_id": 5, "message": "not an object"},
+        {"update_id": 5, "callback_query": {"id": "p", "from": {"id": OWNER_ID}}},
+    ],
+)
+def test_an_update_not_as_documented_is_moved_past(update: dict[str, Any]) -> None:
+    assert read(update) == Skipped(5)
+
+
+@pytest.mark.parametrize("update", [{}, {"update_id": "5"}, {"update_id": True}, []])
+def test_an_update_with_no_id_cannot_be_read(update: Any) -> None:
+    with pytest.raises(Unreadable):
+        read_update(update, OWNER_ID, RECEIVED)

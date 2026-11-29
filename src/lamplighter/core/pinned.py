@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from lamplighter.core import harness_texts
 from lamplighter.core.event_types import TOOL_INTENT, TOOL_RESULT
 from lamplighter.core.token_estimate import Rate, tokens_at
+from lamplighter.core.user_message import shown_text
 from lamplighter.ports import RUN_END, RUN_STARTED, USER_MESSAGE, Event, JsonObject
 
 # The newest notes of unknown outcomes that are kept, and the newest files.
@@ -62,7 +63,7 @@ def _messages(
     if len(chosen) < len(messages):
         lines.append(harness_texts.messages_left_out(len(messages) - len(chosen)))
     for event in sorted(chosen, key=lambda event: event.seq):
-        lines.append(f"<user_message>{_text(event.payload, 'text')}</user_message>")
+        lines.append(f"<user_message>{shown_text(event.payload)}</user_message>")
     return "\n".join(lines)
 
 
@@ -142,7 +143,7 @@ def _open_run_start(events: Sequence[Event]) -> int | None:
 
 
 def _tokens(event: Event, fixed: Rate) -> int:
-    return tokens_at(fixed, len(_text(event.payload, "text").encode("utf-8")))
+    return tokens_at(fixed, len(shown_text(event.payload).encode("utf-8")))
 
 
 def _text(payload: JsonObject, name: str) -> str:
