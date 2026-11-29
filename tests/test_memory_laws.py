@@ -14,7 +14,7 @@ from lamplighter.core.memory_gate import Candidate, Decision, gate, retirements
 from lamplighter.core.memory_index import memory_index
 from lamplighter.core.memory_text import hidden_character, normal
 from lamplighter.core.secret_shapes import secret_shape
-from lamplighter.ports import MEMORY_TYPES, MemoryItem, in_use
+from lamplighter.ports import MEMORY_TYPES, MemoryItem, in_use, in_use_items
 
 KNOWN = "made-up-known-secret-5d1f0a"
 FACTS = (
@@ -234,6 +234,9 @@ def _check_twins(
 def _check_index(trial: _Trial) -> None:
     stored = list(trial.stored())
     for private in (False, True):
+        # The one-pass filter gives what asking of each item gives.
+        one_by_one = tuple(each for each in stored if in_use(each, stored, private))
+        assert in_use_items(stored, private) == one_by_one
         for budget, rate in ((500, 1), (500, 2), (800, 2), (2_000, 1), (2_000, 2)):
             built = memory_index(stored, budget, private, rate)
             # It fits, and the order the items were read in does not
@@ -244,7 +247,7 @@ def _check_index(trial: _Trial) -> None:
             assert memory_index(shuffled, budget, private, rate) == built
             for key in built.listed:
                 each = trial.items[key]
-                # Laws 4, 10 and 11: only items in use, visible and untainted.
+                # Only items in use, visible and untainted are listed.
                 assert in_use(each, stored, private), each
                 assert not each.tainted, each
 

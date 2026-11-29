@@ -148,6 +148,26 @@ def in_use(item: MemoryItem, items: Sequence[MemoryItem], private: bool) -> bool
     )
 
 
+def in_use_items(items: Sequence[MemoryItem], private: bool) -> tuple[MemoryItem, ...]:
+    """Give the items `in_use` says are used, in their order, in one pass.
+
+    The same answer as asking `in_use` of each, without reading every item
+    again for each one, so a store of thousands is read in time.
+    """
+    replaced = {
+        other.replaces
+        for other in items
+        if other.status == "active" and other.replaces is not None
+    }
+    return tuple(
+        item
+        for item in items
+        if item.status == "active"
+        and visible(item, private)
+        and item.id not in replaced
+    )
+
+
 def item_problem(item: MemoryItem) -> str | None:
     """Name the first field of an item that breaks its rule, as `bad <field>`, or None.
 

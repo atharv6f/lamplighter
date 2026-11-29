@@ -25,7 +25,7 @@ from lamplighter.ports import (
     JsonObject,
     MemoryItem,
     StoredItems,
-    in_use,
+    in_use_items,
     is_item_id,
     item_problem,
     saved_json,
@@ -127,8 +127,7 @@ class FileMemoryStore:
         stored = await self.items()
         if isinstance(stored, Failure):
             return stored
-        kept = [item for item in stored.items if in_use(item, stored.items, private)]
-        return rank(query, kept, k)
+        return rank(query, in_use_items(stored.items, private), k)
 
 
 def append_change(folder: Path, line: JsonObject) -> None | Failure:

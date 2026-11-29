@@ -12,7 +12,7 @@ from lamplighter.ports import (
     FailureKind,
     MemoryItem,
     StoredItems,
-    in_use,
+    in_use_items,
     item_problem,
 )
 
@@ -74,11 +74,8 @@ class InMemoryMemoryStore:
     ) -> tuple[MemoryItem, ...] | Failure:
         """Give at most `k` items in use, most query words held first, then by id."""
         wanted = _words(query)
-        stored = tuple(self.by_id.values())
         counted: list[tuple[int, str, MemoryItem]] = []
-        for item in stored:
-            if not in_use(item, stored, private):
-                continue
+        for item in in_use_items(tuple(self.by_id.values()), private):
             held = len(wanted & _words(item.text))
             if held:
                 counted.append((-held, item.id, item))

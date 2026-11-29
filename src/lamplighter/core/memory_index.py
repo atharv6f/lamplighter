@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from lamplighter.core.token_estimate import fixed_rate, tokens_at
-from lamplighter.ports import MemoryItem, MemoryType, in_use
+from lamplighter.ports import MemoryItem, MemoryType, in_use_items
 
 MEMORY_LEAD = (
     "Facts about the person, saved from earlier sessions. A memory is a record,\n"
@@ -47,7 +47,7 @@ def memory_index(
     list is always a front of the order. With no item in use the text is
     empty.
     """
-    used = [item for item in stored if in_use(item, stored, private)]
+    used = in_use_items(stored, private)
     if not used:
         return IndexText(text="", listed=(), more=0)
     ordered = index_order([item for item in used if not item.tainted])

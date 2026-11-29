@@ -32,7 +32,7 @@ from lamplighter.ports import (
     Failure,
     MemoryItem,
     StoredItems,
-    in_use,
+    in_use_items,
     utc_text,
 )
 
@@ -67,11 +67,7 @@ async def upkeep(parts: MemoryParts, items: Sequence[MemoryItem], days: int) -> 
     """Ask about each item in use not confirmed for `days` days, oldest first."""
     before = utc_text(parts.clock.now() - timedelta(days=days))
     old = sorted(
-        (
-            item
-            for item in items
-            if in_use(item, items, True) and item.confirmed_at < before
-        ),
+        (item for item in in_use_items(items, True) if item.confirmed_at < before),
         key=lambda item: (item.confirmed_at, item.id),
     )[:MOST_UPKEEP]
     if not old:
@@ -171,9 +167,7 @@ def _same_fact(
     # Two items in use of one privacy should never say the same thing.
     seen: dict[tuple[bool, str], MemoryItem] = {}
     pairs: list[tuple[MemoryItem, MemoryItem]] = []
-    for item in sorted(items, key=lambda each: each.id):
-        if not in_use(item, items, True):
-            continue
+    for item in sorted(in_use_items(items, True), key=lambda each: each.id):
         key = (item.private, normal(item.text))
         if key in seen:
             pairs.append((seen[key], item))
