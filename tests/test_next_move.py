@@ -82,7 +82,7 @@ def move(
     now: str = AT,
     caps: CapsReached = NONE_REACHED,
 ) -> Move:
-    return next_move(view(history), rows, spec, entries, now, caps)
+    return next_move(view(history), rows, spec, entries, now, caps, frozenset())
 
 
 def interrupted(answered: Move, call_id: str = "call_a") -> bool:

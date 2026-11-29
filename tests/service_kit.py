@@ -11,7 +11,11 @@ from pathlib import Path
 from typing import cast
 
 from lamplighter.adapters import CountingIds, JobProposals, ScriptedReply
-from lamplighter.adapters.in_memory import InMemoryTraceCursor, InMemoryTraceSink
+from lamplighter.adapters.in_memory import (
+    InMemoryRolloutLedger,
+    InMemoryTraceCursor,
+    InMemoryTraceSink,
+)
 from lamplighter.adapters.redacting import Redaction
 from lamplighter.adapters.socket_terminal import SOCKET_FILE, SocketTerminals
 from lamplighter.adapters.sqlite import (
@@ -209,6 +213,7 @@ def served(
         cursor=InMemoryTraceCursor(),
         code_revision=REVISION,
         pid=PID,
+        rollout=InMemoryRolloutLedger(),
     )
     return Served(config, folder, clock, api, model, parts, inboxes)
 

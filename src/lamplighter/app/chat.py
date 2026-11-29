@@ -24,6 +24,7 @@ from lamplighter.core import (
     DailyCaps,
     Deps,
     MemorySettings,
+    OutOfUse,
     RunningSessions,
     RunSpec,
     TraceProjector,
@@ -54,6 +55,7 @@ from lamplighter.ports import (
     MemoryStore,
     ModelClient,
     Outbox,
+    RolloutLedger,
     ToolEntry,
     ToolProvider,
     TraceCursor,
@@ -153,7 +155,8 @@ class ChatParts:
     a client for each model entry of the settings, by its name, and
     `health` the health check of each that runs as a server on this Mac.
     `private_tooling` builds the same tools with web access closed, for a
-    private session.
+    private session. `rollout` is the rollout ledger, read before each step
+    of a run so a run on a config taken out of use ends.
     """
 
     models: Mapping[str, ModelClient]
@@ -169,6 +172,7 @@ class ChatParts:
     sink: TraceSink
     cursor: TraceCursor
     code_revision: str
+    rollout: RolloutLedger
 
 
 def chat(
@@ -306,6 +310,7 @@ async def _serve(
             config.service.daily_runs,
         ),
         undoer=tooling.undoer,
+        out_of_use=OutOfUse(parts.rollout),
     )
     projector = TraceProjector(stores.log, parts.sink, parts.cursor)
     failed = await _talk(

@@ -714,6 +714,7 @@ def service_parts(
         cursor=trace_cursor(config),
         code_revision=code_revision(REPO_ROOT),
         pid=os.getpid(),
+        rollout=rollout_ledger(config.store.dir),
     )
 
 
@@ -1052,6 +1053,7 @@ def chat_parts(
         sink,
         cursor,
         revision,
+        rollout_ledger(config.store.dir),
     )
 
 

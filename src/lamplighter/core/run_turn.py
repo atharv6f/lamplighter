@@ -11,6 +11,7 @@ from lamplighter.core.approval_step import (
 )
 from lamplighter.core.check_step import run_check
 from lamplighter.core.context_step import context_step
+from lamplighter.core.day_tally import CapsReached
 from lamplighter.core.effect_step import settle_effect
 from lamplighter.core.harness_texts import no_model_notice, private_no_model_notice
 from lamplighter.core.memory_tools import with_memory
@@ -127,21 +128,33 @@ async def _passes(
             return view
         # Read once for the pass, so every check of it sees one time.
         now = utc_text(deps.clock.now())
-        caps = await deps.daily_cap()
-        if isinstance(caps, Failure):
-            return caps
-        move = next_move(view, rows, spec, entries, now, caps)
+        limits = await _limits(deps)
+        if isinstance(limits, Failure):
+            return limits
+        move = next_move(view, rows, spec, entries, now, *limits)
         if isinstance(move, Idle):
             return None
         if isinstance(move, CloseRun):
             return await close_run(session_id, view, move.ending, move.stops, deps)
         if isinstance(move, Wait):
-            return await _wait(session_id, move, deps)
+            return await _wait(session_id, view, move, deps)
         failed = await _carry_out(
             session_id, view, move, tuple(events), entries, spec, deps
         )
         if failed is not None:
             return failed
+
+
+async def _limits(deps: Deps) -> tuple[CapsReached, frozenset[str]] | Failure:
+    # Read each pass, so a cap reached or a config taken out of use while
+    # the run waits is seen before its next step.
+    caps = await deps.daily_cap()
+    if isinstance(caps, Failure):
+        return caps
+    out_of_use = await deps.out_of_use()
+    if isinstance(out_of_use, Failure):
+        return out_of_use
+    return caps, out_of_use
 
 
 async def _carry_out(
@@ -281,7 +294,9 @@ async def _tool_move(
     return await decide_and_run(session_id, view, move, entry, spec, deps)
 
 
-async def _wait(session_id: str, move: Wait, deps: Deps) -> Waiting | Failure:
+async def _wait(
+    session_id: str, view: RunView, move: Wait, deps: Deps
+) -> Waiting | Failure:
     # The question may not be in the outbox yet: a kill can land between
     # saving it and putting it there. A second enqueue is a no-op.
     request = move.call.request
@@ -290,4 +305,4 @@ async def _wait(session_id: str, move: Wait, deps: Deps) -> Waiting | Failure:
     question = await enqueue_question(session_id, request, deps)
     if isinstance(question, Failure):
         return question
-    return Waiting(until=move.until, question=question)
+    return Waiting(move.until, question, view.portable_config_id)

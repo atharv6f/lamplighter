@@ -78,6 +78,8 @@ class Worker:
       question closes or a message comes, and its question is put in the
       map of open questions. A question this process has not shown is
       shown again, once, marked as a repeat.
+    - A parked session whose run's config is taken out of use is ready at
+      the next pick, so its run ends then and not when its question closes.
     - A session whose undo a kill cut off is carried on before any other,
       so its undo is finished first.
     - `between_turns` runs its work while no session is carried on.
@@ -97,6 +99,8 @@ class Worker:
         self._due: dict[str, str] = {}
         # The sessions found at the start with an undo not finished.
         self._undoing: set[str] = set()
+        # The stored config of each parked session's run, by session.
+        self._parked_configs: dict[str, str] = {}
         # Held for each turn, and by work that must not run during one.
         self._turn = asyncio.Lock()
         self.wake = Wake()
@@ -166,6 +170,9 @@ class Worker:
         ready = self._parts.ready
         now = utc_text(self._parts.deps.clock.now())
         ready.wake_parked(now)
+        failed = await self._wake_out_of_use(now)
+        if failed is not None:
+            return failed
         pending = await self._parts.deps.inbox.pending()
         if isinstance(pending, Failure):
             return pending
@@ -184,6 +191,20 @@ class Worker:
             )
         )
         return None if found is None else (found, rows.get(found, ()))
+
+    async def _wake_out_of_use(self, now: str) -> Failure | None:
+        # A revert or a withdrawal is written by a command in another
+        # process, so the rows are read at each pick while a parked run has
+        # a stored config.
+        if not self._parked_configs:
+            return None
+        out_of_use = await self._parts.deps.out_of_use()
+        if isinstance(out_of_use, Failure):
+            return out_of_use
+        for session_id, config_id in sorted(self._parked_configs.items()):
+            if config_id in out_of_use:
+                self._parts.ready.mark_ready(session_id, now)
+        return None
 
     def _place(self, session_id: str, rows: Sequence[Inbound], ready_at: str) -> Place:
         if session_id in self._undoing:
@@ -279,6 +300,7 @@ class Worker:
         if isinstance(turned, Waiting):
             return await self._park(session_id, turned)
         parts.questions.remove(session_id)
+        self._parked_configs.pop(session_id, None)
         # A message still waiting makes it ready again at the next pick.
         parts.ready.drop(session_id)
         return None
@@ -286,6 +308,8 @@ class Worker:
     async def _park(self, session_id: str, waiting: Waiting) -> Failure | None:
         parts = self._parts
         parts.ready.park(session_id, waiting.until)
+        if waiting.portable_config_id is not None:
+            self._parked_configs[session_id] = waiting.portable_config_id
         name = await parts.channels.channel_of(session_id)
         if isinstance(name, Failure):
             return name

@@ -40,6 +40,7 @@ from lamplighter.core import (
     Deps,
     JobSessions,
     OpenQuestions,
+    OutOfUse,
     ReadySessions,
     RouteDeps,
     RunningSessions,
@@ -67,6 +68,7 @@ from lamplighter.ports import (
     JobLedger,
     ModelClient,
     OccurrenceRow,
+    RolloutLedger,
     Secret,
     ToolProvider,
     TraceCursor,
@@ -117,7 +119,9 @@ class ServiceParts:
     makes the socket in the store that a chat attaches to. `ping` is the
     heartbeat ping, or None with no ping URL, and `phoenix` the health
     check of the trace store, or None when traces go nowhere. `pid` is this
-    process's id, for the count of starts.
+    process's id, for the count of starts. `rollout` is the rollout ledger,
+    read before each step of a run and while a run is parked, so a run on
+    a config taken out of use ends.
     """
 
     models: Mapping[str, ModelClient]
@@ -137,6 +141,7 @@ class ServiceParts:
     cursor: TraceCursor
     code_revision: str
     pid: int
+    rollout: RolloutLedger
 
 
 def serve(config: Config, parts: ServiceParts) -> int:
@@ -510,6 +515,7 @@ class _Service:
             looks_secret=stores.looks_secret,
             daily_cap=self._caps,
             undoer=tooling.undoer,
+            out_of_use=OutOfUse(parts.rollout),
         )
 
     def _tasks(

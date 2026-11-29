@@ -73,11 +73,14 @@ _DECISION_FIELDS = ("decision", "rule_id", "approval_id")
 class Waiting:
     """The run waits for your answer to one question until `until`.
 
-    `question` is the notice in the outbox that asks it.
+    `question` is the notice in the outbox that asks it. `portable_config_id`
+    is the stored config the run is on, so the worker can wake the run when
+    that config is taken out of use.
     """
 
     until: str
     question: Outbound
+    portable_config_id: str | None
 
 
 async def decide_and_run(

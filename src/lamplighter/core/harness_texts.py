@@ -336,6 +336,10 @@ MEMORY_UNREAD_NOTICE = (
     " still work."
 )
 
+CONFIG_REVERTED_NOTICE = (
+    "This run's config was taken out of use, so the run was ended. Send your"
+    " message again to run it on the config in use."
+)
 CONFIG_CHANGED_NOTICE = (
     "The settings changed while this run was open, so it was ended. Send your"
     " message again."

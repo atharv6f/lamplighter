@@ -107,6 +107,7 @@ from lamplighter.core.observers import (
     ToolCallStarted,
 )
 from lamplighter.core.open_questions import OpenQuestions
+from lamplighter.core.out_of_use import OutOfUse
 from lamplighter.core.packet import packet
 from lamplighter.core.policy import (
     RESERVED_IDS,
@@ -407,6 +408,7 @@ __all__ = [
     "Health",
     "ChatIntake",
     "OpenQuestions",
+    "OutOfUse",
     "ReadySessions",
     "RouteDeps",
     "SAFE_LINE",
