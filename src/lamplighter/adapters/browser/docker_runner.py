@@ -1,4 +1,4 @@
-"""Runs one short `docker` command, with a fixed environment and a time limit."""
+"""Runs `docker` with a fixed environment: a short command, or one that stays."""
 
 import asyncio
 import contextlib
@@ -94,6 +94,25 @@ class DockerRunner:
             output.decode(errors="replace"),
             error.decode(errors="replace"),
         )
+
+    async def start(self, args: Sequence[str]) -> asyncio.subprocess.Process | None:
+        """Start `docker` with these words, to run until its input ends.
+
+        It gets pipes to its standard input and output, and no time limit:
+        its owner reads its output and ends it. None when `docker` could not
+        be started.
+        """
+        try:
+            return await asyncio.create_subprocess_exec(
+                self._docker,
+                *args,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                env=self._env,
+            )
+        except OSError:
+            return None
 
 
 def _stop(

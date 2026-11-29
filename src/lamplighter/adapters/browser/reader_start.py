@@ -8,7 +8,6 @@ import asyncio
 import contextlib
 import json
 import logging
-import subprocess
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -70,12 +69,20 @@ class StartPlan:
 
 @dataclass
 class Made:
-    """What a start has made so far, so a close removes exactly that."""
+    """What a start may have made so far, so a close removes exactly that.
+
+    `network`, `guard` and `browser` are each set before the command that
+    makes the thing runs. A command that a cancel or its time limit kills
+    may still be carried out by Docker, and a removal of what was never
+    made succeeds. `guard_process` and `session` are the guard's client
+    and the browser's session, once they exist.
+    """
 
     names: ContainerNames
     network: bool = False
-    guard: asyncio.subprocess.Process | None = None
+    guard: bool = False
     browser: bool = False
+    guard_process: asyncio.subprocess.Process | None = None
     session: McpSession | None = None
 
 
@@ -112,9 +119,10 @@ async def start(
     if why is not None:
         await asyncio.shield(close_made(made, docker, leftovers, clock))
         return Failure(kind="unavailable", effect="none", message=why, source=SOURCE)
-    if made.session is None or made.guard is None or made.guard.stdout is None:
+    guard = made.guard_process
+    if made.session is None or guard is None or guard.stdout is None:
         raise ValueError("a start that gave no failure made a session and a guard")
-    return Reader(made, made.session, made.guard.stdout)
+    return Reader(made, made.session, guard.stdout)
 
 
 async def close_made(
@@ -128,19 +136,20 @@ async def close_made(
     waits: list[asyncio.Future[Any]] = []
     if made.session is not None:
         waits.append(asyncio.ensure_future(made.session.close()))
-    if made.guard is not None:
-        _close_input(made.guard)
-        waits.append(asyncio.ensure_future(made.guard.wait()))
+    guard = made.guard_process
+    if guard is not None:
+        _close_input(guard)
+        waits.append(asyncio.ensure_future(guard.wait()))
     await _within(waits, _CLOSE_WAIT_SECONDS, clock)
     for kind, name in _things(made):
         result = await docker.run(removal(kind, name))
         if not result.ok:
             leftovers.add(kind, name)
             _log.warning("browser_leftover %s %s exit %s", kind, name, result.exit_code)
-    if made.guard is not None and made.guard.returncode is None:
+    if guard is not None and guard.returncode is None:
         # Its container is gone, so the client has nothing to wait for.
         with contextlib.suppress(ProcessLookupError):
-            made.guard.kill()
+            guard.kill()
 
 
 async def _steps(
@@ -187,9 +196,12 @@ async def _network(
     plan: StartPlan, docker: DockerRunner, clock: Clock, made: Made
 ) -> str | None:
     words = ["network", "create", "--internal", *plan.tied_to, plan.names.network]
+    # Marked before the create, because a create that is killed by a cancel
+    # or its time limit may still be carried out by the daemon. Removing a
+    # network that was never made succeeds.
+    made.network = True
     if not (await docker.run(words)).ok:
         return "The reader's network could not be made."
-    made.network = True
     return None
 
 
@@ -214,17 +226,14 @@ async def _guard(
     argv = guard_argv(
         plan.settings, plan.names, list(plan.tied_to), plan.mode, plan.guard_path
     )
-    try:
-        made.guard = await asyncio.create_subprocess_exec(
-            *_by_runner(docker, argv),
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            env=docker.env,
-        )
-    except OSError:
+    made.guard = True
+    # The run line starts with the settings' `docker`, which the runner
+    # runs by its own path.
+    made.guard_process = await docker.start(argv[1:])
+    if made.guard_process is None:
         return NO_DOCKER
-    if made.guard.stdout is None or not await _listening(made.guard.stdout, clock):
+    lines = made.guard_process.stdout
+    if lines is None or not await _listening(lines, clock):
         return "The browser's guard did not start."
     return None
 
@@ -246,12 +255,12 @@ async def _browser(
     argv = browser_argv(
         plan.settings, plan.names, list(plan.tied_to), plan.seccomp_path
     )
+    made.browser = True
     started = await StdioTransport.start(
         _by_runner(docker, argv), docker.env, docker.env["HOME"]
     )
     if isinstance(started, SessionFailure):
         return "The browser could not be started."
-    made.browser = True
     made.session = McpSession(started, "browser", plan.client_version)
     if await made.session.open() is not None:
         return "The browser did not answer."
@@ -334,7 +343,7 @@ def _things(made: Made) -> list[tuple[Kind, str]]:
     things: list[tuple[Kind, str]] = []
     if made.browser:
         things.append(("container", made.names.browser))
-    if made.guard is not None:
+    if made.guard:
         things.append(("container", made.names.guard))
     if made.network:
         things.append(("network", made.names.network))

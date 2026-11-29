@@ -199,7 +199,9 @@ def test_a_missing_image_is_said_and_nothing_is_left(
 def test_a_start_cancelled_part_way_leaves_nothing(
     tmp_path: Path, pages: Path, made_first: str
 ) -> None:
-    # The cancel comes as soon as the start has made this one thing.
+    # The cancel comes as soon as the start has made this one thing, and a
+    # second one while the close runs, as a parent that is stopped twice.
+    # The close is shielded, so it goes on to its end after both.
     docker = runner(tmp_path)
     plan_made = plan(pages)
     name = getattr(plan_made.names, made_first)
@@ -211,9 +213,17 @@ def test_a_start_cancelled_part_way_leaves_nothing(
         while name not in await left(docker, plan_made):
             assert not task.done(), task.result()
         task.cancel()
+        await asyncio.sleep(0)
+        task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await task
-        return await left(docker, plan_made)
+        remaining = await left(docker, plan_made)
+        for _ in range(300):
+            if not remaining:
+                break
+            await asyncio.sleep(0.1)
+            remaining = await left(docker, plan_made)
+        return remaining
 
     assert asyncio.run(run()) == []
 

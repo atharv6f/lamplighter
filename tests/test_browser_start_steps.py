@@ -118,3 +118,17 @@ def test_a_guard_that_says_nothing_fails_the_start_and_is_removed(
         ["rm", "-f", "lamp-g-0123456789ab"],
         ["network", "rm", "-f", "lamp-r-0123456789ab"],
     ]
+
+
+def test_a_network_whose_create_failed_is_removed_all_the_same(
+    tmp_path: Path,
+) -> None:
+    # A create killed by its time limit may still be carried out by the
+    # daemon, so the close removes the network whatever the create said.
+    docker = fake_docker(
+        tmp_path, [(["version"], 0, "29.0.0\n"), (["network", "create"], 1, "")]
+    )
+    failed = asyncio.run(start(plan(), docker, Leftovers(), SystemClock()))
+    assert isinstance(failed, Failure)
+    assert failed.message == "The reader's network could not be made."
+    assert calls(tmp_path)[-1] == ["network", "rm", "-f", "lamp-r-0123456789ab"]

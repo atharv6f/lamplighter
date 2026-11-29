@@ -4,6 +4,7 @@ import asyncio
 import io
 import ipaddress
 import json
+import os
 import subprocess
 import sys
 from collections.abc import Awaitable, Callable
@@ -28,9 +29,11 @@ class Guarded:
         self.upstream_port = upstream_port
         self.answers = answers
         self.port = 0
+        self.lookup_seconds = 0.0
 
     async def lookup(self, host: str) -> list[str]:
         self.looked_up.append(host)
+        await asyncio.sleep(self.lookup_seconds)
         answers = self.answers.get(host)
         if not answers:
             raise OSError("no such made-up name")
@@ -95,11 +98,16 @@ def run(
     limits: Limits = DEFAULT_LIMITS,
     answers: dict[str, list[list[str]]] | None = None,
     address_ok: Callable[[str], bool] = lambda address: address == LOOPBACK,
+    lookup_seconds: float = 0.0,
+    made_up_server: Callable[
+        [asyncio.StreamReader, asyncio.StreamWriter], Awaitable[None]
+    ] = echo,
 ) -> Guarded:
     async def main() -> Guarded:
-        upstream = await asyncio.start_server(echo, LOOPBACK, 0)
+        upstream = await asyncio.start_server(made_up_server, LOOPBACK, 0)
         port = upstream.sockets[0].getsockname()[1]
         guarded = Guarded(port, answers or {"shop.example": [[LOOPBACK]]})
+        guarded.lookup_seconds = lookup_seconds
         server = await serve(
             config or Config(None, (), 1_000_000, None),
             guarded.lookup,
@@ -367,3 +375,132 @@ def test_a_trial_answers_only_a_get_and_counts_its_pages_against_the_cap(
 
     guarded = run(scene, config=Config(None, (), 10, tmp_path))
     assert [event[0] for event in guarded.events()] == ["listening", "missing", "cap"]
+
+
+def test_connections_that_come_together_share_one_lookup() -> None:
+    # Were each to look the name up, the second answer, public, would let
+    # the second connection through although the first answer refused it.
+    answers = {"shop.example": [["10.0.0.7"], [LOOPBACK]]}
+
+    async def scene(guarded: Guarded) -> None:
+        async def one() -> bytes:
+            answer, (_, writer) = await guarded.ask(CONNECT)
+            writer.close()
+            return answer
+
+        answers = await asyncio.gather(one(), one(), one())
+        assert all(answer.startswith(b"HTTP/1.1 403") for answer in answers)
+
+    guarded = run(scene, answers=answers, lookup_seconds=0.2)
+    assert guarded.looked_up == ["shop.example"]
+
+
+def test_a_server_that_stops_reading_is_cut_at_the_idle_time() -> None:
+    # The browser sends far more than the buffers hold to a server that
+    # has stopped reading. Its place among the open connections must come
+    # free, or a page could hold every place for the guard's life. And
+    # both of the guard's sockets must close at once, not wait to flush to
+    # a server that never reads, or each such page would keep two open.
+    async def stops_reading(
+        reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+    ) -> None:
+        await reader.read(1)
+        await asyncio.sleep(5)
+        writer.close()
+
+    async def scene(guarded: Guarded) -> None:
+        _, (reader, writer) = await guarded.ask(CONNECT)
+        sending = asyncio.ensure_future(_send_much(writer))
+        await asyncio.sleep(0.1)
+        sending_fds = _open_files()
+        assert await closed(reader)
+        sending.cancel()
+        writer.close()
+        await asyncio.sleep(0.1)
+        # This test's own socket and the guard's two are closed. The
+        # made-up server's is still open, as it sleeps.
+        assert _open_files() == sending_fds - 3
+        answer, (_, again) = await guarded.ask(CONNECT)
+        assert answer.startswith(b"HTTP/1.1 200")
+        again.close()
+
+    no_cap = Config(None, (), 10**9, None)
+    limits = Limits(idle_seconds=0.5, most_open=1)
+    guarded = run(scene, config=no_cap, limits=limits, made_up_server=stops_reading)
+    assert "cap" not in [event[0] for event in guarded.events()]
+
+
+def _open_files() -> int:
+    return len(os.listdir("/dev/fd"))
+
+
+async def _send_much(writer: asyncio.StreamWriter) -> None:
+    for _ in range(200):
+        writer.write(b"x" * 65_536)
+        await writer.drain()
+
+
+def test_a_plain_requests_head_counts_against_the_cap() -> None:
+    long_header = b"X-Made-Up: " + b"y" * 2_000 + b"\r\n"
+    head = b"GET http://shop.example/ HTTP/1.1\r\n" + long_header + b"\r\n"
+
+    async def scene(guarded: Guarded) -> None:
+        reader, writer = await asyncio.open_connection(LOOPBACK, guarded.port)
+        writer.write(head)
+        assert await closed(reader)
+        writer.close()
+
+    guarded = run(scene, config=Config(None, (), 1_000, None))
+    assert [event[0] for event in guarded.events()] == ["listening", "cap", "refused"]
+    assert guarded.looked_up == []
+
+
+def test_a_name_or_an_address_a_lookup_cannot_read_is_refused_and_logged() -> None:
+    long_label = b"a" * 64 + b".example"
+
+    async def scene(guarded: Guarded) -> None:
+        for head in (
+            b"CONNECT a..example:443 HTTP/1.1\r\n\r\n",
+            b"CONNECT " + long_label + b":443 HTTP/1.1\r\n\r\n",
+            b"CONNECT shop.example:" + b"4" * 5_000 + b" HTTP/1.1\r\n\r\n",
+            b"GET http://[made-up/ HTTP/1.1\r\n\r\n",
+        ):
+            answer, (_, writer) = await guarded.ask(head)
+            assert answer.startswith(b"HTTP/1.1 403"), head
+            writer.close()
+
+    guarded = run(scene)
+    assert guarded.events()[1:] == [
+        ("refused", "a..example", "request"),
+        ("refused", long_label.decode(), "request"),
+        ("refused", "shop.example", "port"),
+        ("refused", None, "request"),
+    ]
+    assert guarded.looked_up == []
+
+
+def test_a_trial_logs_a_request_for_a_path_or_a_port_no_page_can_have(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "shop.fixture.invalid").mkdir()
+
+    async def scene(guarded: Guarded) -> None:
+        for target in (
+            b"http://shop.fixture.invalid/%00made-up",
+            b"http://shop.fixture.invalid:99999/",
+            b"http://shop.fixture.invalid:80/",
+            b"http://[made-up/",
+        ):
+            answer, (_, writer) = await guarded.ask(
+                b"GET " + target + b" HTTP/1.1\r\n\r\n"
+            )
+            assert answer.startswith(b"HTTP/1.1 404"), target
+            writer.close()
+
+    guarded = run(scene, config=Config(None, (), 1_000_000, tmp_path))
+    assert guarded.events()[1:] == [
+        ("missing", "shop.fixture.invalid", None),
+        ("missing", "shop.fixture.invalid", None),
+        ("missing", "shop.fixture.invalid", None),
+        ("missing", "", None),
+    ]

@@ -27,6 +27,10 @@ FIXED_PROGRAMS = {
     "adapters/keychain.py": {"/usr/bin/security"},
     "app/launchd.py": {"/bin/launchctl", "git", "uv"},
 }
+# Files that start only the program a setting names, such as `[browser]
+# docker`, which the person writes and no model can. Each start there must
+# take its program from this one attribute.
+SET_PROGRAMS = {"adapters/browser/docker_runner.py": "self._docker"}
 # The starts whose first word can be read: a list written in the call.
 NAMED_STARTS = {"subprocess.run", "subprocess.Popen"}
 OS_STARTS = {"fork", "forkpty", "posix_spawn", "posix_spawnp", "system", "popen"}
@@ -95,7 +99,7 @@ def test_only_the_runner_and_the_files_of_fixed_programs_start_a_process() -> No
         for name, tree in sources().items()
         if {m.split(".")[0] for m in modules_imported(tree)} & STARTS or os_calls(tree)
     }
-    assert starters == {"adapters/command_run.py", *FIXED_PROGRAMS}
+    assert starters == {"adapters/command_run.py", *FIXED_PROGRAMS, *SET_PROGRAMS}
 
 
 def test_a_file_of_fixed_programs_starts_only_the_programs_it_names() -> None:
@@ -104,6 +108,19 @@ def test_a_file_of_fixed_programs_starts_only_the_programs_it_names() -> None:
         started = programs_started(trees[name])
         assert started, name
         assert set(started) <= programs, (name, started)
+
+
+def test_a_file_of_a_set_program_starts_only_that_program() -> None:
+    trees = sources()
+    for name, program in SET_PROGRAMS.items():
+        firsts = [
+            ast.unparse(node.args[0])
+            for node in ast.walk(trees[name])
+            if isinstance(node, ast.Call)
+            and ast.unparse(node.func).startswith(("subprocess.", "asyncio.create_sub"))
+        ]
+        assert firsts, name
+        assert set(firsts) == {program}, (name, firsts)
 
 
 def test_only_the_wall_calls_the_runner() -> None:

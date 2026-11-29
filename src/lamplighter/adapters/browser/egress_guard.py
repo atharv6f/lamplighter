@@ -23,11 +23,13 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TextIO
-from urllib.parse import unquote, urlsplit
+from urllib.parse import SplitResult, unquote, urlsplit
 
 PORT = 3128
 _METHODS = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"})
 _MOST_HOST_CHARS = 253
+_MOST_LABEL_CHARS = 63
+_MOST_PORT_DIGITS = 5
 _HOST_CHARS = frozenset("abcdefghijklmnopqrstuvwxyz0123456789-.")
 _MOST_HEAD_BYTES = 65_536
 # Headers that are for the next hop only, and are not passed on.
@@ -101,8 +103,14 @@ def is_ip_literal(host: str) -> bool:
 
 
 def host_refusal(host: str) -> str | None:
-    """Give why a host is not a name the guard may look up, or None."""
+    """Give why a host is not a name the guard may look up, or None.
+
+    A name is labels of 1 to 63 characters, as DNS has them. The lookup
+    raises for an empty or a longer label, so such a host is refused here.
+    """
     if not host or len(host) > _MOST_HOST_CHARS or not set(host) <= _HOST_CHARS:
+        return "request"
+    if any(not 1 <= len(label) <= _MOST_LABEL_CHARS for label in host.split(".")):
         return "request"
     if is_ip_literal(host):
         return "ip_literal"
@@ -129,8 +137,8 @@ def decide_plain(method: str, url: str, hosts: frozenset[str] | None) -> Plain |
     """
     if method not in _METHODS:
         return "request"
-    parts = urlsplit(url)
-    if parts.scheme != "http" or parts.username is not None or "@" in parts.netloc:
+    parts = split_url(url)
+    if parts is None or parts.scheme != "http" or "@" in parts.netloc:
         return "request"
     host = (parts.hostname or "").lower()
     refused = host_refusal(host)
@@ -146,6 +154,25 @@ def decide_plain(method: str, url: str, hosts: frozenset[str] | None) -> Plain |
         return "not_on_list"
     target = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
     return Plain(host, port, target)
+
+
+def split_url(url: str) -> SplitResult | None:
+    """Give a request's address in its parts, or None when it cannot be read.
+
+    `urlsplit` raises for a bracket that is not an IPv6 address, as in
+    `http://[x/`, which no browser asks for but a page could write.
+    """
+    try:
+        return urlsplit(url)
+    except ValueError:
+        return None
+
+
+def port_number(text: str) -> int | None:
+    """Give a port written as at most five ASCII digits, or None."""
+    if not 1 <= len(text) <= _MOST_PORT_DIGITS or not set(text) <= set("0123456789"):
+        return None
+    return int(text)
 
 
 def is_public(address: str) -> bool:
@@ -192,15 +219,21 @@ def page_for(pages: Path, url: str) -> Path | None:
     stay inside the host's own folder as it is named, so a host's folder
     that is a link leads nowhere either.
     """
-    parts = urlsplit(url)
-    host = (parts.hostname or "").lower()
-    if parts.scheme != "http" or not host.endswith(".invalid") or "@" in parts.netloc:
+    parts = split_url(url)
+    if parts is None or parts.scheme != "http" or "@" in parts.netloc:
         return None
-    if host_refusal(host) is not None or parts.port is not None:
+    host = (parts.hostname or "").lower()
+    # A port, even 80, is refused: the browser writes none for http.
+    if not host.endswith(".invalid") or host_refusal(host) is not None:
+        return None
+    if parts.netloc.lower() != host:
         return None
     root = Path(os.path.realpath(pages))
     folder = root / host
     path = unquote(parts.path or "/")
+    if "\0" in path:
+        # No file's name holds a NUL, and `realpath` raises on one.
+        return None
     if path.endswith("/"):
         path += "index.html"
     found = Path(os.path.realpath(folder / path.lstrip("/")))
@@ -223,8 +256,10 @@ class _Guard:
     limits: Limits
     connect: Connect
     started: float = field(default_factory=time.monotonic)
-    pinned: dict[str, list[str] | str] = field(
-        default_factory=dict[str, list[str] | str]
+    # Each name's lookup, kept from its start, so connections that come
+    # together wait on one lookup rather than each making its own.
+    pinned: dict[str, asyncio.Future[list[str] | str]] = field(
+        default_factory=dict[str, asyncio.Future[list[str] | str]]
     )
     used_bytes: int = 0
     at_cap: bool = False
@@ -246,15 +281,20 @@ class _Guard:
     async def resolve(self, host: str) -> list[str] | str:
         # Each name's first answer, or its refusal, is kept for the guard's
         # life, so a page cannot load from a name and then point it at a
-        # neighbour for its next request.
+        # neighbour for its next request. The lookup is kept before it is
+        # awaited, so two connections at once share it. The shield keeps
+        # one connection's end from cancelling the others' lookup.
         if host not in self.pinned:
-            try:
-                answer = await self.lookup(host)
-            except OSError:
-                answer = []
-            refused = self.config.refused_networks
-            self.pinned[host] = checked_addresses(answer, self.address_ok, refused)
-        return self.pinned[host]
+            self.pinned[host] = asyncio.ensure_future(self._first_answer(host))
+        return await asyncio.shield(self.pinned[host])
+
+    async def _first_answer(self, host: str) -> list[str] | str:
+        try:
+            answer = await self.lookup(host)
+        except (OSError, UnicodeError):
+            # The resolver found nothing, or could not encode the name.
+            answer = []
+        return checked_addresses(answer, self.address_ok, self.config.refused_networks)
 
     def count(self, size: int) -> bool:
         # Bytes both ways count against the cap. At the cap every open
@@ -266,7 +306,7 @@ class _Guard:
             self.at_cap = True
             self.say("cap", bytes=self.used_bytes)
             for writer in list(self.open):
-                writer.close()
+                writer.transport.abort()
         return False
 
 
@@ -361,12 +401,12 @@ async def _connect(
 ) -> None:
     host, _, port_text = target.rpartition(":")
     host = host.lower()
-    port = int(port_text) if port_text.isdigit() else -1
-    refused = decide_connect(host, port, guard.config.hosts)
+    port = port_number(port_text)
+    refused = decide_connect(host, -1 if port is None else port, guard.config.hosts)
     if refused is not None:
         await _refuse(guard, writer, host, refused)
         return
-    upstream = await _open(guard, writer, host, port)
+    upstream = await _open(guard, writer, host, 443)
     if upstream is None:
         return
     writer.write(b"HTTP/1.1 200 Connection established\r\n\r\n")
@@ -384,15 +424,21 @@ async def _plain(
 ) -> None:
     plain = decide_plain(method, url, guard.config.hosts)
     if isinstance(plain, str):
-        await _refuse(guard, writer, urlsplit(url).hostname, plain)
-        return
-    upstream = await _open(guard, writer, plain.host, plain.port)
-    if upstream is None:
+        parts = split_url(url)
+        await _refuse(guard, writer, None if parts is None else parts.hostname, plain)
         return
     head = f"{method} {plain.target} HTTP/1.1\r\n" + "".join(
         f"{line}\r\n" for line in passed_headers(headers)
     )
-    upstream[1].write((head + "Connection: close\r\n\r\n").encode("ascii"))
+    passed = (head + "Connection: close\r\n\r\n").encode("ascii")
+    # The head is bytes going out too, so it counts against the cap.
+    if not guard.count(len(passed)):
+        await _refuse(guard, writer, plain.host, "cap")
+        return
+    upstream = await _open(guard, writer, plain.host, plain.port)
+    if upstream is None:
+        return
+    upstream[1].write(passed)
     await _relay(guard, reader, writer, upstream)
 
 
@@ -475,24 +521,41 @@ async def _pump(
     # way has moved a byte for the idle time: `last` is shared by both
     # ways, so a long download is not cut because nothing goes up.
     # Ending one way ends the other.
+    if await _pumped(guard, source, sink, last):
+        sink.close()
+    else:
+        # A graceful close waits for the peer to read what is left, and a
+        # peer that never reads would hold the connection, and its place
+        # among the open ones, for the guard's life. So it is cut.
+        sink.transport.abort()
+
+
+async def _pumped(
+    guard: _Guard,
+    source: asyncio.StreamReader,
+    sink: asyncio.StreamWriter,
+    last: list[float],
+) -> bool:
+    # True when the source ended by itself, and False when the pump was
+    # stopped: by the idle time, by a peer that stopped reading, or by the cap.
     try:
         while True:
             idle = guard.limits.idle_seconds - (time.monotonic() - last[0])
             if idle <= 0:
-                break
+                return False
             try:
                 chunk = await asyncio.wait_for(source.read(_CHUNK), idle)
             except TimeoutError:
                 continue
-            if not chunk or not guard.count(len(chunk)):
-                break
+            if not chunk:
+                return True
+            if not guard.count(len(chunk)):
+                return False
             last[0] = time.monotonic()
             sink.write(chunk)
-            await sink.drain()
-    except OSError:
-        pass
-    finally:
-        sink.close()
+            await asyncio.wait_for(sink.drain(), guard.limits.idle_seconds)
+    except (OSError, TimeoutError):
+        return False
 
 
 def asked_for(method: str, target: str) -> tuple[str, str]:
@@ -504,7 +567,9 @@ def asked_for(method: str, target: str) -> tuple[str, str]:
     """
     if method == "CONNECT":
         return target.rpartition(":")[0].lower(), ""
-    parts = urlsplit(target)
+    parts = split_url(target)
+    if parts is None:
+        return "", ""
     return (parts.hostname or ""), parts.path
 
 

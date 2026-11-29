@@ -107,3 +107,25 @@ def test_a_cancel_kills_the_command_and_goes_on_up(tmp_path: Path) -> None:
         return pid
 
     assert gone(asyncio.run(run()))
+
+
+def test_a_started_command_talks_through_its_pipes_with_the_fixed_environment(
+    tmp_path: Path,
+) -> None:
+    docker = fake_docker(tmp_path, [(["run"], 0, "made-up line\n")])
+
+    async def run() -> bytes:
+        process = await docker.start(["run", "-i", "made-up"])
+        assert process is not None and process.stdout is not None
+        line = await process.stdout.readline()
+        assert await process.wait() == 0
+        return line
+
+    assert asyncio.run(run()) == b"made-up line\n"
+    assert calls(tmp_path) == [["run", "-i", "made-up"]]
+    assert environments(tmp_path)[0]["PATH"] == "/usr/local/bin:/usr/bin:/bin"
+
+
+def test_a_docker_that_cannot_be_started_starts_nothing(tmp_path: Path) -> None:
+    missing = DockerRunner(str(tmp_path / "nothing"), str(tmp_path), SystemClock(), 20)
+    assert asyncio.run(missing.start(["run"])) is None
