@@ -156,6 +156,25 @@ class AnsweringModel:
         return self.count
 
 
+class MovingCheckout:
+    """A footprint reader that moves the checkout to a new commit at its first read.
+
+    It stands for someone checking out other code while a long measure runs.
+    """
+
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        self.moved = False
+
+    def __call__(self) -> int | None:
+        if not self.moved:
+            (self.root / "moved.txt").write_text("Made up.\n")
+            git(self.root, "add", "-A")
+            git(self.root, "commit", "-q", "-m", "Move the checkout")
+            self.moved = True
+        return 20 * GB
+
+
 def made_up_server(schema_reply: str = FITS) -> Handler:
     """The server's answers to the bake-off's own requests."""
     count = counting()

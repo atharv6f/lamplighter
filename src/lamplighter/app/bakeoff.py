@@ -176,7 +176,9 @@ async def write_rule(parts: BakeoffParts, replaces: str, why: str) -> int:
         capture_set_hash=digest if isinstance(digest, str) else "",
         capture_counts=summary,
     )
-    answer = await append_step(parts, parts.bench.ids.new_id(), body)
+    answer = await append_step(
+        parts, parts.bench.ids.new_id(), body, parts.bench.revision()
+    )
     if answer is not None:
         return parts.refuse(answer.message)
     parts.say(f"The rule row is in: {body.rule_hash}, on the capture set {digest}.")
@@ -207,7 +209,9 @@ async def choose(parts: BakeoffParts) -> int:
             chosen=True,
         )
     body = dataclasses.replace(body, why=choice.why)
-    answer = await append_step(parts, parts.bench.ids.new_id(), body)
+    answer = await append_step(
+        parts, parts.bench.ids.new_id(), body, parts.bench.revision()
+    )
     if answer is not None:
         return parts.refuse(answer.message)
     parts.say(f"Chosen: {'none' if winner is None else _named(winner)}, {choice.why}.")
@@ -282,9 +286,14 @@ def empty_body(stage: BakeoffStage, rule_hash: str) -> BakeoffBody:
 
 
 async def append_step(
-    parts: BakeoffParts, row_id: str, body: BakeoffBody
+    parts: BakeoffParts, row_id: str, body: BakeoffBody, revision: str
 ) -> Failure | None:
-    """Add one bake-off row to the ledger, now, with the id given."""
+    """Add one bake-off row to the ledger, now, with the id given.
+
+    `revision` is the code that measured the row, read when the command
+    started: a run or a soak takes hours, and the checkout may be moved
+    to other code before its row is written.
+    """
     bench = parts.bench
     row = BakeoffRow(
         kind="bakeoff",
@@ -292,7 +301,7 @@ async def append_step(
         at=utc_text(bench.clock.now()),
         experiment="",
         config_ids=(),
-        code_revision=bench.revision(),
+        code_revision=revision,
         body=body,
     )
     return await bench.ledger.append(row)
