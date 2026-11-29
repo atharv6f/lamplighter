@@ -85,8 +85,8 @@ def _entry(
         description=f"A made-up tool, {name}.",
         arguments_schema=_schema(properties, required),
     )
-    # The world is made up and no one else is in it: what an outward tool
-    # sends is seen by others exactly as a built-in one's is.
+    # Its tools stand in for built-in ones, so their flags copy a built-in
+    # tool's: one is seen by others exactly when it is outward.
     return ToolEntry(spec, action_class, WORLD_CAP, taints, outward, outside, outward)
 
 
