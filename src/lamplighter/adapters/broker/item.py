@@ -123,9 +123,10 @@ def decoded(server: str, value: Secret) -> Item | str:
         padded = text + "=" * (-len(text) % 4)
         raw = base64.urlsafe_b64decode(padded.encode("ascii"))
         found = json.loads(raw.decode("utf-8"))
-    except (ValueError, binascii.Error, UnicodeError):
+    except (ValueError, binascii.Error, UnicodeError, RecursionError):
         # A damaged item is a value to report, and the exception's text
-        # may hold a piece of it, so none of it goes further.
+        # may hold a piece of it, so none of it goes further. JSON nested
+        # deeper than Python's stack is damaged too.
         return refusal
     item = _item(server, found)
     return refusal if item is None else item

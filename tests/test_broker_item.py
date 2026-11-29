@@ -163,6 +163,12 @@ def test_a_value_that_is_not_an_item_says_nothing_of_itself(text: str) -> None:
         assert text not in got
 
 
+def test_json_nested_too_deep_to_read_is_not_an_item() -> None:
+    deep = base64.urlsafe_b64encode(b"[" * 100_000).decode("ascii")
+    got = decoded("notes", Secret("connector_notes", deep))
+    assert isinstance(got, str) and "cannot be read" in got
+
+
 def test_each_bound_value_must_be_the_file_s_own() -> None:
     item = oauth_item()
     bound = bound_values(SIGN_IN, HTTP)
