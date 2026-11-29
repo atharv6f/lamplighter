@@ -5,7 +5,11 @@ from typing import Any, cast
 
 import pytest
 
-from lamplighter.app.config_record import config_record, refused_config
+from lamplighter.app.config_record import (
+    BEHAVIOUR_TABLES,
+    config_record,
+    refused_config,
+)
 from lamplighter.ports import Failure, JsonObject, config_record_id
 from tests.config_kit import (
     SKILL,
@@ -378,6 +382,12 @@ def test_a_table_in_another_form_than_the_record_writes_is_refused(
     # would give it a second id.
     record = changed(made_up_record(tmp_path), *path, to=to)
     assert "is not in the form a record holds it" in refusal(record)
+
+
+def test_a_record_with_no_browser_holds_no_browser_table(tmp_path: Path) -> None:
+    # So a record made before there was a browser keeps its id.
+    settings = cast(dict[str, Any], made_up_record(tmp_path)["settings"])
+    assert frozenset(settings) == BEHAVIOUR_TABLES
 
 
 def test_a_browser_is_in_the_record_without_where_its_programs_are(
