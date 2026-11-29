@@ -153,6 +153,8 @@ from lamplighter.app.screen_commands import (
 )
 from lamplighter.app.screen_dataset_job import DatasetParts
 from lamplighter.app.screen_env import run_uv
+from lamplighter.app.screen_fit import FitParts
+from lamplighter.app.screen_fit_run import RunParts
 from lamplighter.app.screen_inputs import InputSources
 from lamplighter.app.screen_mark import MarkParts
 from lamplighter.app.screen_python import run_python
@@ -1253,6 +1255,7 @@ def _screen(args: argparse.Namespace) -> int:
         open_survey=lambda: open_survey(args.config, home),
         open_mark=lambda: open_mark(home),
         open_dataset=lambda: open_dataset(args.config, home),
+        open_fit=lambda: open_fit(home),
         clock=SystemClock(),
         out=sys.stdout,
         errors=sys.stderr,
@@ -1337,6 +1340,27 @@ def open_dataset(
         out=sys.stdout,
     )
     return parts, close
+
+
+def open_fit(home: Path) -> FitParts | Failure:
+    """Open what a fit runs with, and the bench's ledger its rows go to."""
+    settings = load_bench_settings(BENCH / "bench.toml", Path.home())
+    if isinstance(settings, Failure):
+        return settings
+    run = RunParts(
+        home=home,
+        scripts=REPO_ROOT / "models" / "screen",
+        user_home=str(Path.home()),
+        run_python=run_python,
+        clock=SystemClock(),
+    )
+    return FitParts(
+        run=run,
+        ledger=FileLedger(Path(settings.dir) / "ledger.jsonl"),
+        revision=code_revision(REPO_ROOT),
+        ids=SystemIds(),
+        out=sys.stdout,
+    )
 
 
 def open_mark(home: Path) -> MarkParts | Failure:

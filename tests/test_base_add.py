@@ -306,6 +306,7 @@ def test_the_command_prints_the_base_s_hash(tmp_path: Path) -> None:
         open_survey=lambda: Failure("invalid_input", "none", "no survey here", "test"),
         open_mark=lambda: Failure("invalid_input", "none", "no mark here", "test"),
         open_dataset=lambda: Failure("invalid_input", "none", "no data here", "test"),
+        open_fit=lambda: Failure("invalid_input", "none", "no fit here", "test"),
         clock=FakeClock(),
         out=out,
         errors=errors,
