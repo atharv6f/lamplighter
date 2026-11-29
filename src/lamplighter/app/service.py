@@ -538,6 +538,7 @@ class _Service:
             looks_secret=stores.looks_secret,
             daily_cap=self._caps,
             undoer=tooling.undoer,
+            compensator=tooling.connectors.compensator,
         )
 
     def _tasks(

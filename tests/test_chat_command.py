@@ -56,6 +56,7 @@ from lamplighter.app.chat import (
     UNSETTLED,
     WAITING,
     ChatParts,
+    Connectors,
     Stores,
     chat,
     run_spec,
@@ -116,6 +117,7 @@ from tests.tooling_kit import (
     Answer,
     tooling_for,
     undoing_tooling_for,
+    with_connectors,
     with_tool_folders,
 )
 
@@ -183,8 +185,12 @@ def chat_with(
     sink: TraceSink | None = None,
     cursor: TraceCursor | None = None,
     opened: list[Stores] | None = None,
+    connectors: Connectors | None = None,
 ) -> tuple[int, str, str]:
-    """Run one chat, with the person playing beside it, and give what it did."""
+    """Run one chat, with the person playing beside it, and give what it did.
+
+    `connectors`, when given, are the chat's connectors in place of none.
+    """
     screen, errors = Screen(), io.StringIO()
     playing = threading.Thread(target=person, args=(screen,)) if person else None
     if playing:
@@ -206,6 +212,9 @@ def chat_with(
         )
         if opened is not None:
             parts = dataclasses.replace(parts, open_stores=_noted(parts, opened))
+        if connectors is not None:
+            tooling = with_connectors(parts.tooling, connectors)
+            parts = dataclasses.replace(parts, tooling=tooling)
         code = chat(config, session, parts)
     finally:
         watchdog.cancel()

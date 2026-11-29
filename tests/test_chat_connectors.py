@@ -18,8 +18,11 @@ from lamplighter.adapters import (
     ScriptedTools,
     SystemClock,
 )
+from lamplighter.adapters.broker.item import bound_values, encoded, item_name
 from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.adapters.mcp.server_link import ServerLink
+from lamplighter.adapters.mcp.server_send import ServerSend
+from lamplighter.adapters.redacting import Redaction
 from lamplighter.app import main as main_module
 from lamplighter.app.chat import (
     ChatParts,
@@ -31,11 +34,20 @@ from lamplighter.app.chat import (
 )
 from lamplighter.app.config import Config
 from lamplighter.app.connector_approval import copy_path
-from lamplighter.app.connector_file import mapping_path
+from lamplighter.app.connector_file import MappingFile, mapping_path, read_mapping
 from lamplighter.app.joined_tools import JoinedTools
-from lamplighter.app.main import connector_tooling, main
+from lamplighter.app.main import connector_tooling, main, undo_parts
 from lamplighter.core import GrantedSet, Rule
-from lamplighter.ports import JsonObject, ModelRequest, ToolResult, ToolSpec
+from lamplighter.ports import (
+    Clock,
+    Failure,
+    JsonObject,
+    ModelRequest,
+    Secret,
+    ToolResult,
+    ToolSpec,
+)
+from tests.broker_world import oauth_item
 from tests.config_kit import put_in_use
 from tests.redaction_kit import keychain_with_key
 from tests.run_history import SPEC
@@ -49,10 +61,12 @@ from tests.test_chat_command import (
     parts_for,
 )
 from tests.test_connector_approval import copy_text
-from tests.test_connector_file import HTTP_FILE
+from tests.test_connector_file import HTTP_FILE, limits
 from tests.test_memory_tools import MEMORY
 from tests.tooling_kit import tooling_for
 
+# A scrub that says nothing of what reached it.
+QUIET = Redaction((), lambda store, name: None)
 NOTES = GrantedSet("notes", "Made-up notes.", ("notes__find",))
 SCHEMA: JsonObject = {"type": "object", "properties": {}}
 
@@ -363,3 +377,96 @@ def test_each_link_says_a_server_held_back_through_the_tools_notices(
     on_held_back("notes", "notes is held back")
     assert heard == ["notes is held back."]
     asyncio.run(closed(tooling))
+
+
+def test_the_undo_s_call_goes_through_the_links_the_tools_use(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reached: list[ServerLink] = []
+
+    async def no_token(send: ServerSend, server: object) -> None:
+        return None
+
+    async def ready(link: ServerLink, token: object, timeout_s: float) -> Failure:
+        reached.append(link)
+        return Failure("unavailable", "none", "Made up: not opened.", "test")
+
+    monkeypatch.setattr(ServerSend, "first_token", no_token)
+    monkeypatch.setattr(ServerLink, "ready", ready)
+    tooling = built(with_folders(tmp_path, copy_text()))
+    compensator = tooling.connectors.compensator
+    assert compensator is not None
+    recipe: JsonObject = {
+        "kind": "compensate",
+        "v": 1,
+        "server": "notes",
+        "tool": "delete_note",
+        "arguments": {"id": "n-7"},
+    }
+
+    async def both() -> None:
+        await tooling.tools.call("notes__list_notes", {})
+        await compensator.compensate(recipe)
+        await tooling.connectors.close()
+
+    asyncio.run(both())
+    first, second = reached
+    assert first is second
+
+
+def test_the_undo_command_builds_a_compensator_only_for_reviewed_servers(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "reviewed").mkdir()
+    (tmp_path / "not").mkdir()
+    reviewed = with_folders(tmp_path / "reviewed", copy_text())
+    connectors = undo_parts(
+        reviewed, FakeSecrets({}), Redaction((), lambda store, name: None)
+    ).connectors()
+    assert connectors.compensator is not None
+    asyncio.run(closed_connectors(connectors))
+    not_reviewed = with_folders(tmp_path / "not", None)
+    left = undo_parts(
+        not_reviewed, FakeSecrets({}), Redaction((), lambda store, name: None)
+    ).connectors()
+    assert left.compensator is None
+    assert len(left.left_out) == 1
+
+
+async def closed_connectors(connectors: Connectors) -> None:
+    await connectors.close()
+
+
+def test_a_token_the_undo_command_reads_is_scrubbed_by_its_stores(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = with_folders(tmp_path, copy_text())
+    mapping = read_mapping("notes", HTTP_FILE.encode(), limits(tmp_path))
+    assert isinstance(mapping, MappingFile)
+    value = encoded(
+        "notes", oauth_item(bound=bound_values(mapping.sign_in, mapping.transport))
+    )
+    assert isinstance(value, Secret)
+    secrets = FakeSecrets({item_name("notes"): value.reveal()})
+    scrubs: list[Redaction] = []
+
+    def stores(
+        folder: Path, config: Config, clock: Clock, redaction: Redaction
+    ) -> Failure:
+        scrubs.append(redaction)
+        return Failure("unavailable", "none", "Made up: not opened.", "test")
+
+    monkeypatch.setattr(main_module, "sqlite_stores", stores)
+    parts = undo_parts(config, secrets, Redaction((), lambda store, name: None))
+    parts.open_stores(Path(config.store.dir))
+    connectors = parts.connectors()
+    assert connectors.broker is not None
+    broker = connectors.broker
+
+    async def read() -> None:
+        await broker.token("notes")
+        await connectors.close()
+
+    asyncio.run(read())
+    [redaction] = scrubs
+    assert redaction.has_hit(b"made-up-refresh-0")

@@ -48,6 +48,7 @@ from lamplighter.ports import (
     BlobStore,
     Clock,
     Command,
+    Compensator,
     CredentialBroker,
     EffectLedger,
     EventLog,
@@ -151,6 +152,8 @@ class Connectors:
     with no clean-up.
     `preloaded` names the sets a run starts with loaded, as a job's do.
     `broker` holds the sign-ins of the servers named in `signed_in`.
+    `compensator` makes the call that undoes a connector change, over the
+    same sessions as the tools.
     """
 
     sets: tuple[GrantedSet, ...] = ()
@@ -161,6 +164,7 @@ class Connectors:
     preloaded: tuple[str, ...] = ()
     broker: CredentialBroker | None = None
     signed_in: frozenset[str] = frozenset()
+    compensator: Compensator | None = None
 
 
 @dataclass(frozen=True)
@@ -360,6 +364,7 @@ async def _served(
             config.service.daily_runs,
         ),
         undoer=tooling.undoer,
+        compensator=tooling.connectors.compensator,
     )
     projector = TraceProjector(stores.log, parts.sink, parts.cursor)
     spec, too_large = fitted_spec(

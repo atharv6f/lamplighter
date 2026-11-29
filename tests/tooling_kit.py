@@ -6,7 +6,7 @@ from pathlib import Path
 
 from lamplighter.adapters import FakeExecutor
 from lamplighter.adapters.builtin_tools import BuiltinUndoer
-from lamplighter.app.chat import Tooling
+from lamplighter.app.chat import Connectors, Tooling
 from lamplighter.app.config import Config
 from lamplighter.ports import BlobStore, Command, ExecResult, Failure, ToolProvider
 
@@ -16,7 +16,11 @@ type Answer = Callable[[Command], ExecResult | Failure]
 
 
 def with_tool_folders(config: Config, store: Path) -> Config:
-    """The config with the store in `store`, and the tools' folders beside it."""
+    """The config with the store in `store`, and the tools' folders beside it.
+
+    Your own folder is moved beside it too, so no test reads your real
+    connectors.
+    """
     tools = dataclasses.replace(
         config.tools,
         work_dir=str(store.parent / f"{store.name}-work"),
@@ -26,6 +30,9 @@ def with_tool_folders(config: Config, store: Path) -> Config:
         config,
         store=dataclasses.replace(config.store, dir=str(store)),
         tools=tools,
+        context=dataclasses.replace(
+            config.context, own_dir=str(store.parent / f"{store.name}-own")
+        ),
     )
 
 
@@ -59,3 +66,14 @@ def undoing_tooling_for(
         return dataclasses.replace(given(blobs), undoer=undoer)
 
     return build
+
+
+def with_connectors(
+    build: Callable[[BlobStore], Tooling], connectors: Connectors
+) -> Callable[[BlobStore], Tooling]:
+    """Give the tools of `build`, holding `connectors` in place of their own."""
+
+    def built(blobs: BlobStore) -> Tooling:
+        return dataclasses.replace(build(blobs), connectors=connectors)
+
+    return built

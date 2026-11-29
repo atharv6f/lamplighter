@@ -85,9 +85,9 @@ WRITES: tuple[Write, ...] = (
     # Only the broker saves or removes a secret, and nothing builds it yet.
     Write("SecretStore", "put", "secrets", on_service_path=False),
     Write("SecretStore", "remove", "secrets", on_service_path=False),
-    # The undo of a connector change: a call that leaves this Mac. Nothing
-    # calls it until the undo step does.
-    Write("Compensator", "compensate", "compensator", on_service_path=False),
+    # The undo of a connector change: a call that leaves this Mac. The
+    # service makes it when it carries out an undo you said yes to.
+    Write("Compensator", "compensate", "compensator"),
 )
 
 READS: Mapping[str, frozenset[str]] = {

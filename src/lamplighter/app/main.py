@@ -53,7 +53,13 @@ from lamplighter.adapters.container import AsRoot, ContainerExecutor
 from lamplighter.adapters.harbor_jobs import HarborJobs, HarborPaths
 from lamplighter.adapters.heartbeat_ping import PING_NAME, HeartbeatPing, has_ping_form
 from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryEventLog
-from lamplighter.adapters.mcp import Launcher, McpToolProvider, ServerLink, WallPrefix
+from lamplighter.adapters.mcp import (
+    Launcher,
+    McpCompensator,
+    McpToolProvider,
+    ServerLink,
+    WallPrefix,
+)
 from lamplighter.adapters.mcp_http import HttpTransport
 from lamplighter.adapters.mcp_stdio import StdioTransport
 from lamplighter.adapters.mcp_wire import SessionFailure
@@ -143,7 +149,7 @@ from lamplighter.app.connector_commands import (
 )
 from lamplighter.app.connector_file import SERVER_NAME, FileLimits, server_names
 from lamplighter.app.connector_review import LinkFor, ReviewParts, review_command
-from lamplighter.app.connector_servers import ready_servers
+from lamplighter.app.connector_servers import ReadyServers, ready_servers
 from lamplighter.app.connector_states import states_needing_you
 from lamplighter.app.held_back import HeldBackNotices
 from lamplighter.app.job_ticker import run_limits
@@ -337,7 +343,8 @@ def main(argv: Sequence[str] | None = None, secrets: SecretStore | None = None) 
         print(f"There is no store at {state}.", file=sys.stderr)
         return 1
     if args.command == "undo":
-        return undo_command(args, undo_parts(config))
+        store = KeychainSecrets() if secrets is None else secrets
+        return undo_command(args, undo_parts(config, store, guarded()))
     connection = open_database(state, STORE_TIMEOUT_S)
     if isinstance(connection, Failure):
         return _failed(connection)
@@ -1201,70 +1208,92 @@ def connector_tooling(
             return dataclasses.replace(
                 tooling, connectors=Connectors(left_out=ready.left_out)
             )
-        # One client for every call of the chat, as for the commands: no
-        # proxy from the environment, and no redirect, sees a token.
-        http = httpx.AsyncClient(trust_env=False, follow_redirects=False)
-        clock = SystemClock()
-        broker = OAuthBroker(
-            {s.name: ServerSignIn(s.transport, s.sign_in) for s in ready.servers},
-            secrets,
-            clock,
-            http,
-            str(Path(config.store.dir) / "connectors"),
-            on_new_secret,
-        )
-        held_back = HeldBackNotices()
-        link_for = connector_link_for(config, held_back.say)
-        links = {
-            s.name: link_for(s.name, s.transport, s.sign_in, s.hashes)
-            for s in ready.servers
-        }
-        provider = McpToolProvider(ready.servers, links, broker, clock)
-
-        async def close() -> None:
-            # Together, since each local program may take seconds to end.
-            try:
-                async with asyncio.TaskGroup() as closing:
-                    for link in links.values():
-                        closing.create_task(link.close())
-            finally:
-                await http.aclose()
-
-        def kill() -> None:
-            for link in links.values():
-                link.kill_now()
-
+        provider, connectors = _connectors_of(config, secrets, on_new_secret, ready)
         return dataclasses.replace(
-            tooling,
-            tools=JoinedTools(tooling.tools, provider),
-            connectors=Connectors(
-                granted_sets(ready.servers),
-                ready.left_out,
-                close,
-                held_back,
-                kill=kill,
-                broker=broker,
-                signed_in=frozenset(
-                    s.name for s in ready.servers if s.sign_in.kind != "none"
-                ),
-            ),
+            tooling, tools=JoinedTools(tooling.tools, provider), connectors=connectors
         )
 
     return built
 
 
-def undo_parts(config: Config) -> UndoParts:
+def _connectors_of(
+    config: Config,
+    secrets: SecretStore,
+    on_new_secret: Callable[[Secret], None],
+    ready: ReadyServers,
+) -> tuple[McpToolProvider, Connectors]:
+    """Build the links of the ready servers, and the provider and compensator on them.
+
+    Both share the links, so one server never runs as two processes.
+    """
+    # One client for every call of the process, as for the commands: no
+    # proxy from the environment, and no redirect, sees a token.
+    http = httpx.AsyncClient(trust_env=False, follow_redirects=False)
+    clock = SystemClock()
+    broker = OAuthBroker(
+        {s.name: ServerSignIn(s.transport, s.sign_in) for s in ready.servers},
+        secrets,
+        clock,
+        http,
+        str(Path(config.store.dir) / "connectors"),
+        on_new_secret,
+    )
+    held_back = HeldBackNotices()
+    link_for = connector_link_for(config, held_back.say)
+    links = {
+        s.name: link_for(s.name, s.transport, s.sign_in, s.hashes)
+        for s in ready.servers
+    }
+
+    async def close() -> None:
+        # Together, since each local program may take seconds to end.
+        try:
+            async with asyncio.TaskGroup() as closing:
+                for link in links.values():
+                    closing.create_task(link.close())
+        finally:
+            await http.aclose()
+
+    def kill() -> None:
+        for link in links.values():
+            link.kill_now()
+
+    connectors = Connectors(
+        granted_sets(ready.servers),
+        ready.left_out,
+        close,
+        held_back,
+        kill=kill,
+        broker=broker,
+        signed_in=frozenset(s.name for s in ready.servers if s.sign_in.kind != "none"),
+        compensator=McpCompensator(ready.servers, links, broker, clock),
+    )
+    return McpToolProvider(ready.servers, links, broker, clock), connectors
+
+
+def undo_parts(config: Config, secrets: SecretStore, redaction: Redaction) -> UndoParts:
     """Build the undo command on the SQLite store and the work folder's undoer.
 
-    It reads no key: every value it writes is made of values that were
-    scrubbed when they were saved, and of the work folder's paths, which
-    the tools saved the same way.
+    It reads no model key: every value it writes is made of values that
+    were scrubbed when they were saved, and of the work folder's paths,
+    which the tools saved the same way. A connector's token is read from
+    `secrets` only when an undo calls its server, and `redaction` scrubs
+    it from the store, the log and any traceback from then on.
     """
     clock = SystemClock()
     work_dir = config.tools.work_dir
 
     def open_stores(folder: Path) -> Stores | Failure:
-        return sqlite_stores(folder, config, clock, Redaction((), reached))
+        return sqlite_stores(folder, config, clock, redaction)
+
+    def connectors() -> Connectors:
+        ready = ready_servers(
+            config.context.own_dir, config.store.dir, connector_limits(config)
+        )
+        if not ready.servers:
+            return Connectors(left_out=ready.left_out)
+        # The undo makes no tool call, so the provider is left unused.
+        return _connectors_of(config, secrets, redaction.add, ready)[1]
 
     def undoer(blobs: BlobStore) -> Undoer | Failure:
         try:
@@ -1281,6 +1310,7 @@ def undo_parts(config: Config) -> UndoParts:
         store_dir=Path(config.store.dir),
         open_stores=open_stores,
         undoer=undoer,
+        connectors=connectors,
         clock=clock,
         ask=sys.stdin.readline,
         out=sys.stdout,
