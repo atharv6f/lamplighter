@@ -6,17 +6,24 @@ from zoneinfo import ZoneInfo
 
 from lamplighter.core.event_types import MODEL_REQUEST
 from lamplighter.core.status_text import (
+    JOBS_PROBLEM_LINE,
+    PRIVATE_JOB,
     Asking,
     Health,
+    JobName,
+    NextJob,
     StatusFacts,
     Working,
     asking_of,
+    job_name_of,
+    next_jobs,
     status_text,
     working_of,
 )
-from lamplighter.ports import RUN_END, RUN_STARTED, Event
+from lamplighter.ports import RUN_END, RUN_STARTED, USER_MESSAGE, Event
 from tests.fake_clock import START
 from tests.run_history import SESSION, History
+from tests.schedule_kit import disabled, job, jobs_file, utc
 from tests.test_request_moves import UNTIL, closed, waiting
 
 # Chatham is 13 hours and 45 minutes ahead of UTC in its summer.
@@ -141,3 +148,96 @@ def test_the_question_waiting_is_named_by_its_tool_and_closing_time() -> None:
     closed(history, "approval_expired")
     assert asking_of(SESSION, history.events) is None
     assert asking_of(SESSION, History().start().events) is None
+
+
+NOTES = JobName("notes", private=False)
+DIARY = JobName("diary", private=True)
+
+
+def test_a_job_s_session_is_named_by_its_job_and_a_private_one_not_off_the_mac() -> (
+    None
+):
+    facts = dataclasses.replace(
+        FACTS,
+        working=Working("0123456789abcdef", 1, "2026-11-26T07:30:00.000Z", NOTES),
+        asking=(
+            Asking("shell", "fedcba9876543210", "2026-11-26T07:45:00.000Z", DIARY),
+        ),
+    )
+    on_mac = status_text(facts).splitlines()
+    assert on_mac[1:3] == [
+        "Working: job notes, step 1, for 5 min.",
+        "Waiting for your answer: shell in job diary, closes 21:30.",
+    ]
+    off_mac = status_text(dataclasses.replace(facts, leaves_mac=True)).splitlines()
+    assert off_mac[1:3] == [
+        "Working: job notes, step 1, for 5 min.",
+        f"Waiting for your answer: shell in {PRIVATE_JOB}, closes 21:30.",
+    ]
+
+
+def test_the_next_line_and_the_problem_line_come_before_the_day_s_spend() -> None:
+    soon = NextJob(NOTES, START + timedelta(minutes=10))
+    later = NextJob(DIARY, START + timedelta(days=1))
+    problem = 'jobs.toml: job "diary": every_minutes must divide 1440.'
+    facts = dataclasses.replace(FACTS, next_jobs=(soon, later), jobs_problem=problem)
+    on_mac = status_text(facts).splitlines()
+    assert on_mac[2:5] == [
+        "Next: job notes at 21:30 Thu, job diary at 21:20 Fri.",
+        problem,
+        "Today (UTC): $1.23 of $3.00, 7 of 100 runs.",
+    ]
+    off_mac = status_text(dataclasses.replace(facts, leaves_mac=True)).splitlines()
+    assert off_mac[2:4] == [
+        f"Next: job notes at 21:30 Thu, {PRIVATE_JOB} at 21:20 Fri.",
+        JOBS_PROBLEM_LINE,
+    ]
+
+
+def test_with_no_jobs_and_no_problem_neither_line_shows() -> None:
+    assert "Next:" not in status_text(FACTS)
+    assert next_jobs(None, START) == ()
+
+
+def test_the_next_jobs_are_the_soonest_enabled_few_ties_by_id() -> None:
+    now = utc("2026-11-26 07:35")
+    found = next_jobs(
+        jobs_file(
+            job("weekly", times=("09:00",), days=("mon",)),
+            job("b-quarter", every_minutes=15),
+            job("a-quarter", every_minutes=15),
+            disabled(job("off", every_minutes=5)),
+            job("past", once="2026-01-01T09:00"),
+            job("hourly", every_minutes=60),
+        ),
+        now,
+    )
+    assert [(n.job.job_id, n.at) for n in found] == [
+        ("a-quarter", utc("2026-11-26 07:45")),
+        ("b-quarter", utc("2026-11-26 07:45")),
+        ("hourly", utc("2026-11-26 08:00")),
+    ]
+
+
+def with_job_id(history: History, job_id: str) -> list[Event]:
+    # The first message as a job's brief saves it, with the job's id.
+    return [
+        dataclasses.replace(e, payload={**e.payload, "job_id": job_id})
+        if e.type == USER_MESSAGE
+        else e
+        for e in history.events
+    ]
+
+
+def test_a_session_s_job_is_read_from_its_first_message() -> None:
+    assert job_name_of(History().start().events) is None
+    assert job_name_of(with_job_id(History().start(), "notes")) == NOTES
+    private = with_job_id(History().start(private=True), "diary")
+    assert job_name_of(private) == DIARY
+    assert working_of(SESSION, private) == Working(SESSION, 0, private[1].at, DIARY)
+
+
+def test_a_question_in_a_job_s_session_names_the_job() -> None:
+    history = waiting()
+    events = with_job_id(history, "notes")
+    assert asking_of(SESSION, events) == Asking("wait", SESSION, UNTIL, NOTES)

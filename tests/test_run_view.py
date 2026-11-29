@@ -14,7 +14,7 @@ from lamplighter.core.run_view import (
     call_key,
     view_of,
 )
-from lamplighter.ports import Event, Failure, TextPart, Usage
+from lamplighter.ports import Event, Failure, Stamp, TextPart, Usage
 from tests.run_history import CONFIG, History, call, unparsed
 
 
@@ -462,3 +462,39 @@ def test_the_session_size_is_an_estimate_too_large_in_the_open_run_only() -> Non
     # A new run asks with its own size, so the old run's refusal is passed
     # over for the newest request's estimate.
     assert view(history).session_size == 5_000
+
+
+def stamped(sent_at: str, seen_at: str, job_id: str | None) -> Stamp | None:
+    history = History()
+    history.add("session_started", {"channel": "jobs", "conversation": "s"})
+    history.run_id = "run-1"
+    history.add("run_started", {"config_id": CONFIG, "trigger": "job"})
+    message = {
+        "text": "Brief.",
+        "outside": False,
+        "sent_at": sent_at,
+        "received_at": seen_at,
+        "job_id": job_id,
+    }
+    history.add("user_message", message)
+    # A later message of the run does not change when the run was asked for.
+    history.said("And this.", "m2")
+    view = view_of(history.events)
+    assert not isinstance(view, Failure)
+    return view.stamp
+
+
+def test_the_stamp_is_the_run_s_first_message_and_late_past_two_minutes() -> None:
+    due = "2026-11-26T07:30:00.000Z"
+    assert stamped(due, "2026-11-26T07:32:00.000Z", "notes") == Stamp(
+        sent_at=due, seen_at="2026-11-26T07:32:00.000Z", job_id="notes", catch_up=False
+    )
+    late = stamped(due, "2026-11-26T07:32:00.001Z", None)
+    assert late is not None and late.catch_up and late.job_id is None
+
+
+def test_a_session_with_no_open_run_has_no_stamp() -> None:
+    history = History().start()
+    history.end()
+    view = view_of(history.events)
+    assert not isinstance(view, Failure) and view.stamp is None

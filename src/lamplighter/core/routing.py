@@ -9,6 +9,7 @@ from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import RunView
 from lamplighter.core.user_message import user_message_payload
 from lamplighter.ports import (
+    JOBS_CHANNEL,
     RUN_STARTED,
     USER_MESSAGE,
     Failure,
@@ -82,7 +83,7 @@ async def start_run(
                 "config_id": spec.config_id,
                 "portable_config_id": spec.portable_config_id,
                 "code_revision": spec.code_revision,
-                "trigger": "message",
+                "trigger": "job" if first.channel == JOBS_CHANNEL else "message",
                 "wall": spec.wall,
                 "private": spec.private,
             },

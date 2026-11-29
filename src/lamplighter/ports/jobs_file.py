@@ -6,14 +6,16 @@ ports because the service and the tool that proposes a job read the file by
 the same rules, and an adapter may not import the core.
 """
 
+import dataclasses
 import hashlib
+import json
 import math
 import re
 import tomllib
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Literal, cast
+from typing import Any, Literal, cast
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from lamplighter.ports.failure import Failure
@@ -71,6 +73,12 @@ class ScheduledJob:
     enabled: bool
 
 
+# The keys of a job's JSON text: its fields, and the zone of its times.
+_JSON_KEYS = frozenset(field.name for field in dataclasses.fields(ScheduledJob)) | {
+    "zone"
+}
+
+
 @dataclass(frozen=True, slots=True)
 class JobsFile:
     """The jobs in force: the file's zone, its jobs in file order, and its hash.
@@ -115,6 +123,25 @@ def job_json(job: ScheduledJob, zone: str) -> str:
             "zone": zone,
         }
     )
+
+
+def job_from_json(text: str) -> tuple[ScheduledJob, str]:
+    """Give the job and its zone back from the JSON text `job_json` made.
+
+    Raises ValueError for a text `job_json` did not make, which is a bug,
+    since only a row of the run ledger holds one.
+    """
+    item: object = json.loads(text)
+    if not isinstance(item, dict):
+        raise ValueError("a job's JSON is an object")
+    fields = cast(dict[str, Any], item)
+    if frozenset(fields) != _JSON_KEYS:
+        raise ValueError("a job's JSON has every field of the job and its zone")
+    zone = fields.pop("zone")
+    for key in ("times", "days"):
+        if fields[key] is not None:
+            fields[key] = tuple(fields[key])
+    return ScheduledJob(**fields), zone
 
 
 def job_hash(text: str) -> str:

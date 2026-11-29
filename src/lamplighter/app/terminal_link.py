@@ -5,6 +5,7 @@ import dataclasses
 import logging
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from dataclasses import dataclass
+from zoneinfo import ZoneInfo
 
 from lamplighter.adapters.socket_terminal import (
     VERSION,
@@ -15,9 +16,11 @@ from lamplighter.adapters.socket_terminal import (
 )
 from lamplighter.app.chat import PRIVATE_LINE
 from lamplighter.core import (
+    JobSessions,
     OpenQuestions,
     RunningSessions,
     SessionChannels,
+    result_waiting_line,
     run_intake,
     session_is_private,
 )
@@ -51,7 +54,9 @@ class LinkParts:
 
     `is_working(session_id)` says whether the worker is carrying that
     session on now. `status()` gives the status text. `refusing`, when
-    set, is the text every hello is refused with, as in safe mode.
+    set, is the text every hello is refused with, as in safe mode. `jobs`
+    tells a job's session, whose result waiting for a terminal is named
+    to any chat that attaches, with its time in `zone`.
     """
 
     log: EventLog
@@ -66,6 +71,8 @@ class LinkParts:
     is_working: Callable[[str], bool]
     status: Callable[[], Awaitable[str]]
     refusing: str | None
+    jobs: JobSessions
+    zone: ZoneInfo
 
 
 class TerminalLink:
@@ -154,6 +161,9 @@ class TerminalLink:
             if name == "telegram":
                 await connection.refuse(ON_TELEGRAM)
                 return None
+        waiting = await self._results_waiting(session_id)
+        if isinstance(waiting, Failure):
+            return waiting
         # Checked with no wait since, so two hellos for one session cannot
         # both be taken.
         if session_id in self._attached:
@@ -163,10 +173,30 @@ class TerminalLink:
         attached = _Attached(SocketChannel(session_id, private, connection), parts)
         self._attached[session_id] = attached
         try:
-            await connection.attach(session_id, private, _first_lines(private))
+            lines = (*_first_lines(private), *waiting)
+            await connection.attach(session_id, private, lines)
             return await self._serve(attached)
         finally:
             del self._attached[session_id]
+
+    async def _results_waiting(self, attaching: str) -> tuple[str, ...] | Failure:
+        # One line for each other job's session whose result waits in the
+        # outbox for a terminal.
+        due = await self._parts.outbox.due()
+        if isinstance(due, Failure):
+            return due
+        lines: list[str] = []
+        named: set[str] = {attaching}
+        for out in due:
+            if out.session_id in named:
+                continue
+            named.add(out.session_id)
+            row = await self._parts.jobs.row_of(out.session_id)
+            if isinstance(row, Failure):
+                return row
+            if row is not None and row.deliver_to == "terminal":
+                lines.append(result_waiting_line(row, self._parts.zone))
+        return tuple(lines)
 
     async def _known(self, session_id: str) -> tuple[str | None, bool] | Failure:
         # The session's channel, None before it starts, and whether it is

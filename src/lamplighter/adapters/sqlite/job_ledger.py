@@ -135,6 +135,22 @@ class SqliteJobLedger:
         )
         return rows if isinstance(rows, Failure) else tuple(map(_row, rows))
 
+    async def of_session(self, session_id: str) -> OccurrenceRow | None | Failure:
+        """Give the row whose run is that session, or None for any other session."""
+        # No index: the service asks once for each session and keeps the
+        # answer, and a scan of the occurrences is quick.
+        found = read(
+            self._connection,
+            _SOURCE,
+            lambda connection: connection.execute(
+                f"SELECT {_COLUMNS} FROM occurrences WHERE session_id = ?",
+                (session_id,),
+            ).fetchone(),
+        )
+        if isinstance(found, Failure) or found is None:
+            return found
+        return _row(found)
+
 
 def _values(row: OccurrenceRow) -> tuple[object, ...]:
     return (

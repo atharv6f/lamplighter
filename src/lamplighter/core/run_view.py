@@ -3,6 +3,7 @@
 import dataclasses
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Literal
 
 from lamplighter.core.event_types import (
@@ -29,12 +30,15 @@ from lamplighter.core.reply_shape import is_whole, tool_calls
 from lamplighter.core.route_signals import standing_signal
 from lamplighter.core.session_privacy import session_is_private
 from lamplighter.core.taint import holds_outside_text
+from lamplighter.core.tick import ON_TIME
 from lamplighter.ports import (
     RUN_END,
     RUN_STARTED,
+    USER_MESSAGE,
     Event,
     Failure,
     JsonObject,
+    Stamp,
     ToolCallPart,
     Usage,
     from_stored,
@@ -232,7 +236,8 @@ class RunView:
     seq of the run's newest `compaction`, or 0.
 
     `tainted` says a tool result or a message of the session, in any run,
-    holds text you did not type, such as a forwarded message.
+    holds text you did not type, such as a forwarded message. `stamp` is
+    when the open run's first message was sent and seen, for its reply.
     `open_requests` is the number of the session's questions that no event
     has closed yet.
     """
@@ -260,6 +265,7 @@ class RunView:
     context_failure: ContextFailure | None = None
     forced_compaction: bool = False
     newest_compaction: int = 0
+    stamp: Stamp | None = None
 
 
 @dataclass
@@ -373,6 +379,24 @@ def _run_view(
         context_failure=_context_failure(run[-1]),
         forced_compaction=forced,
         newest_compaction=tally.newest_compaction,
+        stamp=_stamp_of(run),
+    )
+
+
+def _stamp_of(run: Sequence[Event]) -> Stamp | None:
+    # A run on time is seen within the tick's own rule for on time.
+    first = next((event for event in run if event.type == USER_MESSAGE), None)
+    if first is None:
+        return None
+    sent_at = _text(first, "sent_at")
+    seen_at = _text(first, "received_at")
+    job_id = first.payload.get("job_id")
+    late = datetime.fromisoformat(seen_at) - datetime.fromisoformat(sent_at)
+    return Stamp(
+        sent_at=sent_at,
+        seen_at=seen_at,
+        job_id=job_id if isinstance(job_id, str) else None,
+        catch_up=late > ON_TIME,
     )
 
 

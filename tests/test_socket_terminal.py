@@ -6,6 +6,7 @@ plain connection that writes and reads frames.
 """
 
 import asyncio
+import dataclasses
 import hashlib
 import json
 import os
@@ -14,6 +15,7 @@ import stat
 from collections.abc import Coroutine
 from dataclasses import dataclass, field
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -21,6 +23,7 @@ from lamplighter.adapters import CountingIds
 from lamplighter.adapters.in_memory import (
     InMemoryEventLog,
     InMemoryInbox,
+    InMemoryJobLedger,
     InMemoryOutbox,
 )
 from lamplighter.adapters.socket_terminal import (
@@ -43,6 +46,7 @@ from lamplighter.app.terminal_link import (
 )
 from lamplighter.core import OpenQuestions, RunningSessions, SessionChannels
 from lamplighter.core.event_types import SESSION_STARTED
+from lamplighter.core.job_sessions import JobSessions
 from lamplighter.ports import (
     RUN_STARTED,
     Accepted,
@@ -54,10 +58,13 @@ from lamplighter.ports import (
     JsonValue,
     NewEvent,
     Outbound,
+    job_session_id,
+    out_id_for,
     utc_text,
 )
 from tests.loop_kit import MAX_RECORD_BYTES
 from tests.service_kit import until
+from tests.test_job_runs import row_of as job_row
 from tests.waiting_clock import WaitingClock
 
 STATUS = "Up since made-up time."
@@ -130,13 +137,14 @@ class Served:
         self.questions = OpenQuestions()
         self.running = RunningSessions()
         self.ids = CountingIds()
+        self.jobs = InMemoryJobLedger()
         self.path = self.folder / SOCKET_FILE
         self.link = TerminalLink(
             LinkParts(
                 log=self.log,
                 inbox=self.inbox,
                 outbox=self.outbox,
-                channels=SessionChannels(self.log),
+                channels=SessionChannels(self.log, JobSessions(self.jobs)),
                 questions=self.questions,
                 running=self.running,
                 ids=self.ids,
@@ -145,6 +153,8 @@ class Served:
                 is_working=lambda session_id: session_id in self.working,
                 status=self._status,
                 refusing=self.refusing,
+                jobs=JobSessions(self.jobs),
+                zone=ZoneInfo("Pacific/Chatham"),
             )
         )
         self.terminals = SocketTerminals(
@@ -708,3 +718,70 @@ def test_closing_with_a_chat_that_reads_nothing_ends_within_its_bound(
         assert not served.path.exists()
 
     asyncio.run(whole())
+
+
+def test_an_attaching_chat_is_told_of_each_job_result_waiting_for_a_terminal(
+    short_tmp: Path,
+) -> None:
+    served = Served(short_tmp)
+    for_terminal = dataclasses.replace(job_row(), deliver_to="terminal")
+    later = "morning-notes@2026-11-26T08:30:00Z"
+    for_phone = dataclasses.replace(
+        job_row(),
+        key=later,
+        session_id=job_session_id(later),
+        due_at="2026-11-26T08:30:00.000Z",
+    )
+
+    async def play() -> None:
+        rows = (for_terminal, for_phone)
+        assert await served.jobs.record_tick(rows, {}, ()) is None
+        for row in rows:
+            session = row.session_id or ""
+            out_id = out_id_for(session, 1)
+            out = Outbound(out_id=out_id, session_id=session, kind="reply", text="x")
+            assert await served.outbox.enqueue(out) is None
+        chat = await connect(served)
+        attached = await chat.hello(None)
+        assert attached is not None
+        assert attached["lines"] == [
+            "[Job morning-notes, due 2026-11-26 21:15, has a result waiting. Read it"
+            f" with: lamplighter chat --session {for_terminal.session_id}]"
+        ]
+
+    scene(served, play())
+
+
+def test_a_job_s_result_is_named_once_and_never_to_its_own_session(
+    short_tmp: Path,
+) -> None:
+    served = Served(short_tmp)
+    first = dataclasses.replace(job_row(), deliver_to="terminal")
+    later = "morning-notes@2026-11-26T08:30:00Z"
+    second = dataclasses.replace(
+        first,
+        key=later,
+        session_id=job_session_id(later),
+        due_at="2026-11-26T08:30:00.000Z",
+    )
+
+    async def play() -> None:
+        assert await served.jobs.record_tick((first, second), {}, ()) is None
+        for row in (first, second):
+            session = row.session_id or ""
+            # Two results each: a reply and a notice after it.
+            for seq in (1, 2):
+                out_id = out_id_for(session, seq)
+                out = Outbound(
+                    out_id=out_id, session_id=session, kind="reply", text="x"
+                )
+                assert await served.outbox.enqueue(out) is None
+        chat = await connect(served)
+        attached = await chat.hello(first.session_id)
+        assert attached is not None
+        assert attached["lines"] == [
+            "[Job morning-notes, due 2026-11-26 22:15, has a result waiting. Read it"
+            f" with: lamplighter chat --session {second.session_id}]"
+        ]
+
+    scene(served, play())

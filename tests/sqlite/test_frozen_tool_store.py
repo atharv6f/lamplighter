@@ -7,10 +7,10 @@ a failed tool its failure kind, the second before a run saved its
 portable config id and its code revision, the third before runs had
 routes, the fourth before a model request saved its size, and the fifth
 before a result marked its outside text and an intent said whether it is
-outward, and the sixth before an intent saved the decision that let its
-call run, so each is read back row for row and read up through the
-upcasters. The seventh was made after, and is compared with what this code
-writes today.
+outward, the sixth before an intent saved the decision that let its call
+run, and the seventh before a reply saved its stamp, so each is read back
+row for row and read up through the upcasters. The eighth was made after,
+at layout version 4, and is compared with what this code writes today.
 """
 
 import dataclasses
@@ -18,6 +18,7 @@ import json
 import sqlite3
 from collections.abc import Sequence
 from pathlib import Path
+from typing import cast
 
 import pytest
 
@@ -46,6 +47,7 @@ from lamplighter.ports import (
     EventLog,
     Failure,
     Inbox,
+    Outbound,
     Outbox,
 )
 from tests.fake_clock import FakeClock
@@ -60,6 +62,7 @@ WITH_ROUTES = STORES / "version_2_routes.sql"
 WITH_CONTEXT = STORES / "version_2_context.sql"
 WITH_FLAGS = STORES / "version_2_flags.sql"
 WITH_DECISIONS = STORES / "version_2_decisions.sql"
+WITH_STAMPS = STORES / "version_4_stamps.sql"
 # What the upcasters add to each event type, from each version it was saved at.
 ADDED: dict[tuple[str, int], dict[str, object]] = {
     (RUN_STARTED, 1): {"private": False},
@@ -285,10 +288,39 @@ def test_the_frozen_tool_store_with_flags_reads_back_what_its_rows_hold(
     assert intents > 0
 
 
-def test_the_frozen_tool_store_with_decisions_reads_as_this_code_would_write_it(
+def test_the_frozen_tool_store_with_decisions_reads_with_no_stamp_on_its_replies(
     tmp_path: Path,
 ) -> None:
     connection = frozen(tmp_path, WITH_DECISIONS)
+    expected, actions = fakes()
+    from_file = run(
+        everything(
+            SqliteEventLog(connection, UPCASTERS, LIMIT),
+            SqliteInbox(connection, LIMIT),
+            SqliteOutbox(connection, FakeClock(), LIMIT),
+            SqliteEffectLedger(connection, FakeClock(), LIMIT),
+            actions,
+        )
+    )
+    # Its replies were saved before a reply had a stamp, and read without
+    # one; everything else is as this code writes it.
+    *same, due = from_file
+    *expected_same, expected_due = expected
+    assert same == expected_same
+    assert isinstance(due, tuple) and isinstance(expected_due, tuple)
+    rows = cast(tuple[Outbound, ...], due)
+    assert all(row.stamp is None for row in rows)
+    unstamped = [
+        dataclasses.replace(row, stamp=None)
+        for row in cast(tuple[Outbound, ...], expected_due)
+    ]
+    assert list(rows) == unstamped
+
+
+def test_the_frozen_tool_store_with_stamps_reads_as_this_code_would_write_it(
+    tmp_path: Path,
+) -> None:
+    connection = frozen(tmp_path, WITH_STAMPS)
     expected, actions = fakes()
     from_file = run(
         everything(
@@ -338,7 +370,16 @@ def test_the_second_store_saves_the_model_and_the_provider_on_each_request(
 
 @pytest.mark.parametrize(
     "text",
-    [FIRST, WITH_MODEL, WITH_REVISION, WITH_ROUTES, WITH_CONTEXT, WITH_FLAGS],
+    [
+        FIRST,
+        WITH_MODEL,
+        WITH_REVISION,
+        WITH_ROUTES,
+        WITH_CONTEXT,
+        WITH_FLAGS,
+        WITH_DECISIONS,
+        WITH_STAMPS,
+    ],
     ids=[
         "first",
         "with_model",
@@ -346,6 +387,8 @@ def test_the_second_store_saves_the_model_and_the_provider_on_each_request(
         "with_routes",
         "with_context",
         "with_flags",
+        "with_decisions",
+        "with_stamps",
     ],
 )
 def test_it_holds_every_tool_payload_and_an_effect_in_each_state(
@@ -400,3 +443,14 @@ def test_the_seventh_store_saves_the_decision_and_its_rule_on_each_intent(
     for intent in intents:
         assert intent["decision"] == "allow"
         assert intent["rule_id"] == f"allow_{intent['action_class']}"
+
+
+def test_the_eighth_store_stamps_each_reply_and_no_notice(tmp_path: Path) -> None:
+    connection = frozen(tmp_path, WITH_STAMPS)
+    saved = [
+        json.loads(outbound)
+        for (outbound,) in connection.execute("SELECT outbound FROM outbox")
+    ]
+    replies = [row for row in saved if row["kind"] == "reply"]
+    assert replies and all(row["stamp"]["sent_at"] for row in replies)
+    assert all(row.get("stamp") is None for row in saved if row["kind"] != "reply")

@@ -58,6 +58,15 @@ def job_session_id(key: str) -> str:
     return _hash(["job_session", key])
 
 
+def job_notice_out_id(session_id: str, key: str) -> str:
+    """Give the id of the notice that a job's occurrence was not run.
+
+    A start that tries the occurrence again after a kill puts the same row,
+    which the outbox keeps once.
+    """
+    return _hash(["job_notice", session_id, key])
+
+
 def session_id_for(channel: str, native_id: str) -> str:
     """Give the session a chat's message starts when it has no current session.
 

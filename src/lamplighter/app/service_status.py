@@ -10,11 +10,13 @@ from lamplighter.app.heartbeat_watch import HeartbeatWatch
 from lamplighter.core import (
     Asking,
     DailyCaps,
+    JobsReading,
     OpenQuestions,
     ReadySessions,
     Sender,
     StatusFacts,
     asking_of,
+    next_jobs,
     status_text,
     working_of,
 )
@@ -29,7 +31,7 @@ class StatusParts:
 
     `telegram` is the Telegram channel, `heartbeat` the ping and `health`
     the watch of the programs beside the service, each None when there is
-    none.
+    none. `jobs` is the jobs file as it is read now.
     """
 
     log: EventLog
@@ -43,10 +45,15 @@ class StatusParts:
     telegram: TelegramChannel | None
     heartbeat: HeartbeatWatch | None
     health: HealthWatch | None
+    jobs: JobsReading
 
 
-async def status_of(parts: StatusParts, safe_mode: bool) -> str:
-    """Give the status text as it is now, or say why it could not be read."""
+async def status_of(parts: StatusParts, safe_mode: bool, leaves_mac: bool) -> str:
+    """Give the status text as it is now, or say why it could not be read.
+
+    `leaves_mac` says it goes to a channel off this Mac, so it names no
+    private job.
+    """
     used = await parts.caps.used()
     if isinstance(used, Failure):
         return NOT_READ.format(message=used.message)
@@ -86,5 +93,8 @@ async def status_of(parts: StatusParts, safe_mode: bool) -> str:
             heartbeat_set_up=parts.heartbeat is not None,
             last_ping=None if parts.heartbeat is None else parts.heartbeat.last_ping,
             health=() if parts.health is None else parts.health.states(),
+            next_jobs=next_jobs(parts.jobs.in_force, parts.clock.now()),
+            jobs_problem=parts.jobs.problem,
+            leaves_mac=leaves_mac,
         )
     )
