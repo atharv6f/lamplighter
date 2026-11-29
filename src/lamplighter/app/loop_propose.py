@@ -3,8 +3,10 @@
 The proposer is shown only what `proposer_request` builds: the packets of
 the type's newest usable cases, the active config's texts, and a word for
 each earlier try. Its change is then held to the change rules, and stored
-as a candidate made from the active config. Once the call is made, its
-cost is kept in a row, as a candidate's or as a refused proposal's.
+as a candidate made from the active config. Once the call has given
+its reply, its cost is kept in a row, as a candidate's or as a refused
+proposal's, whenever the ledger can be written. A call cut short, by a
+kill or Ctrl-C, keeps none: the counts come only with a reply's end.
 """
 
 from collections.abc import Sequence
@@ -46,6 +48,7 @@ from lamplighter.core import (
     with_memory,
 )
 from lamplighter.ports import (
+    MOST_REASON,
     CandidateBody,
     CandidateRow,
     ConfigStore,
@@ -61,12 +64,10 @@ from lamplighter.ports import (
     RolloutRow,
     WithdrawnMove,
     config_record_id,
+    refused_rollout_row,
     rollout_state,
     utc_text,
 )
-
-# The longest `why` a refused proposal's row may hold.
-_MOST_WHY = 600
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,6 +87,7 @@ class _Asked:
     failure_type: str
     cases: tuple[FoundCase, ...]
     tools: frozenset[str]
+    refusal_id: str
 
 
 async def propose(
@@ -94,7 +96,8 @@ async def propose(
     """Ask the proposer for one change to the target, and keep what it gives.
 
     Nothing is written when the request may not be made: no config in
-    use, a target no change may reach, too few usable cases, or no key.
+    use, a target no change may reach, too few usable cases, a refused
+    row the ledger would not take, or no key.
     """
     known = await read_known(parts)
     if isinstance(known, str):
@@ -111,7 +114,7 @@ async def propose(
     reply, proposer = answer
     proposal = _checked(read_proposal(asked.ask, reply))
     if isinstance(proposal, Failure):
-        return await _refusal(parts, asked, proposer, proposal.message)
+        return await _refusal(parts, asked, proposer, proposal.message, None)
     return await _keep(parts, known.rows, active, asked, proposal, proposer)
 
 
@@ -161,7 +164,14 @@ async def _asked(
     )
     if isinstance(ask, Failure):
         return ask.message
-    return _Asked(ask, failure_type, tuple(chosen), names)
+    asked = _Asked(ask, failure_type, tuple(chosen), names, parts.ids.new_id())
+    # The refused row is the one row a paid call always writes, so a request
+    # whose refused row the ledger would not take is never sent: a skill's
+    # name, for one, may be longer than a target the ledger keeps.
+    model = Proposer("model", active.config.default_model().name, 0, 0, 0)
+    draft = _refused_row(parts, asked, model, "")
+    unkept = refused_rollout_row(known.rows, draft)
+    return asked if unkept is None else unkept.message
 
 
 def _listed_tools(config: Config) -> tuple[Described, ...]:
@@ -219,6 +229,9 @@ async def _earlier(
 
 
 def _refused_earlier(body: ProposalRefusedBody, kept: bool) -> Earlier:
+    # A refused proposal is shown by its surface, the target you typed and
+    # its fate, never by text the model wrote, so whether its cases read
+    # outside text changes nothing that is shown.
     return Earlier(
         surface=body.surface,
         target=body.target,
@@ -345,26 +358,27 @@ async def _keep(
     proposal: Proposal,
     proposer: Proposer,
 ) -> int:
+    note = proposal.check_note
     change = Change(
         proposal.surface, proposal.target, proposal.replaces_sha256, proposal.new_text
     )
     child = apply_change(active.record, change, asked.tools)
     if isinstance(child, Failure):
-        return await _refusal(parts, asked, proposer, child.message)
+        return await _refusal(parts, asked, proposer, child.message, note)
     child_id = config_record_id(child)
     if any(
         isinstance(row, CandidateRow) and row.body.candidate == child_id for row in rows
     ):
         why = f"The change makes candidate {child_id[:12]}, which was proposed before."
-        return await _refusal(parts, asked, proposer, why)
+        return await _refusal(parts, asked, proposer, why, note)
     stored = await parts.configs.put(child)
     if isinstance(stored, Failure):
-        return await _refusal(parts, asked, proposer, stored.message)
+        return await _refusal(parts, asked, proposer, stored.message, note)
     failed = await parts.rollout.append(
         _candidate_row(parts, active, asked, proposal, proposer, child_id)
     )
     if failed is not None:
-        return await _refusal(parts, asked, proposer, failed.message)
+        return await _refusal(parts, asked, proposer, failed.message, note)
     _print_candidate(parts, child_id, _diff(active.record, child), proposal, proposer)
     return 0
 
@@ -401,13 +415,24 @@ def _candidate_row(
 
 
 async def _refusal(
-    parts: LoopParts, asked: _Asked, proposer: Proposer, why: str
+    parts: LoopParts, asked: _Asked, proposer: Proposer, why: str, note: str | None
 ) -> int:
     # Said first, so the reason is printed even when its row cannot be kept.
     print(_shown(why), file=parts.errors)
-    row = ProposalRefusedRow(
+    if note is not None:
+        print(f"A note on a check: {note}", file=parts.errors)
+    failed = await parts.rollout.append(_refused_row(parts, asked, proposer, why))
+    if failed is not None:
+        return parts.refuse(f"The call's cost could not be kept: {failed.message}")
+    return 1
+
+
+def _refused_row(
+    parts: LoopParts, asked: _Asked, proposer: Proposer, why: str
+) -> ProposalRefusedRow:
+    return ProposalRefusedRow(
         kind="proposal_refused",
-        row_id=parts.ids.new_id(),
+        row_id=asked.refusal_id,
         at=utc_text(parts.clock.now()),
         by="command",
         code_revision=parts.revision,
@@ -417,13 +442,9 @@ async def _refusal(
             target=asked.ask.target,
             cases=tuple(found.case.case for found in asked.cases),
             proposer=proposer,
-            why=why[:_MOST_WHY],
+            why=why[:MOST_REASON],
         ),
     )
-    failed = await parts.rollout.append(row)
-    if failed is not None:
-        return parts.refuse(f"The call's cost could not be kept: {failed.message}")
-    return 1
 
 
 def _print_candidate(

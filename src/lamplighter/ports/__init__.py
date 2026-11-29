@@ -232,6 +232,7 @@ from lamplighter.ports.rollout_ledger import (
     WithdrawnMove,
     WithdrawWhy,
 )
+from lamplighter.ports.rollout_shape import MOST_REASON
 from lamplighter.ports.rollout_state import Rollout, RolloutState, Stage, rollout_state
 from lamplighter.ports.secret_store import NAME_PATTERN, Secret, SecretStore
 from lamplighter.ports.tool_provider import (
@@ -298,6 +299,7 @@ __all__ = [
     "WithdrawnMove",
     "read_rollout_row",
     "refused_rollout_row",
+    "MOST_REASON",
     "rollout_row_text",
     "unreadable_rollout_line",
     "Rollout",

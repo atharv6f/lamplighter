@@ -347,7 +347,7 @@ def test_a_reply_that_calls_no_tool_is_one_refused_row_with_its_cost(
 
 def test_a_change_the_rules_refuse_is_a_refused_row(kit: Proposing) -> None:
     longer = SKILL + "".join(f"Step {n}.\n" for n in range(41))
-    kit.script(proposal(new_text=longer))
+    kit.script(proposal(new_text=longer, check_note="The check reads one line."))
     before = kit.stored()
     assert kit.propose() == 1
     (row,) = kit.new_rows()
@@ -358,11 +358,15 @@ def test_a_change_the_rules_refuse_is_a_refused_row(kit: Proposing) -> None:
     )
     assert row.body.proposer.micro_dollars == COST
     assert kit.stored() == before
+    # The note on a check is printed whether or not the change is kept.
+    assert (
+        kit.said() == row.body.why + "\nA note on a check: The check reads one line.\n"
+    )
 
 
 @pytest.mark.parametrize(
     ("field", "text", "code"),
-    [("reason", "Read it.\x1b[2J", "U+001B"), ("check_note", "Fine.‮", "U+202E")],
+    [("reason", "Read it.\x1b[2J", "U+001B"), ("check_note", "Fine.\u202e", "U+202E")],
 )
 def test_a_hidden_character_in_the_reason_or_note_is_refused(
     kit: Proposing, field: str, text: str, code: str
@@ -558,6 +562,19 @@ def test_a_target_out_of_reach_is_refused_before_any_call(
     assert said in kit.said()
     assert kit.built == 0
     assert kit.rows() == rows
+
+
+def test_a_target_longer_than_the_ledger_keeps_is_refused_before_any_call(
+    kit: Proposing,
+) -> None:
+    # A skill's name may have 64 characters, and the ledger keeps 40.
+    kit.script(proposal())
+    rows = kit.rows()
+    assert kit.propose("a" * 41) == 1
+    assert "the skill target 'aaaa" in kit.said()
+    assert kit.built == 0
+    assert kit.rows() == rows
+    assert kit.stored() == {kit.active}
 
 
 def test_too_few_usable_cases_are_refused_before_any_call(kit: Proposing) -> None:

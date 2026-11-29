@@ -22,7 +22,7 @@ from lamplighter.app.loop_commands import (
     show_case,
     tag_case,
 )
-from lamplighter.app.loop_parts import LoopParts
+from lamplighter.app.loop_parts import LoopParts, read_known
 from lamplighter.app.main import main
 from lamplighter.app.model_set import ModelSet
 from lamplighter.bench import HARNESS
@@ -33,6 +33,7 @@ from lamplighter.ports import (
     Failure,
     HarnessAgentSpec,
     RolloutRow,
+    RunSetRow,
     SourceRow,
     TagRow,
     TextPart,
@@ -361,6 +362,28 @@ def test_loop_failures_runs_from_the_command_line_and_makes_no_store(
     assert main(["--config", str(settings), "loop", "failures"]) == 0
     assert capsys.readouterr() == ("", "")
     assert [p.name for p in (tmp_path / "home").iterdir()] == ["lamplighter-bench"]
+
+
+def test_the_held_out_run_sets_are_named_and_only_they(loop: Loop) -> None:
+    bench = loop.bench
+    sides = (bench.baseline, bench.candidate)
+    plan = plan_experiment(
+        bench.parts(), "made-up", bench.baseline, sides, "held_out", ""
+    )
+    assert asyncio.run(plan) == 0
+    assert asyncio.run(run_experiment(bench.parts(), "made-up", bench.baseline)) == 0
+    ledger = asyncio.run(bench.ledger.rows())
+    assert not isinstance(ledger, Failure)
+    held_out = {
+        str(row.body.run_set["run_set"])
+        for row in ledger
+        if isinstance(row, RunSetRow) and row.body.run_set["split"] == "held_out"
+    }
+    known = asyncio.run(read_known(loop.parts()))
+    assert not isinstance(known, str)
+    assert len(held_out) == 2
+    assert known.held_out_run_sets == held_out
+    assert RUN_SET not in known.held_out_run_sets
 
 
 def test_a_held_out_run_set_is_never_opened(loop: Loop) -> None:
