@@ -79,7 +79,7 @@ def undo_command(args: argparse.Namespace, parts: UndoParts) -> int:
 
     Give the exit code.
     """
-    scope = _scope(args)
+    scope = scope_of(args.run, args.and_later, args.effect)
     if isinstance(scope, str):
         return _refused(scope, parts)
     if not is_id(args.session):
@@ -180,15 +180,19 @@ def _text_of(frame: dict[str, JsonValue]) -> str:
     return text if isinstance(text, str) else ""
 
 
-def _scope(args: argparse.Namespace) -> UndoScope | str:
-    """Read the scope you named, or say why the arguments do not name one."""
-    if args.effect is not None:
-        if args.run is not None or args.and_later:
+def scope_of(run: int | None, and_later: bool, effect: int | None) -> UndoScope | str:
+    """Read the scope you named, or say why the arguments do not name one.
+
+    The service reads the scope of an `undo_plan` frame with it too, so
+    a frame names what the command could.
+    """
+    if effect is not None:
+        if run is not None or and_later:
             return "Name a run or an effect, not both."
-        return UndoScope(run=None, and_later=False, effect_id=args.effect)
-    if args.run is None:
+        return UndoScope(run=None, and_later=False, effect_id=effect)
+    if run is None:
         return "Name the run to undo, as the footer of its reply does."
-    return UndoScope(run=args.run, and_later=args.and_later, effect_id=None)
+    return UndoScope(run=run, and_later=and_later, effect_id=None)
 
 
 async def _undo(

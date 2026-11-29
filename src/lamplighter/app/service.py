@@ -653,6 +653,10 @@ class _Service:
         await _cancel(() if intake is None else (intake,), clock)
         # No line comes in after this, from Telegram or from a chat.
         await terminals.close()
+        # Closing a connection does not end the task that answers it, so
+        # an undo waiting for a turn would begin once the worker ends.
+        if self._link is not None:
+            await self._link.end_undos()
         await _cancel((tasks["worker"],), clock)
         _kill_all(executors)
         self._sender.stop()

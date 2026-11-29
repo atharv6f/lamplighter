@@ -10,7 +10,7 @@ import logging
 from functools import partial
 
 from lamplighter.adapters.socket_terminal import TerminalConnection, UndoAsk
-from lamplighter.app.undo import MOST_PATHS_SHOWN, will_undo
+from lamplighter.app.undo import MOST_PATHS_SHOWN, scope_of, will_undo
 from lamplighter.core import (
     UndoDeps,
     UndoPlan,
@@ -34,17 +34,20 @@ async def answer_undo(
 ) -> None:
     """Answer one `undo_plan`, from its plan to how the undo ended.
 
-    Each refusal and each `Failure` is said to the chat, which then
-    closes, and is logged. The service goes on: a store that has failed
-    ends it at the worker's next turn that needs that store, and an undo
-    a failure cut off is finished by the next undo or chat of the
-    session, as the line says.
+    Each refusal is said to the chat, which then closes. One from the
+    undo's own steps, a `Failure`, is logged with its kind too. The
+    service goes on: a store that has failed ends it at the worker's next
+    turn that needs that store, and an undo a failure cut off is finished
+    by the next undo or chat of the session, as the line says.
     """
     session_id = ask.session
     if not is_id(session_id):
         await connection.refuse(BAD_ID.format(session_id=session_id))
         return
-    scope = UndoScope(run=ask.run, and_later=ask.and_later, effect_id=ask.effect)
+    scope = scope_of(ask.run, ask.and_later, ask.effect)
+    if isinstance(scope, str):
+        await connection.refuse(scope)
+        return
     most_paths = None if ask.all else MOST_PATHS_SHOWN
     answer = await worker.between_turns(partial(_first_answer, session_id, scope, deps))
     while True:

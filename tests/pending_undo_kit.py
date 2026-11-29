@@ -39,8 +39,14 @@ def pending_undo(config: Config, session: str) -> Path:
     The work folder and the store are the settings' own. Gives a.txt's path.
     """
     path = undoable(config, session)
-    with_stores(config, lambda stores: _saved_plan(session, stores, path.parent))
+    say_yes(config, session)
     return path
+
+
+def say_yes(config: Config, session: str) -> None:
+    """Save your yes to the undo of run 1 of the session, cut off before any write."""
+    work = Path(config.tools.work_dir)
+    with_stores(config, lambda stores: _saved_plan(session, stores, work))
 
 
 def undoable(config: Config, session: str) -> Path:
