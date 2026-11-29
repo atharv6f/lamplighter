@@ -10,6 +10,7 @@ from lamplighter.adapters.mcp_wire import (
     encoded,
     error_failure,
     incoming,
+    parsed,
     request,
 )
 
@@ -91,3 +92,33 @@ def test_an_encoded_message_is_one_line_even_with_a_line_break_in_a_text() -> No
     line = encoded(request(1, "tools/call", {"arguments": {"text": "a\nb\r\nc é"}}))
     assert b"\n" not in line and b"\r" not in line
     assert "é".encode() in line
+
+
+def test_parsed_reads_json_and_keeps_floats_and_text_beyond_ascii() -> None:
+    assert parsed(b'{"a": [1, 2.5, "\\u00e9"]}') == {"a": [1, 2.5, "é"]}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"n": NaN}',
+        '{"n": Infinity}',
+        '{"n": -Infinity}',
+        '{"n": 1e400}',
+        '{"t": "\\ud800"}',
+        '{"\\udc00": 1}',
+        "not json",
+    ],
+    ids=[
+        "nan",
+        "infinity",
+        "minus infinity",
+        "too large",
+        "lone surrogate",
+        "lone surrogate in a key",
+        "not json",
+    ],
+)
+def test_parsed_refuses_what_saved_json_cannot_hold(text: str) -> None:
+    with pytest.raises(ValueError):
+        parsed(text)

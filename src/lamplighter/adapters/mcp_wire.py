@@ -9,6 +9,8 @@ import json
 from dataclasses import dataclass
 from typing import Any, Literal, cast
 
+from lamplighter.ports import saved_json
+
 # The two revisions of MCP this client speaks, by the spec's own names.
 MODERN = "2026-07-28"
 LEGACY = "2025-11-25"
@@ -124,6 +126,20 @@ def encoded(message: dict[str, Any]) -> bytes:
     """
     text = json.dumps(message, separators=(",", ":"), ensure_ascii=False)
     return text.encode("utf-8")
+
+
+def parsed(text: str | bytes | bytearray) -> object:
+    """Parse the JSON of one message from the server.
+
+    Raises ValueError for text that is not JSON, and for JSON that holds
+    NaN, an infinity or a lone surrogate. Python reads all three, a number
+    too large for a float as an infinity, but none of them can be saved,
+    so a server's tool text or definition with one would make a later
+    save or hash raise. Raises RecursionError for JSON nested too deep.
+    """
+    data = json.loads(text)
+    saved_json(data)
+    return data
 
 
 def incoming(data: object) -> Incoming | None:
