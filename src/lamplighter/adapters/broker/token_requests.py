@@ -1,4 +1,4 @@
-"""The refresh of a sign-in at its pinned token endpoint, and the reading of its answer.
+"""The requests a sign-in sends to its pinned endpoints, and the reading of each answer.
 
 Nothing of an answer but the fields read here goes further: a service's
 error page may echo what it was sent, so a failure names only the status
@@ -59,7 +59,8 @@ async def refresh(
     }
     if item.client_secret is not None:
         form["client_secret"] = item.client_secret.reveal()
-    answer = await _posted(http, server, sign_in.token_endpoint, form)
+    sent = http.build_request("POST", sign_in.token_endpoint, data=form)
+    answer = await _sent(http, f"{server}'s token endpoint", sent)
     if isinstance(answer, Failure):
         return answer
     status, body = answer
@@ -68,35 +69,122 @@ async def refresh(
     return _read(server, body, now)
 
 
-async def _posted(
-    http: httpx.AsyncClient, server: str, url: str, form: dict[str, str]
+@dataclass(frozen=True, slots=True)
+class ClientRefused:
+    """The token endpoint no longer takes the client: `invalid_client` or its kin."""
+
+    error: str
+
+
+async def exchange_code(
+    http: httpx.AsyncClient,
+    server: str,
+    sign_in: OAuthSignIn,
+    client_id: str,
+    client_secret: Secret | None,
+    code: str,
+    redirect: str,
+    verifier: str,
+    now: datetime,
+) -> Refreshed | ClientRefused | Failure:
+    """POST the browser's code with its PKCE verifier, and read the tokens.
+
+    `redirect` is sent as it was in the browser's ask, as RFC 6749 4.1.3
+    requires.
+    """
+    form = {
+        "grant_type": "authorization_code",
+        "code": code,
+        "redirect_uri": redirect,
+        "code_verifier": verifier,
+        "client_id": client_id,
+        "resource": sign_in.resource,
+    }
+    if client_secret is not None:
+        form["client_secret"] = client_secret.reveal()
+    sent = http.build_request("POST", sign_in.token_endpoint, data=form)
+    answer = await _sent(http, f"{server}'s token endpoint", sent)
+    if isinstance(answer, Failure):
+        return answer
+    status, body = answer
+    error = _error_of(body)
+    # A client the service forgot is told apart, since a reused one can
+    # be registered anew.
+    if status in (400, 401) and error in ("invalid_client", "unauthorized_client"):
+        return ClientRefused(error)
+    if status != 200:
+        return _refused(server, status, body)
+    return _read(server, body, now)
+
+
+async def register_client(
+    http: httpx.AsyncClient, server: str, endpoint: str, redirect: str
+) -> str | Failure:
+    """Register a public client at `redirect` (RFC 7591), and give its id."""
+    asked = {
+        "client_name": "Lamplighter",
+        "redirect_uris": [redirect],
+        "grant_types": ["authorization_code", "refresh_token"],
+        "response_types": ["code"],
+        "token_endpoint_auth_method": "none",
+        "application_type": "native",
+    }
+    sent = http.build_request("POST", endpoint, json=asked)
+    answer = await _sent(http, f"{server}'s registration endpoint", sent)
+    if isinstance(answer, Failure):
+        return answer
+    status, body = answer
+    fields = cast(dict[str, object], body) if isinstance(body, dict) else {}
+    client_id = fields.get("client_id")
+    if status not in (200, 201) or not _filled(client_id):
+        return _failed(
+            "unavailable", f"{server}'s registration did not give a client ({status})."
+        )
+    return cast(str, client_id)
+
+
+async def fetched_json(
+    http: httpx.AsyncClient, server: str, url: str
+) -> dict[str, object] | Failure | None:
+    """GET a metadata document, and give it, or None when there is none there."""
+    answer = await _sent(http, f"{server}'s metadata", http.build_request("GET", url))
+    if isinstance(answer, Failure):
+        return answer
+    status, body = answer
+    if status != 200 or not isinstance(body, dict):
+        return None
+    return cast(dict[str, object], body)
+
+
+async def _sent(
+    http: httpx.AsyncClient, place: str, request: httpx.Request
 ) -> tuple[int, object] | Failure:
-    """Give the answer's status and its JSON, or None for a body that is not JSON."""
+    """Send `request`, and give the answer's status and its JSON, or None for none.
+
+    `place` names where it went, for a failure's message.
+    """
     try:
         async with asyncio.timeout(_MOST_SECONDS):
-            async with http.stream(
-                "POST", url, data=form, follow_redirects=False
-            ) as answer:
+            answer = await http.send(request, stream=True, follow_redirects=False)
+            try:
                 body = bytearray()
                 async for chunk in answer.aiter_bytes():
                     body += chunk
                     if len(body) > _MOST_BYTES:
                         return _failed(
-                            "unavailable",
-                            f"{server}'s token endpoint gave an answer over 1 MiB.",
+                            "unavailable", f"{place} gave an answer over 1 MiB."
                         )
                 status = answer.status_code
+            finally:
+                await answer.aclose()
     except TimeoutError:
         return _failed(
-            "unavailable",
-            f"{server}'s token endpoint did not answer in {_MOST_SECONDS} seconds.",
+            "unavailable", f"{place} did not answer in {_MOST_SECONDS} seconds."
         )
     except httpx.HTTPError:
-        # The library's error may hold the request, and so the refresh
-        # token, so only that it failed goes further.
-        return _failed(
-            "unavailable", f"{server}'s token endpoint could not be reached."
-        )
+        # The library's error may hold the request, and so a token or a
+        # code, so only that it failed goes further.
+        return _failed("unavailable", f"{place} could not be reached.")
     try:
         return status, json.loads(bytes(body))
     except (ValueError, RecursionError):
@@ -105,10 +193,14 @@ async def _posted(
         return status, None
 
 
-def _refused(server: str, status: int, body: object) -> Failure:
-    error = (
+def _error_of(body: object) -> object:
+    return (
         cast(dict[str, object], body).get("error") if isinstance(body, dict) else None
     )
+
+
+def _refused(server: str, status: int, body: object) -> Failure:
+    error = _error_of(body)
     if status in (400, 401) and error in _SIGN_IN_AGAIN:
         return _failed(
             "needs_user",
