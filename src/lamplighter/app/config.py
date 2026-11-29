@@ -8,7 +8,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
+from lamplighter.adapters.browser import BrowserSettings
 from lamplighter.adapters.builtin_tools import ToolSettings
+from lamplighter.app.browser_settings import (
+    BrowserPlace,
+    check_browser_cap,
+    read_browser,
+    read_browser_place,
+)
 from lamplighter.app.code_revision import REPO_ROOT
 from lamplighter.app.hidden_text import hidden_in
 from lamplighter.app.model_settings import (
@@ -153,6 +160,8 @@ class Config:
 
     `stored_as` is the id of the stored config this was built from, and
     None for one read from the settings file and your own folder.
+    `browser` is the browser's section, or None for a settings file with
+    none, which offers no page reader.
     """
 
     models: tuple[ModelEntry, ...]
@@ -170,6 +179,7 @@ class Config:
     checks: CheckSettings
     service: ServiceSettings
     stored_as: str | None
+    browser: BrowserSettings | None
 
     @property
     def protected(self) -> tuple[str, ...]:
@@ -189,9 +199,10 @@ def load_config(path: Path) -> Config:
     setting, a run or tool setting out of its range, a trace setting that
     is empty or badly formed, a folder that is not allowed, a model or
     route that breaks a rule of the table, a context or memory setting out
-    of its range, an own folder whose files break a rule of `own_context`, or a
-    policy section `read_policy` refuses. A wrong settings file is a
-    mistake to fix before anything runs.
+    of its range, an own folder whose files break a rule of `own_context`, a
+    policy section `read_policy` refuses, or a browser section that
+    `read_browser` refuses or whose result cap is over the tools' cap. A
+    wrong settings file is a mistake to fix before anything runs.
     """
     plain = _settings_plain(path)
     if "model" in plain or "prices" in plain:
@@ -203,6 +214,7 @@ def load_config(path: Path) -> Config:
     if "policy" not in plain:
         raise ValueError("policy: the section is missing")
     policy = read_policy(plain.pop("policy"))
+    browser = _browser_of(plain.pop("browser", None))
     sections = from_plain(_Sections, plain)
     check_run(sections.run)
     check_table(models, routes, sections.run.model_max_output)
@@ -214,6 +226,8 @@ def load_config(path: Path) -> Config:
         sections.store, dir=str(store_folder(sections.store.dir, home))
     )
     tools = tool_settings(sections.tools, home)
+    if browser is not None:
+        check_browser_cap(browser, tools.output_cap_chars)
     context = context_settings(sections.context, home)
     checks = CheckSettings(
         str(_tool_folder("checks.scratch_dir", sections.checks.scratch_dir, home))
@@ -242,7 +256,12 @@ def load_config(path: Path) -> Config:
         checks,
         sections.service,
         None,
+        browser,
     )
+
+
+def _browser_of(table: object) -> BrowserSettings | None:
+    return None if table is None else read_browser(table)
 
 
 @dataclass(frozen=True, slots=True)
@@ -254,6 +273,8 @@ class Place:
     and `own_dir` your own folder, each filled in as `load_config` fills
     it. `checks` and `service` are as in `Config`: neither is part of a
     stored config. `settings_dir` and `checkout` are as in `Config`.
+    `browser` is where the browser's programs are, or None for a settings
+    file with no browser.
     """
 
     store: StoreSettings
@@ -267,6 +288,7 @@ class Place:
     service: ServiceSettings
     settings_dir: str
     checkout: str
+    browser: BrowserPlace | None
 
 
 def read_place(path: Path) -> Place:
@@ -274,7 +296,8 @@ def read_place(path: Path) -> Place:
 
     Raises ValueError as `load_config` does for the store, the traces, the
     local servers, the tool folders, the command PATH, your own folder's
-    path, the checks' scratch folder and the service's daily caps.
+    path, the checks' scratch folder, the service's daily caps and where
+    the browser's programs are.
     The tables that say how a run behaves are your draft and are not
     read, so a draft whose behaviour does not load stops no run of the
     config in use. A hidden character anywhere in the file still stops
@@ -315,7 +338,12 @@ def read_place(path: Path) -> Place:
         service=service,
         settings_dir=str(path.resolve().parent),
         checkout=str(checked_checkout(REPO_ROOT)),
+        browser=_browser_place_of(plain.get("browser")),
     )
+
+
+def _browser_place_of(table: object) -> BrowserPlace | None:
+    return None if table is None else read_browser_place(table)
 
 
 def _settings_plain(path: Path) -> dict[str, Any]:

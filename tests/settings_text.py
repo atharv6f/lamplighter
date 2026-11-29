@@ -131,6 +131,37 @@ models = ["local"]
 """
 
 
+# A browser with made-up images, and one site of each kind.
+_DIGESTS = ("a" * 64, "b" * 64)
+BROWSER = f"""
+[browser]
+image = "made-up/browser@sha256:{_DIGESTS[0]}"
+guard_image = "made-up/guard:1.0@sha256:{_DIGESTS[1]}"
+result_cap_chars = 12_000
+page_seconds = 30
+action_ms = 5_000
+life_minutes = 60
+net_cap_mb = 200
+restarts = 2
+chromium_sandbox = true
+docker = "/usr/local/bin/docker"
+node = "/opt/made-up/bin/node"
+refused_networks = ["203.0.113.7/32"]
+
+[browser.sites.docs]
+origins = ["https://docs.example.com"]
+
+[browser.sites.mail]
+origins = ["https://mail.example.com", "https://login.example.com"]
+signed_in = true
+"""
+
+
+def with_browser(base: str = GOOD) -> str:
+    """Give the settings with the browser's section at their end."""
+    return base + BROWSER
+
+
 def with_local(base: str = GOOD) -> str:
     """Give the settings with the local model and a private route before the default."""
     at = base.index("[[routes]]")

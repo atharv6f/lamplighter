@@ -24,7 +24,7 @@ from lamplighter.app.model_settings import ModelEntry
 from lamplighter.core import ContextSettings, Prices, Route, RunSettings
 from lamplighter.ports import ModelProfile
 from tests.redaction_kit import made_up_key
-from tests.settings_text import GOOD, with_local
+from tests.settings_text import GOOD, with_browser, with_local
 
 SETTINGS = Path(__file__).parents[1] / "lamplighter.toml"
 
@@ -702,3 +702,39 @@ def test_a_daily_cap_at_the_edge_of_its_range_is_taken(
     )
     service = load_config(write(tmp_path, text)).service
     assert (service.daily_dollars, service.daily_runs) == (float(dollars), int(runs))
+
+
+def test_a_settings_file_with_no_browser_offers_no_reader(tmp_path: Path) -> None:
+    assert load_config(write(tmp_path, GOOD)).browser is None
+
+
+def test_the_browser_section_is_read_with_where_its_programs_are(
+    tmp_path: Path,
+) -> None:
+    browser = load_config(write(tmp_path, with_browser())).browser
+    assert browser is not None
+    assert (browser.docker, browser.node) == (
+        "/usr/local/bin/docker",
+        "/opt/made-up/bin/node",
+    )
+    assert [site.name for site in browser.sites] == ["docs", "mail"]
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "said"),
+    [
+        ("result_cap_chars = 12_000", "result_cap_chars = 30_000", "at most tools"),
+        ("restarts = 2", "restarts = 6", "browser.restarts must be"),
+        ('node = "/opt/made-up/bin/node"\n', "", "browser.node is missing"),
+    ],
+)
+def test_a_browser_section_that_breaks_a_rule_stops_the_load(
+    tmp_path: Path, old: str, new: str, said: str
+) -> None:
+    capped = with_browser().replace(
+        "output_cap_chars = 30_000", "output_cap_chars = 26_000"
+    )
+    text = capped.replace(old, new)
+    assert text != capped
+    with pytest.raises(ValueError, match=said):
+        load_config(write(tmp_path, text))
