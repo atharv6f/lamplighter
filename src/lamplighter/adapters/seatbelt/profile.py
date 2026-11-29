@@ -1,4 +1,4 @@
-"""The two profile texts of the wall, and the hash that names them.
+"""The three profile texts of the wall, and the hash that names them.
 
 The language is Apple's sandbox profile language, which Apple does not
 document. In it the last rule that matches decides, so the order below is
@@ -108,6 +108,20 @@ _WRITE = """
   (require-all (literal (param "SCRATCH")) (vnode-type DIRECTORY)))
 """
 
+# A check writes only in its own scratch folder. Bash needs a write in
+# `TMPDIR` for a here-document, so a check cannot be `read_only` with a deny
+# added: no deny can open a write.
+_CHECK_WRITE = """
+(allow file-write* (subpath (param "SCRATCH")))
+(deny file-write-unlink
+  (require-all (literal (param "SCRATCH")) (vnode-type DIRECTORY)))
+"""
+
+# A check judges what a run left in the work folder, so it must not run it.
+_CHECK_START = """
+(deny process-exec (subpath (param "WORK")) (subpath (param "SCRATCH")))
+"""
+
 _STATE = """
 (deny file-read* file-write* (subpath (param "STATE")))
 """
@@ -116,6 +130,10 @@ PROFILES: dict[Profile, str] = {
     "read_only": "\n".join(rules.strip() for rules in (_BASE_RULES, _READ, _STATE)),
     "workspace_write": "\n".join(
         rules.strip() for rules in (_BASE_RULES, _READ, _WRITE, _STATE)
+    ),
+    "check": "\n".join(
+        rules.strip()
+        for rules in (_BASE_RULES, _READ, _CHECK_WRITE, _CHECK_START, _STATE)
     ),
 }
 
@@ -140,10 +158,11 @@ def profile_text(profile: Profile, protected: int) -> str:
 
 
 def profiles_sha256(protected: int) -> str:
-    """Give the SHA-256 of the two texts, as the wall's record names them."""
+    """Give the SHA-256 of the three texts, as the wall's record names them."""
     named = [
         "profiles",
         profile_text("read_only", protected),
         profile_text("workspace_write", protected),
+        profile_text("check", protected),
     ]
     return hashlib.sha256(canonical_json(named).encode("utf-8")).hexdigest()

@@ -1,6 +1,7 @@
 """Code that talks to the outside world. Each adapter implements one port."""
 
 from lamplighter.adapters.counting_ids import CountingIds
+from lamplighter.adapters.fake_check import FakeCheck, HeldCheck
 from lamplighter.adapters.fake_executor import FakeExecutor
 from lamplighter.adapters.fake_secrets import FakeSecrets
 from lamplighter.adapters.file_blob_store import BlobTotals, FileBlobStore
@@ -27,7 +28,9 @@ from lamplighter.adapters.terminal import TerminalChannel
 
 __all__ = [
     "CountingIds",
+    "FakeCheck",
     "FakeExecutor",
+    "HeldCheck",
     "FileLedger",
     "MadeUpWorld",
     "WorldTools",

@@ -222,7 +222,7 @@ def test_no_app_can_be_started_or_talked_to(place: Place) -> None:
     assert started == set()
 
 
-@pytest.mark.parametrize("profile", ["read_only", "workspace_write"])
+@pytest.mark.parametrize("profile", ["read_only", "workspace_write", "check"])
 def test_the_store_cannot_be_read_written_or_listed(
     place: Place, profile: Profile
 ) -> None:
@@ -242,7 +242,7 @@ def open_folder() -> Iterator[Path]:
     shutil.rmtree(folder)
 
 
-@pytest.mark.parametrize("profile", ["read_only", "workspace_write"])
+@pytest.mark.parametrize("profile", ["read_only", "workspace_write", "check"])
 def test_the_stores_own_rule_holds_outside_the_closed_folders(
     place: Place, open_folder: Path, profile: Profile
 ) -> None:
@@ -263,7 +263,7 @@ def test_the_stores_own_rule_holds_outside_the_closed_folders(
     assert sorted(p.name for p in state.iterdir()) == ["store.txt"]
 
 
-@pytest.mark.parametrize("profile", ["read_only", "workspace_write"])
+@pytest.mark.parametrize("profile", ["read_only", "workspace_write", "check"])
 def test_each_protected_path_cannot_be_read_or_written_wherever_it_lies(
     place: Place, open_folder: Path, profile: Profile
 ) -> None:
@@ -397,3 +397,43 @@ def _running(name: str) -> set[int]:
         ["/usr/bin/pgrep", "-x", name], capture_output=True, text=True, check=False
     )
     return {int(pid) for pid in found.stdout.split()}
+
+
+# The wall a check runs behind.
+
+
+def test_a_check_writes_only_in_its_scratch_folder(place: Place) -> None:
+    for target in (place.work / "new", place.beside / "new"):
+        place.run("/usr/bin/touch", str(target), profile="check")
+        assert not target.exists()
+    made = place.scratch / "tmp" / "new"
+    place.run("/usr/bin/touch", str(made), profile="check")
+    assert made.is_file()
+
+
+@pytest.mark.parametrize("folder", ["work", "scratch"])
+def test_a_check_cannot_start_a_program_left_in_its_folders(
+    place: Place, folder: str
+) -> None:
+    left = getattr(place, folder) / "tmp-echo"
+    shutil.copy2("/bin/echo", left)
+    started = place.run(str(left), "made-up", profile="check")
+    # The same program starts under the run's own profile, so the refusal
+    # is the check's rule and not a broken copy.
+    allowed = place.run(str(left), "made-up")
+    assert started.exit_code != 0 and b"made-up" not in started.output
+    assert allowed.exit_code == 0 and allowed.output == b"made-up\n"
+
+
+def test_a_check_reads_the_work_folder_and_writes_a_here_document(
+    place: Place,
+) -> None:
+    (place.work / "total.txt").write_text("12\n")
+    lines = [
+        "grep -q 12 total.txt",
+        "bash -c 'cat <<EOF\nmade-up\nEOF'",
+        "awk '{ s += $1 } END { exit s != 12 }' total.txt",
+    ]
+    for line in lines:
+        ended = place.run("/bin/bash", "-c", line, profile="check")
+        assert ended.exit_code == 0, (line, ended.output[-500:])
