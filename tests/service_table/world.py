@@ -8,9 +8,10 @@ is ended where it waits, so nothing it held in memory reaches the next
 process. The store's connection is closed, as the operating system would
 close it, and the store's lock must then be free, as it is after a kill.
 You are part of the world: your messages wait on Telegram before the
-first process, each from its own time, and you type your answer to a
-question, or a stop, when the scenario says you do. The scenario may also
-have the service stopped politely, as launchd stops it, once in a run.
+first process, each from its own time, and you press your answer to a
+question, or type its code or a stop, when the scenario says you do. The
+scenario may also have the service stopped politely, as launchd stops
+it, once in a run.
 """
 
 import asyncio
@@ -28,18 +29,23 @@ from pathlib import Path
 from typing import Any
 
 from lamplighter.adapters import (
-    CountingIds,
     FakeExecutor,
+    JobProposals,
     MadeUpWorld,
     WorldTools,
 )
 from lamplighter.adapters.file_trace_cursor import FileTraceCursor
 from lamplighter.adapters.in_memory import InMemoryTraceSink
 from lamplighter.adapters.socket_terminal import SOCKET_FILE, SocketTerminals
-from lamplighter.adapters.sqlite import SqliteConversations, open_database
+from lamplighter.adapters.sqlite import (
+    SqliteConversations,
+    SqliteJobLedger,
+    open_database,
+)
 from lamplighter.adapters.telegram import TelegramChannel
 from lamplighter.app.chat import Tooling
 from lamplighter.app.config import Config
+from lamplighter.app.job_ticker import run_limits
 from lamplighter.app.main import stores_on
 from lamplighter.app.owner import Owner, write_owner, zone_of
 from lamplighter.app.service import ServiceParts, ServiceStores, run_service
@@ -54,10 +60,12 @@ from lamplighter.ports import (
     ModelRequest,
     Outbound,
     Secret,
+    approval_code,
 )
 from tests.crash_table.world import ASKED_TEXT, nothing_left
 from tests.fake_bot_api import OWNER_ID, MadeUpToken
 from tests.faults.hook import FaultHook, Passed, Point
+from tests.hex_ids import HexIds
 from tests.invariants import Saved, Seen, SeenRequest
 from tests.kill_kit import Killed
 from tests.lying_tools import Lie, LyingTools
@@ -69,6 +77,7 @@ from tests.port_counter import (
     CountedCursor,
     CountedExecutor,
     CountedInbox,
+    CountedJobs,
     CountedLedger,
     CountedLog,
     CountedModel,
@@ -115,7 +124,7 @@ class ServiceWorld:
 
     `clock` is the running process's clock, or the last one's once it
     has ended: each process's clock starts where the last one's stopped.
-    `answered` says you have typed your answer to the question,
+    `answered` says you have given your answer to the question,
     `stop_typed` that you have typed your stop, and `stopped` that the
     service was stopped politely.
     """
@@ -126,7 +135,7 @@ class ServiceWorld:
     api: SimBotApi = field(default_factory=SimBotApi)
     made: MadeUpWorld = field(default_factory=MadeUpWorld)
     sink: InMemoryTraceSink = field(default_factory=InMemoryTraceSink)
-    ids: CountingIds = field(default_factory=CountingIds)
+    ids: HexIds = field(default_factory=HexIds)
     lie: Lie = field(default_factory=Lie)
     clock: JumpingClock = field(default_factory=JumpingClock)
     shown: list[Outbound] = field(default_factory=list[Outbound])
@@ -169,13 +178,15 @@ class ServiceWorld:
 
 def native_id(update: Update) -> str:
     """Give the id the service gives an update, as Telegram's adapter makes it."""
+    if "callback_query" in update.body:
+        return f"c:{update.body['callback_query']['id']}"
     message = update.body["message"]
     return f"m:{message['chat']['id']}:{message['message_id']}"
 
 
 def is_new(update: Update) -> bool:
     """Say whether the update is a `/new`."""
-    return update.body["message"]["text"] == NEW
+    return update.body.get("message", {}).get("text") == NEW
 
 
 def _sessions_by_text(saved: Saved) -> dict[str, str]:
@@ -217,7 +228,7 @@ def new_world(scenario: ServiceScenario) -> ServiceWorld:
     world = ServiceWorld(root=root, config=config, scenario=scenario)
     world.store.mkdir(mode=0o700, parents=True)
     assert write_owner(world.store, Owner(OWNER_ID, ZONE)) is None
-    world.api.on_sent = lambda body: _taken(world, body)
+    world.api.on_sent = lambda body, message_id: _taken(world, body, message_id)
     start = world.now()
     for said in scenario.said:
         at = start + timedelta(seconds=said.after_s)
@@ -225,24 +236,35 @@ def new_world(scenario: ServiceScenario) -> ServiceWorld:
     return world
 
 
-def _taken(world: ServiceWorld, body: dict[str, Any]) -> None:
+def _taken(world: ServiceWorld, body: dict[str, Any], message_id: int) -> None:
     # Telegram has taken a message: you see it, and answer it if it asks.
     row = sending()
     if row is not None:
         world.shown.append(row)
-    _answer(world, body)
+    _answer(world, body, message_id)
 
 
-def _answer(world: ServiceWorld, body: dict[str, Any]) -> None:
-    # You type your answer the first time the question shows, at once or,
-    # for a late yes, after it has closed. A question shown again after a
-    # kill gets no second answer.
+def _answer(world: ServiceWorld, body: dict[str, Any], message_id: int) -> None:
+    # You answer the first time the question shows, at once or, for a late
+    # yes, after it has closed. A question shown again after a kill gets no
+    # second answer.
     scenario = world.scenario
     if scenario.answer is None or world.answered or ASKED_TEXT not in body["text"]:
         return
     world.answered = True
-    later = timedelta(seconds=scenario.answer_after_s)
-    world.api.message(scenario.answer, world.now() + later)
+    at = world.now() + timedelta(seconds=scenario.answer_after_s)
+    buttons = {
+        button["text"].lower(): button["callback_data"]
+        for row in body["reply_markup"]["inline_keyboard"]
+        for button in row
+    }
+    if scenario.answer in buttons:
+        world.api.press(buttons[scenario.answer], message_id, at)
+        return
+    # A question that only its code may say yes to has no Yes button: you
+    # type its code, made from the question's id that the No button carries.
+    approval_id = buttons["no"].partition(":")[2]
+    world.api.message(approval_code(approval_id), at)
 
 
 def _asked(world: ServiceWorld, request: ModelRequest) -> None:
@@ -468,7 +490,8 @@ def _parts(
             blobs=CountedBlobs(stores.blobs, counter),
         )
         conversations = CountedConversations(SqliteConversations(connection), counter)
-        return ServiceStores(counted, conversations)
+        jobs = CountedJobs(SqliteJobLedger(connection), counter)
+        return ServiceStores(counted, conversations, jobs)
 
     def telegram(secret: Secret, owner: Owner) -> TelegramChannel:
         zone = zone_of(owner.zone)
@@ -498,6 +521,9 @@ def _parts(
         health=models.health,
         tooling=tooling,
         private_tooling=tooling,
+        job_tools=lambda ledger, zone: JobProposals(
+            world.store, zone, run_limits(config), ledger
+        ),
         clock=clock,
         ids=world.ids,
         open_stores=open_stores,

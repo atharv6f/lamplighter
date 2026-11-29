@@ -145,7 +145,8 @@ def test_after_new_the_next_message_starts_a_session_of_its_own() -> None:
 def test_the_long_run_is_stopped_and_the_next_carries_on_past_a_polite_stop() -> None:
     world = calm(LONG_RUN)
     assert world.stop_typed and world.stopped
-    assert [out.text for out in world.shown][-1] == "Hi."
+    # The reply ends with the line of its check's verdict.
+    assert world.shown[-1].text.partition("\n\n")[0] == "Hi."
 
 
 def test_every_cell_on_a_calls_path_is_reached_by_some_scenario() -> None:
@@ -159,8 +160,7 @@ def test_every_cell_on_a_calls_path_is_reached_by_some_scenario() -> None:
 
 # The service's points that no scenario here reaches yet, and why.
 NOT_YET: dict[str, str] = {
-    "jobs.record_tick": "the service here runs no jobs yet",
-    "jobs.move": "the service here runs no jobs yet",
+    "jobs.move": "no scenario sets a job yet",
     "log.append:limit_hit": "no scenario's run reaches one of its limits",
     "outbox.mark_failed": "no scenario has Telegram refuse a send",
     "outbox.give_up": "no scenario has Telegram refuse a send",
@@ -169,6 +169,12 @@ NOT_YET: dict[str, str] = {
     "log.append:context_trimmed": "no scenario's prompt is past its model's limit",
     "log.append:context_too_large": "no scenario's prompt is past its model's limit",
     "log.append:approval_superseded": "no scenario writes while a question is open",
+    "log.append:answer_not_taken": "no scenario types yes to a question with buttons",
+    "blobs.renew": "no made-up tool copies a folder",
+    "log.append:undo_planned": "no scenario undoes a change yet",
+    "undo.put_back": "no scenario undoes a change yet",
+    "effects.mark_undone": "no scenario undoes a change yet",
+    "log.append:effects_undone": "no scenario undoes a change yet",
 }
 
 

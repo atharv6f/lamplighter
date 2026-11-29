@@ -228,6 +228,8 @@ def messages_once(saved: Saved, seen: Seen) -> list[str]:
             wrong.append(f"message {key[1]} on {key[0]} was never taken")
             continue
         # A stop is taken by marking its row, and is never saved as an event.
+        # A press is saved, if at all, as its question's one answer, which
+        # `questions_close` counts.
         if row.inbound.kind != "message":
             continue
         event_id = inbound_event_id(*key)

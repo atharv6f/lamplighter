@@ -23,12 +23,14 @@ from lamplighter.ports import (
 )
 from tests.crash_table.scenarios import SCENARIOS as CLASS_SCENARIOS
 from tests.crash_table.world import ClassScenario
-from tests.kill_kit import HARNESS_NOTE, answers
+from tests.kill_kit import HARNESS_NOTE, answers, last_said
 from tests.kill_scenarios import calls, text
 from tests.model_by_request import Choose, check_request
 
 type Asked = Callable[[ModelRequest], bool]
 
+# A question's code: four ASCII digits.
+_CODE = re.compile(r"[0-9]{4}")
 # How a compaction's note quotes your messages from the part it replaced.
 _QUOTED = re.compile(r"<user_message>(.*?)</user_message>", re.DOTALL)
 
@@ -70,8 +72,9 @@ class ServiceScenario:
     """What you send, what the model and the policy answer, and what the run must reach.
 
     `action_class` is the class of the scenario's first tool call, whose
-    path its cells follow, or None for a scenario with no call. You type
-    `answer` when a question shows, `answer_after_s` later. You type
+    path its cells follow, or None for a scenario with no call. You press
+    the button named `answer` when a question shows, `answer_after_s`
+    later, or type the code for a yes that only the code may give. You type
     `/stop` the first time the model is asked a request that `stop_typed`
     holds for, and the service is stopped politely, as launchd stops it,
     the first time it is asked one that `stopped` holds for. `changes`
@@ -104,6 +107,21 @@ APPROVAL_MINUTES = 30
 LATER_S = APPROVAL_MINUTES * 60 + 1
 
 
+def _code_as_yes(script: dict[str, tuple[ScriptedReply, ...]]) -> Choose:
+    # Over Telegram, a yes to a question that only its code may answer is
+    # its code. Typed after the question closed, it is a message of its
+    # own, which gets the reply a late typed yes gets on the chat path.
+    chosen = answers(script)
+
+    def choose(request: ModelRequest) -> ScriptedReply | ScriptedBreak:
+        said, _ = last_said(request)
+        if _CODE.fullmatch(said):
+            return script["yes"][0]
+        return chosen(request)
+
+    return choose
+
+
 def of_class(scenario: ClassScenario) -> ServiceScenario:
     """Give the class scenario as the service plays it, with one rule for its tool."""
     verdict = "ask" if scenario.asks else "allow"
@@ -113,7 +131,7 @@ def of_class(scenario: ClassScenario) -> ServiceScenario:
         name=scenario.name,
         action_class=scenario.action_class,
         said=(Said(scenario.message),),
-        choose=answers(scenario.script()),
+        choose=_code_as_yes(scenario.script()),
         rules=(Rule(f"{verdict}_{scenario.tool}", verdict, tool=scenario.tool),),
         answer=scenario.answer,
         answer_after_s=LATER_S if scenario.variant == "asked, late yes" else 0.0,

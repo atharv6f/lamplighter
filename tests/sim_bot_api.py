@@ -47,16 +47,18 @@ class Update:
 class SimBotApi:
     """What Telegram holds of one made-up bot and its owner's private chat.
 
-    `on_sent` is called with the body of each message the bot sends, as
-    Telegram takes it, so the world can keep it as shown and answer a
-    question it shows. A file sent after a message is not a message, and
-    `files` counts them. `given_again` holds the update sent twice once its
-    second giving is done.
+    `on_sent` is called with the body and the id of each message the bot
+    sends, as Telegram takes it, so the world can keep it as shown and
+    answer a question it shows. A file sent after a message is not a
+    message, and `files` counts them. `given_again` holds the update sent
+    twice once its second giving is done. A press of a button is an update
+    as a message is, and Telegram's answers to the service's calls that
+    follow a press, which change nothing here, are each a plain yes.
     """
 
     updates: list[Update] = field(default_factory=list[Update])
     confirmed_below: int = 0
-    on_sent: Callable[[dict[str, Any]], None] = lambda body: None
+    on_sent: Callable[[dict[str, Any], int], None] = lambda body, message_id: None
     files: int = 0
     given_again: set[int] = field(default_factory=set[int])
     _waiting: list[asyncio.Future[None]] = field(
@@ -64,6 +66,7 @@ class SimBotApi:
     )
     _next_update: int = 801
     _next_message: int = 61
+    _next_press: int = 1
 
     def message(self, text: str, at: datetime, twice: bool = False) -> Update:
         """Queue a message from you in your private chat, sent at `at`."""
@@ -81,6 +84,24 @@ class SimBotApi:
             at,
             twice,
         )
+
+    def press(self, data: str, on_message: int, at: datetime) -> Update:
+        """Queue your press, at `at`, of a button whose data is `data` on a message."""
+        press_id = f"press-{self._next_press}"
+        self._next_press += 1
+        on = {
+            "message_id": on_message,
+            "chat": {"id": OWNER_ID, "type": "private"},
+            "date": int(at.timestamp()),
+        }
+        press = {
+            "id": press_id,
+            "from": _you(),
+            "message": on,
+            "chat_instance": "made-up-instance",
+            "data": data,
+        }
+        return self._queue({"callback_query": press}, at, twice=False)
 
     def _unconfirmed(self) -> list[Update]:
         return [u for u in self.updates if u.update_id >= self.confirmed_below]
@@ -158,7 +179,7 @@ class SimBotApi:
         if method in ("sendMessage", "sendDocument"):
             message_id = self._message_id()
             if method == "sendMessage":
-                self.on_sent(body)
+                self.on_sent(body, message_id)
             else:
                 self.files += 1
             return {"message_id": message_id, "chat": {"id": OWNER_ID}}

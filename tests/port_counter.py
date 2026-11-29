@@ -5,7 +5,7 @@ call and just after it has taken effect. The kill tests raise there, and
 the arrival sweeps make a message or a stop arrive there.
 """
 
-from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
+from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Literal, cast
 
@@ -32,12 +32,15 @@ from lamplighter.ports import (
     Inbound,
     Inbox,
     InboxEntry,
+    JobLedger,
     JsonObject,
     ModelClient,
     ModelEvent,
     ModelProfile,
     ModelRequest,
     NewEvent,
+    OccurrenceRow,
+    OccurrenceState,
     Outbound,
     Outbox,
     OutboxRow,
@@ -422,3 +425,52 @@ class CountedCursor:
 
     async def reset(self) -> Failure | None:
         return await self.counter.around("cursor.reset", self.inner.reset)
+
+
+class CountedJobs:
+    def __init__(self, inner: JobLedger, counter: Counter) -> None:
+        self.inner, self.counter = inner, counter
+
+    async def horizons(self) -> Mapping[str, str] | Failure:
+        return await self.counter.around("jobs.horizons", self.inner.horizons)
+
+    async def newest_due(self) -> Mapping[str, str] | Failure:
+        return await self.counter.around("jobs.newest_due", self.inner.newest_due)
+
+    async def record_tick(
+        self,
+        rows: Sequence[OccurrenceRow],
+        horizons: Mapping[str, str],
+        removed: Sequence[str],
+    ) -> None | Failure:
+        return await self.counter.around(
+            "jobs.record_tick",
+            lambda: self.inner.record_tick(rows, horizons, removed),
+        )
+
+    async def unsettled(self) -> tuple[OccurrenceRow, ...] | Failure:
+        return await self.counter.around("jobs.unsettled", self.inner.unsettled)
+
+    async def move(
+        self, key: str, state: OccurrenceState, reason: str | None, at: str
+    ) -> None | Failure:
+        return await self.counter.around(
+            f"jobs.move {state}", lambda: self.inner.move(key, state, reason, at)
+        )
+
+    async def rows(self, since: str, limit: int) -> tuple[OccurrenceRow, ...] | Failure:
+        return await self.counter.around(
+            "jobs.rows", lambda: self.inner.rows(since, limit)
+        )
+
+    async def due_between(
+        self, start: str, end: str
+    ) -> tuple[OccurrenceRow, ...] | Failure:
+        return await self.counter.around(
+            "jobs.due_between", lambda: self.inner.due_between(start, end)
+        )
+
+    async def of_session(self, session_id: str) -> OccurrenceRow | None | Failure:
+        return await self.counter.around(
+            "jobs.of_session", lambda: self.inner.of_session(session_id)
+        )
