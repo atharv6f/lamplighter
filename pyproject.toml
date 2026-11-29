@@ -93,6 +93,7 @@ modules = [
     "lamplighter.adapters.container",
     "lamplighter.adapters.harbor_jobs",
     "lamplighter.adapters.in_memory",
+    "lamplighter.adapters.mcp",
     "lamplighter.adapters.openai_chat",
     "lamplighter.adapters.phoenix",
     "lamplighter.adapters.redacting",
