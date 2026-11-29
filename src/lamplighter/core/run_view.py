@@ -35,6 +35,7 @@ from lamplighter.ports import (
     RUN_END,
     RUN_STARTED,
     USER_MESSAGE,
+    CodeReason,
     Event,
     Failure,
     JsonObject,
@@ -56,6 +57,7 @@ _REASONS: tuple[RunReason, ...] = ("done", "limit", "cancelled", "failed")
 _KINDS: tuple[MessageKind, ...] = ("reply", "notice")
 _ANSWERS: tuple[Answer, ...] = ("yes", "no")
 _CLOSINGS = (APPROVAL_ANSWERED, APPROVAL_EXPIRED, APPROVAL_SUPERSEDED)
+_CODE_REASONS = ("cannot_undo", "outside_text", "standing_change")
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,6 +125,16 @@ class Request:
     def rule_id(self) -> str:
         """Give the id of the rule that asked."""
         return _field(self.payload, "rule_id")
+
+    @property
+    def code_reason(self) -> CodeReason | None:
+        """Give why only the question's code may say yes, or None when a press may."""
+        value = self.payload.get("code_reason")
+        if value is None:
+            return None
+        if value not in _CODE_REASONS:
+            raise ValueError(f"approval_asked has no code reason {value}")
+        return value
 
 
 @dataclass(frozen=True, slots=True)
