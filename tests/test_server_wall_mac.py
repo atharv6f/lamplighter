@@ -37,6 +37,12 @@ class Place:
 
     def run(self, *argv: str, program: Path | None = None) -> int:
         """Run `argv` behind the server's wall, and give its exit code."""
+        return self.ran(*argv, program=program).returncode
+
+    def ran(
+        self, *argv: str, program: Path | None = None
+    ) -> subprocess.CompletedProcess[bytes]:
+        """Run `argv` behind the server's wall, and give what it ended with."""
         words = server_wall(
             str(program or self.program), str(self.folder), str(self.state), ()
         )
@@ -55,7 +61,34 @@ class Place:
             check=False,
         )
         assert DECOY.encode() not in ended.stdout
-        return ended.returncode
+        return ended
+
+
+def refused(ended: subprocess.CompletedProcess[bytes]) -> str:
+    """Say why a run behind the wall failed: its own error and the wall's refusals.
+
+    Only a failing test shows it, so a wall that is too tight on a new
+    macOS names the rule it lacks.
+    """
+    shown = subprocess.run(
+        [
+            "/usr/bin/log",
+            "show",
+            "--last",
+            "1m",
+            "--style",
+            "compact",
+            "--predicate",
+            'sender == "Sandbox"',
+        ],
+        capture_output=True,
+        text=True,
+        timeout=RUN_SECONDS,
+        check=False,
+    )
+    denials = [line for line in shown.stdout.splitlines() if "deny" in line]
+    error = ended.stderr.decode("utf-8", "replace").strip()
+    return f"exit {ended.returncode}: {error}\nrefused:\n" + "\n".join(denials[-40:])
 
 
 @pytest.fixture
@@ -116,7 +149,8 @@ def test_a_program_beside_the_one_named_cannot_be_read_to_start(
     other = place.program.parent / "other-cat"
     copied_program(other)
     (place.folder / "mine.txt").write_text("made-up")
-    assert place.run(str(other), str(place.folder / "mine.txt")) != 0
+    ended = place.ran(str(other), str(place.folder / "mine.txt"))
+    assert ended.returncode != 0, "another program in the home folder started"
 
 
 def test_the_store_s_own_rule_holds_outside_the_home_folder(place: Place) -> None:
@@ -145,23 +179,33 @@ def own_address() -> str:
 
 
 def reached(place: Place, family: socket.AddressFamily, host: str) -> bool:
+    return reached_with(place, family, host)[0]
+
+
+def reached_with(
+    place: Place, family: socket.AddressFamily, host: str
+) -> tuple[bool, str]:
+    """Say whether curl behind the wall reached a listener at `host`, and why not."""
     with socket.socket(family) as listener:
         listener.bind((host, 0))
         listener.listen()
         listener.settimeout(1)
         port = listener.getsockname()[1]
         shown = f"[{host}]" if family == socket.AF_INET6 else host
-        place.run("/usr/bin/curl", "-sS", "--max-time", "2", f"http://{shown}:{port}/")
+        ended = place.ran(
+            "/usr/bin/curl", "-sS", "--max-time", "2", f"http://{shown}:{port}/"
+        )
         try:
             connection, _ = listener.accept()
         except TimeoutError:
-            return False
+            return False, refused(ended)
         connection.close()
-        return True
+        return True, ""
 
 
 def test_the_server_reaches_another_host_by_its_address(place: Place) -> None:
-    assert reached(place, socket.AF_INET, own_address())
+    got, why = reached_with(place, socket.AF_INET, own_address())
+    assert got, why
 
 
 @pytest.mark.parametrize(
@@ -188,18 +232,20 @@ def test_with_the_loopback_rule_removed_loopback_is_reached(
     assert reached(place, socket.AF_INET, "127.0.0.1")
 
 
-def https_works(place: Place) -> bool:
+def https_run(place: Place) -> subprocess.CompletedProcess[bytes]:
     # A name to look up and a certificate to trust: what every real server
     # needs of the network.
     url = "https://example.com/"
-    return (
-        place.run("/usr/bin/curl", "-sS", "-o", "/dev/null", "--max-time", "10", url)
-        == 0
-    )
+    return place.ran("/usr/bin/curl", "-sS", "-o", "/dev/null", "--max-time", "10", url)
+
+
+def https_works(place: Place) -> bool:
+    return https_run(place).returncode == 0
 
 
 def test_the_server_looks_up_a_name_and_trusts_its_certificate(place: Place) -> None:
-    assert https_works(place)
+    ended = https_run(place)
+    assert ended.returncode == 0, refused(ended)
 
 
 def test_with_name_lookup_s_socket_closed_no_name_is_found(

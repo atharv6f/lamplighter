@@ -20,6 +20,11 @@ def test_the_server_reads_its_program_and_keeps_to_its_own_folder() -> None:
     # The last rule that matches decides, so each opening comes after the
     # closing of `/Users`, and the store is closed after both.
     assert home_closed < program < folder
+    # The program is the only one under `/Users` that may start.
+    start_closed = lines.index("(deny process-exec")
+    start = lines.index('(allow process-exec (literal (param "PROGRAM")))')
+    assert lines[start_closed + 1] == '  (subpath "/Users")'
+    assert start_closed < start
     assert lines[-1] == '(deny file-read* file-write* (subpath (param "STATE")))'
     assert "WORK" not in CONNECTOR_SERVER and "SCRATCH" not in CONNECTOR_SERVER
 

@@ -149,6 +149,9 @@ PROFILES: dict[Profile, str] = {
 # A connector server is a program of its own, not a command in a work
 # folder. It reads its program file, which may be under `/Users`, and keeps
 # whatever it writes in its own folder, which is its `HOME` and `TMPDIR`.
+# A program is started without being read, so no other program in the
+# places closed to reads may start: not one beside its own, and not one it
+# wrote in its folder.
 # It reaches other hosts by IP, never this Mac's own loopback, where the
 # trace store and the local models listen with no sign-in. Of the Unix
 # sockets it reaches only name lookup's: an open `network-outbound` would
@@ -157,6 +160,11 @@ PROFILES: dict[Profile, str] = {
 # certificates and the system's proxies.
 _SERVER = """
 (allow file-read* (literal (param "PROGRAM")))
+(deny process-exec
+  (subpath "/Users")
+  (subpath "/Volumes")
+  (subpath "/private/var/folders"))
+(allow process-exec (literal (param "PROGRAM")))
 (allow file-read* file-write* (subpath (param "SERVER")))
 (deny file-write-unlink
   (require-all (literal (param "SERVER")) (vnode-type DIRECTORY)))
