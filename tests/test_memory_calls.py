@@ -302,7 +302,7 @@ def test_each_refusal_has_its_own_words_and_writes_nothing() -> None:
             " kept in memory.",
         ),
         (
-            remember(text="Sam is​tall."),
+            remember(text="Sam is\u200btall."),
             "Not saved: it holds a character that cannot be seen (U+200B).",
         ),
         (remember(text="   "), "Not saved: the fact is empty."),
