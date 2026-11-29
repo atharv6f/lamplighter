@@ -43,6 +43,9 @@ def test_the_plan_lists_each_heading_and_asks_for_a_yes() -> None:
         PathChange("archive/b.txt", None, FILE),
         PathChange("b.txt", FILE, None),
         PathChange("d", Entry("dir", mode=0o750), DIR),
+        PathChange("kept", DIR, None),
+        PathChange("kept/x", FILE, None),
+        PathChange("l", Entry("link", to="a.txt"), Entry("link", to="b.txt")),
     )
     shown = text(
         item(
@@ -81,6 +84,9 @@ def test_the_plan_lists_each_heading_and_asks_for_a_yes() -> None:
             "    put back a.txt",
             "    put back b.txt",
             "    put back the mode of d",
+            "    put back kept",
+            "    put back l",
+            "    put back kept/x",
             "Changed since (1):",
             "  write_file notes/plan.md: notes/plan.md changed after the run",
             "Cannot undo (1):",
@@ -160,3 +166,9 @@ def test_the_first_line_names_the_scope() -> None:
         "Undo of run 3 and every run after it of session sess-a: 1 effect."
     )
     assert text(item(1), scope=one).startswith("Undo of effect 17 of session sess-a")
+
+
+def test_a_command_that_changed_nothing_has_nothing_to_put_back() -> None:
+    assert (
+        '  shell "made-up command": nothing to put back' in text(item(1)).splitlines()
+    )

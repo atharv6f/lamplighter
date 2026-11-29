@@ -276,3 +276,36 @@ def test_every_effect_is_one_item_newest_first() -> None:
         reason="b changed after the run",
     )
     assert (made.session_id, made.scope, made.v) == ("sess-a", SCOPE, 1)
+
+
+def test_a_file_put_back_by_a_file_tool_keeps_the_mode_it_has() -> None:
+    # The older command took f's mode to 755, the newer write changed its
+    # words, and you then took its mode to 600: the write's undo leaves f at
+    # 600, so the command's undo would meet a mode it did not make.
+    words = Entry("file", hash=OLD.hash)
+    effects = [effect(1), effect(2, "write_file", "reversible_write", target="f")]
+    changes = {
+        1: (
+            PathChange(
+                "f", replace(OLD, blob=None), replace(OLD, mode=0o755, blob=None)
+            ),
+        ),
+        2: (
+            PathChange(
+                "f", replace(words, blob=OLD.blob), Entry("file", hash=NEW.hash)
+            ),
+        ),
+    }
+    made = plan(effects, changes, {"f": replace(NEW, mode=0o600)})
+    assert headings(made) == [
+        (2, "will_undo", None),
+        (1, "changed_since", "f changed after the run"),
+    ]
+
+
+def test_a_path_a_newer_undo_removes_is_gone_for_the_older() -> None:
+    # The older removed g, the newer made it again.
+    effects = [effect(1), effect(2)]
+    changes = {1: (PathChange("g", OLD, None),), 2: (PathChange("g", None, NEW),)}
+    made = plan(effects, changes, {"g": NEW})
+    assert headings(made) == [(2, "will_undo", None), (1, "will_undo", None)]
