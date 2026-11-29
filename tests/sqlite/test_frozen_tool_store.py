@@ -59,6 +59,7 @@ WITH_ROUTES = STORES / "version_2_routes.sql"
 WITH_CONTEXT = STORES / "version_2_context.sql"
 WITH_FLAGS = STORES / "version_2_flags.sql"
 WITH_DECISIONS = STORES / "version_2_decisions.sql"
+WITH_FIRST_TEXT = STORES / "version_3_tools.sql"
 # What the upcasters add to each event type, from each version it was saved at.
 ADDED: dict[tuple[str, int], dict[str, object]] = {
     (RUN_STARTED, 1): {"private": False},
@@ -276,10 +277,27 @@ def test_the_frozen_tool_store_with_flags_reads_back_what_its_rows_hold(
     assert intents > 0
 
 
-def test_the_frozen_tool_store_with_decisions_reads_as_this_code_would_write_it(
+def test_the_frozen_tool_store_with_decisions_reads_back_what_its_rows_hold(
     tmp_path: Path,
 ) -> None:
     connection = frozen(tmp_path, WITH_DECISIONS)
+    log = SqliteEventLog(connection, {}, LIMIT)
+    replies = 0
+    for session in SESSIONS:
+        read = run(log.read(session, 0))
+        assert not isinstance(read, Failure), read
+        assert list(read) == rows_as_events(connection, session)
+        for event in read:
+            # It was written before a reply saved when its first text came.
+            assert "first_text_ms" not in event.payload
+            replies += event.type == "model_response"
+    assert replies > 0
+
+
+def test_the_frozen_tool_store_with_first_text_reads_as_this_code_would_write_it(
+    tmp_path: Path,
+) -> None:
+    connection = frozen(tmp_path, WITH_FIRST_TEXT)
     expected, actions = fakes()
     from_file = run(
         everything(
@@ -379,6 +397,24 @@ def test_the_sixth_store_marks_outside_text_and_says_each_intent_is_inward(
     assert changes and all(payload["outward"] is False for payload in changes)
     marked = [payload for _, payload in payloads if payload.get("outside")]
     assert marked and all(payload["tainted"] is True for payload in marked)
+
+
+def test_the_eighth_store_saves_when_the_first_text_came_on_each_text_reply(
+    tmp_path: Path,
+) -> None:
+    connection = frozen(tmp_path, WITH_FIRST_TEXT)
+    rows = connection.execute(
+        "SELECT payload FROM events WHERE type = 'model_response'"
+    )
+    replies = [json.loads(payload) for (payload,) in rows]
+    texts = [
+        reply
+        for reply in replies
+        if any(part["kind"] == "text" for part in reply["message"]["parts"])
+    ]
+    assert texts and len(texts) < len(replies)
+    for reply in replies:
+        assert (reply in texts) == isinstance(reply.get("first_text_ms"), int)
 
 
 def test_the_seventh_store_saves_the_decision_and_its_rule_on_each_intent(

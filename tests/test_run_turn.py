@@ -184,7 +184,9 @@ EXPECTED: list[tuple[object, ...]] = [
       "harness": "unknown_tool"},
      RUN, 2, eid(12), None, AFTER_WAIT),
     (14, "model_request", ASKED_3, RUN, 3, None, None, AFTER_WAIT),
-    (15, "model_response", reply_payload(TextPart(text=ANSWER), reason="end"),
+    # The scripted model takes no time, so its text comes at once.
+    (15, "model_response",
+     {**reply_payload(TextPart(text=ANSWER), reason="end"), "first_text_ms": 0},
      RUN, 3, eid(14), 0, AFTER_WAIT),
     (16, "reply_ready",
      {"text": ANSWER, "kind": "reply", "run_reason": "done", "run_detail": ""},
