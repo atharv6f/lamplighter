@@ -175,6 +175,14 @@ def test_a_whole_schema_of_the_checked_keywords_is_understood() -> None:
             ("h.x-mcp-header as written",),
         ),
         (
+            {"type": "object", "properties": {"e": {"examples": "made-up"}}},
+            ("e.examples as written",),
+        ),
+        (
+            {"type": "object", "properties": {"c": {"$comment": 7}}},
+            ("c.$comment as written",),
+        ),
+        (
             {"type": "object", "additionalProperties": {}},
             ("additionalProperties as written",),
         ),
@@ -264,3 +272,35 @@ def test_the_keywords_that_assert_nothing_are_passed_over() -> None:
     assert problems(schema, {"owner": 7}) == (
         "owner: must be a string, not an integer",
     )
+
+
+ROWS: JsonObject = {
+    "type": "object",
+    "properties": {
+        "rows": {"type": "array", "items": {"type": "object", "required": ["a"]}}
+    },
+}
+
+
+@pytest.mark.parametrize(
+    ("count", "last"),
+    [
+        (20, "rows[19].a: is required"),
+        (21, "and 1 more problem"),
+        (16_000, "and 15,980 more problems"),
+    ],
+)
+def test_past_twenty_problems_one_sentence_counts_the_rest(
+    count: int, last: str
+) -> None:
+    empty: JsonObject = {}
+    found = problems(ROWS, {"rows": [empty] * count})
+    assert len(found) == min(count, 21)
+    assert found[0] == "rows[0].a: is required"
+    assert found[-1] == last
+
+
+def test_a_long_name_the_model_made_up_is_cut_in_its_sentence() -> None:
+    schema: JsonObject = {"type": "object", "additionalProperties": False}
+    found = problems(schema, {"x" * 100_000: 1})
+    assert found == (f"{'x' * 64}...: is not an argument of this tool",)
