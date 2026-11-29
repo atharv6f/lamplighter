@@ -28,7 +28,9 @@ from tests.test_browser_tools_container import left_of, readable_pages
 
 pytestmark = pytest.mark.container
 
-SITE = Site("shop", ("https://shop.fixture.invalid",), True)
+# The made-up pages are served over plain http, so the site's origin is too:
+# a sign-in is cut to its site's origins when it is read.
+SITE = Site("shop", ("http://shop.fixture.invalid",), True)
 ACCOUNT = "http://shop.fixture.invalid/account.html"
 COOKIE_VALUE = "made-up-cookie-value"
 STORED_VALUE = "made-up-stored-value"
