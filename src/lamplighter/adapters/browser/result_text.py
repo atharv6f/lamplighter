@@ -30,27 +30,29 @@ _WHY = {
 class PageLines:
     """The lines a result gives of a page, each left out when it is empty.
 
-    `followed` is the line a follow starts with. `notes` are what was done
+    `first` is the line a follow starts with, or an open's note that the
+    browser had stopped and was started again. `notes` are what was done
     about the page's dialogs, tabs and downloads. `part` and `parts` say
-    which part of the page `snapshot` is, of how many.
+    which part of the page `snapshot` is, of how many. `typed` is the JSON
+    text of the fields typed on the page, as `typed_json` writes it.
     """
 
-    followed: str
+    first: str
     address: str
     title: str
     notes: tuple[str, ...]
     snapshot: str
     part: int
     parts: int
-    typed: Sequence[JsonValue]
+    typed: str
     network: str
 
 
 def result_text(lines: PageLines) -> str:
     """Give a result's lines in their order, each only when it has something."""
     out: list[str] = []
-    if lines.followed:
-        out.append(lines.followed)
+    if lines.first:
+        out.append(lines.first)
     if lines.address:
         out.append(f"Page: {lines.address}")
     if lines.title:
@@ -62,11 +64,17 @@ def result_text(lines: PageLines) -> str:
     if lines.parts > 1:
         out.append(parts_line(lines.part, lines.parts))
     if lines.typed:
-        typed = json.dumps(list(lines.typed), sort_keys=True, ensure_ascii=False)
-        out.append(f"Typed on this page: {typed}")
+        out.append(f"Typed on this page: {lines.typed}")
     if lines.network:
         out.append(lines.network)
     return "\n".join(out)
+
+
+def typed_json(typed: Sequence[JsonValue]) -> str:
+    """Give the typed fields as the result writes them, or "" when there are none."""
+    if not typed:
+        return ""
+    return json.dumps(list(typed), sort_keys=True, ensure_ascii=False)
 
 
 def parts_line(part: int, parts: int) -> str:
@@ -115,8 +123,11 @@ def replace_values(text: str, values: Iterable[str]) -> str:
     quoted name. The caller gives only values long enough to hide; the
     spec's floor is 8 characters, where the sign-in is loaded.
     """
-    hidden = [False] * len(text)
     forms = {form for value in values for form in _written_forms(value)}
+    if not any(form in text for form in forms):
+        # Most results hold no value, and the walk below goes by character.
+        return text
+    hidden = [False] * len(text)
     for value in forms:
         at = text.find(value)
         while at >= 0:

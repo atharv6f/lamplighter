@@ -15,6 +15,7 @@ from lamplighter.adapters import (
     ScriptedTools,
     WorldTools,
 )
+from lamplighter.adapters.browser.provider import BrowserTools
 from lamplighter.core.arguments_check import unsupported
 from lamplighter.ports import (
     Failure,
@@ -25,7 +26,9 @@ from lamplighter.ports import (
     ToolSpec,
 )
 from tests.builtin_kit import tools_on
+from tests.fake_playwright import FakeBrowsers, FakePage
 from tests.stub_tools import StubTools
+from tests.test_browser_run_lines import SETTINGS
 from tests.waiting_clock import WaitingClock, settle
 
 type Call = tuple[str, JsonObject]
@@ -183,6 +186,41 @@ def _builtin(folder: Path, clock: WaitingClock) -> Made:
     )
 
 
+# The browser's presses have no probe, so its changes are held to their
+# rules in its own tests, and only its reads here.
+BROWSER_TOOLS = (
+    "browser_back",
+    "browser_find",
+    "browser_follow",
+    "browser_look",
+    "browser_open",
+    "browser_press",
+    "browser_type",
+)
+_SHOP = "http://shop.fixture.invalid/"
+_SLOW = "http://slow.fixture.invalid/"
+
+
+def _browser(folder: Path, clock: WaitingClock) -> Made:
+    del folder
+    pages = {
+        _SHOP: FakePage(_SHOP, "Made-up shop", '- heading "Made-up" [ref=e2]'),
+        _SLOW: FakePage(_SLOW, "Made-up slow page", "", slow=True),
+    }
+    browsers = FakeBrowsers(pages)
+
+    def snapshot() -> object:
+        # What the sites would hold of a change: each press and typing. A
+        # started browser is not a change to any site.
+        return [
+            (ref, dict(made.values))
+            for made in browsers.started
+            for ref in made.pressed
+        ] + [made.values for made in browsers.started if made.values]
+
+    return Made(BrowserTools(SETTINGS, None, browsers.open, clock), snapshot, clock)
+
+
 KINDS = {
     "scripted": ToolKind(
         make=_scripted,
@@ -239,6 +277,28 @@ KINDS = {
         ),
     ),
 }
+KINDS["browser"] = ToolKind(
+    make=_browser,
+    read=("browser_open", {"url": _SHOP}),
+    bad=("browser_look", {"part": "two"}),
+    slow=("browser_open", {"url": _SLOW}),
+    taints=BROWSER_TOOLS,
+    outward=(
+        "browser_back",
+        "browser_follow",
+        "browser_open",
+        "browser_press",
+        "browser_type",
+    ),
+    outside=BROWSER_TOOLS,
+    seen_by_others=(
+        "browser_back",
+        "browser_follow",
+        "browser_open",
+        "browser_press",
+        "browser_type",
+    ),
+)
 WITH_CHANGES = {name: kind for name, kind in KINDS.items() if kind.change}
 SLOW_READS = {name: kind for name, kind in KINDS.items() if kind.slow}
 

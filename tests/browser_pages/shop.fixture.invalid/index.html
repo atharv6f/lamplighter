@@ -1,0 +1,26 @@
+<!doctype html>
+<title>Made-up shop</title>
+<h1>Made-up lamps</h1>
+<ul id="rows">
+  <li>Desk lamp <button onclick="location='/specs.html'">Buy</button></li>
+  <li>Floor lamp <button onclick="location='/specs.html'">Buy</button></li>
+</ul>
+<button onclick="redraw()">Sort</button>
+<a href="/specs.html">Specs</a>
+<form action="/done.html">
+  <label>Note <input name="note"></label>
+  <button>Send</button>
+</form>
+<a href="/list.csv" download="../../made-up name &quot;x&quot;.csv">Price list</a>
+<button onclick="window.open('/specs.html')">Open specs in a tab</button>
+<button onclick="setTimeout(() => alert('Made-up timer note'), 1500)">Remind me</button>
+<button onclick="history.pushState({}, '', '/moved.html')">Move</button>
+<button onclick="document.querySelector('input').value = 'changed by the page'">Change note</button>
+<script>
+function redraw() {
+  // The rows are drawn again in place, the other way round.
+  const rows = document.querySelectorAll('#rows li');
+  const names = ['Floor lamp', 'Desk lamp'];
+  rows.forEach((row, n) => { row.firstChild.textContent = names[n] + ' '; });
+}
+</script>

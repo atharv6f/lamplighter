@@ -13,20 +13,21 @@ from lamplighter.adapters.browser.result_text import (
     parts_line,
     replace_values,
     result_text,
+    typed_json,
 )
 from lamplighter.ports import JsonValue
 
 
 def lines(**changes: object) -> PageLines:
     given_lines: dict[str, object] = {
-        "followed": "",
+        "first": "",
         "address": "",
         "title": "",
         "notes": (),
         "snapshot": "",
         "part": 1,
         "parts": 1,
-        "typed": [],
+        "typed": "",
         "network": "",
         **changes,
     }
@@ -35,14 +36,14 @@ def lines(**changes: object) -> PageLines:
 
 def test_every_line_comes_in_its_order() -> None:
     full = lines(
-        followed="Followed e4 to https://shop.example/specs.html",
+        first="Followed e4 to https://shop.example/specs.html",
         address="https://shop.example/specs.html",
         title="Lamp specs",
         notes=('The page showed a confirm dialog, which was dismissed: "Leave?"',),
         snapshot='- heading "Lamp specs" [level=1] [ref=e2]',
         part=1,
         parts=3,
-        typed=[{"ref": "e9", "field": "Search", "text": "desk lamp"}],
+        typed=typed_json([{"ref": "e9", "field": "Search", "text": "desk lamp"}]),
         network="Network since the last call: 1 connections. Allowed: a.example (1).",
     )
     assert result_text(full).split("\n") == [

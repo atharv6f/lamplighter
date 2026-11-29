@@ -76,8 +76,10 @@ class Reply:
     """What a reply says, beside its snapshot.
 
     `tabs` comes from `### Open tabs` or from `browser_tabs`'s `### Result`.
-    `error` is the text of `### Error`, and `not_handled` says that it is
-    Playwright's answer that a dialog first has to be cleared.
+    `result` is the text of `### Result`, such as a find's matches or the
+    value a piece of code gave. `error` is the text of `### Error`, and
+    `not_handled` says that it is Playwright's answer that a dialog first
+    has to be cleared.
     """
 
     address: str
@@ -86,6 +88,7 @@ class Reply:
     file_chooser: bool
     tabs: tuple[Tab, ...]
     downloads: tuple[Download, ...]
+    result: str
     error: str
     not_handled: bool
 
@@ -113,6 +116,7 @@ def read_reply(text: str) -> Reply:
         file_chooser=_FILE_CHOOSER in modal,
         tabs=_tabs(sections.get("Open tabs", "") + "\n" + sections.get("Result", "")),
         downloads=_downloads(sections.get("Events", "")),
+        result=sections.get("Result", "").strip(),
         error=error,
         not_handled=NOT_HANDLED in error,
     )
