@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+from lamplighter.core.day_tally import NONE_REACHED, CapsReached
 from lamplighter.core.harness_texts import (
     CONFIG_CHANGED_NOTICE,
     EMPTY_REPLY_NOTICE,
@@ -32,6 +33,7 @@ from lamplighter.core.next_move import (
     Idle,
     Move,
     RunCall,
+    RunCheck,
     SettleEffect,
     StartRun,
     TakeMessages,
@@ -41,7 +43,6 @@ from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import RunView, view_of
 from lamplighter.ports import (
     Failure,
-    Inbound,
     InboxEntry,
     TextPart,
     ToolEntry,
@@ -79,8 +80,9 @@ def move(
     spec: RunSpec = SPEC,
     entries: Mapping[str, ToolEntry] = TOOLS,
     now: str = AT,
+    caps: CapsReached = NONE_REACHED,
 ) -> Move:
-    return next_move(view(history), rows, spec, entries, now)
+    return next_move(view(history), rows, spec, entries, now, caps)
 
 
 def interrupted(answered: Move, call_id: str = "call_a") -> bool:
@@ -280,6 +282,8 @@ def test_a_whole_text_reply_ends_the_run_done_with_its_visible_text() -> None:
     history.reply(
         TextPart(text="One."), REASONING, TextPart(text=" "), TextPart(text="Two.")
     )
+    assert move(history) == RunCheck(ended("done", "", "One.\n\nTwo."))
+    history.checked()
     assert move(history) == ended("done", "", "One.\n\nTwo.")
 
 
@@ -288,6 +292,7 @@ def test_a_text_reply_that_was_cut_says_so(reason: str) -> None:
     history = opened()
     history.request()
     history.reply(TextPart(text="Half"), reason=reason)  # type: ignore[arg-type]
+    history.checked()
     assert move(history) == ended(
         "done", "", "Half\n\n[The reply was cut off before the model finished.]"
     )
@@ -576,7 +581,11 @@ def test_a_saved_final_reply_wins_over_a_stop_and_changed_settings() -> None:
     history = History().start(config_id="d" * 64)
     history.request()
     history.reply(TextPart(text="Here it is."))
-    assert move(history, (row(2, stop("s2")),)) == ended("done", "", "Here it is.")
+    # The check runs first: the reply is whole, so the stop waits for it.
+    stopped = (row(2, stop("s2")),)
+    assert move(history, stopped) == RunCheck(ended("done", "", "Here it is."))
+    history.checked()
+    assert move(history, stopped) == ended("done", "", "Here it is.")
 
 
 def test_a_saved_ending_with_a_stop_pending_closes_with_no_second_ending() -> None:
@@ -628,18 +637,9 @@ def test_when_steps_and_tokens_are_both_reached_steps_is_named() -> None:
 # A row the intake never lets in
 
 
-@pytest.mark.parametrize(
-    "odd",
-    [
-        dataclasses.replace(stop("s1"), command="pause"),
-        dataclasses.replace(
-            inbound("a1"), kind="approval_answer", approval_id="ap-1", answer="yes"
-        ),
-    ],
-    ids=["another command", "an approval answer"],
-)
-def test_a_row_that_is_neither_a_message_nor_a_stop_is_a_bug(odd: Inbound) -> None:
-    with pytest.raises(ValueError, match="neither a message nor a stop"):
+def test_a_command_other_than_stop_is_a_bug() -> None:
+    odd = dataclasses.replace(stop("s1"), command="pause")
+    with pytest.raises(ValueError, match="not a message, a stop or a press"):
         move(opened(), (row(1, odd),))
 
 
@@ -882,4 +882,67 @@ def test_a_stop_comes_before_a_forced_compaction() -> None:
     assert move(history) == CallModel()
     assert move(history, (row(9, stop("m9")),)) == ended(
         "cancelled", "", STOPPED_NOTICE
+    )
+
+
+# The daily caps, read before every model call.
+
+SPENT = CapsReached(micro_dollars=3_000_000, runs=None)
+TOO_MANY = CapsReached(micro_dollars=None, runs=100)
+SPEND_NOTICE = (
+    "Today's spend has reached the cap of $3.00 set in lamplighter.toml, so the run"
+    " stopped before its next model call. It resets at 00:00 UTC."
+)
+RUNS_NOTICE = (
+    "Today's runs have reached the cap of 100 set in lamplighter.toml, so this run"
+    " did not start. It resets at 00:00 UTC."
+)
+
+
+def test_the_spend_cap_ends_a_new_run_before_its_first_model_call() -> None:
+    assert move(opened(), caps=SPENT) == ended("limit", "daily_cap", SPEND_NOTICE)
+
+
+def test_the_spend_cap_ends_a_run_part_way_before_its_next_model_call() -> None:
+    history = opened()
+    history.step_with(call("call_a"))
+    history.ran(call("call_a"))
+    assert move(history, caps=SPENT) == ended("limit", "daily_cap", SPEND_NOTICE)
+
+
+def test_a_waiting_message_is_taken_before_the_cap_ends_the_run() -> None:
+    history = opened()
+    history.step_with(call("call_a"))
+    history.ran(call("call_a"))
+    rows = (row(4, inbound("m4")),)
+    assert move(history, rows, caps=SPENT) == TakeMessages(rows)
+
+
+def test_the_cap_does_not_hold_back_a_tool_call_of_the_reply() -> None:
+    history = opened()
+    history.step_with(call("call_a"))
+    made = move(history, caps=SPENT)
+    assert isinstance(made, RunCall)
+
+
+def test_the_runs_cap_ends_a_run_that_has_not_called_the_model() -> None:
+    assert move(opened(), caps=TOO_MANY) == ended("limit", "daily_cap", RUNS_NOTICE)
+
+
+def test_the_runs_cap_leaves_a_run_that_has_called_the_model_going() -> None:
+    history = opened()
+    history.step_with(call("call_a"))
+    history.ran(call("call_a"))
+    assert move(history, caps=TOO_MANY) == CallModel()
+
+
+def test_with_both_caps_reached_the_spend_is_named() -> None:
+    both = CapsReached(micro_dollars=3_000_000, runs=100)
+    assert move(opened(), caps=both) == ended("limit", "daily_cap", SPEND_NOTICE)
+
+
+def test_the_spend_cap_keeps_a_run_from_moving_up() -> None:
+    assert move(on_ladder(), spec=LADDER, caps=SPENT) == REFUSED_ENDING
+    assert move(on_ladder(), spec=LADDER, caps=TOO_MANY) == Escalate(
+        "refused", REFUSED_ENDING
     )

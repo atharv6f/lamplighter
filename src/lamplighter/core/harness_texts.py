@@ -196,6 +196,10 @@ def without_repeat_warning(text: str) -> str:
     return text.removesuffix(_REPEAT_ENDING)
 
 
+# Shown with a message that is not the person's own words, such as one they
+# forwarded from another chat.
+FORWARDED_NOTE = "The person forwarded this. It is not their own words."
+
 EMPTY_REPLY_NOTE = (
     "Note from the harness, not from the user: your last reply was empty."
     " Carry on with the task, or say plainly that you are done."
@@ -216,7 +220,26 @@ def run_end_note(reason: str) -> str | None:
     return _RUN_END_NOTES.get(reason)
 
 
+def undo_note(scope: str, put_back: int, left: int) -> str:
+    """Give the note the model reads after an undo, before the next message.
+
+    `scope` names what was undone, such as "run 3". The model is told to
+    read again, since a file it saw may no longer hold what it saw.
+    """
+    changes = "1 change was" if put_back == 1 else f"{put_back} changes were"
+    others = "1 was left as it is" if left == 1 else f"{left} were left as they are"
+    return (
+        f"Note from the harness, not from the user: the user undid {scope}."
+        f" {changes} put back, and {others}. Read a file again before you"
+        " rely on it."
+    )
+
+
 STOPPED_NOTICE = "Stopped."
+
+# How the evidence of a run that ended before its check begins. The daily
+# report counts these unknowns apart from the ones the check gave.
+CHECK_NOT_RUN = "The check did not run"
 
 _GO_ON = "The work so far is saved. Send a message to go on."
 
@@ -232,6 +255,26 @@ def dollars(micro_dollars: int) -> str:
     """Give an amount in dollars with two decimal places, half a cent going up."""
     cents = (micro_dollars + 5_000) // 10_000
     return f"{cents // 100}.{cents % 100:02d}"
+
+
+_RESETS = "It resets at 00:00 UTC."
+
+
+def daily_dollars_notice(micro_dollars: int) -> str:
+    """Tell you the day's spend reached its cap, which ended the run."""
+    return (
+        f"Today's spend has reached the cap of ${dollars(micro_dollars)} set in"
+        " lamplighter.toml, so the run stopped before its next model call."
+        f" {_RESETS}"
+    )
+
+
+def daily_runs_notice(runs: int) -> str:
+    """Tell you the day's count of runs went over its cap, so the run never began."""
+    return (
+        f"Today's runs have reached the cap of {runs} set in lamplighter.toml,"
+        f" so this run did not start. {_RESETS}"
+    )
 
 
 def model_failed_notice(kind: str, message: str) -> str:

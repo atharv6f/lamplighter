@@ -15,6 +15,7 @@ from lamplighter.ports import (
     ToolResultPart,
     Usage,
 )
+from tests.footer_kit import not_run_footed
 from tests.loop_kit import NOTE_SPEC, Loop, in_memory, in_order, note_tools
 from tests.model_by_request import ModelByRequest, assistant_turns
 from tests.run_history import SESSION, SPEC, inbound
@@ -58,7 +59,7 @@ def run_away(usage: Usage = USAGE, **limits: int) -> Ran:
 
 
 def ending_types(ran: Ran) -> list[str]:
-    return [event.type for event in ran.events[-3:]]
+    return [event.type for event in ran.events[-4:]]
 
 
 def test_the_step_limit_stops_a_runaway_after_its_last_tools_ran() -> None:
@@ -76,7 +77,12 @@ def test_the_step_limit_stops_a_runaway_after_its_last_tools_ran() -> None:
         "The run stopped at its limit of 5 steps. The work so far is saved. Send a"
         " message to go on.",
     )
-    assert ending_types(ran) == ["limit_hit", "reply_ready", "run_end"]
+    assert ending_types(ran) == [
+        "limit_hit",
+        "check_verdict",
+        "reply_ready",
+        "run_end",
+    ]
 
 
 def test_the_time_limit_stops_a_runaway() -> None:
@@ -96,7 +102,12 @@ def test_the_time_limit_stops_a_runaway() -> None:
     )
     # The fifth reply's call was open when time ran out, so it was not run.
     assert ran.results()[-1]["harness"] == "not_run"
-    assert ending_types(ran) == ["tool_result", "reply_ready", "run_end"]
+    assert ending_types(ran) == [
+        "tool_result",
+        "check_verdict",
+        "reply_ready",
+        "run_end",
+    ]
 
 
 def test_the_time_tools_take_counts_toward_the_time_limit() -> None:
@@ -190,10 +201,11 @@ def test_time_up_with_calls_open_answers_each_not_run() -> None:
         model_seconds=500,
     )
     assert ran.tool_runs == 0
-    assert [event.type for event in ran.events[-5:]] == [
+    assert [event.type for event in ran.events[-6:]] == [
         "limit_hit",
         "tool_result",
         "tool_result",
+        "check_verdict",
         "reply_ready",
         "run_end",
     ]
@@ -323,19 +335,22 @@ def test_a_run_open_under_other_settings_ends_after_its_started_call_is_answered
         ended = await run_turn(SESSION, SPEC, loop.deps)
         assert isinstance(ended, TurnEnd) and ended.reason == "failed"
         events = await loop.events(SESSION)
-        assert [e.type for e in events[-5:]] == [
+        assert [e.type for e in events[-6:]] == [
             "tool_intent",
             "tool_result",
             "tool_result",
+            "check_verdict",
             "reply_ready",
             "run_end",
         ]
         results = [e for e in events if e.type == "tool_result"]
         assert [r.payload["harness"] for r in results] == ["interrupted", "not_run"]
-        assert results[0].cause == events[-5].event_id
+        assert results[0].cause == events[-6].event_id
         assert results[0].payload["text"] == harness_texts.interrupted("note")
         assert events[-2].payload == {
-            "text": harness_texts.CONFIG_CHANGED_NOTICE,
+            "text": not_run_footed(
+                harness_texts.CONFIG_CHANGED_NOTICE, "failed, config_changed"
+            ),
             "kind": "notice",
             "run_reason": "failed",
             "run_detail": "config_changed",

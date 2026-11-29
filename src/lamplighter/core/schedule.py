@@ -53,6 +53,20 @@ def occurrences(
     return tuple(sorted({t for t in found if after < t <= upto}))
 
 
+def next_after(job: ScheduledJob, zone: str, after: datetime) -> datetime | None:
+    """Give the job's first instant after `after`, or None when it has no more.
+
+    A job on times fires within a week and one every few minutes within a
+    day, so only that far is looked at. A job once has its one instant.
+    """
+    if job.once is not None:
+        found = _once(job.once, ZoneInfo(zone))
+        return next((t for t in found if t > after), None)
+    window = _DAY if job.every_minutes is not None else 8 * _DAY
+    found = occurrences(job, zone, after, after + window)
+    return found[0] if found else None
+
+
 def occurrence_key(job_id: str, instant: datetime) -> str:
     """Give the key of one occurrence, such as morning-notes@2026-11-29T18:30:00Z."""
     return f"{job_id}@{instant.astimezone(UTC).strftime('%Y-%m-%dT%H:%M:%SZ')}"

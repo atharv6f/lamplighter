@@ -6,12 +6,23 @@ ASCII on one line: nothing in it can move the cursor, hide text, reorder
 it, or pass one letter for another.
 """
 
-from lamplighter.core.policy import NO_RULE, TAINTED_OUTWARD, Decision, not_plain_reason
+from lamplighter.core.policy import (
+    NO_RULE,
+    STANDING_CHANGE,
+    TAINTED_OUTWARD,
+    TAINTED_STANDING,
+    Decision,
+    not_plain_reason,
+)
 from lamplighter.ports import ActionClass, JsonObject, JsonValue, saved_json
 
-# The most characters one argument may take once escaped. Nobody can check
-# a longer value, and a yes to it would be a guess.
-MOST_SHOWN_CHARS = 4_000
+# The most characters the whole summary may take. Nobody can check a
+# longer question, and a yes to it would be a guess. It also keeps every
+# question one Telegram message with its buttons: the values are escaped
+# to ASCII and the tool's name and the rule's id are ASCII, so each
+# character is one of Telegram's 4,096 UTF-16 units, and the lines around
+# the summary stay well within the rest.
+MOST_SUMMARY_CHARS = 3_500
 _CLASS_WORDS: dict[ActionClass, str] = {
     "read": "a read",
     "reversible_write": "a change that can be undone",
@@ -43,11 +54,6 @@ def value_text(value: JsonValue) -> str:
     read is what the yes is bound to.
     """
     return escaped(value if isinstance(value, str) else saved_json(value))
-
-
-def longest_value(arguments: JsonObject) -> int:
-    """Give the length of the longest argument value once escaped, or 0 with none."""
-    return max((len(value_text(value)) for value in arguments.values()), default=0)
 
 
 def summary_of(
@@ -103,6 +109,10 @@ def stays_open_text(expires_at: str) -> str:
 def _why(decision: Decision) -> str:
     if decision.rule_id == TAINTED_OUTWARD:
         return "This session has read text from outside."
+    if decision.rule_id == TAINTED_STANDING:
+        return "This session has read text from outside, and this sets up a job."
+    if decision.rule_id == STANDING_CHANGE:
+        return "A job runs on its own, so it always asks."
     if decision.rule_id == NO_RULE:
         return "No rule allows it."
     if decision.reason == not_plain_reason(decision.rule_id):

@@ -4,7 +4,7 @@ from collections.abc import Sequence
 
 from lamplighter.core.event_types import TOOL_INTENT, USER_MESSAGE
 from lamplighter.core.memory_text import normal
-from lamplighter.core.run_view import is_tainting
+from lamplighter.core.taint import holds_outside_text
 from lamplighter.ports import Event, MemoryItem
 
 # How much of the outside text before a tainted fact is shown.
@@ -40,7 +40,7 @@ def _said_line(quote: str | None, before: Sequence[Event]) -> str:
 
 
 def _outside_line(before: Sequence[Event]) -> str:
-    tainting = [event for event in before if is_tainting(event)]
+    tainting = [event for event in before if holds_outside_text(event)]
     if not tainting:
         return "Outside text before it: none found in the log."
     last = tainting[-1]

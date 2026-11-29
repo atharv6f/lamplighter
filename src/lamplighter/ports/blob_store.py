@@ -35,6 +35,9 @@ class BlobStore(Protocol):
       save that within an hour. Only a retention command removes a blob, and
       it keeps any blob whose hash appears in a saved row, or that was put in
       the last hour.
+    - `renew` of a blob the store holds counts as a put of its bytes for that
+      hour, without the bytes. It says False, and keeps nothing, for a blob
+      the store does not hold.
     """
 
     async def put(self, data: bytes, media_type: str) -> BlobHandle | Failure:
@@ -47,4 +50,8 @@ class BlobStore(Protocol):
 
     async def exists(self, handle: BlobHandle) -> bool | Failure:
         """Say whether the store holds a blob under the handle's hash."""
+        ...
+
+    async def renew(self, handle: BlobHandle) -> bool | Failure:
+        """Keep a held blob as if it were put now, and say whether it is held."""
         ...

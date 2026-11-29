@@ -130,7 +130,7 @@ MEMORY = MemorySettings(
 # Worked out once from the saved JSON text of the eleven, checked by running
 # sha256sum on that text, and pinned here, so a change to how the id is
 # made shows up as a change to this value.
-PINNED = "fa53a92830aa08ee6b79bd95bafd6478b760bf2e1e790c6522d36cdc19823084"
+PINNED = "843950f4214d1bab976ada8d7eb0b8e7784209da9d7928071ee6df668c7a7e93"
 
 
 def made(
@@ -277,6 +277,7 @@ def test_a_change_to_any_of_the_eleven_gives_another_id() -> None:
         made(tools=(dataclasses.replace(ENTRY, taints=True),)),
         made(tools=(dataclasses.replace(ENTRY, outward=True),)),
         made(tools=(dataclasses.replace(ENTRY, outside=True),)),
+        made(tools=(dataclasses.replace(ENTRY, standing=True),)),
         made(tool_settings={**TOOL_SETTINGS, "work_dir": "/made-up/moved"}),
         made(wall={**WALL, "os_version": "26.5.1"}),
         made(wall={**WALL, "profile_sha256": "b" * 64}),

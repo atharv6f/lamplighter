@@ -298,7 +298,7 @@ def test_the_profiles_are_pinned_and_differ_only_in_writing() -> None:
     # A change to a profile changes the config id, so it must be on purpose:
     # this value changes with it.
     assert profiles_sha256(0) == (
-        "ef927027544c4421af7daee9e5fad1c6a3e30fc2d55c30d2a6913bb2970b68af"
+        "88308f1fe8cba1782117684fc5294fdad7ef4cf23429d603c3f3cb9bc1c63f31"
     )
     read_only = PROFILES["read_only"].splitlines()
     added = [
@@ -318,6 +318,21 @@ def test_the_profiles_are_pinned_and_differ_only_in_writing() -> None:
         assert lines[:2] == ["(version 1)", "(deny default)"]
         assert lines[-1] == '(deny file-read* file-write* (subpath (param "STATE")))'
         assert "network" not in text
+
+
+def test_the_check_profile_writes_only_its_scratch_and_starts_nothing_there() -> None:
+    read_only = PROFILES["read_only"].splitlines()
+    added = [line for line in PROFILES["check"].splitlines() if line not in read_only]
+    assert added == [
+        '(allow file-write* (subpath (param "SCRATCH")))',
+        "(deny file-write-unlink",
+        '  (require-all (literal (param "SCRATCH")) (vnode-type DIRECTORY)))',
+        '(deny process-exec (subpath (param "WORK")) (subpath (param "SCRATCH")))',
+    ]
+    # Everything of `read_only` is kept, in its order.
+    assert [line for line in PROFILES["check"].splitlines() if line in read_only] == (
+        read_only
+    )
 
 
 def test_a_wall_whose_store_command_never_ends_fails_its_self_test(
@@ -367,7 +382,7 @@ def test_a_folder_with_files_at_the_test_name_stops_the_wall_and_raises_nothing(
 
 
 def test_each_protected_path_is_closed_last_for_reads_and_writes() -> None:
-    for profile in ("read_only", "workspace_write"):
+    for profile in PROFILES:
         assert profile_text(profile, 0) == PROFILES[profile]
         lines = profile_text(profile, 3).splitlines()
         assert lines[:-4] == PROFILES[profile].splitlines()

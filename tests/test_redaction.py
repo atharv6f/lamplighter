@@ -385,3 +385,31 @@ def test_a_clean_effect_is_saved_as_it_was_given() -> None:
     assert asyncio.run(ledger.finish(begun.effect.effect_id, done)) is None
     assert inner.begun[0][0] is made and inner.finished[0] is done
     assert hits.calls == []
+
+
+# Made up, in the forms of a bot's token and a ping URL.
+TOKEN = "123456789:" + "".join(_RNG.choice(string.ascii_letters) for _ in range(35))
+PING = "https://hc-ping.com/" + "".join(
+    _RNG.choice("0123456789abcdef") for _ in range(32)
+)
+
+
+def test_the_secret_part_of_a_token_and_of_a_ping_url_is_a_form_of_its_own() -> None:
+    hits = Hits()
+    scrub = Redaction((Secret("telegram", TOKEN), Secret("heartbeat", PING)), hits)
+    after_colon = TOKEN.partition(":")[2]
+    last_part = PING.rpartition("/")[2]
+    assert scrub.text("log", f"a {after_colon} b") == "a <secret telegram> b"
+    assert scrub.text("log", f"a {last_part} b") == "a <secret heartbeat> b"
+    encoded = base64.b64encode(last_part.encode()).decode()
+    assert last_part not in scrub.text("log", urllib.parse.quote(last_part))
+    assert encoded[2:-2] not in scrub.text("log", encoded)
+    # The number before the colon is not secret, and the host is not.
+    assert scrub.text("log", "123456789 hc-ping.com") == "123456789 hc-ping.com"
+
+
+def test_a_short_part_after_a_colon_is_not_a_form() -> None:
+    scrub = Redaction(
+        (Secret("anthropic", "made-up-key-of-a-good-length:short"),), Hits()
+    )
+    assert scrub.text("log", "short") == "short"

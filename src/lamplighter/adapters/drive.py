@@ -53,6 +53,20 @@ def write_flushed(path: Path, data: bytes, flags: int = os.O_EXCL) -> None:
         os.close(descriptor)
 
 
+def replace_flushed(path: Path, data: bytes) -> None:
+    """Replace a file whole, mode 0600, so a kill leaves the old file or the new one.
+
+    A new copy is written beside it and forced to the drive, then renamed
+    over it, and the folder is forced too. A copy left by a kill would keep
+    its own mode if it were opened again, so it is removed first.
+    """
+    fresh = path.with_name(f"{path.name}.new")
+    fresh.unlink(missing_ok=True)
+    write_flushed(fresh, data)
+    os.replace(fresh, path)
+    flush_folder(path.parent)
+
+
 def is_full(error: OSError) -> bool:
     """Say whether an error means the drive, or this user's share of it, is full."""
     return error.errno in (errno.ENOSPC, errno.EDQUOT)

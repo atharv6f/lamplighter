@@ -105,7 +105,7 @@ def in_memory(
     return Loop(
         log=InMemoryEventLog({}, MAX_RECORD_BYTES),
         inbox=InMemoryInbox(MAX_RECORD_BYTES),
-        outbox=InMemoryOutbox(MAX_RECORD_BYTES),
+        outbox=InMemoryOutbox(clock, MAX_RECORD_BYTES),
         model=model,
         tools=tools or StubTools(clock),
         ledger=InMemoryEffectLedger(clock, MAX_RECORD_BYTES),

@@ -7,6 +7,7 @@ transaction, and only the owner of the file can do that.
 import hashlib
 import os
 import re
+import shutil
 import sqlite3
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
@@ -14,7 +15,9 @@ from pathlib import Path
 from typing import Any, cast
 
 from lamplighter.adapters.drive import flush_folder, is_full, write_flushed
+from lamplighter.adapters.sqlite.copied_blobs import listed_blobs
 from lamplighter.adapters.sqlite.errors import damaged
+from lamplighter.adapters.sqlite.saved_handle import handle_of
 from lamplighter.adapters.sqlite.transaction import read, write
 from lamplighter.ports import (
     RUN_END,
@@ -23,7 +26,7 @@ from lamplighter.ports import (
     BlobStore,
     Clock,
     Failure,
-    is_hash,
+    is_blob_damage,
     is_id,
     read_saved_json,
     saved_json,
@@ -32,7 +35,8 @@ from lamplighter.ports import (
 
 _SOURCE = "retention/sqlite"
 
-EXPORT_FORMAT = 2
+# Format 3 added the outbox columns `reason` and `approval_id`.
+EXPORT_FORMAT = 3
 
 # Each table's rows of one session, and the columns that hold saved JSON.
 # An export writes those columns as nested values, not as text inside text.
@@ -78,7 +82,12 @@ _HEX_RUN = re.compile(r"(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])")
 
 @dataclass(frozen=True, slots=True)
 class ExportReport:
-    """What an export wrote: the folder, the row counts and the blobs copied."""
+    """What an export wrote: the folder, the row counts and the blobs copied.
+
+    `blobs_gone` names each file a command's copy listed that the store no
+    longer had, or held damaged, so it could not be copied: an undo of that
+    command could not put it back either.
+    """
 
     folder: str
     last_seq: int
@@ -88,6 +97,7 @@ class ExportReport:
     outbox: int
     blobs: tuple[str, ...]
     files_sha256: Mapping[str, str]
+    blobs_gone: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,11 +105,15 @@ class DeleteReport:
     """What a delete did. `log_cleared` is false when another process was busy.
 
     In that case the deleted rows stay readable in the write-ahead log file
-    until the next open of the store clears it.
+    until the next open of the store clears it. `packets_removed` is false
+    when the session's audit packets are still in `packets`, which could
+    not be removed.
     """
 
     export: ExportReport
     log_cleared: bool
+    packets: Path
+    packets_removed: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -142,6 +156,7 @@ class _SessionTexts:
     last_seq: int
     handles: tuple[BlobHandle, ...]
     named: frozenset[str]
+    recipes: tuple[object, ...]
 
 
 async def export_session(
@@ -153,12 +168,14 @@ async def export_session(
 ) -> ExportReport | Failure:
     """Write one session into a new folder: its rows and the blobs they point at.
 
-    The rows are read in one transaction, so the copy is of one moment. Each
-    blob is read through the port, so its hash is checked on the way. The
-    manifest is written last, so a folder with a manifest holds a whole
-    export. Every file is forced to the drive. A row that names a stored
-    blob by its hash alone, without its handle, gives `needs_user` before
-    anything is written, because that blob could not be copied and checked.
+    The blobs a command's copy lists go too, so the export holds what an
+    undo of that command would put back. The rows are read in one
+    transaction, so the copy is of one moment. Each blob is read through
+    the port, so its hash is checked on the way. The manifest is written
+    last, so a folder with a manifest holds a whole export. Every file is
+    forced to the drive. A row that names a stored blob by its hash alone,
+    without its handle, gives `needs_user` before anything is written,
+    because that blob could not be copied and checked.
     """
     if not is_id(session_id):
         return _invalid("The session id breaks the id rule.")
@@ -180,9 +197,13 @@ async def export_session(
             " the export cannot copy it and check it. Nothing was written.",
             source=_SOURCE,
         )
-    copied = await _write_export(blobs, folder, rows)
-    if isinstance(copied, Failure):
-        return copied
+    listed = await _listed_only(blobs, rows)
+    if isinstance(listed, Failure):
+        return listed
+    written = await _write_export(blobs, folder, rows, listed)
+    if isinstance(written, Failure):
+        return written
+    copied, gone = written
     files_sha256 = {name: _sha256(text) for name, text in rows.texts.items()}
     manifest = {
         "format": EXPORT_FORMAT,
@@ -194,6 +215,7 @@ async def export_session(
         "inbox": rows.counts["inbox.jsonl"],
         "outbox": rows.counts["outbox.jsonl"],
         "blobs": list(copied),
+        "blobs_gone": list(gone),
         "sha256": files_sha256,
     }
     try:
@@ -210,6 +232,7 @@ async def export_session(
         outbox=rows.counts["outbox.jsonl"],
         blobs=copied,
         files_sha256=files_sha256,
+        blobs_gone=gone,
     )
 
 
@@ -219,11 +242,21 @@ async def delete_session(
     session_id: str,
     export_to: Path,
     clock: Clock,
+    audit_dir: Path,
 ) -> DeleteReport | Failure:
     """Export one session, then delete its events, effects, inbox and outbox rows.
 
-    A session that is unfinished, has an effect not yet settled, or has a
-    message to you not yet sent, is refused, because an open question about
+    The outbox rows take their native ids with them, and a conversation
+    whose current session it was has none.
+
+    After the delete commits, the session's audit packets go too: its
+    folder in `audit_dir`. Its labels stay in the ledger without their
+    text. The audit writes a packet before it reads the session again, so
+    either this removes the packet or the audit sees the session gone.
+
+    A session that is unfinished, has an effect not yet settled, has a
+    message to you still waiting to be sent, or is a job's run whose
+    occurrence is not settled, is refused, because an open question about
     the world must be settled before its record goes. Inside its transaction
     the delete builds the export's texts again from the rows as they now
     are. If anything was added or changed since the export, it deletes
@@ -256,12 +289,33 @@ async def delete_session(
         c.execute("DELETE FROM effects WHERE session_id = ?", (session_id,))
         c.execute("DELETE FROM inbox WHERE routed_session_id = ?", (session_id,))
         c.execute("DELETE FROM outbox WHERE session_id = ?", (session_id,))
+        # The native ids are a copy of what the outbox's receipts hold.
+        c.execute("DELETE FROM sent_native_ids WHERE session_id = ?", (session_id,))
+        # A conversation whose current session goes starts a new one.
+        c.execute("DELETE FROM conversations WHERE session_id = ?", (session_id,))
         return now.last_seq
 
     deleted = write(connection, _SOURCE, body)
     if isinstance(deleted, Failure):
         return deleted
-    return DeleteReport(export=exported, log_cleared=_clear_log(connection))
+    packets = audit_dir / session_id
+    return DeleteReport(
+        export=exported,
+        log_cleared=_clear_log(connection),
+        packets=packets,
+        packets_removed=_remove_folder(packets),
+    )
+
+
+def _remove_folder(folder: Path) -> bool:
+    # The rows are gone by now, so a failure here is reported, not undone.
+    try:
+        shutil.rmtree(folder)
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
+    return True
 
 
 def _clear_log(connection: sqlite3.Connection) -> bool:
@@ -368,11 +422,21 @@ def _refusal(c: sqlite3.Connection, session_id: str) -> Failure | None:
     if open_effects:
         return _refused(f"The session {session_id} has effects not yet settled.")
     (unsent,) = c.execute(
-        "SELECT count(*) FROM outbox WHERE session_id = ? AND state != 'sent'",
+        "SELECT count(*) FROM outbox WHERE session_id = ?"
+        " AND state IN ('pending', 'sending')",
         (session_id,),
     ).fetchone()
     if unsent:
         return _refused(f"The session {session_id} has a message not yet sent.")
+    (unsettled,) = c.execute(
+        "SELECT count(*) FROM occurrences WHERE session_id = ?"
+        " AND state IN ('running', 'waiting')",
+        (session_id,),
+    ).fetchone()
+    if unsettled:
+        # The ticker puts a job's brief in again for a session with no
+        # events, so deleting it before its row settles would run it twice.
+        return _refused(f"The session {session_id} is a job run not yet settled.")
     return None
 
 
@@ -380,6 +444,7 @@ def _session_texts(c: sqlite3.Connection, session_id: str) -> _SessionTexts | Fa
     texts: dict[str, str] = {}
     counts: dict[str, int] = {}
     handles: dict[str, BlobHandle] = {}
+    recipes: list[object] = []
     last_seq = 0
     for name, sql in _SESSION_ROWS.items():
         cursor = c.execute(sql, (session_id,))
@@ -392,6 +457,8 @@ def _session_texts(c: sqlite3.Connection, session_id: str) -> _SessionTexts | Fa
         counts[name] = len(rows)
         for row in rows:
             handles.update((h.sha256, h) for h in _handles_in(row))
+            if name == "effects.jsonl" and row["undo"] is not None:
+                recipes.append(row["undo"])
         if name == "events.jsonl" and rows:
             last_seq = rows[-1]["seq"]
     return _SessionTexts(
@@ -400,6 +467,7 @@ def _session_texts(c: sqlite3.Connection, session_id: str) -> _SessionTexts | Fa
         last_seq=last_seq,
         handles=tuple(handles[sha256] for sha256 in sorted(handles)),
         named=frozenset(_HEX_RUN.findall("".join(texts.values()))),
+        recipes=tuple(recipes),
     )
 
 
@@ -416,23 +484,14 @@ def _handles_in(value: object) -> Iterator[BlobHandle]:
     # an event id, names no blob and is not copied.
     if isinstance(value, dict):
         fields = cast(dict[str, Any], value)
-        if _is_handle(fields):
-            yield BlobHandle(fields["sha256"], fields["size"], fields["media_type"])
+        handle = handle_of(fields)
+        if handle is not None:
+            yield handle
         for item in fields.values():
             yield from _handles_in(item)
     elif isinstance(value, list):
         for item in cast(list[object], value):
             yield from _handles_in(item)
-
-
-def _is_handle(fields: dict[str, Any]) -> bool:
-    sha256, size = fields.get("sha256"), fields.get("size")
-    return (
-        isinstance(sha256, str)
-        and is_hash(sha256)
-        and type(size) is int
-        and isinstance(fields.get("media_type"), str)
-    )
 
 
 async def _blobs_named_by_hash_alone(
@@ -454,9 +513,29 @@ async def _blobs_named_by_hash_alone(
     return tuple(found)
 
 
+async def _listed_only(
+    blobs: BlobStore, rows: _SessionTexts
+) -> tuple[BlobHandle, ...] | Failure:
+    # Each blob a command's copy lists that no row names itself, once each.
+    named = {handle.sha256 for handle in rows.handles}
+    listed: dict[str, BlobHandle] = {}
+    for recipe in rows.recipes:
+        found = await listed_blobs(blobs, recipe)
+        if isinstance(found, Failure):
+            return found
+        listed.update((h.sha256, h) for h in found if h.sha256 not in named)
+    return tuple(listed[sha256] for sha256 in sorted(listed))
+
+
 async def _write_export(
-    blobs: BlobStore, folder: Path, rows: _SessionTexts
-) -> tuple[str, ...] | Failure:
+    blobs: BlobStore, folder: Path, rows: _SessionTexts, listed: tuple[BlobHandle, ...]
+) -> tuple[tuple[str, ...], tuple[str, ...]] | Failure:
+    """Write the rows and copy the blobs. Give the hashes copied, and those gone.
+
+    A blob a row names must be copied. A blob only a copy lists is left out
+    when the store no longer has it, or holds it damaged, so one lost file
+    does not make the session impossible to export or delete.
+    """
     try:
         folder.mkdir(mode=0o700, parents=True)
         (folder / "blobs").mkdir(mode=0o700)
@@ -465,8 +544,12 @@ async def _write_export(
     except OSError as error:
         return _os_failure(error)
     copied: list[str] = []
-    for handle in rows.handles:
+    gone: list[str] = []
+    for handle in (*rows.handles, *listed):
         data = await blobs.get(handle)
+        if isinstance(data, Failure) and handle in listed and is_blob_damage(data):
+            gone.append(handle.sha256)
+            continue
         if isinstance(data, Failure):
             return data
         try:
@@ -478,7 +561,7 @@ async def _write_export(
         flush_folder(folder / "blobs")
     except OSError as error:
         return _os_failure(error)
-    return tuple(copied)
+    return tuple(sorted(copied)), tuple(gone)
 
 
 def _sha256(text: str) -> str:

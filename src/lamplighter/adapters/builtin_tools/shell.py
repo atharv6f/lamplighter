@@ -4,7 +4,11 @@
 under the profile that can write nothing, so it is a read.
 """
 
+import asyncio
+from dataclasses import replace
+
 from lamplighter.adapters.builtin_tools.settings import ToolSettings, command_env
+from lamplighter.adapters.builtin_tools.tree_copy import FolderCopies
 from lamplighter.ports import (
     Command,
     ExecResult,
@@ -19,6 +23,7 @@ from lamplighter.ports import (
 )
 
 CAPTURE_BYTES = 8_388_608
+NOT_STARTED = "[stopped before it started, so nothing ran]"
 MOST_COMMAND_CHARS = 100_000
 
 
@@ -75,22 +80,50 @@ def _spec(name: str, description: str, settings: ToolSettings) -> ToolSpec:
     )
 
 
-# Nothing can check what a command did, and nothing can undo it.
+# Nothing can check what a command did. Its undo recipe is known only after
+# it ran, from the copy taken right before it.
 SHELL_PLAN = Plan(target=".", probe=None, undo=None)
 
 
 async def run_shell(
-    settings: ToolSettings, executor: Executor, arguments: JsonObject
+    settings: ToolSettings,
+    executor: Executor,
+    arguments: JsonObject,
+    copies: FolderCopies | None,
 ) -> ToolResult | Failure:
     """Run the command line where it may write, and give its status line and output.
 
     A cancel reaches the Executor, which kills the command and gives what it
     printed so far, so a stop still answers with a result. A command may
     have changed something, whatever its ending, so the effect is "done".
+
+    With `copies`, the work folder is copied right before the command, and
+    the result's undo is the recipe made from that copy. A stopped command
+    gets no recipe, as what it left is not known to be its end. A cancel
+    during either copy still answers with the true result: during the
+    first nothing ran, and during the second the command's result stands.
     """
-    return await _run_line(
-        "shell", "workspace_write", "done", settings, executor, arguments
-    )
+    command = _command("shell", "workspace_write", settings, arguments)
+    if isinstance(command, ToolResult):
+        return command
+    if copies is None:
+        return await _ran(command, "done", executor)
+    try:
+        before = await copies.before()
+    except asyncio.CancelledError:
+        return ToolResult(NOT_STARTED, True, "none")
+    if isinstance(before, Failure):
+        return before
+    ran = await executor.run(command)
+    if isinstance(ran, Failure):
+        return ran
+    result = _result(ran, command, "done")
+    if ran.cancelled:
+        return result
+    try:
+        return replace(result, undo=await copies.recipe(before))
+    except asyncio.CancelledError:
+        return result
 
 
 async def run_read_only_shell(
@@ -100,19 +133,16 @@ async def run_read_only_shell(
 
     The wall refuses every write, so the effect is "none".
     """
-    return await _run_line(
-        "read_only_shell", "read_only", "none", settings, executor, arguments
-    )
+    command = _command("read_only_shell", "read_only", settings, arguments)
+    if isinstance(command, ToolResult):
+        return command
+    return await _ran(command, "none", executor)
 
 
-async def _run_line(
-    name: str,
-    profile: Profile,
-    effect: ToolEffect,
-    settings: ToolSettings,
-    executor: Executor,
-    arguments: JsonObject,
-) -> ToolResult | Failure:
+def _command(
+    name: str, profile: Profile, settings: ToolSettings, arguments: JsonObject
+) -> Command | ToolResult:
+    """Give the command the arguments ask for, or the error for the model."""
     line = arguments.get("command")
     seconds = arguments.get("timeout_s", settings.shell_default_seconds)
     if not (
@@ -127,20 +157,28 @@ async def _run_line(
             True,
             "none",
         )
-    ran = await executor.run(
-        Command(
-            argv=("/bin/bash", "-c", line),
-            cwd=settings.work_dir,
-            env=command_env(settings),
-            profile=profile,
-            wall_ms=seconds * 1000,
-            capture_bytes=CAPTURE_BYTES,
-        )
+    return Command(
+        argv=("/bin/bash", "-c", line),
+        cwd=settings.work_dir,
+        env=command_env(settings),
+        profile=profile,
+        wall_ms=seconds * 1000,
+        capture_bytes=CAPTURE_BYTES,
     )
+
+
+async def _ran(
+    command: Command, effect: ToolEffect, executor: Executor
+) -> ToolResult | Failure:
+    ran = await executor.run(command)
     if isinstance(ran, Failure):
         # Nothing was started.
         return ran
-    status, is_error = _status(ran, seconds)
+    return _result(ran, command, effect)
+
+
+def _result(ran: ExecResult, command: Command, effect: ToolEffect) -> ToolResult:
+    status, is_error = _status(ran, command.wall_ms // 1000)
     output = ran.output.decode("utf-8", errors="replace") or "(no output)"
     return ToolResult(f"{status}\n{output}", is_error, effect)
 

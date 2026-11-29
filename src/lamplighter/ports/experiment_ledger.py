@@ -1,4 +1,4 @@
-"""The port for the book of experiments: plans, run sets and decisions, only added."""
+"""The port for the book of experiments: plans, run sets, decisions and more."""
 
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -6,12 +6,15 @@ from typing import Literal, Protocol
 
 from lamplighter.ports.failure import Failure
 from lamplighter.ports.json_value import JsonObject
+from lamplighter.ports.verdict import CheckOutcome, Strength
 
 type SplitName = Literal["dev", "held_out"]
 type Side = Literal["baseline", "candidate"]
 # A loose run set has no side.
 type RunSetSide = Literal["baseline", "candidate", ""]
 type BakeoffStage = Literal["rule", "candidate", "soak", "choice"]
+type Expected = Literal["wrong", "right"]
+type Answer = Literal["right", "wrong"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -136,6 +139,54 @@ class BakeoffBody:
 
 
 @dataclass(frozen=True, slots=True)
+class PlantedCase:
+    """One planted case: its name, what a right check says of it, and what it said."""
+
+    case: str
+    expect: Expected
+    outcome: CheckOutcome
+
+
+@dataclass(frozen=True, slots=True)
+class PlantedBody:
+    """What a check's planted cases measured, for the bytes of one hash.
+
+    A wrong case is caught when the check fails it, and a right case is
+    passed when the check passes it. `unknown` is neither.
+    """
+
+    check: str
+    check_hash: str
+    label: Strength
+    cases: tuple[PlantedCase, ...]
+    wrong: int
+    caught: int
+    right: int
+    passed: int
+
+
+@dataclass(frozen=True, slots=True)
+class AuditBody:
+    """Your label of one run that its check passed: was the run right or wrong?
+
+    `week` is the ISO week the label was given in, such as `2026-W48`. The
+    check is the one whose verdict passed the run. `packet` is the path,
+    below the store, of the text you were shown, and `packet_hash` its
+    SHA-256, so the ledger holds no text of a message.
+    """
+
+    week: str
+    session_id: str
+    run_id: str
+    check_id: str
+    check_hash: str
+    strength: Strength
+    answer: Answer
+    packet: str
+    packet_hash: str
+
+
+@dataclass(frozen=True, slots=True)
 class PlanRow:
     """An experiment's plan. `config_ids` are the baseline's and the candidate's."""
 
@@ -222,8 +273,43 @@ class BakeoffRow:
     v: int = 1
 
 
+@dataclass(frozen=True, slots=True)
+class PlantedRow:
+    """A check's planted cases, run once. It names no experiment and no config id."""
+
+    kind: Literal["planted"]
+    row_id: str
+    at: str
+    experiment: str
+    config_ids: tuple[str, ...]
+    code_revision: str
+    body: PlantedBody
+    v: int = 1
+
+
+@dataclass(frozen=True, slots=True)
+class AuditRow:
+    """One run you labelled. It names no experiment and no config id."""
+
+    kind: Literal["audit"]
+    row_id: str
+    at: str
+    experiment: str
+    config_ids: tuple[str, ...]
+    code_revision: str
+    body: AuditBody
+    v: int = 1
+
+
 type LedgerRow = (
-    PlanRow | StartRow | RunSetRow | DecisionRow | CorrectionRow | BakeoffRow
+    PlanRow
+    | StartRow
+    | RunSetRow
+    | DecisionRow
+    | CorrectionRow
+    | BakeoffRow
+    | PlantedRow
+    | AuditRow
 )
 
 
@@ -243,6 +329,14 @@ class ExperimentLedger(Protocol):
     other bake-off row whose rule hash or capture set hash is not the
     latest rule row's; and a chosen `choice` row whose winner has no
     passing `soak` row under the same rule row.
+
+    For a check's planted cases, `refused_row` refuses a row whose counts
+    are not those of its cases, whose case names repeat or break the rule
+    of a job id, or that has fewer than 5 wrong cases or 2 right ones.
+
+    For the audit, `refused_row` refuses a row whose session and run are
+    labelled by a row already there, in any week, with `conflict`: a run
+    is labelled once, ever.
     """
 
     async def append(self, row: LedgerRow) -> Failure | None:

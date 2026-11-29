@@ -7,6 +7,7 @@ from lamplighter.ports import (
     JobLimits,
     JobsFile,
     ScheduledJob,
+    job_from_json,
     job_hash,
     job_json,
     read_jobs_file,
@@ -435,6 +436,24 @@ def test_the_job_s_json_holds_every_field_sorted_with_its_zone() -> None:
     )
     assert len(job_hash(text)) == 64
     assert job_hash(text) != job_hash(job_json(job, "UTC"))
+
+
+def test_a_job_s_json_gives_the_job_and_its_zone_back() -> None:
+    (timed,) = read(HEAD + JOB).jobs
+    every = read(
+        one_job('id = "b"', "every_minutes = 30", 'brief = "x"', "enabled = false")
+    ).jobs[0]
+    for job in (timed, every):
+        assert job_from_json(job_json(job, "Pacific/Auckland")) == (
+            job,
+            "Pacific/Auckland",
+        )
+
+
+@pytest.mark.parametrize("text", ["[]", '{"id":"a"}', '{"zone":"UTC"}'])
+def test_a_json_text_job_json_did_not_make_is_a_bug(text: str) -> None:
+    with pytest.raises(ValueError):
+        job_from_json(text)
 
 
 def test_an_order_of_days_and_times_in_the_file_does_not_change_the_job() -> None:

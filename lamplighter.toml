@@ -96,6 +96,13 @@ output_cap_chars = 30_000
 fetch_max_bytes = 5_242_880
 fetch_seconds = 30
 
+# The checks that are scripts, which judge a job's run.
+[checks]
+# Where each check gets a new scratch folder of its own, removed after it.
+# It may not be the store's folder, a tool folder or your own folder, lie
+# inside one, or hold one.
+scratch_dir = "~/Library/Caches/Lamplighter-checks"
+
 # The safety policy. It decides for every tool call whether it runs, waits
 # for your yes, or never runs. Three answers are fixed in code and no rule
 # here can loosen them: a change to the settings folder, the checkout or the
@@ -175,6 +182,14 @@ recall_max = 10
 max_per_run = 10
 
 # Where spans go. Phoenix runs on this Mac: start it with scripts/phoenix/start.sh.
+[service]
+# The most the service spends on model calls in one UTC day, in dollars,
+# written with a point, such as 3.0.
+# A run past it ends before its next model call and says why.
+daily_dollars = 3.0
+# The most runs the service starts in one UTC day.
+daily_runs = 100
+
 [traces]
 # Phoenix's address: http://127.0.0.1: and its port. No other form is taken.
 phoenix_url = "http://127.0.0.1:6006"

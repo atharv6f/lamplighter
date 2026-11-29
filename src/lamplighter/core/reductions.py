@@ -13,10 +13,10 @@ from lamplighter.core.event_types import (
     CONTEXT_TRIMMED,
     MODEL_RESPONSE,
     ROUTE_DECIDED,
-    TOOL_RESULT,
 )
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import final_text, tool_calls
+from lamplighter.core.taint import holds_outside_text
 from lamplighter.ports import (
     RUN_END,
     RUN_STARTED,
@@ -32,8 +32,8 @@ class Reductions:
     """The reductions in force.
 
     `cut` is the cut of the newest compaction in force, or 0 with none, and
-    `summary` its summary. `tainted` says some tool result below the cut is
-    outside text, so the summary is too. `trim_upto` is the highest reach
+    `summary` its summary. `tainted` says some event below the cut holds
+    text you did not type, so the summary does too. `trim_upto` is the highest reach
     of every trim, and `newest` the seq of the newest trim or compaction in
     force, or 0: a reply saved before it is sent without its reasoning.
     """
@@ -59,12 +59,7 @@ def reductions_in_force(events: Sequence[Event]) -> Reductions:
                 cut, summary, compacted = _whole(event, "cut"), text, event.seq
         elif event.type == CONTEXT_TRIMMED:
             trim_upto, trimmed = max(trim_upto, _whole(event, "upto")), event.seq
-    tainted = any(
-        event.type == TOOL_RESULT
-        and event.seq < cut
-        and event.payload.get("tainted") is True
-        for event in events
-    )
+    tainted = any(event.seq < cut and holds_outside_text(event) for event in events)
     return Reductions(cut, summary, tainted, trim_upto, max(compacted, trimmed))
 
 

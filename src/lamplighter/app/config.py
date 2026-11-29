@@ -101,6 +101,28 @@ class TraceSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class CheckSettings:
+    """Where each check that is a script gets a new scratch folder of its own.
+
+    It sits beside the run's scratch folder, never in it, the store or the
+    work folder, so no command of a run can write where a check runs.
+    """
+
+    scratch_dir: str
+
+
+@dataclass(frozen=True, slots=True)
+class ServiceSettings:
+    """What bounds the service in one UTC day: dollars on model calls, and runs.
+
+    Neither is part of the config id: they bound the service, not a run.
+    """
+
+    daily_dollars: float
+    daily_runs: int
+
+
+@dataclass(frozen=True, slots=True)
 class _Sections:
     """The settings file's sections that are tables of their own."""
 
@@ -110,6 +132,8 @@ class _Sections:
     traces: TraceSettings
     context: ContextSettings
     memory: MemorySettings
+    checks: CheckSettings
+    service: ServiceSettings
 
 
 @dataclass(frozen=True, slots=True)
@@ -143,6 +167,8 @@ class Config:
     memory: MemorySettings
     settings_dir: str
     checkout: str
+    checks: CheckSettings
+    service: ServiceSettings
     stored_as: str | None
 
     @property
@@ -185,15 +211,19 @@ def load_config(path: Path) -> Config:
     check_table(models, routes, sections.run.model_max_output)
     check_traces(sections.traces)
     check_memory(sections.memory)
+    check_service(sections.service)
     home = Path.home()
     store = dataclasses.replace(
         sections.store, dir=str(store_folder(sections.store.dir, home))
     )
     tools = tool_settings(sections.tools, home)
     context = context_settings(sections.context, home)
+    checks = CheckSettings(
+        str(_tool_folder("checks.scratch_dir", sections.checks.scratch_dir, home))
+    )
     settings_dir = str(path.resolve().parent)
     checkout = str(checked_checkout(REPO_ROOT))
-    check_across(store, tools, context, (settings_dir, checkout))
+    check_across(store, tools, context, checks, (settings_dir, checkout))
     on_ladders = {name for route in routes for name in route.models}
     profiles = {
         entry.name: entry.profile for entry in models if entry.name in on_ladders
@@ -212,6 +242,8 @@ def load_config(path: Path) -> Config:
         sections.memory,
         settings_dir,
         checkout,
+        checks,
+        sections.service,
         None,
     )
 
@@ -223,7 +255,8 @@ class Place:
     `servers` says where each local model's server is, by the model's
     name. `work_dir`, `scratch_dir` and `shell_path` are the tools' place,
     and `own_dir` your own folder, each filled in as `load_config` fills
-    it. `settings_dir` and `checkout` are as in `Config`.
+    it. `checks` and `service` are as in `Config`: neither is part of a
+    stored config. `settings_dir` and `checkout` are as in `Config`.
     """
 
     store: StoreSettings
@@ -233,6 +266,8 @@ class Place:
     scratch_dir: str
     shell_path: str
     own_dir: str
+    checks: CheckSettings
+    service: ServiceSettings
     settings_dir: str
     checkout: str
 
@@ -241,8 +276,9 @@ def read_place(path: Path) -> Place:
     """Read where runs happen from the settings file at `path`, and nothing else.
 
     Raises ValueError as `load_config` does for the store, the traces, the
-    local servers, the tool folders, the command PATH and your own folder's
-    path. The tables that say how a run behaves are your draft and are not
+    local servers, the tool folders, the command PATH, your own folder's
+    path, the checks' scratch folder and the service's daily caps.
+    The tables that say how a run behaves are your draft and are not
     read, so a draft whose behaviour does not load stops no run of the
     config in use. A hidden character anywhere in the file still stops
     every run, since the file is checked whole before any part is read.
@@ -265,6 +301,11 @@ def read_place(path: Path) -> Place:
     own_dir = _absolute(
         "context.own_dir", _place_text(plain, "context", "own_dir"), home
     )
+    checks_dir = _tool_folder(
+        "checks.scratch_dir", _place_text(plain, "checks", "scratch_dir"), home
+    )
+    service = from_plain(ServiceSettings, plain.get("service"))
+    check_service(service)
     return Place(
         store=dataclasses.replace(store, dir=str(store_folder(store.dir, home))),
         traces=traces,
@@ -273,6 +314,8 @@ def read_place(path: Path) -> Place:
         scratch_dir=str(scratch_dir),
         shell_path=shell_path,
         own_dir=str(own_dir),
+        checks=CheckSettings(str(checks_dir)),
+        service=service,
         settings_dir=str(path.resolve().parent),
         checkout=str(checked_checkout(REPO_ROOT)),
     )
@@ -313,6 +356,19 @@ def check_run(run: RunSettings) -> None:
             raise ValueError(f"{name} must be at least 1, not {value}")
     if run.model_retries < 0:
         raise ValueError(f"run.model_retries must not be negative: {run.model_retries}")
+
+
+def check_service(service: ServiceSettings) -> None:
+    """Raise ValueError for a daily cap out of its range."""
+    if not 0 < service.daily_dollars <= 100:
+        raise ValueError(
+            f"service.daily_dollars must be above 0 and at most 100,"
+            f" not {service.daily_dollars}"
+        )
+    if not 1 <= service.daily_runs <= 10_000:
+        raise ValueError(
+            f"service.daily_runs must be from 1 to 10,000, not {service.daily_runs}"
+        )
 
 
 def check_traces(traces: TraceSettings) -> None:
@@ -412,21 +468,24 @@ def check_across(
     store: StoreSettings,
     tools: ToolSettings,
     context: ContextSettings,
+    checks: CheckSettings,
     protected: tuple[str, str],
 ) -> None:
     """Raise ValueError for settings of two sections that do not fit together.
 
-    No two of the store, the two tool folders and your own folder may be
-    the same, or one inside another: a tool can write in its folders, and
-    nothing a tool can write may lie in your own folder or the store.
-    `protected` is the settings file's folder and the checkout, and no tool
-    folder may be either of them, hold one or lie in one. They are compared
-    as the policy compares a path, without case.
+    No two of the store, the two tool folders, the checks' scratch folder
+    and your own folder may be the same, or one inside another: a tool or
+    a check can write in its folders, and nothing either can write may lie
+    in another of them. `protected` is the settings file's folder and the
+    checkout, and no folder a tool or a check writes in may be either of
+    them, hold one or lie in one. They are compared as the policy compares
+    a path, without case.
     """
     folders = {
         "store.dir": Path(store.dir).resolve(),
         "tools.work_dir": Path(tools.work_dir).resolve(),
         "tools.scratch_dir": Path(tools.scratch_dir).resolve(),
+        "checks.scratch_dir": Path(checks.scratch_dir).resolve(),
         "context.own_dir": Path(context.own_dir).resolve(),
     }
     for name, folder in folders.items():
@@ -451,7 +510,7 @@ def _check_protected(folders: dict[str, Path], protected: tuple[str, str]) -> No
     named = dict(
         zip(("the settings file's folder", "the checkout"), protected, strict=True)
     )
-    for name in ("tools.work_dir", "tools.scratch_dir"):
+    for name in ("tools.work_dir", "tools.scratch_dir", "checks.scratch_dir"):
         folder = str(folders[name])
         for other, place in named.items():
             if in_protected(folder, "/", (place,)):

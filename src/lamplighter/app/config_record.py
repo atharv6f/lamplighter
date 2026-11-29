@@ -200,7 +200,13 @@ def config_from_record(record: JsonObject, place: Place) -> Config:
         shell_path=place.shell_path,
     )
     context = dataclasses.replace(behaviour.context, own_dir=place.own_dir)
-    check_across(place.store, tools, context, (place.settings_dir, place.checkout))
+    check_across(
+        place.store,
+        tools,
+        context,
+        place.checks,
+        (place.settings_dir, place.checkout),
+    )
     # The models of the ladders, as `load_config` counts the front with.
     on_ladders = {name for route in behaviour.routes for name in route.models}
     profiles = {
@@ -229,6 +235,8 @@ def config_from_record(record: JsonObject, place: Place) -> Config:
         memory=behaviour.memory,
         settings_dir=place.settings_dir,
         checkout=place.checkout,
+        checks=place.checks,
+        service=place.service,
         stored_as=config_record_id(record),
     )
 

@@ -1,0 +1,724 @@
+"""The service: carries every session on, takes your messages, and sends replies."""
+
+import asyncio
+import logging
+import os
+import signal
+from collections.abc import Awaitable, Callable, Iterable, Mapping
+from dataclasses import dataclass, replace
+from datetime import timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from lamplighter.adapters.heartbeat_ping import HeartbeatPing
+from lamplighter.adapters.socket_terminal import (
+    SocketTerminals,
+    TerminalConnection,
+    UndoAsk,
+)
+from lamplighter.adapters.telegram import TelegramChannel, has_token_form
+from lamplighter.app.chat import Stores, Tooling, check_schemas, listed, run_spec
+from lamplighter.app.config import Config
+from lamplighter.app.health_watch import HealthWatch
+from lamplighter.app.heartbeat_file import last_alive
+from lamplighter.app.heartbeat_watch import HeartbeatWatch
+from lamplighter.app.job_ticker import JobParts, JobTicker, job_spec, run_limits
+from lamplighter.app.joined_tools import JoinedTools
+from lamplighter.app.owner import Owner, read_owner, zone_of
+from lamplighter.app.policy_settings import check_rules
+from lamplighter.app.progress import session_progress_lines
+from lamplighter.app.safe_mode import SAFE_NOTICE, clear_starts, count_start
+from lamplighter.app.service_status import StatusParts, status_of
+from lamplighter.app.service_undo import answer_undo
+from lamplighter.app.single_instance import lock_store
+from lamplighter.app.terminal_link import LinkParts, TerminalLink
+from lamplighter.app.ticker import TickerParts, run_ticker
+from lamplighter.app.tool_folders import make_tool_folders
+from lamplighter.core import (
+    ChatIntake,
+    DailyCaps,
+    Deps,
+    JobSessions,
+    OpenQuestions,
+    ReadySessions,
+    RouteDeps,
+    RunningSessions,
+    RunSpec,
+    Sender,
+    SenderParts,
+    SessionChannels,
+    TraceProjector,
+    UndoDeps,
+    Worker,
+    WorkerParts,
+    project_while_open,
+    run_chat_intake,
+    run_safe_intake,
+    undo_deps,
+)
+from lamplighter.ports import (
+    BlobStore,
+    Channel,
+    Clock,
+    Conversations,
+    Failure,
+    HealthCheck,
+    IdSource,
+    JobLedger,
+    ModelClient,
+    OccurrenceRow,
+    Secret,
+    ToolProvider,
+    TraceCursor,
+    TraceSink,
+)
+
+EXIT_CRASH = 70
+EXIT_STORE = 74
+EXIT_LOCK_HELD = 75
+LOCK_HELD = "Another process holds the store."
+NO_UNDOER = "This service's tools cannot put files back, so it cannot undo."
+OFF_A_DAY = (
+    "The service was off for more than a day. Telegram keeps messages for a day,"
+    " so older ones may be lost."
+)
+# The whole polite stop, and the part of it the sender may take.
+STOP_BOUND_S = 20.0
+SENDER_BOUND_S = 5.0
+# How long a cancelled task is waited for. One that does not end by then,
+# such as a thread stuck in a write, is left: what is saved is safe after
+# a kill, and the stop must keep its bound.
+CANCEL_BOUND_S = 5.0
+_OFF_FOR = timedelta(hours=24)
+_STOP_SIGNALS = (signal.SIGTERM, signal.SIGINT)
+_UTC = ZoneInfo("UTC")
+_log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class ServiceStores:
+    """The chat's stores, the conversations of chats that are not sessions, the jobs."""
+
+    stores: Stores
+    conversations: Conversations
+    jobs: JobLedger
+
+
+@dataclass(frozen=True)
+class ServiceParts:
+    """What the service is built from beside the settings. A test gives its own.
+
+    The parts are those of `ChatParts`, with these. `job_tools(ledger,
+    zone)` gives the tool that proposes a job, on the store's ledger and
+    your zone, or None when none is set. `open_stores` opens the stores
+    once the folder is locked. `telegram_token` is the bot's token
+    from the Keychain, or None when it could not be read, and
+    `telegram(token, owner)` makes the Telegram channel. `terminals(folder)`
+    makes the socket in the store that a chat attaches to. `ping` is the
+    heartbeat ping, or None with no ping URL, and `phoenix` the health
+    check of the trace store, or None when traces go nowhere. `pid` is this
+    process's id, for the count of starts.
+    """
+
+    models: Mapping[str, ModelClient]
+    health: Mapping[str, HealthCheck]
+    tooling: Callable[[BlobStore], Tooling]
+    private_tooling: Callable[[BlobStore], Tooling]
+    job_tools: Callable[[JobLedger, str | None], ToolProvider]
+    clock: Clock
+    ids: IdSource
+    open_stores: Callable[[Path], ServiceStores | Failure]
+    telegram_token: Secret | None
+    telegram: Callable[[Secret, Owner], TelegramChannel]
+    terminals: Callable[[Path], SocketTerminals]
+    ping: HeartbeatPing | None
+    phoenix: HealthCheck | None
+    sink: TraceSink
+    cursor: TraceCursor
+    code_revision: str
+    pid: int
+
+
+def serve(config: Config, parts: ServiceParts) -> int:
+    """Run the service in this process until it is stopped, and give the exit code.
+
+    0 after a polite stop, 75 when another process holds the store, 74
+    when a store fails, and 70 after an exception, which is a bug.
+    """
+    os.umask(0o077)
+    loop = asyncio.new_event_loop()
+    try:
+        return loop.run_until_complete(run_service(config, parts))
+    except Exception:
+        _log.exception("The service crashed.")
+        return EXIT_CRASH
+    finally:
+        # Not `asyncio.run`, which waits for every task left at the end
+        # however long it takes. A task a stop past its bound left is not
+        # waited for, since what is saved is safe after a kill.
+        if not asyncio.all_tasks(loop):
+            loop.close()
+
+
+async def run_service(config: Config, parts: ServiceParts) -> int:
+    """Run the service in the running loop, as `serve` does, but let exceptions out.
+
+    The store's lock is held, and its stores open, until it returns.
+    """
+    folder = Path(config.store.dir)
+    held = lock_store(folder)
+    if held is None:
+        _log.error(LOCK_HELD)
+        return EXIT_LOCK_HELD
+    # A stop asked for while the service starts is kept for when it serves,
+    # so it still ends politely, with exit 0.
+    stopping = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for signal_number in _STOP_SIGNALS:
+        loop.add_signal_handler(signal_number, stopping.set)
+    try:
+        # Counted before anything else can fail, so a start that crashes
+        # at once still counts.
+        safe = count_start(folder, parts.clock.now(), parts.pid)
+        if isinstance(safe, Failure):
+            return _store_failed(safe)
+        opened = parts.open_stores(folder)
+        if isinstance(opened, Failure):
+            return _store_failed(opened)
+        try:
+            return await _with_telegram(config, folder, opened, safe, stopping, parts)
+        finally:
+            opened.stores.close()
+    finally:
+        for signal_number in _STOP_SIGNALS:
+            loop.remove_signal_handler(signal_number)
+        os.close(held)
+
+
+async def _with_telegram(
+    config: Config,
+    folder: Path,
+    opened: ServiceStores,
+    safe: bool,
+    stopping: asyncio.Event,
+    parts: ServiceParts,
+) -> int:
+    owner = _owner(folder)
+    telegram = _telegram(owner, parts)
+    try:
+        if telegram is not None:
+            alive = last_alive(folder)
+            if alive is not None and parts.clock.now() - alive > _OFF_FOR:
+                await _notice(telegram, OFF_A_DAY)
+        service = _Service(config, folder, opened, parts, telegram, owner, stopping)
+        return await service.run(safe)
+    finally:
+        if telegram is not None:
+            await telegram.close()
+
+
+def _owner(folder: Path) -> Owner | None:
+    owner = read_owner(folder)
+    if owner is None:
+        _log.warning("There is no owner.toml, so the service runs without Telegram.")
+        return None
+    if isinstance(owner, Failure):
+        _log.warning("Telegram is off: %s", owner.message)
+        return None
+    return owner
+
+
+def _telegram(owner: Owner | None, parts: ServiceParts) -> TelegramChannel | None:
+    if owner is None:
+        return None
+    token = parts.telegram_token
+    if token is None:
+        _log.warning("Telegram is off: its token could not be read.")
+        return None
+    if not has_token_form(token):
+        _log.warning("Telegram is off: its token in the Keychain has the wrong form.")
+        return None
+    return parts.telegram(token, owner)
+
+
+def _with_job_tools(tooling: Tooling, jobs: ToolProvider) -> Tooling:
+    # The job tool writes only the store's jobs file, so it needs no wall,
+    # and undo never puts that file back. The undoer stays the tools' own.
+    return replace(tooling, tools=JoinedTools(tooling.tools, jobs))
+
+
+def _zone(owner: Owner) -> ZoneInfo:
+    zone = zone_of(owner.zone)
+    # read_owner has checked the name, so this is a zone.
+    assert not isinstance(zone, Failure), zone
+    return zone
+
+
+async def _notice(telegram: TelegramChannel, text: str) -> None:
+    # A service notice belongs to no session, so it goes straight and is
+    # never sent again: a lost one is lost.
+    await telegram.tell(text)
+    _log.info("A service notice was sent to Telegram: %s", text.split(",")[0])
+
+
+def _store_failed(failure: Failure) -> int:
+    _log.error("A store failed: %s", failure.message)
+    return EXIT_STORE
+
+
+class _Service:
+    # The tasks of one start of the service, and how they end.
+
+    def __init__(
+        self,
+        config: Config,
+        folder: Path,
+        opened: ServiceStores,
+        parts: ServiceParts,
+        telegram: TelegramChannel | None,
+        owner: Owner | None,
+        stopping: asyncio.Event,
+    ) -> None:
+        self._config = config
+        self._folder = folder
+        self._opened = opened
+        self._parts = parts
+        self._telegram = telegram
+        self._zone = _UTC if owner is None else _zone(owner)
+        # A proposed job's first file needs a zone you set, never a guess.
+        self._owner_zone = None if owner is None else owner.zone
+        self._stopping = stopping
+        self._up_at = parts.clock.monotonic()
+        self._up_since = parts.clock.now()
+        stores = opened.stores
+        self._caps = DailyCaps(
+            stores.log,
+            parts.clock,
+            config.service.daily_dollars,
+            config.service.daily_runs,
+        )
+        self._job_sessions = JobSessions(opened.jobs)
+        self._channels = SessionChannels(stores.log, self._job_sessions)
+        self._ready = ReadySessions()
+        self._questions = OpenQuestions()
+        self._running = RunningSessions()
+        # Made only outside safe mode, where something may run.
+        self._worker: Worker | None = None
+        # The parts an undo uses, made with the worker when its tools have
+        # an undoer. A connection can come before the worker is made, so an
+        # undo waits for it.
+        self._undo: UndoDeps | None = None
+        self._worker_made = asyncio.Event()
+        # Made at the start, when it is known whether it is in safe mode.
+        self._link: TerminalLink | None = None
+        self._safe = False
+        self._heartbeat = (
+            None
+            if parts.ping is None
+            else HeartbeatWatch(parts.ping, parts.clock, self._unwell)
+        )
+        self._health = HealthWatch(_watched(parts), parts.clock, self._told)
+        self._sender = Sender(
+            SenderParts(
+                stores.outbox, stores.log, parts.clock, self._channels, self._pick
+            )
+        )
+        self._jobs = JobTicker(self._job_parts())
+
+    def _job_parts(self) -> JobParts:
+        stores = self._opened.stores
+        return JobParts(
+            folder=self._folder,
+            ledger=self._opened.jobs,
+            inbox=stores.inbox,
+            outbox=stores.outbox,
+            log=stores.log,
+            clock=self._parts.clock,
+            limits=run_limits(self._config),
+            local_models=self._parts.health,
+            tell=self._told,
+            wake=self._woken,
+        )
+
+    async def run(self, safe: bool) -> int:
+        self._safe = safe
+        link = TerminalLink(self._link_parts(safe))
+        self._link = link
+        terminals = self._parts.terminals(self._folder)
+        try:
+            opened = await terminals.open(link.handle)
+            if opened is not None:
+                return _store_failed(opened)
+            if safe:
+                return await self._in_safe_mode(link)
+            return await self._serving(link, terminals)
+        finally:
+            await terminals.close()
+
+    def _link_parts(self, safe: bool) -> LinkParts:
+        stores = self._opened.stores
+        return LinkParts(
+            log=stores.log,
+            inbox=stores.inbox,
+            outbox=stores.outbox,
+            channels=self._channels,
+            questions=self._questions,
+            running=self._running,
+            ids=self._parts.ids,
+            wake_worker=self._wake_worker,
+            wake_sender=self._sender.wake.wake,
+            is_working=lambda session_id: self._ready.working == session_id,
+            status=lambda: self._status(safe, leaves_mac=False),
+            refusing=SAFE_NOTICE if safe else None,
+            jobs=self._job_sessions,
+            zone=self._zone,
+            undo=self._answer_undo,
+        )
+
+    async def _answer_undo(self, connection: TerminalConnection, ask: UndoAsk) -> None:
+        await self._worker_made.wait()
+        worker, undo = self._worker, self._undo
+        if worker is None:
+            raise ValueError("the worker is made before it is said to be")
+        if undo is None:
+            await connection.refuse(NO_UNDOER)
+            return
+        await answer_undo(connection, ask, worker, undo)
+
+    def _wake_worker(self) -> None:
+        if self._worker is not None:
+            self._worker.wake.wake()
+
+    def _pick(self, channel: str, session_id: str) -> Channel | None:
+        if channel == "telegram":
+            return self._telegram
+        if channel == "terminal" and self._link is not None:
+            return self._link.channel_of(session_id)
+        return None
+
+    async def _in_safe_mode(self, link: TerminalLink) -> int:
+        tasks: dict[str, asyncio.Task[Failure | None]] = {
+            "ticker": asyncio.ensure_future(run_ticker(self._ticker_parts(True))),
+            "socket": asyncio.ensure_future(_failure_of(link.until_failed())),
+        }
+        if self._telegram is not None:
+            await _notice(self._telegram, SAFE_NOTICE)
+            intake = self._intake(self._telegram, True)
+            tasks["intake"] = asyncio.ensure_future(
+                run_safe_intake(intake, SAFE_NOTICE)
+            )
+        try:
+            return await self._until_stopped(tasks)
+        finally:
+            await _cancel(tasks.values(), self._parts.clock)
+
+    async def _serving(self, link: TerminalLink, terminals: SocketTerminals) -> int:
+        built = self._built(link)
+        if isinstance(built, int):
+            return built
+        worker, executors = built
+        # The sender's own first round sends again what a kill cut off: the
+        # outbox gives the oldest rows first, so they still go before any new.
+        marked = await worker.mark_unfinished()
+        if marked is None:
+            marked = await self._jobs.begin()
+        if marked is not None:
+            return _store_failed(marked)
+        tasks = self._tasks(worker, link)
+        try:
+            ended = await self._until_stopped(tasks)
+            if ended != 0:
+                return ended
+            await self._stop_politely(tasks, executors, terminals)
+            return 0
+        finally:
+            # A failure, a crash or a stop that took too long leaves tasks
+            # and commands running, which must not outlive the stores.
+            _kill_all(executors)
+            await _cancel(tasks.values(), self._parts.clock)
+
+    def _built(
+        self, link: TerminalLink
+    ) -> tuple[Worker, tuple[Tooling, Tooling]] | int:
+        # The tools and the worker, or the exit code when the settings
+        # name tool folders the service cannot use.
+        refused = make_tool_folders(self._config.tools)
+        if refused is not None:
+            _log.error("The tools cannot start: %s", refused)
+            return EXIT_CRASH
+        parts = self._parts
+        stores = self._opened.stores
+        jobs = parts.job_tools(self._opened.jobs, self._owner_zone)
+        tooling = _with_job_tools(parts.tooling(stores.blobs), jobs)
+        private = _with_job_tools(parts.private_tooling(stores.blobs), jobs)
+        for each in (tooling, private):
+            check_schemas(each.tools)
+            check_rules(
+                self._config.policy.rules, listed(each.tools, self._config.memory)
+            )
+        specs = {
+            False: run_spec(self._config, tooling, parts.code_revision, False),
+            True: run_spec(self._config, private, parts.code_revision, True),
+        }
+
+        def spec_of_job(row: OccurrenceRow, session_private: bool) -> RunSpec:
+            revision = parts.code_revision
+            return job_spec(
+                self._config, row, tooling, private, revision, session_private
+            )
+
+        deps = self._deps(tooling, link)
+        worker = Worker(
+            WorkerParts(
+                deps=deps,
+                private_deps=self._deps(private, link),
+                spec=specs.__getitem__,
+                jobs=self._job_sessions,
+                job_spec=spec_of_job,
+                settled=self._jobs.settled,
+                ready=self._ready,
+                questions=self._questions,
+                channels=self._channels,
+                sender=self._sender,
+                pick=self._pick,
+                zone=self._zone,
+            )
+        )
+        self._worker = worker
+        self._undo = undo_deps(deps)
+        self._worker_made.set()
+        return worker, (tooling, private)
+
+    def _deps(self, tooling: Tooling, link: TerminalLink) -> Deps:
+        parts = self._parts
+        stores = self._opened.stores
+        return Deps(
+            log=stores.log,
+            inbox=stores.inbox,
+            outbox=stores.outbox,
+            models=parts.models,
+            health=parts.health,
+            tools=tooling.tools,
+            ledger=stores.ledger,
+            blobs=stores.blobs,
+            memory=stores.memory,
+            clock=parts.clock,
+            ids=parts.ids,
+            # A run's lines go to the chat attached to its session, if any.
+            observers=session_progress_lines(link.show_line),
+            running=self._running,
+            looks_secret=stores.looks_secret,
+            daily_cap=self._caps,
+            undoer=tooling.undoer,
+        )
+
+    def _tasks(
+        self, worker: Worker, link: TerminalLink
+    ) -> dict[str, asyncio.Task[Failure | None]]:
+        parts = self._parts
+        projector = TraceProjector(self._opened.stores.log, parts.sink, parts.cursor)
+        tasks: dict[str, asyncio.Task[Failure | None]] = {
+            "sender": asyncio.ensure_future(self._sender.run()),
+            "worker": asyncio.ensure_future(_failure_of(worker.run())),
+            "projector": asyncio.ensure_future(_projecting(projector, parts.clock)),
+            "socket": asyncio.ensure_future(_failure_of(link.until_failed())),
+        }
+        if self._telegram is not None:
+            intake = self._intake(self._telegram, False)
+            tasks["intake"] = asyncio.ensure_future(run_chat_intake(intake))
+        tasks["ticker"] = asyncio.ensure_future(run_ticker(self._ticker_parts(False)))
+        return tasks
+
+    def _intake(self, telegram: TelegramChannel, safe: bool) -> ChatIntake:
+        stores = self._opened.stores
+        worker = self._worker
+        routes = RouteDeps(
+            outbox=stores.outbox,
+            inbox=stores.inbox,
+            conversations=self._opened.conversations,
+            open_questions=self._questions.for_routing,
+            working_session=(
+                (lambda channel: None) if worker is None else worker.working_session
+            ),
+        )
+        return ChatIntake(
+            channel=telegram,
+            inbox=stores.inbox,
+            routes=routes,
+            running=self._running,
+            wake=(lambda: None) if worker is None else worker.wake.wake,
+            tell=telegram.tell,
+            status=lambda: self._status(safe, leaves_mac=True),
+        )
+
+    def _ticker_parts(self, safe: bool) -> TickerParts:
+        # In safe mode nothing is called that could be down, so nothing
+        # is watched: the ping alone says the service is unwell.
+        pinging = () if self._heartbeat is None else (self._heartbeat,)
+        return TickerParts(
+            folder=self._folder,
+            clock=self._parts.clock,
+            up_at=self._up_at,
+            safe_mode=safe,
+            woken=self._woken,
+            watchers=pinging if safe else (*pinging, self._health),
+            jobs=None if safe else self._jobs.tick,
+        )
+
+    def _unwell(self) -> bool:
+        # The fail URL is pinged in safe mode, and while another program
+        # reads the bot's messages, so Healthchecks.io alerts you.
+        taken = self._telegram is not None and self._telegram.taken_since is not None
+        return self._safe or taken
+
+    async def _told(self, text: str) -> None:
+        if self._telegram is not None:
+            await _notice(self._telegram, text)
+
+    def _woken(self) -> None:
+        self._sender.wake.wake()
+        self._wake_worker()
+
+    async def _status(self, safe: bool, leaves_mac: bool) -> str:
+        return await status_of(
+            StatusParts(
+                log=self._opened.stores.log,
+                clock=self._parts.clock,
+                zone=self._zone,
+                caps=self._caps,
+                ready=self._ready,
+                questions=self._questions,
+                sender=self._sender,
+                up_since=self._up_since,
+                telegram=self._telegram,
+                heartbeat=self._heartbeat,
+                health=self._health,
+                jobs=self._jobs.reading,
+            ),
+            safe,
+            leaves_mac,
+        )
+
+    async def _until_stopped(
+        self, tasks: dict[str, asyncio.Task[Failure | None]]
+    ) -> int:
+        # 0 once a stop is asked for, or the exit code when a task fails.
+        # A task that raised raises here, which ends the service as a crash.
+        stop = asyncio.ensure_future(self._stopping.wait())
+        try:
+            waiting = set(tasks.values())
+            while waiting:
+                done, _ = await asyncio.wait(
+                    {*waiting, stop}, return_when=asyncio.FIRST_COMPLETED
+                )
+                if stop in done:
+                    return 0
+                for task in waiting & done:
+                    waiting.discard(task)
+                    failed = task.result()
+                    if failed is not None:
+                        return _store_failed(failed)
+            await stop
+            return 0
+        finally:
+            stop.cancel()
+
+    async def _stop_politely(
+        self,
+        tasks: dict[str, asyncio.Task[Failure | None]],
+        executors: tuple[Tooling, Tooling],
+        terminals: SocketTerminals,
+    ) -> None:
+        clock = self._parts.clock
+        stopped = asyncio.ensure_future(self._in_order(tasks, executors, terminals))
+        bound = asyncio.ensure_future(clock.sleep(STOP_BOUND_S))
+        await asyncio.wait({stopped, bound}, return_when=asyncio.FIRST_COMPLETED)
+        bound.cancel()
+        if stopped.done():
+            stopped.result()
+        else:
+            # Past its bound the stop is still polite: the commands are
+            # ended now, and the caller leaves what is left.
+            _log.warning("The stop took too long. Ending the commands and leaving.")
+            stopped.cancel()
+            _kill_all(executors)
+        cleared = clear_starts(self._folder)
+        if cleared is not None:
+            _log.error("The count of starts could not be emptied: %s", cleared.message)
+
+    async def _in_order(
+        self,
+        tasks: dict[str, asyncio.Task[Failure | None]],
+        executors: tuple[Tooling, Tooling],
+        terminals: SocketTerminals,
+    ) -> None:
+        intake = tasks.get("intake")
+        clock = self._parts.clock
+        await _cancel(() if intake is None else (intake,), clock)
+        # No line comes in after this, from Telegram or from a chat.
+        await terminals.close()
+        # Closing a connection does not end the task that answers it, so
+        # an undo waiting for a turn would begin once the worker ends.
+        if self._link is not None:
+            await self._link.end_undos()
+        await _cancel((tasks["worker"],), clock)
+        _kill_all(executors)
+        self._sender.stop()
+        sender = tasks["sender"]
+        bound = asyncio.ensure_future(clock.sleep(SENDER_BOUND_S))
+        await asyncio.wait({sender, bound}, return_when=asyncio.FIRST_COMPLETED)
+        bound.cancel()
+        await _cancel(tasks.values(), clock)
+
+
+def _watched(parts: ServiceParts) -> dict[str, HealthCheck]:
+    # The programs beside the service, by the names you are told.
+    checks: dict[str, HealthCheck] = {}
+    if parts.phoenix is not None:
+        checks["Phoenix"] = parts.phoenix
+    models = sorted(parts.health.items())
+    for name, check in models:
+        checks["Local model" if len(models) == 1 else f"Local model {name}"] = check
+    return checks
+
+
+async def _failure_of(work: Awaitable[Failure]) -> Failure | None:
+    return await work
+
+
+async def _projecting(projector: TraceProjector, clock: Clock) -> Failure | None:
+    # The spans are a view of the log: their failure is told and the
+    # service goes on, and a bug in the projector must not end it.
+    def first_failure(failure: Failure) -> None:
+        _log.warning("Spans are not being sent: %s", failure.kind)
+
+    def ended(failure: Failure) -> None:
+        _log.warning("Sending spans stopped: %s", failure.kind)
+
+    try:
+        await project_while_open(projector.run_pass, clock, first_failure, ended)
+    except Exception:
+        _log.exception("Sending spans stopped after an error in the projector.")
+    return None
+
+
+async def _cancel(tasks: Iterable[asyncio.Task[Failure | None]], clock: Clock) -> None:
+    # Cancels each task and waits for them, at most `CANCEL_BOUND_S`.
+    waiting = [task for task in tasks if not task.done()]
+    for task in waiting:
+        task.cancel()
+    if not waiting:
+        return
+    ended = asyncio.ensure_future(asyncio.wait(waiting))
+    bound = asyncio.ensure_future(clock.sleep(CANCEL_BOUND_S))
+    await asyncio.wait({ended, bound}, return_when=asyncio.FIRST_COMPLETED)
+    bound.cancel()
+    ended.cancel()
+    left = sum(1 for task in waiting if not task.done())
+    if left:
+        _log.warning("%d tasks did not end when cancelled, and are left.", left)
+
+
+def _kill_all(executors: tuple[Tooling, Tooling]) -> None:
+    for tooling in executors:
+        tooling.executor.kill_all()

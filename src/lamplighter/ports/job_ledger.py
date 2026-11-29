@@ -93,8 +93,12 @@ class JobLedger(Protocol):
       `due_at` first, then by key.
     - `rows` gives the rows with `due_at` at or after `since`, newest first,
       then by key, at most `limit` of them.
+    - `due_between` gives every row with `due_at` at or after `start` and
+      before `end`, oldest first, then by key.
     - `newest_due` gives the newest `due_at` of each job id the ledger has
       ever held a row for.
+    - `of_session` gives the claimed row whose session is the one named, in
+      its state now, or None when no row names that session.
     - An expected failure is returned, never raised.
     """
 
@@ -127,6 +131,16 @@ class JobLedger(Protocol):
 
     async def rows(self, since: str, limit: int) -> tuple[OccurrenceRow, ...] | Failure:
         """Give the rows due at or after `since`, newest first."""
+        ...
+
+    async def due_between(
+        self, start: str, end: str
+    ) -> tuple[OccurrenceRow, ...] | Failure:
+        """Give every row due at or after `start` and before `end`, oldest first."""
+        ...
+
+    async def of_session(self, session_id: str) -> OccurrenceRow | None | Failure:
+        """Give the row whose run is that session, or None for any other session."""
         ...
 
 

@@ -44,6 +44,7 @@ from lamplighter.ports import (
     from_plain,
     output_id,
 )
+from tests.footer_kit import not_run_footed, passed
 from tests.kill_kit import Killed
 from tests.ladder_kit import FRONTIER, LADDER, LOCAL, private
 from tests.loop_kit import Loop, in_memory, stop_now
@@ -204,7 +205,7 @@ def test_a_session_past_its_limit_trims_then_compacts_and_ends_well() -> None:
         # Every page was read once, in order, and the answer came last.
         pages = [e.payload["text"] for e in events if e.type == "tool_result"]
         assert pages == [page_text(n) for n in range(1, 25)]
-        assert [r.text for r in await loop.due()] == ["Read them all."]
+        assert [r.text for r in await loop.due()] == [passed("Read them all.")]
 
     asyncio.run(scenario())
 
@@ -393,9 +394,10 @@ def test_a_stop_during_the_summary_call_saves_nothing_more_and_ends_cancelled() 
         assert isinstance(ended, TurnEnd) and ended.reason == "cancelled", ended
         assert model.summaries == 1
         events = await loop.events(SESSION)
-        assert types(events)[-4:] == [
+        assert types(events)[-5:] == [
             "compaction_request",
             "cancelled",
+            "check_verdict",
             "reply_ready",
             "run_end",
         ]
@@ -431,15 +433,19 @@ def test_a_failed_summary_ends_the_run_with_its_notice_and_runs_no_tool(
         ended = await asked(loop)
         assert isinstance(ended, TurnEnd) and ended.reason == "failed", ended
         events = await loop.events(SESSION)
-        assert types(events)[-4:] == [
+        assert types(events)[-5:] == [
             "compaction_request",
             "compaction",
+            "check_verdict",
             "reply_ready",
             "run_end",
         ]
         assert events[-1].payload["detail"] == "compaction_failed"
         assert [r.text for r in await loop.due()] == [
-            harness_texts.compaction_failed_notice(why)
+            not_run_footed(
+                harness_texts.compaction_failed_notice(why),
+                "failed, compaction_failed",
+            )
         ]
         # The pages read before it, each once, and not the summary's call.
         read = sum(e.type == "tool_result" for e in events)

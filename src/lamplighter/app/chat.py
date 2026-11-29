@@ -11,14 +11,17 @@ from pathlib import Path
 from typing import NoReturn, TextIO
 
 from lamplighter.adapters import TerminalChannel
+from lamplighter.adapters.socket_terminal import SOCKET_FILE
 from lamplighter.app.config import Config
 from lamplighter.app.config_record import config_record
 from lamplighter.app.ctrl_c import CtrlC
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.progress import progress_lines
 from lamplighter.app.single_instance import lock_store
+from lamplighter.app.socket_client import attach
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.core import (
+    DailyCaps,
     Deps,
     MemorySettings,
     RunningSessions,
@@ -55,6 +58,7 @@ from lamplighter.ports import (
     ToolProvider,
     TraceCursor,
     TraceSink,
+    Undoer,
     config_record_id,
     is_id,
 )
@@ -100,6 +104,9 @@ _ENDINGS = (signal.SIGHUP, signal.SIGTERM)
 # The command that brings on the wall's self-test before the first message.
 _FIRST_COMMAND = ("/usr/bin/true",)
 _FIRST_COMMAND_MS = 5_000
+# A frame from the service holds a saved record, and a byte of it takes at
+# most six in JSON, as a control character's escape.
+_ESCAPED_BYTES = 8
 
 
 @dataclass(frozen=True)
@@ -122,10 +129,15 @@ class Stores:
 
 @dataclass(frozen=True)
 class Tooling:
-    """The tools, and the executor that runs their commands behind the wall."""
+    """The tools, and the executor that runs their commands behind the wall.
+
+    `undoer` puts back what the tools did in the work folder, for an undo
+    you said yes to. Tools that never undo, such as a test's, leave it out.
+    """
 
     tools: ToolProvider
     executor: Executor
+    undoer: Undoer | None = None
 
 
 @dataclass(frozen=True)
@@ -164,7 +176,9 @@ def chat(
 ) -> int:
     """Talk to one session until the input ends, and give the exit code.
 
-    With no session id a new session is started. A trace store that is not
+    With no session id a new session is started. When the service runs,
+    the chat attaches to it through the socket in the store, and the
+    service carries the session on. Otherwise a trace store that is not
     on this Mac is refused before anything is made. The store folder is
     made and locked before the store is opened, so a second process is
     refused before it touches anything. `private` keeps every call of the
@@ -173,9 +187,22 @@ def chat(
     """
     if session_id is not None and not is_id(session_id):
         return _refused(f"The session id {session_id!r} breaks the id rule.", parts)
+    folder = Path(config.store.dir)
+    attached = asyncio.run(
+        attach(
+            folder / SOCKET_FILE,
+            session_id,
+            private,
+            parts.terminal,
+            parts.writer,
+            parts.errors,
+            _ESCAPED_BYTES * config.store.max_record_bytes,
+        )
+    )
+    if attached is not None:
+        return attached
     if parts.sink.leaves_this_mac:
         return _refused(OFF_THIS_MAC, parts)
-    folder = Path(config.store.dir)
     held = lock_store(folder)
     if held is None:
         return _refused(LOCK_HELD, parts)
@@ -272,6 +299,13 @@ async def _serve(
         observers=progress_lines(terminal.show_line),
         running=running,
         looks_secret=stores.looks_secret,
+        daily_cap=DailyCaps(
+            stores.log,
+            parts.clock,
+            config.service.daily_dollars,
+            config.service.daily_runs,
+        ),
+        undoer=tooling.undoer,
     )
     projector = TraceProjector(stores.log, parts.sink, parts.cursor)
     failed = await _talk(
@@ -413,8 +447,8 @@ async def _waiting_elsewhere(
 ) -> tuple[int, list[str]] | Failure:
     """Give the count of unsettled actions and the other sessions with work.
 
-    Work waits in a run that has not ended, a message not yet routed, or a
-    reply not yet sent. An action whose outcome is not known no longer
+    Work waits in a run or an undo that has not ended, a message not yet
+    routed, or a reply not yet sent. An action whose outcome is not known no longer
     stops the start: the loop settles its own session's in its first
     passes, and the count tells the person about the rest.
     """

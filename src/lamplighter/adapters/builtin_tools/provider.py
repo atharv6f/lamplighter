@@ -15,6 +15,7 @@ from lamplighter.adapters.builtin_tools import (
 )
 from lamplighter.adapters.builtin_tools.file_change import file_check
 from lamplighter.adapters.builtin_tools.settings import ToolSettings
+from lamplighter.adapters.builtin_tools.tree_copy import FolderCopies
 from lamplighter.adapters.builtin_tools.work_paths import open_work_folder, path_target
 from lamplighter.ports import (
     ActionClass,
@@ -57,7 +58,8 @@ class BuiltinTools:
     always answers with what the thread did. While that thread runs, a
     second change to the same file is refused. Searches and commands run
     through the Executor, behind its wall. `load_skill` is listed only when
-    there is at least one skill to load.
+    there is at least one skill to load. With `copies`, the work folder is
+    copied before each command, so the command can be undone.
     """
 
     def __init__(
@@ -68,8 +70,14 @@ class BuiltinTools:
         clock: Clock,
         web: web_fetch.WebAccess,
         skills: tuple[load_skill.LoadableSkill, ...] = (),
+        *,
+        copies: FolderCopies | None,
     ) -> None:
-        """Work as the settings say. Keep old copies and read cut results in `blobs`."""
+        """Work as the settings say. Keep old copies and read cut results in `blobs`.
+
+        `copies` is None where a copy would not be whole, as in a trial,
+        whose commands write outside the work folder in their container.
+        """
         self._settings = settings
         self._work = open_work_folder(settings.work_dir)
         self._blobs = blobs
@@ -77,6 +85,7 @@ class BuiltinTools:
         self._clock = clock
         self._web = web
         self._skills = skills
+        self._copies = copies
         self._entries = builtin_entries(settings, skills)
         # The probe and the target of each change whose thread has not ended.
         self._at_work: list[tuple[str, str]] = []
@@ -139,7 +148,9 @@ class BuiltinTools:
     ) -> ToolResult | Failure:
         """Run a command, or carry out a file change in a worker thread."""
         if name == "shell":
-            return await shell.run_shell(self._settings, self._executor, arguments)
+            return await shell.run_shell(
+                self._settings, self._executor, arguments, self._copies
+            )
         makers: dict[str, _JobMaker] = {
             "write_file": write_file.write_job,
             "edit_file": edit_file.edit_job,

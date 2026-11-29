@@ -1,6 +1,7 @@
 """The terminal channel: what a typed line becomes, and how a reply looks."""
 
 import asyncio
+import dataclasses
 import threading
 
 import pytest
@@ -8,7 +9,14 @@ import pytest
 from lamplighter.adapters import CountingIds, TerminalChannel
 from lamplighter.adapters import terminal as terminal_module
 from lamplighter.adapters.terminal import PROMPT, REPEAT_LINE, read_lines
-from lamplighter.ports import DeliveryReceipt, Failure, Inbound, Outbound, utc_text
+from lamplighter.ports import (
+    ApprovalAsk,
+    DeliveryReceipt,
+    Failure,
+    Inbound,
+    Outbound,
+    utc_text,
+)
 from tests.fake_clock import FakeClock
 from tests.terminal_kit import Keyboard, Screen, typed
 
@@ -166,6 +174,28 @@ def test_a_reply_is_printed_as_it_is() -> None:
 
 def test_a_notice_is_printed_in_square_brackets() -> None:
     assert shown(out("Stopped.", "notice")) == "[Stopped.]\n"
+
+
+def test_each_line_of_a_notice_is_in_brackets_once_and_a_blank_line_stays() -> None:
+    footed = "Stopped.\nSend a message.\n\n[Check: unknown, claims, necessary only.]"
+    assert shown(out(footed, "notice")) == (
+        "[Stopped.]\n[Send a message.]\n\n[Check: unknown, claims, necessary only.]\n"
+    )
+
+
+def test_a_question_is_printed_in_square_brackets_with_no_buttons() -> None:
+    ask = ApprovalAsk(
+        approval_id="0123456789abcdef",
+        summary="put asks for your yes.",
+        code_reason=None,
+        expires_at="2026-11-26T08:35:12.345Z",
+    )
+    question = dataclasses.replace(
+        out("put asks for your yes. Type yes or no."),
+        kind="approval_request",
+        approval=ask,
+    )
+    assert shown(question) == "[put asks for your yes. Type yes or no.]\n"
 
 
 def test_a_message_that_may_be_a_repeat_says_so_above_it() -> None:

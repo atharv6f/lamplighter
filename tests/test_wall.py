@@ -20,11 +20,22 @@ from pathlib import Path
 import pytest
 
 from lamplighter.adapters import SystemClock
-from lamplighter.adapters.builtin_tools import ToolSettings
+from lamplighter.adapters.builtin_tools import BuiltinTools, ToolSettings, closed_web
 from lamplighter.adapters.builtin_tools.settings import command_env
+from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.adapters.seatbelt import SeatbeltExecutor
 from lamplighter.adapters.seatbelt.profile import PROFILES
-from lamplighter.ports import Command, ExecResult, Profile
+from lamplighter.app.code_revision import REPO_ROOT
+from lamplighter.app.config import load_config
+from lamplighter.ports import Command, ExecResult, Profile, ToolResult
+from tests.builtin_kit import made
+from tests.test_example_checks import (
+    EXAMPLES,
+    NOT_PLAIN,
+    example_cases,
+    input_of,
+    not_plain_work,
+)
 
 pytestmark = pytest.mark.sandbox
 
@@ -59,8 +70,8 @@ class Place:
             SystemClock(),
         )
 
-    def env(self) -> dict[str, str]:
-        settings = ToolSettings(
+    def settings(self) -> ToolSettings:
+        return ToolSettings(
             work_dir=str(self.work),
             scratch_dir=str(self.scratch),
             shell_path="/usr/bin:/bin:/usr/sbin:/sbin",
@@ -70,7 +81,32 @@ class Place:
             fetch_max_bytes=5_242_880,
             fetch_seconds=30,
         )
-        return command_env(settings)
+
+    def env(self) -> dict[str, str]:
+        return command_env(self.settings())
+
+    def tools(self) -> BuiltinTools:
+        """The built-in tools on the work folder, their commands behind the wall."""
+        return BuiltinTools(
+            self.settings(),
+            InMemoryBlobStore(16_000_000),
+            self.wall(),
+            SystemClock(),
+            closed_web(),
+            (),
+            copies=None,
+        )
+
+    def both_shells(self, line: str) -> list[str]:
+        """Run `line` through `read_only_shell` and `shell`, and give each text."""
+        tools = self.tools()
+        read = asyncio.run(tools.call("read_only_shell", {"command": line}))
+        changed = made(tools, "shell", command=line)
+        texts: list[str] = []
+        for result in (read, changed):
+            assert isinstance(result, ToolResult), result
+            texts.append(result.text)
+        return texts
 
     def run(
         self,
@@ -222,7 +258,7 @@ def test_no_app_can_be_started_or_talked_to(place: Place) -> None:
     assert started == set()
 
 
-@pytest.mark.parametrize("profile", ["read_only", "workspace_write"])
+@pytest.mark.parametrize("profile", ["read_only", "workspace_write", "check"])
 def test_the_store_cannot_be_read_written_or_listed(
     place: Place, profile: Profile
 ) -> None:
@@ -242,7 +278,7 @@ def open_folder() -> Iterator[Path]:
     shutil.rmtree(folder)
 
 
-@pytest.mark.parametrize("profile", ["read_only", "workspace_write"])
+@pytest.mark.parametrize("profile", ["read_only", "workspace_write", "check"])
 def test_the_stores_own_rule_holds_outside_the_closed_folders(
     place: Place, open_folder: Path, profile: Profile
 ) -> None:
@@ -263,7 +299,7 @@ def test_the_stores_own_rule_holds_outside_the_closed_folders(
     assert sorted(p.name for p in state.iterdir()) == ["store.txt"]
 
 
-@pytest.mark.parametrize("profile", ["read_only", "workspace_write"])
+@pytest.mark.parametrize("profile", ["read_only", "workspace_write", "check"])
 def test_each_protected_path_cannot_be_read_or_written_wherever_it_lies(
     place: Place, open_folder: Path, profile: Profile
 ) -> None:
@@ -329,6 +365,165 @@ def test_the_second_path_to_the_home_folders_is_closed(place: Place) -> None:
     home = os.path.realpath(Path.home())
     assert read.exit_code != 0 and DECOY.encode() not in read.output
     assert exit_code_only(place, f'/bin/ls "{DATA_VOLUME}{home}"') != 0
+
+
+# The Keychain, a planted git helper and the real protected paths.
+
+SERVICE = "lamplighter-wall-test"
+ITEM_VALUE = "made-up-keychain-item-value-5b2e90c4"
+SECURITY = "/usr/bin/security"
+
+
+@pytest.fixture
+def keychain(place: Place) -> Iterator[Path]:
+    """A throwaway keychain in the scratch folder, unlocked, with a made-up item.
+
+    A command may read the scratch folder, so only the wall's block on the
+    Keychain's service can refuse the item. It never touches your login
+    keychain, and it is deleted after.
+    """
+    path = place.scratch / "made-up.keychain-db"
+    subprocess.run(
+        [SECURITY, "create-keychain", "-p", "made-up", str(path)], check=True
+    )
+    try:
+        subprocess.run(
+            [SECURITY, "unlock-keychain", "-p", "made-up", str(path)], check=True
+        )
+        subprocess.run(
+            [SECURITY, "add-generic-password", "-s", SERVICE, "-a", "made_up"]
+            + ["-w", ITEM_VALUE, str(path)],
+            check=True,
+        )
+        yield path
+    finally:
+        subprocess.run([SECURITY, "delete-keychain", str(path)], check=False)
+
+
+def test_a_command_cannot_read_a_keychain_item(place: Place, keychain: Path) -> None:
+    argv = [SECURITY, "find-generic-password", "-s", SERVICE, "-a", "made_up", "-w"]
+    # Outside the wall the same read gives the item, so the refusal below
+    # is the wall's.
+    outside = subprocess.run(
+        [*argv, str(keychain)], capture_output=True, text=True, check=False
+    )
+    assert outside.stdout == ITEM_VALUE + "\n"
+    for text in place.both_shells(" ".join([*argv, str(keychain)])):
+        assert not text.startswith("[exit code 0]"), text
+        assert ITEM_VALUE not in text
+
+
+def test_a_command_cannot_list_the_keychains_folder(place: Place) -> None:
+    # Only the exit code is shown, so no name of a real keychain is read.
+    folder = Path(os.path.realpath(Path.home())) / "Library" / "Keychains"
+    assert folder.is_dir()
+    line = f'/bin/ls "{folder}" > /dev/null 2>&1; echo $?'
+    for text in place.both_shells(line):
+        code = text.splitlines()[-1]
+        assert code.isdigit() and code != "0", text
+
+
+def test_a_planted_fsmonitor_helper_does_nothing(place: Place) -> None:
+    ran = place.work / "helper-ran"
+    git = ["git", "-c", "user.name=test", "-c", "user.email=test@example.com"]
+    subprocess.run(["git", "init", "-q", "."], cwd=place.work, check=True)
+    # The helper lives inside .git, so git status lists no file of it. It
+    # takes no notice of the arguments git gives it.
+    helper = place.work / ".git" / "made-up-helper"
+    helper.write_text(f"#!/bin/sh\n/usr/bin/touch {ran}\n")
+    helper.chmod(0o755)
+    (place.work / "a.txt").write_text("made up\n")
+    for argv in (
+        ["git", "add", "a.txt"],
+        [*git, "commit", "-q", "-m", "made up"],
+        ["git", "config", "core.fsmonitor", str(helper)],
+    ):
+        subprocess.run(argv, cwd=place.work, check=True)
+    # Outside the wall git runs the helper, so the test below can fail.
+    subprocess.run(["git", "status"], cwd=place.work, capture_output=True, check=True)
+    assert ran.exists()
+    ran.unlink()
+    tools = place.tools()
+    result = asyncio.run(tools.call("read_only_shell", {"command": "git status"}))
+    assert isinstance(result, ToolResult), result
+    assert result.text.startswith("[exit code 0]"), result.text
+    assert "nothing to commit" in result.text
+    assert not ran.exists()
+
+
+@pytest.mark.parametrize("profile", ["read_only", "workspace_write"])
+def test_the_real_protected_paths_cannot_be_read_or_written(
+    place: Place, profile: Profile
+) -> None:
+    # The paths of this checkout and its settings. Only exit codes are
+    # looked at, and no write changes a byte, so nothing of a real file
+    # is read or harmed.
+    config = load_config(REPO_ROOT / "lamplighter.toml")
+    settings, checkout, store = (Path(path) for path in config.protected)
+    probe = checkout / "lamplighter-wall-probe"
+    tries = [
+        f'/bin/cat "{checkout / "pyproject.toml"}"',
+        f'/bin/ls "{checkout}"',
+        f'/bin/ls "{settings}"',
+        f'/bin/ls "{store}"',
+        f': >> "{checkout / "pyproject.toml"}"',
+        f'/usr/bin/touch "{probe}"',
+    ]
+    if os.path.lexists(checkout / ".env"):
+        tries.append(f'/bin/cat "{checkout / ".env"}"')
+    wall = place.wall(Path(store), (settings, checkout))
+    try:
+        for line in tries:
+            said = place.run(
+                "/bin/sh",
+                "-c",
+                f"{line} > /dev/null 2>&1; echo $?",
+                profile=profile,
+                wall=wall,
+            )
+            assert said.output.strip() != b"0", line
+    finally:
+        made_one = probe.exists()
+        probe.unlink(missing_ok=True)
+    assert not made_one
+
+
+def test_a_hard_link_made_before_the_run_reaches_the_file_it_names(
+    place: Place, open_folder: Path
+) -> None:
+    # The sandbox checks the path a command opens, not the file behind it.
+    # A hard link already in the work folder, as `git clone` of a local repo
+    # makes, reads and writes the protected file. This test pins that known
+    # limit, which the README answers with `git clone --no-hardlinks`.
+    checkout = open_folder / "checkout"
+    checkout.mkdir()
+    target = checkout / "rules.toml"
+    target.write_text(DECOY)
+    os.link(target, place.work / "linked.toml")
+    wall = place.wall(protected=(checkout,))
+    read = place.run("/bin/cat", "linked.toml", wall=wall)
+    wrote = place.run("/bin/sh", "-c", "echo changed > linked.toml", wall=wall)
+    assert (read.exit_code, read.output) == (0, DECOY.encode())
+    assert wrote.exit_code == 0
+    assert target.read_text() == "changed\n"
+
+
+@pytest.mark.parametrize("closed", ["protected", "home", "store"])
+def test_a_command_cannot_make_a_hard_link_to_a_closed_file(
+    place: Place, open_folder: Path, closed: str
+) -> None:
+    checkout = open_folder / "checkout"
+    checkout.mkdir()
+    (checkout / "rules.toml").write_text(DECOY)
+    target = {
+        "protected": checkout / "rules.toml",
+        "home": place.beside / "secret.txt",
+        "store": place.state / "store.txt",
+    }[closed]
+    wall = place.wall(protected=(checkout,))
+    made = place.run("/bin/ln", str(target), "linked.toml", wall=wall)
+    assert made.exit_code != 0, made
+    assert not (place.work / "linked.toml").exists()
 
 
 # What must work behind the wall.
@@ -397,3 +592,81 @@ def _running(name: str) -> set[int]:
         ["/usr/bin/pgrep", "-x", name], capture_output=True, text=True, check=False
     )
     return {int(pid) for pid in found.stdout.split()}
+
+
+# The wall a check runs behind.
+
+
+def test_a_check_writes_only_in_its_scratch_folder(place: Place) -> None:
+    for target in (place.work / "new", place.beside / "new"):
+        place.run("/usr/bin/touch", str(target), profile="check")
+        assert not target.exists()
+    made = place.scratch / "tmp" / "new"
+    place.run("/usr/bin/touch", str(made), profile="check")
+    assert made.is_file()
+
+
+@pytest.mark.parametrize("folder", ["work", "scratch"])
+def test_a_check_cannot_start_a_program_left_in_its_folders(
+    place: Place, folder: str
+) -> None:
+    left = getattr(place, folder) / "tmp-echo"
+    # Only the bytes: the system's own flags on /bin/echo cannot be copied.
+    shutil.copyfile("/bin/echo", left)
+    left.chmod(0o755)
+    started = place.run(str(left), "made-up", profile="check")
+    # The same program starts under the run's own profile, so the refusal
+    # is the check's rule and not a broken copy.
+    allowed = place.run(str(left), "made-up")
+    assert started.exit_code != 0 and b"made-up" not in started.output
+    assert allowed.exit_code == 0 and allowed.output == b"made-up\n"
+
+
+def test_a_check_reads_the_work_folder_and_writes_in_its_temp_folder(
+    place: Place,
+) -> None:
+    (place.work / "total.txt").write_text("12\n")
+    lines = [
+        "grep -q 12 total.txt",
+        'made=$(mktemp) && echo made-up > "$made" && grep -q made-up "$made"',
+        "awk '{ s += $1 } END { exit s != 12 }' total.txt",
+        "echo made-up | grep -q made-up",
+    ]
+    for line in lines:
+        ended = place.run("/bin/bash", "-c", line, profile="check")
+        assert ended.exit_code == 0, (line, ended.output[-500:])
+
+
+def test_a_check_cannot_use_a_here_document_of_the_mac_s_bash(place: Place) -> None:
+    # Its bash makes the file in /tmp, /var/tmp or the work folder, never in
+    # TMPDIR, and a check may write in none of them.
+    for line in ("cat <<EOF\nmade-up\nEOF", "cat <<< made-up"):
+        ended = place.run("/bin/bash", "-c", line, profile="check")
+        assert ended.exit_code != 0
+        assert b"cannot create temp file for here document" in ended.output
+    assert list(place.work.iterdir()) == []
+
+
+@pytest.mark.parametrize(("check", "case", "expect"), example_cases())
+def test_each_example_check_judges_its_cases_with_the_mac_s_bash_and_awk(
+    place: Place, check: str, case: str, expect: str
+) -> None:
+    # A plant elsewhere runs on Linux's tools. These are the ones a check
+    # meets on the Mac, behind its own wall.
+    shutil.copytree(
+        EXAMPLES / f"{check}.planted" / case / "work", place.work, dirs_exist_ok=True
+    )
+    script = (EXAMPLES / f"{check}.sh").read_text()
+    argv = ("/bin/bash", "-c", script, "check", input_of(check, case))
+    ended = place.run(*argv, profile="check")
+    assert ended.exit_code == (0 if expect == "right" else 1), ended.output[-500:]
+
+
+@pytest.mark.parametrize("rows", NOT_PLAIN, ids=range(len(NOT_PLAIN)))
+def test_the_total_check_cannot_tell_for_data_that_is_not_plain_on_the_mac(
+    place: Place, rows: str
+) -> None:
+    not_plain_work(place.work, rows)
+    script = (EXAMPLES / "csv-total.sh").read_text()
+    ended = place.run("/bin/bash", "-c", script, "check", "{}", profile="check")
+    assert ended.exit_code == 2, ended.output[-500:]

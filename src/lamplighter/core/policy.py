@@ -14,6 +14,12 @@ type Verdict = Literal["allow", "ask", "deny"]
 PROTECTED_PATH = "protected_path"
 PRIVATE_OUTWARD = "private_outward"
 TAINTED_OUTWARD = "tainted_outward"
+STANDING_FLAGS = "standing_flags"
+TAINTED_STANDING = "tainted_standing"
+STANDING_CHANGE = "standing_change"
+# The two rules the standing step asks with. A standing tool that is also
+# outward, in a tainted session, is asked by tainted_outward first.
+STANDING_RULES = (TAINTED_STANDING, STANDING_CHANGE)
 NO_RULE = "no_rule"
 POLICY_ERROR = "policy_error"
 APPROVAL_MISMATCH = "approval_mismatch"
@@ -22,6 +28,9 @@ RESERVED_IDS = (
     PROTECTED_PATH,
     PRIVATE_OUTWARD,
     TAINTED_OUTWARD,
+    STANDING_FLAGS,
+    TAINTED_STANDING,
+    STANDING_CHANGE,
     NO_RULE,
     POLICY_ERROR,
     APPROVAL_MISMATCH,
@@ -65,13 +74,15 @@ class PolicyContext:
     `tainted` says the session has read text you did not type, and
     `private` that nothing in it may leave this machine. `protected` are
     the absolute paths no change may touch, and `work_dir` the folder a
-    relative target is joined to.
+    relative target is joined to. `standing` says the call's tool sets up
+    something that runs on its own later.
     """
 
     tainted: bool
     private: bool
     work_dir: str
     protected: tuple[str, ...]
+    standing: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,8 +98,10 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
     """Give the decision on one action. It reads nothing but its arguments.
 
     The fixed rules come first: a change to a protected path is refused,
-    and so is an outward action in a private session. Then the table gives
-    its answer, and an outward action it allows in a tainted session asks.
+    and so is an outward action in a private session, and a standing one
+    whose marks are not the session's. Then the table gives its answer, an
+    outward action it allows in a tainted session asks, and a standing one
+    it allows or asks about always asks. No table can make either looser.
     """
     if action.action_class != "read" and _protected_target(action, context):
         return Decision("deny", PROTECTED_PATH, f"{action.target} is a protected path")
@@ -98,6 +111,12 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
             PRIVATE_OUTWARD,
             "this session is private, and nothing in it is sent off this Mac",
         )
+    if context.standing and not _marks_match(action, context):
+        return Decision(
+            "deny",
+            STANDING_FLAGS,
+            "a proposed job must carry this session's private and outside marks",
+        )
     found = _from_table(action, rules)
     if action.outward and context.tainted and found.decision == "allow":
         return Decision(
@@ -106,7 +125,28 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
             "this session has read text from outside, and this call sends"
             " something off this Mac",
         )
+    if context.standing and found.decision != "deny":
+        return _standing_ask(context)
     return found
+
+
+def _marks_match(action: Action, context: PolicyContext) -> bool:
+    # A job run later keeps the marks of the session that made it, so a
+    # private session's job stays private and a tainted one's starts tainted.
+    return (
+        action.args.get("private") is context.private
+        and action.args.get("outside") is context.tainted
+    )
+
+
+def _standing_ask(context: PolicyContext) -> Decision:
+    if context.tainted:
+        return Decision(
+            "ask",
+            TAINTED_STANDING,
+            "this session has read text from outside, and this call sets up a job",
+        )
+    return Decision("ask", STANDING_CHANGE, "a job runs on its own, so it always asks")
 
 
 def in_protected(path: str, work_dir: str, protected: Sequence[str]) -> bool:
