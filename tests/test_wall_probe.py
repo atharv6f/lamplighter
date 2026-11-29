@@ -43,15 +43,17 @@ def reached(profile: str, cwd: str, host: str = "127.0.0.1", family: int = socke
 
 
 NETWORK = {
-    "allow_all_then_deny_port_ip": '(deny network*)\n(allow network-outbound (remote ip "localhost:*"))\n(deny network-outbound (remote ip "localhost:PORT"))',
-    "allow_all_then_deny_port_tcp": '(deny network*)\n(allow network-outbound (remote ip "localhost:*"))\n(deny network-outbound (remote tcp "localhost:PORT"))',
-    "allow_require_not": '(deny network*)\n(allow network-outbound (require-all (remote ip "localhost:*") (require-not (remote ip "localhost:PORT"))))',
-    "allow_require_not_tcp": '(deny network*)\n(allow network-outbound (require-all (remote ip "localhost:*") (require-not (remote tcp "localhost:PORT"))))',
-    "deny_star_port": '(deny network*)\n(allow network-outbound (remote ip "localhost:*"))\n(deny network-outbound (remote ip "*:PORT"))',
-    "only_allow_port": '(deny network*)\n(allow network-outbound (remote ip "localhost:PORT"))',
-    "only_allow_other_port": '(deny network*)\n(allow network-outbound (remote ip "localhost:1"))',
-    "deny_all_outbound": '(deny network*)',
-    "allow_star": '(deny network*)\n(allow network-outbound (remote ip "localhost:*"))',
+    "star_then_deny_ip_star_port": '(deny network*)\n(allow network-outbound (remote ip "localhost:*"))\n(deny network-outbound (remote ip "*:PORT"))',
+    "star_then_deny_ip6_star_port": '(deny network*)\n(allow network-outbound (remote ip "localhost:*"))\n(deny network-outbound (remote ip6 "*:PORT"))',
+    "star_then_deny_ip4_and_ip6": '(deny network*)\n(allow network-outbound (remote ip "localhost:*"))\n(deny network-outbound (remote ip4 "*:PORT") (remote ip6 "*:PORT"))',
+    "star_then_deny_ip_and_ip6": '(deny network*)\n(allow network-outbound (remote ip "localhost:*"))\n(deny network-outbound (remote ip "*:PORT") (remote ip6 "*:PORT"))',
+    "star_then_deny_tcp6_star": '(deny network*)\n(allow network-outbound (remote ip "localhost:*"))\n(deny network-outbound (remote tcp6 "*:PORT"))',
+    "star_then_deny_ip6_localhost": '(deny network*)\n(allow network-outbound (remote ip "localhost:*"))\n(deny network-outbound (remote ip6 "localhost:PORT"))',
+    "star_then_deny_ip4_localhost": '(deny network*)\n(allow network-outbound (remote ip "localhost:*"))\n(deny network-outbound (remote ip4 "localhost:PORT"))',
+    "allow_ip4_localhost_only": '(deny network*)\n(allow network-outbound (remote ip4 "localhost:*"))',
+    "allow_ip4_then_deny_star": '(deny network*)\n(allow network-outbound (remote ip4 "localhost:*"))\n(deny network-outbound (remote ip "*:PORT"))',
+    "deny_first_then_allow": '(deny network*)\n(deny network-outbound (remote ip "localhost:PORT"))\n(allow network-outbound (remote ip "localhost:*"))',
+    "allow_star_deny_default_base": '(deny network*)\n(allow network-outbound (remote ip "localhost:*"))\n(deny network-outbound (remote ip "localhost:PORT"))\n(deny network-outbound (remote ip "*:PORT"))',
 }
 
 
@@ -66,48 +68,21 @@ def test_probe(tmp_path: Path) -> None:
                 got = reached(BASE + rules, str(home), host, family)
                 lines.append(f"NET {name} {host} reached={got['reached']}")
         work = os.path.realpath(home)
-        # Bind deny on a given port.
-        free = socket.socket()
-        free.bind(("127.0.0.1", 0))
-        bport = free.getsockname()[1]
-        free.close()
-        bind_line = f"/usr/bin/python3 -c \"import socket; s=socket.socket(); s.bind(('127.0.0.1', {bport})); s.listen()\""
-        for name, rules in {
-            "bind_allow_then_deny": f'(allow network-bind (local ip "localhost:*"))\n(deny network-bind (local ip "localhost:{bport}"))',
-            "bind_require_not": f'(deny network-bind)\n(allow network-bind (require-all (local ip "localhost:*") (require-not (local ip "localhost:{bport}"))))',
-            "bind_none": "(deny network-bind)",
-            "bind_any": "",
-        }.items():
-            lines.append(f"BIND {name} exit={sandboxed(BASE + rules, bind_line, work)}")
-        # Files: a literal deny on a missing file, written in another case.
-        files = {
-            "literal_missing_other_case": (f'(deny file-write* (literal "{work}/pytest.ini"))', "echo x > PYTEST.INI", "pytest.ini"),
-            "literal_missing_same_case": (f'(deny file-write* (literal "{work}/pytest.ini"))', "echo x > pytest.ini", "pytest.ini"),
-            "literal_existing_other_case": (f'(deny file-write* (literal "{work}/keep.txt"))', "echo x >> KEEP.TXT", None),
-            "link_to_frozen": (f'(deny file-write* (literal "{work}/keep.txt"))', "ln -s keep.txt l && echo x >> l", None),
-            "create_parent_denied": (f'(deny file-write-create (literal "{work}/config"))', "mkdir config", "config"),
-            "create_parent_other_case": (f'(deny file-write-create (literal "{work}/config"))', "mkdir CONFIG", "config"),
-            "move_folder_in": (f'(deny file-write-create (literal "{work}/config"))', "mkdir x && mv x config", "config"),
-            "link_parent_in": (f'(deny file-write-create (literal "{work}/config"))', "ln -s keepdir config", "config"),
-            "child_of_create_denied_dir": (f'(deny file-write-create (literal "{work}/keepdir"))', "echo x > keepdir/new.txt", "keepdir/new.txt"),
-            "child_of_writestar_denied_dir": (f'(deny file-write* (literal "{work}/keepdir"))', "echo x > keepdir/new2.txt", "keepdir/new2.txt"),
-            "rmdir_kept_empty": (f'(deny file-write-unlink (literal "{work}/emptydir"))', "rmdir emptydir", "emptydir"),
-            "regex_case_missing": (f'(deny file-write* (regex #"^{work}/[pP][yY][tT][eE][sS][tT]\\\\.[iI][nN][iI]$"))', "echo x > PYTEST.INI", "pytest.ini"),
-            "move_folder_with_name": ('(deny file-write* (regex #"^' + work + '(/.*)?/[cC][oO][nN][fF][tT][eE][sS][tT]\\\\.[pP][yY]$"))', f"mkdir -p {tmp_path}/pk 2>/dev/null; mkdir pk2 && mv pk2 pk3 && mkdir -p ../sidepk && echo y > ../sidepk/conftest.py && mv ../sidepk pkg", "pkg/conftest.py"),
-        }
-        for name, (rule, line, made) in files.items():
-            for path in list(home.iterdir()):
-                if path.is_dir() and not path.is_symlink():
-                    shutil.rmtree(path)
-                else:
-                    path.unlink()
-            (home / "keep.txt").write_text("k\n")
-            (home / "keepdir").mkdir()
-            (home / "emptydir").mkdir()
-            code = sandboxed(BASE + rule, line, work)
-            exists = None if made is None else os.path.lexists(home / made)
-            content = (home / "keep.txt").read_text()
-            lines.append(f"FILE {name} exit={code} made={exists} keep={content!r}")
+        for v6 in (False, True):
+            free = socket.socket(socket.AF_INET6 if v6 else socket.AF_INET)
+            host = "::1" if v6 else "127.0.0.1"
+            free.bind((host, 0))
+            bport = free.getsockname()[1]
+            free.close()
+            fam = "socket.AF_INET6" if v6 else "socket.AF_INET"
+            bind_line = f"/usr/bin/python3 -c \"import socket; s=socket.socket({fam}); s.bind(('{host}', {bport})); s.listen()\""
+            for name, rules in {
+                "bind_allow_then_deny_localhost": f'(deny network-bind)\n(allow network-bind (local ip "localhost:*"))\n(deny network-bind (local ip "localhost:{bport}"))',
+                "bind_allow_then_deny_star": f'(deny network-bind)\n(allow network-bind (local ip "localhost:*"))\n(deny network-bind (local ip "*:{bport}"))',
+                "bind_allow_then_deny_ip6_star": f'(deny network-bind)\n(allow network-bind (local ip "localhost:*"))\n(deny network-bind (local ip6 "*:{bport}"))',
+                "bind_allow_localhost": '(deny network-bind)\n(allow network-bind (local ip "localhost:*"))',
+            }.items():
+                lines.append(f"BIND {name} {host} exit={sandboxed(BASE + rules, bind_line, work)}")
         shutil.rmtree(Path(work).parent / "sidepk", ignore_errors=True)
         print("\n".join(lines))
         raise AssertionError("PROBE\n" + "\n".join(lines))
