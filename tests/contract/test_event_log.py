@@ -386,5 +386,25 @@ def test_a_session_is_unfinished_while_its_last_run_has_not_ended(
     assert [i.session_id for i in idle] == ["closed", "quiet"]
 
 
+def test_a_session_is_unfinished_while_its_last_undo_has_not_ended(
+    log: EventLog,
+) -> None:
+    run(log.append("saved", [run_mark("run_started"), run_mark("run_end")], 0))
+    run(log.append("saved", [run_mark("undo_planned")], 2))
+    run(log.append("undone", [run_mark("undo_planned"), run_mark("effects_undone")], 0))
+    run(log.append("then", [run_mark("undo_planned"), run_mark("effects_undone")], 0))
+    run(log.append("then", [run_mark("run_started")], 2))
+    run(log.append("after", [run_mark("run_started"), run_mark("run_end")], 0))
+    run(log.append("after", [run_mark("undo_planned"), note()], 2))
+    infos = run(log.sessions(None))
+    assert not isinstance(infos, Failure)
+    assert {i.session_id: i.state for i in infos} == {
+        "after": "unfinished",
+        "saved": "unfinished",
+        "then": "unfinished",
+        "undone": "idle",
+    }
+
+
 def test_an_empty_log_has_no_sessions(log: EventLog) -> None:
     assert run(log.sessions(None)) == ()

@@ -11,6 +11,7 @@ from lamplighter.core import run_turn
 from lamplighter.core.day_tally import NONE_REACHED
 from lamplighter.core.harness_texts import undo_note
 from lamplighter.core.next_move import FinishRouting, FinishUndo, next_move
+from lamplighter.core.recovery import unfinished_work
 from lamplighter.core.run_ending import TurnEnd
 from lamplighter.core.run_view import view_of
 from lamplighter.core.transcript import rebuild_messages
@@ -19,6 +20,7 @@ from lamplighter.core.undo_saved import PLAN_TYPE, plan_bytes, plan_hash, saved_
 from lamplighter.core.undo_step import (
     CHANGED_AFTER_PLAN,
     CHANGED_WHILE_PUT_BACK,
+    NEWER_NOT_UNDONE,
     finish_undo,
     save_undo,
 )
@@ -33,7 +35,7 @@ from lamplighter.ports import (
 from tests.loop_kit import in_order
 from tests.model_by_request import ModelByRequest
 from tests.run_history import AT, SESSION, SPEC, History, inbound, row
-from tests.undo_kit import FailingPutBack, run, tree, undoing
+from tests.undo_kit import FailingPutBack, WatchedPutBack, run, tree, undoing
 
 OLD = b"Made-up words that were there.\n"
 NEW = b"Made-up words a command wrote.\n"
@@ -285,6 +287,7 @@ def test_a_path_changed_after_the_plan_stops_its_item_with_nothing_written(
         "stopped_at": "notes/plan.md",
         "why": CHANGED_AFTER_PLAN,
         "put_back": [],
+        "left_open": [],
     }
     assert undo.row(newer.effect_id).state == "done"
     assert undo.row(older.effect_id).state == "undone"
@@ -315,6 +318,7 @@ def test_a_folder_changed_after_the_plan_stops_its_item(tmp_path: Path) -> None:
         "stopped_at": "notes",
         "why": CHANGED_AFTER_PLAN,
         "put_back": [],
+        "left_open": [],
     }
     assert (undo.work / "notes" / "plan.md").read_bytes() == NEW
 
@@ -335,9 +339,66 @@ def test_an_older_item_that_needed_a_newer_one_undone_stops_too(
     [ended] = undo.of_type("effects_undone")
     assert ended.payload["stopped"] == [
         {"effect_id": newer.effect_id, "path": "gone.txt", "why": CHANGED_AFTER_PLAN},
-        {"effect_id": older.effect_id, "path": "gone.txt", "why": CHANGED_AFTER_PLAN},
+        {"effect_id": older.effect_id, "path": "gone.txt", "why": NEWER_NOT_UNDONE},
     ]
     assert (undo.work / "gone.txt").read_bytes() == b"Made-up words you wrote.\n"
+
+
+def test_an_older_item_never_finishes_a_folder_a_stopped_newer_one_changed(
+    tmp_path: Path,
+) -> None:
+    refused = PutBack("failed", "Made-up refusal")
+    undo = undoing(tmp_path, lambda inner: FailingPutBack(inner, "z.txt", refused))
+    (undo.work / "shelf").mkdir()
+    os.chmod(undo.work / "shelf", 0o555)
+    (undo.work / "z.txt").write_bytes(OLD)
+    older = undo.command(new_file_on_the_shelf)
+
+    def opened_for_good(work: Path) -> None:
+        os.chmod(work / "shelf", 0o755)
+        (work / "z.txt").write_bytes(NEW)
+
+    newer = undo.command(opened_for_good)
+    undo.saved(undo.plan())
+    assert undo.finish() is None
+    # The newer stops at z.txt before the shelf's mode. The older one's
+    # plan saw the shelf at 0o555, as the newer would leave it, so putting
+    # its file back would half undo the newer effect.
+    assert undo.row(newer.effect_id).state == "done"
+    assert undo.row(older.effect_id).state == "done"
+    assert os.lstat(undo.work / "shelf").st_mode & 0o777 == 0o755
+    assert (undo.work / "shelf" / "b.txt").exists()
+    [ended] = undo.of_type("effects_undone")
+    assert ended.payload["stopped"] == [
+        {"effect_id": newer.effect_id, "path": "z.txt", "why": "Made-up refusal"},
+        {"effect_id": older.effect_id, "path": "shelf", "why": NEWER_NOT_UNDONE},
+    ]
+
+
+def test_a_stop_on_a_first_pass_leaves_a_folder_you_opened(tmp_path: Path) -> None:
+    undo = undoing(tmp_path)
+    read_only_shelf(undo.work)
+
+    def edited(work: Path) -> None:
+        os.chmod(work / "shelf", 0o755)
+        (work / "shelf" / "a.txt").write_bytes(NEW)
+        os.chmod(work / "shelf", 0o555)
+
+    undo.command(edited)
+    undo.saved(undo.plan())
+    # You open the read-only shelf to edit its file after the plan.
+    os.chmod(undo.work / "shelf", 0o755)
+    (undo.work / "shelf" / "a.txt").write_bytes(b"Made-up words you wrote.\n")
+    assert undo.finish() is None
+    [own] = [row for row in undo.rows() if row.action.tool == "undo"]
+    assert own.result is not None
+    assert own.result.output == {
+        "stopped_at": "shelf/a.txt",
+        "why": CHANGED_AFTER_PLAN,
+        "put_back": [],
+        "left_open": [],
+    }
+    assert os.lstat(undo.work / "shelf").st_mode & 0o777 == 0o755
 
 
 def test_a_write_that_fails_part_way_says_what_was_put_back(tmp_path: Path) -> None:
@@ -360,6 +421,7 @@ def test_a_write_that_fails_part_way_says_what_was_put_back(tmp_path: Path) -> N
         "stopped_at": "made-up.txt",
         "why": refusal.why,
         "put_back": ["a.txt"],
+        "left_open": [],
     }
     assert undo.row(effect.effect_id).state == "done"
     assert sorted(os.listdir(undo.work)) == ["made-up.txt"]
@@ -378,6 +440,278 @@ def test_a_path_that_changes_while_it_is_put_back_stops_the_item(
     [own] = [row for row in undo.rows() if row.action.tool == "undo"]
     assert own.result is not None
     assert own.result.output["why"] == CHANGED_WHILE_PUT_BACK
+
+
+@pytest.mark.parametrize("kind", ["file", "link"])
+def test_a_path_left_between_its_sides_by_a_kill_is_carried_on(
+    kind: str, tmp_path: Path
+) -> None:
+    undo = undoing(tmp_path)
+    if kind == "file":
+        (undo.work / "d").write_bytes(OLD)
+    else:
+        os.symlink("made-up/target", undo.work / "d")
+    was = tree(undo.work)
+
+    def folder_in_its_place(work: Path) -> None:
+        (work / "d").unlink()
+        (work / "d").mkdir()
+        (work / "d" / "x.txt").write_bytes(NEW)
+
+    effect = undo.command(folder_in_its_place)
+    undo.saved(undo.plan())
+    # As a pass killed after its removals leaves it: the folder gone, and
+    # the file or link not made yet.
+    shutil.rmtree(undo.work / "d")
+    assert undo.finish() is None
+    [own] = [row for row in undo.rows() if row.action.tool == "undo"]
+    assert own.state == "done", own.result
+    assert undo.row(effect.effect_id).state == "undone"
+    assert tree(undo.work) == was
+
+
+def read_only_shelf(undo_work: Path) -> None:
+    (undo_work / "shelf").mkdir()
+    (undo_work / "shelf" / "a.txt").write_bytes(OLD)
+    os.chmod(undo_work / "shelf", 0o555)
+
+
+def new_file_on_the_shelf(work: Path) -> None:
+    os.chmod(work / "shelf", 0o755)
+    (work / "shelf" / "b.txt").write_bytes(NEW)
+    os.chmod(work / "shelf", 0o555)
+
+
+REFUSED = PutBack("failed", "shelf/b.txt could not be put back: Made-up refusal")
+
+
+def test_a_folder_opened_for_an_item_that_stops_is_closed_again(
+    tmp_path: Path,
+) -> None:
+    def refusing(inner: Undoer) -> Undoer:
+        return FailingPutBack(inner, "shelf/b.txt", REFUSED)
+
+    undo = undoing(tmp_path, refusing)
+    read_only_shelf(undo.work)
+    undo.command(new_file_on_the_shelf)
+    undo.saved(undo.plan())
+    assert undo.finish() is None
+    [own] = [row for row in undo.rows() if row.action.tool == "undo"]
+    assert own.result is not None
+    assert own.result.output == {
+        "stopped_at": "shelf/b.txt",
+        "why": REFUSED.why,
+        "put_back": [],
+        "left_open": [],
+    }
+    assert os.lstat(undo.work / "shelf").st_mode & 0o777 == 0o555
+
+
+def test_a_folder_that_cannot_be_closed_again_is_named(tmp_path: Path) -> None:
+    def refusing(inner: Undoer) -> Undoer:
+        # The shelf's first write, its owner's bits, goes through. The
+        # second, closing it again, is refused.
+        stops = FailingPutBack(inner, "shelf/b.txt", REFUSED)
+        return FailingPutBack(stops, "shelf", PutBack("failed", "Made-up"), after=1)
+
+    undo = undoing(tmp_path, refusing)
+    read_only_shelf(undo.work)
+    undo.command(new_file_on_the_shelf)
+    undo.saved(undo.plan())
+    assert undo.finish() is None
+    [own] = [row for row in undo.rows() if row.action.tool == "undo"]
+    assert own.result is not None
+    assert own.result.output["left_open"] == ["shelf"]
+    assert os.lstat(undo.work / "shelf").st_mode & 0o777 == 0o755
+
+
+def test_a_folder_whose_own_put_back_opens_it_is_left_put_back(
+    tmp_path: Path,
+) -> None:
+    def refusing(inner: Undoer) -> Undoer:
+        return FailingPutBack(inner, "shelf/b.txt", REFUSED)
+
+    undo = undoing(tmp_path, refusing)
+    (undo.work / "shelf").mkdir()
+    (undo.work / "shelf" / "a.txt").write_bytes(OLD)
+
+    def made_read_only(work: Path) -> None:
+        (work / "shelf" / "b.txt").write_bytes(NEW)
+        os.chmod(work / "shelf", 0o555)
+
+    undo.command(made_read_only)
+    undo.saved(undo.plan())
+    assert undo.finish() is None
+    [own] = [row for row in undo.rows() if row.action.tool == "undo"]
+    assert own.result is not None
+    # Its owner's bits give the shelf its mode before the command, so a
+    # stop does not take them away again.
+    assert own.result.output == {
+        "stopped_at": "shelf/b.txt",
+        "why": REFUSED.why,
+        "put_back": ["shelf"],
+        "left_open": [],
+    }
+    assert os.lstat(undo.work / "shelf").st_mode & 0o777 == 0o755
+
+
+def test_a_folder_changed_as_it_is_opened_stops_the_item(tmp_path: Path) -> None:
+    def changing(path: str) -> None:
+        if path == "shelf":
+            os.chmod(undo.work / "shelf", 0o750)
+
+    undo = undoing(tmp_path, lambda inner: WatchedPutBack(inner, changing))
+    read_only_shelf(undo.work)
+    undo.command(new_file_on_the_shelf)
+    undo.saved(undo.plan())
+    assert undo.finish() is None
+    [own] = [row for row in undo.rows() if row.action.tool == "undo"]
+    assert own.result is not None
+    assert own.result.output == {
+        "stopped_at": "shelf",
+        "why": CHANGED_WHILE_PUT_BACK,
+        "put_back": [],
+        "left_open": [],
+    }
+    assert os.lstat(undo.work / "shelf").st_mode & 0o777 == 0o750
+    assert (undo.work / "shelf" / "b.txt").exists()
+
+
+def test_a_store_failure_while_a_folder_is_closed_stops_the_pass(
+    tmp_path: Path,
+) -> None:
+    down = Failure("unavailable", "none", "The made-up store is down.", "test")
+
+    def refusing(inner: Undoer) -> Undoer:
+        stops = FailingPutBack(inner, "shelf/b.txt", REFUSED)
+        return FailingPutBack(stops, "shelf", down, after=1)
+
+    undo = undoing(tmp_path, refusing)
+    read_only_shelf(undo.work)
+    undo.command(new_file_on_the_shelf)
+    undo.saved(undo.plan())
+    assert undo.finish() == down
+    [own] = [row for row in undo.rows() if row.action.tool == "undo"]
+    assert own.state == "intended"
+
+
+def made_and_gone(undo_work: Path) -> None:
+    (undo_work / "shelf" / "gone").mkdir(parents=True)
+    (undo_work / "shelf" / "gone" / "a.txt").write_bytes(OLD)
+    os.chmod(undo_work / "shelf" / "gone", 0o555)
+    os.chmod(undo_work / "shelf", 0o555)
+
+
+def gone_from_the_shelf(work: Path) -> None:
+    os.chmod(work / "shelf", 0o755)
+    os.chmod(work / "shelf" / "gone", 0o755)
+    shutil.rmtree(work / "shelf" / "gone")
+    os.chmod(work / "shelf", 0o555)
+
+
+def test_a_made_folder_that_cannot_be_opened_again_stops_its_item(
+    tmp_path: Path,
+) -> None:
+    refused = PutBack("failed", "Made-up refusal")
+
+    def refusing(inner: Undoer) -> Undoer:
+        # The folder's make meets it shut, and opening it again is refused.
+        return FailingPutBack(inner, "shelf/gone", refused, after=1)
+
+    undo = undoing(tmp_path, refusing)
+    made_and_gone(undo.work)
+    undo.command(gone_from_the_shelf)
+    undo.saved(undo.plan())
+    # As a pass that made the folder, stopped and closed it leaves it.
+    os.chmod(undo.work / "shelf", 0o755)
+    (undo.work / "shelf" / "gone").mkdir(mode=0o555)
+    os.chmod(undo.work / "shelf" / "gone", 0o555)
+    os.chmod(undo.work / "shelf", 0o555)
+    assert undo.finish() is None
+    [own] = [row for row in undo.rows() if row.action.tool == "undo"]
+    assert own.result is not None
+    # The fake refuses the folder's close too, so it is named left open,
+    # though it is shut at its saved mode.
+    assert own.result.output == {
+        "stopped_at": "shelf/gone",
+        "why": "Made-up refusal",
+        "put_back": ["shelf/gone"],
+        "left_open": ["shelf/gone"],
+    }
+    assert not (undo.work / "shelf" / "gone" / "a.txt").exists()
+
+
+def test_a_made_folder_changed_before_it_is_closed_is_not_put_back(
+    tmp_path: Path,
+) -> None:
+    def refusing(inner: Undoer) -> Undoer:
+        # The folder's make goes through, and its close meets a change.
+        stops = FailingPutBack(inner, "shelf/gone/a.txt", PutBack("failed", "No"))
+        return FailingPutBack(stops, "shelf/gone", PutBack("changed_since"), after=1)
+
+    undo = undoing(tmp_path, refusing)
+    made_and_gone(undo.work)
+    undo.command(gone_from_the_shelf)
+    undo.saved(undo.plan())
+    assert undo.finish() is None
+    [own] = [row for row in undo.rows() if row.action.tool == "undo"]
+    assert own.result is not None
+    assert own.result.output["put_back"] == []
+    assert own.result.output["left_open"] == []
+
+
+@pytest.mark.parametrize("mode", [0o555, 0o755])
+def test_a_folder_made_for_an_item_that_stops_is_given_its_mode(
+    mode: int, tmp_path: Path
+) -> None:
+    # At 0o755 the folder is made at its own mode, so its close is
+    # `already`, and it is still named once.
+    refused = PutBack("failed", "Made-up refusal")
+
+    def refusing(inner: Undoer) -> Undoer:
+        return FailingPutBack(inner, "shelf/gone/a.txt", refused)
+
+    undo = undoing(tmp_path, refusing)
+    (undo.work / "shelf" / "gone").mkdir(parents=True)
+    (undo.work / "shelf" / "gone" / "a.txt").write_bytes(OLD)
+    os.chmod(undo.work / "shelf" / "gone", mode)
+    os.chmod(undo.work / "shelf", 0o555)
+
+    def gone(work: Path) -> None:
+        os.chmod(work / "shelf", 0o755)
+        os.chmod(work / "shelf" / "gone", 0o755)
+        shutil.rmtree(work / "shelf" / "gone")
+        os.chmod(work / "shelf", 0o555)
+
+    undo.command(gone)
+    undo.saved(undo.plan())
+    assert undo.finish() is None
+    [own] = [row for row in undo.rows() if row.action.tool == "undo"]
+    assert own.result is not None
+    assert own.result.output == {
+        "stopped_at": "shelf/gone/a.txt",
+        "why": "Made-up refusal",
+        "put_back": ["shelf/gone"],
+        "left_open": [],
+    }
+    assert os.lstat(undo.work / "shelf" / "gone").st_mode & 0o777 == mode
+    assert os.lstat(undo.work / "shelf").st_mode & 0o777 == 0o555
+
+
+def test_a_saved_undo_is_work_a_start_carries_on_until_it_ends(
+    tmp_path: Path,
+) -> None:
+    undo = undoing(tmp_path)
+    undo.command(lambda work: (work / "a.txt").write_bytes(NEW))
+    undo.saved(undo.plan())
+    # As a kill right after your yes leaves it: no row of the undo begun.
+    work = run(unfinished_work(undo.loop.log, undo.loop.ledger))
+    assert not isinstance(work, Failure)
+    assert [open_.session.session_id for open_ in work.sessions] == [SESSION]
+    assert undo.finish() is None
+    work = run(unfinished_work(undo.loop.log, undo.loop.ledger))
+    assert not isinstance(work, Failure)
+    assert work.sessions == ()
 
 
 def test_a_store_failure_stops_the_pass_and_the_next_one_finishes(
@@ -561,7 +895,8 @@ def test_the_loop_finishes_a_pending_undo_and_then_has_nothing_to_do(
 def test_the_loop_finishes_a_pending_undo_before_it_starts_a_run(
     tmp_path: Path,
 ) -> None:
-    undo = undoing(tmp_path, model=ModelByRequest(in_order(_says("Done."))))
+    model = ModelByRequest(in_order(_says("Done.")))
+    undo = undoing(tmp_path, model=model)
     undo.command(lambda work: (work / "a.txt").write_bytes(NEW))
     undo.saved(undo.plan())
     accepted = run(undo.loop.inbox.accept(inbound("m2", "Next.")))
@@ -571,6 +906,11 @@ def test_the_loop_finishes_a_pending_undo_before_it_starts_a_run(
     kinds = [event.type for event in undo.events()]
     assert kinds.index("effects_undone") < kinds.index("run_started", 2)
     assert not (undo.work / "a.txt").exists()
+    # The model is sent the note in the request itself, before your message.
+    [request] = model.requests
+    note, said = request.messages[-1].parts
+    assert said == TextPart(text="Next.")
+    assert note == TextPart(text=undo_note("run 1 and every run after it", 1, 0))
 
 
 def _says(text: str) -> ScriptedReply:

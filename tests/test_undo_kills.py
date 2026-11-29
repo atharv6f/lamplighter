@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 
 from lamplighter.core.run_view import view_of
-from lamplighter.core.undo_step import finish_undo
+from lamplighter.core.undo_step import CHANGED_AFTER_PLAN, finish_undo
 from lamplighter.ports import (
     Action,
     Begun,
@@ -35,7 +35,7 @@ from lamplighter.ports import (
 )
 from tests.kill_kit import Killed
 from tests.run_history import SESSION
-from tests.undo_kit import Undoing, run, tree, undoing
+from tests.undo_kit import Undoing, WatchedPutBack, run, tree, undoing
 
 SEEDS = 300
 DIR_MODES = (0o755, 0o700, 0o555, 0o500, 0o750)
@@ -206,7 +206,11 @@ def _random_change(rng: random.Random, work: Path) -> None:
         elif choice == 5:
             _gone(path)
             if rng.random() < 0.5:
+                # A folder with a file in it, in place of what was there,
+                # is put back in steps a kill can come between.
                 path.mkdir()
+                if rng.random() < 0.5:
+                    (path / "inside.txt").write_bytes(b"made-up file inside\n")
                 os.chmod(path, rng.choice(DIR_MODES))
             else:
                 os.symlink(f"made-up/{rng.randrange(9)}", path)
@@ -351,3 +355,105 @@ def _opened_and_gone(folder: Path, name: str) -> None:
     close = _open(folder)
     _gone(folder / name)
     close()
+
+
+def test_a_folder_left_open_by_a_kill_before_its_close_is_closed_by_the_next_pass(
+    tmp_path: Path,
+) -> None:
+    seen: list[str] = []
+
+    def you_then_kill(path: str) -> None:
+        seen.append(path)
+        if path == "shelf/c.txt" and seen.count(path) == 1:
+            # You write the file just as the undo comes to it.
+            (undo.work / "shelf" / "c.txt").write_bytes(b"made-up words of yours\n")
+        if path == "shelf" and "shelf/c.txt" in seen and seen.count(path) == 2:
+            raise Killed
+
+    undo = undoing(tmp_path, lambda inner: WatchedPutBack(inner, you_then_kill))
+    (undo.work / "shelf").mkdir()
+    (undo.work / "shelf" / "c.txt").write_bytes(b"made-up words\n")
+    os.chmod(undo.work / "shelf", 0o555)
+
+    def changed(work: Path) -> None:
+        close = _open(work / "shelf")
+        (work / "shelf" / "b.txt").write_bytes(b"made-up new file\n")
+        (work / "shelf" / "c.txt").write_bytes(b"made-up change\n")
+        close()
+
+    undo.command(changed)
+    undo.saved(undo.plan())
+    with pytest.raises(Killed):
+        undo.finish()
+    assert os.lstat(undo.work / "shelf").st_mode & 0o777 == 0o755
+    assert undo.finish() is None
+    [own] = [row for row in undo.rows() if row.action.tool == "undo"]
+    assert own.result is not None
+    # The pass that stopped had put b.txt back. The next meets your file
+    # first, and still closes the shelf and names b.txt.
+    assert own.result.output == {
+        "stopped_at": "shelf/c.txt",
+        "why": CHANGED_AFTER_PLAN,
+        "put_back": ["shelf/b.txt"],
+        "left_open": [],
+    }
+    assert os.lstat(undo.work / "shelf").st_mode & 0o777 == 0o555
+
+
+def test_a_made_folder_closed_before_a_kill_is_opened_again_for_what_goes_in_it(
+    tmp_path: Path,
+) -> None:
+    modes: list[int] = []
+
+    def watching(path: str) -> None:
+        if path == "shelf/gone/a.txt":
+            modes.append(os.lstat(undo.work / "shelf" / "gone").st_mode & 0o777)
+            if len(modes) == 1:
+                raise Killed
+
+    undo = undoing(tmp_path, lambda inner: WatchedPutBack(inner, watching))
+    (undo.work / "shelf" / "gone").mkdir(parents=True)
+    (undo.work / "shelf" / "gone" / "a.txt").write_bytes(b"made-up words\n")
+    os.chmod(undo.work / "shelf" / "gone", 0o555)
+    os.chmod(undo.work / "shelf", 0o555)
+    was = tree(undo.work)
+    undo.command(lambda work: _opened_and_gone(work / "shelf", "gone"))
+    undo.saved(undo.plan())
+    with pytest.raises(Killed):
+        undo.finish()
+    # As a close-up after a refused write leaves it, before a kill.
+    os.chmod(undo.work / "shelf" / "gone", 0o555)
+    assert undo.finish() is None
+    assert modes == [0o755, 0o755]
+    assert tree(undo.work) == was
+
+
+@pytest.mark.parametrize("after", [False, True])
+@pytest.mark.parametrize("at", range(1, 9))
+@pytest.mark.parametrize("kind", ["file", "link"])
+def test_a_folder_in_place_of_a_file_killed_at_each_write_is_finished(
+    kind: str, at: int, after: bool, tmp_path: Path
+) -> None:
+    # The writes: `begin`, the folder's owner's bits, its file removed, the
+    # file or link made in the folder's place, `finish`, then `mark_undone`.
+    # The make removes the folder first, in the same put back, so a kill
+    # inside it is played by the test that removes the folder by hand.
+    undo = undoing(tmp_path)
+    if kind == "file":
+        (undo.work / "d").write_bytes(b"made-up words\n")
+    else:
+        os.symlink("made-up/target", undo.work / "d")
+    was = tree(undo.work)
+
+    def folder_in_its_place(work: Path) -> None:
+        (work / "d").unlink()
+        (work / "d").mkdir()
+        (work / "d" / "x.txt").write_bytes(b"made-up file inside\n")
+
+    undo.command(folder_in_its_place)
+    undo.saved(undo.plan())
+    _pass(undo, Countdown(at, after), Written())
+    assert not _pass(undo, Countdown(0, False), Written())
+    assert tree(undo.work) == was
+    [own] = [row for row in undo.rows() if row.action.tool == "undo"]
+    assert own.state == "done", own.result

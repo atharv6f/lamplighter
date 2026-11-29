@@ -427,8 +427,8 @@ async def _waiting_elsewhere(
 ) -> tuple[int, list[str]] | Failure:
     """Give the count of unsettled actions and the other sessions with work.
 
-    Work waits in a run that has not ended, a message not yet routed, or a
-    reply not yet sent. An action whose outcome is not known no longer
+    Work waits in a run or an undo that has not ended, a message not yet
+    routed, or a reply not yet sent. An action whose outcome is not known no longer
     stops the start: the loop settles its own session's in its first
     passes, and the count tells the person about the rest.
     """

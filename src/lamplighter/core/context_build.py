@@ -16,7 +16,12 @@ from typing import cast
 from lamplighter.core import harness_texts
 from lamplighter.core.cache_hints import hints_for
 from lamplighter.core.context_settings import ContextSettings
-from lamplighter.core.event_types import MODEL_RESPONSE, READ_VERSION, TOOL_RESULT
+from lamplighter.core.event_types import (
+    EFFECTS_UNDONE,
+    MODEL_RESPONSE,
+    READ_VERSION,
+    TOOL_RESULT,
+)
 from lamplighter.core.pinned import pinned_text
 from lamplighter.core.prompt_front import Front
 from lamplighter.core.reductions import Reductions, reductions_in_force
@@ -34,6 +39,7 @@ from lamplighter.core.token_estimate import (
     tokens_at,
 )
 from lamplighter.core.tool_step import SAVED_TEXT
+from lamplighter.core.undo_note import undone_note
 from lamplighter.core.user_message import is_outside, shown_text
 from lamplighter.ports import (
     RUN_END,
@@ -329,6 +335,8 @@ class _Walk:
             added, place = self._reply(event)
         elif event.type == RUN_END:
             added.extend(_run_end_note(event))
+        elif event.type == EFFECTS_UNDONE:
+            added.append(TextPart(undone_note(event.payload)))
         if place:
             self.places.append(event.seq)
         self.after_start = event.type == RUN_STARTED

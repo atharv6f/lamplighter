@@ -228,3 +228,30 @@ class FailingPutBack:
             if self.asked > self.after:
                 return self.outcome
         return await self.inner.put_back(path, after, before)
+
+
+@dataclass
+class WatchedPutBack:
+    """An undoer that calls `before_put(path)` before each put back. Satisfies Undoer.
+
+    The hook can change the folder as you might mid-undo, note what it
+    sees, or raise to play a kill.
+    """
+
+    inner: Undoer
+    before_put: Callable[[str], None]
+
+    async def changes(self, effect: Effect) -> ChangeSet | Failure:
+        return await self.inner.changes(effect)
+
+    async def now(self) -> dict[str, Entry] | Failure:
+        return await self.inner.now()
+
+    async def entry_of(self, path: str) -> Entry | None:
+        return await self.inner.entry_of(path)
+
+    async def put_back(
+        self, path: str, after: Entry | None, before: Entry | None
+    ) -> PutBack | Failure:
+        self.before_put(path)
+        return await self.inner.put_back(path, after, before)

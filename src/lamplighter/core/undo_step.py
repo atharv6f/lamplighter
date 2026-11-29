@@ -21,12 +21,14 @@ from lamplighter.ports import (
     OWNER_BITS,
     RUN_STARTED,
     Action,
+    Begun,
     EffectResult,
     Entry,
     Event,
     Failure,
     JsonObject,
     NewEvent,
+    PathChange,
     PutBack,
     Undoer,
     effect_key,
@@ -40,24 +42,30 @@ from lamplighter.ports import (
 UNDO_PROBE = "undo_item"
 CHANGED_AFTER_PLAN = "it changed after the undo was planned"
 CHANGED_WHILE_PUT_BACK = "it changed while it was put back"
+NEWER_NOT_UNDONE = "a newer change to it was not undone"
 _SOURCE = "undo_step"
 
 
 @dataclass(frozen=True, slots=True)
 class _Write:
-    """One `put_back` of an item: the path, the side it is on, and what it is made.
+    """One `put_back` of an item: the path's change, the side it is on, what it is made.
 
-    `last` is what the path is once the whole item is done. A write on the
-    way there, such as the owner's bits added to a folder, has a `target`
-    that is not `last`. `counted` says the write puts one of the item's
-    own paths back, so a failed item can say which it did.
+    `sides` are the two sides of the path's change in the plan. For a
+    folder the item only writes in, both are its saved mode. A write on
+    the way, the owner's bits added to a folder or a folder made with
+    them, has `close_to`: what the path is given again when the item stops
+    before its end. Every other write has None there, and so does one
+    whose target is the path's "before", since that write puts it back.
     """
 
-    path: str
+    sides: PathChange
     after: Entry | None
     target: Entry | None
-    last: Entry | None
-    counted: bool
+    close_to: Entry | None = None
+
+    @property
+    def path(self) -> str:
+        return self.sides.path
 
 
 async def save_undo(
@@ -133,10 +141,17 @@ async def finish_undo(
     plan = saved_plan(data)
     items = [item for item in plan.items if item.heading == "will_undo"]
     ends: list[EffectResult] = []
+    # The paths of newer items that stopped. An older item's plan saw them
+    # as those items would leave them, so it does not write where they are.
+    held: set[str] = set()
     for place, item in enumerate(items):
-        end = await _carried_out(session_id, pending, place, item, undoer, deps)
+        end = await _carried_out(
+            session_id, pending, place, item, frozenset(held), undoer, deps
+        )
         if isinstance(end, Failure):
             return end
+        if end.outcome == "failed":
+            held.update(change.path for change in item.paths)
         ends.append(end)
     undone = _undone(plan, pending, items, ends, utc_text(deps.clock.now()))
     saved = await deps.log.append(session_id, (undone,), view.last_seq)
@@ -148,10 +163,15 @@ async def _carried_out(
     pending: PendingUndo,
     place: int,
     item: UndoItem,
+    held: frozenset[str],
     undoer: Undoer,
     deps: Deps,
 ) -> EffectResult | Failure:
-    """Begin the item's row, put its paths back if it is not finished, and mark it."""
+    """Begin the item's row, put its paths back if it is not finished, and mark it.
+
+    `held` are the paths of newer items that stopped, which stop this one
+    before it writes when it shares one.
+    """
     probe: JsonObject = {
         "kind": UNDO_PROBE,
         "v": 1,
@@ -166,7 +186,7 @@ async def _carried_out(
     row = begun.effect
     end = row.result
     if row.state == "intended":
-        end = await _put_item_back(item, undoer)
+        end = await _settled(item, begun, held, undoer)
         if isinstance(end, Failure):
             return end
         finished = await deps.ledger.finish(row.effect_id, end)
@@ -205,60 +225,139 @@ def _action(
     )
 
 
-async def _put_item_back(item: UndoItem, undoer: Undoer) -> EffectResult | Failure:
-    """Read the item's paths, then write them unless they are back or changed."""
-    paths = {c.path: await undoer.entry_of(c.path) for c in item.paths}
-    folders = {f.path: await undoer.entry_of(f.path) for f in item.folders}
+async def _settled(
+    item: UndoItem, row: Begun, held: frozenset[str], undoer: Undoer
+) -> EffectResult | Failure:
+    """Give how the item's `intended` row ends: stopped by a newer item, or put back."""
+    shared = next((path for path in _item_paths(item) if path in held), None)
+    if shared is not None:
+        return _stopped(shared, NEWER_NOT_UNDONE, [], [])
+    found = {path: await undoer.entry_of(path) for path in _item_paths(item)}
+    # A row this pass began has nothing of the item written yet, so a
+    # folder it finds open was opened by you, and a stop leaves it so.
+    untouched = found if row.is_new else {}
+    return await _put_item_back(item, found, untouched, undoer)
+
+
+def _item_paths(item: UndoItem) -> list[str]:
+    return [c.path for c in item.paths] + [f.path for f in item.folders]
+
+
+async def _put_item_back(
+    item: UndoItem,
+    found: dict[str, Entry | None],
+    untouched: dict[str, Entry | None],
+    undoer: Undoer,
+) -> EffectResult | Failure:
+    """Write the item's paths unless they were `found` back, or changed."""
     done = EffectResult("done", {"paths": len(item.paths)})
-    back = all(entries_match(paths[c.path], c.before) for c in item.paths) and all(
-        entries_match(folders[f.path], _folder(f.mode)) for f in item.folders
+    back = all(entries_match(found[c.path], c.before) for c in item.paths) and all(
+        entries_match(found[f.path], _folder(f.mode)) for f in item.folders
     )
     if back:
         # The writes of an earlier pass all happened before a kill.
         return done
-    misfit = _first_misfit(item, paths, folders)
+    misfit = _first_misfit(item, found)
     if misfit is not None:
-        return _stopped(misfit, CHANGED_AFTER_PLAN, [])
-    put: list[str] = []
+        # A pass killed part way may have opened folders before this.
+        return await _closed_up(item, misfit, CHANGED_AFTER_PLAN, untouched, undoer)
     for write in _writes(item):
-        outcome = await undoer.put_back(write.path, write.after, write.target)
-        if isinstance(outcome, Failure):
-            return outcome
-        why = await _why_stopped(write, outcome, undoer)
+        why = await _put(write, undoer)
+        if isinstance(why, Failure):
+            return why
         if why is not None:
-            return _stopped(write.path, why, put)
-        if write.counted:
-            put.append(write.path)
+            return await _closed_up(item, write.path, why, untouched, undoer)
     return done
 
 
-def _first_misfit(
+async def _closed_up(
     item: UndoItem,
-    paths: dict[str, Entry | None],
-    folders: dict[str, Entry | None],
-) -> str | None:
+    stopped_at: str,
+    why: str,
+    untouched: dict[str, Entry | None],
+    undoer: Undoer,
+) -> EffectResult | Failure:
+    """Give each folder opened on the way what it was, then say where the item stopped.
+
+    An item that stops part way would otherwise leave a read-only folder
+    open to every write, which neither side of the plan has. Each write on
+    the way is closed, newest first, whichever pass made it, but for one
+    whose path was `untouched` and already open as the write leaves it: you
+    opened that one. A folder not open as its write left it is not
+    touched. One whose close is refused is named under `left_open`, so you
+    can see it. `put_back` is read from the folder: each of the item's
+    paths now in its "before", whoever put it there, earlier passes too.
+    """
+    left_open: list[str] = []
+    for write in reversed(_writes(item)):
+        if write.close_to is None:
+            continue
+        if write.path in untouched and entries_match(
+            untouched[write.path], write.target
+        ):
+            continue
+        outcome = await undoer.put_back(write.path, write.target, write.close_to)
+        if isinstance(outcome, Failure):
+            return outcome
+        if outcome.outcome == "failed":
+            left_open.append(write.path)
+    put = [
+        change.path
+        for change in item.paths
+        if entries_match(await undoer.entry_of(change.path), change.before)
+    ]
+    return _stopped(stopped_at, why, put, left_open)
+
+
+def _first_misfit(item: UndoItem, found: dict[str, Entry | None]) -> str | None:
     """Give the first path that is neither side of its change, nor on the way."""
     for change in item.paths:
-        if not on_the_way(paths[change.path], change.after, change.before):
+        if not on_the_way(found[change.path], change.after, change.before):
             return change.path
     for folder in item.folders:
-        if not now_matches(folders[folder.path], _folder(folder.mode)):
+        if not now_matches(found[folder.path], _folder(folder.mode)):
             return folder.path
     return None
 
 
-async def _why_stopped(write: _Write, outcome: PutBack, undoer: Undoer) -> str | None:
-    """Say why the item stops at this write, or None when it goes on."""
+async def _put(write: _Write, undoer: Undoer) -> str | None | Failure:
+    """Make the write, and say why the item stops at it, or None when it goes on."""
+    outcome = await undoer.put_back(write.path, write.after, write.target)
+    if isinstance(outcome, Failure):
+        return outcome
+    if outcome.outcome == "changed_since" and write.close_to is not None:
+        return await _carried_on(write, undoer)
+    return _why_stopped(outcome)
+
+
+async def _carried_on(write: _Write, undoer: Undoer) -> str | None | Failure:
+    """Carry a write on the way on from where an earlier pass left its path.
+
+    A pass killed part way can leave the path closed again, by its own
+    last mode or by the close-up of a stop. It is opened again, and its
+    last write closes it. It can also leave the path between the sides of
+    its change, as a folder removed before the file in its place was made.
+    The path's last write carries it on from there, and that write stops
+    the item if the path is not on the way.
+    """
+    now = await undoer.entry_of(write.path)
+    if entries_match(now, write.close_to):
+        opened = await undoer.put_back(write.path, write.close_to, write.target)
+        return opened if isinstance(opened, Failure) else _why_stopped(opened)
+    sides = write.sides
+    moving = on_the_way(now, sides.after, sides.before)
+    return None if moving else CHANGED_WHILE_PUT_BACK
+
+
+def _why_stopped(outcome: PutBack) -> str | None:
+    """Say why the item stops at a write with this outcome, or None when it goes on."""
     match outcome.outcome:
         case "done" | "already":
             return None
         case "failed":
             return outcome.why or "the system refused the write"
         case "changed_since":
-            # A write on the way meets a path an earlier pass already
-            # finished, as a folder whose last mode was set before a kill.
-            reached = entries_match(await undoer.entry_of(write.path), write.last)
-            return None if reached else CHANGED_WHILE_PUT_BACK
+            return CHANGED_WHILE_PUT_BACK
 
 
 def _writes(item: UndoItem) -> list[_Write]:
@@ -281,22 +380,30 @@ def _writes(item: UndoItem) -> list[_Write]:
 
 def _owner_bits(item: UndoItem) -> list[_Write]:
     written_in = {_parent(change.path) for change in item.paths}
-    writes = [
-        _Write(f.path, _folder(f.mode), _owned(_folder(f.mode)), _folder(f.mode), False)
-        for f in item.folders
-    ]
+    writes: list[_Write] = []
+    for f in item.folders:
+        mode = _folder(f.mode)
+        writes.append(
+            _opening(PathChange(f.path, mode, mode), mode, _owned(mode), mode)
+        )
     for change in item.paths:
         if change.path in written_in and _is_folder(change.after):
             after = cast(Entry, change.after)
-            writes.append(
-                _Write(change.path, after, _owned(after), change.before, False)
-            )
+            writes.append(_opening(change, after, _owned(after), after))
     return writes
+
+
+def _opening(
+    sides: PathChange, after: Entry | None, target: Entry, back: Entry
+) -> _Write:
+    """Give a write on the way, which is closed to `back` when the item stops."""
+    puts_back = entries_match(target, sides.before)
+    return _Write(sides, after, target, None if puts_back else back)
 
 
 def _removals(item: UndoItem) -> list[_Write]:
     return [
-        _Write(change.path, change.after, None, None, True)
+        _Write(change, change.after, None)
         for change in item.paths
         if change.before is None
     ]
@@ -309,30 +416,36 @@ def _makes(item: UndoItem) -> list[_Write]:
         if before is None:
             continue
         if before.kind != "dir":
-            writes.append(_Write(change.path, change.after, before, before, True))
+            writes.append(_Write(change, change.after, before))
         elif not _is_folder(change.after):
             # Made with the owner's bits, and given its own mode last.
-            writes.append(
-                _Write(change.path, change.after, _owned(before), before, False)
-            )
+            writes.append(_opening(change, change.after, _owned(before), before))
     return writes
 
 
 def _last_modes(item: UndoItem) -> list[_Write]:
     writes = [
-        _Write(change.path, change.after, change.before, change.before, True)
+        _Write(change, change.after, change.before)
         for change in item.paths
         if _is_folder(change.before)
     ]
     for f in item.folders:
         mode = _folder(f.mode)
-        writes.append(_Write(f.path, _owned(mode), mode, mode, False))
+        writes.append(_Write(PathChange(f.path, mode, mode), _owned(mode), mode))
     return writes
 
 
-def _stopped(path: str, why: str, put: list[str]) -> EffectResult:
+def _stopped(
+    path: str, why: str, put: Sequence[str], left_open: Sequence[str]
+) -> EffectResult:
     return EffectResult(
-        "failed", {"stopped_at": path, "why": why, "put_back": list(put)}
+        "failed",
+        {
+            "stopped_at": path,
+            "why": why,
+            "put_back": list(put),
+            "left_open": list(left_open),
+        },
     )
 
 

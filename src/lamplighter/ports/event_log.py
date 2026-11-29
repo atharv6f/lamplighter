@@ -11,6 +11,8 @@ USER_MESSAGE = "user_message"
 APPROVAL_ANSWERED = "approval_answered"
 RUN_STARTED = "run_started"
 RUN_END = "run_end"
+UNDO_PLANNED = "undo_planned"
+EFFECTS_UNDONE = "effects_undone"
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,7 +67,9 @@ class SessionInfo:
     """One session in short.
 
     `state` is "unfinished" when the session has a run_started event with no
-    run_end after it, and "idle" otherwise.
+    run_end after it, or an undo_planned with no effects_undone after it,
+    and "idle" otherwise. So a start carries on an undo a kill cut off
+    before it wrote anything, as it carries on a run.
     """
 
     session_id: str

@@ -55,8 +55,10 @@ from lamplighter.ports.effect_ledger import (
 from lamplighter.ports.event_check import check_append, check_read, check_tail
 from lamplighter.ports.event_log import (
     APPROVAL_ANSWERED,
+    EFFECTS_UNDONE,
     RUN_END,
     RUN_STARTED,
+    UNDO_PLANNED,
     USER_MESSAGE,
     Event,
     EventLog,
@@ -385,6 +387,8 @@ __all__ = [
     "Part",
     "RUN_END",
     "RUN_STARTED",
+    "UNDO_PLANNED",
+    "EFFECTS_UNDONE",
     "ReasoningEvent",
     "ReasoningPart",
     "Sender",

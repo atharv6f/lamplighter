@@ -82,7 +82,7 @@ class Worker:
         return working if self._working_channel == channel else None
 
     async def mark_unfinished(self) -> Failure | None:
-        """Make ready each session with a run still open or an effect unsettled."""
+        """Make ready each session with a run or undo open, or an effect unsettled."""
         work = await unfinished_work(self._parts.deps.log, self._parts.deps.ledger)
         if isinstance(work, Failure):
             return work

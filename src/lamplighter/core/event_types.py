@@ -1,6 +1,13 @@
 """The names of the event types the loop writes, and the version it reads of each."""
 
-from lamplighter.ports import APPROVAL_ANSWERED, RUN_END, RUN_STARTED, USER_MESSAGE
+from lamplighter.ports import (
+    APPROVAL_ANSWERED,
+    EFFECTS_UNDONE,
+    RUN_END,
+    RUN_STARTED,
+    UNDO_PLANNED,
+    USER_MESSAGE,
+)
 
 SESSION_STARTED = "session_started"
 MODEL_REQUEST = "model_request"
@@ -19,8 +26,6 @@ APPROVAL_ASKED = "approval_asked"
 APPROVAL_EXPIRED = "approval_expired"
 APPROVAL_SUPERSEDED = "approval_superseded"
 CHECK_VERDICT = "check_verdict"
-UNDO_PLANNED = "undo_planned"
-EFFECTS_UNDONE = "effects_undone"
 
 # The payload version of each type this code reads. A newer version was
 # written by newer code, and old code never guesses at its meaning.
