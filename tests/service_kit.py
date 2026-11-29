@@ -39,7 +39,7 @@ from tests.model_samples import PROFILE
 from tests.redaction_kit import NO_SECRETS
 from tests.settings_text import with_profile
 from tests.stub_tools import StubTools
-from tests.tooling_kit import tooling_for, with_tool_folders
+from tests.tooling_kit import undoing_tooling_for, with_tool_folders
 from tests.waiting_clock import WaitingClock
 
 SETTINGS = Path(__file__).parents[1] / "lamplighter.toml"
@@ -185,8 +185,8 @@ def served(
     parts = ServiceParts(
         models=models.clients,
         health=models.health,
-        tooling=tooling_for(config, StubTools(clock)),
-        private_tooling=tooling_for(config, StubTools(clock)),
+        tooling=undoing_tooling_for(config, StubTools(clock)),
+        private_tooling=undoing_tooling_for(config, StubTools(clock)),
         clock=clock,
         ids=ids,
         open_stores=open_stores,

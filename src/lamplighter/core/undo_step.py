@@ -22,9 +22,13 @@ from lamplighter.ports import (
     RUN_STARTED,
     Action,
     Begun,
+    BlobStore,
+    Clock,
+    EffectLedger,
     EffectResult,
     Entry,
     Event,
+    EventLog,
     Failure,
     JsonObject,
     NewEvent,
@@ -44,6 +48,28 @@ CHANGED_AFTER_PLAN = "it changed after the undo was planned"
 CHANGED_WHILE_PUT_BACK = "it changed while it was put back"
 NEWER_NOT_UNDONE = "a newer change to it was not undone"
 _SOURCE = "undo_step"
+
+
+@dataclass(frozen=True, slots=True)
+class UndoDeps:
+    """What saving and carrying out an undo read and write.
+
+    The loop's `Deps` holds the same, and the `undo` command, which runs
+    no model and no tool, builds this alone.
+    """
+
+    log: EventLog
+    ledger: EffectLedger
+    blobs: BlobStore
+    clock: Clock
+    undoer: Undoer
+
+
+def undo_deps(deps: Deps) -> UndoDeps | None:
+    """Give the loop's parts an undo uses, or None in a process with no undoer."""
+    if deps.undoer is None:
+        return None
+    return UndoDeps(deps.log, deps.ledger, deps.blobs, deps.clock, deps.undoer)
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,7 +95,7 @@ class _Write:
 
 
 async def save_undo(
-    events: Sequence[Event], plan: UndoPlan, deps: Deps
+    events: Sequence[Event], plan: UndoPlan, deps: UndoDeps
 ) -> int | Failure:
     """Save the plan you said yes to, and give the seq of its `undo_planned`.
 
@@ -81,7 +107,7 @@ async def save_undo(
     view = view_of(events)
     if isinstance(view, Failure):
         return view
-    refused = _refusal(events, view)
+    refused = undo_refusal(events, view)
     if refused is not None:
         return Failure(kind="conflict", effect="none", message=refused, source=_SOURCE)
     handle = await deps.blobs.put(plan_bytes(plan), PLAN_TYPE)
@@ -102,7 +128,8 @@ async def save_undo(
     return await deps.log.append(plan.session_id, (planned,), view.last_seq)
 
 
-def _refusal(events: Sequence[Event], view: RunView) -> str | None:
+def undo_refusal(events: Sequence[Event], view: RunView) -> str | None:
+    """Say why the session cannot be undone now, or None when it can."""
     if view.pending_undo is not None:
         return "An earlier undo of this session is not finished yet."
     if view.run_id is None:
@@ -119,15 +146,12 @@ def _refusal(events: Sequence[Event], view: RunView) -> str | None:
 async def finish_undo(
     session_id: str, view: RunView, pending: PendingUndo, deps: Deps
 ) -> Failure | None:
-    """Carry each "will undo" item of the saved plan out, then save `effects_undone`.
+    """Carry the pending undo out, as one pass of the loop does.
 
-    The plan is read from its blob, never worked out again. An item an
-    earlier pass finished is not written again, and one whose row was
-    begun is settled by reading its paths. A `Failure` stops the pass with
-    nothing more written, and the next pass carries on the same plan.
+    A process with no undoer is `needs_user`, and writes nothing.
     """
-    undoer = deps.undoer
-    if undoer is None:
+    undo = undo_deps(deps)
+    if undo is None:
         return Failure(
             kind="needs_user",
             effect="none",
@@ -135,6 +159,19 @@ async def finish_undo(
             f" {session_id} waits for one that can.",
             source=_SOURCE,
         )
+    return await carry_out(session_id, view, pending, undo)
+
+
+async def carry_out(
+    session_id: str, view: RunView, pending: PendingUndo, deps: UndoDeps
+) -> Failure | None:
+    """Carry each "will undo" item of the saved plan out, then save `effects_undone`.
+
+    The plan is read from its blob, never worked out again. An item an
+    earlier pass finished is not written again, and one whose row was
+    begun is settled by reading its paths. A `Failure` stops the pass with
+    nothing more written, and the next pass carries on the same plan.
+    """
     data = await deps.blobs.get(pending.plan)
     if isinstance(data, Failure):
         return data
@@ -146,7 +183,7 @@ async def finish_undo(
     held: set[str] = set()
     for place, item in enumerate(items):
         end = await _carried_out(
-            session_id, pending, place, item, frozenset(held), undoer, deps
+            session_id, pending, place, item, frozenset(held), deps
         )
         if isinstance(end, Failure):
             return end
@@ -164,8 +201,7 @@ async def _carried_out(
     place: int,
     item: UndoItem,
     held: frozenset[str],
-    undoer: Undoer,
-    deps: Deps,
+    deps: UndoDeps,
 ) -> EffectResult | Failure:
     """Begin the item's row, put its paths back if it is not finished, and mark it.
 
@@ -186,7 +222,7 @@ async def _carried_out(
     row = begun.effect
     end = row.result
     if row.state == "intended":
-        end = await _settled(item, begun, held, undoer)
+        end = await _settled(item, begun, held, deps.undoer)
         if isinstance(end, Failure):
             return end
         finished = await deps.ledger.finish(row.effect_id, end)

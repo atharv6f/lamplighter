@@ -31,6 +31,7 @@ from lamplighter.adapters import (
 from lamplighter.adapters.anthropic import AnthropicModel
 from lamplighter.adapters.builtin_tools import (
     BuiltinTools,
+    BuiltinUndoer,
     FolderCopies,
     LoadableSkill,
     ToolSettings,
@@ -143,6 +144,7 @@ from lamplighter.app.service_log import LOG_FOLDER, log_to_file
 from lamplighter.app.socket_client import ask_status
 from lamplighter.app.telegram_pair import TOKEN_NAME, PairParts, pair
 from lamplighter.app.traces import export_spans, reset_cursor
+from lamplighter.app.undo import UndoParts, add_undo_parts, undo_command
 from lamplighter.app.weights_hash import weights_hash
 from lamplighter.bench import TrialRecord
 from lamplighter.core import SPAN_LAYOUT, UPCASTERS, front_texts, portable_config_id
@@ -160,6 +162,7 @@ from lamplighter.ports import (
     ToolProvider,
     TraceCursor,
     TraceSink,
+    Undoer,
     canonical_json,
 )
 
@@ -268,12 +271,18 @@ def main(argv: Sequence[str] | None = None, secrets: SecretStore | None = None) 
         if args.action == "reset":
             cursor = trace_cursor(config)
             return asyncio.run(reset_cursor(cursor, sys.stdout, sys.stderr))
+    return _on_the_store(args, config)
+
+
+def _on_the_store(args: argparse.Namespace, config: Config) -> int:
     state = Path(config.store.dir) / "state.db"
     # A store command never makes a store, so a mistyped path cannot leave
     # a new empty one behind.
     if not state.is_file():
         print(f"There is no store at {state}.", file=sys.stderr)
         return 1
+    if args.command == "undo":
+        return undo_command(args, undo_parts(config))
     connection = open_database(state, STORE_TIMEOUT_S)
     if isinstance(connection, Failure):
         return _failed(connection)
@@ -341,6 +350,7 @@ def _parser() -> argparse.ArgumentParser:
     add_bench_parts(commands.add_parser("bench", help="run the bench and the gate"))
     add_checks_parts(commands.add_parser("checks", help="list, show and plant checks"))
     add_audit_parts(commands.add_parser("audit", help="label runs that passed"))
+    add_undo_parts(commands.add_parser("undo", help="put back what a run changed"))
     _add_models_parts(commands.add_parser("models", help="list the models, and more"))
     return parser
 
@@ -657,9 +667,44 @@ def builtin_tooling(
         skills = config.own.loadable()
         copies = FolderCopies(tools.work_dir, blobs)
         built = BuiltinTools(tools, blobs, executor, clock, web, skills, copies=copies)
-        return Tooling(built, executor)
+        return Tooling(built, executor, BuiltinUndoer(tools.work_dir, blobs))
 
     return build
+
+
+def undo_parts(config: Config) -> UndoParts:
+    """Build the undo command on the SQLite store and the work folder's undoer.
+
+    It reads no key: every value it writes is made of values that were
+    scrubbed when they were saved, and of the work folder's paths, which
+    the tools saved the same way.
+    """
+    clock = SystemClock()
+    work_dir = config.tools.work_dir
+
+    def open_stores(folder: Path) -> Stores | Failure:
+        return sqlite_stores(folder, config, clock, Redaction((), reached))
+
+    def undoer(blobs: BlobStore) -> Undoer | Failure:
+        try:
+            return BuiltinUndoer(work_dir, blobs)
+        except OSError as error:
+            message = (
+                f"The work folder {work_dir} could not be opened: {error.strerror}."
+            )
+            return Failure(
+                kind="invalid_input", effect="none", message=message, source="undo"
+            )
+
+    return UndoParts(
+        store_dir=Path(config.store.dir),
+        open_stores=open_stores,
+        undoer=undoer,
+        clock=clock,
+        ask=sys.stdin.readline,
+        out=sys.stdout,
+        errors=sys.stderr,
+    )
 
 
 def tool_entries(config: Config) -> tuple[ToolEntry, ...]:

@@ -428,6 +428,7 @@ class _Service:
             observers=session_progress_lines(link.show_line),
             running=self._running,
             daily_cap=self._caps,
+            undoer=tooling.undoer,
         )
 
     def _tasks(

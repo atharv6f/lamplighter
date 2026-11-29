@@ -76,7 +76,7 @@ def test_save_undo_puts_the_plan_then_names_it_in_undo_planned(tmp_path: Path) -
     undo.command(every_kind_of_change)
     plan = undo.plan()
     before = len(undo.events())
-    seq = run(save_undo(undo.events(), plan, undo.deps))
+    seq = run(save_undo(undo.events(), plan, undo.undo_deps))
     assert seq == before + 1
     planned = undo.events()[-1]
     handle = BlobHandle(plan_hash(plan), len(plan_bytes(plan)), PLAN_TYPE)
@@ -132,7 +132,7 @@ def test_save_undo_is_refused_while_a_run_is_open(
     lay_out(undo.work)
     undo.command(every_kind_of_change)
     plan = undo.plan()
-    refused = run(save_undo(_with_open_run(asking).events, plan, undo.deps))
+    refused = run(save_undo(_with_open_run(asking).events, plan, undo.undo_deps))
     assert isinstance(refused, Failure)
     assert (refused.kind, refused.effect, refused.message) == ("conflict", "none", text)
     assert not run(undo.loop.blobs.exists(BlobHandle(plan_hash(plan), 1, PLAN_TYPE)))
@@ -144,7 +144,7 @@ def test_save_undo_is_refused_while_an_undo_is_pending(tmp_path: Path) -> None:
     lay_out(undo.work)
     undo.command(every_kind_of_change)
     undo.saved(undo.plan())
-    refused = run(save_undo(undo.events(), undo.plan(), undo.deps))
+    refused = run(save_undo(undo.events(), undo.plan(), undo.undo_deps))
     assert isinstance(refused, Failure)
     assert refused.kind == "conflict"
     assert refused.message == "An earlier undo of this session is not finished yet."

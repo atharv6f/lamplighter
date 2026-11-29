@@ -1,0 +1,111 @@
+"""Saves an undo you said yes to in a real store, cut off before its first write.
+
+So a test can start a chat or the service on that store, and see the undo
+carried on with the built-in undoer the tools give.
+"""
+
+import asyncio
+from pathlib import Path
+
+from lamplighter.adapters import SystemClock
+from lamplighter.adapters.builtin_tools import BuiltinUndoer, FolderCopies
+from lamplighter.adapters.sqlite import open_database
+from lamplighter.app.chat import Stores
+from lamplighter.app.config import Config
+from lamplighter.app.main import stores_on
+from lamplighter.core.undo_plan import undo_plan, undo_scope
+from lamplighter.core.undo_step import UndoDeps, save_undo
+from lamplighter.ports import (
+    Action,
+    BlobHandle,
+    ChangeSet,
+    EffectResult,
+    Failure,
+    NewEvent,
+    effect_key,
+)
+from tests.redaction_kit import NO_SECRETS
+from tests.run_history import History
+from tests.undo_kit import RUN
+
+OLD = b"made-up old words\n"
+NEW = b"made-up new words\n"
+
+
+def pending_undo(config: Config, session: str) -> Path:
+    """Save a session whose one command changed a.txt, and its undo, pending.
+
+    The work folder and the store are the settings' own. Gives a.txt's path.
+    """
+    work = Path(config.tools.work_dir)
+    work.mkdir(parents=True, exist_ok=True)
+    (work / "a.txt").write_bytes(OLD)
+    folder = Path(config.store.dir)
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    connection = open_database(folder / "state.db", 5.0)
+    assert not isinstance(connection, Failure), connection
+    stores = stores_on(connection, folder, config, SystemClock(), NO_SECRETS)
+    try:
+        asyncio.run(_saved(session, stores, work))
+    finally:
+        stores.close()
+    assert (work / "a.txt").read_bytes() == NEW
+    return work / "a.txt"
+
+
+async def _saved(session: str, stores: Stores, work: Path) -> None:
+    log, ledger, blobs = stores.log, stores.ledger, stores.blobs
+    history = History(session)
+    history.start().answered()
+    batch = [
+        NewEvent(
+            type=event.type,
+            v=event.v,
+            payload=event.payload,
+            at=event.at,
+            run_id=event.run_id,
+            step=event.step,
+            event_id=event.event_id if event.type == "user_message" else None,
+        )
+        for event in history.events
+    ]
+    assert not isinstance(await log.append(session, batch, 0), Failure)
+    copies = FolderCopies(str(work), blobs)
+    before = await copies.before()
+    assert isinstance(before, BlobHandle), before
+    (work / "a.txt").write_bytes(NEW)
+    recipe = await copies.recipe(before)
+    seq = len(history.events)
+    action = Action(
+        session_id=session,
+        reply_seq=seq,
+        call_index=0,
+        attempt=0,
+        tool="shell",
+        args={"command": "made-up command"},
+        action_class="irreversible",
+        target=".",
+        effect_key=effect_key(session, seq, 0, 0),
+        action_hash="a" * 64,
+        outward=False,
+    )
+    begun = await ledger.begin(action, None, None)
+    assert not isinstance(begun, Failure), begun
+    done = EffectResult("done", {"text": "[exit code 0]"}, undo=recipe)
+    assert await ledger.finish(begun.effect.effect_id, done) is None
+    rows = await ledger.effects_of(session)
+    assert not isinstance(rows, Failure), rows
+    undoer = BuiltinUndoer(str(work), blobs)
+    effects = undo_scope(rows)
+    changes: dict[int, ChangeSet] = {}
+    for effect in effects:
+        change_set = await undoer.changes(effect)
+        assert isinstance(change_set, ChangeSet), change_set
+        changes[effect.effect_id] = change_set
+    now = await undoer.now()
+    assert isinstance(now, dict), now
+    plan = undo_plan(session, RUN, effects, changes, now)
+    events = await log.read(session, 0)
+    assert not isinstance(events, Failure), events
+    deps = UndoDeps(log, ledger, blobs, SystemClock(), undoer)
+    assert isinstance(await save_undo(events, plan, deps), int)

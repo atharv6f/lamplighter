@@ -79,6 +79,10 @@ from lamplighter.core.status_text import (
 from lamplighter.core.token_estimate import Rate, fixed_rate, front_bytes, tokens_at
 from lamplighter.core.trace_projector import PassDone, TraceProjector
 from lamplighter.core.transcript import rebuild_messages
+from lamplighter.core.undo_offer import cut_off_finished, undo_offered, undone_at_yes
+from lamplighter.core.undo_plan import UndoPlan, UndoScope
+from lamplighter.core.undo_step import UndoDeps
+from lamplighter.core.undo_text import plan_text
 from lamplighter.core.upcasters import UPCASTERS
 from lamplighter.core.usable_reply import ReplyReason, ReplyVerdict, judge_reply
 from lamplighter.core.wilson import wilson_bounds, wilson_text
@@ -110,6 +114,13 @@ __all__ = [
     "DailyCaps",
     "DayReport",
     "Deps",
+    "UndoDeps",
+    "UndoPlan",
+    "UndoScope",
+    "cut_off_finished",
+    "plan_text",
+    "undo_offered",
+    "undone_at_yes",
     "ModelCallEnded",
     "ModelCallStarted",
     "Observers",

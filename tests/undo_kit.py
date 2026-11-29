@@ -18,7 +18,7 @@ from lamplighter.core import Deps
 from lamplighter.core.run_view import view_of
 from lamplighter.core.undo_pending import PendingUndo
 from lamplighter.core.undo_plan import UndoPlan, UndoScope, undo_plan, undo_scope
-from lamplighter.core.undo_step import finish_undo, save_undo
+from lamplighter.core.undo_step import UndoDeps, finish_undo, save_undo, undo_deps
 from lamplighter.ports import (
     Action,
     BlobHandle,
@@ -64,6 +64,12 @@ class Undoing:
     @property
     def deps(self) -> Deps:
         return replace(self.loop.deps, undoer=self.undoer)
+
+    @property
+    def undo_deps(self) -> UndoDeps:
+        made = undo_deps(self.deps)
+        assert made is not None
+        return made
 
     def command(self, change: Change) -> Effect:
         """Run `change` as a command, with the copy around it, and save its row done."""
@@ -122,7 +128,7 @@ class Undoing:
 
     def saved(self, plan: UndoPlan) -> PendingUndo:
         """Save the plan as your yes does, and give the undo it leaves pending."""
-        seq = run(save_undo(self.events(), plan, self.deps))
+        seq = run(save_undo(self.events(), plan, self.undo_deps))
         assert isinstance(seq, int), seq
         view = view_of(self.events())
         assert not isinstance(view, Failure) and view.pending_undo is not None
@@ -160,7 +166,11 @@ def undoing(
 
 
 def seed(loop: Loop, events: Sequence[Event]) -> None:
-    """Save events built by hand in the log, as the loop would have."""
+    """Save events built by hand in the log, as the loop would have.
+
+    They go right after the seq before the first of them, so a history can
+    be seeded in parts.
+    """
     batch = [
         NewEvent(
             type=event.type,
@@ -175,7 +185,7 @@ def seed(loop: Loop, events: Sequence[Event]) -> None:
         )
         for event in events
     ]
-    saved = run(loop.log.append(SESSION, batch, 0))
+    saved = run(loop.log.append(SESSION, batch, events[0].seq - 1))
     assert not isinstance(saved, Failure), saved
 
 

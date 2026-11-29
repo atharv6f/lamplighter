@@ -107,7 +107,13 @@ from tests.span_count import promised_spans
 from tests.store_samples import action
 from tests.stub_tools import StubTools
 from tests.terminal_kit import Keyboard, Screen, typed
-from tests.tooling_kit import ENDED_WELL, Answer, tooling_for, with_tool_folders
+from tests.tooling_kit import (
+    ENDED_WELL,
+    Answer,
+    tooling_for,
+    undoing_tooling_for,
+    with_tool_folders,
+)
 
 # A made-up revision: a commit with a mark for uncommitted changes.
 REVISION = "5" * 40 + "+dirty.0123456789ab"
@@ -150,8 +156,8 @@ def parts_for(
     return chat_parts(
         config,
         model_set(config, ModelByRequest(choose)),
-        tooling_for(config, StubTools(SystemClock()), answer),
-        tooling_for(config, StubTools(SystemClock()), answer),
+        undoing_tooling_for(config, StubTools(SystemClock()), answer),
+        undoing_tooling_for(config, StubTools(SystemClock()), answer),
         sink or InMemoryTraceSink(),
         cursor or InMemoryTraceCursor(),
         keyboard.reader,
