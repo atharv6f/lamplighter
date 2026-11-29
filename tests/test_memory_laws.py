@@ -180,15 +180,15 @@ class _Trial:
 
 def _check_answer(trial: _Trial, made: Candidate, decided: Decision) -> None:
     stored = trial.stored()
-    # Law 1: a candidate from a run with no source is rejected.
+    # A candidate from a run with no source is rejected.
     no_source = None in (made.session_id, made.reply_seq, made.call_index)
     if made.proposed_by == "agent" and no_source:
         assert decided.outcome == "rejected", decided
-    # Law 10: the gate names no item the caller cannot see.
+    # The gate names no item the caller cannot see.
     named = [decided.item.id] if decided.item is not None else []
     for key in (*named, *decided.replace, *filter(None, [decided.confirm])):
         assert made.sees_private or not trial.items[key].private, decided
-    # Law 8: the same candidate again gives the first answer.
+    # The same candidate again gives the first answer.
     again = gate(made, stored, looks_secret)
     if decided.item is not None and decided.outcome != "rejected":
         assert (again.outcome, again.reason) == (decided.outcome, "already_saved")
@@ -200,10 +200,10 @@ def _check_answer(trial: _Trial, made: Candidate, decided: Decision) -> None:
 
 def _check_saved(trial: _Trial, stored: Sequence[MemoryItem]) -> None:
     for each in stored:
-        # Law 2: a tainted item is never active without your yes.
+        # A tainted item is never active without your yes.
         if each.tainted and each.status == "active" and each.via == "remember":
             assert each.id in trial.approved, each
-        # Law 14: no saved item holds a text the rules refuse.
+        # No saved item holds a text the rules refuse.
         assert hidden_character(each.text) is None, each
         assert looks_secret(each.text) is None, each
         if each.quote is not None:
@@ -214,7 +214,7 @@ def _check_saved(trial: _Trial, stored: Sequence[MemoryItem]) -> None:
 def _check_twins(
     made: Candidate, decided: Decision, stored: Sequence[MemoryItem]
 ) -> None:
-    # Law 17: once an untainted item is accepted, no twin of it is held or
+    # Once an untainted item is accepted, no twin of it is held or
     # active and tainted.
     if decided.outcome == "accepted" and decided.item is not None:
         accepted = decided.item
@@ -236,7 +236,7 @@ def _check_index(trial: _Trial) -> None:
     for private in (False, True):
         for budget, rate in ((500, 1), (500, 2), (800, 2), (2_000, 1), (2_000, 2)):
             built = memory_index(stored, budget, private, rate)
-            # Law 5: it fits, and the order the items were read in does not
+            # It fits, and the order the items were read in does not
             # change a byte.
             assert -(-len(built.text.encode()) // rate) <= budget
             shuffled = list(stored)
