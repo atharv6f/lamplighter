@@ -1,0 +1,203 @@
+"""The load_tools tool: a set of connector tools added to the session's list. Pure.
+
+It is the one tool the core answers itself, because its answer depends
+on the session: which sets are loaded, and how large the front would be
+with one more. A set stays loaded for the rest of the session, so it is
+checked against every model of every ladder, which a later run of the
+session may route to.
+"""
+
+from collections.abc import Sequence
+
+from lamplighter.core.connector_grant import (
+    LOAD_TOOLS,
+    GrantedSet,
+    loaded_sets,
+    offered_entries,
+)
+from lamplighter.core.prompt_front import Front
+from lamplighter.core.prompt_limit import prompt_limit
+from lamplighter.core.run_spec import RunSpec
+from lamplighter.core.session_front import session_front
+from lamplighter.core.token_estimate import fixed_rate, front_bytes, tokens_at
+from lamplighter.ports import (
+    Event,
+    Failure,
+    JsonObject,
+    Plan,
+    ToolEntry,
+    ToolProvider,
+    ToolResult,
+    ToolSpec,
+)
+
+# A model's prompt limit must be at least four times the front, as the
+# settings check asks of the front at start.
+FRONTS_PER_LIMIT = 4
+# The answer names a set's tools. A set has no cap on its rows, so the
+# answer of a very large one is cut as any result is; its tools are listed
+# in the next request all the same.
+_OUTPUT_CAP = 8_000
+_ABOUT = (
+    "Load one set of connector tools, so you can call them. A set stays"
+    " loaded for the rest of this chat. Load only a set the task needs. The"
+    " sets:"
+)
+
+
+def run_entries(
+    listed: Sequence[ToolEntry], spec: RunSpec, loaded: frozenset[str]
+) -> tuple[ToolEntry, ...]:
+    """Give the entries a run lists, by name, with `load_tools` while a set is left.
+
+    `listed` are every tool's entries, with your descriptions in place.
+    """
+    shown = list(offered_entries(listed, spec.connector_sets, loaded))
+    if any(granted.name not in loaded for granted in spec.connector_sets):
+        shown.append(load_tools_entry(spec.connector_sets))
+    return tuple(sorted(shown, key=lambda entry: entry.spec.name))
+
+
+def load_tools_entry(sets: Sequence[GrantedSet]) -> ToolEntry:
+    """Give the entry of `load_tools`: a read that sends nothing off this Mac."""
+    lines = [
+        f"- {granted.name}: {granted.about} ({len(granted.tools)} tools)"
+        for granted in sets
+    ]
+    schema: JsonObject = {
+        "type": "object",
+        "properties": {
+            "set": {"type": "string", "enum": [granted.name for granted in sets]}
+        },
+        "required": ["set"],
+        "additionalProperties": False,
+    }
+    return ToolEntry(
+        spec=ToolSpec(LOAD_TOOLS, "\n".join([_ABOUT, *lines]), schema),
+        action_class="read",
+        output_cap=_OUTPUT_CAP,
+        taints=False,
+        outward=False,
+        outside=False,
+        seen_by_others=False,
+    )
+
+
+def load_answer(
+    set_name: str,
+    spec: RunSpec,
+    events: Sequence[Event],
+    listed: Sequence[ToolEntry],
+) -> ToolResult:
+    """Load a set unless it is loaded already, or the front would then be too large.
+
+    `set_name` is one of the run's granted sets: the argument check holds
+    it to the schema's list. `events` are the session's. The answer
+    depends on nothing else, so a call run again after a kill gives the
+    same one.
+    """
+    loaded = loaded_sets(spec.preloaded_sets, events)
+    if set_name in loaded:
+        return ToolResult(f"{set_name} is already loaded.", False, "none")
+    granted = next((one for one in spec.connector_sets if one.name == set_name), None)
+    if granted is None:
+        # Only a call cut off by a kill, run again under settings that no
+        # longer grant the set, can name one.
+        return ToolResult(f"{set_name} is not a set of this chat.", True, "none")
+    after = run_entries(listed, spec, loaded | {set_name})
+    front = Front(tuple(entry.spec for entry in after), spec.system_texts)
+    if spec.memory is not None:
+        front = session_front(front, events)
+    size = tokens_at(
+        fixed_rate(spec.context.estimate_bytes_per_token),
+        front_bytes(front.tools, front.system),
+    )
+    refused = _too_small(spec, size)
+    if refused is not None:
+        model, limit = refused
+        return ToolResult(
+            f"Not loaded: with {set_name} the tools and the system texts would"
+            f" take about {size} tokens, and {model} can hold {limit}, which needs"
+            " four times that. A smaller set may still load here, and this one"
+            " in a new chat.",
+            True,
+            "none",
+        )
+    return ToolResult(f"Loaded {set_name}: {', '.join(granted.tools)}.", False, "none")
+
+
+class WithLoadTools:
+    """A provider's tools, with `load_tools` answered from the session. A ToolProvider.
+
+    It is made for one call of `load_tools`, on the events read for it.
+    """
+
+    def __init__(
+        self,
+        tools: ToolProvider,
+        spec: RunSpec,
+        events: Sequence[Event],
+        listed: Sequence[ToolEntry],
+    ) -> None:
+        """Answer `load_tools` from `spec` and `events`, and the rest from `tools`."""
+        self._tools = tools
+        self._spec = spec
+        self._events = tuple(events)
+        self._listed = tuple(listed)
+
+    def list_tools(self) -> tuple[ToolEntry, ...]:
+        """Give the provider's entries and that of `load_tools`, sorted by name.
+
+        It is here for the ToolProvider protocol: no run lists through it.
+        A run lists from `run_entries`, with `load_tools` only while a set
+        is left to load.
+        """
+        entries = (
+            *self._tools.list_tools(),
+            load_tools_entry(self._spec.connector_sets),
+        )
+        return tuple(sorted(entries, key=lambda entry: entry.spec.name))
+
+    def target(self, name: str, arguments: JsonObject) -> str:
+        """Give `load_tools/<set>`, or the provider's target."""
+        if name == LOAD_TOOLS:
+            return f"{LOAD_TOOLS}/{arguments['set']}"
+        return self._tools.target(name, arguments)
+
+    async def call(self, name: str, arguments: JsonObject) -> ToolResult | Failure:
+        """Answer `load_tools`, or run the provider's read."""
+        if name == LOAD_TOOLS:
+            set_name = arguments["set"]
+            assert isinstance(set_name, str), "the argument check holds it to the list"
+            return load_answer(set_name, self._spec, self._events, self._listed)
+        return await self._tools.call(name, arguments)
+
+    async def plan(
+        self, name: str, arguments: JsonObject
+    ) -> Plan | ToolResult | Failure:
+        """Plan the provider's change."""
+        return await self._tools.plan(name, arguments)
+
+    async def apply(
+        self, name: str, arguments: JsonObject, plan: Plan
+    ) -> ToolResult | Failure:
+        """Apply the provider's change."""
+        return await self._tools.apply(name, arguments, plan)
+
+    async def check(self, probe: JsonObject) -> bool | None:
+        """Check the provider's probe."""
+        return await self._tools.check(probe)
+
+
+def _too_small(spec: RunSpec, front_tokens: int) -> tuple[str, int] | None:
+    """Give the first model of any ladder, by name, whose limit is under four fronts."""
+    on_ladders = sorted({name for route in spec.routes for name in route.models})
+    for name in on_ladders:
+        limit = prompt_limit(
+            spec.model(name).profile.window,
+            spec.model_max_output,
+            spec.context.max_prompt_tokens,
+        )
+        if limit < FRONTS_PER_LIMIT * front_tokens:
+            return name, limit
+    return None

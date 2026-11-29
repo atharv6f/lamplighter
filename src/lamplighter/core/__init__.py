@@ -9,6 +9,7 @@ from lamplighter.core.audit_report import audit_lines, iso_week
 from lamplighter.core.audit_sample import PassedRun, PassedRuns, audit_sample
 from lamplighter.core.chat_session import Wake, drive
 from lamplighter.core.config_id import config_id
+from lamplighter.core.connector_grant import GrantedSet
 from lamplighter.core.context_settings import ContextSettings
 from lamplighter.core.conversation_routing import RouteDeps
 from lamplighter.core.cost import Prices, cost_micro_dollars
@@ -283,6 +284,7 @@ __all__ = [
     "Reply",
     "RunSettings",
     "RunSpec",
+    "GrantedSet",
     "RunningSessions",
     "ToolCallEnded",
     "ToolCallStarted",

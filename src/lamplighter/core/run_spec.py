@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from typing import Literal
 
+from lamplighter.core.connector_grant import GrantedSet
 from lamplighter.core.context_settings import ContextSettings
 from lamplighter.core.memory_settings import MemorySettings
 from lamplighter.core.policy import Rule
@@ -74,6 +75,12 @@ class RunSpec:
     `tool_descriptions` are your own texts for tools, as pairs of a tool's
     name and its text, each put in place of the code's description in the
     list of tools the model reads.
+
+    `connector_sets` are the sets of connector tools the run is granted,
+    each with its granted tools, by name. A run lists a set's tools only
+    once the set is loaded in its session: from the start when it is in
+    `preloaded_sets`, or after a `load_tools` call. A run with no sets
+    lists no connector tool.
     """
 
     config_id: str
@@ -100,6 +107,8 @@ class RunSpec:
     kind: RunKind
     memory: MemorySettings | None
     tool_descriptions: tuple[tuple[str, str], ...]
+    connector_sets: tuple[GrantedSet, ...] = ()
+    preloaded_sets: tuple[str, ...] = ()
 
     def model(self, name: str) -> NamedModel:
         """Give the model entry of this name. The settings name each one once."""

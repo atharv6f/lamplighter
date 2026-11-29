@@ -1,6 +1,7 @@
 """The loop: one call carries a session's run on, pass by pass, from what is saved."""
 
 from collections.abc import Mapping
+from dataclasses import replace
 
 from lamplighter.core.approval_step import (
     Waiting,
@@ -10,9 +11,15 @@ from lamplighter.core.approval_step import (
     save_answer,
 )
 from lamplighter.core.check_step import run_check
+from lamplighter.core.connector_grant import (
+    LOAD_TOOLS,
+    loaded_before_reply,
+    loaded_sets,
+)
 from lamplighter.core.context_step import context_step
 from lamplighter.core.effect_step import settle_effect
 from lamplighter.core.harness_texts import no_model_notice, private_no_model_notice
+from lamplighter.core.load_tools import WithLoadTools, run_entries
 from lamplighter.core.memory_tools import with_memory
 from lamplighter.core.model_choice import Choice, Keep, NoModel
 from lamplighter.core.next_move import (
@@ -107,7 +114,6 @@ async def _passes(
         with_memory(deps.tools.list_tools(), spec.memory),
         dict(spec.tool_descriptions),
     )
-    entries = {entry.spec.name: entry for entry in listed}
     events: list[Event] = []
     while True:
         # Cleared before the inbox is read: a stop saved before this finds
@@ -125,12 +131,21 @@ async def _passes(
         view = view_of(events)
         if isinstance(view, Failure):
             return view
+        # A load changes the list, so it is worked out again each pass. The
+        # newest reply's calls are checked against the list its request
+        # had, and the next request gets the list as it is now.
+        shown = _by_name(
+            run_entries(listed, spec, loaded_before_reply(spec.preloaded_sets, events))
+        )
+        entries = _by_name(
+            run_entries(listed, spec, loaded_sets(spec.preloaded_sets, events))
+        )
         # Read once for the pass, so every check of it sees one time.
         now = utc_text(deps.clock.now())
         caps = await deps.daily_cap()
         if isinstance(caps, Failure):
             return caps
-        move = next_move(view, rows, spec, entries, now, caps)
+        move = next_move(view, rows, spec, shown, now, caps)
         if isinstance(move, Idle):
             return None
         if isinstance(move, CloseRun):
@@ -138,7 +153,7 @@ async def _passes(
         if isinstance(move, Wait):
             return await _wait(session_id, move, deps)
         failed = await _carry_out(
-            session_id, view, move, tuple(events), entries, spec, deps
+            session_id, view, move, tuple(events), listed, shown, entries, spec, deps
         )
         if failed is not None:
             return failed
@@ -149,10 +164,14 @@ async def _carry_out(
     view: RunView,
     move: Move,
     events: tuple[Event, ...],
+    listed: tuple[ToolEntry, ...],
+    shown: Mapping[str, ToolEntry],
     entries: Mapping[str, ToolEntry],
     spec: RunSpec,
     deps: Deps,
 ) -> Failure | None:
+    # `listed` is every tool's entry, `shown` the ones the newest reply's
+    # request listed, and `entries` the ones the next request lists.
     tools = tuple(entry.spec for entry in entries.values())
     match move:
         case FinishRouting() | DropStops() | StartRun() | TakeMessages():
@@ -160,7 +179,9 @@ async def _carry_out(
         case CallModel() | Escalate():
             return await _model_move(session_id, view, move, events, tools, spec, deps)
         case RunCall() | SettleEffect():
-            return await _tool_move(session_id, view, move, entries, spec, deps)
+            return await _tool_move(
+                session_id, view, move, events, listed, shown, spec, deps
+            )
         case SaveAnswer() | SetAside() | Expire():
             return await _question_move(session_id, view, move, deps)
         case UseUp():
@@ -168,8 +189,10 @@ async def _carry_out(
         case DropPress():
             return await drop_press(session_id, view, move, events, deps)
         case AnswerCall():
+            # An unknown tool's answer names the tools its reply could see.
+            seen = tuple(entry.spec for entry in shown.values())
             return await answer_call(
-                session_id, view, move.call, move.harness, tools, deps
+                session_id, view, move.call, move.harness, seen, deps
             )
         case RunCheck() | FinishUndo() | EndRun():
             return await _closing_move(session_id, view, move, deps)
@@ -270,15 +293,20 @@ async def _tool_move(
     session_id: str,
     view: RunView,
     move: RunCall | SettleEffect,
-    entries: Mapping[str, ToolEntry],
+    events: tuple[Event, ...],
+    listed: tuple[ToolEntry, ...],
+    shown: Mapping[str, ToolEntry],
     spec: RunSpec,
     deps: Deps,
 ) -> Failure | None:
     # A change is settled from its saved intent, so it needs no entry.
     if isinstance(move, SettleEffect):
         return await settle_effect(session_id, view, move.call, deps)
-    entry = entries[move.call.call.name]
-    return await decide_and_run(session_id, view, move, entry, spec, deps)
+    name = move.call.call.name
+    if name == LOAD_TOOLS:
+        # The core answers it, from the session's events as read this pass.
+        deps = replace(deps, tools=WithLoadTools(deps.tools, spec, events, listed))
+    return await decide_and_run(session_id, view, move, shown[name], spec, deps)
 
 
 async def _wait(session_id: str, move: Wait, deps: Deps) -> Waiting | Failure:
@@ -291,3 +319,7 @@ async def _wait(session_id: str, move: Wait, deps: Deps) -> Waiting | Failure:
     if isinstance(question, Failure):
         return question
     return Waiting(until=move.until, question=question)
+
+
+def _by_name(listed: tuple[ToolEntry, ...]) -> dict[str, ToolEntry]:
+    return {entry.spec.name: entry for entry in listed}
