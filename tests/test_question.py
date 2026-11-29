@@ -4,6 +4,7 @@ import pytest
 
 from lamplighter.core.policy import (
     NO_RULE,
+    READER_CHANGE,
     STANDING_CHANGE,
     TAINTED_OUTWARD,
     TAINTED_STANDING,
@@ -109,6 +110,14 @@ def test_the_class_words(action_class: str, outward: bool, words: str) -> None:
                 "ask", STANDING_CHANGE, "a job runs on its own, so it always asks"
             ),
             "A job runs on its own, so it always asks.",
+        ),
+        (
+            Decision(
+                "ask",
+                READER_CHANGE,
+                "a reader asks before each step that can act as you",
+            ),
+            "A reader asks before each step that can act as you.",
         ),
         (NO_RULE_ASK, "No rule allows it."),
         (Decision("ask", "push", "rule push"), "The rule push asks for it."),

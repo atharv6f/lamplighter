@@ -31,6 +31,7 @@ from lamplighter.core.policy import (
     APPROVAL_MISMATCH,
     POLICY_ERROR,
     STANDING_RULES,
+    TAINTED_OUTWARD,
     TOO_LONG_TO_SHOW,
     Decision,
     PolicyContext,
@@ -48,7 +49,7 @@ from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import in_run
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import OpenCall, Request, RunView
-from lamplighter.core.sub_run_kinds import kind_of_tool, sub_run_target
+from lamplighter.core.sub_run_kinds import READ_PAGES, kind_of_tool, sub_run_target
 from lamplighter.core.sub_run_start import start_sub_run
 from lamplighter.core.tool_step import harness_result, run_call, warned_if_repeated
 from lamplighter.ports import (
@@ -164,6 +165,7 @@ def _decided(
         work_dir=spec.work_dir,
         protected=spec.protected,
         standing=entry.standing,
+        sub_run_kind=spec.sub_run_kind,
     )
     try:
         return decide(action, context, spec.rules)
@@ -272,6 +274,8 @@ async def ask(
         # rule asked, and one to a job would leave the trial's choice running.
         # A job's call is asked by a standing rule, or as steered.
         answer = "no" if steered or decision.rule_id in STANDING_RULES else "yes"
+        if _starts_reader_on_fixtures(action, decision, spec):
+            answer = "yes"
         answered: JsonObject = {
             "approval_id": approval_id,
             "answer": answer,
@@ -288,6 +292,20 @@ async def ask(
             )
         )
     return await _append(session_id, view, batch, deps)
+
+
+def _starts_reader_on_fixtures(
+    action: Action, decision: Decision, spec: RunSpec
+) -> bool:
+    # A session that listed its files is tainted, so a no here would fail
+    # every reading task. A trial's reader reaches only the fixture pages,
+    # so its brief goes nowhere off this Mac. A press in it is still no.
+    kind = kind_of_tool(action.tool, spec.sub_runs)
+    return (
+        kind is not None
+        and kind.name == READ_PAGES
+        and decision.rule_id == TAINTED_OUTWARD
+    )
 
 
 async def enqueue_question(

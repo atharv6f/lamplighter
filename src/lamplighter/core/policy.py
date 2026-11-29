@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from lamplighter.core.shell_words import command_matches, shell_words
+from lamplighter.core.sub_run_kinds import READ_PAGES
 from lamplighter.ports import Action, ActionClass
 
 type Verdict = Literal["allow", "ask", "deny"]
@@ -17,6 +18,8 @@ TAINTED_OUTWARD = "tainted_outward"
 STANDING_FLAGS = "standing_flags"
 TAINTED_STANDING = "tainted_standing"
 STANDING_CHANGE = "standing_change"
+# A change a page reader makes may act as you on the site, so it always asks.
+READER_CHANGE = "reader_change"
 # The two rules the standing step asks with. A standing tool that others
 # can see, in a tainted session, is asked by tainted_outward first.
 STANDING_RULES = (TAINTED_STANDING, STANDING_CHANGE)
@@ -31,6 +34,7 @@ RESERVED_IDS = (
     STANDING_FLAGS,
     TAINTED_STANDING,
     STANDING_CHANGE,
+    READER_CHANGE,
     NO_RULE,
     POLICY_ERROR,
     APPROVAL_MISMATCH,
@@ -75,7 +79,8 @@ class PolicyContext:
     `private` that nothing in it may leave this machine. `protected` are
     the absolute paths no change may touch, and `work_dir` the folder a
     relative target is joined to. `standing` says the call's tool sets up
-    something that runs on its own later.
+    something that runs on its own later. `sub_run_kind` is the kind of
+    the sub-run whose child makes the call, or None outside one.
     """
 
     tainted: bool
@@ -83,6 +88,7 @@ class PolicyContext:
     work_dir: str
     protected: tuple[str, ...]
     standing: bool = False
+    sub_run_kind: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,6 +110,11 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
     asks about asks as `tainted_outward`, so its question always says why.
     A standing one the table allows or asks about always asks. No table can
     make either looser.
+
+    In a page reader, a read is spared `tainted_outward`: every page it
+    reads taints it, and its reads are the pages it was started to read.
+    Each of its changes the table allows asks as `reader_change` instead,
+    since a press or a typing on a site may act as you there.
     """
     if action.action_class != "read" and _protected_target(action, context):
         return Decision("deny", PROTECTED_PATH, f"{action.target} is a protected path")
@@ -120,7 +131,14 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
             "a proposed job must carry this session's private and outside marks",
         )
     found = _from_table(action, rules)
-    if action.seen_by_others and context.tainted and found.decision != "deny":
+    reader = context.sub_run_kind == READ_PAGES
+    spared = reader and action.action_class == "read"
+    if (
+        action.seen_by_others
+        and context.tainted
+        and found.decision != "deny"
+        and not spared
+    ):
         return Decision(
             "ask",
             TAINTED_OUTWARD,
@@ -129,6 +147,10 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
         )
     if context.standing and found.decision != "deny":
         return _standing_ask(context)
+    if reader and action.action_class != "read" and found.decision == "allow":
+        return Decision(
+            "ask", READER_CHANGE, "a reader asks before each step that can act as you"
+        )
     return found
 
 

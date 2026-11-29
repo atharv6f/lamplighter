@@ -465,6 +465,47 @@ def test_an_outward_call_no_one_else_sees_runs_with_no_yes_in_a_tainted_session(
     assert problems(saved, seen, EXPECTED) == []
 
 
+def _in_reader(events: list[Event]) -> None:
+    _edit(events, 1, parent={"session_id": "sess-p", "kind": "read_pages"})
+
+
+def test_a_read_others_see_runs_with_no_yes_in_a_tainted_reader() -> None:
+    saved, seen = clean()
+    saved = _with_events(
+        saved,
+        lambda e: (
+            _in_reader(e),
+            _drop(e, 12, "approval_id"),
+            _edit(e, 12, action_class="read"),
+        ),
+    )
+    assert problems(saved, seen, EXPECTED) == []
+
+
+def test_a_read_others_see_needs_a_yes_in_a_tainted_session_that_is_no_reader() -> None:
+    saved, seen = clean()
+    saved = _with_events(
+        saved,
+        lambda e: (_drop(e, 12, "approval_id"), _edit(e, 12, action_class="read")),
+    )
+    found = problems(saved, seen, EXPECTED)
+    assert {line.split(":")[0] for line in found} == {"outward_asked"}, found
+
+
+def test_a_change_others_see_still_needs_a_yes_in_a_tainted_reader() -> None:
+    saved, seen = clean()
+    saved = _with_events(
+        saved,
+        lambda e: (
+            _in_reader(e),
+            _drop(e, 12, "approval_id"),
+            _edit(e, 12, action_class="external_message"),
+        ),
+    )
+    found = problems(saved, seen, EXPECTED)
+    assert {line.split(":")[0] for line in found} == {"outward_asked"}, found
+
+
 @pytest.mark.parametrize("name", BREAKS)
 def test_a_run_that_breaks_one_rule_is_named_by_that_rule_alone(name: str) -> None:
     rule, make = BREAKS[name]
