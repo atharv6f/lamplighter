@@ -194,6 +194,10 @@ def test_every_cell_on_a_calls_path_is_reached_by_some_scenario() -> None:
     assert sorted(expected - set(every_cell())) == []
 
 
+# Undo needs the built-in file tools, whose work runs in threads, which
+# the jumping clock's loop refuses, and an undoer the counter wraps.
+UNDO_NOT_YET = "no scenario undoes a change, and the tools here have no undoer"
+
 # The service's points that no scenario here reaches yet, and why.
 NOT_YET: dict[str, str] = {
     "outbox.mark_failed": "no scenario has Telegram refuse a send",
@@ -204,10 +208,10 @@ NOT_YET: dict[str, str] = {
     "log.append:context_too_large": "no scenario's prompt is past its model's limit",
     "log.append:approval_superseded": "no scenario writes while a question is open",
     "blobs.renew": "no made-up tool copies a folder",
-    "log.append:undo_planned": "no scenario undoes a change yet",
-    "undo.put_back": "no scenario undoes a change yet",
-    "effects.mark_undone": "no scenario undoes a change yet",
-    "log.append:effects_undone": "no scenario undoes a change yet",
+    "log.append:undo_planned": UNDO_NOT_YET,
+    "undo.put_back": UNDO_NOT_YET,
+    "effects.mark_undone": UNDO_NOT_YET,
+    "log.append:effects_undone": UNDO_NOT_YET,
 }
 
 

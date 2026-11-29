@@ -127,6 +127,7 @@ def _code_as_yes(script: dict[str, tuple[ScriptedReply, ...]]) -> Choose:
     chosen = answers(script)
 
     def choose(request: ModelRequest) -> ScriptedReply | ScriptedBreak:
+        check_request(request)
         said, _ = last_said(request)
         if _CODE.fullmatch(said):
             return script["yes"][0]

@@ -51,7 +51,9 @@ class SimBotApi:
     sends, as Telegram takes it, so the world can keep it as shown and
     answer a question it shows. A file sent after a message is not a
     message, and `files` counts them. `given_again` holds the update sent
-    twice once its second giving is done. A press of a button is an update
+    twice once its second giving is done. `allowed` is the kinds of update
+    the last poll that named them asked for, which alone polls give, as
+    Telegram keeps them from one poll to the next. A press of a button is an update
     as a message is, and Telegram's answers to the service's calls that
     follow a press, which change nothing here, are each a plain yes.
     """
@@ -61,6 +63,7 @@ class SimBotApi:
     on_sent: Callable[[dict[str, Any], int], None] = lambda body, message_id: None
     files: int = 0
     given_again: set[int] = field(default_factory=set[int])
+    allowed: tuple[str, ...] | None = None
     _waiting: list[asyncio.Future[None]] = field(
         default_factory=list[asyncio.Future[None]]
     )
@@ -130,6 +133,8 @@ class SimBotApi:
         offset = body.get("offset")
         if isinstance(offset, int):
             self.confirmed_below = max(self.confirmed_below, offset)
+        if "allowed_updates" in body:
+            self.allowed = tuple(body["allowed_updates"])
         until = clock.monotonic() + float(body.get("timeout", 0))
         while True:
             ready = self._ready(clock.now())
@@ -145,7 +150,10 @@ class SimBotApi:
     def _ready(self, now: datetime) -> list[Update]:
         again = [u for u in self._to_give_again() if _again_at(u) <= now]
         due = [u for u in self._unconfirmed() if u.available_at <= now]
-        return again + due
+        return [u for u in again + due if self._is_allowed(u)]
+
+    def _is_allowed(self, update: Update) -> bool:
+        return self.allowed is None or any(kind in update.body for kind in self.allowed)
 
     def _to_give_again(self) -> list[Update]:
         return [

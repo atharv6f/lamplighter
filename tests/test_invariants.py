@@ -40,6 +40,7 @@ from tests.invariants import (
     Seen,
     SeenRequest,
     SeenTick,
+    messages_once,
     problems,
 )
 from tests.run_history import AT, CONFIG, reply_payload
@@ -549,3 +550,60 @@ def test_a_horizon_past_the_wall_clock_is_named() -> None:
     ahead = (SeenTick({"quarter": "2026-03-07T12:00:00Z"}, "2026-03-07T11:00:10Z"),)
     found = problems(saved, dataclasses.replace(seen, ticks=seen.ticks + ahead), JOBS)
     assert any("is past the wall clock" in line for line in found), found
+
+
+def _answered_as(saved: Saved, kind: str, payload: dict[str, Any]) -> Saved:
+    # The clean run with the question's answer saved as another event, with
+    # the answer's message id, as the answer's own seq.
+    def change(events: list[Event]) -> None:
+        found = events[QUESTION_SEQ]
+        events[QUESTION_SEQ] = dataclasses.replace(found, type=kind, payload=payload)
+
+    return _with_events(saved, change)
+
+
+def _as_press(saved: Saved, received_at: str) -> Saved:
+    # The clean run with the answer `m2` a press of the question's Yes.
+    row = saved.inbox[1]
+    press = dataclasses.replace(
+        row.inbound,
+        kind="approval_answer",
+        text="",
+        approval_id="a1",
+        answer="yes",
+        received_at=received_at,
+    )
+    inbox = (saved.inbox[0], dataclasses.replace(row, inbound=press))
+    return dataclasses.replace(saved, inbox=inbox)
+
+
+def test_a_typed_yes_saved_as_an_answer_not_taken_is_saved_once() -> None:
+    saved, seen = clean()
+    not_taken = {"approval_id": "a1", "reason": "typed"}
+    assert messages_once(_answered_as(saved, "answer_not_taken", not_taken), seen) == []
+
+
+def test_a_message_that_is_no_answer_used_up_as_one_is_lost() -> None:
+    saved, seen = clean()
+    row = saved.inbox[1]
+    said = dataclasses.replace(row.inbound, text="Post it later.")
+    saved = dataclasses.replace(
+        saved, inbox=(saved.inbox[0], dataclasses.replace(row, inbound=said))
+    )
+    not_taken = {"approval_id": "a1", "reason": "typed"}
+    assert messages_once(_answered_as(saved, "answer_not_taken", not_taken), seen) == [
+        "message m2 on terminal is not a typed answer, but was used up as one",
+        "message m2 on terminal is in the log 0 times",
+    ]
+
+
+def test_a_press_that_came_in_time_and_whose_question_expired_is_lost() -> None:
+    saved, seen = clean()
+    expired = _answered_as(saved, "approval_expired", {"approval_id": "a1"})
+    assert messages_once(_as_press(expired, AT), seen) == [
+        "press m2 on terminal came while its question was open, and was never taken"
+    ]
+    # One that came once the question had closed changed nothing, as it should.
+    assert messages_once(_as_press(expired, CLOSES), seen) == []
+    # And one saved as the answer is taken.
+    assert messages_once(_as_press(saved, AT), seen) == []

@@ -431,6 +431,7 @@ def test_the_second_store_saves_the_model_and_the_provider_on_each_request(
         WITH_VERDICTS,
         WITH_STAMPS,
         WITH_BOTH,
+        WITH_ALL,
     ],
     ids=[
         "first",
@@ -443,6 +444,7 @@ def test_the_second_store_saves_the_model_and_the_provider_on_each_request(
         "with_verdicts",
         "with_stamps",
         "with_both",
+        "with_all",
     ],
 )
 def test_it_holds_every_tool_payload_and_an_effect_in_each_state(
@@ -487,10 +489,13 @@ def test_the_sixth_store_marks_outside_text_and_says_each_intent_is_inward(
     assert marked and all(payload["tainted"] is True for payload in marked)
 
 
-def test_the_store_with_first_text_saves_it_on_each_text_reply(
-    tmp_path: Path,
+@pytest.mark.parametrize(
+    "text", [WITH_FIRST_TEXT, WITH_ALL], ids=["with_first_text", "with_all"]
+)
+def test_a_store_with_first_text_saves_it_on_each_text_reply(
+    tmp_path: Path, text: Path
 ) -> None:
-    connection = frozen(tmp_path, WITH_FIRST_TEXT)
+    connection = frozen(tmp_path, text)
     rows = connection.execute(
         "SELECT payload FROM events WHERE type = 'model_response'"
     )
@@ -517,7 +522,11 @@ def test_the_seventh_store_saves_the_decision_and_its_rule_on_each_intent(
         assert intent["rule_id"] == f"allow_{intent['action_class']}"
 
 
-@pytest.mark.parametrize("text", [WITH_VERDICTS, WITH_BOTH], ids=["eighth", "tenth"])
+@pytest.mark.parametrize(
+    "text",
+    [WITH_VERDICTS, WITH_BOTH, WITH_ALL],
+    ids=["with_verdicts", "with_both", "with_all"],
+)
 def test_a_store_with_verdicts_saves_one_before_each_reply_with_its_footer(
     tmp_path: Path, text: Path
 ) -> None:
@@ -534,7 +543,11 @@ def test_a_store_with_verdicts_saves_one_before_each_reply_with_its_footer(
                 assert "\n\n[Check: " in str(event.payload["text"])
 
 
-@pytest.mark.parametrize("text", [WITH_STAMPS, WITH_BOTH], ids=["ninth", "tenth"])
+@pytest.mark.parametrize(
+    "text",
+    [WITH_STAMPS, WITH_BOTH, WITH_ALL],
+    ids=["with_stamps", "with_both", "with_all"],
+)
 def test_a_store_with_stamps_stamps_each_reply_and_no_notice(
     tmp_path: Path, text: Path
 ) -> None:

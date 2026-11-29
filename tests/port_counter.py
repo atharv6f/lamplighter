@@ -445,7 +445,7 @@ class CountedJobs:
     ) -> None | Failure:
         # A tick with no job in force writes nothing, so a kill on either
         # side of it leaves what a kill after the write before it leaves.
-        # It is counted as a read, or every quiet minute would be two kills.
+        # It is counted as a read, or every quiet tick would be two more kills.
         idle = not rows and not horizons and not removed
         return await self.counter.around(
             "jobs.idle_tick" if idle else "jobs.record_tick",

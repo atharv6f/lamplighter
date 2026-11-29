@@ -204,7 +204,9 @@ def _called(events: Sequence[Event]) -> dict[str, tuple[str, str]]:
 def messages_once(saved: Saved, seen: Seen) -> list[str]:
     """Every message given is saved once, taken into a session once, and starts one run.
 
-    A message or a stop the service has not taken by the end is lost.
+    A message or a stop the service has not taken by the end is lost, and
+    so is a press that came while its question was open and was never
+    saved as its answer.
     """
     wrong: list[str] = []
     rows = {(row.inbound.channel, row.inbound.native_id): row for row in saved.inbox}
@@ -215,37 +217,92 @@ def messages_once(saved: Saved, seen: Seen) -> list[str]:
         if count > 1
     ]
     every = saved.every_event()
-    # A message you type is saved as what you said, or, when it answers a
-    # question, as the answer, or, when it is a typed yes or no that a
-    # question with buttons does not take, as an answer not taken.
-    said = Tally(
-        e.event_id
-        for e in of(every, "user_message", "approval_answered", "answer_not_taken")
+    # A message you type is saved as what you said or, when it answers a
+    # question, as the answer. A typed yes, no or code that a question with
+    # buttons does not take is saved as an answer not taken.
+    saves = _Saves(
+        said=Tally(e.event_id for e in of(every, "user_message", "approval_answered")),
+        not_taken=Tally(e.event_id for e in of(every, "answer_not_taken")),
+        started=Tally(e.cause for e in of(every, "run_started")),
+        expired=_expired(every),
     )
-    started = Tally(e.cause for e in of(every, "run_started"))
     for key in dict.fromkeys(seen.given):
         row = rows.get(key)
         if row is None:
             wrong.append(f"message {key[1]} on {key[0]} is not in the inbox")
-            continue
-        if row.routed is None:
+        elif row.routed is None:
             wrong.append(f"message {key[1]} on {key[0]} was never taken")
-            continue
+        elif row.inbound.kind == "message":
+            wrong += _message_wrong(row, saves)
+        elif row.inbound.kind == "approval_answer":
+            wrong += _press_wrong(row, saves)
         # A stop is taken by marking its row, and is never saved as an event.
-        # A press is saved, if at all, as its question's one answer, which
-        # `questions_close` counts.
-        if row.inbound.kind != "message":
-            continue
-        event_id = inbound_event_id(*key)
-        if said[event_id] != 1:
-            wrong.append(
-                f"message {key[1]} on {key[0]} is in the log {said[event_id]} times"
-            )
-        if started[event_id] > 1:
-            wrong.append(
-                f"message {key[1]} on {key[0]} started {started[event_id]} runs"
-            )
     return wrong
+
+
+@dataclass(frozen=True, slots=True)
+class _Saves:
+    """How often each message id is in the log, by how it was saved.
+
+    `expired` gives the time each question that expired closed at.
+    """
+
+    said: Tally[str | None]
+    not_taken: Tally[str | None]
+    started: Tally[str | None]
+    expired: Mapping[str, str]
+
+
+def _expired(events: Sequence[Event]) -> dict[str, str]:
+    closes = {
+        str(e.payload["approval_id"]): str(e.payload["expires_at"])
+        for e in of(events, "approval_asked")
+    }
+    return {
+        str(e.payload["approval_id"]): closes[str(e.payload["approval_id"])]
+        for e in of(events, "approval_expired")
+        if str(e.payload["approval_id"]) in closes
+    }
+
+
+def _message_wrong(row: InboxRow, saves: _Saves) -> list[str]:
+    name = f"message {row.inbound.native_id} on {row.inbound.channel}"
+    event_id = inbound_event_id(row.inbound.channel, row.inbound.native_id)
+    not_taken = saves.not_taken[event_id]
+    wrong: list[str] = []
+    if not_taken and not _typed_answer(row.inbound.text):
+        # Only an answer may be not taken: anything else would be lost.
+        wrong.append(f"{name} is not a typed answer, but was used up as one")
+        not_taken = 0
+    count = saves.said[event_id] + not_taken
+    if count != 1:
+        wrong.append(f"{name} is in the log {count} times")
+    if saves.started[event_id] > 1:
+        wrong.append(f"{name} started {saves.started[event_id]} runs")
+    return wrong
+
+
+def _typed_answer(text: str) -> bool:
+    # A typed yes or no, or four ASCII digits, as a question's code is.
+    typed = text.strip(" \t")
+    is_code = len(typed) == 4 and typed.isascii() and typed.isdigit()
+    return is_code or typed.lower() in ("yes", "no")
+
+
+def _press_wrong(row: InboxRow, saves: _Saves) -> list[str]:
+    # A press is saved as its question's answer, or as an answer not taken,
+    # or used up with no event when its question is not open. So a press
+    # with no event whose question expired after it came was lost. A
+    # question set aside by a later message is not judged here.
+    name = f"press {row.inbound.native_id} on {row.inbound.channel}"
+    event_id = inbound_event_id(row.inbound.channel, row.inbound.native_id)
+    count = saves.said[event_id] + saves.not_taken[event_id]
+    if count > 1:
+        return [f"{name} is in the log {count} times"]
+    closed_at = saves.expired.get(row.inbound.approval_id or "")
+    if count == 0 and closed_at is not None and row.inbound.received_at < closed_at:
+        return [f"{name} came while its question was open, and was never taken"]
+    return []
 
 
 def calls_answered(saved: Saved, seen: Seen) -> list[str]:
