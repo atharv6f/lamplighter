@@ -96,11 +96,29 @@ def _read_union(hint: Any, data: Any, record: _RecordReader) -> Any:
         if data not in words:
             raise ValueError(f"{data!r} is not one of {words}")
         return data
-    kind = _expect(dict, data).get("kind")
+    tag = _tag(members)
+    word = _expect(dict, data).get(tag)
     for member in members:
-        if get_args(get_type_hints(member)["kind"]) == (kind,):
+        if get_args(get_type_hints(member)[tag]) == (word,):
             return record(member, data)
-    raise ValueError(f"no record has kind {kind!r}")
+    raise ValueError(f"no record has {tag} {word!r}")
+
+
+def _tag(members: list[Any]) -> str:
+    # A union of records is told apart by the first field that each member
+    # fixes to a word of its own: `kind` for a row, `stage` for a move.
+    hints = [get_type_hints(member) for member in members]
+    for name in hints[0]:
+        words = [_one_word(found.get(name)) for found in hints]
+        if None not in words and len(set(words)) == len(words):
+            return name
+    raise TypeError(f"no field tells the records {members} apart")
+
+
+def _one_word(hint: Any) -> object | None:
+    if get_origin(hint) is Literal and len(get_args(hint)) == 1:
+        return get_args(hint)[0]
+    return None
 
 
 def _words(members: list[Any]) -> tuple[Any, ...] | None:

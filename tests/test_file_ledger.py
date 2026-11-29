@@ -203,6 +203,6 @@ def test_each_append_forces_the_book_to_the_drive(
     def flush(descriptor: int) -> None:
         forced.append(os.fstat(descriptor).st_ino)
 
-    monkeypatch.setattr("lamplighter.adapters.file_ledger.flush", flush)
+    monkeypatch.setattr("lamplighter.adapters.jsonl_book.flush", flush)
     _added(book, plan("one"), plan("two"))
     assert forced == [path.stat().st_ino] * 2

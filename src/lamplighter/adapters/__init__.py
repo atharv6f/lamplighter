@@ -6,6 +6,7 @@ from lamplighter.adapters.fake_secrets import FakeSecrets
 from lamplighter.adapters.file_blob_store import BlobTotals, FileBlobStore
 from lamplighter.adapters.file_config_store import FileConfigStore
 from lamplighter.adapters.file_ledger import FileLedger
+from lamplighter.adapters.file_rollout_ledger import FileRolloutLedger
 from lamplighter.adapters.file_trace_cursor import FileTraceCursor
 from lamplighter.adapters.keychain import KeychainSecrets
 from lamplighter.adapters.loopback_address import local_address
@@ -31,6 +32,7 @@ __all__ = [
     "FakeExecutor",
     "FileConfigStore",
     "FileLedger",
+    "FileRolloutLedger",
     "MadeUpWorld",
     "WorldTools",
     "ScriptedChannel",

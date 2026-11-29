@@ -64,6 +64,8 @@ WRITES: tuple[Write, ...] = (
     Write("MemoryStore", "change", "memory"),
     # Only the config commands store a config so far.
     Write("ConfigStore", "put", "config", on_service_path=False),
+    # Only the loop's commands write the rollout ledger so far.
+    Write("RolloutLedger", "append", "rollout", on_service_path=False),
 )
 
 READS: Mapping[str, frozenset[str]] = {
@@ -87,6 +89,7 @@ READS: Mapping[str, frozenset[str]] = {
     "HealthCheck": frozenset({"health"}),
     "MemoryStore": frozenset({"get", "items", "recall"}),
     "ConfigStore": frozenset({"get", "ids"}),
+    "RolloutLedger": frozenset({"rows"}),
 }
 
 # Each event type `EventLog.append` may be given. A batch reaches the point

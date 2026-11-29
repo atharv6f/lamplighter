@@ -10,6 +10,7 @@ from lamplighter.adapters.in_memory.job_ledger import InMemoryJobLedger
 from lamplighter.adapters.in_memory.ledger import InMemoryLedger
 from lamplighter.adapters.in_memory.memory_store import InMemoryMemoryStore
 from lamplighter.adapters.in_memory.outbox import InMemoryOutbox
+from lamplighter.adapters.in_memory.rollout_ledger import InMemoryRolloutLedger
 from lamplighter.adapters.in_memory.trace_cursor import InMemoryTraceCursor
 from lamplighter.adapters.in_memory.trace_sink import InMemoryTraceSink
 
@@ -19,6 +20,7 @@ __all__ = [
     "InMemoryInbox",
     "InMemoryJobLedger",
     "InMemoryLedger",
+    "InMemoryRolloutLedger",
     "InMemoryMemoryStore",
     "InMemoryBlobStore",
     "InMemoryEffectLedger",
