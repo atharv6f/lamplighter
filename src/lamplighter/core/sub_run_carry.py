@@ -17,6 +17,7 @@ from lamplighter.core.approval_step import Waiting
 from lamplighter.core.child_spec import child_spec
 from lamplighter.core.event_types import TOOL_RESULT
 from lamplighter.core.next_move import CarryChild
+from lamplighter.core.not_taken import late_notice
 from lamplighter.core.observers import ToolCallEnded, notify
 from lamplighter.core.reply_footer import without_footer
 from lamplighter.core.run_deps import Deps
@@ -165,7 +166,9 @@ async def _tools_of(
             return routed
         if routed == session_id:
             # A stop passed on this pass is used up with the brief.
-            used = await _use_up_rows(brief.child, session_id, view.last_seq + 1, deps)
+            used = await _use_up_rows(
+                brief.child, session_id, (session_id, view.last_seq + 1), (), deps
+            )
             if used is not None:
                 return used
             return await _not_started(session_id, view, call, NOT_STARTED, deps)
@@ -176,7 +179,9 @@ async def _tools_of(
     if started:
         failed = await _pass_stop(gone, deps)
         return failed if failed is not None else _Opened(ToolsGone(tools))
-    used = await _use_up_rows(brief.child, session_id, view.last_seq + 1, deps)
+    used = await _use_up_rows(
+        brief.child, session_id, (session_id, view.last_seq + 1), (), deps
+    )
     if used is not None:
         return used
     text = harness_texts.tool_failed(call.call.name, tools.kind, tools.message)
@@ -291,7 +296,8 @@ async def _save_report(
     report = await _with_cause(session_id, call, report, deps)
     if isinstance(report, Failure):
         return report
-    used = await _use_up_rows(brief.child, brief.child, events[-1].seq, deps)
+    routed = (brief.child, events[-1].seq)
+    used = await _use_up_rows(brief.child, session_id, routed, events, deps)
     if used is not None:
         return used
     await deps.child_tools.close(brief.child)
@@ -342,17 +348,28 @@ async def _with_cause(
 
 
 async def _use_up_rows(
-    child: str, session_id: str, seq: int, deps: Deps
+    child: str,
+    session_id: str,
+    routed: tuple[str, int],
+    events: Sequence[Event],
+    deps: Deps,
 ) -> Failure | None:
     # A row for a child that has ended, or never will start, answers nothing.
+    # Your answer, the only row of yours routed to a child, is told so under
+    # the parent first; a row from the parent is used up silently.
     pending = await deps.inbox.pending()
     if isinstance(pending, Failure):
         return pending
     for row in pending:
-        if row.inbound.conversation == child:
-            marked = await deps.inbox.mark_routed(row.inbox_id, session_id, seq)
-            if isinstance(marked, Failure):
-                return marked
+        if row.inbound.conversation != child:
+            continue
+        notice = late_notice(session_id, row.inbound, events)
+        told = None if notice is None else await deps.outbox.enqueue(notice)
+        if isinstance(told, Failure):
+            return told
+        marked = await deps.inbox.mark_routed(row.inbox_id, *routed)
+        if isinstance(marked, Failure):
+            return marked
     return None
 
 

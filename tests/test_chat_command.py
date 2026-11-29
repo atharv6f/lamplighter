@@ -86,6 +86,7 @@ from lamplighter.ports import (
     Outbound,
     Outbox,
     Span,
+    SubRunOrigin,
     TextPart,
     ToolCallPart,
     ToolResult,
@@ -572,6 +573,30 @@ def test_a_childs_work_is_listed_under_the_session_that_carries_it_on(
     assert code == 0
     listed = [line for line in screen.splitlines() if "unfinished work" in line]
     assert listed == [WAITING.format(id="sess-b")]
+
+
+async def a_stop_for_a_child_not_started(saved: Saved) -> None:
+    # A kill left the parent's stop before the child's session began, so
+    # only the row's origin names sess-e.
+    origin = SubRunOrigin("sess-e", "r-1", 3, "read_pages", 1)
+    stop = dataclasses.replace(
+        inbound("p1", session=CHILD),
+        channel=SUB_RUN_CHANNEL,
+        kind="command",
+        command="stop",
+        sub_run=origin,
+    )
+    assert not isinstance(await saved.inbox.accept(stop), Failure)
+
+
+def test_a_row_for_a_child_not_started_is_listed_under_its_parent(
+    tmp_path: Path,
+) -> None:
+    fill(tmp_path, a_stop_for_a_child_not_started)
+    code, screen, _ = chat_with(tmp_path, typed(b""), session="sess-a")
+    assert code == 0
+    listed = [line for line in screen.splitlines() if "unfinished work" in line]
+    assert listed == [WAITING.format(id="sess-e")]
 
 
 def test_a_chat_will_not_carry_on_a_sub_runs_child(tmp_path: Path) -> None:
