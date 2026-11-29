@@ -27,6 +27,7 @@ from lamplighter.core.event_types import (
     TOOL_INTENT,
     TOOL_RESULT,
 )
+from lamplighter.core.exact_test import fisher_p_worse, millionths_up
 from lamplighter.core.failure_cases import (
     CONFIG_CHARS,
     Case,
@@ -146,6 +147,7 @@ from lamplighter.core.rollout_rule import RolloutRule, rollout_rule, rollout_rul
 from lamplighter.core.route_step import ask_health
 from lamplighter.core.route_table import NamedModel, Route, RouteWhen
 from lamplighter.core.run_changes import changes_of_replies
+from lamplighter.core.run_config import RunFrom, RunOrigin, config_for_run
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_ending import TurnEnd
 from lamplighter.core.run_spans import SPAN_LAYOUT
@@ -160,6 +162,22 @@ from lamplighter.core.sender import Sender, SenderParts
 from lamplighter.core.session_channels import SessionChannels
 from lamplighter.core.session_front import session_front
 from lamplighter.core.session_privacy import session_is_private
+from lamplighter.core.shadow_report import (
+    SHADOW_BUDGET,
+    RunEnd,
+    ShadowPair,
+    shadow_verdict,
+)
+from lamplighter.core.share_draw import in_share
+from lamplighter.core.share_report import (
+    Checked,
+    ShareRun,
+    Withdraw,
+    promotes_by_wait,
+    share_status,
+    share_verdict,
+)
+from lamplighter.core.stage_verdict import StageVerdict
 from lamplighter.core.status_text import (
     SAFE_LINE,
     Asking,
@@ -204,6 +222,23 @@ __all__ = [
     "room",
     "RolloutRule",
     "rollout_rule",
+    "fisher_p_worse",
+    "millionths_up",
+    "RunFrom",
+    "RunOrigin",
+    "config_for_run",
+    "SHADOW_BUDGET",
+    "RunEnd",
+    "ShadowPair",
+    "shadow_verdict",
+    "in_share",
+    "ShareRun",
+    "Checked",
+    "Withdraw",
+    "promotes_by_wait",
+    "share_status",
+    "share_verdict",
+    "StageVerdict",
     "rollout_rule_hash",
     "packet",
     "proposer_request",
