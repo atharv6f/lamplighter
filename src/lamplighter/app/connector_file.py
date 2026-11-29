@@ -1,0 +1,688 @@
+"""Reads a connector's mapping file, and checks it by the tables of its keys.
+
+These are the first three checks of a mapping file: the TOML and its
+keys, the server and its sign-in, and the sets and rows. The fourth,
+against the copy you approved, needs the server's tools, so it is in
+`connector_approval.py`. A file that fails a check gives one line that
+says where and what, and its server is left out.
+"""
+
+import math
+import re
+import tomllib
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Literal, cast, get_args
+from urllib.parse import urlsplit
+
+from lamplighter.app.json_depth import deeper_than
+from lamplighter.core import escaped
+from lamplighter.ports import (
+    ActionClass,
+    ConnectorSet,
+    HttpServer,
+    JsonObject,
+    JsonValue,
+    NoSignIn,
+    OAuthSignIn,
+    ServerTransport,
+    SignIn,
+    StaticSignIn,
+    StdioServer,
+    UndoRule,
+    is_hash,
+)
+
+SERVER_NAME = re.compile(r"[a-z][a-z0-9]{0,15}")
+_SET_NAME = SERVER_NAME
+# A row's name joins the server's after `__`, so it holds no `__` itself,
+# and a model name splits at its first `__` into the server and the row.
+_ROW_NAME = re.compile(r"[a-z][a-z0-9_]{0,46}")
+_VARIABLE = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
+# The model name's limit, which OpenAI's chat format sets, and so the local
+# model's server.
+_MOST_MODEL_NAME = 64
+_CLASSES: tuple[str, ...] = get_args(ActionClass.__value__)
+_TOP_KEYS = frozenset({"v", "server", "set", "tool"})
+_SERVER_KEYS = frozenset(
+    {
+        "transport",
+        "url",
+        "command",
+        "command_sha256",
+        "token_env",
+        "env",
+        "timeout_seconds",
+        "sign_in",
+    }
+)
+_STDIO_KEYS = frozenset({"command", "command_sha256", "token_env", "env"})
+_OAUTH_KEYS = frozenset(
+    {
+        "issuer",
+        "authorization_endpoint",
+        "token_endpoint",
+        "revocation_endpoint",
+        "registration_endpoint",
+        "resource",
+        "scopes",
+        "client",
+        "client_secret",
+        "redirect_port",
+        "redirect_host",
+        "extra_authorization",
+    }
+)
+_SIGN_IN_KEYS = _OAUTH_KEYS | {"kind", "expires"}
+_SET_KEYS = frozenset({"name", "about"})
+_TOOL_KEYS = frozenset(
+    {
+        "name",
+        "server_tool",
+        "set",
+        "class",
+        "seen_by_others",
+        "fixed",
+        "drop",
+        "output_cap",
+        "target",
+        "undo",
+    }
+)
+_UNDO_KEYS = frozenset({"tool", "fixed", "from_arguments", "from_result", "note"})
+# The variables the launcher sets itself, so a file cannot set them.
+_LAUNCHER_VARIABLES = frozenset({"HOME", "TMPDIR", "PATH", "LC_ALL"})
+# The parameters the sign-in puts in the authorization URL itself.
+_SIGN_IN_PARAMETERS = frozenset(
+    {
+        "response_type",
+        "client_id",
+        "redirect_uri",
+        "scope",
+        "state",
+        "code_challenge",
+        "code_challenge_method",
+        "resource",
+    }
+)
+_DEFAULT_TIMEOUT_S = 120
+_MOST_TIMEOUT_S = 600
+# A file nests a few tables, and a fixed value a few more. The bound keeps
+# every later walk of the file well inside Python's own stack.
+_MOST_NESTING = 32
+_LEAST_OUTPUT_CAP = 1_000
+
+
+class _Refused(Exception):
+    """One check failed: where in the file, and what is wrong there."""
+
+    def __init__(self, where: str, what: str) -> None:
+        super().__init__(f"{where}: {what}")
+
+
+@dataclass(frozen=True, slots=True)
+class FileLimits:
+    """What a file is checked against, beside itself.
+
+    `output_cap_chars` is the settings' cap, the most a row may take.
+    `bench_python` and `bench_server` are the only program and script a
+    server with no sign-in may run: the bench's made-up server.
+    """
+
+    output_cap_chars: int
+    bench_python: str
+    bench_server: str
+
+
+@dataclass(frozen=True, slots=True)
+class MappedRow:
+    """One row of a file that passed its first three checks, not yet narrowed."""
+
+    model_name: str
+    server_tool: str
+    set_name: str
+    action_class: ActionClass
+    seen_by_others: bool
+    fixed: JsonObject
+    drop: tuple[str, ...]
+    output_cap: int
+    target: tuple[str, ...]
+    undo: UndoRule | None
+
+
+@dataclass(frozen=True, slots=True)
+class MappingFile:
+    """A mapping file that passed its first three checks."""
+
+    server: str
+    transport: ServerTransport
+    sign_in: SignIn
+    timeout_seconds: int
+    sets: tuple[ConnectorSet, ...]
+    rows: tuple[MappedRow, ...]
+
+
+def mapping_path(own_dir: str, server: str) -> Path:
+    """Give the place of a server's mapping file in your own folder."""
+    return Path(own_dir) / "connectors" / f"{server}.toml"
+
+
+def read_mapping(server: str, text: bytes, limits: FileLimits) -> MappingFile | str:
+    """Run the first three checks on a file's bytes.
+
+    Gives the file's records, or the one line that refuses it, in the form
+    `connectors/<server>.toml: <where>: <what>.`
+    """
+    try:
+        return _mapping(server, text, limits)
+    except _Refused as refused:
+        # A key or a value of the file may hold a line break or a control
+        # character, and the line is one line wherever it is shown.
+        return escaped(f"connectors/{server}.toml: {refused}.")
+
+
+def _mapping(server: str, text: bytes, limits: FileLimits) -> MappingFile:
+    if SERVER_NAME.fullmatch(server) is None:
+        raise _Refused("the file's name", "a server's name is a-z and 0-9, up to 16")
+    top = _parsed(text)
+    _known_keys(top)
+    table = _table(top.get("server"), "server")
+    transport = _transport(table, limits)
+    sign_in = _sign_in(_table(table.get("sign_in"), "server.sign_in"), transport)
+    _check_token_env(transport, sign_in, limits)
+    timeout = _whole(table, "timeout_seconds", "server", 1, _MOST_TIMEOUT_S)
+    rows = _rows(server, top.get("tool"), limits)
+    sets = _sets(server, top.get("set"), rows)
+    return MappingFile(
+        server=server,
+        transport=transport,
+        sign_in=sign_in,
+        timeout_seconds=_DEFAULT_TIMEOUT_S if timeout is None else timeout,
+        sets=sets,
+        rows=rows,
+    )
+
+
+# Check 1: the TOML, its version, and its keys.
+
+
+def _parsed(text: bytes) -> dict[str, Any]:
+    try:
+        top = tomllib.loads(text.decode("utf-8"))
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
+        raise _Refused("the file", f"it is not TOML ({type(error).__name__})") from None
+    except RecursionError:
+        raise _Refused("the file", "it nests too deep to read") from None
+    if deeper_than(top, _MOST_NESTING):
+        raise _Refused("the file", f"it nests more than {_MOST_NESTING} deep")
+    version = top.get("v")
+    if type(version) is not int or version != 1:
+        raise _Refused("v", "must be 1")
+    return top
+
+
+def _known_keys(top: dict[str, Any]) -> None:
+    # Every key is checked before any value, so a typo is named first,
+    # never read as a missing key.
+    _only(top, _TOP_KEYS, "the file")
+    server = _table(top.get("server"), "server")
+    _only(server, _SERVER_KEYS, "server")
+    _only(
+        _table(server.get("sign_in"), "server.sign_in"), _SIGN_IN_KEYS, "server.sign_in"
+    )
+    for place, entry in enumerate(_tables(top.get("set", []), "set"), 1):
+        _only(entry, _SET_KEYS, f"set {place}")
+    for place, entry in enumerate(_tables(top.get("tool", []), "tool"), 1):
+        _only(entry, _TOOL_KEYS, f"tool {place}")
+        if "undo" in entry:
+            _only(
+                _table(entry["undo"], f"tool {place}.undo"),
+                _UNDO_KEYS,
+                f"tool {place}.undo",
+            )
+
+
+def _only(table: Mapping[str, Any], keys: frozenset[str], where: str) -> None:
+    for key in table:
+        if key not in keys:
+            raise _Refused(where, f"{key} is not a key of this table")
+
+
+# Check 2: the server and its sign-in.
+
+
+def _transport(table: dict[str, Any], limits: FileLimits) -> ServerTransport:
+    kind = table.get("transport")
+    if kind == "http":
+        _refuse_keys(table, _STDIO_KEYS, "server", "for transport stdio only")
+        return HttpServer(kind="http", url=_https(table, "url", "server"))
+    if kind == "stdio":
+        _refuse_keys(table, {"url"}, "server", "for transport http only")
+        return _stdio(table)
+    raise _Refused("server.transport", "must be stdio or http")
+
+
+def _stdio(table: dict[str, Any]) -> StdioServer:
+    command = _texts(table, "command", "server", 1, 64)
+    if command is None:
+        raise _Refused("server.command", "is missing")
+    if not Path(command[0]).is_absolute() or not Path(command[0]).is_file():
+        raise _Refused("server.command", "its first text must be the path of a file")
+    if any("\0" in text for text in command):
+        raise _Refused("server.command", "a program's arguments hold no NUL")
+    digest = table.get("command_sha256")
+    if not isinstance(digest, str) or not is_hash(digest):
+        raise _Refused("server.command_sha256", "must be a SHA-256 in lowercase hex")
+    token_env = table.get("token_env")
+    if token_env is not None and not _may_set(token_env):
+        raise _Refused("server.token_env", "must be a variable the launcher leaves")
+    env = _env(table.get("env", {}), cast(str | None, token_env))
+    return StdioServer("stdio", command, digest, cast(str | None, token_env), env)
+
+
+def _env(given: object, token_env: str | None) -> dict[str, str]:
+    env = _table(given, "server.env")
+    for name, value in env.items():
+        if not _may_set(name) or name == token_env:
+            raise _Refused("server.env", f"{name} is not a variable it may set")
+        if not isinstance(value, str) or "\0" in value:
+            raise _Refused(f"server.env.{name}", "must be a text")
+    return cast(dict[str, str], env)
+
+
+def _may_set(name: object) -> bool:
+    return (
+        isinstance(name, str)
+        and _VARIABLE.fullmatch(name) is not None
+        and name not in _LAUNCHER_VARIABLES
+    )
+
+
+def _sign_in(table: dict[str, Any], transport: ServerTransport) -> SignIn:
+    kind = table.get("kind")
+    if kind not in ("oauth", "static", "none"):
+        raise _Refused("server.sign_in.kind", "must be oauth, static or none")
+    if kind == "oauth":
+        if transport.kind != "http":
+            raise _Refused("server.sign_in.kind", "a local server takes static or none")
+        return _oauth(table, transport.url)
+    _refuse_keys(table, _OAUTH_KEYS, "server.sign_in", "for kind oauth only")
+    if kind == "static":
+        expires = _flag(table, "expires", "server.sign_in")
+        return StaticSignIn("static", True if expires is None else expires)
+    _refuse_keys(table, {"expires"}, "server.sign_in", "for kind static only")
+    if transport.kind != "stdio":
+        raise _Refused("server.sign_in.kind", "none is for the bench's servers only")
+    return NoSignIn("none")
+
+
+def _oauth(table: dict[str, Any], url: str) -> OAuthSignIn:
+    where = "server.sign_in"
+    _refuse_keys(table, {"expires"}, where, "for kind static only")
+    client = table.get("client")
+    if client not in ("typed", "dynamic"):
+        raise _Refused(f"{where}.client", "must be typed or dynamic")
+    registration = _optional_https(table, "registration_endpoint", where)
+    if (registration is None) != (client == "typed"):
+        raise _Refused(f"{where}.registration_endpoint", "goes with client dynamic")
+    if client == "dynamic":
+        _refuse_keys(table, {"client_secret"}, where, "for client typed only")
+    resource = _https(table, "resource", where)
+    if resource != url:
+        raise _Refused(f"{where}.resource", "must be the server's url")
+    return OAuthSignIn(
+        kind="oauth",
+        issuer=_https(table, "issuer", where),
+        authorization_endpoint=_https(table, "authorization_endpoint", where),
+        token_endpoint=_https(table, "token_endpoint", where),
+        revocation_endpoint=_optional_https(table, "revocation_endpoint", where),
+        registration_endpoint=registration,
+        resource=resource,
+        scopes=_scopes(table),
+        client=client,
+        client_secret=_flag(table, "client_secret", where) is True,
+        redirect_port=_redirect_port(table),
+        redirect_host=_redirect_host(table),
+        extra_authorization=_extra_authorization(table),
+    )
+
+
+def _scopes(table: dict[str, Any]) -> tuple[str, ...]:
+    scopes = _texts(table, "scopes", "server.sign_in", 1, 32)
+    if scopes is None:
+        raise _Refused("server.sign_in.scopes", "is missing")
+    if any(not scope or " " in scope for scope in scopes):
+        # The sign-in sends them joined by spaces.
+        raise _Refused("server.sign_in.scopes", "a scope holds no space")
+    return scopes
+
+
+def _redirect_port(table: dict[str, Any]) -> int:
+    port = table.get("redirect_port")
+    if type(port) is not int or not (port == 0 or 1024 <= port <= 65535):
+        raise _Refused("server.sign_in.redirect_port", "must be 0, or 1024 to 65535")
+    return port
+
+
+def _redirect_host(table: dict[str, Any]) -> Literal["127.0.0.1", "localhost"]:
+    host = table.get("redirect_host", "127.0.0.1")
+    if host == "127.0.0.1" or host == "localhost":
+        return host
+    raise _Refused("server.sign_in.redirect_host", "must be 127.0.0.1 or localhost")
+
+
+def _extra_authorization(table: dict[str, Any]) -> dict[str, str]:
+    where = "server.sign_in.extra_authorization"
+    extra = _table(table.get("extra_authorization", {}), where)
+    if len(extra) > 8:
+        raise _Refused(where, "holds at most 8 parameters")
+    for name, value in extra.items():
+        if name in _SIGN_IN_PARAMETERS or not name:
+            raise _Refused(where, f"{name or 'an empty name'} is set by the sign-in")
+        if not isinstance(value, str):
+            raise _Refused(f"{where}.{name}", "must be a text")
+    return cast(dict[str, str], extra)
+
+
+def _check_token_env(
+    transport: ServerTransport, sign_in: SignIn, limits: FileLimits
+) -> None:
+    if not isinstance(transport, StdioServer):
+        return
+    if sign_in.kind == "none":
+        if transport.token_env is not None:
+            raise _Refused("server.token_env", "a server with no sign-in has no token")
+        bench = (limits.bench_python, limits.bench_server)
+        if transport.command[:2] != bench:
+            raise _Refused(
+                "server.sign_in.kind", "none is for the bench's servers only"
+            )
+    elif transport.token_env is None:
+        raise _Refused("server.token_env", "is missing")
+
+
+# Check 3: the sets and the rows.
+
+
+def _rows(server: str, given: object, limits: FileLimits) -> tuple[MappedRow, ...]:
+    tables = _tables(given if given is not None else [], "tool")
+    if not tables:
+        raise _Refused("the file", "it has no [[tool]]")
+    rows: list[MappedRow] = []
+    for place, table in enumerate(tables, 1):
+        row = _row(server, place, table, limits)
+        if any(found.model_name == row.model_name for found in rows):
+            raise _Refused(f"tool {place}", f"the name of {row.model_name} is taken")
+        rows.append(row)
+    return tuple(rows)
+
+
+def _row(
+    server: str, place: int, table: dict[str, Any], limits: FileLimits
+) -> MappedRow:
+    name = table.get("name")
+    if not isinstance(name, str) or _ROW_NAME.fullmatch(name) is None or "__" in name:
+        raise _Refused(f"tool {place}.name", "must be a-z, 0-9 and _, with no __")
+    model_name = f"{server}__{name}"
+    if len(model_name) > _MOST_MODEL_NAME:
+        raise _Refused(f"tool {name}", f"{model_name} is over 64 characters")
+    where = f"tool {name}"
+    action_class = table.get("class")
+    if action_class not in _CLASSES:
+        raise _Refused(f"{where}.class", f"must be one of {', '.join(_CLASSES)}")
+    fixed = _fixed(table.get("fixed", {}), f"{where}.fixed")
+    drop = _names(table, "drop", where, 0, None)
+    target = _names(table, "target", where, 0, 4)
+    _apart(where, fixed, drop, target)
+    seen = _flag(table, "seen_by_others", where)
+    cap = _whole(table, "output_cap", where, _LEAST_OUTPUT_CAP, limits.output_cap_chars)
+    return MappedRow(
+        model_name=model_name,
+        server_tool=_server_tool(table, name, where),
+        set_name=_set_of(server, table, where),
+        action_class=cast(ActionClass, action_class),
+        seen_by_others=True if seen is None else seen,
+        fixed=fixed,
+        drop=drop,
+        output_cap=limits.output_cap_chars if cap is None else cap,
+        target=target,
+        undo=_undo_of(table, cast(ActionClass, action_class), where),
+    )
+
+
+def _server_tool(table: dict[str, Any], name: str, where: str) -> str:
+    server_tool = table.get("server_tool", name)
+    if not _is_tool_name(server_tool):
+        raise _Refused(f"{where}.server_tool", "must be a tool's name")
+    return cast(str, server_tool)
+
+
+def _is_tool_name(name: object) -> bool:
+    return isinstance(name, str) and 1 <= len(name) <= 128 and name.isprintable()
+
+
+def _set_of(server: str, table: dict[str, Any], where: str) -> str:
+    name = table.get("set", server)
+    if not isinstance(name, str) or _SET_NAME.fullmatch(name) is None:
+        raise _Refused(f"{where}.set", "must be the name of a set")
+    return _full_name(server, name)
+
+
+def _full_name(server: str, name: str) -> str:
+    # The set named as its server is the server's own, so its full name is
+    # the server's, as `calendar`, and any other is `github.review`.
+    return server if name == server else f"{server}.{name}"
+
+
+def _apart(
+    where: str, fixed: JsonObject, drop: tuple[str, ...], target: tuple[str, ...]
+) -> None:
+    for name in drop:
+        if name in fixed:
+            raise _Refused(where, f"{name} is both fixed and dropped")
+    for name in target:
+        if name in fixed or name in drop:
+            raise _Refused(f"{where}.target", f"{name} is fixed or dropped")
+
+
+def _undo_of(
+    table: dict[str, Any], action_class: ActionClass, where: str
+) -> UndoRule | None:
+    if "undo" not in table:
+        return None
+    if action_class != "compensable":
+        raise _Refused(f"{where}.undo", "is for class compensable only")
+    return _undo(_table(table["undo"], f"{where}.undo"), f"{where}.undo")
+
+
+def _undo(table: dict[str, Any], where: str) -> UndoRule:
+    tool = table.get("tool")
+    if not _is_tool_name(tool):
+        raise _Refused(f"{where}.tool", "must be a tool's name")
+    fixed = _fixed(table.get("fixed", {}), f"{where}.fixed")
+    from_arguments = _text_table(table, "from_arguments", where)
+    from_result = _text_table(table, "from_result", where)
+    for name, pointer in from_result.items():
+        if not _is_pointer(pointer):
+            raise _Refused(f"{where}.from_result.{name}", "must be a JSON Pointer")
+    named = [*fixed, *from_arguments, *from_result]
+    if len(set(named)) != len(named):
+        raise _Refused(where, "an argument is given two ways")
+    note = table.get("note")
+    if note is not None and not (isinstance(note, str) and 1 <= len(note) <= 200):
+        raise _Refused(f"{where}.note", "must be a text of 1 to 200 characters")
+    return UndoRule(cast(str, tool), fixed, from_arguments, from_result, note)
+
+
+def _is_pointer(pointer: str) -> bool:
+    # RFC 6901: empty for the whole value, else `/` before each step, and a
+    # `~` only as `~0` or `~1`.
+    if pointer == "":
+        return True
+    return pointer.startswith("/") and re.search(r"~(?![01])", pointer) is None
+
+
+def _sets(
+    server: str, given: object, rows: Sequence[MappedRow]
+) -> tuple[ConnectorSet, ...]:
+    declared: dict[str, str] = {}
+    for place, table in enumerate(
+        _tables(given if given is not None else [], "set"), 1
+    ):
+        name = table.get("name")
+        if not isinstance(name, str) or _SET_NAME.fullmatch(name) is None:
+            raise _Refused(f"set {place}.name", "must be a-z and 0-9, up to 16")
+        full_name = _full_name(server, name)
+        if full_name in declared:
+            raise _Refused(f"set {name}", "is named twice")
+        about = table.get("about")
+        if not isinstance(about, str) or not 1 <= len(about) <= 120:
+            raise _Refused(f"set {name}.about", "must be a text of 1 to 120 characters")
+        declared[full_name] = about
+    used = {row.set_name for row in rows}
+    for full_name in used - declared.keys():
+        if full_name != server:
+            raise _Refused("the file", f"no [[set]] is named for {full_name}")
+        declared[full_name] = f"Tools of {server}."
+    empty = sorted(declared.keys() - used)
+    if empty:
+        raise _Refused(f"set {empty[0]}", "no tool is in it")
+    return tuple(ConnectorSet(name, declared[name]) for name in sorted(declared))
+
+
+# The shapes of values.
+
+
+def _table(given: object, where: str) -> dict[str, Any]:
+    if given is None:
+        raise _Refused(where, "the table is missing")
+    if not isinstance(given, dict):
+        raise _Refused(where, "must be a table")
+    return cast(dict[str, Any], given)
+
+
+def _tables(given: object, where: str) -> list[dict[str, Any]]:
+    if not isinstance(given, list):
+        raise _Refused(where, f"must be written as [[{where}]] tables")
+    if not all(isinstance(t, dict) for t in cast(list[object], given)):
+        raise _Refused(where, f"must be written as [[{where}]] tables")
+    return cast(list[dict[str, Any]], given)
+
+
+def _refuse_keys(
+    table: Mapping[str, Any], keys: frozenset[str] | set[str], where: str, why: str
+) -> None:
+    for key in sorted(keys):
+        if key in table:
+            raise _Refused(f"{where}.{key}", f"is {why}")
+
+
+def _https(table: dict[str, Any], key: str, where: str) -> str:
+    url = _optional_https(table, key, where)
+    if url is None:
+        raise _Refused(f"{where}.{key}", "is missing")
+    return url
+
+
+def _optional_https(table: dict[str, Any], key: str, where: str) -> str | None:
+    url = table.get(key)
+    if url is None:
+        return None
+    if not isinstance(url, str) or not _is_plain_https(url):
+        raise _Refused(
+            f"{where}.{key}", "must be an https URL with no user, query or fragment"
+        )
+    return url
+
+
+def _is_plain_https(url: str) -> bool:
+    if any(character <= " " or character == "\x7f" for character in url):
+        return False
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        # Brackets that hold no IPv6 address, which urlsplit raises for.
+        return False
+    return (
+        parts.scheme == "https"
+        and bool(parts.hostname)
+        and "@" not in parts.netloc
+        and "?" not in url
+        and "#" not in url
+    )
+
+
+def _texts(
+    table: dict[str, Any], key: str, where: str, fewest: int, most: int | None
+) -> tuple[str, ...] | None:
+    given = table.get(key)
+    if given is None:
+        return None
+    if not isinstance(given, list):
+        raise _Refused(f"{where}.{key}", "must be a list of texts")
+    texts = cast(list[object], given)
+    if not all(isinstance(text, str) and text for text in texts):
+        raise _Refused(f"{where}.{key}", "must be a list of texts")
+    if len(texts) < fewest or (most is not None and len(texts) > most):
+        limit = f"up to {most}" if most is not None else "any number"
+        raise _Refused(f"{where}.{key}", f"must hold {fewest} to {limit}")
+    return tuple(cast(list[str], texts))
+
+
+def _names(
+    table: dict[str, Any], key: str, where: str, fewest: int, most: int | None
+) -> tuple[str, ...]:
+    names = _texts(table, key, where, fewest, most) or ()
+    if len(set(names)) != len(names):
+        raise _Refused(f"{where}.{key}", "names an argument twice")
+    return names
+
+
+def _text_table(table: dict[str, Any], key: str, where: str) -> dict[str, str]:
+    given = _table(table.get(key, {}), f"{where}.{key}")
+    if not all(name and isinstance(value, str) for name, value in given.items()):
+        raise _Refused(f"{where}.{key}", "must map names to texts")
+    return cast(dict[str, str], given)
+
+
+def _fixed(given: object, where: str) -> dict[str, JsonValue]:
+    fixed = _table(given, where)
+    for name, value in fixed.items():
+        if not name or not _is_json(value):
+            raise _Refused(f"{where}.{name}", "must be a value JSON can hold")
+    return cast(dict[str, JsonValue], fixed)
+
+
+def _is_json(value: object) -> bool:
+    # TOML also has dates and times, which JSON has no form for.
+    if isinstance(value, float):
+        # TOML has nan and inf, and JSON has neither.
+        return math.isfinite(value)
+    if value is None or isinstance(value, (str, int, bool)):
+        return True
+    if isinstance(value, list):
+        return all(_is_json(item) for item in cast(list[object], value))
+    if isinstance(value, dict):
+        return all(_is_json(item) for item in cast(dict[str, object], value).values())
+    return False
+
+
+def _flag(table: dict[str, Any], key: str, where: str) -> bool | None:
+    value = table.get(key)
+    if value is not None and not isinstance(value, bool):
+        raise _Refused(f"{where}.{key}", "must be true or false")
+    return value
+
+
+def _whole(
+    table: dict[str, Any], key: str, where: str, least: int, most: int
+) -> int | None:
+    value = table.get(key)
+    if value is None:
+        return None
+    if type(value) is not int or not least <= value <= most:
+        raise _Refused(
+            f"{where}.{key}", f"must be a whole number from {least} to {most}"
+        )
+    return value
