@@ -11,6 +11,7 @@ from typing import TextIO
 from lamplighter.app.base_add import BaseParts, BaseRequest, add_base
 from lamplighter.app.outside_file import add_outside
 from lamplighter.app.screen_env import RunUv, make_env
+from lamplighter.app.screen_mark import MarkParts, MarkRequest, mark_job
 from lamplighter.app.screen_python import RunPython
 from lamplighter.app.screen_survey import SurveyParts, survey
 from lamplighter.app.server_check import check_server
@@ -21,6 +22,8 @@ BUSY = "Another screen command is running."
 
 # Opens what the survey reads, and gives it with what closes them.
 type OpenSurvey = Callable[[], tuple[SurveyParts, Callable[[], None]] | Failure]
+# Opens the bench's ledger and the rest a mark takes.
+type OpenMark = Callable[[], MarkParts | Failure]
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,7 +34,8 @@ class ScreenParts:
     your home folder. `repo` is the checkout, which holds the env's lock.
     `path` is the search path uv is run with. `open_survey` is called
     only by `screen survey`, since it opens your store and reads the
-    Keychain's secrets for the scan.
+    Keychain's secrets for the scan. `open_mark` is called only by
+    `screen mark`, since it reads the bench's settings.
     """
 
     home: Path
@@ -41,6 +45,7 @@ class ScreenParts:
     run_uv: RunUv
     run_python: RunPython
     open_survey: OpenSurvey
+    open_mark: OpenMark
     out: TextIO
     errors: TextIO
 
@@ -52,6 +57,10 @@ def add_screen_parts(screen: argparse.ArgumentParser) -> None:
         "survey", help="count your log's tainting results, and time each base"
     )
     looked.add_argument("--days", type=_days, default=30)
+    mark = actions.add_parser("mark", help="fix a job's values in the bench's ledger")
+    mark.add_argument("job")
+    mark.add_argument("--replaces", default="")
+    mark.add_argument("--why", default="")
     actions.add_parser("env", help="make the screen's Python from the lock")
     outside = actions.add_parser("outside", help="keep the outside set's file")
     steps = outside.add_subparsers(dest="step", required=True)
@@ -77,7 +86,11 @@ def screen_command(args: argparse.Namespace, parts: ScreenParts) -> int:
     the training server's port or remove each other's files. A kill lets
     go of it with the process. `check-server` takes no lock: the start
     script runs it while the command that started the script holds it.
+    Nor does `mark`, which only reads the screen's folder and appends to
+    the ledger, as the bench's own commands do.
     """
+    if args.action == "mark":
+        return _marked(args, parts)
     if args.action == "check-server":
         return _printed_failure(
             check_server(
@@ -127,6 +140,14 @@ def _base_added(args: argparse.Namespace, parts: ScreenParts) -> int:
         return _printed_failure(added, parts.errors)
     print(added, file=parts.out)
     return 0
+
+
+def _marked(args: argparse.Namespace, parts: ScreenParts) -> int:
+    opened = parts.open_mark()
+    if isinstance(opened, Failure):
+        return _printed_failure(opened, parts.errors)
+    request = MarkRequest(args.job, args.replaces, args.why)
+    return _printed_failure(asyncio.run(mark_job(request, opened)), parts.errors)
 
 
 def _surveyed(days: int, parts: ScreenParts) -> int:

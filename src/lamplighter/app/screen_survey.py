@@ -5,7 +5,6 @@ on what is there, and times each base on made-up windows. It writes
 nothing but the server's log.
 """
 
-import tomllib
 from collections.abc import Callable, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
@@ -13,6 +12,7 @@ from pathlib import Path
 from typing import TextIO
 
 from lamplighter.app.screen_bases import KeptBase, kept_bases
+from lamplighter.app.screen_files import read_job_file
 from lamplighter.app.screen_inputs import GatheredInputs, InputSources, gather_inputs
 from lamplighter.app.screen_server import (
     STOP_SECONDS,
@@ -31,7 +31,6 @@ from lamplighter.core import (
     TooSmall,
     last_days,
     median_run,
-    read_job,
     screen_prompt,
     select_carriers,
     survey_days,
@@ -81,9 +80,10 @@ class SurveyParts:
 
 async def survey(days: int, parts: SurveyParts) -> Failure | None:
     """Print the counts of the last `days` days, the selection, and each base's time."""
-    job = _job(parts.job_file)
-    if isinstance(job, Failure):
-        return job
+    read = read_job_file(parts.job_file)
+    if isinstance(read, Failure):
+        return read
+    job = read.job
     gathered = await gather_inputs(parts.sources)
     if isinstance(gathered, Failure):
         return gathered
@@ -119,14 +119,6 @@ def made_up_windows() -> tuple[str, ...]:
             line += 1
         found.append(text[:WINDOW_CHARS])
     return tuple(found)
-
-
-def _job(path: Path) -> ScreenJob | Failure:
-    try:
-        plain = tomllib.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as error:
-        return _failed(f"The job file {path} cannot be read: {error}.")
-    return read_job(plain)
 
 
 def _within(runs: Sequence[RunSpan], days: int, parts: SurveyParts) -> list[RunSpan]:

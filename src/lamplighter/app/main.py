@@ -153,6 +153,7 @@ from lamplighter.app.screen_commands import (
 )
 from lamplighter.app.screen_env import run_uv
 from lamplighter.app.screen_inputs import InputSources
+from lamplighter.app.screen_mark import MarkParts
 from lamplighter.app.screen_python import run_python
 from lamplighter.app.screen_survey import TIMED_AT_ONCE, SurveyParts, SurveyServer
 from lamplighter.app.secrets import (
@@ -1249,6 +1250,7 @@ def _screen(args: argparse.Namespace) -> int:
         run_uv=run_uv,
         run_python=run_python,
         open_survey=lambda: open_survey(args.config, home),
+        open_mark=lambda: open_mark(home),
         out=sys.stdout,
         errors=sys.stderr,
     )
@@ -1300,6 +1302,21 @@ def open_survey(
         out=sys.stdout,
     )
     return parts, close
+
+
+def open_mark(home: Path) -> MarkParts | Failure:
+    """Open what a mark reads and writes: the checkout and the bench's ledger."""
+    settings = load_bench_settings(BENCH / "bench.toml", Path.home())
+    if isinstance(settings, Failure):
+        return settings
+    return MarkParts(
+        repo=REPO_ROOT,
+        home=home,
+        ledger=FileLedger(Path(settings.dir) / "ledger.jsonl"),
+        revision=code_revision(REPO_ROOT),
+        clock=SystemClock(),
+        ids=SystemIds(),
+    )
 
 
 def survey_log(config: Config) -> tuple[EventLog, Callable[[], None]] | Failure:

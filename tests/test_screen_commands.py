@@ -13,11 +13,18 @@ import pytest
 
 from lamplighter.app.code_revision import REPO_ROOT
 from lamplighter.app.main import main
-from lamplighter.app.screen_commands import BUSY, ScreenParts, screen_command
+from lamplighter.app.screen_commands import (
+    BUSY,
+    ScreenParts,
+    add_screen_parts,
+    screen_command,
+)
+from lamplighter.app.screen_mark import MarkParts
 from lamplighter.app.screen_survey import SurveyParts
 from lamplighter.app.single_instance import lock_store
 from lamplighter.ports import Failure
 from tests.test_screen_inputs import World
+from tests.test_screen_mark import JOB, Marking
 from tests.test_screen_survey import Survey
 
 OUTSIDE = (
@@ -50,6 +57,10 @@ def no_survey() -> tuple[SurveyParts, Callable[[], None]] | Failure:
     raise AssertionError("no test here opens the survey's store")
 
 
+def no_mark() -> MarkParts | Failure:
+    raise AssertionError("no test here marks a job but through its own parts")
+
+
 def made_up_parts(
     tmp_path: Path, uv: Recorded | None = None
 ) -> tuple[ScreenParts, io.StringIO, io.StringIO]:
@@ -62,6 +73,7 @@ def made_up_parts(
         run_uv=uv or Recorded(),
         run_python=no_python,
         open_survey=no_survey,
+        open_mark=no_mark,
         out=out,
         errors=errors,
     )
@@ -230,3 +242,35 @@ def test_a_survey_waits_for_no_other_screen_command(tmp_path: Path) -> None:
     assert lock_store(parts.home) is not None
     assert screen_command(argparse.Namespace(action="survey", days=2), parts) == 1
     assert errors.getvalue() == BUSY + "\n"
+
+
+def test_a_mark_is_made_while_another_screen_command_holds_the_lock(
+    tmp_path: Path,
+) -> None:
+    marking = Marking(tmp_path)
+    parts, _, errors = made_up_parts(tmp_path)
+    parts = dataclasses.replace(parts, home=marking.home, open_mark=marking.parts)
+    assert lock_store(marking.home) is not None
+    words = argparse.Namespace(action="mark", job=JOB, replaces="", why="")
+    assert screen_command(words, parts) == 0, errors.getvalue()
+    assert [row.experiment for row in marking.marks()] == [JOB]
+
+
+def test_a_refused_mark_prints_why(tmp_path: Path) -> None:
+    marking = Marking(tmp_path)
+    (marking.home / "outside" / f"{marking.outside}.jsonl").unlink()
+    parts, _, errors = made_up_parts(tmp_path)
+    parts = dataclasses.replace(parts, open_mark=marking.parts)
+    words = argparse.Namespace(action="mark", job=JOB, replaces="", why="")
+    assert screen_command(words, parts) == 1
+    assert "outside file the job names is not on this Mac" in errors.getvalue()
+    assert marking.marks() == []
+
+
+def test_the_mark_s_words_are_read() -> None:
+    parser = argparse.ArgumentParser()
+    add_screen_parts(parser)
+    words = parser.parse_args(["mark", JOB, "--replaces", "old-job", "--why", "Why."])
+    assert (words.job, words.replaces, words.why) == (JOB, "old-job", "Why.")
+    plain = parser.parse_args(["mark", JOB])
+    assert (plain.replaces, plain.why) == ("", "")

@@ -303,6 +303,7 @@ def test_the_command_prints_the_base_s_hash(tmp_path: Path) -> None:
         run_uv=lambda arguments, environment: 0,
         run_python=MadeUpEnv(),
         open_survey=lambda: Failure("invalid_input", "none", "no survey here", "test"),
+        open_mark=lambda: Failure("invalid_input", "none", "no mark here", "test"),
         out=out,
         errors=errors,
     )
