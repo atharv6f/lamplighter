@@ -21,6 +21,17 @@ from lamplighter.core.event_types import (
     TOOL_INTENT,
     TOOL_RESULT,
 )
+from lamplighter.core.failure_cases import (
+    CONFIG_CHARS,
+    Case,
+    CaseSource,
+    case_id,
+    case_types,
+    kept_from_proposer,
+    ran_outside,
+    source_cases,
+    trial_run,
+)
 from lamplighter.core.intake import run_intake, take
 from lamplighter.core.memory_day import MemoryDay
 from lamplighter.core.memory_gate import (
@@ -56,6 +67,7 @@ from lamplighter.core.observers import (
     ToolCallEnded,
     ToolCallStarted,
 )
+from lamplighter.core.packet import packet
 from lamplighter.core.policy import (
     RESERVED_IDS,
     PolicySettings,
@@ -99,6 +111,16 @@ from lamplighter.core.upcasters import UPCASTERS
 from lamplighter.core.usable_reply import ReplyReason, ReplyVerdict, judge_reply
 
 __all__ = [
+    "CONFIG_CHARS",
+    "Case",
+    "CaseSource",
+    "case_id",
+    "case_types",
+    "kept_from_proposer",
+    "packet",
+    "ran_outside",
+    "source_cases",
+    "trial_run",
     "MemoryDay",
     "index_order",
     "Candidate",

@@ -103,6 +103,7 @@ from lamplighter.app.config_commands import (
 )
 from lamplighter.app.config_record import config_record, refused_config
 from lamplighter.app.keep_awake import keep_awake
+from lamplighter.app.loop_commands import LoopParts, add_loop_parts, loop_command
 from lamplighter.app.memory_command import add_memory_parts, run_memory
 from lamplighter.app.memory_parts import MemoryParts
 from lamplighter.app.memory_probe import ProbeParts, ProbeRequest, run_probes
@@ -242,7 +243,7 @@ def main(argv: Sequence[str] | None = None, secrets: SecretStore | None = None) 
     # Taken out before anything is built, so nothing this process starts
     # can be given it.
     key_in_shell = os.environ.pop(ENV_KEY, None) is not None
-    if args.command in ("models", "config", "chat"):
+    if args.command in ("models", "config", "chat", "loop"):
         return _without_draft(args, secrets, key_in_shell)
     config = load_config(args.config)
     if args.command in ("secrets", "memory"):
@@ -308,6 +309,7 @@ def _parser() -> argparse.ArgumentParser:
         commands.add_parser("memory", help="look at and look after what is kept")
     )
     add_bench_parts(commands.add_parser("bench", help="run the bench and the gate"))
+    add_loop_parts(commands.add_parser("loop", help="read and tag the failure cases"))
     add_config_parts(
         commands.add_parser("config", help="show the config in use, or use your draft")
     )
@@ -387,6 +389,8 @@ def _without_draft(
     if args.command == "config":
         parts = config_parts(args.config, read_place(args.config))
         return asyncio.run(config_command(args, parts))
+    if args.command == "loop":
+        return _loop(args)
     active = _active(args.config)
     if isinstance(active, Failure):
         return _failed(active)
@@ -399,6 +403,35 @@ def _active(settings: Path) -> Config | Failure:
         active_config(
             rollout_ledger(place.store.dir), config_store(place.store.dir), place
         )
+    )
+
+
+def _loop(args: argparse.Namespace) -> int:
+    settings = load_bench_settings(BENCH / "bench.toml", Path.home())
+    if isinstance(settings, Failure):
+        return _failed(settings)
+    parts = loop_parts(read_place(args.config), settings)
+    return asyncio.run(loop_command(args, parts))
+
+
+def loop_parts(place: Place, bench: BenchSettings) -> LoopParts:
+    """Build the `loop` commands on the rollout ledger, bench files and terminal.
+
+    The bench folder is made here, as `bench` makes it, since the bench
+    ledger's lock is a file in it. Nothing is made in the store.
+    """
+    folder = Path(bench.dir)
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return LoopParts(
+        rollout=rollout_ledger(place.store.dir),
+        bench_ledger=FileLedger(folder / "ledger.jsonl"),
+        jobs=harbor_jobs(folder),
+        root=REPO_ROOT,
+        clock=SystemClock(),
+        ids=SystemIds(),
+        revision=code_revision(REPO_ROOT),
+        out=sys.stdout,
+        errors=sys.stderr,
     )
 
 
