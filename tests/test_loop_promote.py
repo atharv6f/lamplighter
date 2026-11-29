@@ -491,6 +491,11 @@ def test_an_override_says_it_ends_another_candidates_rollout(back: Back) -> None
         " use.\n" in back.out.getvalue()
     )
     assert rollout_state(back.rows()).rollout is None
+    back.out.truncate(0)
+    back.out.seek(0)
+    assert back.run("list") == 0
+    assert "  share, at " in back.lines()[0]
+    assert ", then its rollout was ended by an override, at " in back.lines()[0]
 
 
 def test_a_plain_promotion_says_no_rollout_ends(back: Back) -> None:
@@ -563,14 +568,14 @@ def test_list_says_a_promoted_config_reverted_away_and_back(back: Back) -> None:
     back.add(reverted(own.old, own.new))
     assert back.run("list") == 0
     assert back.lines()[0].endswith(
-        f"  promoted by you, at {AT}, then out of use, at {AT}"
+        f"  promoted by you, at {AT}, then out of use by a revert, at {AT}"
     )
     back.add(reverted(own.new, own.old))
     back.out.truncate(0)
     back.out.seek(0)
     assert back.run("list") == 0
     assert back.lines()[0].endswith(
-        f"  promoted by you, at {AT}, then in use again, at {AT}"
+        f"  promoted by you, at {AT}, then made active by a revert, at {AT}"
     )
 
 
@@ -588,3 +593,35 @@ def test_list_says_a_promotion_by_the_wait(back: Back) -> None:
         f"{own.new[:12]}  read-before-write  skill  read-first  model  promoted by"
         f" the wait, at {LATER}",
     ]
+
+
+def test_list_says_a_promoted_config_replaced_but_still_in_use(back: Back) -> None:
+    own = back.own
+    third = own.stored(own.base)
+    share_report = ready(back)
+    back.add(promoted(own.new, share_report.row_id, YOU, revision=REVISION))
+    back.add(override(third, own.new))
+    assert back.run("list") == 0
+    assert back.lines()[-1].endswith(
+        f"  promoted by you, at {AT}, then replaced as the active config, at {AT}"
+    )
+    assert own.new not in rollout_state(back.rows()).out_of_use
+
+
+def test_list_says_your_config_use_of_the_candidates_own_config(back: Back) -> None:
+    own = back.own
+    third = own.stored(own.base)
+    back.add(*in_share(own.new, own.old))
+    # Your draft held the candidate's change, so it has the candidate's id.
+    back.add(override(own.new, own.old))
+    assert back.run("list") == 0
+    assert back.lines()[-1].endswith(
+        f"  share, at {AT}, then made active by your config use, at {AT}"
+    )
+    back.add(override(third, own.new))
+    back.out.truncate(0)
+    back.out.seek(0)
+    assert back.run("list") == 0
+    assert back.lines()[-1].endswith(
+        f"  share, at {AT}, then replaced as the active config, at {AT}"
+    )

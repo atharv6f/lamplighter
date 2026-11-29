@@ -132,10 +132,11 @@ def _measured(
 def how_far(rows: Sequence[RolloutRow], candidate: str) -> str:
     """Say the candidate's last step and when, or that it is only stored.
 
-    When a later row that names no candidate, or another, ended its
-    rollout or took it out of use, or a revert brought it back, that is
-    said too: an override or a revert ends a rollout, and a config in use
-    stays so only until another is made active.
+    When a later row that names no candidate, or another, moved it, that
+    is said too: one that made its config active, ended its rollout, took
+    its config out of use by a revert, or made another config active in
+    its place. Only a revert takes the active config out of use; a
+    promotion or an override leaves the config it replaces in use.
     """
     step: str | None = None
     then = ""
@@ -151,14 +152,14 @@ def how_far(rows: Sequence[RolloutRow], candidate: str) -> str:
     return "stored" if step is None else step + then
 
 
-# Where a candidate stands as the rows are read: in rollout, the config in
-# use, or neither.
-type _Phase = Literal["rollout", "in_use", "out"]
+# Where a candidate stands as the rows are read: in rollout, the active
+# config, or neither.
+type _Phase = Literal["rollout", "active", "out"]
 
 
 def _phase_after(row: MoveRow | OverrideRow) -> _Phase:
     if isinstance(row, OverrideRow) or isinstance(row.body, PromotedMove):
-        return "in_use"
+        return "active"
     if isinstance(row.body, WithdrawnMove):
         return "out"
     return "rollout"
@@ -167,19 +168,24 @@ def _phase_after(row: MoveRow | OverrideRow) -> _Phase:
 def _changed(
     phase: _Phase, row: RolloutRow, candidate: str
 ) -> tuple[_Phase, str] | None:
-    # A row that names no candidate, or another, and moves this one.
+    # A row that names no candidate, or another, and moves this one. Its
+    # config made active comes first: `config use` of a draft that is the
+    # candidate's change has the candidate's id, as ids are of content.
+    made_active = _made_active(row)
+    if made_active == candidate and phase != "active":
+        return "active", "made active by " + _cause(row)
     reverted = isinstance(row, MoveRow) and isinstance(row.body, RevertedMove)
     if phase == "rollout" and (isinstance(row, OverrideRow) or reverted):
-        return "out", "its rollout was ended by " + _ender(row)
-    made_active = _made_active(row)
-    if phase == "in_use" and made_active not in (None, candidate):
-        return "out", "out of use"
-    if phase == "out" and made_active == candidate:
-        return "in_use", "in use again"
+        return "out", "its rollout was ended by " + _cause(row)
+    if phase == "active" and reverted:
+        # A revert leaves the active config, which is this one.
+        return "out", "out of use by a revert"
+    if phase == "active" and made_active not in (None, candidate):
+        return "out", "replaced as the active config"
     return None
 
 
-def _ender(row: RolloutRow) -> str:
+def _cause(row: RolloutRow) -> str:
     if isinstance(row, OverrideRow):
         return "your config use" if row.body.candidate is None else "an override"
     return "a revert"
