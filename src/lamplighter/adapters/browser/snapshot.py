@@ -1,9 +1,10 @@
 """A page as Playwright's snapshot shows it: its parts, their rows, and its links."""
 
-import json
 import re
 from dataclasses import dataclass
 from urllib.parse import urldefrag, urljoin, urlsplit
+
+from lamplighter.adapters.browser.replies import without_dialog
 
 # The roles of a part that holds a list item or a row of parts, so that
 # its first text says which item a press acts on.
@@ -12,21 +13,38 @@ ROW_ROLES = frozenset(
 )
 FIELD_ROLES = frozenset({"textbox", "searchbox", "combobox", "spinbutton"})
 MOST_WITHIN_CHARS = 200
-# A line of the snapshot: `- <role> "<name>" [label]... [ref=<ref>]: <value>`,
-# where the name, the labels and the value may each be missing. A role
-# that starts with `/` is a property of the line above, such as `/url`.
-_LINE = re.compile(
-    r'(?P<indent> *)- (?P<role>/?[a-z][a-z-]*)(?: "(?P<name>(?:[^"\\]|\\.)*)")?'
-    r"(?P<labels>(?: \[[^\]]*\])*)(?::(?P<value>.*))?"
+# A line of the snapshot: `- <key>` or `- <key>: <value>`, where the key
+# is `<role> "<name>" [label]...`, and the name and the labels may be
+# missing. A role that starts with `/` is a property of the line above,
+# such as `/url`. Playwright writes the name with JSON's quotes, and puts
+# the whole key in YAML's single quotes when it holds `: `, ` #`, `{`, `}`
+# or a backtick. A name it writes as `/<text>/`, with no quotes, is left
+# unread, since the page's text in it could pass for a ref.
+_LINE = re.compile(r"(?P<indent> *)- (?P<rest>.*)")
+_QUOTED_KEY = re.compile(r"'(?P<key>(?:[^']|'')*)'(?P<tail>.*)")
+_KEY = re.compile(
+    r'(?P<role>/?[a-z][a-z-]*)(?: "(?P<name>(?:[^"\\]|\\.)*)")?'
+    r"(?P<labels>(?: \[[^\]]*\])*)"
 )
+_TAIL = re.compile(r"(?::(?P<value>.*))?")
 _REF = re.compile(r" \[ref=([A-Za-z0-9]+)\]")
+# The escapes of JSON in a name, and of Playwright's YAML in a value, which
+# writes `\xNN` for a control character.
+_ESCAPE = re.compile(r"\\(?:x(?P<x>[0-9a-fA-F]{2})|u(?P<u>[0-9a-fA-F]{4})|(?P<c>.))")
+_ESCAPED = {
+    "b": "\b",
+    "f": "\f",
+    "n": "\n",
+    "r": "\r",
+    "t": "\t",
+    '"': '"',
+    "\\": "\\",
+    "/": "/",
+}
 _PAGE_URL = "- Page URL: "
 _PAGE_TITLE = "- Page Title: "
 _FENCE_START = "```yaml\n"
 _FENCE_END = "\n```"
-# A YAML value that goes on in the lines below it. The lines it holds are
-# the page's text, so none of them is read as a part.
-_BLOCK_VALUES = frozenset({"|", "|-", "|+", ">", ">-", ">+"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,8 +83,15 @@ class Snapshot:
         return frozenset(line.ref for line in self.lines if line.ref is not None)
 
 
-def read_snapshot(reply: str) -> Snapshot | None:
-    """Give the snapshot in a reply of `browser_snapshot`, or None when it has none."""
+def read_snapshot(text: str) -> Snapshot | None:
+    """Give the snapshot in a reply of `browser_snapshot`, or None when it has none.
+
+    A reply that shows a dialog has none: the dialog holds the page, and
+    its text, which the page wrote, could hold a snapshot of its own.
+    """
+    reply, dialog = without_dialog(text)
+    if dialog is not None:
+        return None
     start = reply.find(_FENCE_START)
     if start < 0:
         return None
@@ -83,25 +108,24 @@ def read_snapshot(reply: str) -> Snapshot | None:
 
 
 def read_lines(yaml: str) -> tuple[Line, ...]:
-    """Give the lines of a snapshot's YAML that a page's parts are read from."""
+    """Give the lines of a snapshot's YAML that a page's parts are read from.
+
+    A line of another shape is left out, so nothing in it can be read as
+    a part. Its lines below are then held by the line above it.
+    """
     lines: list[Line] = []
-    block_indent: int | None = None
     for text in yaml.split("\n"):
-        indent = len(text) - len(text.lstrip(" "))
-        if block_indent is not None and indent > block_indent:
-            continue
-        block_indent = None
         found = _LINE.fullmatch(text)
-        if found is None:
+        parts = None if found is None else _key_and_value(found["rest"])
+        if found is None or parts is None:
             continue
-        value = found["value"]
-        if value is not None and value.strip() in _BLOCK_VALUES:
-            block_indent = indent
-        ref = _REF.findall(found["labels"])
+        key, value = parts
+        indent = len(found["indent"])
+        ref = _REF.findall(key["labels"])
         lines.append(
             Line(
-                role=found["role"],
-                name=_unquoted(found["name"] or ""),
+                role=key["role"],
+                name=_unescaped(key["name"] or ""),
                 ref=ref[-1] if ref else None,
                 value=_value(value),
                 indent=indent,
@@ -109,6 +133,27 @@ def read_lines(yaml: str) -> tuple[Line, ...]:
             )
         )
     return tuple(lines)
+
+
+def field_value(snapshot: Snapshot, ref: str) -> str:
+    """Give what a field holds, or "" when it holds nothing.
+
+    Playwright writes a field's value after its colon, unless the field
+    has a property line such as `/placeholder`: then the value is on the
+    `text:` line under it, after the properties.
+    """
+    place = _place(snapshot, ref)
+    if place is None:
+        return ""
+    value = snapshot.lines[place].value
+    if value is not None:
+        return value
+    for line in snapshot.lines[place + 1 :]:
+        if line.holder != place:
+            break
+        if line.role == "text":
+            return line.value or ""
+    return ""
 
 
 def within(snapshot: Snapshot, ref: str) -> str:
@@ -162,8 +207,13 @@ def follow_address(page: str, url: str) -> str | None:
     has a user or a password, or that is the page itself with only another
     `#` part.
     """
-    address = urljoin(page, url)
-    parts = urlsplit(address)
+    try:
+        address = urljoin(page, url)
+        parts = urlsplit(address)
+    except ValueError:
+        # The page wrote the address, such as `http://[x`, which no
+        # browser could open either.
+        return None
     if parts.scheme not in ("http", "https") or not parts.hostname:
         return None
     if "@" in parts.netloc:
@@ -180,26 +230,44 @@ def _page_line(reply: str, start: str) -> str:
     return ""
 
 
+def _key_and_value(rest: str) -> tuple[re.Match[str], str | None] | None:
+    quoted = _QUOTED_KEY.fullmatch(rest)
+    if quoted is not None:
+        key = _KEY.fullmatch(quoted["key"].replace("''", "'"))
+        tail = _TAIL.fullmatch(quoted["tail"])
+    else:
+        key = _KEY.match(rest)
+        tail = None if key is None else _TAIL.fullmatch(rest[key.end() :])
+    if key is None or tail is None:
+        return None
+    return key, tail["value"]
+
+
 def _value(raw: str | None) -> str | None:
     if raw is None:
         return None
     text = raw.strip()
     if not text:
         return None
-    return _unquoted(text[1:-1]) if _is_quoted(text) else text
+    return _unescaped(text[1:-1]) if _is_quoted(text) else text
 
 
 def _is_quoted(text: str) -> bool:
     return len(text) >= 2 and text[0] == '"' and text[-1] == '"'
 
 
-def _unquoted(text: str) -> str:
-    # Playwright writes a quoted name or value with JSON's escapes. One it
-    # wrote another way is kept as it is, so nothing is lost or guessed.
-    try:
-        return str(json.loads(f'"{text}"'))
-    except ValueError:
-        return text
+def _unescaped(text: str) -> str:
+    # An escape this does not know is kept as it was written, so nothing
+    # is guessed. Half of a surrogate pair cannot be written out later, so
+    # it becomes the replacement character.
+    def one(escape: re.Match[str]) -> str:
+        code = escape["x"] or escape["u"]
+        if code is not None:
+            char = chr(int(code, 16))
+            return "\ufffd" if 0xD800 <= ord(char) <= 0xDFFF else char
+        return _ESCAPED.get(escape["c"], escape[0])
+
+    return _ESCAPE.sub(one, text)
 
 
 def _holder(lines: list[Line], indent: int) -> int | None:

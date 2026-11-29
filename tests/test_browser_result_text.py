@@ -1,5 +1,6 @@
 """A browser result's text: its lines, its parts, its hidden values and its network."""
 
+import json
 import random
 
 import pytest
@@ -125,6 +126,28 @@ def test_a_value_inside_another_or_overlapping_it_leaves_no_piece_shown() -> Non
         SIGN_IN_VALUE
     )
     assert replace_values("aaaaaaaaaa", {"aaaaaaaa"}) == SIGN_IN_VALUE
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        "- /url: /a?t=Ab%2BcD%2FeF%3Dgh12",
+        "- /url: /a?t=Ab%2bcD%2feF%3dgh12",
+        '- button "Ab+cD/eF=gh12" [ref=e1]',
+    ],
+)
+def test_a_value_is_hidden_as_a_page_encodes_it_too(written: str) -> None:
+    assert "Ab" not in replace_values(written, {"Ab+cD/eF=gh12"})
+    assert SIGN_IN_VALUE in replace_values(written, {"Ab+cD/eF=gh12"})
+
+
+def test_a_value_is_hidden_with_the_escapes_a_snapshot_writes_it_with() -> None:
+    value = "made\"up\\it's"
+    quoted = "- 'button " + json.dumps("a " + value).replace("'", "''") + " [ref=e1]'"
+    assert replace_values(quoted, {value}) == (
+        f"- 'button \"a {SIGN_IN_VALUE}\" [ref=e1]'"
+    )
+    assert replace_values(json.dumps(value), {value}) == f'"{SIGN_IN_VALUE}"'
 
 
 def test_with_no_values_the_text_is_kept() -> None:

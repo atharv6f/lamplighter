@@ -1,14 +1,17 @@
 """The text of one browser result: its lines, the page cut into parts, the network."""
 
 import json
+import re
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from urllib.parse import quote
 
 from lamplighter.ports import JsonValue
 
 SIGN_IN_VALUE = "<sign-in value>"
 MOST_HOSTS_NAMED = 10
+_PERCENT = re.compile(r"%[0-9A-F]{2}")
 _WHY = {
     "request": "not a request the guard takes",
     "ip_literal": "an IP address",
@@ -106,12 +109,15 @@ def replace_values(text: str, values: Iterable[str]) -> str:
 
     Every character that any value covers is hidden, and each run of them
     becomes one `<sign-in value>`. So two values that overlap, or one
-    inside another, leave no piece of either shown.
+    inside another, leave no piece of either shown. Each value is also
+    hidden in the forms a page or Playwright writes it in: percent-encoded,
+    as in a link's address, and with JSON's escapes, as in a snapshot's
+    quoted name. The caller gives only values long enough to hide; the
+    spec's floor is 8 characters, where the sign-in is loaded.
     """
     hidden = [False] * len(text)
-    for value in set(values):
-        if not value:
-            continue
+    forms = {form for value in values for form in _written_forms(value)}
+    for value in forms:
         at = text.find(value)
         while at >= 0:
             hidden[at : at + len(value)] = [True] * len(value)
@@ -123,6 +129,22 @@ def replace_values(text: str, values: Iterable[str]) -> str:
         elif index == 0 or not hidden[index - 1]:
             out.append(SIGN_IN_VALUE)
     return "".join(out)
+
+
+def _written_forms(value: str) -> set[str]:
+    if not value:
+        return set()
+    encoded = quote(value, safe="")
+    escaped = json.dumps(value, ensure_ascii=False)[1:-1]
+    # Playwright puts a line in single quotes, and doubles each one in it,
+    # when the line's name holds `: ` or a brace.
+    return {
+        value,
+        encoded,
+        _PERCENT.sub(lambda found: found[0].lower(), encoded),
+        escaped,
+        escaped.replace("'", "''"),
+    }
 
 
 def network_line(lines: Sequence[Mapping[str, JsonValue]]) -> str:

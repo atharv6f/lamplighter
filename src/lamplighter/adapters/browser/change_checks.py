@@ -9,7 +9,12 @@ import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from lamplighter.adapters.browser.snapshot import FIELD_ROLES, Snapshot, within
+from lamplighter.adapters.browser.snapshot import (
+    FIELD_ROLES,
+    Snapshot,
+    field_value,
+    within,
+)
 from lamplighter.ports import JsonObject, JsonValue
 
 
@@ -78,16 +83,25 @@ def page_values(snapshot: Snapshot, typed: Mapping[str, Typed], ref: str) -> str
     """Give, as JSON with sorted keys, what the page now holds for a press at a ref.
 
     `element` and `within` are null when the page no longer holds the ref.
+    `fields` names each typed field as the page now shows it, with `field`
+    and `text` null for one the page no longer holds.
     """
     part = snapshot.part(ref)
     values: JsonObject = {
         "element": None if part is None else part.name,
-        "fields": typed_list(typed),
+        "fields": [_field_now(snapshot, field) for field in sorted(typed)],
         "page": snapshot.address,
         "ref": ref,
         "within": None if part is None else within(snapshot, ref),
     }
     return json.dumps(values, sort_keys=True, ensure_ascii=False)
+
+
+def _field_now(snapshot: Snapshot, ref: str) -> JsonValue:
+    part = snapshot.part(ref)
+    if part is None:
+        return {"field": None, "ref": ref, "text": None}
+    return {"field": part.name, "ref": ref, "text": field_value(snapshot, ref)}
 
 
 def typed_list(typed: Mapping[str, Typed]) -> list[JsonValue]:
@@ -134,11 +148,11 @@ def _fields_mismatch(
         part = snapshot.part(ref)
         if part is None or part.name != entry.field:
             return f'the field "{entry.field}" at {ref} is gone from the page'
-        shown = part.value or ""
-        if shown != entry.text:
+        if field_value(snapshot, ref) != entry.text:
             return f'the field "{entry.field}" at {ref} no longer holds what was typed'
     return None
 
 
 def _by_ref(record: JsonValue) -> str:
-    return str(record["ref"]) if isinstance(record, dict) else ""
+    # Any shape sorts, so a malformed list fails the compare, not the sort.
+    return str(record.get("ref")) if isinstance(record, dict) else ""

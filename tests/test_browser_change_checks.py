@@ -109,6 +109,10 @@ def test_a_press_that_names_the_page_as_it_is_may_go_on() -> None:
             {"fields": ["e7"]},
             "fields does not hold exactly the fields typed on this page",
         ),
+        (
+            {"fields": [{"field": "Name", "text": "Made Up"}, {"ref": "e7"}]},
+            "fields does not hold exactly the fields typed on this page",
+        ),
     ],
 )
 def test_a_press_stops_at_the_first_check_it_fails(
@@ -152,6 +156,31 @@ def test_an_empty_text_matches_a_field_that_shows_no_value() -> None:
     assert press_mismatch(page(shown), typed, press(fields=fields)) == (
         'the field "Note" at e8 no longer holds what was typed'
     )
+
+
+def test_a_field_typed_into_under_its_placeholder_lets_the_press_go_on() -> None:
+    # Playwright's shape for a field with a placeholder once text is in it.
+    yaml = YAML.replace(
+        '  - textbox "Name" [ref=e7]: Made Up\n',
+        '  - textbox "Name" [ref=e7]:\n    - /placeholder: e.g. Ada\n'
+        "    - text: Made Up\n",
+    )
+    assert press_mismatch(page(yaml), TYPED, press()) is None
+    other = yaml.replace("- text: Made Up", "- text: Made Other")
+    assert press_mismatch(page(other), TYPED, press()) == (
+        'the field "Name" at e7 no longer holds what was typed'
+    )
+
+
+def test_a_part_of_another_role_with_the_same_name_is_no_look_alike() -> None:
+    yaml = """- listitem [ref=e1]:
+  - text: Desk lamp
+  - link "Buy" [ref=e2]:
+    - /url: /buy
+  - button "Buy" [ref=e3]"""
+    for ref in ("e2", "e3"):
+        named = press(ref=ref, element="Buy", within="Desk lamp", fields=[])
+        assert press_mismatch(page(yaml), {}, named) is None
 
 
 def test_a_press_with_nothing_typed_names_no_fields() -> None:
@@ -212,6 +241,15 @@ def test_the_page_values_say_what_the_page_holds_now() -> None:
         "within": None,
     }
     assert list(json.loads(page_values(page(), TYPED, "e6"))) == sorted(held)
+
+
+def test_the_page_values_show_the_fields_as_the_page_holds_them() -> None:
+    typed = {"e7": Typed("Name", "Typed Before"), "e50": Typed("Old", "gone")}
+    held = json.loads(page_values(page(), typed, "e12"))
+    assert held["fields"] == [
+        {"field": None, "ref": "e50", "text": None},
+        {"field": "Name", "ref": "e7", "text": "Made Up"},
+    ]
 
 
 def test_a_typed_field_stays_while_its_ref_is_on_the_page() -> None:
