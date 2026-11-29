@@ -1,6 +1,7 @@
 """Code that talks to the outside world. Each adapter implements one port."""
 
 from lamplighter.adapters.counting_ids import CountingIds
+from lamplighter.adapters.drive import flush_folder, write_flushed
 from lamplighter.adapters.fake_check import FakeCheck, HeldCheck
 from lamplighter.adapters.fake_executor import FakeExecutor
 from lamplighter.adapters.fake_secrets import FakeSecrets
@@ -27,6 +28,8 @@ from lamplighter.adapters.system_ids import SystemIds
 from lamplighter.adapters.terminal import TerminalChannel, shown
 
 __all__ = [
+    "flush_folder",
+    "write_flushed",
     "shown",
     "CountingIds",
     "FakeCheck",

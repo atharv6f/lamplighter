@@ -1,8 +1,11 @@
-"""Reads a check's script from the checks folder, with the hash of its bytes."""
+"""Reads and writes a check's script in the checks folder, with its bytes' hash."""
 
 import hashlib
+import os
 from dataclasses import dataclass
 from pathlib import Path
+
+from lamplighter.adapters.drive import flush_folder, write_flushed
 
 MOST_SCRIPT_BYTES = 65_536
 
@@ -40,3 +43,17 @@ def read_script(checks_dir: Path, name: str) -> Script | str:
     except UnicodeDecodeError:
         return f"The check {name} is not UTF-8 text."
     return Script(text, hashlib.sha256(data).hexdigest())
+
+
+def write_script(checks_dir: Path, name: str, data: bytes) -> None:
+    """Write the check's script, whole or not at all, over any before it.
+
+    It is written beside as a new file, forced to the drive, and renamed
+    into place. Raises OSError when the drive refuses.
+    """
+    checks_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path = script_path(checks_dir, name)
+    new = path.with_name(f".{path.name}.new")
+    write_flushed(new, data, os.O_TRUNC)
+    os.replace(new, path)
+    flush_folder(checks_dir)

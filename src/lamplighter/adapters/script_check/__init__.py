@@ -9,9 +9,16 @@ from lamplighter.adapters.script_check.measured import (
     measured_path,
     write_measured,
 )
-from lamplighter.adapters.script_check.script import Script, read_script, script_path
+from lamplighter.adapters.script_check.script import (
+    MOST_SCRIPT_BYTES,
+    Script,
+    read_script,
+    script_path,
+    write_script,
+)
 
 __all__ = [
+    "MOST_SCRIPT_BYTES",
     "CheckWall",
     "Counts",
     "Labels",
@@ -25,4 +32,5 @@ __all__ = [
     "script_path",
     "script_ran",
     "write_measured",
+    "write_script",
 ]

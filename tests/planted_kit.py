@@ -13,7 +13,7 @@ from typing import Any
 from lamplighter.adapters import CountingIds, FileLedger, SystemClock
 from lamplighter.adapters.builtin_tools import ToolSettings, command_env
 from lamplighter.adapters.script_check import ScriptCheck
-from lamplighter.app.checks import CheckParts
+from lamplighter.app.check_parts import CheckParts
 from lamplighter.ports import Check, Executor
 from tests.direct_executor import DirectExecutor
 from tests.fake_clock import FakeClock
@@ -49,6 +49,12 @@ class Planting:
     out: io.StringIO
     errors: io.StringIO
     root: Path
+    # What `ask` gives, last first: one yes unless a test says otherwise.
+    answers: list[str]
+
+    @property
+    def work(self) -> Path:
+        return Path(self.parts.work_dir)
 
     @property
     def checks(self) -> Path:
@@ -102,6 +108,9 @@ def planting(root: Path) -> Planting:
     def check_in(work: str) -> Check:
         return ScriptCheck(str(checks), work, str(scratch), wall, ids)
 
+    work = root / "work"
+    work.mkdir()
+    answers = ["yes"]
     out, errors = io.StringIO(), io.StringIO()
     parts = CheckParts(
         checks_dir=checks,
@@ -112,10 +121,12 @@ def planting(root: Path) -> Planting:
         clock=FakeClock(),
         ids=ids,
         root=root,
+        work_dir=str(work),
+        ask=answers.pop,
         out=out,
         errors=errors,
     )
-    return Planting(parts, out, errors, root)
+    return Planting(parts, out, errors, root, answers)
 
 
 def _settings(work: str, scratch: str) -> ToolSettings:

@@ -12,16 +12,32 @@ from lamplighter.adapters.builtin_tools.web_fetch import (
     closed_web,
     system_web,
 )
+from lamplighter.adapters.builtin_tools.work_paths import (
+    Refused,
+    WorkFolder,
+    open_existing,
+    open_folder,
+    open_work_folder,
+    path_parts,
+    read_up_to,
+)
 
 __all__ = [
     "BuiltinTools",
     "LoadableSkill",
+    "Refused",
     "ToolSettings",
+    "WorkFolder",
     "command_env",
     "WebAccess",
     "body_text",
     "builtin_entries",
     "closed_web",
+    "open_existing",
+    "open_folder",
+    "open_work_folder",
+    "path_parts",
+    "read_up_to",
     "reference_text",
     "system_web",
 ]

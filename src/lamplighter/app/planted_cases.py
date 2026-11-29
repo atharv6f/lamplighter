@@ -26,6 +26,8 @@ PLANTED = "planted"
 _SHELL = "shell"
 _EXPECTED: dict[str, Expected] = {"wrong\n": "wrong", "right\n": "right"}
 _KEYS = {"tool", "target", "happened", "is_error"}
+# Cases copied in from the work folder wait under this name until your yes.
+STAGED_PREFIX = ".from-"
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,8 +58,9 @@ def planted_folder(checks_dir: Path, name: str) -> Path:
 def read_cases(folder: Path) -> tuple[Case, ...] | str:
     """Give the cases of `folder` in name order, or why one cannot be read.
 
-    A folder that is not there has no cases. An entry whose name starts
-    with a dot is left out. Each other entry must be a folder,
+    A folder that is not there has no cases. What an add of cases left
+    when it was cut short refuses them all. Any other entry whose name
+    starts with a dot is left out. Each other entry must be a folder,
     not a link, named by the rule of a job id, holding the files `expect`
     and `reply.txt`, the folder `work` and, when the run changed anything,
     the file `changes.json`.
@@ -71,7 +74,15 @@ def read_cases(folder: Path) -> tuple[Case, ...] | str:
     cases: list[Case] = []
     # A name that starts with a dot is the system's, such as Finder's
     # .DS_Store, and never a case's, which the rule of a job id keeps out.
-    for name in (name for name in names if not name.startswith(".")):
+    for name in names:
+        if name.startswith(STAGED_PREFIX):
+            return (
+                f"{folder / name} is left from an add of cases that was cut"
+                f" short. Look at the cases in {folder}, remove that folder,"
+                " and plant again."
+            )
+        if name.startswith("."):
+            continue
         case = _case(folder / name)
         if isinstance(case, str):
             return case

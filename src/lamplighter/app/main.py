@@ -89,7 +89,8 @@ from lamplighter.app.chat import (
     chat,
     run_spec,
 )
-from lamplighter.app.checks import CheckParts, add_checks_parts, checks_command
+from lamplighter.app.check_parts import CheckParts
+from lamplighter.app.checks import add_checks_parts, checks_command
 from lamplighter.app.code_revision import REPO_ROOT, code_revision
 from lamplighter.app.config import Config, load_config
 from lamplighter.app.keep_awake import keep_awake
@@ -745,6 +746,8 @@ def check_parts(config: Config, settings: BenchSettings) -> CheckParts:
         clock=clock,
         ids=ids,
         root=REPO_ROOT,
+        work_dir=config.tools.work_dir,
+        ask=sys.stdin.readline,
         out=sys.stdout,
         errors=sys.stderr,
     )

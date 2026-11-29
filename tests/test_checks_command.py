@@ -16,7 +16,8 @@ from lamplighter.adapters.script_check import (
     measured_counts,
     measured_path,
 )
-from lamplighter.app.checks import STOP_THE_SERVICE, CheckParts, checks_command
+from lamplighter.app.check_parts import STOP_THE_SERVICE, CheckParts
+from lamplighter.app.checks import checks_command
 from lamplighter.app.single_instance import lock_store
 from lamplighter.ports import Check, Executor, Failure
 from tests.planted_kit import CASES, NAME, TOTAL, Planting, planting, put_case
@@ -32,10 +33,15 @@ def ready(tmp_path: Path) -> Planting:
     return made
 
 
-def run(parts: CheckParts, action: str, name: str | None = None) -> int:
-    return asyncio.run(
-        checks_command(parts, argparse.Namespace(action=action, name=name))
-    )
+def run(
+    parts: CheckParts,
+    action: str,
+    name: str | None = None,
+    file: str | None = None,
+    source: str | None = None,
+) -> int:
+    args = argparse.Namespace(action=action, name=name, file=file, source=source)
+    return asyncio.run(checks_command(parts, args))
 
 
 def test_a_plant_runs_every_case_and_writes_the_row_and_the_counts(
