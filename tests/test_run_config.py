@@ -111,14 +111,10 @@ def test_no_run_starts_with_no_config_in_use() -> None:
 
 
 def test_the_draw_is_the_hash_of_its_inputs_and_grows_with_the_share() -> None:
-    keys = [
-        f"made-up-job@2026-12-{day:02d}T{hour:02d}"
-        for day in range(1, 29)
-        for hour in range(24)
-    ]
+    keys = [f"made-up-job@{n}" for n in range(1000)]
     fifth = {key for key in keys if in_share(THIRD, key, 200)}
     third = {key for key in keys if in_share(THIRD, key, 300)}
     assert fifth < third
-    assert 0.15 < len(fifth) / len(keys) < 0.25
+    assert 0.17 < len(fifth) / len(keys) < 0.23
     assert all(in_share(THIRD, key, 1000) for key in keys)
     assert fifth != {key for key in keys if in_share(SECOND, key, 200)}

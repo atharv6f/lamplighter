@@ -1,5 +1,6 @@
 """The share's exact test, against values worked out by hand."""
 
+import math
 from fractions import Fraction
 
 from lamplighter.core import fisher_p_worse, millionths_up
@@ -32,3 +33,23 @@ def test_millionths_round_up() -> None:
     assert millionths_up(Fraction(1, 3)) == 333_334
     assert millionths_up(Fraction(1, 20)) == 50_000
     assert millionths_up(Fraction(0)) == 0
+
+
+def test_the_tests_size_at_twenty_against_eighty_is_under_its_level() -> None:
+    # Both sides pass at the same rate, nine in ten. The size is how often
+    # a candidate no worse is still called worse at 5%: the chance of each
+    # pair of pass counts where the test says worse, added up. About 2.7%.
+    def chance(passes: int, runs: int) -> Fraction:
+        rate = Fraction(9, 10)
+        return math.comb(runs, passes) * rate**passes * (1 - rate) ** (runs - passes)
+
+    size = sum(
+        (
+            chance(mine, 20) * chance(live, 80)
+            for mine in range(21)
+            for live in range(81)
+            if fisher_p_worse(mine, 20, live, 80) * 1000 <= 50
+        ),
+        Fraction(0),
+    )
+    assert Fraction(26, 1000) < size < Fraction(28, 1000)

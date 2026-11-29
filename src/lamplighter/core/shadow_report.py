@@ -1,5 +1,6 @@
 """The shadow report: did the rehearsals fail, hit a wall, or cost too much."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from lamplighter.core.rollout_rule import RolloutRule
@@ -27,12 +28,8 @@ class RunEnd:
 
 
 @dataclass(frozen=True, slots=True)
-class ShadowPair:
-    """A counted shadow session and the real session of the same occurrence.
-
-    `skipped` counts the shadow run's actions that were recorded and not
-    done.
-    """
+class _Pair:
+    # A counted rehearsal whose shadow and real sessions have both ended.
 
     shadow_session: str
     real_session: str
@@ -41,22 +38,90 @@ class ShadowPair:
     skipped: int
 
 
-def shadow_verdict(pairs: tuple[ShadowPair, ...], rule: RolloutRule) -> StageVerdict:
-    """Give the shadow report's finding over its pairs, by their last runs.
+@dataclass(frozen=True, slots=True)
+class Rehearsal:
+    """A shadow session and the real session of its occurrence, as they stand.
 
-    Within limits when no shadow run failed, none was stopped at a wall,
-    none hit a limit but the shadow budget unless its real run hit one
-    too, and the shadow runs cost at most the rule's share of the real
-    ones. `why` is the first of those that does not hold.
+    `shadow` and `real` are how each session's last run ended, None while
+    it is open. `replied` says the shadow run got at least one model
+    reply. `skipped` counts its actions recorded and not done.
     """
+
+    shadow_session: str
+    real_session: str
+    shadow: RunEnd | None
+    real: RunEnd | None
+    replied: bool
+    skipped: int
+
+
+def shadow_room(rehearsals: Sequence[Rehearsal], rule: RolloutRule) -> int:
+    """Say how many more shadow sessions may be put.
+
+    The counted rehearsals and the open ones are kept within the rule's
+    count, so a busy day puts no more than the report needs.
+    """
+    taken = sum(1 for one in rehearsals if one.replied or one.shadow is None)
+    return max(0, rule.shadow_runs - taken)
+
+
+def shadow_report(
+    rehearsals: Sequence[Rehearsal], rule: RolloutRule
+) -> StageVerdict | None:
+    """Give the shadow report once it is due, or None while it is not.
+
+    A rehearsal counts once it got a model reply; one that ended before
+    any, as the shadow budget ends one, counts for nothing and its pair
+    is dropped, so a busy day cannot pass the stage with no rehearsal.
+    The report is due when the rule's count of counted rehearsals, the
+    first ones, have ended with their real runs. Within limits when no
+    shadow run failed, none was stopped at a wall, none hit a limit but
+    the shadow budget unless its real run hit one too, and the shadow
+    runs cost at most the rule's share of the real ones. `why` is the
+    first of those that does not hold.
+    """
+    first = _ended(rehearsals)[: rule.shadow_runs]
+    if len(first) < rule.shadow_runs:
+        return None
+    return _verdict(first, _why(first, rule))
+
+
+def shadow_ran_out(rehearsals: Sequence[Rehearsal]) -> StageVerdict:
+    """Give the report of a shadow that ran out of days: too few runs."""
+    return _verdict(_ended(rehearsals), "too_few_runs")
+
+
+def _ended(rehearsals: Sequence[Rehearsal]) -> list[_Pair]:
+    # The counted rehearsals that ended with their real runs, in order,
+    # until the first that has not.
+    pairs: list[_Pair] = []
+    for one in rehearsals:
+        if not one.replied:
+            continue
+        if one.shadow is None or one.real is None:
+            break
+        pairs.append(
+            _Pair(
+                one.shadow_session, one.real_session, one.shadow, one.real, one.skipped
+            )
+        )
+    return pairs
+
+
+def _verdict(pairs: Sequence[_Pair], why: ReportWhy | None) -> StageVerdict:
     numbers: JsonObject = {
         "pairs": [_pair_numbers(pair) for pair in pairs],
         "shadow_skipped": sum(pair.skipped for pair in pairs),
     }
-    return StageVerdict(why=_why(pairs, rule), numbers=numbers)
+    runs = tuple(
+        session
+        for pair in pairs
+        for session in (pair.shadow_session, pair.real_session)
+    )
+    return StageVerdict(why=why, runs=runs, numbers=numbers)
 
 
-def _why(pairs: tuple[ShadowPair, ...], rule: RolloutRule) -> ReportWhy | None:
+def _why(pairs: Sequence[_Pair], rule: RolloutRule) -> ReportWhy | None:
     if any(pair.shadow.reason == "failed" for pair in pairs):
         return "failed"
     if any(pair.shadow.denied for pair in pairs):
@@ -70,7 +135,7 @@ def _why(pairs: tuple[ShadowPair, ...], rule: RolloutRule) -> ReportWhy | None:
     return None
 
 
-def _own_limit(pair: ShadowPair) -> bool:
+def _own_limit(pair: _Pair) -> bool:
     # A limit the real run hit too is the job's, not the candidate's.
     return (
         pair.shadow.reason == "limit"
@@ -79,7 +144,7 @@ def _own_limit(pair: ShadowPair) -> bool:
     )
 
 
-def _pair_numbers(pair: ShadowPair) -> JsonObject:
+def _pair_numbers(pair: _Pair) -> JsonObject:
     return {
         "shadow_session": pair.shadow_session,
         "real_session": pair.real_session,

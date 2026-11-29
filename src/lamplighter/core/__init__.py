@@ -164,9 +164,11 @@ from lamplighter.core.session_front import session_front
 from lamplighter.core.session_privacy import session_is_private
 from lamplighter.core.shadow_report import (
     SHADOW_BUDGET,
+    Rehearsal,
     RunEnd,
-    ShadowPair,
-    shadow_verdict,
+    shadow_ran_out,
+    shadow_report,
+    shadow_room,
 )
 from lamplighter.core.share_draw import in_share
 from lamplighter.core.share_report import (
@@ -229,8 +231,10 @@ __all__ = [
     "config_for_run",
     "SHADOW_BUDGET",
     "RunEnd",
-    "ShadowPair",
-    "shadow_verdict",
+    "Rehearsal",
+    "shadow_ran_out",
+    "shadow_report",
+    "shadow_room",
     "in_share",
     "ShareRun",
     "Checked",

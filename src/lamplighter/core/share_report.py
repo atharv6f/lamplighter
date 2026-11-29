@@ -22,13 +22,14 @@ class Checked:
 class ShareRun:
     """One job occurrence settled since the share move.
 
-    `on_candidate` says its session's first run took the candidate.
+    `session_id` is its session's. `on_candidate` says its session's
+    first run took the candidate.
     `checked` is its last attempt's verdict, None when it was not
     checked. `micro_dollars` is the cost of every run of its chain.
     `denied` says a policy step stopped an action of it at a wall.
     """
 
-    key: str
+    session_id: str
     job_id: str
     on_candidate: bool
     checked: Checked | None
@@ -51,7 +52,8 @@ def share_status(
     `settled` is in the order of settling. In this order: a candidate's
     occurrence stopped at a wall withdraws it; so do too many fails among
     its first checked occurrences; and with enough of them checked, the
-    share report is due. Otherwise nothing yet.
+    share report is due. Otherwise nothing yet. It is asked only while
+    the rollout has no share report, which is written once.
     """
     mine = [one for one in settled if one.on_candidate]
     if any(one.denied for one in mine):
@@ -93,7 +95,8 @@ def share_verdict(settled: Sequence[ShareRun], rule: RolloutRule) -> StageVerdic
         "live_micro_dollars": live_cost,
     }
     sides = (len(candidate), cost, len(live), live_cost)
-    return StageVerdict(why=_why(chance, sides, rule), numbers=numbers)
+    runs = tuple(one.session_id for one in (*candidate, *live))
+    return StageVerdict(why=_why(chance, sides, rule), runs=runs, numbers=numbers)
 
 
 def promotes_by_wait(
@@ -101,8 +104,9 @@ def promotes_by_wait(
 ) -> bool:
     """Say whether a share report within limits lets the wait promote the candidate.
 
-    Only after the rule's run of promotions you said yes to, and never
-    for a candidate from outside text or a change to a tool's description.
+    Only once `streak`, the promotions in a row since the last override,
+    withdrawal or revert, is at least the rule's, and never for a
+    candidate from outside text or a change to a tool's description.
     """
     return (
         streak >= rule.promotions_before_wait
@@ -114,6 +118,7 @@ def promotes_by_wait(
 @dataclass(frozen=True, slots=True)
 class _CheckedRun:
     # A checked occurrence, with what its check answers: its job's check.
+    session_id: str
     job_id: str
     on_candidate: bool
     checked: Checked
@@ -128,7 +133,13 @@ def _matched(
     settled: Sequence[ShareRun],
 ) -> tuple[list[_CheckedRun], list[_CheckedRun]]:
     checked = [
-        _CheckedRun(one.job_id, one.on_candidate, one.checked, one.micro_dollars)
+        _CheckedRun(
+            one.session_id,
+            one.job_id,
+            one.on_candidate,
+            one.checked,
+            one.micro_dollars,
+        )
         for one in settled
         if one.checked is not None
     ]

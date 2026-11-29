@@ -26,7 +26,7 @@ def one(
     denied: bool = False,
 ) -> ShareRun:
     return ShareRun(
-        key=f"{job}@{n}",
+        session_id=f"{'mine' if mine else 'live'}-{job}-{n}",
         job_id=job,
         on_candidate=mine,
         checked=None if outcome is None else Checked(check, outcome),
@@ -134,3 +134,36 @@ def test_the_wait_promotes_only_after_ten_and_never_from_outside() -> None:
     assert not promotes_by_wait(every, 9, False, "skill")
     assert not promotes_by_wait(every, 10, True, "skill")
     assert not promotes_by_wait(every, 10, False, "tool_description")
+
+
+def test_a_wall_comes_before_the_tripwire() -> None:
+    settled = [one(n, True, "fail") for n in range(3)] + [one(3, True, denied=True)]
+    assert share_status(settled, rule()) == Withdraw("denied")
+
+
+def test_too_few_runs_comes_before_worse() -> None:
+    assert share_verdict(side(True, 0, 19) + side(False, 30, 30), rule()).why == (
+        "too_few_runs"
+    )
+
+
+def test_worse_comes_before_the_cost() -> None:
+    dear = side(True, 15, 20, micro=1000) + side(False, 20, 20)
+    assert share_verdict(dear, rule()).why == "worse"
+
+
+def test_the_cost_is_per_occurrence_on_sides_of_unequal_size() -> None:
+    # Twenty of the candidate's against eighty live, as a share of a fifth
+    # gives: 125 an occurrence against 100 is the rule's 1,250 thousandths.
+    live = side(False, 80, 80, micro=100)
+    assert share_verdict(side(True, 20, 20, micro=125) + live, rule()).why is None
+    assert share_verdict(side(True, 20, 20, micro=126) + live, rule()).why == "cost"
+
+
+def test_the_report_names_the_sessions_it_read() -> None:
+    other = [one(n, False, job="made-up-other") for n in range(3)]
+    verdict = share_verdict(side(True, 20, 20) + side(False, 20, 20) + other, rule())
+    assert len(verdict.runs) == 40
+    assert verdict.runs[0] == "mine-made-up-job-0"
+    assert verdict.runs[-1] == "live-made-up-job-19"
+    assert not any("made-up-other" in run for run in verdict.runs)
