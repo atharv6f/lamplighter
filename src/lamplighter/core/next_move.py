@@ -319,6 +319,8 @@ def next_move(
     if view.run_id is None:
         return _with_no_run(view, rows, spec)
     if view.ending is not None:
+        # The end batch decided what follows: a stop that came after it is
+        # used up, and a repair it saved still runs.
         stops = tuple(row for row in rows if is_stop(row.inbound))
         return CloseRun(view.ending, stops)
     # A job's brief, or a repair's, waits for a run of its own, so the open

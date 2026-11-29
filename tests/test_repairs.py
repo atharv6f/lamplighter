@@ -21,6 +21,7 @@ from lamplighter.core.job_runs import (
 )
 from lamplighter.core.next_move import (
     EndRun,
+    RunCall,
     StartRun,
     TakeMessages,
     Wait,
@@ -47,7 +48,17 @@ from lamplighter.ports import (
 )
 from tests.loop_kit import Loop, in_memory, in_order
 from tests.model_by_request import ModelByRequest
-from tests.run_history import AT, SESSION, SPEC, TOOLS, History, inbound, row, stop
+from tests.run_history import (
+    AT,
+    SESSION,
+    SPEC,
+    TOOLS,
+    History,
+    call,
+    inbound,
+    row,
+    stop,
+)
 from tests.test_job_runs import row_of
 from tests.test_request_moves import waiting
 from tests.test_run_rules import USAGE
@@ -329,6 +340,30 @@ def test_an_attempt_that_is_no_count_is_a_broken_log(attempt: object) -> None:
         history.events[-2], payload={**history.events[-2].payload, "attempt": attempt}
     )
     with pytest.raises(ValueError, match="no attempt"):
+        settle(ROW, history.events, ())
+
+
+def test_a_repair_s_brief_makes_no_call_of_an_open_run_make_way() -> None:
+    # A call that would ask makes way for a message waiting; a brief is none.
+    history = History(SESSION).start()
+    history.step_with(call("call_a"))
+    made = view_of(history.events)
+    assert isinstance(made, RunView), made
+    caps = CapsReached(None, None)
+    brief = row(9, repair_inbound(ROW, Repair(1, 7)))
+    ran = next_move(made, (brief,), REPAIRING, TOOLS, AT, caps)
+    assert isinstance(ran, RunCall) and not ran.messages_waiting
+    yours = row(10, inbound("n2", "And this."))
+    ran = next_move(made, (brief, yours), REPAIRING, TOOLS, AT, caps)
+    assert isinstance(ran, RunCall) and ran.messages_waiting
+
+
+def test_a_run_a_repair_follows_with_no_verdict_is_a_broken_log() -> None:
+    history = History(SESSION).start("Brief.", trigger="job")
+    history.request()
+    history.ready("Done.", held=True, repair=True)
+    history.end()
+    with pytest.raises(ValueError, match="no verdict"):
         settle(ROW, history.events, ())
 
 
