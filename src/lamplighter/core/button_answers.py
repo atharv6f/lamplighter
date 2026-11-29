@@ -13,6 +13,7 @@ from lamplighter.core.event_types import (
     APPROVAL_EXPIRED,
     APPROVAL_SUPERSEDED,
 )
+from lamplighter.core.policy import STANDING_CHANGE, TAINTED_STANDING
 from lamplighter.ports import (
     ActionClass,
     CodeReason,
@@ -32,16 +33,21 @@ _CANNOT_UNDO: tuple[ActionClass, ...] = ("irreversible", "external_message")
 type NotTaken = Literal["closed", "typed", "needs_code"]
 
 
-def code_reason_of(action_class: ActionClass, steered: bool) -> CodeReason | None:
+def code_reason_of(
+    action_class: ActionClass, rule_id: str, steered: bool
+) -> CodeReason | None:
     """Give why only the question's code may say yes to it, or None when a press may.
 
-    An action that cannot be undone, and an outward one from a session
-    that read outside text, are not left to one press. `steered` is the
-    second, whatever rule asked: a table's ask is no safer than its allow.
-    Outside text comes first, since it is the graver reason.
+    An action that cannot be undone, an outward one from a session that
+    read outside text, and a job, are not left to one press. `steered` says
+    the call is outward from such a session, whatever rule asked: a table's
+    ask is no safer than its allow. Outside text comes first, since it is
+    the graver reason.
     """
-    if steered:
+    if steered or rule_id == TAINTED_STANDING:
         return "outside_text"
+    if rule_id == STANDING_CHANGE:
+        return "standing_change"
     if action_class in _CANNOT_UNDO:
         return "cannot_undo"
     return None

@@ -4,13 +4,22 @@ import asyncio
 import sqlite3
 from pathlib import Path
 
+from lamplighter.adapters import ScriptedReply
 from lamplighter.adapters.sqlite import SqliteEventLog, SqliteJobLedger, open_database
 from lamplighter.app.job_ticker import JOBS_FILE, LAST_GOOD_FILE, PROBLEM_NOTICE
 from lamplighter.app.service import run_service
 from lamplighter.core import UPCASTERS
-from lamplighter.ports import RUN_STARTED, USER_MESSAGE, Event, Failure, OccurrenceRow
+from lamplighter.ports import (
+    RUN_STARTED,
+    USER_MESSAGE,
+    Event,
+    Failure,
+    ModelRequest,
+    OccurrenceRow,
+)
 from tests.service_kit import (
     Served,
+    answers,
     ended,
     sent_starting,
     served,
@@ -53,6 +62,12 @@ def session_events(folder: Path, session_id: str) -> tuple[Event, ...]:
 def test_a_job_runs_at_its_time_and_its_reply_reaches_telegram_stamped(
     short_tmp: Path,
 ) -> None:
+    offered: list[tuple[str, ...]] = []
+
+    def answered(request: ModelRequest) -> ScriptedReply:
+        offered.append(tuple(spec.name for spec in request.tools))
+        return answers(request)
+
     async def scene(made: Served) -> int:
         (made.folder / JOBS_FILE).write_text(JOBS)
         running = asyncio.ensure_future(run_service(made.config, made.parts))
@@ -68,8 +83,10 @@ def test_a_job_runs_at_its_time_and_its_reply_reaches_telegram_stamped(
         stop_politely()
         return await ended(running)
 
-    made = served(short_tmp)
+    made = served(short_tmp, answered)
     assert asyncio.run(scene(made)) == 0
+    # The service's runs may propose a job.
+    assert offered and all("propose_job" in names for names in offered)
     # Chatham, the owner's zone, is 13 hours and 45 minutes ahead in summer.
     (reply,) = sent_starting(made.api, "Answer 1.")
     assert reply == "Answer 1.\n\n(job notes, due 21:25)"
