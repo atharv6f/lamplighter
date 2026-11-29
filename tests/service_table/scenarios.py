@@ -28,6 +28,7 @@ from lamplighter.ports import (
 )
 from tests.crash_table.scenarios import SCENARIOS as CLASS_SCENARIOS
 from tests.crash_table.world import ClassScenario
+from tests.folder_scenarios import write
 from tests.kill_kit import HARNESS_NOTE, answers, last_said
 from tests.kill_scenarios import calls, text
 from tests.model_by_request import Choose, check_request
@@ -93,6 +94,9 @@ class ServiceScenario:
     in the store before the first process, or empty for none, and
     `settings` changes the settings the service is given. You are at a
     terminal chat on the service's socket too when `at_terminal` is set.
+    The tools are the built-in ones on a real work folder when
+    `in_a_folder` is set, and you undo the run whose reply you were shown,
+    at the terminal, when `undoes` is set.
     """
 
     name: str
@@ -112,6 +116,8 @@ class ServiceScenario:
     jobs: str = ""
     settings: Callable[[Config], Config] = _as_given
     at_terminal: bool = False
+    in_a_folder: bool = False
+    undoes: bool = False
 
     @property
     def stops(self) -> int:
@@ -310,6 +316,28 @@ PRIVATE_JOB_REFUSED = ServiceScenario(
     at_terminal=True,
 )
 
+COOL = "Cool the pot."
+
+UNDONE_AT_THE_TERMINAL = ServiceScenario(
+    name="a file written, then the run undone at the terminal",
+    action_class=None,
+    said=(Said(COOL),),
+    choose=answers({COOL: (calls(write("c1", "pot.txt", "cold\n")), text("Done."))}),
+    rules=(Rule("allow_write_file", "allow", tool="write_file"),),
+    at_terminal=True,
+    in_a_folder=True,
+    undoes=True,
+    reaches=frozenset(
+        {
+            "blobs.put",
+            "log.append:undo_planned",
+            "undo.put_back",
+            "effects.mark_undone",
+            "log.append:effects_undone",
+        }
+    ),
+)
+
 NOTE = next(s for s in CLASS_SCENARIOS if s.name == "note, asked, no answer")
 
 TYPED_YES = ServiceScenario(
@@ -365,6 +393,7 @@ SCENARIOS: tuple[ServiceScenario, ...] = (
     LONG_RUN,
     JOB_ON_TIME,
     PRIVATE_JOB_REFUSED,
+    UNDONE_AT_THE_TERMINAL,
     TYPED_YES,
     SPENT_FOR_THE_DAY,
     SPENT_FOR_THE_RUN,

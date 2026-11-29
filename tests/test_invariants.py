@@ -436,6 +436,23 @@ BREAKS: dict[str, tuple[str, Break]] = {
             seen,
         ),
     ),
+    "an undo you said yes to that never ended": (
+        "undos_end",
+        lambda saved, seen: (
+            _with_events(saved, lambda e: _append(e, "undo_planned", {})),
+            seen,
+        ),
+    ),
+    "a change undone by no undo": (
+        "undos_end",
+        lambda saved, seen: (
+            dataclasses.replace(
+                saved,
+                effects=(dataclasses.replace(_effect(), state="undone", undone_by=7),),
+            ),
+            seen,
+        ),
+    ),
     "the secret in a log line": (
         "no_secret_leaked",
         lambda saved, seen: (
@@ -470,6 +487,7 @@ def test_every_rule_has_a_break() -> None:
         "private_stays_local",
         "shown",
         "questions_close",
+        "undos_end",
         "no_secret_leaked",
     }
 
@@ -607,3 +625,98 @@ def test_a_press_that_came_in_time_and_whose_question_expired_is_lost() -> None:
     assert messages_once(_as_press(expired, CLOSES), seen) == []
     # And one saved as the answer is taken.
     assert messages_once(_as_press(saved, AT), seen) == []
+
+
+def _undone(saved: Saved, ended: bool, stopped: bool = False) -> Saved:
+    # The post undone after the run: your yes to the plan, the row of its
+    # one item, and, when `ended`, the event that says the undo is over.
+    # A `stopped` item failed, and leaves the post as it was.
+    events = list(saved.events[SESSION])
+    planned = len(events) + 1
+    _append(events, "undo_planned", {})
+    if ended:
+        ends = (
+            {"undone": [], "stopped": [{"effect_id": 1}]}
+            if stopped
+            else {
+                "undone": [1],
+                "stopped": [],
+            }
+        )
+        _append(events, "effects_undone", {"planned_seq": planned, **ends})
+    post = _effect()
+    if not stopped:
+        post = dataclasses.replace(post, state="undone", undone_by=2)
+    action = dataclasses.replace(
+        post.action, tool="undo", reply_seq=planned, args={"effect_id": 1}
+    )
+    undo = dataclasses.replace(
+        _effect(),
+        effect_id=2,
+        action=action,
+        state="failed" if stopped else "done",
+        undo=None,
+    )
+    return dataclasses.replace(
+        saved, events={SESSION: tuple(events)}, effects=(post, undo)
+    )
+
+
+def _undo_found(saved: Saved) -> list[str]:
+    return problems(saved, clean()[1], EXPECTED)
+
+
+@pytest.mark.parametrize("stopped", [False, True], ids=["undone", "stopped"])
+def test_an_undo_that_ended_with_its_item_finished_is_clean(stopped: bool) -> None:
+    assert _undo_found(_undone(clean()[0], ended=True, stopped=stopped)) == []
+
+
+def test_an_undo_with_a_row_but_no_end_is_named() -> None:
+    assert _undo_found(_undone(clean()[0], ended=False)) == [
+        f"undos_end: {SESSION}: the undo planned at 18 ended 0 times"
+    ]
+
+
+def _with_undo_row(saved: Saved, **changed: Any) -> Saved:
+    post, undo = saved.effects
+    return dataclasses.replace(
+        saved, effects=(post, dataclasses.replace(undo, **changed))
+    )
+
+
+def test_an_undo_row_left_intended_is_named() -> None:
+    saved = _with_undo_row(_undone(clean()[0], ended=True), state="intended")
+    assert _undo_found(saved) == [
+        "undos_end: undo row 2 is intended",
+        "undos_end: row 1 is undone by 2, no undo's done row",
+    ]
+
+
+def test_a_plan_with_an_item_and_no_row_for_it_is_named() -> None:
+    saved = _undone(clean()[0], ended=True)
+    post, _ = saved.effects
+    saved = dataclasses.replace(
+        saved, effects=(dataclasses.replace(post, state="done", undone_by=None),)
+    )
+    assert _undo_found(saved) == [
+        f"undos_end: {SESSION}: the undo planned at 18 has 0 ledger rows for 1 items"
+    ]
+
+
+def test_a_done_undo_row_whose_effect_is_not_undone_is_named() -> None:
+    saved = _undone(clean()[0], ended=True)
+    post, undo = saved.effects
+    saved = dataclasses.replace(
+        saved, effects=(dataclasses.replace(post, state="done", undone_by=None), undo)
+    )
+    assert _undo_found(saved) == [
+        "undos_end: undo row 2 is done, and effect 1 is not undone by it"
+    ]
+
+
+def test_a_failed_undo_row_whose_effect_is_marked_undone_by_it_is_named() -> None:
+    saved = _with_undo_row(_undone(clean()[0], ended=True), state="failed")
+    assert _undo_found(saved) == [
+        "undos_end: undo row 2 failed, and effect 1 is marked undone by it",
+        "undos_end: row 1 is undone by 2, no undo's done row",
+    ]

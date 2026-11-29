@@ -7,7 +7,9 @@ frame begins with. For each one that names a job's session with a
 result waiting, you leave, attach to that session, read what it shows
 until a minute passes with nothing new, and leave again, as you would
 with `lamplighter chat --session`. That is how a private job's notice or
-reply, which goes only to a terminal, is seen.
+reply, which goes only to a terminal, is seen. When there is a run you
+want undone, you then ask for its undo, as `lamplighter undo` does, and
+say yes to the plan shown, until an undo ends.
 
 The socket is the real one the service opens, so its frames are the
 ones a chat in its own process reads.
@@ -16,11 +18,12 @@ ones a chat in its own process reads.
 import asyncio
 import re
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from lamplighter.adapters.socket_terminal import MAX_LINE_BYTES, VERSION
 from lamplighter.app.socket_client import read_frame, write_frame
+from lamplighter.core.undo_offer import CUT_OFF, NOTHING_IN_SCOPE, UNDONE
 from lamplighter.ports import Clock, JsonValue
 
 type Frame = dict[str, JsonValue]
@@ -28,6 +31,9 @@ type Frame = dict[str, JsonValue]
 OPEN_EVERY_S = 600.0
 # How long you wait with nothing new shown before you leave a job's session.
 READ_S = 60.0
+# How the text of an undo's end begins, before the counts.
+_PUT_BACK = UNDONE.partition("{")[0]
+_CUT_OFF_FINISHED = CUT_OFF.partition("{")[0]
 _WAITING = re.compile(r"has a result waiting\. .* --session (\S+)\]$")
 
 
@@ -37,10 +43,16 @@ class TerminalYou:
 
     `session_id` is your own session, once the service has given it.
     `shown` is told of each `show` frame and the session it came in.
+    `to_undo` gives the session and run you want undone now, if any, and
+    `undo_ended` holds the text of each undo's end you were given: an
+    `undo_done` that says what was put back, or a refusal that says the
+    run has nothing left to undo.
     """
 
     shown: Callable[[str, Frame], None]
+    to_undo: Callable[[], tuple[str, int] | None] = lambda: None
     session_id: str | None = None
+    undo_ended: list[str] = field(default_factory=list[str])
 
 
 async def use_terminal(path: Path, clock: Clock, you: TerminalYou) -> None:
@@ -59,6 +71,9 @@ async def _open_chat(path: Path, clock: Clock, you: TerminalYou) -> None:
     await _leave(writer)
     for session_id in _waiting_sessions(first):
         await _read_session(path, clock, you, session_id)
+    wanted = you.to_undo()
+    if wanted is not None:
+        await _undo(path, you, *wanted)
 
 
 async def _read_session(
@@ -97,6 +112,47 @@ async def _attach(
     # elsewhere, so a refusal is the service going wrong.
     assert first.get("type") == "attached", f"the service refused you: {first}"
     return reader, writer, first
+
+
+async def _undo(path: Path, you: TerminalYou, session_id: str, run: int) -> None:
+    # Ask for the run's undo and say yes to the plan shown. The connection
+    # ends with the undo's end, or with nothing when the service stops or
+    # is killed meanwhile, and then you ask again at your next chat.
+    try:
+        reader, writer = await asyncio.open_unix_connection(path, limit=MAX_LINE_BYTES)
+    except OSError:
+        return
+    ask: Frame = {
+        "v": VERSION,
+        "type": "undo_plan",
+        "session": session_id,
+        "run": run,
+        "and_later": False,
+        "effect": None,
+        "all": False,
+    }
+    answer = await read_frame(reader) if await write_frame(writer, ask) else None
+    if answer is not None and answer.get("type") == "undo_shown":
+        go: Frame = {"type": "undo_go", "plan_hash": answer.get("plan_hash")}
+        answer = await read_frame(reader) if await write_frame(writer, go) else None
+    writer.close()
+    if answer is None:
+        return
+    text = str(answer.get("text"))
+    if _is_undo_end(answer.get("type"), text):
+        you.undo_ended.append(text)
+
+
+def _is_undo_end(kind: JsonValue, text: str) -> bool:
+    # An undo ends with what it put back, its own or a cut-off one's. After
+    # a kill in an undo, the next start finishes it, so your next ask finds
+    # nothing left to undo, and the service says so with a refusal. An
+    # `undo_done` of a plan with nothing it can undo, or any other refusal,
+    # such as a run still open, you meet by asking again at your next chat,
+    # and one that lasts leaves the run's undo never ended.
+    if kind == "undo_done":
+        return text.startswith((_PUT_BACK, _CUT_OFF_FINISHED))
+    return kind == "refused" and text == NOTHING_IN_SCOPE
 
 
 def _waiting_sessions(first: Frame) -> list[str]:

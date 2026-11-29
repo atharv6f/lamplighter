@@ -19,11 +19,13 @@ from collections.abc import Iterator, Sequence
 import pytest
 
 from lamplighter.core.button_answers import TYPED_NOTICE
-from lamplighter.ports import session_id_for
+from lamplighter.core.undo_plan import UNDO_TOOL
+from lamplighter.ports import Effect, session_id_for
 from tests.crash_points import PATH_POINTS, SERVICE_POINTS
 from tests.crash_table.cells import SIDES, Cell, cells_of, in_order, in_part
 from tests.faults.hook import Point
 from tests.invariants import Saved, problems
+from tests.real_folder import snapshot
 from tests.service_table.scenarios import (
     JOB_ON_TIME,
     LONG_RUN,
@@ -34,6 +36,7 @@ from tests.service_table.scenarios import (
     SPENT_FOR_THE_RUN,
     TWICE_AND_LONG,
     TYPED_YES,
+    UNDONE_AT_THE_TERMINAL,
     ServiceScenario,
 )
 from tests.service_table.world import (
@@ -43,6 +46,7 @@ from tests.service_table.world import (
     native_id,
     played,
     remove,
+    undo_line,
 )
 
 NAMES = [scenario.name for scenario in SCENARIOS]
@@ -53,7 +57,44 @@ def wrong_in(world: ServiceWorld) -> list[str]:
     done = [] if is_done(world) else ["went_quiet: work was left undone"]
     saved = world.saved()
     checked = problems(saved, world.seen(), world.expected())
-    return done + world.terminal_wrong + new_kept(world, saved) + checked
+    kept = world.terminal_wrong + new_kept(world, saved)
+    return done + kept + checked + folder_wrong(world, saved) + undo_wrong(world, saved)
+
+
+def folder_wrong(world: ServiceWorld, saved: Saved) -> list[str]:
+    """The work folder holds the seed with each change the ledger says stands.
+
+    A change undone no longer stands, so after an undo the file is the
+    seed's again.
+    """
+    if world.folder is None:
+        return []
+    return world.folder.wrong({row.effect_id: row for row in saved.effects})
+
+
+def undo_wrong(world: ServiceWorld, saved: Saved) -> list[str]:
+    """Each change of the run you undid that happened is undone, when you undo one.
+
+    The run is the one its reply's undo line named, and it is its session's
+    only run, so every change of that session counts.
+    """
+    named = undo_line(world)
+    if not world.scenario.undoes or named is None:
+        return []
+    session_id, _ = named
+    return [
+        f"row {row.effect_id} of {row.action.tool} is {row.state} after its undo"
+        for row in saved.effects
+        if row.action.session_id == session_id
+        and row.action.tool != UNDO_TOOL
+        and _happened(row)
+    ]
+
+
+def _happened(row: Effect) -> bool:
+    if row.state == "resolved" and row.resolution is not None:
+        return row.resolution.happened
+    return row.state == "done"
 
 
 def new_kept(world: ServiceWorld, saved: Saved) -> list[str]:
@@ -180,6 +221,17 @@ def test_a_private_job_with_no_local_model_is_refused_and_its_notice_read() -> N
     assert notice.text.startswith("Job notes, due 07:40: not run")
 
 
+def test_the_run_undone_at_the_terminal_puts_the_file_back() -> None:
+    world = calm(UNDONE_AT_THE_TERMINAL)
+    assert world.folder is not None and world.terminal is not None
+    assert snapshot(world.folder.work) == {"pot.txt": b"hot\n"}
+    assert world.terminal.undo_ended == [
+        "Undo finished: 1 put back, 0 left as they are."
+    ]
+    states = sorted((row.action.tool, row.state) for row in world.saved().effects)
+    assert states == [("undo", "done"), ("write_file", "undone")]
+
+
 def test_a_yes_typed_to_a_question_with_buttons_runs_nothing() -> None:
     world = calm(TYPED_YES)
     assert TYPED_NOTICE in [out.text for out in world.shown]
@@ -209,24 +261,15 @@ def test_every_cell_on_a_calls_path_is_reached_by_some_scenario() -> None:
     assert sorted(expected - set(every_cell())) == []
 
 
-# Undo needs the built-in file tools, whose work runs in threads, which
-# the jumping clock's loop refuses, and an undoer the counter wraps.
-UNDO_NOT_YET = "no scenario undoes a change, and the tools here have no undoer"
-
 # The service's points that no scenario here reaches yet, and why.
 NOT_YET: dict[str, str] = {
     "outbox.mark_failed": "no scenario has Telegram refuse a send",
     "outbox.give_up": "no scenario has Telegram refuse a send",
     "executor.run": "no made-up tool runs a command",
-    "blobs.put": "no scenario's tool result is past its share of the prompt",
     "log.append:context_trimmed": "no scenario's prompt is past its model's limit",
     "log.append:context_too_large": "no scenario's prompt is past its model's limit",
     "log.append:approval_superseded": "no scenario writes while a question is open",
-    "blobs.renew": "no made-up tool copies a folder",
-    "log.append:undo_planned": UNDO_NOT_YET,
-    "undo.put_back": UNDO_NOT_YET,
-    "effects.mark_undone": UNDO_NOT_YET,
-    "log.append:effects_undone": UNDO_NOT_YET,
+    "blobs.renew": "no scenario copies a folder",
 }
 
 
@@ -247,9 +290,26 @@ def test_the_service_takes_telegram_s_updates_at_writes_of_its_own() -> None:
 def _killed(scenario: ServiceScenario, kills: Sequence[Point]) -> list[str]:
     world = played(scenario, kills)
     try:
-        return [f"{scenario.name} {kills}: {line}" for line in wrong_in(world)]
+        wrong = landed_wrong(scenario, world, kills[0][0]) + wrong_in(world)
+        return [f"{scenario.name} {kills}: {line}" for line in wrong]
     finally:
         remove(world)
+
+
+def landed_wrong(
+    scenario: ServiceScenario, world: ServiceWorld, number: int
+) -> list[str]:
+    """The first kill landed on the write it was planned for.
+
+    A kill is planned by its number in the run with no kill. Up to it, a
+    killed run must pass the same writes in the same order, or the kill
+    lands on another write and the one planned is never killed.
+    """
+    planned = [write.call for write in calm(scenario).passed[:number]]
+    passed = [write.call for write in world.passed[:number]]
+    if passed == planned:
+        return []
+    return [f"landed: the writes up to {number} were {passed}, not {planned}"]
 
 
 @pytest.mark.sim

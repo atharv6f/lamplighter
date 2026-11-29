@@ -16,6 +16,7 @@ from lamplighter.ports import (
     BlobHandle,
     BlobStore,
     Capabilities,
+    ChangeSet,
     Channel,
     Command,
     Conversations,
@@ -24,6 +25,7 @@ from lamplighter.ports import (
     Effect,
     EffectLedger,
     EffectResult,
+    Entry,
     Event,
     EventLog,
     ExecResult,
@@ -46,6 +48,7 @@ from lamplighter.ports import (
     OutboxRow,
     Outcome,
     Plan,
+    PutBack,
     SessionInfo,
     SessionState,
     Span,
@@ -54,6 +57,7 @@ from lamplighter.ports import (
     ToolResult,
     TraceCursor,
     TraceSink,
+    Undoer,
 )
 
 type When = Literal["before", "after"]
@@ -378,6 +382,31 @@ class CountedBlobs:
     async def renew(self, handle: BlobHandle) -> bool | Failure:
         return await self.counter.around(
             "blobs.renew", lambda: self.inner.renew(handle)
+        )
+
+
+class CountedUndoer:
+    def __init__(self, inner: Undoer, counter: Counter) -> None:
+        self.inner, self.counter = inner, counter
+
+    async def changes(self, effect: Effect) -> ChangeSet | Failure:
+        return await self.counter.around(
+            "undo.changes", lambda: self.inner.changes(effect)
+        )
+
+    async def now(self) -> dict[str, Entry] | Failure:
+        return await self.counter.around("undo.now", self.inner.now)
+
+    async def entry_of(self, path: str) -> Entry | None:
+        return await self.counter.around(
+            "undo.entry_of", lambda: self.inner.entry_of(path)
+        )
+
+    async def put_back(
+        self, path: str, after: Entry | None, before: Entry | None
+    ) -> PutBack | Failure:
+        return await self.counter.around(
+            "undo.put_back", lambda: self.inner.put_back(path, after, before)
         )
 
 

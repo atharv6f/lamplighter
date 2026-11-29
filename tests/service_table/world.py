@@ -19,6 +19,7 @@ import asyncio
 import contextlib
 import dataclasses
 import os
+import re
 import shutil
 import signal
 import sqlite3
@@ -31,6 +32,7 @@ from collections.abc import (
     Mapping,
     Sequence,
 )
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -42,6 +44,7 @@ from lamplighter.adapters import (
     MadeUpWorld,
     WorldTools,
 )
+from lamplighter.adapters.builtin_tools import BuiltinUndoer
 from lamplighter.adapters.file_trace_cursor import FileTraceCursor
 from lamplighter.adapters.in_memory import InMemoryTraceSink
 from lamplighter.adapters.socket_terminal import (
@@ -103,8 +106,10 @@ from tests.port_counter import (
     CountedOutbox,
     CountedSink,
     CountedTools,
+    CountedUndoer,
     Counter,
 )
+from tests.real_folder import RealFolder, new_folder
 from tests.redaction_kit import NO_SECRETS
 from tests.service_kit import PID, REVISION, ZONE, service_config
 from tests.service_table.counted_telegram import CountedTelegram, sending
@@ -136,6 +141,8 @@ MOST_PROCESSES = 6
 # More waits than any task of a killed process has left to end.
 MOST_ENDS = 1_000
 CURSOR_TARGET = "made-up-phoenix"
+# The line of a reply that tells you how to undo its run.
+_UNDO_LINE = re.compile(r"\[Undo at the Mac: lamplighter undo (\S+) (\d+)\]")
 
 
 @dataclass
@@ -150,7 +157,8 @@ class ServiceWorld:
     and `quiet_at` the time the world was last seen with all done.
     `terminal` is you at the terminal, when the scenario has you there,
     `shown_at_terminal` each message shown there, and `terminal_wrong`
-    each way your terminal's task failed.
+    each way your terminal's task failed. `folder` is the real work folder
+    of the built-in tools, when the scenario has them.
     """
 
     root: Path
@@ -170,6 +178,7 @@ class ServiceWorld:
     terminal: TerminalYou | None = None
     shown_at_terminal: list[Outbound] = field(default_factory=list[Outbound])
     terminal_wrong: list[str] = field(default_factory=list[str])
+    folder: RealFolder | None = None
     answered: bool = False
     stop_typed: bool = False
     stopped: bool = False
@@ -188,13 +197,14 @@ class ServiceWorld:
         """Give what the outside saw, but a `/new`, which the service never saves."""
         stays = PROFILE.stays_on_mac
         session_of = _sessions_by_text(self.saved())
+        folder = self.folder
         return Seen(
             given=tuple(
                 ("telegram", native_id(u)) for u in self.api.updates if not is_new(u)
             ),
             shown=tuple(self.shown),
-            starts=tuple(self.made.started),
-            changes=tuple(self.made.changed),
+            starts=(*self.made.started, *(folder.started if folder else ())),
+            changes=(*self.made.changed, *(folder.changed if folder else ())),
             requests=tuple(
                 SeenRequest(session_of[_first_said(r)], stays, r) for r in self.requests
             ),
@@ -246,7 +256,8 @@ def is_done(world: ServiceWorld) -> bool:
 
     A `/new` is taken once Telegram has it confirmed, since the service
     confirms it only after it has acted on it. A job's run is done once its
-    row is in an end state.
+    row is in an end state, and an undo you want once one has ended: you
+    want one once a reply has shown you its undo line.
     """
     saved = world.saved()
     taken = {row.inbound.native_id for row in saved.inbox}
@@ -254,7 +265,10 @@ def is_done(world: ServiceWorld) -> bool:
     saved_ones = {native_id(u) for u in api.updates if not is_new(u)}
     acted_on = all(u.update_id < api.confirmed_below for u in api.updates if is_new(u))
     settled = all(row.state in END_STATES for row in saved.occurrences)
-    return saved_ones <= taken and acted_on and settled and nothing_left(saved)
+    undone = _to_undo(world) is None
+    return (
+        saved_ones <= taken and acted_on and settled and undone and nothing_left(saved)
+    )
 
 
 def new_world(scenario: ServiceScenario) -> ServiceWorld:
@@ -266,19 +280,51 @@ def new_world(scenario: ServiceScenario) -> ServiceWorld:
     config = service_config(root)
     policy = PolicySettings(approval_minutes=APPROVAL_MINUTES, rules=scenario.rules)
     config = scenario.settings(dataclasses.replace(config, policy=policy))
-    world = ServiceWorld(root=root, config=config, scenario=scenario)
+    folder = new_folder() if scenario.in_a_folder else None
+    if folder is not None:
+        config = _working_in(config, folder)
+    world = ServiceWorld(root=root, config=config, scenario=scenario, folder=folder)
     world.store.mkdir(mode=0o700, parents=True)
     assert write_owner(world.store, Owner(OWNER_ID, ZONE)) is None
     if scenario.jobs:
         (world.store / JOBS_FILE).write_text(scenario.jobs)
     world.api.on_sent = lambda body, message_id: _taken(world, body, message_id)
     if scenario.at_terminal:
-        world.terminal = TerminalYou(lambda at, frame: _shown(world, at, frame))
+        world.terminal = TerminalYou(
+            lambda at, frame: _shown(world, at, frame), lambda: _to_undo(world)
+        )
     start = world.now()
     for said in scenario.said:
         at = start + timedelta(seconds=said.after_s)
         world.api.message(said.text, at, said.twice)
     return world
+
+
+def _working_in(config: Config, folder: RealFolder) -> Config:
+    # The tools' folders are the real folder's, so the undoer and the
+    # built-in tools work in the one folder the checker reads.
+    tools = dataclasses.replace(
+        config.tools,
+        work_dir=str(folder.work),
+        scratch_dir=str(folder.root / "work-scratch"),
+    )
+    return dataclasses.replace(config, tools=tools)
+
+
+def undo_line(world: ServiceWorld) -> tuple[str, int] | None:
+    """Give the session and run of the first undo line a reply showed you, if any."""
+    named = (_UNDO_LINE.search(out.text) for out in world.shown)
+    found = next((match for match in named if match is not None), None)
+    return None if found is None else (found.group(1), int(found.group(2)))
+
+
+def _to_undo(world: ServiceWorld) -> tuple[str, int] | None:
+    # Once you have been shown a reply with an undo line, you want the run
+    # it names undone, until an undo has ended.
+    terminal = world.terminal
+    if not world.scenario.undoes or terminal is None or terminal.undo_ended:
+        return None
+    return undo_line(world)
 
 
 def _taken(world: ServiceWorld, body: dict[str, Any], message_id: int) -> None:
@@ -351,6 +397,8 @@ def _asked(world: ServiceWorld, request: ModelRequest) -> None:
 def remove(world: ServiceWorld) -> None:
     """Delete the world's folders."""
     shutil.rmtree(world.root)
+    if world.folder is not None:
+        shutil.rmtree(world.folder.root)
 
 
 def played(scenario: ServiceScenario, kills: Sequence[Point] = ()) -> ServiceWorld:
@@ -374,6 +422,7 @@ def run_process(world: ServiceWorld, kills: Sequence[Point] = ()) -> None:
     world.clock = clock
     world.processes += 1
     loop = asyncio.new_event_loop()
+    loop.set_default_executor(_ThreadsInPlace())
     hook = FaultHook(
         world.passed, kills, die=_frozen(loop), die_at_once=_frozen_at_once(loop)
     )
@@ -390,12 +439,15 @@ def run_process(world: ServiceWorld, kills: Sequence[Point] = ()) -> None:
         # that task's last step.
         if not hook.dead:
             raise
+        _close_sockets(loop)
         _end_where_waiting(loop)
         tracked.close()
     finally:
         # Nothing a tool left running reaches the world once it has ended.
         tracked.gone()
         loop.close()
+        if world.folder is not None:
+            world.folder.release()
     _check_unlocked(world.store)
 
 
@@ -469,8 +521,20 @@ def _end_where_waiting(loop: asyncio.AbstractEventLoop) -> None:
         while waiting := asyncio.all_tasks(loop) - ended:
             for task in waiting:
                 ended.add(task)
+                coroutine = task.get_coro()
+                # Every task here is made from a coroutine.
+                assert coroutine is not None
+                if _of_asyncio(coroutine):
+                    # A task whose coroutine is asyncio's own, such as the
+                    # one that takes a new connection on the socket, may
+                    # catch every exception, `Killed` too, so it is closed
+                    # instead. None of them runs the service's code or the
+                    # world's: every task those start is a coroutine of
+                    # their own.
+                    coroutine.close()
+                    continue
                 # In the task's own context, as each of its steps runs.
-                task.get_context().run(_end, task.get_coro())
+                task.get_context().run(_end, coroutine)
         # An async generator a task left at a `yield` is not on any task's
         # way out, and the loop would end it later by running it. asyncio
         # offers no way to end one without running the loop, so its own
@@ -479,6 +543,27 @@ def _end_where_waiting(loop: asyncio.AbstractEventLoop) -> None:
             _end(generator.athrow(Killed()))
     finally:
         asyncio.events._set_running_loop(None)  # pyright: ignore[reportPrivateUsage]
+
+
+def _close_sockets(loop: asyncio.AbstractEventLoop) -> None:
+    # The operating system closes a killed process's sockets: the
+    # terminal's connections at both ends. asyncio closes a connection's
+    # socket only in a later turn of its loop, which a dead loop never
+    # has, so each one's last step is taken here, as that turn would take
+    # it. asyncio offers no public way to its record of a loop's
+    # connections, or to that step, so both are read from its own fields.
+    # It comes before the tasks end: a task's end can drop the last hold on
+    # a connection, whose writer would then warn that it was never closed.
+    for transport in list(vars(loop)["_transports"].values()):
+        if vars(transport)["_sock"] is not None:
+            transport.abort()
+            transport._call_connection_lost(None)
+
+
+def _of_asyncio(coroutine: Any) -> bool:
+    # Whether the coroutine is asyncio's own, not the service's or the world's.
+    where = Path(coroutine.cr_code.co_filename)
+    return where.parent == Path(asyncio.__file__).parent
 
 
 def _end(work: Any) -> None:
@@ -490,6 +575,30 @@ def _end(work: Any) -> None:
         except Killed:
             return
     raise AssertionError(f"{work} did not end when its process was killed.")
+
+
+class _ThreadsInPlace(ThreadPoolExecutor):
+    # The loop's threads, which run each job at once, on the loop's own
+    # thread. The built-in tools do their file work in a thread, and in a
+    # real thread it would end at a moment the loop cannot fix, so the
+    # tasks that run meanwhile, such as the trace projector's, would put
+    # their writes in another order on each run, and a kill planned at the
+    # n-th write would land on another write. Run in place, no time passes
+    # on the clock while the job works, as on a real machine, where the
+    # job takes too little time for any limit to pass. asyncio takes only a
+    # thread pool as a loop's own, so it is one whose `submit` starts none.
+
+    def submit[**P, T](
+        self, fn: Callable[P, T], /, *args: P.args, **kwargs: P.kwargs
+    ) -> Future[T]:
+        done: Future[T] = Future()
+        try:
+            done.set_result(fn(*args, **kwargs))
+        except Exception as error:
+            # The job's own error, which the awaiting task meets, as it
+            # would from a thread.
+            done.set_exception(error)
+        return done
 
 
 class _Asked:
@@ -594,9 +703,13 @@ def _parts(
     tools = CountedTools(lying if world.scenario.lies else made, counter)
 
     def tooling(blobs: BlobStore) -> Tooling:
-        del blobs
         executor = FakeExecutor(Path(config.tools.work_dir), lambda _: ENDED_WELL)
-        return Tooling(tools, CountedExecutor(executor, counter))
+        counted = CountedExecutor(executor, counter)
+        if world.folder is None:
+            return Tooling(tools, counted)
+        on_folder = CountedTools(world.folder.tools(blobs, _nobody_arrives), counter)
+        undoer = BuiltinUndoer(config.tools.work_dir, blobs)
+        return Tooling(on_folder, counted, CountedUndoer(undoer, counter))
 
     return ServiceParts(
         models=models.clients,
@@ -619,6 +732,10 @@ def _parts(
         code_revision=REVISION,
         pid=PID,
     )
+
+
+async def _nobody_arrives(where: str) -> None:
+    del where
 
 
 class _YouAtTheSocket(SocketTerminals):

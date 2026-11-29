@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
 from lamplighter.adapters.redacting import Redaction
+from lamplighter.core.undo_plan import UNDO_TOOL
 from lamplighter.ports import (
     Effect,
     Event,
@@ -149,8 +150,9 @@ def actions_once(saved: Saved, seen: Seen) -> list[str]:
         for key in _cleared(events):
             may[key] += 1
     # Effect ids are unique across sessions, and the world's changes are
-    # not told apart by session, so this runs once over all.
-    rows = {row.effect_id: row for row in saved.effects}
+    # not told apart by session, so this runs once over all. An undo's own
+    # row is no call the model made, so `undos_end` judges it instead.
+    rows = {row.effect_id: row for row in saved.effects if row.action.tool != UNDO_TOOL}
     wrong += changes_wrong(saved.every_event(), rows, seen.changes)
     for key, count in Tally(seen.changes).items():
         if count > may[key]:
@@ -518,6 +520,76 @@ def shown(saved: Saved, seen: Seen) -> list[str]:
     return wrong
 
 
+def undos_end(saved: Saved) -> list[str]:
+    """Each undo you said yes to ends once, with one finished row for each item.
+
+    An `undo_planned` saves the plan you said yes to. Once all is quiet,
+    one `effects_undone` names it. Each item of the plan has a ledger row
+    of its own, keyed by that seq, finished done when it put its effect's
+    paths back and failed when it stopped. So the plan has a row for each
+    item `effects_undone` lists as undone or stopped. A done row's effect
+    is marked undone by it, a failed row's is not, and no effect is marked
+    undone by anything but an undo's done row.
+    """
+    wrong: list[str] = []
+    undos = [row for row in saved.effects if row.action.tool == UNDO_TOOL]
+    for session_id, events in sorted(saved.events.items()):
+        for planned in of(events, "undo_planned"):
+            rows = [
+                row
+                for row in undos
+                if (row.action.session_id, row.action.reply_seq)
+                == (session_id, planned.seq)
+            ]
+            at = f"{session_id}: the undo planned at {planned.seq}"
+            wrong += [f"{at} {line}" for line in _plan_wrong(planned, events, rows)]
+    by_id = {row.effect_id: row for row in saved.effects}
+    for row in undos:
+        wrong += _undo_row_wrong(row, by_id)
+    done = {row.effect_id for row in undos if row.state == "done"}
+    wrong += [
+        f"row {row.effect_id} is undone by {row.undone_by}, no undo's done row"
+        for row in saved.effects
+        if row.state == "undone" and row.undone_by not in done
+    ]
+    return wrong
+
+
+def _plan_wrong(
+    planned: Event, events: Sequence[Event], rows: Sequence[Effect]
+) -> list[str]:
+    # Whether the plan ended once, with a row for each item its end lists.
+    ends = [
+        e
+        for e in of(events, "effects_undone")
+        if e.payload.get("planned_seq") == planned.seq
+    ]
+    if len(ends) != 1:
+        return [f"ended {len(ends)} times"]
+    undone, stopped = ends[0].payload.get("undone"), ends[0].payload.get("stopped")
+    items = len(undone) if isinstance(undone, list) else 0
+    items += len(stopped) if isinstance(stopped, list) else 0
+    if len(rows) != items:
+        return [f"has {len(rows)} ledger rows for {items} items"]
+    return []
+
+
+def _undo_row_wrong(row: Effect, by_id: Mapping[int, Effect]) -> list[str]:
+    # Whether an undo's row ended, and its effect is marked as its end says.
+    effect_id = row.action.args.get("effect_id")
+    target = by_id.get(effect_id) if isinstance(effect_id, int) else None
+    marked = target is not None and target.undone_by == row.effect_id
+    undone = marked and target is not None and target.state == "undone"
+    named = f"undo row {row.effect_id}"
+    if row.state == "done" and not undone:
+        return [f"{named} is done, and effect {effect_id} is not undone by it"]
+    if row.state == "failed" and marked:
+        return [f"{named} failed, and effect {effect_id} is marked undone by it"]
+    if row.state not in ("done", "failed"):
+        return [f"{named} is {row.state}"]
+    return []
+
+
 def questions_close(saved: Saved) -> list[str]:
     """Each question closes once, and a yes is used once at most, after it came.
 
@@ -610,6 +682,7 @@ def problems(saved: Saved, seen: Seen, expected: Expected) -> list[str]:
         ("private_stays_local", lambda: private_stays_local(saved, seen)),
         ("shown", lambda: shown(saved, seen)),
         ("questions_close", lambda: questions_close(saved)),
+        ("undos_end", lambda: undos_end(saved)),
     ]
     jobs, secret = expected.jobs, expected.secret
     if jobs is not None:
