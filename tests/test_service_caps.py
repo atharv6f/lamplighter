@@ -14,6 +14,7 @@ from lamplighter.ports import (
     ToolCallPart,
     Usage,
 )
+from tests.footer_kit import not_run_footed
 from tests.loop_kit import Loop, in_memory
 from tests.model_by_request import ModelByRequest, assistant_turns
 from tests.run_history import SESSION, SPEC, inbound
@@ -35,6 +36,11 @@ RUNS_NOTICE = (
     "Today's runs have reached the cap of 1 set in lamplighter.toml, so this run"
     " did not start. It resets at 00:00 UTC."
 )
+
+
+def capped_notice(text: str) -> str:
+    """A cap's notice as it is sent: under it, the verdict of a check not run."""
+    return not_run_footed(text, "limit, daily_cap")
 
 
 def two_tools_then_answer(request: ModelRequest) -> ScriptedReply:
@@ -90,7 +96,7 @@ def test_a_run_that_reaches_the_spend_cap_part_way_ends_at_its_next_call() -> No
         }
         # The cap was read again before the third call, which never came.
         assert len(capped.model.requests) == 2
-        assert await capped.told(SESSION) == [SPEND_NOTICE]
+        assert await capped.told(SESSION) == [capped_notice(SPEND_NOTICE)]
 
     asyncio.run(scene())
 
@@ -106,7 +112,8 @@ def test_the_spend_of_another_session_counts_and_the_message_is_saved() -> None:
         assert len(capped.model.requests) == 3
         types = [e.type for e in await capped.loop.events(OTHER)]
         assert "user_message" in types
-        assert await capped.told(OTHER) == [SPEND_NOTICE.replace("$0.02", "$0.03")]
+        notice = SPEND_NOTICE.replace("$0.02", "$0.03")
+        assert await capped.told(OTHER) == [capped_notice(notice)]
         assert await capped.loop.pending() == ()
 
     asyncio.run(scene())
@@ -122,7 +129,7 @@ def test_the_run_that_is_one_too_many_today_does_not_start() -> None:
             "detail": "daily_cap",
         }
         assert len(capped.model.requests) == 1
-        assert await capped.told(OTHER) == [RUNS_NOTICE]
+        assert await capped.told(OTHER) == [capped_notice(RUNS_NOTICE)]
 
     asyncio.run(scene())
 
