@@ -1,12 +1,14 @@
-"""The three profile texts of the wall, and the hash that names them.
+"""The profile texts of the wall and of a connector server, and the wall's hash.
 
 The language is Apple's sandbox profile language, which Apple does not
 document. In it the last rule that matches decides, so the order below is
 the meaning: reads are allowed, closed under the home folders and the temp
 folders, opened again for the two folders, and the store and then the
 protected paths are closed last.
-There is no rule about the network, so under `(deny default)` every
-connection is refused.
+The wall's three profiles have no rule about the network, so under
+`(deny default)` every connection is refused. The connector server's
+profile is not one of the wall's, so it is not in the wall's hash: a
+command's wall, and the config id it is part of, stay the same.
 """
 
 import hashlib
@@ -86,7 +88,7 @@ _BASE_RULES = """(version 1)
 # Mac, because a command's temp folder is in the scratch folder. A folder's
 # own details stay readable everywhere: git looks at every folder above the
 # work folder, and stops with "Invalid path '/Users'" when it cannot.
-_READ = """
+_READ_CLOSED = """
 (allow file-read*)
 (deny file-read*
   (subpath "/Users")
@@ -95,6 +97,9 @@ _READ = """
   (subpath "/private/var/root")
   (subpath "/private/var/folders"))
 (allow file-read-metadata (vnode-type DIRECTORY))
+"""
+
+_READ_FOLDERS = """
 (allow file-read* (subpath (param "WORK")) (subpath (param "SCRATCH")))
 """
 
@@ -128,16 +133,45 @@ _STATE = """
 (deny file-read* file-write* (subpath (param "STATE")))
 """
 
+_READ = (_READ_CLOSED, _READ_FOLDERS)
+
 PROFILES: dict[Profile, str] = {
-    "read_only": "\n".join(rules.strip() for rules in (_BASE_RULES, _READ, _STATE)),
+    "read_only": "\n".join(rules.strip() for rules in (_BASE_RULES, *_READ, _STATE)),
     "workspace_write": "\n".join(
-        rules.strip() for rules in (_BASE_RULES, _READ, _WRITE, _STATE)
+        rules.strip() for rules in (_BASE_RULES, *_READ, _WRITE, _STATE)
     ),
     "check": "\n".join(
         rules.strip()
-        for rules in (_BASE_RULES, _READ, _CHECK_WRITE, _CHECK_START, _STATE)
+        for rules in (_BASE_RULES, *_READ, _CHECK_WRITE, _CHECK_START, _STATE)
     ),
 }
+
+# A connector server is a program of its own, not a command in a work
+# folder. It reads its program file, which may be under `/Users`, and keeps
+# whatever it writes in its own folder, which is its `HOME` and `TMPDIR`.
+# It reaches other hosts by IP, never this Mac's own loopback, where the
+# trace store and the local models listen with no sign-in. Of the Unix
+# sockets it reaches only name lookup's: an open `network-outbound` would
+# let it reach the service's own socket and answer a question in your
+# place. `trustd` and `configd` are what a TLS client asks for its
+# certificates and the system's proxies.
+_SERVER = """
+(allow file-read* (literal (param "PROGRAM")))
+(allow file-read* file-write* (subpath (param "SERVER")))
+(deny file-write-unlink
+  (require-all (literal (param "SERVER")) (vnode-type DIRECTORY)))
+(allow network-outbound (remote ip))
+(deny network-outbound (remote ip "localhost:*"))
+(allow network-outbound
+  (remote unix-socket (path-literal "/private/var/run/mDNSResponder")))
+(allow mach-lookup
+  (global-name "com.apple.trustd.agent")
+  (global-name "com.apple.SystemConfiguration.configd"))
+"""
+
+CONNECTOR_SERVER = "\n".join(
+    rules.strip() for rules in (_BASE_RULES, _READ_CLOSED, _SERVER, _STATE)
+)
 
 
 def protected_param(place: int) -> str:
@@ -151,12 +185,12 @@ def profile_text(profile: Profile, protected: int) -> str:
     Each protected path is closed to reads and writes, as the store is. The
     rule comes last, so no folder opened above opens one again.
     """
-    if protected == 0:
-        return PROFILES[profile]
-    paths = "\n  ".join(
-        f'(subpath (param "{protected_param(place)}"))' for place in range(protected)
-    )
-    return f"{PROFILES[profile]}\n(deny file-read* file-write*\n  {paths})"
+    return _closed(PROFILES[profile], protected)
+
+
+def connector_server_text(protected: int) -> str:
+    """Give the text of the connector server's profile for this many protected paths."""
+    return _closed(CONNECTOR_SERVER, protected)
 
 
 def profiles_sha256(protected: int) -> str:
@@ -168,3 +202,12 @@ def profiles_sha256(protected: int) -> str:
         profile_text("check", protected),
     ]
     return hashlib.sha256(canonical_json(named).encode("utf-8")).hexdigest()
+
+
+def _closed(text: str, protected: int) -> str:
+    if protected == 0:
+        return text
+    paths = "\n  ".join(
+        f'(subpath (param "{protected_param(place)}"))' for place in range(protected)
+    )
+    return f"{text}\n(deny file-read* file-write*\n  {paths})"

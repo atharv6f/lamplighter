@@ -15,7 +15,11 @@ from lamplighter.ports import Clock, Failure, Secret, definition_hash
 # a new process or connection is checked at once.
 CHECK_EVERY_SECONDS = 6 * 60 * 60
 
-type OpenTransport = Callable[[Secret | None], Awaitable[Transport | SessionFailure]]
+# A Failure from it refuses the start itself, as when a local program is not
+# the one you reviewed.
+type OpenTransport = Callable[
+    [Secret | None], Awaitable[Transport | SessionFailure | Failure]
+]
 type OnHeldBack = Callable[[str, str], None]
 
 
@@ -56,15 +60,16 @@ class ServerLink:
     ) -> McpSession | SessionFailure | Failure:
         """Give an open session whose live tools match the approved ones.
 
-        A Failure means the server is held back. A SessionFailure is the
-        session's own, from opening it or listing its tools, and leaves
-        nothing held back, so the next call tries again.
+        A Failure means no session may be opened: the server is held back,
+        or its start was refused. A SessionFailure is the session's own,
+        from opening it or listing its tools. Neither of the last two holds
+        anything back, so the next call tries again.
         """
         async with self._opening:
             if self._held_back is not None:
                 return self._refusal(self._held_back)
             session = await self._open_session(token)
-            if isinstance(session, SessionFailure):
+            if isinstance(session, SessionFailure | Failure):
                 return session
             if self._needs_check():
                 checked = await self._check_live(session, timeout_s)
@@ -74,7 +79,7 @@ class ServerLink:
 
     async def list_live(
         self, token: Secret | None, timeout_s: float
-    ) -> list[dict[str, Any]] | SessionFailure:
+    ) -> list[dict[str, Any]] | SessionFailure | Failure:
         """List the live tools on a session of its own, closed after.
 
         It compares nothing and holds nothing back: a review must see tools
@@ -82,7 +87,7 @@ class ServerLink:
         """
         async with self._opening:
             transport = await self._open_transport(token)
-            if isinstance(transport, SessionFailure):
+            if isinstance(transport, SessionFailure | Failure):
                 return transport
             session = McpSession(transport, self._server, self._client_version)
             try:
@@ -101,7 +106,9 @@ class ServerLink:
             self._session = None
             self._transport = None
 
-    async def _open_session(self, token: Secret | None) -> McpSession | SessionFailure:
+    async def _open_session(
+        self, token: Secret | None
+    ) -> McpSession | SessionFailure | Failure:
         if self._session is not None and not self._session.ended:
             if isinstance(self._transport, HttpTransport):
                 # A renewed token goes on the connection that is already open.
@@ -111,7 +118,7 @@ class ServerLink:
             await self._session.close()
             self._session = None
         transport = await self._open_transport(token)
-        if isinstance(transport, SessionFailure):
+        if isinstance(transport, SessionFailure | Failure):
             return transport
         session = McpSession(transport, self._server, self._client_version)
         opened = await _opened(session)
