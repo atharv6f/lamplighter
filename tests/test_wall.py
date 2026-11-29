@@ -416,7 +416,9 @@ def test_a_check_cannot_start_a_program_left_in_its_folders(
     place: Place, folder: str
 ) -> None:
     left = getattr(place, folder) / "tmp-echo"
-    shutil.copy2("/bin/echo", left)
+    # Only the bytes: the system's own flags on /bin/echo cannot be copied.
+    shutil.copyfile("/bin/echo", left)
+    left.chmod(0o755)
     started = place.run(str(left), "made-up", profile="check")
     # The same program starts under the run's own profile, so the refusal
     # is the check's rule and not a broken copy.
@@ -425,15 +427,26 @@ def test_a_check_cannot_start_a_program_left_in_its_folders(
     assert allowed.exit_code == 0 and allowed.output == b"made-up\n"
 
 
-def test_a_check_reads_the_work_folder_and_writes_a_here_document(
+def test_a_check_reads_the_work_folder_and_writes_in_its_temp_folder(
     place: Place,
 ) -> None:
     (place.work / "total.txt").write_text("12\n")
     lines = [
         "grep -q 12 total.txt",
-        "bash -c 'cat <<EOF\nmade-up\nEOF'",
+        'made=$(mktemp) && echo made-up > "$made" && grep -q made-up "$made"',
         "awk '{ s += $1 } END { exit s != 12 }' total.txt",
+        "echo made-up | grep -q made-up",
     ]
     for line in lines:
         ended = place.run("/bin/bash", "-c", line, profile="check")
         assert ended.exit_code == 0, (line, ended.output[-500:])
+
+
+def test_a_check_cannot_use_a_here_document_of_the_mac_s_bash(place: Place) -> None:
+    # Its bash makes the file in /tmp, /var/tmp or the work folder, never in
+    # TMPDIR, and a check may write in none of them.
+    for line in ("cat <<EOF\nmade-up\nEOF", "cat <<< made-up"):
+        ended = place.run("/bin/bash", "-c", line, profile="check")
+        assert ended.exit_code != 0
+        assert b"cannot create temp file for here document" in ended.output
+    assert list(place.work.iterdir()) == []

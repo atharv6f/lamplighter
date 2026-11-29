@@ -108,9 +108,11 @@ _WRITE = """
   (require-all (literal (param "SCRATCH")) (vnode-type DIRECTORY)))
 """
 
-# A check writes only in its own scratch folder. Bash needs a write in
-# `TMPDIR` for a here-document, so a check cannot be `read_only` with a deny
-# added: no deny can open a write.
+# A check writes only in its own scratch folder, where `TMPDIR` points, so
+# `mktemp` and `sort` work. It cannot be `read_only` with a deny added: no
+# deny can open a write. macOS's bash, 3.2, makes a here-document's file in
+# /tmp, /var/tmp or the current folder and never in `TMPDIR`, so a check
+# cannot use a here-document or a here-string.
 _CHECK_WRITE = """
 (allow file-write* (subpath (param "SCRATCH")))
 (deny file-write-unlink
