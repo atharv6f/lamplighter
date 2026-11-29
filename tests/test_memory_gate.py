@@ -79,7 +79,8 @@ def test_a_command_candidates_id_is_the_hash_of_its_time_and_text() -> None:
     assert item_id(made) == "m-" + hashlib.sha256(body.encode()).hexdigest()[:12]
 
 
-# Step 1, beside step 3.
+# The gate's steps, in order. Each test below passes the step before its
+# own and is stopped by its own step, so a reordering fails a test.
 def test_an_agent_candidate_with_no_source_is_rejected_first() -> None:
     for missing in ("session_id", "reply_seq", "call_index"):
         made = candidate(**{missing: None}, run_count=10)
@@ -88,7 +89,6 @@ def test_an_agent_candidate_with_no_source_is_rejected_first() -> None:
         assert decided.item is None
 
 
-# Step 2, beside step 3.
 def test_a_saved_item_answers_as_saved_before_the_run_count() -> None:
     made = candidate(run_count=10)
     cases: tuple[tuple[MemoryStatus, str], ...] = (
@@ -119,14 +119,12 @@ def test_already_saved_works_out_the_retirements_still_to_do() -> None:
     assert decide(made, half_done, held, done, saved).replace == (held.id,)
 
 
-# Step 3, beside step 4.
 def test_a_run_at_its_most_proposals_is_refused_before_the_text_is_read() -> None:
     decided = decide(candidate(run_count=10, text=" "))
     assert (decided.outcome, decided.reason) == ("rejected", "too_many")
     assert decide(candidate(run_count=9)).outcome == "accepted"
 
 
-# Step 4, beside step 5.
 def test_an_empty_or_long_text_is_refused_before_its_characters() -> None:
     assert decide(candidate(text="   ")).reason == "empty"
     assert decide(candidate(text="a\u200b" * 151)).reason == "too_long"
@@ -134,7 +132,6 @@ def test_an_empty_or_long_text_is_refused_before_its_characters() -> None:
     assert decide(candidate(text="a" * 301)).reason == "too_long"
 
 
-# Step 5, beside step 6.
 def test_a_hidden_character_in_the_text_or_quote_is_refused_before_the_type() -> None:
     decided = decide(candidate(text="Sam is\u200bvegetarian.", type="hobby"))
     assert (decided.reason, decided.detail) == ("hidden_character", "U+200B")
@@ -152,13 +149,11 @@ def test_white_space_in_the_quote_is_folded_before_the_character_rule() -> None:
     assert (narrow.outcome, narrow.reason) == ("accepted", "your_words")
 
 
-# Step 6, beside step 7.
 def test_a_type_not_of_the_four_is_refused_before_the_secret_rules() -> None:
     decided = decide(candidate(type="hobby", text=f"Sam's pin is {KNOWN}"))
     assert decided.reason == "bad_type"
 
 
-# Step 7, beside step 8.
 def test_a_text_or_quote_that_looks_secret_is_refused_before_replaces() -> None:
     decided = decide(
         candidate(text=f"Sam's code is {KNOWN}", replaces="m-000000000000")
@@ -168,7 +163,6 @@ def test_a_text_or_quote_that_looks_secret_is_refused_before_replaces() -> None:
     assert (decided.reason, decided.detail) == ("looks_secret", "keyword_value")
 
 
-# Step 8, beside step 9.
 def test_replaces_must_name_an_item_in_use() -> None:
     gone = item("m-1a1a1a1a1a1a", "Sam eats fish.", "forgotten")
     same = twin("m-2b2b2b2b2b2b")
@@ -179,7 +173,6 @@ def test_replaces_must_name_an_item_in_use() -> None:
     assert decide(candidate(replaces=hidden.id), hidden).reason == "bad_replaces"
 
 
-# Step 9, beside step 10.
 def test_an_untainted_twin_in_use_makes_a_duplicate_and_is_confirmed() -> None:
     same = twin("m-2b2b2b2b2b2b")
     decided = decide(candidate(), same)
@@ -224,7 +217,6 @@ def test_a_twin_the_session_cannot_see_is_no_twin() -> None:
     assert decided.replace == ()
 
 
-# Step 10, beside step 11.
 def test_a_held_candidate_whose_twin_you_refused_is_refused_before_your_command() -> (
     None
 ):
@@ -235,7 +227,6 @@ def test_a_held_candidate_whose_twin_you_refused_is_refused_before_your_command(
     assert decide(candidate(), refused).reason == "your_words"
 
 
-# Step 11, beside step 12.
 def test_your_command_is_accepted_before_taint_is_read() -> None:
     made = candidate(
         proposed_by="you",
@@ -254,7 +245,6 @@ def test_your_command_is_accepted_before_taint_is_read() -> None:
     )
 
 
-# Step 12, beside step 13.
 def test_a_tainted_call_is_held_even_with_a_true_quote() -> None:
     decided = decide(candidate(tainted=True))
     assert (decided.outcome, decided.reason) == ("quarantined", "tainted")
@@ -262,7 +252,6 @@ def test_a_tainted_call_is_held_even_with_a_true_quote() -> None:
     assert (decided.item.source, decided.item.tainted) == ("agent", True)
 
 
-# Step 13, beside step 14.
 def test_a_quote_found_in_your_words_is_accepted_as_yours() -> None:
     decided = decide(candidate())
     assert (decided.outcome, decided.reason) == ("accepted", "your_words")
@@ -281,7 +270,6 @@ def test_a_quote_from_after_the_reply_is_not_found() -> None:
     assert (decided.outcome, decided.reason) == ("quarantined", "inferred")
 
 
-# Step 14.
 def test_a_candidate_with_no_quote_found_is_held_as_inferred() -> None:
     for quote in (None, "something you never said"):
         decided = decide(candidate(quote=quote))
