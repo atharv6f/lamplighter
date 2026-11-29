@@ -15,6 +15,7 @@ from lamplighter.ports.test_rules import TestRules
 from lamplighter.ports.visible_text import visible_text
 
 type EntryKind = Literal["blob", "tree", "commit"]
+type FrozenHow = Literal["file", "folder", "kept", "name"]
 
 # Git's modes for a link and for a nested repository, as `ls-tree` gives them.
 LINK_MODE = "120000"
@@ -52,6 +53,21 @@ class TreeEntry:
     sha: str
     path: str
     target: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class FrozenPath:
+    """One rule of a wall that keeps a path as it is.
+
+    A `file` can be read and not written, made, renamed or removed. A
+    `folder` can be read and nothing under it written. A `kept` folder
+    cannot be renamed or removed, and new files may be made in it. A
+    `name` is a file name that can be made nowhere in the work folder;
+    its `path` is the name alone. Every other path is absolute.
+    """
+
+    how: FrozenHow
+    path: str
 
 
 def name_key(text: str) -> str:

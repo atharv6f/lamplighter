@@ -9,16 +9,21 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from lamplighter.adapters.command_run import kill_every_command, run_command
+from lamplighter.adapters.seatbelt.coding_wall import CodingWall, coding_rules
 from lamplighter.adapters.seatbelt.profile import (
+    PROFILES,
+    coding_profile_text,
     profile_text,
     profiles_sha256,
     protected_param,
+    texts_sha256,
 )
 from lamplighter.ports import (
     Clock,
     Command,
     ExecResult,
     Failure,
+    FrozenPath,
     JsonObject,
     Profile,
     refused_command,
@@ -40,6 +45,10 @@ class SeatbeltExecutor:
     a wall that failed once is not trusted again. The protected paths are
     named in the wall's record, so a wall around other paths is another
     wall.
+
+    A coding session's wall adds its rules, `coding`. Its profiles are
+    written to files beside its marker at the first command, and read from
+    there, since their frozen paths may pass the length of a command line.
     """
 
     def __init__(
@@ -49,6 +58,7 @@ class SeatbeltExecutor:
         state: str,
         protected: Sequence[str],
         clock: Clock,
+        coding: CodingWall | None = None,
     ) -> None:
         """Wall commands into `work` and `scratch`, and away from the rest."""
         self._work = os.path.realpath(work)
@@ -56,9 +66,17 @@ class SeatbeltExecutor:
         self._state = os.path.realpath(state)
         self._protected = tuple(os.path.realpath(path) for path in protected)
         self._clock = clock
+        # Each profile's file and text, for a coding session's wall.
+        self._files = (
+            None if coding is None else self._coding_files(coding, work, scratch)
+        )
         self._wall: JsonObject = {
             "adapter": "seatbelt",
-            "profile_sha256": profiles_sha256(len(self._protected)),
+            "profile_sha256": (
+                profiles_sha256(len(self._protected))
+                if self._files is None
+                else texts_sha256([text for _, text in self._files.values()])
+            ),
             "protected": list(self._protected),
             "os_version": platform.mac_ver()[0],
             "kernel": platform.version(),
@@ -91,10 +109,13 @@ class SeatbeltExecutor:
         kill_every_command()
 
     def _prefix(self, profile: Profile) -> list[str]:
+        if self._files is None:
+            source = ["-p", profile_text(profile, len(self._protected))]
+        else:
+            source = ["-f", self._files[profile][0]]
         return [
             SANDBOX_EXEC,
-            "-p",
-            profile_text(profile, len(self._protected)),
+            *source,
             f"-DWORK={self._work}",
             f"-DSCRATCH={self._scratch}",
             f"-DSTATE={self._state}",
@@ -110,9 +131,49 @@ class SeatbeltExecutor:
         # self-test. A killed self-test command would read as a failed wall.
         async with self._testing:
             if not self._tested:
-                self._test_failure = await self._self_test()
+                self._test_failure = self._written() or await self._self_test()
                 self._tested = True
         return self._test_failure
+
+    def _written(self) -> Failure | None:
+        for path, text in ({} if self._files is None else self._files).values():
+            problem = _write_profile(path, text)
+            if problem is not None:
+                return _unavailable(
+                    f"The wall's profile could not be written to {path}: {problem}"
+                )
+        return None
+
+    def _coding_files(
+        self, coding: CodingWall, work: str, scratch: str
+    ) -> dict[Profile, tuple[str, str]]:
+        resolved = self._resolved(coding, work, scratch)
+        added = coding_rules(resolved, (self._work, self._scratch))
+        return {
+            profile: (
+                f"{resolved.marker}.{profile}.sb",
+                coding_profile_text(profile, len(self._protected), added),
+            )
+            for profile in PROFILES
+        }
+
+    def _resolved(self, coding: CodingWall, work: str, scratch: str) -> CodingWall:
+        # The rules name real paths, as the folders are named. Only the
+        # folders' part is resolved: a frozen path may itself be a link,
+        # and the rule must name the link, not where it leads.
+        given = ((work, self._work), (scratch, self._scratch))
+
+        def real(path: str) -> str:
+            for before, after in given:
+                if path == before or path.startswith(before.rstrip("/") + "/"):
+                    return after + path[len(before.rstrip("/")) :]
+            return path
+
+        frozen = tuple(
+            rule if rule.how == "name" else FrozenPath(rule.how, real(rule.path))
+            for rule in coding.frozen
+        )
+        return CodingWall(frozen, coding.loopback, os.path.realpath(coding.marker))
 
     async def _self_test(self) -> Failure | None:
         if sys.platform != "darwin":
@@ -164,6 +225,17 @@ class SeatbeltExecutor:
         if isinstance(ran, Failure):
             return _unavailable(f"The wall could not be started: {ran.message}")
         return ran
+
+
+def _write_profile(path: str, text: str) -> str | None:
+    # A new file and a rename, so a command never reads half a profile.
+    part = f"{path}.part"
+    try:
+        Path(part).write_text(text, encoding="utf-8")
+        os.replace(part, path)
+    except OSError as error:
+        return error.strerror or str(error)
+    return None
 
 
 def _cleared(path: Path) -> bool:

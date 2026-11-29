@@ -23,11 +23,11 @@ from lamplighter.adapters import SystemClock
 from lamplighter.adapters.builtin_tools import BuiltinTools, ToolSettings, closed_web
 from lamplighter.adapters.builtin_tools.settings import command_env
 from lamplighter.adapters.in_memory import InMemoryBlobStore
-from lamplighter.adapters.seatbelt import SeatbeltExecutor
+from lamplighter.adapters.seatbelt import CodingWall, SeatbeltExecutor
 from lamplighter.adapters.seatbelt.profile import PROFILES
 from lamplighter.app.code_revision import REPO_ROOT
 from lamplighter.app.config import load_config
-from lamplighter.ports import Command, ExecResult, Profile, ToolResult
+from lamplighter.ports import Command, ExecResult, FrozenPath, Profile, ToolResult
 from tests.builtin_kit import made
 from tests.test_example_checks import (
     EXAMPLES,
@@ -670,3 +670,130 @@ def test_the_total_check_cannot_tell_for_data_that_is_not_plain_on_the_mac(
     script = (EXAMPLES / "csv-total.sh").read_text()
     ended = place.run("/bin/bash", "-c", script, "check", "{}", profile="check")
     assert ended.exit_code == 2, ended.output[-500:]
+
+
+# A coding session's wall: frozen paths, the marker and loopback.
+
+
+def coding_wall(
+    place: Place, loopback: tuple[int, ...] | None = None
+) -> SeatbeltExecutor:
+    """A wall that freezes tests/test_a.py, keeps tests, and refuses conftest.py."""
+    (place.work / "tests" / "unit").mkdir(parents=True)
+    (place.work / "tests" / "test_a.py").write_text(DECOY)
+    (place.work / "tests" / "unit" / "test_b.py").write_text(DECOY)
+    (place.scratch / ".save-git").mkdir()
+    marker = place.root / "walls" / "w1"
+    marker.parent.mkdir()
+    marker.touch()
+    frozen = (
+        FrozenPath("kept", str(place.work / "tests")),
+        FrozenPath("kept", str(place.work / "tests" / "unit")),
+        FrozenPath("file", str(place.work / "tests" / "test_a.py")),
+        FrozenPath("file", str(place.work / "tests" / "unit" / "test_b.py")),
+        FrozenPath("file", str(place.work / "pytest.ini")),
+        FrozenPath("folder", str(place.scratch / ".save-git")),
+        FrozenPath("name", "conftest.py"),
+    )
+    return SeatbeltExecutor(
+        str(place.work),
+        str(place.scratch),
+        str(place.state),
+        (),
+        SystemClock(),
+        CodingWall(frozen, loopback, str(marker)),
+    )
+
+
+def coding_shell(place: Place, wall: SeatbeltExecutor, line: str) -> int:
+    return place.run("/bin/sh", "-c", line, wall=wall).exit_code or 0
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "echo changed >> tests/test_a.py",
+        "rm tests/test_a.py",
+        "mv tests/test_a.py tests/moved.py",
+        "echo made > tests/new.py && mv tests/new.py tests/test_a.py",
+        "echo made > pytest.ini",
+        "mv tests tests_gone",
+        "mv tests/unit tests/elsewhere",
+        "echo made > conftest.py",
+        "mkdir -p shop && echo made > shop/Conftest.py",
+        "echo made > tests/CONFTEST.PY",
+        "echo made > $SCRATCH/.save-git/config",
+    ],
+)
+def test_a_coding_wall_refuses_each_change_of_a_frozen_path(
+    place: Place, line: str
+) -> None:
+    wall = coding_wall(place)
+    with_scratch = line.replace("$SCRATCH", str(place.scratch))
+    assert coding_shell(place, wall, with_scratch) != 0
+    assert (place.work / "tests" / "test_a.py").read_text() == DECOY
+    assert not (place.work / "pytest.ini").exists()
+    assert not list(place.work.rglob("[cC]onftest.py"))
+
+
+def test_a_coding_wall_lets_a_new_test_be_made_and_a_frozen_one_be_read(
+    place: Place,
+) -> None:
+    wall = coding_wall(place)
+    line = (
+        "cat tests/test_a.py > /dev/null"
+        " && echo made > tests/test_new.py && echo more >> tests/test_new.py"
+        " && echo made > tests/unit/test_c.py && echo made > shop.py"
+        " && echo made > my_conftest.py"
+    )
+    assert coding_shell(place, wall, line) == 0
+    assert (place.work / "tests" / "test_new.py").read_text() == "made\nmore\n"
+
+
+def test_only_a_coding_wall_reads_its_marker(place: Place) -> None:
+    wall = coding_wall(place)
+    marker = place.root / "walls" / "w1"
+    assert coding_shell(place, wall, f"cat {marker}") == 0
+    assert place.shell(f"cat {marker}").exit_code != 0
+
+
+def test_a_coding_wall_with_loopback_reaches_an_open_port_and_not_a_shut_one(
+    place: Place,
+) -> None:
+    opened, shut = socket.socket(), socket.socket()
+    for listener in (opened, shut):
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        listener.settimeout(0.5)
+    wall = coding_wall(place, loopback=(shut.getsockname()[1],))
+    try:
+        for listener, reached in ((opened, True), (shut, False)):
+            port = listener.getsockname()[1]
+            line = f"/usr/bin/curl -sS --max-time 2 http://127.0.0.1:{port}/"
+            coding_shell(place, wall, line)
+            if reached:
+                listener.accept()[0].close()
+            else:
+                with pytest.raises(TimeoutError):
+                    listener.accept()
+        public = "/usr/bin/curl -sS --max-time 5 https://example.com"
+        assert coding_shell(place, wall, public) != 0
+    finally:
+        opened.close()
+        shut.close()
+
+
+def test_a_coding_wall_without_loopback_reaches_no_port(place: Place) -> None:
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen()
+    listener.settimeout(0.5)
+    wall = coding_wall(place)
+    try:
+        port = listener.getsockname()[1]
+        line = f"/usr/bin/curl -sS --max-time 2 http://127.0.0.1:{port}/"
+        assert coding_shell(place, wall, line) != 0
+        with pytest.raises(TimeoutError):
+            listener.accept()
+    finally:
+        listener.close()

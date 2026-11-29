@@ -69,6 +69,15 @@ class Executor(Protocol):
       container and is deleted with it. `read_only` and `check` are not
       enforced there. Behind both: a command has no
       network, and the store's folder cannot be read or written from inside.
+    - A coding session's wall behind the macOS sandbox adds three things. A
+      frozen file can be read and not written, made, renamed or removed. A
+      frozen folder can be read and nothing under it written. A kept
+      folder, and each folder that holds a frozen file, cannot be renamed
+      or removed, and new files may be made in it. A frozen name can be
+      made nowhere in the work folder, in any case. With loopback, a
+      command can reach and serve the Mac's own addresses but for the shut
+      ports, and nothing else. Its marker file can be read from inside
+      this wall and no other.
     - If the wall cannot be put up, nothing runs and `run` gives
       `unavailable`. No path runs a command without the wall.
     - Output is counted while the command runs, and at `capture_bytes` the
