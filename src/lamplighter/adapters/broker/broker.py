@@ -1,7 +1,7 @@
 """The sign-ins of connector servers, kept in the Keychain, refreshed under a lock."""
 
 import asyncio
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Collection, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 
@@ -118,9 +118,17 @@ class OAuthBroker:
         http: httpx.AsyncClient,
         lock_folder: str,
         on_new_secret: Callable[[Secret], None],
+        *,
+        unread_files: Collection[str] = (),
     ) -> None:
-        """Hold the servers by name, and the parts a refresh uses."""
+        """Hold the servers by name, and the parts a refresh uses.
+
+        `unread_files` names the servers whose files do not read now. Their
+        sign-ins are unknown, so a sign-out counts each as one that may
+        share its client.
+        """
         self._servers = dict(servers)
+        self._unread_files = tuple(sorted(unread_files))
         self._secrets = secrets
         self._clock = clock
         self._http = http
@@ -158,14 +166,14 @@ class OAuthBroker:
             return FreshnessReport(
                 "needs_user",
                 ends,
-                f"The sign-in of {server} ends on {utc_text(ends)[:10]}, before it"
+                f"The sign-in of {server} ends on {last_day(ends)}, before it"
                 f" is needed. Sign in again: lamplighter connectors sign-in {server}.",
             )
         if ends is not None and ends < needed_until + _SOON:
             return FreshnessReport(
                 "expires_soon",
                 ends,
-                f"The sign-in of {server} ends on {utc_text(ends)[:10]}.",
+                f"The sign-in of {server} ends on {last_day(ends)}.",
             )
         if given.refreshed:
             return FreshnessReport("refreshed", ends, f"{server} was refreshed.")
@@ -182,6 +190,27 @@ class OAuthBroker:
             return None
         item = await self._old_item(server, record)
         return item if isinstance(item, OAuthItem) else None
+
+    async def saved_end(self, server: str) -> datetime | None | Failure:
+        """Give when the saved sign-in ends, or None when it has no end.
+
+        A typed token ends at the start of the day after its date in UTC.
+
+        It reads the item only and sends nothing. A failed read is given as
+        it is, and an item not made for what the file pins now is
+        `needs_user`.
+        """
+        record = self._record(server)
+        if isinstance(record, Failure):
+            return record
+        item = await self._old_item(server, record)
+        if isinstance(item, Failure):
+            return item
+        if isinstance(item, _Unused):
+            return _failed("needs_user", f"{server} has no sign-in for its file now.")
+        if isinstance(item, StaticItem):
+            return _static_end(item)
+        return _held_end(item)
 
     async def save_sign_in(self, server: str, item: Item) -> SignInWritten | Failure:
         """Save a new sign-in's item under both locks, then end the old grant if safe.
@@ -205,6 +234,20 @@ class OAuthBroker:
         if isinstance(record, Failure):
             return record
         return await self._written(server, lambda: self._signed_out(server, record))
+
+    async def sign_out_unread(self, server: str) -> SignInWritten | Failure:
+        """Remove the item of a server with no file that reads, under both locks.
+
+        `server` must be a server's name, as the file check allows: the
+        lock file's path is made of it.
+
+        No file names its revocation endpoint now, so nothing is revoked, and
+        the note says so. A server whose file reads is refused: its sign-out
+        is `sign_out`, which can revoke.
+        """
+        if server in self._servers:
+            return _failed("invalid_input", f"The file of {server} reads now.")
+        return await self._written(server, lambda: self._forgotten(server))
 
     def _record(self, server: str) -> ServerSignIn | Failure:
         record = self._servers.get(server)
@@ -272,7 +315,8 @@ class OAuthBroker:
 
     async def _taken(self, server: str) -> int | Failure:
         """Take the lock here, then the lock file, and give the file to `_let_go`."""
-        lock = self._locks[server]
+        # A server with no file that reads has no lock until its sign-out.
+        lock = self._locks.setdefault(server, asyncio.Lock())
         await lock.acquire()
         try:
             held_file = await take_file_lock(self._lock_folder, server, self._clock)
@@ -399,6 +443,17 @@ class OAuthBroker:
             return _Written(shared, None)
         return _Written(None, (sign_in, old))
 
+    async def _forgotten(self, server: str) -> _Written | Failure:
+        removed = await asyncio.to_thread(self._secrets.remove, item_name(server))
+        if removed is not None:
+            return removed
+        return _Written(
+            f"No file of {server} reads, so no sign-in of it was revoked. If one"
+            " was saved, it is removed here but stays valid at its service until"
+            " it expires or you remove the app's access there.",
+            None,
+        )
+
     async def _revoked(
         self, server: str, sign_in: OAuthSignIn, old: OAuthItem
     ) -> str | None:
@@ -463,6 +518,12 @@ class OAuthBroker:
             f"so the token of {server} was not revoked. It stays valid at the"
             " service until it expires or you remove the app's access there."
         )
+        for other in self._unread_files:
+            if other != server:
+                return (
+                    f"The file of {other} does not read, so its sign-in may share"
+                    f" the client, {kept}"
+                )
         for other, record in self._servers.items():
             other_sign_in = record.sign_in
             if (
@@ -504,14 +565,7 @@ class OAuthBroker:
     def _static(
         self, server: str, item: StaticItem, refused_fp: str | None
     ) -> _Given | Failure:
-        # A service gives a typed token's day with no hour, so the token
-        # lasts to the end of that day in UTC.
-        ends = (
-            None
-            if item.expires_on is None
-            else datetime.combine(date.fromisoformat(item.expires_on), time(), UTC)
-            + timedelta(days=1)
-        )
+        ends = _static_end(item)
         if ends is not None and ends <= self._clock.now():
             return _failed(
                 "needs_user",
@@ -640,17 +694,40 @@ def _left_after_save(
 def _held_of(item: OAuthItem) -> _Held | None:
     if item.access_token is None or item.access_expires_at is None:
         return None
-    ends = (
-        None
-        if item.refresh_expires_at is None
-        else datetime.fromisoformat(item.refresh_expires_at)
-    )
     return _Held(
         item.access_token,
         fingerprint(item.access_token),
         datetime.fromisoformat(item.access_expires_at),
-        ends,
+        _held_end(item),
     )
+
+
+def _held_end(item: OAuthItem) -> datetime | None:
+    """Give when an OAuth sign-in ends: its refresh token's end, if it has one."""
+    if item.refresh_expires_at is None:
+        return None
+    return datetime.fromisoformat(item.refresh_expires_at)
+
+
+def _static_end(item: StaticItem) -> datetime | None:
+    """Give when a typed token ends.
+
+    A service gives a typed token's day with no hour, so the token lasts
+    to the end of that day in UTC.
+    """
+    if item.expires_on is None:
+        return None
+    day = date.fromisoformat(item.expires_on)
+    return datetime.combine(day, time(), UTC) + timedelta(days=1)
+
+
+def last_day(ends: datetime) -> str:
+    """Give the last day a sign-in that ends at `ends` is good, as YYYY-MM-DD in UTC.
+
+    A typed token ends at the start of the day after its date, so its own
+    date is the day shown, as you typed it.
+    """
+    return utc_text(ends - timedelta(microseconds=1))[:10]
 
 
 def _lasts(held: _Held, until: datetime) -> bool:

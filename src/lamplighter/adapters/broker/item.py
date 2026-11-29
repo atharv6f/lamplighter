@@ -12,17 +12,28 @@ import base64
 import binascii
 import hashlib
 import json
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any, cast
 
-from lamplighter.ports import Secret, ServerTransport, SignIn, saved_json
+from lamplighter.ports import (
+    Secret,
+    ServerTransport,
+    SignIn,
+    StaticSignIn,
+    saved_json,
+    utc_text,
+)
 
 # The whole `security` line must fit in 4,095 bytes, and its fixed part
 # with the longest server name and a test keychain's path takes the rest.
 MOST_ITEM_CHARACTERS = 4_000
 _VERSION = 1
+# A token you type: printable ASCII with no space, which every service's
+# tokens are, and short enough that its item fits.
+_TYPED_TOKEN = re.compile(r"[!-~]{1,1000}")
 # The words a refusal uses for each bound value.
 _BOUND_WORDS = {
     "issuer": "issuer",
@@ -88,6 +99,39 @@ def bound_values(sign_in: SignIn, transport: ServerTransport) -> dict[str, str]:
     if transport.kind == "http":
         return {"url": transport.url}
     return {"command_sha256": transport.command_sha256}
+
+
+def typed_item(
+    server: str,
+    record: tuple[StaticSignIn, ServerTransport],
+    token: Secret,
+    expires_on: str | None,
+    now: datetime,
+) -> StaticItem | str:
+    """Give the item of a token you typed, or why it cannot be one.
+
+    `record` is the file's sign-in and transport, which the item is bound
+    to. Nothing of the token is in the reason.
+    """
+    sign_in, transport = record
+    if _TYPED_TOKEN.fullmatch(token.reveal()) is None:
+        return (
+            f"The token for {server} must be 1 to 1,000 printable ASCII characters,"
+            " with no space."
+        )
+    if sign_in.expires and not _day(expires_on):
+        return f"The expiry date for {server} must be a date, as YYYY-MM-DD."
+    if not sign_in.expires:
+        expires_on = None
+    # The day is a day in UTC, as the token's end is.
+    if expires_on is not None and date.fromisoformat(expires_on) < now.date():
+        return f"The expiry date for {server}, {expires_on}, has passed."
+    return StaticItem(
+        bound=bound_values(sign_in, transport),
+        token=token,
+        expires_on=expires_on,
+        signed_in_at=utc_text(now),
+    )
 
 
 def binding_refusal(server: str, item: Item, bound: Mapping[str, str]) -> str | None:

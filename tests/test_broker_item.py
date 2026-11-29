@@ -16,9 +16,11 @@ from lamplighter.adapters.broker.item import (
     decoded,
     encoded,
     fingerprint,
+    typed_item,
 )
-from lamplighter.ports import Secret, StaticSignIn
+from lamplighter.ports import Secret, StaticSignIn, utc_text
 from tests.broker_world import HTTP, LOCAL, SIGN_IN, oauth_item, static_item
+from tests.fake_clock import START
 
 HEX = set("0123456789abcdef")
 
@@ -211,6 +213,22 @@ def test_a_static_token_is_bound_to_its_program_or_its_address() -> None:
         "The saved sign-in of files was made for another program. Sign in again:"
         " lamplighter connectors sign-in files."
     )
+
+
+def test_a_typed_token_is_checked_and_keeps_a_day_only_when_it_has_one() -> None:
+    record = (StaticSignIn("static", False), HTTP)
+    longest = Secret("t", "x" * 1_000)
+    item = typed_item("files", record, longest, "2026-12-31", START)
+    assert isinstance(item, StaticItem) and item.expires_on is None
+    assert item.bound == {"url": HTTP.url} and item.signed_in_at == utc_text(START)
+    too_long = typed_item("files", record, Secret("t", "x" * 1_001), None, START)
+    assert too_long == (
+        "The token for files must be 1 to 1,000 printable ASCII characters, with"
+        " no space."
+    )
+    dated = (StaticSignIn("static", True), HTTP)
+    kept = typed_item("files", dated, longest, "2026-12-31", START)
+    assert isinstance(kept, StaticItem) and kept.expires_on == "2026-12-31"
 
 
 def test_a_fingerprint_tells_two_values_apart_and_shows_neither() -> None:

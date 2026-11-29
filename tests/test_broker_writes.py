@@ -5,13 +5,13 @@ import fcntl
 import os
 import threading
 from dataclasses import replace
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
 import pytest
 
-from lamplighter.adapters.broker import ServerSignIn, SignInWritten
+from lamplighter.adapters.broker import OAuthBroker, ServerSignIn, SignInWritten
 from lamplighter.adapters.broker.item import (
     OAuthItem,
     bound_values,
@@ -30,6 +30,7 @@ from tests.broker_world import (
     CLIENT_SECRET,
     FIRST_REFRESH,
     HTTP,
+    LOCAL,
     REVOKE_URL,
     SIGN_IN,
     TOKEN_URL,
@@ -37,6 +38,7 @@ from tests.broker_world import (
     oauth_item,
     static_item,
 )
+from tests.fake_clock import START
 
 ELSEWHERE = "https://elsewhere.invalid/revoke"
 # What each sign-out says when another server may share the client.
@@ -422,6 +424,62 @@ def test_another_item_that_fails_to_read_counts_as_shared(
     assert world.endpoint.urls == []
 
 
+def test_a_server_whose_file_does_not_read_counts_as_shared(tmp_path: Path) -> None:
+    world = World(tmp_path, oauth_item())
+    broker = OAuthBroker(
+        alone(),
+        world.secrets,
+        world.clock,
+        httpx.AsyncClient(transport=httpx.MockTransport(world.endpoint)),
+        world.lock_folder,
+        world.told.append,
+        unread_files=["files", "notes"],
+    )
+    assert asyncio.run(broker.sign_out("notes")) == SignInWritten(
+        f"The file of files does not read, so its sign-in may share the client, {KEPT}"
+    )
+    assert world.endpoint.urls == []
+
+
+def test_a_server_with_no_file_that_reads_is_signed_out_with_nothing_sent(
+    tmp_path: Path,
+) -> None:
+    world = World(tmp_path, None)
+    world.secrets.saved[item_name("gone")] = Secret("x", "an item of a gone file")
+    broker = world.broker(alone())
+    got = asyncio.run(broker.sign_out_unread("gone"))
+    assert got == SignInWritten(
+        "No file of gone reads, so no sign-in of it was revoked. If one was"
+        " saved, it is removed here but stays valid at its service until it"
+        " expires or you remove the app's access there."
+    )
+    assert item_name("gone") not in world.secrets.saved
+    assert world.endpoint.urls == []
+    world.secrets.saved[item_name("gone")] = Secret("x", "an item of a gone file")
+    world.secrets.failing_removes = 1
+    failed = asyncio.run(broker.sign_out_unread("gone"))
+    assert isinstance(failed, Failure) and item_name("gone") in world.secrets.saved
+    # A server whose file reads is signed out where its grant can be revoked.
+    refused = asyncio.run(broker.sign_out_unread("notes"))
+    assert isinstance(refused, Failure) and refused.kind == "invalid_input"
+
+
+def test_a_sign_out_with_no_file_waits_for_the_lock_file(tmp_path: Path) -> None:
+    world = World(tmp_path, None)
+    world.secrets.saved[item_name("gone")] = Secret("x", "an item of a gone file")
+    Path(world.lock_folder).mkdir(parents=True)
+    other = os.open(Path(world.lock_folder) / "gone.lock", os.O_RDWR | os.O_CREAT)
+    fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    try:
+        got = asyncio.run(
+            asyncio.wait_for(world.broker(alone()).sign_out_unread("gone"), 5)
+        )
+    finally:
+        os.close(other)
+    assert isinstance(got, Failure) and got.kind == "unavailable"
+    assert item_name("gone") in world.secrets.saved
+
+
 def test_a_server_at_another_issuer_is_never_read_for_sharing(
     tmp_path: Path,
 ) -> None:
@@ -613,3 +671,23 @@ def test_the_reusable_item_is_only_one_made_for_this_file(tmp_path: Path) -> Non
     world.store_item("notes", None)
     assert asyncio.run(broker.reusable_item("notes")) is None
     assert asyncio.run(broker.reusable_item("calendar")) is None
+
+
+def test_the_saved_end_is_read_with_nothing_sent(tmp_path: Path) -> None:
+    ends = utc_text(START + timedelta(days=30))
+    world = World(tmp_path, oauth_item(refresh_expires_at=ends))
+    broker = world.broker(servers())
+    assert asyncio.run(broker.saved_end("notes")) == datetime.fromisoformat(ends)
+    world.store_item("notes", oauth_item())
+    assert asyncio.run(broker.saved_end("notes")) is None
+    world.store_item("notes", None)
+    missing = asyncio.run(broker.saved_end("notes"))
+    assert isinstance(missing, Failure) and missing.kind == "needs_user"
+    assert world.endpoint.urls == []
+
+
+def test_a_typed_token_s_end_is_the_end_of_its_day_in_utc(tmp_path: Path) -> None:
+    world = World(tmp_path, None)
+    world.store_item("files", static_item("2026-11-26"))
+    broker = world.broker({"files": ServerSignIn(LOCAL, StaticSignIn("static", True))})
+    assert asyncio.run(broker.saved_end("files")) == datetime(2026, 11, 27, tzinfo=UTC)
