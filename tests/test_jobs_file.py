@@ -387,7 +387,12 @@ def test_each_top_level_refusal(text: str | bytes, line: str) -> None:
         (
             ('id = "a"', 'times = ["07:30"]', 'brief = "x"', 'wake_test = "a b"'),
             'job "a"',
-            "wake_test must be a check's name by the rule of an id",
+            "wake_test must be a check's name by the rule of an id, not claims",
+        ),
+        (
+            ('id = "a"', 'times = ["07:30"]', 'brief = "x"', 'wake_test = "claims"'),
+            'job "a"',
+            "wake_test must be a check's name by the rule of an id, not claims",
         ),
         (
             ('id = "a"', 'times = ["07:30"]', 'brief = "x"', "wake_on_change = []"),

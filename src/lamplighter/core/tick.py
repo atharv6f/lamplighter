@@ -10,6 +10,7 @@ from datetime import datetime, timedelta
 
 from lamplighter.core.schedule import occurrence_key, occurrences
 from lamplighter.ports import (
+    CHECKED_ROW_VERSION,
     CLAIMS,
     MISSING_CHECK,
     JobsFile,
@@ -22,8 +23,6 @@ from lamplighter.ports import (
     utc_text,
 )
 
-# The version of a row that holds its check's hashes.
-ROW_VERSION = 2
 # A run that starts within this of its time is on time, however late its
 # tick came, so a job that never catches up still runs just after a wake.
 ON_TIME = timedelta(minutes=2)
@@ -159,7 +158,7 @@ class _Facts:
             job_json=self.job_json,
             claimed_at=self.now,
             ended_at=self.now if claimed is None else None,
-            v=ROW_VERSION,
+            v=CHECKED_ROW_VERSION,
             # Only a claim runs the check, so only a claim keeps its hashes.
             check_hash=None if claimed is None else self.check_hash,
             wake_hash=None if claimed is None else self.wake_hash,

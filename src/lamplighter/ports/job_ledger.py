@@ -33,6 +33,8 @@ SKIP_REASONS = ("collapsed", "overlap", "too_late")
 # The hash a row gives a check or a wake test whose file was not there at
 # its claim.
 MISSING_CHECK = "missing"
+# The version of a row that holds its check's hashes.
+CHECKED_ROW_VERSION = 2
 # The end states a settled row may move to. `skipped` is written only by a
 # tick, with its row.
 SETTLED_STATES: tuple[OccurrenceState, ...] = (
@@ -224,7 +226,10 @@ def _wrong_fields(row: OccurrenceRow) -> str | None:
         return "has a hash that is not 64 hex characters"
     if row.session_id is not None and not is_id(row.session_id):
         return "has a session id that breaks the id rule"
-    for found in (row.check_hash, row.wake_hash):
+    hashes = (row.check_hash, row.wake_hash)
+    if row.v < CHECKED_ROW_VERSION and hashes != (None, None):
+        return "holds a check's hash at a version before them"
+    for found in hashes:
         if found is not None and found != MISSING_CHECK and not is_hash(found):
             return "has a check's hash that is not 64 hex characters or missing"
     return None

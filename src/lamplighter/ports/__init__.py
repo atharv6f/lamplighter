@@ -119,6 +119,7 @@ from lamplighter.ports.inbox_check import (
     unknown_inbox_row,
 )
 from lamplighter.ports.job_ledger import (
+    CHECKED_ROW_VERSION,
     END_STATES,
     MISSING_CHECK,
     JobLedger,
@@ -279,6 +280,7 @@ __all__ = [
     "DeliverTo",
     "END_STATES",
     "MISSING_CHECK",
+    "CHECKED_ROW_VERSION",
     "check_move",
     "check_tick_rows",
     "AgentSpec",

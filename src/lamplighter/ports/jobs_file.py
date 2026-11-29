@@ -21,7 +21,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from lamplighter.ports.failure import Failure
 from lamplighter.ports.json_text import canonical_json
 from lamplighter.ports.value_rules import is_job_id
-from lamplighter.ports.verdict import CLAIMS
+from lamplighter.ports.verdict import CLAIMS, is_check_name
 
 type Weekday = Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 type DeliverTo = Literal["telegram", "terminal"]
@@ -448,9 +448,10 @@ def _check_check(value: object, limits: JobLimits) -> str | None:
 
 def _check_wake_test(value: object, limits: JobLimits) -> str | None:
     del limits
-    if isinstance(value, str) and is_job_id(value):
+    # Only a script can test for something new: the claims check is no file.
+    if isinstance(value, str) and is_check_name(value):
         return None
-    return "wake_test must be a check's name by the rule of an id"
+    return f"wake_test must be a check's name by the rule of an id, not {CLAIMS}"
 
 
 def _check_wake_urls(value: object, limits: JobLimits) -> str | None:

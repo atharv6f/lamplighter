@@ -287,7 +287,7 @@ def test_a_job_whose_check_is_not_there_is_refused_and_says_so(
     assert notice.out_id == job_notice_out_id(row.session_id or "", row.key)
     assert notice.text == (
         f"Job notes, due 07:40: not run, because its check {name} is not in the"
-        " checks folder."
+        " checks folder, or cannot be read."
     )
 
 
@@ -314,6 +314,38 @@ def test_a_check_added_after_its_claim_still_leaves_the_row_refused(
     first, *_ = sorted(jobs.rows(), key=lambda found: found.due_at)
     assert (first.state, first.reason) == ("refused", "check_missing")
     assert run(jobs.inbox.session_of(JOBS_CHANNEL, first.key)) is None
+
+
+def test_a_private_job_whose_check_is_gone_says_so_with_the_model_down(
+    tmp_path: Path,
+) -> None:
+    jobs = Jobs(tmp_path, up=False)
+    jobs.write(HEAD + PRIVATE + 'check = "diary-tidy"\n')
+    started(jobs)
+    jobs.at(5)
+    jobs.tick()
+    (row,) = jobs.rows()
+    # Waiting for the model would not help: the check is still gone after.
+    assert (row.state, row.reason) == ("refused", "check_missing")
+    assert jobs.health.asked == 0
+
+
+def test_a_check_that_cannot_be_read_is_told_once_and_refused(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.WARNING)
+    jobs = Jobs(tmp_path)
+    # A folder where the check was cannot be read as one.
+    (tmp_path / "checks" / "notes-tidy.sh").mkdir(parents=True)
+    jobs.write(HEAD + CHECKED)
+    started(jobs)
+    jobs.at(5)
+    jobs.tick()
+    jobs.at(5)
+    jobs.tick()
+    assert [row.reason for row in jobs.rows()] == ["check_missing"] * 2
+    told = [r.getMessage() for r in caplog.records if "notes-tidy.sh" in r.getMessage()]
+    assert len(told) == 1
 
 
 def test_a_private_job_with_the_local_model_up_runs(tmp_path: Path) -> None:

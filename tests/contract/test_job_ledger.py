@@ -154,8 +154,10 @@ def test_a_key_given_twice_in_one_tick_is_a_conflict_and_writes_nothing(
         dataclasses.replace(row(), due_at="2026-11-30 06:30"),
         dataclasses.replace(row(), job_hash="nope"),
         dataclasses.replace(row(), session_id="not an id"),
-        dataclasses.replace(row(), check_hash="nope"),
-        dataclasses.replace(row(), wake_hash="c" * 63),
+        dataclasses.replace(row(), v=2, check_hash="nope"),
+        dataclasses.replace(row(), v=2, wake_hash="c" * 63),
+        # A row from before the hashes were kept holds none.
+        dataclasses.replace(row(), v=1, check_hash="c" * 64),
     ],
 )
 def test_a_row_a_tick_may_not_write_is_refused_and_nothing_is_written(

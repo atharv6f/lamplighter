@@ -57,7 +57,7 @@ PROBLEM_NOTICE = (
 )
 # Why a job's occurrence was not run, as its notice ends.
 LOCAL_MODEL_DOWN = "the local model is not answering."
-CHECK_MISSING = "its check {check} is not in the checks folder."
+CHECK_MISSING = "its check {check} is not in the checks folder, or cannot be read."
 _log = logging.getLogger(__name__)
 
 
@@ -100,7 +100,8 @@ class JobTicker:
         """Start with no jobs in force, until `begin`."""
         self._parts = parts
         self.reading: JobsReading = NO_JOBS
-        self._unreadable: str | None = None
+        # Why each file that cannot be read could not be, until it can.
+        self._unreadable: dict[Path, str | None] = {}
 
     async def begin(self) -> Failure | None:
         """Read the jobs in force at start: the file, or else its last good copy."""
@@ -189,11 +190,10 @@ class JobTicker:
         logged and counted as not there, since no run could use it.
         """
         in_force = self.reading.in_force
-        names = {
-            name
-            for job in (in_force.jobs if in_force is not None else ())
-            for name in (job.check, job.wake_test)
-            if name is not None and name != CLAIMS
+        jobs = in_force.jobs if in_force is not None else ()
+        # The same names `tick` asks for: the claims check has no file.
+        names = {job.check for job in jobs if job.check != CLAIMS} | {
+            job.wake_test for job in jobs if job.wake_test is not None
         }
         found: dict[str, str | None] = {}
         for name in sorted(names):
@@ -248,11 +248,14 @@ class JobTicker:
             # refusal, even if the model has come up or the check come back
             # since.
             return await self._move_refused(row, _refusal_reason(row))
+        # A missing check is said first: it stays missing however long
+        # you wait, while the local model may come back.
         missing = _missing_check(row, job)
         if missing is not None:
-            return await self._refuse(row, CHECK_MISSING, missing)
+            ending = CHECK_MISSING.format(check=missing)
+            return await self._refuse(row, ending, "check_missing")
         if job.private and not await self._local_model_answers():
-            return await self._refuse(row, LOCAL_MODEL_DOWN, None)
+            return await self._refuse(row, LOCAL_MODEL_DOWN, "local_model_down")
         accepted = await parts.inbox.accept(job_inbound(row))
         return accepted if isinstance(accepted, Failure) else None
 
@@ -271,7 +274,7 @@ class JobTicker:
         return any(found.out_id == notice_id for found in rows)
 
     async def _refuse(
-        self, row: OccurrenceRow, why: str, check: str | None
+        self, row: OccurrenceRow, ending: str, reason: str
     ) -> Failure | None:
         # The notice goes in before the move, so a kill between them sends
         # it once, and the next tick finds it and only moves the row.
@@ -282,13 +285,12 @@ class JobTicker:
             out_id=job_notice_out_id(row.session_id or "", row.key),
             session_id=row.session_id or "",
             kind="notice",
-            text=f"Job {job.id}, due {due}: not run, because "
-            + why.format(check=check),
+            text=f"Job {job.id}, due {due}: not run, because {ending}",
         )
         queued = await parts.outbox.enqueue(notice)
         if isinstance(queued, Failure):
             return queued
-        return await self._move_refused(row, _refusal_reason(row))
+        return await self._move_refused(row, reason)
 
     async def _move_refused(self, row: OccurrenceRow, reason: str) -> Failure | None:
         at = utc_text(self._parts.clock.now())
@@ -317,11 +319,12 @@ class JobTicker:
         except FileNotFoundError:
             return None
         except OSError as error:
-            if self._unreadable != error.strerror:
+            known = path in self._unreadable
+            if not known or self._unreadable[path] != error.strerror:
                 _log.warning("%s could not be read: %s.", path.name, error.strerror)
-                self._unreadable = error.strerror
+                self._unreadable[path] = error.strerror
             return error
-        self._unreadable = None
+        self._unreadable.pop(path, None)
         return data
 
 
@@ -337,7 +340,7 @@ def _missing_check(row: OccurrenceRow, job: ScheduledJob) -> str | None:
 
 def _refusal_reason(row: OccurrenceRow) -> str:
     # Read from the row, so a refusal a kill cut off is finished with its
-    # own reason.
+    # own reason. A missing check wins, as it does in `_start`.
     missing = MISSING_CHECK in (row.check_hash, row.wake_hash)
     return "check_missing" if missing else "local_model_down"
 
