@@ -8,6 +8,7 @@ import random
 import signal
 import stat
 import time
+from datetime import UTC, datetime
 from multiprocessing.queues import Queue
 from pathlib import Path
 
@@ -86,6 +87,32 @@ def test_a_file_left_by_a_cut_write_is_never_read(tmp_path: Path) -> None:
     assert isinstance(found, Failure)
     assert found.kind == "invalid_input"
     assert put(folder, other) == other_id
+
+
+def test_only_a_cut_write_older_than_the_time_given_is_removed(
+    tmp_path: Path,
+) -> None:
+    folder = tmp_path / "configs"
+    record = made_up_record(tmp_path)
+    config_id = put(folder, record)
+    old = folder / f"{config_id}.json.k123-0001.tmp"
+    new = folder / f"{config_id}.json.k123-0002.tmp"
+    for cut in (old, new):
+        cut.write_bytes(b"{")
+    os.utime(old, (1_000_000_000, 1_000_000_000))
+    os.utime(new, (1_000_000_200, 1_000_000_200))
+    before = datetime.fromtimestamp(1_000_000_100, UTC)
+    assert asyncio.run(file_store(folder).remove_cut_writes(before)) == 1
+    assert sorted(path.name for path in folder.iterdir()) == [
+        f"{config_id}.json",
+        new.name,
+    ]
+
+
+def test_removing_cut_writes_from_no_folder_removes_none(tmp_path: Path) -> None:
+    store = file_store(tmp_path / "configs")
+    assert asyncio.run(store.remove_cut_writes(datetime.now(UTC))) == 0
+    assert not (tmp_path / "configs").exists()
 
 
 def test_a_name_that_is_not_an_id_never_reaches_a_file(tmp_path: Path) -> None:

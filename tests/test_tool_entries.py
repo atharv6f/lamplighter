@@ -7,34 +7,23 @@ from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.app.bench_trial import trial_config
 from lamplighter.app.chat import run_spec
 from lamplighter.app.config import load_config
-from lamplighter.app.main import rebuild_of, tool_entries
+from lamplighter.app.main import rebuild_of, settings_portable_id, tool_entries
 from lamplighter.app.own_context import OwnContext
 from lamplighter.app.own_files import ReadSkill
-from lamplighter.core import portable_config_id, with_memory
+from lamplighter.core import with_memory
 from tests.fake_clock import FakeClock
 from tests.stub_tools import StubTools
 from tests.test_bench_trial import Trial
 from tests.tooling_kit import tooling_for
 
 
-def test_the_listed_tools_give_the_portable_id_a_trial_works_out(
+def test_the_settings_give_the_portable_id_a_trial_works_out(
     tmp_path: Path,
 ) -> None:
     trial = Trial(tmp_path)
     request = trial.request()
     config = load_config(trial.settings)
-    listed = portable_config_id(
-        config.models,
-        config.routes,
-        config.run,
-        tool_entries(config),
-        dataclasses.asdict(config.tools),
-        config.context,
-        config.own.files,
-        config.policy,
-        config.memory,
-    )
-    assert listed == trial.portable(request)
+    assert settings_portable_id(config) == trial.portable(request)
     assert trial_config(request).tools.work_dir != config.tools.work_dir
 
 

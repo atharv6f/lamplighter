@@ -10,7 +10,7 @@ from multiprocessing.synchronize import Barrier
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
-from lamplighter.app.config import Config, load_config
+from lamplighter.app.config import Config, load_config, read_place
 from lamplighter.app.config_record import config_record, refused_config
 from lamplighter.ports import ConfigStore, Failure, JsonObject
 from tests.settings_text import GOOD
@@ -103,3 +103,17 @@ def stored_ids(store: ConfigStore) -> list[str]:
     found = asyncio.run(store.ids())
     assert not isinstance(found, Failure), found
     return list(found)
+
+
+def put_in_use(settings: Path) -> str:
+    """Make the settings' draft the active config in their store, as on a yes."""
+    from lamplighter.app.main import config_store, rollout_ledger
+    from tests.rollout_kit import override
+
+    place = read_place(settings)
+    configs = config_store(place.store.dir)
+    rows = rollout_ledger(place.store.dir)
+    config_id = asyncio.run(configs.put(config_record(load_config(settings))))
+    assert isinstance(config_id, str), config_id
+    assert asyncio.run(rows.append(override(config_id, None))) is None
+    return config_id

@@ -45,6 +45,7 @@ from lamplighter.adapters.sqlite import (
     open_database,
 )
 from lamplighter.app import main as main_module
+from lamplighter.app.active_config import NO_CONFIG
 from lamplighter.app.chat import (
     LOCK_HELD,
     NO_WALL,
@@ -59,6 +60,7 @@ from lamplighter.app.chat import (
     run_spec,
 )
 from lamplighter.app.config import Config, load_config
+from lamplighter.app.config_record import config_record
 from lamplighter.app.main import builtin_tooling, chat_parts, main
 from lamplighter.app.own_context import OwnContext
 from lamplighter.app.own_files import ReadSkill
@@ -87,8 +89,10 @@ from lamplighter.ports import (
     TraceCursor,
     TraceSink,
     Usage,
+    config_record_id,
     out_id_for,
 )
+from tests.config_kit import put_in_use
 from tests.model_by_request import (
     Choose,
     ModelByRequest,
@@ -296,6 +300,17 @@ def test_the_run_spec_gives_one_portable_id_for_one_settings_file_on_two_folders
     assert here.portable_config_id == there.portable_config_id
     assert here.config_id != there.config_id
     assert (here.code_revision, there.code_revision) == (REVISION, "x")
+
+
+def test_the_run_spec_of_a_stored_config_gives_the_id_it_is_stored_under(
+    tmp_path: Path,
+) -> None:
+    # A record can lose a part when it is built to run here, such as a
+    # description of a tool the code no longer has; its runs still name it.
+    config = dataclasses.replace(config_in(tmp_path), stored_as="ab" * 32)
+    tooling = tooling_for(config, StubTools(SystemClock()))(InMemoryBlobStore(10))
+    spec = run_spec(config, tooling, REVISION, private=False)
+    assert spec.portable_config_id == "ab" * 32
 
 
 def test_a_session_given_by_id_is_carried_on_with_no_session_line(
@@ -523,12 +538,56 @@ def test_a_missing_key_is_said_and_nothing_is_made(
             'dir = "~/.lamplighter"', f'dir = "{tmp_path / "store"}"'
         )
     )
+    put_in_use(settings)
     assert main(["--config", str(settings), "chat"], FakeSecrets({})) == 1
     assert capsys.readouterr().err == (
         "There is no secret named anthropic.\n"
         "security add-generic-password -U -s lamplighter -a anthropic -w\n"
     )
+    # Only the config made active before the chat is in the store.
+    assert [path.name for path in (tmp_path / "store").iterdir()] == ["loop"]
+
+
+def test_a_chat_with_no_config_in_use_says_so_and_makes_nothing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    settings = tmp_path / "lamplighter.toml"
+    settings.write_text(
+        SETTINGS.read_text().replace(
+            'dir = "~/.lamplighter"', f'dir = "{tmp_path / "store"}"'
+        )
+    )
+    assert main(["--config", str(settings), "chat"], keychain_with_key()) == 1
+    assert capsys.readouterr().err == NO_CONFIG + "\n"
     assert not (tmp_path / "store").exists()
+
+
+def test_a_chat_runs_the_config_in_use_when_the_draft_does_not_load(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ran: list[Config] = []
+
+    def no_chat(config: Config, *args: object) -> int:
+        ran.append(config)
+        return 0
+
+    monkeypatch.setattr(main_module, "chat", no_chat)
+    nothing = (tmp_path / "typed").open("w+")
+    monkeypatch.setattr(sys, "stdin", nothing)
+    settings = tmp_path / "lamplighter.toml"
+    text = SETTINGS.read_text().replace(
+        'dir = "~/.lamplighter"', f'dir = "{tmp_path / "store"}"'
+    )
+    settings.write_text(text)
+    in_use = put_in_use(settings)
+    settings.write_text(text.replace("[run]\n", "[run]\nmade_up = 1\n"))
+    try:
+        assert main(["--config", str(settings), "chat"], keychain_with_key()) == 0
+    finally:
+        nothing.close()
+    [config] = ran
+    assert config_record_id(config_record(config)) == in_use
+    assert config.stored_as == in_use
 
 
 def test_the_key_read_at_start_is_the_one_the_stores_scrub(
@@ -555,6 +614,7 @@ def test_the_key_read_at_start_is_the_one_the_stores_scrub(
             'dir = "~/.lamplighter"', f'dir = "{tmp_path / "store"}"'
         )
     )
+    put_in_use(settings)
     try:
         assert main(["--config", str(settings), "chat"], keychain_with_key()) == 0
     finally:
@@ -573,6 +633,7 @@ def test_a_key_in_the_shell_is_taken_out_and_said(
             'dir = "~/.lamplighter"', f'dir = "{tmp_path / "store"}"'
         )
     )
+    put_in_use(settings)
     assert main(["--config", str(settings), "chat"], FakeSecrets({})) == 1
     assert "ANTHROPIC_API_KEY" not in os.environ
     # The key is read first, so its refusal is all that is said.

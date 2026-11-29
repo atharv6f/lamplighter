@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import os
 from collections.abc import Sequence
+from datetime import datetime
 from pathlib import Path
 
 from lamplighter.adapters.drive import flush_folder, write_flushed
@@ -20,6 +21,8 @@ from lamplighter.ports import (
 
 _SOURCE = "config_store"
 _ENDING = ".json"
+# The ending of a new file before its rename: a kill can leave one behind.
+_CUT = ".tmp"
 
 
 class FileConfigStore(ConfigStore):
@@ -49,7 +52,7 @@ class FileConfigStore(ConfigStore):
         config_id = hashlib.sha256(text).hexdigest()
         # Taken here, on the event loop, as an id source need not be safe
         # to call from two threads at once.
-        temporary = f"{config_id}{_ENDING}.{self._ids.new_id()}.tmp"
+        temporary = f"{config_id}{_ENDING}.{self._ids.new_id()}{_CUT}"
         try:
             await asyncio.to_thread(self._write, config_id, text, temporary)
         except OSError as error:
@@ -85,6 +88,28 @@ class FileConfigStore(ConfigStore):
             for name in names
             if name.endswith(_ENDING) and is_config_id(name.removesuffix(_ENDING))
         )
+
+    async def remove_cut_writes(self, before: datetime) -> int | Failure:
+        """Remove each `.tmp` file in the folder last changed before `before`."""
+        try:
+            return await asyncio.to_thread(self._remove_cut, before.timestamp())
+        except OSError as error:
+            return self._unusable(error)
+
+    def _remove_cut(self, before: float) -> int:
+        removed = 0
+        for name in self._names():
+            if not name.endswith(_CUT):
+                continue
+            path = self._folder / name
+            try:
+                if path.lstat().st_mtime < before:
+                    path.unlink()
+                    removed += 1
+            except FileNotFoundError:
+                # Another process renamed or removed it first.
+                continue
+        return removed
 
     def _write(self, config_id: str, text: bytes, temporary_name: str) -> None:
         final = self._folder / f"{config_id}{_ENDING}"

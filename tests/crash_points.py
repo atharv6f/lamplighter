@@ -64,6 +64,8 @@ WRITES: tuple[Write, ...] = (
     Write("MemoryStore", "change", "memory"),
     # Nothing on the service's path stores a config.
     Write("ConfigStore", "put", "config", on_service_path=False),
+    # Only `config status` removes what cut writes left.
+    Write("ConfigStore", "remove_cut_writes", "config", on_service_path=False),
     # Only the loop's commands write the rollout ledger so far.
     Write("RolloutLedger", "append", "rollout", on_service_path=False),
 )

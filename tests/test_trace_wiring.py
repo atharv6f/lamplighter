@@ -16,6 +16,7 @@ from lamplighter.app.config import Config, TraceSettings, load_config
 from lamplighter.app.main import main, trace_cursor, trace_sink
 from lamplighter.core import SPAN_LAYOUT
 from lamplighter.ports import CursorMark, canonical_json
+from tests.config_kit import put_in_use
 from tests.fake_clock import FakeClock
 from tests.phoenix_stand_in import stand_in
 from tests.redaction_kit import keychain_with_key
@@ -40,6 +41,7 @@ def settings_with(tmp_path: Path, phoenix_url: str) -> Path:
     text = text.replace('dir = "~/.lamplighter"', f'dir = "{tmp_path / "store"}"')
     text = text.replace('"http://127.0.0.1:6006"', f'"{phoenix_url}"')
     path.write_text(text)
+    put_in_use(path)
     return path
 
 
@@ -63,7 +65,8 @@ def test_a_chat_with_a_trace_store_off_this_mac_is_refused_before_anything_is_ma
     err = capsys.readouterr().err
     assert err == OFF_THIS_MAC + "\n"
     assert MARKER not in err
-    assert not (tmp_path / "store").exists()
+    # Only the config made active before the chat is in the store.
+    assert [path.name for path in (tmp_path / "store").iterdir()] == ["loop"]
 
 
 @pytest.mark.usefixtures("no_input")

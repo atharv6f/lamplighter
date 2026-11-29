@@ -2,6 +2,7 @@
 
 import hashlib
 from collections.abc import Callable, Sequence
+from datetime import datetime
 from typing import Protocol
 
 from lamplighter.ports.failure import Failure
@@ -52,6 +53,10 @@ class ConfigStore(Protocol):
     - Two processes may `put` at the same time, the same record or others,
       and each gets the right id.
     - `ids` gives every stored id, in no fixed order.
+    - `remove_cut_writes` removes what writes cut short by a kill left,
+      when it was last changed before `before`, and gives how many it
+      removed. It never removes a stored record, nor a put still going on
+      that began after `before`.
     - `unavailable` when the store cannot be read or written.
     """
 
@@ -65,4 +70,8 @@ class ConfigStore(Protocol):
 
     async def ids(self) -> Sequence[str] | Failure:
         """Give the id of every stored record."""
+        ...
+
+    async def remove_cut_writes(self, before: datetime) -> int | Failure:
+        """Remove what cut writes left that was last changed before `before`."""
         ...

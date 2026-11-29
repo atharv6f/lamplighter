@@ -3,18 +3,21 @@
 import dataclasses
 import re
 import tomllib
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from lamplighter.adapters.builtin_tools import ToolSettings
 from lamplighter.app.code_revision import REPO_ROOT
 from lamplighter.app.hidden_text import hidden_in
 from lamplighter.app.model_settings import (
     ModelEntry,
+    ServerPlace,
     check_table,
     read_models,
     read_routes,
+    read_server_places,
 )
 from lamplighter.app.own_context import OwnContext, own_context
 from lamplighter.app.policy_settings import read_policy
@@ -123,6 +126,9 @@ class Config:
     `settings_dir` is the folder of the settings file that was read, and
     `checkout` the checkout this code runs from, both resolved. With the
     store they are the protected paths.
+
+    `stored_as` is the id of the stored config this was built from, and
+    None for one read from the settings file and your own folder.
     """
 
     models: tuple[ModelEntry, ...]
@@ -137,6 +143,7 @@ class Config:
     memory: MemorySettings
     settings_dir: str
     checkout: str
+    stored_as: str | None
 
     @property
     def protected(self) -> tuple[str, ...]:
@@ -160,11 +167,7 @@ def load_config(path: Path) -> Config:
     policy section `read_policy` refuses. A wrong settings file is a
     mistake to fix before anything runs.
     """
-    with path.open("rb") as file:
-        plain: dict[str, Any] = tomllib.load(file)
-    hidden = hidden_in(plain, "the settings")
-    if hidden is not None:
-        raise ValueError(hidden)
+    plain = _settings_plain(path)
     if "model" in plain or "prices" in plain:
         raise ValueError(
             "the settings now list models under [[models]] and routes under [[routes]]"
@@ -206,7 +209,87 @@ def load_config(path: Path) -> Config:
         sections.memory,
         settings_dir,
         checkout,
+        None,
     )
+
+
+@dataclass(frozen=True, slots=True)
+class Place:
+    """Where runs happen on this Mac: the settings a stored config leaves out.
+
+    `servers` says where each local model's server is, by the model's
+    name. `work_dir`, `scratch_dir` and `shell_path` are the tools' place,
+    and `own_dir` your own folder, each filled in as `load_config` fills
+    it. `settings_dir` and `checkout` are as in `Config`.
+    """
+
+    store: StoreSettings
+    traces: TraceSettings
+    servers: Mapping[str, ServerPlace]
+    work_dir: str
+    scratch_dir: str
+    shell_path: str
+    own_dir: str
+    settings_dir: str
+    checkout: str
+
+
+def read_place(path: Path) -> Place:
+    """Read where runs happen from the settings file at `path`, and nothing else.
+
+    Raises ValueError as `load_config` does for the store, the traces, the
+    local servers, the tool folders, the command PATH and your own folder's
+    path. The tables that say how a run behaves are your draft and are not
+    read, so a draft whose behaviour does not load stops no run of the
+    config in use. A hidden character anywhere in the file still stops
+    every run, since the file is checked whole before any part is read.
+    The checks across sections need both parts, so the config's own
+    reading runs them.
+    """
+    plain = _settings_plain(path)
+    store = from_plain(StoreSettings, plain.get("store"))
+    traces = from_plain(TraceSettings, plain.get("traces"))
+    check_traces(traces)
+    home = Path.home()
+    shell_path = _place_text(plain, "tools", "shell_path")
+    _check_shell_path(shell_path)
+    work_dir = _tool_folder(
+        "tools.work_dir", _place_text(plain, "tools", "work_dir"), home
+    )
+    scratch_dir = _tool_folder(
+        "tools.scratch_dir", _place_text(plain, "tools", "scratch_dir"), home
+    )
+    own_dir = _absolute(
+        "context.own_dir", _place_text(plain, "context", "own_dir"), home
+    )
+    return Place(
+        store=dataclasses.replace(store, dir=str(store_folder(store.dir, home))),
+        traces=traces,
+        servers=read_server_places(plain.get("models")),
+        work_dir=str(work_dir),
+        scratch_dir=str(scratch_dir),
+        shell_path=shell_path,
+        own_dir=str(own_dir),
+        settings_dir=str(path.resolve().parent),
+        checkout=str(checked_checkout(REPO_ROOT)),
+    )
+
+
+def _settings_plain(path: Path) -> dict[str, Any]:
+    with path.open("rb") as file:
+        plain: dict[str, Any] = tomllib.load(file)
+    hidden = hidden_in(plain, "the settings")
+    if hidden is not None:
+        raise ValueError(hidden)
+    return plain
+
+
+def _place_text(plain: dict[str, Any], section: str, key: str) -> str:
+    table: object = plain.get(section)
+    value = cast(dict[str, object], table).get(key) if isinstance(table, dict) else None
+    if not isinstance(value, str):
+        raise ValueError(f"{section}.{key} must be a text")
+    return value
 
 
 def check_run(run: RunSettings) -> None:
@@ -275,9 +358,7 @@ def tool_settings(tools: ToolSettings, home: Path) -> ToolSettings:
     reached through a link, so the settings must name the real place.
     """
     check_tool_ranges(tools)
-    parts = tools.shell_path.split(":")
-    if not tools.shell_path or not all(Path(part).is_absolute() for part in parts):
-        raise ValueError("every part of tools.shell_path must be an absolute path")
+    _check_shell_path(tools.shell_path)
     return dataclasses.replace(
         tools,
         work_dir=str(_tool_folder("tools.work_dir", tools.work_dir, home)),
@@ -374,6 +455,12 @@ def _check_protected(folders: dict[str, Path], protected: tuple[str, str]) -> No
                 raise ValueError(f"{name} is {other} or inside it")
             if in_protected(place, "/", (folder,)):
                 raise ValueError(f"{other} is inside {name}")
+
+
+def _check_shell_path(shell_path: str) -> None:
+    parts = shell_path.split(":")
+    if not shell_path or not all(Path(part).is_absolute() for part in parts):
+        raise ValueError("every part of tools.shell_path must be an absolute path")
 
 
 def _tool_folder(name: str, setting: str, home: Path) -> Path:

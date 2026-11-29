@@ -2,6 +2,7 @@
 
 import asyncio
 from collections.abc import Callable, Coroutine
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -87,6 +88,16 @@ def test_ids_gives_every_stored_id(store: ConfigStore, tmp_path: Path) -> None:
     other = with_skill(record)
     expected = {stored(store, record), stored(store, other)}
     assert set(stored_ids(store)) == expected
+
+
+def test_removing_cut_writes_never_removes_a_stored_config(
+    store: ConfigStore, tmp_path: Path
+) -> None:
+    record = made_up_record(tmp_path)
+    config_id = stored(store, record)
+    assert run(store.remove_cut_writes(datetime.now(UTC) + timedelta(days=1))) == 0
+    assert list(stored_ids(store)) == [config_id]
+    assert not isinstance(run(store.get(config_id)), Failure)
 
 
 def test_puts_at_once_in_one_process_each_get_the_right_id(

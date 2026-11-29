@@ -4,7 +4,7 @@ from lamplighter.core import harness_texts
 from lamplighter.core.approval_step import Waiting
 from lamplighter.core.arguments_check import problems, unsupported
 from lamplighter.core.chat_session import Wake, drive
-from lamplighter.core.config_id import config_id, portable_config_id
+from lamplighter.core.config_id import config_id
 from lamplighter.core.context_settings import ContextSettings
 from lamplighter.core.cost import Prices, cost_micro_dollars
 from lamplighter.core.day_report import DayReport
@@ -167,7 +167,6 @@ __all__ = [
     "fold_reply",
     "harness_texts",
     "pass_to_the_end",
-    "portable_config_id",
     "run_summary",
     "RunSummary",
     "TokenCounts",

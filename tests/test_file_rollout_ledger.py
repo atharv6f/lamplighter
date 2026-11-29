@@ -61,7 +61,7 @@ def test_each_row_is_one_line_of_canonical_json_in_a_private_file(
 def test_a_ledger_not_yet_written_reads_as_no_rows(tmp_path: Path) -> None:
     ledger, path = _ledger(tmp_path)
     assert list(_rows(ledger)) == []
-    assert not path.exists()
+    assert not path.parent.exists()
 
 
 def test_a_torn_last_row_is_left_out_by_a_reader_and_cut_by_a_writer(
@@ -116,6 +116,19 @@ def test_a_ledger_whose_folder_cannot_be_made_is_unavailable(tmp_path: Path) -> 
     for answer in (asyncio.run(ledger.append(tag())), asyncio.run(ledger.rows())):
         assert isinstance(answer, Failure)
         assert answer.kind == "unavailable"
+
+
+def test_a_ledger_whose_folder_cannot_be_looked_at_is_unavailable(
+    tmp_path: Path,
+) -> None:
+    # Not the same as a folder never made: the store is there and broken,
+    # and reading it as no rows would hide which config is active.
+    (tmp_path / "store").write_text("a file where the store should be")
+    ledger = FileRolloutLedger(tmp_path / "store" / "loop" / "rollout.jsonl")
+    answer = asyncio.run(ledger.rows())
+    assert isinstance(answer, Failure)
+    assert answer.kind == "unavailable"
+    assert "cannot be looked at" in answer.message
 
 
 def test_a_kill_during_appends_leaves_every_row_whole(tmp_path: Path) -> None:

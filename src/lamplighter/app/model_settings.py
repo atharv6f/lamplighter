@@ -106,12 +106,68 @@ def read_models(tables: object) -> tuple[ModelEntry, ...]:
         _entry(f"models[{place}]", table)
         for place, table in enumerate(cast(list[object], tables))
     )
-    _check_names(entries)
+    _check_names([entry.name for entry in entries])
     return entries
 
 
-def _check_names(entries: Sequence[ModelEntry]) -> None:
-    names = [entry.name for entry in entries]
+@dataclass(frozen=True, slots=True)
+class ServerPlace:
+    """Where one local model's server is on this Mac: its address and its folder."""
+
+    base_url: str
+    server_dir: str
+
+
+def read_server_places(tables: object) -> dict[str, ServerPlace]:
+    """Read where each local model's server is, by the model's name.
+
+    Only `name`, `adapter`, `base_url` and `server_dir` are read from the
+    `[[models]]` list, each checked as `read_models` checks it, so two
+    tables of one name are refused and a local model needs both places.
+    An anthropic model gives nothing, and so does a missing list: the
+    config that runs may use hosted models only. Raises ValueError that
+    names the field.
+    """
+    if tables is None:
+        return {}
+    if not isinstance(tables, list):
+        raise ValueError("[[models]] must be a list of tables")
+    places: dict[str, ServerPlace] = {}
+    names: list[str] = []
+    for place, table in enumerate(cast(list[object], tables)):
+        where = f"models[{place}]"
+        fields = _table(where, table)
+        names.append(_name(f"{where}.name", fields.get("name")))
+        server = _server_place(where, fields)
+        if server is not None:
+            places[names[-1]] = server
+    _check_names(names)
+    return places
+
+
+def with_server_place(
+    entry: ModelEntry, places: Mapping[str, ServerPlace]
+) -> ModelEntry:
+    """Give a stored config's model entry with where its server is filled in.
+
+    A hosted model's entry is given as it is. Raises ValueError for a
+    local model that `places` does not name.
+    """
+    if entry.local is None:
+        return entry
+    place = places.get(entry.name)
+    if place is None:
+        raise ValueError(
+            f"the config runs the local model {entry.name}, and the settings file"
+            " does not say where its server is"
+        )
+    local = dataclasses.replace(
+        entry.local, base_url=place.base_url, server_dir=place.server_dir
+    )
+    return dataclasses.replace(entry, local=local)
+
+
+def _check_names(names: Sequence[str]) -> None:
     for name in names:
         if names.count(name) > 1:
             raise ValueError(f"two [[models]] tables have the name {name!r}")
@@ -137,7 +193,7 @@ def read_model_behaviour(tables: object) -> tuple[ModelEntry, ...]:
                 f"{where}.{placed[0]} says where a server is, not how it behaves"
             )
         entries.append(_behaviour_entry(where, fields))
-    _check_names(entries)
+    _check_names([entry.name for entry in entries])
     return tuple(entries)
 
 
@@ -222,22 +278,26 @@ def _check_private(routes: Sequence[Route], by_name: Mapping[str, ModelEntry]) -
 def _entry(where: str, table: object) -> ModelEntry:
     fields = _table(where, table)
     entry = _behaviour_entry(where, {k: v for k, v in fields.items() if k not in PLACE})
-    if entry.local is None:
+    place = _server_place(where, fields)
+    return entry if place is None else with_server_place(entry, {entry.name: place})
+
+
+def _server_place(where: str, fields: Mapping[str, Any]) -> ServerPlace | None:
+    # None for an anthropic model, which has no server on this Mac.
+    if _adapter(where, fields) == "anthropic":
         placed = sorted(PLACE & fields.keys())
         if placed:
             raise ValueError(
                 f"{where}.{placed[0]} is not a field of an anthropic model"
             )
-        return entry
+        return None
     missing = sorted(PLACE - fields.keys())
     if missing:
         raise ValueError(f"{where}.{missing[0]} is missing")
-    local = dataclasses.replace(
-        entry.local,
+    return ServerPlace(
         base_url=_base_url(where, fields["base_url"]),
         server_dir=_server_dir(f"{where}.server_dir", fields["server_dir"]),
     )
-    return dataclasses.replace(entry, local=local)
 
 
 def _behaviour_entry(where: str, fields: Mapping[str, Any]) -> ModelEntry:

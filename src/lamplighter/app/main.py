@@ -20,7 +20,9 @@ import httpx
 
 from lamplighter.adapters import (
     FileBlobStore,
+    FileConfigStore,
     FileLedger,
+    FileRolloutLedger,
     FileTraceCursor,
     KeychainSecrets,
     SystemClock,
@@ -66,6 +68,7 @@ from lamplighter.adapters.sqlite import (
     open_database,
     store_sizes,
 )
+from lamplighter.app.active_config import active_config
 from lamplighter.app.bakeoff import BakeoffParts
 from lamplighter.app.bakeoff_command import add_bakeoff_parts, bakeoff_command
 from lamplighter.app.bakeoff_measure import MeasureParts
@@ -92,7 +95,13 @@ from lamplighter.app.chat import (
     run_spec,
 )
 from lamplighter.app.code_revision import REPO_ROOT, code_revision
-from lamplighter.app.config import Config, load_config
+from lamplighter.app.config import Config, Place, load_config, read_place
+from lamplighter.app.config_commands import (
+    ConfigParts,
+    add_config_parts,
+    config_command,
+)
+from lamplighter.app.config_record import config_record, refused_config
 from lamplighter.app.keep_awake import keep_awake
 from lamplighter.app.memory_command import add_memory_parts, run_memory
 from lamplighter.app.memory_parts import MemoryParts
@@ -120,7 +129,6 @@ from lamplighter.core import (
     UPCASTERS,
     described,
     front_texts,
-    portable_config_id,
     secret_shape,
     with_memory,
 )
@@ -139,6 +147,7 @@ from lamplighter.ports import (
     TraceCursor,
     TraceSink,
     canonical_json,
+    config_record_id,
 )
 
 BENCH = REPO_ROOT / "bench"
@@ -232,10 +241,10 @@ def main(argv: Sequence[str] | None = None, secrets: SecretStore | None = None) 
     # Taken out before anything is built, so nothing this process starts
     # can be given it.
     key_in_shell = os.environ.pop(ENV_KEY, None) is not None
-    if args.command == "models":
-        return _models(args)
+    if args.command in ("models", "config", "chat"):
+        return _without_draft(args, secrets, key_in_shell)
     config = load_config(args.config)
-    if args.command in ("chat", "secrets", "memory"):
+    if args.command in ("secrets", "memory"):
         return _keyed(args, config, secrets, key_in_shell)
     if args.command == "traces":
         # Refused before the cursor is touched, so none is ever kept for an
@@ -298,6 +307,9 @@ def _parser() -> argparse.ArgumentParser:
         commands.add_parser("memory", help="look at and look after what is kept")
     )
     add_bench_parts(commands.add_parser("bench", help="run the bench and the gate"))
+    add_config_parts(
+        commands.add_parser("config", help="show the config in use, or use your draft")
+    )
     _add_models_parts(commands.add_parser("models", help="list the models, and more"))
     return parser
 
@@ -360,6 +372,63 @@ def _chat(
         redaction,
     )
     return chat(config, session_id, parts, private)
+
+
+def _without_draft(
+    args: argparse.Namespace, secrets: SecretStore | None, key_in_shell: bool
+) -> int:
+    # The commands that do not run on your draft. `models` names its own
+    # settings file. A chat runs the active config, and `config` reads your
+    # draft itself, so a draft that does not load stops neither: they read
+    # only where things are from the settings file.
+    if args.command == "models":
+        return _models(args)
+    if args.command == "config":
+        parts = config_parts(args.config, read_place(args.config))
+        return asyncio.run(config_command(args, parts))
+    active = _active(args.config)
+    if isinstance(active, Failure):
+        return _failed(active)
+    return _keyed(args, active, secrets, key_in_shell)
+
+
+def _active(settings: Path) -> Config | Failure:
+    place = read_place(settings)
+    return asyncio.run(
+        active_config(
+            rollout_ledger(place.store.dir), config_store(place.store.dir), place
+        )
+    )
+
+
+def config_store(store_dir: str) -> FileConfigStore:
+    """Build the store of configs in the store's folder, each checked as it is put."""
+    return FileConfigStore(
+        Path(store_dir) / "loop" / "configs", refused_config, SystemIds()
+    )
+
+
+def rollout_ledger(store_dir: str) -> FileRolloutLedger:
+    """Build the rollout ledger in the store's folder."""
+    return FileRolloutLedger(Path(store_dir) / "loop" / "rollout.jsonl")
+
+
+def config_parts(settings: Path, place: Place) -> ConfigParts:
+    """Build the `config` commands on the store's files and this terminal.
+
+    `settings` is the settings file, read as your draft.
+    """
+    return ConfigParts(
+        settings=settings,
+        configs=config_store(place.store.dir),
+        rollout=rollout_ledger(place.store.dir),
+        clock=SystemClock(),
+        ids=SystemIds(),
+        revision=code_revision(REPO_ROOT),
+        ask=_terminal_question if sys.stdin.isatty() else None,
+        out=sys.stdout,
+        errors=sys.stderr,
+    )
 
 
 def _keyed(
@@ -916,18 +985,8 @@ def harbor_jobs(bench: Path) -> HarborJobs:
 
 
 def settings_portable_id(config: Config) -> str:
-    """Give the portable config id of a settings file, without a trial."""
-    return portable_config_id(
-        config.models,
-        config.routes,
-        config.run,
-        tool_entries(config),
-        dataclasses.asdict(config.tools),
-        config.context,
-        config.own.files,
-        config.policy,
-        config.memory,
-    )
+    """Give the portable config id of a settings file: the id of its record."""
+    return config_record_id(config_record(config))
 
 
 async def bench_trial(request: TrialRequest) -> TrialRecord:

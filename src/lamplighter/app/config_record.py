@@ -17,6 +17,8 @@ from typing import Any, cast
 from lamplighter.adapters.builtin_tools import ToolSettings, builtin_entries
 from lamplighter.app.config import (
     Config,
+    Place,
+    check_across,
     check_context_ranges,
     check_memory,
     check_run,
@@ -28,6 +30,7 @@ from lamplighter.app.model_settings import (
     check_table,
     read_model_behaviour,
     read_routes,
+    with_server_place,
 )
 from lamplighter.app.own_context import OwnContext, checked_own
 from lamplighter.app.own_files import (
@@ -54,7 +57,14 @@ from lamplighter.core import (
     RunSettings,
     with_memory,
 )
-from lamplighter.ports import Failure, JsonObject, JsonValue, canonical_json, from_plain
+from lamplighter.ports import (
+    Failure,
+    JsonObject,
+    JsonValue,
+    canonical_json,
+    config_record_id,
+    from_plain,
+)
 
 SOURCE = "config_record"
 VERSION = 1
@@ -137,6 +147,65 @@ def refused_config(record: JsonObject) -> Failure | None:
             source=SOURCE,
         )
     return None
+
+
+def config_from_record(record: JsonObject, place: Place) -> Config:
+    """Give the config of a stored record, to run where `place` says.
+
+    Raises ValueError when `refused_config` refuses the record, when it
+    runs a local model whose server the place does not name, or when the
+    record's tool settings and the place do not fit together by the checks
+    across sections that `load_config` runs. A description of a tool this
+    code no longer has is left out and named in `own.refused`, as when
+    your own folder is read. For any other record `config_record` gives
+    the record back, so a run of it is a run of what was stored. The
+    config keeps the record's id either way, as `stored_as`.
+    """
+    refused = refused_config(record)
+    if refused is not None:
+        raise ValueError(refused.message)
+    behaviour = _behaviour(cast(JsonObject, record["settings"]))
+    models = tuple(
+        with_server_place(entry, place.servers) for entry in behaviour.models
+    )
+    tools = dataclasses.replace(
+        behaviour.tools,
+        work_dir=place.work_dir,
+        scratch_dir=place.scratch_dir,
+        shell_path=place.shell_path,
+    )
+    context = dataclasses.replace(behaviour.context, own_dir=place.own_dir)
+    check_across(place.store, tools, context, (place.settings_dir, place.checkout))
+    # The models of the ladders, as `load_config` counts the front with.
+    on_ladders = {name for route in behaviour.routes for name in route.models}
+    profiles = {
+        entry.name: entry.profile
+        for entry in behaviour.models
+        if entry.name in on_ladders
+    }
+    own = checked_own(
+        own_folder_of(record),
+        profiles,
+        behaviour.run,
+        tools,
+        context,
+        behaviour.memory,
+    )
+    return Config(
+        models=models,
+        routes=behaviour.routes,
+        store=place.store,
+        run=behaviour.run,
+        tools=tools,
+        traces=place.traces,
+        context=context,
+        own=own,
+        policy=behaviour.policy,
+        memory=behaviour.memory,
+        settings_dir=place.settings_dir,
+        checkout=place.checkout,
+        stored_as=config_record_id(record),
+    )
 
 
 def own_folder_of(record: JsonObject) -> OwnFolder:

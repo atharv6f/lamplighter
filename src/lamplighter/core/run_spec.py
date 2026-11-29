@@ -55,8 +55,9 @@ class RunSpec:
     the skills index. `context` is how each prompt is built and kept inside
     its model's limit.
 
-    `portable_config_id` names the same settings on any machine, without
-    the wall and the folders, and `code_revision` names the code that runs:
+    `portable_config_id` is the id of the stored config's record, which
+    names the same behaviour on any machine, without the wall and the
+    folders, and `code_revision` names the code that runs:
     a commit, a commit with a mark for uncommitted changes, or `unknown`.
     Both are saved on `run_started`, so a run can be traced to the config
     and the code that made it.

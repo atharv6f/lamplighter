@@ -12,6 +12,7 @@ from typing import NoReturn, TextIO
 
 from lamplighter.adapters import TerminalChannel
 from lamplighter.app.config import Config
+from lamplighter.app.config_record import config_record
 from lamplighter.app.ctrl_c import CtrlC
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.progress import progress_lines
@@ -28,7 +29,6 @@ from lamplighter.core import (
     drive,
     front_texts,
     pass_to_the_end,
-    portable_config_id,
     project_while_open,
     run_intake,
     session_is_private,
@@ -55,6 +55,7 @@ from lamplighter.ports import (
     ToolProvider,
     TraceCursor,
     TraceSink,
+    config_record_id,
     is_id,
 )
 
@@ -483,6 +484,9 @@ def run_spec(
 ) -> RunSpec:
     """Build the spec every run of this process keeps, with its two config ids.
 
+    The portable id is the id a stored config is kept under, and for one
+    read from the settings file the id its record would be stored under.
+
     `chat` and a trial of the bench both build their spec here, so one
     settings file gives one front and one tool list in both. `private` says
     the runs may use only models whose calls stay on this Mac. The spec is
@@ -508,16 +512,10 @@ def run_spec(
             config.policy,
             config.memory,
         ),
-        portable_config_id=portable_config_id(
-            config.models,
-            config.routes,
-            run,
-            tools,
-            tool_settings,
-            config.context,
-            own.files,
-            config.policy,
-            config.memory,
+        portable_config_id=(
+            config_record_id(config_record(config))
+            if config.stored_as is None
+            else config.stored_as
         ),
         code_revision=code_revision,
         models=tuple(entry.named() for entry in config.models),

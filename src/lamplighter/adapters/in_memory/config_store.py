@@ -1,6 +1,7 @@
 """Stored configs kept in memory, for tests."""
 
 from collections.abc import Sequence
+from datetime import datetime
 from typing import cast
 
 from lamplighter.ports import (
@@ -49,3 +50,7 @@ class InMemoryConfigStore(ConfigStore):
     async def ids(self) -> Sequence[str] | Failure:
         """Give the id of every stored config."""
         return tuple(self._texts)
+
+    async def remove_cut_writes(self, before: datetime) -> int | Failure:
+        """Remove nothing: a put in memory is never cut short."""
+        return 0

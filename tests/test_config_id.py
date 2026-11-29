@@ -16,7 +16,6 @@ from lamplighter.core import (
     Rule,
     RunSettings,
     config_id,
-    portable_config_id,
 )
 from lamplighter.ports import JsonObject, ModelProfile, ToolEntry, ToolSpec
 
@@ -132,10 +131,6 @@ MEMORY = MemorySettings(
 # sha256sum on that text, and pinned here, so a change to how the id is
 # made shows up as a change to this value.
 PINNED = "fa53a92830aa08ee6b79bd95bafd6478b760bf2e1e790c6522d36cdc19823084"
-# The portable id of the same nine, without the wall, the three settings
-# of where it runs and the path of your own folder, worked out and checked
-# the same way.
-PORTABLE_PINNED = "0ee2d0c2b13f79d7d07c38687d057d6c12813a1ae367eb493bfb2ea9f0eb8b91"
 
 
 def made(
@@ -299,69 +294,3 @@ def test_a_change_to_any_of_the_eleven_gives_another_id() -> None:
 def test_the_same_settings_always_give_the_same_id() -> None:
     again = RunSettings(**dataclasses.asdict(RUN))
     assert made(run=again) == made()
-
-
-def portable(
-    models: tuple[object, ...] = MODELS,
-    routes: tuple[Route, ...] = ROUTES,
-    run: RunSettings = RUN,
-    tools: tuple[ToolEntry, ...] = (ENTRY,),
-    tool_settings: JsonObject = TOOL_SETTINGS,
-    context: ContextSettings = CONTEXT,
-    own_files: tuple[tuple[str, str], ...] = OWN_FILES,
-    policy: PolicySettings = POLICY,
-    memory: MemorySettings = MEMORY,
-) -> str:
-    return portable_config_id(
-        models, routes, run, tools, tool_settings, context, own_files, policy, memory
-    )
-
-
-def test_the_portable_id_of_known_settings_is_the_pinned_value() -> None:
-    assert portable() == PORTABLE_PINNED
-
-
-def test_one_settings_file_on_two_folders_gives_one_portable_id_and_two_full_ids() -> (
-    None
-):
-    elsewhere: JsonObject = {
-        **TOOL_SETTINGS,
-        "work_dir": "/made-up/trial-2/box/work",
-        "scratch_dir": "/made-up/trial-2/box/scratch",
-    }
-    container: JsonObject = {"adapter": "container", "network": "none"}
-    assert portable(tool_settings=elsewhere) == portable()
-    assert made(tool_settings=elsewhere, wall=container) != made()
-    assert len(portable()) == 64 and portable() != made()
-
-
-def test_the_folders_the_path_and_the_wall_are_not_in_the_portable_id() -> None:
-    for key, value in (
-        ("work_dir", "/made-up/moved"),
-        ("scratch_dir", "/made-up/elsewhere"),
-        ("shell_path", "/usr/local/bin:/usr/bin:/bin"),
-    ):
-        assert portable(tool_settings={**TOOL_SETTINGS, key: value}) == portable()
-    moved = dataclasses.replace(CONTEXT, own_dir="/var/empty")
-    assert portable(context=moved) == portable()
-
-
-def test_a_change_to_any_of_the_nine_gives_another_portable_id() -> None:
-    changed = [
-        *(portable(models=models) for models in models_changed()),
-        *(portable(routes=routes) for routes in routes_changed()),
-        portable(run=dataclasses.replace(RUN, max_steps=1)),
-        portable(run=dataclasses.replace(RUN, system="Hi.")),
-        portable(tools=()),
-        portable(tools=(dataclasses.replace(ENTRY, taints=True),)),
-        portable(tools=(dataclasses.replace(ENTRY, outward=True),)),
-        portable(tools=(dataclasses.replace(ENTRY, outside=True),)),
-        portable(tool_settings={**TOOL_SETTINGS, "shell_default_seconds": 60}),
-        portable(tool_settings={**TOOL_SETTINGS, "fetch_seconds": 31}),
-        portable(context=dataclasses.replace(CONTEXT, max_prompt_tokens=12_000)),
-        *(portable(own_files=files) for files in own_files_changed()),
-        *(portable(policy=policy) for policy in policies_changed()),
-        *(portable(memory=memory) for memory in memories_changed()),
-    ]
-    assert portable() not in changed
-    assert len(set(changed)) == len(changed)

@@ -49,19 +49,29 @@ class FileRolloutLedger(RolloutLedger):
         return self._made() or self._book.append(row)
 
     def _rows(self) -> Sequence[RolloutRow] | Failure:
-        return self._made() or self._book.rows()
+        # A ledger never written to reads as no rows, and a read makes no
+        # folder, so a mistyped store is not left behind by a look at it.
+        # Any other reason the folder cannot be looked at is a failure.
+        try:
+            self._folder.stat()
+        except FileNotFoundError:
+            return ()
+        except OSError as error:
+            return self._unusable("looked at", error)
+        return self._book.rows()
 
     def _made(self) -> Failure | None:
-        # The lock file sits in the folder, so even a read needs the folder:
-        # a ledger never written to reads as no rows, not as a failure.
         try:
             self._folder.mkdir(mode=0o700, parents=True, exist_ok=True)
         except OSError as error:
-            return Failure(
-                kind="unavailable",
-                effect="none",
-                message=f"The folder {self._folder} cannot be made.",
-                source=_FORM.source,
-                detail={"os_error": error.strerror or str(error)},
-            )
+            return self._unusable("made", error)
         return None
+
+    def _unusable(self, done: str, error: OSError) -> Failure:
+        return Failure(
+            kind="unavailable",
+            effect="none",
+            message=f"The folder {self._folder} cannot be {done}.",
+            source=_FORM.source,
+            detail={"os_error": error.strerror or str(error)},
+        )
