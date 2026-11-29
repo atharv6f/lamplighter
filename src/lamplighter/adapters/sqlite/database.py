@@ -1,6 +1,7 @@
 """Opens the store's SQLite file, applies its settings and updates its layout."""
 
 import contextlib
+import functools
 import os
 import sqlite3
 import time
@@ -14,7 +15,7 @@ from lamplighter.ports import Failure
 # The letters LAMP read as one number, so a file of another program is never
 # mistaken for a store.
 APPLICATION_ID = 1279348048
-LAYOUT_VERSION = 3
+LAYOUT_VERSION = 4
 
 # SQLite's WAL page describes a bug, fixed in 3.51.3, that can damage a file
 # when two connections write or checkpoint at the same instant. A retention
@@ -124,6 +125,32 @@ JOBS_LAYOUT = (
   job_id  TEXT PRIMARY KEY,
   at      TEXT NOT NULL
 ) STRICT""",
+)
+
+# What layout version 4 added to version 3: the reason a message was given
+# up, the approval id of a question, for finding its session, the native
+# ids each sent message was shown with, for finding the session of a reply,
+# and the current session of each conversation of a channel.
+LOOKUPS_LAYOUT = (
+    "ALTER TABLE outbox ADD COLUMN reason TEXT",
+    "ALTER TABLE outbox ADD COLUMN approval_id TEXT",
+    """CREATE INDEX outbox_approval ON outbox (approval_id)
+  WHERE approval_id IS NOT NULL""",
+    """CREATE TABLE sent_native_ids (
+  channel     TEXT NOT NULL,
+  native_id   TEXT NOT NULL,
+  out_id      TEXT NOT NULL,
+  session_id  TEXT NOT NULL,
+  PRIMARY KEY (channel, native_id)
+) STRICT""",
+    "CREATE INDEX sent_native_ids_session ON sent_native_ids (session_id)",
+    """CREATE TABLE conversations (
+  channel       TEXT NOT NULL,
+  conversation  TEXT NOT NULL,
+  session_id    TEXT NOT NULL,
+  PRIMARY KEY (channel, conversation)
+) STRICT""",
+    "CREATE INDEX conversations_session ON conversations (session_id)",
 )
 
 # Each setting, the value it is set to, and what reading it back must give.
@@ -270,8 +297,8 @@ def _prepare(connection: sqlite3.Connection, timeout_s: float) -> Failure | None
         if isinstance(created, Failure):
             return created
     else:
-        for step in _STEPS[identity[1] - 1 :]:
-            moved = write(connection, _SOURCE, step)
+        for start in range(identity[1], LAYOUT_VERSION):
+            moved = write(connection, _SOURCE, functools.partial(_step, start=start))
             if isinstance(moved, Failure):
                 return moved
     # Clears the write-ahead log, so rows that a killed retention command
@@ -341,39 +368,28 @@ def _create_layout(connection: sqlite3.Connection) -> bool:
     # Read again under the write lock: another process may have just made it.
     if _table_count(connection) > 0:
         return False
-    for statement in (*LAYOUT, *OUTBOX_LAYOUT, *JOBS_LAYOUT):
+    for statement in (*LAYOUT, *OUTBOX_LAYOUT, *JOBS_LAYOUT, *LOOKUPS_LAYOUT):
         connection.execute(statement)
     connection.execute(f"PRAGMA application_id = {APPLICATION_ID}")
     connection.execute(f"PRAGMA user_version = {LAYOUT_VERSION}")
     return True
 
 
-def _version_1_to_2(connection: sqlite3.Connection) -> bool:
-    # The first migration step. The version is read again under the write
-    # lock, because another process may have opened the same version 1 file
-    # at the same moment and made the step already.
+def _step(connection: sqlite3.Connection, start: int) -> bool:
+    # One migration step, from `start` to the next version. The version is
+    # read again under the write lock, because another process may have
+    # opened the same file at the same moment and made the step already.
     (version,) = connection.execute("PRAGMA user_version").fetchone()
-    if version != 1:
+    if version != start:
         return False
-    for statement in OUTBOX_LAYOUT:
+    for statement in _STEPS[start - 1]:
         connection.execute(statement)
-    connection.execute("PRAGMA user_version = 2")
+    connection.execute(f"PRAGMA user_version = {start + 1}")
     return True
 
 
-def _version_2_to_3(connection: sqlite3.Connection) -> bool:
-    # As the first step: the version is read again under the write lock.
-    (version,) = connection.execute("PRAGMA user_version").fetchone()
-    if version != 2:
-        return False
-    for statement in JOBS_LAYOUT:
-        connection.execute(statement)
-    connection.execute("PRAGMA user_version = 3")
-    return True
-
-
-# The step that brings each version to the next, by the version it starts at.
-_STEPS = (_version_1_to_2, _version_2_to_3)
+# What each step adds, by the version it starts at.
+_STEPS = (OUTBOX_LAYOUT, JOBS_LAYOUT, LOOKUPS_LAYOUT)
 
 
 def _table_count(connection: sqlite3.Connection) -> int:

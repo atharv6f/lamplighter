@@ -238,12 +238,14 @@ def test_an_event_of_a_type_no_code_knows_comes_back_unchanged(log: EventLog) ->
     assert saved.payload == odd.payload
 
 
-def _rename_name_to_title(payload: JsonObject) -> JsonObject:
+def _rename_name_to_title(payload: JsonObject, at: str) -> JsonObject:
+    del at
     return {"title": payload["name"]}
 
 
-def _add_a_colour(payload: JsonObject) -> JsonObject:
-    return {**payload, "colour": "blue"}
+def _add_a_colour(payload: JsonObject, at: str) -> JsonObject:
+    # The event's time is given too, for a field older code kept only there.
+    return {**payload, "colour": "blue", "noted_at": at}
 
 
 def test_an_old_event_reads_in_its_newest_form(stores: Stores) -> None:
@@ -251,7 +253,7 @@ def test_an_old_event_reads_in_its_newest_form(stores: Stores) -> None:
     log = stores.log(upcasters)
     old = NewEvent(type="made_up", v=1, payload={"name": "tea"}, at=AT)
     run(log.append("sess-a", [old, note()], 0))
-    newest = {"title": "tea", "colour": "blue"}
+    newest = {"title": "tea", "colour": "blue", "noted_at": AT}
     read_back = events_of(run(log.read("sess-a", 0)))[0]
     tailed = events_of(run(log.tail(0, 1)))[0]
     for event in (read_back, tailed):

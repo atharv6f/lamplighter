@@ -4,6 +4,7 @@ import hashlib
 import re
 
 from lamplighter.ports import (
+    approval_code,
     bench_answer_id,
     canonical_json,
     closed_out_id,
@@ -144,3 +145,10 @@ def test_the_two_span_formulas_are_the_first_hex_of_a_sha256_of_their_list() -> 
         span_id_for(1, "run_a", "tool", event)
         == (hashlib.sha256(span.encode()).hexdigest()[:16])
     )
+
+
+def test_an_approval_code_is_four_digits_worked_out_from_the_id() -> None:
+    assert approval_code("0123456789abcdef") == "1126"
+    codes = {approval_code(f"{place:016x}") for place in range(200)}
+    assert all(len(code) == 4 and code.isascii() and code.isdigit() for code in codes)
+    assert len(codes) > 150

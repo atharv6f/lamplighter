@@ -94,7 +94,9 @@ class InMemoryEventLog:
         return tuple(self._newest(event) for event in later[:limit])
 
     def _newest(self, event: Event) -> Event:
-        v, payload = upcast(event.type, event.v, event.payload, self._upcasters)
+        v, payload = upcast(
+            event.type, event.v, event.payload, event.at, self._upcasters
+        )
         return dataclasses.replace(event, v=v, payload=payload)
 
 

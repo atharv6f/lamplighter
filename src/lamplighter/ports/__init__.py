@@ -18,10 +18,12 @@ from lamplighter.ports.blob_check import (
     is_blob_damage,
 )
 from lamplighter.ports.blob_store import BlobHandle, BlobStore
-from lamplighter.ports.channel import Channel
+from lamplighter.ports.channel import Capabilities, Channel
 from lamplighter.ports.check import Check, CheckRef
 from lamplighter.ports.clock import Clock, utc_text
+from lamplighter.ports.conversations import Conversations, check_conversation
 from lamplighter.ports.derived_ids import (
+    approval_code,
     bench_answer_id,
     closed_out_id,
     effect_key,
@@ -29,6 +31,7 @@ from lamplighter.ports.derived_ids import (
     inbound_event_id,
     job_session_id,
     out_id_for,
+    session_id_for,
     span_id_for,
     trace_id_for,
 )
@@ -169,10 +172,17 @@ from lamplighter.ports.model import (
     Usage,
     UsageEvent,
 )
-from lamplighter.ports.outbound import DeliveryReceipt, Outbound
-from lamplighter.ports.outbox import Outbox
+from lamplighter.ports.outbound import (
+    ApprovalAsk,
+    CodeReason,
+    DeliveryReceipt,
+    Outbound,
+    Stamp,
+)
+from lamplighter.ports.outbox import Outbox, OutboxRow, OutboxState
 from lamplighter.ports.outbox_check import (
     check_enqueue,
+    check_give_up,
     check_receipt,
     unknown_outbound,
 )
@@ -203,7 +213,7 @@ from lamplighter.ports.undoer import (
     on_the_way,
 )
 from lamplighter.ports.upcast import upcast
-from lamplighter.ports.value_rules import is_hash, is_id, is_job_id
+from lamplighter.ports.value_rules import is_hash, is_id, is_job_id, is_time_text
 from lamplighter.ports.verdict import (
     CLAIMS,
     CLAIMS_CHECK_HASH,
@@ -249,6 +259,8 @@ __all__ = [
     "job_hash",
     "job_json",
     "job_session_id",
+    "session_id_for",
+    "approval_code",
     "read_jobs_file",
     "file_hash",
     "WEEKDAYS",
@@ -309,7 +321,10 @@ __all__ = [
     "unknown_outbound",
     "check_receipt",
     "check_enqueue",
+    "check_give_up",
     "Outbox",
+    "OutboxRow",
+    "OutboxState",
     "out_id_for",
     "output_id",
     "read_output_id",
@@ -319,8 +334,14 @@ __all__ = [
     "ToolResult",
     "ToolProvider",
     "Outbound",
+    "ApprovalAsk",
+    "CodeReason",
+    "Stamp",
     "DeliveryReceipt",
     "Channel",
+    "Conversations",
+    "check_conversation",
+    "Capabilities",
     "IdSource",
     "Accepted",
     "Action",
@@ -407,6 +428,7 @@ __all__ = [
     "inbound_event_id",
     "is_hash",
     "is_id",
+    "is_time_text",
     "read_saved_json",
     "refused_command",
     "saved_json",

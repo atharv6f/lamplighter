@@ -175,7 +175,9 @@ class SqliteEventLog:
                 event = _event(row)
             except ValueError:
                 return damaged(f"The event at pos {row[2]} does not fit.", _SOURCE)
-            v, payload = upcast(event.type, event.v, event.payload, self._upcasters)
+            v, payload = upcast(
+                event.type, event.v, event.payload, event.at, self._upcasters
+            )
             events.append(dataclasses.replace(event, v=v, payload=payload))
         return tuple(events)
 

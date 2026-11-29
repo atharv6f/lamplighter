@@ -5,6 +5,7 @@ from collections.abc import AsyncGenerator, Sequence
 from functools import partial
 
 from lamplighter.ports import (
+    Capabilities,
     Clock,
     DeliveryReceipt,
     Failure,
@@ -14,6 +15,7 @@ from lamplighter.ports import (
 )
 
 _SOURCE = "Channel/scripted"
+_NOTHING_MORE = Capabilities(buttons=False, edits=False, leaves_mac=False)
 
 
 class ScriptedChannel:
@@ -25,7 +27,8 @@ class ScriptedChannel:
     `repeat_first` delivers the first message a second time at the end,
     `out_of_order` delivers the conversations in reverse order while each
     keeps its own order, and `fail_first_send` shows the first message and
-    then reports that the send may have failed.
+    then reports that the send may have failed. It can do what the test
+    says in `capabilities`, and records each progress line it is shown.
     """
 
     def __init__(
@@ -36,6 +39,7 @@ class ScriptedChannel:
         repeat_first: bool = False,
         out_of_order: bool = False,
         fail_first_send: bool = False,
+        capabilities: Capabilities = _NOTHING_MORE,
     ) -> None:
         """Take the messages to play, in order, and the switches."""
         self._messages = _ordered(messages, out_of_order, repeat_first)
@@ -43,8 +47,15 @@ class ScriptedChannel:
         self._one_at_a_time = one_at_a_time
         self._fail_next_send = fail_first_send
         self._shown = asyncio.Condition()
+        self._capabilities = capabilities
         self.sent: list[Outbound] = []
         self.acked: list[str] = []
+        self.progress: list[tuple[str, str]] = []
+
+    @property
+    def capabilities(self) -> Capabilities:
+        """Say what the test said this channel can do."""
+        return self._capabilities
 
     async def receive(self) -> AsyncGenerator[Inbound]:
         """Yield each message, waiting for a reply between them if asked to."""
@@ -75,6 +86,10 @@ class ScriptedChannel:
                 source=_SOURCE,
             )
         return DeliveryReceipt(at=utc_text(self._clock.now()))
+
+    async def show_progress(self, run_id: str, text: str) -> None:
+        """Record the line."""
+        self.progress.append((run_id, text))
 
 
 def _ordered(

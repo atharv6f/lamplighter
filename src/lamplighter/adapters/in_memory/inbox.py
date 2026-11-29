@@ -72,3 +72,11 @@ class InMemoryInbox:
             message="The message was already routed somewhere else.",
             source=_SOURCE,
         )
+
+    async def session_of(self, channel: str, native_id: str) -> str | None | Failure:
+        """Give the session of the message with this channel and native id."""
+        inbox_id = self._id_by_key.get((channel, native_id))
+        if inbox_id is None:
+            return None
+        row = self._rows[inbox_id]
+        return row.inbound.conversation if row.routed is None else row.routed[0]

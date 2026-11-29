@@ -70,7 +70,7 @@ Each row is one way in, against one asset. "Asks" means the action waits for you
 | Any text reaches the model provider | The log | By design for ordinary sessions: the provider sees the prompt. A private session uses a local model only, and nothing outward runs in it |
 | The model is talked into a wrong yes, typed by you for something else | Your files, accounts | A yes counts only if you typed it after the request was saved and before it closed, and only for the one open request. The request is saved a few milliseconds before the question is printed. A yes typed earlier is a new message, and the request is set aside. Once a question has closed, no yes can release it |
 | The model's summary of an action is false | All | The request is built by harness code from the stored action, with every argument shown. The model writes none of it |
-| An argument looks like something else on screen: a host with a Greek letter in place of a Latin one, a line padded with spaces until its end is off screen, a hidden direction mark | All | Every character outside printable ASCII is shown as an escape, and so is a space after a space. A value too long to read, over 4,000 characters, is refused, not asked about |
+| An argument looks like something else on screen: a host with a Greek letter in place of a Latin one, a line padded with spaces until its end is off screen, a hidden direction mark | All | Every character outside printable ASCII is shown as an escape, and so is a space after a space. A question too long to read, with a summary over 3,500 characters, is refused, not asked about |
 | Terminal control codes in a reply hide or fake text on your screen | All | The terminal shows every control character other than a newline or a tab as a visible escape |
 | Too many questions train you to say yes | All | Reads and file changes run without a question. Looking at the work folder has its own tool that needs none. Questions are counted per day in the report, and a frequent safe one becomes an allow rule, never an easier yes |
 
@@ -82,6 +82,7 @@ Each row is one way in, against one asset. "Asks" means the action waits for you
 - A page that changes what the model tells you. Taint stops actions, not words. A reply can be wrong because a page lied.
 - A program on the Mac running as you, which can read the key from the Keychain.
 - A bug in the sandbox. Apple does not document the profile language, and the sandbox's tests run on a Mac to check what it does.
+- A hard link in the work folder that was made before the run. The sandbox checks the path a command opens, not the file behind it, so such a link reads and writes a protected file. A command inside cannot make a new one to a closed file. `git clone` of a local repo makes hard links, so clone into the work folder with `--no-hardlinks`.
 - Text you paste. It does not taint, so an injection in a pasted email can choose the address of the first fetch.
 - A private session's files in the shared work folder. A later ordinary session reads them with no question, and its model is not local. Closing it needs a record of which session wrote each file.
 - A process that starts its own session. It outlives the call, though it stays inside the wall.

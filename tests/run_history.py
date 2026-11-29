@@ -220,10 +220,16 @@ class History:
         self.said(text, native_id)
         return self
 
-    def said(self, text: str, native_id: str) -> Event:
+    def said(self, text: str, native_id: str, outside: bool = False) -> Event:
         return self.add(
             "user_message",
-            {"text": text},
+            {
+                "text": text,
+                "outside": outside,
+                "sent_at": AT,
+                "received_at": AT,
+                "job_id": None,
+            },
             event_id=inbound_event_id("terminal", native_id),
         )
 

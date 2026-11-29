@@ -25,6 +25,7 @@ FIXED_PROGRAMS = {
     "app/memory_watch.py": {"/usr/sbin/lsof"},
     "app/keep_awake.py": {"/usr/bin/caffeinate"},
     "adapters/keychain.py": {"/usr/bin/security"},
+    "app/launchd.py": {"/bin/launchctl", "git", "uv"},
 }
 # The starts whose first word can be read: a list written in the call.
 NAMED_STARTS = {"subprocess.run", "subprocess.Popen"}
