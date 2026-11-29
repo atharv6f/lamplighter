@@ -129,20 +129,25 @@ def _marked(
 def _fitted(fitting: _Fitting, parts: FitParts) -> ScreenFitRow | Failure:
     home = parts.run.home
     work = home / "tmp" / f"fit-{fitting.fit.name}"
-    ran = run_fit(
-        work,
-        fitting.job,
-        fitting.fit,
-        fitting.base,
-        home / "datasets" / fitting.dataset_id,
-        parts.run,
-    )
-    if isinstance(ran, Failure):
-        return ran
-    adapter = _kept_adapter(work / "adapter", fitting, ran, home / "adapters")
+    # The folder holds a copy of the dataset's rows, so it goes whether
+    # the fit passes or not, as the dataset may be swept away later.
+    try:
+        ran = run_fit(
+            work,
+            fitting.job,
+            fitting.fit,
+            fitting.base,
+            home / "datasets" / fitting.dataset_id,
+            parts.run,
+        )
+        if isinstance(ran, Failure):
+            return ran
+        adapter = _kept_adapter(work / "adapter", fitting, ran, home / "adapters")
+    finally:
+        if work.exists():
+            shutil.rmtree(work)
     if isinstance(adapter, Failure):
         return adapter
-    shutil.rmtree(work)
     return _fit_row(fitting, adapter, ran, parts)
 
 

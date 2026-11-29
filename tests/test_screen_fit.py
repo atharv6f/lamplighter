@@ -168,6 +168,8 @@ def test_a_fit_that_fails_its_checks_keeps_no_adapter_and_no_row(
     assert words in failure.message
     assert fitting.rows() == []
     assert not (fitting.home / "adapters").exists()
+    # Its copy of the rows went with it.
+    assert list((fitting.home / "tmp").iterdir()) == []
 
 
 def test_a_dataset_changed_since_its_row_stops_every_fit(fitting: Fitting) -> None:
