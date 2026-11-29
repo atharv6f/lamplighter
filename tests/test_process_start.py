@@ -27,6 +27,7 @@ FIXED_PROGRAMS = {
     "adapters/keychain.py": {"/usr/bin/security"},
     "app/launchd.py": {"/bin/launchctl", "git", "uv"},
     "app/screen_env.py": {"uv"},
+    "app/screen_python.py": {"/usr/bin/env"},
 }
 # The starts whose first word can be read: a list written in the call.
 NAMED_STARTS = {"subprocess.run", "subprocess.Popen"}

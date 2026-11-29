@@ -151,6 +151,7 @@ from lamplighter.core.screen_settings import (
     ScreenSettings,
     check_screen,
 )
+from lamplighter.core.screen_text import screen_prompt
 from lamplighter.core.secret_shapes import secret_shape
 from lamplighter.core.sender import Sender, SenderParts
 from lamplighter.core.session_channels import SessionChannels
@@ -197,6 +198,7 @@ __all__ = [
     "ScreenSettings",
     "check_screen",
     "read_outside",
+    "screen_prompt",
     "DEFAULT_SUB_RUNS",
     "EXPLORE",
     "READ_TOOLS",

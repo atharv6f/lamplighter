@@ -35,6 +35,12 @@ class Recorded:
         return self.code
 
 
+def no_python(
+    python: Path, script: Path, words: list[str], env: Mapping[str, str]
+) -> tuple[int, str]:
+    raise AssertionError("no test here runs the env's Python")
+
+
 def made_up_parts(
     tmp_path: Path, uv: Recorded | None = None
 ) -> tuple[ScreenParts, io.StringIO, io.StringIO]:
@@ -45,6 +51,7 @@ def made_up_parts(
         repo=Path("/made-up/checkout"),
         path="/made-up/bin:/usr/bin:/bin",
         run_uv=uv or Recorded(),
+        run_python=no_python,
         out=out,
         errors=errors,
     )

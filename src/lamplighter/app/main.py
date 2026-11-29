@@ -147,6 +147,7 @@ from lamplighter.app.screen_commands import (
     screen_command,
 )
 from lamplighter.app.screen_env import run_uv
+from lamplighter.app.screen_python import run_python
 from lamplighter.app.secrets import (
     ENV_KEY,
     KEY_IN_SHELL,
@@ -1234,6 +1235,7 @@ def _screen(args: argparse.Namespace) -> int:
         repo=REPO_ROOT,
         path=os.environ.get("PATH", "/usr/bin:/bin"),
         run_uv=run_uv,
+        run_python=run_python,
         out=sys.stdout,
         errors=sys.stderr,
     )
