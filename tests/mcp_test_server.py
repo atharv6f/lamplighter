@@ -79,6 +79,7 @@ def _options() -> argparse.Namespace:
     parser.add_argument("--error-words")
     parser.add_argument("--exit-while-stuck", type=float)
     parser.add_argument("--deep-line", action="store_true")
+    parser.add_argument("--unsavable-reply", action="store_true")
     parser.add_argument("--pad-reply-to", type=int)
     parser.add_argument("--hang-initialize", action="store_true")
     parser.add_argument("--endless-pages", action="store_true")
@@ -249,6 +250,13 @@ class _Server:
         if self.options.deep_line:
             # Valid JSON's start, nested deeper than a parser will go.
             self.write_line("[" * 100_000)
+        if self.options.unsavable_reply:
+            # A reply to this very call that Python reads but cannot save.
+            unsavable = '{"content": [{"type": "text", "text": "x"}], "n": NaN}'
+            reply_id = json.dumps(request_id)
+            self.write_line(
+                f'{{"jsonrpc": "2.0", "id": {reply_id}, "result": {unsavable}}}'
+            )
         line = json.dumps({"jsonrpc": "2.0", "id": request_id, "result": result})
         if self.options.pad_reply_to is not None:
             # JSON allows spaces after the value, so the line is still the

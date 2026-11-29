@@ -2,7 +2,6 @@
 
 import asyncio
 import contextlib
-import json
 import logging
 import os
 import signal
@@ -19,6 +18,7 @@ from lamplighter.adapters.mcp_wire import (
     encoded,
     incoming,
     notification,
+    parsed,
     refusal,
 )
 
@@ -246,7 +246,7 @@ class StdioTransport:
 
     async def _take(self, line: bytes) -> None:
         try:
-            data = json.loads(line)
+            data = parsed(line)
         except (ValueError, RecursionError):
             # A line nested too deep for the parser is not a message either.
             self.dropped += 1
