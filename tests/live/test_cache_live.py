@@ -120,6 +120,18 @@ READ_PAGE = ToolSpec(
         "required": ["page"],
     },
 )
+# A whole copy of each page, for the test whose history must grow past
+# what a trim can take out.
+COPY_ASK = (
+    "Read the pages of the made-up report with read_page, page 1 first, one"
+    " page per reply, until it says there are no more pages. In each reply,"
+    " copy out the page before word for word, then read the next one. At"
+    " the end, tell me in one line how many pages you read and the sum of"
+    " all the numbers on them."
+)
+# Each page names how many there are, so the model reads on rather than
+# deciding the report has ended.
+PAGES = 60
 NO_MORE = "There are no more pages. Answer now."
 REDUCTIONS = (CONTEXT_TRIMMED, COMPACTION)
 # Replies of the scripted model report no input counts, so they are never
@@ -230,7 +242,7 @@ class Played:
             return ToolResult(text=NO_MORE, is_error=False, effect="none")
         page = arguments.get("page")
         number = page if isinstance(page, int) else 0
-        text = f"Page {number}: " + prose(number, self._page_size)
+        text = f"Page {number} of {PAGES}: " + prose(number, self._page_size)
         return ToolResult(text=text, is_error=False, effect="none")
 
 
@@ -363,14 +375,14 @@ def test_three_steps(config: Config) -> None:
 
 
 def at_twelve_thousand(
-    config: Config, seed: list[ScriptedReply], page: int, stop_on: str
+    config: Config, seed: list[ScriptedReply], page: int, stop_on: str, ask: str
 ) -> tuple[tuple[Event, ...], Played]:
     async def measured() -> tuple[tuple[Event, ...], Played]:
         models = build_models(config, os.environ["ANTHROPIC_API_KEY"], SystemClock())
         try:
             live = models.clients[config.default_model().name]
             played = Played(live, seed, page, stop_on)
-            await played.run(spec_for(config, 12_000, 40, 1_000_000), ASK, "m1")
+            await played.run(spec_for(config, 12_000, 40, 1_000_000), ask, "m1")
             return await played.events(), played
         finally:
             await models.close()
@@ -383,7 +395,9 @@ def at_twelve_thousand(
 
 def test_after_a_trim(config: Config) -> None:
     # Large results, which a trim stubs.
-    events, _ = at_twelve_thousand(config, seed_steps(2, 200), 4_000, CONTEXT_TRIMMED)
+    events, _ = at_twelve_thousand(
+        config, seed_steps(2, 200), 4_000, CONTEXT_TRIMMED, ASK
+    )
     before, after = around(events, CONTEXT_TRIMMED)
     assert reasoning_lost(before), "inconclusive: the reply before had no reasoning"
     check_accepted(after)
@@ -391,8 +405,11 @@ def test_after_a_trim(config: Config) -> None:
 
 def test_after_a_compaction(config: Config) -> None:
     # The real model's own copies of the pages, which no trim stubs, grow
-    # the history until only a summary can take them out.
-    events, played = at_twelve_thousand(config, seed_steps(2, 200), 2_000, COMPACTION)
+    # the history until only a summary can take them out. A trim may come
+    # first: it stubs the pages, and the copies grow on.
+    events, played = at_twelve_thousand(
+        config, seed_steps(2, 200), 2_000, COMPACTION, COPY_ASK
+    )
     check_summary(events, played)
     before, after = around(events, COMPACTION)
     assert reasoning_lost(before), "inconclusive: the reply before had no reasoning"
