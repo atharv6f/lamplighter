@@ -307,21 +307,6 @@ def saved_events(trial: Trial) -> tuple[Event, ...]:
     return events
 
 
-def test_a_trial_with_memory_on_starts_from_an_empty_store_it_drops(
-    tmp_path: Path,
-) -> None:
-    trial = Trial(tmp_path)
-    assert trial_config(trial.request()).memory.enabled
-    record = trial.run(playing(DONE))
-    assert record.gradable
-    (snapshot,) = [e for e in saved_events(trial) if e.type == "memory_snapshot"]
-    assert (snapshot.payload["listed"], snapshot.payload["more"]) == ([], 0)
-    assert snapshot.payload["text"] == ""
-    assert "failed" not in snapshot.payload
-    store = trial.folder / "harness" / "store"
-    assert (store / "state.db").is_file() and not (store / "memory").exists()
-
-
 def test_the_records_numbers_are_the_runs_summary(tmp_path: Path) -> None:
     trial = Trial(tmp_path)
     record = trial.run(playing(SHELL, DONE))

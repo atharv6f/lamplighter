@@ -258,7 +258,10 @@ def test_a_trial_with_memory_on_starts_from_an_empty_memory_of_its_own(
     trial.run(playing(DONE))
     (snapshot,) = snapshots(saved_events(trial))
     assert snapshot.payload["text"] == ""
-    assert (trial.folder / "harness" / "store" / "memory" / "items").is_dir()
+    assert (snapshot.payload["listed"], snapshot.payload["more"]) == ([], 0)
+    # The trial's own store is removed when it ends, so none of it is kept.
+    store = trial.folder / "harness" / "store"
+    assert (store / "state.db").is_file() and not (store / "memory").exists()
 
 
 def test_a_snapshot_with_no_text_is_a_broken_log() -> None:
