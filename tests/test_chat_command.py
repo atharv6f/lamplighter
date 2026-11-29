@@ -68,6 +68,7 @@ from lamplighter.app.single_instance import lock_store
 from lamplighter.app.tool_folders import THROUGH_A_LINK
 from lamplighter.core import CLAIMS_REF, Rule, SkillEntry, config_id, front_texts
 from lamplighter.ports import (
+    CheckRef,
     Command,
     EffectLedger,
     Event,
@@ -75,6 +76,7 @@ from lamplighter.ports import (
     ExecResult,
     Failure,
     Inbox,
+    JobResult,
     JsonObject,
     ModelRequest,
     NewEvent,
@@ -1109,3 +1111,24 @@ def test_a_chat_goes_to_the_service_when_one_answers_on_the_socket(
     assert (code, screen, errors) == (1, "", "Made-up refusal.\n")
     # The chat never opened the store itself.
     assert not (folder / "state.db").exists()
+
+
+def test_main_builds_a_job_s_check_on_the_store_s_checks_folder(
+    tmp_path: Path,
+) -> None:
+    config = config_in(tmp_path)
+    Path(config.tools.work_dir).mkdir()
+    checks = Path(config.store.dir) / "checks"
+    checks.mkdir(parents=True)
+    (checks / "notes-tidy.sh").write_bytes(b"#!/bin/sh\nexit 0\n")
+    built = builtin_tooling(config, SystemClock(), closed_web())(InMemoryBlobStore(10))
+    assert built.check is not None
+    result = JobResult("s", "r", "Done.", (), "notes", 0)
+    # The file there is read and hashed before anything runs, so another
+    # hash and another name each say what they found in that folder.
+    changed = asyncio.run(built.check.run(CheckRef("notes-tidy", "a" * 64), result))
+    gone = asyncio.run(built.check.run(CheckRef("csv-total", "a" * 64), result))
+    assert [verdict.evidence[0].text for verdict in (changed, gone)] == [
+        "The check changed after this occurrence was claimed.",
+        "The check csv-total is not there.",
+    ]

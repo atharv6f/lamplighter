@@ -29,6 +29,7 @@ from lamplighter.core.reductions import forced_compaction, summary_of
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import is_whole, tool_calls
 from lamplighter.core.route_signals import standing_signal
+from lamplighter.core.run_spec import CLAIMS_REF
 from lamplighter.core.session_privacy import session_is_private
 from lamplighter.core.taint import holds_outside_text
 from lamplighter.core.tick import ON_TIME
@@ -37,6 +38,7 @@ from lamplighter.ports import (
     RUN_END,
     RUN_STARTED,
     USER_MESSAGE,
+    CheckRef,
     CheckVerdict,
     CodeReason,
     Event,
@@ -255,8 +257,9 @@ class RunView:
     holds text you did not type, such as a forwarded message. `stamp` is
     when the open run's first message was sent and seen, for its reply.
     `open_requests` is the number of the session's questions that no event
-    has closed yet. `verdict` is the open run's saved `check_verdict`,
-    which a run has at most one of. `pending_undo` is the undo saved at
+    has closed yet. `check` is the check the open run saved at its start,
+    which judges it, and `verdict` its saved `check_verdict`, which a run
+    has at most one of. `pending_undo` is the undo saved at
     your yes whose `effects_undone` is not saved yet. `run_number` is the
     open run's place among the session's runs, counted from 1, as the
     footer and `undo` name it.
@@ -273,6 +276,7 @@ class RunView:
     run_id: str | None = None
     run_number: int = 0
     config_id: str | None = None
+    check: CheckRef = CLAIMS_REF
     step: int = 0
     used_ms: int = 0
     used_tokens: int = 0
@@ -393,6 +397,7 @@ def _run_view(
         session_size=base.session_size,
         run_id=tally.run_id,
         config_id=tally.config_id,
+        check=_check_of(first),
         step=tally.step,
         used_ms=tally.used_ms,
         used_tokens=tally.used_tokens,
@@ -410,6 +415,18 @@ def _run_view(
         verdict=tally.verdict,
         stamp=_stamp_of(run),
     )
+
+
+def _check_of(started: Event) -> CheckRef:
+    # Every `run_started` read holds its check, by the upcaster for older
+    # ones, so one without is a bug.
+    found = started.payload.get("check")
+    if not isinstance(found, dict):
+        raise ValueError("a run_started holds no check")
+    name, hashed = found.get("name"), found.get("hash")
+    if not isinstance(name, str) or not isinstance(hashed, str):
+        raise ValueError("a run_started holds a check that is not a name and a hash")
+    return CheckRef(name, hashed)
 
 
 def _stamp_of(run: Sequence[Event]) -> Stamp | None:

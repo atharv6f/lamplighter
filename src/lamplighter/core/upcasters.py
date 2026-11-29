@@ -1,13 +1,27 @@
 """The upcasters that bring events saved by older code up to the versions read now."""
 
 from lamplighter.core.event_types import APPROVAL_ASKED, MODEL_REQUEST
-from lamplighter.ports import RUN_STARTED, USER_MESSAGE, JsonObject, Upcasters
+from lamplighter.ports import (
+    CLAIMS,
+    CLAIMS_CHECK_HASH,
+    RUN_STARTED,
+    USER_MESSAGE,
+    JsonObject,
+    Upcasters,
+)
 
 
 def _run_started_from_1(payload: JsonObject, at: str) -> JsonObject:
     # Every run before private sessions existed was an ordinary one.
     del at
     return {**payload, "private": False}
+
+
+def _run_started_from_2(payload: JsonObject, at: str) -> JsonObject:
+    # Before a job could name a check, every run was judged by the claim
+    # check.
+    del at
+    return {**payload, "check": {"name": CLAIMS, "hash": CLAIMS_CHECK_HASH}}
 
 
 def _user_message_from_1(payload: JsonObject, at: str) -> JsonObject:
@@ -44,6 +58,7 @@ def _approval_asked_from_1(payload: JsonObject, at: str) -> JsonObject:
 
 UPCASTERS: Upcasters = {
     (RUN_STARTED, 1): _run_started_from_1,
+    (RUN_STARTED, 2): _run_started_from_2,
     (USER_MESSAGE, 1): _user_message_from_1,
     (MODEL_REQUEST, 1): _model_request_from_1,
     (MODEL_REQUEST, 2): _model_request_from_2,

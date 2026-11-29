@@ -126,8 +126,9 @@ class Tooling:
 
     `undoer` puts back what the tools did in the work folder, for an undo
     you said yes to. Tools that never undo, such as a test's, leave it out.
-    `check` runs a job's own check on the work folder. Only the service
-    runs jobs, so tools that never judge a job leave it out.
+    `check` runs a job's own check on the work folder, for a job's run
+    that the service or a chat on its session carries on. Tools that never
+    run a job's session, such as a trial's, leave it out.
     """
 
     tools: ToolProvider
@@ -299,6 +300,9 @@ async def _serve(
             config.service.daily_runs,
         ),
         undoer=tooling.undoer,
+        # A chat on a job's session may carry on the job's run, which is
+        # judged by the job's own check.
+        check=tooling.check,
     )
     projector = TraceProjector(stores.log, parts.sink, parts.cursor)
     failed = await _talk(

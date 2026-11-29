@@ -42,6 +42,8 @@ from lamplighter.adapters.sqlite import (
 from lamplighter.core import MODEL_REQUEST, ROUTE_DECIDED, UPCASTERS
 from lamplighter.core.event_types import READ_VERSION
 from lamplighter.ports import (
+    CLAIMS,
+    CLAIMS_CHECK_HASH,
     RUN_STARTED,
     USER_MESSAGE,
     Action,
@@ -72,6 +74,7 @@ WITH_BOTH = STORES / "version_5_verdicts_and_stamps.sql"
 # What the upcasters add to each event type, from each version it was saved at.
 ADDED: dict[tuple[str, int], dict[str, object]] = {
     (RUN_STARTED, 1): {"private": False},
+    (RUN_STARTED, 2): {"check": {"name": CLAIMS, "hash": CLAIMS_CHECK_HASH}},
     (MODEL_REQUEST, 1): {"model_name": None},
     (MODEL_REQUEST, 2): {"size_bytes": None, "estimate": None, "blobs": []},
     (USER_MESSAGE, 1): {"outside": False, "job_id": None},
@@ -225,8 +228,9 @@ def test_the_frozen_tool_store_with_routes_reads_back_what_its_rows_hold(
         (FIRST, 5 + 8 + 5),
         (WITH_MODEL, 5 + 8 + 5),
         (WITH_REVISION, 5 + 8 + 5),
-        (WITH_ROUTES, 8 + 5),
-        (WITH_CONTEXT, 5),
+        # Every store's five run_started are raised, since none holds its check.
+        (WITH_ROUTES, 5 + 8 + 5),
+        (WITH_CONTEXT, 5 + 5),
     ],
     ids=["first", "model", "revision", "routes", "context"],
 )

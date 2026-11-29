@@ -32,7 +32,7 @@ CHECK_VERDICT = "check_verdict"
 # written by newer code, and old code never guesses at its meaning.
 READ_VERSION = {
     SESSION_STARTED: 1,
-    RUN_STARTED: 2,
+    RUN_STARTED: 3,
     USER_MESSAGE: 2,
     MODEL_REQUEST: 3,
     MODEL_RESPONSE: 1,

@@ -15,8 +15,6 @@ from lamplighter.core.run_events import in_run, open_run_id
 from lamplighter.core.run_spec import CLAIMS_REF
 from lamplighter.core.run_view import RunReason, RunView
 from lamplighter.ports import (
-    CLAIMS,
-    CLAIMS_CHECK_HASH,
     CheckRef,
     CheckVerdict,
     Evidence,
@@ -30,31 +28,28 @@ from lamplighter.ports import (
 
 
 async def run_check(
-    session_id: str, view: RunView, move: RunCheck, check: CheckRef, deps: Deps
+    session_id: str, view: RunView, move: RunCheck, deps: Deps
 ) -> Failure | None:
-    """Judge the run's changes by its check, and append `check_verdict`.
+    """Judge the run's changes by the check it saved at its start: `check_verdict`.
 
-    `check` is the spec's. It judges only a run that a job's own message
-    started: any other run, such as the one that answers your reply to a
-    job, is judged by the claim check. No change can be added to a run
-    whose last reply is whole, so a kill before the verdict is saved runs
-    the check again at the next pass, on the same changes. A cancelled
-    turn saves no verdict, since the check lets the cancellation through.
+    So a run is judged by its own check, whatever process carries it on.
+    No change can be added to a run whose last reply is whole, so a kill
+    before the verdict is saved runs the check again at the next pass, on
+    the same changes. A cancelled turn saves no verdict, since the check
+    lets the cancellation through.
     """
     effects = await deps.ledger.effects_of(session_id)
     if isinstance(effects, Failure):
         return effects
-    job_id = view.stamp.job_id if view.stamp is not None else None
     result = JobResult(
         session_id=session_id,
         run_id=open_run_id(view),
         reply=move.end.text,
         changes=changes_of_run(view, effects),
-        job_id=job_id,
+        job_id=view.stamp.job_id if view.stamp is not None else None,
         attempt=0,
     )
-    ref = check if job_id is not None else CLAIMS_REF
-    verdict = await _verdict(ref, result, deps)
+    verdict = await _verdict(view.check, result, deps)
     cause = view.last_reply.event_id if view.last_reply is not None else None
     event = in_run(
         view,
@@ -76,11 +71,12 @@ async def _verdict(ref: CheckRef, result: JobResult, deps: Deps) -> CheckVerdict
     return await deps.check.run(ref, result)
 
 
-def not_run_verdict(reason: RunReason, detail: str) -> CheckVerdict:
+def not_run_verdict(check: CheckRef, reason: RunReason, detail: str) -> CheckVerdict:
     """Give the verdict of a run that ended before its check could run: unknown.
 
-    Unknown is kept apart from a fail, so a run cut short by a limit or a
-    stop is never counted as wrong, and never as right.
+    It names the run's own check. Unknown is kept apart from a fail, so a
+    run cut short by a limit or a stop is never counted as wrong, and
+    never as right.
     """
     why = f"{reason}, {detail}" if detail else reason
     return CheckVerdict(
@@ -88,8 +84,8 @@ def not_run_verdict(reason: RunReason, detail: str) -> CheckVerdict:
         strength="necessary_only",
         measured="none",
         evidence=(Evidence("note", f"{CHECK_NOT_RUN}: the run ended {why}."),),
-        check_id=CLAIMS,
-        check_hash=CLAIMS_CHECK_HASH,
+        check_id=check.name,
+        check_hash=check.hash,
         tainted=False,
     )
 

@@ -43,6 +43,8 @@ from tests.stub_tools import StubTools
 AT = "2026-11-26T07:35:12.345Z"
 SESSION = "sess-a"
 CONFIG = "c" * 64
+# How a run saves the claim check that judges it.
+CLAIMS_CHECK = {"name": CLAIMS_REF.name, "hash": CLAIMS_REF.hash}
 PORTABLE = "p" * 64
 REVISION = "unknown"
 WALL = {"adapter": "fake"}
@@ -223,7 +225,12 @@ class History:
         if not self.events:
             self.add("session_started", {"channel": "terminal", "conversation": "s"})
         self.run_id, self.step = run_id, None
-        started = {"config_id": config_id, "trigger": "message", "private": private}
+        started = {
+            "config_id": config_id,
+            "trigger": "message",
+            "private": private,
+            "check": CLAIMS_CHECK,
+        }
         self.add("run_started", started)
         self.said(text, native_id)
         return self

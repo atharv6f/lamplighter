@@ -401,10 +401,10 @@ def job_spec(
 
 
 def _check_of(row: OccurrenceRow, job: ScheduledJob) -> CheckRef:
-    if job.check == CLAIMS:
+    # A row whose check was missing is refused before the job's run starts,
+    # so only your replies to its notice run in its session, and they are
+    # judged by the claim check whatever the spec says. A row from before
+    # checks names the claim check.
+    if job.check == CLAIMS or row.check_hash is None or row.check_hash == MISSING_CHECK:
         return CLAIMS_REF
-    if row.check_hash is None or row.check_hash == MISSING_CHECK:
-        # A row from before checks names the claim check, and one whose
-        # check was missing is refused before it starts.
-        raise ValueError(f"the row {row.key} starts with no hash of its check")
     return CheckRef(job.check, row.check_hash)

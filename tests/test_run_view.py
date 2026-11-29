@@ -15,7 +15,7 @@ from lamplighter.core.run_view import (
     view_of,
 )
 from lamplighter.ports import Event, Failure, Stamp, TextPart, Usage
-from tests.run_history import CONFIG, History, call, unparsed
+from tests.run_history import CLAIMS_CHECK, CONFIG, History, call, unparsed
 
 
 def view(history: History) -> RunView:
@@ -511,7 +511,8 @@ def stamped(sent_at: str, seen_at: str, job_id: str | None) -> Stamp | None:
     history = History()
     history.add("session_started", {"channel": "jobs", "conversation": "s"})
     history.run_id = "run-1"
-    history.add("run_started", {"config_id": CONFIG, "trigger": "job"})
+    started = {"config_id": CONFIG, "trigger": "job", "check": CLAIMS_CHECK}
+    history.add("run_started", started)
     message = {
         "text": "Brief.",
         "outside": False,

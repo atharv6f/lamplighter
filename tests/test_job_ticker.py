@@ -575,3 +575,19 @@ def test_a_job_s_run_names_its_check_with_the_hash_kept_at_the_claim(
         spec.config_id,
         claims.config_id,
     )
+
+
+def test_a_session_whose_check_was_missing_still_gets_a_spec(tmp_path: Path) -> None:
+    # The row was refused, but your reply to its notice runs in its session.
+    config = service_config(tmp_path)
+    tooling = tooling_for(config, StubTools(FakeClock()))(InMemoryBlobStore(MOST))
+    refused = dataclasses.replace(
+        job_row('check = "notes-tidy"'),
+        v=2,
+        check_hash="missing",
+        state="refused",
+        reason="check_missing",
+    )
+    assert job_spec(config, refused, tooling, tooling, "rev", False).check == (
+        CLAIMS_REF
+    )

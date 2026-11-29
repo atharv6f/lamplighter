@@ -151,7 +151,7 @@ def test_a_job_s_run_is_judged_by_the_check_it_names_as_claimed(
         return await ended(running)
 
     assert asyncio.run(scene()) == 0
-    (ref, result), *_ = check.calls
+    ((ref, result),) = check.calls
     assert ref == CheckRef("notes-tidy", held.hash)
     assert result.job_id == "notes"
     (reply,) = sent_starting(made.api, "Answer 1.")

@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from lamplighter.core.event_types import READ_VERSION, SESSION_STARTED
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import in_run
-from lamplighter.core.run_spec import RunSpec
+from lamplighter.core.run_spec import CLAIMS_REF, RunSpec
 from lamplighter.core.run_view import RunView
 from lamplighter.core.user_message import user_message_payload
 from lamplighter.ports import (
@@ -68,6 +68,11 @@ async def start_run(
     in the log.
     """
     first = messages[0].inbound
+    from_job = first.channel == JOBS_CHANNEL
+    # The spec's check judges only a run its job's own brief starts: any
+    # other run in a job's session, such as your reply, gets the claim
+    # check, so a job's script never judges what you asked yourself.
+    check = spec.check if from_job else CLAIMS_REF
     run_id = deps.ids.new_id()
     at = utc_text(deps.clock.now())
     batch: list[NewEvent] = []
@@ -81,7 +86,8 @@ async def start_run(
                 "config_id": spec.config_id,
                 "portable_config_id": spec.portable_config_id,
                 "code_revision": spec.code_revision,
-                "trigger": "job" if first.channel == JOBS_CHANNEL else "message",
+                "trigger": "job" if from_job else "message",
+                "check": {"name": check.name, "hash": check.hash},
                 "wall": spec.wall,
                 "private": spec.private,
             },

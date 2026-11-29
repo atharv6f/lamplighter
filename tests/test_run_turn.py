@@ -50,6 +50,7 @@ from tests.loop_kit import MAX_RECORD_BYTES, Loop, in_memory
 from tests.model_by_request import ModelByRequest, assistant_turns
 from tests.model_samples import PROFILE
 from tests.run_history import (
+    CLAIMS_CHECK,
     CONFIG,
     MODEL_NAME,
     PORTABLE,
@@ -167,7 +168,7 @@ EXPECTED: list[tuple[object, ...]] = [
     (2, "run_started",
      {"config_id": CONFIG, "portable_config_id": PORTABLE,
       "code_revision": REVISION, "trigger": "message", "wall": WALL,
-      "private": False},
+      "private": False, "check": CLAIMS_CHECK},
      RUN, None, MESSAGE_ID, None, FIRST_AT),
     (3, "user_message", SAID, RUN, None, None, None, FIRST_AT),
     (4, "route_decided", CHOSEN, RUN, None, None, None, FIRST_AT),
