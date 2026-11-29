@@ -56,6 +56,7 @@ from lamplighter.ports import (
     MemoryStore,
     ModelClient,
     Outbox,
+    Screen,
     ToolEntry,
     ToolProvider,
     TraceCursor,
@@ -155,11 +156,13 @@ class ChatParts:
     a client for each model entry of the settings, by its name, and
     `health` the health check of each that runs as a server on this Mac.
     `private_tooling` builds the same tools with web access closed, for a
-    private session.
+    private session. `screen` is the screen of the settings, or None when
+    it is off.
     """
 
     models: Mapping[str, ModelClient]
     health: Mapping[str, HealthCheck]
+    screen: Screen | None
     tooling: Callable[[BlobStore], Tooling]
     private_tooling: Callable[[BlobStore], Tooling]
     clock: Clock
@@ -309,6 +312,7 @@ async def _serve(
         ),
         undoer=tooling.undoer,
         child_tools=ChildToolsMap(read_only_child(tooling.tools)),
+        screen=parts.screen,
     )
     projector = TraceProjector(stores.log, parts.sink, parts.cursor)
     failed = await _talk(
@@ -557,6 +561,7 @@ def run_spec(
             config.memory,
             config.sub_runs,
             offered,
+            config.screen,
         ),
         portable_config_id=(
             config_record_id(config_record(config))
@@ -588,6 +593,7 @@ def run_spec(
         sub_runs=offered,
         max_sub_runs=config.sub_runs.max_per_run,
         sub_run_output_cap=config.tools.output_cap_chars,
+        screen=config.screen if config.screen.enabled else None,
     )
 
 

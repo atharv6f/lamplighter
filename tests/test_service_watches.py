@@ -240,3 +240,23 @@ def test_while_another_program_reads_the_bot_the_fail_url_is_pinged(
     assert set(web.asked[:first_fail]) == {URL}
     assert first_fail * PING_EVERY_S >= TAKEN_AFTER_S
     assert made.api.sent_texts().count(TAKEN_NOTICE) == 1
+
+
+def test_the_running_service_tells_of_the_screen_down(short_tmp: Path) -> None:
+    async def scene(made: Served) -> int:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        for _ in range(DOWN_AFTER_TICKS + 1):
+            await made.clock.advance(TICK_S)
+        await until_in_time(
+            lambda: told(made, "Screen is not answering."), made.clock, "tell"
+        )
+        stop_politely()
+        return await ended(running)
+
+    screen = Program()
+    screen.up = False
+    made = served(short_tmp)
+    made = dataclasses.replace(
+        made, parts=dataclasses.replace(made.parts, screen_health=screen)
+    )
+    assert asyncio.run(scene(made)) == 0

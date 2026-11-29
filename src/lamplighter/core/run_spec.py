@@ -7,6 +7,7 @@ from lamplighter.core.context_settings import ContextSettings
 from lamplighter.core.memory_settings import MemorySettings
 from lamplighter.core.policy import Rule
 from lamplighter.core.route_table import NamedModel, Route
+from lamplighter.core.screen_settings import ScreenSettings
 from lamplighter.ports import JsonObject
 
 type RunKind = Literal["chat", "trial"]
@@ -80,6 +81,10 @@ class RunSpec:
     to `sub_run_output_cap` characters. `sub_run_kind` is the kind of a
     child's run, and None for a run that is no child. `depth` is 0 for a
     run that is no child, and one more than its parent's for a child.
+
+    `screen` is the screen's settings when the screen is on, and None when
+    it is off. With it on, every tainting result is read by the screen
+    before a model sees it.
     """
 
     config_id: str
@@ -111,6 +116,7 @@ class RunSpec:
     sub_run_output_cap: int = 0
     sub_run_kind: str | None = None
     depth: int = 0
+    screen: ScreenSettings | None = None
 
     def model(self, name: str) -> NamedModel:
         """Give the model entry of this name. The settings name each one once."""

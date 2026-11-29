@@ -51,6 +51,7 @@ from lamplighter.adapters.harbor_jobs import HarborJobs, HarborPaths
 from lamplighter.adapters.heartbeat_ping import PING_NAME, HeartbeatPing, has_ping_form
 from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryEventLog
 from lamplighter.adapters.memory_files import FileMemoryStore, append_change
+from lamplighter.adapters.mlx_screen import MlxScreen, ScreenServerSpec
 from lamplighter.adapters.openai_chat import OpenAIChatModel, port_owner
 from lamplighter.adapters.phoenix import PhoenixHealth, PhoenixSink
 from lamplighter.adapters.redacting import (
@@ -171,8 +172,11 @@ from lamplighter.app.undo import UndoParts, add_undo_parts, undo_command
 from lamplighter.app.weights_hash import weights_hash
 from lamplighter.bench import TrialRecord
 from lamplighter.core import (
+    RUN_PORTS,
+    SCREEN_HOME,
     SPAN_LAYOUT,
     UPCASTERS,
+    ScreenSettings,
     described,
     front_texts,
     offered_sub_runs,
@@ -235,13 +239,36 @@ def build_models(config: Config, key: Secret | None, clock: Clock) -> ModelSet:
             call_markers=server.call_markers,
         )
     clients.update(local)
+    screen = build_screen(config.screen, clock)
 
     async def close() -> None:
         await http.aclose()
         for client in local.values():
             await client.aclose()
+        if screen is not None:
+            await screen.aclose()
 
-    return ModelSet(clients, dict(local), close)
+    return ModelSet(clients, dict(local), close, screen, screen)
+
+
+def build_screen(settings: ScreenSettings, clock: Clock) -> MlxScreen | None:
+    """Build the screen of the settings, or None when it is off.
+
+    A run finds its own adapter on whichever of the screen's run ports
+    serves it, so the service's servers and the bench's both serve it.
+    """
+    if not settings.enabled:
+        return None
+    spec = ScreenServerSpec(
+        screen_home=os.path.expanduser(SCREEN_HOME),
+        server_dir=os.path.expanduser(settings.server_dir),
+        weights_sha256=settings.weights_sha256,
+        adapter_sha256=settings.adapter_sha256,
+        yes_token_id=settings.yes_token_id,
+        concurrency=settings.concurrency,
+        ports=RUN_PORTS,
+    )
+    return MlxScreen(spec, port_owner, clock)
 
 
 def needs_key(config: Config) -> bool:
@@ -689,6 +716,8 @@ def service_parts(
         cursor=trace_cursor(config),
         code_revision=code_revision(REPO_ROOT),
         pid=os.getpid(),
+        screen=models.screen,
+        screen_health=models.screen_health,
     )
 
 
@@ -1016,6 +1045,7 @@ def chat_parts(
     return ChatParts(
         models.clients,
         models.health,
+        models.screen,
         tooling,
         private_tooling,
         clock,

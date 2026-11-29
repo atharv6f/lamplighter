@@ -154,6 +154,7 @@ EVENT_TYPES: frozenset[str] = frozenset(
         "answer_not_taken",
         "undo_planned",
         "effects_undone",
+        "screen_result",
     }
 )
 

@@ -20,6 +20,7 @@ from lamplighter.ports import (
     MemoryStore,
     ModelClient,
     Outbox,
+    Screen,
     ToolProvider,
     Undoer,
 )
@@ -42,7 +43,10 @@ class Deps:
     out. `undoer` puts the work folder's paths back for an undo you said
     yes to. A caller that never undoes, such as a trial of the bench,
     leaves it out. `child_tools` builds the tools of a sub-run's child,
-    and a caller that offers no sub-run leaves it out.
+    and a caller that offers no sub-run leaves it out. `screen` scores
+    tainting results for text aimed at an agent. A caller whose settings
+    keep the screen off leaves it out, and with the screen on and none
+    given, each result is saved as not screened.
     """
 
     log: EventLog
@@ -62,3 +66,4 @@ class Deps:
     daily_cap: Callable[[], Awaitable[CapsReached | Failure]] = never_reached
     undoer: Undoer | None = None
     child_tools: ChildTools = NO_CHILD_TOOLS
+    screen: Screen | None = None

@@ -65,6 +65,7 @@ from lamplighter.core.run_view import (
     RunReason,
     RunView,
 )
+from lamplighter.core.screen_pending import UnscreenedResult
 from lamplighter.core.typed_answer import typed_answer
 from lamplighter.core.undo_pending import PendingUndo
 from lamplighter.ports import (
@@ -241,6 +242,13 @@ class TakeMessages:
 
 
 @dataclass(frozen=True, slots=True)
+class ScreenResults:
+    """Have the screen read the tainting results no model has seen yet."""
+
+    results: tuple[UnscreenedResult, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class CallModel:
     """Ask the model for the next reply."""
 
@@ -273,6 +281,7 @@ type Move = (
     | Expire
     | Wait
     | TakeMessages
+    | ScreenResults
     | CallModel
     | Escalate
 )
@@ -403,7 +412,7 @@ def _in_open_run(
     hit = first_limit_reached(view, spec)
     if hit is not None:
         return _limit_end(hit)
-    return _before_the_call(view, rows, caps)
+    return _before_the_call(view, rows, spec, caps)
 
 
 def _ending_move(
@@ -580,11 +589,13 @@ def _limit_end(hit: LimitHit) -> EndRun:
 
 
 def _before_the_call(
-    view: RunView, rows: Sequence[InboxEntry], caps: CapsReached
+    view: RunView, rows: Sequence[InboxEntry], spec: RunSpec, caps: CapsReached
 ) -> Move:
     # Messages are taken first, so a message that came after the cap is
     # saved, and the notice answers it. Only a run with no model call yet
-    # is held to the runs cap: it is the one that is one too many.
+    # is held to the runs cap: it is the one that is one too many. The
+    # screen reads last, after every row that ends the run or takes a
+    # message, so its notes are in the first request that holds a result.
     messages = tuple(row for row in rows if row.inbound.kind == "message")
     if messages:
         return TakeMessages(messages)
@@ -593,6 +604,8 @@ def _before_the_call(
         return EndRun("limit", "daily_cap", "notice", notice)
     if caps.runs is not None and view.step == 0:
         return EndRun("limit", "daily_cap", "notice", daily_runs_notice(caps.runs))
+    if spec.screen is not None and view.unscreened:
+        return ScreenResults(view.unscreened)
     return CallModel()
 
 

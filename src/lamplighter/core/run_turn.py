@@ -32,6 +32,7 @@ from lamplighter.core.next_move import (
     RunCall,
     RunCheck,
     SaveAnswer,
+    ScreenResults,
     SetAside,
     SettleEffect,
     StartRun,
@@ -53,6 +54,7 @@ from lamplighter.core.run_ending import TurnEnd, close_run, end_run
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_tools import run_tools
 from lamplighter.core.run_view import RunView, view_of
+from lamplighter.core.screen_move import screen_results
 from lamplighter.core.sub_run_carry import carry_child
 from lamplighter.core.tool_descriptions import described
 from lamplighter.core.tool_step import answer_call
@@ -187,7 +189,7 @@ async def _carry_out(
     match move:
         case FinishRouting() | DropStops() | StartRun() | TakeMessages():
             return await _routing_move(session_id, view, move, spec, deps)
-        case CallModel() | Escalate():
+        case CallModel() | Escalate() | ScreenResults():
             return await _model_move(session_id, view, move, events, tools, spec, deps)
         case RunCall() | SettleEffect():
             return await _tool_move(session_id, view, move, entries, spec, deps)
@@ -223,7 +225,7 @@ async def _closing_move(
 async def _model_move(
     session_id: str,
     view: RunView,
-    move: CallModel | Escalate,
+    move: CallModel | Escalate | ScreenResults,
     events: tuple[Event, ...],
     tools: tuple[ToolSpec, ...],
     spec: RunSpec,
@@ -231,6 +233,9 @@ async def _model_move(
 ) -> Failure | None:
     if isinstance(move, Escalate):
         return await _escalate(session_id, view, move, spec, deps)
+    # The screen reads each new tainting result before any model sees it.
+    if isinstance(move, ScreenResults):
+        return await screen_results(session_id, view, move, spec, deps)
     # A new choice ends the move. The loop builds the view again, and the
     # next move calls the model it names.
     answer = await route_step(session_id, view, spec, deps, None)

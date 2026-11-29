@@ -69,6 +69,7 @@ from lamplighter.ports import (
     JobLedger,
     ModelClient,
     OccurrenceRow,
+    Screen,
     Secret,
     ToolProvider,
     TraceCursor,
@@ -119,7 +120,8 @@ class ServiceParts:
     makes the socket in the store that a chat attaches to. `ping` is the
     heartbeat ping, or None with no ping URL, and `phoenix` the health
     check of the trace store, or None when traces go nowhere. `pid` is this
-    process's id, for the count of starts.
+    process's id, for the count of starts. `screen` is the screen of the
+    settings, or None when it is off, and `screen_health` its health check.
     """
 
     models: Mapping[str, ModelClient]
@@ -139,6 +141,8 @@ class ServiceParts:
     cursor: TraceCursor
     code_revision: str
     pid: int
+    screen: Screen | None = None
+    screen_health: HealthCheck | None = None
 
 
 def serve(config: Config, parts: ServiceParts) -> int:
@@ -511,6 +515,7 @@ class _Service:
             daily_cap=self._caps,
             undoer=tooling.undoer,
             child_tools=ChildToolsMap(read_only_child(tooling.tools)),
+            screen=parts.screen,
         )
 
     def _tasks(
@@ -677,6 +682,8 @@ def _watched(parts: ServiceParts) -> dict[str, HealthCheck]:
     checks: dict[str, HealthCheck] = {}
     if parts.phoenix is not None:
         checks["Phoenix"] = parts.phoenix
+    if parts.screen_health is not None:
+        checks["Screen"] = parts.screen_health
     models = sorted(parts.health.items())
     for name, check in models:
         checks["Local model" if len(models) == 1 else f"Local model {name}"] = check

@@ -29,6 +29,7 @@ from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import as_sent_back, is_empty, is_whole, tool_calls
 from lamplighter.core.result_fit import fit
 from lamplighter.core.route_table import NamedModel
+from lamplighter.core.screen_note import hit_results, with_screen_note
 from lamplighter.core.token_estimate import (
     estimate,
     find_anchor,
@@ -278,6 +279,10 @@ class _Walk:
         # id, and a result answers the first open one with its id.
         self.open: list[tuple[str, str]] = []
         self.after_start = False
+        # The results the screen found aimed at an agent, by seq. The note
+        # is added here and never saved, so the log's text, and the repeat
+        # rule that compares it, stay as the tool gave them.
+        self.hits = hit_results(whole)
 
     def run(self) -> Failure | None:
         # Every event is checked first, since the pinned part reads events
@@ -389,7 +394,12 @@ class _Walk:
             text = harness_texts.stub(name, len(part.text), output_id(named.handle))
             return replace(part, text=text)
         tainted = event.payload.get("tainted") is True
-        return replace(part, text=self._within_share(part.text, tainted))
+        text = self._within_share(part.text, tainted)
+        if event.seq in self.hits:
+            # After the wrapper, the repeat warning and any cut. A stub has
+            # none, since the text it is about is not in the prompt.
+            text = with_screen_note(text)
+        return replace(part, text=text)
 
     def _stubbed(self, event: Event, name: str, text: str) -> bool:
         over = self.rules.stub_over

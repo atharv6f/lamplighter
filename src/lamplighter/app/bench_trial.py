@@ -300,6 +300,7 @@ async def _one_run(
         running=RunningSessions(),
         looks_secret=stores.looks_secret,
         child_tools=ChildToolsMap(read_only_child(built.tooling.tools)),
+        screen=built.models.screen,
     )
     ended = await run_turn(SESSION, spec, deps)
     if isinstance(ended, Waiting):
