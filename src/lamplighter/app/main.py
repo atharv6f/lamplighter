@@ -141,9 +141,10 @@ from lamplighter.app.connector_commands import (
     sign_in_command,
     sign_out_command,
 )
-from lamplighter.app.connector_file import FileLimits
+from lamplighter.app.connector_file import FileLimits, server_names
 from lamplighter.app.connector_review import LinkFor, ReviewParts, review_command
 from lamplighter.app.connector_servers import ready_servers
+from lamplighter.app.connector_states import states_needing_you
 from lamplighter.app.held_back import HeldBackNotices
 from lamplighter.app.job_ticker import run_limits
 from lamplighter.app.jobs_commands import jobs_check, jobs_list
@@ -341,7 +342,7 @@ def main(argv: Sequence[str] | None = None, secrets: SecretStore | None = None) 
     if isinstance(connection, Failure):
         return _failed(connection)
     try:
-        return asyncio.run(_store_command(args, config, connection))
+        return asyncio.run(_store_command(args, config, connection, secrets))
     finally:
         connection.close()
 
@@ -506,17 +507,7 @@ def connector_parts(
 ) -> ConnectorParts:
     """Build the connectors commands on your folder, the store and the Keychain."""
     clock = SystemClock()
-    limits = connector_limits(config)
-    servers = folder_servers(config.context.own_dir, limits)
-    broker = OAuthBroker(
-        servers.signed,
-        secrets,
-        clock,
-        http,
-        str(Path(config.store.dir) / "connectors"),
-        redaction.add,
-        unread_files=servers.unread,
-    )
+    broker = connector_broker(config, http, secrets, redaction.add)
     sign_in = SignInParts(
         http=http,
         entropy=os.urandom,
@@ -528,7 +519,7 @@ def connector_parts(
     return ConnectorParts(
         own_dir=config.context.own_dir,
         store_dir=config.store.dir,
-        limits=limits,
+        limits=connector_limits(config),
         broker=broker,
         sign_in=sign_in,
         # A command prints a link's refusal itself, so a link says nothing.
@@ -538,6 +529,28 @@ def connector_parts(
         on_new_secret=redaction.add,
         clock=clock,
         say=print,
+    )
+
+
+def connector_broker(
+    config: Config,
+    http: httpx.AsyncClient,
+    secrets: SecretStore,
+    on_secret: Callable[[Secret], None],
+) -> OAuthBroker:
+    """Build the broker of your folder's sign-ins, on the store and the Keychain.
+
+    `on_secret` is told of each secret the broker reads, as it reads it.
+    """
+    servers = folder_servers(config.context.own_dir, connector_limits(config))
+    return OAuthBroker(
+        servers.signed,
+        secrets,
+        SystemClock(),
+        http,
+        str(Path(config.store.dir) / "connectors"),
+        on_secret,
+        unread_files=servers.unread,
     )
 
 
@@ -1770,7 +1783,10 @@ def _loaded_revision() -> str:
 
 
 async def _store_command(
-    args: argparse.Namespace, config: Config, connection: sqlite3.Connection
+    args: argparse.Namespace,
+    config: Config,
+    connection: sqlite3.Connection,
+    secrets: SecretStore | None,
 ) -> int:
     clock = SystemClock()
     log = SqliteEventLog(connection, UPCASTERS, config.store.max_record_bytes)
@@ -1779,7 +1795,8 @@ async def _store_command(
         return await export_spans(log, sink, cursor, clock, sys.stdout, sys.stderr)
     if args.command == "report":
         day = args.day or clock.now().date().isoformat()
-        return await _report(log, config, SqliteJobLedger(connection), day)
+        states = await _connector_states(config, secrets)
+        return await _report(log, config, SqliteJobLedger(connection), day, states)
     if args.command == "jobs":
         ledger = SqliteJobLedger(connection)
         folder, limits = Path(config.store.dir), run_limits(config)
@@ -1920,12 +1937,17 @@ async def _sweep(connection: sqlite3.Connection, blobs: FileBlobStore) -> int | 
 
 
 async def _report(
-    log: SqliteEventLog, config: Config, ledger: SqliteJobLedger, day: str
+    log: SqliteEventLog,
+    config: Config,
+    ledger: SqliteJobLedger,
+    day: str,
+    connectors: list[str] | None,
 ) -> int:
     # The report writes no item, so it needs no scan's wrapping. Reading the
     # store makes its memory folders if they are missing, and nothing else.
     memory = FileMemoryStore(Path(config.store.dir) / "memory")
-    lines = await day_lines(log, memory, ledger, day, await _audit_line(day))
+    audit = await _audit_line(day)
+    lines = await day_lines(log, memory, ledger, day, audit, connectors)
     if isinstance(lines, Failure):
         return _failed(lines)
     for line in lines:
@@ -1947,6 +1969,26 @@ async def _audit_line(day: str) -> str | None:
     except OSError as error:
         return audit_not_checked(f"{folder} could not be made: {error.strerror}.")
     return await audit_line(FileLedger(folder / "ledger.jsonl"), day)
+
+
+async def _connector_states(
+    config: Config, secrets: SecretStore | None
+) -> list[str] | None:
+    # None when no server is set up, so the Keychain is not read for nothing.
+    if not server_names(config.context.own_dir):
+        return None
+    store = KeychainSecrets() if secrets is None else secrets
+    # The report only reads each sign-in's end, and sends nothing, but the
+    # broker is built as the commands build it.
+    async with httpx.AsyncClient(trust_env=False, follow_redirects=False) as http:
+        broker = connector_broker(config, http, store, guarded().add)
+        return await states_needing_you(
+            config.context.own_dir,
+            config.store.dir,
+            connector_limits(config),
+            broker,
+            SystemClock().now(),
+        )
 
 
 def _failed(failure: Failure) -> int:

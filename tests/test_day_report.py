@@ -5,7 +5,7 @@ from typing import Any
 
 from lamplighter.core import DayReport
 from lamplighter.core.harness_texts import CHECK_NOT_RUN
-from lamplighter.ports import Event, Failure, TextPart
+from lamplighter.ports import Event, Failure, TextPart, ToolCallPart
 from tests.span_kit import START, MadeUpLog, MadeUpRun, tool_call
 
 DAY = "2026-11-26"
@@ -404,3 +404,80 @@ def test_the_audit_s_line_comes_last_under_checks() -> None:
         "  unknown 0 (not run 0, the check could not tell 0)",
         "  Made-up audit line.",
     ]
+
+
+def connector_calls(events: list[Event], day: str = DAY) -> list[str]:
+    counts = DayReport(day, None)
+    for event in events:
+        counts.count(event)
+    return counts.connector_calls()
+
+
+def answered_through(
+    run: MadeUpRun, reply: Event, call: ToolCallPart, **more: Any
+) -> None:
+    """Save a result of `call` with no intent, caused by its reply as the loop does."""
+    run.result(call, cause=reply.event_id, **more)
+
+
+def test_connector_calls_are_counted_by_server_and_how_each_ended() -> None:
+    log = MadeUpLog()
+    run = one_run(log)
+    listed = tool_call("c1", "notes__list_notes")
+    added = tool_call("c2", "notes__add_note", title="Made up.")
+    refused = tool_call("c3", "notes__add_note", title="Made up too.")
+    down = tool_call("c4", "calendar__list_events")
+    invented = tool_call("c5", "notes__made_up")
+    local = tool_call("c6", "note", n=1)
+    run.request()
+    reply = run.reply(
+        listed, added, refused, down, invented, local, reason="tool_calls"
+    )
+    answered_through(run, reply, listed)
+    intent = run.intent(added, "compensable", cause=reply.event_id)
+    run.result(added, cause=intent.event_id)
+    answered_through(run, reply, refused, harness="denied", text="No.")
+    intent = run.intent(down, cause=reply.event_id)
+    run.result(down, failure_kind="unreachable", cause=intent.event_id)
+    # The model named a tool that is not there: no server was called.
+    answered_through(run, reply, invented, harness="unknown_tool", text="No such.")
+    intent = run.intent(local, cause=reply.event_id)
+    run.result(local, cause=intent.event_id)
+    run.answered()
+    run.end()
+
+    assert connector_calls(log.events) == [
+        "calendar calls: unreachable 1",
+        "notes calls: denied 1, done 2",
+    ]
+
+
+def test_a_day_with_no_connector_call_has_no_connector_line() -> None:
+    assert connector_calls(made_up_day().events) == []
+
+
+def test_a_connector_call_counts_on_the_day_of_its_result() -> None:
+    log = MadeUpLog()
+    run = log.run()
+    run.start(at_ms=at("2026-11-26T23:59:58"))
+    call = tool_call("c1", "notes__list_notes")
+    run.request(at_ms=at("2026-11-26T23:59:59"))
+    reply = run.reply(call, reason="tool_calls", at_ms=at("2026-11-26T23:59:59"))
+    run.result(call, cause=reply.event_id, at_ms=at("2026-11-27T00:00:01"))
+    run.end(at_ms=at("2026-11-27T00:00:02"))
+    assert connector_calls(log.events) == []
+    assert connector_calls(log.events, "2026-11-27") == ["notes calls: done 1"]
+
+
+def test_a_result_is_named_only_through_its_own_reply_or_intent() -> None:
+    log = MadeUpLog()
+    run = one_run(log)
+    first = tool_call("c1", "notes__list_notes")
+    run.request()
+    run.reply(first, reason="tool_calls")
+    run.request()
+    newer = run.reply(tool_call("c1", "notes__add_note"), reason="tool_calls")
+    # A result whose cause is no kept reply and no kept intent names nothing.
+    run.result(first, cause="sess-a:made-up")
+    run.result(first, cause=newer.event_id)
+    assert connector_calls(log.events) == ["notes calls: done 1"]
