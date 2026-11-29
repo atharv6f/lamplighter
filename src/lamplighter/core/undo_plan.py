@@ -1,0 +1,275 @@
+"""Works out what an undo would do with each effect in its scope. Pure.
+
+The planner never reads the disk. It is given the effects, their change
+sets and the work folder as it is now, and walks the effects newest first,
+keeping the folder as it would be once each newer effect is undone. So an
+older effect is judged against the folder it would really meet.
+"""
+
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Literal
+
+from lamplighter.core.claim_check import SHELL
+from lamplighter.ports import ChangeSet, Effect, Entry, PathChange, entries_match
+
+type UndoHeading = Literal["will_undo", "changed_since", "cannot_undo"]
+
+# The tool name of the rows an undo begins for itself. An undo is never
+# undone in turn: its effects are put back by running the command again.
+UNDO_TOOL = "undo"
+NOT_KNOWN = "its outcome is not known"
+NOT_UNSENT = "a message to someone cannot be unsent"
+NO_MAKING_UP = "its tool gives no way to make up for it"
+
+
+@dataclass(frozen=True, slots=True)
+class UndoScope:
+    """What an undo was asked to cover, as the command named it.
+
+    `run` is the run's number in its session, counted from 1, with
+    `and_later` for that run and every run after it. `effect_id` is set in
+    place of `run` for an undo of one effect.
+    """
+
+    run: int | None
+    and_later: bool
+    effect_id: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class FolderMode:
+    """A folder an undo writes in that is not one of its paths, and its mode then."""
+
+    path: str
+    mode: int
+
+
+@dataclass(frozen=True, slots=True)
+class UndoItem:
+    """What the plan does with one effect, under one heading.
+
+    `command` is the shell line of a command, or None. A "will undo" item
+    has every path it writes in `paths`, and in `folders` each folder it
+    writes in or removes from that is not one of them, with the mode that
+    folder has once the newer items are done. The other headings have a
+    reason and no paths.
+    """
+
+    effect_id: int
+    effect_key: str
+    tool: str
+    target: str
+    command: str | None
+    heading: UndoHeading
+    reason: str | None
+    paths: tuple[PathChange, ...] = ()
+    folders: tuple[FolderMode, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class UndoPlan:
+    """What undoing a scope would do, one item an effect, newest effect first."""
+
+    session_id: str
+    scope: UndoScope
+    items: tuple[UndoItem, ...]
+    v: int = 1
+
+
+def undo_scope(effects: Iterable[Effect]) -> tuple[Effect, ...]:
+    """Give the effects an undo looks at, in effect id order.
+
+    `effects` are the rows the command named. A read changed nothing, an
+    undo's own row is not undone, and a row that is undone already, that
+    failed, or that was settled as never having happened has nothing to
+    put back. What is left is done, settled as having happened, or not
+    known.
+    """
+    return tuple(
+        sorted(
+            (effect for effect in effects if _in_scope(effect)),
+            key=lambda effect: effect.effect_id,
+        )
+    )
+
+
+def _in_scope(effect: Effect) -> bool:
+    if effect.action.action_class == "read" or effect.action.tool == UNDO_TOOL:
+        return False
+    match effect.state:
+        case "undone" | "failed":
+            return False
+        case "resolved":
+            return effect.resolution is not None and effect.resolution.happened
+        case "done" | "intended" | "unknown":
+            return True
+
+
+def undo_plan(
+    session_id: str,
+    scope: UndoScope,
+    effects: Sequence[Effect],
+    changes: Mapping[int, ChangeSet],
+    now: Mapping[str, Entry],
+) -> UndoPlan:
+    """Give the plan of undoing the effects, each under its one heading.
+
+    `effects` are the scope, `changes` the change set of each of them by
+    effect id, and `now` every entry of the work folder now. An effect is
+    undone whole or not at all, and only when every path it changed is
+    still what it made it.
+    """
+    state = dict(now)
+    items: list[UndoItem] = []
+    for effect in sorted(effects, key=lambda effect: effect.effect_id, reverse=True):
+        items.append(_item(effect, changes[effect.effect_id], state))
+    return UndoPlan(session_id=session_id, scope=scope, items=tuple(items))
+
+
+def _item(effect: Effect, change_set: ChangeSet, state: dict[str, Entry]) -> UndoItem:
+    """Judge one effect against the folder as it would be, and update that folder.
+
+    The first rule that holds decides the heading. Only "will undo"
+    changes `state`, to each path's "before".
+    """
+    reason = _cannot_undo(effect, change_set)
+    if reason is not None:
+        return _judged(effect, "cannot_undo", reason)
+    paths = change_set.changes
+    reason = _changed_since(paths, state) or _misfit(paths, state)
+    if reason is not None:
+        return _judged(effect, "changed_since", reason)
+    folders = _folders(paths, state)
+    for change in paths:
+        if change.before is None:
+            state.pop(change.path, None)
+        else:
+            state[change.path] = change.before
+    return _judged(effect, "will_undo", None, paths, folders)
+
+
+def _cannot_undo(effect: Effect, change_set: ChangeSet) -> str | None:
+    if effect.state in ("intended", "unknown"):
+        return NOT_KNOWN
+    if effect.action.action_class == "external_message":
+        return NOT_UNSENT
+    if effect.action.action_class == "compensable":
+        return NO_MAKING_UP
+    return change_set.reason
+
+
+def _changed_since(
+    paths: Sequence[PathChange], state: Mapping[str, Entry]
+) -> str | None:
+    """Name the first path, in path order, that is no longer what the effect made it."""
+    for change in paths:
+        if not entries_match(state.get(change.path), change.after):
+            return f"{change.path} changed after the run"
+    return None
+
+
+def _misfit(paths: Sequence[PathChange], state: Mapping[str, Entry]) -> str | None:
+    """Name the first path whose folder would not take the effect's undo.
+
+    A path to make needs a folder to go in: one in `state`, or one this
+    effect makes. A folder to remove must hold nothing this effect does
+    not remove. Without this, an older effect could be undone into a
+    folder that only a newer effect, left as it is, would have made.
+    """
+    by_path = {change.path: change for change in paths}
+    misfits = [
+        change.path
+        for change in paths
+        if change.before is not None
+        and not _folder_there(_parent(change.path), by_path, state)
+    ]
+    removed = {change.path for change in paths if _removes_folder(change)}
+    if removed:
+        misfits.extend(
+            path
+            for path in state
+            if _below_any(path, removed) and _kept(by_path.get(path))
+        )
+    if not misfits:
+        return None
+    return f"the folder of {min(misfits)} changed after the run"
+
+
+def _folder_there(
+    folder: str, by_path: Mapping[str, PathChange], state: Mapping[str, Entry]
+) -> bool:
+    if folder == "":
+        return True
+    change = by_path.get(folder)
+    entry = state.get(folder) if change is None else change.before
+    return entry is not None and entry.kind == "dir"
+
+
+def _removes_folder(change: PathChange) -> bool:
+    """Say whether undoing the change takes away a folder that is there now."""
+    after, before = change.after, change.before
+    return (
+        after is not None
+        and after.kind == "dir"
+        and (before is None or before.kind != "dir")
+    )
+
+
+def _below_any(path: str, folders: set[str]) -> bool:
+    folder = _parent(path)
+    while folder != "":
+        if folder in folders:
+            return True
+        folder = _parent(folder)
+    return False
+
+
+def _kept(change: PathChange | None) -> bool:
+    """Say whether a path in a folder to remove would still be there after the undo."""
+    return change is None or change.before is not None
+
+
+def _folders(
+    paths: Sequence[PathChange], state: Mapping[str, Entry]
+) -> tuple[FolderMode, ...]:
+    """Give each folder the item writes in that is not its own path, with its mode.
+
+    The mode is the one in `state`, so once a newer item has put a
+    folder's mode back, this item ends with that mode too. The work folder
+    itself is none of them: it is no path, and an undo never changes it.
+    """
+    own = {change.path for change in paths}
+    parents = sorted({_parent(change.path) for change in paths} - own - {""})
+    folders: list[FolderMode] = []
+    for path in parents:
+        entry = state.get(path)
+        if entry is not None and entry.kind == "dir" and entry.mode is not None:
+            folders.append(FolderMode(path, entry.mode))
+    return tuple(folders)
+
+
+def _parent(path: str) -> str:
+    return path.rpartition("/")[0]
+
+
+def _judged(
+    effect: Effect,
+    heading: UndoHeading,
+    reason: str | None,
+    paths: tuple[PathChange, ...] = (),
+    folders: tuple[FolderMode, ...] = (),
+) -> UndoItem:
+    action = effect.action
+    command = action.args.get("command")
+    return UndoItem(
+        effect_id=effect.effect_id,
+        effect_key=effect.effect_key,
+        tool=action.tool,
+        target=action.target,
+        command=command if action.tool == SHELL and isinstance(command, str) else None,
+        heading=heading,
+        reason=reason,
+        paths=paths,
+        folders=folders,
+    )
