@@ -10,6 +10,7 @@ reply's time and the saved log, so a call run again after a kill writes
 the same values and finds the writes the first run made.
 """
 
+import dataclasses
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -35,6 +36,7 @@ from lamplighter.core.tool_step import harness_result, warned_if_repeated
 from lamplighter.core.your_words import tainted_at
 from lamplighter.ports import (
     Failure,
+    FailureKind,
     JsonObject,
     JsonValue,
     MemoryItem,
@@ -179,6 +181,9 @@ def _payload(view: RunView, call: OpenCall, done: _Done) -> JsonObject:
         "memory": done.memory,
     }
     if done.tainted:
+        # The text is in the wrapper for outside text, as a tool's outside
+        # result is, so the trace marks it the same way.
+        payload["outside"] = True
         payload["tainted"] = True
     return payload
 
@@ -190,14 +195,23 @@ async def _remember(view: RunView, work: _Call) -> _Done:
     if isinstance(stored, Failure):
         text = f"Not saved: memory could not be read ({stored.kind})."
         return _Done(text, True, not_saved)
-    decision = gate(made, stored.items, work.deps.looks_secret)
-    problem = await _carry_out(decision, stored.items, made.at, work.deps)
-    if problem is not None:
-        return _Done(problem, True, not_saved)
-    item_id = decision.item.id if decision.item is not None else None
-    text = remember_text(decision, made.replaces, made.max_per_run)
-    memory: JsonObject = {"item_id": item_id, "outcome": decision.outcome}
-    candidate = _candidate_payload(made, work, decision)
+    decided = gate(made, stored.items, work.deps.looks_secret)
+    if _is_new(decided) and decided.item is not None:
+        failed = await _put(decided.item, work.deps)
+        if failed is not None:
+            return failed
+    # The result and the candidate say what was written, not what the gate
+    # asked for: a move passed over or not reached is left out.
+    done = await _moves(decided, stored.items, made.at, work.deps)
+    item_id = decided.item.id if decided.item is not None else None
+    text = remember_text(done.decision, made.replaces, made.max_per_run)
+    if done.unfinished is not None:
+        text += (
+            f" Memory could not finish its other changes ({done.unfinished})."
+            " lamplighter memory check finishes them."
+        )
+    memory: JsonObject = {"item_id": item_id, "outcome": decided.outcome}
+    candidate = _candidate_payload(made, work, done.decision)
     return _Done(text, False, memory, candidate=candidate)
 
 
@@ -222,36 +236,73 @@ def _candidate(view: RunView, work: _Call) -> Candidate:
     )
 
 
-async def _carry_out(
-    decision: Decision, stored: tuple[MemoryItem, ...], at: str, deps: Deps
-) -> str | None:
-    """Write what the decision says, in order, and give a problem's text or None.
+def _is_new(decision: Decision) -> bool:
+    return decision.outcome != "rejected" and decision.reason != "already_saved"
 
-    A conflict on a retirement or a confirm is passed over: you changed
-    that item in between, by a command, and your change stands.
+
+async def _put(item: MemoryItem, deps: Deps) -> _Done | None:
+    """Save the decided item, and give the call's result if that failed."""
+    put = await deps.memory.put(item)
+    if not isinstance(put, Failure):
+        return None
+    not_saved: JsonObject = {"item_id": None, "outcome": "not_saved"}
+    if put.kind == "conflict":
+        text = "Not saved: an item with the same id holds other text."
+        return _Done(text, True, not_saved)
+    if put.effect == "unknown":
+        # The file may have landed, so the result names it.
+        text = (
+            f"Memory may or may not hold it: the write failed part way"
+            f" ({put.kind}). lamplighter memory list --all shows {item.id} if it"
+            " was saved."
+        )
+        return _Done(text, True, {"item_id": item.id, "outcome": "unknown"})
+    text = f"Not saved: memory could not be written ({put.kind})."
+    return _Done(text, True, not_saved)
+
+
+@dataclass(frozen=True, slots=True)
+class _Moved:
+    """The decision as carried out, and the kind of failure that stopped it."""
+
+    decision: Decision
+    unfinished: FailureKind | None
+
+
+async def _moves(
+    decision: Decision, stored: tuple[MemoryItem, ...], at: str, deps: Deps
+) -> _Moved:
+    """Make the retirements and the confirm the decision names, in order.
+
+    A conflict is passed over: you changed that item in between, by a
+    command, and your change stands. Any other failure stops the moves, and
+    `check` finishes the retirements left.
     """
-    item = decision.item
-    new = decision.outcome != "rejected" and decision.reason != "already_saved"
-    if new and item is not None:
-        put = await deps.memory.put(item)
-        if isinstance(put, Failure):
-            if put.kind == "conflict":
-                return "Not saved: an item with the same id holds other text."
-            return f"Not saved: memory could not be written ({put.kind})."
     by_id = {each.id: each for each in stored}
     moves: list[tuple[MemoryItem, MemoryItem]] = []
-    if item is not None:
+    if decision.item is not None:
+        new_id = decision.item.id
         moves += [
-            (by_id[old], retired(by_id[old], item.id, at)) for old in decision.replace
+            (by_id[old], retired(by_id[old], new_id, at)) for old in decision.replace
         ]
     if decision.confirm is not None:
         twin = by_id[decision.confirm]
         moves.append((twin, confirmed(twin, at)))
+    made: list[str] = []
+    unfinished: FailureKind | None = None
     for before, after in moves:
         changed = await deps.memory.change(before, after)
-        if isinstance(changed, Failure) and changed.kind != "conflict":
-            return f"Not saved: memory could not be written ({changed.kind})."
-    return None
+        if changed is None:
+            made.append(before.id)
+        elif changed.kind != "conflict":
+            unfinished = changed.kind
+            break
+    done = dataclasses.replace(
+        decision,
+        replace=tuple(old for old in decision.replace if old in made),
+        confirm=decision.confirm if decision.confirm in made else None,
+    )
+    return _Moved(done, unfinished)
 
 
 def _candidate_payload(made: Candidate, work: _Call, decision: Decision) -> JsonObject:

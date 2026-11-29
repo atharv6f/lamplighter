@@ -24,6 +24,7 @@ from lamplighter.core.policy import Rule
 from lamplighter.ports import (
     Event,
     Failure,
+    FailureEffect,
     FailureKind,
     JsonObject,
     JsonValue,
@@ -237,7 +238,7 @@ def test_a_recall_of_a_tainted_item_taints_the_next_reply_but_not_its_own() -> N
         saved=(PAGE,),
     )
     first, same, later = results(events)
-    assert first.get("tainted") is True
+    assert (first.get("tainted"), first.get("outside")) == (True, True)
     assert json.loads(str(first["text"]).splitlines()[2]) == {
         "from": f"memory {PAGE.id}",
         "outside_text": PAGE.text,
@@ -384,6 +385,7 @@ def test_recall_names_each_item_and_gives_its_text() -> None:
         " 2026-11-25.",
     }
     assert only_result(events).get("tainted") is None
+    assert only_result(events).get("outside") is None
     memory = only_result(events)["memory"]
     assert isinstance(memory, dict) and len(memory["item_ids"]) == 2  # type: ignore[arg-type]
 
@@ -540,22 +542,33 @@ def test_a_store_that_cannot_be_read_is_the_calls_result() -> None:
 
 
 class FailingWrites(InMemoryMemoryStore):
-    """A memory store whose writes fail with the kinds a test gives."""
+    """A memory store whose writes fail with the kinds a test gives.
+
+    A put fails with `put_effect`. With `change_on` set, only a change of
+    that item fails.
+    """
 
     def __init__(
-        self, put: FailureKind | None = None, change: FailureKind | None = None
+        self,
+        put: FailureKind | None = None,
+        change: FailureKind | None = None,
+        put_effect: FailureEffect = "none",
+        change_on: str | None = None,
     ) -> None:
         super().__init__()
         self.put_fails: FailureKind | None = put
         self.change_fails: FailureKind | None = change
+        self.put_effect: FailureEffect = put_effect
+        self.change_on = change_on
 
     async def put(self, item: MemoryItem) -> None | Failure:
         if self.put_fails is not None:
-            return Failure(self.put_fails, "none", "Made up.", "test")
+            return Failure(self.put_fails, self.put_effect, "Made up.", "test")
         return await super().put(item)
 
     async def change(self, before: MemoryItem, after: MemoryItem) -> None | Failure:
-        if self.change_fails is not None:
+        chosen = self.change_on is None or self.change_on == before.id
+        if self.change_fails is not None and chosen:
             return Failure(self.change_fails, "none", "Made up.", "test")
         return await super().change(before, after)
 
@@ -586,6 +599,20 @@ def test_a_put_that_fails_is_the_calls_result_and_saves_no_candidate() -> None:
         assert (candidates(events), after) == ([], {})
 
 
+def test_a_put_that_may_have_landed_names_the_item_it_tried() -> None:
+    store = FailingWrites(put="unavailable", put_effect="unknown")
+    events, _ = failing_writes(store, remember())
+    new = made_id(events)
+    result = only_result(events)
+    assert (result["text"], result["is_error"]) == (
+        "Memory may or may not hold it: the write failed part way (unavailable)."
+        f" lamplighter memory list --all shows {new} if it was saved.",
+        True,
+    )
+    assert result["memory"] == {"item_id": new, "outcome": "unknown"}
+    assert candidates(events) == []
+
+
 def test_a_retirement_you_changed_in_between_is_passed_over() -> None:
     old = item("m-0000000000aa", "Sam's dentist is Dr Lee.")
     events, after = failing_writes(
@@ -594,13 +621,57 @@ def test_a_retirement_you_changed_in_between_is_passed_over() -> None:
     new = made_id(events)
     assert only_result(events)["memory"] == {"item_id": new, "outcome": "accepted"}
     assert after[new].status == "active" and after[old.id] == old
-    events, _ = failing_writes(
+    # The candidate lists only the moves made.
+    (candidate,) = candidates(events)
+    assert candidate["replaced"] == []
+
+
+def test_a_retirement_that_fails_after_the_put_still_reports_the_saved_item() -> None:
+    old = item("m-0000000000aa", "Sam's dentist is Dr Lee.")
+    events, after = failing_writes(
         FailingWrites(change="unavailable"), remember(replaces=old.id), (old,)
     )
-    assert only_result(events)["text"] == (
-        "Not saved: memory could not be written (unavailable)."
+    new = made_id(events)
+    result = only_result(events)
+    assert str(result["text"]).startswith(f"Saved {new}.")
+    assert str(result["text"]).endswith(
+        " Memory could not finish its other changes (unavailable). lamplighter"
+        " memory check finishes them."
     )
-    assert candidates(events) == []
+    assert (result["is_error"], result["memory"]) == (
+        False,
+        {"item_id": new, "outcome": "accepted"},
+    )
+    assert after[new].status == "active" and after[old.id] == old
+    (candidate,) = candidates(events)
+    assert (candidate["item_id"], candidate["replaced"]) == (new, [])
+
+
+def test_the_moves_before_a_failure_are_listed_and_the_rest_are_not() -> None:
+    old = item("m-0000000000aa", "Sam's dentist is Dr Lee.")
+    held = item("m-0000000000bb", FACT, "quarantined", reason="inferred")
+    later = item("m-0000000000cc", FACT, tainted=True, reason="approved")
+    store = FailingWrites(change="unavailable", change_on=held.id)
+    events, after = failing_writes(store, remember(replaces=old.id), (old, held, later))
+    assert after[old.id].status == "replaced"
+    assert after[held.id] == held and after[later.id] == later
+    (candidate,) = candidates(events)
+    assert candidate["replaced"] == [old.id]
+
+
+def test_a_confirm_that_fails_is_not_said_or_logged() -> None:
+    saved = item("m-0000000000aa", FACT, confirmed_at="2026-11-01T00:00:00.000Z")
+    events, after = failing_writes(
+        FailingWrites(change="unavailable"), remember(), (saved,)
+    )
+    assert only_result(events)["text"] == (
+        f"Not saved: it is the same as {saved.id}, which is saved. Memory could"
+        " not finish its other changes (unavailable). lamplighter memory check"
+        " finishes them."
+    )
+    assert after[saved.id] == saved
+    (candidate,) = candidates(events)
+    assert (candidate["item_id"], candidate["confirmed"]) == (saved.id, None)
 
 
 def test_a_forget_whose_write_fails_says_why() -> None:
@@ -676,6 +747,9 @@ class Watched(InMemoryMemoryStore):
         if self.on_write is not None:
             hook, self.on_write = self.on_write, None
             await hook()
+        # A real store waits on its disk here, so anything raced against
+        # the work gets its chance to cut it short.
+        await asyncio.sleep(0.001)
 
     def _after_write(self) -> None:
         self.writes += 1
@@ -743,13 +817,15 @@ def test_a_stop_during_the_work_lets_every_write_finish() -> None:
             await stop_now(loop, "s1")
 
         memory.on_write = stop_it
-        await turn(loop)
+        # The stop is seen once the call's result is saved.
+        assert (await turn(loop)).reason == "cancelled"
         return await loop.events(SESSION), await stored(loop)
 
     events, after = asyncio.run(scene())
     new = made_id(events)
     assert only_result(events)["memory"] == {"item_id": new, "outcome": "accepted"}
     assert after[old.id].status == "replaced" and after[new].status == "active"
+    assert memory.writes == 2
 
 
 def correction_after_kill(
