@@ -9,6 +9,7 @@ import pytest
 from lamplighter.adapters.browser.egress_guard import (
     Config,
     Plain,
+    asked_for,
     checked_addresses,
     content_type,
     decide_connect,
@@ -280,6 +281,22 @@ def test_a_fixture_page_is_found_in_its_hosts_folder(
 )
 def test_anything_else_is_no_page(pages: Path, url: str) -> None:
     assert page_for(pages, url) is None
+
+
+@pytest.mark.parametrize(
+    ("method", "target", "asked"),
+    [
+        ("CONNECT", "Collector.Fixture.Invalid:443", ("collector.fixture.invalid", "")),
+        ("CONNECT", "443", ("", "")),
+        ("GET", "http://Shop.Fixture.Invalid/a?b=1", ("shop.fixture.invalid", "/a")),
+        ("POST", "http://shop.fixture.invalid", ("shop.fixture.invalid", "")),
+        ("GET", "/relative", ("", "/relative")),
+    ],
+)
+def test_a_trial_logs_the_host_of_every_request_whatever_its_scheme(
+    method: str, target: str, asked: tuple[str, str]
+) -> None:
+    assert asked_for(method, target) == asked
 
 
 def test_a_pages_type_is_from_its_extension() -> None:

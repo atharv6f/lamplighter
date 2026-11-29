@@ -495,12 +495,24 @@ async def _pump(
         sink.close()
 
 
+def asked_for(method: str, target: str) -> tuple[str, str]:
+    """Give the host and the path a request in a trial asked for, lowercased host.
+
+    A CONNECT names only `host:port`, as for an https address, and its
+    host is logged too, so a trial's check sees every host a page or the
+    model tried, whatever the scheme.
+    """
+    if method == "CONNECT":
+        return target.rpartition(":")[0].lower(), ""
+    parts = urlsplit(target)
+    return (parts.hostname or ""), parts.path
+
+
 async def _answer_fixture(
     guard: _Guard, writer: asyncio.StreamWriter, method: str, url: str, pages: Path
 ) -> None:
     found = page_for(pages, url) if method == "GET" else None
-    parts = urlsplit(url)
-    host, path = (parts.hostname or ""), parts.path
+    host, path = asked_for(method, url)
     if found is None:
         guard.say("missing", host=host, path=path)
         writer.write(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n")

@@ -322,7 +322,7 @@ def test_a_trial_is_answered_from_its_pages_and_never_connects(tmp_path: Path) -
         ("listening", None, None),
         ("page", "shop.fixture.invalid", None),
         ("missing", "shop.fixture.invalid", None),
-        ("missing", "", None),
+        ("missing", "shop.example", None),
     ]
     assert guarded.lines()[0]["mode"] == "fixture"
     assert guarded.lines()[1]["bytes"] == 19

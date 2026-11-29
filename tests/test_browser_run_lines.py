@@ -159,7 +159,15 @@ def test_the_browsers_config_is_the_designs(sandbox: bool) -> None:
                 "chromiumSandbox": sandbox,
                 "proxy": {"server": "http://egress:3128"},
                 "args": [
-                    "--disable-features=AutofillServerCommunication",
+                    "--disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,"
+                    "DestroyProfileOnBrowserClose,HttpsUpgrades,"
+                    "HttpsFirstBalancedModeAutoEnable,LensOverlay,MediaRouter,"
+                    "PaintHolding,ThirdPartyStoragePartitioning,"
+                    "AvoidCorsURLLoaderRestartOnRedirect,TcpPortRandomizationWin,"
+                    "OptimizationHints,NetworkTimeServiceQuerying,AimEnabled,"
+                    "PreconnectToSearch,msForceBrowserSignIn,"
+                    "msEdgeUpdateLaunchServicesPreferredVersion,"
+                    "AutofillServerCommunication",
                     "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
                     "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE egress",
                 ],

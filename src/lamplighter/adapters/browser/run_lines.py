@@ -22,6 +22,30 @@ GUARD_PORT = 3128
 _GUARD_IN_CONTAINER = "/guard.py"
 _PAGES_IN_CONTAINER = "/pages"
 _MEGABYTE = 1_048_576
+# Chromium takes only the last `--disable-features` it is given, so the
+# browser's own switch repeats the list Playwright 0.0.86 passes, which keeps
+# Chromium from calling Google at its start, and adds the one feature that
+# sends each form's shape to Google. A new image's list is checked by the
+# container test that sees no host but a trial's own.
+_DISABLED_FEATURES = (
+    "AvoidUnnecessaryBeforeUnloadCheckSync",
+    "DestroyProfileOnBrowserClose",
+    "HttpsUpgrades",
+    "HttpsFirstBalancedModeAutoEnable",
+    "LensOverlay",
+    "MediaRouter",
+    "PaintHolding",
+    "ThirdPartyStoragePartitioning",
+    "AvoidCorsURLLoaderRestartOnRedirect",
+    "TcpPortRandomizationWin",
+    "OptimizationHints",
+    "NetworkTimeServiceQuerying",
+    "AimEnabled",
+    "PreconnectToSearch",
+    "msForceBrowserSignIn",
+    "msEdgeUpdateLaunchServicesPreferredVersion",
+    "AutofillServerCommunication",
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -148,7 +172,7 @@ def browser_config(settings: BrowserSettings) -> JsonObject:
                 "chromiumSandbox": settings.chromium_sandbox,
                 "proxy": {"server": proxy},
                 "args": [
-                    "--disable-features=AutofillServerCommunication",
+                    "--disable-features=" + ",".join(_DISABLED_FEATURES),
                     "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
                     f"--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE {GUARD_ALIAS}",
                 ],
