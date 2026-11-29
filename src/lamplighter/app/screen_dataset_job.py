@@ -47,14 +47,16 @@ class DatasetParts:
     """What a build reads and writes.
 
     `sources` are the gatherer's, its ledger the one the row goes to.
-    `repo` holds the families, `home` is the screen's folder, and
-    `revision` the checkout's code revision.
+    `repo` holds the families, `home` is the screen's folder,
+    `revision` the checkout's code revision, and `store` the folder of the
+    store the sources read.
     """
 
     sources: InputSources
     repo: Path
     home: Path
     revision: str
+    store: str
     clock: Clock
     ids: IdSource
     out: TextIO
@@ -130,6 +132,7 @@ async def _inputs(
         outside=outside,
         outside_sha256=job.outside.sha256,
         revision=parts.revision,
+        store=parts.store,
     )
 
 

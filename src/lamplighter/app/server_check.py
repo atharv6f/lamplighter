@@ -21,7 +21,9 @@ def check_server(
     The port is a whole number from 1,024 to 65,535 and the concurrency one
     from 1 to 8. The base's folder must hash to the name it is under, and
     so must the adapter's, unless the adapter is `none`. The adapter must
-    have been trained on this base, as its manifest says.
+    have been trained on this base, as its manifest says, and not be
+    stale: one the sweep marked, as trained on a session since deleted or
+    made private, is never served.
     """
     if not _whole_in(port, LEAST_PORT, MOST_PORT):
         return _refused(f"The port {port!r} is not a whole number from 1024 to 65535.")
@@ -36,9 +38,12 @@ def check_server(
     hashed = _hashed_as(folder / "adapter", adapter, "adapter")
     if hashed is not None:
         return hashed
-    trained_on = _manifest_base(folder / "manifest.json")
-    if trained_on != weights:
+    manifest = _manifest(folder / "manifest.json")
+    if manifest.get("base") != weights:
         return _refused(f"The adapter {adapter} was not trained on the base {weights}.")
+    if manifest.get("stale") is True:
+        why = manifest.get("stale_why")
+        return _refused(f"The adapter {adapter} is stale: {why}")
     return None
 
 
@@ -57,17 +62,14 @@ def _hashed_as(folder: Path, name: str, what: str) -> Failure | None:
     return None
 
 
-def _manifest_base(path: Path) -> str | None:
+def _manifest(path: Path) -> dict[str, object]:
     # The manifest is outside the hashed folder, so it is read as data that
     # may be missing or damaged, and then names no base.
     try:
         plain: object = json.loads(path.read_text())
     except (OSError, ValueError):
-        return None
-    if not isinstance(plain, dict):
-        return None
-    base = cast(dict[str, object], plain).get("base")
-    return base if isinstance(base, str) else None
+        return {}
+    return cast(dict[str, object], plain) if isinstance(plain, dict) else {}
 
 
 def _refused(message: str) -> Failure:

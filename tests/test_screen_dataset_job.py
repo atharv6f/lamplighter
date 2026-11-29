@@ -55,6 +55,10 @@ def session(number: int) -> History:
     return history
 
 
+# The folder of the made-up store the sessions are read from.
+STORE = "/made-up/store"
+
+
 class KilledAfterRename(InMemoryLedger):
     """A ledger whose first dataset append is cut off by a kill."""
 
@@ -98,6 +102,7 @@ class Building:
             self.repo,
             self.home,
             "5" * 40,
+            STORE,
             FakeClock(),
             CountingIds("d"),
             self.out,
@@ -133,6 +138,7 @@ def test_a_dataset_is_written_whole_and_its_row_names_it(building: Building) -> 
     assert row.body.counts == manifest["counts"]
     assert manifest["counts"]["carriers"] == {"test": 3, "valid": 3, "train": 6}
     assert row.body.test_to == "2026-11-12T10:00:00.000Z"
+    assert manifest["store"] == STORE
 
 
 def test_a_kill_before_the_row_leaves_a_folder_the_next_build_replaces(

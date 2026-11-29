@@ -1,4 +1,4 @@
-"""What every test shares: no real own folder, and the process's settings put back.
+"""What every test shares: no real own folder or screen, and settings put back.
 
 A command run through `main` puts the scrubbing handler on the root logger,
 replaces `sys.excepthook` and sets the umask, once per process as a real
@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from lamplighter.app import config
+from lamplighter.app import config, main
 from tests.own_folder_guard import guarded_own_context
 
 
@@ -31,6 +31,21 @@ def pytest_addoption(parser: pytest.Parser) -> None:
 @pytest.fixture(autouse=True)
 def _no_real_own_folder(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(config, "own_context", guarded_own_context)
+
+
+@pytest.fixture(autouse=True)
+def screen_home(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> Path:
+    """The screen's folder a command run through `main` uses: a made-up one.
+
+    A `store delete` or screen command sweeps the screen's datasets, so a
+    test that runs one must never reach the real screen of the Mac it runs
+    on. A test asks for this fixture to put a made-up screen there.
+    """
+    folder = tmp_path_factory.mktemp("home") / "lamplighter-models" / "screen"
+    monkeypatch.setattr(main, "SCREEN_HOME", str(folder))
+    return folder
 
 
 @pytest.fixture(autouse=True)

@@ -130,6 +130,7 @@ def made_up_world(rng: random.Random) -> World:
         outside=tuple(outside),
         outside_sha256="b" * 64,
         revision="made-up-revision",
+        store="/made-up/store",
     )
     return World(inputs, job)
 

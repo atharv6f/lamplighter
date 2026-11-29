@@ -13,9 +13,13 @@ def remove_leftovers(folder: Path, kept: Collection[str]) -> None:
     Finder writes, is unlinked.
     """
     for entry in folder.iterdir() if folder.is_dir() else ():
-        if entry.name in kept:
-            continue
-        if entry.is_dir() and not entry.is_symlink():
-            shutil.rmtree(entry)
-        else:
-            entry.unlink()
+        if entry.name not in kept:
+            remove_entry(entry)
+
+
+def remove_entry(entry: Path) -> None:
+    """Remove a folder whole, or unlink anything else, a link to a folder too."""
+    if entry.is_dir() and not entry.is_symlink():
+        shutil.rmtree(entry)
+    else:
+        entry.unlink()

@@ -36,7 +36,9 @@ class DatasetInputs:
     """What the build reads: the carriers' inputs, the families and the outside set.
 
     `outside` holds the outside file's bodies in file order, and
-    `outside_sha256` the file's hash. `revision` is the code's revision.
+    `outside_sha256` the file's hash. `revision` is the code's revision,
+    and `store` the folder of the store the carriers were read from, which
+    the sweep checks a dataset against.
     """
 
     carriers: CarrierInputs
@@ -44,6 +46,7 @@ class DatasetInputs:
     outside: tuple[str, ...]
     outside_sha256: str
     revision: str
+    store: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -209,6 +212,7 @@ def manifest_for(
         "test_from": min(carrier.at for carrier in tested),
         "test_to": max(carrier.at for carrier in tested),
         "revision": inputs.revision,
+        "store": inputs.store,
     }
 
 

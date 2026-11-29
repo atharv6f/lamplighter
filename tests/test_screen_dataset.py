@@ -291,6 +291,7 @@ def test_the_manifest_names_its_sources_its_files_and_its_test_data() -> None:
     assert len(placed_texts) == len(placed) == world.job.outside.count
     assert manifest["outside_sha256"] == "b" * 64
     assert manifest["revision"] == "made-up-revision"
+    assert manifest["store"] == "/made-up/store"
 
 
 def test_a_train_file_is_shuffled_and_holds_the_prompt_the_screen_reads() -> None:

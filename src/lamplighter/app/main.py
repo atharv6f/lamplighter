@@ -159,6 +159,7 @@ from lamplighter.app.screen_inputs import InputSources
 from lamplighter.app.screen_mark import MarkParts
 from lamplighter.app.screen_python import run_python
 from lamplighter.app.screen_survey import TIMED_AT_ONCE, SurveyParts, SurveyServer
+from lamplighter.app.screen_sweep import SweptStore, sweep_datasets
 from lamplighter.app.secrets import (
     ENV_KEY,
     KEY_IN_SHELL,
@@ -1241,9 +1242,9 @@ def _models(args: argparse.Namespace) -> int:
 
 
 def _screen(args: argparse.Namespace) -> int:
-    # Only the survey reads the Keychain and your store, and only to read:
-    # the secrets are the scan's, the store is opened read only, and no
-    # model is called.
+    # Only the survey and a dataset's build read the Keychain, for the
+    # scan. They and the sweep open your store read only, and no model is
+    # called.
     home = Path(os.path.expanduser(SCREEN_HOME))
     parts = ScreenParts(
         home=home,
@@ -1256,6 +1257,9 @@ def _screen(args: argparse.Namespace) -> int:
         open_mark=lambda: open_mark(home),
         open_dataset=lambda: open_dataset(args.config, home),
         open_fit=lambda: open_fit(home),
+        sweep=lambda: asyncio.run(
+            sweep_datasets(lambda: sweep_store(args.config), home)
+        ),
         clock=SystemClock(),
         out=sys.stdout,
         errors=sys.stderr,
@@ -1335,6 +1339,7 @@ def open_dataset(
         repo=REPO_ROOT,
         home=home,
         revision=code_revision(REPO_ROOT),
+        store=dataset_store_name(load_config(config_path)),
         clock=SystemClock(),
         ids=SystemIds(),
         out=sys.stdout,
@@ -1376,6 +1381,34 @@ def open_mark(home: Path) -> MarkParts | Failure:
         clock=SystemClock(),
         ids=SystemIds(),
     )
+
+
+def sweep_store(config_path: Path) -> SweptStore | Failure:
+    """Give your store to read only, for the sweep, or refuse a missing store.
+
+    The sweep opens it only when there are datasets to check, so a store
+    that is not there is a wrong config, never a store with no sessions:
+    read as empty, it would delete every dataset.
+    """
+    config = load_config(config_path)
+    database = Path(config.store.dir) / "state.db"
+    if not database.is_file():
+        message = f"No store is at {database}, so no dataset can be checked against it."
+        return Failure("unavailable", "none", message, "screen sweep")
+    opened = survey_log(config)
+    if isinstance(opened, Failure):
+        return opened
+    log, close = opened
+    return SweptStore(log, dataset_store_name(config), close)
+
+
+def dataset_store_name(config: Config) -> str:
+    """Give the store's folder, as a dataset names the store it read.
+
+    The settings give it whole already, `~` and links resolved, so the
+    build and the sweep name one store alike.
+    """
+    return config.store.dir
 
 
 def survey_log(config: Config) -> tuple[EventLog, Callable[[], None]] | Failure:

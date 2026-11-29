@@ -114,3 +114,13 @@ def test_a_missing_base_is_refused(tmp_path: Path) -> None:
     failure = check_server(home, "9941", "4" * 64, "none", "4")
     assert failure is not None
     assert "There is no file or folder" in failure.message
+
+
+def test_a_stale_adapter_is_refused(tmp_path: Path) -> None:
+    home, base, adapter = made_up_home(tmp_path)
+    why = "The session kitchen is no longer in your store."
+    stale = {"base": base, "stale": True, "stale_why": why}
+    (home / "adapters" / adapter / "manifest.json").write_text(json.dumps(stale))
+    failure = check_server(home, "9941", base, adapter, "4")
+    assert failure is not None
+    assert failure.message == f"The adapter {adapter} is stale: {why}"

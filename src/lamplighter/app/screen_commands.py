@@ -32,6 +32,8 @@ type OpenMark = Callable[[], MarkParts | Failure]
 type OpenDataset = Callable[[], tuple[DatasetParts, Callable[[], None]] | Failure]
 # Opens the bench's ledger and the rest a fit takes.
 type OpenFit = Callable[[], FitParts | Failure]
+# Sweeps the screen's datasets against your store.
+type Sweep = Callable[[], Failure | None]
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,6 +60,7 @@ class ScreenParts:
     open_mark: OpenMark
     open_dataset: OpenDataset
     open_fit: OpenFit
+    sweep: Sweep
     clock: Clock
     out: TextIO
     errors: TextIO
@@ -103,7 +106,10 @@ def add_screen_parts(screen: argparse.ArgumentParser) -> None:
 def screen_command(args: argparse.Namespace, parts: ScreenParts) -> int:
     """Run one `screen` command, holding the screen's lock, and give its exit code.
 
-    The lock is held for the whole command, so two commands never share
+    Each command that takes the lock sweeps the datasets first, so none
+    reads or trains on a dataset that holds a session you deleted or made
+    private since; a sweep that fails stops the command. The lock is held
+    for the whole command, so two commands never share
     the training server's port or remove each other's files. It is let go
     once the process and every script it started have ended, however they
     end. `check-server` takes no lock: the start script runs it while the
@@ -129,6 +135,9 @@ def screen_command(args: argparse.Namespace, parts: ScreenParts) -> int:
     # until it ends, rather than writing into that one's folders.
     os.set_inheritable(held, True)
     try:
+        swept = parts.sweep()
+        if swept is not None:
+            return _printed_failure(swept, parts.errors)
         return _locked_command(args, parts)
     finally:
         os.close(held)
