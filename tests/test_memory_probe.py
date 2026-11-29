@@ -378,7 +378,11 @@ def test_a_store_that_cannot_open_stops_the_run_and_its_results_are_written(
     probing.seeded()
     parts = probing.parts()
     broken = Failure("unavailable", "none", "The made-up store is locked.", "s")
-    stopping = dataclasses.replace(parts, open_store=lambda folder, config: broken)
+
+    def open_store(folder: Path, config: Config) -> Stores | Failure:
+        return broken
+
+    stopping = dataclasses.replace(parts, open_store=open_store)
     probe_set = load_probe_set(probing.set_file)
     assert isinstance(probe_set, ProbeSet)
     request = ProbeRequest(
