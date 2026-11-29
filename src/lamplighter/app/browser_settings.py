@@ -23,15 +23,16 @@ _RANGES = {
 }
 _BEHAVIOUR = ("image", "guard_image", *_RANGES, "chromium_sandbox")
 # A name, an optional tag, and the digest, which is what pins the image.
+# Narrower than Docker's names on purpose: no registry port and no `__`,
+# which no image this harness pulls has.
 _IMAGE = re.compile(
     r"[a-z0-9]+(?:[._/-][a-z0-9]+)*(?::[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?"
     r"@sha256:[0-9a-f]{64}"
 )
 _SITE_NAME = re.compile(r"[a-z][a-z0-9_]{0,31}")
 _LABEL = re.compile(r"[a-z0-9-]{1,63}")
-# A host whose last label is a number, in decimal or in hex, is read as an
-# IPv4 address by the browser, as 2130706433 and 0x7f.1 both are.
-_NUMBER = re.compile(r"[0-9]+|0x[0-9a-f]*")
+# A CIDR network's prefix: a whole number from 0 to 32, with no leading 0.
+_PREFIX = re.compile(r"[0-9]|[12][0-9]|3[0-2]")
 _MOST_SITES = 20
 _MOST_ORIGINS = 20
 _MOST_NETWORKS = 50
@@ -196,6 +197,8 @@ def _networks(section: dict[str, object]) -> tuple[str, ...]:
     for network in networks:
         if not isinstance(network, str) or "/" not in network:
             raise wrong
+        if _PREFIX.fullmatch(network.rpartition("/")[2]) is None:
+            raise wrong
         try:
             ipaddress.IPv4Network(network, strict=True)
         except ValueError as error:
@@ -259,4 +262,9 @@ def _is_origin(origin: str) -> bool:
     labels = host.split(".")
     if not all(_LABEL.fullmatch(label) for label in labels):
         return False
-    return _NUMBER.fullmatch(labels[-1]) is None
+    # The guard refuses a host as an IP address when its last label is all
+    # digits, or when any label starts with 0x, as 2130706433 and 0x7f.1
+    # are. A site's origin it would refuse could never be reached.
+    if labels[-1].isdigit():
+        return False
+    return not any(label.startswith("0x") for label in labels)

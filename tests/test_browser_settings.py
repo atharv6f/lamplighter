@@ -99,6 +99,10 @@ def test_a_section_with_no_sites_has_none() -> None:
         ("refused_networks", ["203.0.113.7/24"], "IPv4 networks in CIDR form"),
         ("refused_networks", ["2001:db8::/32"], "IPv4 networks in CIDR form"),
         ("refused_networks", ["10.0.0.0/8"] * 51, "IPv4 networks in CIDR form"),
+        ("refused_networks", ["10.0.0.0/255.0.0.0"], "IPv4 networks in CIDR form"),
+        ("refused_networks", ["10.0.0.0/0.255.255.255"], "IPv4 networks in CIDR form"),
+        ("refused_networks", ["10.0.0.0/08"], "IPv4 networks in CIDR form"),
+        ("refused_networks", ["10.0.0.0/33"], "IPv4 networks in CIDR form"),
         ("made_up", 1, "browser: made_up is not a setting of this section"),
     ],
 )
@@ -126,6 +130,23 @@ def test_the_edges_of_each_range_are_taken() -> None:
     for edge in (low, high):
         read = read_browser({**section(), **edge})
         assert {name: getattr(read, name) for name in edge} == edge
+
+
+def test_the_most_of_each_list_is_taken() -> None:
+    networks = [f"10.0.{n}.0/24" for n in range(50)]
+    assert (
+        len(read_browser(with_setting("refused_networks", networks)).refused_networks)
+        == 50
+    )
+    assert read_browser(
+        with_setting("refused_networks", ["0.0.0.0/0"])
+    ).refused_networks
+    origins = [f"https://s{n}.example" for n in range(20)]
+    (site,) = read_browser(with_origins(origins)).sites
+    assert len(site.origins) == 20
+    name = "d" * 32
+    (named,) = read_browser(with_site(name, {"origins": ["https://a.example"]})).sites
+    assert named.name == name
 
 
 def test_a_missing_setting_is_named() -> None:
@@ -189,6 +210,9 @@ def test_an_origin_list_of_the_wrong_size_or_with_a_repeat_is_refused(
         "https://2130706433",
         "https://0x7f.1",
         "https://example.0x",
+        "https://0x7f.example",
+        "https://0x.example",
+        "https://shop.0xzz",
         "https://[::1]",
         "https://docs_x.example.com",
         "https://" + "d" * 64 + ".example",
@@ -206,6 +230,8 @@ def test_an_origin_that_is_not_an_https_host_name_is_refused(origin: Any) -> Non
         "https://a.example",
         "https://made-up-1.example.co",
         "https://example.1a",
+        "https://a0x.example",
+        "https://ox7f.example",
         "https://" + "d" * 63 + ".example",
     ],
 )
