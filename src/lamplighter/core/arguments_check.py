@@ -4,8 +4,8 @@ Twelve keywords of JSON Schema are checked, and eight more that assert
 nothing are passed over. That covers every built-in tool and nearly every
 tool of the connectors' servers. A schema with any other keyword is
 refused before it is used, so the check never passes a rule it did not
-read. Nothing is converted: a text where a
-number belongs is a problem, and the sentence says so.
+read. Nothing is converted: a text where a number belongs is a problem,
+and the sentence says so.
 """
 
 import json
@@ -48,17 +48,27 @@ _NOTES = frozenset(
 )
 _KNOWN = _CHECKED | _NOTES
 _TOP = "the arguments"
+# The sentences go back to the model in its next request. A list of
+# thousands of bad items would give thousands of them, and a long name the
+# model made up would be copied whole, so both are bounded.
+_MOST_PROBLEMS = 20
+_MOST_NAME_CHARS = 64
 
 
 def problems(schema: JsonObject, arguments: JsonObject) -> tuple[str, ...]:
     """Give one short sentence for each way the arguments break the schema.
 
-    An empty answer means they fit. The schema must be one that
-    `unsupported` finds nothing in.
+    An empty answer means they fit. Past 20 sentences, the 21st says how
+    many more there were. The schema must be one that `unsupported` finds
+    nothing in.
     """
     found: list[str] = []
     _check(schema, arguments, _TOP, found)
-    return tuple(found)
+    if len(found) <= _MOST_PROBLEMS:
+        return tuple(found)
+    more = len(found) - _MOST_PROBLEMS
+    said = "1 more problem" if more == 1 else f"{more:,} more problems"
+    return (*found[:_MOST_PROBLEMS], f"and {said}")
 
 
 def unsupported(schema: JsonObject) -> tuple[str, ...]:
@@ -200,7 +210,12 @@ def _check_object(
         if isinstance(inner, dict):
             _check(inner, given, _inside(where, name), found)
         elif closed:
-            found.append(f"{_inside(where, name)}: is not an argument of this tool")
+            shown = (
+                name
+                if len(name) <= _MOST_NAME_CHARS
+                else f"{name[:_MOST_NAME_CHARS]}..."
+            )
+            found.append(f"{_inside(where, shown)}: is not an argument of this tool")
 
 
 def _check_items(
