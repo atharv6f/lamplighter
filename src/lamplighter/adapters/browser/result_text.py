@@ -1,0 +1,172 @@
+"""The text of one browser result: its lines, the page cut into parts, the network."""
+
+import json
+from collections import Counter
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass
+
+from lamplighter.ports import JsonValue
+
+SIGN_IN_VALUE = "<sign-in value>"
+MOST_HOSTS_NAMED = 10
+_WHY = {
+    "request": "not a request the guard takes",
+    "ip_literal": "an IP address",
+    "port": "not the web's port",
+    "not_on_list": "not this site's",
+    "lookup": "no address found",
+    "not_public": "not public",
+    "refused_network": "a refused network",
+    "connect": "no connection",
+    "too_many": "too many at once",
+    "cap": "over the cap",
+}
+
+
+@dataclass(frozen=True, slots=True)
+class PageLines:
+    """The lines a result gives of a page, each left out when it is empty.
+
+    `followed` is the line a follow starts with. `notes` are what was done
+    about the page's dialogs, tabs and downloads. `part` and `parts` say
+    which part of the page `snapshot` is, of how many.
+    """
+
+    followed: str
+    address: str
+    title: str
+    notes: tuple[str, ...]
+    snapshot: str
+    part: int
+    parts: int
+    typed: Sequence[JsonValue]
+    network: str
+
+
+def result_text(lines: PageLines) -> str:
+    """Give a result's lines in their order, each only when it has something."""
+    out: list[str] = []
+    if lines.followed:
+        out.append(lines.followed)
+    if lines.address:
+        out.append(f"Page: {lines.address}")
+    if lines.title:
+        out.append(f"Title: {lines.title}")
+    out.extend(lines.notes)
+    if lines.snapshot:
+        out.append("Snapshot:")
+        out.append(lines.snapshot)
+    if lines.parts > 1:
+        out.append(parts_line(lines.part, lines.parts))
+    if lines.typed:
+        typed = json.dumps(list(lines.typed), sort_keys=True, ensure_ascii=False)
+        out.append(f"Typed on this page: {typed}")
+    if lines.network:
+        out.append(lines.network)
+    return "\n".join(out)
+
+
+def parts_line(part: int, parts: int) -> str:
+    """Give the line that says which part of a page a result holds."""
+    if part < parts:
+        return (
+            f"This page has {parts} parts. This is part {part}. Use browser_look"
+            f" with part {part + 1} for the next."
+        )
+    return f"This page has {parts} parts. This is part {part}, the last."
+
+
+def cut_into_parts(yaml: str, room: int) -> tuple[str, ...]:
+    """Cut a page's YAML into parts of at most `room` characters, at line ends.
+
+    A line longer than a part is cut at the part's end. Joined, the parts
+    give the YAML back exactly. A page with no text is one empty part.
+    """
+    if room < 1:
+        raise ValueError("a part must have room for one character")
+    parts: list[str] = []
+    current = ""
+    for line in yaml.splitlines(keepends=True):
+        if len(current) + len(line) <= room:
+            current += line
+            continue
+        if current:
+            parts.append(current)
+        while len(line) > room:
+            parts.append(line[:room])
+            line = line[room:]
+        current = line
+    if current or not parts:
+        parts.append(current)
+    return tuple(parts)
+
+
+def replace_values(text: str, values: Iterable[str]) -> str:
+    """Give the text with each sign-in value replaced by `<sign-in value>`.
+
+    Every character that any value covers is hidden, and each run of them
+    becomes one `<sign-in value>`. So two values that overlap, or one
+    inside another, leave no piece of either shown.
+    """
+    hidden = [False] * len(text)
+    for value in set(values):
+        if not value:
+            continue
+        at = text.find(value)
+        while at >= 0:
+            hidden[at : at + len(value)] = [True] * len(value)
+            at = text.find(value, at + 1)
+    out: list[str] = []
+    for index, char in enumerate(text):
+        if not hidden[index]:
+            out.append(char)
+        elif index == 0 or not hidden[index - 1]:
+            out.append(SIGN_IN_VALUE)
+    return "".join(out)
+
+
+def network_line(lines: Sequence[Mapping[str, JsonValue]]) -> str:
+    """Give the network line from the guard's lines since the last call, or "".
+
+    It counts the connections, then names at most ten hosts of each kind,
+    the most used first: the ones let through, the ones refused with the
+    first reason, and in fixture mode the ones asked for a page that is
+    not there.
+    """
+    allowed: Counter[str] = Counter()
+    missing: Counter[str] = Counter()
+    refused: dict[str, str] = {}
+    refused_count: Counter[str] = Counter()
+    count = 0
+    for line in lines:
+        event = line.get("event")
+        host = str(line.get("host") or "a request with no host")
+        if event in ("allowed", "page"):
+            allowed[host] += 1
+        elif event == "missing":
+            missing[host] += 1
+        elif event == "refused":
+            refused.setdefault(host, _WHY.get(str(line.get("why")), "refused"))
+            refused_count[host] += 1
+        else:
+            continue
+        count += 1
+    if count == 0:
+        return ""
+    said = [f"Network since the last call: {count} connections."]
+    if allowed:
+        said.append(f"Allowed: {_named(allowed, lambda host: str(allowed[host]))}.")
+    if refused:
+        said.append(f"Refused: {_named(refused_count, lambda host: refused[host])}.")
+    if missing:
+        said.append(f"Not found: {_named(missing, lambda host: str(missing[host]))}.")
+    return " ".join(said)
+
+
+def _named(counts: Counter[str], why: Callable[[str], str]) -> str:
+    ranked = sorted(counts, key=lambda host: (-counts[host], host))
+    named = [f"{host} ({why(host)})" for host in ranked[:MOST_HOSTS_NAMED]]
+    left = len(ranked) - MOST_HOSTS_NAMED
+    if left > 0:
+        named.append(f"and {left} more")
+    return ", ".join(named)
