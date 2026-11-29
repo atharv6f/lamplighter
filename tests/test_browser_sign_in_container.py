@@ -18,7 +18,7 @@ from lamplighter.adapters.browser.provider import BrowserTools
 from lamplighter.adapters.browser.reader_browser import ReaderPlace, browser_opener
 from lamplighter.adapters.browser.run_lines import Fixture
 from lamplighter.adapters.browser.settings import Site
-from lamplighter.adapters.browser.sign_ins import encode, save_commands
+from lamplighter.adapters.browser.sign_ins import encode, sign_in_items
 from lamplighter.adapters.system_clock import SystemClock
 from lamplighter.adapters.system_ids import SystemIds
 from lamplighter.ports import Failure, JsonObject, Secret, ToolResult
@@ -61,7 +61,8 @@ def keychain_with(made_cookie: JsonObject) -> MadeUpKeychain:
         ],
     }
     keychain = MadeUpKeychain()
-    keychain.run(save_commands(SITE, encode(state), None))
+    for name, value in sign_in_items(SITE, encode(state)):
+        keychain.items[name] = value
     return keychain
 
 

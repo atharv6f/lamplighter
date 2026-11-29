@@ -7,21 +7,17 @@ Keychain adapter's one line of at most 4,096 printable characters. A head
 item names how many pieces there are and the hash of their text, so a
 sign-in written half is read as broken, never as another sign-in.
 
-Values are written through the standard input of `security -i`, so none
-is ever in a program's arguments, where `ps` shows them. The value of a
-`Secret` is revealed in this file only. Whether an item is gone is asked
-of `security` itself, since through the SecretStore port a locked
-Keychain and a missing item give the same answer.
+Each item is written and deleted through the SecretStore port, whose
+Keychain adapter gives a value to `security` on its standard input and
+reads each one back. The value of a `Secret` is revealed in this file
+only, to join the pieces.
 """
 
 import base64
 import hashlib
 import json
-import os
 import re
-import subprocess
 import zlib
-from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import cast
 
@@ -35,24 +31,11 @@ MOST_TEXT_CHARS = MOST_PIECES * PIECE_CHARS
 MOST_STATE_BYTES = 8 * 1024 * 1024
 # A value shorter than this is too common in page text to hide.
 SHORTEST_HIDDEN = 8
-_SERVICE = "lamplighter"
-_SECURITY_SECONDS = 30
-_FIND_SECONDS = 10
-# `security` exits with 44, the low byte of errSecItemNotFound (-25300),
-# when there is no such item, as the Keychain adapter reads it too.
-_NOT_FOUND = 44
 _HEAD = re.compile(r"v1:([1-9][0-9]?):([0-9a-f]{64})")
 _BASE64URL = re.compile(r"[A-Za-z0-9_-]+")
 # A piece starts with this, so a short last piece of hex digits is never
 # read as bytes by the Keychain adapter's rule.
 _PIECE_MARK = "c:"
-
-# Runs `security -i` with these commands on its standard input, and gives
-# its exit code, or None when it did not end in time.
-type RunSecurity = Callable[[str], int | None]
-# Looks for one item of the service by its account, and gives the exit
-# code of `security find-generic-password`, or None when it did not end.
-type FindItem = Callable[[str], int | None]
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,25 +106,13 @@ def not_loaded(site: Site) -> Failure:
     return _unreadable(site, "the browser did not take it")
 
 
-def head_saved(site: Site, find_item: FindItem) -> bool | None:
-    """Say whether a site's head item is in the Keychain, or None if it cannot tell."""
-    code = find_item(head_name(site))
-    if code == 0:
-        return True
-    return False if code == _NOT_FOUND else None
-
-
-def save_sign_in(
-    secrets: SecretStore, site: Site, written: bytes, run_security: RunSecurity
-) -> Saved | Failure:
+def save_sign_in(secrets: SecretStore, site: Site, written: bytes) -> Saved | Failure:
     """Keep the site's part of what Playwright wrote, in place of the old sign-in.
 
-    The pieces are written, then the head, then the old pieces past the
-    new count are deleted, all through one `security -i`. Its exit code
-    does not say whether each command worked, so the sign-in is read back
-    and must be the one that was meant. The new pieces take the old ones'
-    names, so a write that fails part way leaves no sign-in that reads,
-    and the failure says so.
+    Old pieces past the new count are deleted first, then the pieces are
+    written, then the head, each through the port, which reads each item
+    back. The new pieces take the old ones' names, so a save that fails
+    part way leaves no sign-in that reads, and the failure says so.
     """
     found = _state_of(written)
     if found is None:
@@ -157,124 +128,59 @@ def save_sign_in(
             f"The sign-in to {site.name} is too large to keep: {len(text):,}"
             f" characters, and at most {MOST_TEXT_CHARS:,} fit.",
         )
+    items = sign_in_items(site, text)
+    # With no old head that reads, the old count is not known, so every
+    # piece past the new count goes.
     old = _count(secrets.get(head_name(site)))
-    commands = save_commands(site, text, old)
-    code = run_security(commands)
-    back = read_sign_in(secrets, site)
-    if code is None or isinstance(back, Failure) or json.loads(back.state) != state:
-        return _failed(
-            "unavailable",
-            f"The Keychain did not take the sign-in (exit {code}), so no sign-in"
-            f" to {site.name} can be read now. Run lamplighter browser sign-in"
-            f" {site.name} again.",
-        )
+    for number in range(len(items) - 1, MOST_PIECES if old is None else old):
+        removed = secrets.remove(piece_name(site, number))
+        if removed is not None:
+            return _not_kept(site, removed)
+    for name, value in items:
+        put = secrets.put(name, Secret(name, value))
+        if put is not None:
+            return _not_kept(site, put)
     return Saved(len(cookies), len(origins))
 
 
-def delete_sign_in(
-    site: Site, run_security: RunSecurity, find_item: FindItem
-) -> Failure | None:
-    """Delete a site's head item, then every piece that may exist.
+def sign_in_items(site: Site, text: str) -> tuple[tuple[str, str], ...]:
+    """Give each item that keeps a sign-in's text: its pieces, then its head.
 
-    The head goes first, so a sign-in whose pieces could not all be
-    deleted no longer reads. Every piece from 0 to the most is deleted,
-    so pieces left by a lost head go too. Then each item is looked for,
-    and only "no such item" counts as gone: a locked Keychain, a refusal
-    or no answer leaves the sign-in perhaps still there, so it fails.
-    """
-    code = run_security(delete_commands(site))
-    names = (head_name(site), *(piece_name(site, k) for k in range(MOST_PIECES)))
-    if code is None or any(find_item(name) != _NOT_FOUND for name in names):
-        return _failed(
-            "unavailable",
-            f"The Keychain may still hold part of the sign-in to {site.name}"
-            f" (exit {code}). Unlock it and run lamplighter browser sign-out"
-            f" {site.name} again.",
-        )
-    return None
-
-
-def run_security(commands: str) -> int | None:
-    """Run `/usr/bin/security -i` with `commands` on its input, its output dropped.
-
-    Its longest line is 4,094 characters: a piece of 4,000 and the words
-    around it for a site name of 32 characters. That `security -i` takes a
-    line that long is measured on a Mac before a sign-in is kept.
-    """
-    try:
-        # The program is written here, not passed in, so no other program
-        # can be put in its place. Its output may echo a value, so it is
-        # never read.
-        done = subprocess.run(
-            ["/usr/bin/security", "-i"],
-            input=commands.encode("ascii"),
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            timeout=_SECURITY_SECONDS,
-            env=_environment(),
-            check=False,
-        )
-    except subprocess.TimeoutExpired:
-        return None
-    return done.returncode
-
-
-def find_item(account: str) -> int | None:
-    """Look for one item by its account, printing no value, and give the exit code."""
-    try:
-        # With no -w, `security` prints the item's attributes and not its
-        # value; the output is dropped all the same.
-        done = subprocess.run(
-            [
-                "/usr/bin/security",
-                "find-generic-password",
-                "-s",
-                _SERVICE,
-                "-a",
-                account,
-            ],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            timeout=_FIND_SECONDS,
-            env=_environment(),
-            check=False,
-        )
-    except subprocess.TimeoutExpired:
-        return None
-    return done.returncode
-
-
-def _environment() -> dict[str, str]:
-    return {
-        "HOME": os.environ.get("HOME", ""),
-        "USER": os.environ.get("USER", ""),
-        "PATH": "/usr/bin:/bin",
-        "LC_ALL": "C",
-    }
-
-
-def save_commands(site: Site, text: str, old_count: int | None) -> str:
-    """Give the `security -i` lines that write a sign-in's text over the old one.
-
-    With no old head that reads, every piece past the new count is
-    deleted, since its count is not known.
+    The head is last, so a sign-in reads only once all its pieces are in.
     """
     starts = range(0, len(text), PIECE_CHARS)
     pieces = [_PIECE_MARK + text[at : at + PIECE_CHARS] for at in starts]
     head = f"v1:{len(pieces)}:{hashlib.sha256(text.encode()).hexdigest()}"
-    end = MOST_PIECES if old_count is None else old_count
-    lines = [
-        *(_add(piece_name(site, k), piece) for k, piece in enumerate(pieces)),
-        _add(head_name(site), head),
-        *(_delete(piece_name(site, k)) for k in range(len(pieces), end)),
-    ]
-    return "".join(line + "\n" for line in lines)
+    return (
+        *((piece_name(site, k), piece) for k, piece in enumerate(pieces)),
+        (head_name(site), head),
+    )
 
 
-def delete_commands(site: Site) -> str:
-    """Give the `security -i` lines that delete the head, then every piece."""
+def delete_sign_in(secrets: SecretStore, site: Site) -> Failure | None:
+    """Delete a site's head item, then every piece that may exist.
+
+    The head goes first, so a sign-in whose pieces could not all be
+    deleted no longer reads. Every piece from 0 to the most is deleted,
+    so pieces left by a lost head go too. The port's remove fails for a
+    locked Keychain, so a sign-out is never said to have worked when it
+    may not have.
+    """
     names = (head_name(site), *(piece_name(site, k) for k in range(MOST_PIECES)))
-    return "".join(_delete(name) + "\n" for name in names)
+    for name in names:
+        removed = secrets.remove(name)
+        if removed is not None:
+            return Failure(
+                kind=removed.kind,
+                effect="unknown",
+                message=(
+                    f"The Keychain may still hold part of the sign-in to"
+                    f" {site.name}. {removed.message} Run lamplighter browser"
+                    f" sign-out {site.name} again."
+                ),
+                source=SOURCE,
+            )
+    return None
 
 
 def keep_for_site(state: JsonObject, site: Site) -> JsonObject:
@@ -406,16 +312,6 @@ def _sent_to(domain: str, hosts: set[str]) -> bool:
     return any(host == parent or host.endswith("." + parent) for host in hosts)
 
 
-def _add(account: str, value: str) -> str:
-    # Every value is base64url, a head of digits and hex, or `c:`, so none
-    # holds a space or a quote that `security -i` would split on.
-    return f"add-generic-password -U -s {_SERVICE} -a {account} -w {value}"
-
-
-def _delete(account: str) -> str:
-    return f"delete-generic-password -s {_SERVICE} -a {account}"
-
-
 def _unreadable(site: Site, why: str) -> Failure:
     return Failure(
         kind="needs_user",
@@ -426,6 +322,19 @@ def _unreadable(site: Site, why: str) -> Failure:
         ),
         source=SOURCE,
         detail={"why": why},
+    )
+
+
+def _not_kept(site: Site, failed: Failure) -> Failure:
+    return Failure(
+        kind=failed.kind,
+        effect="unknown",
+        message=(
+            f"The Keychain did not keep the sign-in to {site.name}, so no sign-in to"
+            f" it can be read now. {failed.message} Run lamplighter browser"
+            f" sign-in {site.name} again."
+        ),
+        source=SOURCE,
     )
 
 

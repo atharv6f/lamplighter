@@ -25,7 +25,6 @@ FIXED_PROGRAMS = {
     "app/memory_watch.py": {"/usr/sbin/lsof"},
     "app/keep_awake.py": {"/usr/bin/caffeinate"},
     "adapters/keychain.py": {"/usr/bin/security"},
-    "adapters/browser/sign_ins.py": {"/usr/bin/security"},
     "app/launchd.py": {"/bin/launchctl", "git", "uv"},
     "app/open_url.py": {"/usr/bin/open"},
 }
