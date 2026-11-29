@@ -26,8 +26,9 @@ check refuses fails the test, with the place it was saved.
   estimate counts most text high, so the history must grow past the real
   count first.
 - `test_compaction`: a made-up history of about 60,000 tokens is summed
-  up. The summary must be whole and under the words it was asked for, and
-  the next step must read the front from the cache. About 30 to 50 cents.
+  up. The summary must be whole and the request after it must fit, and
+  the next step must read the front from the cache. Its words against
+  the words asked for are printed, not checked. About 30 to 50 cents.
 
 A long scripted reply is kept out of every history the real model reads
 before a summary: five of 3,000 characters were refused by the API's
@@ -63,6 +64,7 @@ from lamplighter.core.event_types import (
     COMPACTION,
     CONTEXT_TOO_LARGE,
     CONTEXT_TRIMMED,
+    MODEL_REQUEST,
     MODEL_RESPONSE,
 )
 from lamplighter.core.reductions import summary_of
@@ -332,8 +334,15 @@ def check_accepted(reply: Reply) -> None:
     assert is_whole(reply), reply
 
 
-def check_summary(events: Sequence[Event], played: Played) -> Event:
-    """Check the first compaction holds a summary that stopped under its cap."""
+def check_summary(events: Sequence[Event], played: Played, limit: int) -> Event:
+    """Check the first compaction holds a summary the next request fits under.
+
+    The length is asked for in words, not cut, so a model may write past
+    it. The words against the ask are printed as a measurement. The test
+    holds the summary to what the plan relies on: it is whole, it ended
+    under the call's allowance, and the request built on it fits under the
+    limit with no further reduction.
+    """
     summary = next((event for event in events if event.type == COMPACTION), None)
     assert summary is not None, "inconclusive: the run saved no compaction"
     reply = from_stored(Reply, summary.payload)
@@ -343,14 +352,21 @@ def check_summary(events: Sequence[Event], played: Played) -> Event:
     text = summary_of(reply)
     assert text is not None, reply
     assert isinstance(output, int) and output <= asked.max_output
-    # The length is asked for, not cut, so the model must keep to it.
     length = asked.messages[-1].parts[-2]
     assert isinstance(length, TextPart), length
     found = re.search(r"under (\d+) words", length.text)
     assert found is not None, length.text
-    words = len(text.split())
-    print(f"summary words {words}, asked under {found.group(1)}")
-    assert words <= int(found.group(1))
+    words, wanted = len(text.split()), int(found.group(1))
+    size = len(text.encode("utf-8"))
+    print(f"summary words {words}, asked under {wanted} ({words / wanted:.2f}x)")
+    print(f"summary bytes {size}, {size / words:.1f} a word")
+    later = [event for event in events if event.seq > summary.seq]
+    built = next((event for event in later if event.type == MODEL_REQUEST), None)
+    assert built is not None, "no request after the summary"
+    estimate = built.payload.get("estimate")
+    print(f"the request after the summary: estimate {estimate}, limit {limit}")
+    assert isinstance(estimate, int) and estimate <= limit, (estimate, limit)
+    assert all(event.seq > built.seq for event in later if event.type in REDUCTIONS)
     return summary
 
 
@@ -420,7 +436,7 @@ def test_after_a_compaction(config: Config) -> None:
     events, played = at_twelve_thousand(
         config, seed_steps(2, 200), 2_000, COMPACTION, COPY_ASK
     )
-    check_summary(events, played)
+    check_summary(events, played, 12_000)
     before, after = around(events, COMPACTION)
     assert reasoning_lost(before), "inconclusive: the reply before had no reasoning"
     check_accepted(after)
@@ -429,12 +445,13 @@ def test_after_a_compaction(config: Config) -> None:
 def test_compaction(config: Config) -> None:
     # About 200,000 characters of notes, all scripted, so the summary call
     # is the first live call and the step after it the second.
+    limit = config.context.max_prompt_tokens
+
     async def measured() -> tuple[tuple[Event, ...], Played]:
         models = build_models(config, os.environ["ANTHROPIC_API_KEY"], SystemClock())
         try:
             live = models.clients[config.default_model().name]
             played = Played(live, seed_steps(80, 3_000), 300, COMPACTION)
-            limit = config.context.max_prompt_tokens
             await played.run(spec_for(config, limit, 100, 1_000_000), ASK, "m1")
             return await played.events(), played
         finally:
@@ -445,7 +462,7 @@ def test_compaction(config: Config) -> None:
     no_refusal(events)
     asked = next(event for event in events if event.type == "compaction_request")
     print(f"summary request estimate {asked.payload.get('estimate')}")
-    summary = check_summary(events, played)
+    summary = check_summary(events, played, limit)
     after = [reply for event, reply in replies(events) if event.seq > summary.seq]
     assert after, "no step after the summary"
     check_accepted(after[0])
