@@ -200,6 +200,7 @@ from lamplighter.ports.undoer import (
     Undoer,
     entries_match,
     now_matches,
+    on_the_way,
 )
 from lamplighter.ports.upcast import upcast
 from lamplighter.ports.value_rules import is_hash, is_id, is_job_id
@@ -425,4 +426,5 @@ __all__ = [
     "Undoer",
     "entries_match",
     "now_matches",
+    "on_the_way",
 ]

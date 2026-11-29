@@ -257,3 +257,82 @@ def test_a_folder_s_mode_alone_is_put_back(held: Held) -> None:
 def test_a_path_that_leaves_the_work_folder_is_a_bug(held: Held) -> None:
     with pytest.raises(ValueError, match="not a path below the work folder"):
         asyncio.run(held.undoer.put_back("../x.txt", None, file(OLD)))
+
+
+@pytest.mark.parametrize(
+    ("now_mode", "after", "before"),
+    [
+        # A read-only folder an undo added the owner's bits to, to write in.
+        (0o755, Entry("dir", mode=0o755), Entry("dir", mode=0o555)),
+        # A folder made with the owner's bits only, before its mode was set.
+        (0o700, None, Entry("dir", mode=0o500)),
+    ],
+)
+def test_a_folder_with_the_owner_s_bits_added_gets_its_own_mode_back(
+    held: Held, now_mode: int, after: Entry | None, before: Entry
+) -> None:
+    (held.work / "d").mkdir()
+    os.chmod(held.work / "d", now_mode)
+    assert put_back(held, "d", after, before) == PutBack("done")
+    assert now(held) == {"d": before}
+    assert put_back(held, "d", after, before) == PutBack("already")
+
+
+def test_a_path_a_kill_left_between_two_writes_is_carried_on(held: Held) -> None:
+    # Each was cut off after the old entry went and before the new one came.
+    before = file(OLD, blob=held.keep(OLD))
+    assert put_back(held, "l", file(NEW), Entry("link", to="a.txt")) == PutBack("done")
+    assert put_back(held, "f", Entry("dir", mode=0o755), before) == PutBack("done")
+    (held.work / "d").mkdir()
+    os.chmod(held.work / "d", 0o700)
+    assert put_back(held, "d", file(NEW), Entry("dir", mode=0o750)) == PutBack("done")
+    assert now(held) == {
+        "d": Entry("dir", mode=0o750),
+        "f": file(OLD),
+        "l": Entry("link", to="a.txt"),
+    }
+
+
+def test_a_file_gone_where_a_file_was_put_is_changed_since(held: Held) -> None:
+    before = file(OLD, blob=held.keep(OLD))
+    assert put_back(held, "a.txt", file(NEW), before) == PutBack("changed_since")
+    assert now(held) == {}
+
+
+def test_a_file_under_the_name_a_copy_is_written_to_first_is_kept(held: Held) -> None:
+    written(held, "a.txt", NEW)
+    written(held, "a.txt.lamplighter-new", b"Made-up words of another file.\n")
+    result = put_back(held, "a.txt", file(NEW), file(OLD, blob=held.keep(OLD)))
+    assert result.outcome == "failed"
+    assert (held.work / "a.txt").read_bytes() == NEW
+    beside = (held.work / "a.txt.lamplighter-new").read_bytes()
+    assert beside == b"Made-up words of another file.\n"
+
+
+def test_a_copy_a_kill_left_before_its_rename_is_taken_over(held: Held) -> None:
+    written(held, "a.txt", NEW)
+    written(held, "a.txt.lamplighter-new", OLD)
+    result = put_back(held, "a.txt", file(NEW), file(OLD, blob=held.keep(OLD)))
+    assert result == PutBack("done")
+    assert now(held) == {"a.txt": file(OLD)}
+
+
+def test_a_link_in_place_of_a_folder_leads_no_file_made_out(
+    held: Held, tmp_path: Path
+) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    os.symlink(str(outside), held.work / "d")
+    result = put_back(held, "d/x.txt", None, file(OLD, blob=held.keep(OLD)))
+    assert result.outcome == "failed"
+    assert os.listdir(outside) == []
+
+
+def test_a_folder_with_more_than_the_owner_s_bits_is_no_half_made_one(
+    held: Held,
+) -> None:
+    (held.work / "d").mkdir()
+    os.chmod(held.work / "d", 0o750)
+    result = put_back(held, "d", None, Entry("dir", mode=0o755))
+    assert result == PutBack("changed_since")
+    assert now(held) == {"d": Entry("dir", mode=0o750)}

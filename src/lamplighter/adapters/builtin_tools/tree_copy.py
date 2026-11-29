@@ -195,16 +195,24 @@ def path_entry(work: WorkFolder, path: str) -> JsonObject | None:
                 raise
             os.close(fd)
             fd = inner
-        walked = _Walked({}, {})
-        folders: list[tuple[str, int]] = []
-        _add(walked, fd, name, path, folders)
-        for _, opened in folders:
-            os.close(opened)
-        if walked.size > MOST_FILE_BYTES:
-            return {"kind": "other"}
-        return walked.entries.get(path)
+        return entry_in(fd, name)
     finally:
         os.close(fd)
+
+
+def entry_in(folder: int, name: str) -> JsonObject | None:
+    """Give the entry of one name in an open folder as a walk lists it, or None.
+
+    No link is followed, and a file too large to hash is `other`. It blocks.
+    """
+    walked = _Walked({}, {})
+    folders: list[tuple[str, int]] = []
+    _add(walked, folder, name, name, folders)
+    for _, opened in folders:
+        os.close(opened)
+    if walked.size > MOST_FILE_BYTES:
+        return {"kind": "other"}
+    return walked.entries.get(name)
 
 
 def _walk(work: WorkFolder) -> _Walked | None:
