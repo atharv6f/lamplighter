@@ -24,6 +24,7 @@ from lamplighter.core import (
     Wake,
     drive,
     run_intake,
+    secret_shape,
 )
 from lamplighter.ports import (
     Event,
@@ -143,6 +144,7 @@ def process(
         ids=ids,
         observers=Observers(),
         running=RunningSessions(),
+        looks_secret=secret_shape,
     )
     return Process(deps, CountedChannel(channel, counter), Wake(), counter, model)
 

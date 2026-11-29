@@ -25,6 +25,7 @@ from lamplighter.adapters.redacting import (
     RedactingEffectLedger,
     RedactingEventLog,
     RedactingInbox,
+    RedactingMemoryStore,
     Redaction,
 )
 from lamplighter.adapters.sqlite import (
@@ -145,6 +146,9 @@ class RedactingStores(InMemoryStores):
 
     def inbox(self) -> Inbox:
         return RedactingInbox(super().inbox(), self.redaction)
+
+    def memory(self) -> MemoryStore:
+        return RedactingMemoryStore(super().memory(), self.redaction)
 
 
 def _no_hit(store: str, name: str) -> None:

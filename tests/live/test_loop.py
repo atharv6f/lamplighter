@@ -41,7 +41,15 @@ from lamplighter.app.code_revision import REPO_ROOT, code_revision
 from lamplighter.app.config import Config, load_config
 from lamplighter.app.main import build_models
 from lamplighter.app.tool_folders import make_tool_folders
-from lamplighter.core import Deps, Observers, RunningSessions, Wake, drive, take
+from lamplighter.core import (
+    Deps,
+    Observers,
+    RunningSessions,
+    Wake,
+    drive,
+    secret_shape,
+    take,
+)
 from lamplighter.ports import (
     BlobStore,
     Event,
@@ -262,6 +270,7 @@ def chat(
             ids=SystemIds(),
             observers=Observers(),
             running=RunningSessions(),
+            looks_secret=secret_shape,
         )
         wake = Wake()
         wake.end_input()

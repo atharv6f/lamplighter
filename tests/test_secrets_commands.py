@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from lamplighter.adapters import FakeSecrets, FileBlobStore, SystemClock
+from lamplighter.adapters.memory_files import FileMemoryStore
 from lamplighter.adapters.sqlite import (
     SqliteEffectLedger,
     SqliteEventLog,
@@ -19,11 +20,13 @@ from lamplighter.app.main import main
 from lamplighter.app.secrets import EFFECTS, EVENTS, INBOX
 from lamplighter.core import UPCASTERS
 from lamplighter.ports import EffectResult, Failure, NewEvent
+from tests.memory_kit import item
 from tests.run_history import AT, inbound
 from tests.store_samples import action
 
 SETTINGS = Path(__file__).parents[1] / "lamplighter.toml"
 MARKER = "made-up-scan-marker-7d41c09e2b5a86f3e1d0c4b9a2f67e58"
+HIT_ID = "m-0000000000aa"
 
 
 def settings_in(tmp_path: Path) -> Path:
@@ -59,6 +62,9 @@ async def planted(folder: Path, marker: str) -> None:
         assert not isinstance(await blobs.put(b"clean", "text/plain"), Failure)
         kept = await blobs.put(f"a\n{marker}\n".encode(), "text/plain")
         assert not isinstance(kept, Failure)
+        memory = FileMemoryStore(folder / "memory")
+        assert await memory.put(item()) is None
+        assert await memory.put(item(HIT_ID, f"The key is {marker}.")) is None
     finally:
         connection.close()
     (folder / "sha").write_text(kept.sha256)
@@ -77,18 +83,19 @@ def test_the_scan_finds_the_key_in_each_store_and_names_each_place(
         "inbox: 1 (row 2)\n"
         "effect ledger: 1 (effect 1)\n"
         f"blobs: 1 ({sha})\n"
+        f"memory: 1 ({HIT_ID})\n"
     )
     assert MARKER not in said.out + said.err
 
 
-def test_a_clean_store_gives_four_zeros(
+def test_a_clean_store_gives_five_zeros(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     asyncio.run(planted(tmp_path / "store", "made-up-other-value-0123456789abcdef"))
     store = FakeSecrets({"anthropic": MARKER})
     assert main(["--config", str(settings_in(tmp_path)), "secrets", "scan"], store) == 0
     assert capsys.readouterr().out == (
-        "event log: 0\ninbox: 0\neffect ledger: 0\nblobs: 0\n"
+        "event log: 0\ninbox: 0\neffect ledger: 0\nblobs: 0\nmemory: 0\n"
     )
 
 

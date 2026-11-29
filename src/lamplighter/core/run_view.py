@@ -13,6 +13,7 @@ from lamplighter.core.event_types import (
     COMPACTION,
     COMPACTION_REQUEST,
     CONTEXT_TOO_LARGE,
+    MEMORY_CANDIDATE,
     MEMORY_SNAPSHOT,
     MODEL_REQUEST,
     MODEL_RESPONSE,
@@ -32,6 +33,7 @@ from lamplighter.core.session_privacy import session_is_private
 from lamplighter.ports import (
     RUN_END,
     RUN_STARTED,
+    USER_MESSAGE,
     Event,
     Failure,
     JsonObject,
@@ -126,7 +128,8 @@ class OpenCall:
     """A call of the newest whole reply that has no result yet.
 
     `index` is its place among the run's calls, and `place` its place among
-    the calls of its reply, whose event is at `reply_seq`. `intents` are the
+    the calls of its reply, whose event is at `reply_seq` and was saved at
+    `reply_at`. `intents` are the
     intents saved for it, oldest first: a call with one was started. `cut`
     says it is the last part of a reply that stopped at the output limit, so
     its arguments may be cut too. `request` is the question put for it, if
@@ -138,6 +141,7 @@ class OpenCall:
     index: int
     reply_id: str
     reply_seq: int
+    reply_at: str
     place: int
     intents: tuple[SavedIntent, ...]
     cut: bool
@@ -232,9 +236,13 @@ class RunView:
     seq of the run's newest `compaction`, or 0.
 
     `tainted` says a tool result of the session, in any run, read text you
-    did not type. `open_requests` is the number of the session's questions
-    that no event has closed yet. `memory_snapshot` is the text of the
-    session's first `memory_snapshot`, in any run, or None when it has none.
+    did not type, and `tainted_from` is the seq of the first such result,
+    or None. `your_words` are the seq and the text of each of your messages
+    in the session, oldest first. `open_requests` is the number of the
+    session's questions that no event has closed yet. `memory_snapshot` is
+    the text of the session's first `memory_snapshot`, in any run, or None
+    when it has none. `memory_count` is how many facts the open run has
+    proposed for memory.
     """
 
     last_seq: int
@@ -242,6 +250,8 @@ class RunView:
     event_ids: Mapping[str, int]
     session_private: bool = False
     tainted: bool = False
+    tainted_from: int | None = None
+    your_words: tuple[tuple[int, str], ...] = ()
     open_requests: int = 0
     memory_snapshot: str | None = None
     session_size: int | None = None
@@ -261,6 +271,7 @@ class RunView:
     context_failure: ContextFailure | None = None
     forced_compaction: bool = False
     newest_compaction: int = 0
+    memory_count: int = 0
 
 
 @dataclass
@@ -274,6 +285,7 @@ class _Tally:
     last_reply: LastReply | None = None
     whole_id: str = ""
     whole_seq: int = 0
+    whole_at: str = ""
     whole: Reply | None = None
     bad_streak: int = 0
     first_call: int = 0
@@ -281,6 +293,7 @@ class _Tally:
     route: RouteFact | None = None
     after_route: int = 0
     newest_compaction: int = 0
+    memory_count: int = 0
 
 
 def view_of(events: Sequence[Event]) -> RunView | Failure:
@@ -299,6 +312,7 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
                 source=_SOURCE,
             )
     try:
+        tainted_from = next((event.seq for event in events if _is_tainted(event)), None)
         start = _open_run_start(events)
         requests = _requests(events)
         base = RunView(
@@ -306,7 +320,9 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
             session_exists=bool(events),
             event_ids={event.event_id: event.seq for event in events},
             session_private=session_is_private(events),
-            tainted=any(_is_tainted(event) for event in events),
+            tainted=tainted_from is not None,
+            tainted_from=tainted_from,
+            your_words=_your_words(events),
             open_requests=sum(not request.closed for request in requests.values()),
             memory_snapshot=_memory_snapshot(events),
             session_size=_session_size(events, start),
@@ -357,6 +373,8 @@ def _run_view(
         event_ids=base.event_ids,
         session_private=base.session_private,
         tainted=base.tainted,
+        tainted_from=base.tainted_from,
+        your_words=base.your_words,
         open_requests=base.open_requests,
         memory_snapshot=base.memory_snapshot,
         session_size=base.session_size,
@@ -376,6 +394,7 @@ def _run_view(
         context_failure=_context_failure(run[-1]),
         forced_compaction=forced,
         newest_compaction=tally.newest_compaction,
+        memory_count=tally.memory_count,
     )
 
 
@@ -420,7 +439,8 @@ def _count(
 
 
 def _count_mark(tally: _Tally, event: Event) -> None:
-    # The events that mark where the run is: its choice and its ending.
+    # The events that mark where the run is: its choice, its ending, and
+    # how many facts it has proposed for memory.
     if event.type == ROUTE_DECIDED:
         tally.route = RouteFact(
             route_id=_text(event, "route_id"),
@@ -437,6 +457,8 @@ def _count_mark(tally: _Tally, event: Event) -> None:
             run_reason=_one_of(_REASONS, event, "run_reason"),
             run_detail=_text(event, "run_detail"),
         )
+    elif event.type == MEMORY_CANDIDATE:
+        tally.memory_count += 1
 
 
 def _count_reply(
@@ -453,6 +475,7 @@ def _count_reply(
         return
     tally.bad_streak = 0
     tally.whole, tally.whole_id, tally.whole_seq = reply, event.event_id, event.seq
+    tally.whole_at = event.at
     tally.first_call = len(calls)
     # Call ids are only unique inside one reply, so the intents of an
     # earlier reply are forgotten.
@@ -517,6 +540,7 @@ def _open_calls(
                 index=place,
                 reply_id=tally.whole_id,
                 reply_seq=tally.whole_seq,
+                reply_at=tally.whole_at,
                 place=offset,
                 intents=tuple(intents.get(place, ())),
                 cut=cut_reply and parts[-1] == call,
@@ -529,6 +553,16 @@ def _open_calls(
 def _memory_snapshot(events: Sequence[Event]) -> str | None:
     first = next((event for event in events if event.type == MEMORY_SNAPSHOT), None)
     return None if first is None else _text(first, "text")
+
+
+def _your_words(events: Sequence[Event]) -> tuple[tuple[int, str], ...]:
+    # A message that came from outside this Mac is not your words, whoever
+    # it says it is from.
+    return tuple(
+        (event.seq, _text(event, "text"))
+        for event in events
+        if event.type == USER_MESSAGE and event.payload.get("outside") is not True
+    )
 
 
 def _is_tainted(event: Event) -> bool:

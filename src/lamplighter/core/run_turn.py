@@ -12,6 +12,7 @@ from lamplighter.core.approval_step import (
 from lamplighter.core.context_step import context_step
 from lamplighter.core.effect_step import settle_effect
 from lamplighter.core.harness_texts import no_model_notice, private_no_model_notice
+from lamplighter.core.memory_tools import with_memory
 from lamplighter.core.model_choice import Choice, Keep, NoModel
 from lamplighter.core.next_move import (
     AnswerCall,
@@ -92,7 +93,8 @@ async def run_turn(
 async def _passes(
     session_id: str, spec: RunSpec, deps: Deps
 ) -> TurnEnd | Waiting | Failure | None:
-    entries = {entry.spec.name: entry for entry in deps.tools.list_tools()}
+    listed = with_memory(deps.tools.list_tools(), spec.memory)
+    entries = {entry.spec.name: entry for entry in listed}
     events: list[Event] = []
     while True:
         # Cleared before the inbox is read: a stop saved before this finds

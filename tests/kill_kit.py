@@ -31,6 +31,7 @@ from lamplighter.core import (
     RunSpec,
     Wake,
     drive,
+    secret_shape,
     take,
 )
 from lamplighter.core.harness_texts import NO_EFFECT, TOOK_EFFECT
@@ -307,6 +308,7 @@ async def _one_process(
         ids=world.ids,
         observers=Observers(),
         running=running,
+        looks_secret=secret_shape,
     )
     channel = CountedChannel(world.channel, counter)
     try:

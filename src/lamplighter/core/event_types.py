@@ -19,6 +19,7 @@ APPROVAL_ASKED = "approval_asked"
 APPROVAL_EXPIRED = "approval_expired"
 APPROVAL_SUPERSEDED = "approval_superseded"
 MEMORY_SNAPSHOT = "memory_snapshot"
+MEMORY_CANDIDATE = "memory_candidate"
 
 # The payload version of each type this code reads. A newer version was
 # written by newer code, and old code never guesses at its meaning.
@@ -44,4 +45,5 @@ READ_VERSION = {
     APPROVAL_EXPIRED: 1,
     APPROVAL_SUPERSEDED: 1,
     MEMORY_SNAPSHOT: 1,
+    MEMORY_CANDIDATE: 1,
 }

@@ -31,6 +31,7 @@ from lamplighter.core import (
     prompt_limit,
     skills_index,
     tokens_at,
+    with_memory,
 )
 from lamplighter.ports import ModelProfile, ToolSpec
 
@@ -81,8 +82,8 @@ def own_context(
     check across the settings: each model's limit at least four times the
     front, the skills index under its cap, and a share of each model's room
     for one result of at least 1,000 tokens. With memory on, the front is
-    counted with the memory index at its whole budget, since a session's
-    index may take all of it.
+    counted with memory's tools, and with the memory index at its whole
+    budget, since a session's index may take all of it.
     """
     fixed = fixed_rate(context.estimate_bytes_per_token)
     folder = read_own_folder(
@@ -133,7 +134,7 @@ def _front_tokens(
     instructions: str | None,
     skills: Sequence[ReadSkill],
 ) -> int:
-    specs, texts = _front(run, tools, instructions, skills)
+    specs, texts = _front(run, tools, memory, instructions, skills)
     fixed = fixed_rate(context.estimate_bytes_per_token)
     index = memory.max_index_tokens if memory.enabled else 0
     return tokens_at(fixed, front_bytes(specs, texts)) + index
@@ -142,10 +143,11 @@ def _front_tokens(
 def _front(
     run: RunSettings,
     tools: ToolSettings,
+    memory: MemorySettings,
     instructions: str | None,
     skills: Sequence[ReadSkill],
 ) -> tuple[tuple[ToolSpec, ...], tuple[str, ...]]:
-    entries = builtin_entries(tools, loadable(skills))
+    entries = with_memory(builtin_entries(tools, loadable(skills)), memory)
     index = tuple(SkillEntry(skill.name, skill.description) for skill in skills)
     return tuple(entry.spec for entry in entries), front_texts(
         run.system, instructions, index

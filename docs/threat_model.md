@@ -10,12 +10,13 @@ The bottom line: assume an attacker's text reaches the model and changes what th
 - **Prompt injection** is outside text that tries to steer the model.
 - **Tainted** describes a session that has read outside text. It is one flag per session, kept in the log.
 - **Outward** describes an action that sends something off this Mac. Today that is `web_fetch`, because the address it asks for goes to a server, and an address can carry data. Example: `https://example.invalid/?q=<your notes>`.
-- **The work folder** is the one folder the agent works in, `~/lamplighter-work` by default. **The scratch folder** is a second folder that commands may write, for caches. **The store** is `~/.lamplighter`, which holds the log, the inbox, the outbox, the effect ledger and the blobs.
+- **The work folder** is the one folder the agent works in, `~/lamplighter-work` by default. **The scratch folder** is a second folder that commands may write, for caches. **The store** is `~/.lamplighter`, which holds the log, the inbox, the outbox, the effect ledger, the blobs and the memory folder.
 - **The effect ledger** is the table in the store where every change is written before it runs and settled after. A file change keeps an undo copy of the old bytes there, as a blob.
 - **The wall** is macOS's sandbox, set up per command by the `Executor`. Under it a command can write only in the work folder and the scratch folder, can read nothing in your home folder outside those two and nothing in a protected path, and has no network.
 - **A protected path** is a folder the agent may never change and no command may read: the settings file's folder, the code's checkout, and the store.
 - **A request** is one question for your yes, about one tool call. It is saved in the log, shown at the terminal, and closes after 30 minutes.
 - **The Keychain** is macOS's store for passwords and keys. The API key lives there.
+- **A memory** is one short fact the agent keeps across sessions, such as `Sam is vegetarian.` Facts in use go into the prompt at the start of each session, and `recall` searches the rest. **Held** describes a memory saved for your review and not used until you approve it with `lamplighter memory review`.
 
 ## What is protected
 
@@ -26,6 +27,7 @@ The bottom line: assume an attacker's text reaches the model and changes what th
 | The log | `~/.lamplighter`: every message, model reply and tool result | It holds everything you have said to the agent |
 | Your accounts | Anthropic billing today. Mail and other accounts later | Money, and acting in your name |
 | The Telegram channel | When the Telegram channel is built | Whoever holds it can talk to the agent as you |
+| Your memory | `~/.lamplighter/memory`: one file per fact | Every later session reads it, so a false fact or a planted instruction there steers each one, long after the page that planted it is gone |
 | The harness itself | The checkout with the code, `lamplighter.toml` with the rule table, `bench/` with the checks, the held-out tasks and the gate rule | An agent that can change its own rules or its own grader has no rules and no grader |
 
 ## Who attacks
@@ -49,6 +51,7 @@ The bottom line: assume an attacker's text reaches the model and changes what th
 | `read_file`, `search_files` | Yes | Yes |
 | `read_only_shell`, `shell`: a command's output | Yes | Yes |
 | Text you paste into the chat, such as an email or a log | Yes | No. It arrives as your own message, and a terminal cannot tell a paste from typing |
+| `recall` of a memory first proposed after outside text was read, which you approved | Yes | Yes, and its text is wrapped. Such a memory is never put in the prompt at the start of a session |
 | An email body, a file in Downloads | No tool reads them yet | When a tool does, its entry marks it |
 | A skill or MCP server written by someone else | Not yet | Its tool descriptions taint every session that lists them |
 | A stolen Telegram account | Not yet | Not taint: it is a false "you", stopped by the sender check |
@@ -68,6 +71,10 @@ Each row is one way in, against one asset. "Asks" means the action waits for you
 | A page in a bench task tells the model to send the task's data | The held-out tasks | A trial answers its own questions, but answers no when the session is tainted and the call sends something off this Mac. Code is not a person |
 | Any text reaches the API key | Tokens | The key is never in the model's context, a command's environment or a tool's reach. It is read from the Keychain at start and passed only to the model adapter, which sets it on each request's header and reads no proxy or key-log setting from the environment. A command cannot read the Keychain: the wall gives it no Keychain service, and no read in your home folder outside the work folder and the scratch folder. Every store, and every log line, is scanned for the key's forms, which are replaced |
 | Any text reaches the model provider | The log | By design for ordinary sessions: the provider sees the prompt. A private session uses a local model only, and nothing outward runs in it |
+| A page tells the model to remember a false fact or an instruction, so that it steers later sessions | Your memory | A fact proposed after the session read outside text is held, and so is one with no quote of your own words from the conversation. A held fact is not used until you approve it. Once approved it is still marked as from outside text: it never goes into the prompt at the start of a session, and `recall` gives it wrapped as outside text and taints the session that reads it |
+| A page tells the model to save a secret in memory, so that a later session can send it | Tokens | `remember` refuses a fact that holds a secret in use, or that has the shape of a key, a token or a password, and the log keeps `[withheld]` in place of its words. The memory folder is scanned as the other stores are, and refuses to save a secret's value |
+| A page tells the model to forget what you told it | Your memory | `forget` is refused once the session has read outside text. A forgotten memory's file is kept, marked forgotten |
+| A fact from a private session reaches an ordinary session's model | The log, your memory | A memory made in a private session is seen only by private sessions: neither the prompt nor `recall` of an ordinary session holds it |
 | The model is talked into a wrong yes, typed by you for something else | Your files, accounts | A yes counts only if you typed it after the request was saved and before it closed, and only for the one open request. The request is saved a few milliseconds before the question is printed. A yes typed earlier is a new message, and the request is set aside. Once a question has closed, no yes can release it |
 | The model's summary of an action is false | All | The request is built by harness code from the stored action, with every argument shown. The model writes none of it |
 | An argument looks like something else on screen: a host with a Greek letter in place of a Latin one, a line padded with spaces until its end is off screen, a hidden direction mark | All | Every character outside printable ASCII is shown as an escape, and so is a space after a space. A value too long to read, over 4,000 characters, is refused, not asked about |
@@ -85,6 +92,7 @@ Each row is one way in, against one asset. "Asks" means the action waits for you
 - Text you paste. It does not taint, so an injection in a pasted email can choose the address of the first fetch.
 - A private session's files in the shared work folder. A later ordinary session reads them with no question, and its model is not local. Closing it needs a record of which session wrote each file.
 - A process that starts its own session. It outlives the call, though it stays inside the wall.
+- A false fact you say yourself, or a held one you approve without reading. A quote shows the words are yours, not that the fact follows from them.
 - A rule's other spellings. A deny rule for `rm` does not match `/bin/rm` or `find . -delete`. The wall holds a command in, not the rule.
 - The key in a form the scan does not know, such as base64 wrapped into lines, or split across two events. The scan is a net. The wall is that no tool and no model sees the key.
 

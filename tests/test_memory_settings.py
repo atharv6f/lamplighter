@@ -97,7 +97,8 @@ def test_the_front_counts_the_whole_budget_of_the_index_when_memory_is_on(
 
 def test_a_skill_that_fits_only_without_the_index_is_left_out(tmp_path: Path) -> None:
     # At 50 permille one result's share of the room is 4,867 tokens with
-    # memory off, and 4,767 with the index's 2,000 in the front. A body of
+    # memory off, and 4,711 with the index's 2,000 and memory's three tool
+    # specs in the front. A body of
     # 9,500 bytes is a result of 4,852 tokens with its wrapper and the
     # repeat warning, at 2 bytes a token, so it fits only the first.
     write_skill(tmp_path / "own", "long", body="x" * 9_500)
@@ -106,7 +107,7 @@ def test_a_skill_that_fits_only_without_the_index_is_left_out(tmp_path: Path) ->
     assert [skill.name for skill in off.own.skills] == ["long"]
     on = load_config(written(tmp_path, fifty, (OFF, ON)))
     assert on.own.skills == ()
-    assert "about 4852 tokens, over the 4767 that" in on.own.refused[0]
+    assert "about 4852 tokens, over the 4711 that" in on.own.refused[0]
 
 
 def test_the_settings_file_in_the_repo_has_memory_on() -> None:

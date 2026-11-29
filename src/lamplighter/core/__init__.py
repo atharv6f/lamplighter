@@ -22,6 +22,7 @@ from lamplighter.core.event_types import (
 )
 from lamplighter.core.intake import run_intake, take
 from lamplighter.core.memory_settings import MemorySettings
+from lamplighter.core.memory_tools import memory_specs, with_memory
 from lamplighter.core.observers import (
     ModelCallEnded,
     ModelCallStarted,
@@ -51,6 +52,7 @@ from lamplighter.core.run_summary import RunSummary, run_summary
 from lamplighter.core.run_turn import run_turn
 from lamplighter.core.running_sessions import RunningSessions
 from lamplighter.core.saved_facts import TokenCounts
+from lamplighter.core.secret_shapes import secret_shape
 from lamplighter.core.session_front import session_front
 from lamplighter.core.session_privacy import session_is_private
 from lamplighter.core.token_estimate import Rate, fixed_rate, front_bytes, tokens_at
@@ -134,4 +136,7 @@ __all__ = [
     "Front",
     "MemorySettings",
     "session_front",
+    "memory_specs",
+    "secret_shape",
+    "with_memory",
 ]

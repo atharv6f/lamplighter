@@ -22,6 +22,8 @@ from lamplighter.core.event_types import (
     APPROVAL_SUPERSEDED,
     TOOL_RESULT,
 )
+from lamplighter.core.memory_call import run_memory_call
+from lamplighter.core.memory_tools import MEMORY_TARGET, MEMORY_TOOL_NAMES
 from lamplighter.core.next_move import Expire, RunCall, SaveAnswer, SetAside
 from lamplighter.core.policy import (
     APPROVAL_MISMATCH,
@@ -94,8 +96,8 @@ async def decide_and_run(
     if call.intents:
         first = call.intents[0].payload
         fields = {name: first[name] for name in _DECISION_FIELDS if name in first}
-        return await run_call(session_id, view, call, entry, spec, deps, fields)
-    action = _action(session_id, call, entry, deps)
+        return await _read(session_id, view, call, entry, spec, deps, fields)
+    action = _action(session_id, call, entry, spec, deps)
     request = move.approved
     if request is not None:
         if action.action_hash != request.action_hash:
@@ -124,11 +126,16 @@ async def decide_and_run(
             return await ask(session_id, view, call, action, decision, spec, deps)
 
 
-def _action(session_id: str, call: OpenCall, entry: ToolEntry, deps: Deps) -> Action:
+def _action(
+    session_id: str, call: OpenCall, entry: ToolEntry, spec: RunSpec, deps: Deps
+) -> Action:
     arguments = call.call.arguments
     if arguments is None:
         raise ValueError("a call whose arguments did not parse is never decided")
-    target = deps.tools.target(call.call.name, arguments)
+    if _is_memory(call, spec):
+        target = MEMORY_TARGET
+    else:
+        target = deps.tools.target(call.call.name, arguments)
     return action_for(session_id, call, entry.action_class, target, entry.outward)
 
 
@@ -158,8 +165,28 @@ async def _run(
     fields: JsonObject,
 ) -> Failure | None:
     if entry.action_class == "read":
-        return await run_call(session_id, view, call, entry, spec, deps, fields)
+        return await _read(session_id, view, call, entry, spec, deps, fields)
     return await run_change(session_id, view, call, entry, spec, deps, fields)
+
+
+async def _read(
+    session_id: str,
+    view: RunView,
+    call: OpenCall,
+    entry: ToolEntry,
+    spec: RunSpec,
+    deps: Deps,
+    fields: JsonObject,
+) -> Failure | None:
+    # The memory tools run in core, over the memory store, and never
+    # through the tool provider.
+    if _is_memory(call, spec):
+        return await run_memory_call(session_id, view, call, entry, spec, deps, fields)
+    return await run_call(session_id, view, call, entry, spec, deps, fields)
+
+
+def _is_memory(call: OpenCall, spec: RunSpec) -> bool:
+    return spec.memory is not None and call.call.name in MEMORY_TOOL_NAMES
 
 
 async def deny(

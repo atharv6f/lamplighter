@@ -189,7 +189,7 @@ def _build(
         config.tools, store.stores.blobs, executor, config.own.loadable()
     )
     check_schemas(tools)
-    check_rules(config.policy.rules, listed(tools))
+    check_rules(config.policy.rules, listed(tools, config.memory))
     return _Built(store, executor, Tooling(tools, executor), parts.models(config))
 
 
@@ -282,6 +282,7 @@ async def _one_run(
         ids=parts.ids,
         observers=Observers(),
         running=RunningSessions(),
+        looks_secret=stores.looks_secret,
     )
     ended = await run_turn(SESSION, spec, deps)
     if isinstance(ended, Waiting):

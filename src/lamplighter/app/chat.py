@@ -19,6 +19,7 @@ from lamplighter.app.single_instance import lock_store
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.core import (
     Deps,
+    MemorySettings,
     RunningSessions,
     RunSpec,
     TraceProjector,
@@ -34,6 +35,7 @@ from lamplighter.core import (
     take,
     unfinished_work,
     unsupported,
+    with_memory,
 )
 from lamplighter.ports import (
     BlobStore,
@@ -101,7 +103,11 @@ _FIRST_COMMAND_MS = 5_000
 
 @dataclass(frozen=True)
 class Stores:
-    """The stores on one opened store file, and how to close that file."""
+    """The stores on one opened store file, and how to close that file.
+
+    `looks_secret` is the rule that keeps a secret out of memory: a secret
+    in use, which the stores' scan knows, or the shape of one.
+    """
 
     log: EventLog
     inbox: Inbox
@@ -109,6 +115,7 @@ class Stores:
     ledger: EffectLedger
     blobs: BlobStore
     memory: MemoryStore
+    looks_secret: Callable[[str], str | None]
     close: Callable[[], None]
 
 
@@ -203,9 +210,10 @@ def _open_and_serve(
         tooling = build(stores.blobs)
         check_schemas(tooling.tools)
         try:
-            check_rules(config.policy.rules, listed(tooling.tools))
+            check_rules(config.policy.rules, listed(tooling.tools, config.memory))
         except ValueError as wrong:
-            # A rule that fits no tool is a mistake in the settings file.
+            # A rule that fits no tool, or a tool with a memory tool's name,
+            # is a mistake in the settings file.
             return _refused(str(wrong), parts)
         served = _serve(config, stores, tooling, session_id, private, parts)
         return asyncio.run(served)
@@ -262,6 +270,7 @@ async def _serve(
         ids=parts.ids,
         observers=progress_lines(terminal.show_line),
         running=running,
+        looks_secret=stores.looks_secret,
     )
     projector = TraceProjector(stores.log, parts.sink, parts.cursor)
     failed = await _talk(
@@ -444,9 +453,13 @@ async def _wall_is_down(config: Config, executor: Executor) -> Failure | None:
     return None
 
 
-def listed(tools: ToolProvider) -> dict[str, ToolEntry]:
-    """Give the entry of each listed tool by its name."""
-    return {entry.spec.name: entry for entry in tools.list_tools()}
+def listed(tools: ToolProvider, memory: MemorySettings) -> dict[str, ToolEntry]:
+    """Give the entry of each tool a run lists by its name, memory's with them.
+
+    Raises ValueError when memory is on and a tool has the name of one of
+    memory's tools.
+    """
+    return {entry.spec.name: entry for entry in with_memory(tools.list_tools(), memory)}
 
 
 def check_schemas(tools: ToolProvider) -> None:

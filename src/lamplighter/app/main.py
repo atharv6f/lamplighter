@@ -48,6 +48,7 @@ from lamplighter.adapters.redacting import (
     RedactingEffectLedger,
     RedactingEventLog,
     RedactingInbox,
+    RedactingMemoryStore,
     Redaction,
     ScrubbingFormatter,
     scrubbing_excepthook,
@@ -109,7 +110,14 @@ from lamplighter.app.secrets import (
 from lamplighter.app.traces import export_spans, reset_cursor
 from lamplighter.app.weights_hash import weights_hash
 from lamplighter.bench import TrialRecord
-from lamplighter.core import SPAN_LAYOUT, UPCASTERS, front_texts, portable_config_id
+from lamplighter.core import (
+    SPAN_LAYOUT,
+    UPCASTERS,
+    front_texts,
+    portable_config_id,
+    secret_shape,
+    with_memory,
+)
 from lamplighter.ports import (
     BlobStore,
     Clock,
@@ -521,9 +529,25 @@ def stores_on(
             SqliteEffectLedger(connection, clock, max_record_bytes), redaction
         ),
         blobs=RedactingBlobStore(blobs, redaction),
-        memory=FileMemoryStore(folder / "memory"),
+        memory=RedactingMemoryStore(FileMemoryStore(folder / "memory"), redaction),
+        looks_secret=secret_rule(redaction),
         close=connection.close,
     )
+
+
+def secret_rule(redaction: Redaction) -> Callable[[str], str | None]:
+    """Give the rule that keeps a secret out of memory: one in use, or its shape.
+
+    The secret in use is the scan's to know, and core never holds a secret,
+    so the two are joined here.
+    """
+
+    def looks_secret(text: str) -> str | None:
+        if redaction.has_hit(text.encode("utf-8")):
+            return "known_secret"
+        return secret_shape(text)
+
+    return looks_secret
 
 
 def trial_store(
@@ -688,7 +712,9 @@ def rebuild_of(config: Config) -> Rebuild:
         system_texts=front_texts(
             run.system, config.own.instructions, config.own.index()
         ),
-        tools=tuple(entry.spec for entry in tool_entries(config)),
+        tools=tuple(
+            entry.spec for entry in with_memory(tool_entries(config), config.memory)
+        ),
         max_output=run.model_max_output,
         deadline_ms=run.model_deadline_ms,
         retries=run.model_retries,

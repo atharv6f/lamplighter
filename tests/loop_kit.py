@@ -17,7 +17,7 @@ from lamplighter.adapters.in_memory import (
     InMemoryMemoryStore,
     InMemoryOutbox,
 )
-from lamplighter.core import Deps, Observers, RunningSessions
+from lamplighter.core import Deps, Observers, RunningSessions, secret_shape
 from lamplighter.ports import (
     Clock,
     Event,
@@ -76,6 +76,7 @@ class Loop:
             ids=self.ids,
             observers=self.observers,
             running=self.running,
+            looks_secret=secret_shape,
         )
 
     async def events(self, session_id: str) -> tuple[Event, ...]:
