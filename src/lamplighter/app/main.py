@@ -124,6 +124,14 @@ from lamplighter.app.bench_trial import (
     TrialStore,
     run_trial,
 )
+from lamplighter.app.browser_cmd import (
+    BrowserParts,
+    browser_pull,
+    browser_sign_in,
+    browser_sign_out,
+    browser_sites,
+    browser_sweep,
+)
 from lamplighter.app.capture_set import Rebuild
 from lamplighter.app.chat import (
     OFF_THIS_MAC,
@@ -195,6 +203,7 @@ from lamplighter.app.service_commands import (
     update,
 )
 from lamplighter.app.service_log import LOG_FOLDER, log_to_file
+from lamplighter.app.sign_in_window import Window
 from lamplighter.app.socket_client import ask_status
 from lamplighter.app.stored_configs import configs_folder
 from lamplighter.app.telegram_pair import TOKEN_NAME, PairParts, pair
@@ -333,7 +342,8 @@ def main(argv: Sequence[str] | None = None, secrets: SecretStore | None = None) 
     if args.command in _NO_KEY_NO_STORE:
         return _NO_KEY_NO_STORE[args.command](args)
     config = load_config(args.config)
-    if args.command in ("secrets", "memory", "telegram", "service", "connectors"):
+    keyed = ("secrets", "memory", "telegram", "service", "connectors", "browser")
+    if args.command in keyed:
         return _keyed(args, config, secrets, key_in_shell)
     done = _without_store(args, config)
     if done is not None:
@@ -448,7 +458,21 @@ def _parser() -> argparse.ArgumentParser:
     _add_connectors_parts(
         commands.add_parser("connectors", help="review, sign in to and check servers")
     )
+    _add_browser_parts(
+        commands.add_parser("browser", help="pull, list and sign in to the sites")
+    )
     return parser
+
+
+def _add_browser_parts(browser: argparse.ArgumentParser) -> None:
+    actions = browser.add_subparsers(dest="action", required=True)
+    actions.add_parser("pull", help="fetch the browser's and the guard's images")
+    actions.add_parser("sites", help="list the sites, and which have a sign-in")
+    sign_in = actions.add_parser("sign-in", help="sign in to a site in a window")
+    sign_in.add_argument("site")
+    sign_out = actions.add_parser("sign-out", help="remove a site's sign-in")
+    sign_out.add_argument("site")
+    actions.add_parser("sweep", help="remove what browsers of ended processes left")
 
 
 def _add_connectors_parts(connectors: argparse.ArgumentParser) -> None:
@@ -949,6 +973,9 @@ def _keyed(
     if args.command == "connectors":
         # No key is read: the connectors' own sign-ins are their secrets.
         return asyncio.run(_connectors(args, config, store))
+    if args.command == "browser":
+        # No key is read either: a site's sign-in is the browser's secret.
+        return _browser(args, config, store)
     if args.command == "chat":
         return _chat(config, args.session, args.private, store, key_in_shell)
     if args.command == "memory":
@@ -1257,6 +1284,10 @@ def chat_parts(
 
 # Each Docker command of a reader's start and close waits at most this long.
 _DOCKER_SECONDS = 20
+# An image is fetched once, and may be some hundreds of megabytes.
+_PULL_SECONDS = 1_800
+# The most a sign-in window stays open.
+_SIGN_IN_SECONDS = 30 * 60
 
 
 def _reader_place(
@@ -1322,6 +1353,45 @@ def reader_tools(place: ReaderPlace) -> OpenChild:
         return OpenedChild(tools, tools.close)
 
     return open_reader
+
+
+def _browser(args: argparse.Namespace, config: Config, secrets: SecretStore) -> int:
+    if config.browser is None:
+        print("The settings have no [browser] section.", file=sys.stderr)
+        return 1
+    parts = browser_parts(config.browser, secrets, SystemClock())
+    if args.action == "pull":
+        return browser_pull(parts)
+    if args.action == "sites":
+        return browser_sites(parts)
+    if args.action == "sign-in":
+        return browser_sign_in(args.site, parts)
+    if args.action == "sign-out":
+        return browser_sign_out(args.site, parts)
+    return browser_sweep(parts)
+
+
+def browser_parts(
+    browser: BrowserSettings, secrets: SecretStore, clock: Clock
+) -> BrowserParts:
+    """Build what the browser commands need, for the browser of these settings.
+
+    The sign-in window runs the Playwright pinned in this checkout's
+    `browser/sign_in`, which `npm ci` installs there.
+    """
+    home = str(Path.home())
+    cli = REPO_ROOT / "browser" / "sign_in" / "node_modules" / "playwright" / "cli.js"
+    return BrowserParts(
+        settings=browser,
+        secrets=secrets,
+        pulling=DockerRunner(browser.docker, home, clock, _PULL_SECONDS),
+        docker=DockerRunner(browser.docker, home, clock, _DOCKER_SECONDS),
+        window=Window(browser.node, cli, home, _SIGN_IN_SECONDS),
+        owner=os.getpid(),
+        token=SystemIds().new_id(),
+        out=sys.stdout,
+        errors=sys.stderr,
+    )
 
 
 def sweep_leftovers(place: ReaderPlace, errors: TextIO) -> None:

@@ -27,6 +27,7 @@ from lamplighter.adapters.browser.sign_ins import (
     read_sign_in,
     save_sign_in,
     sign_in_items,
+    sign_in_kept,
 )
 from lamplighter.ports import NAME_PATTERN, Failure, JsonObject, Secret
 from tests.made_up_keychain import HEX, ONE_LINE, MadeUpKeychain
@@ -469,3 +470,14 @@ def test_a_held_browser_prints_none_of_its_sign_in_values() -> None:
         sign_in_values=frozenset({"made-up-value-1"}),
     )
     assert "made-up-value-1" not in repr(held)
+
+
+def test_a_sign_in_is_kept_only_when_its_head_reads() -> None:
+    keychain = MadeUpKeychain()
+    assert not sign_in_kept(keychain, SITE)
+    keychain.items[head_name(SITE)] = "v1:broken"
+    assert not sign_in_kept(keychain, SITE)
+    save_sign_in(keychain, SITE, written(state(5, 100)))
+    assert sign_in_kept(keychain, SITE)
+    keychain.locked = True
+    assert not sign_in_kept(keychain, SITE)

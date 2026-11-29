@@ -1,0 +1,8 @@
+{
+  "name": "lamplighter-sign-in",
+  "private": true,
+  "description": "The Playwright that opens a window for you to sign in to a site, pinned exactly.",
+  "dependencies": {
+    "playwright": "1.66.0-alpha-2026-11-18"
+  }
+}

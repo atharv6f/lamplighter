@@ -31,7 +31,10 @@ FIXED_PROGRAMS = {
 # Files that start only the program a setting names, such as `[browser]
 # docker`, which the person writes and no model can. Each start there must
 # take its program from this one attribute.
-SET_PROGRAMS = {"adapters/browser/docker_runner.py": "self._docker"}
+SET_PROGRAMS = {
+    "adapters/browser/docker_runner.py": "self._docker",
+    "app/sign_in_window.py": "window.node",
+}
 
 # Files that start a connector server's own command, which your mapping
 # file names: the launcher puts the server's wall in front of it, and the
@@ -131,11 +134,17 @@ def test_a_file_of_fixed_programs_starts_only_the_programs_it_names() -> None:
         assert set(started) <= programs, (name, started)
 
 
+def program_of(first: ast.expr) -> ast.expr:
+    # `subprocess.run` takes the program as the first word of its list, and
+    # `create_subprocess_exec` as its own first argument.
+    return first.elts[0] if isinstance(first, ast.List) else first
+
+
 def test_a_file_of_a_set_program_starts_only_that_program() -> None:
     trees = sources()
     for name, program in SET_PROGRAMS.items():
         firsts = [
-            ast.unparse(node.args[0])
+            ast.unparse(program_of(node.args[0]))
             for node in ast.walk(trees[name])
             if isinstance(node, ast.Call)
             and ast.unparse(node.func).startswith(("subprocess.", "asyncio.create_sub"))

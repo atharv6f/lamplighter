@@ -101,6 +101,17 @@ def read_sign_in(secrets: SecretStore, site: Site) -> SignIn | Failure:
     return SignIn(json.dumps(state, separators=(",", ":")), _values(state))
 
 
+def sign_in_kept(secrets: SecretStore, site: Site) -> bool:
+    """Say whether a site's head item reads, so a sign-in is kept for it.
+
+    It reads only the head: whether every piece reads too is found when a
+    reader loads it. A locked Keychain gives False, as the port does not
+    tell it from a missing item.
+    """
+    head = secrets.get(head_name(site))
+    return isinstance(head, Secret) and _count(head) is not None
+
+
 def not_loaded(site: Site) -> Failure:
     """Give the failure of a sign-in that read but that the browser did not take."""
     return _unreadable(site, "the browser did not take it")
