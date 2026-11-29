@@ -24,6 +24,8 @@ class ToolEntry:
     tainted. `outward` says a call sends something off this machine, such
     as the address of a fetch. `outside` says the text comes from off this
     machine, so it is wrapped as outside text before the model reads it.
+    `standing` says a call sets up something that runs on its own later,
+    such as a job, so it always asks and no table can allow it.
     """
 
     spec: ToolSpec
@@ -32,6 +34,7 @@ class ToolEntry:
     taints: bool
     outward: bool
     outside: bool
+    standing: bool = False
 
 
 @dataclass(frozen=True, slots=True)

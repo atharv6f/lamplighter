@@ -124,11 +124,11 @@ POLICY = PolicySettings(
 # Worked out once from the saved JSON text of the ten, checked by running
 # sha256sum on that text, and pinned here, so a change to how the id is
 # made shows up as a change to this value.
-PINNED = "c149bebe97939ae1a52a5ac5c4b96ed42d186ecca61a8443da2aab810bb160a2"
+PINNED = "c83f3a881ee176d2c6393bc002b2eb559842da7c069cf5ec4785acf8a1f48b61"
 # The portable id of the same eight, without the wall, the three settings
 # of where it runs and the path of your own folder, worked out and checked
 # the same way.
-PORTABLE_PINNED = "750d85d63cf0e023edc9636cc6cf45edf5961fac19cd6488f0f9aa3186e43ef2"
+PORTABLE_PINNED = "e93eae29da99c3149be141967ce7e27cde5783cc54953b21f65bdeb970e7606f"
 
 
 def made(
@@ -263,6 +263,7 @@ def test_a_change_to_any_of_the_ten_gives_another_id() -> None:
         made(tools=(dataclasses.replace(ENTRY, taints=True),)),
         made(tools=(dataclasses.replace(ENTRY, outward=True),)),
         made(tools=(dataclasses.replace(ENTRY, outside=True),)),
+        made(tools=(dataclasses.replace(ENTRY, standing=True),)),
         made(tool_settings={**TOOL_SETTINGS, "work_dir": "/made-up/moved"}),
         made(wall={**WALL, "os_version": "26.5.1"}),
         made(wall={**WALL, "profile_sha256": "b" * 64}),
@@ -335,6 +336,7 @@ def test_a_change_to_any_of_the_eight_gives_another_portable_id() -> None:
         portable(tools=(dataclasses.replace(ENTRY, taints=True),)),
         portable(tools=(dataclasses.replace(ENTRY, outward=True),)),
         portable(tools=(dataclasses.replace(ENTRY, outside=True),)),
+        portable(tools=(dataclasses.replace(ENTRY, standing=True),)),
         portable(tool_settings={**TOOL_SETTINGS, "shell_default_seconds": 60}),
         portable(tool_settings={**TOOL_SETTINGS, "fetch_seconds": 31}),
         portable(context=dataclasses.replace(CONTEXT, max_prompt_tokens=12_000)),

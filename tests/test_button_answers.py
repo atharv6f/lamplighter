@@ -242,6 +242,12 @@ def test_only_what_cannot_be_undone_or_sends_outside_text_needs_the_code() -> No
     assert code_reason_of("compensable", "ask_put") is None
 
 
+def test_every_job_needs_the_code_and_names_its_rule_s_reason() -> None:
+    assert code_reason_of("irreversible", "standing_change") == "standing_change"
+    assert code_reason_of("irreversible", "tainted_standing") == "outside_text"
+    assert code_reason_of("irreversible", "tainted_outward") == "outside_text"
+
+
 def test_a_question_saved_before_buttons_takes_a_press() -> None:
     upcast = UPCASTERS[("approval_asked", 1)]
     assert upcast({"approval_id": "ap-1"}, AT) == {

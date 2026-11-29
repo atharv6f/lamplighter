@@ -13,7 +13,7 @@ from lamplighter.core.event_types import (
     APPROVAL_EXPIRED,
     APPROVAL_SUPERSEDED,
 )
-from lamplighter.core.policy import TAINTED_OUTWARD
+from lamplighter.core.policy import STANDING_CHANGE, TAINTED_OUTWARD, TAINTED_STANDING
 from lamplighter.ports import (
     ActionClass,
     CodeReason,
@@ -36,13 +36,16 @@ type NotTaken = Literal["closed", "typed", "needs_code"]
 def code_reason_of(action_class: ActionClass, rule_id: str) -> CodeReason | None:
     """Give why only the question's code may say yes to it, or None when a press may.
 
-    An action that cannot be undone, and an outward one from a session
-    that read outside text, are not left to one press.
+    An action that cannot be undone, an outward one from a session that
+    read outside text, and a job, are not left to one press. The rule's
+    reason comes first, since it is the one the question names.
     """
+    if rule_id in (TAINTED_OUTWARD, TAINTED_STANDING):
+        return "outside_text"
+    if rule_id == STANDING_CHANGE:
+        return "standing_change"
     if action_class in _CANNOT_UNDO:
         return "cannot_undo"
-    if rule_id == TAINTED_OUTWARD:
-        return "outside_text"
     return None
 
 

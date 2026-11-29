@@ -18,7 +18,8 @@ from lamplighter.app.config import Config
 from lamplighter.app.health_watch import HealthWatch
 from lamplighter.app.heartbeat_file import last_alive
 from lamplighter.app.heartbeat_watch import HeartbeatWatch
-from lamplighter.app.job_ticker import JobParts, JobTicker, job_spec
+from lamplighter.app.job_ticker import JobParts, JobTicker, job_spec, run_limits
+from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.owner import Owner, read_owner, zone_of
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.progress import session_progress_lines
@@ -57,10 +58,10 @@ from lamplighter.ports import (
     HealthCheck,
     IdSource,
     JobLedger,
-    JobLimits,
     ModelClient,
     OccurrenceRow,
     Secret,
+    ToolProvider,
     TraceCursor,
     TraceSink,
 )
@@ -99,8 +100,10 @@ class ServiceStores:
 class ServiceParts:
     """What the service is built from beside the settings. A test gives its own.
 
-    The parts are those of `ChatParts`, with these. `open_stores` opens the
-    stores once the folder is locked. `telegram_token` is the bot's token
+    The parts are those of `ChatParts`, with these. `job_tools(ledger,
+    zone)` gives the tool that proposes a job, on the store's ledger and
+    your zone, or None when none is set. `open_stores` opens the stores
+    once the folder is locked. `telegram_token` is the bot's token
     from the Keychain, or None when it could not be read, and
     `telegram(token, owner)` makes the Telegram channel. `terminals(folder)`
     makes the socket in the store that a chat attaches to. `ping` is the
@@ -113,6 +116,7 @@ class ServiceParts:
     health: Mapping[str, HealthCheck]
     tooling: Callable[[BlobStore], Tooling]
     private_tooling: Callable[[BlobStore], Tooling]
+    job_tools: Callable[[JobLedger, str | None], ToolProvider]
     clock: Clock
     ids: IdSource
     open_stores: Callable[[Path], ServiceStores | Failure]
@@ -198,8 +202,7 @@ async def _with_telegram(
             alive = last_alive(folder)
             if alive is not None and parts.clock.now() - alive > _OFF_FOR:
                 await _notice(telegram, OFF_A_DAY)
-        zone = _UTC if owner is None else _zone(owner)
-        service = _Service(config, folder, opened, parts, telegram, zone, stopping)
+        service = _Service(config, folder, opened, parts, telegram, owner, stopping)
         return await service.run(safe)
     finally:
         if telegram is not None:
@@ -228,6 +231,11 @@ def _telegram(owner: Owner | None, parts: ServiceParts) -> TelegramChannel | Non
         _log.warning("Telegram is off: its token in the Keychain has the wrong form.")
         return None
     return parts.telegram(token, owner)
+
+
+def _with_job_tools(tooling: Tooling, jobs: ToolProvider) -> Tooling:
+    # The job tool writes only the store's jobs file, so it needs no wall.
+    return Tooling(JoinedTools(tooling.tools, jobs), tooling.executor)
 
 
 def _zone(owner: Owner) -> ZoneInfo:
@@ -259,7 +267,7 @@ class _Service:
         opened: ServiceStores,
         parts: ServiceParts,
         telegram: TelegramChannel | None,
-        zone: ZoneInfo,
+        owner: Owner | None,
         stopping: asyncio.Event,
     ) -> None:
         self._config = config
@@ -267,7 +275,9 @@ class _Service:
         self._opened = opened
         self._parts = parts
         self._telegram = telegram
-        self._zone = zone
+        self._zone = _UTC if owner is None else _zone(owner)
+        # A proposed job's first file needs a zone you set, never a guess.
+        self._owner_zone = None if owner is None else owner.zone
         self._stopping = stopping
         self._up_at = parts.clock.monotonic()
         self._up_since = parts.clock.now()
@@ -302,7 +312,7 @@ class _Service:
         self._jobs = JobTicker(self._job_parts())
 
     def _job_parts(self) -> JobParts:
-        stores, run = self._opened.stores, self._config.run
+        stores = self._opened.stores
         return JobParts(
             folder=self._folder,
             ledger=self._opened.jobs,
@@ -310,8 +320,7 @@ class _Service:
             outbox=stores.outbox,
             log=stores.log,
             clock=self._parts.clock,
-            # A job's own budgets may not pass the run's.
-            limits=JobLimits(run.max_steps, run.max_seconds, run.max_micro_dollars),
+            limits=run_limits(self._config),
             local_models=self._parts.health,
             tell=self._told,
             wake=self._woken,
@@ -414,8 +423,9 @@ class _Service:
             return EXIT_CRASH
         parts = self._parts
         stores = self._opened.stores
-        tooling = parts.tooling(stores.blobs)
-        private = parts.private_tooling(stores.blobs)
+        jobs = parts.job_tools(self._opened.jobs, self._owner_zone)
+        tooling = _with_job_tools(parts.tooling(stores.blobs), jobs)
+        private = _with_job_tools(parts.private_tooling(stores.blobs), jobs)
         for each in (tooling, private):
             check_schemas(each.tools)
             check_rules(self._config.policy.rules, listed(each.tools))

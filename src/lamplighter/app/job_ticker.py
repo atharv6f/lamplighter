@@ -271,6 +271,12 @@ def _local_minute(at: str, zone: str) -> str:
     return datetime.fromisoformat(at).astimezone(ZoneInfo(zone)).strftime("%H:%M")
 
 
+def run_limits(config: Config) -> JobLimits:
+    """Give the run settings' limits, which a job's own budgets may not pass."""
+    run = config.run
+    return JobLimits(run.max_steps, run.max_seconds, run.max_micro_dollars)
+
+
 def job_settings(config: Config, row: OccurrenceRow) -> Config:
     """Give the settings a job's runs keep: the file's, with the job's budgets and wait.
 

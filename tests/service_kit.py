@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
-from lamplighter.adapters import CountingIds, ScriptedReply
+from lamplighter.adapters import CountingIds, JobProposals, ScriptedReply
 from lamplighter.adapters.in_memory import InMemoryTraceCursor, InMemoryTraceSink
 from lamplighter.adapters.redacting import Redaction
 from lamplighter.adapters.socket_terminal import SOCKET_FILE, SocketTerminals
@@ -21,6 +21,7 @@ from lamplighter.adapters.sqlite import (
 )
 from lamplighter.adapters.telegram import TelegramChannel
 from lamplighter.app.config import Config, load_config
+from lamplighter.app.job_ticker import run_limits
 from lamplighter.app.main import stores_on
 from lamplighter.app.owner import Owner, write_owner, zone_of
 from lamplighter.app.service import ServiceParts, ServiceStores
@@ -193,6 +194,9 @@ def served(
         health=models.health,
         tooling=tooling_for(config, StubTools(clock)),
         private_tooling=tooling_for(config, StubTools(clock)),
+        job_tools=lambda ledger, zone: JobProposals(
+            folder, zone, run_limits(config), ledger
+        ),
         clock=clock,
         ids=ids,
         open_stores=open_stores,
