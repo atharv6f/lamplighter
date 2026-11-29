@@ -86,6 +86,17 @@ from lamplighter.core.probe_grade import (
 from lamplighter.core.projector_loop import pass_to_the_end, project_while_open
 from lamplighter.core.prompt_front import Front, SkillEntry, front_texts, skills_index
 from lamplighter.core.prompt_limit import prompt_limit
+from lamplighter.core.proposer import (
+    ActiveTexts,
+    Described,
+    Earlier,
+    Proposal,
+    ProposerAsk,
+    Reached,
+    ShownCase,
+    proposer_request,
+    read_proposal,
+)
 from lamplighter.core.question import escaped
 from lamplighter.core.recovery import UnfinishedSession, UnfinishedWork, unfinished_work
 from lamplighter.core.reply import Reply, fold_reply
@@ -118,6 +129,15 @@ __all__ = [
     "case_types",
     "kept_from_proposer",
     "packet",
+    "proposer_request",
+    "read_proposal",
+    "ActiveTexts",
+    "Described",
+    "Earlier",
+    "Proposal",
+    "ProposerAsk",
+    "Reached",
+    "ShownCase",
     "ran_outside",
     "source_cases",
     "trial_run",
