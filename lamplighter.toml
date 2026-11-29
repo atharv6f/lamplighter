@@ -203,3 +203,42 @@ daily_runs = 100
 phoenix_url = "http://127.0.0.1:6006"
 # The Phoenix project the spans are filed under.
 project = "lamplighter"
+
+# Coding: copies of your repositories, one per task, where the agent may
+# change files and run the tests. With no [code] table, no session can
+# code. Take away the # signs to turn it on, and name your own repositories.
+# [code]
+# # The copies, their stages and their caches live here. It must be under
+# # your home folder, and not under ~/Documents, ~/Desktop, ~/Downloads,
+# # ~/Library/Mobile Documents or ~/Library/CloudStorage, which a sync tool
+# # may copy.
+# dir = "~/lamplighter-code"
+# # The git and the uv the harness runs.
+# git = "/opt/homebrew/bin/git"
+# uv = "/opt/homebrew/bin/uv"
+# # The name and address on a pushed commit. Needed for a repository with
+# # a remote.
+# author = "Sam Example <sam@example.invalid>"
+# # The most lines and files one change may touch.
+# max_lines = 1000
+# max_files = 50
+# # A coding run's limits, in place of [run]'s.
+# max_steps = 80
+# max_seconds = 3600
+# max_tokens = 10_000_000
+# max_dollars = 3.0
+#
+# [[code.repos]]
+# name = "notes-app"
+# path = "~/code/notes-app"
+# default_branch = "main"
+# # Run as given, never through a shell.
+# test_command = ["uv", "run", "--frozen", "pytest", "-q"]
+# test_seconds = 900
+# # "uv" gives each copy a venv, synced offline from a cache filled from
+# # the base's uv.lock. "none" gives it none.
+# env = "uv"
+# # Lets a test open a port on this Mac only.
+# loopback = false
+# # The folders whose Python files the recorder watches.
+# record = ["notes"]

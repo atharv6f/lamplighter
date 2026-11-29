@@ -225,6 +225,7 @@ def config_from_record(record: JsonObject, place: Place) -> Config:
         service=place.service,
         stored_as=config_record_id(record),
         sub_runs=behaviour.sub_runs,
+        code=place.code,
     )
 
 
