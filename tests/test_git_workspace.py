@@ -5,7 +5,9 @@ are and lets a test act after each one, as a process the agent left
 running could.
 """
 
+import json
 import os
+import shutil
 import subprocess
 from collections.abc import Callable
 from dataclasses import replace
@@ -52,6 +54,7 @@ class AfterEachCommand:
         self._inner = DirectExecutor(Path(wall.work), SystemClock())
         self._wall = wall
         self._after = after
+        self.on_kill: Callable[[], None] = lambda: None
 
     async def run(self, command: Command) -> ExecResult | Failure:
         ended = await self._inner.run(command)
@@ -62,6 +65,7 @@ class AfterEachCommand:
         return {"adapter": "after_each_command"}
 
     def kill_all(self) -> None:
+        self.on_kill()
         self._inner.kill_all()
 
 
@@ -73,6 +77,7 @@ class Shop:
         made_up_source(self.source, SHOP)
         self.root = tmp_path / "workspaces"
         self.walls: list[CopyWall] = []
+        self.made_walls: list[AfterEachCommand] = []
         self.after: Callable[[CopyWall], None] = lambda _: None
         repo = GitRepo("shop", str(self.source), "main", CODE_RULES)
         self.workspace = GitWorkspace(
@@ -81,7 +86,8 @@ class Shop:
 
     def _wall(self, wall: CopyWall) -> AfterEachCommand:
         self.walls.append(wall)
-        return AfterEachCommand(wall, lambda w: self.after(w))
+        self.made_walls.append(AfterEachCommand(wall, lambda w: self.after(w)))
+        return self.made_walls[-1]
 
     def stage(self, *args: str) -> str:
         done = subprocess.run(
@@ -209,6 +215,26 @@ def test_the_save_never_writes_in_the_copys_git_folder(shop: Shop) -> None:
     edit(handle.folder, "shop/tax.py", b"RATE = 0.2\n")
     saved(run(shop.workspace.diff(ONE, LATER)))
     assert files_of(Path(handle.folder, ".git")) == before
+
+
+def test_a_copy_with_no_git_folder_of_its_own_still_saves(shop: Shop) -> None:
+    handle = made(run(shop.workspace.create(ONE, code_request(), NOW)))
+    shutil.rmtree(Path(handle.folder, ".git"))
+    edit(handle.folder, "shop/tax.py", b"RATE = 0.2\n")
+    snapshot = saved(run(shop.workspace.diff(ONE, LATER)))
+    assert snapshot.problem is None
+    assert [f.path for f in snapshot.files] == ["shop/tax.py"]
+
+
+def test_only_the_copys_own_ignore_files_leave_a_file_out(shop: Shop) -> None:
+    handle = made(run(shop.workspace.create(ONE, code_request(), NOW)))
+    edit(handle.folder, ".gitignore", b"build/\n")
+    edit(handle.folder, "build/out.txt", b"made by a build\n")
+    # The agent's HOME is in the scratch: its ignore file hides nothing.
+    edit(handle.scratch, "home/.config/git/ignore", b"*.py\n")
+    edit(handle.folder, "shop/tax.py", b"RATE = 0.2\n")
+    snapshot = saved(run(shop.workspace.diff(ONE, LATER)))
+    assert [f.path for f in snapshot.files] == [".gitignore", "shop/tax.py"]
 
 
 def files_of(folder: Path) -> dict[str, bytes]:
@@ -404,14 +430,16 @@ def test_a_pack_over_the_cap_gives_its_size(
     shop: Shop, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     made(run(shop.workspace.create(ONE, code_request(), NOW)))
-    monkeypatch.setattr(workspace, "_MOST_PACK_BYTES", 10)
+    monkeypatch.setattr(workspace, "_MOST_PACK_BYTES", 1024 * 1024)
 
     def large(wall: CopyWall) -> None:
-        Path(wall.scratch, ".snapshot", "pack").write_bytes(b"x" * (3 * 1024 * 1024))
+        # Just under 3 MB, which is still more than 2 MB.
+        pack = b"x" * (3 * 1024 * 1024 - 100)
+        Path(wall.scratch, ".snapshot", "pack").write_bytes(pack)
 
     shop.after = large
     refused = saved(run(shop.workspace.diff(ONE, LATER)))
-    assert refused.problem == "The snapshot is 3 MB, over the cap of 50 MB."
+    assert refused.problem == "The snapshot is 3 MB, over the cap of 1 MB."
 
 
 def test_a_program_named_git_in_the_copy_is_never_run(
@@ -434,6 +462,19 @@ def test_the_stage_config_holds_only_the_harness_keys(shop: Shop) -> None:
     config = (shop.root / "repos" / "shop.git" / "config").read_text()
     keys = [line.strip().split(" = ")[0] for line in config.splitlines() if "=" in line]
     assert keys == ["repositoryformatversion", "bare", "allowAnySHA1InWant", "auto"]
+
+
+def test_only_the_save_may_write_the_folder_of_its_pack(shop: Shop) -> None:
+    handle = made(run(shop.workspace.create(ONE, code_request(), NOW)))
+    saved(run(shop.workspace.diff(ONE, LATER)))
+    record = json.loads((shop.root / "records" / f"{ONE}.json").read_text())
+    pack_folder = ["folder", f"{handle.scratch}/.snapshot"]
+    assert pack_folder in record["frozen"]
+    _, save = shop.walls
+    assert ("folder", f"{handle.scratch}/.snapshot") not in {
+        (rule.how, rule.path) for rule in save.frozen
+    }
+    assert len(save.frozen) == len(record["frozen"]) - 1
 
 
 def test_the_wall_of_a_save_freezes_the_protected_paths(shop: Shop) -> None:
@@ -506,7 +547,7 @@ def test_a_diff_over_the_cap_is_cut(
 def test_a_failed_save_is_unavailable_and_newest_says_so(shop: Shop) -> None:
     handle = made(run(shop.workspace.create(ONE, code_request(), NOW)))
     # Its base is gone from where the save reads objects.
-    os.rename(Path(handle.folder, ".git"), Path(handle.folder, ".git-gone"))
+    shutil.rmtree(Path(handle.scratch, ".save-git", "objects"))
     found = failed(run(shop.workspace.diff(ONE, LATER)))
     assert found.kind == "unavailable"
     newest = run(shop.workspace.newest(ONE))
@@ -521,6 +562,87 @@ def test_discard_deletes_the_branch_and_the_marker(shop: Shop) -> None:
     assert shop.stage("for-each-ref", f"refs/heads/lamplighter/{ONE}") == ""
     assert not (shop.root / "walls" / ONE).exists()
     assert list((shop.root / "walls").iterdir()) == []
+
+
+def test_a_copy_is_moved_out_of_its_walls_reach_before_it_is_removed(
+    shop: Shop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    handle = made(run(shop.workspace.create(ONE, code_request(), NOW)))
+    left = shop.root / "removing" / f"copy-{ONE}"
+    left.mkdir(parents=True)
+    (left / "half.txt").write_text("a removal cut off\n")
+    walked: list[tuple[str, bool]] = []
+    real = workspace.remove_tree
+
+    def remove(path: str) -> bool:
+        walked.append((path, os.path.lexists(handle.folder)))
+        return real(path)
+
+    monkeypatch.setattr(workspace, "remove_tree", remove)
+    assert run(shop.workspace.discard(ONE)) is None
+    copy_walks = [found for found in walked if found[0] == str(left)]
+    assert copy_walks == [(str(left), True), (str(left), False)]
+    assert not Path(handle.folder).exists()
+    assert list((shop.root / "removing").iterdir()) == []
+
+
+def test_discard_stops_what_the_save_wall_still_runs(shop: Shop) -> None:
+    made(run(shop.workspace.create(ONE, code_request(), NOW)))
+    saved(run(shop.workspace.diff(ONE, LATER)))
+    killed: list[str] = []
+    save_wall = shop.made_walls[-1]
+    save_wall.on_kill = lambda: killed.append("killed")
+    assert run(shop.workspace.discard(ONE)) is None
+    assert killed == ["killed"]
+
+
+def removes_only_what_is_not_there(path: str) -> bool:
+    return not os.path.lexists(path)
+
+
+def test_a_copy_that_cannot_be_removed_makes_discard_unavailable(
+    shop: Shop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    handle = made(run(shop.workspace.create(ONE, code_request(), NOW)))
+    monkeypatch.setattr(workspace, "remove_tree", removes_only_what_is_not_there)
+    found = failed(run(shop.workspace.discard(ONE)))
+    assert found.kind == "unavailable"
+    assert found.message == f"The folder {handle.folder} could not be removed."
+    monkeypatch.undo()
+    assert run(shop.workspace.discard(ONE)) is None
+    assert not Path(handle.folder).exists()
+
+
+def test_a_diff_after_a_discard_is_refused(shop: Shop) -> None:
+    made(run(shop.workspace.create(ONE, code_request(), NOW)))
+    assert run(shop.workspace.discard(ONE)) is None
+    found = failed(run(shop.workspace.diff(ONE, LATER)))
+    assert (found.kind, found.message) == (
+        "conflict",
+        f"Workspace {ONE} was discarded.",
+    )
+
+
+@pytest.mark.parametrize(
+    "base", ["main^{commit}", "main^0", "main^{tree}", "@{-1}", "--help", ""]
+)
+def test_a_base_that_names_more_than_a_branch_is_refused(shop: Shop, base: str) -> None:
+    found = failed(run(shop.workspace.create(ONE, code_request(base=base), NOW)))
+    assert found.kind == "invalid_input"
+    assert found.message == f"The base {base} is not a branch of shop."
+    assert not (shop.root / "copies" / ONE).exists()
+
+
+def test_a_stage_cut_off_while_it_was_made_is_made_again(shop: Shop) -> None:
+    left = shop.root / "repos" / "shop.git.part"
+    (left / "objects" / "info").mkdir(parents=True)
+    # Left there, it would let the stage take objects from a folder of
+    # anyone's.
+    (left / "objects" / "info" / "alternates").write_text("/elsewhere/objects\n")
+    made(run(shop.workspace.create(ONE, code_request(), NOW)))
+    assert not left.exists()
+    stage = shop.root / "repos" / "shop.git"
+    assert not (stage / "objects" / "info" / "alternates").exists()
 
 
 def test_an_id_that_could_lead_out_is_refused(shop: Shop) -> None:

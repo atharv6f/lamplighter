@@ -123,9 +123,93 @@ def test_a_call_past_its_time_is_killed_and_unavailable(
     assert not alive(int(child.read_text()))
 
 
-def alive(pid: int) -> bool:
+def test_a_stopped_git_is_asked_to_end_before_it_is_killed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    program = tmp_path / "git"
+    asked = tmp_path / "asked"
+    # As git does: on the signal, its lock files are removed, then it ends.
+    program.write_text(
+        f"#!/bin/sh\ntrap 'touch {asked}; exit 1' TERM\nsleep 30 &\nwait\n"
+    )
+    program.chmod(stat.S_IRWXU)
+    monkeypatch.setattr(stage_git, "SECONDS", 0.5)
+    git = StageGit(str(program), str(tmp_path), "/usr/bin:/bin")
+    ended = asyncio.run(asyncio.wait_for(git.run(str(tmp_path), ["fetch"]), 10))
+    assert isinstance(ended, Failure) and ended.kind == "unavailable"
+    assert asked.exists()
+
+
+def test_a_git_that_will_not_end_is_killed_after_the_grace(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    program = tmp_path / "git"
+    child = tmp_path / "child"
+    program.write_text(
+        f"#!/bin/sh\ntrap '' TERM\nsleep 30 &\necho $! > {child}\nwait\nwait\n"
+    )
+    program.chmod(stat.S_IRWXU)
+    monkeypatch.setattr(stage_git, "SECONDS", 0.5)
+    monkeypatch.setattr(stage_git, "GRACE_SECONDS", 0.5)
+    git = StageGit(str(program), str(tmp_path), "/usr/bin:/bin")
+    started = time.monotonic()
+    ended = asyncio.run(asyncio.wait_for(git.run(str(tmp_path), ["fetch"]), 10))
+    assert isinstance(ended, Failure) and ended.kind == "unavailable"
+    assert time.monotonic() - started < 5
+    assert not alive(int(child.read_text()))
+
+
+def test_a_cancelled_call_stops_git(
+    tmp_path: Path,
+) -> None:
+    program = tmp_path / "git"
+    child = tmp_path / "child"
+    program.write_text(f"#!/bin/sh\nsleep 30 &\necho $! > {child}\nwait\n")
+    program.chmod(stat.S_IRWXU)
+    git = StageGit(str(program), str(tmp_path), "/usr/bin:/bin")
+
+    async def cancel_once_started() -> None:
+        call = asyncio.ensure_future(git.run(str(tmp_path), ["fetch"]))
+        while not child.exists() or not child.read_text().strip():
+            await asyncio.sleep(0.02)
+        call.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await call
+
+    asyncio.run(asyncio.wait_for(cancel_once_started(), 10))
+    assert not alive(int(child.read_text()))
+
+
+def test_a_cancel_during_the_stop_goes_on_only_once_git_is_killed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    program = tmp_path / "git"
+    child = tmp_path / "child"
+    # Deaf to the request to end, so the stop waits out its grace.
+    program.write_text(
+        f"#!/bin/sh\ntrap '' TERM\nsleep 30 &\necho $! > {child}\nwait\nwait\n"
+    )
+    program.chmod(stat.S_IRWXU)
+    monkeypatch.setattr(stage_git, "SECONDS", 0.2)
+    monkeypatch.setattr(stage_git, "GRACE_SECONDS", 1)
+    git = StageGit(str(program), str(tmp_path), "/usr/bin:/bin")
+    gone_at_cancel: list[bool] = []
+
+    async def cancel_during_the_grace() -> None:
+        call = asyncio.ensure_future(git.run(str(tmp_path), ["fetch"]))
+        await asyncio.sleep(0.6)
+        call.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await call
+        gone_at_cancel.append(not alive(int(child.read_text()), within=0.3))
+
+    asyncio.run(asyncio.wait_for(cancel_during_the_grace(), 10))
+    assert gone_at_cancel == [True]
+
+
+def alive(pid: int, within: float = 2) -> bool:
     """Say whether `pid` still runs, waiting a little for a kill to land."""
-    deadline = time.monotonic() + 2
+    deadline = time.monotonic() + within
     while time.monotonic() < deadline:
         try:
             os.kill(pid, 0)

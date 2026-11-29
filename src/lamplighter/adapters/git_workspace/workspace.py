@@ -9,21 +9,23 @@ out as a pack that the stage checks before its branch moves.
 
 import contextlib
 import json
+import math
 import os
 import re
-import shutil
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from pathlib import Path
 
 from lamplighter.adapters.git_workspace.locks import held
+from lamplighter.adapters.git_workspace.remove_tree import remove_tree
 from lamplighter.adapters.git_workspace.stage_git import OPTIONS, GitResult, StageGit
 from lamplighter.adapters.git_workspace.wall_files import Unread, read_regular
 from lamplighter.ports import (
     LINK_MODE,
     MOST_FROZEN,
     SAVE_GIT,
+    SNAPSHOT,
     ChangedFile,
     ChangeStatus,
     Command,
@@ -147,20 +149,22 @@ class GitWorkspace:
                     return _conflict(f"Workspace {workspace_id} has another request.")
                 return _with_marks(found)
             # A folder with no record was never handed out.
-            self._remove_folders(workspace_id)
+            removed = self._remove_folders(workspace_id)
+            if removed is not None:
+                return removed
             return await self._create(workspace_id, request, now)
 
     async def diff(self, workspace_id: str, now: str) -> Snapshot | Failure:
         """Save the copy as a snapshot, and give its change from the base."""
-        found = self._read(workspace_id)
-        if isinstance(found, Failure):
-            return found
-        if found is None or found.state != "ready":
-            return _conflict(f"Workspace {workspace_id} is not ready.")
+        if self._read(workspace_id) is None:
+            return _unknown(workspace_id)
         async with held(self._lock_of(workspace_id)):
+            # Read again under the lock: a discard may have come between.
             record = self._read(workspace_id)
             if isinstance(record, Failure) or record is None:
-                return record or _conflict(f"Workspace {workspace_id} is not ready.")
+                return record or _unknown(workspace_id)
+            if record.state != "ready":
+                return _conflict(f"Workspace {workspace_id} was discarded.")
             saved = await self._save(record, now)
             if isinstance(saved, Failure):
                 self._write(replace(record, last_save=_Save(None, saved.message)))
@@ -211,7 +215,12 @@ class GitWorkspace:
         blobs = await self._blobs(stage, [entry.sha for entry in chosen])
         if isinstance(blobs, Failure):
             return blobs
-        _write_tree(dest, chosen, blobs)
+        try:
+            _write_tree(dest, chosen, blobs)
+        except OSError as error:
+            # The folder is yours, so a full disk or a change made in it
+            # while the export wrote stops it.
+            return _unavailable(f"The export into {dest} stopped: {error.strerror}.")
         return None
 
     async def discard(self, workspace_id: str) -> None | Failure:
@@ -224,7 +233,9 @@ class GitWorkspace:
                 return record or _unknown(workspace_id)
             if record.state == "ready":
                 self._write(replace(record, state="discarded"))
-            self._executors.pop(workspace_id, None)
+            executor = self._executors.pop(workspace_id, None)
+            if executor is not None:
+                executor.kill_all()
             return await self._finish_discard(record)
 
     async def mark_tainted(self, workspace_id: str) -> None | Failure:
@@ -277,6 +288,8 @@ class GitWorkspace:
             return frozen
         made = await self._make_copy(workspace_id, repo, base)
         if isinstance(made, Failure):
+            # A folder left here shows as unfinished, and the next create
+            # removes it again before it starts.
             self._remove_folders(workspace_id)
             return made
         handle = WorkspaceHandle(
@@ -311,15 +324,9 @@ class GitWorkspace:
     async def _refresh(self, repo: GitRepo) -> None | Failure:
         stage = self._stage(repo.name)
         if not os.path.isdir(stage):
-            started = await self._run(stage, "init", "-q", "--bare", stage)
-            if isinstance(started, Failure):
+            started = await self._init_stage(stage)
+            if started is not None:
                 return started
-            # Only these keys, so nothing git or you add by default is in it.
-            Path(stage, "config").write_text(
-                "[core]\n\trepositoryformatversion = 0\n\tbare = true\n"
-                "[uploadpack]\n\tallowAnySHA1InWant = true\n"
-                "[gc]\n\tauto = 0\n"
-            )
         fetched = await self._run(
             stage,
             "fetch",
@@ -332,18 +339,31 @@ class GitWorkspace:
         )
         return fetched if isinstance(fetched, Failure) else None
 
+    async def _init_stage(self, stage: str) -> Failure | None:
+        """Make the stage beside its place and move it in, so a kill leaves none."""
+        part = f"{stage}.part"
+        if not remove_tree(part):
+            return _unavailable(f"The folder {part} could not be removed.")
+        started = await self._run(part, "init", "-q", "--bare", part)
+        if isinstance(started, Failure):
+            return started
+        # Only these keys, so nothing git or you add by default is in it.
+        _write_durably(
+            os.path.join(part, "config"),
+            b"[core]\n\trepositoryformatversion = 0\n\tbare = true\n"
+            b"[uploadpack]\n\tallowAnySHA1InWant = true\n"
+            b"[gc]\n\tauto = 0\n",
+        )
+        os.rename(part, stage)
+        _sync_folder(os.path.dirname(stage))
+        return None
+
     async def _resolve_base(self, repo: GitRepo, base: str | None) -> str | Failure:
         stage = self._stage(repo.name)
         if base is None or _HEX40.fullmatch(base) is None:
-            branch = repo.default_branch if base is None else base
-            named = await self._git.run(
-                stage, ["rev-parse", "-q", "--verify", f"refs/source/heads/{branch}"]
+            return await self._branch_tip(
+                repo, repo.default_branch if base is None else base
             )
-            if isinstance(named, Failure):
-                return named
-            if named.code != 0:
-                return _invalid(f"The base {branch} is not a branch of {repo.name}.")
-            return named.out.decode().strip()
         # A commit must be one of your branches', never a snapshot of a copy.
         holders = await self._git.run(
             stage,
@@ -354,6 +374,27 @@ class GitWorkspace:
         if holders.code != 0 or not holders.out.strip():
             return _invalid(f"The base {base} is not a commit of your branches.")
         return base
+
+    async def _branch_tip(self, repo: GitRepo, branch: str) -> str | Failure:
+        """Give the commit your branch is at, for a name that is only a branch's.
+
+        A name such as `main~1` or `main^{tree}` is refused, so the base is
+        always the tip of one of your branches and always a commit.
+        """
+        stage = self._stage(repo.name)
+        not_a_branch = _invalid(f"The base {branch} is not a branch of {repo.name}.")
+        valid = await self._git.run(stage, ["check-ref-format", "--branch", branch])
+        if isinstance(valid, Failure):
+            return valid
+        if valid.code != 0 or valid.out.decode().strip() != branch:
+            return not_a_branch
+        ref = f"refs/source/heads/{branch}^{{commit}}"
+        named = await self._git.run(stage, ["rev-parse", "-q", "--verify", ref])
+        if isinstance(named, Failure):
+            return named
+        if named.code != 0:
+            return not_a_branch
+        return named.out.decode().strip()
 
     async def _frozen(
         self, repo: GitRepo, head: str, folder: str, scratch: str
@@ -391,6 +432,15 @@ class GitWorkspace:
         made = await self._make_scratch(workspace_id, copy_git)
         if isinstance(made, Failure):
             return made
+        # The base's commit and tree, where the save reads them: in the
+        # harness's own git folder, which the agent's wall keeps as it is.
+        save_git = os.path.join(scratch, SAVE_GIT)
+        stage = self._stage(repo.name)
+        fetched = await self._run(
+            save_git, "fetch", "-q", "--no-tags", "--depth=1", stage, head
+        )
+        if isinstance(fetched, Failure):
+            return fetched
         # The checkout writes every protected file, so its wall freezes none.
         checkout = self._walls(
             CopyWall(folder, scratch, (), self._marker(workspace_id))
@@ -410,7 +460,7 @@ class GitWorkspace:
 
     async def _make_scratch(self, workspace_id: str, copy_git: str) -> None | Failure:
         _, scratch = self._folders(workspace_id)
-        for name in ("home", "tmp", ".snapshot"):
+        for name in ("home", "tmp", SNAPSHOT):
             Path(scratch, name).mkdir(parents=True)
         case = await self._git.run(copy_git, ["config", "--get", "core.ignorecase"])
         unicode = await self._git.run(
@@ -432,7 +482,7 @@ class GitWorkspace:
 
     async def _save(self, record: _Record, now: str) -> _Save | Failure:
         handle = record.handle
-        snap = os.path.join(handle.scratch, ".snapshot")
+        snap = os.path.join(handle.scratch, SNAPSHOT)
         date = f"@{int(_seconds(now))} +0000"
         env = {
             **self._copy_env(handle.scratch),
@@ -442,7 +492,7 @@ class GitWorkspace:
             "GIT_WORK_TREE": handle.folder,
             "GIT_OBJECT_DIRECTORY": os.path.join(snap, "objects"),
             "GIT_ALTERNATE_OBJECT_DIRECTORIES": os.path.join(
-                handle.folder, ".git", "objects"
+                handle.scratch, SAVE_GIT, "objects"
             ),
             "GIT_INDEX_FILE": os.path.join(snap, "index"),
             "GIT_ATTR_NOSYSTEM": "1",
@@ -452,20 +502,20 @@ class GitWorkspace:
             "GIT_COMMITTER_EMAIL": _HARNESS[1],
         }
         argv = ("/bin/bash", "-c", _SAVE_SCRIPT, "save", handle.base, date)
-        ran = await self._wall(record).run(_command(argv, handle.folder, env))
+        ran = await self._save_wall(record).run(_command(argv, handle.folder, env))
         ended = _ended(ran, "The save")
         if ended is not None:
             return ended
         return await self._take_in(record, snap)
 
     async def _take_in(self, record: _Record, snap: str) -> _Save | Failure:
-        commit = read_regular(os.path.join(snap, "commit"), _MOST_COMMIT_BYTES)
-        pack = read_regular(os.path.join(snap, "pack"), _MOST_PACK_BYTES)
+        commit = read_regular(snap, "commit", _MOST_COMMIT_BYTES)
+        pack = read_regular(snap, "pack", _MOST_PACK_BYTES)
         if isinstance(pack, Unread):
             if pack.size is not None:
-                megabytes = pack.size // (1024 * 1024)
+                size, cap = _megabytes(pack.size), _megabytes(_MOST_PACK_BYTES)
                 return _Save(
-                    None, f"The snapshot is {megabytes} MB, over the cap of 50 MB."
+                    None, f"The snapshot is {size} MB, over the cap of {cap} MB."
                 )
             return _Save(None, f"The snapshot could not be read: {pack.reason}")
         if isinstance(commit, Unread):
@@ -651,7 +701,9 @@ class GitWorkspace:
             )
         if isinstance(deleted, Failure):
             return deleted
-        self._remove_folders(workspace_id)
+        removed = self._remove_folders(workspace_id)
+        if removed is not None:
+            return removed
         # Git's own grace for loose objects: a save taken in and not yet
         # named, or a push's commit, must not vanish.
         async with held(self._stage_lock(repo)):
@@ -695,22 +747,51 @@ class GitWorkspace:
     def _lock_of(self, workspace_id: str) -> str:
         return str(self._root / "records" / f"{workspace_id}.lock")
 
-    def _remove_folders(self, workspace_id: str) -> None:
-        for place in self._folders(workspace_id):
-            shutil.rmtree(place, ignore_errors=True)
+    def _remove_folders(self, workspace_id: str) -> Failure | None:
+        for kind, place in zip(
+            ("copy", "scratch"), self._folders(workspace_id), strict=True
+        ):
+            removed = self._set_aside_and_remove(place, f"{kind}-{workspace_id}")
+            if removed is not None:
+                return removed
         # The marker, and the profiles a wall wrote beside it.
         walls = self._root / "walls"
         for path in [walls / workspace_id, *walls.glob(f"{workspace_id}.*")]:
             path.unlink(missing_ok=True)
+        return None
 
-    def _wall(self, record: _Record) -> Executor:
+    def _set_aside_and_remove(self, place: str, name: str) -> Failure | None:
+        """Move a folder of the copy out of every wall's reach, then remove it.
+
+        A wall's rules name paths, so a process the agent left running in
+        the copy can write nothing in the folder once it has moved. It
+        cannot swap a link in for a folder while the removal walks it.
+        """
+        (self._root / "removing").mkdir(exist_ok=True)
+        aside = str(self._root / "removing" / name)
+        # What an earlier removal that was cut off left.
+        if not remove_tree(aside):
+            return _unavailable(f"The folder {aside} could not be removed.")
+        if os.path.lexists(place):
+            os.rename(place, aside)
+        if not remove_tree(aside):
+            return _unavailable(f"The folder {place} could not be removed.")
+        return None
+
+    def _save_wall(self, record: _Record) -> Executor:
+        """Give the wall a save runs behind: the copy's, but for the pack's folder.
+
+        Every other command in the copy has that folder frozen, so nothing
+        the agent left running can change a pack after the save wrote it.
+        """
         found = self._executors.get(record.workspace_id)
         if found is None:
             handle = record.handle
+            pack_folder = FrozenPath("folder", os.path.join(handle.scratch, SNAPSHOT))
             wall = CopyWall(
                 handle.folder,
                 handle.scratch,
-                record.frozen,
+                tuple(rule for rule in record.frozen if rule != pack_folder),
                 self._marker(record.workspace_id),
             )
             found = self._executors[record.workspace_id] = self._walls(wall)
@@ -747,16 +828,9 @@ class GitWorkspace:
         data = json.dumps(_record_json(record), sort_keys=True).encode()
         # A new file and a rename, each made durable, so a kill leaves the
         # old record or the new one and never half of one.
-        with open(part, "wb") as written:
-            written.write(data)
-            written.flush()
-            os.fsync(written.fileno())
+        _write_durably(str(part), data)
         os.replace(part, path)
-        folder = os.open(records, os.O_RDONLY | os.O_DIRECTORY)
-        try:
-            os.fsync(folder)
-        finally:
-            os.close(folder)
+        _sync_folder(str(records))
 
     async def _run(
         self, git_dir: str, *args: str, stdin: bytes | None = None
@@ -800,6 +874,27 @@ def _ended(ran: ExecResult | Failure, what: str) -> Failure | None:
     )
 
 
+def _write_durably(path: str, data: bytes) -> None:
+    with open(path, "wb") as written:
+        written.write(data)
+        written.flush()
+        os.fsync(written.fileno())
+
+
+def _sync_folder(path: str) -> None:
+    """Make a rename in the folder durable, so a power cut cannot undo it."""
+    folder = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(folder)
+    finally:
+        os.close(folder)
+
+
+def _megabytes(size: int) -> int:
+    # Up, so a pack just over the cap never reads as the cap itself.
+    return math.ceil(size / (1024 * 1024))
+
+
 def _seconds(now: str) -> float:
     return datetime.fromisoformat(now).timestamp()
 
@@ -823,6 +918,7 @@ def _write_save_git(folder: str, ignorecase: str, precompose: str) -> None:
         "\thooksPath = /dev/null\n"
         "\tfsmonitor = false\n"
         "\tattributesFile = /dev/null\n"
+        "\texcludesFile = /dev/null\n"
         f"\tignorecase = {ignorecase}\n"
         f"\tprecomposeunicode = {precompose}\n"
     )
@@ -901,11 +997,12 @@ def _exported(
         return guarded or is_runner_name(name, rules.runner_files)
 
     # A path where a protected path's folder is, or a folder of a file
-    # kept from the base, would take that file's place.
+    # kept from the base, would take that file's place. A path inside a
+    # file kept from the base would make that file's path a folder.
     taken = [*protected, *(e.path for e in base if kept(e.path))]
 
     def in_the_way(path: str) -> bool:
-        return any(is_above(path, p) for p in taken)
+        return any(is_above(path, p) or is_above(p, path) for p in taken)
 
     return [
         *(e for e in snapshot if not kept(e.path) and not in_the_way(e.path)),

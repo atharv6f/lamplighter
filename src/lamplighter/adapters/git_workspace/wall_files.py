@@ -18,16 +18,29 @@ class Unread:
     size: int | None = None
 
 
-def read_regular(path: str, cap: int) -> bytes | Unread:
-    """Give the bytes of the regular file at `path`, or why it was not read.
+def read_regular(folder: str, name: str, cap: int) -> bytes | Unread:
+    """Give the bytes of the regular file `name` in `folder`, or why it was not read.
 
     A link, a pipe, a folder or a device is refused, and so is a file of
-    more than `cap` bytes. The reason names the file, never its content.
+    more than `cap` bytes. The folder is opened first and the file in it,
+    so a link put in place of the folder is refused too. The reason names
+    the file, never its content.
     """
-    name = os.path.basename(path)
+    try:
+        place = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except OSError as error:
+        return Unread(f"{name} cannot be opened: {error.strerror}.")
+    try:
+        return _read_in(place, name, cap)
+    finally:
+        os.close(place)
+
+
+def _read_in(folder: int, name: str, cap: int) -> bytes | Unread:
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
     try:
         # No blocking on open, so a pipe with no writer cannot stop the call.
-        descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        descriptor = os.open(name, flags, dir_fd=folder)
     except OSError as error:
         return Unread(f"{name} cannot be opened: {error.strerror}.")
     try:

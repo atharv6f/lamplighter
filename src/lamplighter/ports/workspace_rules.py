@@ -29,8 +29,10 @@ NOTES_FOLDER = ".lamplighter"
 MOST_PATH_BYTES = 4_096
 # More frozen paths than this make a wall's profile too large to trust.
 MOST_FROZEN = 20_000
-# The save's own git folder and the copy's environment, in its scratch.
+# In a copy's scratch: the save's own git folder, the folder the save
+# writes its pack in, and the copy's environment.
 SAVE_GIT = ".save-git"
+SNAPSHOT = ".snapshot"
 VENV = "venv"
 # A Mac's disk takes no longer file or folder name.
 MOST_NAME_BYTES = 255
@@ -147,8 +149,9 @@ def frozen_set(
     and keeps its folders, so a new file may be made there and none of
     yours changed. Any other protected path is frozen as a file, whether
     the head has it or not, so it can be neither changed nor made. The
-    save's own git folder and the environment in the scratch folder are
-    frozen whole, and each runner file name everywhere.
+    save's own git folder, the folder its pack is written in and the
+    environment in the scratch folder are frozen whole, and each runner
+    file name everywhere.
     """
     # The tree's own spelling of a path, for a setting that spells it in
     # another case: the wall's rules name paths as the disk holds them.
@@ -161,8 +164,10 @@ def frozen_set(
             frozen.extend(_frozen_folder(entries, path, copy))
         else:
             frozen.append(FrozenPath("file", os.path.join(copy, path)))
-    frozen.append(FrozenPath("folder", os.path.join(scratch, SAVE_GIT)))
-    frozen.append(FrozenPath("folder", os.path.join(scratch, VENV)))
+    frozen.extend(
+        FrozenPath("folder", os.path.join(scratch, name))
+        for name in (SAVE_GIT, SNAPSHOT, VENV)
+    )
     frozen.extend(FrozenPath("name", name) for name in rules.runner_files)
     return tuple(dict.fromkeys(frozen))
 

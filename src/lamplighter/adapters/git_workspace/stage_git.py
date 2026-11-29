@@ -35,8 +35,10 @@ OPTIONS = (
     "-c",
     "protocol.file.allow=always",
 )
-# A call past this is killed, and the method gives `unavailable`.
+# A call past this is stopped, and the method gives `unavailable`.
 SECONDS = 300
+# How long a stopped git has to remove its lock files before it is killed.
+GRACE_SECONDS = 2
 _SOURCE = "GitWorkspace"
 
 
@@ -81,7 +83,9 @@ class StageGit:
 
         A `-c` among `args` is refused, so no caller can open a door the
         options closed. A call that cannot start, or runs past its time,
-        is `unavailable`.
+        is `unavailable`. A call past its time or cancelled is stopped
+        before the method returns or the cancel goes on, even when a
+        second cancel comes while it is stopped.
         """
         if "-c" in args:
             raise ValueError("a call of the stage's git may set no option of its own")
@@ -100,20 +104,52 @@ class StageGit:
         try:
             out, err = await asyncio.wait_for(process.communicate(stdin), SECONDS)
         except TimeoutError:
-            _kill(process.pid)
-            await process.wait()
+            await _stop_through_cancels(process)
             return _unavailable(f"git {args[0]} ran past {SECONDS} seconds.")
-        finally:
-            if process.returncode is None:
-                _kill(process.pid)
+        except asyncio.CancelledError:
+            await _stop_through_cancels(process)
+            raise
         assert process.returncode is not None
         return GitResult(process.returncode, out, err)
 
 
-def _kill(pid: int) -> None:
-    # Its own session, so the kill reaches what git started too.
-    with contextlib.suppress(ProcessLookupError):
-        os.killpg(pid, signal.SIGKILL)
+async def _stop_through_cancels(process: asyncio.subprocess.Process) -> None:
+    """Stop git, and only then let a cancel that came meanwhile go on.
+
+    The stop takes at most the grace and a kill, so holding a cancel that
+    long is safe, and it never leaves git holding a lock file.
+    """
+    stopping = asyncio.ensure_future(_stop(process))
+    cancelled = False
+    while not stopping.done():
+        try:
+            await asyncio.shield(stopping)
+        except asyncio.CancelledError:
+            cancelled = True
+    if cancelled:
+        raise asyncio.CancelledError
+
+
+async def _stop(process: asyncio.subprocess.Process) -> None:
+    """Stop git and what it started, giving it time to remove its lock files.
+
+    A git killed at once leaves `index.lock` or a ref's lock behind, and
+    every later call on that repository fails until one is removed.
+    """
+    _signal(process.pid, signal.SIGTERM)
+    with contextlib.suppress(TimeoutError):
+        await asyncio.wait_for(process.wait(), GRACE_SECONDS)
+    # Whatever is left of the group, git itself or a child it started.
+    _signal(process.pid, signal.SIGKILL)
+    await process.wait()
+
+
+def _signal(pid: int, number: signal.Signals) -> None:
+    # Its own session, so the signal reaches what git started too. A Mac
+    # gives a permission error, not "no such process", for a group whose
+    # only members have ended and wait to be reaped.
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        os.killpg(pid, number)
 
 
 def _unavailable(message: str) -> Failure:

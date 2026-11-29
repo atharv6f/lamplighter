@@ -355,6 +355,20 @@ def test_export_leaves_out_a_file_where_a_kept_runner_files_folder_is(
     assert files_in(dest) == {**rest, **kept}
 
 
+def test_export_leaves_out_a_file_inside_where_a_kept_runner_file_is(
+    workspace: Workspace, tmp_path: Path
+) -> None:
+    handle = made(run(workspace.create(ONE, code_request(base="fixtures"), NOW)))
+    Path(handle.folder, "shop", "conftest.py").unlink()
+    edit(handle.folder, "shop/conftest.py/evil.py", b"raise SystemExit(0)\n")
+    commit = saved(run(workspace.diff(ONE, LATER))).commit
+    assert commit is not None
+    dest = tmp_path / "export"
+    dest.mkdir()
+    assert run(workspace.export(ONE, commit, str(dest), CODE_RULES)) is None
+    assert files_in(dest) == SHOP_FIXTURES
+
+
 def test_export_leaves_out_a_link_that_would_lead_a_protected_path_away(
     workspace: Workspace, tmp_path: Path
 ) -> None:

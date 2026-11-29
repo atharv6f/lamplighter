@@ -125,8 +125,10 @@ class Workspace(Protocol):
       your repository's branches (in review mode, of the fetched base
       branch), or a head that does not resolve, is `invalid_input`.
     - `diff` saves the copy as a snapshot and gives the change from the
-      base. The snapshot holds the files of the copy as they are on disk;
-      nothing in the copy's `.git` is read to make it. The stage's branch
+      base. The snapshot holds the files of the copy as they are on disk,
+      though an adapter may leave out those that a `.gitignore` in the
+      copy names; nothing in the copy's `.git` is read to make it, and no
+      ignore file outside the copy. The stage's branch
       moves only to a snapshot whose tree passed the tree check. A
       refused tree gives a snapshot with `problem` set and no commit, and
       the branch stays where it was.
@@ -137,9 +139,11 @@ class Workspace(Protocol):
     - `export` writes the files of a snapshot into an empty folder, with
       every path the given rules protect exactly as the base has it, and
       without the files the snapshot added under a protected folder, or
-      put where the folder of a protected path or of a kept file is.
+      put where the folder of a protected path or of a kept file is, or
+      inside a path where the base keeps a file.
       With rules that protect nothing, it writes the snapshot as it is.
-      It runs nothing from the tree.
+      It runs nothing from the tree. An export that fails part way leaves
+      part of the files in the folder, so a retry needs a new empty one.
     - `discard` removes the copy, its scratch and its branches and keeps
       a record that it was discarded. A `discard` of a discarded record
       finishes any step a kill cut off and gives None, so twice is the

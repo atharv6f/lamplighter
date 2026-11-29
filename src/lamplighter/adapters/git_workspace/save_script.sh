@@ -1,11 +1,12 @@
 # The save: the copy's files as one commit on the base, packed in the scratch.
 # Run behind the copy's wall as `bash -c SCRIPT save <base> <date>`. Its git
-# folder, index and objects are in the scratch, and the copy's own objects
-# are read only through the alternates, so nothing the agent wrote in the
-# copy's .git changes what is saved.
+# folder, index and objects are in the scratch, and the base's objects come
+# from that git folder, never the copy's .git, so nothing the agent wrote
+# in the copy's .git changes what is saved. No exclude file is read but the
+# copy's own .gitignore files: the one in HOME is the agent's to write.
 set -euo pipefail
 G=("$GIT" -c core.hooksPath=/dev/null -c core.fsmonitor=false
-   -c core.attributesFile=/dev/null
+   -c core.attributesFile=/dev/null -c core.excludesFile=/dev/null
    -c attr.tree=4b825dc642cb6eb9a060e54bf8d69288fbee4904)
 rm -rf "$SNAP"; mkdir -p "$SNAP/objects"
 "${G[@]}" read-tree "$1"
