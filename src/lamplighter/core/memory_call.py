@@ -10,7 +10,6 @@ reply's time and the saved log, so a call run again after a kill writes
 the same values and finds the writes the first run made.
 """
 
-from collections.abc import Callable
 from dataclasses import dataclass
 
 from lamplighter.core import harness_texts
@@ -19,12 +18,12 @@ from lamplighter.core.memory_gate import Candidate, Decision, gate
 from lamplighter.core.memory_moves import confirmed, forgotten, retired
 from lamplighter.core.memory_replies import (
     FORGET_TEXT,
+    forget_reason_problem,
     not_in_use_text,
     recall_text,
     remember_text,
 )
 from lamplighter.core.memory_settings import MemorySettings
-from lamplighter.core.memory_text import hidden_character
 from lamplighter.core.memory_tools import DEFAULT_RECALL, RECALL, REMEMBER
 from lamplighter.core.observers import ToolCallEnded, ToolCallStarted, notify
 from lamplighter.core.run_deps import Deps
@@ -306,7 +305,7 @@ async def _forget(work: _Call) -> _Done:
             " it cannot change memory. The person can run lamplighter memory"
             f" forget {item_id}."
         )
-    problem = _reason_problem(why, work.deps.looks_secret)
+    problem = forget_reason_problem(why, work.deps.looks_secret)
     if problem is not None:
         return refused(problem)
     stored = await work.deps.memory.items()
@@ -338,19 +337,6 @@ async def _forget(work: _Call) -> _Done:
         return refused(f"Not forgotten: memory could not be written ({changed.kind}).")
     memory: JsonObject = {"item_id": item_id, "forgot": True, "changed": True}
     return _Done(FORGET_TEXT.format(id=item_id), False, memory)
-
-
-def _reason_problem(why: str, looks_secret: Callable[[str], str | None]) -> str | None:
-    hidden = hidden_character(why)
-    if hidden is not None:
-        return (
-            "Not forgotten: the reason holds a character that cannot be seen"
-            f" ({hidden})."
-        )
-    rule = looks_secret(why)
-    if rule is not None:
-        return f"Not forgotten: the reason looks like a secret ({rule})."
-    return None
 
 
 def _given(arguments: JsonObject, name: str) -> str | None:

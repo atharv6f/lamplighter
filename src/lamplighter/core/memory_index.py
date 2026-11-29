@@ -50,7 +50,7 @@ def memory_index(
     used = [item for item in stored if in_use(item, stored, private)]
     if not used:
         return IndexText(text="", listed=(), more=0)
-    ordered = _ordered([item for item in used if not item.tainted])
+    ordered = index_order([item for item in used if not item.tainted])
     rate = fixed_rate(bytes_per_token)
     # Every piece of the body is followed by one line break, then the close tag.
     size = _size(_OPEN) + _size(MEMORY_LEAD) + len(_CLOSE)
@@ -70,7 +70,8 @@ def memory_index(
     )
 
 
-def _ordered(items: Sequence[MemoryItem]) -> list[MemoryItem]:
+def index_order(items: Sequence[MemoryItem]) -> list[MemoryItem]:
+    """Give the items in the index's order: by type, newest confirmed first, then id."""
     # Each sort keeps the order of the one before among equal keys, so the
     # last decides first: by type, then the newest confirmed, then the id.
     by_id = sorted(items, key=lambda item: item.id)

@@ -7,8 +7,10 @@ the item already moved.
 """
 
 import dataclasses
+from collections.abc import Sequence
 
-from lamplighter.ports import MemoryItem
+from lamplighter.core.memory_gate import twins
+from lamplighter.ports import MemoryItem, in_use
 
 
 def retired(item: MemoryItem, by: str, at: str) -> MemoryItem:
@@ -28,3 +30,66 @@ def forgotten(item: MemoryItem, why: str, at: str) -> MemoryItem:
     return dataclasses.replace(
         item, status="forgotten", changed_at=at, reason=f"forgotten: {why}"
     )
+
+
+def approved(item: MemoryItem, at: str) -> MemoryItem:
+    """Give a held `item` moved to `active` by your yes, confirmed at `at`."""
+    return dataclasses.replace(
+        item, status="active", confirmed_at=at, changed_at=at, reason="approved"
+    )
+
+
+def refused(item: MemoryItem, at: str) -> MemoryItem:
+    """Give a held `item` moved to `rejected` by your no."""
+    return dataclasses.replace(
+        item, status="rejected", changed_at=at, reason="rejected"
+    )
+
+
+def expired(item: MemoryItem, at: str) -> MemoryItem:
+    """Give a held `item` moved to `rejected` because it waited too long."""
+    return dataclasses.replace(item, status="rejected", changed_at=at, reason="expired")
+
+
+def unfinished_moves(
+    items: Sequence[MemoryItem], at: str
+) -> tuple[tuple[MemoryItem, MemoryItem], ...]:
+    """Give each retirement that was decided but not written, as (before, after).
+
+    An item still active or held that an active item's `replaces` names is
+    retired by that item. A held item, or a tainted active one, with an
+    untainted twin in use is retired by the twin. A kill between the writes
+    of a correction, or of a fact that retires its twin, leaves such a move,
+    and so can a hand edit. Private items are seen too, as a command sees
+    every item. Each item is named once, in id order.
+    """
+    ordered = sorted(items, key=lambda each: each.id)
+    moves: dict[str, tuple[MemoryItem, MemoryItem]] = {}
+    for before, by in (*_named_moves(ordered), *_twin_moves(ordered)):
+        moves.setdefault(before.id, (before, retired(before, by, at)))
+    return tuple(moves[item_id] for item_id in sorted(moves))
+
+
+def _named_moves(items: Sequence[MemoryItem]) -> list[tuple[MemoryItem, str]]:
+    by_id = {item.id: item for item in items}
+    found: list[tuple[MemoryItem, str]] = []
+    for item in items:
+        named = by_id.get(item.replaces or "")
+        waiting = named is not None and named.status in ("active", "quarantined")
+        if item.status == "active" and named is not None and waiting:
+            found.append((named, item.id))
+    return found
+
+
+def _twin_moves(items: Sequence[MemoryItem]) -> list[tuple[MemoryItem, str]]:
+    found: list[tuple[MemoryItem, str]] = []
+    for item in items:
+        if item.status == "quarantined" or (item.status == "active" and item.tainted):
+            clean = [
+                twin
+                for twin in twins(item.text, items, True, item.id)
+                if not twin.tainted and in_use(twin, items, True)
+            ]
+            if clean:
+                found.append((item, clean[0].id))
+    return found

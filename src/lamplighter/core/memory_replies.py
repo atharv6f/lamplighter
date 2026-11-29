@@ -1,9 +1,10 @@
 """The words of each memory tool's result, as the model reads them. Pure."""
 
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from lamplighter.core.memory_gate import Decision
+from lamplighter.core.memory_text import hidden_character
 from lamplighter.ports import MemoryItem, MemoryStatus, MemoryType
 
 # A type's words in recall's naming line.
@@ -115,6 +116,22 @@ def recall_text(found: Sequence[MemoryItem]) -> str:
         lines.append(f"{item.id}. {_TYPE_WORDS[item.type]}. {_source(item)}.")
         lines.append(_wrapped(item) if item.tainted else item.text)
     return "\n".join(lines)
+
+
+def forget_reason_problem(
+    why: str, looks_secret: Callable[[str], str | None]
+) -> str | None:
+    """Give why a reason to forget is refused, or None: a hidden mark or a secret."""
+    hidden = hidden_character(why)
+    if hidden is not None:
+        return (
+            "Not forgotten: the reason holds a character that cannot be seen"
+            f" ({hidden})."
+        )
+    rule = looks_secret(why)
+    if rule is not None:
+        return f"Not forgotten: the reason looks like a secret ({rule})."
+    return None
 
 
 def not_in_use_text(item_id: str, status: MemoryStatus | str) -> str:

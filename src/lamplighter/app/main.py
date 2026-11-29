@@ -40,7 +40,7 @@ from lamplighter.adapters.builtin_tools import (
 from lamplighter.adapters.container import AsRoot, ContainerExecutor
 from lamplighter.adapters.harbor_jobs import HarborJobs, HarborPaths
 from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryEventLog
-from lamplighter.adapters.memory_files import FileMemoryStore
+from lamplighter.adapters.memory_files import FileMemoryStore, append_change
 from lamplighter.adapters.openai_chat import OpenAIChatModel, port_owner
 from lamplighter.adapters.phoenix import PhoenixSink
 from lamplighter.adapters.redacting import (
@@ -93,6 +93,8 @@ from lamplighter.app.chat import (
 from lamplighter.app.code_revision import REPO_ROOT, code_revision
 from lamplighter.app.config import Config, load_config
 from lamplighter.app.keep_awake import keep_awake
+from lamplighter.app.memory_command import add_memory_parts, run_memory
+from lamplighter.app.memory_parts import MemoryParts
 from lamplighter.app.memory_watch import pressure_level, server_footprint
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.models_command import entry_field, list_models
@@ -121,6 +123,7 @@ from lamplighter.core import (
 from lamplighter.ports import (
     BlobStore,
     Clock,
+    Event,
     EventLog,
     Executor,
     Failure,
@@ -228,7 +231,7 @@ def main(argv: Sequence[str] | None = None, secrets: SecretStore | None = None) 
     if args.command == "models":
         return _models(args)
     config = load_config(args.config)
-    if args.command in ("chat", "secrets"):
+    if args.command in ("chat", "secrets", "memory"):
         return _keyed(args, config, secrets, key_in_shell)
     if args.command == "traces":
         # Refused before the cursor is touched, so none is ever kept for an
@@ -287,6 +290,9 @@ def _parser() -> argparse.ArgumentParser:
     reads = keys.add_subparsers(dest="action", required=True)
     reads.add_parser("check", help="read the key from the Keychain")
     reads.add_parser("scan", help="look for the key in every store")
+    add_memory_parts(
+        commands.add_parser("memory", help="look at and look after what is kept")
+    )
     add_bench_parts(commands.add_parser("bench", help="run the bench and the gate"))
     _add_models_parts(commands.add_parser("models", help="list the models, and more"))
     return parser
@@ -361,7 +367,78 @@ def _keyed(
     store = KeychainSecrets() if secrets is None else secrets
     if args.command == "chat":
         return _chat(config, args.session, args.private, store, key_in_shell)
+    if args.command == "memory":
+        return _memory(args, config, store, key_in_shell)
     return _secrets(args.action, config, store, key_in_shell)
+
+
+def _memory(
+    args: argparse.Namespace,
+    config: Config,
+    secrets: SecretStore,
+    key_in_shell: bool,
+) -> int:
+    # The key is read for the scan's wrapping, so a command never saves a
+    # secret in use, as the service never does.
+    key = _key(secrets)
+    if key is None:
+        return 1
+    _notices(config, key_in_shell)
+    # As a store command, a memory command never makes a store, so a
+    # mistyped path cannot leave a new empty one behind.
+    folder = Path(config.store.dir)
+    if not folder.is_dir():
+        print(f"There is no store at {folder}.", file=sys.stderr)
+        return 1
+    ask = _terminal_question if sys.stdin.isatty() else None
+    parts = memory_parts(config, guarded(key), SystemClock(), ask)
+    return asyncio.run(run_memory(args, parts))
+
+
+def memory_parts(
+    config: Config,
+    redaction: Redaction,
+    clock: Clock,
+    ask: Callable[[str], str | None] | None,
+) -> MemoryParts:
+    """Build what the memory commands work on: the store in the scan's wrapping.
+
+    The log is read in SQLite's read-only mode and without the store's
+    lock, so a command works while the service runs.
+    """
+    folder = Path(config.store.dir)
+    memory = folder / "memory"
+    most = config.store.max_record_bytes
+
+    async def read_session(session_id: str) -> tuple[Event, ...] | Failure:
+        state = folder / "state.db"
+        if not state.is_file():
+            return Failure(
+                "unavailable", "none", f"There is no log at {state}.", "memory"
+            )
+        connection = sqlite3.connect(f"{state.as_uri()}?mode=ro", uri=True)
+        try:
+            return await SqliteEventLog(connection, UPCASTERS, most).read(session_id, 0)
+        finally:
+            connection.close()
+
+    return MemoryParts(
+        store=RedactingMemoryStore(FileMemoryStore(memory), redaction),
+        record=lambda line: append_change(memory, line),
+        read_session=read_session,
+        looks_secret=secret_rule(redaction),
+        clock=clock,
+        ask=ask,
+        out=sys.stdout,
+        errors=sys.stderr,
+    )
+
+
+def _terminal_question(question: str) -> str | None:
+    try:
+        return input(question)
+    except EOFError:
+        return None
 
 
 def _secrets(
@@ -826,7 +903,7 @@ async def _store_command(
         sink, cursor = trace_sink(config, clock), trace_cursor(config)
         return await export_spans(log, sink, cursor, clock, sys.stdout, sys.stderr)
     if args.command == "report":
-        return await _report(log, args.day or clock.now().date().isoformat())
+        return await _report(log, config, args.day or clock.now().date().isoformat())
     blobs = FileBlobStore(
         Path(config.store.dir) / "blobs", clock, config.store.max_blob_bytes
     )
@@ -920,8 +997,10 @@ async def _delete(
     return 0
 
 
-async def _report(log: SqliteEventLog, day: str) -> int:
-    lines = await day_lines(log, day)
+async def _report(log: SqliteEventLog, config: Config, day: str) -> int:
+    # The report only reads the memory store, so it needs no scan's wrapping.
+    memory = FileMemoryStore(Path(config.store.dir) / "memory")
+    lines = await day_lines(log, memory, day)
     if isinstance(lines, Failure):
         return _failed(lines)
     for line in lines:

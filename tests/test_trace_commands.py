@@ -10,7 +10,11 @@ from pathlib import Path
 
 import pytest
 
-from lamplighter.adapters.in_memory import InMemoryTraceCursor, InMemoryTraceSink
+from lamplighter.adapters.in_memory import (
+    InMemoryMemoryStore,
+    InMemoryTraceCursor,
+    InMemoryTraceSink,
+)
 from lamplighter.adapters.sqlite import SqliteEventLog, open_database
 from lamplighter.app.chat import OFF_THIS_MAC
 from lamplighter.app.main import main
@@ -292,8 +296,10 @@ def test_the_report_prints_the_day_from_the_store(
         "Runs ended: 3 (1 done, 1 failed, 1 limit)",
         "Steps: 5",
     ]
-    assert len(lines) == 24
+    assert len(lines) == 25
     assert "Questions and refusals: none" in lines
+    # No memory was proposed that day, and the store holds nothing.
+    assert lines[-1] == "Memory: none"
 
 
 @pytest.mark.parametrize(
@@ -319,7 +325,7 @@ def test_a_report_with_no_store_gives_the_store_commands_line(
 def test_the_report_reads_the_whole_log_however_long() -> None:
     events = runs_log(300)
     log = ListedLog(events)
-    lines = asyncio.run(day_lines(log, "2026-11-26"))
+    lines = asyncio.run(day_lines(log, InMemoryMemoryStore(), "2026-11-26"))
 
     assert len(events) > 1_000
     assert not isinstance(lines, Failure)

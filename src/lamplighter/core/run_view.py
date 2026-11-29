@@ -312,7 +312,7 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
                 source=_SOURCE,
             )
     try:
-        tainted_from = next((event.seq for event in events if _is_tainted(event)), None)
+        tainted_from = next((event.seq for event in events if is_tainting(event)), None)
         start = _open_run_start(events)
         requests = _requests(events)
         base = RunView(
@@ -565,7 +565,8 @@ def _your_words(events: Sequence[Event]) -> tuple[tuple[int, str], ...]:
     )
 
 
-def _is_tainted(event: Event) -> bool:
+def is_tainting(event: Event) -> bool:
+    """Say whether the event put text from outside this Mac before the model."""
     return event.type == TOOL_RESULT and event.payload.get("tainted") is True
 
 
