@@ -159,3 +159,17 @@ def test_the_env_s_lock_pins_the_server_mlx_and_rich() -> None:
     assert versions["mlx"] == "0.32.5"
     # MLX-LM's trainer imports rich without declaring it.
     assert "rich" in versions
+
+
+def test_the_server_check_runs_while_another_command_holds_the_lock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The start script runs the check while the command that started the
+    # server holds the screen's lock.
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert lock_store(tmp_path / "lamplighter-models" / "screen") is not None
+    words = ["9945", "1" * 64, "none", "4"]
+    assert main(["screen", "check-server", *words]) == 1
+    errors = capsys.readouterr().err
+    assert BUSY not in errors
+    assert "There is no file or folder" in errors
