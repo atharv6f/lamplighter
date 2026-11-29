@@ -11,7 +11,6 @@ import os
 import re
 import shutil
 import sqlite3
-import subprocess
 import sys
 import tempfile
 import time
@@ -154,6 +153,7 @@ from lamplighter.app.memory_probe import ProbeParts, ProbeRequest, run_probes
 from lamplighter.app.memory_watch import pressure_level, server_footprint
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.models_command import entry_field, list_models
+from lamplighter.app.open_url import open_in_browser
 from lamplighter.app.owner import Owner, zone_of
 from lamplighter.app.probe_set import load_probe_set
 from lamplighter.app.prompt_stop import stops_at_ctrl_c
@@ -598,19 +598,6 @@ def connector_wall(config: Config, sign_in: SignIn) -> WallPrefix:
         return lambda program, folder: ()
     return lambda program, folder: server_wall(
         program, folder, config.store.dir, config.protected
-    )
-
-
-def open_in_browser(url: str, program: str = "/usr/bin/open") -> None:
-    """Open `url` in your browser, passed as one argument with no shell between."""
-    # The address is printed too, so a browser that does not open costs
-    # nothing but a copy and paste.
-    subprocess.run(
-        [program, url],
-        check=False,
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
     )
 
 

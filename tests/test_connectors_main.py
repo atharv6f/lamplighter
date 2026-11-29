@@ -2,8 +2,6 @@
 
 import asyncio
 import os
-import stat
-import sys
 from pathlib import Path
 
 import httpx
@@ -20,7 +18,6 @@ from lamplighter.app.main import (
     connector_parts,
     connector_wall,
     main,
-    open_in_browser,
     review_parts,
     typed_client,
 )
@@ -181,19 +178,6 @@ def test_a_local_server_with_a_sign_in_runs_in_its_wall(tmp_path: Path) -> None:
     # Only the bench's made-up server has no sign-in, and it runs as the
     # bench runs it.
     assert connector_wall(config, NoSignIn("none"))("/x", "/y") == ()
-
-
-def test_the_browser_is_given_the_address_as_one_argument(tmp_path: Path) -> None:
-    said = tmp_path / "said"
-    stand_in = tmp_path / "open"
-    stand_in.write_text(
-        f"#!{sys.executable}\nimport sys\n"
-        f"open({str(said)!r}, 'w').write(repr(sys.argv[1:]))\n"
-    )
-    stand_in.chmod(stand_in.stat().st_mode | stat.S_IXUSR)
-    url = "https://auth.example.invalid/authorize?a=1&b=two words;$(x)"
-    open_in_browser(url, str(stand_in))
-    assert said.read_text() == repr([url])
 
 
 def test_a_typed_client_s_secret_is_read_unshown(
