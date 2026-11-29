@@ -17,6 +17,7 @@ from lamplighter.ports import (
     Event,
     Inbound,
     JobResult,
+    WakeAnswer,
 )
 from tests.kill_kit import Killed
 from tests.loop_kit import Loop, in_memory, in_order
@@ -60,6 +61,9 @@ class KilledOnce:
             self.killed = True
             raise Killed
         return await self.inner.run(ref, result)
+
+    async def wake(self, ref: CheckRef, job_id: str, due_at: str) -> WakeAnswer:
+        return await self.inner.wake(ref, job_id, due_at)
 
 
 def loop_with(first: Inbound) -> Loop:

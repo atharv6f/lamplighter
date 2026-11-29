@@ -100,10 +100,12 @@ def run_is_open(events: Sequence[Event]) -> bool:
     A session that has not started its run yet counts as open, so a kill
     between the claim and the run, or between the wake test and the run,
     does not let the next occurrence of the job start beside it. One whose
-    wake test found nothing new will start none, so it is not.
+    wake test found nothing new will start no run of the job's, so it is not.
     """
+    if _found_nothing_new(events):
+        return False
     if not any(event.type == RUN_STARTED for event in events):
-        return _before_any_run(events) is None
+        return True
     return open_run_id(events) is not None
 
 
@@ -113,12 +115,17 @@ def settle(
     """Give the state an unsettled occurrence moves to now, or None for no change.
 
     `events` is its session's whole log and `outbox_rows` that session's
-    rows of the outbox. The run read is the session's first: from its
-    `run_started` to the first `run_end` after it.
+    rows of the outbox. A wake test that found nothing new used the job's
+    message up, so the occurrence is skipped, whatever run of yours came
+    after it in the session. Otherwise the run read is the session's
+    first, which the job's message started: from its `run_started` to the
+    first `run_end` after it.
     """
+    if _found_nothing_new(events):
+        return Settled("skipped", NOTHING_NEW)
     run = _first_run(events)
     if run is None:
-        return _before_any_run(events)
+        return None
     ended = run[-1] if run[-1].type == RUN_END else None
     if ended is None:
         return _while_open(row, events)
@@ -127,13 +134,12 @@ def settle(
     return _after_end(row, run, ended, outbox_rows)
 
 
-def _before_any_run(events: Sequence[Event]) -> Settled | None:
-    # A wake test that found nothing new used the job's message up, so no
-    # run will start: the occurrence is skipped.
-    for event in events:
-        if event.type == WAKE_CHECKED and event.payload.get("result") == "nothing_new":
-            return Settled("skipped", NOTHING_NEW)
-    return None
+def _found_nothing_new(events: Sequence[Event]) -> bool:
+    # A job's session holds one wake check at most: the one of its message.
+    return any(
+        event.type == WAKE_CHECKED and event.payload.get("result") == "nothing_new"
+        for event in events
+    )
 
 
 def _while_open(row: OccurrenceRow, events: Sequence[Event]) -> Settled | None:

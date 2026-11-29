@@ -8,12 +8,14 @@ import pytest
 from lamplighter.adapters import FakeCheck, HeldCheck
 from lamplighter.core import TurnEnd, run_turn
 from lamplighter.core.day_tally import CapsReached
-from lamplighter.core.next_move import StartRun, WakeTest, next_move
+from lamplighter.core.job_runs import Settled, settle
+from lamplighter.core.next_move import FinishRouting, StartRun, WakeTest, next_move
 from lamplighter.core.run_view import view_of
 from lamplighter.ports import (
     CheckRef,
     Event,
     Failure,
+    NewEvent,
     WakeResult,
     inbound_event_id,
 )
@@ -22,6 +24,7 @@ from tests.loop_kit import Loop
 from tests.port_counter import CountedLog, Counter, When
 from tests.run_history import AT, SESSION, SPEC, TOOLS, inbound
 from tests.test_job_check_step import job_brief, loop_with
+from tests.test_job_runs import row_of
 from tests.test_run_rules import QUESTION
 
 WAKE_HASH = "b" * 64
@@ -161,6 +164,34 @@ def test_a_kill_after_the_answer_is_saved_never_runs_the_test_again() -> None:
     assert len(check.wake_calls) == 1
 
 
+def test_your_message_beside_a_skipped_one_runs_and_the_job_stays_skipped() -> None:
+    check = found("nothing_new")
+    loop = loop_with(job_brief())
+    asyncio.run(loop.inbox.accept(inbound("n1", QUESTION)))
+    ended = turn(loop, check)
+    assert ended is not None and ended.reason == "done"
+    kinds = types(loop)
+    assert kinds[:3] == ["session_started", "wake_checked", "run_started"]
+    started = events_of(loop)[2]
+    assert started.payload["trigger"] == "message"
+    # Your run is not the job's, so the occurrence is still skipped.
+    assert settle(row_of(), events_of(loop), []) == Settled("skipped", "nothing_new")
+
+
+def test_a_session_that_has_started_is_not_started_again() -> None:
+    check = found("nothing_new")
+    loop = loop_with(job_brief())
+    first = NewEvent(
+        type="session_started",
+        v=1,
+        payload={"channel": "jobs", "conversation": SESSION},
+        at=AT,
+    )
+    asyncio.run(loop.log.append(SESSION, (first,), 0))
+    assert turn(loop, check) is None
+    assert types(loop) == ["session_started", "wake_checked"]
+
+
 def test_a_saved_wake_answer_leads_to_the_run_and_nothing_new_to_routing() -> None:
     loop = loop_with(job_brief())
     rows = asyncio.run(loop.inbox.pending())
@@ -173,3 +204,7 @@ def test_a_saved_wake_answer_leads_to_the_run_and_nothing_new_to_routing() -> No
     assert move.ref == WAKING.wake
     tested = dataclasses.replace(view, wake_checks=frozenset({ROW_EVENT}))
     assert isinstance(next_move(tested, rows, WAKING, TOOLS, AT, caps), StartRun)
+    # Nothing new carries the message's id, which routes the message.
+    used_up = dataclasses.replace(tested, last_seq=2, event_ids={ROW_EVENT: 2})
+    routed = next_move(used_up, rows, WAKING, TOOLS, AT, caps)
+    assert routed == FinishRouting(((rows[0].inbox_id, 2),))

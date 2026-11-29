@@ -379,11 +379,7 @@ def _wake_test(view: RunView, row: InboxEntry, spec: RunSpec) -> WakeTest | None
     # Only the job's own message is tested, and only once: an answer of
     # nothing new uses the message up, and any other lets the run start.
     inbound = row.inbound
-    if (
-        spec.wake is None
-        or inbound.channel != JOBS_CHANNEL
-        or inbound.kind != "message"
-    ):
+    if spec.wake is None or inbound.channel != JOBS_CHANNEL:
         return None
     if _event_id(inbound) in view.wake_checks:
         return None
