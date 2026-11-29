@@ -189,6 +189,18 @@ from lamplighter.ports.tool_provider import (
 )
 from lamplighter.ports.trace_cursor import CursorMark, TraceCursor
 from lamplighter.ports.trace_sink import Span, SpanEvent, SpanKind, TraceSink
+from lamplighter.ports.undoer import (
+    OWNER_BITS,
+    ChangeSet,
+    Entry,
+    EntryKind,
+    PathChange,
+    PutBack,
+    PutBackOutcome,
+    Undoer,
+    entries_match,
+    now_matches,
+)
 from lamplighter.ports.upcast import upcast
 from lamplighter.ports.value_rules import is_hash, is_id, is_job_id
 from lamplighter.ports.verdict import (
@@ -403,4 +415,14 @@ __all__ = [
     "unknown_inbox_row",
     "upcast",
     "utc_text",
+    "OWNER_BITS",
+    "ChangeSet",
+    "Entry",
+    "EntryKind",
+    "PathChange",
+    "PutBack",
+    "PutBackOutcome",
+    "Undoer",
+    "entries_match",
+    "now_matches",
 ]

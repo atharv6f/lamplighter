@@ -9,6 +9,7 @@ file tools do.
 """
 
 import asyncio
+import errno
 import hashlib
 import json
 import os
@@ -163,6 +164,47 @@ def _handle_json(handle: BlobHandle) -> JsonObject:
         "size": handle.size,
         "media_type": handle.media_type,
     }
+
+
+def folder_entries(work: WorkFolder) -> dict[str, JsonObject] | None:
+    """Give every entry below the work folder by its path, or None past the bounds.
+
+    The entries are a manifest's, with no `blob` and no `kept`. It blocks.
+    """
+    walked = _walk(work)
+    return None if walked is None else walked.entries
+
+
+def path_entry(work: WorkFolder, path: str) -> JsonObject | None:
+    """Give one path's entry as a walk lists it, or None when nothing is there.
+
+    Each folder on the way is opened through the work folder's handle and
+    no link is followed, so a path below a link or a file has no entry, as
+    the walk finds none. A file too large to hash is `other`. It blocks.
+    """
+    *parts, name = path.split("/")
+    fd = os.open(".", _FOLDER_FLAGS, dir_fd=work.fd)
+    try:
+        for part in parts:
+            try:
+                inner = os.open(part, _FOLDER_FLAGS, dir_fd=fd)
+            except OSError as error:
+                # Nothing there, a file there, or a link there.
+                if error.errno in (errno.ENOENT, errno.ENOTDIR, errno.ELOOP):
+                    return None
+                raise
+            os.close(fd)
+            fd = inner
+        walked = _Walked({}, {})
+        folders: list[tuple[str, int]] = []
+        _add(walked, fd, name, path, folders)
+        for _, opened in folders:
+            os.close(opened)
+        if walked.size > MOST_FILE_BYTES:
+            return {"kind": "other"}
+        return walked.entries.get(path)
+    finally:
+        os.close(fd)
 
 
 def _walk(work: WorkFolder) -> _Walked | None:

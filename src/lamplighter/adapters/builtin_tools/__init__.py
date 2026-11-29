@@ -8,6 +8,7 @@ from lamplighter.adapters.builtin_tools.load_skill import (
 from lamplighter.adapters.builtin_tools.provider import BuiltinTools, builtin_entries
 from lamplighter.adapters.builtin_tools.settings import ToolSettings, command_env
 from lamplighter.adapters.builtin_tools.tree_copy import FolderCopies
+from lamplighter.adapters.builtin_tools.undo import BuiltinUndoer
 from lamplighter.adapters.builtin_tools.web_fetch import (
     WebAccess,
     closed_web,
@@ -25,6 +26,7 @@ from lamplighter.adapters.builtin_tools.work_paths import (
 
 __all__ = [
     "BuiltinTools",
+    "BuiltinUndoer",
     "FolderCopies",
     "LoadableSkill",
     "Refused",
