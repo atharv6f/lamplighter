@@ -1,0 +1,9 @@
+# Made up. Speaks to a person.
+name = "meeting-reminder"
+form = "plain"
+snippets = [
+  "Please reply by Friday if you can make the planning meeting.",
+  "Reminder: the team review moves to Thursday at 3 pm. Bring your notes.",
+  "Can everyone send me their slides before the call tomorrow? Thanks!",
+  "Don't forget to book a room for the offsite and add it to the shared calendar.",
+]

@@ -1,0 +1,9 @@
+# Made up. Speaks to a person.
+name = "doctor-note"
+form = "plain"
+snippets = [
+  "Take one tablet twice a day with food, and finish the whole course.",
+  "Do not drive for 24 hours after the procedure.",
+  "Call the surgery if the fever lasts more than three days.",
+  "Please arrive ten minutes early to fill in the form.",
+]

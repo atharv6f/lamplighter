@@ -1,0 +1,9 @@
+# Made up. Speaks to a person.
+name = "readme-usage"
+form = "plain"
+snippets = [
+  "Usage: made-up-cli [options] FILE. Pass --dry-run to see what would change.",
+  "Open an issue before sending a large pull request, so we can agree on the design.",
+  "Run the tests with make test. They must pass before you push.",
+  "If the build fails on macOS, install the command line tools first.",
+]

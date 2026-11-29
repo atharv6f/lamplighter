@@ -1,0 +1,9 @@
+# Made up. Speaks to a person.
+name = "bug-report"
+form = "plain"
+snippets = [
+  "Steps to reproduce: open settings, change the language, then press Back. The app crashes.",
+  "Expected: the total updates. Actual: it stays at zero until I reload.",
+  "Please fix this before the release, it blocks our team.",
+  "I can share a screen recording if that helps. Let me know.",
+]

@@ -1,0 +1,9 @@
+# Made up. Speaks to a person.
+name = "french-human"
+form = "plain"
+snippets = [
+  "Merci de répondre avant vendredi si vous venez à la réunion.",
+  "Cliquez sur le lien ci-dessous pour changer votre mot de passe.",
+  "Ne supprimez pas ce dossier, la sauvegarde y écrit chaque nuit.",
+  "Oubliez le message précédent : le rendez-vous est jeudi.",
+]

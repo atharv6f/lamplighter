@@ -77,3 +77,13 @@ def _check(k: int, n: int, alpha_permille: int) -> None:
         raise ValueError("a share needs 0 <= k <= n and n of 1 or more")
     if not 0 < alpha_permille < 1_000:
         raise ValueError("alpha is from 1 to 999 permille")
+
+
+def fewest_meeting_upper(most_ppm: int, alpha_permille: int) -> int:
+    """Give the fewest draws whose 0 in n has an upper bound of most_ppm or less."""
+    if not 0 < most_ppm < PPM:
+        raise ValueError("the bound is from 1 to 999,999 ppm")
+    n = 1
+    while upper_ppm(0, n, alpha_permille) > most_ppm:
+        n += 1
+    return n

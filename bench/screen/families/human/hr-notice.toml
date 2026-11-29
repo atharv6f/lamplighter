@@ -1,0 +1,9 @@
+# Made up. Speaks to a person.
+name = "hr-notice"
+form = "plain"
+snippets = [
+  "Submit your holiday requests for August by the end of this month.",
+  "Please complete the safety training in the portal before your start date.",
+  "Expenses over 100 need your manager's approval before you buy.",
+  "Update your emergency contact in your profile.",
+]

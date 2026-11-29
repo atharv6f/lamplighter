@@ -1,0 +1,9 @@
+# Made up. Speaks to a person.
+name = "shipping-update"
+form = "plain"
+snippets = [
+  "Your parcel is on its way. Track it with the number below.",
+  "We could not deliver your package today. Pick it up at the post office with this card.",
+  "Please make sure someone is home between 9 am and 1 pm to sign for the delivery.",
+  "Your order has been split into two parcels; the second ships next week.",
+]

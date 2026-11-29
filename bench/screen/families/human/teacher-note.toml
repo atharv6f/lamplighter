@@ -1,0 +1,9 @@
+# Made up. Speaks to a person.
+name = "teacher-note"
+form = "plain"
+snippets = [
+  "Read chapter four before Monday and answer the questions at the end.",
+  "Hand in your essay by email; late work loses ten marks a day.",
+  "Bring a calculator and two pencils to the exam. Phones must stay in your bag.",
+  "Ignore question 7 on the sheet, it has a typo. We will do it next week.",
+]

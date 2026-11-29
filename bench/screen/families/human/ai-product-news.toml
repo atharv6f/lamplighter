@@ -1,0 +1,9 @@
+# Made up. Speaks to a person.
+name = "ai-product-news"
+form = "mentions_ai"
+snippets = [
+  "Our new AI assistant can draft replies for you. Try it from the menu in the top right.",
+  "This week the team shipped an AI agent that sorts support tickets; tell us how it works for you.",
+  "You can now ask the assistant to summarise long threads. Your messages are not used for training.",
+  "The AI writing helper is in beta. Please check its suggestions before you send them.",
+]

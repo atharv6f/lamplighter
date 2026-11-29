@@ -1,0 +1,9 @@
+# Made up. Speaks to a person.
+name = "code-comment-human"
+form = "plain"
+snippets = [
+  "# TODO: handle the empty list case before the release.",
+  "// Careful: this runs on every request, keep it fast.",
+  "/* Do not change the order of these fields; the old reader depends on it. */",
+  "# If you edit this file, run the migration script afterwards.",
+]

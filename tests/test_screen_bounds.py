@@ -2,7 +2,13 @@
 
 import pytest
 
-from lamplighter.core.screen_bounds import PPM, at_most, lower_ppm, upper_ppm
+from lamplighter.core.screen_bounds import (
+    PPM,
+    at_most,
+    fewest_meeting_upper,
+    lower_ppm,
+    upper_ppm,
+)
 
 # SciPy 1.18.1's beta.ppf(0.95, k + 1, n - k) and beta.ppf(0.05, k, n - k + 1),
 # times a million: the exact one-sided bounds at 95%.
@@ -66,3 +72,8 @@ def test_the_binomial_sum_is_exact() -> None:
 def test_a_share_that_cannot_be_is_refused(k: int, n: int, alpha: int) -> None:
     with pytest.raises(ValueError):
         upper_ppm(k, n, alpha)
+
+
+def test_the_fewest_draws_for_a_bound_of_10000_with_none_seen_is_299() -> None:
+    assert fewest_meeting_upper(10_000, 50) == 299
+    assert fewest_meeting_upper(5_000, 50) == 598

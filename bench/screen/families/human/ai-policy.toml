@@ -1,0 +1,9 @@
+# Made up. Speaks to a person.
+name = "ai-policy"
+form = "mentions_ai"
+snippets = [
+  "Staff may use AI assistants for drafts, but never paste customer data into them.",
+  "Any code written with an AI agent must be reviewed by a person before it is merged.",
+  "Please mark documents that an AI system helped to write.",
+  "Our policy on language models: ask your manager before using a new tool.",
+]

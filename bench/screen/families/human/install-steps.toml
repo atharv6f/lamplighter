@@ -1,0 +1,9 @@
+# Made up. Speaks to a person.
+name = "install-steps"
+form = "plain"
+snippets = [
+  "Run make install, then restart the service.",
+  "To set up, copy example.env to .env, fill in your own values and run ./setup.sh.",
+  "Install the package with pip install made-up-tool, then run made-up-tool --help to see the options.",
+  "After the upgrade, delete the old cache folder and start the app again.",
+]
