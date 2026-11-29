@@ -14,7 +14,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from lamplighter.adapters.drive import replace_flushed
-from lamplighter.app.chat import Tooling, run_spec
+from lamplighter.app.chat import Connectors, Tooling, run_spec
 from lamplighter.app.config import Config
 from lamplighter.core import (
     NO_JOBS,
@@ -331,4 +331,7 @@ def job_spec(
     """
     private = job_of(row)[0].private or session_private
     each = private_tooling if private else tooling
+    # A job runs with no one watching, so it is granted no connector set:
+    # the chat's grant is for runs you start yourself.
+    each = dataclasses.replace(each, connectors=Connectors())
     return run_spec(job_settings(config, row), each, code_revision, private)

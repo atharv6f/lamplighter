@@ -6,7 +6,7 @@ import logging
 import os
 import signal
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NoReturn, TextIO
 
@@ -15,6 +15,7 @@ from lamplighter.adapters.socket_terminal import SOCKET_FILE
 from lamplighter.app.config import Config
 from lamplighter.app.config_record import config_record
 from lamplighter.app.ctrl_c import CtrlC
+from lamplighter.app.held_back import HeldBackNotices
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.progress import progress_lines
 from lamplighter.app.single_instance import lock_store
@@ -144,13 +145,15 @@ class Connectors:
 
     `left_out` has one line for each server that a chat does not offer,
     and why. `close` ends every server's session, at the end of the chat.
-    `kill` kills every local server's program at once, for a process that
-    leaves with no clean-up.
+    `held_back` says a server held back while the process runs. `kill`
+    kills every local server's program at once, for a process that leaves
+    with no clean-up.
     """
 
     sets: tuple[GrantedSet, ...] = ()
     left_out: tuple[str, ...] = ()
     close: Callable[[], Awaitable[None]] = _nothing_to_close
+    held_back: HeldBackNotices = field(default_factory=HeldBackNotices)
     kill: Callable[[], None] = _nothing_to_kill
 
 

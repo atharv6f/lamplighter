@@ -343,3 +343,23 @@ def test_a_kill_of_the_chat_kills_the_local_servers_before_it_leaves(
         keyboard.done()
     assert leaving.value.code == 128 + signal.SIGTERM
     assert killed == ["servers"]
+
+
+def test_each_link_says_a_server_held_back_through_the_tools_notices(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    told: list[Any] = []
+    real = main_module.ServerLink
+
+    def link(*args: Any) -> Any:
+        told.append(args[4])
+        return real(*args)
+
+    monkeypatch.setattr(main_module, "ServerLink", link)
+    tooling = built(with_folders(tmp_path, copy_text()))
+    heard: list[str] = []
+    tooling.connectors.held_back.send_to(heard.append)
+    [on_held_back] = told
+    on_held_back("notes", "notes is held back")
+    assert heard == ["notes is held back."]
+    asyncio.run(closed(tooling))

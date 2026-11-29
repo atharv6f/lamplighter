@@ -144,6 +144,7 @@ from lamplighter.app.connector_commands import (
 from lamplighter.app.connector_file import FileLimits
 from lamplighter.app.connector_review import LinkFor, ReviewParts, review_command
 from lamplighter.app.connector_servers import ready_servers
+from lamplighter.app.held_back import HeldBackNotices
 from lamplighter.app.job_ticker import run_limits
 from lamplighter.app.jobs_commands import jobs_check, jobs_list
 from lamplighter.app.joined_tools import JoinedTools
@@ -783,7 +784,7 @@ def _service(config: Config, secrets: SecretStore, key_in_shell: bool) -> int:
     # The clients are not closed: the process ends as the service does,
     # as a chat's does.
     models = build_models(config, key, clock)
-    parts = service_parts(config, models, token, ping_url, redaction, clock)
+    parts = service_parts(config, models, secrets, token, ping_url, redaction, clock)
     return serve(config, parts)
 
 
@@ -850,12 +851,17 @@ def _read(secrets: SecretStore, name: str) -> Secret | None:
 def service_parts(
     config: Config,
     models: ModelSet,
+    secrets: SecretStore,
     token: Secret | None,
     ping_url: Secret | None,
     redaction: Redaction,
     clock: Clock,
 ) -> ServiceParts:
-    """Build the service on the SQLite store, Telegram and the built-in tools."""
+    """Build the service on the SQLite store, Telegram and the tools.
+
+    Its chats that are not private get your reviewed connectors too, whose
+    sign-ins the broker reads from `secrets`.
+    """
 
     def open_stores(folder: Path) -> ServiceStores | Failure:
         connection = open_database(folder / "state.db", STORE_TIMEOUT_S)
@@ -880,7 +886,9 @@ def service_parts(
     return ServiceParts(
         models=models.clients,
         health=models.health,
-        tooling=builtin_tooling(config, clock, system_web()),
+        tooling=connector_tooling(
+            config, secrets, redaction.add, builtin_tooling(config, clock, system_web())
+        ),
         private_tooling=builtin_tooling(config, clock, closed_web()),
         job_tools=lambda ledger, zone: JobProposals(
             Path(config.store.dir), zone, run_limits(config), ledger
@@ -1158,7 +1166,7 @@ def connector_tooling(
 
     The broker reads each sign-in from the Keychain when a call needs it,
     and `on_new_secret` hears of each before it is sent. A server held back
-    while the chat runs is said on standard error.
+    while the process runs is said through the tools' held-back notices.
     """
 
     def built(blobs: BlobStore) -> Tooling:
@@ -1182,7 +1190,8 @@ def connector_tooling(
             str(Path(config.store.dir) / "connectors"),
             on_new_secret,
         )
-        link_for = connector_link_for(config, _said_held_back)
+        held_back = HeldBackNotices()
+        link_for = connector_link_for(config, held_back.say)
         links = {
             s.name: link_for(s.name, s.transport, s.sign_in, s.hashes)
             for s in ready.servers
@@ -1206,15 +1215,15 @@ def connector_tooling(
             tooling,
             tools=JoinedTools(tooling.tools, provider),
             connectors=Connectors(
-                granted_sets(ready.servers), ready.left_out, close, kill=kill
+                granted_sets(ready.servers),
+                ready.left_out,
+                close,
+                held_back,
+                kill=kill,
             ),
         )
 
     return built
-
-
-def _said_held_back(server: str, text: str) -> None:
-    sys.stderr.write(f"{text}.\n")
 
 
 def undo_parts(config: Config) -> UndoParts:

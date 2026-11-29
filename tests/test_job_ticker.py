@@ -17,7 +17,7 @@ from lamplighter.adapters.in_memory import (
     InMemoryJobLedger,
     InMemoryOutbox,
 )
-from lamplighter.app.chat import run_spec
+from lamplighter.app.chat import Connectors, run_spec
 from lamplighter.app.job_ticker import (
     JOBS_FILE,
     LAST_GOOD_FILE,
@@ -27,7 +27,7 @@ from lamplighter.app.job_ticker import (
     job_settings,
     job_spec,
 )
-from lamplighter.core import UPCASTERS
+from lamplighter.core import UPCASTERS, GrantedSet
 from lamplighter.ports import (
     JOBS_CHANNEL,
     USER_MESSAGE,
@@ -446,4 +446,20 @@ def test_a_private_job_runs_on_the_private_tools(tmp_path: Path) -> None:
     ordinary = run_spec(config, tooling, "rev", True)
     assert (
         ordinary.config_id != run_spec(config, private_tooling, "rev", True).config_id
+    )
+
+
+def test_a_job_is_granted_no_connector_set_of_the_chat(tmp_path: Path) -> None:
+    config = service_config(tmp_path)
+    blobs = InMemoryBlobStore(MOST)
+    notes = GrantedSet("notes", "Made-up notes.", ("notes__find",))
+    plain = tooling_for(config, StubTools(FakeClock()))(blobs)
+    granted = dataclasses.replace(plain, connectors=Connectors(sets=(notes,)))
+    row = job_row()
+    assert run_spec(config, granted, "rev", False).connector_sets == (notes,)
+    spec = job_spec(config, row, granted, plain, "rev", False)
+    assert spec.connector_sets == ()
+    assert (
+        spec.config_id
+        == run_spec(job_settings(config, row), plain, "rev", False).config_id
     )

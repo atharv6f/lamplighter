@@ -17,7 +17,14 @@ from lamplighter.adapters.socket_terminal import (
     UndoAsk,
 )
 from lamplighter.adapters.telegram import TelegramChannel, has_token_form
-from lamplighter.app.chat import Stores, Tooling, check_schemas, listed, run_spec
+from lamplighter.app.chat import (
+    Stores,
+    Tooling,
+    check_schemas,
+    fitted_spec,
+    listed,
+    run_spec,
+)
 from lamplighter.app.config import Config
 from lamplighter.app.health_watch import HealthWatch
 from lamplighter.app.heartbeat_file import last_alive
@@ -324,6 +331,7 @@ class _Service:
             )
         )
         self._jobs = JobTicker(self._job_parts())
+        self._notices: set[asyncio.Future[None]] = set()
 
     def _job_parts(self) -> JobParts:
         stores = self._opened.stores
@@ -436,6 +444,8 @@ class _Service:
             # and commands running, which must not outlive the stores.
             _kill_all(executors)
             await _cancel(tasks.values(), self._parts.clock)
+            for tooling in executors:
+                await tooling.connectors.close()
 
     def _built(
         self, link: TerminalLink
@@ -456,8 +466,17 @@ class _Service:
             check_rules(
                 self._config.policy.rules, listed(each.tools, self._config.memory)
             )
+        # A connector held back while the service runs is sent as a notice.
+        tooling.connectors.held_back.send_to(self._held_back)
+        for line in tooling.connectors.left_out:
+            _log.warning("A connector is left out: %s", line)
+        chats, too_large = fitted_spec(
+            run_spec(self._config, tooling, parts.code_revision, False), tooling.tools
+        )
+        for line in too_large:
+            _log.warning("%s", line)
         specs = {
-            False: run_spec(self._config, tooling, parts.code_revision, False),
+            False: chats,
             True: run_spec(self._config, private, parts.code_revision, True),
         }
 
@@ -570,6 +589,14 @@ class _Service:
         # reads the bot's messages, so Healthchecks.io alerts you.
         taken = self._telegram is not None and self._telegram.taken_since is not None
         return self._safe or taken
+
+    def _held_back(self, text: str) -> None:
+        # A link says it from inside a call, which cannot wait for Telegram,
+        # so the notice is sent beside it and kept until it is sent.
+        _log.warning("%s", text)
+        sending = asyncio.ensure_future(self._told(text))
+        self._notices.add(sending)
+        sending.add_done_callback(self._notices.discard)
 
     async def _told(self, text: str) -> None:
         if self._telegram is not None:
