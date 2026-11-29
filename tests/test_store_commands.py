@@ -1,6 +1,7 @@
 """The four store commands, run through the entry point as a person would."""
 
 import asyncio
+import hashlib
 import os
 from pathlib import Path
 
@@ -9,7 +10,17 @@ import pytest
 from lamplighter.adapters import FileBlobStore, SystemClock
 from lamplighter.adapters.sqlite import SqliteEffectLedger, SqliteEventLog
 from lamplighter.app.main import main
-from lamplighter.ports import BlobHandle, NewEvent, to_plain
+from lamplighter.ports import (
+    Begun,
+    BlobHandle,
+    EffectResult,
+    Failure,
+    NewEvent,
+    Plan,
+    ToolResult,
+    to_plain,
+)
+from tests.builtin_kit import tools_on
 from tests.sqlite.helpers import AT, note, opened
 from tests.store_samples import TIMED_OUT, action
 
@@ -143,3 +154,62 @@ def test_delete_refuses_a_session_whose_run_has_not_ended(
     assert store_command(tmp_path, "delete", "sess-b", "--export-to", str(out)) == 1
     assert "did not end" in capsys.readouterr().err
     assert not out.exists()
+
+
+def test_delete_removes_no_blob_while_a_command_is_running(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    make_store(tmp_path)
+    folder = tmp_path / "store"
+    connection = opened(folder / "state.db")
+    ledger = SqliteEffectLedger(connection, SystemClock(), 10_000)
+    assert not isinstance(
+        asyncio.run(ledger.begin(action("sess-c"), None, None)), Failure
+    )
+    connection.close()
+    for path in (folder / "blobs").iterdir():
+        old = path.stat().st_mtime - 7_200
+        os.utime(path, (old, old))
+    out = tmp_path / "copy"
+    assert store_command(tmp_path, "delete", "sess-a", "--export-to", str(out)) == 0
+    said = capsys.readouterr().out
+    assert said.startswith(f"Deleted session sess-a after exporting it to {out}.\n")
+    assert (
+        "A command is running, so no blob was removed. Run delete again later to"
+        " remove them." in said
+    )
+    assert [p.name for p in (folder / "blobs").iterdir() if not p.name.startswith(".")]
+
+
+def test_delete_keeps_the_files_another_session_s_command_copied(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    make_store(tmp_path)
+    folder = tmp_path / "store"
+    work = tmp_path / "work"
+    work.mkdir()
+    (work / "a.txt").write_bytes(b"Made-up words a command removed.\n")
+    connection = opened(folder / "state.db")
+    blobs = FileBlobStore(folder / "blobs", SystemClock(), 10_000)
+    ledger = SqliteEffectLedger(connection, SystemClock(), 10_000)
+
+    async def command_in_another_session() -> None:
+        tools = tools_on(work.resolve(), blobs=blobs, copies=True)
+        plan = Plan(target=".", probe=None, undo=None)
+        result = await tools.apply("shell", {"command": "rm a.txt"}, plan)
+        assert isinstance(result, ToolResult) and result.undo is not None
+        begun = await ledger.begin(action("sess-c"), None, None)
+        assert isinstance(begun, Begun)
+        done = EffectResult("done", {}, undo=result.undo)
+        assert await ledger.finish(begun.effect.effect_id, done) is None
+
+    asyncio.run(command_in_another_session())
+    connection.close()
+    for path in (folder / "blobs").iterdir():
+        old = path.stat().st_mtime - 7_200
+        os.utime(path, (old, old))
+    out = tmp_path / "copy"
+    assert store_command(tmp_path, "delete", "sess-a", "--export-to", str(out)) == 0
+    assert "Removed 1 blobs" in capsys.readouterr().out
+    kept = hashlib.sha256(b"Made-up words a command removed.\n").hexdigest()
+    assert (folder / "blobs" / kept).exists()

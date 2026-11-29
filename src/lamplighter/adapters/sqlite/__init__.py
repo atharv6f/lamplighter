@@ -4,6 +4,7 @@ The retention functions sit here too, because only the owner of the file can
 delete a session from four tables in one transaction.
 """
 
+from lamplighter.adapters.sqlite.copied_blobs import commands_running, hashes_in_copies
 from lamplighter.adapters.sqlite.database import open_database, open_read_only
 from lamplighter.adapters.sqlite.effect_ledger import SqliteEffectLedger
 from lamplighter.adapters.sqlite.event_log import SqliteEventLog
@@ -33,8 +34,10 @@ __all__ = [
     "SqliteJobLedger",
     "SqliteOutbox",
     "TableSize",
+    "commands_running",
     "delete_session",
     "export_session",
+    "hashes_in_copies",
     "hashes_in_use",
     "open_database",
     "open_read_only",

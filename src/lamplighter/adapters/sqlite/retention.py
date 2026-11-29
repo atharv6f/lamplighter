@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from lamplighter.adapters.drive import flush_folder, is_full, write_flushed
+from lamplighter.adapters.sqlite.copied_blobs import handle_of, listed_blobs
 from lamplighter.adapters.sqlite.errors import damaged
 from lamplighter.adapters.sqlite.transaction import read, write
 from lamplighter.ports import (
@@ -24,7 +25,6 @@ from lamplighter.ports import (
     BlobStore,
     Clock,
     Failure,
-    is_hash,
     is_id,
     read_saved_json,
     saved_json,
@@ -147,6 +147,7 @@ class _SessionTexts:
     last_seq: int
     handles: tuple[BlobHandle, ...]
     named: frozenset[str]
+    recipes: tuple[object, ...]
 
 
 async def export_session(
@@ -158,12 +159,14 @@ async def export_session(
 ) -> ExportReport | Failure:
     """Write one session into a new folder: its rows and the blobs they point at.
 
-    The rows are read in one transaction, so the copy is of one moment. Each
-    blob is read through the port, so its hash is checked on the way. The
-    manifest is written last, so a folder with a manifest holds a whole
-    export. Every file is forced to the drive. A row that names a stored
-    blob by its hash alone, without its handle, gives `needs_user` before
-    anything is written, because that blob could not be copied and checked.
+    The blobs a command's copy lists go too, so the export holds what an
+    undo of that command would put back. The rows are read in one
+    transaction, so the copy is of one moment. Each blob is read through
+    the port, so its hash is checked on the way. The manifest is written
+    last, so a folder with a manifest holds a whole export. Every file is
+    forced to the drive. A row that names a stored blob by its hash alone,
+    without its handle, gives `needs_user` before anything is written,
+    because that blob could not be copied and checked.
     """
     if not is_id(session_id):
         return _invalid("The session id breaks the id rule.")
@@ -185,7 +188,10 @@ async def export_session(
             " the export cannot copy it and check it. Nothing was written.",
             source=_SOURCE,
         )
-    copied = await _write_export(blobs, folder, rows)
+    handles = await _export_handles(blobs, rows)
+    if isinstance(handles, Failure):
+        return handles
+    copied = await _write_export(blobs, folder, rows, handles)
     if isinstance(copied, Failure):
         return copied
     files_sha256 = {name: _sha256(text) for name, text in rows.texts.items()}
@@ -408,6 +414,7 @@ def _session_texts(c: sqlite3.Connection, session_id: str) -> _SessionTexts | Fa
     texts: dict[str, str] = {}
     counts: dict[str, int] = {}
     handles: dict[str, BlobHandle] = {}
+    recipes: list[object] = []
     last_seq = 0
     for name, sql in _SESSION_ROWS.items():
         cursor = c.execute(sql, (session_id,))
@@ -420,6 +427,8 @@ def _session_texts(c: sqlite3.Connection, session_id: str) -> _SessionTexts | Fa
         counts[name] = len(rows)
         for row in rows:
             handles.update((h.sha256, h) for h in _handles_in(row))
+            if name == "effects.jsonl" and row["undo"] is not None:
+                recipes.append(row["undo"])
         if name == "events.jsonl" and rows:
             last_seq = rows[-1]["seq"]
     return _SessionTexts(
@@ -428,6 +437,7 @@ def _session_texts(c: sqlite3.Connection, session_id: str) -> _SessionTexts | Fa
         last_seq=last_seq,
         handles=tuple(handles[sha256] for sha256 in sorted(handles)),
         named=frozenset(_HEX_RUN.findall("".join(texts.values()))),
+        recipes=tuple(recipes),
     )
 
 
@@ -444,23 +454,14 @@ def _handles_in(value: object) -> Iterator[BlobHandle]:
     # an event id, names no blob and is not copied.
     if isinstance(value, dict):
         fields = cast(dict[str, Any], value)
-        if _is_handle(fields):
-            yield BlobHandle(fields["sha256"], fields["size"], fields["media_type"])
+        handle = handle_of(fields)
+        if handle is not None:
+            yield handle
         for item in fields.values():
             yield from _handles_in(item)
     elif isinstance(value, list):
         for item in cast(list[object], value):
             yield from _handles_in(item)
-
-
-def _is_handle(fields: dict[str, Any]) -> bool:
-    sha256, size = fields.get("sha256"), fields.get("size")
-    return (
-        isinstance(sha256, str)
-        and is_hash(sha256)
-        and type(size) is int
-        and isinstance(fields.get("media_type"), str)
-    )
 
 
 async def _blobs_named_by_hash_alone(
@@ -482,8 +483,21 @@ async def _blobs_named_by_hash_alone(
     return tuple(found)
 
 
+async def _export_handles(
+    blobs: BlobStore, rows: _SessionTexts
+) -> tuple[BlobHandle, ...] | Failure:
+    # The rows' own handles, and each blob a command's copy lists, once each.
+    handles = {handle.sha256: handle for handle in rows.handles}
+    for recipe in rows.recipes:
+        listed = await listed_blobs(blobs, recipe)
+        if isinstance(listed, Failure):
+            return listed
+        handles.update((handle.sha256, handle) for handle in listed)
+    return tuple(handles[sha256] for sha256 in sorted(handles))
+
+
 async def _write_export(
-    blobs: BlobStore, folder: Path, rows: _SessionTexts
+    blobs: BlobStore, folder: Path, rows: _SessionTexts, handles: tuple[BlobHandle, ...]
 ) -> tuple[str, ...] | Failure:
     try:
         folder.mkdir(mode=0o700, parents=True)
@@ -493,7 +507,7 @@ async def _write_export(
     except OSError as error:
         return _os_failure(error)
     copied: list[str] = []
-    for handle in rows.handles:
+    for handle in handles:
         data = await blobs.get(handle)
         if isinstance(data, Failure):
             return data
