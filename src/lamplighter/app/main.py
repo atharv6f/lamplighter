@@ -151,6 +151,7 @@ from lamplighter.app.screen_commands import (
     add_screen_parts,
     screen_command,
 )
+from lamplighter.app.screen_dataset_job import DatasetParts
 from lamplighter.app.screen_env import run_uv
 from lamplighter.app.screen_inputs import InputSources
 from lamplighter.app.screen_mark import MarkParts
@@ -1251,19 +1252,21 @@ def _screen(args: argparse.Namespace) -> int:
         run_python=run_python,
         open_survey=lambda: open_survey(args.config, home),
         open_mark=lambda: open_mark(home),
+        open_dataset=lambda: open_dataset(args.config, home),
         out=sys.stdout,
         errors=sys.stderr,
     )
     return screen_command(args, parts)
 
 
-def open_survey(
-    config_path: Path, home: Path
-) -> tuple[SurveyParts, Callable[[], None]] | Failure:
-    """Open what the screen's survey reads: your store, the bench, and the scan.
+def screen_sources(
+    config_path: Path,
+) -> tuple[InputSources, Callable[[], None]] | Failure:
+    """Open what the screen's dataset reads: your store, the bench, and the scan.
 
     The scan holds every secret of the Keychain, as the store's own scan
-    does, so a result that holds one is never counted for a dataset.
+    does, so a result that holds one is never counted for a dataset. The
+    secrets never leave this process.
     """
     settings = load_bench_settings(BENCH / "bench.toml", Path.home())
     if isinstance(settings, Failure):
@@ -1273,7 +1276,6 @@ def open_survey(
     if isinstance(key, Failure):
         return dataclasses.replace(key, message=key_refusal(key))
     scan = guarded(key, _read(secrets, TOKEN_NAME), _read(secrets, PING_NAME))
-    clock = SystemClock()
     opened = survey_log(load_config(config_path))
     if isinstance(opened, Failure):
         return opened
@@ -1286,6 +1288,18 @@ def open_survey(
         repo=REPO_ROOT,
         has_secret=lambda text: scan.has_hit(text.encode("utf-8")),
     )
+    return sources, close
+
+
+def open_survey(
+    config_path: Path, home: Path
+) -> tuple[SurveyParts, Callable[[], None]] | Failure:
+    """Open what the screen's survey reads, and the training port's server."""
+    opened = screen_sources(config_path)
+    if isinstance(opened, Failure):
+        return opened
+    sources, close = opened
+    clock = SystemClock()
     server = SurveyServer(
         script=REPO_ROOT / "scripts" / "screen_server.sh",
         server_dir=str(home / "env"),
@@ -1299,6 +1313,26 @@ def open_survey(
         home=home,
         server=server,
         clock=clock,
+        out=sys.stdout,
+    )
+    return parts, close
+
+
+def open_dataset(
+    config_path: Path, home: Path
+) -> tuple[DatasetParts, Callable[[], None]] | Failure:
+    """Open what a dataset build reads, and the ledger its row goes to."""
+    opened = screen_sources(config_path)
+    if isinstance(opened, Failure):
+        return opened
+    sources, close = opened
+    parts = DatasetParts(
+        sources=sources,
+        repo=REPO_ROOT,
+        home=home,
+        revision=code_revision(REPO_ROOT),
+        clock=SystemClock(),
+        ids=SystemIds(),
         out=sys.stdout,
     )
     return parts, close

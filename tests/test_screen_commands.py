@@ -19,10 +19,12 @@ from lamplighter.app.screen_commands import (
     add_screen_parts,
     screen_command,
 )
+from lamplighter.app.screen_dataset_job import DatasetParts
 from lamplighter.app.screen_mark import MarkParts
 from lamplighter.app.screen_survey import SurveyParts
 from lamplighter.app.single_instance import lock_store
 from lamplighter.ports import Failure
+from tests.test_screen_dataset_job import Building
 from tests.test_screen_inputs import World
 from tests.test_screen_mark import JOB, Marking
 from tests.test_screen_survey import Survey
@@ -61,6 +63,10 @@ def no_mark() -> MarkParts | Failure:
     raise AssertionError("no test here marks a job but through its own parts")
 
 
+def no_dataset() -> tuple[DatasetParts, Callable[[], None]] | Failure:
+    raise AssertionError("no test here builds a dataset but through its own parts")
+
+
 def made_up_parts(
     tmp_path: Path, uv: Recorded | None = None
 ) -> tuple[ScreenParts, io.StringIO, io.StringIO]:
@@ -74,6 +80,7 @@ def made_up_parts(
         run_python=no_python,
         open_survey=no_survey,
         open_mark=no_mark,
+        open_dataset=no_dataset,
         out=out,
         errors=errors,
     )
@@ -274,3 +281,48 @@ def test_the_mark_s_words_are_read() -> None:
     assert (words.job, words.replaces, words.why) == (JOB, "old-job", "Why.")
     plain = parser.parse_args(["mark", JOB])
     assert (plain.replaces, plain.why) == ("", "")
+
+
+def test_a_dataset_is_built_holding_the_lock_and_its_parts_closed_after(
+    tmp_path: Path,
+) -> None:
+    building = Building(tmp_path)
+    closed: list[bool] = []
+    parts, _, errors = made_up_parts(tmp_path)
+    parts = dataclasses.replace(
+        parts,
+        home=building.home,
+        open_dataset=lambda: (building.parts(), lambda: closed.append(True)),
+    )
+    words = argparse.Namespace(action="dataset", job=JOB)
+    assert screen_command(words, parts) == 0, errors.getvalue()
+    assert closed == [True]
+    (row,) = building.rows()
+    assert building.out.getvalue() == row.body.dataset_id + "\n"
+
+
+def test_a_dataset_waits_for_no_other_screen_command(tmp_path: Path) -> None:
+    building = Building(tmp_path)
+    parts, _, errors = made_up_parts(tmp_path)
+    parts = dataclasses.replace(
+        parts, home=building.home, open_dataset=lambda: (building.parts(), lambda: None)
+    )
+    assert lock_store(building.home) is not None
+    assert screen_command(argparse.Namespace(action="dataset", job=JOB), parts) == 1
+    assert errors.getvalue() == BUSY + "\n"
+    assert building.rows() == []
+
+
+def test_a_refused_dataset_prints_why_and_closes_its_parts(tmp_path: Path) -> None:
+    building = Building(tmp_path)
+    closed: list[bool] = []
+    parts, _, errors = made_up_parts(tmp_path)
+    parts = dataclasses.replace(
+        parts,
+        home=building.home,
+        open_dataset=lambda: (building.parts(), lambda: closed.append(True)),
+    )
+    words = argparse.Namespace(action="dataset", job="screen-other")
+    assert screen_command(words, parts) == 1
+    assert errors.getvalue() == "No job named screen-other has a mark.\n"
+    assert closed == [True]

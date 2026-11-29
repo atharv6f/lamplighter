@@ -57,7 +57,7 @@ def screen_row_refused(rows: Sequence[LedgerRow], row: ScreenRow) -> Failure | N
     ]
     if isinstance(row, ScreenMarkRow):
         return _mark_refused(rows, mine, row)
-    replaced = _replaced_by(rows, row.experiment)
+    replaced = replaced_by(rows, row.experiment)
     if replaced is not None:
         return _refused(
             "invalid_input", f"The job {row.experiment} was replaced by {replaced}."
@@ -82,7 +82,7 @@ def _mark_refused(
         return _refused("invalid_input", f"No job {old} has a mark to replace.")
     if any(isinstance(r, ScreenFitRow) and r.experiment == old for r in rows):
         return _refused("invalid_input", f"The job {old} has a fit already.")
-    if _replaced_by(rows, old) is not None:
+    if replaced_by(rows, old) is not None:
         return _refused("conflict", f"The job {old} is replaced already.")
     return None
 
@@ -155,7 +155,8 @@ def _reuse_refused(
     return None
 
 
-def _replaced_by(rows: Sequence[LedgerRow], job: str) -> str | None:
+def replaced_by(rows: Sequence[LedgerRow], job: str) -> str | None:
+    """Give the job whose mark replaces this one, or None while none does."""
     return next(
         (
             r.experiment

@@ -282,6 +282,7 @@ from lamplighter.ports.screen import (
     Screen,
     WindowScore,
 )
+from lamplighter.ports.screen_row_rules import replaced_by
 from lamplighter.ports.screen_rows import (
     FamilyRead,
     ScreenDatasetBody,
@@ -511,6 +512,7 @@ __all__ = [
     "ScreenRow",
     "ScreenTestBody",
     "ScreenTestRow",
+    "replaced_by",
     "BakeoffRow",
     "BakeoffStage",
     "CorrectionBody",

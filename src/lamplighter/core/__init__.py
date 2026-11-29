@@ -150,7 +150,16 @@ from lamplighter.core.screen_carriers import (
     TooSmall,
     select_carriers,
 )
+from lamplighter.core.screen_dataset import (
+    Built,
+    DatasetInputs,
+    SecretAfterScrub,
+    TooFewOutside,
+    build_dataset,
+    dataset_id,
+)
 from lamplighter.core.screen_family import ScreenFamily, read_family
+from lamplighter.core.screen_family_split import TooFewFamilies
 from lamplighter.core.screen_job import ScreenJob, check_job, read_job
 from lamplighter.core.screen_mark_values import (
     mark_values,
@@ -440,4 +449,11 @@ __all__ = [
     "marked_families",
     "marked_job",
     "read_family",
+    "Built",
+    "DatasetInputs",
+    "SecretAfterScrub",
+    "TooFewFamilies",
+    "TooFewOutside",
+    "build_dataset",
+    "dataset_id",
 ]

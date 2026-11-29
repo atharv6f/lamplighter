@@ -10,6 +10,7 @@ from typing import TextIO
 
 from lamplighter.app.base_add import BaseParts, BaseRequest, add_base
 from lamplighter.app.outside_file import add_outside
+from lamplighter.app.screen_dataset_job import DatasetParts, build_job_dataset
 from lamplighter.app.screen_env import RunUv, make_env
 from lamplighter.app.screen_mark import MarkParts, MarkRequest, mark_job
 from lamplighter.app.screen_python import RunPython
@@ -24,6 +25,8 @@ BUSY = "Another screen command is running."
 type OpenSurvey = Callable[[], tuple[SurveyParts, Callable[[], None]] | Failure]
 # Opens the bench's ledger and the rest a mark takes.
 type OpenMark = Callable[[], MarkParts | Failure]
+# Opens what a dataset build reads, and gives it with what closes them.
+type OpenDataset = Callable[[], tuple[DatasetParts, Callable[[], None]] | Failure]
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,8 +37,9 @@ class ScreenParts:
     your home folder. `repo` is the checkout, which holds the env's lock.
     `path` is the search path uv is run with. `open_survey` is called
     only by `screen survey`, since it opens your store and reads the
-    Keychain's secrets for the scan. `open_mark` is called only by
-    `screen mark`, since it reads the bench's settings.
+    Keychain's secrets for the scan, and `open_dataset` only by `screen
+    dataset`, for the same reason. `open_mark` is called only by `screen
+    mark`, since it reads the bench's settings.
     """
 
     home: Path
@@ -46,6 +50,7 @@ class ScreenParts:
     run_python: RunPython
     open_survey: OpenSurvey
     open_mark: OpenMark
+    open_dataset: OpenDataset
     out: TextIO
     errors: TextIO
 
@@ -61,6 +66,8 @@ def add_screen_parts(screen: argparse.ArgumentParser) -> None:
     mark.add_argument("job")
     mark.add_argument("--replaces", default="")
     mark.add_argument("--why", default="")
+    dataset = actions.add_parser("dataset", help="build a marked job's dataset")
+    dataset.add_argument("job")
     actions.add_parser("env", help="make the screen's Python from the lock")
     outside = actions.add_parser("outside", help="keep the outside set's file")
     steps = outside.add_subparsers(dest="step", required=True)
@@ -121,6 +128,8 @@ def _locked_command(args: argparse.Namespace, parts: ScreenParts) -> int:
         return _base_added(args, parts)
     if args.action == "survey":
         return _surveyed(args.days, parts)
+    if args.action == "dataset":
+        return _dataset_built(args.job, parts)
     added = add_outside(args.file, parts.home / "outside")
     if isinstance(added, Failure):
         return _printed_failure(added, parts.errors)
@@ -148,6 +157,18 @@ def _marked(args: argparse.Namespace, parts: ScreenParts) -> int:
         return _printed_failure(opened, parts.errors)
     request = MarkRequest(args.job, args.replaces, args.why)
     return _printed_failure(asyncio.run(mark_job(request, opened)), parts.errors)
+
+
+def _dataset_built(job: str, parts: ScreenParts) -> int:
+    opened = parts.open_dataset()
+    if isinstance(opened, Failure):
+        return _printed_failure(opened, parts.errors)
+    dataset_parts, close = opened
+    try:
+        built = asyncio.run(build_job_dataset(job, dataset_parts))
+    finally:
+        close()
+    return _printed_failure(built, parts.errors)
 
 
 def _surveyed(days: int, parts: ScreenParts) -> int:
