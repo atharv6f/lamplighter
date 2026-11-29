@@ -1,10 +1,11 @@
-"""Saves an undo you said yes to in a real store, cut off before its first write.
+"""Saves a run that changed a file in a real store, and its undo, cut off at your yes.
 
 So a test can start a chat or the service on that store, and see the undo
-carried on with the built-in undoer the tools give.
+asked for or carried on with the built-in undoer the tools give.
 """
 
 import asyncio
+from collections.abc import Callable, Coroutine
 from pathlib import Path
 
 from lamplighter.adapters import SystemClock
@@ -37,23 +38,37 @@ def pending_undo(config: Config, session: str) -> Path:
 
     The work folder and the store are the settings' own. Gives a.txt's path.
     """
+    path = undoable(config, session)
+    with_stores(config, lambda stores: _saved_plan(session, stores, path.parent))
+    return path
+
+
+def undoable(config: Config, session: str) -> Path:
+    """Save a session whose one command, in run 1, changed a.txt. Give its path."""
     work = Path(config.tools.work_dir)
     work.mkdir(parents=True, exist_ok=True)
     (work / "a.txt").write_bytes(OLD)
+    with_stores(config, lambda stores: _saved_run(session, stores, work))
+    assert (work / "a.txt").read_bytes() == NEW
+    return work / "a.txt"
+
+
+def with_stores(
+    config: Config, step: Callable[[Stores], Coroutine[object, object, None]]
+) -> None:
+    """Run `step` on the settings' store, opened in this thread, then close it."""
     folder = Path(config.store.dir)
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     connection = open_database(folder / "state.db", 5.0)
     assert not isinstance(connection, Failure), connection
     stores = stores_on(connection, folder, config, SystemClock(), NO_SECRETS)
     try:
-        asyncio.run(_saved(session, stores, work))
+        asyncio.run(step(stores))
     finally:
         stores.close()
-    assert (work / "a.txt").read_bytes() == NEW
-    return work / "a.txt"
 
 
-async def _saved(session: str, stores: Stores, work: Path) -> None:
+async def _saved_run(session: str, stores: Stores, work: Path) -> None:
     log, ledger, blobs = stores.log, stores.ledger, stores.blobs
     history = History(session)
     history.start().answered()
@@ -93,6 +108,10 @@ async def _saved(session: str, stores: Stores, work: Path) -> None:
     assert not isinstance(begun, Failure), begun
     done = EffectResult("done", {"text": "[exit code 0]"}, undo=recipe)
     assert await ledger.finish(begun.effect.effect_id, done) is None
+
+
+async def _saved_plan(session: str, stores: Stores, work: Path) -> None:
+    log, ledger, blobs = stores.log, stores.ledger, stores.blobs
     rows = await ledger.effects_of(session)
     assert not isinstance(rows, Failure), rows
     undoer = BuiltinUndoer(str(work), blobs)

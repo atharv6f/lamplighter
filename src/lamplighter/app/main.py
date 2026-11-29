@@ -726,6 +726,9 @@ def undo_parts(config: Config) -> UndoParts:
         ask=sys.stdin.readline,
         out=sys.stdout,
         errors=sys.stderr,
+        # The plan's text names what its blob holds, as printable ASCII, so
+        # eight bytes of frame for each byte of the blob is more than enough.
+        frame_bytes=8 * config.store.max_blob_bytes,
     )
 
 

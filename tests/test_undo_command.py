@@ -18,6 +18,7 @@ from lamplighter.adapters.in_memory import (
     InMemoryInbox,
     InMemoryOutbox,
 )
+from lamplighter.adapters.socket_terminal import MAX_LINE_BYTES
 from lamplighter.app.chat import LOCK_HELD, Stores
 from lamplighter.app.config import load_config
 from lamplighter.app.main import builtin_tooling, main
@@ -105,6 +106,7 @@ class Command:
             ask=self.typed,
             out=self.out,
             errors=self.errors,
+            frame_bytes=MAX_LINE_BYTES,
         )
 
     def ran(self, *words: str) -> int:

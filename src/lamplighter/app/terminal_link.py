@@ -13,6 +13,7 @@ from lamplighter.adapters.socket_terminal import (
     SocketChannel,
     StatusAsk,
     TerminalConnection,
+    UndoAsk,
 )
 from lamplighter.app.chat import PRIVATE_LINE
 from lamplighter.core import (
@@ -56,7 +57,8 @@ class LinkParts:
     session on now. `status()` gives the status text. `refusing`, when
     set, is the text every hello is refused with, as in safe mode. `jobs`
     tells a job's session, whose result waiting for a terminal is named
-    to any chat that attaches, with its time in `zone`.
+    to any chat that attaches, with its time in `zone`. `undo` answers a
+    connection that asks for an undo, from its plan to its end.
     """
 
     log: EventLog
@@ -73,6 +75,7 @@ class LinkParts:
     refusing: str | None
     jobs: JobSessions
     zone: ZoneInfo
+    undo: Callable[[TerminalConnection, UndoAsk], Awaitable[None]]
 
 
 class TerminalLink:
@@ -86,7 +89,8 @@ class TerminalLink:
     - A question the session waits on is shown again to a chat that
       attaches, marked as a possible repeat.
     - A `Failure` from a store, or an exception, ends `until_failed`, so
-      the service ends with it.
+      the service ends with it. An undo's `Failure` is the exception: it
+      is said to the chat that asked, as `undo` says.
     """
 
     def __init__(self, parts: LinkParts) -> None:
@@ -139,6 +143,9 @@ class TerminalLink:
             return None
         if self._parts.refusing is not None:
             await connection.refuse(self._parts.refusing)
+            return None
+        if isinstance(first, UndoAsk):
+            await self._parts.undo(connection, first)
             return None
         return await self._hello(connection, first)
 

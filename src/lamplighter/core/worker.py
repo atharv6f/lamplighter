@@ -16,10 +16,11 @@ from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_ending import TurnEnd
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_turn import run_turn
+from lamplighter.core.run_view import view_of
 from lamplighter.core.sender import Sender
 from lamplighter.core.session_channels import SessionChannels
 from lamplighter.core.session_privacy import session_is_private
-from lamplighter.core.worker_queue import ReadySessions, place_of
+from lamplighter.core.worker_queue import UNDO, Place, ReadySessions, place_of
 from lamplighter.ports import (
     JOBS_CHANNEL,
     Channel,
@@ -77,6 +78,9 @@ class Worker:
       question closes or a message comes, and its question is put in the
       map of open questions. A question this process has not shown is
       shown again, once, marked as a repeat.
+    - A session whose undo a kill cut off is carried on before any other,
+      so its undo is finished first.
+    - `between_turns` runs its work while no session is carried on.
     - The sender is woken after every turn.
     - A `Failure` from a store ends `run` and is returned.
     """
@@ -91,6 +95,10 @@ class Worker:
         # The due time of each job's session seen, which places it in the
         # queue after every other session.
         self._due: dict[str, str] = {}
+        # The sessions found at the start with an undo not finished.
+        self._undoing: set[str] = set()
+        # Held for each turn, and by work that must not run during one.
+        self._turn = asyncio.Lock()
         self.wake = Wake()
 
     def working_session(self, channel: str) -> str | None:
@@ -113,10 +121,29 @@ class Worker:
                 return job
             if job is not None:
                 self._due[session_id] = job.due_at
+            undoing = await self._undo_pending(session_id)
+            if isinstance(undoing, Failure):
+                return undoing
+            if undoing:
+                self._undoing.add(session_id)
             self._parts.ready.mark_ready(session_id, now)
         for effect in work.other_effects:
             self._parts.ready.mark_ready(effect.action.session_id, now)
         return None
+
+    async def between_turns[T](self, work: Callable[[], Awaitable[T]]) -> T:
+        """Do `work` once the turn going on, if any, ends, with no turn begun in it."""
+        async with self._turn:
+            return await work()
+
+    async def _undo_pending(self, session_id: str) -> bool | Failure:
+        events = await self._parts.deps.log.read(session_id, 0)
+        if isinstance(events, Failure):
+            return events
+        view = view_of(events)
+        if isinstance(view, Failure):
+            return view
+        return view.pending_undo is not None
 
     async def run(self) -> Failure:
         """Carry sessions on, one at a time, until a store fails."""
@@ -130,7 +157,8 @@ class Worker:
                 if not self.wake.raised:
                     await self.wake.wait_at_most(LOOK_S, clock)
                 continue
-            failed = await self._carry_on(*picked)
+            async with self._turn:
+                failed = await self._carry_on(*picked)
             if failed is not None:
                 return failed
 
@@ -151,11 +179,16 @@ class Worker:
             # A pending row is work for its session, even a parked one.
             ready.mark_ready(session_id, now)
         found = ready.next_session(
-            lambda session_id, ready_at: place_of(
-                rows.get(session_id, ()), self._due.get(session_id), ready_at
+            lambda session_id, ready_at: self._place(
+                session_id, rows.get(session_id, ()), ready_at
             )
         )
         return None if found is None else (found, rows.get(found, ()))
+
+    def _place(self, session_id: str, rows: Sequence[Inbound], ready_at: str) -> Place:
+        if session_id in self._undoing:
+            return Place(UNDO, ready_at)
+        return place_of(rows, self._due.get(session_id), ready_at)
 
     async def _carry_on(
         self, session_id: str, rows: Sequence[Inbound]
@@ -175,6 +208,9 @@ class Worker:
             return name
         progress = None if private else self._progress_channel(session_id, name)
         turned = await self._turn_shown(session_id, spec, deps, name, progress)
+        if not isinstance(turned, Failure):
+            # A turn finishes a pending undo before anything else.
+            self._undoing.discard(session_id)
         if isinstance(turned, TurnEnd):
             # Its run is over, so its due time places nothing any more.
             self._due.pop(session_id, None)

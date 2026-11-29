@@ -1,19 +1,24 @@
 """The `undo` command: shows what undoing a run would put back, and does it at your yes.
 
-It runs alone with the store's lock, as `chat` does, so no run, repair
-or message of the session starts while it works.
+When the service runs, it holds the store, so the command asks it over
+its socket and its worker does the undo between two turns. Otherwise the
+command runs alone with the store's lock, as `chat` does. Either way no
+run, repair or message of the session starts while the undo works.
 """
 
 import argparse
 import asyncio
+import contextlib
 import os
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TextIO
 
+from lamplighter.adapters.socket_terminal import SOCKET_FILE
 from lamplighter.app.chat import LOCK_HELD, Stores
 from lamplighter.app.single_instance import lock_store
+from lamplighter.app.socket_client import VERSION, read_frame, write_frame
 from lamplighter.core import (
     UndoDeps,
     UndoPlan,
@@ -23,12 +28,16 @@ from lamplighter.core import (
     undo_offered,
     undone_at_yes,
 )
-from lamplighter.ports import BlobStore, Clock, Failure, Undoer, is_id
+from lamplighter.ports import BlobStore, Clock, Failure, JsonValue, Undoer, is_id
 
 YES = "yes"
 NOTHING_UNDONE = "Nothing was undone."
 # Every path of an item is listed up to this many, unless you ask for all.
 MOST_PATHS_SHOWN = 50
+ENDED_EARLY = (
+    "The service ended before it said how the undo ended."
+    " Run undo again to see what is left."
+)
 
 
 @dataclass(frozen=True)
@@ -38,7 +47,8 @@ class UndoParts:
     The store and the undoer are given as functions, because the store is
     opened only once its folder is locked, and the undoer reads its copies
     from the store's blobs. The undoer is refused when the work folder
-    cannot be opened. `ask` reads the line you type.
+    cannot be opened. `ask` reads the line you type. `frame_bytes` is the
+    longest frame the service may send.
     """
 
     store_dir: Path
@@ -48,6 +58,7 @@ class UndoParts:
     ask: Callable[[], str]
     out: TextIO
     errors: TextIO
+    frame_bytes: int
 
 
 def add_undo_parts(undo: argparse.ArgumentParser) -> None:
@@ -64,12 +75,18 @@ def add_undo_parts(undo: argparse.ArgumentParser) -> None:
 
 
 def undo_command(args: argparse.Namespace, parts: UndoParts) -> int:
-    """Run `lamplighter undo` with the store's lock, and give the exit code."""
+    """Run `lamplighter undo` through the service or with the store's lock.
+
+    Give the exit code.
+    """
     scope = _scope(args)
     if isinstance(scope, str):
         return _refused(scope, parts)
     if not is_id(args.session):
         return _refused(f"The session id {args.session!r} breaks the id rule.", parts)
+    asked = asyncio.run(_through_service(args, parts))
+    if asked is not None:
+        return asked
     held = lock_store(parts.store_dir)
     if held is None:
         return _refused(LOCK_HELD, parts)
@@ -90,6 +107,77 @@ def undo_command(args: argparse.Namespace, parts: UndoParts) -> int:
             stores.close()
     finally:
         os.close(held)
+
+
+async def _through_service(args: argparse.Namespace, parts: UndoParts) -> int | None:
+    """Ask the running service for the undo, or give None when no service answers."""
+    path = parts.store_dir / SOCKET_FILE
+    try:
+        reader, sending = await asyncio.open_unix_connection(
+            path, limit=parts.frame_bytes
+        )
+    except OSError:
+        # No file, no process behind it, or not ours to open.
+        return None
+    try:
+        ask: dict[str, JsonValue] = {
+            "v": VERSION,
+            "type": "undo_plan",
+            "session": args.session,
+            "run": args.run,
+            "and_later": args.and_later,
+            "effect": args.effect,
+            "all": args.all,
+        }
+        if not await write_frame(sending, ask):
+            return None
+        first = await read_frame(reader)
+        if first is None:
+            # The service closed with no answer, as it does for another user.
+            return None
+        return await _answered(first, reader, sending, parts)
+    finally:
+        sending.close()
+        with contextlib.suppress(OSError):
+            await sending.wait_closed()
+
+
+async def _answered(
+    frame: dict[str, JsonValue],
+    reader: asyncio.StreamReader,
+    sending: asyncio.StreamWriter,
+    parts: UndoParts,
+) -> int:
+    """Show each frame of the service's answer, and give the exit code.
+
+    Your yes goes back with the hash of the plan it answers, so the
+    service carries out only the plan you read.
+    """
+    while True:
+        kind, text = frame.get("type"), _text_of(frame)
+        if kind == "refused":
+            return _refused(text, parts)
+        if kind == "undo_done":
+            print(text, file=parts.out)
+            return 0
+        plan_hash = frame.get("plan_hash")
+        if kind != "undo_shown" or not isinstance(plan_hash, str):
+            return _refused(ENDED_EARLY, parts)
+        print(text, file=parts.out)
+        if parts.ask().strip() != YES:
+            print(NOTHING_UNDONE, file=parts.out)
+            return 0
+        if not await write_frame(sending, {"type": "undo_go", "plan_hash": plan_hash}):
+            return _refused(ENDED_EARLY, parts)
+        next_frame = await read_frame(reader)
+        if next_frame is None:
+            return _refused(ENDED_EARLY, parts)
+        frame = next_frame
+
+
+def _text_of(frame: dict[str, JsonValue]) -> str:
+    text = frame.get("text")
+    return text if isinstance(text, str) else ""
 
 
 def _scope(args: argparse.Namespace) -> UndoScope | str:
@@ -122,7 +210,7 @@ async def _undo(
         if isinstance(plan, Failure):
             return _refused(plan.message, parts)
         print(plan_text(plan, most_paths), file=parts.out)
-        if not _will_undo(plan):
+        if not will_undo(plan):
             return 0
         if parts.ask().strip() != YES:
             print(NOTHING_UNDONE, file=parts.out)
@@ -135,7 +223,8 @@ async def _undo(
         plan = ended
 
 
-def _will_undo(plan: UndoPlan) -> bool:
+def will_undo(plan: UndoPlan) -> bool:
+    """Say whether the plan has anything to put back, and so a question."""
     return any(item.heading == "will_undo" for item in plan.items)
 
 
