@@ -28,8 +28,9 @@ class ChildTools(Protocol):
     Callers can rely on this:
 
     - `open` gives a provider whose `list_tools` holds exactly the kind's
-      tools, or a Failure. It is safe to repeat: a second `open` for the
-      same child gives a provider for the same state.
+      tools, built for the start's `settings`, or a Failure. It is safe to
+      repeat: a second `open` for the same child gives a provider for the
+      same state.
     - `close` lets go of what `open` built for the child. A `close` of a
       child that was never opened, or is closed already, does nothing.
     - What a process built and did not let go of before it was killed is

@@ -80,8 +80,8 @@ class RunSpec:
     to `sub_run_output_cap` characters. `sub_run_kind` is the kind of a
     child's run, and None for a run that is no child. `depth` is 0 for a
     run that is no child, and one more than its parent's for a child.
-    `site_names` are the sites a reader may be started with, sorted, as
-    the app read them; the core reads no browser settings of its own.
+    `site_names` are the sites a reader may be started with, as the app
+    read them; the core reads no browser settings of its own.
     """
 
     config_id: str
