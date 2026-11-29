@@ -126,9 +126,12 @@ def test_the_caps_count_every_event_saved_since_the_last_call() -> None:
         assert await caps() == NONE_REACHED
         await save(log, clock, 1, 10)
         assert await caps() == CapsReached(micro_dollars=CAP, runs=None)
+        assert await caps.used() == (CAP, 0)
+        assert caps.caps == (CAP, RUNS)
         # The UTC day turns over with nothing new saved.
         clock.wall += timedelta(days=1)
         assert await caps() == NONE_REACHED
+        assert await caps.used() == (0, 0)
 
     asyncio.run(scene())
 
@@ -146,5 +149,6 @@ def test_a_failure_of_the_log_is_returned() -> None:
         reached = await caps()
         assert isinstance(reached, Failure)
         assert reached.message == "made up"
+        assert isinstance(await caps.used(), Failure)
 
     asyncio.run(scene())

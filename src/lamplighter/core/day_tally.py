@@ -57,11 +57,13 @@ class DayTally:
             elif event.type == RUN_STARTED:
                 self._runs += 1
 
+    def used(self, day: str) -> tuple[int, int]:
+        """Give what `day`, a date such as 2026-11-26, has spent and started."""
+        return (self._micro_dollars, self._runs) if day == self._day else (0, 0)
+
     def reached(self, day: str, micro_dollars: int, runs: int) -> CapsReached:
-        """Say which of the caps are reached on `day`, a date such as 2026-11-26."""
-        spent, started = (
-            (self._micro_dollars, self._runs) if day == self._day else (0, 0)
-        )
+        """Say which of the caps are reached on `day`."""
+        spent, started = self.used(day)
         return CapsReached(
             micro_dollars=micro_dollars if spent >= micro_dollars else None,
             runs=runs if started > runs else None,
@@ -90,8 +92,27 @@ class DailyCaps:
         self._tally = DayTally()
         self._after = 0
 
+    @property
+    def caps(self) -> tuple[int, int]:
+        """The caps: the dollars in millionths of a dollar, and the runs."""
+        return self._micro_dollars, self._runs
+
     async def __call__(self) -> CapsReached | Failure:
         """Give the caps reached today, after counting the events saved since."""
+        today = await self._caught_up()
+        if isinstance(today, Failure):
+            return today
+        return self._tally.reached(today, self._micro_dollars, self._runs)
+
+    async def used(self) -> tuple[int, int] | Failure:
+        """Give today's spend in millionths of a dollar and its count of runs."""
+        today = await self._caught_up()
+        if isinstance(today, Failure):
+            return today
+        return self._tally.used(today)
+
+    async def _caught_up(self) -> str | Failure:
+        # Counts what was saved since the last call, and gives today's date.
         while True:
             events = await self._log.tail(self._after, _PAGE)
             if isinstance(events, Failure):
@@ -100,8 +121,7 @@ class DailyCaps:
                 break
             self._tally.add(events)
             self._after = events[-1].pos
-        today = utc_text(self._clock.now())[:10]
-        return self._tally.reached(today, self._micro_dollars, self._runs)
+        return utc_text(self._clock.now())[:10]
 
 
 async def never_reached() -> CapsReached:

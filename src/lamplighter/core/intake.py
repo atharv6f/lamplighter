@@ -141,3 +141,21 @@ async def run_chat_intake(intake: ChatIntake) -> Failure | None:
             if failed is not None:
                 return failed
     return None
+
+
+async def run_safe_intake(intake: ChatIntake, notice: str) -> Failure | None:
+    """Handle every message as `run_chat_intake` does, and answer each with `notice`.
+
+    In safe mode nothing runs, so each message from you is saved for later
+    and told why nothing answers it. `/status` gets only the status, which
+    says safe mode in its first line.
+    """
+    async with aclosing(intake.channel.receive()) as arriving:
+        async for inbound in arriving:
+            failed = await take_from_chat(inbound, intake)
+            if failed is not None:
+                return failed
+            is_status = inbound.kind == "command" and inbound.command == "status"
+            if inbound.sender.verified and not is_status:
+                await intake.tell(notice)
+    return None

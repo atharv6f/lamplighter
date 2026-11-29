@@ -1,0 +1,232 @@
+"""A service started in the test's own loop, on a waiting clock and a fake Telegram."""
+
+import asyncio
+import dataclasses
+import signal
+import time
+from collections.abc import AsyncGenerator, Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import cast
+
+from lamplighter.adapters import CountingIds, ScriptedReply
+from lamplighter.adapters.in_memory import InMemoryTraceCursor, InMemoryTraceSink
+from lamplighter.adapters.sqlite import SqliteConversations, open_database
+from lamplighter.adapters.telegram import TelegramChannel
+from lamplighter.app.config import Config, load_config
+from lamplighter.app.main import stores_on
+from lamplighter.app.owner import Owner, write_owner, zone_of
+from lamplighter.app.service import ServiceParts, ServiceStores
+from lamplighter.ports import (
+    Accepted,
+    Failure,
+    Inbound,
+    Inbox,
+    InboxEntry,
+    ModelEvent,
+    ModelRequest,
+    Secret,
+    TextPart,
+    Usage,
+)
+from tests.fake_bot_api import OWNER_ID, FakeBotApi, MadeUpToken
+from tests.fake_clock import FakeClock
+from tests.model_by_request import Choose, ModelByRequest, assistant_turns, model_set
+from tests.model_samples import PROFILE
+from tests.redaction_kit import NO_SECRETS
+from tests.settings_text import with_profile
+from tests.stub_tools import StubTools
+from tests.tooling_kit import tooling_for, with_tool_folders
+from tests.waiting_clock import WaitingClock
+
+SETTINGS = Path(__file__).parents[1] / "lamplighter.toml"
+ZONE = "Pacific/Chatham"
+PID = 4242
+REVISION = "5" * 40
+USAGE = Usage(input_uncached=100, cache_read=0, cache_write=0, output=20)
+# How long, in real time, a test waits for the service to do something
+# that needs no time on its own clock.
+REAL_BOUND_S = 10.0
+
+
+def answers(request: ModelRequest) -> ScriptedReply:
+    """Answer each message with its count in the session."""
+    turn = assistant_turns(request)
+    return ScriptedReply((TextPart(text=f"Answer {turn + 1}."),), "end", USAGE)
+
+
+def service_config(tmp_path: Path) -> Config:
+    """The settings of lamplighter.toml, on a store and tool folders in `tmp_path`."""
+    config = with_tool_folders(load_config(SETTINGS), tmp_path / "store")
+    return dataclasses.replace(
+        with_profile(config, PROFILE),
+        run=dataclasses.replace(config.run, model_max_output=1_000),
+    )
+
+
+class HeldModel(ModelByRequest):
+    """A model that, when held, answers only once it is released.
+
+    `begun` counts the calls that have started, held or not.
+    """
+
+    def __init__(self, choose: Choose, clock: WaitingClock, held: bool) -> None:
+        super().__init__(choose, clock)
+        self.begun = 0
+        self._held = held
+        self._released: asyncio.Event | None = None
+
+    def release(self) -> None:
+        self._held = False
+        if self._released is not None:
+            self._released.set()
+
+    async def stream(self, request: ModelRequest) -> AsyncGenerator[ModelEvent]:
+        self.begun += 1
+        if self._held:
+            self._released = self._released or asyncio.Event()
+            await self._released.wait()
+        async for event in super().stream(request):
+            yield event
+
+
+class FailingInbox:
+    """An inbox whose `pending` fails once `failing` is set. Satisfies Inbox."""
+
+    def __init__(self, inbox: Inbox) -> None:
+        self.failing = False
+        self._inbox = inbox
+
+    async def accept(self, inbound: Inbound) -> Accepted | Failure:
+        return await self._inbox.accept(inbound)
+
+    async def pending(self) -> tuple[InboxEntry, ...] | Failure:
+        if self.failing:
+            return Failure(
+                kind="unavailable", effect="none", message="made up", source="test"
+            )
+        return await self._inbox.pending()
+
+    async def mark_routed(
+        self, inbox_id: int, session_id: str, seq: int
+    ) -> None | Failure:
+        return await self._inbox.mark_routed(inbox_id, session_id, seq)
+
+    async def session_of(self, channel: str, native_id: str) -> str | None | Failure:
+        return await self._inbox.session_of(channel, native_id)
+
+
+@dataclass
+class Served:
+    """The parts of one service, kept so a test can look inside and change them."""
+
+    config: Config
+    folder: Path
+    clock: WaitingClock
+    api: FakeBotApi
+    model: HeldModel
+    parts: ServiceParts
+    inboxes: list[FailingInbox]
+
+
+def served(
+    tmp_path: Path,
+    choose: Choose = answers,
+    paired: bool = True,
+    held: bool = False,
+) -> Served:
+    """Build a service whose Telegram is the fake Bot API, paired with you.
+
+    `held` holds every model call until the test releases it. Each start's
+    inbox is kept, so a test can make it fail.
+    """
+    config = service_config(tmp_path)
+    folder = Path(config.store.dir)
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if paired:
+        assert write_owner(folder, Owner(OWNER_ID, ZONE)) is None
+    clock = WaitingClock()
+    # The fake reads and moves only `seconds`, which this clock has too.
+    api = FakeBotApi(cast(FakeClock, clock))
+    api.waits_when_empty = True
+    model = HeldModel(choose, clock, held)
+    inboxes: list[FailingInbox] = []
+    models = model_set(config, model)
+
+    def open_stores(at: Path) -> ServiceStores | Failure:
+        connection = open_database(at / "state.db", 5.0)
+        if isinstance(connection, Failure):
+            return connection
+        stores = stores_on(connection, at, config, clock, NO_SECRETS)
+        inbox = FailingInbox(stores.inbox)
+        inboxes.append(inbox)
+        stores = dataclasses.replace(stores, inbox=inbox)
+        return ServiceStores(stores, SqliteConversations(connection))
+
+    def telegram(secret: Secret, owner: Owner) -> TelegramChannel:
+        zone = zone_of(owner.zone)
+        assert not isinstance(zone, Failure)
+        return TelegramChannel(
+            secret, owner.telegram_user_id, zone, clock, api.transport
+        )
+
+    parts = ServiceParts(
+        models=models.clients,
+        health=models.health,
+        tooling=tooling_for(config, StubTools(clock)),
+        private_tooling=tooling_for(config, StubTools(clock)),
+        clock=clock,
+        ids=CountingIds(),
+        open_stores=open_stores,
+        telegram_token=MadeUpToken(),
+        telegram=telegram,
+        sink=InMemoryTraceSink(),
+        cursor=InMemoryTraceCursor(),
+        code_revision=REVISION,
+        pid=PID,
+    )
+    return Served(config, folder, clock, api, model, parts, inboxes)
+
+
+async def until(check: Callable[[], bool], what: str) -> None:
+    """Wait in real time, within a bound, until `check` holds."""
+    deadline = time.monotonic() + REAL_BOUND_S
+    while not check():
+        if time.monotonic() > deadline:
+            raise AssertionError(f"the service did not {what}")
+        await asyncio.sleep(0.002)
+
+
+async def until_in_time(
+    check: Callable[[], bool], clock: WaitingClock, what: str
+) -> None:
+    """Move the clock on a second at a time, within a bound, until `check` holds.
+
+    Two sends to Telegram are a second apart on the clock, so a second
+    message needs the clock to move.
+    """
+    deadline = time.monotonic() + REAL_BOUND_S
+    while not check():
+        if time.monotonic() > deadline:
+            raise AssertionError(f"the service did not {what}")
+        await clock.advance(1.0)
+        await asyncio.sleep(0.002)
+
+
+async def ended(running: asyncio.Future[int]) -> int:
+    """Give the service's exit code, waiting in real time within a bound."""
+    try:
+        return await asyncio.wait_for(asyncio.shield(running), REAL_BOUND_S)
+    except TimeoutError:
+        running.cancel()
+        raise AssertionError("the service did not end") from None
+
+
+def stop_politely() -> None:
+    """Ask the service to stop, as launchd does."""
+    signal.raise_signal(signal.SIGTERM)
+
+
+def sent_starting(api: FakeBotApi, text: str) -> list[str]:
+    """Give each text sent to Telegram that starts with `text`."""
+    return [sent for sent in api.sent_texts() if sent.startswith(text)]

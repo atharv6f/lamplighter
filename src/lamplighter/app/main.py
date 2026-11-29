@@ -53,6 +53,7 @@ from lamplighter.adapters.redacting import (
 )
 from lamplighter.adapters.seatbelt import SeatbeltExecutor
 from lamplighter.adapters.sqlite import (
+    SqliteConversations,
     SqliteEffectLedger,
     SqliteEventLog,
     SqliteInbox,
@@ -63,7 +64,7 @@ from lamplighter.adapters.sqlite import (
     open_database,
     store_sizes,
 )
-from lamplighter.adapters.telegram import PairingBot
+from lamplighter.adapters.telegram import PairingBot, TelegramChannel
 from lamplighter.app.bakeoff import BakeoffParts
 from lamplighter.app.bakeoff_command import add_bakeoff_parts, bakeoff_command
 from lamplighter.app.bakeoff_measure import MeasureParts
@@ -95,6 +96,7 @@ from lamplighter.app.keep_awake import keep_awake
 from lamplighter.app.memory_watch import pressure_level, server_footprint
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.models_command import entry_field, list_models
+from lamplighter.app.owner import Owner, zone_of
 from lamplighter.app.protected import env_notice
 from lamplighter.app.report import day_lines
 from lamplighter.app.secrets import (
@@ -106,7 +108,8 @@ from lamplighter.app.secrets import (
     key_refusal,
     scan_store,
 )
-from lamplighter.app.telegram_pair import PairParts, pair
+from lamplighter.app.service import ServiceParts, ServiceStores, serve
+from lamplighter.app.telegram_pair import TOKEN_NAME, PairParts, pair
 from lamplighter.app.traces import export_spans, reset_cursor
 from lamplighter.app.weights_hash import weights_hash
 from lamplighter.bench import TrialRecord
@@ -221,7 +224,7 @@ def main(argv: Sequence[str] | None = None, secrets: SecretStore | None = None) 
     if args.command == "models":
         return _models(args)
     config = load_config(args.config)
-    if args.command in ("chat", "secrets", "telegram"):
+    if args.command in ("chat", "secrets", "telegram", "service"):
         return _keyed(args, config, secrets, key_in_shell)
     if args.command == "traces":
         # Refused before the cursor is touched, so none is ever kept for an
@@ -286,6 +289,9 @@ def _parser() -> argparse.ArgumentParser:
     pairing.add_argument(
         "--zone", required=True, help="your time zone, such as Europe/Lisbon"
     )
+    service = commands.add_parser("service", help="the service that runs all day")
+    service_steps = service.add_subparsers(dest="action", required=True)
+    service_steps.add_parser("run", help="run the service, as launchd does")
     add_bench_parts(commands.add_parser("bench", help="run the bench and the gate"))
     _add_models_parts(commands.add_parser("models", help="list the models, and more"))
     return parser
@@ -351,6 +357,65 @@ def _chat(
     return chat(config, session_id, parts, private)
 
 
+def _service(config: Config, secrets: SecretStore, key_in_shell: bool) -> int:
+    key: Secret | None = None
+    if needs_key(config):
+        key = _key(secrets)
+        if key is None:
+            return 1
+    token = secrets.get(TOKEN_NAME)
+    known = None if isinstance(token, Failure) else token
+    # From here on, every log line and traceback is scrubbed of both.
+    redaction = guarded(key, known)
+    if isinstance(token, Failure):
+        _log.warning("The Telegram token could not be read: %s", token.kind)
+    _notices(config, key_in_shell)
+    clock = SystemClock()
+    # The clients are not closed: the process ends as the service does,
+    # as a chat's does.
+    models = build_models(config, key, clock)
+    return serve(config, service_parts(config, models, known, redaction, clock))
+
+
+def service_parts(
+    config: Config,
+    models: ModelSet,
+    token: Secret | None,
+    redaction: Redaction,
+    clock: Clock,
+) -> ServiceParts:
+    """Build the service on the SQLite store, Telegram and the built-in tools."""
+
+    def open_stores(folder: Path) -> ServiceStores | Failure:
+        connection = open_database(folder / "state.db", STORE_TIMEOUT_S)
+        if isinstance(connection, Failure):
+            return connection
+        stores = stores_on(connection, folder, config, clock, redaction)
+        return ServiceStores(stores, SqliteConversations(connection))
+
+    def telegram(token: Secret, owner: Owner) -> TelegramChannel:
+        zone = zone_of(owner.zone)
+        # The owner file was read with its zone checked.
+        assert not isinstance(zone, Failure), zone
+        return TelegramChannel(token, owner.telegram_user_id, zone, clock)
+
+    return ServiceParts(
+        models=models.clients,
+        health=models.health,
+        tooling=builtin_tooling(config, clock, system_web()),
+        private_tooling=builtin_tooling(config, clock, closed_web()),
+        clock=clock,
+        ids=SystemIds(),
+        open_stores=open_stores,
+        telegram_token=token,
+        telegram=telegram,
+        sink=trace_sink(config, clock),
+        cursor=trace_cursor(config),
+        code_revision=code_revision(REPO_ROOT),
+        pid=os.getpid(),
+    )
+
+
 def _telegram_pair(config: Config, zone: str, secrets: SecretStore) -> int:
     parts = PairParts(
         secrets=secrets,
@@ -380,6 +445,8 @@ def _keyed(
         return _chat(config, args.session, args.private, store, key_in_shell)
     if args.command == "telegram":
         return _telegram_pair(config, args.zone, store)
+    if args.command == "service":
+        return _service(config, store, key_in_shell)
     return _secrets(args.action, config, store, key_in_shell)
 
 
@@ -415,14 +482,14 @@ def _notices(config: Config, key_in_shell: bool) -> None:
         print(notice, file=sys.stderr)
 
 
-def guarded(key: Secret | None) -> Redaction:
-    """Build the scrub of the key, and scrub every log line and traceback with it.
+def guarded(*secrets: Secret | None) -> Redaction:
+    """Build the scrub of the secrets, and scrub every log line and traceback with it.
 
     One handler goes on the root logger, so records that child loggers pass
     up are scrubbed too, and Python's last-resort handler, which has no
     formatter, is never used. Its formatter writes a line as that one did.
     """
-    redaction = Redaction(() if key is None else (key,), reached)
+    redaction = Redaction(tuple(s for s in secrets if s is not None), reached)
     handler = logging.StreamHandler()
     handler.setFormatter(ScrubbingFormatter(logging.Formatter(), redaction, "log"))
     logging.getLogger().addHandler(handler)

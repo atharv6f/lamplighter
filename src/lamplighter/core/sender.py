@@ -51,6 +51,8 @@ class Sender:
     - A message of a private session is never sent to a channel that
       leaves the Mac. It stays in the outbox, and the log says so.
     - A `Failure` from a store ends the round and is returned.
+    - After `stop`, no new send begins, and `run` returns None once the
+      send it is in has ended.
     """
 
     def __init__(self, parts: SenderParts) -> None:
@@ -60,6 +62,7 @@ class Sender:
         self._stopped: dict[str, str] = {}
         self._sent_here: set[str] = set()
         self._held_this_round: set[str] = set()
+        self._stopping = False
         self.wake = Wake()
 
     @property
@@ -96,15 +99,24 @@ class Sender:
         self._sent_here.add(question.out_id)
         return None
 
-    async def run(self) -> Failure:
-        """Send round after round, woken or every few seconds, until a store fails."""
-        while True:
+    def stop(self) -> None:
+        """Begin no new send, and let `run` end."""
+        self._stopping = True
+        self.wake.wake()
+
+    async def run(self) -> Failure | None:
+        """Send round after round, woken or every few seconds, until stopped.
+
+        A store that fails ends it too, with the `Failure`.
+        """
+        while not self._stopping:
             self.wake.clear()
             failed = await self.round()
             if failed is not None:
                 return failed
             if not self.wake.raised:
                 await self.wake.wait_at_most(ROUND_S, self._parts.clock)
+        return None
 
     async def round(self) -> Failure | None:
         """Try once each message that is due, oldest first."""
@@ -114,6 +126,8 @@ class Sender:
         failed_sessions: set[str] = set()
         self._held_this_round.clear()
         for out in due:
+            if self._stopping:
+                break
             if out.session_id in failed_sessions:
                 continue
             channel = await self._channel_for(out.session_id)

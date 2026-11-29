@@ -183,7 +183,7 @@ from lamplighter.ports.tool_provider import (
 from lamplighter.ports.trace_cursor import CursorMark, TraceCursor
 from lamplighter.ports.trace_sink import Span, SpanEvent, SpanKind, TraceSink
 from lamplighter.ports.upcast import upcast
-from lamplighter.ports.value_rules import is_hash, is_id
+from lamplighter.ports.value_rules import is_hash, is_id, is_time_text
 
 __all__ = [
     "JobLedger",
@@ -355,6 +355,7 @@ __all__ = [
     "inbound_event_id",
     "is_hash",
     "is_id",
+    "is_time_text",
     "read_saved_json",
     "refused_command",
     "saved_json",

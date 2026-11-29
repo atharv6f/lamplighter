@@ -1,0 +1,215 @@
+"""The count of recent starts, and when it puts the service in safe mode."""
+
+import asyncio
+import stat
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import pytest
+
+from lamplighter.adapters.sqlite import SqliteInbox, open_database
+from lamplighter.app.heartbeat_file import HEARTBEAT_FILE, last_alive, write_heartbeat
+from lamplighter.app.safe_mode import (
+    SAFE_NOTICE,
+    STARTS_FILE,
+    Start,
+    clear_starts,
+    count_start,
+    is_safe,
+    kept_starts,
+)
+from lamplighter.app.service import run_service
+from lamplighter.app.ticker import SETTLED_S, TICK_S
+from lamplighter.core import SAFE_LINE
+from lamplighter.ports import Failure, InboxEntry, utc_text
+from tests.fake_clock import START
+from tests.service_kit import (
+    Served,
+    ended,
+    sent_starting,
+    served,
+    stop_politely,
+    until,
+    until_in_time,
+)
+
+# Whole milliseconds, as the file keeps them.
+NOW = START.replace(microsecond=345_000)
+
+
+def ago(minutes: float) -> datetime:
+    return NOW - timedelta(minutes=minutes)
+
+
+def starts(*minutes_ago: float) -> list[Start]:
+    return [Start(ago(minutes), 100 + n) for n, minutes in enumerate(minutes_ago)]
+
+
+def line(at: datetime, pid: int = 42) -> bytes:
+    return f"{utc_text(at)} {pid}".encode("ascii")
+
+
+@pytest.mark.parametrize(
+    ("earlier", "safe"),
+    [
+        ((), False),
+        ((1, 2), False),
+        ((1, 2, 9.9), True),
+        ((1, 2, 10.5), False),
+        ((0, 0, 0), True),
+        ((15, 25, 35, 45), False),
+        ((15, 25, 35, 45, 55), True),
+    ],
+)
+def test_three_starts_in_ten_minutes_or_five_in_an_hour_is_safe_mode(
+    earlier: tuple[float, ...], safe: bool
+) -> None:
+    assert is_safe(starts(*earlier), NOW) is safe
+
+
+def test_only_the_starts_of_the_last_hour_are_kept() -> None:
+    lines = [line(ago(61)), line(ago(59), 7), line(NOW, 8), line(ago(-1))]
+    assert kept_starts(lines, NOW) == [Start(ago(59), 7), Start(NOW, 8)]
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        b"",
+        b"not a start",
+        line(NOW) + b" 9",
+        f"{utc_text(NOW)} -4".encode(),
+        f"{utc_text(NOW)} 0".encode(),
+        f"{utc_text(NOW)} x".encode(),
+        f"{NOW.isoformat()} 42".encode(),
+        "2026-11-26T07:35:12.345Z ٤٢".encode(),
+        b"\xff\xfe 42",
+    ],
+)
+def test_a_line_that_does_not_read_is_dropped(bad: bytes) -> None:
+    assert kept_starts([bad, line(NOW)], NOW) == [Start(NOW, 42)]
+
+
+def test_a_start_is_added_to_the_file_and_the_old_ones_trimmed(tmp_path: Path) -> None:
+    (tmp_path / STARTS_FILE).write_bytes(
+        b"\n".join([line(ago(90), 5), b"junk", line(ago(3), 6)]) + b"\n"
+    )
+    assert count_start(tmp_path, NOW, 77) is False
+    path = tmp_path / STARTS_FILE
+    assert path.read_bytes() == line(ago(3), 6) + b"\n" + line(NOW, 77) + b"\n"
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert not (tmp_path / f"{STARTS_FILE}.new").exists()
+
+
+def test_the_third_start_in_ten_minutes_is_safe_and_the_first_two_are_not(
+    tmp_path: Path,
+) -> None:
+    assert count_start(tmp_path, ago(4), 1) is False
+    assert count_start(tmp_path, ago(2), 2) is False
+    assert count_start(tmp_path, ago(1), 3) is False
+    assert count_start(tmp_path, NOW, 4) is True
+
+
+def test_emptied_the_count_starts_again(tmp_path: Path) -> None:
+    for n in range(5):
+        count_start(tmp_path, ago(4 - n), n + 1)
+    assert clear_starts(tmp_path) is None
+    assert (tmp_path / STARTS_FILE).read_bytes() == b""
+    assert count_start(tmp_path, NOW, 9) is False
+
+
+def test_a_folder_that_cannot_be_written_gives_a_failure(tmp_path: Path) -> None:
+    gone = tmp_path / "missing"
+    counted = count_start(gone, NOW, 1)
+    assert isinstance(counted, Failure)
+    assert counted.kind == "unavailable"
+    cleared = clear_starts(gone)
+    assert isinstance(cleared, Failure)
+
+
+def test_the_heartbeat_file_gives_back_the_time_written(tmp_path: Path) -> None:
+    assert last_alive(tmp_path) is None
+    assert write_heartbeat(tmp_path, NOW) is None
+    alive = last_alive(tmp_path)
+    assert alive is not None
+    assert utc_text(alive) == utc_text(NOW)
+    assert stat.S_IMODE((tmp_path / HEARTBEAT_FILE).stat().st_mode) == 0o600
+
+
+def test_a_heartbeat_file_that_does_not_read_is_none(tmp_path: Path) -> None:
+    (tmp_path / HEARTBEAT_FILE).write_bytes(b"yesterday")
+    assert last_alive(tmp_path) is None
+    (tmp_path / HEARTBEAT_FILE).write_bytes(b"\xff")
+    assert last_alive(tmp_path) is None
+
+
+def test_a_heartbeat_that_cannot_be_saved_gives_a_failure(tmp_path: Path) -> None:
+    saved = write_heartbeat(tmp_path / "missing", NOW)
+    assert isinstance(saved, Failure)
+    assert saved.effect == "unknown"
+
+
+def safe_start(tmp_path: Path) -> Served:
+    """A service whose store has three starts in the last ten minutes."""
+    made = served(tmp_path)
+    for minutes in (8, 5, 2):
+        counted = count_start(
+            made.folder, made.clock.now() - timedelta(minutes=minutes), 7
+        )
+        assert counted is False
+    return made
+
+
+def test_a_start_after_three_crashes_runs_nothing_and_says_so(tmp_path: Path) -> None:
+    async def scene(made: Served) -> int:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        await until(lambda: SAFE_NOTICE in made.api.sent_texts(), "say safe mode")
+        made.api.message("Hello.")
+        await until_in_time(
+            lambda: made.api.sent_texts().count(SAFE_NOTICE) == 2,
+            made.clock,
+            "answer the message",
+        )
+        made.api.message("/status")
+        await until_in_time(
+            lambda: bool(sent_starting(made.api, SAFE_LINE)), made.clock, "answer"
+        )
+        stop_politely()
+        return await ended(running)
+
+    made = safe_start(tmp_path)
+    assert asyncio.run(scene(made)) == 0
+    # The message is saved for later, and no model is called.
+    assert made.model.begun == 0
+    assert [row.inbound.text for row in asyncio.run(pending(made))] == ["Hello."]
+    # The notice once at the start, then once for the message.
+    assert made.api.sent_texts().count(SAFE_NOTICE) == 2
+    # A polite stop in safe mode leaves the count, so the next start is
+    # in safe mode too, until you resume.
+    assert len((made.folder / STARTS_FILE).read_text().splitlines()) == 4
+
+
+def test_safe_mode_keeps_the_count_after_ten_minutes(tmp_path: Path) -> None:
+    async def scene(made: Served) -> int:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        await until(lambda: SAFE_NOTICE in made.api.sent_texts(), "say safe mode")
+        await made.clock.advance(SETTLED_S + TICK_S)
+        stop_politely()
+        return await ended(running)
+
+    made = safe_start(tmp_path)
+    assert asyncio.run(scene(made)) == 0
+    assert len((made.folder / STARTS_FILE).read_text().splitlines()) == 4
+    # The ticker still writes the heartbeat.
+    assert last_alive(made.folder) is not None
+
+
+async def pending(made: Served) -> tuple[InboxEntry, ...]:
+    connection = open_database(made.folder / "state.db", 5.0)
+    assert not isinstance(connection, Failure)
+    try:
+        rows = await SqliteInbox(connection, 100_000).pending()
+    finally:
+        connection.close()
+    assert not isinstance(rows, Failure)
+    return rows

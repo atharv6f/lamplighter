@@ -70,7 +70,13 @@ class Worker:
     def __init__(self, parts: WorkerParts) -> None:
         """Start with its wake flag down."""
         self._parts = parts
+        self._working_channel: str | None = None
         self.wake = Wake()
+
+    def working_session(self, channel: str) -> str | None:
+        """Give the session being carried on, when its messages are of `channel`."""
+        working = self._parts.ready.working
+        return working if self._working_channel == channel else None
 
     async def mark_unfinished(self) -> Failure | None:
         """Make ready each session with a run still open or an effect unsettled."""
@@ -129,16 +135,22 @@ class Worker:
             return events
         private = session_is_private(events) or any(row.private for row in rows)
         deps = parts.private_deps if private else parts.deps
-        progress = None if private else await self._progress_channel(session_id, rows)
-        if isinstance(progress, Failure):
-            return progress
+        name = await parts.channels.channel_of(session_id)
+        if isinstance(name, Failure):
+            return name
+        if name is None:
+            # A session's first message starts it in this turn.
+            name = rows[0].channel if rows else None
+        progress = None if private else self._progress_channel(session_id, name)
         parts.ready.begin(session_id)
+        self._working_channel = name
         showing = None if progress is None else _Progress(session_id, progress, parts)
         task = None if showing is None else asyncio.ensure_future(showing.show())
         try:
             turned = await run_turn(session_id, parts.spec(private), deps)
         finally:
             parts.ready.end()
+            self._working_channel = None
             if task is not None:
                 task.cancel()
                 await asyncio.wait([task])
@@ -146,15 +158,7 @@ class Worker:
             await showing.finish()
         return await self._after(session_id, turned)
 
-    async def _progress_channel(
-        self, session_id: str, rows: Sequence[Inbound]
-    ) -> Channel | None | Failure:
-        name = await self._parts.channels.channel_of(session_id)
-        if isinstance(name, Failure):
-            return name
-        if name is None:
-            # A session's first message starts it in this turn.
-            name = rows[0].channel if rows else None
+    def _progress_channel(self, session_id: str, name: str | None) -> Channel | None:
         if name is None:
             return None
         through = self._parts.pick(name, session_id)

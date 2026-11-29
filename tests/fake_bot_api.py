@@ -87,6 +87,10 @@ class FakeBotApi:
         # False makes a poll that finds nothing wait out its timeout on the
         # clock and give nothing, as Telegram's does.
         self.ends_when_empty = True
+        # True makes a poll that finds nothing wait until an update is
+        # queued, as a service under test would, with no time passing.
+        self.waits_when_empty = False
+        self._queued: asyncio.Event | None = None
 
     def message(
         self,
@@ -181,6 +185,8 @@ class FakeBotApi:
         return [call.body["text"] for call in self.calls_of("sendMessage")]
 
     def _queue(self, update: dict[str, Any]) -> dict[str, Any]:
+        if self._queued is not None:
+            self._queued.set()
         update = {"update_id": self._next_update, **update}
         self._next_update += 1
         self.queue.append(update)
@@ -206,7 +212,15 @@ class FakeBotApi:
         planned = self._planned.get(method)
         if planned:
             return await self._planned_answer(planned.popleft())
+        if method == "getUpdates" and self.waits_when_empty:
+            await self._until_queued(body.get("offset"))
         return self._answer(method, body)
+
+    async def _until_queued(self, offset: int | None) -> None:
+        while not [u for u in self.queue if offset is None or u["update_id"] >= offset]:
+            self._queued = self._queued or asyncio.Event()
+            await self._queued.wait()
+            self._queued.clear()
 
     async def _planned_answer(self, planned: Planned) -> httpx.Response:
         if planned.error is not None:

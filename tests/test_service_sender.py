@@ -338,8 +338,54 @@ def test_a_wake_sends_at_once_and_the_loop_ends_on_a_store_failure(
             return broken if calls == 3 else await real_due()
 
         world.outbox.due = due  # type: ignore[method-assign]  # fails the third round
-        return await world.sender.run()
+        ended = await world.sender.run()
+        assert ended is not None
+        return ended
 
     assert asyncio.run(scenario()).message == "Made-up unavailable answer."
     assert world.phone.texts() == ["one"]
     assert world.clock.slept == [5.0]
+
+
+def test_a_stop_lets_the_send_under_way_end_and_begins_no_other(world: World) -> None:
+    world.enqueue(TG, "one")
+    world.enqueue(TG, "two")
+    real_send = world.phone.send
+
+    async def send(out: Outbound) -> DeliveryReceipt | Failure:
+        # The stop comes while the first send is under way.
+        world.sender.stop()
+        return await real_send(out)
+
+    world.phone.send = send  # type: ignore[method-assign]  # stops mid-send
+    rounds = 0
+    real_due = world.outbox.due
+
+    async def due() -> object:
+        # The fake clock never waits, so a loop that went on after the stop
+        # would never give the test back: a second round fails it instead.
+        nonlocal rounds
+        rounds += 1
+        assert rounds == 1, "the sender began a round after the stop"
+        return await real_due()
+
+    world.outbox.due = due  # type: ignore[method-assign]  # counts the rounds
+
+    async def scenario() -> Failure | None:
+        return await world.sender.run()
+
+    assert asyncio.run(scenario()) is None
+    world.outbox.due = real_due  # type: ignore[method-assign]  # reads the rows
+    assert world.phone.texts() == ["one"]
+    assert world.due() == ["two"]
+
+
+def test_a_stop_while_waiting_ends_the_loop_at_once(world: World) -> None:
+    async def scenario() -> Failure | None:
+        running = asyncio.ensure_future(world.sender.run())
+        await asyncio.sleep(0)
+        world.sender.stop()
+        # Bounded in real time, so a loop that does not end fails the test.
+        return await asyncio.wait_for(running, 5.0)
+
+    assert asyncio.run(scenario()) is None
