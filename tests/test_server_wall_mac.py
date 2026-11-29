@@ -65,16 +65,26 @@ def place() -> Iterator[Place]:
     made = Place(
         root, root / "server", root / "state", root / "beside", root / "bin" / "cat"
     )
-    for folder in (made.folder, made.state, made.beside, made.program.parent):
-        folder.mkdir(parents=True)
-    (made.beside / "secret.txt").write_text(DECOY)
-    (made.state / "store.txt").write_text(DECOY)
-    # A program under the home folder, as a downloaded release would be.
-    shutil.copy2("/bin/cat", made.program)
     try:
+        for folder in (made.folder, made.state, made.beside, made.program.parent):
+            folder.mkdir(parents=True)
+        (made.beside / "secret.txt").write_text(DECOY)
+        (made.state / "store.txt").write_text(DECOY)
+        # A program under the home folder, as a downloaded release would be.
+        copied_program(made.program)
         yield made
     finally:
         shutil.rmtree(root, ignore_errors=True)
+
+
+def copied_program(to: Path) -> None:
+    """Copy /bin/cat's bytes to `to`, runnable.
+
+    Only the bytes: macOS refuses to copy the system file's own flags, so
+    `shutil.copy2` fails there.
+    """
+    shutil.copyfile("/bin/cat", to)
+    to.chmod(0o755)
 
 
 def test_the_server_reads_and_writes_its_own_folder(place: Place) -> None:
@@ -104,7 +114,7 @@ def test_a_program_beside_the_one_named_cannot_be_read_to_start(
     place: Place,
 ) -> None:
     other = place.program.parent / "other-cat"
-    shutil.copy2("/bin/cat", other)
+    copied_program(other)
     (place.folder / "mine.txt").write_text("made-up")
     assert place.run(str(other), str(place.folder / "mine.txt")) != 0
 
