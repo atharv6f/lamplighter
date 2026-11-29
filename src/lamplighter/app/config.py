@@ -89,6 +89,17 @@ class TraceSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class CheckSettings:
+    """Where each check that is a script gets a new scratch folder of its own.
+
+    It sits beside the run's scratch folder, never in it, the store or the
+    work folder, so no command of a run can write where a check runs.
+    """
+
+    scratch_dir: str
+
+
+@dataclass(frozen=True, slots=True)
 class _Sections:
     """The settings file's sections that are tables of their own."""
 
@@ -97,6 +108,7 @@ class _Sections:
     tools: ToolSettings
     traces: TraceSettings
     context: ContextSettings
+    checks: CheckSettings
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,6 +137,7 @@ class Config:
     policy: PolicySettings
     settings_dir: str
     checkout: str
+    checks: CheckSettings
 
     @property
     def protected(self) -> tuple[str, ...]:
@@ -169,9 +182,12 @@ def load_config(path: Path) -> Config:
     )
     tools = tool_settings(sections.tools, home)
     context = context_settings(sections.context, home)
+    checks = CheckSettings(
+        str(_tool_folder("checks.scratch_dir", sections.checks.scratch_dir, home))
+    )
     settings_dir = str(path.resolve().parent)
     checkout = str(checked_checkout(REPO_ROOT))
-    check_across(store, tools, context, (settings_dir, checkout))
+    check_across(store, tools, context, checks, (settings_dir, checkout))
     on_ladders = {name for route in routes for name in route.models}
     profiles = {
         entry.name: entry.profile for entry in models if entry.name in on_ladders
@@ -189,6 +205,7 @@ def load_config(path: Path) -> Config:
         policy,
         settings_dir,
         checkout,
+        checks,
     )
 
 
@@ -293,21 +310,24 @@ def check_across(
     store: StoreSettings,
     tools: ToolSettings,
     context: ContextSettings,
+    checks: CheckSettings,
     protected: tuple[str, str],
 ) -> None:
     """Raise ValueError for settings of two sections that do not fit together.
 
-    No two of the store, the two tool folders and your own folder may be
-    the same, or one inside another: a tool can write in its folders, and
-    nothing a tool can write may lie in your own folder or the store.
-    `protected` is the settings file's folder and the checkout, and no tool
-    folder may be either of them, hold one or lie in one. They are compared
-    as the policy compares a path, without case.
+    No two of the store, the two tool folders, the checks' scratch folder
+    and your own folder may be the same, or one inside another: a tool or
+    a check can write in its folders, and nothing either can write may lie
+    in another of them. `protected` is the settings file's folder and the
+    checkout, and no folder a tool or a check writes in may be either of
+    them, hold one or lie in one. They are compared as the policy compares
+    a path, without case.
     """
     folders = {
         "store.dir": Path(store.dir).resolve(),
         "tools.work_dir": Path(tools.work_dir).resolve(),
         "tools.scratch_dir": Path(tools.scratch_dir).resolve(),
+        "checks.scratch_dir": Path(checks.scratch_dir).resolve(),
         "context.own_dir": Path(context.own_dir).resolve(),
     }
     for name, folder in folders.items():
@@ -332,7 +352,7 @@ def _check_protected(folders: dict[str, Path], protected: tuple[str, str]) -> No
     named = dict(
         zip(("the settings file's folder", "the checkout"), protected, strict=True)
     )
-    for name in ("tools.work_dir", "tools.scratch_dir"):
+    for name in ("tools.work_dir", "tools.scratch_dir", "checks.scratch_dir"):
         folder = str(folders[name])
         for other, place in named.items():
             if in_protected(folder, "/", (place,)):

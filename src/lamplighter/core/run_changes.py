@@ -4,7 +4,7 @@ from collections.abc import Sequence
 
 from lamplighter.core.claim_check import SHELL
 from lamplighter.core.run_view import RunView
-from lamplighter.ports import Change, Effect, JsonObject
+from lamplighter.ports import Change, Effect, JsonObject, group_of
 
 
 def changes_of_run(view: RunView, effects: Sequence[Effect]) -> tuple[Change, ...]:
@@ -31,7 +31,7 @@ def change_of(effect: Effect) -> Change:
         effect_id=effect.effect_id,
         tool=action.tool,
         target=action.target,
-        group=f"{SHELL}:{line}" if line is not None else action.target,
+        group=group_of(action.target, line),
         state=effect.state,
         happened=_happened(effect),
         is_error=output.get("is_error") is True,

@@ -1,14 +1,11 @@
 """Runs a check script behind the check wall, and reads its exit as a verdict."""
 
 import asyncio
-import hashlib
-import logging
-import os
-import shutil
 import stat
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
+from lamplighter.adapters.script_check.folders import remove_folder
 from lamplighter.adapters.script_check.input import check_input
 from lamplighter.adapters.script_check.labels import labels_of
 from lamplighter.adapters.script_check.measured import (
@@ -16,6 +13,7 @@ from lamplighter.adapters.script_check.measured import (
     measured_path,
     strength_of,
 )
+from lamplighter.adapters.script_check.script import read_script
 from lamplighter.ports import (
     MOST_EVIDENCE_CHARS,
     CheckOutcome,
@@ -35,14 +33,16 @@ from lamplighter.ports import (
     verdict_problems,
 )
 
-_log = logging.getLogger(__name__)
-
 BASH = "/bin/bash"
-MOST_SCRIPT_BYTES = 65_536
 CHECK_WALL_MS = 60_000
 CAPTURE_BYTES = 1_048_576
 _CUT_MARK = " (cut)"
 _SOURCE = "Check/script"
+# The notes of a check whose script ran and gave no answer. Every other
+# note this file writes says that no byte of the claimed script ran.
+_NO_EVIDENCE = "The check gave no evidence."
+_OVERFLOW = "The check printed more than 1 MiB."
+_ENDED = "The check ended "
 # What a verdict says when no bytes of the claimed hash ran.
 _UNMEASURED: tuple[Strength, Measured] = ("necessary_only", "none")
 
@@ -106,22 +106,12 @@ class ScriptCheck:
 
     def _script(self, ref: CheckRef) -> str | Evidence:
         """Give the script's text, or why it is not run, as a note."""
-        path = self._checks / f"{ref.name}.sh"
-        try:
-            with path.open("rb") as file:
-                data = file.read(MOST_SCRIPT_BYTES + 1)
-        except (FileNotFoundError, NotADirectoryError):
-            return _note(f"The check {ref.name} is not there.")
-        except OSError as error:
-            return _note(f"The check {ref.name} could not be read: {error.strerror}.")
-        if len(data) > MOST_SCRIPT_BYTES:
-            return _note(f"The check {ref.name} is larger than 64 KiB.")
-        if hashlib.sha256(data).hexdigest() != ref.hash:
+        script = read_script(self._checks, ref.name)
+        if isinstance(script, str):
+            return _note(script)
+        if script.hash != ref.hash:
             return _note("The check changed after this occurrence was claimed.")
-        try:
-            return data.decode("utf-8")
-        except UnicodeDecodeError:
-            return _note(f"The check {ref.name} is not UTF-8 text.")
+        return script.text
 
     async def _run_in_new_folder(self, argv: tuple[str, ...]) -> ExecResult | Failure:
         folder = self._scratch_root / self._ids.new_id()
@@ -133,7 +123,7 @@ class ScriptCheck:
             for inner in ("home", "tmp"):
                 (folder / inner).mkdir(mode=stat.S_IRWXU)
         except OSError as error:
-            _remove(folder)
+            remove_folder(folder, "A check's scratch folder")
             return _unmade(error)
         executor, env = self._wall(self._work, str(folder))
         command = Command(
@@ -147,7 +137,7 @@ class ScriptCheck:
         try:
             ran = await executor.run(command)
         finally:
-            _remove(folder)
+            remove_folder(folder, "A check's scratch folder")
         # The executor gives a result when it is cancelled, so the cancel of
         # this task is let through here, once the command has ended.
         task = asyncio.current_task()
@@ -156,15 +146,28 @@ class ScriptCheck:
         return ran
 
 
+def script_ran(verdict: CheckVerdict) -> bool:
+    """Say whether a script check's verdict comes from its script having run.
+
+    It did not when the script was missing, unreadable, other bytes than
+    claimed, or when the wall or its scratch folder could not be made: the
+    verdict is then unknown with a note that says why.
+    """
+    first = verdict.evidence[0]
+    if first.kind != "note":
+        return True
+    return first.text in (_NO_EVIDENCE, _OVERFLOW) or first.text.startswith(_ENDED)
+
+
 def _answer(ran: ExecResult) -> tuple[CheckOutcome, tuple[Evidence, ...]]:
     output = _output(ran)
     if ran.overflowed:
-        return "unknown", (_note("The check printed more than 1 MiB."),)
+        return "unknown", (_note(_OVERFLOW),)
     if ran.exit_code in (0, 1):
         if output is None:
-            return "unknown", (_note("The check gave no evidence."),)
+            return "unknown", (_note(_NO_EVIDENCE),)
         return ("pass" if ran.exit_code == 0 else "fail"), (output,)
-    ended = _note(f"The check ended {_how(ran)}.")
+    ended = _note(f"{_ENDED}{_how(ran)}.")
     return "unknown", (ended,) if output is None else (ended, output)
 
 
@@ -223,35 +226,3 @@ def _unmade(error: OSError) -> Failure:
         message=f"Its scratch folder could not be made: {error.strerror}.",
         source=_SOURCE,
     )
-
-
-def _remove(folder: Path) -> None:
-    """Remove a check's scratch folder, giving back the modes a check took off.
-
-    A folder left behind is never read again, since each check gets a new
-    one, so a removal that still fails is logged and the verdict stands.
-    """
-    try:
-        shutil.rmtree(folder)
-    except FileNotFoundError:
-        return
-    except OSError:
-        try:
-            _give_back_modes(folder)
-            shutil.rmtree(folder)
-        except OSError as error:
-            _log.warning("A check's scratch folder was left: %s", error)
-
-
-def _give_back_modes(folder: Path) -> None:
-    """Give every folder in `folder` its owner's bits back, following no link.
-
-    A check may take them off its own folders, and a folder without them
-    cannot be emptied. Each folder is changed before the walk goes into it.
-    """
-    os.chmod(folder, stat.S_IRWXU)
-    for _, names, _, handle in os.fwalk(folder):
-        for name in names:
-            found = os.stat(name, dir_fd=handle, follow_symlinks=False)
-            if stat.S_ISDIR(found.st_mode):
-                os.chmod(name, stat.S_IRWXU, dir_fd=handle)

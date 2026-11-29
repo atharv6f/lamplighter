@@ -9,6 +9,7 @@ from lamplighter.ports import (
     DecisionRow,
     LedgerRow,
     PlanRow,
+    PlantedRow,
     RunSetRow,
     StartRow,
     from_plain,
@@ -106,6 +107,12 @@ def ledger_line(row: LedgerRow) -> str:
         case BakeoffRow():
             step = row.body
             what = f"bake-off {step.stage} {step.server} {step.model}".rstrip()
+        case PlantedRow():
+            planted = row.body
+            what = (
+                f"{planted.check} caught {planted.caught} of {planted.wrong} wrong"
+                f" cases, passed {planted.passed} of {planted.right} right"
+            )
     return f"{head}  {what}"
 
 

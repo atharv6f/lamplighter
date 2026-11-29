@@ -11,6 +11,7 @@ from lamplighter.adapters.builtin_tools import ToolSettings
 from lamplighter.adapters.openai_chat import OpenAIChatModel
 from lamplighter.app import main as main_module
 from lamplighter.app.config import (
+    CheckSettings,
     StoreSettings,
     TraceSettings,
     load_config,
@@ -203,6 +204,9 @@ def test_settings_cannot_be_changed_once_read(tmp_path: Path) -> None:
         ('project = "made-up-project"', 'project = "made-up\\n"'),
         ('project = "made-up-project"', f'project = "{"a" * 65}"'),
         ("[context]", "[contexts]"),
+        ("[checks]", "[check]"),
+        ('[checks]\nscratch_dir = "~/made-up-checks"\n', ""),
+        ('scratch_dir = "~/made-up-checks"', "scratch_dir = 7"),
         ("max_skills_index_tokens = 2_000\n", ""),
         ("max_prompt_tokens = 100_000\n", "max_prompt_tokens = 7_999\n"),
         ("max_prompt_tokens = 100_000\n", "max_prompt_tokens = 1_000_001\n"),
@@ -581,3 +585,70 @@ def test_the_settings_file_in_the_repo_holds_the_first_context_settings() -> Non
         max_instructions_tokens=4_000,
         max_skills_index_tokens=2_000,
     )
+
+
+def with_checks(scratch: str) -> str:
+    return GOOD.replace(
+        'scratch_dir = "~/made-up-checks"', f'scratch_dir = "{scratch}"'
+    )
+
+
+def test_the_checks_scratch_folder_is_read_with_the_home_folder_filled_in(
+    tmp_path: Path,
+) -> None:
+    home = Path.home()
+    named = load_config(write(tmp_path, GOOD))
+    assert named.checks == CheckSettings(str(home / "made-up-checks"))
+
+
+@pytest.mark.parametrize(
+    ("scratch", "refused"),
+    [
+        ("~/made-up-scratch", "tools.scratch_dir is checks.scratch_dir"),
+        ("~/made-up-scratch/checks", "checks.scratch_dir is tools.scratch_dir"),
+        ("~/made-up-work/checks", "checks.scratch_dir is tools.work_dir"),
+        ("~/.lamplighter/checks", "checks.scratch_dir is store.dir"),
+        ("~/made-up-own/checks", "checks.scratch_dir is context.own_dir"),
+        ("~", "checks.scratch_dir must not be"),
+        ("made-up-checks", "checks.scratch_dir must start with"),
+    ],
+)
+def test_a_checks_scratch_folder_in_or_around_another_folder_is_refused(
+    tmp_path: Path, scratch: str, refused: str
+) -> None:
+    with pytest.raises(ValueError, match=f"^{re.escape(refused)}"):
+        load_config(write(tmp_path, with_checks(scratch)))
+
+
+def test_a_checks_scratch_folder_that_holds_another_folder_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "people" / "made-up"
+    monkeypatch.setenv("HOME", str(home))
+    text = GOOD.replace(
+        'scratch_dir = "~/made-up-scratch"', 'scratch_dir = "/made-up/checks/s"'
+    )
+    text = text.replace('"~/made-up-checks"', '"/made-up/checks"')
+    with pytest.raises(ValueError, match="^tools.scratch_dir is checks.scratch_dir"):
+        load_config(write(tmp_path, text))
+
+
+def test_a_checks_scratch_folder_in_the_settings_folder_is_refused(
+    tmp_path: Path,
+) -> None:
+    inside = tmp_path / "settings" / "checks"
+    with pytest.raises(ValueError, match="^checks.scratch_dir is the settings file"):
+        load_config(write(tmp_path, with_checks(str(inside))))
+
+
+def test_the_settings_file_in_the_repo_puts_checks_beside_the_runs_scratch() -> None:
+    config = load_config(SETTINGS)
+    home = Path.home()
+    assert config.checks == CheckSettings(
+        str(home / "Library/Caches/Lamplighter-checks")
+    )
+    # Beside it and not inside it, as the rule of the folders asks.
+    checks = Path(config.checks.scratch_dir)
+    run = Path(config.tools.scratch_dir)
+    assert checks.parent == run.parent
+    assert not checks.is_relative_to(run) and not run.is_relative_to(checks)

@@ -14,6 +14,8 @@ from lamplighter.ports.experiment_ledger import (
     DecisionRow,
     LedgerRow,
     PlanRow,
+    PlantedBody,
+    PlantedRow,
     RunSetRow,
     StartRow,
 )
@@ -21,7 +23,8 @@ from lamplighter.ports.failure import Failure, FailureKind
 from lamplighter.ports.json_text import canonical_json, read_saved_json
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.plain import from_plain
-from lamplighter.ports.value_rules import is_hash
+from lamplighter.ports.value_rules import is_hash, is_job_id
+from lamplighter.ports.verdict import is_check_name
 
 SOURCE = "experiment_ledger"
 _NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
@@ -33,6 +36,7 @@ _ROWS: dict[str, type[LedgerRow]] = {
     "decision": DecisionRow,
     "correction": CorrectionRow,
     "bakeoff": BakeoffRow,
+    "planted": PlantedRow,
 }
 # How many config ids a row of each kind names. A run set of a baseline
 # harness names none.
@@ -43,7 +47,11 @@ _CONFIG_IDS: dict[str, tuple[int, ...]] = {
     "decision": (2,),
     "correction": (0,),
     "bakeoff": (0,),
+    "planted": (0,),
 }
+# The fewest planted cases of each kind whose counts say anything.
+LEAST_WRONG_CASES = 5
+LEAST_RIGHT_CASES = 2
 
 
 def read_row(text: str) -> LedgerRow:
@@ -72,6 +80,10 @@ def refused_row(rows: Sequence[LedgerRow], row: LedgerRow) -> Failure | None:
     decision, a start or run set that does not agree with its plan, a
     decision without its plan and run sets, a decision with the wrong
     count of held-out uses, and a correction of a row that is not there.
+
+    A planted row is refused when its counts are not those of its cases,
+    its case names repeat or break the rule of a job id, or it has fewer
+    than 5 wrong cases or 2 right ones.
 
     A bake-off row is refused when it is a second rule row that does not
     name the latest as the one it replaces and say why, or a first one
@@ -119,6 +131,8 @@ def _shape_fault(row: LedgerRow) -> str | None:
         return f"a {row.kind} row with {len(row.config_ids)} config ids"
     if isinstance(row, BakeoffRow):
         return _bakeoff_fault(row)
+    if isinstance(row, PlantedRow):
+        return _planted_fault(row)
     loose = isinstance(row, RunSetRow) and not row.experiment
     # A correction of a loose run set has the run set's empty experiment.
     unnamed = loose or (isinstance(row, CorrectionRow) and not row.experiment)
@@ -166,6 +180,33 @@ def _bakeoff_fault(row: BakeoffRow) -> str | None:
     return None
 
 
+def _planted_fault(row: PlantedRow) -> str | None:
+    body = row.body
+    if row.experiment:
+        return f"a planted row of the experiment {row.experiment!r}"
+    if not is_check_name(body.check) or not is_hash(body.check_hash):
+        return "a planted row with no check name or hash"
+    names = [case.case for case in body.cases]
+    if len(set(names)) != len(names) or not all(is_job_id(name) for name in names):
+        return "a planted row whose case names repeat or break the rule"
+    if _planted_counts(body) != (body.wrong, body.caught, body.right, body.passed):
+        return "a planted row whose counts are not those of its cases"
+    if body.wrong < LEAST_WRONG_CASES or body.right < LEAST_RIGHT_CASES:
+        return "a planted row with fewer than 5 wrong cases or 2 right ones"
+    return None
+
+
+def _planted_counts(body: PlantedBody) -> tuple[int, int, int, int]:
+    wrong = [case for case in body.cases if case.expect == "wrong"]
+    right = [case for case in body.cases if case.expect == "right"]
+    return (
+        len(wrong),
+        sum(case.outcome == "fail" for case in wrong),
+        len(right),
+        sum(case.outcome == "pass" for case in right),
+    )
+
+
 def _soak_passed(body: BakeoffBody) -> bool | None:
     found = body.criteria.get("stays_up")
     passed = found.get("passed") if isinstance(found, dict) else None
@@ -176,7 +217,7 @@ def _taken(rows: Sequence[LedgerRow], row: LedgerRow) -> bool:
     # One plan, one start and one run set for each side, and one decision.
     if isinstance(row, RunSetRow) and not row.experiment:
         return False
-    if isinstance(row, CorrectionRow | BakeoffRow):
+    if isinstance(row, CorrectionRow | BakeoffRow | PlantedRow):
         return False
     return any(
         r.kind == row.kind and r.experiment == row.experiment and _side(r) == _side(row)

@@ -1,11 +1,21 @@
 """What a check's planted cases measured, as the measured file beside it records."""
 
+import os
+from dataclasses import dataclass
 from pathlib import Path
 
-from lamplighter.ports import JsonValue, Measured, Strength, read_saved_json
+from lamplighter.adapters.drive import flush_folder, write_flushed
+from lamplighter.ports import (
+    LEAST_RIGHT_CASES,
+    LEAST_WRONG_CASES,
+    JsonValue,
+    Measured,
+    PlantedBody,
+    Strength,
+    read_saved_json,
+    saved_json,
+)
 
-LEAST_WRONG = 5
-LEAST_RIGHT = 2
 # The file holds seven short values, so anything larger is not one. The
 # bound also keeps nesting far below the depth where reading JSON fails.
 MOST_MEASURED_BYTES = 4_096
@@ -17,31 +27,72 @@ def measured_path(checks_dir: Path, name: str) -> Path:
     return checks_dir / f"{name}.measured.json"
 
 
-def measured_of(path: Path, check_hash: str) -> Measured:
-    """Say what the planted cases of this hash measured: clean, missed or none.
+@dataclass(frozen=True, slots=True)
+class Counts:
+    """How many wrong cases a plant had and caught, and right ones it had and passed."""
 
-    Clean is every wrong case caught and every right case passed. A file
-    that is missing, cannot be read, is not of the one shape, counts fewer
-    than 5 wrong or 2 right cases, or is for another hash, is none: those
-    counts say nothing about the bytes that ran.
+    wrong: int
+    caught: int
+    right: int
+    passed: int
+
+
+def measured_counts(path: Path, check_hash: str) -> Counts | None:
+    """Give the counts the measured file holds for this hash, or None.
+
+    None is a file that is missing, cannot be read, is not of the one
+    shape, counts fewer than 5 wrong or 2 right cases, or is for another
+    hash: those counts say nothing about the bytes of this hash.
     """
     try:
         with path.open("rb") as file:
             data = file.read(MOST_MEASURED_BYTES + 1)
     except OSError:
-        return "none"
+        return None
     if len(data) > MOST_MEASURED_BYTES:
-        return "none"
+        return None
     try:
         found = read_saved_json(data.decode("utf-8"))
     except ValueError:
         # Bytes that are not UTF-8 are a ValueError too.
-        return "none"
-    counts = _counts(found, check_hash)
+        return None
+    return _counts(found, check_hash)
+
+
+def measured_of(path: Path, check_hash: str) -> Measured:
+    """Say what the planted cases of this hash measured: clean, missed or none.
+
+    Clean is every wrong case caught and every right case passed, and none
+    is no counts for this hash, as `measured_counts` says.
+    """
+    counts = measured_counts(path, check_hash)
     if counts is None:
         return "none"
-    wrong, caught, right, passed = counts
-    return "clean" if (caught, passed) == (wrong, right) else "missed"
+    if (counts.caught, counts.passed) == (counts.wrong, counts.right):
+        return "clean"
+    return "missed"
+
+
+def write_measured(path: Path, body: PlantedBody, row_id: str) -> None:
+    """Write the counts of a plant as the measured file, whole or not at all.
+
+    It is written beside as a new file, forced to the drive, and renamed
+    over the old one, so a kill leaves the old counts or the new. Raises
+    OSError when the drive refuses.
+    """
+    counts = {
+        "v": 1,
+        "check_hash": body.check_hash,
+        "wrong": body.wrong,
+        "caught": body.caught,
+        "right": body.right,
+        "passed": body.passed,
+        "row_id": row_id,
+    }
+    new = path.with_name(f"{path.name}.new")
+    write_flushed(new, saved_json(counts).encode("utf-8"), os.O_TRUNC)
+    os.replace(new, path)
+    flush_folder(path.parent)
 
 
 def strength_of(label: Strength, measured: Measured) -> Strength:
@@ -51,7 +102,7 @@ def strength_of(label: Strength, measured: Measured) -> Strength:
     )
 
 
-def _counts(found: JsonValue, check_hash: str) -> tuple[int, int, int, int] | None:
+def _counts(found: JsonValue, check_hash: str) -> Counts | None:
     """Give wrong, caught, right and passed, when the file is of the one shape."""
     if not isinstance(found, dict) or set(found) != _KEYS:
         return None
@@ -66,8 +117,8 @@ def _counts(found: JsonValue, check_hash: str) -> tuple[int, int, int, int] | No
     )
     if v != 1 or min(wrong, caught, right, passed) < 0:
         return None
-    if wrong < LEAST_WRONG or right < LEAST_RIGHT:
+    if wrong < LEAST_WRONG_CASES or right < LEAST_RIGHT_CASES:
         return None
     if caught > wrong or passed > right:
         return None
-    return wrong, caught, right, passed
+    return Counts(wrong, caught, right, passed)

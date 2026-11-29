@@ -56,8 +56,11 @@ from lamplighter.core.trace_projector import PassDone, TraceProjector
 from lamplighter.core.transcript import rebuild_messages
 from lamplighter.core.upcasters import UPCASTERS
 from lamplighter.core.usable_reply import ReplyReason, ReplyVerdict, judge_reply
+from lamplighter.core.wilson import wilson_bounds, wilson_text
 
 __all__ = [
+    "wilson_bounds",
+    "wilson_text",
     "CANCELLED",
     "LIMIT_HIT",
     "MODEL_REQUEST",

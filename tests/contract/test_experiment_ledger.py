@@ -22,6 +22,7 @@ from tests.ledger_kit import (
     decision,
     loose,
     plan,
+    planted,
     run_set,
     start,
     whole_experiment,
@@ -313,3 +314,50 @@ def test_a_soak_on_an_earlier_capture_set_does_not_choose_on_a_new_one(
     refused(book, bakeoff_choice(capture=NEW_CAPTURE), "invalid_input")
     added(book, bakeoff_soak(capture=NEW_CAPTURE))
     added(book, bakeoff_choice(capture=NEW_CAPTURE))
+
+
+def _planted_body(**fields: Any) -> LedgerRow:
+    row = planted()
+    return dataclasses.replace(row, body=dataclasses.replace(row.body, **fields))
+
+
+def test_planted_rows_of_one_check_come_back_as_they_were_added(
+    book: ExperimentLedger,
+) -> None:
+    first = planted()
+    missed = planted(("fail", "unknown", "fail", "fail", "pass", "pass", "fail"))
+    added(book, first, missed)
+    assert list(rows(book)) == [first, missed]
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        lambda: dataclasses.replace(planted(), experiment="made-up"),
+        lambda: dataclasses.replace(planted(), config_ids=("one",)),
+        lambda: _planted_body(check="claims"),
+        lambda: _planted_body(check_hash="not-a-hash"),
+        lambda: _planted_body(caught=4),
+        lambda: _planted_body(passed=1),
+        lambda: _planted_body(wrong=6),
+        lambda: _planted_body(right=3),
+        lambda: planted(("fail",) * 4 + ("pass",) * 2),
+        lambda: planted(("fail",) * 5 + ("pass",), right=1),
+        lambda: _planted_body(
+            cases=tuple(
+                dataclasses.replace(case, case="case-0")
+                for case in planted().body.cases
+            )
+        ),
+        lambda: _planted_body(
+            cases=tuple(
+                dataclasses.replace(case, case=case.case.upper())
+                for case in planted().body.cases
+            )
+        ),
+    ],
+)
+def test_a_planted_row_whose_counts_or_cases_do_not_hold_is_refused(
+    book: ExperimentLedger, broken: Callable[[], LedgerRow]
+) -> None:
+    refused(book, broken(), "invalid_input")

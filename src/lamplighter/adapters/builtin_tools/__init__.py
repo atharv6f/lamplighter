@@ -6,7 +6,7 @@ from lamplighter.adapters.builtin_tools.load_skill import (
     reference_text,
 )
 from lamplighter.adapters.builtin_tools.provider import BuiltinTools, builtin_entries
-from lamplighter.adapters.builtin_tools.settings import ToolSettings
+from lamplighter.adapters.builtin_tools.settings import ToolSettings, command_env
 from lamplighter.adapters.builtin_tools.web_fetch import (
     WebAccess,
     closed_web,
@@ -17,6 +17,7 @@ __all__ = [
     "BuiltinTools",
     "LoadableSkill",
     "ToolSettings",
+    "command_env",
     "WebAccess",
     "body_text",
     "builtin_entries",

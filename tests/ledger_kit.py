@@ -13,6 +13,7 @@ from lamplighter.ports import (
     BakeoffBody,
     BakeoffRow,
     BakeoffStage,
+    CheckOutcome,
     CorrectionBody,
     CorrectionRow,
     DecisionBody,
@@ -20,6 +21,9 @@ from lamplighter.ports import (
     LedgerRow,
     PlanBody,
     PlanRow,
+    PlantedBody,
+    PlantedCase,
+    PlantedRow,
     RunSetBody,
     RunSetRow,
     SettingsFile,
@@ -200,6 +204,39 @@ def _bakeoff(stage: BakeoffStage, body: dict[str, Any]) -> BakeoffRow:
         config_ids=(),
         code_revision="unknown",
         body=dataclasses.replace(empty, **body),
+    )
+
+
+CHECK_HASH = "a" * 64
+
+
+def planted(
+    outcomes: tuple[CheckOutcome, ...] = ("fail",) * 5 + ("pass",) * 2,
+    right: int = 2,
+) -> PlantedRow:
+    """A planted row whose counts are those of its cases: the last `right` are right."""
+    wrong = len(outcomes) - right
+    cases = tuple(
+        PlantedCase(f"case-{place}", "wrong" if place < wrong else "right", outcome)
+        for place, outcome in enumerate(outcomes)
+    )
+    return PlantedRow(
+        kind="planted",
+        row_id=new_id(),
+        at="2026-11-28T15:00:00.000000Z",
+        experiment="",
+        config_ids=(),
+        code_revision="unknown",
+        body=PlantedBody(
+            check="made-up-check",
+            check_hash=CHECK_HASH,
+            label="verifies",
+            cases=cases,
+            wrong=wrong,
+            caught=sum(o == "fail" for o in outcomes[:wrong]),
+            right=right,
+            passed=sum(o == "pass" for o in outcomes[wrong:]),
+        ),
     )
 
 

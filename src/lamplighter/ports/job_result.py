@@ -27,6 +27,11 @@ class Change:
     command: str | None = None
 
 
+def group_of(target: str, command: str | None) -> str:
+    """Give what a change changed: its target, or `shell:` and its command line."""
+    return target if command is None else f"shell:{command}"
+
+
 @dataclass(frozen=True, slots=True)
 class JobResult:
     """What a run says it produced, and what the ledger shows it changed.

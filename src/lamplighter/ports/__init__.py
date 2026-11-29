@@ -72,10 +72,14 @@ from lamplighter.ports.experiment_ledger import (
     CorrectionRow,
     DecisionBody,
     DecisionRow,
+    Expected,
     ExperimentLedger,
     LedgerRow,
     PlanBody,
     PlanRow,
+    PlantedBody,
+    PlantedCase,
+    PlantedRow,
     RunSetBody,
     RunSetRow,
     RunSetSide,
@@ -105,7 +109,7 @@ from lamplighter.ports.job_ledger import (
     check_move,
     check_tick_rows,
 )
-from lamplighter.ports.job_result import Change, JobResult
+from lamplighter.ports.job_result import Change, JobResult, group_of
 from lamplighter.ports.jobs_file import (
     WEEKDAYS,
     DeliverTo,
@@ -127,6 +131,8 @@ from lamplighter.ports.json_text import (
 )
 from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.ledger_check import (
+    LEAST_RIGHT_CASES,
+    LEAST_WRONG_CASES,
     held_out_uses,
     read_row,
     refused_row,
@@ -192,6 +198,7 @@ from lamplighter.ports.verdict import (
 )
 
 __all__ = [
+    "group_of",
     "CLAIMS",
     "CLAIMS_CHECK_HASH",
     "MOST_EVIDENCE",
@@ -233,6 +240,12 @@ __all__ = [
     "Job",
     "RunnerAgentSpec",
     "BakeoffBody",
+    "Expected",
+    "LEAST_RIGHT_CASES",
+    "LEAST_WRONG_CASES",
+    "PlantedBody",
+    "PlantedCase",
+    "PlantedRow",
     "BakeoffRow",
     "BakeoffStage",
     "CorrectionBody",

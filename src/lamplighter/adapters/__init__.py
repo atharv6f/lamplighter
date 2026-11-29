@@ -24,9 +24,10 @@ from lamplighter.adapters.scripted_tools import (
 )
 from lamplighter.adapters.system_clock import SystemClock
 from lamplighter.adapters.system_ids import SystemIds
-from lamplighter.adapters.terminal import TerminalChannel
+from lamplighter.adapters.terminal import TerminalChannel, shown
 
 __all__ = [
+    "shown",
     "CountingIds",
     "FakeCheck",
     "FakeExecutor",

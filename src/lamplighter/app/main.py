@@ -34,6 +34,7 @@ from lamplighter.adapters.builtin_tools import (
     WebAccess,
     builtin_entries,
     closed_web,
+    command_env,
     system_web,
 )
 from lamplighter.adapters.container import AsRoot, ContainerExecutor
@@ -50,6 +51,7 @@ from lamplighter.adapters.redacting import (
     ScrubbingFormatter,
     scrubbing_excepthook,
 )
+from lamplighter.adapters.script_check import CheckWall, ScriptCheck
 from lamplighter.adapters.seatbelt import SeatbeltExecutor
 from lamplighter.adapters.sqlite import (
     SqliteEffectLedger,
@@ -87,6 +89,7 @@ from lamplighter.app.chat import (
     chat,
     run_spec,
 )
+from lamplighter.app.checks import CheckParts, add_checks_parts, checks_command
 from lamplighter.app.code_revision import REPO_ROOT, code_revision
 from lamplighter.app.config import Config, load_config
 from lamplighter.app.keep_awake import keep_awake
@@ -110,6 +113,7 @@ from lamplighter.bench import TrialRecord
 from lamplighter.core import SPAN_LAYOUT, UPCASTERS, front_texts, portable_config_id
 from lamplighter.ports import (
     BlobStore,
+    Check,
     Clock,
     EventLog,
     Executor,
@@ -215,8 +219,8 @@ def main(argv: Sequence[str] | None = None, secrets: SecretStore | None = None) 
     # Taken out before anything is built, so nothing this process starts
     # can be given it.
     key_in_shell = os.environ.pop(ENV_KEY, None) is not None
-    if args.command == "models":
-        return _models(args)
+    if args.command in _NO_KEY_NO_STORE:
+        return _NO_KEY_NO_STORE[args.command](args)
     config = load_config(args.config)
     if args.command in ("chat", "secrets"):
         return _keyed(args, config, secrets, key_in_shell)
@@ -278,6 +282,7 @@ def _parser() -> argparse.ArgumentParser:
     reads.add_parser("check", help="read the key from the Keychain")
     reads.add_parser("scan", help="look for the key in every store")
     add_bench_parts(commands.add_parser("bench", help="run the bench and the gate"))
+    add_checks_parts(commands.add_parser("checks", help="list, show and plant checks"))
     _add_models_parts(commands.add_parser("models", help="list the models, and more"))
     return parser
 
@@ -697,6 +702,70 @@ def _bench(args: argparse.Namespace) -> int:
     if isinstance(version, Failure):
         return _failed(version)
     return asyncio.run(bench_command(bench_parts(settings, version), args, args.config))
+
+
+def _checks(args: argparse.Namespace) -> int:
+    config = load_config(args.config)
+    settings = load_bench_settings(BENCH / "bench.toml", Path.home())
+    if isinstance(settings, Failure):
+        return _failed(settings)
+    return asyncio.run(checks_command(check_parts(config, settings), args))
+
+
+# The commands that read no key and open no store database. Each loads the
+# settings it needs itself.
+_NO_KEY_NO_STORE: dict[str, Callable[[argparse.Namespace], int]] = {
+    "models": _models,
+    "checks": _checks,
+}
+
+
+def check_parts(config: Config, settings: BenchSettings) -> CheckParts:
+    """Build the checks command on the store's checks and the bench's ledger.
+
+    A planted row goes in the bench's ledger, beside the experiments, so
+    the bench folder is made here as the bench's own command makes it.
+    """
+    folder = Path(settings.dir)
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    checks_dir = Path(config.store.dir) / "checks"
+    clock = SystemClock()
+    ids = SystemIds()
+    wall = check_wall(config, clock)
+
+    def check_in(work: str) -> Check:
+        return ScriptCheck(str(checks_dir), work, config.checks.scratch_dir, wall, ids)
+
+    return CheckParts(
+        checks_dir=checks_dir,
+        store_dir=Path(config.store.dir),
+        scratch_dir=Path(config.checks.scratch_dir),
+        check_in=check_in,
+        ledger=FileLedger(folder / "ledger.jsonl"),
+        clock=clock,
+        ids=ids,
+        root=REPO_ROOT,
+        out=sys.stdout,
+        errors=sys.stderr,
+    )
+
+
+def check_wall(config: Config, clock: Clock) -> CheckWall:
+    """Give the wall a check runs behind, for its work folder and its own scratch.
+
+    The run's scratch folder is protected for a check, as the store and the
+    settings are: the run's commands could write there what a check would
+    read as its own, and the check judges what the run left in the work
+    folder alone.
+    """
+    protected = (*config.protected, config.tools.scratch_dir)
+
+    def wall(work: str, scratch: str) -> tuple[Executor, dict[str, str]]:
+        executor = SeatbeltExecutor(work, scratch, config.store.dir, protected, clock)
+        settings = dataclasses.replace(config.tools, work_dir=work, scratch_dir=scratch)
+        return executor, command_env(settings)
+
+    return wall
 
 
 def bench_parts(settings: BenchSettings, version: str) -> BenchParts:

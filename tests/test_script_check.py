@@ -7,7 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from lamplighter.adapters.script_check import check as script_check
+from lamplighter.adapters.script_check import folders as check_folders
+from lamplighter.adapters.script_check import script_ran
 from lamplighter.ports import (
     Change,
     CheckVerdict,
@@ -314,7 +315,7 @@ def test_a_folder_that_will_not_go_is_logged_and_the_verdict_stands(
     def refuse(path: object) -> None:
         raise PermissionError(1, "Operation not permitted", str(path))
 
-    monkeypatch.setattr(script_check.shutil, "rmtree", refuse)
+    monkeypatch.setattr(check_folders.shutil, "rmtree", refuse)
     with caplog.at_level(logging.WARNING):
         verdict = judged(folders, PASSES)
     assert verdict.outcome == "pass"
@@ -322,3 +323,36 @@ def test_a_folder_that_will_not_go_is_logged_and_the_verdict_stands(
         "A check's scratch folder was left: [Errno 1] Operation not permitted:"
         f" '{folders.walls[0][2]}'"
     ]
+
+
+# Whether the script ran.
+
+
+def test_a_verdict_says_its_script_ran_whenever_the_command_ended(
+    folders: Folders,
+) -> None:
+    for end in (
+        ended(0),
+        ended(1),
+        ended(0, b""),
+        ended(None, signal=9),
+        ended(None, timed_out=True),
+        ended(2),
+        ended(0, overflowed=True),
+    ):
+        assert script_ran(answered(folders, end)), end
+
+
+def test_a_verdict_says_its_script_never_ran_for_each_reason_none_did(
+    folders: Folders,
+) -> None:
+    down = Failure("unavailable", "none", "The wall is down.", "made-up")
+    assert not script_ran(answered(folders, down))
+    claimed = folders.put(NAME, PASSES)
+    folders.put(NAME, b"echo changed\n")
+    check = folders.check(lambda command: ended(0))
+    assert not script_ran(asyncio.run(check.run(claimed, result_of())))
+    for script in (b"#" * 65_537, b"echo \xff\n"):
+        assert not script_ran(answered(folders, ended(0), script))
+    (folders.checks / f"{NAME}.sh").unlink()
+    assert not script_ran(asyncio.run(check.run(claimed, result_of())))
