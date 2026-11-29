@@ -152,7 +152,8 @@ def _front(
     )
 
 
-def _with_memory(memory: MemorySettings) -> str:
+def _memory_note(memory: MemorySettings) -> str:
+    # Said in a refusal, so you know the front's estimate holds the index.
     if not memory.enabled:
         return ""
     return f", which counts memory.max_index_tokens of {memory.max_index_tokens}"
@@ -209,7 +210,7 @@ def _check_front(
         if limit < _FRONTS_PER_LIMIT * front:
             raise ValueError(
                 f"model {name} has a limit of {limit} tokens, under four times the"
-                f" front's estimate of {front}{_with_memory(memory)}: shorten"
+                f" front's estimate of {front}{_memory_note(memory)}: shorten"
                 " AGENTS.md or the skills, or raise the limit"
             )
     if own.skills:
@@ -226,5 +227,5 @@ def _check_front(
             raise ValueError(
                 f"context.result_permille gives one result {share} tokens of model"
                 f" {name}'s room of {room} after a front of {front}"
-                f"{_with_memory(memory)}, under the least of 1,000"
+                f"{_memory_note(memory)}, under the least of 1,000"
             )

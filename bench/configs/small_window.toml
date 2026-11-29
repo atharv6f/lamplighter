@@ -163,8 +163,8 @@ estimate_bytes_per_token = 2
 max_instructions_tokens = 4_000
 max_skills_index_tokens = 2_000
 
-# Memory is off in every trial: a trial starts with no memory, so a
-# config is judged with memory held fixed at empty.
+# Memory is off: a 12,000 token limit cannot hold the memory index.
+# full_window.toml has it off too, so the two differ only in the limit.
 [memory]
 enabled = false
 max_index_tokens = 2_000
