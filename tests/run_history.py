@@ -96,6 +96,7 @@ SPEC = RunSpec(
     work_dir=WORK_DIR,
     kind="chat",
     memory=None,
+    tool_descriptions=(),
 )
 TOOLS: dict[str, ToolEntry] = {
     entry.spec.name: entry for entry in StubTools(FakeClock()).list_tools()

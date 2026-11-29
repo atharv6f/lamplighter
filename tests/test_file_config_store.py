@@ -4,6 +4,7 @@ import asyncio
 import json
 import multiprocessing
 import os
+import random
 import signal
 import stat
 import time
@@ -12,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+from lamplighter.adapters import file_config_store
 from lamplighter.ports import Failure, JsonObject, canonical_json, config_record_id
 from tests.config_kit import (
     changed,
@@ -115,17 +117,19 @@ def test_a_folder_that_cannot_be_written_is_unavailable(tmp_path: Path) -> None:
 
 def test_a_kill_during_puts_leaves_every_config_whole(tmp_path: Path) -> None:
     folder = tmp_path / "configs"
-    made = records(tmp_path, 30, "kill")
-    source = tmp_path / "records.json"
-    source.write_text(json.dumps(made), encoding="utf-8")
+    source = tmp_path / "record.json"
+    source.write_text(json.dumps(made_up_record(tmp_path)), encoding="utf-8")
     spawn = multiprocessing.get_context("spawn")
-    for round_number in range(6):
+    draw = random.Random(14)
+    for _ in range(12):
+        before = len(os.listdir(folder)) if folder.exists() else 0
         writer = spawn.Process(target=put_forever, args=(str(source), str(folder)))
         writer.start()
-        while not (folder.exists() and os.listdir(folder)):
+        # Each put writes a new config, so a kill lands in some write.
+        while (len(os.listdir(folder)) if folder.exists() else 0) <= before:
             assert writer.is_alive()
             time.sleep(0.005)
-        time.sleep(0.01 * round_number)
+        time.sleep(draw.uniform(0.0, 0.05))
         assert writer.pid is not None
         os.kill(writer.pid, signal.SIGKILL)
         writer.join()
@@ -134,6 +138,41 @@ def test_a_kill_during_puts_leaves_every_config_whole(tmp_path: Path) -> None:
             found = asyncio.run(store.get(config_id))
             assert not isinstance(found, Failure), found
             assert config_record_id(found) == config_id
+
+
+class _Killed(BaseException):
+    """Stands for the process dying at one step of a write."""
+
+
+@pytest.mark.parametrize("step", ["while the new file is written", "before the rename"])
+def test_a_put_cut_at_any_step_leaves_the_config_absent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, step: str
+) -> None:
+    folder = tmp_path / "configs"
+    record = made_up_record(tmp_path)
+    written = file_config_store.write_flushed
+
+    def half_written(path: Path, data: bytes) -> None:
+        written(path, data[: len(data) // 2])
+        raise _Killed
+
+    def never_renamed(source: object, target: object) -> None:
+        raise _Killed
+
+    if step == "before the rename":
+        monkeypatch.setattr(file_config_store.os, "rename", never_renamed)
+    else:
+        monkeypatch.setattr(file_config_store, "write_flushed", half_written)
+    with pytest.raises(_Killed):
+        asyncio.run(file_store(folder).put(record))
+    monkeypatch.undo()
+    # The next process takes ids of its own, as every id source gives.
+    store = file_store(folder, "after")
+    assert stored_ids(store) == []
+    found = asyncio.run(store.get(config_record_id(record)))
+    assert isinstance(found, Failure) and found.kind == "invalid_input"
+    assert asyncio.run(store.put(record)) == config_record_id(record)
+    assert asyncio.run(store.get(config_record_id(record))) == record
 
 
 def test_processes_that_put_at_once_each_get_the_right_id(tmp_path: Path) -> None:
@@ -189,4 +228,6 @@ def test_each_put_forces_the_file_and_the_folder_to_the_drive(
     put(folder, record)
     assert forced == ["file", "folder"]
     put(folder, record)
-    assert forced == ["file", "folder"], "a stored record is written once"
+    # A stored record is written once, and its name forced again, since a
+    # writer killed after its rename may not have forced it.
+    assert forced == ["file", "folder", "folder"]

@@ -10,11 +10,11 @@ the same id on any machine.
 
 import dataclasses
 import hashlib
-import unicodedata
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Any, cast
 
-from lamplighter.adapters.builtin_tools import ToolSettings
+from lamplighter.adapters.builtin_tools import ToolSettings, builtin_entries
 from lamplighter.app.config import (
     Config,
     check_context_ranges,
@@ -22,13 +22,14 @@ from lamplighter.app.config import (
     check_run,
     check_tool_ranges,
 )
+from lamplighter.app.hidden_text import hidden_in
 from lamplighter.app.model_settings import (
     ModelEntry,
     check_table,
     read_model_behaviour,
     read_routes,
 )
-from lamplighter.app.own_context import checked_own
+from lamplighter.app.own_context import OwnContext, checked_own
 from lamplighter.app.own_files import (
     INSTRUCTIONS,
     MOST_REFERENCES,
@@ -39,14 +40,19 @@ from lamplighter.app.own_files import (
     TOOLS,
     OwnFolder,
     ReadSkill,
+    instructions_too_long,
+    is_tool_name,
+    refused_line,
 )
-from lamplighter.app.policy_settings import read_policy
+from lamplighter.app.policy_settings import check_rules, read_policy
 from lamplighter.app.skill_header import read_skill_file
 from lamplighter.core import (
     ContextSettings,
     MemorySettings,
     PolicySettings,
+    Route,
     RunSettings,
+    with_memory,
 )
 from lamplighter.ports import Failure, JsonObject, JsonValue, canonical_json, from_plain
 
@@ -65,8 +71,6 @@ CONTEXT_PLACE = ("own_dir",)
 # A hosted model's name that moves to a newer model when one comes out.
 _MOVING_ALIAS = "-latest"
 _REFERENCE_ENDINGS = (".md", ".txt")
-# Characters a text may hold that Unicode counts as control characters.
-_ALLOWED_CONTROLS = frozenset({"\t", "\n"})
 
 
 class _Refused(Exception):
@@ -80,20 +84,18 @@ def config_record(config: Config) -> JsonObject:
     left out at reading is not in the record, so the record is what runs.
     """
     own = config.own
+    behaviour = _Behaviour(
+        config.models,
+        config.routes,
+        config.run,
+        config.tools,
+        config.context,
+        config.policy,
+        config.memory,
+    )
     return {
         "v": VERSION,
-        "settings": {
-            "models": [_model_table(entry) for entry in config.models],
-            "routes": [
-                {"id": route.id, "when": route.when, "models": list(route.models)}
-                for route in config.routes
-            ],
-            "run": _plain(config.run),
-            "tools": _without(_plain(config.tools), TOOL_PLACE),
-            "context": _without(_plain(config.context), CONTEXT_PLACE),
-            "policy": _policy_table(config.policy),
-            "memory": _plain(config.memory),
-        },
+        "settings": _written(behaviour),
         "instructions": own.instructions,
         "skills": {skill.name: _skill_files(skill) for skill in own.skills},
         "tool_descriptions": dict(own.tool_descriptions),
@@ -118,12 +120,15 @@ def refused_config(record: JsonObject) -> Failure | None:
     """
     try:
         _check_shape(record)
-        behaviour = _behaviour(cast(JsonObject, record["settings"]))
-        _check_hosted_names(behaviour[0])
+        settings = cast(JsonObject, record["settings"])
+        behaviour = _behaviour(settings)
+        _check_written_form(settings, behaviour)
+        _check_hosted_names(behaviour.models)
         folder = own_folder_of(record)
         _check_tool_descriptions(record)
         _check_texts(record)
-        _check_front(folder, behaviour)
+        _check_instructions_size(folder, behaviour.context)
+        _check_rules(behaviour, _checked_front(folder, behaviour))
     except _Refused as refused:
         return Failure(
             kind="invalid_input",
@@ -243,26 +248,31 @@ def _check_shape(record: JsonObject) -> None:
     ):
         raise _Refused("tool_descriptions must map each tool's name to a text")
     try:
-        canonical_json(record)
+        # A lone surrogate passes the canonical form but has no UTF-8.
+        canonical_json(record).encode("utf-8")
     except ValueError as error:
         raise _Refused(f"it has no canonical form: {error}") from error
 
 
-def _behaviour(
-    settings: JsonObject,
-) -> tuple[
-    tuple[ModelEntry, ...],
-    RunSettings,
-    ToolSettings,
-    ContextSettings,
-    MemorySettings,
-]:
+@dataclass(frozen=True, slots=True)
+class _Behaviour:
+    # The behaviour tables as their readers give them.
+    models: tuple[ModelEntry, ...]
+    routes: tuple[Route, ...]
+    run: RunSettings
+    tools: ToolSettings
+    context: ContextSettings
+    policy: PolicySettings
+    memory: MemorySettings
+
+
+def _behaviour(settings: JsonObject) -> _Behaviour:
     # Each table read as the settings file's is, with the place fields of
     # the tools and the context left empty: they are not in a record.
     try:
         models = read_model_behaviour(settings["models"])
         routes = read_routes(settings["routes"])
-        read_policy(settings["policy"])
+        policy = read_policy(settings["policy"])
         run = from_plain(RunSettings, settings["run"])
         check_run(run)
         tools = _with_place(ToolSettings, settings["tools"], TOOL_PLACE)
@@ -274,7 +284,37 @@ def _behaviour(
         check_table(models, routes, run.model_max_output)
     except ValueError as error:
         raise _Refused(str(error)) from error
-    return models, run, tools, context, memory
+    return _Behaviour(models, routes, run, tools, context, policy, memory)
+
+
+def _written(behaviour: _Behaviour) -> JsonObject:
+    # The tables in the one form a record holds them, so that two records
+    # of the same behaviour are the same bytes.
+    return {
+        "models": [_model_table(entry) for entry in behaviour.models],
+        "routes": [
+            {"id": route.id, "when": route.when, "models": list(route.models)}
+            for route in behaviour.routes
+        ],
+        "run": _plain(behaviour.run),
+        "tools": _without(_plain(behaviour.tools), TOOL_PLACE),
+        "context": _without(_plain(behaviour.context), CONTEXT_PLACE),
+        "policy": _policy_table(behaviour.policy),
+        "memory": _plain(behaviour.memory),
+    }
+
+
+def _check_written_form(settings: JsonObject, behaviour: _Behaviour) -> None:
+    # A table its reader takes but in another form, such as a rule with a
+    # field set to null where the record leaves it out, would give the
+    # same behaviour a second id.
+    written = _written(behaviour)
+    for table in sorted(BEHAVIOUR_TABLES):
+        if canonical_json(settings[table]) != canonical_json(written[table]):
+            raise _Refused(
+                f"settings.{table} is not in the form a record holds it, the form"
+                " config_record writes"
+            )
 
 
 def _with_place[T](record_type: type[T], table: JsonValue, place: tuple[str, ...]) -> T:
@@ -340,13 +380,7 @@ def _reference(skill: str, path: str) -> str:
 def _check_tool_descriptions(record: JsonObject) -> None:
     descriptions = cast(Mapping[str, str], record["tool_descriptions"])
     for name, text in descriptions.items():
-        if (
-            not name
-            or not name[0].isalpha()
-            or not all(
-                c.isascii() and (c.islower() or c.isdigit() or c == "_") for c in name
-            )
-        ):
+        if not is_tool_name(name):
             raise _Refused(f"{name!r} is not a tool's name")
         if len(text) > MOST_TOOL_DESCRIPTION_CHARS:
             raise _Refused(
@@ -355,43 +389,35 @@ def _check_tool_descriptions(record: JsonObject) -> None:
             )
 
 
-def _check_texts(value: JsonValue, where: str = "the record") -> None:
-    if isinstance(value, str):
-        odd = next((c for c in value if _is_hidden(c)), None)
-        if odd is not None:
-            raise _Refused(
-                f"{where} holds the character U+{ord(odd):04X}: a text may hold no"
-                " control character but a tab or a newline, and no format character"
-            )
-    elif isinstance(value, dict):
-        for key, item in value.items():
-            _check_texts(item, key)
-    elif isinstance(value, list):
-        for item in value:
-            _check_texts(item, where)
+def _check_texts(record: JsonObject) -> None:
+    hidden = hidden_in(record, "the record")
+    if hidden is not None:
+        raise _Refused(hidden)
 
 
-def _is_hidden(character: str) -> bool:
-    category = unicodedata.category(character)
-    if category == "Cc":
-        return character not in _ALLOWED_CONTROLS
-    return category == "Cf"
+def _check_instructions_size(folder: OwnFolder, context: ContextSettings) -> None:
+    if folder.instructions is None:
+        return
+    too_long = instructions_too_long(
+        len(folder.instructions.encode("utf-8")),
+        context.max_instructions_tokens,
+        context.estimate_bytes_per_token,
+    )
+    if too_long is not None:
+        raise _Refused(f"{INSTRUCTIONS} {too_long}")
 
 
-def _check_front(
-    folder: OwnFolder,
-    behaviour: tuple[
-        tuple[ModelEntry, ...],
-        RunSettings,
-        ToolSettings,
-        ContextSettings,
-        MemorySettings,
-    ],
-) -> None:
-    models, run, tools, context, memory = behaviour
-    profiles = {entry.name: entry.profile for entry in models}
+def _checked_front(folder: OwnFolder, behaviour: _Behaviour) -> OwnContext:
+    profiles = {entry.name: entry.profile for entry in behaviour.models}
     try:
-        own = checked_own(folder, profiles, run, tools, context, memory)
+        own = checked_own(
+            folder,
+            profiles,
+            behaviour.run,
+            behaviour.tools,
+            behaviour.context,
+            behaviour.memory,
+        )
     except ValueError as error:
         raise _Refused(str(error)) from error
     # A description of a tool the code does not have is left out at a run
@@ -399,8 +425,25 @@ def _check_front(
     kept = {skill.name for skill in own.skills}
     left_out = [skill.name for skill in folder.skills if skill.name not in kept]
     if left_out:
-        line = next(line for line in own.refused if f"/{left_out[0]} " in line)
+        # The line `checked_own` wrote for it, up to the reason.
+        start = refused_line(left_out[0], "")
+        line = next(line for line in own.refused if line.startswith(start[:-1]))
         raise _Refused(line.removesuffix("."))
+    return own
+
+
+def _check_rules(behaviour: _Behaviour, own: OwnContext) -> None:
+    # The policy's rules against the tools a run of this record lists, as
+    # a run's start checks them.
+    entries = with_memory(
+        builtin_entries(behaviour.tools, own.loadable()), behaviour.memory
+    )
+    try:
+        check_rules(
+            behaviour.policy.rules, {entry.spec.name: entry for entry in entries}
+        )
+    except ValueError as error:
+        raise _Refused(str(error)) from error
 
 
 def _sha256(text: str) -> str:

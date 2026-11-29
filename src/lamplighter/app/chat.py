@@ -540,6 +540,7 @@ def run_spec(
         work_dir=os.path.realpath(config.tools.work_dir),
         kind="chat",
         memory=config.memory if config.memory.enabled else None,
+        tool_descriptions=own.tool_descriptions,
     )
 
 

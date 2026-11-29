@@ -14,6 +14,7 @@ import stat
 from dataclasses import dataclass
 from pathlib import Path
 
+from lamplighter.app.hidden_text import hidden_character, hidden_reason
 from lamplighter.app.skill_header import SkillFile, read_skill_file
 
 INSTRUCTIONS = "AGENTS.md"
@@ -91,7 +92,8 @@ def read_own_folder(
     A folder that does not exist holds nothing. Raises ValueError when the
     folder is a link or not a folder, and when AGENTS.md is a link, is not a
     regular file, is over `most_instructions_tokens` at one token for every
-    `bytes_per_token` bytes, is not UTF-8, or cannot be read: then nothing
+    `bytes_per_token` bytes, is not UTF-8, holds a character a reader cannot
+    see, or cannot be read: then nothing
     starts. A skill or a tool description that breaks a rule is left out
     with a line in `refused`, and the rest are kept.
     """
@@ -127,6 +129,24 @@ def read_own_folder(
     )
 
 
+def is_tool_name(text: str) -> bool:
+    """Say whether the text has the form of a tool's name, as a file in tools/ is."""
+    return _TOOL_NAME.fullmatch(text) is not None
+
+
+def instructions_too_long(
+    size_bytes: int, most_tokens: int, bytes_per_token: int
+) -> str | None:
+    """Say why instructions of this many bytes are too long to read, or None."""
+    if size_bytes <= most_tokens * bytes_per_token:
+        return None
+    about = -(-size_bytes // bytes_per_token)
+    return (
+        f"is about {about} tokens, over context.max_instructions_tokens of"
+        f" {most_tokens}"
+    )
+
+
 def refused_line(folder: str, reason: str) -> str:
     """Give the line that says a skill was left out, and why.
 
@@ -155,23 +175,23 @@ def _instructions(
         return None
     if isinstance(found, str):
         return found
-    size = found.st_size
     # A link or a folder is refused by the read below, with its own reason.
-    if stat.S_ISREG(found.st_mode) and size > most_bytes:
-        about = -(-size // bytes_per_token)
-        return (
-            f"is about {about} tokens, over context.max_instructions_tokens of"
-            f" {most_tokens}"
-        )
+    too_long = instructions_too_long(found.st_size, most_tokens, bytes_per_token)
+    if stat.S_ISREG(found.st_mode) and too_long is not None:
+        return too_long
     data = _read_file(folder, INSTRUCTIONS, most_bytes)
     if data is None:
         return None
     if isinstance(data, str):
         return data
     try:
-        return data.decode("utf-8"), hashlib.sha256(data).hexdigest()
+        text = data.decode("utf-8")
     except UnicodeDecodeError:
         return "is not UTF-8"
+    hidden = hidden_character(text)
+    if hidden is not None:
+        return hidden_reason(hidden)
+    return text, hashlib.sha256(data).hexdigest()
 
 
 def _skills(folder: int) -> tuple[tuple[ReadSkill, ...], tuple[str, ...]]:
@@ -226,6 +246,9 @@ def _skill_in(folder: int, name: str) -> ReadSkill | str:
         text = data.decode("utf-8")
     except UnicodeDecodeError:
         return f"{SKILL_FILE} is not UTF-8"
+    hidden = hidden_character(text)
+    if hidden is not None:
+        return f"{SKILL_FILE} {hidden_reason(hidden)}"
     read = read_skill_file(text)
     if isinstance(read, str):
         return read
@@ -248,9 +271,13 @@ def _read_skill(
     texts: list[tuple[str, str]] = []
     for file, body in references:
         try:
-            texts.append((file, body.decode("utf-8")))
+            text = body.decode("utf-8")
         except UnicodeDecodeError:
             return f"{REFERENCES}/{file} is not UTF-8"
+        hidden = hidden_character(text)
+        if hidden is not None:
+            return f"{REFERENCES}/{file} {hidden_reason(hidden)}"
+        texts.append((file, text))
         files.append((f"{base}/{REFERENCES}/{file}", hashlib.sha256(body).hexdigest()))
     return ReadSkill(
         read.name,
@@ -293,7 +320,7 @@ def _tool_descriptions(
 
 def _tool_description(opened: int, file: str) -> tuple[str, str, str] | str | None:
     name = file.removesuffix(TOOL_FILE_ENDING)
-    if name == file or _TOOL_NAME.fullmatch(name) is None:
+    if name == file or not is_tool_name(name):
         return f"its name is not a tool's name and {TOOL_FILE_ENDING}"
     data = _read_file(opened, file, _MOST_TOOL_FILE_BYTES)
     if data is None:
@@ -305,6 +332,9 @@ def _tool_description(opened: int, file: str) -> tuple[str, str, str] | str | No
         text = data.decode("utf-8")
     except UnicodeDecodeError:
         return "it is not UTF-8"
+    hidden = hidden_character(text)
+    if hidden is not None:
+        return f"it {hidden_reason(hidden)}"
     if len(text) > MOST_TOOL_DESCRIPTION_CHARS:
         return (
             f"it is {len(text)} characters, over the most of"

@@ -118,6 +118,7 @@ from lamplighter.bench import TrialRecord
 from lamplighter.core import (
     SPAN_LAYOUT,
     UPCASTERS,
+    described,
     front_texts,
     portable_config_id,
     secret_shape,
@@ -843,7 +844,11 @@ def rebuild_of(config: Config) -> Rebuild:
             run.system, config.own.instructions, config.own.index()
         ),
         tools=tuple(
-            entry.spec for entry in with_memory(tool_entries(config), config.memory)
+            entry.spec
+            for entry in described(
+                with_memory(tool_entries(config), config.memory),
+                dict(config.own.tool_descriptions),
+            )
         ),
         max_output=run.model_max_output,
         deadline_ms=run.model_deadline_ms,

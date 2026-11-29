@@ -275,3 +275,106 @@ def test_a_skill_too_long_to_load_whole_is_refused(tmp_path: Path) -> None:
     long = SKILL + "Read it.\n" * 4_000
     record = with_skill(made_up_record(tmp_path), text=long)
     assert "would be a tool result of" in refusal(record)
+
+
+def test_windows_line_breaks_in_your_texts_round_trip(tmp_path: Path) -> None:
+    own = tmp_path / "own"
+    own.mkdir()
+    (own / "AGENTS.md").write_bytes(b"One.\r\nTwo.\r\n")
+    record = config_record(loaded(tmp_path))
+    assert record["instructions"] == "One.\r\nTwo.\r\n"
+    assert refused_config(record) is None
+
+
+def test_a_carriage_return_alone_is_refused(tmp_path: Path) -> None:
+    # Alone, it sends a terminal back to the line's start, over the text.
+    record = changed(made_up_record(tmp_path), "instructions", to="Say yes.\rNo.\n")
+    assert "U+000D" in refusal(record)
+
+
+@pytest.mark.parametrize("text", ["﻿Answer.\n", "Answer.​\n"])
+def test_your_folder_with_a_hidden_character_is_refused_when_read(
+    tmp_path: Path, text: str
+) -> None:
+    # The reader and the record keep one rule, so a draft that is read
+    # can always be stored.
+    own = tmp_path / "own"
+    own.mkdir()
+    (own / "AGENTS.md").write_text(text, encoding="utf-8")
+    with pytest.raises(ValueError, match="holds the character U\\+"):
+        loaded(tmp_path)
+
+
+def test_settings_with_a_hidden_character_are_refused_when_read(
+    tmp_path: Path,
+) -> None:
+    text = GOOD.replace('system = "', 'system = "\\u202e', 1)
+    assert text != GOOD
+    with pytest.raises(ValueError, match="system holds the character U\\+202E"):
+        loaded(tmp_path, text)
+
+
+def test_instructions_over_their_limit_are_refused(tmp_path: Path) -> None:
+    # 4,000 tokens at 2 bytes each is the made-up settings' most.
+    record = made_up_record(tmp_path)
+    assert refused_config(changed(record, "instructions", to="a" * 8_000)) is None
+    too_long = changed(record, "instructions", to="a" * 8_001)
+    assert "over context.max_instructions_tokens of 4000" in refusal(too_long)
+
+
+def test_a_lone_surrogate_is_refused_and_not_raised(tmp_path: Path) -> None:
+    record = changed(made_up_record(tmp_path), "instructions", to="Answer\ud800.\n")
+    assert "no canonical form" in refusal(record)
+
+
+@pytest.mark.parametrize(
+    ("rule", "reason"),
+    [
+        ({"id": "x", "decision": "deny", "tool": "no_such_tool"}, "not a listed tool"),
+        (
+            {"id": "x", "decision": "allow", "tool": "shell", "action_class": "read"},
+            "so the rule never matches",
+        ),
+    ],
+)
+def test_a_rule_a_run_would_refuse_at_its_start_is_refused(
+    tmp_path: Path, rule: dict[str, str], reason: str
+) -> None:
+    record = changed(made_up_record(tmp_path), "settings", "policy", "rules", to=[rule])
+    assert reason in refusal(record)
+
+
+def test_a_tool_name_longer_than_a_file_of_tools_takes_is_refused(
+    tmp_path: Path,
+) -> None:
+    long = "a" * 65
+    record = changed(made_up_record(tmp_path), "tool_descriptions", to={long: "x"})
+    assert f"{long!r} is not a tool's name" in refusal(record)
+    fits = changed(made_up_record(tmp_path), "tool_descriptions", to={long[1:]: "x"})
+    assert refused_config(fits) is None
+
+
+@pytest.mark.parametrize(
+    ("path", "to"),
+    [
+        (("settings", "policy"), {"approval_minutes": 30}),
+        (
+            ("settings", "policy", "rules"),
+            [
+                {
+                    "id": "reads",
+                    "decision": "allow",
+                    "action_class": "read",
+                    "tool": None,
+                }
+            ],
+        ),
+    ],
+)
+def test_a_table_in_another_form_than_the_record_writes_is_refused(
+    tmp_path: Path, path: tuple[str, ...], to: Any
+) -> None:
+    # Each is read as the same behaviour as a form the record writes, and
+    # would give it a second id.
+    record = changed(made_up_record(tmp_path), *path, to=to)
+    assert "is not in the form a record holds it" in refusal(record)
