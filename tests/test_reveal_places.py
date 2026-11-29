@@ -1,15 +1,16 @@
-"""The value of a secret is read in four places only, and held in one."""
+"""The value of a secret is read in five places only, and held in one."""
 
 import re
 from pathlib import Path
 
 SOURCE = Path(__file__).parents[1] / "src" / "lamplighter"
 # The model adapter sets the header, the Telegram adapter builds the URL of
-# each call, the heartbeat ping checks and calls its URL, and the scan
-# builds its forms.
+# each call, the heartbeat ping checks and calls its URL, the scan builds
+# its forms, and the MCP client over HTTP sets the bearer header.
 REVEALS = {
     "adapters/anthropic/client.py",
     "adapters/heartbeat_ping.py",
+    "adapters/mcp_http.py",
     "adapters/redacting/forms.py",
     "adapters/telegram/api.py",
 }

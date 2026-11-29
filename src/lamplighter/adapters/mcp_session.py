@@ -4,6 +4,7 @@ import asyncio
 import logging
 from typing import Any, cast
 
+from lamplighter.adapters.mcp_http import HttpTransport
 from lamplighter.adapters.mcp_stdio import StdioTransport
 from lamplighter.adapters.mcp_wire import (
     LEGACY,
@@ -17,7 +18,7 @@ from lamplighter.adapters.mcp_wire import (
     request,
 )
 
-type Transport = StdioTransport
+type Transport = StdioTransport | HttpTransport
 
 # The spec gives no wait for `server/discover`. This is the Python SDK's.
 PROBE_SECONDS = 10.0
