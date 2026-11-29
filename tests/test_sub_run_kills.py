@@ -25,7 +25,7 @@ from tests.port_counter import (
     Counter,
     When,
 )
-from tests.run_history import SESSION, stop
+from tests.run_history import SESSION, inbound, stop
 from tests.sub_run_kit import (
     Children,
     ask,
@@ -81,9 +81,12 @@ async def _killed_at(number: int, when: When) -> tuple[Loop, Children]:
         if (at, moment) == (number, when):
             raise Killed
 
-    loop, children = parent_loop(), Children()
-    await _killed_by(loop, children, Counter(hook))
+    loop = parent_loop()
+    await _killed_by(loop, Children(), Counter(hook))
     # The new process counts nothing, so its calls never meet the kill.
+    # What the dead process built is the provider's to clear when it starts,
+    # so only the new process's opens must be closed.
+    children = Children()
     await _to_the_end(deps_with(loop, children))
     return loop, children
 
@@ -120,8 +123,7 @@ async def _what_is_wrong(loop: Loop, children: Children) -> list[str]:
     sessions = [out.session_id for out in due]
     if sessions != [SESSION]:
         wrong.append(f"the outbox holds messages of {sessions}")
-    # A killed process's opens are the provider's to clear when it starts.
-    if children.closed[-1:] != [child] or children.opened_after_close:
+    if children.opened_after_close or len(children.opened) != len(children.closed):
         wrong.append("the child's tools were not let go at its end")
     return wrong
 
@@ -229,3 +231,78 @@ async def _a_row_that_came_for_the_child_as_it_ended_is_used_up() -> None:
 def _child_of(parent: Sequence[Event]) -> str:
     (intent,) = [e for e in of_type(parent, "tool_intent") if "sub_run" in e.payload]
     return sub_session_id(SESSION, intent.seq)
+
+
+def test_a_message_for_a_child_that_ended_before_a_kill_starts_no_second_run() -> None:
+    asyncio.run(_a_message_for_an_ended_child_starts_no_second_run())
+
+
+async def _a_message_for_an_ended_child_starts_no_second_run() -> None:
+    # The child's run ended and the process died before its report was
+    # saved. A message for the child came while it was dead.
+    async def hook(at: int, moment: When, name: str) -> None:
+        del at
+        if (moment, name) == ("after", "log.append run_end"):
+            raise Killed
+
+    loop, children = parent_loop(), Children()
+    await _killed_by(loop, children, Counter(hook))
+    child = _child_of(await loop.events(SESSION))
+    accepted = await loop.inbox.accept(inbound("late", "yes", child))
+    assert not isinstance(accepted, Failure)
+    await _to_the_end(deps_with(loop, children))
+    assert len(of_type(await loop.events(child), RUN_STARTED)) == 1
+    assert await loop.pending() == ()
+    (parent_end,) = of_type(await loop.events(SESSION), RUN_END)
+    assert parent_end.payload["reason"] == "done"
+
+
+def test_tools_that_cannot_be_built_again_stop_a_started_child() -> None:
+    asyncio.run(_tools_that_cannot_be_built_again_stop_a_started_child())
+
+
+async def _tools_that_cannot_be_built_again_stop_a_started_child() -> None:
+    # The child's page read has its intent saved, and after the kill its
+    # tools cannot be built. Its run ends and its parent goes on.
+    async def hook(at: int, moment: When, name: str) -> None:
+        del at
+        if (moment, name) == ("before", "tools.call browser_open"):
+            raise Killed
+
+    loop = parent_loop()
+    await _killed_by(loop, Children(), Counter(hook))
+    await _to_the_end(deps_with(loop, Children(refuse=True)))
+    parent = await loop.events(SESSION)
+    (child_end,) = of_type(await loop.events(_child_of(parent)), RUN_END)
+    assert child_end.payload["reason"] == "cancelled"
+    (result,) = [e for e in of_type(parent, "tool_result") if "sub_run" in e.payload]
+    assert result.payload["is_error"] is True
+    (parent_end,) = of_type(parent, RUN_END)
+    assert parent_end.payload["reason"] == "done"
+    assert await loop.pending() == ()
+
+
+def test_a_stop_for_a_child_that_never_starts_is_used_up_with_its_brief() -> None:
+    asyncio.run(_a_stop_for_a_child_that_never_starts_is_used_up_with_its_brief())
+
+
+async def _a_stop_for_a_child_that_never_starts_is_used_up_with_its_brief() -> None:
+    # The brief is put, the process dies before the child starts, and a
+    # stop comes for the parent. Then the child's tools cannot be built.
+    async def hook(at: int, moment: When, name: str) -> None:
+        before = counter.names[at - 2] if at > 1 else ""
+        if moment == "after" and before == "log.append tool_intent":
+            raise Killed
+
+    counter = Counter(hook)
+    loop = parent_loop()
+    await _killed_by(loop, Children(), counter)
+    assert counter.names[-2:][0] == "log.append tool_intent"
+    accepted = await loop.inbox.accept(stop("stop1"))
+    assert not isinstance(accepted, Failure)
+    await _to_the_end(deps_with(loop, Children(refuse=True)))
+    parent = await loop.events(SESSION)
+    assert await loop.events(_child_of(parent)) == ()
+    assert await loop.pending() == ()
+    (parent_end,) = of_type(parent, RUN_END)
+    assert parent_end.payload["reason"] == "cancelled"

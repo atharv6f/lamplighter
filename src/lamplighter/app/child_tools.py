@@ -23,8 +23,7 @@ class ChildToolsMap:
     It builds nothing itself: `open_child` is made in `main.py`, the one
     place that builds adapters. A child's tools are kept until `close`,
     so the carry's `open` on each pass gives the same tools, and a
-    browser the child holds is kept across its questions. `close_all`
-    lets every child's tools go, when the process ends.
+    browser the child holds is kept across its questions.
     """
 
     def __init__(self, open_child: OpenChild) -> None:
@@ -48,8 +47,3 @@ class ChildToolsMap:
         opened = self._open.pop(child_session_id, None)
         if opened is not None:
             await opened.close()
-
-    async def close_all(self) -> None:
-        """Let go of every child's tools this process holds."""
-        for child_session_id in sorted(self._open):
-            await self.close(child_session_id)

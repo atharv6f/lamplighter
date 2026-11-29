@@ -144,11 +144,15 @@ async def _the_childs_spending_counts_against_its_parent() -> None:
     assert isinstance(ended, TurnEnd) and ended.reason == "limit"
     events, intent, (result,) = await _started_and_reported(loop)
     report = result.payload["sub_run"]
-    assert isinstance(report, dict) and report["tokens"] > 0  # type: ignore[operator]
+    assert isinstance(report, dict)
+    tokens = report["tokens"]
+    assert isinstance(tokens, int) and tokens > 0
     (hit,) = of_type(events, "limit_hit")
     assert hit.payload["limit"] == "tokens"
     brief = intent.payload["sub_run"]
-    assert isinstance(brief, dict) and brief["max_tokens"] < 900  # type: ignore[operator]
+    assert isinstance(brief, dict)
+    most = brief["max_tokens"]
+    assert isinstance(most, int) and most < 900
 
 
 def test_a_run_at_its_cap_starts_no_sub_run() -> None:

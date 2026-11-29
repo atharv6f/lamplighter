@@ -11,12 +11,8 @@ from lamplighter.app.child_tools import ChildToolsMap, OpenedChild
 from lamplighter.core.no_child_tools import NoChildTools
 from lamplighter.ports import ChildStart, ChildTools, Failure
 
-START = ChildStart(
-    child_session_id="c" + "1" * 24, kind="read_pages", depth=1, settings={}
-)
-OTHER = ChildStart(
-    child_session_id="c" + "2" * 24, kind="read_pages", depth=1, settings={}
-)
+START = ChildStart(child_session_id="c" + "1" * 24, kind="read_pages", depth=1)
+OTHER = ChildStart(child_session_id="c" + "2" * 24, kind="read_pages", depth=1)
 
 
 @dataclass
@@ -99,21 +95,5 @@ def test_a_build_that_failed_is_tried_again_on_the_next_open() -> None:
         builder.down = False
         assert not isinstance(await tools.open(START), Failure)
         assert builder.built == [START.child_session_id]
-
-    asyncio.run(run())
-
-
-def test_close_all_lets_every_open_child_go() -> None:
-    async def run() -> None:
-        builder = Builder()
-        tools = ChildToolsMap(builder.open_child)
-        await tools.open(OTHER)
-        await tools.open(START)
-        await tools.close_all()
-        assert sorted(builder.closed) == sorted(
-            [START.child_session_id, OTHER.child_session_id]
-        )
-        await tools.close_all()
-        assert len(builder.closed) == 2
 
     asyncio.run(run())

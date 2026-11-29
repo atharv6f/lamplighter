@@ -25,14 +25,14 @@ from lamplighter.core.run_events import in_run, open_run_id
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import OpenCall, RunView, view_of
 from lamplighter.core.sub_run_brief import SubRunBrief, brief_of
-from lamplighter.core.sub_run_kinds import KINDS, child_settings, sub_run_entries
+from lamplighter.core.sub_run_kinds import KINDS, sub_run_entries
 from lamplighter.core.sub_run_start import PARENT_SENDER, brief_row
 from lamplighter.core.tool_step import harness_result, tool_payload
+from lamplighter.core.tools_gone import ToolsGone
 from lamplighter.ports import (
     RUN_END,
     RUN_STARTED,
     SUB_RUN_CHANNEL,
-    Accepted,
     ChildStart,
     Event,
     Failure,
@@ -101,12 +101,20 @@ async def carry_child(
     )
     if isinstance(first, Failure):
         return first
+    events = await deps.log.read(brief.child, 0)
+    if isinstance(events, Failure):
+        return events
+    if report_of(events) is not None:
+        # The child ended before a kill. Run again, it would take a message
+        # that came since as the start of a second run.
+        return await _save_report(session_id, view, call, brief, spec, deps)
     stop = _stop_row(origin, brief, at)
     if move.stop_pending:
         failed = await _pass_stop(stop, deps)
         if failed is not None:
             return failed
-    tools = await _tools_of(session_id, view, call, brief, first, deps)
+    started = any(event.type == RUN_STARTED for event in events)
+    tools = await _tools_of(session_id, view, call, brief, started, stop, deps)
     if not isinstance(tools, _Opened):
         return tools
     child_deps = dataclasses.replace(deps, tools=tools.provider)
@@ -130,22 +138,20 @@ async def _tools_of(
     view: RunView,
     call: OpenCall,
     brief: SubRunBrief,
-    first: Accepted,
+    started: bool,
+    stop: Inbound,
     deps: Deps,
 ) -> _Opened | Failure | None:
-    """Open the child's tools, or answer the call when they cannot be built.
+    """Open the child's tools, or say what to do when they cannot be built.
 
-    None says the call is answered. Once the child's run has begun, a
-    failure to open is the pass's, and the next pass tries again, so a
-    call is never answered while its child's run is open. Before that,
-    nothing ran in the child: the call is answered and the child's message
-    is used up with it, at the seq its result is saved at. A pass after a
-    kill between the two finds the message used up, and answers the same.
+    None says the call is answered. Before the child's run began, nothing
+    ran in it: the call is answered, and the child's rows are used up with
+    it, at the seq its result is saved at. A pass after a kill between the
+    two finds the brief used up, and answers the same. Once the run has
+    begun, the call is never answered while the run is open, and a pass
+    failure would come back on every pass: the child is stopped instead,
+    and carried to its end on tools that are gone.
     """
-    events = await deps.log.read(brief.child, 0)
-    if isinstance(events, Failure):
-        return events
-    started = any(event.type == RUN_STARTED for event in events)
     if not started:
         native_id = event_id_for(session_id, call.intents[0].seq)
         routed = await deps.inbox.session_of(SUB_RUN_CHANNEL, native_id)
@@ -153,19 +159,15 @@ async def _tools_of(
             return routed
         if routed == session_id:
             return await _not_started(session_id, view, call, NOT_STARTED, deps)
-    start = ChildStart(
-        child_session_id=brief.child,
-        kind=brief.kind,
-        depth=brief.depth,
-        settings=child_settings(call.call.arguments or {}),
-    )
+    start = ChildStart(child_session_id=brief.child, kind=brief.kind, depth=brief.depth)
     tools = await deps.child_tools.open(start)
     if not isinstance(tools, Failure):
         return _Opened(tools)
     if started:
-        return tools
-    used = await deps.inbox.mark_routed(first.inbox_id, session_id, view.last_seq + 1)
-    if isinstance(used, Failure):
+        failed = await _pass_stop(stop, deps)
+        return failed if failed is not None else _Opened(ToolsGone(tools))
+    used = await _use_up_rows(brief.child, session_id, view.last_seq + 1, deps)
+    if used is not None:
         return used
     text = harness_texts.tool_failed(call.call.name, tools.kind, tools.message)
     return await _not_started(session_id, view, call, text, deps)
@@ -276,7 +278,7 @@ async def _save_report(
             message=f"The sub-run {brief.child} has no ended run to report.",
             source=_SOURCE,
         )
-    used = await _use_up_rows(brief.child, events[-1].seq, deps)
+    used = await _use_up_rows(brief.child, brief.child, events[-1].seq, deps)
     if used is not None:
         return used
     await deps.child_tools.close(brief.child)
@@ -305,14 +307,16 @@ async def _save_report(
     return None
 
 
-async def _use_up_rows(child: str, last_seq: int, deps: Deps) -> Failure | None:
-    # A row that came for the child after its run ended answers nothing.
+async def _use_up_rows(
+    child: str, session_id: str, seq: int, deps: Deps
+) -> Failure | None:
+    # A row for a child that has ended, or never will start, answers nothing.
     pending = await deps.inbox.pending()
     if isinstance(pending, Failure):
         return pending
     for row in pending:
         if row.inbound.conversation == child:
-            marked = await deps.inbox.mark_routed(row.inbox_id, child, last_seq)
+            marked = await deps.inbox.mark_routed(row.inbox_id, session_id, seq)
             if isinstance(marked, Failure):
                 return marked
     return None

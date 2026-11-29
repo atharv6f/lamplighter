@@ -143,15 +143,6 @@ def brief_text(kind: SubRunKind, arguments: JsonObject) -> str:
     return f"{kind.brief_line}\n{task}"
 
 
-def child_settings(arguments: JsonObject) -> JsonObject:
-    """Give the plain settings the child's tools are built with, from the call.
-
-    A reader is built for the site its call names, or for none.
-    """
-    site = arguments.get("site")
-    return {"site": site if isinstance(site, str) else None}
-
-
 def kind_row(kind: SubRunKind) -> JsonObject:
     """Give the kind's row as plain data, for the child's config id."""
     return dict(asdict(kind))

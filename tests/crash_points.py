@@ -77,6 +77,11 @@ WRITES: tuple[Write, ...] = (
     Write("ConfigStore", "remove_cut_writes", "config", on_service_path=False),
     # Only the loop's commands write the rollout ledger so far.
     Write("RolloutLedger", "append", "rollout", on_service_path=False),
+    # Building a child's tools may start something outside the process, such
+    # as a container, and letting them go stops it. No caller of the
+    # service offers a sub-run yet.
+    Write("ChildTools", "open", "children", on_service_path=False),
+    Write("ChildTools", "close", "children", on_service_path=False),
 )
 
 READS: Mapping[str, frozenset[str]] = {
