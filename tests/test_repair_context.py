@@ -1,0 +1,256 @@
+"""A repair's model reads only its own run, the last reply and the evidence."""
+
+import asyncio
+import dataclasses
+import json
+
+import pytest
+
+from lamplighter.adapters import FakeCheck, HeldCheck, ScriptedReply
+from lamplighter.core import harness_texts, run_turn
+from lamplighter.core.check_step import verdict_payload
+from lamplighter.core.context_build import build_with, rules_in_force
+from lamplighter.core.context_plan import Compact, plan_context
+from lamplighter.core.job_runs import Repair, job_inbound, repair_inbound, settle
+from lamplighter.core.repair_context import repair_shown
+from lamplighter.core.run_view import RunView, view_of
+from lamplighter.core.taint import holds_outside_text
+from lamplighter.ports import (
+    CheckVerdict,
+    Evidence,
+    Failure,
+    ModelRequest,
+    TextPart,
+)
+from tests.loop_kit import in_memory
+from tests.model_by_request import ModelByRequest
+from tests.run_history import CONTEXT, SESSION, History
+from tests.test_context_build import FRONT, LIMIT, MODEL
+from tests.test_context_plan import TOO_LARGE, given
+from tests.test_repairs import (
+    REPAIRING,
+    ROW,
+    SCRIPT_HASH,
+    TIDY,
+    events_of,
+    of_type,
+    said,
+    turn,
+)
+from tests.waiting_clock import JumpingClock
+
+EVIDENCE = ("Only 9 of 12 headings.", "notes/release.md was written.")
+HELD = "First try.\n\n[Check: fail, notes-tidy.]"
+
+
+def repaired() -> History:
+    """A job's attempt whose check failed, and the open repair run after it."""
+    history = History(SESSION).start("Brief zero.", trigger="job")
+    history.request()
+    history.reply(TextPart("First try."))
+    verdict = CheckVerdict(
+        outcome="fail",
+        strength="necessary_only",
+        measured="none",
+        evidence=tuple(Evidence("note", text) for text in EVIDENCE),
+        check_id=TIDY.name,
+        check_hash=TIDY.hash,
+        tainted=False,
+    )
+    judged = history.add("check_verdict", verdict_payload(verdict, 0))
+    history.ready(HELD, held=True, repair=True)
+    history.end()
+    history.start("[Repair 1 of 2.]\nBrief.", "m2", "run-2", trigger="repair")
+    repair = {"attempt": 1, "verdict_seq": judged.seq}
+    first = history.events[-1]
+    history.events[-1] = dataclasses.replace(
+        first, payload={**first.payload, "repair": repair}
+    )
+    return history
+
+
+def wrapped(text: str) -> str:
+    return json.dumps({"from": "check", "outside_text": text}, ensure_ascii=False)
+
+
+def test_a_repair_is_told_the_held_reply_and_each_line_of_evidence() -> None:
+    history = repaired()
+    shown = repair_shown(history.events)
+    assert shown is not None
+    assert (shown.start, shown.first_message) == (
+        history.events[-2].seq,
+        history.events[-1].seq,
+    )
+    assert shown.check_message == wrapped(
+        f"The last attempt's reply:\n{HELD}\n\nThe check's evidence:\n"
+        "Only 9 of 12 headings.\nnotes/release.md was written."
+    )
+    assert shown.evidence == (
+        f"{harness_texts.PINNED_EVIDENCE_LINE}\n"
+        + wrapped("Only 9 of 12 headings.\nnotes/release.md was written.")
+    )
+
+
+def test_only_an_open_repair_run_is_shown_anything() -> None:
+    history = repaired()
+    attempt = [e for e in history.events if e.run_id != "run-2"]
+    assert repair_shown(attempt) is None
+    history.answered()
+    history.end()
+    assert repair_shown(history.events) is None
+    # A run of yours after the repair is no repair.
+    history.start("And this.", "m3", "run-3")
+    assert repair_shown(history.events) is None
+
+
+def test_a_repair_that_names_no_saved_verdict_is_a_broken_log() -> None:
+    history = repaired()
+    first = history.events[-1]
+    repair = {"attempt": 1, "verdict_seq": 2}
+    history.events[-1] = dataclasses.replace(
+        first, payload={**first.payload, "repair": repair}
+    )
+    with pytest.raises(ValueError, match="no saved verdict"):
+        repair_shown(history.events)
+
+
+def test_after_a_compaction_the_evidence_is_pinned_and_the_attempt_is_not() -> None:
+    history = repaired()
+    history.request()
+    cut = history.reply(TextPart("Looked again.")).seq
+    history.summarized(cut, TextPart("Looked once more."))
+    shown = repair_shown(history.events)
+    assert shown is not None
+    seen = [e for e in history.events if e.seq >= shown.start]
+    rules = dataclasses.replace(rules_in_force(seen), repair=shown)
+    built = build_with(seen, FRONT, CONTEXT, MODEL, LIMIT, rules)
+    assert not isinstance(built, Failure), built
+    first = built.messages[0].parts[0]
+    assert isinstance(first, TextPart)
+    # The summary stands in for the check's message, and the evidence stays.
+    assert first.text.endswith(f"\n{shown.evidence}")
+    assert "<user_message>[Repair 1 of 2.]\nBrief.</user_message>" in first.text
+    assert "Brief zero." not in first.text
+    # The summary is of outside text: the check's message was below its cut.
+    summary = json.dumps({"from": "summary", "outside_text": "Looked once more."})
+    assert f"<summary>\n{summary}\n</summary>" in first.text
+
+
+def test_a_repair_s_first_message_marks_the_session_tainted() -> None:
+    history = repaired()
+    attempt = view_of([e for e in history.events if e.run_id != "run-2"])
+    assert isinstance(attempt, RunView) and not attempt.tainted
+    made = view_of(history.events)
+    assert isinstance(made, RunView) and made.tainted
+    (brief, repair) = [e for e in history.events if e.type == "user_message"]
+    assert not holds_outside_text(brief)
+    assert holds_outside_text(repair)
+
+
+def recording() -> tuple[list[ModelRequest], ModelByRequest, JumpingClock]:
+    asked: list[ModelRequest] = []
+    replies = iter((said("First try."), said("Second try.")))
+
+    def choose(request: ModelRequest) -> ScriptedReply:
+        asked.append(request)
+        return next(replies)
+
+    clock = JumpingClock()
+    return asked, ModelByRequest(choose, clock), clock
+
+
+def test_a_repair_s_model_reads_only_its_brief_and_the_check_s_message() -> None:
+    asked, model, clock = recording()
+    loop = in_memory(model, clock)
+    check = FakeCheck(
+        {
+            TIDY.name: HeldCheck(
+                SCRIPT_HASH, {"First try.": "fail", "Second try.": "pass"}
+            )
+        }
+    )
+    asyncio.run(loop.inbox.accept(job_inbound(ROW)))
+    turn(loop, check)
+    found = settle(ROW, events_of(loop), ())
+    assert isinstance(found, Repair)
+    asyncio.run(loop.inbox.accept(repair_inbound(ROW, found)))
+    turn(loop, check)
+    (_, repair_request) = asked
+    (only,) = repair_request.messages
+    brief, told = only.parts
+    assert isinstance(brief, TextPart) and isinstance(told, TextPart)
+    assert brief.text == repair_inbound(ROW, found).text
+    (ready,) = [e for e in of_type(loop, "reply_ready") if e.payload["held"]]
+    (verdict, _) = of_type(loop, "check_verdict")
+    items = verdict.payload["evidence"]
+    assert isinstance(items, list)
+    lines = [str(item["text"]) for item in items if isinstance(item, dict)]
+    assert told.text == wrapped(
+        "\n".join(
+            (
+                "The last attempt's reply:",
+                str(ready.payload["text"]),
+                "",
+                "The check's evidence:",
+                *lines,
+            )
+        )
+    )
+
+
+def test_a_repair_whose_verdict_is_missing_stops_with_a_fatal_failure() -> None:
+    asked, model, clock = recording()
+    loop = in_memory(model, clock)
+    check = FakeCheck({TIDY.name: HeldCheck(SCRIPT_HASH, {"First try.": "fail"})})
+    asyncio.run(loop.inbox.accept(job_inbound(ROW)))
+    turn(loop, check)
+    asyncio.run(loop.inbox.accept(repair_inbound(ROW, Repair(1, 999))))
+    deps = dataclasses.replace(loop.deps, check=check)
+    failed = asyncio.run(run_turn(SESSION, REPAIRING, deps))
+    assert isinstance(failed, Failure) and failed.kind == "fatal", failed
+    assert len(asked) == 1
+
+
+def test_a_repair_s_summary_request_shows_the_check_s_message() -> None:
+    history = repaired()
+    history.request()
+    history.reply(TextPart("Looked."))
+    history.request()
+    history.reply(error=TOO_LARGE)
+    shown = repair_shown(history.events)
+    assert shown is not None
+    seen = [e for e in history.events if e.seq >= shown.start]
+    plan = plan_context(seen, dataclasses.replace(given(), repair=shown))
+    assert isinstance(plan, Compact), plan
+    first = plan.request.messages[0]
+    assert first.parts[1] == TextPart(shown.check_message)
+
+
+def test_a_second_repair_is_told_the_reply_of_the_attempt_it_repairs() -> None:
+    history = repaired()
+    history.request()
+    history.reply(TextPart("Second try."))
+    verdict = CheckVerdict(
+        outcome="fail",
+        strength="necessary_only",
+        measured="none",
+        evidence=(Evidence("note", "Still 11 of 12."),),
+        check_id=TIDY.name,
+        check_hash=TIDY.hash,
+        tainted=False,
+    )
+    judged = history.add("check_verdict", verdict_payload(verdict, 1))
+    history.ready("Second try.", held=True, repair=True)
+    history.end()
+    history.start("[Repair 2 of 2.]\nBrief.", "m3", "run-3", trigger="repair")
+    first = history.events[-1]
+    repair = {"attempt": 2, "verdict_seq": judged.seq}
+    history.events[-1] = dataclasses.replace(
+        first, payload={**first.payload, "repair": repair}
+    )
+    shown = repair_shown(history.events)
+    assert shown is not None
+    assert shown.check_message == wrapped(
+        "The last attempt's reply:\nSecond try.\n\nThe check's evidence:\n"
+        "Still 11 of 12."
+    )

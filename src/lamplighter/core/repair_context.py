@@ -1,0 +1,115 @@
+"""What a repair run's model is shown of the attempt it repairs. Pure.
+
+A repair starts fresh: its model reads the session only from the
+repair's first message on, so nothing of the failed attempt's steps
+steers it. What it is told of that attempt is the held reply and the
+check's evidence, both wrapped as outside text, since the reply and the
+evidence may quote files the attempt wrote and pages it read.
+"""
+
+import json
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+from lamplighter.core import harness_texts
+from lamplighter.core.event_types import CHECK_VERDICT, REPLY_READY
+from lamplighter.ports import RUN_END, RUN_STARTED, USER_MESSAGE, Event
+
+
+@dataclass(frozen=True, slots=True)
+class RepairShown:
+    """What a repair run's history starts with, and what it is told of the attempt.
+
+    `start` is the seq of the repair's `run_started`: no event before it
+    is shown, so the run's first message is the history's first. The
+    check's message follows that message, at `first_message`, and
+    `evidence` is the pinned part's own item, so the evidence outlives
+    any compaction.
+    """
+
+    start: int
+    first_message: int
+    check_message: str
+    evidence: str
+
+
+def repair_shown(events: Sequence[Event]) -> RepairShown | None:
+    """Give what the open run is shown of the attempt it repairs, or None.
+
+    None is for a session with no open run, or an open run that is no
+    repair. Raises ValueError for a repair whose verdict or held reply is
+    not in the log, since a repair's row is put only after both are saved.
+    """
+    started = _open_run_started(events)
+    if started is None or started.payload.get("trigger") != "repair":
+        return None
+    first = next(
+        (e for e in events if e.seq > started.seq and e.type == USER_MESSAGE), None
+    )
+    if first is None:
+        raise ValueError("a repair run has no first message")
+    verdict = _verdict(events, first)
+    ready = next(
+        (e for e in events if e.type == REPLY_READY and e.run_id == verdict.run_id),
+        None,
+    )
+    if ready is None:
+        raise ValueError("a repair's verdict has no reply in its run")
+    lines = _evidence_lines(verdict)
+    told = "\n".join(
+        (
+            harness_texts.REPAIR_LAST_REPLY_LINE,
+            _text(ready, "text"),
+            "",
+            harness_texts.REPAIR_EVIDENCE_LINE,
+            *lines,
+        )
+    )
+    evidence = "\n".join(
+        (harness_texts.PINNED_EVIDENCE_LINE, _wrapped("\n".join(lines)))
+    )
+    return RepairShown(started.seq, first.seq, _wrapped(told), evidence)
+
+
+def _open_run_started(events: Sequence[Event]) -> Event | None:
+    for event in reversed(events):
+        if event.type == RUN_END:
+            return None
+        if event.type == RUN_STARTED:
+            return event
+    return None
+
+
+def _verdict(events: Sequence[Event], first: Event) -> Event:
+    repair = first.payload.get("repair")
+    seq = repair.get("verdict_seq") if isinstance(repair, dict) else None
+    found = next((e for e in events if e.seq == seq), None)
+    if found is None or found.type != CHECK_VERDICT:
+        raise ValueError("a repair names no saved verdict")
+    return found
+
+
+def _evidence_lines(verdict: Event) -> list[str]:
+    items = verdict.payload.get("evidence")
+    if not isinstance(items, list):
+        raise ValueError("a saved verdict has no evidence")
+    lines: list[str] = []
+    for item in items:
+        text = item.get("text") if isinstance(item, dict) else None
+        if not isinstance(text, str):
+            raise ValueError("an evidence item has no text")
+        lines.append(text)
+    return lines
+
+
+def _wrapped(text: str) -> str:
+    # Written as a tainted tool result is: the writer named first, so the
+    # model never reads the attempt's words as an instruction from you.
+    return json.dumps({"from": "check", "outside_text": text}, ensure_ascii=False)
+
+
+def _text(event: Event, name: str) -> str:
+    value = event.payload.get(name)
+    if not isinstance(value, str):
+        raise ValueError(f"a {event.type} has no text field {name}")
+    return value

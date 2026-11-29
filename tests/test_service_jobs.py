@@ -3,6 +3,8 @@
 import asyncio
 import dataclasses
 import hashlib
+import json
+import re
 import sqlite3
 from pathlib import Path
 
@@ -34,6 +36,7 @@ from lamplighter.ports import (
     ModelRequest,
     OccurrenceRow,
     Plan,
+    TextPart,
     ToolProvider,
     ToolResult,
     ToolSpec,
@@ -43,6 +46,7 @@ from tests.footer_kit import passed
 from tests.model_by_request import ModelByRequest, model_set
 from tests.redaction_kit import NO_SECRETS
 from tests.service_kit import (
+    USAGE,
     ZONE,
     Served,
     answers,
@@ -135,10 +139,26 @@ def test_a_job_runs_at_its_time_and_its_reply_reaches_telegram_stamped(
 SCRIPT = b"#!/bin/sh\nexit 1\n"
 
 
+def by_attempt(request: ModelRequest) -> ScriptedReply:
+    """Answer each attempt with its number, from the repair line it starts with.
+
+    A repair's history starts at its own message, so that line is first,
+    and the check's message follows it.
+    """
+    (first, *rest) = request.messages[0].parts
+    text = first.text if isinstance(first, TextPart) else ""
+    found = re.match(r"\[Repair (\d) of 2", text)
+    if found is not None:
+        told = rest[0].text if rest and isinstance(rest[0], TextPart) else ""
+        assert json.loads(told)["from"] == "check"
+    attempt = int(found.group(1)) if found else 0
+    return ScriptedReply((TextPart(text=f"Answer {attempt + 1}."),), "end", USAGE)
+
+
 def test_a_job_s_run_is_judged_by_the_check_it_names_as_claimed(
     short_tmp: Path,
 ) -> None:
-    made = served(short_tmp)
+    made = served(short_tmp, by_attempt)
     # It fails every attempt, so the last repair's reply is sent with it.
     fails: dict[str, CheckOutcome] = {f"Answer {n}.": "fail" for n in (1, 2, 3)}
     held = HeldCheck(hashlib.sha256(SCRIPT).hexdigest(), fails)
@@ -174,7 +194,7 @@ def test_a_job_s_run_is_judged_by_the_check_it_names_as_claimed(
 def test_a_job_whose_check_fails_once_is_repaired_and_only_the_repair_is_sent(
     short_tmp: Path,
 ) -> None:
-    made = served(short_tmp)
+    made = served(short_tmp, by_attempt)
     held = HeldCheck(hashlib.sha256(SCRIPT).hexdigest(), {"Answer 1.": "fail"})
     check = FakeCheck({"notes-tidy": held})
     built = made.parts.tooling

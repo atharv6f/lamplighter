@@ -383,6 +383,14 @@ SUMMARY_NOTE = (
 
 PINNED_MESSAGES_LINE = "Your messages from that part, word for word:"
 
+PINNED_EVIDENCE_LINE = (
+    "The check's evidence for the attempt this run repairs, word for word:"
+)
+
+# The lines of the message a repair run reads after its first one.
+REPAIR_LAST_REPLY_LINE = "The last attempt's reply:"
+REPAIR_EVIDENCE_LINE = "The check's evidence:"
+
 PINNED_NOTES_LINE = (
     "Changes whose outcome was not known when their result was written, word for word:"
 )

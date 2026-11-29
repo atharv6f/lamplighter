@@ -8,9 +8,10 @@ from lamplighter.ports import USER_MESSAGE, Event
 def holds_outside_text(event: Event) -> bool:
     """Say whether an event holds text you did not type.
 
-    That is a tool result marked tainted, or a message that is not your own
-    words, such as one you forwarded.
+    That is a tool result marked tainted, a message that is not your own
+    words, such as one you forwarded, or a repair's first message, which
+    the model reads with the last attempt's reply and its check's evidence.
     """
     if event.type == USER_MESSAGE:
-        return is_outside(event.payload)
+        return is_outside(event.payload) or event.payload.get("repair") is not None
     return event.type == TOOL_RESULT and event.payload.get("tainted") is True
