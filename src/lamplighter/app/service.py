@@ -30,7 +30,8 @@ from lamplighter.app.model_set import ModelSet
 from lamplighter.app.owner import Owner, read_owner, zone_of
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.progress import session_progress_lines
-from lamplighter.app.rollout_ticker import RolloutParts, RolloutTicker
+from lamplighter.app.rollout_parts import RolloutParts
+from lamplighter.app.rollout_ticker import RolloutTicker
 from lamplighter.app.safe_mode import SAFE_NOTICE, clear_starts, count_start
 from lamplighter.app.service_status import StatusParts, status_of
 from lamplighter.app.service_undo import answer_undo

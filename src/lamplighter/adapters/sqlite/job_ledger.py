@@ -150,6 +150,24 @@ class SqliteJobLedger:
         )
         return rows if isinstance(rows, Failure) else tuple(map(_row, rows))
 
+    async def ended_between(
+        self, start: str, end: str
+    ) -> tuple[OccurrenceRow, ...] | Failure:
+        """Give every row that ended at or after `start` and before `end`, in order."""
+        # No index: the rollout asks for the rows of one stage, and a scan
+        # of the occurrences is quick. A row not ended has a null, which no
+        # comparison takes.
+        rows = read(
+            self._connection,
+            _SOURCE,
+            lambda connection: connection.execute(
+                f"SELECT {_COLUMNS} FROM occurrences"
+                " WHERE ended_at >= ? AND ended_at < ? ORDER BY ended_at, key",
+                (start, end),
+            ).fetchall(),
+        )
+        return rows if isinstance(rows, Failure) else tuple(map(_row, rows))
+
     async def of_session(self, session_id: str) -> OccurrenceRow | None | Failure:
         """Give the row whose run is that session, or None for any other session."""
         # No index: the service asks once for each session and keeps the

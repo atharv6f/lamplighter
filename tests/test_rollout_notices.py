@@ -2,12 +2,23 @@
 
 import dataclasses
 
-from lamplighter.app.rollout_notices import share_notice, withdrawn_notice
+from lamplighter.app.rollout_notices import (
+    ready_notice,
+    share_notice,
+    withdrawn_notice,
+)
 from lamplighter.ports import ReportWhy
 from tests.rollout_kit import SECOND
 from tests.test_rollout_ticker import the_rule
 
 SHOWN = SECOND[:8]
+
+
+def test_a_ready_candidate_is_named_with_the_commands_to_promote_it() -> None:
+    assert ready_notice(SECOND) == (
+        f"Candidate {SHOWN} is ready. At the Mac: lamplighter loop show {SHOWN},"
+        f" then lamplighter loop promote {SHOWN}."
+    )
 
 
 def test_the_share_is_said_as_the_fewest_runs_in_the_fewest_jobs() -> None:
@@ -30,11 +41,26 @@ def test_each_why_has_its_words_with_the_rule_s_numbers() -> None:
         "too_few_runs": "it did not get enough runs in 28 days",
     }
     for why, said in words.items():
-        assert withdrawn_notice(SECOND, why, rule) == (
+        assert withdrawn_notice(SECOND, why, "shadow", rule) == (
             f"Candidate {SHOWN} was taken off your jobs: {said}. Nothing else changed."
         )
-    assert "more than 1.5 times as much" in withdrawn_notice(SECOND, "cost", rule)
-    whole = dataclasses.replace(rule, shadow_cost_permille=2000)
-    assert "more than 2 times as much" in withdrawn_notice(SECOND, "cost", whole)
+    assert "more than 1.5 times as much" in withdrawn_notice(
+        SECOND, "cost", "shadow", rule
+    )
+    assert "more than 2 times as much" in withdrawn_notice(
+        SECOND, "cost", "share", rule
+    )
+    tripwire = dataclasses.replace(rule, share_tripwire_runs=6, share_tripwire_fails=2)
+    assert withdrawn_notice(SECOND, "tripwire", "share", tripwire) == (
+        f"Candidate {SHOWN} was taken off your jobs: 2 of its first 6 checked"
+        " jobs failed. Nothing else changed."
+    )
     longer = dataclasses.replace(rule, stage_max_days=40)
-    assert "enough runs in 40 days" in withdrawn_notice(SECOND, "too_few_runs", longer)
+    assert "enough runs in 40 days" in withdrawn_notice(
+        SECOND, "too_few_runs", "shadow", longer
+    )
+    # A share report can come before its days run out, so it names no days.
+    assert withdrawn_notice(SECOND, "too_few_runs", "share", longer) == (
+        f"Candidate {SHOWN} was taken off your jobs: it did not get enough"
+        " checked jobs to compare with the config in use. Nothing else changed."
+    )

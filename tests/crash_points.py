@@ -93,7 +93,15 @@ READS: Mapping[str, frozenset[str]] = {
     "TraceSink": frozenset({"leaves_this_mac"}),
     "TraceCursor": frozenset({"read"}),
     "JobLedger": frozenset(
-        {"horizons", "newest_due", "unsettled", "rows", "due_between", "of_session"}
+        {
+            "horizons",
+            "newest_due",
+            "unsettled",
+            "rows",
+            "due_between",
+            "ended_between",
+            "of_session",
+        }
     ),
     "Undoer": frozenset({"changes", "entry_of", "now"}),
     "ExperimentLedger": frozenset({"rows"}),

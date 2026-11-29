@@ -3,11 +3,12 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 from fractions import Fraction
+from typing import Literal
 
 from lamplighter.core.exact_test import fisher_p_worse, millionths_up
 from lamplighter.core.rollout_rule import RolloutRule
 from lamplighter.core.stage_verdict import StageVerdict
-from lamplighter.ports import CheckOutcome, JsonObject, ReportWhy, Surface, WithdrawWhy
+from lamplighter.ports import CheckOutcome, JsonObject, ReportWhy, Surface
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,9 +40,9 @@ class ShareRun:
 
 @dataclass(frozen=True, slots=True)
 class Withdraw:
-    """The share stops by itself, for this reason."""
+    """The share stops by itself: a run met a wall, or the tripwire."""
 
-    why: WithdrawWhy
+    why: Literal["denied", "tripwire"]
 
 
 def share_status(

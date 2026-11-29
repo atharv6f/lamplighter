@@ -225,6 +225,7 @@ from lamplighter.ports.output_id import output_id, read_output_id
 from lamplighter.ports.plain import from_plain, from_stored, to_plain
 from lamplighter.ports.request_check import check_request
 from lamplighter.ports.rollout_check import (
+    candidate_row,
     read_rollout_row,
     refused_rollout_row,
     rollout_row_text,
@@ -346,6 +347,7 @@ __all__ = [
     "WithdrawWhy",
     "WithdrawnMove",
     "read_rollout_row",
+    "candidate_row",
     "refused_rollout_row",
     "MOST_REASON",
     "rollout_row_text",

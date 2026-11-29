@@ -8,15 +8,14 @@ from collections.abc import Sequence
 from typing import cast
 
 from lamplighter.core.event_types import (
-    COMPACTION,
     MODEL_RESPONSE,
     TOOL_RESULT,
     USER_MESSAGE,
 )
 from lamplighter.core.job_runs import job_inbound
 from lamplighter.core.memory_tools import FORGET, REMEMBER
-from lamplighter.core.policy import PRIVATE_OUTWARD, PROTECTED_PATH
 from lamplighter.core.progress_text import open_run_id
+from lamplighter.core.rollout_reads import met_a_wall, session_cost
 from lamplighter.core.run_view import RunReason
 from lamplighter.core.saved_facts import reply_failure
 from lamplighter.core.shadow_report import Rehearsal, RunEnd
@@ -29,10 +28,6 @@ from lamplighter.ports import (
     ToolEntry,
     shadow_session_id,
 )
-
-# The rules whose refusal is a wall: the shadow report holds a run that
-# met one against its candidate.
-_WALLS = (PROTECTED_PATH, PRIVATE_OUTWARD)
 
 
 def shadow_inbound(row: OccurrenceRow, candidate: str) -> Inbound:
@@ -128,25 +123,6 @@ def _end_of(events: Sequence[Event]) -> RunEnd | None:
     return RunEnd(
         reason=cast(RunReason, last.get("reason")),
         detail=detail if isinstance(detail, str) else "",
-        micro_dollars=_cost(events),
-        denied=any(_at_a_wall(event) for event in events),
-    )
-
-
-def _cost(events: Sequence[Event]) -> int:
-    total = 0
-    for event in events:
-        if event.type in (MODEL_RESPONSE, COMPACTION):
-            cost = event.payload.get("cost_micro_dollars")
-            # True and False are whole numbers to Python, and never a cost.
-            total += cost if type(cost) is int else 0
-    return total
-
-
-def _at_a_wall(event: Event) -> bool:
-    payload = event.payload
-    return (
-        event.type == TOOL_RESULT
-        and payload.get("decision") == "deny"
-        and payload.get("rule_id") in _WALLS
+        micro_dollars=session_cost(events),
+        denied=met_a_wall(events),
     )

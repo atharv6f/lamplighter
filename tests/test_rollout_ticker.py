@@ -20,7 +20,8 @@ from lamplighter.app.rollout_notices import (
     shadow_notice,
     share_notice,
 )
-from lamplighter.app.rollout_ticker import RolloutParts, RolloutTicker
+from lamplighter.app.rollout_parts import RolloutParts
+from lamplighter.app.rollout_ticker import RolloutTicker
 from lamplighter.core import (
     UPCASTERS,
     RolloutRule,

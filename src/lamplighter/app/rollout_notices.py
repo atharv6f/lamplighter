@@ -1,9 +1,10 @@
 """The service's notices of the rollout's moves, sent to Telegram."""
 
 from fractions import Fraction
+from typing import Literal
 
 from lamplighter.core import RolloutRule
-from lamplighter.ports import ReportWhy
+from lamplighter.ports import ReportStage, ReportWhy
 
 # How many hex characters of a config id a notice shows.
 SHOWN = 8
@@ -36,17 +37,36 @@ def code_changed_notice(candidate: str) -> str:
     )
 
 
-def withdrawn_notice(candidate: str, why: ReportWhy, rule: RolloutRule) -> str:
-    """Tell you the shadow report took a candidate off your jobs, and why."""
+def ready_notice(candidate: str) -> str:
+    """Tell you a candidate's share report is within limits, for you to promote."""
+    shown = candidate[:SHOWN]
     return (
-        f"Candidate {candidate[:SHOWN]} was taken off your jobs:"
-        f" {_why_words(why, rule)}. Nothing else changed."
+        f"Candidate {shown} is ready. At the Mac: lamplighter loop show {shown},"
+        f" then lamplighter loop promote {shown}."
     )
 
 
-def _why_words(why: ReportWhy, rule: RolloutRule) -> str:
+def withdrawn_notice(
+    candidate: str,
+    why: ReportWhy | Literal["tripwire"],
+    stage: ReportStage,
+    rule: RolloutRule,
+) -> str:
+    """Tell you a rule of `stage` took a candidate off your jobs, and why."""
+    return (
+        f"Candidate {candidate[:SHOWN]} was taken off your jobs:"
+        f" {_why_words(why, stage, rule)}. Nothing else changed."
+    )
+
+
+def _why_words(
+    why: ReportWhy | Literal["tripwire"], stage: ReportStage, rule: RolloutRule
+) -> str:
     # The numbers come from the rule file, so the words change with it.
-    cost_permille = rule.shadow_cost_permille
+    # Each stage has its own cost limit.
+    cost_permille = (
+        rule.shadow_cost_permille if stage == "shadow" else rule.share_cost_permille
+    )
     match why:
         case "failed":
             return "a rehearsal run failed"
@@ -56,7 +76,18 @@ def _why_words(why: ReportWhy, rule: RolloutRule) -> str:
             return "a rehearsal run hit a limit its real run did not"
         case "cost":
             return f"it cost more than {cost_permille / 1000:g} times as much"
+        case "tripwire":
+            return (
+                f"{rule.share_tripwire_fails} of its first"
+                f" {rule.share_tripwire_runs} checked jobs failed"
+            )
         case "worse":
             return "its checks passed less often than the config in use"
-        case "too_few_runs":
+        case "too_few_runs" if stage == "shadow":
             return f"it did not get enough runs in {rule.stage_max_days} days"
+        case "too_few_runs":
+            # A share report says it too as soon as the candidate has its
+            # checked runs, if too few match the config in use's.
+            return (
+                "it did not get enough checked jobs to compare with the config in use"
+            )

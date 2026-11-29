@@ -188,6 +188,7 @@ from lamplighter.core.share_report import (
     share_status,
     share_verdict,
 )
+from lamplighter.core.share_runs import share_run_of
 from lamplighter.core.stage_verdict import StageVerdict
 from lamplighter.core.status_text import (
     SAFE_LINE,
@@ -257,6 +258,7 @@ __all__ = [
     "promotes_by_wait",
     "share_status",
     "share_verdict",
+    "share_run_of",
     "StageVerdict",
     "rollout_rule_hash",
     "packet",
