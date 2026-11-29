@@ -11,7 +11,12 @@ from lamplighter.app.active_config import NO_CONFIG
 from lamplighter.app.config import load_config
 from lamplighter.app.config_files import config_files
 from lamplighter.app.config_record import config_record
-from lamplighter.app.loop_draft import changed_surfaces, main_file, try_draft
+from lamplighter.app.loop_draft import (
+    changed_surfaces,
+    main_file,
+    replaced_sha256,
+    try_draft,
+)
 from lamplighter.app.main import config_store, main
 from lamplighter.ports import (
     CandidateRow,
@@ -20,7 +25,8 @@ from lamplighter.ports import (
     MoveRow,
     config_record_id,
 )
-from tests.config_kit import settings_file
+from tests.config_kit import SKILL, settings_file
+from tests.rollout_kit import THIRD, candidate, gate_passed, override
 from tests.test_loop_propose import NoPut
 from tests.test_loop_try import Landing, NeverRead, Trying
 
@@ -86,7 +92,9 @@ def test_a_draft_that_is_a_candidate_already_is_tried_as_it_is(kit: Trying) -> N
     assert drafted(kit, "other-type", "Another reason.") == 0, kit.said()
     assert kit.rows()[: len(rows)] == rows
     assert [r.kind for r in kit.rows()[len(rows) :]] == ["move"]
-    assert not kit.out.getvalue().startswith("Your draft is candidate")
+    assert kit.out.getvalue().startswith(
+        f"Your draft is candidate {kit.candidate[:12]}: its type and reason stand.\n"
+    )
 
 
 def refused(kit: Trying, failure_type: str = TYPE) -> str:
@@ -189,3 +197,97 @@ def test_a_draft_the_store_cannot_keep_writes_no_row(kit: Trying) -> None:
     assert asyncio.run(try_draft(parts, TYPE, REASON)) == 1
     assert kit.said() == "Full.\n"
     assert kit.rows() == rows
+
+
+def test_a_draft_that_became_the_config_in_use_is_refused(kit: Trying) -> None:
+    kit.append(override(kit.candidate, kit.active))
+    kit.set_setting("max_steps", 1)
+    assert draft_id(kit) == kit.candidate
+    assert refused(kit).startswith("Your draft changes 0 things.")
+
+
+def test_a_draft_that_was_a_candidate_of_another_config_is_refused(
+    kit: Trying,
+) -> None:
+    other = kit.settings.with_name("other.toml")
+    text = kit.settings.read_text()
+    old = next(line for line in text.splitlines() if line.startswith("max_steps ="))
+    other.write_text(text.replace(old, "max_steps = 2"))
+    kit.append(override(kit.put(other), kit.active))
+    # The draft is the kit's candidate, made from the config no longer in use.
+    kit.set_setting("max_steps", 1)
+    assert refused(kit) == (
+        f"Your draft was candidate {kit.candidate[:12]} of another config, and a"
+        " config is a candidate once. Change it, or use lamplighter config use.\n"
+    )
+
+
+def test_a_draft_that_left_out_a_file_of_your_folder_is_refused(
+    kit: Trying, tmp_path: Path
+) -> None:
+    own = tmp_path / "own"
+    skill = own / "skills" / "read-first" / "SKILL.md"
+    skill.parent.mkdir(parents=True)
+    # A header whose name is not its folder's: the reading leaves it out.
+    skill.write_text(SKILL.replace("name: read-first", "name: another-name"))
+    text = kit.settings.read_text()
+    line = next(line for line in text.splitlines() if line.startswith("own_dir ="))
+    kit.settings.write_text(text.replace(line, f'own_dir = "{own}"'))
+    said = refused(kit)
+    assert said.startswith(
+        "Your draft leaves out what your folder holds. Fix it first:\n"
+    )
+    assert "read-first" in said
+
+
+def test_a_draft_while_a_candidate_is_in_rollout_stores_nothing(kit: Trying) -> None:
+    kit.append(candidate(THIRD, kit.active), gate_passed(THIRD, kit.active))
+    kit.set_setting("max_steps", 2)
+    assert refused(kit) == (
+        f"Candidate {THIRD[:12]} is in rollout. Withdraw it first.\n"
+    )
+
+
+def test_a_draft_with_no_reason_is_refused(kit: Trying) -> None:
+    kit.set_setting("max_steps", 2)
+    rows = kit.rows()
+    assert asyncio.run(try_draft(kit.parts(), TYPE, "  ")) == 1
+    assert kit.said() == "Say why with --reason.\n"
+    assert kit.rows() == rows
+
+
+def test_the_replaced_text_is_the_old_configs_main_file() -> None:
+    old = {
+        "AGENTS.md": "a",
+        "settings/run.json": "{}",
+        "skills/read-first/SKILL.md": "s",
+        "skills/read-first/notes.md": "n",
+        "tools/read_file.md": "t",
+    }
+
+    def sha(text: str) -> str:
+        return hashlib.sha256(text.encode()).hexdigest()
+
+    # A change to a skill's reference file replaces the skill's SKILL.md.
+    assert replaced_sha256(old, "skill", "read-first") == sha("s")
+    assert replaced_sha256(old, "tool_description", "read_file") == sha("t")
+    assert replaced_sha256(old, "instructions", "AGENTS.md") == sha("a")
+    assert replaced_sha256(old, "settings", "run") == sha("{}")
+    # A new file replaces nothing.
+    assert replaced_sha256(old, "skill", "new-one") is None
+    assert replaced_sha256(old, "tool_description", "run_command") is None
+    assert replaced_sha256({}, "instructions", "AGENTS.md") is None
+
+
+def test_a_removed_file_and_a_like_named_table_are_their_own_surfaces() -> None:
+    old = {
+        "settings/tools.json": "{}",
+        "skills/read-first/SKILL.md": "s",
+        "tools/read_file.md": "t",
+    }
+    removed = {k: v for k, v in old.items() if k != "tools/read_file.md"}
+    assert changed_surfaces(old, removed) == {("tool_description", "read_file")}
+    table = {**old, "settings/tools.json": "{ }"}
+    assert changed_surfaces(old, table) == {("settings", "tools")}
+    no_skill = {k: v for k, v in old.items() if not k.startswith("skills/")}
+    assert changed_surfaces(old, no_skill) == {("skill", "read-first")}

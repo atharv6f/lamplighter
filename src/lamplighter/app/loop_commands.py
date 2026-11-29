@@ -50,14 +50,16 @@ def add_loop_parts(loop: argparse.ArgumentParser) -> None:
     proposal.add_argument("--surface", required=True, choices=PROPOSED_SURFACES)
     proposal.add_argument("--target", required=True)
     attempt = parts.add_parser(
-        "try", help="put a candidate through the gate, on the dev and held-out sets"
+        "try", help="put a candidate, or your draft, through the gate"
     )
     attempt.add_argument("candidate", nargs="?")
     attempt.add_argument(
         "--draft", action="store_true", help="make your draft a candidate first"
     )
-    attempt.add_argument("--type", dest="failure_type")
-    attempt.add_argument("--reason")
+    attempt.add_argument(
+        "--type", dest="failure_type", help="the failure type your draft is for"
+    )
+    attempt.add_argument("--reason", help="why your draft should do better")
 
 
 async def loop_command(args: argparse.Namespace, parts: LoopParts) -> int:

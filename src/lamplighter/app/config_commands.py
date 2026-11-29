@@ -9,7 +9,7 @@ from typing import TextIO
 
 from lamplighter.app.active_config import NO_CONFIG
 from lamplighter.app.config_files import changed_files, config_files, files_diff
-from lamplighter.app.config_record import draft_record, refused_config
+from lamplighter.app.config_record import read_draft, refused_config
 from lamplighter.app.stored_configs import LEAST_PREFIX, stored_id
 from lamplighter.core import typed_answer
 from lamplighter.ports import (
@@ -127,7 +127,7 @@ async def use_draft(parts: ConfigParts, reason: str) -> int:
     if parts.ask is None:
         parts.errors.write(NEEDS_TERMINAL + "\n")
         return 1
-    draft = draft_record(parts.settings, parts.errors)
+    draft = _draft(parts)
     if isinstance(draft, str):
         parts.errors.write(f"Your draft does not load: {draft}\n")
         return 1
@@ -228,6 +228,16 @@ async def _put_in_use(
     return 0
 
 
+def _draft(parts: ConfigParts) -> JsonObject | str:
+    # What reading left out is said, since it is not in the draft.
+    draft = read_draft(parts.settings)
+    if isinstance(draft, str):
+        return draft
+    for line in draft.left_out:
+        parts.errors.write(line + "\n")
+    return draft.record
+
+
 async def _active_record(
     parts: ConfigParts, state: RolloutState
 ) -> JsonObject | Failure | None:
@@ -264,7 +274,7 @@ def _move_name(row: RolloutRow) -> str:
 
 
 def _print_draft(parts: ConfigParts, active: JsonObject | None) -> None:
-    draft = draft_record(parts.settings, parts.errors)
+    draft = _draft(parts)
     if isinstance(draft, str):
         parts.out.write(f"Your draft does not load: {draft}\n")
         return

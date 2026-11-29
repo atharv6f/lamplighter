@@ -13,7 +13,7 @@ import hashlib
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, TextIO, cast
+from typing import Any, cast
 
 from lamplighter.adapters.builtin_tools import ToolSettings, builtin_entries
 from lamplighter.app.config import (
@@ -115,20 +115,26 @@ def config_record(config: Config) -> JsonObject:
     }
 
 
-def draft_record(settings: Path, errors: TextIO) -> JsonObject | str:
-    """Give the record of your draft: the settings file and your own folder.
+@dataclass(frozen=True, slots=True)
+class Draft:
+    """Your draft's record, and each line of what reading your own folder left out."""
 
-    It gives why they do not load, in words, when they do not. What the
-    reading left out of your own folder is written to `errors`, since it
-    is not in the draft.
+    record: JsonObject
+    left_out: tuple[str, ...]
+
+
+def read_draft(settings: Path) -> Draft | str:
+    """Read your draft: the settings file and your own folder.
+
+    It gives why they do not load, in words, when they do not. A skill or
+    tool description that the reading left out is not in the record, and
+    `left_out` says why each was.
     """
     try:
         config = load_config(settings)
     except ValueError as error:
         return str(error)
-    for line in config.own.refused:
-        errors.write(line + "\n")
-    return config_record(config)
+    return Draft(config_record(config), tuple(config.own.refused))
 
 
 def refused_config(record: JsonObject) -> Failure | None:
