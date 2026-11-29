@@ -25,6 +25,7 @@ from lamplighter.ports.derived_ids import (
     inbound_event_id,
     job_session_id,
     out_id_for,
+    session_id_for,
     span_id_for,
     trace_id_for,
 )
@@ -196,6 +197,7 @@ __all__ = [
     "job_hash",
     "job_json",
     "job_session_id",
+    "session_id_for",
     "approval_code",
     "read_jobs_file",
     "file_hash",

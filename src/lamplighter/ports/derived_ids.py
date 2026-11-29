@@ -58,6 +58,15 @@ def job_session_id(key: str) -> str:
     return _hash(["job_session", key])
 
 
+def session_id_for(channel: str, native_id: str) -> str:
+    """Give the session a chat's message starts when it has no current session.
+
+    A message given again after a kill starts the same session, so the
+    session saved as current before the kill is the one it names.
+    """
+    return _hash(["session", channel, native_id])
+
+
 def bench_answer_id(approval_id: str) -> str:
     """Give the event id of the bench's answer to one question in a trial."""
     return _hash(["bench_answer", approval_id])

@@ -4,12 +4,14 @@ It holds a queue of updates and gives them as Telegram does: a poll with an
 offset confirms every update below it, and those are gone for good. A test
 can plan the next answers to a method, such as a 409 or a cut connection,
 and read back every call with its body. A poll that finds nothing left
-raises `Drained`, which ends a test's reading as a stop of the service would.
+and would wait for more raises `Drained`, which ends a test's reading as a
+stop of the service would.
 """
 
 import asyncio
 import json
 from collections import Counter, deque
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -80,6 +82,8 @@ class FakeBotApi:
         self._planned: dict[str, deque[Planned]] = {}
         self._next_update = 801
         self._next_message = 61
+        # Called after a poll has confirmed the updates below its offset.
+        self.after_poll: Callable[[], None] = lambda: None
 
     def message(
         self,
@@ -218,7 +222,9 @@ class FakeBotApi:
         offset = body.get("offset")
         if offset is not None:
             self.queue = [u for u in self.queue if u["update_id"] >= offset]
-        if not self.queue:
+        self.after_poll()
+        # Only a poll that would wait for more ends a test's reading.
+        if not self.queue and body.get("timeout", 0) > 0:
             raise Drained
         return list(self.queue[:100])
 

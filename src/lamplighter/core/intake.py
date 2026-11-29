@@ -1,14 +1,36 @@
 """Saves each arriving message in the inbox before the channel is told it arrived."""
 
 import logging
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from contextlib import aclosing
+from dataclasses import dataclass
 
+from lamplighter.core.conversation_routing import RouteDeps, route
 from lamplighter.core.next_move import is_stop
 from lamplighter.core.running_sessions import RunningSessions
-from lamplighter.ports import Channel, Failure, Inbound, Inbox
+from lamplighter.ports import Channel, Failure, Inbound, Inbox, session_id_for
 
+NEW_SESSION = "New session."
+NOT_OPEN = "That question is not open. This press changed nothing."
+_TAKEN = ("message", "approval_answer")
 _log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True, slots=True)
+class ChatIntake:
+    """What the intake of a channel whose chats are not sessions uses.
+
+    `tell` sends a line straight to the chat, not through the outbox, and
+    `status` gives the status text.
+    """
+
+    channel: Channel
+    inbox: Inbox
+    routes: RouteDeps
+    running: RunningSessions
+    wake: Callable[[], None]
+    tell: Callable[[str], Awaitable[None]]
+    status: Callable[[], Awaitable[str]]
 
 
 async def take(
@@ -20,13 +42,14 @@ async def take(
 ) -> Failure | None:
     """Save one message, then tell the channel, then wake the driver.
 
-    Only a message and a stop are let in, and only from a verified sender.
+    Only a message, a stop and a press of a question are let in, and only
+    from a verified sender.
     Anything else is acked and dropped, so it can never start a run. A new
     stop also raises its session's stop flag, before the ack, so a slow ack
     cannot delay it. A message the inbox can never save is acked and
     dropped. Any other `Failure` from the inbox is returned.
     """
-    if inbound.kind != "message" and not is_stop(inbound):
+    if inbound.kind not in _TAKEN and not is_stop(inbound):
         _log.warning("A %s that this version does not take was dropped.", inbound.kind)
         await channel.ack(inbound.native_id)
         return None
@@ -71,3 +94,50 @@ async def run_intake(
         return None
     finally:
         input_ended()
+
+
+async def take_from_chat(inbound: Inbound, intake: ChatIntake) -> Failure | None:
+    """Handle one message from a chat: a command, or a message routed and saved.
+
+    `/new` saves a new current session for the chat, then confirms it, then
+    says so. `/status` answers, then confirms it. Anything else is routed
+    to its session, then saved as `take` saves it. A press of a question
+    that is not open is confirmed, dropped and answered.
+    """
+    channel = intake.channel
+    if not inbound.sender.verified:
+        _log.warning("A message from a sender who is not verified was dropped.")
+        await channel.ack(inbound.native_id)
+        return None
+    if inbound.kind == "command" and inbound.command == "new":
+        fresh = session_id_for(inbound.channel, inbound.native_id)
+        saved = await intake.routes.conversations.set_current(
+            inbound.channel, inbound.conversation, fresh
+        )
+        if isinstance(saved, Failure):
+            return saved
+        await channel.ack(inbound.native_id)
+        await intake.tell(NEW_SESSION)
+        return None
+    if inbound.kind == "command" and inbound.command == "status":
+        await intake.tell(await intake.status())
+        await channel.ack(inbound.native_id)
+        return None
+    routed = await route(inbound, intake.routes)
+    if isinstance(routed, Failure):
+        return routed
+    if routed is None:
+        await channel.ack(inbound.native_id)
+        await intake.tell(NOT_OPEN)
+        return None
+    return await take(routed, intake.inbox, channel, intake.running, intake.wake)
+
+
+async def run_chat_intake(intake: ChatIntake) -> Failure | None:
+    """Handle every message the channel gives, until the inbox or the routing fails."""
+    async with aclosing(intake.channel.receive()) as arriving:
+        async for inbound in arriving:
+            failed = await take_from_chat(inbound, intake)
+            if failed is not None:
+                return failed
+    return None
