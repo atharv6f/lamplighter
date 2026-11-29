@@ -20,12 +20,23 @@ check refuses fails the test, with the place it was saved.
 - `test_after_a_trim` and `test_after_a_compaction`: a limit of 12,000
   tokens, and a step right after the reduction, in a tool loop whose
   newest reply lost its reasoning to it. Both must be accepted and whole.
-  About 10 to 55 cents each, by how many steps the real model takes to
-  reach the limit, and never more than 60 cents. The real estimate counts
-  most text high, so the history must grow past the real count first.
+  Two short scripted steps, then the real model reads pages of 4,000 and
+  2,000 characters until the limit, about 4 and 10 to 20 steps. About
+  15 cents and 30 to 80 cents, and never more than $1 each. The real
+  estimate counts most text high, so the history must grow past the real
+  count first.
 - `test_compaction`: a made-up history of about 60,000 tokens is summed
   up. The summary must be whole and under its cap, and the next step must
   read the front from the cache. About 30 to 50 cents.
+
+A long scripted reply is kept out of every history the real model reads
+before a summary: five of 3,000 characters were refused by the API's
+check for reasoning written out as text, though two of 200 were not.
+
+A cache read is measured by the hints, not by a count of the front: no
+hint comes before the end of the system text, so any read of the cache
+reads the whole front. A count of the front alone takes
+in some of the API's own wrapping, which the cache does not count.
 """
 
 import asyncio
@@ -62,7 +73,6 @@ from lamplighter.ports import (
     Event,
     Failure,
     JsonObject,
-    Message,
     ModelClient,
     ModelEvent,
     ModelProfile,
@@ -255,21 +265,9 @@ def replies(events: Sequence[Event]) -> list[tuple[Event, Reply]]:
     ]
 
 
-async def front_tokens(client: ModelClient) -> int:
-    """Count the front alone: a request with it, less the same request without it."""
-    asked = ModelRequest(
-        system=(FRONT_TEXT,),
-        messages=(Message("user", (TextPart("Hi."),)),),
-        tools=(READ_PAGE,),
-        max_output=100,
-        cache_hints=(),
-        deadline_ms=60_000,
-        retries=2,
-    )
-    whole = await client.count_tokens(asked)
-    without = await client.count_tokens(dataclasses.replace(asked, system=(), tools=()))
-    assert isinstance(whole, int) and isinstance(without, int), (whole, without)
-    return whole - without
+def reads_the_front(read: int | None) -> bool:
+    """Say whether a cache read took in the front, as the docstring explains."""
+    return isinstance(read, int) and read > 0
 
 
 def show(events: Sequence[Event], played: Played) -> None:
@@ -341,7 +339,7 @@ def reasoning_lost(reply: Reply) -> int:
 
 
 def test_three_steps(config: Config) -> None:
-    async def measured() -> tuple[tuple[Event, ...], int, Played]:
+    async def measured() -> tuple[tuple[Event, ...], Played]:
         models = build_models(config, os.environ["ANTHROPIC_API_KEY"], SystemClock())
         try:
             live = models.clients[config.default_model().name]
@@ -349,19 +347,19 @@ def test_three_steps(config: Config) -> None:
             spec = spec_for(config, config.context.max_prompt_tokens, 5, 200_000)
             for number, word in enumerate(("one", "two", "three")):
                 await played.run(spec, f"Say {word}. Use no tool.", f"m{number}")
-            return await played.events(), await front_tokens(live), played
+            return await played.events(), played
         finally:
             await models.close()
 
-    events, front, played = asyncio.run(measured())
+    events, played = asyncio.run(measured())
     show(events, played)
     no_refusal(events)
     read = [
         reply.usage.cache_read if reply.usage else None for _, reply in replies(events)
     ]
-    print(f"front {front} tokens, cache reads {read}")
+    print(f"cache reads {read}")
     assert len(read) == 3
-    assert all(isinstance(n, int) and n >= front for n in read[1:]), (front, read)
+    assert all(reads_the_front(n) for n in read[1:]), read
 
 
 def at_twelve_thousand(
@@ -372,7 +370,7 @@ def at_twelve_thousand(
         try:
             live = models.clients[config.default_model().name]
             played = Played(live, seed, page, stop_on)
-            await played.run(spec_for(config, 12_000, 40, 600_000), ASK, "m1")
+            await played.run(spec_for(config, 12_000, 40, 1_000_000), ASK, "m1")
             return await played.events(), played
         finally:
             await models.close()
@@ -392,9 +390,9 @@ def test_after_a_trim(config: Config) -> None:
 
 
 def test_after_a_compaction(config: Config) -> None:
-    # Short results, which no trim stubs, and long notes, which only a
-    # summary can take out.
-    events, played = at_twelve_thousand(config, seed_steps(5, 3_000), 480, COMPACTION)
+    # The real model's own copies of the pages, which no trim stubs, grow
+    # the history until only a summary can take them out.
+    events, played = at_twelve_thousand(config, seed_steps(2, 200), 2_000, COMPACTION)
     check_summary(events, played)
     before, after = around(events, COMPACTION)
     assert reasoning_lost(before), "inconclusive: the reply before had no reasoning"
@@ -404,18 +402,18 @@ def test_after_a_compaction(config: Config) -> None:
 def test_compaction(config: Config) -> None:
     # About 200,000 characters of notes, all scripted, so the summary call
     # is the first live call and the step after it the second.
-    async def measured() -> tuple[tuple[Event, ...], int, Played]:
+    async def measured() -> tuple[tuple[Event, ...], Played]:
         models = build_models(config, os.environ["ANTHROPIC_API_KEY"], SystemClock())
         try:
             live = models.clients[config.default_model().name]
             played = Played(live, seed_steps(80, 3_000), 300, COMPACTION)
             limit = config.context.max_prompt_tokens
             await played.run(spec_for(config, limit, 100, 1_000_000), ASK, "m1")
-            return await played.events(), await front_tokens(live), played
+            return await played.events(), played
         finally:
             await models.close()
 
-    events, front, played = asyncio.run(measured())
+    events, played = asyncio.run(measured())
     show(events, played)
     no_refusal(events)
     asked = next(event for event in events if event.type == "compaction_request")
@@ -425,5 +423,5 @@ def test_compaction(config: Config) -> None:
     assert after, "no step after the summary"
     check_accepted(after[0])
     read = after[0].usage.cache_read if after[0].usage else None
-    print(f"front {front} tokens, the step after the summary read {read}")
-    assert isinstance(read, int) and read >= front
+    print(f"the step after the summary read {read}")
+    assert reads_the_front(read), read
