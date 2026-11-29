@@ -235,7 +235,7 @@ def load_config(path: Path) -> Config:
     checkout = str(checked_checkout(REPO_ROOT))
     check_across(store, tools, context, checks, (settings_dir, checkout))
     apart = _code_apart(store.dir, tools.work_dir, tools.scratch_dir, checks)
-    code = read_code(code_table, home, apart)
+    code = read_code(code_table, home, apart, _code_protected(settings_dir, checkout))
     on_ladders = {name for route in routes for name in route.models}
     profiles = {
         entry.name: entry.profile for entry in models if entry.name in on_ladders
@@ -326,6 +326,8 @@ def read_place(path: Path) -> Place:
     store = dataclasses.replace(store, dir=str(store_folder(store.dir, home)))
     checks = CheckSettings(str(checks_dir))
     apart = _code_apart(store.dir, str(work_dir), str(scratch_dir), checks)
+    settings_dir = str(path.resolve().parent)
+    checkout = str(checked_checkout(REPO_ROOT))
     return Place(
         store=store,
         traces=traces,
@@ -336,9 +338,11 @@ def read_place(path: Path) -> Place:
         own_dir=str(own_dir),
         checks=checks,
         service=service,
-        settings_dir=str(path.resolve().parent),
-        checkout=str(checked_checkout(REPO_ROOT)),
-        code=read_code(plain.get("code"), home, apart),
+        settings_dir=settings_dir,
+        checkout=checkout,
+        code=read_code(
+            plain.get("code"), home, apart, _code_protected(settings_dir, checkout)
+        ),
     )
 
 
@@ -546,6 +550,10 @@ def _code_apart(
         "tools.scratch_dir": scratch_dir,
         "checks.scratch_dir": checks.scratch_dir,
     }
+
+
+def _code_protected(settings_dir: str, checkout: str) -> dict[str, str]:
+    return {"the settings file's folder": settings_dir, "the checkout": checkout}
 
 
 def _check_protected(folders: dict[str, Path], protected: tuple[str, str]) -> None:
