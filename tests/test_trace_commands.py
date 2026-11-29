@@ -292,8 +292,9 @@ def test_the_report_prints_the_day_from_the_store(
         "Runs ended: 3 (1 done, 1 failed, 1 limit)",
         "Steps: 5",
     ]
-    assert len(lines) == 24
+    assert len(lines) == 25
     assert "Questions and refusals: none" in lines
+    assert "Checks: none" in lines
 
 
 @pytest.mark.parametrize(

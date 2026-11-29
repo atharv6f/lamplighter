@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from lamplighter.core import DayReport
+from lamplighter.core.harness_texts import CHECK_NOT_RUN
 from lamplighter.ports import Event, Failure, TextPart
 from tests.span_kit import START, MadeUpLog, MadeUpRun, tool_call
 
@@ -75,6 +76,7 @@ def test_a_made_up_day_gives_every_line_of_the_report() -> None:
         "  run limit: seconds: 1",
         "  tool tool_error: 1",
         "Questions and refusals: none",
+        "Checks: none",
         "Runs:",
         "  07:35:13 done, 2 steps, 2 tool calls, cache 26.7%, $0.002468,"
         " session sess-a run run-1",
@@ -99,6 +101,7 @@ def test_a_day_with_no_events_says_so_on_every_line() -> None:
         "By model: none",
         "Errors by kind: none",
         "Questions and refusals: none",
+        "Checks: none",
         "Runs: none",
     ]
 
@@ -297,7 +300,7 @@ QUESTIONS = [
 
 def section(lines: list[str]) -> list[str]:
     start = next(n for n, line in enumerate(lines) if line.startswith("Questions"))
-    end = next(n for n, line in enumerate(lines) if n > start and "Runs" in line)
+    end = next(n for n, line in enumerate(lines) if line.startswith("Checks"))
     return lines[start:end]
 
 
@@ -332,4 +335,54 @@ def test_with_only_refusals_the_question_lines_are_left_out() -> None:
     assert section(report(log.events)) == [
         "Questions and refusals:",
         "  Refused by rule: private_outward 1",
+    ]
+
+
+# The verdicts of the day's checks.
+
+
+def judged(run: MadeUpRun, outcome: str, text: str, **more: Any) -> None:
+    evidence = [{"kind": "note", "text": text, "ref": None}]
+    run.add("check_verdict", {"outcome": outcome, "evidence": evidence}, **more)
+
+
+def checks(lines: list[str]) -> list[str]:
+    start = next(n for n, line in enumerate(lines) if line.startswith("Checks"))
+    end = next(n for n, line in enumerate(lines) if line.startswith("Runs:"))
+    return lines[start:end]
+
+
+def test_the_checks_count_each_outcome_and_the_unknowns_by_why() -> None:
+    log = MadeUpLog()
+    verdicts = [
+        ("pass", "1 change, and it happened."),
+        ("pass", "The run changed nothing."),
+        ("fail", "write_file notes/a.md: it did not happen."),
+        ("unknown", f"{CHECK_NOT_RUN}: the run ended limit, steps."),
+        ("unknown", f"{CHECK_NOT_RUN}: the run ended cancelled."),
+        ("unknown", "write_file notes/b.md: its outcome is not known."),
+    ]
+    for n, (outcome, text) in enumerate(verdicts):
+        run = log.run("sess-a", f"run-{n}")
+        run.start()
+        judged(run, outcome, text)
+        run.end()
+    assert checks(report(log.events)) == [
+        "Checks:",
+        "  pass 2, fail 1",
+        "  unknown 3 (not run 2, the check could not tell 1)",
+    ]
+
+
+def test_a_verdict_counts_on_the_day_it_was_saved() -> None:
+    log = MadeUpLog()
+    run = log.run()
+    run.start(at_ms=at("2026-11-26T23:59:58"))
+    judged(run, "fail", "Wrong.", at_ms=at("2026-11-27T00:00:01"))
+    run.end(at_ms=at("2026-11-27T00:00:02"))
+    assert checks(report(log.events)) == ["Checks: none"]
+    assert checks(report(log.events, "2026-11-27")) == [
+        "Checks:",
+        "  pass 0, fail 1",
+        "  unknown 0 (not run 0, the check could not tell 0)",
     ]

@@ -856,8 +856,8 @@ def test_a_chat_sends_the_spans_of_its_runs_and_its_cursor_ends_at_the_log_end(
 
     assert (code, errors) == (0, "")
     assert {span.span_id: span for span in sink.held} == truth
-    # Two runs, each a run, a step and a model call.
-    assert len(truth) == promised_spans(events) == 6
+    # Two runs, each a run, a step, a model call and a check.
+    assert len(truth) == promised_spans(events) == 8
     assert cursor_at(cursor) == events[-1].pos
 
 

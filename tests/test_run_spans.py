@@ -822,6 +822,9 @@ TABLE = [
     "gen_ai.usage.input_tokens",
     "gen_ai.usage.output_tokens",
     "lamp.action_class",
+    "lamp.check.id",
+    "lamp.check.outcome",
+    "lamp.check.strength",
     "lamp.config_id",
     "lamp.context.estimate",
     "lamp.context.limit",
@@ -939,6 +942,98 @@ def test_a_trim_marks_the_next_step_and_a_marker_with_no_step_after_marks_the_ru
     }
 
 
+# The check's verdict.
+
+
+def checked_run(outcome: str = "pass") -> MadeUpRun:
+    """A step whose reply ends the run, then the check of that reply."""
+    run = MadeUpLog().run()
+    run.start()
+    run.request()
+    reply = run.reply(TextPart(text="All done."))
+    run.checked(reply, outcome)
+    run.ready()
+    run.end()
+    return run
+
+
+def stopped_before_its_check() -> MadeUpRun:
+    """A run whose end batch saved the verdict of a check that did not run."""
+    run = MadeUpLog().run()
+    run.start()
+    run.request()
+    run.reply(tool_call("c1", "note", n=1), reason="tool_calls")
+    run.add("cancelled", {})
+    run.checked(None, "unknown")
+    run.ready("Stopped.", "cancelled")
+    run.end("cancelled")
+    return run
+
+
+CHECKED = {
+    names.CHECK_OUTCOME: "fail",
+    names.CHECK_STRENGTH: "necessary_only",
+    names.CHECK_ID: "claims",
+}
+
+
+def test_a_checked_run_has_a_check_span_from_the_reply_to_the_verdict() -> None:
+    run = checked_run("fail")
+    _, _, _, reply, verdict, *_ = run.events
+    whole = spans(run)
+    assert [(made.pos, made.span.kind) for made in whole] == [
+        (reply.pos, "model"),
+        (verdict.pos, "check"),
+        (run.events[-1].pos, "step"),
+        (run.events[-1].pos, "run"),
+    ]
+    check, whole_run = one(run, "check"), one(run, "run")
+    assert check.span_id == span_id_for(SPAN_LAYOUT, "run-1", "check", verdict.event_id)
+    assert check.parent_id == whole_run.span_id
+    assert check.name == "check" and check.error is None
+    assert ends(check) == (at(reply.pos), at(verdict.pos))
+    assert check.attributes == {
+        names.CONVERSATION_ID: "sess-a",
+        names.RUN_ID: "run-1",
+        names.CONFIG_ID: CONFIG,
+        names.LAYOUT: SPAN_LAYOUT,
+        names.SEQ: verdict.seq,
+        **CHECKED,
+    }
+    assert whole_run.attributes.items() >= CHECKED.items()
+
+
+def test_a_verdict_of_a_check_that_did_not_run_is_on_the_run_span_only() -> None:
+    run = stopped_before_its_check()
+    assert of_kind(run, "check") == []
+    assert (
+        one(run, "run").attributes.items()
+        >= {
+            names.CHECK_OUTCOME: "unknown",
+            names.CHECK_STRENGTH: "necessary_only",
+            names.CHECK_ID: "claims",
+        }.items()
+    )
+
+
+def test_a_run_from_before_checks_has_no_check_on_its_spans() -> None:
+    run = plain_run()
+    assert of_kind(run, "check") == []
+    assert not any(
+        name.startswith("lamp.check.") for name in one(run, "run").attributes
+    )
+
+
+def test_a_verdict_is_whole_before_the_run_and_the_run_holds_it() -> None:
+    run = checked_run()
+    verdict = next(e for e in run.events if e.type == "check_verdict")
+    upto = [e for e in run.events if e.pos <= verdict.pos]
+    assert [made.span.kind for made in spans_of_run(upto)] == ["model", "check"]
+    check, whole_run = one(run, "check"), one(run, "run")
+    assert whole_run.start_ms <= check.start_ms
+    assert ends(check)[1] <= ends(whole_run)[1]
+
+
 # The rules every run keeps.
 
 LOGS: dict[str, Callable[[], MadeUpRun]] = {
@@ -952,6 +1047,8 @@ LOGS: dict[str, Callable[[], MadeUpRun]] = {
     "failed tools": failed_tools,
     "three replies": three_replies,
     "everything": everything,
+    "checked": checked_run,
+    "stopped before its check": stopped_before_its_check,
     **{f"reported {name!r}": (lambda n=name: reported(n)) for name in LEFT_OUT},
 }
 
