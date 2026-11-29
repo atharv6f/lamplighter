@@ -24,13 +24,14 @@ class PassedRun:
     `first_message` is None for a run that no message of yours started.
     `reply` is the text as it was delivered, with its footer. `reply_seqs`
     are the seqs of the run's model replies, which name its changes in the
-    effect ledger, and `end_seq` is the seq of its `run_end`.
+    effect ledger. `end_pos` is the place in the log of its `run_end`,
+    which no other event ever takes, even after the session is deleted.
     """
 
     session_id: str
     run_id: str
     ended_at: str
-    end_seq: int
+    end_pos: int
     first_message: str | None
     reply: str
     verdict: CheckVerdict
@@ -90,7 +91,7 @@ class PassedRuns:
                 session_id=end.session_id,
                 run_id=end.run_id,
                 ended_at=end.at,
-                end_seq=end.seq,
+                end_pos=end.pos,
                 first_message=run.first_message,
                 reply=run.reply,
                 verdict=verdict,

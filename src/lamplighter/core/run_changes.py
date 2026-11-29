@@ -1,6 +1,6 @@
 """Works out a run's changes from the effect ledger's rows. Pure."""
 
-from collections.abc import Sequence
+from collections.abc import Sequence, Set
 
 from lamplighter.core.claim_check import SHELL
 from lamplighter.core.run_view import RunView
@@ -13,7 +13,17 @@ def changes_of_run(view: RunView, effects: Sequence[Effect]) -> tuple[Change, ..
     `effects` are the session's rows. A change of the run is a row whose
     reply is one of the run's whole replies and whose class is not read.
     """
-    replies = {call.reply_seq for call in view.calls}
+    return changes_of_replies({call.reply_seq for call in view.calls}, effects)
+
+
+def changes_of_replies(
+    replies: Set[int], effects: Sequence[Effect]
+) -> tuple[Change, ...]:
+    """Give the changes the model replies at those seqs asked for, by effect id.
+
+    `effects` are the session's rows. A change is a row whose reply is one
+    of `replies` and whose class is not read.
+    """
     return tuple(
         change_of(effect)
         for effect in sorted(effects, key=lambda effect: effect.effect_id)

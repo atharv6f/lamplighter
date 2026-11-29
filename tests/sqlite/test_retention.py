@@ -375,6 +375,33 @@ def test_an_event_saved_between_the_export_and_the_delete_stops_the_delete(
     )
 
 
+def test_a_delete_stopped_in_its_transaction_leaves_the_audit_packets(
+    store: Store, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The packets go only after the rows: an audit that wrote one while
+    # the delete ran would otherwise see the session still there.
+    import lamplighter.adapters.sqlite.retention as retention
+
+    real_export = retention.export_session
+
+    async def export_then_write(
+        connection: sqlite3.Connection,
+        blobs: FileBlobStore,
+        session_id: str,
+        folder: Path,
+        clock: FakeClock,
+    ) -> ExportReport | Failure:
+        report = await real_export(connection, blobs, session_id, folder, clock)
+        assert await store.log.append("sess-a", [note("late")], 3) == 4
+        return report
+
+    monkeypatch.setattr(retention, "export_session", export_then_write)
+    (store.audit_dir / "sess-a").mkdir(parents=True)
+    (store.audit_dir / "sess-a" / "run-1.txt").write_text("Made-up packet.\n")
+    assert failure_of(store.delete("sess-a", tmp_path / "out")).kind == "conflict"
+    assert (store.audit_dir / "sess-a" / "run-1.txt").exists()
+
+
 def test_a_delete_leaves_no_copy_of_the_rows_in_the_file(
     store: Store, tmp_path: Path
 ) -> None:

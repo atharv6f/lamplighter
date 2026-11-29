@@ -3,7 +3,7 @@
 from lamplighter.core import harness_texts
 from lamplighter.core.approval_step import Waiting
 from lamplighter.core.arguments_check import problems, unsupported
-from lamplighter.core.audit_packet import changes_of_passed_run, packet_text
+from lamplighter.core.audit_packet import packet_text
 from lamplighter.core.audit_report import audit_lines, iso_week
 from lamplighter.core.audit_sample import PassedRun, PassedRuns, audit_sample
 from lamplighter.core.chat_session import Wake, drive
@@ -45,6 +45,7 @@ from lamplighter.core.recovery import UnfinishedSession, UnfinishedWork, unfinis
 from lamplighter.core.reply import Reply, fold_reply
 from lamplighter.core.route_step import ask_health
 from lamplighter.core.route_table import NamedModel, Route, RouteWhen
+from lamplighter.core.run_changes import changes_of_replies
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_ending import TurnEnd
 from lamplighter.core.run_spans import SPAN_LAYOUT
@@ -66,8 +67,8 @@ __all__ = [
     "PassedRuns",
     "audit_lines",
     "audit_sample",
-    "changes_of_passed_run",
     "packet_text",
+    "changes_of_replies",
     "iso_week",
     "wilson_bounds",
     "wilson_text",

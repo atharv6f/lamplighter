@@ -4,11 +4,11 @@ import asyncio
 import hashlib
 import io
 import os
+import shutil
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
 
 import pytest
 
@@ -219,33 +219,127 @@ def test_what_a_run_said_is_shown_with_each_control_character_as_an_escape(
     assert "Made-up \\x1b[2J words" in packet.read_text()
 
 
-class _GoneAfterTheLook:
-    """A log whose session is deleted once the audit has read it."""
+class _DeletedAfter:
+    """A log whose session the service deletes once the audit has read `reads` times.
 
-    def __init__(self, log: EventLog) -> None:
+    The delete commits and then removes the session's packets, as
+    `store delete` does. The audit reads twice to gather the runs, and
+    once more to see that the run's session is still there.
+    """
+
+    def __init__(self, log: EventLog, packets: Path, reads: int) -> None:
         self._log = log
+        self._packets = packets
+        self._reads = reads
 
     async def tail(self, after_pos: int, limit: int) -> tuple[Event, ...] | Failure:
-        return await self._log.tail(after_pos, limit)
-
-    async def read(self, session_id: str, after_seq: int) -> tuple[Event, ...]:
-        return ()
-
-    def __getattr__(self, name: str) -> Any:
-        return getattr(self._log, name)
+        events = await self._log.tail(after_pos, limit)
+        assert not isinstance(events, Failure)
+        self._reads -= 1
+        if self._reads >= 0:
+            if self._reads == 0:
+                shutil.rmtree(self._packets, ignore_errors=True)
+            return events
+        return tuple(event for event in events if event.session_id != SESSION)
 
 
 def test_a_session_deleted_while_you_looked_keeps_no_label_and_no_packet(
     tmp_path: Path,
 ) -> None:
     made = audit(tmp_path, "r")
-    made.log = _GoneAfterTheLook(made.loop.log)  # type: ignore[assignment]
+    made.log = _DeletedAfter(made.loop.log, made.store / "audit" / SESSION, 2)  # type: ignore[assignment]
     assert made.run() == 0
     assert made.labels() == []
     assert not (made.store / "audit" / SESSION).exists()
     assert f"Session {SESSION} was deleted, so no label is kept." in (
         made.out.getvalue()
     )
+
+
+def test_a_session_deleted_just_after_the_look_again_leaves_no_packet(
+    tmp_path: Path,
+) -> None:
+    # The label is kept, as the session was there when it was looked at
+    # again, and the delete removes the packet that was written before.
+    made = audit(tmp_path, "r")
+    made.log = _DeletedAfter(made.loop.log, made.store / "audit" / SESSION, 3)  # type: ignore[assignment]
+    assert made.run() == 0
+    assert len(made.labels()) == 1
+    assert not (made.store / "audit" / SESSION).exists()
+
+
+class _StartedAgain:
+    """A log whose session is deleted and run again under the same id while you look.
+
+    The events come back at new places in the log, as places are never
+    used twice, once the audit has gathered the runs.
+    """
+
+    def __init__(self, log: EventLog) -> None:
+        self._log = log
+        self._reads = 2
+
+    async def tail(self, after_pos: int, limit: int) -> tuple[Event, ...] | Failure:
+        self._reads -= 1
+        if self._reads >= 0:
+            return await self._log.tail(after_pos, limit)
+        events = await self._log.tail(0, 1_000)
+        assert not isinstance(events, Failure)
+        moved = [replace(event, pos=event.pos + 1_000) for event in events]
+        return tuple(event for event in moved if event.pos > after_pos)[:limit]
+
+
+def test_a_session_deleted_and_started_again_under_its_id_keeps_no_label(
+    tmp_path: Path,
+) -> None:
+    made = audit(tmp_path, "r")
+    made.log = _StartedAgain(made.loop.log)  # type: ignore[assignment]
+    assert made.run() == 0
+    assert made.labels() == []
+    assert not (made.store / "audit" / SESSION).exists()
+    assert f"Session {SESSION} was deleted, so no label is kept." in (
+        made.out.getvalue()
+    )
+
+
+class _OneAtATime:
+    """A log that gives one event at a time, as a log may give fewer than asked."""
+
+    def __init__(self, log: EventLog) -> None:
+        self._log = log
+
+    async def tail(self, after_pos: int, limit: int) -> tuple[Event, ...] | Failure:
+        return await self._log.tail(after_pos, 1)
+
+
+def test_the_runs_are_gathered_however_few_events_each_read_gives(
+    tmp_path: Path,
+) -> None:
+    made = audit(tmp_path, "r")
+    made.log = _OneAtATime(made.loop.log)  # type: ignore[assignment]
+    assert made.run() == 0
+    assert len(made.labels()) == 1
+
+
+def test_files_a_kill_left_that_no_label_names_are_removed_first(
+    tmp_path: Path,
+) -> None:
+    made = audit(tmp_path, "r")
+    assert made.run() == 0
+    (label,) = made.labels()
+    folder = made.store / "audit" / SESSION
+    # A packet written just before a kill, and the new file of another.
+    (folder / "run-x.txt").write_text("Made-up packet.\n")
+    (folder / ".run-y.txt.new").write_text("Made-up packet.\n")
+    # The packet of a session deleted while the audit was killed.
+    (made.store / "audit" / "sess-gone").mkdir()
+    (made.store / "audit" / "sess-gone" / "run-z.txt").write_text("Made-up.\n")
+    (made.store / "audit" / "sess-empty").mkdir()
+    assert made.run() == 0
+    assert sorted(os.listdir(made.store / "audit")) == [SESSION]
+    assert [path.relative_to(made.store).as_posix() for path in folder.iterdir()] == [
+        label.body.packet
+    ]
 
 
 class _Unwritable(InMemoryLedger):
@@ -272,7 +366,7 @@ def test_a_label_the_ledger_cannot_take_leaves_no_packet_and_is_said(
 
 def test_a_second_audit_at_once_is_refused(tmp_path: Path) -> None:
     made = audit(tmp_path, "r")
-    held = lock_store(made.store / "audit")
+    held = lock_store(made.store / "audit-lock")
     assert held is not None
     try:
         assert made.run() == 1

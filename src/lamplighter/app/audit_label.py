@@ -5,13 +5,15 @@ read-only mode, and writes only the packets, which are files in the
 store's `audit` folder, and the bench's ledger. Each packet is written
 before the session is read again, so a delete of the session that runs at
 the same moment either removes the packet or is seen here, in every order.
+A kill between the two leaves a packet that no label names, and the next
+audit removes it before it shows anything.
 """
 
 import contextlib
 import hashlib
 import os
 import stat
-from collections.abc import Callable
+from collections.abc import Callable, Set
 from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
@@ -24,7 +26,7 @@ from lamplighter.core import (
     PassedRun,
     PassedRuns,
     audit_sample,
-    changes_of_passed_run,
+    changes_of_replies,
     iso_week,
     packet_text,
 )
@@ -52,6 +54,9 @@ _ANSWERS: dict[str, Answer | Literal["skip"]] = {
     "s": "skip",
 }
 ANOTHER_AUDIT = "Another audit is running. Finish that one first."
+# Beside `audit/`, not in it, as a session's folder there could have any name
+# the lock's could.
+_LOCK_FOLDER = "audit-lock"
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,7 +91,7 @@ async def label_runs(parts: LabelParts) -> int:
     The audit folder has a lock of its own, so two audits never write the
     packet of one run at once.
     """
-    held = lock_store(parts.store_dir / "audit")
+    held = lock_store(parts.store_dir / _LOCK_FOLDER)
     if held is None:
         return parts.refuse(ANOTHER_AUDIT)
     try:
@@ -99,11 +104,11 @@ async def _label_sample(parts: LabelParts) -> int:
     rows = await parts.ledger.rows()
     if isinstance(rows, Failure):
         return parts.refuse(rows.message)
-    labelled = {
-        (row.body.session_id, row.body.run_id)
-        for row in rows
-        if isinstance(row, AuditRow)
-    }
+    labels = [row.body for row in rows if isinstance(row, AuditRow)]
+    left = _remove_unnamed(parts.store_dir, {label.packet for label in labels})
+    if left is not None:
+        return parts.refuse(left.message)
+    labelled = {(label.session_id, label.run_id) for label in labels}
     now = parts.clock.now()
     week = iso_week(now.date())
     runs = await _passed_since(parts.log, utc_text(now - _WINDOW))
@@ -149,7 +154,8 @@ async def _label_one(
     effects = await parts.effects.effects_of(run.session_id)
     if isinstance(effects, Failure):
         return effects
-    text = shown(packet_text(run, changes_of_passed_run(run, effects)))
+    changes = changes_of_replies(set(run.reply_seqs), effects)
+    text = shown(packet_text(run, changes))
     print(text, file=parts.out)
     answer = _answer(parts)
     if answer is None:
@@ -186,11 +192,13 @@ async def _keep(
             message=f"The packet {path} could not be written: {error.strerror}.",
             source="audit",
         )
-    still_there = await parts.log.read(run.session_id, run.end_seq - 1)
-    if isinstance(still_there, Failure) or not still_there:
+    # Read by its place in the log, which no event of a session deleted and
+    # started again under the same id can take.
+    end = await parts.log.tail(run.end_pos - 1, 1)
+    if isinstance(end, Failure) or not end or end[0].pos != run.end_pos:
         _remove_packet(path)
-        if isinstance(still_there, Failure):
-            return still_there
+        if isinstance(end, Failure):
+            return end
         print(
             f"Session {run.session_id} was deleted, so no label is kept.",
             file=parts.out,
@@ -243,6 +251,33 @@ def _write_packet(path: Path, packet: bytes) -> None:
     os.replace(new, path)
     flush_folder(path.parent)
     flush_folder(path.parent.parent)
+
+
+def _remove_unnamed(store_dir: Path, named: Set[str]) -> Failure | None:
+    """Remove each file under `audit/` that no label names, and each folder left empty.
+
+    `named` holds the packets' paths as labels give them. A new file that
+    a kill left goes too, and the session of a packet left may have been
+    deleted since. This runs under the audit's lock, so no packet of this
+    audit is in the middle of being written.
+    """
+    audit = store_dir / "audit"
+    try:
+        for file in audit.glob("*/*"):
+            if file.relative_to(store_dir).as_posix() not in named:
+                file.unlink(missing_ok=True)
+        for folder in audit.glob("*"):
+            with contextlib.suppress(OSError):
+                # It is not empty while it holds a packet a label names.
+                folder.rmdir()
+    except OSError as error:
+        return Failure(
+            kind="unavailable",
+            effect="none",
+            message=f"The audit folder {audit} could not be tidied: {error.strerror}.",
+            source="audit",
+        )
+    return None
 
 
 def _remove_packet(path: Path) -> None:

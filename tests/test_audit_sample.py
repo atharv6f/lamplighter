@@ -8,7 +8,7 @@ from lamplighter.core import (
     PassedRun,
     PassedRuns,
     audit_sample,
-    changes_of_passed_run,
+    changes_of_replies,
     packet_text,
 )
 from lamplighter.ports import (
@@ -111,6 +111,7 @@ class _Log:
 
 def test_a_run_that_passed_and_ended_in_the_window_is_gathered_with_its_texts() -> None:
     log = _Log()
+    log.add("sess-b", None, "session_started")
     log.add("sess-a", None, "session_started")
     log.run("sess-a", "run-1")
     (run,) = log.passed()
@@ -118,9 +119,9 @@ def test_a_run_that_passed_and_ended_in_the_window_is_gathered_with_its_texts() 
     assert run.first_message == "A made-up question."
     assert run.reply == "Made-up reply."
     assert run.verdict == PASS
-    # The seqs of its two model replies, and of its end.
+    # The seqs of its two model replies, and its end's place in the whole log.
     assert run.reply_seqs == (5, 6)
-    assert run.end_seq == 9
+    assert run.end_pos == 10
 
 
 def test_runs_that_failed_were_unknown_were_cut_short_or_ended_early_are_left_out() -> (
@@ -238,5 +239,5 @@ def test_the_run_s_changes_are_the_rows_of_its_replies_that_are_not_reads() -> N
         row(5, action(reply_seq=second + 10)),
         row(3, action(reply_seq=second)),
     ]
-    changes = changes_of_passed_run(run, rows)
+    changes = changes_of_replies(set(run.reply_seqs), rows)
     assert [change.effect_id for change in changes] == [1, 3, 4]
