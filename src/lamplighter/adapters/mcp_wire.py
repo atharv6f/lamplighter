@@ -128,7 +128,7 @@ def encoded(message: dict[str, Any]) -> bytes:
     return text.encode("utf-8")
 
 
-def parsed(text: bytes | str) -> object:
+def parsed(text: str | bytes | bytearray) -> object:
     """Parse the JSON of one message from the server.
 
     Raises ValueError for text that is not JSON, and for JSON that holds

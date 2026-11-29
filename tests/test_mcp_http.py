@@ -678,6 +678,11 @@ def test_a_json_body_past_the_cap_is_a_bad_reply() -> None:
             stream=httpx.ByteStream(b"made-up, not gzip"),
             headers={"content-type": "application/json", "content-encoding": "gzip"},
         ),
+        httpx.Response(
+            200,
+            content=b'{"jsonrpc": "2.0", "id": 1, "result": {"n": NaN}}',
+            headers={"content-type": "application/json"},
+        ),
         httpx.Response(429, headers={"Retry-After": "9" * 5_000}),
         # Read from the wire as latin-1, as httpx reads a header's bytes.
         httpx.Response(429, headers=[(b"Retry-After", "\u00b2".encode("latin-1"))]),
@@ -685,6 +690,7 @@ def test_a_json_body_past_the_cap_is_a_bad_reply() -> None:
     ids=[
         "nested too deep",
         "a wrong encoding",
+        "a number no save can hold",
         "a wait of 5,000 digits",
         "a digit that is not ASCII",
     ],
@@ -706,6 +712,17 @@ def test_an_event_nested_too_deep_is_dropped_and_the_reply_still_read() -> None:
 
     async def handler(sent: httpx.Request) -> httpx.Response:
         return events(b"data: " + b"[" * 100_000 + b"\n\n", event(reply))
+
+    transport, got = run(lambda: one_request(handler, call()))
+    assert got.result == {} and transport.dropped == 1
+
+
+def test_an_event_no_save_can_hold_is_dropped_and_the_next_reply_read() -> None:
+    reply: dict[str, Any] = {"jsonrpc": "2.0", "id": 1, "result": {}}
+    unsavable = b'data: {"jsonrpc": "2.0", "id": 1, "result": {"t": "\\ud800"}}\n\n'
+
+    async def handler(sent: httpx.Request) -> httpx.Response:
+        return events(unsavable, event(reply))
 
     transport, got = run(lambda: one_request(handler, call()))
     assert got.result == {} and transport.dropped == 1
