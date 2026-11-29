@@ -309,7 +309,7 @@ def test_the_report_prints_the_day_from_the_store(
         "Runs ended: 3 (1 done, 1 failed, 1 limit)",
         "Steps: 5",
     ]
-    assert len(lines) == 29
+    assert len(lines) == 27
     assert "Questions and refusals: none" in lines
     # No memory was proposed that day, and the store holds nothing.
     assert lines[-1] == "Memory: none"
@@ -373,7 +373,7 @@ def test_a_bench_ledger_that_cannot_be_read_is_said_in_the_report(
     lines = capsys.readouterr().out.splitlines()
     (said,) = [line for line in lines if "audit" in line]
     assert said.startswith("  The weekly audit could not be checked: ")
-    assert len(lines) == 29
+    assert len(lines) == 27
 
 
 @pytest.mark.parametrize(

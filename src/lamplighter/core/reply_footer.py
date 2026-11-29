@@ -16,6 +16,7 @@ MOST_EVIDENCE_LINE = 300
 MORE_IN_THE_LOG = " (more in the log)"
 _WHITE = re.compile(r"\s+")
 _VERBS = {"write_file": "wrote", "edit_file": "edited"}
+_CHECK_MARK = "[Check: "
 
 
 def with_footer(
@@ -23,6 +24,17 @@ def with_footer(
 ) -> str:
     """Give the text with a blank line and the footer after it."""
     return f"{text}\n\n{footer(verdict, changes, undo)}"
+
+
+def without_footer(text: str) -> str:
+    """Give a delivered reply without the footer `with_footer` put under it.
+
+    The footer holds no blank line and starts with its check line, so the
+    model's words are what comes before the last blank line. A text with
+    no footer is given back whole.
+    """
+    words, gap, under = text.rpartition("\n\n")
+    return words if gap and under.startswith(_CHECK_MARK) else text
 
 
 def footer(
@@ -109,7 +121,7 @@ def _check_line(verdict: CheckVerdict) -> str:
             measured = ", not measured"
     tainted = ", read the reply" if verdict.tainted else ""
     return (
-        f"[Check: {verdict.outcome}, {verdict.check_id}, {strength}"
+        f"{_CHECK_MARK}{verdict.outcome}, {verdict.check_id}, {strength}"
         f"{measured}{tainted}.]"
     )
 
