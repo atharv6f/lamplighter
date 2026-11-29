@@ -270,7 +270,7 @@ def _item(
 ) -> MemoryItem:
     from_call = candidate.proposed_by == "agent"
     status = "active" if verdict.outcome == "accepted" else "quarantined"
-    # Step 6 refused a type outside MEMORY_TYPES before this point.
+    # The type check in _refused stopped a type outside MEMORY_TYPES.
     kind = cast(MemoryType, candidate.type)
     return MemoryItem(
         v=1,
