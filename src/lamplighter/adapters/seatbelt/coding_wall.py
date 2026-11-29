@@ -20,7 +20,7 @@ _PLAIN = re.compile(r"[A-Za-z0-9/_-]")
 
 @dataclass(frozen=True, slots=True)
 class CodingWall:
-    """The parts a coding session's wall adds to layer 4's.
+    """The parts a coding session's wall adds to the wall every command has.
 
     `frozen` are the paths kept as they are, absolute. `loopback` is None
     for no network, or the ports of the Mac's own addresses that stay
@@ -37,14 +37,16 @@ class CodingWall:
 def coding_rules(wall: CodingWall, roots: Sequence[str]) -> str:
     """Give the rules the wall adds, for a profile whose folders are `roots`.
 
-    `roots` are the work folder and the scratch folder, resolved. A
-    frozen folder's parents are closed to renames up to them, so no
-    rename of a folder above moves a frozen file away.
+    `roots` are the work folder and the scratch folder, resolved. The
+    folders above each frozen file and folder, up to them, can be neither
+    made, renamed nor removed. So no rename of a folder above moves a
+    frozen path away, and a frozen file whose folder the copy lacks cannot
+    be made by moving in a folder that holds it, or a link to one.
     """
     lines = [f"(allow file-read* (literal {_string(wall.marker)}))"]
     lines.extend(_frozen_rule(rule, roots[0]) for rule in wall.frozen)
     lines.extend(
-        f"(deny file-write-unlink (literal {_string(folder)}))"
+        f"(deny file-write-create file-write-unlink (literal {_string(folder)}))"
         for folder in _parents(wall.frozen, roots)
     )
     if wall.loopback is not None:
@@ -78,20 +80,27 @@ def _parents(frozen: Sequence[FrozenPath], roots: Sequence[str]) -> list[str]:
 
 
 def _loopback_rules(shut: Sequence[int]) -> list[str]:
+    # Each rule names IPv4 and IPv6 apart. On a hosted Mac a deny of one
+    # port after an allow written with `ip` let the port through in some
+    # tries and not in others; with `ip4` and `ip6` it held in every try.
     lines = [
-        '(allow network-outbound (remote ip "localhost:*"))',
-        '(allow network-bind (local ip "localhost:*"))',
-        '(allow network-inbound (local ip "localhost:*"))',
+        _both("allow network-outbound", "remote", "localhost:*"),
+        _both("allow network-bind", "local", "localhost:*"),
+        _both("allow network-inbound", "local", "localhost:*"),
     ]
     for port in sorted(set(shut)):
         lines.extend(
             [
-                f'(deny network-outbound (remote ip "localhost:{port}"))',
-                f'(deny network-bind (local ip "localhost:{port}"))',
-                f'(deny network-inbound (local ip "localhost:{port}"))',
+                _both("deny network-outbound", "remote", f"*:{port}"),
+                _both("deny network-bind", "local", f"*:{port}"),
+                _both("deny network-inbound", "local", f"*:{port}"),
             ]
         )
     return lines
+
+
+def _both(rule: str, side: str, address: str) -> str:
+    return f'({rule} ({side} ip4 "{address}") ({side} ip6 "{address}"))'
 
 
 def _string(text: str) -> str:

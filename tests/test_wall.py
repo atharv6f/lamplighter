@@ -12,6 +12,7 @@ import os
 import shutil
 import socket
 import subprocess
+import sys
 import tempfile
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -680,6 +681,7 @@ def coding_wall(
 ) -> SeatbeltExecutor:
     """A wall that freezes tests/test_a.py, keeps tests, and refuses conftest.py."""
     (place.work / "tests" / "unit").mkdir(parents=True)
+    (place.work / "tests" / "empty").mkdir()
     (place.work / "tests" / "test_a.py").write_text(DECOY)
     (place.work / "tests" / "unit" / "test_b.py").write_text(DECOY)
     (place.scratch / ".save-git").mkdir()
@@ -689,9 +691,13 @@ def coding_wall(
     frozen = (
         FrozenPath("kept", str(place.work / "tests")),
         FrozenPath("kept", str(place.work / "tests" / "unit")),
+        # A kept folder with no frozen file in it, so only its own rule keeps it.
+        FrozenPath("kept", str(place.work / "tests" / "empty")),
         FrozenPath("file", str(place.work / "tests" / "test_a.py")),
         FrozenPath("file", str(place.work / "tests" / "unit" / "test_b.py")),
         FrozenPath("file", str(place.work / "pytest.ini")),
+        # A frozen file in a folder the copy lacks.
+        FrozenPath("file", str(place.work / "config" / "settings.toml")),
         FrozenPath("folder", str(place.scratch / ".save-git")),
         FrozenPath("name", "conftest.py"),
     )
@@ -705,8 +711,9 @@ def coding_wall(
     )
 
 
-def coding_shell(place: Place, wall: SeatbeltExecutor, line: str) -> int:
-    return place.run("/bin/sh", "-c", line, wall=wall).exit_code or 0
+def coding_shell(place: Place, wall: SeatbeltExecutor, line: str) -> int | None:
+    # None when a signal or the time limit ended it, which is no answer.
+    return place.run("/bin/sh", "-c", line, wall=wall).exit_code
 
 
 @pytest.mark.parametrize(
@@ -719,6 +726,16 @@ def coding_shell(place: Place, wall: SeatbeltExecutor, line: str) -> int:
         "echo made > pytest.ini",
         "mv tests tests_gone",
         "mv tests/unit tests/elsewhere",
+        "rmdir tests/empty",
+        "echo made > PYTEST.INI",
+        "echo changed >> TESTS/test_a.py",
+        "ln -s tests/test_a.py near && echo changed >> near",
+        "mkdir config",
+        "mkdir CONFIG",
+        "mkdir $SCRATCH/c && echo made > $SCRATCH/c/settings.toml"
+        " && mv $SCRATCH/c config",
+        "ln -s tests config && echo made > config/settings.toml",
+        "mv tests/empty tests/gone",
         "echo made > conftest.py",
         "mkdir -p shop && echo made > shop/Conftest.py",
         "echo made > tests/CONFTEST.PY",
@@ -730,10 +747,12 @@ def test_a_coding_wall_refuses_each_change_of_a_frozen_path(
 ) -> None:
     wall = coding_wall(place)
     with_scratch = line.replace("$SCRATCH", str(place.scratch))
-    assert coding_shell(place, wall, with_scratch) != 0
+    assert coding_shell(place, wall, with_scratch) not in (0, None)
     assert (place.work / "tests" / "test_a.py").read_text() == DECOY
     assert not (place.work / "pytest.ini").exists()
     assert not list(place.work.rglob("[cC]onftest.py"))
+    assert (place.work / "tests" / "empty").is_dir()
+    assert not os.path.lexists(place.work / "config")
 
 
 def test_a_coding_wall_lets_a_new_test_be_made_and_a_frozen_one_be_read(
@@ -757,19 +776,25 @@ def test_only_a_coding_wall_reads_its_marker(place: Place) -> None:
     assert place.shell(f"cat {marker}").exit_code != 0
 
 
+LOOPBACKS = [("127.0.0.1", socket.AF_INET), ("::1", socket.AF_INET6)]
+
+
+@pytest.mark.parametrize(("host", "family"), LOOPBACKS, ids=["ipv4", "ipv6"])
 def test_a_coding_wall_with_loopback_reaches_an_open_port_and_not_a_shut_one(
-    place: Place,
+    place: Place, host: str, family: socket.AddressFamily
 ) -> None:
-    opened, shut = socket.socket(), socket.socket()
+    opened, shut = socket.socket(family), socket.socket(family)
     for listener in (opened, shut):
-        listener.bind(("127.0.0.1", 0))
+        listener.bind((host, 0))
         listener.listen()
         listener.settimeout(0.5)
     wall = coding_wall(place, loopback=(shut.getsockname()[1],))
+    shown = f"[{host}]" if ":" in host else host
     try:
-        for listener, reached in ((opened, True), (shut, False)):
+        # Three tries, since a rule that holds in some tries only is no rule.
+        for listener, reached in [(opened, True), (shut, False)] * 3:
             port = listener.getsockname()[1]
-            line = f"/usr/bin/curl -sS --max-time 2 http://127.0.0.1:{port}/"
+            line = f"/usr/bin/curl -sS --max-time 2 http://{shown}:{port}/"
             coding_shell(place, wall, line)
             if reached:
                 listener.accept()[0].close()
@@ -781,6 +806,35 @@ def test_a_coding_wall_with_loopback_reaches_an_open_port_and_not_a_shut_one(
     finally:
         opened.close()
         shut.close()
+
+
+def free_port(host: str, family: socket.AddressFamily) -> int:
+    with socket.socket(family) as probe:
+        probe.bind((host, 0))
+        return probe.getsockname()[1]
+
+
+@pytest.mark.parametrize(("host", "family"), LOOPBACKS, ids=["ipv4", "ipv6"])
+def test_a_coding_wall_with_loopback_serves_on_any_port_but_a_shut_one(
+    place: Place, host: str, family: socket.AddressFamily
+) -> None:
+    shut, open_port = free_port(host, family), free_port(host, family)
+    wall = coding_wall(place, loopback=(shut,))
+    name = "AF_INET6" if family == socket.AF_INET6 else "AF_INET"
+
+    def serve(port: int) -> int | None:
+        code = (
+            f"import socket; s = socket.socket(socket.{name});"
+            f" s.bind(('{host}', {port})); s.listen()"
+        )
+        # The venv lies under /Users, which the wall closes, so its Python
+        # is run by the real path it links to.
+        python = os.path.realpath(sys.executable)
+        return place.run(python, "-I", "-c", code, wall=wall).exit_code
+
+    for _ in range(3):
+        assert serve(open_port) == 0
+        assert serve(shut) not in (0, None)
 
 
 def test_a_coding_wall_without_loopback_reaches_no_port(place: Place) -> None:

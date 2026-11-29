@@ -87,14 +87,18 @@ _BASE_RULES = """(version 1)
 # Mac, because a command's temp folder is in the scratch folder. A folder's
 # own details stay readable everywhere: git looks at every folder above the
 # work folder, and stops with "Invalid path '/Users'" when it cannot.
-_READ = """
+CLOSED_TO_READS = (
+    "/Users",
+    "/Volumes",
+    "/Library/Keychains",
+    "/private/var/root",
+    "/private/var/folders",
+)
+_CLOSED = "\n".join(f'  (subpath "{folder}")' for folder in CLOSED_TO_READS)
+_READ = f"""
 (allow file-read*)
 (deny file-read*
-  (subpath "/Users")
-  (subpath "/Volumes")
-  (subpath "/Library/Keychains")
-  (subpath "/private/var/root")
-  (subpath "/private/var/folders"))
+{_CLOSED})
 (allow file-read-metadata (vnode-type DIRECTORY))
 (allow file-read* (subpath (param "WORK")) (subpath (param "SCRATCH")))
 """

@@ -41,15 +41,15 @@ def test_a_frozen_file_and_folder_are_closed_to_writes() -> None:
     ]
 
 
-def test_each_folder_above_a_frozen_file_is_closed_to_renames() -> None:
+def test_each_folder_above_a_frozen_file_is_closed_to_renames_and_making() -> None:
     found = rules(
         FrozenPath("file", f"{WORK}/tests/unit/test_prices.py"),
         FrozenPath("folder", f"{SCRATCH}/venv"),
     )
-    # The two folders themselves are kept by layer 4's own rules.
+    # The two folders themselves are kept by the base wall's own rules.
     assert found[3:] == [
-        f'(deny file-write-unlink (literal "{WORK}/tests"))',
-        f'(deny file-write-unlink (literal "{WORK}/tests/unit"))',
+        f'(deny file-write-create file-write-unlink (literal "{WORK}/tests"))',
+        f'(deny file-write-create file-write-unlink (literal "{WORK}/tests/unit"))',
     ]
 
 
@@ -90,15 +90,16 @@ def test_a_path_with_a_quote_is_written_as_the_profile_language_reads_it() -> No
 
 def test_loopback_opens_the_macs_own_addresses_and_shuts_its_ports() -> None:
     assert rules(loopback=(6006, 4317, 6006))[1:] == [
-        '(allow network-outbound (remote ip "localhost:*"))',
-        '(allow network-bind (local ip "localhost:*"))',
-        '(allow network-inbound (local ip "localhost:*"))',
-        '(deny network-outbound (remote ip "localhost:4317"))',
-        '(deny network-bind (local ip "localhost:4317"))',
-        '(deny network-inbound (local ip "localhost:4317"))',
-        '(deny network-outbound (remote ip "localhost:6006"))',
-        '(deny network-bind (local ip "localhost:6006"))',
-        '(deny network-inbound (local ip "localhost:6006"))',
+        '(allow network-outbound (remote ip4 "localhost:*")'
+        ' (remote ip6 "localhost:*"))',
+        '(allow network-bind (local ip4 "localhost:*") (local ip6 "localhost:*"))',
+        '(allow network-inbound (local ip4 "localhost:*") (local ip6 "localhost:*"))',
+        '(deny network-outbound (remote ip4 "*:4317") (remote ip6 "*:4317"))',
+        '(deny network-bind (local ip4 "*:4317") (local ip6 "*:4317"))',
+        '(deny network-inbound (local ip4 "*:4317") (local ip6 "*:4317"))',
+        '(deny network-outbound (remote ip4 "*:6006") (remote ip6 "*:6006"))',
+        '(deny network-bind (local ip4 "*:6006") (local ip6 "*:6006"))',
+        '(deny network-inbound (local ip4 "*:6006") (local ip6 "*:6006"))',
     ]
 
 

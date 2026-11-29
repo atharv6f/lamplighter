@@ -108,6 +108,9 @@ def folders(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Folders:
     made.mode("faithful")
     monkeypatch.setattr(sys, "platform", "darwin")
     monkeypatch.setattr(executor, "SANDBOX_EXEC", str(program))
+    # Here a marker lies under the test's own folder, as the Mac's lies
+    # under the home folder the read rule closes.
+    monkeypatch.setattr(executor, "CLOSED_TO_READS", (os.path.realpath(tmp_path),))
     return made
 
 
@@ -417,6 +420,12 @@ def coding_executor(made: Folders, frozen: tuple[FrozenPath, ...]) -> SeatbeltEx
     )
 
 
+def profile_file(call: list[str]) -> Path:
+    """Give the profile file a call of sandbox-exec read."""
+    assert call[0] == "-f", call
+    return Path(call[1])
+
+
 def test_a_coding_wall_reads_each_profile_from_a_file_beside_its_marker(
     folders: Folders,
 ) -> None:
@@ -425,20 +434,72 @@ def test_a_coding_wall_reads_each_profile_from_a_file_beside_its_marker(
     ended = asyncio.run(wall.run(command(folders.work, "/usr/bin/true")))
     assert not isinstance(ended, Failure), ended
     marker = os.path.realpath(folders.state.parent / "walls" / "w1")
-    last = folders.calls()[-1]
-    assert last[:2] == ["-f", f"{marker}.read_only.sb"]
     work = os.path.realpath(folders.work)
     added = coding_rules(
         CodingWall((FrozenPath("file", f"{work}/tests/t.py"),), None, marker),
         (work, os.path.realpath(folders.scratch)),
     )
-    texts: list[str] = []
-    for profile in PROFILES:
-        written = Path(f"{marker}.{profile}.sb").read_text()
-        assert written == coding_profile_text(profile, 2, added)
-        texts.append(written)
+    texts = [coding_profile_text(profile, 2, added) for profile in PROFILES]
+    read = profile_file(folders.calls()[-1])
+    assert read.parent == Path(marker).parent
+    assert read.name.startswith("w1.") and read.suffix == ".sb"
+    assert read.read_text() == texts[list(PROFILES).index("read_only")]
+    named = {Path(path).read_text() for path in Path(marker).parent.glob("w1.*.sb")}
+    assert named == set(texts)
     assert wall.wall()["profile_sha256"] == texts_sha256(texts)
     assert wall.wall()["profile_sha256"] != profiles_sha256(2)
+
+
+def test_two_walls_that_share_a_marker_each_read_their_own_profile(
+    folders: Folders,
+) -> None:
+    tests = coding_executor(folders, (FrozenPath("file", str(folders.work / "a")),))
+    sync = coding_executor(folders, (FrozenPath("file", str(folders.work / "b")),))
+    for wall in (tests, sync, tests):
+        ended = asyncio.run(wall.run(command(folders.work, "/usr/bin/true")))
+        assert not isinstance(ended, Failure), ended
+    ran = [call for call in folders.calls() if call[-1] == "/usr/bin/true"]
+    first, second, third = (profile_file(call) for call in ran)
+    assert first == third != second
+    assert "/work/a" in first.read_text() and "/work/b" not in first.read_text()
+    assert "/work/b" in second.read_text()
+
+
+def test_a_profile_file_removed_after_a_command_is_written_again(
+    folders: Folders,
+) -> None:
+    wall = coding_executor(folders, (FrozenPath("file", str(folders.work / "a")),))
+    asyncio.run(wall.run(command(folders.work, "/usr/bin/true")))
+    read = profile_file(folders.calls()[-1])
+    text = read.read_text()
+    read.write_text("(version 1)\n(allow default)\n")
+    asyncio.run(wall.run(command(folders.work, "/usr/bin/true")))
+    assert read.read_text() == text
+    read.unlink()
+    asyncio.run(wall.run(command(folders.work, "/usr/bin/true")))
+    assert profile_file(folders.calls()[-1]) == read and read.read_text() == text
+
+
+def test_a_marker_every_wall_may_read_stops_the_wall(
+    folders: Folders, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(executor, "CLOSED_TO_READS", ("/Users",))
+    wall = coding_executor(folders, ())
+    failed = asyncio.run(wall.run(command(folders.work, "/usr/bin/true")))
+    assert isinstance(failed, Failure) and failed.kind == "unavailable"
+    assert "is not in a folder every wall is closed to" in failed.message
+    assert folders.calls() == []
+
+
+def test_a_frozen_path_outside_the_folders_stops_the_wall(
+    folders: Folders,
+) -> None:
+    outside = FrozenPath("file", str(folders.state.parent / "elsewhere.py"))
+    wall = coding_executor(folders, (outside,))
+    failed = asyncio.run(wall.run(command(folders.work, "/usr/bin/true")))
+    assert isinstance(failed, Failure) and failed.kind == "unavailable"
+    assert "is outside the copy's folders" in failed.message
+    assert folders.calls() == []
 
 
 def test_a_frozen_path_names_the_real_folder_and_not_where_a_link_leads(
@@ -455,8 +516,7 @@ def test_a_frozen_path_names_the_real_folder_and_not_where_a_link_leads(
     assert not isinstance(
         asyncio.run(wall.run(command(linked, "/usr/bin/true"))), Failure
     )
-    marker = os.path.realpath(folders.state.parent / "walls" / "w1")
-    text = Path(f"{marker}.workspace_write.sb").read_text()
+    text = profile_file(folders.calls()[-1]).read_text()
     real = os.path.realpath(folders.work)
     assert f'(literal "{real}/tests/t.py")' in text
     assert "elsewhere" not in text
