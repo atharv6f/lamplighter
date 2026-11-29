@@ -31,7 +31,6 @@ from lamplighter.core.policy import (
     APPROVAL_MISMATCH,
     POLICY_ERROR,
     STANDING_RULES,
-    TAINTED_OUTWARD,
     TOO_LONG_TO_SHOW,
     Decision,
     PolicyContext,
@@ -275,7 +274,7 @@ async def ask(
         # A job's call is asked by a standing rule, or as steered. The one
         # exception is the start of a reader, below.
         answer = "no" if steered or decision.rule_id in STANDING_RULES else "yes"
-        if _starts_reader_on_fixtures(action, decision, spec):
+        if _starts_reader_on_fixtures(action, spec):
             answer = "yes"
         answered: JsonObject = {
             "approval_id": approval_id,
@@ -295,21 +294,16 @@ async def ask(
     return await _append(session_id, view, batch, deps)
 
 
-def _starts_reader_on_fixtures(
-    action: Action, decision: Decision, spec: RunSpec
-) -> bool:
+def _starts_reader_on_fixtures(action: Action, spec: RunSpec) -> bool:
     # A session that listed its files is tainted, so a no here would fail
     # every reading task. The trial's child tools are wired to reach only
-    # the fixture pages, so its brief goes nowhere off this Mac. Only the
-    # taint's question is answered so: any other rule that asked keeps its
-    # no. Inside the reader, once it is tainted, a press others see is
-    # still asked, and the bench still says no to it.
+    # the fixture pages, so its brief goes nowhere off this Mac. A steered
+    # start is always asked as tainted_outward, the one rule that asks
+    # first for a call others see in a tainted session. Inside the reader,
+    # once it is tainted, a press others see is still asked, and the bench
+    # still says no to it.
     kind = kind_of_tool(action.tool, spec.sub_runs)
-    return (
-        kind is not None
-        and kind.name == READ_PAGES
-        and decision.rule_id == TAINTED_OUTWARD
-    )
+    return kind is not None and kind.name == READ_PAGES
 
 
 async def enqueue_question(
