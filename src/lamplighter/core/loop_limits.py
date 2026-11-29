@@ -48,7 +48,8 @@ def month_spend(
 
     It is the cost of every run set of a `loop-` experiment written in the
     month, and the proposer's cost of every candidate and refused proposal
-    written in it. A trial with no price adds nothing.
+    written in it. A trial with no price adds nothing, so the sum is the
+    least the loop spent: a run set's totals say how many were unpriced.
     """
     bench = sum(
         cast(int, row.body.totals["micro_dollars"])
@@ -73,7 +74,8 @@ def held_out_counts(
 
     A refresh is a held-out plan with at least `refresh_new_tasks` tasks
     that no earlier held-out plan had. The uses since it are those first
-    started after it, which takes in its own experiment.
+    started after its plan row, in the ledger's order, which takes in its
+    own experiment, and any planned before it but started after.
     """
     first_start: dict[str, tuple[int, str]] = {}
     for place, row in enumerate(ledger):
@@ -91,8 +93,9 @@ def room(ledger: Sequence[LedgerRow], config_id: str, task_set_hash: str) -> int
     """Give how many held-out tasks the config's latest held-out run set left to gain.
 
     It counts the tasks of that run set, on this task set, with fewer
-    passes than trials. None when the config has no such run set. A keep
-    needs tasks that can go up, so with too few the gate could never keep.
+    passes than trials, an infra trial included. None when the config has
+    no such run set. A keep needs tasks the candidate can do better on, so
+    with too few the gate could never keep.
     """
     latest: Mapping[str, object] | None = None
     for row in ledger:

@@ -48,7 +48,7 @@ def test_the_hash_names_the_values_and_nothing_else() -> None:
     other = rollout_rule({**plain(), "share_permille": 201})
     assert not isinstance(other, Failure)
     assert rollout_rule_hash(other) != rollout_rule_hash(rule)
-    # As layer 6 hashes its gate rule: the canonical JSON of the values.
+    # As the gate rule's hash is made: the canonical JSON of the values.
     written = canonical_json(plain()).encode("utf-8")
     assert rollout_rule_hash(rule) == hashlib.sha256(written).hexdigest()
 

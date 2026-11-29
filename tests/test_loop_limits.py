@@ -94,6 +94,18 @@ def test_a_refresh_needs_five_new_tasks_and_four_are_not_enough() -> None:
     assert held_out_counts(ledger, NOVEMBER, 6).since_refresh == 3
 
 
+def test_a_dev_plan_is_no_refresh_of_the_held_out_set() -> None:
+    first = planned("made-up-first", *(f"task-{n}" for n in range(5)))
+    dev = plan("made-up-dev")
+    dev = dataclasses.replace(
+        dev,
+        body=dataclasses.replace(dev.body, tasks=tuple(f"dev-{n}" for n in range(5))),
+    )
+    ledger: list[LedgerRow] = [first, held_start("made-up-first"), dev]
+    ledger.append(held_start("made-up-later"))
+    assert held_out_counts(ledger, NOVEMBER, 5).since_refresh == 2
+
+
 def test_a_set_never_refreshed_counts_every_use_since() -> None:
     small = planned("made-up-small", "task-a", "task-b")
     ledger: list[LedgerRow] = [small, held_start("made-up-small")]
