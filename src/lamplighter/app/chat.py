@@ -40,6 +40,7 @@ from lamplighter.core import (
     unsupported,
 )
 from lamplighter.ports import (
+    JOBS_CHANNEL,
     BlobStore,
     Check,
     CheckRef,
@@ -65,6 +66,11 @@ from lamplighter.ports import (
 _log = logging.getLogger(__name__)
 
 LOCK_HELD = "Another lamplighter process is using this store."
+JOB_RUN_WAITS = (
+    "A job's run waits to start in this session, and only the service starts"
+    " it, with the job's own check and budgets. Start the service, then attach:"
+    " lamplighter service start service."
+)
 UNSETTLED = (
     "Actions whose outcome is not known: {n}."
     " List them with: lamplighter store sessions"
@@ -263,6 +269,9 @@ async def _serve(
     waiting = await _waiting_elsewhere(stores, session_id)
     if isinstance(waiting, Failure):
         return _refused(waiting.message, parts)
+    refusal = await _job_run_waits(stores, session_id)
+    if refusal is not None:
+        return _refused(refusal, parts)
     unsettled, others = waiting
     for line in config.own.refused:
         parts.errors.write(line + "\n")
@@ -467,6 +476,22 @@ async def _waiting_elsewhere(
         | {out.session_id for out in due}
     )
     return unsettled, sorted(waiting - {session_id})
+
+
+async def _job_run_waits(stores: Stores, session_id: str | None) -> str | None:
+    # Why the chat may not start on this session, or None. A chat's spec is
+    # its own, so the run a job's brief started here would be judged by the
+    # claim check under the chat's budgets.
+    if session_id is None:
+        return None
+    pending = await stores.inbox.pending()
+    if isinstance(pending, Failure):
+        return pending.message
+    waits = any(
+        row.inbound.conversation == session_id and row.inbound.channel == JOBS_CHANNEL
+        for row in pending
+    )
+    return JOB_RUN_WAITS if waits else None
 
 
 async def _wall_is_down(config: Config, executor: Executor) -> Failure | None:

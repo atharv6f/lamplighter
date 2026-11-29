@@ -66,7 +66,8 @@ async def _verdict(ref: CheckRef, result: JobResult, deps: Deps) -> CheckVerdict
     if ref == CLAIMS_REF:
         return claim_check(result)
     if deps.check is None:
-        # Only the service builds a job's spec, and it gives the check.
+        # Only a job's brief starts a run with its own check, and every
+        # caller that can carry a job's session on gives one.
         raise ValueError(f"no check runs {ref.name} for this caller")
     return await deps.check.run(ref, result)
 

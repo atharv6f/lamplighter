@@ -47,6 +47,7 @@ from lamplighter.adapters.sqlite import (
 )
 from lamplighter.app import main as main_module
 from lamplighter.app.chat import (
+    JOB_RUN_WAITS,
     LOCK_HELD,
     NO_WALL,
     NOT_SENT,
@@ -68,6 +69,7 @@ from lamplighter.app.single_instance import lock_store
 from lamplighter.app.tool_folders import THROUGH_A_LINK
 from lamplighter.core import CLAIMS_REF, Rule, SkillEntry, config_id, front_texts
 from lamplighter.ports import (
+    JOBS_CHANNEL,
     CheckRef,
     Command,
     EffectLedger,
@@ -75,6 +77,7 @@ from lamplighter.ports import (
     EventLog,
     ExecResult,
     Failure,
+    Inbound,
     Inbox,
     JobResult,
     JsonObject,
@@ -82,6 +85,7 @@ from lamplighter.ports import (
     NewEvent,
     Outbound,
     Outbox,
+    Sender,
     Span,
     TextPart,
     ToolCallPart,
@@ -1132,3 +1136,32 @@ def test_main_builds_a_job_s_check_on_the_store_s_checks_folder(
         "The check changed after this occurrence was claimed.",
         "The check csv-total is not there.",
     ]
+
+
+def test_a_chat_leaves_a_job_s_waiting_brief_to_the_service(tmp_path: Path) -> None:
+    async def brief_waits(saved: Saved) -> None:
+        brief = Inbound(
+            channel=JOBS_CHANNEL,
+            native_id="notes@2026-11-30T07:40:00Z",
+            conversation="sess-j",
+            sender=Sender(id="jobs", verified=True),
+            kind="message",
+            text="Read my made-up notes.",
+            sent_at=AT,
+            received_at=AT,
+        )
+        assert await saved.inbox.accept(brief) is not None
+
+    fill(tmp_path, brief_waits)
+    code, _, errors = chat_with(tmp_path, typed(b"Hello.\n"), session="sess-j")
+    assert (code, errors) == (1, JOB_RUN_WAITS + "\n")
+    # Nothing was started: the brief waits for the service.
+    connection = open_database(tmp_path / "store" / "state.db", 5.0)
+    assert not isinstance(connection, Failure)
+    try:
+        events = asyncio.run(SqliteEventLog(connection, {}, 10_000).read("sess-j", 0))
+        pending = asyncio.run(SqliteInbox(connection, 10_000).pending())
+    finally:
+        connection.close()
+    assert events == ()
+    assert not isinstance(pending, Failure) and len(pending) == 1
