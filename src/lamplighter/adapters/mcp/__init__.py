@@ -1,3 +1,6 @@
 """The tools of MCP servers you connected, as one tool provider."""
 
-__all__: list[str] = []
+from lamplighter.adapters.mcp.provider import McpToolProvider
+from lamplighter.adapters.mcp.server_link import ServerLink
+
+__all__ = ["McpToolProvider", "ServerLink"]

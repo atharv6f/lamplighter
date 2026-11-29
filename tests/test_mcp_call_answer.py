@@ -146,7 +146,6 @@ def failed(kind: str, code: int | None = None, **more: Any) -> SessionFailure:
 # Each row: what the session gave, then the kind and effect for a read and
 # for a change.
 FAILURES = [
-    (failed("protocol_error", -32602), "invalid_input", "none", "none"),
     (failed("protocol_error", -32021), "denied", "none", "none"),
     (failed("protocol_error", -32601), "unavailable", "none", "none"),
     (failed("protocol_error", -32022), "unavailable", "none", "none"),
@@ -160,7 +159,6 @@ FAILURES = [
     (failed("input_required"), "needs_user", "none", "unknown"),
 ]
 FAILURE_IDS = [
-    "bad arguments",
     "a confirmation wanted",
     "no such method",
     "a tool it will not run",
@@ -187,6 +185,22 @@ def test_each_failure_has_its_kind_and_a_change_s_may_have_happened(
         assert (found.kind, found.effect) == (kind, effect), row.action_class
         assert found.source == "ToolProvider/mcp"
         assert "Made-up session words." not in found.message
+
+
+@pytest.mark.parametrize("row", [READ, CHANGE], ids=["read", "change"])
+def test_arguments_the_server_refused_are_an_error_the_model_can_fix(
+    row: ConnectorRow,
+) -> None:
+    said = failed("protocol_error", -32602, detail="title is too long")
+    assert answer(row, "notes", SENT, said) == ToolResult(
+        "notes refused the call's arguments: title is too long",
+        is_error=True,
+        effect="none",
+    )
+    plain = failed("protocol_error", -32602)
+    assert answer(row, "notes", SENT, plain) == ToolResult(
+        "notes refused the call's arguments.", is_error=True, effect="none"
+    )
 
 
 def test_a_wait_the_server_asked_for_is_kept_in_milliseconds() -> None:

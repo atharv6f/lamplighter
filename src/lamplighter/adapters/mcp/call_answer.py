@@ -45,6 +45,8 @@ def answer(
     arguments with the row's fixed values in, which an undo may need.
     """
     if isinstance(got, SessionFailure):
+        if got.kind == "protocol_error" and got.code == _INVALID_PARAMS:
+            return _arguments_refused(server, got)
         return _failed(row, server, got)
     if not _well_formed(got):
         unreadable = SessionFailure("bad_reply", "The result had no known shape.")
@@ -66,6 +68,25 @@ def answer(
         return ToolResult(text, is_error=False, effect="none")
     undo = None if row.undo is None else recipe(server, row.undo, sent, got)
     return ToolResult(text, is_error=False, effect="done", undo=undo)
+
+
+def _arguments_refused(server: str, got: SessionFailure) -> ToolResult:
+    # The core's check passed these arguments, so the server holds a rule
+    # its schema did not state. The port says a mistake the model can fix
+    # is an error result, and the server's words say what to fix.
+    said = f": {got.detail}" if got.detail else "."
+    return ToolResult(
+        f"{server} refused the call's arguments{said}", is_error=True, effect="none"
+    )
+
+
+def unsent(server: str, got: SessionFailure) -> Failure:
+    """Give the failure of a call that was never sent, as opening its session failed.
+
+    Nothing reached the server, so its effect is "none" whatever the row's
+    class.
+    """
+    return _refused_before_running(server, got) or _read_failed(server, got)
 
 
 def _well_formed(result: Mapping[str, Any]) -> bool:
@@ -100,10 +121,6 @@ def _failed(row: ConnectorRow, server: str, got: SessionFailure) -> Failure:
 def _refused_before_running(server: str, got: SessionFailure) -> Failure | None:
     # Each of these says the server ran nothing, for a read or a change.
     detail = _detail(got)
-    if got.kind == "protocol_error" and got.code == _INVALID_PARAMS:
-        return _failure(
-            "invalid_input", "none", f"{server} refused the call's arguments.", detail
-        )
     if got.kind == "protocol_error" and got.code == _NEEDS_CONFIRMATION:
         return _failure(
             "denied",
@@ -151,7 +168,7 @@ def _read_failed(server: str, got: SessionFailure) -> Failure:
         return _failure(
             "unavailable",
             "none",
-            f"The connection to {server} broke twice, so the read was not done.",
+            f"The connection to {server} broke, so the call did not finish.",
             detail,
         )
     # Another protocol error, or an answer that could not be read.

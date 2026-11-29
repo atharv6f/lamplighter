@@ -2,6 +2,7 @@
 
 from lamplighter.adapters.counting_ids import CountingIds
 from lamplighter.adapters.drive import flush_folder, write_flushed
+from lamplighter.adapters.fake_broker import FakeBroker
 from lamplighter.adapters.fake_check import FakeCheck, HeldCheck
 from lamplighter.adapters.fake_executor import FakeExecutor
 from lamplighter.adapters.fake_secrets import FakeSecrets
@@ -47,6 +48,7 @@ __all__ = [
     "ScriptedChannel",
     "ScriptedTool",
     "ScriptedTools",
+    "FakeBroker",
     "FakeSecrets",
     "KeychainSecrets",
     "SystemIds",

@@ -77,6 +77,10 @@ WRITES: tuple[Write, ...] = (
     Write("ConfigStore", "remove_cut_writes", "config", on_service_path=False),
     # Only the loop's commands write the rollout ledger so far.
     Write("RolloutLedger", "append", "rollout", on_service_path=False),
+    # Each may refresh a sign-in and save the new tokens. Nothing on the
+    # service's path asks for a token until the sign-in step wires it in.
+    Write("CredentialBroker", "token", "broker", on_service_path=False),
+    Write("CredentialBroker", "renew", "broker", on_service_path=False),
 )
 
 READS: Mapping[str, frozenset[str]] = {
