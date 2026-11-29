@@ -8,6 +8,7 @@ from lamplighter.core.config_id import config_id, portable_config_id
 from lamplighter.core.context_settings import ContextSettings
 from lamplighter.core.cost import Prices, cost_micro_dollars
 from lamplighter.core.day_report import DayReport
+from lamplighter.core.day_tally import DailyCaps
 from lamplighter.core.delivery import deliver_due
 from lamplighter.core.event_types import (
     CANCELLED,
@@ -69,6 +70,7 @@ __all__ = [
     "TOOL_INTENT",
     "MODEL_RESPONSE",
     "TOOL_RESULT",
+    "DailyCaps",
     "DayReport",
     "Deps",
     "ModelCallEnded",

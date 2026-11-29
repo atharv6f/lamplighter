@@ -1032,3 +1032,28 @@ def test_your_own_folder_reaches_the_front_and_each_skill_left_out_is_said(
         own.instructions,
         (SkillEntry("pdf-forms", "Made-up skill."),),
     )
+
+
+def test_the_chat_keeps_the_count_of_the_day_s_runs(tmp_path: Path) -> None:
+    config = config_in(tmp_path)
+    config = dataclasses.replace(
+        config, service=dataclasses.replace(config.service, daily_runs=1)
+    )
+    keyboard = Keyboard()
+
+    def person(screen: Screen) -> None:
+        keyboard.type(b"Hello.\n")
+        if screen.wait_for("Answer 1.\n> "):
+            keyboard.type(b"Again.\n")
+            screen.wait_for("00:00 UTC.]\n> ")
+        keyboard.close()
+
+    code, screen, errors = chat_with(tmp_path, keyboard, person=person, config=config)
+    assert (code, errors) == (0, "")
+    session = screen.splitlines()[0].removeprefix("Session ")
+    assert screen == (
+        f"Session {session}\n"
+        "> [model call 1]\nAnswer 1.\n> "
+        "[Today's runs have reached the cap of 1 set in lamplighter.toml, so this"
+        " run did not start. It resets at 00:00 UTC.]\n> "
+    )

@@ -89,6 +89,17 @@ class TraceSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class ServiceSettings:
+    """What bounds the service in one UTC day: dollars on model calls, and runs.
+
+    Neither is part of the config id: they bound the service, not a run.
+    """
+
+    daily_dollars: float
+    daily_runs: int
+
+
+@dataclass(frozen=True, slots=True)
 class _Sections:
     """The settings file's sections that are tables of their own."""
 
@@ -97,6 +108,7 @@ class _Sections:
     tools: ToolSettings
     traces: TraceSettings
     context: ContextSettings
+    service: ServiceSettings
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,6 +137,7 @@ class Config:
     policy: PolicySettings
     settings_dir: str
     checkout: str
+    service: ServiceSettings
 
     @property
     def protected(self) -> tuple[str, ...]:
@@ -163,6 +176,7 @@ def load_config(path: Path) -> Config:
     check_run(sections.run)
     check_table(models, routes, sections.run.model_max_output)
     check_traces(sections.traces)
+    check_service(sections.service)
     home = Path.home()
     store = dataclasses.replace(
         sections.store, dir=str(store_folder(sections.store.dir, home))
@@ -189,6 +203,7 @@ def load_config(path: Path) -> Config:
         policy,
         settings_dir,
         checkout,
+        sections.service,
     )
 
 
@@ -210,6 +225,19 @@ def check_run(run: RunSettings) -> None:
             raise ValueError(f"{name} must be at least 1, not {value}")
     if run.model_retries < 0:
         raise ValueError(f"run.model_retries must not be negative: {run.model_retries}")
+
+
+def check_service(service: ServiceSettings) -> None:
+    """Raise ValueError for a daily cap out of its range."""
+    if not 0 < service.daily_dollars <= 100:
+        raise ValueError(
+            f"service.daily_dollars must be above 0 and at most 100,"
+            f" not {service.daily_dollars}"
+        )
+    if not 1 <= service.daily_runs <= 10_000:
+        raise ValueError(
+            f"service.daily_runs must be from 1 to 10,000, not {service.daily_runs}"
+        )
 
 
 def check_traces(traces: TraceSettings) -> None:

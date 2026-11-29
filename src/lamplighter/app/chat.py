@@ -18,6 +18,7 @@ from lamplighter.app.progress import progress_lines
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.core import (
+    DailyCaps,
     Deps,
     RunningSessions,
     RunSpec,
@@ -259,6 +260,12 @@ async def _serve(
         ids=parts.ids,
         observers=progress_lines(terminal.show_line),
         running=running,
+        daily_cap=DailyCaps(
+            stores.log,
+            parts.clock,
+            config.service.daily_dollars,
+            config.service.daily_runs,
+        ),
     )
     projector = TraceProjector(stores.log, parts.sink, parts.cursor)
     failed = await _talk(
