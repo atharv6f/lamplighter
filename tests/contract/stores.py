@@ -16,8 +16,10 @@ from lamplighter.adapters.in_memory import (
     InMemoryEventLog,
     InMemoryInbox,
     InMemoryJobLedger,
+    InMemoryMemoryStore,
     InMemoryOutbox,
 )
+from lamplighter.adapters.memory_files import FileMemoryStore
 from lamplighter.adapters.redacting import (
     RedactingBlobStore,
     RedactingEffectLedger,
@@ -40,6 +42,7 @@ from lamplighter.ports import (
     Failure,
     Inbox,
     JobLedger,
+    MemoryStore,
     Outbox,
     Secret,
     Upcasters,
@@ -75,6 +78,9 @@ class InMemoryStores:
     def job_ledger(self) -> JobLedger:
         return InMemoryJobLedger()
 
+    def memory(self) -> MemoryStore:
+        return InMemoryMemoryStore()
+
     def close(self) -> None:
         pass
 
@@ -106,6 +112,11 @@ class SqliteStores:
 
     def job_ledger(self) -> JobLedger:
         return SqliteJobLedger(self.connection)
+
+    def memory(self) -> MemoryStore:
+        # The memory store is files, not SQLite, but it lives in the same
+        # store folder, so this kind is the one on a real disk.
+        return FileMemoryStore(self.folder / "memory")
 
     def close(self) -> None:
         self.connection.close()

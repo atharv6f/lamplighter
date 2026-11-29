@@ -60,6 +60,8 @@ WRITES: tuple[Write, ...] = (
     Write("JobLedger", "move", "jobs"),
     Write("ExperimentLedger", "append", "experiments", on_service_path=False),
     Write("BenchJobs", "run", "bench", on_service_path=False),
+    Write("MemoryStore", "put", "memory"),
+    Write("MemoryStore", "change", "memory"),
 )
 
 READS: Mapping[str, frozenset[str]] = {
@@ -81,6 +83,7 @@ READS: Mapping[str, frozenset[str]] = {
     "IdSource": frozenset({"new_id"}),
     "SecretStore": frozenset({"get"}),
     "HealthCheck": frozenset({"health"}),
+    "MemoryStore": frozenset({"get", "items", "recall"}),
 }
 
 # Each event type `EventLog.append` may be given. A batch reaches the point

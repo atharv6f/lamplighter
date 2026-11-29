@@ -1,0 +1,214 @@
+"""The port for memory: facts kept across sessions, and the rule of which are used."""
+
+import re
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from typing import Literal, Protocol
+
+from lamplighter.ports.failure import Failure
+from lamplighter.ports.value_rules import is_id, is_time_text
+
+type MemoryType = Literal["feedback", "user", "project", "reference"]
+type MemoryStatus = Literal[
+    "active", "quarantined", "forgotten", "rejected", "replaced"
+]
+type MemorySource = Literal["you", "agent"]
+type MemoryVia = Literal["remember", "command"]
+
+MEMORY_TYPES: tuple[MemoryType, ...] = ("feedback", "user", "project", "reference")
+MEMORY_STATUSES: tuple[MemoryStatus, ...] = (
+    "active",
+    "quarantined",
+    "forgotten",
+    "rejected",
+    "replaced",
+)
+# The most characters of a fact, of the quote it rests on, and of a reason.
+# A reason is a word, or `forgotten: ` and up to 200 characters of yours.
+MOST_TEXT_CHARS = 300
+MOST_QUOTE_CHARS = 500
+MOST_REASON_CHARS = 220
+_ITEM_ID = re.compile(r"m-[0-9a-f]{12}")
+
+
+@dataclass(frozen=True, slots=True)
+class MemoryItem:
+    """One fact kept across sessions, with where it came from and whether it is used.
+
+    `tainted` and `private` never change once the item is saved. The three
+    source fields, `session_id`, `reply_seq` and `call_index`, are set
+    exactly when `via` is `remember`. `replaced_by` is set exactly when
+    `status` is `replaced`. Times are in the log's time form.
+    """
+
+    v: int
+    id: str
+    type: MemoryType
+    status: MemoryStatus
+    text: str
+    source: MemorySource
+    via: MemoryVia
+    tainted: bool
+    private: bool
+    session_id: str | None
+    reply_seq: int | None
+    call_index: int | None
+    quote: str | None
+    replaces: str | None
+    replaced_by: str | None
+    created_at: str
+    confirmed_at: str
+    changed_at: str
+    reason: str
+
+
+@dataclass(frozen=True, slots=True)
+class StoredItems:
+    """Every item that could be read, sorted by id, and a line for each other file."""
+
+    items: tuple[MemoryItem, ...]
+    skipped: tuple[str, ...]
+
+
+class MemoryStore(Protocol):
+    """Memory items, each kept whole, changed only by a compare-and-set.
+
+    Callers can rely on this:
+
+    - `put` saves a new item. When an item with its id is saved already
+      with the same fields, it changes nothing and returns None. With other
+      fields, it is `conflict`. It never changes an item that exists.
+    - `change` replaces `before` with `after`, which must have the same id,
+      else it is `invalid_input`. When the saved item is not exactly
+      `before`, it is `conflict` and nothing changes. When the saved item is
+      already exactly `after`, it changes nothing and returns None.
+    - An item that `item_problem` finds fault with is never saved: a `put`
+      of it, or a `change` to it, is `invalid_input`.
+    - `get` gives the saved item, whatever its status. An id with no item is
+      `invalid_input`.
+    - `items` gives every item it can read, whatever its status, sorted by
+      id, and a line for each item it cannot. Two calls with no write
+      between them give the same value.
+    - `recall` gives at most `k` items, best first, each one `in_use` for a
+      session whose private flag is `private`. An item another writer saved
+      is found by the next call. The ranking is the adapter's own and is not
+      promised to match another adapter's.
+    - An item put or changed is seen by every later call of every method.
+    - A store that cannot be read or written is `unavailable`. Nothing
+      raises for an expected failure.
+    """
+
+    async def put(self, item: MemoryItem) -> None | Failure:
+        """Save a new item, or change nothing when the same item is saved already."""
+        ...
+
+    async def change(self, before: MemoryItem, after: MemoryItem) -> None | Failure:
+        """Replace the saved item with `after`, only when it is still `before`."""
+        ...
+
+    async def get(self, item_id: str) -> MemoryItem | Failure:
+        """Give the saved item with this id, whatever its status."""
+        ...
+
+    async def items(self) -> StoredItems | Failure:
+        """Give every item that can be read, and a line for each that cannot."""
+        ...
+
+    async def recall(
+        self, query: str, k: int, private: bool
+    ) -> tuple[MemoryItem, ...] | Failure:
+        """Give at most `k` items in use that match the query, best first."""
+        ...
+
+
+def is_item_id(text: str) -> bool:
+    """Say whether the text is an item's id: `m-` and 12 small hex digits."""
+    return _ITEM_ID.fullmatch(text) is not None
+
+
+def visible(item: MemoryItem, private: bool) -> bool:
+    """Say whether a session whose private flag is `private` may see the item.
+
+    A private session sees every item. Any other sees only items that are
+    not private.
+    """
+    return private or not item.private
+
+
+def in_use(item: MemoryItem, items: Sequence[MemoryItem], private: bool) -> bool:
+    """Say whether the item is used: active, visible, and replaced by no active item.
+
+    The last part makes a correction count the moment its new item is
+    saved, before the old item's file is changed.
+    """
+    if item.status != "active" or not visible(item, private):
+        return False
+    return not any(
+        other.status == "active" and other.replaces == item.id for other in items
+    )
+
+
+def item_problem(item: MemoryItem) -> str | None:
+    """Name the first field of an item that breaks its rule, as `bad <field>`, or None.
+
+    The fact is one line of 1 to 300 characters. No text of the header
+    holds a line break, so the item can be written as a file and read back.
+    """
+    for field, broken in _rules(item):
+        if broken:
+            return f"bad {field}"
+    return None
+
+
+def _rules(item: MemoryItem) -> tuple[tuple[str, bool], ...]:
+    from_call = item.via == "remember"
+    return (
+        ("v", item.v != 1),
+        ("id", not is_item_id(item.id)),
+        ("type", item.type not in MEMORY_TYPES),
+        ("status", item.status not in MEMORY_STATUSES),
+        ("source", item.source not in ("you", "agent")),
+        ("via", item.via not in ("remember", "command")),
+        ("session_id", _optional_bad(item.session_id, from_call, _session_bad)),
+        ("reply_seq", _optional_bad(item.reply_seq, from_call, _seq_bad)),
+        ("call_index", _optional_bad(item.call_index, from_call, _index_bad)),
+        ("quote", item.quote is not None and _line_bad(item.quote, MOST_QUOTE_CHARS)),
+        ("replaces", item.replaces is not None and not is_item_id(item.replaces)),
+        ("replaced_by", _replaced_by_bad(item)),
+        ("created_at", not is_time_text(item.created_at)),
+        ("confirmed_at", not is_time_text(item.confirmed_at)),
+        ("changed_at", not is_time_text(item.changed_at)),
+        ("reason", _line_bad(item.reason, MOST_REASON_CHARS)),
+        ("text", _line_bad(item.text, MOST_TEXT_CHARS)),
+    )
+
+
+def _optional_bad(value: object, present: bool, bad: Callable[[object], bool]) -> bool:
+    # A source field is set exactly when the item came from a call.
+    if value is None:
+        return present
+    return not present or bad(value)
+
+
+def _session_bad(value: object) -> bool:
+    return not isinstance(value, str) or not is_id(value)
+
+
+def _seq_bad(value: object) -> bool:
+    return isinstance(value, bool) or not isinstance(value, int) or value < 1
+
+
+def _index_bad(value: object) -> bool:
+    return isinstance(value, bool) or not isinstance(value, int) or value < 0
+
+
+def _replaced_by_bad(item: MemoryItem) -> bool:
+    if item.status != "replaced":
+        return item.replaced_by is not None
+    return item.replaced_by is None or not is_item_id(item.replaced_by)
+
+
+def _line_bad(text: object, most: int) -> bool:
+    if not isinstance(text, str) or not 1 <= len(text) <= most:
+        return True
+    return text.splitlines() != [text]
