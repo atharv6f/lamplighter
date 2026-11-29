@@ -6,9 +6,10 @@ inbox and the outbox ports give only the rows still to do, so their
 tables are read whole here.
 """
 
-import asyncio
 import sqlite3
+from collections.abc import Coroutine
 from pathlib import Path
+from typing import Any
 
 from lamplighter.adapters.sqlite import (
     SqliteEffectLedger,
@@ -35,11 +36,15 @@ EARLIEST = "2000-01-01T00:00:00Z"
 
 
 def read_saved(folder: Path) -> Saved:
-    """Give everything the store in `folder` holds."""
+    """Give everything the store in `folder` holds.
+
+    It may be called from inside a running event loop, such as a running
+    service's, since it never waits.
+    """
     path = (folder / "state.db").resolve()
     connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True, isolation_level=None)
     try:
-        return asyncio.run(_read(connection))
+        return _at_once(_read(connection))
     finally:
         connection.close()
 
@@ -61,6 +66,17 @@ async def _read(connection: sqlite3.Connection) -> Saved:
         effects=tuple(effects),
         occurrences=occurrences,
     )
+
+
+def _at_once[T](work: Coroutine[Any, Any, T]) -> T:
+    # The SQLite adapters never wait, so a read ends in its first step, with
+    # no event loop.
+    try:
+        work.send(None)
+    except StopIteration as ended:
+        return ended.value
+    work.close()
+    raise AssertionError("A read of the store waited.")
 
 
 def _found[T](value: T | Failure) -> T:

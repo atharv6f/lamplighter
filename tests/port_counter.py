@@ -1,4 +1,4 @@
-"""Wraps every port the chat process uses, so a test can act at any one call.
+"""Wraps every port the chat and the service use, so a test can act at any one call.
 
 Each call is numbered from 1 across all ports. A hook runs just before the
 call and just after it has taken effect. The kill tests raise there, and
@@ -17,6 +17,8 @@ from lamplighter.ports import (
     BlobStore,
     Capabilities,
     Channel,
+    Conversations,
+    CursorMark,
     DeliveryReceipt,
     Effect,
     EffectLedger,
@@ -40,9 +42,12 @@ from lamplighter.ports import (
     Plan,
     SessionInfo,
     SessionState,
+    Span,
     ToolEntry,
     ToolProvider,
     ToolResult,
+    TraceCursor,
+    TraceSink,
 )
 
 type When = Literal["before", "after"]
@@ -54,7 +59,7 @@ async def no_hook(number: int, when: When, name: str) -> None:
 
 
 # The stores, whose every call may answer with a failure.
-STORES = ("log.", "inbox.", "outbox.", "effects.", "blobs.")
+STORES = ("log.", "inbox.", "outbox.", "effects.", "blobs.", "conversations.")
 STORE_FAILURE = Failure(
     kind="unavailable", effect="none", message="The drive is gone.", source="t"
 )
@@ -143,6 +148,25 @@ class CountedInbox:
     async def session_of(self, channel: str, native_id: str) -> str | None | Failure:
         return await self.counter.around(
             "inbox.session_of", lambda: self.inner.session_of(channel, native_id)
+        )
+
+
+class CountedConversations:
+    def __init__(self, inner: Conversations, counter: Counter) -> None:
+        self.inner, self.counter = inner, counter
+
+    async def current(self, channel: str, conversation: str) -> str | None | Failure:
+        return await self.counter.around(
+            "conversations.current",
+            lambda: self.inner.current(channel, conversation),
+        )
+
+    async def set_current(
+        self, channel: str, conversation: str, session_id: str
+    ) -> None | Failure:
+        return await self.counter.around(
+            "conversations.set_current",
+            lambda: self.inner.set_current(channel, conversation, session_id),
         )
 
 
@@ -323,3 +347,33 @@ class CountedBlobs:
         return await self.counter.around(
             "blobs.exists", lambda: self.inner.exists(handle)
         )
+
+
+class CountedSink:
+    def __init__(self, inner: TraceSink, counter: Counter) -> None:
+        self.inner, self.counter = inner, counter
+
+    @property
+    def leaves_this_mac(self) -> bool:
+        return self.inner.leaves_this_mac
+
+    async def export(self, spans: Sequence[Span]) -> Failure | None:
+        return await self.counter.around(
+            "trace.export", lambda: self.inner.export(spans)
+        )
+
+
+class CountedCursor:
+    def __init__(self, inner: TraceCursor, counter: Counter) -> None:
+        self.inner, self.counter = inner, counter
+
+    async def read(self) -> CursorMark | Failure:
+        return await self.counter.around("cursor.read", self.inner.read)
+
+    async def move(self, seen: CursorMark, to: int) -> bool | Failure:
+        return await self.counter.around(
+            "cursor.move", lambda: self.inner.move(seen, to)
+        )
+
+    async def reset(self) -> Failure | None:
+        return await self.counter.around("cursor.reset", self.inner.reset)
