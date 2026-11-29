@@ -33,12 +33,13 @@ from tests.fake_clock import START, FakeClock
 
 URL = "https://mcp.example.invalid/mcp"
 TOKEN_URL = "https://auth.example.invalid/token"
+REVOKE_URL = "https://auth.example.invalid/revoke"
 SIGN_IN = OAuthSignIn(
     kind="oauth",
     issuer="https://auth.example.invalid",
     authorization_endpoint="https://auth.example.invalid/authorize",
     token_endpoint=TOKEN_URL,
-    revocation_endpoint=None,
+    revocation_endpoint=REVOKE_URL,
     registration_endpoint=None,
     resource=URL,
     scopes=("notes.read", "notes.write"),
@@ -100,7 +101,7 @@ class TokenEndpoint:
     `answers` holds the answers to the next refreshes in order; past them
     each refresh gets the next tokens. A refresh token in `turned_down` is
     answered `invalid_grant`. `gate`, when set, holds each answer until it
-    is set.
+    is set, and `answered` names each request that got its answer.
     """
 
     def __init__(self) -> None:
@@ -110,6 +111,7 @@ class TokenEndpoint:
         self.turned_down: set[str] = set()
         self.gate: asyncio.Event | None = None
         self.started = asyncio.Event()
+        self.answered: list[str] = []
 
     async def __call__(self, sent: httpx.Request) -> httpx.Response:
         self.urls.append(str(sent.url))
@@ -118,6 +120,7 @@ class TokenEndpoint:
         self.started.set()
         if self.gate is not None:
             await self.gate.wait()
+        self.answered.append(str(sent.url))
         number = len(self.forms)
         if self.forms[-1].get("refresh_token") in self.turned_down:
             return httpx.Response(400, json={"error": "invalid_grant"})
@@ -127,11 +130,12 @@ class TokenEndpoint:
 
 
 class FlakySecrets(FakeSecrets):
-    """A store whose next `get` and `put` calls fail, as a locked Keychain's would.
+    """A store whose next reads and writes fail, as a locked Keychain's would.
 
     A locked Keychain gives `needs_user`, as a missing item does, and
-    `failing_kind` can name another kind. `hold`, when set, keeps each
-    `put` waiting in its worker thread until it is set, and `in_put` says
+    `failing_kind` can name another kind. A name in `unreadable` fails at
+    every read. `hold`, when set, keeps each `put` and `remove` waiting in
+    its worker thread until it is set, and `in_put` or `in_remove` says
     one is waiting.
     """
 
@@ -139,12 +143,17 @@ class FlakySecrets(FakeSecrets):
         super().__init__(values)
         self.failing_gets = 0
         self.failing_puts = 0
+        self.failing_removes = 0
+        self.unreadable: set[str] = set()
         self.failing_kind: FailureKind = "needs_user"
         self.puts = 0
         self.hold: threading.Event | None = None
         self.in_put = threading.Event()
+        self.in_remove = threading.Event()
 
     def get(self, name: str) -> Secret | Failure:
+        if name in self.unreadable:
+            return self._locked()
         if self.failing_gets:
             self.failing_gets -= 1
             return self._locked()
@@ -159,6 +168,15 @@ class FlakySecrets(FakeSecrets):
             self.failing_puts -= 1
             return self._locked()
         return super().put(name, value)
+
+    def remove(self, name: str) -> None | Failure:
+        if self.hold is not None:
+            self.in_remove.set()
+            self.hold.wait(timeout=10)
+        if self.failing_removes:
+            self.failing_removes -= 1
+            return self._locked()
+        return super().remove(name)
 
     def _locked(self) -> Failure:
         return Failure(self.failing_kind, "none", "The made-up store is locked.", "x")

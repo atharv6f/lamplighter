@@ -143,6 +143,29 @@ async def register_client(
     return cast(str, client_id)
 
 
+async def revoke(
+    http: httpx.AsyncClient, server: str, endpoint: str, item: OAuthItem
+) -> Failure | None:
+    """Ask the service to end the grant of `item`'s refresh token (RFC 7009)."""
+    form = {
+        "token": item.refresh_token.reveal(),
+        "token_type_hint": "refresh_token",
+        "client_id": item.client_id,
+    }
+    if item.client_secret is not None:
+        form["client_secret"] = item.client_secret.reveal()
+    sent = http.build_request("POST", endpoint, data=form)
+    answer = await _sent(http, f"{server}'s revocation endpoint", sent)
+    if isinstance(answer, Failure):
+        return answer
+    # RFC 7009 2.2: a token the service did not know is answered 200 too.
+    if answer[0] != 200:
+        return _failed(
+            "unavailable", f"{server} did not revoke the old sign-in ({answer[0]})."
+        )
+    return None
+
+
 async def fetched_json(
     http: httpx.AsyncClient, server: str, url: str
 ) -> dict[str, object] | Failure | None:

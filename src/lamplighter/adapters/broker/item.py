@@ -28,6 +28,7 @@ _BOUND_WORDS = {
     "issuer": "issuer",
     "token_endpoint": "token endpoint",
     "resource": "resource",
+    "revocation_endpoint": "revocation endpoint",
     "url": "address",
     "command_sha256": "program",
 }
@@ -78,6 +79,10 @@ def bound_values(sign_in: SignIn, transport: ServerTransport) -> dict[str, str]:
             "issuer": sign_in.issuer,
             "token_endpoint": sign_in.token_endpoint,
             "resource": sign_in.resource,
+            # A revocation sends the refresh token and the client secret, so
+            # its address is bound as the token endpoint is. A file with
+            # none binds the empty text.
+            "revocation_endpoint": sign_in.revocation_endpoint or "",
             "url": transport.url,
         }
     if transport.kind == "http":

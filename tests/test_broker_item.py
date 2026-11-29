@@ -176,9 +176,22 @@ def test_each_bound_value_must_be_the_file_s_own() -> None:
         "issuer": SIGN_IN.issuer,
         "token_endpoint": SIGN_IN.token_endpoint,
         "resource": SIGN_IN.resource,
+        "revocation_endpoint": SIGN_IN.revocation_endpoint,
         "url": HTTP.url,
     }
     assert binding_refusal("notes", item, bound) is None
+    assert (
+        bound_values(replace(SIGN_IN, revocation_endpoint=None), HTTP)[
+            "revocation_endpoint"
+        ]
+        == ""
+    )
+    assert binding_refusal(
+        "notes", item, {**bound, "revocation_endpoint": "https://x.invalid/"}
+    ) == (
+        "The saved sign-in of notes was made for another revocation endpoint. Sign"
+        " in again: lamplighter connectors sign-in notes."
+    )
     for key in bound:
         moved = {**bound, key: "https://elsewhere.invalid/"}
         assert binding_refusal("notes", item, moved) is not None, key

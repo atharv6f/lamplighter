@@ -19,7 +19,7 @@ from lamplighter.adapters.broker.item import (
     fingerprint,
     item_name,
 )
-from lamplighter.adapters.broker.token_requests import Refreshed, refresh
+from lamplighter.adapters.broker.token_requests import Refreshed, refresh, revoke
 from lamplighter.ports import (
     Clock,
     Failure,
@@ -47,6 +47,33 @@ class ServerSignIn:
 
     transport: ServerTransport
     sign_in: SignIn
+
+
+@dataclass(frozen=True, slots=True)
+class SignInWritten:
+    """A sign-in saved or removed, and a line on the old grant when it still holds.
+
+    `note` is None when the old refresh token was revoked, or there was
+    none to revoke. Otherwise it says why the old one may still be valid
+    at its service.
+    """
+
+    note: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class _Written:
+    """A save or removal done under the locks, and the old grant left to revoke."""
+
+    note: str | None
+    to_revoke: tuple[OAuthSignIn, OAuthItem] | None
+
+
+@dataclass(frozen=True, slots=True)
+class _Unused:
+    """An old item that is there but is not used, and the line that says why."""
+
+    note: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,12 +135,12 @@ class OAuthBroker:
         held = self._held.get(server)
         if held is not None and _lasts(held, self._clock.now() + _MARGIN):
             return held.token
-        given = await self._locked(server, self._clock.now() + _MARGIN, None)
+        given = await self._given(server, self._clock.now() + _MARGIN, None)
         return given if isinstance(given, Failure) else given.held.token
 
     async def renew(self, server: str, refused: Secret) -> Secret | Failure:
         """Give a token other than `refused`, refreshing unless another caller did."""
-        given = await self._locked(
+        given = await self._given(
             server, self._clock.now() + _MARGIN, fingerprint(refused)
         )
         return given if isinstance(given, Failure) else given.held.token
@@ -122,7 +149,7 @@ class OAuthBroker:
         self, server: str, needed_until: datetime
     ) -> FreshnessReport:
         """Say whether the sign-in holds until `needed_until`, refreshing to show it."""
-        given = await self._locked(server, needed_until, None)
+        given = await self._given(server, needed_until, None)
         if isinstance(given, Failure):
             state = "needs_user" if given.kind == "needs_user" else "unavailable"
             return FreshnessReport(state, None, given.message)
@@ -144,21 +171,122 @@ class OAuthBroker:
             return FreshnessReport("refreshed", ends, f"{server} was refreshed.")
         return FreshnessReport("fresh", ends, f"{server} is signed in.")
 
-    async def _locked(
-        self, server: str, needed_until: datetime, refused_fp: str | None
-    ) -> _Given | Failure:
-        """Give a token that lasts until `needed_until`, under both of its locks."""
+    async def reusable_item(self, server: str) -> OAuthItem | None:
+        """Give the saved OAuth item a new sign-in may take its client from, if any.
+
+        Only an item made for what the file pins now is given, so a client
+        made for one issuer is never sent to another.
+        """
+        record = self._servers.get(server)
+        if record is None:
+            return None
+        item = await self._old_item(server, record)
+        return item if isinstance(item, OAuthItem) else None
+
+    async def save_sign_in(self, server: str, item: Item) -> SignInWritten | Failure:
+        """Save a new sign-in's item under both locks, then end the old grant if safe.
+
+        Only a `dynamic` client's old refresh token is revoked: a `typed`
+        client may be shared by servers whose grants a revocation could end.
+        """
+        record = self._record(server)
+        if isinstance(record, Failure):
+            return record
+        value = encoded(server, item)
+        if isinstance(value, str):
+            return _failed("invalid_input", value)
+        return await self._written(
+            server, lambda: self._saved(server, record, item, value)
+        )
+
+    async def sign_out(self, server: str) -> SignInWritten | Failure:
+        """Remove the item under both locks, and revoke it unless another shares it."""
+        record = self._record(server)
+        if isinstance(record, Failure):
+            return record
+        return await self._written(server, lambda: self._signed_out(server, record))
+
+    def _record(self, server: str) -> ServerSignIn | Failure:
         record = self._servers.get(server)
         if record is None or record.sign_in.kind == "none":
             return _failed("invalid_input", f"{server} has no sign-in here.")
-        async with self._locks[server]:
+        return record
+
+    async def _given(
+        self, server: str, needed_until: datetime, refused_fp: str | None
+    ) -> _Given | Failure:
+        """Give a token that lasts until `needed_until`, under both of its locks."""
+        record = self._record(server)
+        if isinstance(record, Failure):
+            return record
+        return await self._locked(
+            server,
+            lambda: self._under_locks(server, record, needed_until, refused_fp),
+        )
+
+    async def _locked[T](
+        self, server: str, work: Callable[[], Awaitable[T]]
+    ) -> T | Failure:
+        """Run `work` holding the lock here and the lock file across processes."""
+        held_file = await self._taken(server)
+        if isinstance(held_file, Failure):
+            return held_file
+        try:
+            return await work()
+        finally:
+            self._let_go(server, held_file)
+
+    async def _written(
+        self, server: str, write: Callable[[], Awaitable[_Written | Failure]]
+    ) -> SignInWritten | Failure:
+        """Run `write` under both locks, then revoke the old grant after them.
+
+        A stop while the locks are awaited stops it all. Once they are held
+        the rest runs inside `_all_of`, so a stop waits for the write and
+        then for the revoke: the token a revoke ends is saved nowhere by
+        then, and could never be revoked later.
+        """
+        held_file = await self._taken(server)
+        if isinstance(held_file, Failure):
+            return held_file
+        return await _all_of(self._write_then_revoke(server, held_file, write))
+
+    async def _write_then_revoke(
+        self,
+        server: str,
+        held_file: int,
+        write: Callable[[], Awaitable[_Written | Failure]],
+    ) -> SignInWritten | Failure:
+        try:
+            written = await write()
+        finally:
+            # The write is done, so a slow service never keeps a refresh in
+            # another process waiting on the lock file.
+            self._let_go(server, held_file)
+        if isinstance(written, Failure):
+            return written
+        if written.to_revoke is None:
+            return SignInWritten(written.note)
+        sign_in, old = written.to_revoke
+        return SignInWritten(await self._revoked(server, sign_in, old))
+
+    async def _taken(self, server: str) -> int | Failure:
+        """Take the lock here, then the lock file, and give the file to `_let_go`."""
+        lock = self._locks[server]
+        await lock.acquire()
+        try:
             held_file = await take_file_lock(self._lock_folder, server, self._clock)
-            if isinstance(held_file, Failure):
-                return held_file
-            try:
-                return await self._under_locks(server, record, needed_until, refused_fp)
-            finally:
-                release_file_lock(held_file)
+        except BaseException:
+            # A stop while the file is awaited must not leave this lock held.
+            lock.release()
+            raise
+        if isinstance(held_file, Failure):
+            lock.release()
+        return held_file
+
+    def _let_go(self, server: str, held_file: int) -> None:
+        release_file_lock(held_file)
+        self._locks[server].release()
 
     async def _under_locks(
         self,
@@ -225,6 +353,136 @@ class OAuthBroker:
         for secret in _secrets_of(item):
             self._on_new_secret(secret)
         return item, found
+
+    async def _saved(
+        self, server: str, record: ServerSignIn, item: Item, value: Secret
+    ) -> _Written | Failure:
+        old = await self._old_item(server, record)
+        for secret in _secrets_of(item):
+            self._on_new_secret(secret)
+        saved = await asyncio.to_thread(self._secrets.put, item_name(server), value)
+        if saved is not None:
+            return saved
+        # The new sign-in stands over a token in memory and over a refresh
+        # this process could not save, whose grant `old` already holds.
+        self._held.pop(server, None)
+        self._unsaved.pop(server, None)
+        return _left_after_save(server, record.sign_in, old, item)
+
+    async def _signed_out(
+        self, server: str, record: ServerSignIn
+    ) -> _Written | Failure:
+        old = await self._old_item(server, record)
+        removed = await asyncio.to_thread(self._secrets.remove, item_name(server))
+        if removed is not None:
+            return removed
+        self._held.pop(server, None)
+        self._unsaved.pop(server, None)
+        if isinstance(old, _Unused):
+            return _Written(old.note, None)
+        sign_in = record.sign_in
+        if not isinstance(sign_in, OAuthSignIn):
+            return _Written(None, None)
+        if isinstance(old, Failure):
+            # A missing item and a locked, refusing or slow store all look
+            # the same here, so the line covers each.
+            return _Written(
+                f"No saved sign-in of {server} could be read before it was"
+                " removed, so none was revoked. If one was saved, it stays valid"
+                " at its service until it expires.",
+                None,
+            )
+        if not isinstance(old, OAuthItem):
+            return _Written(None, None)
+        shared = await self._sharing(server, sign_in, old.client_id)
+        if shared is not None:
+            return _Written(shared, None)
+        return _Written(None, (sign_in, old))
+
+    async def _revoked(
+        self, server: str, sign_in: OAuthSignIn, old: OAuthItem
+    ) -> str | None:
+        """Revoke `old`'s refresh token, and give a line when it still holds."""
+        if sign_in.revocation_endpoint is None:
+            return (
+                f"{server} names no revocation endpoint, so its old sign-in stays"
+                " valid there until it expires."
+            )
+        failed = await revoke(self._http, server, sign_in.revocation_endpoint, old)
+        if failed is None:
+            return None
+        return (
+            f"The old sign-in of {server} was not revoked, so it stays valid there"
+            f" until it expires: {failed.message}"
+        )
+
+    async def _old_item(
+        self, server: str, record: ServerSignIn
+    ) -> Item | Failure | _Unused:
+        """Give the server's newest item when it is made for what the file pins now.
+
+        A failed read is given as it is. An item there that is not used
+        comes with a line on why it was not revoked, which shows none of it.
+        """
+        found = await asyncio.to_thread(self._secrets.get, item_name(server))
+        if isinstance(found, Failure):
+            return found
+        unsaved = self._unsaved.get(server)
+        if unsaved is not None and fingerprint(found) == unsaved.began_from:
+            # A refresh here could not save the item it got, whose refresh
+            # token is the grant's newest, so that one is the one revoked.
+            found = unsaved.value
+        item = decoded(server, found)
+        if isinstance(item, str):
+            return _Unused(
+                f"The old sign-in of {server} could not be read, so it was not"
+                " revoked. It stays valid at its service until it expires."
+            )
+        bound = bound_values(record.sign_in, record.transport)
+        if binding_refusal(server, item, bound) is not None:
+            # Its addresses are not the file's now, so nothing of it is sent.
+            return _Unused(
+                f"The old sign-in of {server} was made for another place in its"
+                " file, so it was not revoked. It stays valid at its service"
+                " until it expires."
+            )
+        for secret in _secrets_of(item):
+            self._on_new_secret(secret)
+        return item
+
+    async def _sharing(
+        self, server: str, sign_in: OAuthSignIn, client_id: str
+    ) -> str | None:
+        """Say why the token may be shared with another server, or None if not.
+
+        A client belongs to one issuer, so only servers that sign in at the
+        same issuer are read. One whose item cannot be read counts as one
+        that shares it, so a token is never revoked on a guess.
+        """
+        kept = (
+            f"so the token of {server} was not revoked. It stays valid at the"
+            " service until it expires or you remove the app's access there."
+        )
+        for other, record in self._servers.items():
+            other_sign_in = record.sign_in
+            if (
+                other == server
+                or not isinstance(other_sign_in, OAuthSignIn)
+                or other_sign_in.issuer != sign_in.issuer
+            ):
+                continue
+            found = await asyncio.to_thread(self._secrets.get, item_name(other))
+            item = found if isinstance(found, Failure) else decoded(other, found)
+            if not isinstance(item, OAuthItem | StaticItem):
+                return (
+                    f"No sign-in of {other}, at the same issuer, could be read, and"
+                    f" one may share the client, {kept}"
+                )
+            for secret in _secrets_of(item):
+                self._on_new_secret(secret)
+            if isinstance(item, OAuthItem) and item.client_id == client_id:
+                return f"The sign-in of {other} uses the same client, {kept}"
+        return None
 
     async def _saved_late(self, server: str, unsaved: _Unsaved) -> Failure | None:
         """Save an unsaved item, forgetting it only once the Keychain has it.
@@ -341,6 +599,42 @@ def _with(item: OAuthItem, got: Refreshed) -> OAuthItem:
         access_token=got.access_token,
         access_expires_at=utc_text(got.access_expires_at),
     )
+
+
+def _left_after_save(
+    server: str, sign_in: SignIn, old: Item | Failure | _Unused, new: Item
+) -> _Written:
+    """Say what is left of the old sign-in once the new one is saved."""
+    if isinstance(old, _Unused):
+        return _Written(old.note, None)
+    if not isinstance(sign_in, OAuthSignIn) or not isinstance(new, OAuthItem):
+        return _Written(None, None)
+    if isinstance(old, Failure):
+        # A missing item and a locked, refusing or slow store all look the
+        # same here, so even a first sign-in is given this line.
+        return _Written(
+            f"No old sign-in of {server} could be read before the new one was"
+            " saved, so none was revoked. If one was saved, it stays valid at"
+            " its service until it expires.",
+            None,
+        )
+    if (
+        not isinstance(old, OAuthItem)
+        # A service may give the same refresh token again, and
+        # revoking it would end the new sign-in.
+        or fingerprint(old.refresh_token) == fingerprint(new.refresh_token)
+    ):
+        return _Written(None, None)
+    if sign_in.client == "typed":
+        # A typed client may be shared by servers whose grants a revocation
+        # could end, and Google ends every grant of a client at one.
+        return _Written(
+            f"The client of {server} is one you typed, which other servers may"
+            " share, so its old sign-in was not revoked. It stays valid at the"
+            " service until it expires or you remove the app's access there.",
+            None,
+        )
+    return _Written(None, (sign_in, old))
 
 
 def _held_of(item: OAuthItem) -> _Held | None:
