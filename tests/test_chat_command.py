@@ -68,7 +68,8 @@ from lamplighter.app.own_files import ReadSkill
 from lamplighter.app.secrets import KEY_IN_SHELL
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.tool_folders import THROUGH_A_LINK
-from lamplighter.core import Rule, SkillEntry, config_id, front_texts
+from lamplighter.core import Rule, SkillEntry, SubRunSettings, config_id, front_texts
+from lamplighter.core.harness_texts import EXPLORE_SYSTEM
 from lamplighter.ports import (
     Command,
     EffectLedger,
@@ -699,7 +700,7 @@ def test_the_end_of_input_during_a_run_still_shows_the_reply(tmp_path: Path) -> 
     assert "Answer 1." in screen
 
 
-def test_the_run_spec_carries_the_wall_and_its_id_covers_all_eleven(
+def test_the_run_spec_carries_the_wall_and_its_id_covers_all_thirteen(
     tmp_path: Path,
 ) -> None:
     config = config_in(tmp_path)
@@ -718,6 +719,8 @@ def test_the_run_spec_carries_the_wall_and_its_id_covers_all_eleven(
         config.own.files,
         config.policy,
         config.memory,
+        config.sub_runs,
+        ("explore",),
     )
     assert spec.memory == config.memory
     moved = dataclasses.replace(
@@ -734,6 +737,23 @@ def test_the_run_spec_carries_the_wall_and_its_id_covers_all_eleven(
     assert without_memory.memory is None
     assert without_memory.config_id != spec.config_id
     assert without_memory.portable_config_id != spec.portable_config_id
+
+
+def test_a_run_is_offered_an_explorer_unless_no_sub_run_may_start(
+    tmp_path: Path,
+) -> None:
+    config = config_in(tmp_path)
+    tooling = tooling_for(config, StubTools(SystemClock()))(InMemoryBlobStore(10))
+    spec = run_spec(config, tooling, REVISION, private=False)
+    assert spec.sub_runs == ("explore",)
+    assert spec.max_sub_runs == 4
+    assert spec.sub_run_output_cap == config.tools.output_cap_chars
+    none = dataclasses.replace(config, sub_runs=SubRunSettings(max_per_run=0))
+    without = run_spec(none, tooling, REVISION, private=False)
+    assert without.sub_runs == ()
+    assert without.max_sub_runs == 0
+    assert without.config_id != spec.config_id
+    assert without.portable_config_id != spec.portable_config_id
 
 
 def test_the_run_spec_holds_the_models_and_the_routes_of_the_settings(
@@ -1181,3 +1201,26 @@ def test_a_chat_goes_to_the_service_when_one_answers_on_the_socket(
     assert (code, screen, errors) == (1, "", "Made-up refusal.\n")
     # The chat never opened the store itself.
     assert not (folder / "state.db").exists()
+
+
+def _explores(request: ModelRequest) -> ScriptedReply:
+    turn = assistant_turns(request)
+    if EXPLORE_SYSTEM in request.system:
+        return ScriptedReply((TextPart(text="Found it."),), "end", USAGE)
+    if turn == 0:
+        call = ToolCallPart(id="c1", name="explore", arguments={"task": "Look."})
+        return ScriptedReply((call,), "tool_calls", USAGE)
+    return ScriptedReply((TextPart(text="Answer 1."),), "end", USAGE)
+
+
+def test_a_chat_run_can_start_an_explorer(tmp_path: Path) -> None:
+    seen: list[ModelRequest] = []
+
+    def noted(request: ModelRequest) -> ScriptedReply:
+        seen.append(request)
+        return _explores(request)
+
+    code, _, errors = chat_with(tmp_path, typed(b"Hello.\n"), choose=noted)
+    assert (code, errors) == (0, "")
+    assert len([r for r in seen if EXPLORE_SYSTEM in r.system]) == 1
+    assert "Found it." in str(seen[-1].messages[-1])

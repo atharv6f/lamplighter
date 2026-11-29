@@ -3,9 +3,11 @@
 The record is plain JSON with five keys. `settings` holds each behaviour
 table of the settings file in the form the file writes it, read and
 checked by the same readers as the file, less the fields that say where a
-run happens. The other three hold the texts of your own folder. The id of
-a record is the SHA-256 of its canonical JSON, so the same behaviour gives
-the same id on any machine.
+run happens. The `[sub_runs]` table is held only when it is not the
+default, so a record stored before sub-runs existed keeps its id. The
+other three hold the texts of your own folder. The id of a record is the
+SHA-256 of its canonical JSON, so the same behaviour gives the same id on
+any machine.
 """
 
 import dataclasses
@@ -22,6 +24,7 @@ from lamplighter.app.config import (
     check_context_ranges,
     check_memory,
     check_run,
+    check_sub_runs,
     check_tool_ranges,
 )
 from lamplighter.app.hidden_text import hidden_in
@@ -50,11 +53,13 @@ from lamplighter.app.own_files import (
 from lamplighter.app.policy_settings import check_rules, read_policy
 from lamplighter.app.skill_header import read_skill_file
 from lamplighter.core import (
+    DEFAULT_SUB_RUNS,
     ContextSettings,
     MemorySettings,
     PolicySettings,
     Route,
     RunSettings,
+    SubRunSettings,
     with_memory,
 )
 from lamplighter.ports import (
@@ -75,6 +80,8 @@ RECORD_KEYS = frozenset(
 BEHAVIOUR_TABLES = frozenset(
     {"models", "routes", "run", "tools", "context", "policy", "memory"}
 )
+# A table a record holds only when it is not the default.
+SUB_RUNS_TABLE = "sub_runs"
 # Where a run happens, not how it behaves: each trial of the bench has its
 # own folders, and two machines have their own command PATH and own folder.
 TOOL_PLACE = ("work_dir", "scratch_dir", "shell_path")
@@ -103,6 +110,7 @@ def config_record(config: Config) -> JsonObject:
         config.context,
         config.policy,
         config.memory,
+        config.sub_runs,
     )
     return {
         "v": VERSION,
@@ -214,6 +222,7 @@ def config_from_record(record: JsonObject, place: Place) -> Config:
         checks=place.checks,
         service=place.service,
         stored_as=config_record_id(record),
+        sub_runs=behaviour.sub_runs,
     )
 
 
@@ -317,9 +326,13 @@ def _check_shape(record: JsonObject) -> None:
     if type(record["v"]) is not int or record["v"] != VERSION:
         raise _Refused(f"v must be {VERSION}")
     settings = record["settings"]
-    if not isinstance(settings, dict) or frozenset(settings) != BEHAVIOUR_TABLES:
+    if (
+        not isinstance(settings, dict)
+        or frozenset(settings) - {SUB_RUNS_TABLE} != BEHAVIOUR_TABLES
+    ):
         raise _Refused(
-            f"settings must hold exactly {', '.join(sorted(BEHAVIOUR_TABLES))}"
+            f"settings must hold exactly {', '.join(sorted(BEHAVIOUR_TABLES))},"
+            f" and {SUB_RUNS_TABLE} when it is not the default"
         )
     if not isinstance(record["instructions"], str | None):
         raise _Refused("instructions must be a text or null")
@@ -354,6 +367,7 @@ class _Behaviour:
     context: ContextSettings
     policy: PolicySettings
     memory: MemorySettings
+    sub_runs: SubRunSettings
 
 
 def _behaviour(settings: JsonObject) -> _Behaviour:
@@ -371,16 +385,27 @@ def _behaviour(settings: JsonObject) -> _Behaviour:
         check_context_ranges(context)
         memory = from_plain(MemorySettings, settings["memory"])
         check_memory(memory)
+        sub_runs = _sub_runs(settings)
         check_table(models, routes, run.model_max_output)
     except ValueError as error:
         raise _Refused(str(error)) from error
-    return _Behaviour(models, routes, run, tools, context, policy, memory)
+    return _Behaviour(models, routes, run, tools, context, policy, memory, sub_runs)
+
+
+def _sub_runs(settings: JsonObject) -> SubRunSettings:
+    # A record without the table runs with the default, as the code that
+    # stored it did before sub-runs existed.
+    if SUB_RUNS_TABLE not in settings:
+        return DEFAULT_SUB_RUNS
+    sub_runs = from_plain(SubRunSettings, settings[SUB_RUNS_TABLE])
+    check_sub_runs(sub_runs)
+    return sub_runs
 
 
 def _written(behaviour: _Behaviour) -> JsonObject:
     # The tables in the one form a record holds them, so that two records
     # of the same behaviour are the same bytes.
-    return {
+    written: dict[str, JsonValue] = {
         "models": [_model_table(entry) for entry in behaviour.models],
         "routes": [
             {"id": route.id, "when": route.when, "models": list(route.models)}
@@ -392,6 +417,9 @@ def _written(behaviour: _Behaviour) -> JsonObject:
         "policy": _policy_table(behaviour.policy),
         "memory": _plain(behaviour.memory),
     }
+    if behaviour.sub_runs != DEFAULT_SUB_RUNS:
+        written[SUB_RUNS_TABLE] = _plain(behaviour.sub_runs)
+    return written
 
 
 def _check_written_form(settings: JsonObject, behaviour: _Behaviour) -> None:
@@ -399,7 +427,11 @@ def _check_written_form(settings: JsonObject, behaviour: _Behaviour) -> None:
     # field set to null where the record leaves it out, would give the
     # same behaviour a second id.
     written = _written(behaviour)
-    for table in sorted(BEHAVIOUR_TABLES):
+    if SUB_RUNS_TABLE in settings and SUB_RUNS_TABLE not in written:
+        raise _Refused(
+            f"settings.{SUB_RUNS_TABLE} holds the default, which a record leaves out"
+        )
+    for table in sorted(written):
         if canonical_json(settings[table]) != canonical_json(written[table]):
             raise _Refused(
                 f"settings.{table} is not in the form a record holds it, the form"

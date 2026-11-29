@@ -185,6 +185,9 @@ max_per_run = 10
 daily_dollars = 3.0
 daily_runs = 100
 
+[sub_runs]
+max_per_run = 4
+
 [traces]
 # Phoenix's address: http://127.0.0.1: and its port. No other form is taken.
 phoenix_url = "http://127.0.0.1:6006"

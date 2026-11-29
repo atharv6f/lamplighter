@@ -18,10 +18,12 @@ from pathlib import Path
 from typing import Literal, TextIO
 
 from lamplighter.app.chat import Stores, Tooling, check_schemas, listed, run_spec
+from lamplighter.app.child_tools import ChildToolsMap
 from lamplighter.app.config import Config, check_across
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.probe_set import ProbeSet
+from lamplighter.app.read_child import read_only_child
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.core import (
     COMPACTION,
@@ -343,6 +345,7 @@ def _deps(
         observers=Observers(),
         running=RunningSessions(),
         looks_secret=stores.looks_secret,
+        child_tools=ChildToolsMap(read_only_child(tooling.tools)),
     )
 
 

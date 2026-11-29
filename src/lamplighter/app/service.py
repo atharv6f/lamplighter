@@ -18,6 +18,7 @@ from lamplighter.adapters.socket_terminal import (
 )
 from lamplighter.adapters.telegram import TelegramChannel, has_token_form
 from lamplighter.app.chat import Stores, Tooling, check_schemas, listed, run_spec
+from lamplighter.app.child_tools import ChildToolsMap
 from lamplighter.app.config import Config
 from lamplighter.app.health_watch import HealthWatch
 from lamplighter.app.heartbeat_file import last_alive
@@ -27,6 +28,7 @@ from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.owner import Owner, read_owner, zone_of
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.progress import session_progress_lines
+from lamplighter.app.read_child import read_only_child
 from lamplighter.app.safe_mode import SAFE_NOTICE, clear_starts, count_start
 from lamplighter.app.service_status import StatusParts, status_of
 from lamplighter.app.service_undo import answer_undo
@@ -510,6 +512,7 @@ class _Service:
             looks_secret=stores.looks_secret,
             daily_cap=self._caps,
             undoer=tooling.undoer,
+            child_tools=ChildToolsMap(read_only_child(tooling.tools)),
         )
 
     def _tasks(

@@ -12,20 +12,24 @@ from typing import NoReturn, TextIO
 
 from lamplighter.adapters import TerminalChannel
 from lamplighter.adapters.socket_terminal import SOCKET_FILE
+from lamplighter.app.child_tools import ChildToolsMap
 from lamplighter.app.config import Config
 from lamplighter.app.config_record import config_record
 from lamplighter.app.ctrl_c import CtrlC
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.progress import progress_lines
+from lamplighter.app.read_child import read_only_child
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.socket_client import attach
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.core import (
+    EXPLORE,
     DailyCaps,
     Deps,
     MemorySettings,
     RunningSessions,
     RunSpec,
+    SubRunSettings,
     TraceProjector,
     Wake,
     config_id,
@@ -306,6 +310,7 @@ async def _serve(
             config.service.daily_runs,
         ),
         undoer=tooling.undoer,
+        child_tools=ChildToolsMap(read_only_child(tooling.tools)),
     )
     projector = TraceProjector(stores.log, parts.sink, parts.cursor)
     failed = await _talk(
@@ -532,6 +537,7 @@ def run_spec(
     tools = tooling.tools.list_tools()
     tool_settings = dataclasses.asdict(config.tools)
     own = config.own
+    offered = offered_sub_runs(config.sub_runs)
     return RunSpec(
         config_id=config_id(
             config.models,
@@ -545,6 +551,8 @@ def run_spec(
             own.files,
             config.policy,
             config.memory,
+            config.sub_runs,
+            offered,
         ),
         portable_config_id=(
             config_record_id(config_record(config))
@@ -573,7 +581,15 @@ def run_spec(
         kind="chat",
         memory=config.memory if config.memory.enabled else None,
         tool_descriptions=own.tool_descriptions,
+        sub_runs=offered,
+        max_sub_runs=config.sub_runs.max_per_run,
+        sub_run_output_cap=config.tools.output_cap_chars,
     )
+
+
+def offered_sub_runs(sub_runs: SubRunSettings) -> tuple[str, ...]:
+    """Give the kinds of sub-run a run is offered: an explorer, unless none may."""
+    return (EXPLORE,) if sub_runs.max_per_run > 0 else ()
 
 
 def _refused(message: str, parts: ChatParts) -> int:

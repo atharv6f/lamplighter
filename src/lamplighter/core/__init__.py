@@ -156,6 +156,8 @@ from lamplighter.core.status_text import (
     status_text,
     working_of,
 )
+from lamplighter.core.sub_run_kinds import EXPLORE, READ_TOOLS
+from lamplighter.core.sub_run_settings import DEFAULT_SUB_RUNS, SubRunSettings
 from lamplighter.core.tick import TickPlan, tick
 from lamplighter.core.token_estimate import Rate, fixed_rate, front_bytes, tokens_at
 from lamplighter.core.tool_descriptions import described
@@ -174,6 +176,10 @@ from lamplighter.core.worker import Worker, WorkerParts
 from lamplighter.core.worker_queue import ReadySessions
 
 __all__ = [
+    "DEFAULT_SUB_RUNS",
+    "EXPLORE",
+    "READ_TOOLS",
+    "SubRunSettings",
     "CONFIG_CHARS",
     "Case",
     "CaseSource",

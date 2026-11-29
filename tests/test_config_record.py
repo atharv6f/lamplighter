@@ -5,13 +5,20 @@ from typing import Any, cast
 
 import pytest
 
-from lamplighter.app.config_record import config_record, refused_config
+from lamplighter.app.config import read_place
+from lamplighter.app.config_record import (
+    config_from_record,
+    config_record,
+    refused_config,
+)
+from lamplighter.core import DEFAULT_SUB_RUNS, SubRunSettings
 from lamplighter.ports import Failure, JsonObject, config_record_id
 from tests.config_kit import (
     SKILL,
     changed,
     loaded,
     made_up_record,
+    settings_file,
     with_skill,
 )
 from tests.settings_text import GOOD, with_local
@@ -378,3 +385,42 @@ def test_a_table_in_another_form_than_the_record_writes_is_refused(
     # would give it a second id.
     record = changed(made_up_record(tmp_path), *path, to=to)
     assert "is not in the form a record holds it" in refusal(record)
+
+
+def test_the_default_sub_runs_are_left_out_and_others_are_kept(
+    tmp_path: Path,
+) -> None:
+    default = made_up_record(tmp_path / "default")
+    assert "sub_runs" not in cast(dict[str, Any], default["settings"])
+    fewer = GOOD.replace(
+        "[sub_runs]\nmax_per_run = 4\n", "[sub_runs]\nmax_per_run = 1\n"
+    )
+    record = made_up_record(tmp_path / "fewer", fewer)
+    settings = cast(dict[str, Any], record["settings"])
+    assert settings["sub_runs"] == {"max_per_run": 1}
+    assert config_record_id(record) != config_record_id(default)
+    place = read_place(settings_file(tmp_path / "fewer", fewer))
+    assert config_from_record(record, place).sub_runs == SubRunSettings(max_per_run=1)
+    stored = config_from_record(default, read_place(settings_file(tmp_path / "d")))
+    assert stored.sub_runs == DEFAULT_SUB_RUNS
+
+
+def test_a_record_that_writes_the_default_sub_runs_is_refused(tmp_path: Path) -> None:
+    record = changed(
+        made_up_record(tmp_path), "settings", "sub_runs", to={"max_per_run": 4}
+    )
+    assert "settings.sub_runs holds the default" in refusal(record)
+
+
+@pytest.mark.parametrize(
+    ("table", "reason"),
+    [
+        ({"max_per_run": 21}, "sub_runs.max_per_run must be from 0 to 20"),
+        ({"max_per_run": 1, "max_depth": 1}, "needs exactly the fields"),
+    ],
+)
+def test_sub_runs_its_reader_refuses_are_refused(
+    tmp_path: Path, table: JsonObject, reason: str
+) -> None:
+    record = changed(made_up_record(tmp_path), "settings", "sub_runs", to=table)
+    assert reason in refusal(record)

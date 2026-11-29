@@ -8,6 +8,7 @@ from lamplighter.core.memory_settings import MemorySettings
 from lamplighter.core.policy import PolicySettings
 from lamplighter.core.route_table import Route
 from lamplighter.core.run_spec import RunSettings
+from lamplighter.core.sub_run_settings import SubRunSettings
 from lamplighter.ports import JsonObject, ToolEntry, saved_json
 
 type OwnFiles = Sequence[tuple[str, str]]
@@ -25,8 +26,10 @@ def config_id(
     own_files: OwnFiles,
     policy: PolicySettings,
     memory: MemorySettings,
+    sub_runs: SubRunSettings,
+    offered: Sequence[str],
 ) -> str:
-    """Give the SHA-256 of the saved JSON of the eleven, as 64 hex characters.
+    """Give the SHA-256 of the saved JSON of the thirteen, as 64 hex characters.
 
     `models` are the settings' model entries, each a record with all its
     fields and its prices, and `routes` the rule table, both in the order of
@@ -44,7 +47,9 @@ def config_id(
     every field in the order of the file, so a changed rule gives a new id.
     `memory` is the whole `[memory]` table. What memory holds is not in
     it, since it changes many times a day: each session records the index
-    it got instead.
+    it got instead. `sub_runs` is the `[sub_runs]` table, and `offered`
+    the kinds of sub-run a run may start, since each gives the model a
+    tool. A kind's own row is hashed into its child's id, not this one.
 
     A run saves it when it starts, so a run found open under other settings
     after a restart is ended and not carried on. The saved form is hashed,
@@ -64,6 +69,8 @@ def config_id(
             "own_files": own_files,
             "policy": policy,
             "memory": memory,
+            "sub_runs": sub_runs,
+            "offered": offered,
         }
     )
     return hashlib.sha256(text.encode("utf-8")).hexdigest()

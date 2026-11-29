@@ -181,6 +181,12 @@ recall_max = 10
 # The most facts one run may propose. The rest are refused.
 max_per_run = 10
 
+# Sub-runs: a run may start a child run, on a session of its own, that
+# looks into the work folder with tools that only read, and reports back.
+[sub_runs]
+# The most sub-runs one run may start. 0 offers none.
+max_per_run = 4
+
 # Where spans go. Phoenix runs on this Mac: start it with scripts/phoenix/start.sh.
 [service]
 # The most the service spends on model calls in one UTC day, in dollars,

@@ -28,6 +28,7 @@ from lamplighter.core import (
     PolicySettings,
     Route,
     RunSettings,
+    SubRunSettings,
     in_protected,
 )
 from lamplighter.ports import from_plain
@@ -67,6 +68,8 @@ _CONTEXT_RANGES = {
 _MOST_AFTER_REDUCTION_PERMILLE = 800
 # At 1 byte a token, the memory index's lead and last line take about 450,
 # so the least budget always leaves them room.
+# A run that starts more children than this spends its money on reports.
+_MOST_SUB_RUNS_PER_RUN = 20
 _MEMORY_RANGES = {
     "max_index_tokens": (500, 8_000),
     "recall_max": (1, 20),
@@ -134,6 +137,7 @@ class _Sections:
     memory: MemorySettings
     checks: CheckSettings
     service: ServiceSettings
+    sub_runs: SubRunSettings
 
 
 @dataclass(frozen=True, slots=True)
@@ -145,7 +149,7 @@ class Config:
     `own` is what your own folder held when the file was read, checked
     against every model's limit. `policy` is the safety policy, its rules
     in the order of the file. `memory` is the memory settings, whether
-    memory is on or off.
+    memory is on or off. `sub_runs` says how many sub-runs a run may start.
 
     `settings_dir` is the folder of the settings file that was read, and
     `checkout` the checkout this code runs from, both resolved. With the
@@ -170,6 +174,7 @@ class Config:
     checks: CheckSettings
     service: ServiceSettings
     stored_as: str | None
+    sub_runs: SubRunSettings
 
     @property
     def protected(self) -> tuple[str, ...]:
@@ -208,6 +213,7 @@ def load_config(path: Path) -> Config:
     check_table(models, routes, sections.run.model_max_output)
     check_traces(sections.traces)
     check_memory(sections.memory)
+    check_sub_runs(sections.sub_runs)
     check_service(sections.service)
     home = Path.home()
     store = dataclasses.replace(
@@ -242,6 +248,7 @@ def load_config(path: Path) -> Config:
         checks,
         sections.service,
         None,
+        sections.sub_runs,
     )
 
 
@@ -385,6 +392,14 @@ def check_memory(memory: MemorySettings) -> None:
         value = getattr(memory, name)
         if not least <= value <= most:
             raise ValueError(f"memory.{name} must be from {least} to {most}: {value}")
+
+
+def check_sub_runs(sub_runs: SubRunSettings) -> None:
+    """Raise ValueError when the most sub-runs of one run is out of its range."""
+    if not 0 <= sub_runs.max_per_run <= _MOST_SUB_RUNS_PER_RUN:
+        raise ValueError(
+            f"sub_runs.max_per_run must be from 0 to {_MOST_SUB_RUNS_PER_RUN}"
+        )
 
 
 def store_folder(setting: str, home: Path) -> Path:

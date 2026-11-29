@@ -10,6 +10,9 @@ from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 
 from lamplighter.core.harness_texts import (
+    EXPLORE_BRIEF_LINE,
+    EXPLORE_DESCRIPTION,
+    EXPLORE_SYSTEM,
     READ_PAGES_BRIEF_LINE,
     READ_PAGES_DESCRIPTION,
     READER_SYSTEM,
@@ -17,6 +20,11 @@ from lamplighter.core.harness_texts import (
 from lamplighter.ports import JsonObject, ToolEntry, ToolSpec
 
 READ_PAGES = "read_pages"
+EXPLORE = "explore"
+# The tools of a child that only reads its parent's work folder. None of
+# them writes, and none sends anything off this Mac, so a blob it opens
+# with read_output can only come back to the parent, which could open it.
+READ_TOOLS = ("read_file", "read_only_shell", "read_output", "search_files")
 # What a sub-run's call touches, for the policy and the question: the kind
 # itself, since no provider holds its tool.
 _TARGET_PREFIX = "sub_run:"
@@ -42,6 +50,7 @@ class SubRunKind:
     system: str
     brief_line: str
     outward: bool
+    may_ask: bool
     max_steps: int
     max_seconds: int
     max_tokens: int
@@ -54,6 +63,12 @@ _TASK: JsonObject = {
     # Room for a tainted parent's question, which shows the brief whole.
     "maxLength": 3_000,
     "description": "Everything the reader needs to know, and nothing private.",
+}
+_EXPLORE_TASK: JsonObject = {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 3_000,
+    "description": "What to find out, and everything the explorer needs to know.",
 }
 
 KINDS: Mapping[str, SubRunKind] = {
@@ -70,10 +85,32 @@ KINDS: Mapping[str, SubRunKind] = {
         system=READER_SYSTEM,
         brief_line=READ_PAGES_BRIEF_LINE,
         outward=True,
+        may_ask=True,
         max_steps=30,
         max_seconds=600,
         max_tokens=600_000,
         max_micro_dollars=600_000,
+    ),
+    EXPLORE: SubRunKind(
+        name=EXPLORE,
+        tool="explore",
+        description=EXPLORE_DESCRIPTION,
+        arguments_schema={
+            "type": "object",
+            "properties": {"task": _EXPLORE_TASK},
+            "required": ["task"],
+            "additionalProperties": False,
+        },
+        system=EXPLORE_SYSTEM,
+        brief_line=EXPLORE_BRIEF_LINE,
+        outward=False,
+        # Its tools only read, so nothing it does needs your yes; a rule
+        # of yours that asks for one is answered by the harness.
+        may_ask=False,
+        max_steps=15,
+        max_seconds=300,
+        max_tokens=400_000,
+        max_micro_dollars=300_000,
     ),
 }
 

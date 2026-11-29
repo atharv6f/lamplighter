@@ -21,7 +21,7 @@ from lamplighter.app.config import (
 from lamplighter.app.main import build_models, needs_key
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.model_settings import ModelEntry
-from lamplighter.core import ContextSettings, Prices, Route, RunSettings
+from lamplighter.core import ContextSettings, Prices, Route, RunSettings, SubRunSettings
 from lamplighter.ports import ModelProfile
 from tests.redaction_kit import made_up_key
 from tests.settings_text import GOOD, with_local
@@ -702,3 +702,30 @@ def test_a_daily_cap_at_the_edge_of_its_range_is_taken(
     )
     service = load_config(write(tmp_path, text)).service
     assert (service.daily_dollars, service.daily_runs) == (float(dollars), int(runs))
+
+
+def test_the_sub_runs_section_is_read_as_written(tmp_path: Path) -> None:
+    assert load_config(write(tmp_path, GOOD)).sub_runs == SubRunSettings(max_per_run=4)
+
+
+def test_a_settings_file_without_the_sub_runs_section_is_refused(
+    tmp_path: Path,
+) -> None:
+    section = "[sub_runs]\nmax_per_run = 4\n"
+    assert section in GOOD
+    with pytest.raises(ValueError, match="sub_runs"):
+        load_config(write(tmp_path, GOOD.replace(section, "")))
+
+
+@pytest.mark.parametrize(
+    ("most", "kept"), [("0", True), ("20", True), ("21", False), ("-1", False)]
+)
+def test_the_most_sub_runs_of_a_run_is_kept_in_its_range(
+    tmp_path: Path, most: str, kept: bool
+) -> None:
+    text = GOOD.replace("max_per_run = 4\n", f"max_per_run = {most}\n")
+    if kept:
+        assert load_config(write(tmp_path, text)).sub_runs.max_per_run == int(most)
+    else:
+        with pytest.raises(ValueError, match="sub_runs.max_per_run"):
+            load_config(write(tmp_path, text))

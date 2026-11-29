@@ -48,7 +48,7 @@ from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import in_run
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import OpenCall, Request, RunView
-from lamplighter.core.sub_run_kinds import kind_of_tool, sub_run_target
+from lamplighter.core.sub_run_kinds import KINDS, kind_of_tool, sub_run_target
 from lamplighter.core.sub_run_start import start_sub_run
 from lamplighter.core.tool_step import harness_result, run_call, warned_if_repeated
 from lamplighter.ports import (
@@ -125,6 +125,8 @@ async def decide_and_run(
         case "deny":
             return await deny(session_id, view, call, decision, deps)
         case "ask":
+            if not _may_ask(spec):
+                return await cannot_ask(session_id, view, call, decision, spec, deps)
             if move.messages_waiting:
                 # You wrote first: the reply's calls make way for the
                 # message, and no question was put, so none is closed.
@@ -221,6 +223,39 @@ async def deny(
     payload = {
         **harness_result(call, "denied", warned_if_repeated(view, call, text)),
         "decision": "deny",
+        "rule_id": decision.rule_id,
+        "reason": decision.reason,
+    }
+    return await _append(session_id, view, (_result(view, call, payload, deps),), deps)
+
+
+def _may_ask(spec: RunSpec) -> bool:
+    # A run that is no child asks you; a child asks only if its kind may.
+    return spec.sub_run_kind is None or KINDS[spec.sub_run_kind].may_ask
+
+
+async def cannot_ask(
+    session_id: str,
+    view: RunView,
+    call: OpenCall,
+    decision: Decision,
+    spec: RunSpec,
+    deps: Deps,
+) -> Failure | None:
+    """Answer a child's call that would ask, when its kind may not ask. Nothing runs.
+
+    The rule that asked is saved with the result, as a refusal's is, so
+    the child's log says why the call did not run.
+    """
+    kind = spec.sub_run_kind
+    if kind is None:
+        raise ValueError("only a child's call is answered in place of a question")
+    text = harness_texts.sub_run_cannot_ask(kind)
+    payload = {
+        **harness_result(
+            call, "sub_run_cannot_ask", warned_if_repeated(view, call, text)
+        ),
+        "decision": "ask",
         "rule_id": decision.rule_id,
         "reason": decision.reason,
     }
