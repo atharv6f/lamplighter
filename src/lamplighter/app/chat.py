@@ -68,8 +68,8 @@ _log = logging.getLogger(__name__)
 LOCK_HELD = "Another lamplighter process is using this store."
 JOB_RUN_WAITS = (
     "A job's run waits to start in this session, and only the service starts"
-    " it, with the job's own check and budgets. Start the service, then attach:"
-    " lamplighter service start service."
+    " it, with the job's own check and budgets. Start the service with"
+    " lamplighter service start service, then run this chat again."
 )
 UNSETTLED = (
     "Actions whose outcome is not known: {n}."

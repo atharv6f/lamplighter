@@ -1138,21 +1138,29 @@ def test_main_builds_a_job_s_check_on_the_store_s_checks_folder(
     ]
 
 
-def test_a_chat_leaves_a_job_s_waiting_brief_to_the_service(tmp_path: Path) -> None:
-    async def brief_waits(saved: Saved) -> None:
-        brief = Inbound(
-            channel=JOBS_CHANNEL,
-            native_id="notes@2026-11-30T07:40:00Z",
-            conversation="sess-j",
-            sender=Sender(id="jobs", verified=True),
-            kind="message",
-            text="Read my made-up notes.",
-            sent_at=AT,
-            received_at=AT,
-        )
-        assert await saved.inbox.accept(brief) is not None
+def a_brief(session: str) -> Inbound:
+    return Inbound(
+        channel=JOBS_CHANNEL,
+        native_id="notes@2026-11-30T07:40:00Z",
+        conversation=session,
+        sender=Sender(id="jobs", verified=True),
+        kind="message",
+        text="Read my made-up notes.",
+        sent_at=AT,
+        received_at=AT,
+    )
 
-    fill(tmp_path, brief_waits)
+
+def waiting(*rows: Inbound) -> Callable[[Saved], Coroutine[Any, Any, None]]:
+    async def put(saved: Saved) -> None:
+        for row in rows:
+            assert await saved.inbox.accept(row) is not None
+
+    return put
+
+
+def test_a_chat_leaves_a_job_s_waiting_brief_to_the_service(tmp_path: Path) -> None:
+    fill(tmp_path, waiting(a_brief("sess-j")))
     code, _, errors = chat_with(tmp_path, typed(b"Hello.\n"), session="sess-j")
     assert (code, errors) == (1, JOB_RUN_WAITS + "\n")
     # Nothing was started: the brief waits for the service.
@@ -1165,3 +1173,17 @@ def test_a_chat_leaves_a_job_s_waiting_brief_to_the_service(tmp_path: Path) -> N
         connection.close()
     assert events == ()
     assert not isinstance(pending, Failure) and len(pending) == 1
+
+
+@pytest.mark.parametrize(
+    "row",
+    [a_brief("sess-other"), inbound("n1", "Hello.", "sess-j")],
+    ids=["a brief in another session", "your own line in this one"],
+)
+def test_only_a_brief_in_this_session_holds_a_chat_back(
+    tmp_path: Path, row: Inbound
+) -> None:
+    fill(tmp_path, waiting(row))
+    code, _, errors = chat_with(tmp_path, typed(b""), session="sess-j")
+    assert JOB_RUN_WAITS not in errors
+    assert code == 0
