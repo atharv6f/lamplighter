@@ -1,0 +1,157 @@
+"""The kinds of sub-run a run may start: each kind's tool, texts and limits.
+
+A sub-run is a run on a new session, the child, started by one tool call
+of another run, the parent. The table is fixed in code, and each kind's
+row is hashed into its child's config id, so a change to a row is a
+change of config.
+"""
+
+from collections.abc import Mapping, Sequence
+from dataclasses import asdict, dataclass
+
+from lamplighter.core.harness_texts import (
+    READ_PAGES_BRIEF_LINE,
+    READ_PAGES_DESCRIPTION,
+    READER_SYSTEM,
+)
+from lamplighter.ports import JsonObject, ToolEntry, ToolSpec
+
+READ_PAGES = "read_pages"
+# What a sub-run's call touches, for the policy and the question: the kind
+# itself, since no provider holds its tool.
+_TARGET_PREFIX = "sub_run:"
+
+
+@dataclass(frozen=True, slots=True)
+class SubRunKind:
+    """One kind of sub-run.
+
+    `tool` is the parent's tool that starts it, and `description` and
+    `arguments_schema` what the parent's model is told of it. `system` is
+    the child's system text. `outward` says the child can send what it is
+    given off this Mac, so the parent's call is outward and others can see
+    what it sends. The four `max_` values are the child's own limits: model
+    calls, seconds, tokens and millionths of a dollar. A child gets the
+    smaller of each and what its parent has left.
+    """
+
+    name: str
+    tool: str
+    description: str
+    arguments_schema: JsonObject
+    system: str
+    brief_line: str
+    outward: bool
+    max_steps: int
+    max_seconds: int
+    max_tokens: int
+    max_micro_dollars: int
+
+
+_TASK: JsonObject = {
+    "type": "string",
+    "minLength": 1,
+    # Room for a tainted parent's question, which shows the brief whole.
+    "maxLength": 3_000,
+    "description": "Everything the reader needs to know, and nothing private.",
+}
+
+KINDS: Mapping[str, SubRunKind] = {
+    READ_PAGES: SubRunKind(
+        name=READ_PAGES,
+        tool="read_pages",
+        description=READ_PAGES_DESCRIPTION,
+        arguments_schema={
+            "type": "object",
+            "properties": {"task": _TASK},
+            "required": ["task"],
+            "additionalProperties": False,
+        },
+        system=READER_SYSTEM,
+        brief_line=READ_PAGES_BRIEF_LINE,
+        outward=True,
+        max_steps=30,
+        max_seconds=600,
+        max_tokens=600_000,
+        max_micro_dollars=600_000,
+    ),
+}
+
+
+def kind_of_tool(tool: str, offered: Sequence[str]) -> SubRunKind | None:
+    """Give the kind whose tool this is, among the kinds a run is offered."""
+    return next(
+        (KINDS[name] for name in offered if KINDS[name].tool == tool),
+        None,
+    )
+
+
+def sub_run_entries(offered: Sequence[str], output_cap: int) -> tuple[ToolEntry, ...]:
+    """Give the parent's entry for each kind it is offered.
+
+    The call is a read: it changes nothing here. A kind whose child can
+    send makes it outward and seen by others, so a tainted parent is asked
+    before its brief goes out, and a private one is refused. The report is
+    the child's words, from outside.
+    """
+    return tuple(_entry(KINDS[name], output_cap) for name in offered)
+
+
+def _entry(kind: SubRunKind, output_cap: int) -> ToolEntry:
+    return ToolEntry(
+        spec=ToolSpec(
+            name=kind.tool,
+            description=kind.description,
+            arguments_schema=kind.arguments_schema,
+        ),
+        action_class="read",
+        output_cap=output_cap,
+        taints=kind.outward,
+        outward=kind.outward,
+        outside=True,
+        seen_by_others=kind.outward,
+    )
+
+
+def with_sub_runs(
+    entries: Sequence[ToolEntry], offered: Sequence[str], output_cap: int
+) -> tuple[ToolEntry, ...]:
+    """Give the entries with each offered kind's tool, sorted by name.
+
+    Raises ValueError when a listed tool has the name of a kind's tool,
+    since a call to it would run the wrong one.
+    """
+    added = sub_run_entries(offered, output_cap)
+    taken = sorted({e.spec.name for e in entries} & {e.spec.name for e in added})
+    if taken:
+        raise ValueError(
+            f"a tool is named {', '.join(taken)}, which a sub-run's tool uses"
+        )
+    return tuple(sorted((*entries, *added), key=lambda entry: entry.spec.name))
+
+
+def sub_run_target(kind: SubRunKind) -> str:
+    """Give the target of a call that starts a sub-run of this kind."""
+    return f"{_TARGET_PREFIX}{kind.name}"
+
+
+def brief_text(kind: SubRunKind, arguments: JsonObject) -> str:
+    """Give the text of the child's one message: the kind's line, then the task."""
+    task = arguments.get("task")
+    if not isinstance(task, str):
+        raise ValueError("a sub-run is started only with its task checked")
+    return f"{kind.brief_line}\n{task}"
+
+
+def child_settings(arguments: JsonObject) -> JsonObject:
+    """Give the plain settings the child's tools are built with, from the call.
+
+    A reader is built for the site its call names, or for none.
+    """
+    site = arguments.get("site")
+    return {"site": site if isinstance(site, str) else None}
+
+
+def kind_row(kind: SubRunKind) -> JsonObject:
+    """Give the kind's row as plain data, for the child's config id."""
+    return dict(asdict(kind))

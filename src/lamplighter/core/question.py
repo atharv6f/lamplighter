@@ -6,6 +6,7 @@ ASCII on one line: nothing in it can move the cursor, hide text, reorder
 it, or pass one letter for another.
 """
 
+from lamplighter.core.harness_texts import ASKED_BY_SUB_RUN
 from lamplighter.core.policy import (
     NO_RULE,
     STANDING_CHANGE,
@@ -82,6 +83,20 @@ def question_text(summary: str, expires_at: str) -> str:
     return (
         f"{summary}\nType yes to run it once, or no. Anything else you type sets it"
         f" aside. It closes at {minute_text(expires_at)} UTC."
+    )
+
+
+def child_question_text(kind: str, summary: str, expires_at: str) -> str:
+    """Give the question a sub-run's child asks you: whose it is, the summary,
+    how to answer, when it closes.
+
+    Only a yes or a no reaches the child. Anything else goes to your
+    session, which waits for the child, so nothing sets the question aside.
+    """
+    asked_by = ASKED_BY_SUB_RUN.format(kind=kind)
+    return (
+        f"{asked_by}\n{summary}\nType yes to run it once, or no. It closes at"
+        f" {minute_text(expires_at)} UTC."
     )
 
 

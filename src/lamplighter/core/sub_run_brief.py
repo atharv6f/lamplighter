@@ -1,0 +1,68 @@
+"""What a parent's call saves for the child it starts: the brief and the limits."""
+
+from dataclasses import dataclass
+
+from lamplighter.core.limits import time_left_ms
+from lamplighter.core.run_spec import RunSpec
+from lamplighter.core.run_view import RunView, SavedIntent
+from lamplighter.core.sub_run_kinds import SubRunKind
+from lamplighter.ports import JsonObject, from_stored, to_plain
+
+
+@dataclass(frozen=True, slots=True)
+class SubRunBrief:
+    """Everything the child of one call is given, saved in the call's intent.
+
+    `child` is the child's session id, `kind` the sub-run's kind and `text`
+    its one message. The four `max_` values are the child's limits, worked
+    out once at the start and read back from the intent ever after, so a
+    child resumed after a kill keeps the limits it began with. `depth` is
+    the child's depth.
+    """
+
+    child: str
+    kind: str
+    text: str
+    max_steps: int
+    max_seconds: int
+    max_tokens: int
+    max_micro_dollars: int
+    depth: int
+
+
+def child_limits(
+    kind: SubRunKind, view: RunView, spec: RunSpec
+) -> tuple[int, int, int, int]:
+    """Give the child's limits: the kind's, or what the parent has left if less.
+
+    Steps are the kind's alone, since a child's model calls are not the
+    parent's steps. The seconds are whole seconds, rounded down.
+    """
+    tokens_left = max(0, spec.max_tokens - view.used_tokens)
+    dollars_left = max(0, spec.max_micro_dollars - view.used_micro_dollars)
+    return (
+        kind.max_steps,
+        min(kind.max_seconds, time_left_ms(view, spec) // 1000),
+        min(kind.max_tokens, tokens_left),
+        min(kind.max_micro_dollars, dollars_left),
+    )
+
+
+def brief_payload(brief: SubRunBrief) -> JsonObject:
+    """Give the brief as the plain data its intent saves under `sub_run`."""
+    plain = to_plain(brief)
+    if not isinstance(plain, dict):
+        raise ValueError("a brief is a record")
+    return plain
+
+
+def brief_of(intent: SavedIntent) -> SubRunBrief | None:
+    """Give the brief an intent saved, or None for an intent of no sub-run.
+
+    Raises ValueError for a `sub_run` that does not fit, since only this
+    code writes it.
+    """
+    saved = intent.payload.get("sub_run")
+    if saved is None:
+        return None
+    return from_stored(SubRunBrief, saved)

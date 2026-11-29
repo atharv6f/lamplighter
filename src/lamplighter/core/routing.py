@@ -17,10 +17,12 @@ from lamplighter.ports import (
     Failure,
     Inbound,
     InboxEntry,
+    JsonValue,
     NewEvent,
     Outbound,
     inbound_event_id,
     out_id_for,
+    to_plain,
     utc_text,
 )
 
@@ -92,7 +94,7 @@ async def start_run(
                 "config_id": spec.config_id,
                 "portable_config_id": spec.portable_config_id,
                 "code_revision": spec.code_revision,
-                "trigger": "job" if first.channel == JOBS_CHANNEL else "message",
+                "trigger": _trigger(first),
                 "wall": spec.wall,
                 "private": spec.private,
             },
@@ -170,11 +172,27 @@ async def take_messages(
     return saved if isinstance(saved, Failure) else None
 
 
+def _trigger(first: Inbound) -> str:
+    if first.channel == JOBS_CHANNEL:
+        return "job"
+    if first.sub_run is not None:
+        return "sub_run"
+    return "message"
+
+
 def _session_started(inbound: Inbound, at: str) -> NewEvent:
+    # A child's session names the call that started it, so its questions
+    # and notices go where its parent's do.
+    payload: dict[str, JsonValue] = {
+        "channel": inbound.channel,
+        "conversation": inbound.conversation,
+    }
+    if inbound.sub_run is not None:
+        payload["parent"] = to_plain(inbound.sub_run)
     return NewEvent(
         type=SESSION_STARTED,
         v=READ_VERSION[SESSION_STARTED],
-        payload={"channel": inbound.channel, "conversation": inbound.conversation},
+        payload=payload,
         at=at,
     )
 

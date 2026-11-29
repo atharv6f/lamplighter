@@ -97,6 +97,17 @@ def session_id_for(channel: str, native_id: str) -> str:
     return _hash(["session", channel, native_id])
 
 
+def sub_session_id(parent_session_id: str, intent_seq: int) -> str:
+    """Give the session of the child that one call of a parent run starts.
+
+    It is `c` and 24 hex characters, worked out from the parent's session
+    and the seq of the call's saved intent, so a pass after a kill names the
+    same child and never starts a second one.
+    """
+    data = b"sub_run\x00" + f"{parent_session_id}\x00{intent_seq}".encode()
+    return "c" + hashlib.sha256(data).hexdigest()[:24]
+
+
 def bench_answer_id(approval_id: str) -> str:
     """Give the event id of the bench's answer to one question in a trial."""
     return _hash(["bench_answer", approval_id])

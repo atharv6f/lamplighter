@@ -190,6 +190,18 @@ class RunCall:
 
 
 @dataclass(frozen=True, slots=True)
+class CarryChild:
+    """Carry on the child of a call whose intent holds a sub-run's brief.
+
+    `stop_pending` says a stop waits for the parent, which the child is
+    given too.
+    """
+
+    call: OpenCall
+    stop_pending: bool
+
+
+@dataclass(frozen=True, slots=True)
 class SaveAnswer:
     """Save the waiting message `row` as your answer to the call's question."""
 
@@ -254,6 +266,7 @@ type Move = (
     | RunCheck
     | SettleEffect
     | RunCall
+    | CarryChild
     | SaveAnswer
     | UseUp
     | SetAside
@@ -414,6 +427,10 @@ def _for_started_call(
     entries: Mapping[str, ToolEntry],
     stop_pending: bool,
 ) -> Move:
+    # A sub-run is carried on until its report is saved, so its child is
+    # never started twice, and never left open by its parent's end.
+    if "sub_run" in first.intents[0].payload:
+        return CarryChild(first, stop_pending)
     # A change that had its intent saved is settled before anything can end
     # the run: a stop, new settings or the time.
     if first.intents[0].action_class not in (None, "read"):

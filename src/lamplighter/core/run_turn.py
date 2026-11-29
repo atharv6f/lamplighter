@@ -11,6 +11,7 @@ from lamplighter.core.approval_step import (
 )
 from lamplighter.core.check_step import run_check
 from lamplighter.core.context_step import context_step
+from lamplighter.core.day_tally import CapsReached
 from lamplighter.core.effect_step import settle_effect
 from lamplighter.core.harness_texts import no_model_notice, private_no_model_notice
 from lamplighter.core.memory_tools import with_memory
@@ -18,6 +19,7 @@ from lamplighter.core.model_choice import Choice, Keep, NoModel
 from lamplighter.core.next_move import (
     AnswerCall,
     CallModel,
+    CarryChild,
     CloseRun,
     DropPress,
     DropStops,
@@ -51,10 +53,19 @@ from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_ending import TurnEnd, close_run, end_run
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import RunView, view_of
+from lamplighter.core.sub_run_carry import carry_child
+from lamplighter.core.sub_run_kinds import with_sub_runs
 from lamplighter.core.tool_descriptions import described
 from lamplighter.core.tool_step import answer_call
 from lamplighter.core.undo_step import finish_undo
-from lamplighter.ports import Event, Failure, ToolEntry, ToolSpec, utc_text
+from lamplighter.ports import (
+    Event,
+    Failure,
+    InboxEntry,
+    ToolEntry,
+    ToolSpec,
+    utc_text,
+)
 
 _SOURCE = "run_turn"
 
@@ -103,45 +114,66 @@ async def run_turn(
 async def _passes(
     session_id: str, spec: RunSpec, deps: Deps
 ) -> TurnEnd | Waiting | Failure | None:
+    provided = with_memory(deps.tools.list_tools(), spec.memory)
     listed = described(
-        with_memory(deps.tools.list_tools(), spec.memory),
+        with_sub_runs(provided, spec.sub_runs, spec.sub_run_output_cap),
         dict(spec.tool_descriptions),
     )
     entries = {entry.spec.name: entry for entry in listed}
     events: list[Event] = []
     while True:
-        # Cleared before the inbox is read: a stop saved before this finds
-        # its row in the read, and one saved after sets the flag again.
-        deps.running.clear_stop(session_id)
-        known = events[-1].seq if events else 0
-        new = await deps.log.read(session_id, known)
-        if isinstance(new, Failure):
-            return new
-        events.extend(new)
-        pending = await deps.inbox.pending()
-        if isinstance(pending, Failure):
-            return pending
-        rows = [row for row in pending if row.inbound.conversation == session_id]
-        view = view_of(events)
-        if isinstance(view, Failure):
-            return view
-        # Read once for the pass, so every check of it sees one time.
-        now = utc_text(deps.clock.now())
-        caps = await deps.daily_cap()
-        if isinstance(caps, Failure):
-            return caps
+        read = await _read_pass(session_id, events, deps)
+        if isinstance(read, Failure):
+            return read
+        view, rows, now, caps = read
         move = next_move(view, rows, spec, entries, now, caps)
         if isinstance(move, Idle):
             return None
         if isinstance(move, CloseRun):
             return await close_run(session_id, view, move.ending, move.stops, deps)
         if isinstance(move, Wait):
-            return await _wait(session_id, move, deps)
+            return await _wait(session_id, move, spec, deps)
+        if isinstance(move, CarryChild):
+            # The child's question is this run's: its wait is given back.
+            carried = await carry_child(session_id, view, move, spec, deps, run_turn)
+            if carried is not None:
+                return carried
+            continue
         failed = await _carry_out(
             session_id, view, move, tuple(events), entries, spec, deps
         )
         if failed is not None:
             return failed
+
+
+async def _read_pass(
+    session_id: str, events: list[Event], deps: Deps
+) -> tuple[RunView, list[InboxEntry], str, CapsReached] | Failure:
+    """Read what one pass decides on: the view, the session's rows, the time, the caps.
+
+    New events are added to `events`, which the loop keeps across passes.
+    """
+    # Cleared before the inbox is read: a stop saved before this finds
+    # its row in the read, and one saved after sets the flag again.
+    deps.running.clear_stop(session_id)
+    known = events[-1].seq if events else 0
+    new = await deps.log.read(session_id, known)
+    if isinstance(new, Failure):
+        return new
+    events.extend(new)
+    pending = await deps.inbox.pending()
+    if isinstance(pending, Failure):
+        return pending
+    rows = [row for row in pending if row.inbound.conversation == session_id]
+    view = view_of(events)
+    if isinstance(view, Failure):
+        return view
+    # Read once for the pass, so every check of it sees one time.
+    now = utc_text(deps.clock.now())
+    caps = await deps.daily_cap()
+    if isinstance(caps, Failure):
+        return caps
+    return view, rows, now, caps
 
 
 async def _carry_out(
@@ -173,7 +205,7 @@ async def _carry_out(
             )
         case RunCheck() | FinishUndo() | EndRun():
             return await _closing_move(session_id, view, move, deps)
-        case Idle() | CloseRun() | Wait():
+        case Idle() | CloseRun() | Wait() | CarryChild():
             raise ValueError("the loop itself handles this move")
 
 
@@ -281,13 +313,15 @@ async def _tool_move(
     return await decide_and_run(session_id, view, move, entry, spec, deps)
 
 
-async def _wait(session_id: str, move: Wait, deps: Deps) -> Waiting | Failure:
+async def _wait(
+    session_id: str, move: Wait, spec: RunSpec, deps: Deps
+) -> Waiting | Failure:
     # The question may not be in the outbox yet: a kill can land between
     # saving it and putting it there. A second enqueue is a no-op.
     request = move.call.request
     if request is None:
         raise ValueError("a call waits only for its own question")
-    question = await enqueue_question(session_id, request, deps)
+    question = await enqueue_question(session_id, request, deps, spec.sub_run_kind)
     if isinstance(question, Failure):
         return question
     return Waiting(until=move.until, question=question)

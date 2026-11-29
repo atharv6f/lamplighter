@@ -1,0 +1,366 @@
+"""Carries a sub-run's child on, inside its parent's pass, and saves its report.
+
+A call whose intent holds a brief is carried on every pass until its
+report is saved: with a stop pending, with new settings, with the time
+up. So a child is never started twice and its call is never answered
+while the child's run is open. The child's run is carried by the same
+loop as any run, on its own session, with the tools its kind is given.
+"""
+
+import asyncio
+import dataclasses
+from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import dataclass
+
+from lamplighter.core import harness_texts
+from lamplighter.core.approval_step import Waiting
+from lamplighter.core.child_spec import child_spec
+from lamplighter.core.event_types import TOOL_RESULT
+from lamplighter.core.next_move import CarryChild
+from lamplighter.core.observers import ToolCallEnded, notify
+from lamplighter.core.reply_footer import without_footer
+from lamplighter.core.run_deps import Deps
+from lamplighter.core.run_ending import TurnEnd
+from lamplighter.core.run_events import in_run, open_run_id
+from lamplighter.core.run_spec import RunSpec
+from lamplighter.core.run_view import OpenCall, RunView, view_of
+from lamplighter.core.sub_run_brief import SubRunBrief, brief_of
+from lamplighter.core.sub_run_kinds import KINDS, child_settings, sub_run_entries
+from lamplighter.core.sub_run_start import PARENT_SENDER, brief_row
+from lamplighter.core.tool_step import harness_result, tool_payload
+from lamplighter.ports import (
+    RUN_END,
+    RUN_STARTED,
+    SUB_RUN_CHANNEL,
+    Accepted,
+    ChildStart,
+    Event,
+    Failure,
+    Inbound,
+    JsonValue,
+    SubRunOrigin,
+    ToolProvider,
+    ToolResult,
+    ToolResultPart,
+    event_id_for,
+    from_stored,
+    utc_text,
+)
+
+_SOURCE = "sub_run_carry"
+
+type RunTurn = Callable[
+    [str, RunSpec, Deps], Awaitable[TurnEnd | Waiting | Failure | None]
+]
+
+# Said when a child's tools could not be built before its run began, and
+# the pass that said why was cut off before it saved the call's result.
+NOT_STARTED = "The sub-run could not start, and nothing was done in it."
+
+
+@dataclass(frozen=True, slots=True)
+class _Report:
+    """What a child's ended run says, for its parent's result."""
+
+    text: str
+    is_error: bool
+    plain: dict[str, JsonValue]
+    ms: int
+
+
+async def carry_child(
+    session_id: str,
+    view: RunView,
+    move: CarryChild,
+    spec: RunSpec,
+    deps: Deps,
+    run_turn: RunTurn,
+) -> Waiting | Failure | None:
+    """Carry the child of the call on, and save its report once its run ends.
+
+    `run_turn` is the loop itself, passed in because the loop calls this.
+    The child's message is put again first, which is a no-op when it is
+    there, then a stop the parent has pending, so the child stops too.
+    While the child runs, a stop that comes for the parent is passed on
+    the same way. The child's question is the parent's: its `Waiting` is
+    given back as it is.
+    """
+    call = move.call
+    brief = _brief(call)
+    if brief.kind not in KINDS:
+        return Failure(
+            kind="needs_user",
+            effect="none",
+            message=f"This code cannot carry a sub-run of kind {brief.kind}.",
+            source=_SOURCE,
+        )
+    origin = _origin(session_id, view, call, brief)
+    at = utc_text(deps.clock.now())
+    first = await deps.inbox.accept(
+        brief_row(session_id, origin, brief, view, spec, at)
+    )
+    if isinstance(first, Failure):
+        return first
+    stop = _stop_row(origin, brief, at)
+    if move.stop_pending:
+        failed = await _pass_stop(stop, deps)
+        if failed is not None:
+            return failed
+    tools = await _tools_of(session_id, view, call, brief, first, deps)
+    if not isinstance(tools, _Opened):
+        return tools
+    child_deps = dataclasses.replace(deps, tools=tools.provider)
+    turned = await _run_watched(
+        session_id, brief.child, child_spec(spec, brief), child_deps, stop, run_turn
+    )
+    if isinstance(turned, (Waiting, Failure)):
+        return turned
+    return await _save_report(session_id, view, call, brief, spec, deps)
+
+
+@dataclass(frozen=True, slots=True)
+class _Opened:
+    """The child's tools, opened."""
+
+    provider: ToolProvider
+
+
+async def _tools_of(
+    session_id: str,
+    view: RunView,
+    call: OpenCall,
+    brief: SubRunBrief,
+    first: Accepted,
+    deps: Deps,
+) -> _Opened | Failure | None:
+    """Open the child's tools, or answer the call when they cannot be built.
+
+    None says the call is answered. Once the child's run has begun, a
+    failure to open is the pass's, and the next pass tries again, so a
+    call is never answered while its child's run is open. Before that,
+    nothing ran in the child: the call is answered and the child's message
+    is used up with it, at the seq its result is saved at. A pass after a
+    kill between the two finds the message used up, and answers the same.
+    """
+    events = await deps.log.read(brief.child, 0)
+    if isinstance(events, Failure):
+        return events
+    started = any(event.type == RUN_STARTED for event in events)
+    if not started:
+        native_id = event_id_for(session_id, call.intents[0].seq)
+        routed = await deps.inbox.session_of(SUB_RUN_CHANNEL, native_id)
+        if isinstance(routed, Failure):
+            return routed
+        if routed == session_id:
+            return await _not_started(session_id, view, call, NOT_STARTED, deps)
+    start = ChildStart(
+        child_session_id=brief.child,
+        kind=brief.kind,
+        depth=brief.depth,
+        settings=child_settings(call.call.arguments or {}),
+    )
+    tools = await deps.child_tools.open(start)
+    if not isinstance(tools, Failure):
+        return _Opened(tools)
+    if started:
+        return tools
+    used = await deps.inbox.mark_routed(first.inbox_id, session_id, view.last_seq + 1)
+    if isinstance(used, Failure):
+        return used
+    text = harness_texts.tool_failed(call.call.name, tools.kind, tools.message)
+    return await _not_started(session_id, view, call, text, deps)
+
+
+def first_native_id(origin: SubRunOrigin) -> str:
+    """Give the native id of a child's one message: its parent's intent's event id."""
+    return event_id_for(origin.session_id, origin.intent_seq)
+
+
+def _brief(call: OpenCall) -> SubRunBrief:
+    found = brief_of(call.intents[0]) if call.intents else None
+    if found is None:
+        raise ValueError("only a call whose intent holds a brief is carried")
+    return found
+
+
+def _origin(
+    session_id: str, view: RunView, call: OpenCall, brief: SubRunBrief
+) -> SubRunOrigin:
+    return SubRunOrigin(
+        session_id=session_id,
+        run_id=open_run_id(view),
+        intent_seq=call.intents[0].seq,
+        kind=brief.kind,
+        depth=brief.depth,
+    )
+
+
+def _stop_row(origin: SubRunOrigin, brief: SubRunBrief, at: str) -> Inbound:
+    # It names the call too, so a stop that a kill left before the child's
+    # message still starts the child's session as a child's.
+    return Inbound(
+        channel=SUB_RUN_CHANNEL,
+        native_id=f"{first_native_id(origin)}#stop",
+        conversation=brief.child,
+        sender=PARENT_SENDER,
+        kind="command",
+        text="stop",
+        sent_at=at,
+        received_at=at,
+        command="stop",
+        sub_run=origin,
+    )
+
+
+async def _pass_stop(stop: Inbound, deps: Deps) -> Failure | None:
+    # The row first and the flag after, as every stop is given.
+    put = await deps.inbox.accept(stop)
+    if isinstance(put, Failure):
+        return put
+    deps.running.ask_stop(stop.conversation)
+    return None
+
+
+async def _run_watched(
+    session_id: str,
+    child: str,
+    spec: RunSpec,
+    deps: Deps,
+    stop: Inbound,
+    run_turn: RunTurn,
+) -> TurnEnd | Waiting | Failure | None:
+    """Run the child's turn, passing on a stop the parent gets meanwhile.
+
+    The child is never cancelled as a task: its own loop stops it, within
+    its cancel bound, after it settles any change whose intent is saved.
+    """
+
+    async def watch() -> Failure | None:
+        await deps.running.wait_for_stop(session_id)
+        return await _pass_stop(stop, deps)
+
+    watcher = asyncio.ensure_future(watch())
+    try:
+        turned = await run_turn(child, spec, deps)
+    finally:
+        watcher.cancel()
+        await asyncio.wait([watcher])
+    if not watcher.cancelled() and watcher.result() is not None:
+        return watcher.result()
+    return turned
+
+
+async def _save_report(
+    session_id: str,
+    view: RunView,
+    call: OpenCall,
+    brief: SubRunBrief,
+    spec: RunSpec,
+    deps: Deps,
+) -> Failure | None:
+    """Use up the child's rows and let its tools go, then save the parent's result.
+
+    Both come before the result: a kill before it carries the child again,
+    whose loop then finds nothing to do, and the report is read again
+    from its log. Once the result is saved, no pass carries the child, so
+    tools let go after it would stay open after a kill there.
+    """
+    events = await deps.log.read(brief.child, 0)
+    if isinstance(events, Failure):
+        return events
+    report = report_of(events)
+    if report is None:
+        return Failure(
+            kind="fatal",
+            effect="none",
+            message=f"The sub-run {brief.child} has no ended run to report.",
+            source=_SOURCE,
+        )
+    used = await _use_up_rows(brief.child, events[-1].seq, deps)
+    if used is not None:
+        return used
+    await deps.child_tools.close(brief.child)
+    (entry,) = sub_run_entries((brief.kind,), spec.sub_run_output_cap)
+    outcome = ToolResult(text=report.text, is_error=report.is_error, effect="none")
+    payload = dict(await tool_payload(view, call, entry, outcome, deps))
+    payload["sub_run"] = {"child": brief.child, "kind": brief.kind, **report.plain}
+    if report.plain["tainted"] is True:
+        payload["tainted"] = True
+    result = in_run(
+        view,
+        utc_text(deps.clock.now()),
+        TOOL_RESULT,
+        payload,
+        cause=call.intents[0].event_id,
+        duration_ms=report.ms,
+    )
+    saved = await deps.log.append(session_id, (result,), view.last_seq)
+    if isinstance(saved, Failure):
+        return saved
+    part = from_stored(ToolResultPart, payload)
+    ended = ToolCallEnded(
+        session_id, open_run_id(view), view.step, call.call, part, report.ms
+    )
+    await notify(deps.observers.after_tool, ended, deps.clock)
+    return None
+
+
+async def _use_up_rows(child: str, last_seq: int, deps: Deps) -> Failure | None:
+    # A row that came for the child after its run ended answers nothing.
+    pending = await deps.inbox.pending()
+    if isinstance(pending, Failure):
+        return pending
+    for row in pending:
+        if row.inbound.conversation == child:
+            marked = await deps.inbox.mark_routed(row.inbox_id, child, last_seq)
+            if isinstance(marked, Failure):
+                return marked
+    return None
+
+
+def report_of(events: Sequence[Event]) -> _Report | None:
+    """Give the report of a child's last ended run, or None when none has ended.
+
+    The run is read as it stood just before its `run_end`, while it was
+    still open, so its reply, its use and its verdict are read the one way
+    the loop reads them.
+    """
+    ends = [place for place, event in enumerate(events) if event.type == RUN_END]
+    if not ends:
+        return None
+    last = ends[-1]
+    view = view_of(events[:last])
+    if isinstance(view, Failure) or view.ending is None:
+        raise ValueError("a child's run ended without its reply")
+    plain: dict[str, JsonValue] = {
+        "reason": view.ending.run_reason,
+        "detail": view.ending.run_detail,
+        "check": view.verdict.outcome if view.verdict is not None else None,
+        "steps": view.step,
+        "tokens": view.used_tokens,
+        "micro_dollars": view.used_micro_dollars,
+        "ms": view.used_ms,
+        "tainted": view.tainted,
+    }
+    return _Report(
+        text=without_footer(view.ending.text),
+        is_error=view.ending.run_reason != "done",
+        plain=plain,
+        ms=view.used_ms,
+    )
+
+
+async def _not_started(
+    session_id: str, view: RunView, call: OpenCall, text: str, deps: Deps
+) -> Failure | None:
+    # Nothing ran in the child, so the call was not run, and the text says why.
+    payload = harness_result(call, "not_run", text)
+    result = in_run(
+        view,
+        utc_text(deps.clock.now()),
+        TOOL_RESULT,
+        payload,
+        cause=call.intents[0].event_id,
+    )
+    saved = await deps.log.append(session_id, (result,), view.last_seq)
+    return saved if isinstance(saved, Failure) else None

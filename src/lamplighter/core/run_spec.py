@@ -74,6 +74,12 @@ class RunSpec:
     `tool_descriptions` are your own texts for tools, as pairs of a tool's
     name and its text, each put in place of the code's description in the
     list of tools the model reads.
+
+    `sub_runs` are the kinds of sub-run this run may start, each through
+    its tool, at most `max_sub_runs` times, and a sub-run's report is cut
+    to `sub_run_output_cap` characters. `sub_run_kind` is the kind of a
+    child's run, and None for a run that is no child. `depth` is 0 for a
+    run that is no child, and one more than its parent's for a child.
     """
 
     config_id: str
@@ -100,6 +106,11 @@ class RunSpec:
     kind: RunKind
     memory: MemorySettings | None
     tool_descriptions: tuple[tuple[str, str], ...]
+    sub_runs: tuple[str, ...] = ()
+    max_sub_runs: int = 0
+    sub_run_output_cap: int = 0
+    sub_run_kind: str | None = None
+    depth: int = 0
 
     def model(self, name: str) -> NamedModel:
         """Give the model entry of this name. The settings name each one once."""

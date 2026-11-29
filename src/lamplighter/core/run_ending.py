@@ -134,12 +134,28 @@ async def close_run(
     The enqueue comes before `run_end`, so a kill between them leaves an
     open run that the next pass closes, and never a closed run whose reply
     is in no outbox. Each write is a no-op when it is made a second time.
+    A sub-run's child enqueues nothing: its reply is its parent's report.
     """
     run_id = open_run_id(view)
     for stop in stops:
         marked = await deps.inbox.mark_routed(stop.inbox_id, session_id, ending.seq)
         if isinstance(marked, Failure):
             return marked
+    if view.parent_session is None:
+        queued = await _enqueue_ending(session_id, view, ending, deps)
+        if queued is not None:
+            return queued
+    payload = {"reason": ending.run_reason, "detail": ending.run_detail}
+    end = in_run(view, utc_text(deps.clock.now()), RUN_END, payload)
+    seq = await deps.log.append(session_id, (end,), view.last_seq)
+    if isinstance(seq, Failure):
+        return seq
+    return TurnEnd(run_id=run_id, last_seq=seq, reason=ending.run_reason)
+
+
+async def _enqueue_ending(
+    session_id: str, view: RunView, ending: Ending, deps: Deps
+) -> Failure | None:
     out = Outbound(
         out_id=out_id_for(session_id, ending.seq),
         session_id=session_id,
@@ -149,11 +165,4 @@ async def close_run(
         stamp=view.stamp if ending.kind == "reply" else None,
     )
     queued = await deps.outbox.enqueue(out)
-    if isinstance(queued, Failure):
-        return queued
-    payload = {"reason": ending.run_reason, "detail": ending.run_detail}
-    end = in_run(view, utc_text(deps.clock.now()), RUN_END, payload)
-    seq = await deps.log.append(session_id, (end,), view.last_seq)
-    if isinstance(seq, Failure):
-        return seq
-    return TurnEnd(run_id=run_id, last_seq=seq, reason=ending.run_reason)
+    return queued if isinstance(queued, Failure) else None

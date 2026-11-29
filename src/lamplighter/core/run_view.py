@@ -22,6 +22,7 @@ from lamplighter.core.event_types import (
     READ_VERSION,
     REPLY_READY,
     ROUTE_DECIDED,
+    SESSION_STARTED,
     TOOL_INTENT,
     TOOL_RESULT,
 )
@@ -83,12 +84,13 @@ class CallRecord:
 
 @dataclass(frozen=True, slots=True)
 class SavedIntent:
-    """One saved `tool_intent`: its event id and its payload.
+    """One saved `tool_intent`: its event id, its seq and its payload.
 
     `action_class` is None for an intent written before calls had a class.
     """
 
     event_id: str
+    seq: int
     action_class: str | None
     payload: JsonObject
 
@@ -270,11 +272,19 @@ class RunView:
     undo saved at your yes whose `effects_undone` is not saved yet.
     `run_number` is the open run's place among the session's runs, counted
     from 1, as the footer and `undo` name it.
+
+    `parent_session` is the session of the run whose call started this
+    session, when it is a sub-run's child, and None otherwise.
+    `sub_runs_started` is how many sub-runs the open run has started. The
+    tokens and money of each child whose report is saved count in the open
+    run's `used_tokens` and `used_micro_dollars`, so a parent's limits hold
+    over its children too.
     """
 
     last_seq: int
     session_exists: bool
     event_ids: Mapping[str, int]
+    parent_session: str | None = None
     session_private: bool = False
     tainted: bool = False
     tainted_from: int | None = None
@@ -303,6 +313,7 @@ class RunView:
     memory_count: int = 0
     verdict: CheckVerdict | None = None
     stamp: Stamp | None = None
+    sub_runs_started: int = 0
 
 
 @dataclass
@@ -326,6 +337,7 @@ class _Tally:
     newest_compaction: int = 0
     memory_count: int = 0
     verdict: CheckVerdict | None = None
+    sub_runs_started: int = 0
 
 
 def view_of(events: Sequence[Event]) -> RunView | Failure:
@@ -353,6 +365,7 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
             last_seq=events[-1].seq if events else 0,
             session_exists=bool(events),
             event_ids={event.event_id: event.seq for event in events},
+            parent_session=_parent_session(events),
             session_private=session_is_private(events),
             tainted=tainted_from is not None,
             tainted_from=tainted_from,
@@ -409,6 +422,7 @@ def _run_view(
         last_seq=base.last_seq,
         session_exists=base.session_exists,
         event_ids=base.event_ids,
+        parent_session=base.parent_session,
         session_private=base.session_private,
         tainted=base.tainted,
         tainted_from=base.tainted_from,
@@ -435,6 +449,7 @@ def _run_view(
         memory_count=tally.memory_count,
         verdict=tally.verdict,
         stamp=_stamp_of(run),
+        sub_runs_started=tally.sub_runs_started,
     )
 
 
@@ -481,11 +496,14 @@ def _count(
         _count_use(tally, event, from_stored(Reply, event.payload))
         tally.newest_compaction = event.seq
     elif event.type == TOOL_INTENT:
+        if "sub_run" in event.payload:
+            tally.sub_runs_started += 1
         place = _unanswered(tally, calls, _text(event, "call_id"))
         if place is not None:
             intents.setdefault(place, []).append(_saved_intent(event))
     elif event.type == TOOL_RESULT:
         tally.used_ms += event.duration_ms or 0
+        _count_child(tally, event)
         place = _unanswered(tally, calls, _text(event, "call_id"))
         if place is not None:
             calls[place] = dataclasses.replace(
@@ -493,6 +511,20 @@ def _count(
             )
     else:
         _count_mark(tally, event)
+
+
+def _count_child(tally: _Tally, event: Event) -> None:
+    # A sub-run's report says what its child spent, which its parent pays.
+    report = event.payload.get("sub_run")
+    if report is None:
+        return
+    if not isinstance(report, dict):
+        raise ValueError("tool_result has a sub_run that is not a record")
+    tokens, cost = report.get("tokens"), report.get("micro_dollars")
+    if type(tokens) is not int or type(cost) is not int:
+        raise ValueError("tool_result has a sub_run without whole counts")
+    tally.used_tokens += tokens
+    tally.used_micro_dollars += cost
 
 
 def _count_mark(tally: _Tally, event: Event) -> None:
@@ -575,7 +607,7 @@ def _saved_intent(event: Event) -> SavedIntent:
     action_class = event.payload.get("action_class")
     if action_class is not None and not isinstance(action_class, str):
         raise ValueError("tool_intent has an action_class that is not a text")
-    return SavedIntent(event.event_id, action_class, event.payload)
+    return SavedIntent(event.event_id, event.seq, action_class, event.payload)
 
 
 def _open_calls(
@@ -613,6 +645,19 @@ def _open_calls(
             )
         )
     return tuple(found)
+
+
+def _parent_session(events: Sequence[Event]) -> str | None:
+    # Only a child's session_started names a parent, in its first event.
+    if not events or events[0].type != SESSION_STARTED:
+        return None
+    parent = events[0].payload.get("parent")
+    if parent is None:
+        return None
+    found = parent.get("session_id") if isinstance(parent, dict) else None
+    if not isinstance(found, str):
+        raise ValueError("session_started has a parent without a session")
+    return found
 
 
 def _memory_snapshot(events: Sequence[Event]) -> str | None:

@@ -23,6 +23,7 @@ from lamplighter.core.event_types import (
     APPROVAL_SUPERSEDED,
     TOOL_RESULT,
 )
+from lamplighter.core.harness_texts import ASKED_BY_SUB_RUN
 from lamplighter.core.memory_call import run_memory_call
 from lamplighter.core.memory_tools import MEMORY_TARGET, MEMORY_TOOL_NAMES
 from lamplighter.core.next_move import Expire, RunCall, SaveAnswer, SetAside
@@ -37,6 +38,7 @@ from lamplighter.core.policy import (
 )
 from lamplighter.core.question import (
     MOST_SUMMARY_CHARS,
+    child_question_text,
     closed_text,
     question_text,
     set_aside_text,
@@ -46,6 +48,8 @@ from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import in_run
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import OpenCall, Request, RunView
+from lamplighter.core.sub_run_kinds import kind_of_tool, sub_run_target
+from lamplighter.core.sub_run_start import start_sub_run
 from lamplighter.core.tool_step import harness_result, run_call, warned_if_repeated
 from lamplighter.ports import (
     Action,
@@ -134,8 +138,11 @@ def _action(
     arguments = call.call.arguments
     if arguments is None:
         raise ValueError("a call whose arguments did not parse is never decided")
+    kind = kind_of_tool(call.call.name, spec.sub_runs)
     if _is_memory(call, spec):
         target = MEMORY_TARGET
+    elif kind is not None:
+        target = sub_run_target(kind)
     else:
         target = deps.tools.target(call.call.name, arguments)
     return action_for(
@@ -190,10 +197,15 @@ async def _read(
     deps: Deps,
     fields: JsonObject,
 ) -> Failure | None:
-    # The memory tools run in core, over the memory store, and never
-    # through the tool provider.
+    # The memory tools and the tools that start a sub-run run in core, and
+    # never through the tool provider.
     if _is_memory(call, spec):
         return await run_memory_call(session_id, view, call, entry, spec, deps, fields)
+    kind = kind_of_tool(call.call.name, spec.sub_runs)
+    if kind is not None:
+        return await start_sub_run(
+            session_id, view, call, entry, kind, spec, deps, fields
+        )
     return await run_call(session_id, view, call, entry, spec, deps, fields)
 
 
@@ -279,16 +291,23 @@ async def ask(
 
 
 async def enqueue_question(
-    session_id: str, request: Request, deps: Deps
+    session_id: str, request: Request, deps: Deps, sub_run_kind: str | None
 ) -> Outbound | Failure:
     """Put the question in the outbox, under the id of its request. Again is a no-op.
 
     It goes with what a channel with buttons shows. A channel without
-    them shows its text, which takes a typed yes or no.
+    them shows its text, which takes a typed yes or no. A question of a
+    sub-run's child, whose kind is `sub_run_kind`, says first whose it is.
     """
+    if sub_run_kind is None:
+        summary = request.summary
+        text = question_text(summary, request.expires_at)
+    else:
+        summary = f"{ASKED_BY_SUB_RUN.format(kind=sub_run_kind)}\n{request.summary}"
+        text = child_question_text(sub_run_kind, request.summary, request.expires_at)
     ask = ApprovalAsk(
         approval_id=request.approval_id,
-        summary=request.summary,
+        summary=summary,
         code_reason=request.code_reason,
         expires_at=request.expires_at,
     )
@@ -296,7 +315,7 @@ async def enqueue_question(
         out_id=out_id_for(session_id, request.seq),
         session_id=session_id,
         kind="approval_request",
-        text=question_text(request.summary, request.expires_at),
+        text=text,
         approval=ask,
     )
     queued = await deps.outbox.enqueue(question)

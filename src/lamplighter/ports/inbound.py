@@ -5,6 +5,10 @@ from typing import Literal
 
 from lamplighter.ports.blob_store import BlobHandle
 
+# The channel of the rows a parent run puts in its child's inbox: the
+# brief, and a stop. The native id of the brief is the event id of the
+# parent's saved intent.
+SUB_RUN_CHANNEL = "sub_run"
 # The channel of a job's brief, put in the inbox by the service's tick. Its
 # native id is the occurrence's key, `<job id>@<due time>`.
 JOBS_CHANNEL = "jobs"
@@ -16,6 +20,22 @@ class Sender:
 
     id: str
     verified: bool
+
+
+@dataclass(frozen=True, slots=True)
+class SubRunOrigin:
+    """The call of a parent run that a sub-run's child was started by.
+
+    `session_id` and `run_id` are the parent's, `intent_seq` the seq of the
+    call's saved intent in the parent's log, `kind` the sub-run's kind,
+    and `depth` the child's: 1 for a child of a session that is no child.
+    """
+
+    session_id: str
+    run_id: str
+    intent_seq: int
+    kind: str
+    depth: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,8 +51,10 @@ class Inbound:
     `outside` is set when the text is not your own words, such as a
     forwarded message. `reply_to` is the native id, in the same channel, of
     the message this one answers. `private` is set for a line typed into a
-    private chat at the terminal. A row saved before these existed reads as
-    your own words, answering nothing, and not private.
+    private chat at the terminal. `sub_run` is set on the rows a parent
+    run puts for its child: the call that started the child. A row saved
+    before these existed reads as your own words, answering nothing, not
+    private, and no child's.
     """
 
     channel: str
@@ -50,4 +72,5 @@ class Inbound:
     outside: bool = False
     reply_to: str | None = None
     private: bool = False
+    sub_run: SubRunOrigin | None = None
     v: int = 1
