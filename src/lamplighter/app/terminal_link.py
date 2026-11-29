@@ -253,14 +253,19 @@ class TerminalLink:
         if not parts.is_working(channel.session_id):
             await channel.show_prompt()
         return await run_intake(
-            attached, parts.inbox, parts.running, parts.wake_worker, lambda: None
+            attached,
+            parts.inbox,
+            parts.log,
+            parts.running,
+            parts.wake_worker,
+            lambda: None,
         )
 
     async def _question_again(self, channel: SocketChannel) -> Failure | None:
         question = self._parts.questions.of(channel.session_id)
         if question is None:
             return None
-        rows = await self._parts.outbox.rows_of(channel.session_id)
+        rows = await self._parts.outbox.rows_of(question.session_id)
         if isinstance(rows, Failure):
             return rows
         if not any(r.out_id == question.out_id and r.state == "sent" for r in rows):

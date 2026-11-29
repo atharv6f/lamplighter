@@ -8,7 +8,11 @@ from dataclasses import replace
 import pytest
 
 from lamplighter.adapters import ScriptedChannel
-from lamplighter.adapters.in_memory import InMemoryInbox, InMemoryOutbox
+from lamplighter.adapters.in_memory import (
+    InMemoryEventLog,
+    InMemoryInbox,
+    InMemoryOutbox,
+)
 from lamplighter.core import RunningSessions, deliver_due, run_intake, take
 from lamplighter.ports import (
     Accepted,
@@ -293,6 +297,7 @@ def test_any_other_inbox_failure_stops_the_intake_without_an_ack() -> None:
         failed = await run_intake(
             channel,
             BrokenInbox(2_000),
+            InMemoryEventLog({}, 2_000),
             RunningSessions(),
             lambda: woken.append(True),
             lambda: ended.append(True),
@@ -313,6 +318,7 @@ def test_the_intake_takes_every_message_and_then_says_the_input_ended() -> None:
         failed = await run_intake(
             channel,
             inbox,
+            InMemoryEventLog({}, 2_000),
             RunningSessions(),
             lambda: events.append("wake"),
             lambda: events.append("ended"),

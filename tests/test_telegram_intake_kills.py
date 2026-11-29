@@ -19,6 +19,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from lamplighter.adapters.in_memory import InMemoryEventLog
 from lamplighter.adapters.sqlite import (
     SqliteConversations,
     SqliteInbox,
@@ -220,6 +221,7 @@ async def one_life(
     intake = ChatIntake(
         channel=KilledChannel(channel, killer),
         inbox=inbox,
+        log=InMemoryEventLog({}, 20_000),
         routes=RouteDeps(
             outbox=SqliteOutbox(connection, api.clock, 20_000),
             inbox=inbox,

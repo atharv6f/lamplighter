@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from lamplighter.core.chat_session import Wake
 from lamplighter.core.session_channels import SessionChannels
 from lamplighter.core.session_privacy import session_is_private
+from lamplighter.core.session_roots import SessionRoots
 from lamplighter.ports import Channel, Clock, EventLog, Failure, Outbound, Outbox
 
 # How long the sender waits for a wake before it looks at the outbox anyway.
@@ -50,6 +51,8 @@ class Sender:
       it is given up and the next one goes.
     - A message of a private session is never sent to a channel that
       leaves the Mac. It stays in the outbox, and the log says so.
+    - A sub-run's child's message goes where its root's would, to the
+      chat its root is shown in.
     - A `Failure` from a store ends the round and is returned.
     - After `stop`, no new send begins, and `run` returns None once the
       send it is in has ended.
@@ -64,6 +67,7 @@ class Sender:
         # Each session whose held message was logged: once per process.
         self._held_told: set[str] = set()
         self._stopping = False
+        self._roots = SessionRoots(parts.log)
         self.wake = Wake()
 
     @property
@@ -143,24 +147,29 @@ class Sender:
         self, session_id: str
     ) -> tuple[str, Channel] | None | Failure:
         # The channel to send the session's next message through now, if any.
-        name = await self._parts.channels.channel_of(session_id)
+        # A child's is its root's, so its root's chat is picked and its
+        # root's privacy holds.
+        root = await self._roots.root_of(session_id)
+        if isinstance(root, Failure):
+            return root
+        name = await self._parts.channels.channel_of(root)
         if name is None or isinstance(name, Failure):
             return name
         if name in self._stopped:
             return None
         if self._held_until.get(name, 0.0) > self._parts.clock.monotonic():
             return None
-        through = self._parts.pick(name, session_id)
+        through = self._parts.pick(name, root)
         if through is None:
             return None
         if through.capabilities.leaves_mac:
-            events = await self._parts.log.read(session_id, 0)
+            events = await self._parts.log.read(root, 0)
             if isinstance(events, Failure):
                 return events
             if session_is_private(events):
-                if session_id not in self._held_told:
-                    _log.warning("%s Session %s.", HELD_PRIVATE, session_id[:8])
-                    self._held_told.add(session_id)
+                if root not in self._held_told:
+                    _log.warning("%s Session %s.", HELD_PRIVATE, root[:8])
+                    self._held_told.add(root)
                 return None
         return name, through
 

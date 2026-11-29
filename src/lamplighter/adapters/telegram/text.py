@@ -105,20 +105,19 @@ def question_of(
     `pre` entity, so nothing in them is ever shown as a link.
     """
     closes = local_time(ask.expires_at, zone, today)
+    aside = " A message you send sets it aside." if ask.message_sets_aside else ""
     if ask.code_reason is None:
-        how = (
-            "Press Yes to run it once, or No. A message you send sets it aside."
-            f" It closes at {closes}."
-        )
+        how = f"Press Yes to run it once, or No.{aside} It closes at {closes}."
         row = [
             _button("Yes", f"y:{ask.approval_id}"),
             _button("No", f"n:{ask.approval_id}"),
         ]
     else:
+        other = " Any other message sets it aside." if ask.message_sets_aside else ""
         how = (
             f"{_WHY[ask.code_reason]}. To run it once, type"
-            f" {approval_code(ask.approval_id)}. Press No to refuse. Any other"
-            f" message sets it aside. It closes at {closes}."
+            f" {approval_code(ask.approval_id)}. Press No to refuse.{other} It"
+            f" closes at {closes}."
         )
         row = [_button("No", f"n:{ask.approval_id}")]
     head = with_repeat_line("", maybe_duplicate)

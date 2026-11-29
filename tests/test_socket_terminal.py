@@ -594,6 +594,33 @@ def test_a_question_waiting_is_shown_again_to_a_chat_that_attaches(
     scene(served, play())
 
 
+def test_a_childs_question_waiting_is_shown_again_to_its_roots_chat(
+    short_tmp: Path,
+) -> None:
+    # The root waits on its sub-run's child, whose question is in the
+    # child's rows of the outbox.
+    served = Served(short_tmp)
+    question = dataclasses.replace(QUESTION, session_id="c" + "1" * 24)
+
+    async def play() -> None:
+        await served.started(TERM, "terminal", private=False)
+        assert await served.outbox.enqueue(question) is None
+        assert await served.outbox.start_send(QUESTION_ID) is None
+        receipt = DeliveryReceipt(at=utc_text(served.clock.now()))
+        assert await served.outbox.mark_sent(QUESTION_ID, receipt) is None
+        served.questions.put(TERM, "terminal", question)
+        chat = await connect(served)
+        await chat.hello(TERM)
+        assert await chat.read() == {
+            "type": "show",
+            "kind": "approval_request",
+            "text": "Run it?",
+            "maybe_duplicate": True,
+        }
+
+    scene(served, play())
+
+
 def test_a_question_not_sent_yet_is_left_to_the_sender(short_tmp: Path) -> None:
     served = Served(short_tmp)
     question = QUESTION

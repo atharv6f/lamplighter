@@ -156,7 +156,12 @@ async def chat(made: Process, spec: RunSpec) -> Failure | None:
     wake = made.wake
     intake = asyncio.ensure_future(
         run_intake(
-            made.channel, made.deps.inbox, made.deps.running, wake.wake, wake.end_input
+            made.channel,
+            made.deps.inbox,
+            made.deps.log,
+            made.deps.running,
+            wake.wake,
+            wake.end_input,
         )
     )
     try:

@@ -152,3 +152,19 @@ def of_type(events: Sequence[Event], kind: str) -> list[Event]:
 def fresh(deps: Deps) -> Deps:
     """The same stores in a new process: nothing held in memory survives."""
     return dataclasses.replace(deps, running=RunningSessions())
+
+
+@dataclass
+class ChildLoop(Loop):
+    """A loop whose deps build each child's tools, for the tests of the service."""
+
+    children: Children = field(default_factory=Children)
+
+    @property
+    def deps(self) -> Deps:
+        return dataclasses.replace(super().deps, child_tools=self.children.map())
+
+
+def child_loop(loop: Loop, children: Children | None = None) -> ChildLoop:
+    kept = {name.name: getattr(loop, name.name) for name in dataclasses.fields(loop)}
+    return ChildLoop(**kept, children=children or Children())

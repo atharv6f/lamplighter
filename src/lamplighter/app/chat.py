@@ -358,7 +358,14 @@ async def _talk(
     projecting = _start_projecting(projector, deps.clock, terminal.show_line)
     try:
         intake = asyncio.ensure_future(
-            run_intake(terminal, deps.inbox, deps.running, wake.wake, wake.end_input)
+            run_intake(
+                terminal,
+                deps.inbox,
+                deps.log,
+                deps.running,
+                wake.wake,
+                wake.end_input,
+            )
         )
         try:
             driven = await drive(
