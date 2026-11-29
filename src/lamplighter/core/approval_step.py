@@ -272,7 +272,8 @@ async def ask(
         # Code is not a person: a yes from it to a call a page may have
         # steered would send the page's choice of data off this Mac, whatever
         # rule asked, and one to a job would leave the trial's choice running.
-        # A job's call is asked by a standing rule, or as steered.
+        # A job's call is asked by a standing rule, or as steered. The one
+        # exception is the start of a reader, below.
         answer = "no" if steered or decision.rule_id in STANDING_RULES else "yes"
         if _starts_reader_on_fixtures(action, decision, spec):
             answer = "yes"
@@ -298,8 +299,11 @@ def _starts_reader_on_fixtures(
     action: Action, decision: Decision, spec: RunSpec
 ) -> bool:
     # A session that listed its files is tainted, so a no here would fail
-    # every reading task. A trial's reader reaches only the fixture pages,
-    # so its brief goes nowhere off this Mac. A press in it is still no.
+    # every reading task. The trial's child tools are wired to reach only
+    # the fixture pages, so its brief goes nowhere off this Mac. Only the
+    # taint's question is answered so: any other rule that asked keeps its
+    # no. Inside the reader, once it is tainted, a press others see is
+    # still asked, and the bench still says no to it.
     kind = kind_of_tool(action.tool, spec.sub_runs)
     return (
         kind is not None
