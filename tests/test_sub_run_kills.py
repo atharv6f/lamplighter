@@ -13,6 +13,7 @@ import dataclasses
 from collections.abc import Sequence
 
 from lamplighter.core import Deps
+from lamplighter.core.harness_texts import SUB_RUN_TOOLS_GONE
 from lamplighter.core.sub_run_carry import NOT_STARTED
 from lamplighter.ports import RUN_END, RUN_STARTED, Event, Failure, sub_session_id
 from tests.loop_kit import Loop
@@ -277,6 +278,9 @@ async def _tools_that_cannot_be_built_again_stop_a_started_child() -> None:
     assert child_end.payload["reason"] == "cancelled"
     (result,) = [e for e in of_type(parent, "tool_result") if "sub_run" in e.payload]
     assert result.payload["is_error"] is True
+    assert SUB_RUN_TOOLS_GONE in str(result.payload["text"])
+    report = result.payload["sub_run"]
+    assert isinstance(report, dict) and report["detail"] == "tools_gone"
     (parent_end,) = of_type(parent, RUN_END)
     assert parent_end.payload["reason"] == "done"
     assert await loop.pending() == ()
@@ -301,6 +305,33 @@ async def _a_stop_for_a_child_that_never_starts_is_used_up_with_its_brief() -> N
     accepted = await loop.inbox.accept(stop("stop1"))
     assert not isinstance(accepted, Failure)
     await _to_the_end(deps_with(loop, Children(refuse=True)))
+    parent = await loop.events(SESSION)
+    assert await loop.events(_child_of(parent)) == ()
+    assert await loop.pending() == ()
+    (parent_end,) = of_type(parent, RUN_END)
+    assert parent_end.payload["reason"] == "cancelled"
+
+
+def test_a_stop_for_a_child_whose_brief_was_used_up_is_used_up_too() -> None:
+    asyncio.run(_a_stop_for_a_child_whose_brief_was_used_up_is_used_up_too())
+
+
+async def _a_stop_for_a_child_whose_brief_was_used_up_is_used_up_too() -> None:
+    # The tools could not be built and the brief was used up, the process
+    # died before the call's result, and a stop came for the parent.
+    async def hook(at: int, moment: When, name: str) -> None:
+        del at
+        if (moment, name) == ("after", "inbox.mark_routed") and (
+            "inbox.session_of" in counter.names
+        ):
+            raise Killed
+
+    counter = Counter(hook)
+    loop = parent_loop()
+    await _killed_by(loop, Children(refuse=True), counter)
+    accepted = await loop.inbox.accept(stop("stop1"))
+    assert not isinstance(accepted, Failure)
+    await _to_the_end(deps_with(loop, Children()))
     parent = await loop.events(SESSION)
     assert await loop.events(_child_of(parent)) == ()
     assert await loop.pending() == ()

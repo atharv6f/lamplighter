@@ -48,6 +48,10 @@ from lamplighter.ports import (
 )
 
 _SOURCE = "sub_run_carry"
+# The ends of the native ids of a child's two stops: the parent's own, and
+# the one that says the child's tools could not be built again.
+_STOP = "#stop"
+_TOOLS_GONE = "#tools_gone"
 
 type RunTurn = Callable[
     [str, RunSpec, Deps], Awaitable[TurnEnd | Waiting | Failure | None]
@@ -108,13 +112,14 @@ async def carry_child(
         # The child ended before a kill. Run again, it would take a message
         # that came since as the start of a second run.
         return await _save_report(session_id, view, call, brief, spec, deps)
-    stop = _stop_row(origin, brief, at)
+    stop = _stop_row(origin, brief, at, _STOP)
     if move.stop_pending:
         failed = await _pass_stop(stop, deps)
         if failed is not None:
             return failed
     started = any(event.type == RUN_STARTED for event in events)
-    tools = await _tools_of(session_id, view, call, brief, started, stop, deps)
+    gone = _stop_row(origin, brief, at, _TOOLS_GONE)
+    tools = await _tools_of(session_id, view, call, brief, started, gone, deps)
     if not isinstance(tools, _Opened):
         return tools
     child_deps = dataclasses.replace(deps, tools=tools.provider)
@@ -139,7 +144,7 @@ async def _tools_of(
     call: OpenCall,
     brief: SubRunBrief,
     started: bool,
-    stop: Inbound,
+    gone: Inbound,
     deps: Deps,
 ) -> _Opened | Failure | None:
     """Open the child's tools, or say what to do when they cannot be built.
@@ -150,7 +155,8 @@ async def _tools_of(
     two finds the brief used up, and answers the same. Once the run has
     begun, the call is never answered while the run is open, and a pass
     failure would come back on every pass: the child is stopped instead,
-    and carried to its end on tools that are gone.
+    by the stop row `gone`, and carried to its end on tools that are gone.
+    The row is how its report knows why, after a kill too.
     """
     if not started:
         native_id = event_id_for(session_id, call.intents[0].seq)
@@ -158,13 +164,17 @@ async def _tools_of(
         if isinstance(routed, Failure):
             return routed
         if routed == session_id:
+            # A stop passed on this pass is used up with the brief.
+            used = await _use_up_rows(brief.child, session_id, view.last_seq + 1, deps)
+            if used is not None:
+                return used
             return await _not_started(session_id, view, call, NOT_STARTED, deps)
     start = ChildStart(child_session_id=brief.child, kind=brief.kind, depth=brief.depth)
     tools = await deps.child_tools.open(start)
     if not isinstance(tools, Failure):
         return _Opened(tools)
     if started:
-        failed = await _pass_stop(stop, deps)
+        failed = await _pass_stop(gone, deps)
         return failed if failed is not None else _Opened(ToolsGone(tools))
     used = await _use_up_rows(brief.child, session_id, view.last_seq + 1, deps)
     if used is not None:
@@ -197,12 +207,12 @@ def _origin(
     )
 
 
-def _stop_row(origin: SubRunOrigin, brief: SubRunBrief, at: str) -> Inbound:
+def _stop_row(origin: SubRunOrigin, brief: SubRunBrief, at: str, why: str) -> Inbound:
     # It names the call too, so a stop that a kill left before the child's
     # message still starts the child's session as a child's.
     return Inbound(
         channel=SUB_RUN_CHANNEL,
-        native_id=f"{first_native_id(origin)}#stop",
+        native_id=f"{first_native_id(origin)}{why}",
         conversation=brief.child,
         sender=PARENT_SENDER,
         kind="command",
@@ -278,6 +288,9 @@ async def _save_report(
             message=f"The sub-run {brief.child} has no ended run to report.",
             source=_SOURCE,
         )
+    report = await _with_cause(session_id, call, report, deps)
+    if isinstance(report, Failure):
+        return report
     used = await _use_up_rows(brief.child, brief.child, events[-1].seq, deps)
     if used is not None:
         return used
@@ -305,6 +318,27 @@ async def _save_report(
     )
     await notify(deps.observers.after_tool, ended, deps.clock)
     return None
+
+
+async def _with_cause(
+    session_id: str, call: OpenCall, report: _Report, deps: Deps
+) -> _Report | Failure:
+    """Say in the report that the child was stopped because its tools were gone.
+
+    A stop of the parent's own leaves the report as the child wrote it.
+    """
+    if report.plain["reason"] != "cancelled":
+        return report
+    native_id = f"{event_id_for(session_id, call.intents[0].seq)}{_TOOLS_GONE}"
+    gone = await deps.inbox.session_of(SUB_RUN_CHANNEL, native_id)
+    if isinstance(gone, Failure):
+        return gone
+    if gone is None:
+        return report
+    plain = {**report.plain, "detail": "tools_gone"}
+    return dataclasses.replace(
+        report, text=harness_texts.SUB_RUN_TOOLS_GONE, plain=plain
+    )
 
 
 async def _use_up_rows(

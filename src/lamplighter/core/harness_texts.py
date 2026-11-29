@@ -485,6 +485,12 @@ def sub_run_cap(started: int) -> str:
     return f"This run has started {started} {runs}, the most it may."
 
 
+# The report of a child whose tools could not be built again after a kill.
+SUB_RUN_TOOLS_GONE = (
+    "The sub-run was stopped before it finished: its tools could not be"
+    " built again. Nothing more was done in it."
+)
+
 SUB_RUN_NO_BUDGET = (
     "This run has too little of its time, tokens or money left to start a"
     " sub-run. Do the work without one, or say what is left in your reply."
