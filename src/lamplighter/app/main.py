@@ -276,7 +276,7 @@ def _parser() -> argparse.ArgumentParser:
     keys = commands.add_parser("secrets", help="check the key, or scan the store")
     reads = keys.add_subparsers(dest="action", required=True)
     reads.add_parser("check", help="read the key from the Keychain")
-    reads.add_parser("scan", help="look for the key in every store")
+    reads.add_parser("scan", help="look for the key in the log, inbox, ledger, blobs")
     add_bench_parts(commands.add_parser("bench", help="run the bench and the gate"))
     _add_models_parts(commands.add_parser("models", help="list the models, and more"))
     return parser
