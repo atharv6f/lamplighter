@@ -9,9 +9,10 @@ process. The store's connection is closed, as the operating system would
 close it, and the store's lock must then be free, as it is after a kill.
 You are part of the world: your messages wait on Telegram before the
 first process, each from its own time, and you press your answer to a
-question, or type its code or a stop, when the scenario says you do. The
-scenario may also have the service stopped politely, as launchd stops
-it, once in a run.
+question, or type its code or a stop, when the scenario says you do, and
+open a terminal chat on the service's socket when the scenario has you
+at one. The scenario may also have the service stopped politely, as
+launchd stops it, once in a run.
 """
 
 import asyncio
@@ -22,7 +23,14 @@ import shutil
 import signal
 import sqlite3
 import tempfile
-from collections.abc import AsyncGenerator, Callable, Coroutine, Mapping, Sequence
+from collections.abc import (
+    AsyncGenerator,
+    Awaitable,
+    Callable,
+    Coroutine,
+    Mapping,
+    Sequence,
+)
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -36,7 +44,11 @@ from lamplighter.adapters import (
 )
 from lamplighter.adapters.file_trace_cursor import FileTraceCursor
 from lamplighter.adapters.in_memory import InMemoryTraceSink
-from lamplighter.adapters.socket_terminal import SOCKET_FILE, SocketTerminals
+from lamplighter.adapters.socket_terminal import (
+    SOCKET_FILE,
+    SocketTerminals,
+    TerminalConnection,
+)
 from lamplighter.adapters.sqlite import (
     SqliteConversations,
     SqliteJobLedger,
@@ -101,6 +113,7 @@ from tests.service_table.scenarios import (
     ServiceScenario,
     your_texts,
 )
+from tests.service_table.scripted_terminal import Frame, TerminalYou, use_terminal
 from tests.sim_bot_api import SimBotApi, Update
 from tests.store_reading import read_saved
 from tests.tooling_kit import ENDED_WELL
@@ -135,6 +148,9 @@ class ServiceWorld:
     `stop_typed` that you have typed your stop, and `stopped` that the
     service was stopped politely. `ticks` is each job tick that returned,
     and `quiet_at` the time the world was last seen with all done.
+    `terminal` is you at the terminal, when the scenario has you there,
+    `shown_at_terminal` each message shown there, and `terminal_wrong`
+    each way your terminal's task failed.
     """
 
     root: Path
@@ -151,6 +167,9 @@ class ServiceWorld:
     passed: list[Passed] = field(default_factory=list[Passed])
     ticks: list[SeenTick] = field(default_factory=list[SeenTick])
     quiet_at: str | None = None
+    terminal: TerminalYou | None = None
+    shown_at_terminal: list[Outbound] = field(default_factory=list[Outbound])
+    terminal_wrong: list[str] = field(default_factory=list[str])
     answered: bool = False
     stop_typed: bool = False
     stopped: bool = False
@@ -253,6 +272,8 @@ def new_world(scenario: ServiceScenario) -> ServiceWorld:
     if scenario.jobs:
         (world.store / JOBS_FILE).write_text(scenario.jobs)
     world.api.on_sent = lambda body, message_id: _taken(world, body, message_id)
+    if scenario.at_terminal:
+        world.terminal = TerminalYou(lambda at, frame: _shown(world, at, frame))
     start = world.now()
     for said in scenario.said:
         at = start + timedelta(seconds=said.after_s)
@@ -266,6 +287,23 @@ def _taken(world: ServiceWorld, body: dict[str, Any], message_id: int) -> None:
     if row is not None:
         world.shown.append(row)
     _answer(world, body, message_id)
+
+
+def _shown(world: ServiceWorld, session_id: str, frame: Frame) -> None:
+    # The terminal shows only a message's text, so its row is found by that
+    # text in the session it came in, and kept as shown. No scenario has
+    # two rows of one kind and text in a session, which the assert says.
+    rows = [
+        row.out
+        for row in world.saved().outbox
+        if row.out.session_id == session_id
+        and (row.out.kind, row.out.text) == (frame.get("kind"), frame.get("text"))
+    ]
+    assert len(rows) == 1, f"{frame} is not one row of {session_id}'s outbox"
+    again = frame.get("maybe_duplicate") is True
+    shown = dataclasses.replace(rows[0], maybe_duplicate=again)
+    world.shown.append(shown)
+    world.shown_at_terminal.append(shown)
 
 
 def _answer(world: ServiceWorld, body: dict[str, Any], message_id: int) -> None:
@@ -407,7 +445,8 @@ async def _stop_when_done(world: ServiceWorld, clock: JumpingClock) -> None:
 
 
 def _end_what_is_left(loop: asyncio.AbstractEventLoop) -> None:
-    # After a polite stop, the clock's own task may still wait.
+    # After a polite stop, the clock's own task may still wait, and your
+    # terminal's.
     left = asyncio.all_tasks(loop)
     for task in left:
         task.cancel()
@@ -536,7 +575,16 @@ def _parts(
         )
 
     def terminals(at: Path) -> SocketTerminals:
-        return SocketTerminals(at / SOCKET_FILE, clock, world.ids, os.getuid())
+        path, you = at / SOCKET_FILE, world.terminal
+        if you is None:
+            return SocketTerminals(path, clock, world.ids, os.getuid())
+        return _YouAtTheSocket(
+            path,
+            clock,
+            world.ids,
+            lambda: use_terminal(path, clock, you),
+            _failure_kept(world),
+        )
 
     model = ModelByRequest(world.scenario.choose, clock, world.scenario.model_seconds)
     models = model_set(config, CountedModel(_Asked(model, world), counter))
@@ -571,6 +619,44 @@ def _parts(
         code_revision=REVISION,
         pid=PID,
     )
+
+
+class _YouAtTheSocket(SocketTerminals):
+    # The service's socket, where you start to use the terminal once it
+    # takes connections, so you never reach a socket a killed process left.
+
+    def __init__(
+        self,
+        path: Path,
+        clock: Clock,
+        ids: HexIds,
+        you: Callable[[], Coroutine[Any, Any, None]],
+        ended: Callable[[asyncio.Task[None]], None],
+    ) -> None:
+        super().__init__(path, clock, ids, os.getuid())
+        self._you, self._ended = you, ended
+        # Kept, since the loop holds only a weak reference to a task.
+        self._using: asyncio.Task[None] | None = None
+
+    async def open(
+        self, handle: Callable[[TerminalConnection], Awaitable[None]]
+    ) -> Failure | None:
+        opened = await super().open(handle)
+        if opened is None:
+            self._using = asyncio.ensure_future(self._you())
+            self._using.add_done_callback(self._ended)
+        return opened
+
+
+def _failure_kept(world: ServiceWorld) -> Callable[[asyncio.Task[None]], None]:
+    # Nothing awaits the terminal's task, so a failure in it, such as a
+    # hello the service refused, is kept for the checker: asyncio would
+    # only log it. A kill ends the task with no end of its own.
+    def kept(task: asyncio.Task[None]) -> None:
+        if not task.cancelled() and task.exception() is not None:
+            world.terminal_wrong.append(f"the terminal failed: {task.exception()!r}")
+
+    return kept
 
 
 class _TicksSeen:

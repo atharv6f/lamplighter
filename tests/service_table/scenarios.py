@@ -3,8 +3,10 @@
 A class scenario is one tool call under one variant, as on the chat path.
 The service's own scenarios each reach points, or an end state, that no
 class scenario reaches: an update Telegram gives twice and a reply too
-long for one message, `/new`, and a long run with a compaction, a stop,
-and a polite stop of the service in the run after it.
+long for one message, `/new`, a long run with a compaction, a stop, and
+a polite stop of the service in the run after it, a job at its time, a
+private job refused and its notice read at a terminal, a yes typed to a
+question with buttons, and a run past the day's cap or its own limit.
 """
 
 import dataclasses
@@ -89,7 +91,8 @@ class ServiceScenario:
     change a run with no kill makes, and `reaches` the crash points it must
     pass that no class scenario passes. `jobs` is the text of the jobs file
     in the store before the first process, or empty for none, and
-    `settings` changes the settings the service is given.
+    `settings` changes the settings the service is given. You are at a
+    terminal chat on the service's socket too when `at_terminal` is set.
     """
 
     name: str
@@ -108,6 +111,7 @@ class ServiceScenario:
     reaches: frozenset[str] = frozenset()
     jobs: str = ""
     settings: Callable[[Config], Config] = _as_given
+    at_terminal: bool = False
 
     @property
     def stops(self) -> int:
@@ -292,6 +296,20 @@ JOB_ON_TIME = ServiceScenario(
     reaches=frozenset({"jobs.record_tick", "jobs.move", "log.append:check_verdict"}),
 )
 
+# A private job goes only to a terminal, and runs only on a model of this
+# Mac: the table's model set has no health check for one, so none answers
+# and the job is refused.
+PRIVATE_JOB = ONE_JOB + 'private = true\nchannel = "terminal"\n'
+
+PRIVATE_JOB_REFUSED = ServiceScenario(
+    name="a private job with no local model, refused, its notice read at a terminal",
+    action_class=None,
+    said=(BARRIER,),
+    choose=_job_or_hi,
+    jobs=PRIVATE_JOB,
+    at_terminal=True,
+)
+
 NOTE = next(s for s in CLASS_SCENARIOS if s.name == "note, asked, no answer")
 
 TYPED_YES = ServiceScenario(
@@ -346,6 +364,7 @@ SCENARIOS: tuple[ServiceScenario, ...] = (
     NEW_SESSION,
     LONG_RUN,
     JOB_ON_TIME,
+    PRIVATE_JOB_REFUSED,
     TYPED_YES,
     SPENT_FOR_THE_DAY,
     SPENT_FOR_THE_RUN,

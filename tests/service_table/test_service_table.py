@@ -28,6 +28,7 @@ from tests.service_table.scenarios import (
     JOB_ON_TIME,
     LONG_RUN,
     NEW_SESSION,
+    PRIVATE_JOB_REFUSED,
     SCENARIOS,
     SPENT_FOR_THE_DAY,
     SPENT_FOR_THE_RUN,
@@ -51,9 +52,8 @@ def wrong_in(world: ServiceWorld) -> list[str]:
     """Give each rule the world breaks, and say if work was left undone."""
     done = [] if is_done(world) else ["went_quiet: work was left undone"]
     saved = world.saved()
-    return (
-        done + new_kept(world, saved) + problems(saved, world.seen(), world.expected())
-    )
+    checked = problems(saved, world.seen(), world.expected())
+    return done + world.terminal_wrong + new_kept(world, saved) + checked
 
 
 def new_kept(world: ServiceWorld, saved: Saved) -> list[str]:
@@ -163,6 +163,21 @@ def test_the_job_runs_once_and_its_reply_is_shown_with_its_time() -> None:
     (reply,) = [out for out in world.shown if out.text.startswith("Read them.")]
     assert reply.stamp is not None
     assert (reply.stamp.job_id, reply.stamp.sent_at) == ("notes", row.due_at)
+
+
+def test_a_private_job_with_no_local_model_is_refused_and_its_notice_read() -> None:
+    world = calm(PRIVATE_JOB_REFUSED)
+    (row,) = world.saved().occurrences
+    assert (row.state, row.reason, row.deliver_to) == (
+        "refused",
+        "local_model_down",
+        "terminal",
+    )
+    # Shown once in all, and that once at the terminal, so never on Telegram.
+    (notice,) = [out for out in world.shown if out.session_id == row.session_id]
+    assert world.shown_at_terminal == [notice]
+    assert notice.kind == "notice"
+    assert notice.text.startswith("Job notes, due 07:40: not run")
 
 
 def test_a_yes_typed_to_a_question_with_buttons_runs_nothing() -> None:
