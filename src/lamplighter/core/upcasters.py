@@ -1,6 +1,6 @@
 """The upcasters that bring events saved by older code up to the versions read now."""
 
-from lamplighter.core.event_types import MODEL_REQUEST
+from lamplighter.core.event_types import APPROVAL_ASKED, MODEL_REQUEST
 from lamplighter.ports import RUN_STARTED, USER_MESSAGE, JsonObject, Upcasters
 
 
@@ -35,9 +35,17 @@ def _model_request_from_2(payload: JsonObject, at: str) -> JsonObject:
     return {**payload, "size_bytes": None, "estimate": None, "blobs": []}
 
 
+def _approval_asked_from_1(payload: JsonObject, at: str) -> JsonObject:
+    # Before questions had buttons, every question took a typed yes, so
+    # none needed its code.
+    del at
+    return {**payload, "code_reason": None}
+
+
 UPCASTERS: Upcasters = {
     (RUN_STARTED, 1): _run_started_from_1,
     (USER_MESSAGE, 1): _user_message_from_1,
     (MODEL_REQUEST, 1): _model_request_from_1,
     (MODEL_REQUEST, 2): _model_request_from_2,
+    (APPROVAL_ASKED, 1): _approval_asked_from_1,
 }

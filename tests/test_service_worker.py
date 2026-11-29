@@ -379,6 +379,32 @@ def test_a_run_that_asks_parks_its_session_and_opens_its_question() -> None:
     assert until > AT_1
 
 
+def test_a_press_of_yes_on_the_phone_takes_the_session_up_and_runs_the_call() -> None:
+    made, scene = asking_service()
+
+    async def scenario() -> None:
+        await made.say(chat("n1", "sess-a", "telegram", AT_1))
+        await made.work_until(lambda: bool(made.ready.parked) and bool(made.phone.sent))
+        question = made.questions.of("sess-a")
+        assert question is not None and question.approval is not None
+        at = utc_text(made.loop.clock.now())
+        pressed = dataclasses.replace(
+            chat("p1", "sess-a", "telegram", at),
+            kind="approval_answer",
+            approval_id=question.approval.approval_id,
+            answer="yes",
+        )
+        await made.say(pressed)
+        await made.work_until(lambda: len(made.phone.sent) >= 2)
+
+    asyncio.run(scenario())
+    # The question went with its buttons, and the press said yes to it.
+    assert made.phone.sent[0].kind == "approval_request"
+    assert made.questions.of("sess-a") is None
+    assert scene.world.texts == {"notes": "made-up"}
+    assert made.phone.sent[-1].text == "Done."
+
+
 def test_a_message_for_a_parked_session_takes_it_up_again() -> None:
     made, _ = asking_service()
 

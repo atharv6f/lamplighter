@@ -1,0 +1,114 @@
+"""What answers a question on a channel with buttons, and the notices of what does not.
+
+On such a channel a question is answered by a press, or by its code when
+only the code will do. A typed yes or no is not taken: a slip of the thumb
+must not run an action, and the notice says to use the buttons.
+"""
+
+from collections.abc import Sequence
+from typing import Literal
+
+from lamplighter.core.event_types import (
+    APPROVAL_ANSWERED,
+    APPROVAL_EXPIRED,
+    APPROVAL_SUPERSEDED,
+)
+from lamplighter.core.policy import TAINTED_OUTWARD
+from lamplighter.ports import (
+    ActionClass,
+    CodeReason,
+    Event,
+    InboxEntry,
+    approval_code,
+)
+
+# The channels that show a question with buttons to press.
+BUTTON_CHANNELS = ("telegram",)
+TYPED_NOTICE = "Use the buttons. The question is still open."
+_NOTHING = "This press changed nothing."
+NOT_OPEN_NOTICE = f"That question is not open. {_NOTHING}"
+_CANNOT_UNDO: tuple[ActionClass, ...] = ("irreversible", "external_message")
+
+# Why a message was used up without being taken as an answer.
+type NotTaken = Literal["closed", "typed", "needs_code"]
+
+
+def code_reason_of(action_class: ActionClass, rule_id: str) -> CodeReason | None:
+    """Give why only the question's code may say yes to it, or None when a press may.
+
+    An action that cannot be undone, and an outward one from a session
+    that read outside text, are not left to one press.
+    """
+    if action_class in _CANNOT_UNDO:
+        return "cannot_undo"
+    if rule_id == TAINTED_OUTWARD:
+        return "outside_text"
+    return None
+
+
+def has_buttons(row: InboxEntry) -> bool:
+    """Say whether the row came from a channel that shows questions with buttons."""
+    return row.inbound.channel in BUTTON_CHANNELS
+
+
+def is_code(row: InboxEntry, approval_id: str) -> bool:
+    """Say whether the row is a message whose text is the question's code.
+
+    It is compared as text with the four ASCII digits, so no other digits
+    count, as `int()` would let them. Whether it is your own words is the
+    caller's to check.
+    """
+    typed = row.inbound.text.strip(" \t")
+    return row.inbound.kind == "message" and typed == approval_code(approval_id)
+
+
+def is_typed_yes_or_no(row: InboxEntry) -> bool:
+    """Say whether the row is a message that a typed answer would be: yes or no."""
+    text = row.inbound.text.strip(" \t")
+    return (
+        row.inbound.kind == "message"
+        and text.isascii()
+        and text.lower() in ("yes", "no")
+    )
+
+
+def needs_code_text(approval_id: str) -> str:
+    """Give the notice of a yes that only the question's code can give."""
+    return f"This one needs the code. Type {approval_code(approval_id)} to run it once."
+
+
+def not_taken_text(
+    reason: NotTaken, pressed: str | None, open_id: str | None, events: Sequence[Event]
+) -> str:
+    """Give the notice of a message used up as no answer.
+
+    `pressed` is the question a press named, `open_id` the question open
+    now, and `events` the session's log, which says how a closed question
+    ended.
+    """
+    match reason:
+        case "typed":
+            return TYPED_NOTICE
+        case "needs_code":
+            if open_id is None:
+                raise ValueError("only an open question needs its code")
+            return needs_code_text(open_id)
+        case "closed":
+            return pressed_text(pressed, events)
+
+
+def pressed_text(approval_id: str | None, events: Sequence[Event]) -> str:
+    """Give the notice of a press for a question not open, from how it closed."""
+    if approval_id is None:
+        return NOT_OPEN_NOTICE
+    for event in events:
+        if event.payload.get("approval_id") != approval_id:
+            continue
+        if event.type == APPROVAL_ANSWERED:
+            answer = event.payload.get("answer")
+            return f"That question was already answered {answer}. {_NOTHING}"
+        if event.type == APPROVAL_EXPIRED:
+            return f"That question was already closed with no answer. {_NOTHING}"
+        if event.type == APPROVAL_SUPERSEDED:
+            return f"That question was already set aside by your message. {_NOTHING}"
+    return NOT_OPEN_NOTICE

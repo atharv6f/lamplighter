@@ -49,6 +49,24 @@ def closed_out_id(session_id: str, seq: int) -> str:
     return _hash(["closed", session_id, seq])
 
 
+def not_taken_out_id(session_id: str, event_id: str) -> str:
+    """Give the id of the notice that a message was not taken as an answer.
+
+    `event_id` is the used-up message's own, which exists before anything
+    is saved, so a pass that makes the same move after a kill puts the same
+    row, which the outbox keeps once.
+    """
+    return _hash(["not_taken", session_id, event_id])
+
+
+def closed_answer_out_id(channel: str, native_id: str) -> str:
+    """Give the id of the notice that a press came for a session with no run open.
+
+    It is worked out from the press itself, as its inbox row is.
+    """
+    return _hash(["closed_answer", channel, native_id])
+
+
 def job_session_id(key: str) -> str:
     """Give the session of one occurrence of a job, from its key.
 
