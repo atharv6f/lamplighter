@@ -33,6 +33,14 @@ from lamplighter.core.failure_cases import (
     trial_run,
 )
 from lamplighter.core.intake import run_intake, take
+from lamplighter.core.loop_limits import (
+    LOOP_EXPERIMENT,
+    HeldOutUses,
+    held_out_counts,
+    month_of,
+    month_spend,
+    room,
+)
 from lamplighter.core.memory_day import MemoryDay
 from lamplighter.core.memory_gate import (
     Candidate,
@@ -103,6 +111,7 @@ from lamplighter.core.proposer import (
 from lamplighter.core.question import escaped
 from lamplighter.core.recovery import UnfinishedSession, UnfinishedWork, unfinished_work
 from lamplighter.core.reply import Reply, fold_reply
+from lamplighter.core.rollout_rule import RolloutRule, rollout_rule, rollout_rule_hash
 from lamplighter.core.route_step import ask_health
 from lamplighter.core.route_table import NamedModel, Route, RouteWhen
 from lamplighter.core.run_deps import Deps
@@ -131,6 +140,15 @@ __all__ = [
     "case_id",
     "case_types",
     "kept_from_proposer",
+    "LOOP_EXPERIMENT",
+    "HeldOutUses",
+    "held_out_counts",
+    "month_of",
+    "month_spend",
+    "room",
+    "RolloutRule",
+    "rollout_rule",
+    "rollout_rule_hash",
     "packet",
     "proposer_request",
     "read_proposal",

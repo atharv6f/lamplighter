@@ -1,0 +1,150 @@
+"""What the loop has spent and used, read from made-up ledger rows."""
+
+import dataclasses
+from typing import Any
+
+from lamplighter.core import HeldOutUses, held_out_counts, month_spend, room
+from lamplighter.ports import (
+    LedgerRow,
+    PlanRow,
+    RolloutRow,
+    RunSetRow,
+    StartRow,
+)
+from tests.ledger_kit import BASELINE_ID, TASK_SET, loose, plan, run_set, start
+from tests.rollout_kit import candidate, proposal_refused
+
+NOVEMBER = "2026-11"
+
+
+def at(row: Any, when: str) -> Any:
+    return dataclasses.replace(row, at=when)
+
+
+def costing(row: RunSetRow, micro_dollars: int, when: str) -> RunSetRow:
+    body = dataclasses.replace(row.body, totals={"micro_dollars": micro_dollars})
+    return dataclasses.replace(row, body=body, at=when)
+
+
+def planned(experiment: str, *tasks: str) -> PlanRow:
+    row = plan(experiment, "held_out")
+    return dataclasses.replace(row, body=dataclasses.replace(row.body, tasks=tasks))
+
+
+def held_start(experiment: str, when: str = "2026-11-28T10:01:00.000000Z") -> StartRow:
+    return at(start(experiment, split="held_out"), when)
+
+
+# The month's spend.
+
+
+def test_the_spend_is_the_loops_run_sets_and_proposer_calls_in_the_month() -> None:
+    ledger: list[LedgerRow] = [
+        costing(run_set("loop-aaaa-dev"), 1_000_000, "2026-11-02T00:00:00.000Z"),
+        costing(run_set("loop-aaaa-held"), 2_500_000, "2026-11-30T23:59:59.999Z"),
+        # Another month, another experiment, and a loose run set are not the loop's.
+        costing(run_set("loop-bbbb-dev"), 7_000_000, "2026-10-31T23:59:59.999Z"),
+        costing(run_set("made-up"), 9_000_000, "2026-11-10T00:00:00.000Z"),
+        costing(loose(), 9_000_000, "2026-11-10T00:00:00.000Z"),
+    ]
+    rollout: list[RolloutRow] = [
+        at(candidate("c" * 64, "a" * 64), "2026-11-03T00:00:00.000Z"),
+        at(proposal_refused(), "2026-11-04T00:00:00.000Z"),
+        at(proposal_refused(), "2026-12-01T00:00:00.000Z"),
+    ]
+    # 9,000 each from the made-up proposer's two calls in November.
+    assert month_spend(ledger, rollout, NOVEMBER) == 3_500_000 + 18_000
+    assert month_spend(ledger, rollout, "2026-10") == 7_000_000
+    assert month_spend(ledger, rollout, "2026-12") == 9_000
+
+
+# The held-out uses.
+
+
+def test_uses_are_counted_once_each_in_the_month_of_their_first_start() -> None:
+    ledger: list[LedgerRow] = [
+        held_start("made-up-one", "2026-10-30T10:00:00.000Z"),
+        held_start("made-up-one", "2026-11-01T10:00:00.000Z"),
+        held_start("made-up-two", "2026-11-02T10:00:00.000Z"),
+        held_start("made-up-two", "2026-11-02T11:00:00.000Z"),
+        # A dev start and a run set are no uses.
+        at(start("made-up-three"), "2026-11-03T10:00:00.000Z"),
+        run_set("made-up-four", split="held_out"),
+    ]
+    counts = held_out_counts(ledger, NOVEMBER, 5)
+    assert counts == HeldOutUses(total=2, this_month=1, since_refresh=2)
+
+
+def test_a_refresh_needs_five_new_tasks_and_four_are_not_enough() -> None:
+    first = planned("made-up-first", *(f"task-{n}" for n in range(8)))
+    four_new = planned("made-up-four", "task-0", *(f"new-{n}" for n in range(4)))
+    five_new = planned("made-up-five", *(f"other-{n}" for n in range(5)))
+    ledger: list[LedgerRow] = [
+        first,
+        held_start("made-up-first"),
+        four_new,
+        held_start("made-up-four"),
+    ]
+    # The first plan refreshed the set, since every task was new.
+    assert held_out_counts(ledger, NOVEMBER, 5).since_refresh == 2
+    ledger += [five_new, held_start("made-up-five")]
+    # The refresh counts its own experiment.
+    assert held_out_counts(ledger, NOVEMBER, 5).since_refresh == 1
+    # With six needed, only the first plan refreshed the set.
+    assert held_out_counts(ledger, NOVEMBER, 6).since_refresh == 3
+
+
+def test_a_set_never_refreshed_counts_every_use_since() -> None:
+    small = planned("made-up-small", "task-a", "task-b")
+    ledger: list[LedgerRow] = [small, held_start("made-up-small")]
+    assert held_out_counts(ledger, NOVEMBER, 5).since_refresh == 1
+
+
+# The room.
+
+
+def scored(passes: dict[str, int], config: str = BASELINE_ID, **run: Any) -> RunSetRow:
+    """A held-out run set of the config, with each task's passes of three."""
+    row = run_set("made-up", split="held_out", config_id=config)
+    trials = [
+        {"task": task, "outcome": "pass" if n < count else "fail"}
+        for task, count in passes.items()
+        for n in range(3)
+    ]
+    record = {
+        **row.body.run_set,
+        "portable_config_id": config,
+        "trials": trials,
+        **run,
+    }
+    body = dataclasses.replace(row.body, run_set=record)
+    return dataclasses.replace(row, body=body)
+
+
+def test_the_room_is_the_tasks_below_full_passes_in_the_latest_run_set() -> None:
+    older = scored({"a": 0, "b": 0, "c": 0, "d": 0, "e": 0})
+    latest = scored({"a": 3, "b": 2, "c": 0, "d": 3, "e": 1})
+    assert room([older, latest], BASELINE_ID, TASK_SET) == 3
+
+
+def test_the_room_reads_only_the_configs_held_out_run_sets_on_this_task_set() -> None:
+    mine = scored({"a": 0, "b": 0})
+    others = [
+        scored({"a": 3}, config="o" * 64),
+        scored({"a": 3}, task_set_hash="u" * 64),
+        scored({"a": 3}, split="dev"),
+    ]
+    assert room([mine, *others], BASELINE_ID, TASK_SET) == 2
+    assert room(others, BASELINE_ID, TASK_SET) is None
+
+
+def test_an_infra_trial_leaves_room() -> None:
+    row = scored({"a": 3})
+    trials = row.body.run_set["trials"]
+    assert isinstance(trials, list)
+    infra = [*trials[:2], {"task": "a", "outcome": "infra"}]
+    record = {**row.body.run_set, "trials": infra}
+    with_infra = dataclasses.replace(
+        row, body=dataclasses.replace(row.body, run_set=record)
+    )
+    assert room([with_infra], BASELINE_ID, TASK_SET) == 1
