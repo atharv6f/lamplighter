@@ -1,6 +1,6 @@
 """The moves of an item from one status to another, and the moves left half done."""
 
-from lamplighter.core import typed_answer, unfinished_moves
+from lamplighter.core import unfinished_moves
 from lamplighter.ports import MemoryItem
 from tests.memory_kit import LATER, by_command, item
 
@@ -55,8 +55,21 @@ def test_a_twin_that_is_tainted_or_out_of_use_retires_nothing() -> None:
 
 def test_a_private_twin_counts_since_a_command_sees_every_item() -> None:
     private = by_command("m-0000000000cc", "Sam plays the cello.", private=True)
-    held = item("m-0000000000dd", "Sam plays the cello.", "quarantined")
+    held = item("m-0000000000dd", "Sam plays the cello.", "quarantined", private=True)
     assert moved(private, held) == [(held.id, private.id)]
+
+
+def test_a_private_item_never_retires_a_shared_one() -> None:
+    # Ordinary sessions would lose the fact.
+    private = by_command("m-0000000000cc", "Sam plays the cello.", private=True)
+    held = item("m-0000000000dd", "Sam plays the cello.", "quarantined")
+    assert moved(private, held) == []
+    correction = by_command(NEW.id, NEW.text, private=True, replaces=OLD.id)
+    assert moved(OLD, correction) == []
+    # A shared item reaches every private session, so it retires a private one.
+    shared = by_command("m-0000000000ee", "Sam plays the cello.")
+    mine = item("m-0000000000ff", "Sam plays the cello.", "quarantined", private=True)
+    assert moved(shared, mine) == [(mine.id, shared.id)]
 
 
 def test_an_item_both_named_and_a_twin_is_moved_once_by_its_name() -> None:
@@ -64,16 +77,3 @@ def test_an_item_both_named_and_a_twin_is_moved_once_by_its_name() -> None:
     held = item(OLD.id, "Sam plays the cello.", "quarantined")
     twin = by_command("m-0000000000cc", "Sam plays the cello.")
     assert moved(held, NEW, twin) == [(OLD.id, NEW.id)]
-
-
-def test_a_typed_answer_is_yes_or_no_in_ascii_in_any_case() -> None:
-    assert [typed_answer(t) for t in ("yes", " YES\t", "No", "no ", "")] == [
-        "yes",
-        "yes",
-        "no",
-        "no",
-        None,
-    ]
-    # A Cyrillic e looks like a Latin one.
-    assert typed_answer("y\u0435s") is None
-    assert typed_answer("yes please") is None

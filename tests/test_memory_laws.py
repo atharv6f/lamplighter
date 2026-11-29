@@ -10,7 +10,13 @@ import dataclasses
 import random
 from collections.abc import Sequence
 
-from lamplighter.core.memory_gate import Candidate, Decision, gate, retirements
+from lamplighter.core.memory_gate import (
+    Candidate,
+    Decision,
+    gate,
+    reaches_as_far,
+    retirements,
+)
 from lamplighter.core.memory_index import memory_index
 from lamplighter.core.memory_text import hidden_character, normal
 from lamplighter.core.secret_shapes import secret_shape
@@ -214,14 +220,15 @@ def _check_saved(trial: _Trial, stored: Sequence[MemoryItem]) -> None:
 def _check_twins(
     made: Candidate, decided: Decision, stored: Sequence[MemoryItem]
 ) -> None:
-    # Once an untainted item is accepted, no twin of it is held or
-    # active and tainted.
+    # Once an untainted item is accepted, no twin of it that the session
+    # sees and that it reaches as far as is held or active and tainted.
     if decided.outcome == "accepted" and decided.item is not None:
         accepted = decided.item
         for each in stored:
             if each.id == accepted.id or normal(each.text) != normal(accepted.text):
                 continue
-            if made.sees_private or not each.private:
+            seen = made.sees_private or not each.private
+            if seen and reaches_as_far(accepted.private, each.private):
                 assert each.status != "quarantined", each
                 assert not (each.status == "active" and each.tainted), each
     # No two items in use of one privacy share a normal text.

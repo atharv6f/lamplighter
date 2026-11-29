@@ -9,7 +9,7 @@ the item already moved.
 import dataclasses
 from collections.abc import Sequence
 
-from lamplighter.core.memory_gate import twins
+from lamplighter.core.memory_gate import reaches_as_far, twins
 from lamplighter.ports import MemoryItem, in_use
 
 
@@ -61,7 +61,8 @@ def unfinished_moves(
     untainted twin in use is retired by the twin. A kill between the writes
     of a correction, or of a fact that retires its twin, leaves such a move,
     and so can a hand edit. Private items are seen too, as a command sees
-    every item. Each item is named once, in id order.
+    every item, but a private item never retires a shared one, as in the
+    gate. Each item is named once, in id order.
     """
     ordered = sorted(items, key=lambda each: each.id)
     moves: dict[str, tuple[MemoryItem, MemoryItem]] = {}
@@ -75,8 +76,9 @@ def _named_moves(items: Sequence[MemoryItem]) -> list[tuple[MemoryItem, str]]:
     found: list[tuple[MemoryItem, str]] = []
     for item in items:
         named = by_id.get(item.replaces or "")
-        waiting = named is not None and named.status in ("active", "quarantined")
-        if item.status == "active" and named is not None and waiting:
+        if named is None or named.status not in ("active", "quarantined"):
+            continue
+        if item.status == "active" and reaches_as_far(item.private, named.private):
             found.append((named, item.id))
     return found
 
@@ -88,7 +90,9 @@ def _twin_moves(items: Sequence[MemoryItem]) -> list[tuple[MemoryItem, str]]:
             clean = [
                 twin
                 for twin in twins(item.text, items, True, item.id)
-                if not twin.tainted and in_use(twin, items, True)
+                if not twin.tainted
+                and in_use(twin, items, True)
+                and reaches_as_far(twin.private, item.private)
             ]
             if clean:
                 found.append((item, clean[0].id))

@@ -1051,7 +1051,8 @@ async def _delete(
 
 
 async def _report(log: SqliteEventLog, config: Config, day: str) -> int:
-    # The report only reads the memory store, so it needs no scan's wrapping.
+    # The report writes no item, so it needs no scan's wrapping. Reading the
+    # store makes its folders if they are missing, and nothing else.
     memory = FileMemoryStore(Path(config.store.dir) / "memory")
     lines = await day_lines(log, memory, day)
     if isinstance(lines, Failure):

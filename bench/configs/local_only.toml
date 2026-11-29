@@ -155,10 +155,11 @@ estimate_bytes_per_token = 2
 max_instructions_tokens = 4_000
 max_skills_index_tokens = 2_000
 
-# Memory is off in every trial: a trial starts with no memory, so a
-# config is judged with memory held fixed at empty.
+# Memory is on, as in lamplighter.toml, so an experiment against it
+# changes only what this file is for. A trial with memory on gets a new,
+# empty store of its own, so no trial reads or keeps your facts.
 [memory]
-enabled = false
+enabled = true
 max_index_tokens = 2_000
 recall_max = 10
 max_per_run = 10

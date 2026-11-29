@@ -149,6 +149,23 @@ def test_recall_gives_at_most_k(memory: MemoryStore) -> None:
     assert len(found(run(memory.recall("bicycle", 20, False)))) == 6
 
 
+def test_recall_of_fewer_than_one_gives_nothing(memory: MemoryStore) -> None:
+    # Two matches, so a slice from the end would still give one.
+    put_all(memory, FISH, item("m-0000000000f2", "Sam cooks fish for guests."))
+    assert found(run(memory.recall("fish", 0, False))) == ()
+    assert found(run(memory.recall("fish", -1, False))) == ()
+
+
+@pytest.mark.parametrize("field", ["tainted", "private"])
+def test_a_change_never_turns_tainted_or_private_on_or_off(
+    memory: MemoryStore, field: str
+) -> None:
+    put_all(memory, FISH)
+    flipped = dataclasses.replace(FISH, **{field: not getattr(FISH, field)})
+    assert failed(run(memory.change(FISH, flipped))).kind == "invalid_input"
+    assert got(run(memory.get(FISH.id))) == FISH
+
+
 def test_recall_with_no_matching_word_gives_nothing(memory: MemoryStore) -> None:
     put_all(memory, FISH)
     assert found(run(memory.recall("helicopter", 5, False))) == ()
@@ -246,6 +263,9 @@ def test_in_use_is_active_visible_and_replaced_by_no_active_item() -> None:
         dataclasses.replace(FISH, created_at="yesterday"),
         dataclasses.replace(FISH, status="replaced"),
         dataclasses.replace(FISH, session_id=None),
+        # A number too large for the file's header to hold.
+        dataclasses.replace(FISH, reply_seq=10**18),
+        dataclasses.replace(FISH, call_index=10**18),
     ],
 )
 def test_an_item_that_breaks_the_item_rules_is_never_saved(
