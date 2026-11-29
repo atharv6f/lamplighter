@@ -29,6 +29,7 @@ from lamplighter.app.model_settings import (
 from lamplighter.app.own_context import OwnContext, own_context
 from lamplighter.app.policy_settings import read_policy
 from lamplighter.app.protected import checked_checkout
+from lamplighter.app.run_offers import offers_of
 from lamplighter.core import (
     ContextSettings,
     MemorySettings,
@@ -246,7 +247,12 @@ def load_config(path: Path) -> Config:
         entry.name: entry.profile for entry in models if entry.name in on_ladders
     }
     own = own_context(
-        profiles, sections.run, tools, context, sections.memory, sections.sub_runs
+        profiles,
+        sections.run,
+        tools,
+        context,
+        sections.memory,
+        offers_of(sections.sub_runs, browser),
     )
     return Config(
         models,

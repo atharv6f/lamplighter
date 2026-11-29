@@ -191,7 +191,7 @@ def test_main_builds_the_job_tool_on_the_store_with_the_run_limits(
 ) -> None:
     config = service_config(short_tmp)
     models = model_set(config, ModelByRequest(answers, FakeClock()))
-    built = service_parts(config, models, None, None, NO_SECRETS, FakeClock())
+    built = service_parts(config, models, None, None, NO_SECRETS, FakeClock(), None)
     jobs = built.job_tools(InMemoryJobLedger(), "Pacific/Auckland")
     store = Path(config.store.dir)
     store.mkdir(parents=True, exist_ok=True)

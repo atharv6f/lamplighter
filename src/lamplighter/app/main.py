@@ -37,6 +37,17 @@ from lamplighter.adapters import (
 )
 from lamplighter.adapters.anthropic import AnthropicModel
 from lamplighter.adapters.broker import OAuthBroker, SignInParts
+from lamplighter.adapters.browser import (
+    BrowserSettings,
+    BrowserTools,
+    DockerRunner,
+    Leftovers,
+    Live,
+    ReaderPlace,
+    browser_opener,
+    site_hosts,
+    sweep_browsers,
+)
 from lamplighter.adapters.builtin_tools import (
     BuiltinTools,
     BuiltinUndoer,
@@ -124,6 +135,7 @@ from lamplighter.app.chat import (
 )
 from lamplighter.app.check_parts import CheckParts
 from lamplighter.app.checks import add_checks_parts, checks_command
+from lamplighter.app.child_tools import OpenChild, OpenedChild
 from lamplighter.app.code_revision import REPO_ROOT, code_revision
 from lamplighter.app.config import Config, Place, load_config, read_place
 from lamplighter.app.config_commands import (
@@ -159,6 +171,7 @@ from lamplighter.app.probe_set import load_probe_set
 from lamplighter.app.prompt_stop import stops_at_ctrl_c
 from lamplighter.app.protected import env_notice
 from lamplighter.app.report import audit_line, audit_not_checked, day_lines
+from lamplighter.app.run_offers import offers_of
 from lamplighter.app.secrets import (
     ENV_KEY,
     KEY_IN_SHELL,
@@ -194,13 +207,13 @@ from lamplighter.core import (
     UPCASTERS,
     described,
     front_texts,
-    offered_sub_runs,
     run_tools,
     secret_shape,
 )
 from lamplighter.ports import (
     BlobStore,
     Check,
+    ChildStart,
     Clock,
     Event,
     EventLog,
@@ -646,6 +659,9 @@ def _chat(
     redaction = guarded(key)
     clock = SystemClock()
     models = build_models(config, key, clock)
+    place = _reader_place(config, secrets, clock)
+    if place is not None:
+        sweep_leftovers(place, sys.stderr)
     parts = chat_parts(
         config,
         models,
@@ -657,6 +673,7 @@ def _chat(
         sys.stdout,
         sys.stderr,
         code_revision(REPO_ROOT),
+        None if place is None else reader_tools(place),
         redaction,
     )
     return chat(config, session_id, parts, private)
@@ -767,7 +784,11 @@ def _service(config: Config, secrets: SecretStore, key_in_shell: bool) -> int:
     # The clients are not closed: the process ends as the service does,
     # as a chat's does.
     models = build_models(config, key, clock)
-    parts = service_parts(config, models, token, ping_url, redaction, clock)
+    place = _reader_place(config, secrets, clock)
+    if place is not None:
+        sweep_leftovers(place, sys.stderr)
+    reader = None if place is None else reader_tools(place)
+    parts = service_parts(config, models, token, ping_url, redaction, clock, reader)
     return serve(config, parts)
 
 
@@ -838,8 +859,12 @@ def service_parts(
     ping_url: Secret | None,
     redaction: Redaction,
     clock: Clock,
+    reader: OpenChild | None,
 ) -> ServiceParts:
-    """Build the service on the SQLite store, Telegram and the built-in tools."""
+    """Build the service on the SQLite store, Telegram and the built-in tools.
+
+    `reader` builds each reader's tools, or is None with no browser.
+    """
 
     def open_stores(folder: Path) -> ServiceStores | Failure:
         connection = open_database(folder / "state.db", STORE_TIMEOUT_S)
@@ -881,6 +906,7 @@ def service_parts(
         cursor=trace_cursor(config),
         code_revision=code_revision(REPO_ROOT),
         pid=os.getpid(),
+        reader=reader,
     )
 
 
@@ -1190,6 +1216,7 @@ def chat_parts(
     writer: TextIO,
     errors: TextIO,
     revision: str,
+    readers: OpenChild | None,
     redaction: Redaction,
 ) -> ChatParts:
     """Build a chat on the SQLite store and a terminal that reads `reader`.
@@ -1197,7 +1224,8 @@ def chat_parts(
     The chat sends the spans of its log to `sink`, and keeps how far it got
     in `cursor`. Every run saves `revision` as the code that made it. A
     private session's tools are built by `private_tooling`. The stores
-    scrub the forms of `redaction` out of every value they save.
+    scrub the forms of `redaction` out of every value they save. `readers`
+    builds each reader's tools, or is None with no browser.
     """
     clock = SystemClock()
     ids = SystemIds()
@@ -1222,7 +1250,92 @@ def chat_parts(
         sink,
         cursor,
         revision,
+        readers,
     )
+
+
+# Each Docker command of a reader's start and close waits at most this long.
+_DOCKER_SECONDS = 20
+
+
+def _reader_place(
+    config: Config, secrets: SecretStore, clock: Clock
+) -> ReaderPlace | None:
+    # The one place every browser of this process is started from, with
+    # one Docker runner, one list of leftovers and one run token.
+    if config.browser is None:
+        return None
+    return reader_place(config.browser, secrets, Path(config.store.dir), clock)
+
+
+def reader_place(
+    browser: BrowserSettings, secrets: SecretStore, store_dir: Path, clock: Clock
+) -> ReaderPlace:
+    """Give what every browser of this process starts with.
+
+    The run token is new for each process, so the sweep of a later
+    process with the same id knows these containers are not its own. The
+    guard's lines of each browser go to `browser/<name>.jsonl` in the
+    store's folder.
+    """
+    ids = SystemIds()
+    logs = store_dir / "browser"
+    return ReaderPlace(
+        settings=browser,
+        mode=Live(None, browser.refused_networks),
+        docker=DockerRunner(browser.docker, str(Path.home()), clock, _DOCKER_SECONDS),
+        leftovers=Leftovers(),
+        clock=clock,
+        ids=ids,
+        owner=os.getpid(),
+        token=ids.new_id(),
+        client_version=importlib.metadata.version("lamplighter"),
+        log_path=lambda unique: logs / f"{unique}.jsonl",
+        secrets=secrets,
+    )
+
+
+def reader_tools(place: ReaderPlace) -> OpenChild:
+    """Give the builder of a reader's tools, for the site its start names.
+
+    A reader of a site reaches only that site's hosts, and an open reader
+    the public web. A site the settings no longer have fails: the child's
+    config id holds its site, so such a child is ended before this.
+    """
+
+    async def open_reader(start: ChildStart) -> OpenedChild | Failure:
+        name = start.settings.get("site")
+        site = next((s for s in place.settings.sites if s.name == name), None)
+        if name is not None and site is None:
+            return Failure(
+                kind="invalid_input",
+                effect="none",
+                message=f"The settings have no site named {name}.",
+                source="main",
+            )
+        hosts = None if site is None else site_hosts(site)
+        mode = Live(hosts, place.settings.refused_networks)
+        opener = browser_opener(dataclasses.replace(place, mode=mode), site)
+        tools = BrowserTools(place.settings, site, opener, place.clock)
+        return OpenedChild(tools, tools.close)
+
+    return open_reader
+
+
+def sweep_leftovers(place: ReaderPlace, errors: TextIO) -> None:
+    """Remove what earlier processes' browsers left, and say what stays.
+
+    It runs before any run starts, so nothing of this process exists yet.
+    A leftover that stays does not stop the start: it is a stopped
+    container or an empty network, and the next start tries again.
+    """
+    swept = asyncio.run(sweep_browsers(place.docker, place.owner, place.token))
+    if swept.failed:
+        errors.write(
+            "The browser's leftovers could not all be removed:"
+            f" {', '.join(swept.failed)}. The next start of chat or the service"
+            " tries again.\n"
+        )
 
 
 def sqlite_stores(
@@ -1444,6 +1557,7 @@ def chat_config_ids(config: Config, clock: Clock) -> frozenset[str]:
 def rebuild_of(config: Config) -> Rebuild:
     """Give what a request takes from the settings beside its messages."""
     run = config.run
+    offers = offers_of(config.sub_runs, config.browser)
     return Rebuild(
         system_texts=front_texts(
             run.system, config.own.instructions, config.own.index()
@@ -1454,9 +1568,9 @@ def rebuild_of(config: Config) -> Rebuild:
                 run_tools(
                     tool_entries(config),
                     config.memory,
-                    offered_sub_runs(config.sub_runs),
+                    offers.kinds,
                     config.tools.output_cap_chars,
-                    (),
+                    offers.site_names,
                 ),
                 dict(config.own.tool_descriptions),
             )

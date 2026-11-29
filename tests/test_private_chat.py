@@ -89,6 +89,7 @@ class Chat:
             screen,
             errors,
             REVISION,
+            None,
             NO_SECRETS,
         )
 

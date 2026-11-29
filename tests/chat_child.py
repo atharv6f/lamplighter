@@ -441,6 +441,7 @@ def main() -> int:
         sys.stderr,
         "unknown",
         # The real chat's scrub, with a made-up key that no test types.
+        None,
         guarded(made_up_key()),
     )
     return chat(config, session, parts)

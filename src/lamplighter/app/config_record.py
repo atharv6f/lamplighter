@@ -58,6 +58,7 @@ from lamplighter.app.own_files import (
     refused_line,
 )
 from lamplighter.app.policy_settings import check_rules, read_policy
+from lamplighter.app.run_offers import offers_of
 from lamplighter.app.skill_header import read_skill_file
 from lamplighter.core import (
     DEFAULT_SUB_RUNS,
@@ -67,7 +68,6 @@ from lamplighter.core import (
     Route,
     RunSettings,
     SubRunSettings,
-    offered_sub_runs,
     run_tools,
 )
 from lamplighter.ports import (
@@ -218,7 +218,7 @@ def config_from_record(record: JsonObject, place: Place) -> Config:
         tools,
         context,
         behaviour.memory,
-        behaviour.sub_runs,
+        offers_of(behaviour.sub_runs, behaviour.browser),
     )
     return Config(
         models=models,
@@ -585,7 +585,7 @@ def _checked_front(folder: OwnFolder, behaviour: _Behaviour) -> OwnContext:
             behaviour.tools,
             behaviour.context,
             behaviour.memory,
-            behaviour.sub_runs,
+            offers_of(behaviour.sub_runs, behaviour.browser),
         )
     except ValueError as error:
         raise _Refused(str(error)) from error
@@ -604,12 +604,13 @@ def _checked_front(folder: OwnFolder, behaviour: _Behaviour) -> OwnContext:
 def _check_rules(behaviour: _Behaviour, own: OwnContext) -> None:
     # The policy's rules against the tools a run of this record lists, as
     # a run's start checks them.
+    offers = offers_of(behaviour.sub_runs, behaviour.browser)
     entries = run_tools(
         builtin_entries(behaviour.tools, own.loadable()),
         behaviour.memory,
-        offered_sub_runs(behaviour.sub_runs),
+        offers.kinds,
         behaviour.tools.output_cap_chars,
-        (),
+        offers.site_names,
     )
     try:
         check_rules(

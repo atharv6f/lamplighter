@@ -209,6 +209,7 @@ def served(
         cursor=InMemoryTraceCursor(),
         code_revision=REVISION,
         pid=PID,
+        reader=None,
     )
     return Served(config, folder, clock, api, model, parts, inboxes)
 

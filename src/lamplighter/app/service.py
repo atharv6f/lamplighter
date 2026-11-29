@@ -18,7 +18,8 @@ from lamplighter.adapters.socket_terminal import (
 )
 from lamplighter.adapters.telegram import TelegramChannel, has_token_form
 from lamplighter.app.chat import Stores, Tooling, check_schemas, listed, run_spec
-from lamplighter.app.child_tools import ChildToolsMap
+from lamplighter.app.child_tools import ChildToolsMap, OpenChild
+from lamplighter.app.children import session_children
 from lamplighter.app.config import Config
 from lamplighter.app.health_watch import HealthWatch
 from lamplighter.app.heartbeat_file import last_alive
@@ -28,7 +29,6 @@ from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.owner import Owner, read_owner, zone_of
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.progress import session_progress_lines
-from lamplighter.app.read_child import read_only_child
 from lamplighter.app.safe_mode import SAFE_NOTICE, clear_starts, count_start
 from lamplighter.app.service_status import StatusParts, status_of
 from lamplighter.app.service_undo import answer_undo
@@ -120,7 +120,8 @@ class ServiceParts:
     makes the socket in the store that a chat attaches to. `ping` is the
     heartbeat ping, or None with no ping URL, and `phoenix` the health
     check of the trace store, or None when traces go nowhere. `pid` is this
-    process's id, for the count of starts.
+    process's id, for the count of starts. `reader` builds a reader's
+    tools, and is None when the settings have no browser.
     """
 
     models: Mapping[str, ModelClient]
@@ -140,6 +141,7 @@ class ServiceParts:
     cursor: TraceCursor
     code_revision: str
     pid: int
+    reader: OpenChild | None
 
 
 def serve(config: Config, parts: ServiceParts) -> int:
@@ -511,7 +513,7 @@ class _Service:
             looks_secret=stores.looks_secret,
             daily_cap=self._caps,
             undoer=tooling.undoer,
-            child_tools=ChildToolsMap(read_only_child(tooling.tools)),
+            child_tools=ChildToolsMap(session_children(tooling.tools, parts.reader)),
         )
 
     def _tasks(

@@ -177,11 +177,11 @@ def test_the_service_watches_phoenix_only_at_an_address_on_this_mac(
 ) -> None:
     config = service_config(short_tmp)
     models = model_set(config, ModelByRequest(answers, FakeClock()))
-    built = service_parts(config, models, None, None, NO_SECRETS, FakeClock())
+    built = service_parts(config, models, None, None, NO_SECRETS, FakeClock(), None)
     assert isinstance(built.phoenix, PhoenixHealth)
     traces = dataclasses.replace(config.traces, phoenix_url="https://example.com")
     elsewhere = dataclasses.replace(config, traces=traces)
-    built = service_parts(elsewhere, models, None, None, NO_SECRETS, FakeClock())
+    built = service_parts(elsewhere, models, None, None, NO_SECRETS, FakeClock(), None)
     assert built.phoenix is None
 
 

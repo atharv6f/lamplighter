@@ -28,8 +28,9 @@ def config_id(
     memory: MemorySettings,
     sub_runs: SubRunSettings,
     offered: Sequence[str],
+    browser: JsonObject | None,
 ) -> str:
-    """Give the SHA-256 of the saved JSON of the thirteen, as 64 hex characters.
+    """Give the SHA-256 of the saved JSON of the fourteen, as 64 hex characters.
 
     `models` are the settings' model entries, each a record with all its
     fields and its prices, and `routes` the rule table, both in the order of
@@ -50,27 +51,32 @@ def config_id(
     it got instead. `sub_runs` is the `[sub_runs]` table, and `offered`
     the kinds of sub-run a run may start, since each gives the model a
     tool. A kind's own row is hashed into its child's id, not this one.
+    `browser` is the whole `[browser]` section with its sites, where its
+    programs are and the networks its guard refuses included, since each
+    changes what a reader does. It is left out when there is none, so a
+    config with no browser keeps the id it had before there was one.
 
     A run saves it when it starts, so a run found open under other settings
     after a restart is ended and not carried on. The saved form is hashed,
     and not the canonical one, because a tool's schema may hold a number
     with a decimal point, which the canonical form refuses.
     """
-    text = saved_json(
-        {
-            "models": models,
-            "routes": routes,
-            "run": run,
-            "tools": tools,
-            "tool_settings": tool_settings,
-            "wall": wall,
-            "private": private,
-            "context": context,
-            "own_files": own_files,
-            "policy": policy,
-            "memory": memory,
-            "sub_runs": sub_runs,
-            "offered": offered,
-        }
-    )
+    hashed: dict[str, object] = {
+        "models": models,
+        "routes": routes,
+        "run": run,
+        "tools": tools,
+        "tool_settings": tool_settings,
+        "wall": wall,
+        "private": private,
+        "context": context,
+        "own_files": own_files,
+        "policy": policy,
+        "memory": memory,
+        "sub_runs": sub_runs,
+        "offered": offered,
+    }
+    if browser is not None:
+        hashed["browser"] = browser
+    text = saved_json(hashed)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()

@@ -125,6 +125,7 @@ def test_a_full_chat_leaves_no_form_of_the_key_anywhere(
             screen,
             errors,
             REVISION,
+            None,
             guarded(Secret("anthropic", MARKER)),
         )
         code = chat(config, None, parts)

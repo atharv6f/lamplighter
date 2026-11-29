@@ -1,4 +1,4 @@
-"""The config ids: one hash over the thirteen parts of a run, and one without its place.
+"""The config ids: one hash over the fourteen parts of a run, and one without its place.
 
 Each pinned value was checked by running sha256sum on the saved JSON text.
 """
@@ -131,7 +131,8 @@ MEMORY = MemorySettings(
 )
 SUB_RUNS = SubRunSettings(max_per_run=4)
 OFFERED = ("explore",)
-# Worked out once from the saved JSON text of the thirteen, checked by running
+# Worked out once from the saved JSON text of the thirteen with no browser,
+# checked by running
 # sha256sum on that text, and pinned here, so a change to how the id is
 # made shows up as a change to this value.
 PINNED = "2237049e93c3c2e9e57085f0bba69fa8472d948d5feff01965e4ed75ff642790"
@@ -151,6 +152,7 @@ def made(
     memory: MemorySettings = MEMORY,
     sub_runs: SubRunSettings = SUB_RUNS,
     offered: tuple[str, ...] = OFFERED,
+    browser: JsonObject | None = None,
 ) -> str:
     return config_id(
         models,
@@ -166,6 +168,7 @@ def made(
         memory,
         sub_runs,
         offered,
+        browser,
     )
 
 
@@ -253,6 +256,7 @@ def routes_changed() -> list[tuple[Route, ...]]:
 
 
 def test_the_id_of_known_settings_is_the_pinned_value() -> None:
+    # With no browser, the id is the one pinned before there was a browser.
     assert made() == PINNED
 
 
@@ -266,7 +270,7 @@ def memories_changed() -> list[MemorySettings]:
     ]
 
 
-def test_a_change_to_any_of_the_thirteen_gives_another_id() -> None:
+def test_a_change_to_any_of_the_fourteen_gives_another_id() -> None:
     changed = [
         *(made(models=models) for models in models_changed()),
         *(made(routes=routes) for routes in routes_changed()),
@@ -298,6 +302,8 @@ def test_a_change_to_any_of_the_thirteen_gives_another_id() -> None:
         made(sub_runs=SubRunSettings(max_per_run=3)),
         made(offered=()),
         made(offered=("explore", "read_pages")),
+        made(browser={"image": "made-up/browser@sha256:" + "a" * 64}),
+        made(browser={"image": "made-up/browser@sha256:" + "b" * 64}),
     ]
     assert made() not in changed
     assert len(set(changed)) == len(changed)

@@ -639,6 +639,7 @@ def test_the_prompt_front_is_that_of_a_chat_on_the_same_settings_file(
         screen,
         errors,
         REVISION,
+        None,
         NO_SECRETS,
     )
     assert chat(config, None, parts) == 0

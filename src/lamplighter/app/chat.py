@@ -8,17 +8,18 @@ import signal
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import NoReturn, TextIO
+from typing import NoReturn, TextIO, cast
 
 from lamplighter.adapters import TerminalChannel
 from lamplighter.adapters.socket_terminal import SOCKET_FILE
-from lamplighter.app.child_tools import ChildToolsMap
+from lamplighter.app.child_tools import ChildToolsMap, OpenChild
+from lamplighter.app.children import session_children
 from lamplighter.app.config import Config
 from lamplighter.app.config_record import config_record
 from lamplighter.app.ctrl_c import CtrlC
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.progress import progress_lines
-from lamplighter.app.read_child import read_only_child
+from lamplighter.app.run_offers import offers_of
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.socket_client import attach
 from lamplighter.app.tool_folders import make_tool_folders
@@ -33,7 +34,6 @@ from lamplighter.core import (
     config_id,
     drive,
     front_texts,
-    offered_sub_runs,
     pass_to_the_end,
     project_while_open,
     run_intake,
@@ -54,6 +54,7 @@ from lamplighter.ports import (
     HealthCheck,
     IdSource,
     Inbox,
+    JsonObject,
     MemoryStore,
     ModelClient,
     Outbox,
@@ -64,6 +65,7 @@ from lamplighter.ports import (
     Undoer,
     config_record_id,
     is_id,
+    to_plain,
 )
 
 _log = logging.getLogger(__name__)
@@ -160,7 +162,8 @@ class ChatParts:
     a client for each model entry of the settings, by its name, and
     `health` the health check of each that runs as a server on this Mac.
     `private_tooling` builds the same tools with web access closed, for a
-    private session.
+    private session. `reader` builds a reader's tools, and is None when the
+    settings have no browser.
     """
 
     models: Mapping[str, ModelClient]
@@ -176,6 +179,7 @@ class ChatParts:
     sink: TraceSink
     cursor: TraceCursor
     code_revision: str
+    reader: OpenChild | None
 
 
 def chat(
@@ -327,7 +331,7 @@ async def _serve(
             config.service.daily_runs,
         ),
         undoer=tooling.undoer,
-        child_tools=ChildToolsMap(read_only_child(tooling.tools)),
+        child_tools=ChildToolsMap(session_children(tooling.tools, parts.reader)),
     )
     projector = TraceProjector(stores.log, parts.sink, parts.cursor)
     failed = await _talk(
@@ -529,12 +533,13 @@ def listed(tools: ToolProvider, config: Config) -> dict[str, ToolEntry]:
     Memory's tools and each offered sub-run's are with them. Raises
     ValueError when two of them share a name.
     """
+    offers = offers_of(config.sub_runs, config.browser)
     entries = run_tools(
         tools.list_tools(),
         config.memory,
-        offered_sub_runs(config.sub_runs),
+        offers.kinds,
         config.tools.output_cap_chars,
-        (),
+        offers.site_names,
     )
     return {entry.spec.name: entry for entry in entries}
 
@@ -574,7 +579,10 @@ def run_spec(
     tools = tooling.tools.list_tools()
     tool_settings = dataclasses.asdict(config.tools)
     own = config.own
-    offered = offered_sub_runs(config.sub_runs)
+    offers = offers_of(config.sub_runs, config.browser)
+    browser = (
+        None if config.browser is None else cast(JsonObject, to_plain(config.browser))
+    )
     return RunSpec(
         config_id=config_id(
             config.models,
@@ -589,7 +597,8 @@ def run_spec(
             config.policy,
             config.memory,
             config.sub_runs,
-            offered,
+            offers.kinds,
+            browser,
         ),
         portable_config_id=(
             config_record_id(config_record(config))
@@ -618,8 +627,9 @@ def run_spec(
         kind="chat",
         memory=config.memory if config.memory.enabled else None,
         tool_descriptions=own.tool_descriptions,
-        sub_runs=offered,
+        sub_runs=offers.kinds,
         max_sub_runs=config.sub_runs.max_per_run,
+        site_names=offers.site_names,
         sub_run_output_cap=config.tools.output_cap_chars,
     )
 
