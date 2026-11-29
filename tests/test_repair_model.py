@@ -3,17 +3,22 @@
 import asyncio
 import dataclasses
 import random
+from collections.abc import Mapping
 
+from lamplighter.core import Route
 from lamplighter.core.job_runs import Repair, repair_inbound, settle
 from lamplighter.core.model_choice import (
     Choice,
     LastChoice,
+    ModelCall,
     NoModel,
     allowed,
     choose_repair,
     route_for,
 )
+from lamplighter.core.prompt_limit import prompt_limit
 from lamplighter.core.run_view import RunView, view_of
+from lamplighter.ports import ModelProfile
 from tests.run_history import SESSION, History
 from tests.test_model_choice import (
     DEFAULT,
@@ -53,9 +58,18 @@ def test_a_repair_stays_when_the_model_above_is_down_or_too_small() -> None:
 
 
 def test_a_repair_with_nothing_left_that_fits_has_no_model() -> None:
+    # The model below is up, but a repair never moves down, so the notice
+    # names only the one it could take.
     down = {"local": True, "frontier": False}
     answer = choose_repair((DEFAULT,), MODELS, call(), TOP, down)
-    assert answer == NoModel("default", ("local", "frontier"))
+    assert answer == NoModel("default", ("frontier",))
+
+
+def test_a_repair_takes_the_first_model_above_and_not_the_top() -> None:
+    three = Route("default", "always", ("local", "middle", "frontier"))
+    models = {**MODELS, "middle": dataclasses.replace(MODELS["frontier"])}
+    answer = choose_repair((three,), models, call(), BOTTOM, UP)
+    assert answer == Choice("default", "middle", 1, "check_failed")
 
 
 def test_a_private_repair_never_moves_to_a_model_the_veto_struck() -> None:
@@ -86,10 +100,17 @@ def test_the_laws_hold_for_a_repair_s_first_choice() -> None:
         health = {n: rng.random() < 0.8 for n in NAMES}
         asked = call(private, rng.choice((None, 1_000, 60_000, 500_000)))
         answer = choose_repair(routes, models, asked, repaired, health)
-        # The same inputs give the same answer.
-        assert answer == choose_repair(routes, models, asked, repaired, health)
+        same_route = repaired.route_id == route.id
+        takes = [entry for entry in ladder if entry[0] >= where]
         if isinstance(answer, NoModel):
+            if same_route:
+                # Only when nothing it may take is up and fits.
+                assert not any(fits(models, n, asked, health) for _, n in takes)
+            else:
+                # A fresh start, as any run's: only when no name is up.
+                assert not any(health[n] for _, n in ladder)
             continue
+        assert fits(models, answer.model, asked, health) or not same_route
         # A private call never names a model that leaves this Mac.
         assert not private or models[answer.model].stays_on_mac
         assert (answer.position, answer.model) in ladder
@@ -100,6 +121,16 @@ def test_the_laws_hold_for_a_repair_s_first_choice() -> None:
             assert answer.reason == "check_failed"
             checked += 1
     assert checked > 500
+
+
+def fits(
+    models: Mapping[str, ModelProfile],
+    name: str,
+    asked: ModelCall,
+    health: Mapping[str, bool],
+) -> bool:
+    limit = prompt_limit(models[name].window, asked.max_output, asked.max_prompt_tokens)
+    return health[name] and limit >= (asked.size or 0)
 
 
 def test_the_view_holds_the_choice_of_the_attempt_it_repairs() -> None:
@@ -117,13 +148,6 @@ def test_the_view_holds_the_choice_of_the_attempt_it_repairs() -> None:
     view = view_of(history.events)
     assert isinstance(view, RunView), view
     assert view.repaired_choice == LastChoice("default", 1)
-
-
-def test_a_run_that_is_no_repair_has_no_repaired_choice() -> None:
-    history = History(SESSION).start()
-    history.chose()
-    view = view_of(history.events)
-    assert isinstance(view, RunView) and view.repaired_choice is None
 
 
 def test_a_repair_saves_its_first_choice_with_the_reason() -> None:

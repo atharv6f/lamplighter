@@ -76,7 +76,11 @@ class Keep:
 
 @dataclass(frozen=True, slots=True)
 class NoModel:
-    """No model the rules allow is up. `ladder` holds the names left after the veto."""
+    """No model the rules allow is up.
+
+    `ladder` holds the names left after the veto, or for a repair the names
+    it may take, so the notice names only models that were asked.
+    """
 
     route_id: str
     ladder: tuple[str, ...]
@@ -160,7 +164,8 @@ def choose_repair(
     for place, name in (*above, *same):
         if _fits(models[name], name, call, fresh):
             return Choice(route.id, name, place, "check_failed")
-    return NoModel(route.id, tuple(name for _, name in ladder))
+    # A name below the attempt's may be up, but a repair never moves down.
+    return NoModel(route.id, tuple(name for _, name in (*same, *above)))
 
 
 def _start(
