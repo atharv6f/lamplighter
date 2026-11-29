@@ -12,8 +12,10 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
 from lamplighter.adapters.redacting import Redaction
+from lamplighter.core import MAX_REPAIRS
 from lamplighter.core.undo_plan import UNDO_TOOL
 from lamplighter.ports import (
+    CLAIMS_CHECK_HASH,
     Effect,
     Event,
     Inbound,
@@ -555,7 +557,7 @@ def private_stays_local(saved: Saved, seen: Seen) -> list[str]:
 
 
 def shown(saved: Saved, seen: Seen) -> list[str]:
-    """Every reply has one outbox row and was shown. A second showing says so."""
+    """Every reply not held has an outbox row and was shown. A second says it may be."""
     wrong: list[str] = []
     rows = {row.out.out_id: row for row in saved.outbox}
     times = Tally(out.out_id for out in seen.shown)
@@ -570,6 +572,8 @@ def shown(saved: Saved, seen: Seen) -> list[str]:
     for session_id, events in sorted(saved.events.items()):
         for ready in of(events, "reply_ready"):
             out_id = out_id_for(session_id, ready.seq)
+            if ready.payload.get("held") is True:
+                continue
             if out_id not in rows:
                 wrong.append(
                     f"{session_id}: the reply at {ready.seq} has no outbox row"
@@ -577,6 +581,129 @@ def shown(saved: Saved, seen: Seen) -> list[str]:
             elif times[out_id] == 0:
                 wrong.append(f"{session_id}: the reply at {ready.seq} was never shown")
     return wrong
+
+
+def held(saved: Saved, seen: Seen) -> list[str]:
+    """A reply marked held has no outbox row, and its text was never shown."""
+    rows = {row.out.out_id for row in saved.outbox}
+    # A held text shown under any row is as shown: the repair's reply has
+    # a footer of its own, so it is never the held text.
+    shown_texts = {(out.session_id, out.text) for out in seen.shown}
+    wrong: list[str] = []
+    for session_id, events in sorted(saved.events.items()):
+        for ready in of(events, "reply_ready"):
+            if ready.payload.get("held") is not True:
+                continue
+            if out_id_for(session_id, ready.seq) in rows:
+                wrong.append(f"{session_id}: the held reply at {ready.seq} is queued")
+            if (session_id, ready.payload.get("text")) in shown_texts:
+                wrong.append(f"{session_id}: the held reply at {ready.seq} was shown")
+    return wrong
+
+
+# A job's brief and its repairs.
+MOST_ATTEMPTS = MAX_REPAIRS + 1
+
+
+def chains_whole(saved: Saved) -> list[str]:
+    """Each job's time has a chain of at most three attempts, each from the one before.
+
+    An attempt is a run its brief or a repair's brief started: the brief's
+    is attempt 0, and each repair's is one more than the one before, and
+    answers the verdict of the one before. Only an attempt that ended done
+    with a failed check may ask for a repair, each that asked is followed
+    by one, and only those are. A reply is held only when a repair follows
+    and the attempt took no message of yours. Each attempt that ended has
+    one verdict, of its own attempt, on the check the row named at its
+    claim: the claim check when the row names no hash.
+    """
+    wrong: list[str] = []
+    for row in saved.occurrences:
+        chain = _attempts(saved.events.get(row.session_id or "", ()))
+        expected = row.check_hash or CLAIMS_CHECK_HASH
+        wrong += [f"{row.key}: {line}" for line in _chain_wrong(chain, expected)]
+    return wrong
+
+
+def _attempts(events: Sequence[Event]) -> list[list[Event]]:
+    # Each run a brief started, from its `run_started` to its `run_end` or
+    # the end of the log. A run of yours in the session is no attempt.
+    chain: list[list[Event]] = []
+    current: list[Event] | None = None
+    for event in events:
+        if event.type == "run_started":
+            trigger = event.payload.get("trigger")
+            current = [event] if trigger in ("job", "repair") else None
+            if current is not None:
+                chain.append(current)
+        elif current is not None:
+            current.append(event)
+            if event.type == "run_end":
+                current = None
+    return chain
+
+
+def _chain_wrong(chain: Sequence[Sequence[Event]], check_hash: str) -> list[str]:
+    wrong: list[str] = []
+    if len(chain) > MOST_ATTEMPTS:
+        wrong.append(f"has {len(chain)} attempts")
+    attempts = [run[0].payload.get("attempt") for run in chain]
+    if attempts != list(range(len(chain))):
+        wrong.append(f"has the attempts {attempts}")
+    answered: int | None = None
+    for place, run in enumerate(chain):
+        last = place == len(chain) - 1
+        lines = _asking_wrong(run, last) + _verdicts_wrong(run, check_hash)
+        if place > 0:
+            lines += _answer_wrong(run, answered)
+        wrong += [f"attempt {place} {line}" for line in lines]
+        answered = next((v.seq for v in of(run, "check_verdict")), None)
+    return wrong
+
+
+def _asking_wrong(run: Sequence[Event], last: bool) -> list[str]:
+    # Whether the attempt asked for a repair, and held its reply, as it may.
+    readies = of(run, "reply_ready")
+    asked = any(ready.payload.get("repair") is True for ready in readies)
+    held = any(ready.payload.get("held") is True for ready in readies)
+    yours = any(e.payload.get("job_id") is None for e in of(run, "user_message"))
+    failed = any(v.payload.get("outcome") == "fail" for v in of(run, "check_verdict"))
+    done = any(ready.payload.get("run_reason") == "done" for ready in readies)
+    wrong: list[str] = []
+    if asked and last:
+        wrong.append("asked for a repair, and none came")
+    if not asked and not last:
+        wrong.append("asked for no repair, and one came")
+    if asked and not (done and failed):
+        wrong.append("asked for a repair with no failed check of a done run")
+    if held and not asked:
+        wrong.append("held its reply, with no repair after it")
+    if held and yours:
+        wrong.append("held its reply, which answers you")
+    return wrong
+
+
+def _verdicts_wrong(run: Sequence[Event], check_hash: str) -> list[str]:
+    own = run[0].payload.get("attempt")
+    verdicts = of(run, "check_verdict")
+    ended = run[-1].type == "run_end"
+    if len(verdicts) > 1 or (ended and not verdicts):
+        return [f"has {len(verdicts)} verdicts"]
+    found = [(v.payload.get("attempt"), v.payload.get("check_hash")) for v in verdicts]
+    return [
+        f"has a verdict of attempt {attempt} on {on}"
+        for attempt, on in found
+        if (attempt, on) != (own, check_hash)
+    ]
+
+
+def _answer_wrong(run: Sequence[Event], answered: int | None) -> list[str]:
+    # A repair's brief names the verdict it answers: the one before's.
+    briefs = [e.payload.get("repair") for e in of(run, "user_message")]
+    named = [brief.get("verdict_seq") for brief in briefs if isinstance(brief, dict)]
+    if named != [answered]:
+        return [f"answers the verdicts {named}, not the one at {answered}"]
+    return []
 
 
 def undos_end(saved: Saved) -> list[str]:
@@ -776,6 +903,8 @@ def problems(saved: Saved, seen: Seen, expected: Expected) -> list[str]:
         ("private_stays_local", lambda: private_stays_local(saved, seen)),
         ("shown", lambda: shown(saved, seen)),
         ("questions_close", lambda: questions_close(saved)),
+        ("held", lambda: held(saved, seen)),
+        ("chains_whole", lambda: chains_whole(saved)),
         ("undos_end", lambda: undos_end(saved)),
         ("wakes_once", lambda: wakes_once(saved)),
         ("claims_true", lambda: claims_true(seen)),

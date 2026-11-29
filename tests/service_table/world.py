@@ -137,8 +137,8 @@ from tests.service_table.counted_telegram import CountedTelegram, sending
 from tests.service_table.fetched_pages import FetchedPages
 from tests.service_table.scenarios import (
     APPROVAL_MINUTES,
+    CheckFile,
     ServiceScenario,
-    WakeTestFile,
     your_texts,
 )
 from tests.service_table.scripted_terminal import Frame, TerminalYou, use_terminal
@@ -185,7 +185,7 @@ class ServiceWorld:
     `shown_at_terminal` each message shown there, and `terminal_wrong`
     each way your terminal's task failed. `folder` is the real work folder
     of the built-in tools, when the scenario has them. `check` answers the
-    scenario's wake test, when it has one, and `wake_wrong` holds each
+    scenario's check or wake test, when it has one, and `wake_wrong` holds each
     time the test ran again for a message after its answer was saved.
     `fetched` is each page `web_fetch` fetched, when the scenario has pages.
     `spun` says the last process was ended for making port calls with no
@@ -323,8 +323,8 @@ def new_world(scenario: ServiceScenario) -> ServiceWorld:
     assert write_owner(world.store, Owner(OWNER_ID, ZONE)) is None
     if scenario.jobs:
         (world.store / JOBS_FILE).write_text(scenario.jobs)
-    if scenario.wake_test is not None:
-        world.check = _with_wake_test(world.store, scenario.wake_test)
+    if scenario.check_file is not None:
+        world.check = _with_check_file(world.store, scenario.check_file)
     world.api.on_sent = lambda body, message_id: _taken(world, body, message_id)
     if scenario.at_terminal:
         world.terminal = TerminalYou(
@@ -337,15 +337,16 @@ def new_world(scenario: ServiceScenario) -> ServiceWorld:
     return world
 
 
-def _with_wake_test(store: Path, wake: WakeTestFile) -> FakeCheck:
+def _with_check_file(store: Path, check: CheckFile) -> FakeCheck:
     # The ticker hashes the file at each claim, and the fake check answers
     # only a ref with that hash, as the script check runs only those bytes.
-    data = f"#!/bin/sh\n# A made-up wake test: {wake.name}.\nexit 0\n".encode()
+    data = f"#!/bin/sh\n# A made-up check: {check.name}.\nexit 0\n".encode()
     folder = store / CHECKS_FOLDER
     folder.mkdir(mode=0o700)
-    (folder / f"{wake.name}.sh").write_bytes(data)
-    held = HeldCheck(hashlib.sha256(data).hexdigest(), {}, dict(wake.answers))
-    return FakeCheck({wake.name: held})
+    (folder / f"{check.name}.sh").write_bytes(data)
+    digest = hashlib.sha256(data).hexdigest()
+    held = HeldCheck(digest, dict(check.outcomes), dict(check.wakes))
+    return FakeCheck({check.name: held})
 
 
 def _working_in(config: Config, folder: RealFolder) -> Config:

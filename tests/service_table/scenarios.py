@@ -5,6 +5,7 @@ The service's own scenarios each reach points, or an end state, that no
 class scenario reaches: an update Telegram gives twice and a reply too
 long for one message, `/new`, a long run with a compaction, a stop, and
 a polite stop of the service in the run after it, a job at its time, a
+job's repair after its check failed, and one that meets the day's cap, a
 job's wake test that skips one time and lets the next run, a job woken
 by its page that runs one time and skips the next, a private job
 refused and its notice read at a terminal, a run undone at the terminal,
@@ -23,6 +24,7 @@ from lamplighter.core.harness_texts import SUMMARY_INSTRUCTION
 from lamplighter.core.policy import Rule
 from lamplighter.ports import (
     ActionClass,
+    CheckOutcome,
     Failure,
     ModelRequest,
     TextPart,
@@ -73,15 +75,21 @@ class Said:
 
 
 @dataclass(frozen=True, slots=True)
-class WakeTestFile:
-    """A job's wake test in the store's checks folder, and its answers.
+class CheckFile:
+    """A job's check or wake test in the store's checks folder, and its answers.
 
-    `answers` gives what it finds for each time the job was due, as the
-    occurrence's message gives that time.
+    `outcomes` gives its verdict on each reply, as a check. `wakes` gives
+    what it finds for each time the job was due, as the occurrence's
+    message gives that time, as a wake test.
     """
 
     name: str
-    answers: Mapping[str, WakeResult]
+    outcomes: Mapping[str, CheckOutcome] = dataclasses.field(
+        default_factory=dict[str, CheckOutcome]
+    )
+    wakes: Mapping[str, WakeResult] = dataclasses.field(
+        default_factory=dict[str, WakeResult]
+    )
 
 
 def _as_given(config: Config) -> Config:
@@ -112,8 +120,8 @@ class ServiceScenario:
     terminal chat on the service's socket too when `at_terminal` is set.
     The tools are the built-in ones on a real work folder when
     `in_a_folder` is set, and you undo the run whose reply you were shown,
-    at the terminal, when `undoes` is set. `wake_test` is the file of the
-    wake test the jobs file names, if any, and `pages` the made-up pages
+    at the terminal, when `undoes` is set. `check_file` is the file of the
+    check or the wake test the jobs file names, if any, and `pages` the made-up pages
     `web_fetch` gives, by address, beside the other tools.
     """
 
@@ -136,7 +144,7 @@ class ServiceScenario:
     at_terminal: bool = False
     in_a_folder: bool = False
     undoes: bool = False
-    wake_test: WakeTestFile | None = None
+    check_file: CheckFile | None = None
     pages: Mapping[str, str] = dataclasses.field(default_factory=dict[str, str])
 
     @property
@@ -343,9 +351,12 @@ TWICE_TESTED = (
     f'brief = "{BRIEF}"\nwake_test = "notes-new"\n'
 )
 # The first time finds nothing new, and the second something.
-NOTES_NEW = WakeTestFile(
+NOTES_NEW = CheckFile(
     "notes-new",
-    {"2026-11-26T07:40:00.000Z": "nothing_new", "2026-11-26T07:50:00.000Z": "wake"},
+    wakes={
+        "2026-11-26T07:40:00.000Z": "nothing_new",
+        "2026-11-26T07:50:00.000Z": "wake",
+    },
 )
 
 WAKE_TESTED = ServiceScenario(
@@ -354,8 +365,38 @@ WAKE_TESTED = ServiceScenario(
     said=(Said("Hi.", after_s=1200.0),),
     choose=_job_or_hi,
     jobs=TWICE_TESTED,
-    wake_test=NOTES_NEW,
+    check_file=NOTES_NEW,
     reaches=frozenset({"log.append:wake_checked"}),
+)
+
+# A job with a check of its own, which fails the first attempt's reply and
+# passes the repair's.
+CHECKED_JOB = ONE_JOB + 'check = "notes-tidy"\n'
+FIRST_TRY = "Read them."
+SECOND_TRY = "Read them again."
+NOTES_TIDY = CheckFile("notes-tidy", outcomes={FIRST_TRY: "fail", SECOND_TRY: "pass"})
+
+
+def _attempt_or_hi(first: ScriptedReply) -> Choose:
+    # A repair's brief starts with its own line, and the attempt before it
+    # with the job's, so each attempt is told by its first words.
+    def choose(request: ModelRequest) -> ScriptedReply | ScriptedBreak:
+        check_request(request)
+        said, _ = last_said(request)
+        if not said.endswith(f"\n{BRIEF}"):
+            return text("Hello.")
+        return text(SECOND_TRY) if said.startswith("[Repair ") else first
+
+    return choose
+
+
+REPAIRED = ServiceScenario(
+    name="a job whose check fails its first attempt, then passes its repair",
+    action_class=None,
+    said=(BARRIER,),
+    choose=_attempt_or_hi(text(FIRST_TRY)),
+    jobs=CHECKED_JOB,
+    check_file=NOTES_TIDY,
 )
 
 PAGE = "https://example.com/made-up-notes"
@@ -423,6 +464,19 @@ def _day_capped(config: Config) -> Config:
     return dataclasses.replace(config, service=service)
 
 
+# The first attempt's one call spends past the day's cap, so its repair
+# stops before its first call, and so does your run after it.
+REPAIR_CAPPED = ServiceScenario(
+    name="a job whose check fails its first attempt, and its repair meets the cap",
+    action_class=None,
+    said=(BARRIER,),
+    choose=_attempt_or_hi(ScriptedReply((TextPart(text=FIRST_TRY),), "end", COSTLY)),
+    jobs=CHECKED_JOB,
+    check_file=NOTES_TIDY,
+    settings=_day_capped,
+)
+
+
 def _run_capped(config: Config) -> Config:
     run = dataclasses.replace(config.run, max_micro_dollars=int(CENT * 1_000_000))
     return dataclasses.replace(config, run=run)
@@ -452,6 +506,8 @@ SCENARIOS: tuple[ServiceScenario, ...] = (
     NEW_SESSION,
     LONG_RUN,
     JOB_ON_TIME,
+    REPAIRED,
+    REPAIR_CAPPED,
     WAKE_TESTED,
     WOKEN_BY_A_PAGE,
     PRIVATE_JOB_REFUSED,

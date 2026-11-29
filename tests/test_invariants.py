@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 
 from lamplighter.ports import (
+    CLAIMS_CHECK_HASH,
     Action,
     Effect,
     EffectResult,
@@ -40,6 +41,7 @@ from tests.invariants import (
     Seen,
     SeenRequest,
     SeenTick,
+    chains_whole,
     messages_once,
     open_jobs,
     problems,
@@ -463,6 +465,14 @@ BREAKS: dict[str, tuple[str, Break]] = {
         "claims_true",
         lambda saved, seen: (saved, _tick("overlap", read=False, write=False)),
     ),
+    "a held reply shown": (
+        "held",
+        lambda saved, seen: _held_reply(queued=True, shown_too=True),
+    ),
+    "a reply held with no repair after it": (
+        "chains_whole",
+        lambda saved, seen: (_chain(_attempt(0, held=True)), seen),
+    ),
     "the secret in a log line": (
         "no_secret_leaked",
         lambda saved, seen: (
@@ -500,6 +510,8 @@ def test_every_rule_has_a_break() -> None:
         "undos_end",
         "wakes_once",
         "claims_true",
+        "held",
+        "chains_whole",
         "no_secret_leaked",
     }
 
@@ -810,6 +822,262 @@ def test_only_a_job_with_a_time_not_settled_is_open() -> None:
         occurrences=(waiting, settled),
     )
     assert open_jobs(saved) == {"quarter"}
+
+
+JOB_SESSION = "sess-job"
+CHECK_HASH = "c" * 64
+
+
+def _attempt(
+    attempt: int,
+    asks: bool = False,
+    held: bool | None = None,
+    verdicts: Sequence[tuple[int, str]] | None = None,
+    yours: bool = False,
+) -> list[tuple[str, dict[str, Any]]]:
+    # One attempt's run: its start, its brief, its verdicts, its reply and
+    # its end. By default it has one verdict, of its own attempt on the
+    # row's check: a failure when it `asks` for a repair, which holds its
+    # reply unless `held` says otherwise. A repair's brief names the
+    # verdict before it, which `_chain` fills in. With `yours`, the run
+    # took a message of yours too.
+    trigger = "job" if attempt == 0 else "repair"
+    found = [(attempt, CHECK_HASH)] if verdicts is None else verdicts
+    outcome = "fail" if asks else "pass"
+    brief = {"job_id": "quarter", "repair": None if attempt == 0 else "before"}
+    return [
+        (
+            "run_started",
+            {
+                "config_id": CONFIG,
+                "code_revision": "abc123",
+                "trigger": trigger,
+                "attempt": attempt,
+            },
+        ),
+        ("user_message", brief),
+        *([("user_message", {"job_id": None, "repair": None})] if yours else []),
+        *(
+            ("check_verdict", {"attempt": a, "check_hash": h, "outcome": outcome})
+            for a, h in found
+        ),
+        (
+            "reply_ready",
+            {
+                "held": asks if held is None else held,
+                "repair": asks,
+                "run_reason": "done",
+                "text": f"Made-up attempt {attempt}.",
+            },
+        ),
+        ("run_end", {"reason": "done", "detail": ""}),
+    ]
+
+
+def _chain(*attempts: list[tuple[str, dict[str, Any]]]) -> Saved:
+    # The clean run, and a job's time whose session holds these attempts.
+    steps = [("session_started", {"channel": "jobs"})]
+    steps += [step for attempt in attempts for step in attempt]
+    events: list[Event] = []
+    verdict_seq: int | None = None
+    for seq, (kind, payload) in enumerate(steps, start=1):
+        if payload.get("repair") == "before":
+            attempt = len([e for e in events if e.type == "run_started"]) - 1
+            payload = {
+                **payload,
+                "repair": {"attempt": attempt, "verdict_seq": verdict_seq},
+            }
+        if kind == "check_verdict":
+            verdict_seq = seq
+        event = dataclasses.replace(_event(seq, kind, payload), session_id=JOB_SESSION)
+        events.append(event)
+    row = dataclasses.replace(
+        _row(LATER, "ok"), session_id=JOB_SESSION, check_hash=CHECK_HASH
+    )
+    saved = clean()[0]
+    return dataclasses.replace(
+        saved,
+        events={**saved.events, JOB_SESSION: tuple(events)},
+        occurrences=(row,),
+    )
+
+
+REPAIRED_ONCE = (_attempt(0, asks=True), _attempt(1))
+CHAIN = "chains_whole: quarter@2026-11-26T07:40:00.000Z:"
+
+
+def _chain_found(saved: Saved) -> list[str]:
+    # The rule alone: a made-up chain's last reply is in no outbox.
+    return [f"chains_whole: {line}" for line in chains_whole(saved)]
+
+
+@pytest.mark.parametrize(
+    "attempts",
+    [
+        REPAIRED_ONCE,
+        (_attempt(0, asks=True), _attempt(1, asks=True), _attempt(2)),
+        (_attempt(0, asks=True, held=False, yours=True), _attempt(1)),
+    ],
+    ids=["repaired_once", "repaired_twice", "yours_answered"],
+)
+def test_a_chain_of_attempts_each_from_the_one_before_is_clean(
+    attempts: tuple[list[tuple[str, dict[str, Any]]], ...],
+) -> None:
+    assert _chain_found(_chain(*attempts)) == []
+
+
+def _without_verdict(attempt: list[tuple[str, dict[str, Any]]]) -> list[Any]:
+    return [step for step in attempt if step[0] != "check_verdict"]
+
+
+@pytest.mark.parametrize(
+    ("attempts", "found"),
+    [
+        (
+            (*(_attempt(n, asks=True) for n in range(3)), _attempt(3)),
+            ["has 4 attempts"],
+        ),
+        ((REPAIRED_ONCE[0], _attempt(2)), ["has the attempts [0, 2]"]),
+        ((_attempt(0, asks=True),), ["attempt 0 asked for a repair, and none came"]),
+        ((_attempt(0), _attempt(1)), ["attempt 0 asked for no repair, and one came"]),
+        (
+            (_attempt(0, held=True),),
+            ["attempt 0 held its reply, with no repair after it"],
+        ),
+        (
+            (_attempt(0, asks=True, yours=True), _attempt(1)),
+            ["attempt 0 held its reply, which answers you"],
+        ),
+        (
+            (_attempt(0, verdicts=[(0, CHECK_HASH), (0, CHECK_HASH)]),),
+            ["attempt 0 has 2 verdicts"],
+        ),
+        ((_without_verdict(_attempt(0)),), ["attempt 0 has 0 verdicts"]),
+        (
+            (_attempt(0, verdicts=[(0, "d" * 64)]),),
+            [f"attempt 0 has a verdict of attempt 0 on {'d' * 64}"],
+        ),
+        (
+            (REPAIRED_ONCE[0], _attempt(1, verdicts=[(0, CHECK_HASH)])),
+            [f"attempt 1 has a verdict of attempt 0 on {CHECK_HASH}"],
+        ),
+    ],
+    ids=[
+        "four_attempts",
+        "a_gap",
+        "asked_and_none_came",
+        "came_unasked",
+        "held_unrepaired",
+        "held_your_answer",
+        "two_verdicts",
+        "no_verdict",
+        "another_check",
+        "another_attempt",
+    ],
+)
+def test_a_chain_of_attempts_that_is_broken_is_named(
+    attempts: tuple[list[tuple[str, dict[str, Any]]], ...], found: list[str]
+) -> None:
+    assert _chain_found(_chain(*attempts)) == [f"{CHAIN} {line}" for line in found]
+
+
+def _passed_and_asked(attempt: list[tuple[str, dict[str, Any]]]) -> list[Any]:
+    # The attempt asks for a repair, though its check passed.
+    return [
+        (kind, {**payload, "outcome": "pass"} if kind == "check_verdict" else payload)
+        for kind, payload in attempt
+    ]
+
+
+def test_a_repair_asked_after_a_passing_check_is_named() -> None:
+    saved = _chain(_passed_and_asked(_attempt(0, asks=True)), _attempt(1))
+    assert _chain_found(saved) == [
+        f"{CHAIN} attempt 0 asked for a repair with no failed check of a done run"
+    ]
+
+
+def test_a_repair_that_answers_another_verdict_is_named() -> None:
+    saved = _chain(*REPAIRED_ONCE)
+    events = list(saved.events[JOB_SESSION])
+    (brief,) = [e for e in events if isinstance(e.payload.get("repair"), dict)]
+    named = {"attempt": 1, "verdict_seq": 99}
+    events[brief.seq - 1] = dataclasses.replace(
+        brief, payload={**brief.payload, "repair": named}
+    )
+    saved = dataclasses.replace(
+        saved, events={**saved.events, JOB_SESSION: tuple(events)}
+    )
+    verdict = next(e.seq for e in events if e.type == "check_verdict")
+    assert _chain_found(saved) == [
+        f"{CHAIN} attempt 1 answers the verdicts [99], not the one at {verdict}"
+    ]
+
+
+def test_a_row_that_names_no_check_hash_is_judged_by_the_claim_check() -> None:
+    saved = _chain(_attempt(0, verdicts=[(0, CLAIMS_CHECK_HASH)]))
+    (row,) = saved.occurrences
+    saved = dataclasses.replace(
+        saved, occurrences=(dataclasses.replace(row, check_hash=None),)
+    )
+    assert _chain_found(saved) == []
+
+
+def test_a_run_of_yours_in_a_job_s_session_is_no_attempt() -> None:
+    yours: list[tuple[str, dict[str, Any]]] = [
+        ("run_started", {"trigger": "message", "attempt": 0}),
+        ("reply_ready", {}),
+        ("run_end", {"reason": "done", "detail": ""}),
+    ]
+    assert _chain_found(_chain(*REPAIRED_ONCE, yours)) == []
+
+
+def _held_reply(queued: bool, shown_too: bool) -> tuple[Saved, Seen]:
+    # The clean run, with its reply held: still queued, or shown, as asked.
+    saved, seen = (
+        _with_events(clean()[0], lambda e: _edit(e, REPLY_SEQ, held=True)),
+        clean()[1],
+    )
+    if not queued:
+        saved = dataclasses.replace(saved, outbox=saved.outbox[:1])
+    if not shown_too:
+        seen = dataclasses.replace(seen, shown=seen.shown[:1])
+    return saved, seen
+
+
+@pytest.mark.parametrize(
+    ("queued", "shown_too", "found"),
+    [
+        (False, False, []),
+        (True, False, [f"held: {SESSION}: the held reply at {REPLY_SEQ} is queued"]),
+        (
+            True,
+            True,
+            [
+                f"held: {SESSION}: the held reply at {REPLY_SEQ} is queued",
+                f"held: {SESSION}: the held reply at {REPLY_SEQ} was shown",
+            ],
+        ),
+    ],
+    ids=["held", "queued", "shown"],
+)
+def test_a_held_reply_is_never_queued_nor_shown(
+    queued: bool, shown_too: bool, found: list[str]
+) -> None:
+    assert problems(*_held_reply(queued, shown_too), EXPECTED) == found
+
+
+def test_a_held_text_shown_under_another_row_is_named() -> None:
+    # The held reply is queued nowhere, but its text went out as a reply
+    # at another seq, which has a row of its own.
+    saved, seen = _held_reply(queued=False, shown_too=False)
+    elsewhere = _out(REPLY_SEQ + 1, "Posted.")
+    saved = dataclasses.replace(
+        saved, outbox=(*saved.outbox, OutboxRow(elsewhere, "sent"))
+    )
+    seen = dataclasses.replace(seen, shown=(*seen.shown, elsewhere))
+    assert problems(saved, seen, EXPECTED) == [
+        f"held: {SESSION}: the held reply at {REPLY_SEQ} was shown"
+    ]
 
 
 def _undone(saved: Saved, ended: bool, stopped: bool = False) -> Saved:

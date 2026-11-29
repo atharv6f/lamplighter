@@ -31,6 +31,8 @@ from tests.service_table.scenarios import (
     LONG_RUN,
     NEW_SESSION,
     PRIVATE_JOB_REFUSED,
+    REPAIR_CAPPED,
+    REPAIRED,
     SCENARIOS,
     SPENT_FOR_THE_DAY,
     SPENT_FOR_THE_RUN,
@@ -207,6 +209,43 @@ def test_the_job_runs_once_and_its_reply_is_shown_with_its_time() -> None:
     (reply,) = [out for out in world.shown if out.text.startswith("Read them.")]
     assert reply.stamp is not None
     assert (reply.stamp.job_id, reply.stamp.sent_at) == ("notes", row.due_at)
+
+
+def _attempts_of(world: ServiceWorld) -> tuple[str, list[tuple[object, ...]]]:
+    # The job's one row, and each attempt's trigger, number and end.
+    (row,) = world.saved().occurrences
+    events = world.saved().events[row.session_id or ""]
+    starts = [e for e in events if e.type == "run_started"]
+    ends = [e for e in events if e.type == "run_end"]
+    return f"{row.state} {row.reason}", [
+        (start.payload["trigger"], start.payload["attempt"], end.payload["reason"])
+        for start, end in zip(starts, ends, strict=True)
+    ]
+
+
+def test_a_failed_attempt_is_held_and_its_repair_s_reply_is_shown() -> None:
+    world = calm(REPAIRED)
+    assert _attempts_of(world) == (
+        "ok None",
+        [("job", 0, "done"), ("repair", 1, "done")],
+    )
+    assert world.check is not None
+    assert [result.reply for _, result in world.check.calls] == [
+        "Read them.",
+        "Read them again.",
+    ]
+    # The first attempt's reply was held, so only the repair's is shown.
+    replies = [out.text for out in world.shown if out.text.startswith("Read them")]
+    assert [text.partition("\n\n")[0] for text in replies] == ["Read them again."]
+
+
+def test_a_repair_that_meets_the_day_s_cap_refuses_the_time() -> None:
+    world = calm(REPAIR_CAPPED)
+    assert _attempts_of(world) == (
+        "refused daily_cap",
+        [("job", 0, "done"), ("repair", 1, "limit")],
+    )
+    assert not [out for out in world.shown if out.text.startswith("Read them")]
 
 
 def test_a_wake_test_skips_the_time_it_found_nothing_new_and_runs_the_next() -> None:
