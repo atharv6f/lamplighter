@@ -15,6 +15,12 @@ from lamplighter.ports.blob_check import blob_damage, check_handle, check_put
 from lamplighter.ports.blob_store import BlobHandle, BlobStore
 from lamplighter.ports.channel import Channel
 from lamplighter.ports.clock import Clock, utc_text
+from lamplighter.ports.config_store import (
+    ConfigCheck,
+    ConfigStore,
+    config_record_id,
+    is_config_id,
+)
 from lamplighter.ports.derived_ids import (
     bench_answer_id,
     closed_out_id,
@@ -211,6 +217,10 @@ from lamplighter.ports.verdict import (
 )
 
 __all__ = [
+    "ConfigCheck",
+    "ConfigStore",
+    "config_record_id",
+    "is_config_id",
     "CLAIMS",
     "CLAIMS_CHECK_HASH",
     "MOST_EVIDENCE",

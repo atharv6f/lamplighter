@@ -1,0 +1,277 @@
+"""The config record: built from the settings and your folder, its id, its refusals."""
+
+from pathlib import Path
+from typing import Any, cast
+
+import pytest
+
+from lamplighter.app.config_record import config_record, refused_config
+from lamplighter.ports import Failure, JsonObject, config_record_id
+from tests.config_kit import (
+    SKILL,
+    changed,
+    loaded,
+    made_up_record,
+    with_skill,
+)
+from tests.settings_text import GOOD, with_local
+from tests.test_own_files import write_skill, write_tool_description
+
+
+def refusal(record: JsonObject) -> str:
+    found = refused_config(record)
+    assert isinstance(found, Failure), "the record was let through"
+    assert found.kind == "invalid_input"
+    return found.message
+
+
+def reversed_keys(value: Any) -> Any:
+    if isinstance(value, dict):
+        items = cast(dict[str, Any], value).items()
+        return {key: reversed_keys(item) for key, item in reversed(list(items))}
+    if isinstance(value, list):
+        return [reversed_keys(item) for item in cast(list[Any], value)]
+    return value
+
+
+def test_the_id_is_the_same_under_any_order_of_keys(tmp_path: Path) -> None:
+    record = with_skill(made_up_record(tmp_path))
+    assert list(reversed_keys(record)) != list(record)
+    assert config_record_id(reversed_keys(record)) == config_record_id(record)
+
+
+def test_one_character_more_gives_a_new_id(tmp_path: Path) -> None:
+    record = made_up_record(tmp_path)
+    system = cast(dict[str, Any], record["settings"])["run"]["system"]
+    other = changed(record, "settings", "run", "system", to=system + ".")
+    assert config_record_id(other) != config_record_id(record)
+
+
+def test_the_record_holds_behaviour_and_your_texts(tmp_path: Path) -> None:
+    own = tmp_path / "own"
+    write_skill(own, "pdf-forms", references={"fields.md": "Made-up field list."})
+    (own / "AGENTS.md").write_text("Answer in made-up units.\n")
+    write_tool_description(own, "shell.md", "Run one made-up command.")
+    record = config_record(loaded(tmp_path))
+    assert refused_config(record) is None
+    assert record["instructions"] == "Answer in made-up units.\n"
+    assert record["skills"] == {
+        "pdf-forms": {
+            "files": {
+                "SKILL.md": (own / "skills/pdf-forms/SKILL.md").read_text(),
+                "references/fields.md": "Made-up field list.",
+            }
+        }
+    }
+    assert record["tool_descriptions"] == {"shell": "Run one made-up command."}
+    settings = cast(dict[str, Any], record["settings"])
+    assert sorted(settings) == [
+        "context",
+        "memory",
+        "models",
+        "policy",
+        "routes",
+        "run",
+        "tools",
+    ]
+    assert "work_dir" not in settings["tools"]
+    assert "scratch_dir" not in settings["tools"]
+    assert "shell_path" not in settings["tools"]
+    assert "own_dir" not in settings["context"]
+
+
+def test_where_a_run_happens_is_not_in_the_id(tmp_path: Path) -> None:
+    here = made_up_record(tmp_path / "here", with_local())
+    moved = (
+        with_local()
+        .replace('work_dir = "~/made-up-work"', 'work_dir = "~/other-work"')
+        .replace('scratch_dir = "~/made-up-scratch"', 'scratch_dir = "~/other-scratch"')
+        .replace('shell_path = "/usr/bin:/bin"', 'shell_path = "/bin"')
+        .replace("http://127.0.0.1:9931", "http://127.0.0.1:9932")
+        .replace("~/lamplighter-models/llama", "~/lamplighter-models/other")
+        .replace('dir = "~/.lamplighter"', 'dir = "~/.other-store"')
+    )
+    there = made_up_record(tmp_path / "there", moved)
+    assert config_record_id(there) == config_record_id(here)
+    local = cast(dict[str, Any], here["settings"])["models"][1]
+    assert local["name"] == "local"
+    assert "base_url" not in local and "server_dir" not in local
+    assert local["weights_sha256"] == "0" * 64
+
+
+def test_a_rule_written_another_way_gives_the_same_id(tmp_path: Path) -> None:
+    # No rules at all is the empty table, and the record says so.
+    without = GOOD[: GOOD.index("[[policy.rules]]")]
+    record = made_up_record(tmp_path / "none", without)
+    policy = cast(dict[str, Any], record["settings"])["policy"]
+    assert policy == {"approval_minutes": 30, "rules": []}
+
+
+def test_the_record_is_read_back_as_the_settings_file_was(tmp_path: Path) -> None:
+    record = made_up_record(tmp_path, with_local())
+    assert refused_config(record) is None
+
+
+@pytest.mark.parametrize(
+    ("path", "to", "reason"),
+    [
+        (("extra",), 1, "it must have exactly the keys"),
+        (("v",), 2, "v must be 1"),
+        (("settings", "service"), {}, "settings must hold exactly"),
+        (("instructions",), 3, "instructions must be a text or null"),
+        (("settings", "run", "max_steps"), 40.0, "it has no canonical form"),
+    ],
+)
+def test_a_record_of_the_wrong_shape_is_refused(
+    tmp_path: Path, path: tuple[str, ...], to: Any, reason: str
+) -> None:
+    record = changed(made_up_record(tmp_path), *path, to=to)
+    assert reason in refusal(record)
+
+
+@pytest.mark.parametrize(
+    ("path", "to", "reason"),
+    [
+        (("settings", "run", "max_steps"), 0, "run.max_steps must be at least 1"),
+        (
+            ("settings", "tools", "work_dir"),
+            "/tmp",
+            "work_dir says where a run happens",
+        ),
+        (("settings", "memory", "recall_max"), 99, "memory.recall_max must be from"),
+        (
+            ("settings", "context", "result_permille"),
+            1,
+            "context.result_permille must be from",
+        ),
+        (
+            ("settings", "tools", "output_cap_chars"),
+            1,
+            "tools.output_cap_chars must be from",
+        ),
+    ],
+)
+def test_a_table_its_own_reader_refuses_is_refused(
+    tmp_path: Path, path: tuple[str, ...], to: Any, reason: str
+) -> None:
+    record = changed(made_up_record(tmp_path), *path, to=to)
+    assert reason in refusal(record)
+
+
+def test_a_route_table_with_no_route_for_every_run_is_refused(tmp_path: Path) -> None:
+    record = made_up_record(tmp_path, with_local())
+    routes = cast(dict[str, Any], record["settings"])["routes"]
+    assert [route["id"] for route in routes] == ["private", "default"]
+    record = changed(record, "settings", "routes", to=routes[:1])
+    assert 'the last route must have when = "always"' in refusal(record)
+
+
+def test_a_policy_rule_with_an_id_of_a_fixed_case_is_refused(tmp_path: Path) -> None:
+    record = made_up_record(tmp_path)
+    rule = {"id": "protected_path", "decision": "allow", "action_class": "read"}
+    record = changed(record, "settings", "policy", "rules", to=[rule])
+    assert "id protected_path is kept for the harness's own rules" in refusal(record)
+
+
+def test_a_local_entry_that_says_where_its_server_is_is_refused(
+    tmp_path: Path,
+) -> None:
+    record = made_up_record(tmp_path, with_local())
+    frontier, local = cast(dict[str, Any], record["settings"])["models"]
+    models = [frontier, {**local, "base_url": "http://127.0.0.1:9931"}]
+    record = changed(record, "settings", "models", to=models)
+    assert "models[1].base_url says where a server is" in refusal(record)
+
+
+def test_a_hosted_model_named_by_a_moving_alias_is_refused(tmp_path: Path) -> None:
+    record = made_up_record(tmp_path)
+    entry = cast(dict[str, Any], record["settings"])["models"][0]
+    record = changed(
+        record, "settings", "models", to=[{**entry, "model": "made-up-latest"}]
+    )
+    assert "an alias that moves" in refusal(record)
+
+
+@pytest.mark.parametrize(
+    ("files", "reason"),
+    [
+        ({"SKILL.md": SKILL.replace("name: read-first", "name: other")}, "header"),
+        ({"notes.md": "Made-up notes."}, "has no SKILL.md"),
+        ({"SKILL.md": SKILL, "../escape.md": "x"}, "has the file '../escape.md'"),
+        ({"SKILL.md": SKILL, "/etc/x.md": "x"}, "has the file '/etc/x.md'"),
+        ({"SKILL.md": SKILL, "scripts/run.sh": "x"}, "has the file 'scripts/run.sh'"),
+        ({"SKILL.md": SKILL, "references/../x.md": "x"}, "references/../x.md"),
+        (
+            {"SKILL.md": "no header\n"},
+            "SKILL.md does not start with a line that is ---",
+        ),
+    ],
+)
+def test_a_skill_that_breaks_the_skill_rules_is_refused(
+    tmp_path: Path, files: dict[str, str], reason: str
+) -> None:
+    record = changed(
+        made_up_record(tmp_path), "skills", to={"read-first": {"files": files}}
+    )
+    assert reason in refusal(record)
+
+
+def test_a_skill_with_references_in_their_folder_is_kept(tmp_path: Path) -> None:
+    files = {"SKILL.md": SKILL, "references/steps.md": "Made-up steps."}
+    record = changed(
+        made_up_record(tmp_path), "skills", to={"read-first": {"files": files}}
+    )
+    assert refused_config(record) is None
+
+
+@pytest.mark.parametrize(
+    ("name", "text", "reason"),
+    [
+        ("shell", "x" * 1_001, "is 1001 characters, over the most of 1000"),
+        ("Read_File", "Made-up.", "'Read_File' is not a tool's name"),
+        ("../shell", "Made-up.", "'../shell' is not a tool's name"),
+    ],
+)
+def test_a_tool_description_too_long_or_of_no_tool_name_is_refused(
+    tmp_path: Path, name: str, text: str, reason: str
+) -> None:
+    record = changed(made_up_record(tmp_path), "tool_descriptions", to={name: text})
+    assert reason in refusal(record)
+
+
+def test_a_description_of_a_tool_the_code_lacks_is_still_stored(
+    tmp_path: Path,
+) -> None:
+    # Whether the tool exists is checked when a change is made, so a stored
+    # config never turns into one that is refused after code drops a tool.
+    record = changed(
+        made_up_record(tmp_path), "tool_descriptions", to={"gone_tool": "Made-up."}
+    )
+    assert refused_config(record) is None
+
+
+@pytest.mark.parametrize("character", ["\x07", "\r", "​", "‮", "﻿"])
+def test_a_text_with_a_control_or_format_character_is_refused(
+    tmp_path: Path, character: str
+) -> None:
+    record = changed(
+        made_up_record(tmp_path), "instructions", to=f"Answer{character} plainly.\n"
+    )
+    assert f"U+{ord(character):04X}" in refusal(record)
+
+
+def test_a_hidden_character_in_a_skill_is_refused_too(tmp_path: Path) -> None:
+    record = with_skill(made_up_record(tmp_path), text=SKILL + "Then stop.​\n")
+    assert "U+200B" in refusal(record)
+
+
+def test_a_tab_and_a_newline_are_allowed(tmp_path: Path) -> None:
+    record = changed(made_up_record(tmp_path), "instructions", to="A\tB\nC\n")
+    assert refused_config(record) is None
+
+
+def test_a_skill_too_long_to_load_whole_is_refused(tmp_path: Path) -> None:
+    # One result holds at most tools.output_cap_chars of 30,000 characters.
+    long = SKILL + "Read it.\n" * 4_000
+    record = with_skill(made_up_record(tmp_path), text=long)
+    assert "would be a tool result of" in refusal(record)

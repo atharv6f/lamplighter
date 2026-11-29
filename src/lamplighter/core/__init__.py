@@ -91,6 +91,7 @@ from lamplighter.core.secret_shapes import secret_shape
 from lamplighter.core.session_front import session_front
 from lamplighter.core.session_privacy import session_is_private
 from lamplighter.core.token_estimate import Rate, fixed_rate, front_bytes, tokens_at
+from lamplighter.core.tool_descriptions import described
 from lamplighter.core.trace_projector import PassDone, TraceProjector
 from lamplighter.core.transcript import rebuild_messages
 from lamplighter.core.typed_answer import typed_answer
@@ -205,4 +206,5 @@ __all__ = [
     "memory_specs",
     "secret_shape",
     "with_memory",
+    "described",
 ]

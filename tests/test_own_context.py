@@ -10,7 +10,7 @@ from lamplighter.app.config import Config, load_config
 from lamplighter.app.main import tool_entries
 from lamplighter.core import harness_texts
 from tests.settings_text import GOOD, with_local
-from tests.test_own_files import write_skill
+from tests.test_own_files import write_skill, write_tool_description
 
 
 def settings(tmp_path: Path, own: Path, *changes: tuple[str, str]) -> Path:
@@ -169,3 +169,36 @@ def test_an_own_folder_that_is_a_link_stops_everything(tmp_path: Path) -> None:
     (tmp_path / "own").symlink_to(tmp_path / "real")
     with pytest.raises(ValueError, match="^context.own_dir .* symbolic link"):
         loaded(tmp_path)
+
+
+def test_a_description_of_a_listed_tool_is_kept_and_of_no_tool_left_out(
+    tmp_path: Path,
+) -> None:
+    own = tmp_path / "own"
+    write_tool_description(own, "shell.md", "Run one made-up command.")
+    write_tool_description(own, "load_skill.md", "Load a made-up skill.")
+    config = loaded(tmp_path)
+    assert config.own.tool_descriptions == (("shell", "Run one made-up command."),)
+    assert [path for path, _ in config.own.files] == ["tools/shell.md"]
+    # load_skill is listed only when there is a skill, and there is none.
+    assert config.own.refused == (
+        "The tool description in tools/load_skill.md is left out: no tool is"
+        " named load_skill.",
+    )
+
+
+def test_the_front_is_counted_with_the_descriptions_in_place(tmp_path: Path) -> None:
+    # As above, a front of about 4,100 tokens fits a limit of 20,000. Five
+    # descriptions of 1,000 characters each add about 2,000 tokens over the
+    # code's own, and the front no longer fits a quarter of it.
+    own = tmp_path / "own"
+    own.mkdir()
+    (own / "AGENTS.md").write_text("a" * 4_000)
+    smaller = ("max_prompt_tokens = 100_000", "max_prompt_tokens = 20_000")
+    assert loaded(tmp_path, smaller).own.instructions == "a" * 4_000
+    for tool in ("shell", "read_file", "write_file", "edit_file", "web_fetch"):
+        write_tool_description(own, f"{tool}.md", "b" * 1_000)
+    with pytest.raises(
+        ValueError, match="^model frontier has a limit of 20000 tokens, under four"
+    ):
+        loaded(tmp_path, smaller)

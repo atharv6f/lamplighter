@@ -2,6 +2,7 @@
 
 from lamplighter.adapters.in_memory.bench_jobs import FakeBenchJobs
 from lamplighter.adapters.in_memory.blob_store import InMemoryBlobStore
+from lamplighter.adapters.in_memory.config_store import InMemoryConfigStore
 from lamplighter.adapters.in_memory.effect_ledger import InMemoryEffectLedger
 from lamplighter.adapters.in_memory.event_log import InMemoryEventLog
 from lamplighter.adapters.in_memory.inbox import InMemoryInbox
@@ -14,6 +15,7 @@ from lamplighter.adapters.in_memory.trace_sink import InMemoryTraceSink
 
 __all__ = [
     "FakeBenchJobs",
+    "InMemoryConfigStore",
     "InMemoryInbox",
     "InMemoryJobLedger",
     "InMemoryLedger",

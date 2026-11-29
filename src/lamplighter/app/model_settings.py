@@ -1,5 +1,6 @@
 """Reads the settings' list of models and list of routes, and their rules."""
 
+import dataclasses
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -44,10 +45,11 @@ _COMMON = frozenset(
 )
 _ONLY_FOR: dict[Adapter, frozenset[str]] = {
     "anthropic": frozenset({"prices"}),
-    "openai_chat": frozenset(
-        {"base_url", "weights_sha256", "server", "server_dir", "count", "call_markers"}
-    ),
+    "openai_chat": frozenset({"weights_sha256", "server", "count", "call_markers"}),
 }
+# The two fields of a local model that say where its server is on this Mac,
+# not how the model behaves. A stored config leaves them out.
+PLACE = frozenset({"base_url", "server_dir"})
 _MOST_HINTS: dict[Adapter, int] = {"anthropic": 4, "openai_chat": 0}
 _ROUTE_FIELDS = frozenset({"id", "when", "models"})
 _WHEN: tuple[RouteWhen, ...] = ("private", "always")
@@ -104,11 +106,39 @@ def read_models(tables: object) -> tuple[ModelEntry, ...]:
         _entry(f"models[{place}]", table)
         for place, table in enumerate(cast(list[object], tables))
     )
+    _check_names(entries)
+    return entries
+
+
+def _check_names(entries: Sequence[ModelEntry]) -> None:
     names = [entry.name for entry in entries]
     for name in names:
         if names.count(name) > 1:
             raise ValueError(f"two [[models]] tables have the name {name!r}")
-    return entries
+
+
+def read_model_behaviour(tables: object) -> tuple[ModelEntry, ...]:
+    """Read a stored config's list of models, or raise ValueError that names the field.
+
+    It is `read_models` for entries that leave out where a local server
+    is: an `openai_chat` entry has no `base_url` and no `server_dir`, and
+    its `local` holds both as empty text. The rest is checked as the
+    settings file is.
+    """
+    if not isinstance(tables, list) or not tables:
+        raise ValueError("the settings need at least one [[models]] table")
+    entries: list[ModelEntry] = []
+    for place, table in enumerate(cast(list[object], tables)):
+        where = f"models[{place}]"
+        fields = _table(where, table)
+        placed = sorted(PLACE & fields.keys())
+        if placed:
+            raise ValueError(
+                f"{where}.{placed[0]} says where a server is, not how it behaves"
+            )
+        entries.append(_behaviour_entry(where, fields))
+    _check_names(entries)
+    return tuple(entries)
 
 
 def read_routes(tables: object) -> tuple[Route, ...]:
@@ -191,12 +221,34 @@ def _check_private(routes: Sequence[Route], by_name: Mapping[str, ModelEntry]) -
 
 def _entry(where: str, table: object) -> ModelEntry:
     fields = _table(where, table)
+    entry = _behaviour_entry(where, {k: v for k, v in fields.items() if k not in PLACE})
+    if entry.local is None:
+        placed = sorted(PLACE & fields.keys())
+        if placed:
+            raise ValueError(
+                f"{where}.{placed[0]} is not a field of an anthropic model"
+            )
+        return entry
+    missing = sorted(PLACE - fields.keys())
+    if missing:
+        raise ValueError(f"{where}.{missing[0]} is missing")
+    local = dataclasses.replace(
+        entry.local,
+        base_url=_base_url(where, fields["base_url"]),
+        server_dir=_server_dir(f"{where}.server_dir", fields["server_dir"]),
+    )
+    return dataclasses.replace(entry, local=local)
+
+
+def _behaviour_entry(where: str, fields: Mapping[str, Any]) -> ModelEntry:
+    # The entry without the two fields that say where a local server is,
+    # which are left empty.
     adapter = _adapter(where, fields)
     allowed = _COMMON | _ONLY_FOR[adapter]
     for name in fields:
         if name not in allowed:
             raise ValueError(f"{where}.{name} is not a field of an {adapter} model")
-    for name in allowed:
+    for name in sorted(allowed):
         if name not in fields:
             raise ValueError(f"{where}.{name} is missing")
     name = _name(f"{where}.name", fields["name"])
@@ -259,13 +311,6 @@ def _prices(where: str, value: object) -> Prices:
 
 
 def _local(where: str, fields: Mapping[str, Any]) -> LocalServer:
-    base_url = _text(f"{where}.base_url", fields["base_url"])
-    address = local_address(base_url)
-    if address is None:
-        raise ValueError(
-            f"{where}.base_url must be http://127.0.0.1: and a port, such as"
-            " http://127.0.0.1:9931"
-        )
     weights = _text(f"{where}.weights_sha256", fields["weights_sha256"])
     if _HASH.fullmatch(weights) is None:
         raise ValueError(f"{where}.weights_sha256 must be 64 lowercase hex characters")
@@ -276,13 +321,23 @@ def _local(where: str, fields: Mapping[str, Any]) -> LocalServer:
             f"{where}.count must be {_COUNT_OF[server[0]]!r} for {server[0]}"
         )
     return LocalServer(
-        base_url=address,
+        base_url="",
         weights_sha256=weights,
         server=f"{server[0]} {server[1]}",
-        server_dir=_server_dir(f"{where}.server_dir", fields["server_dir"]),
+        server_dir="",
         count=_COUNT_OF[server[0]],
         call_markers=_markers(f"{where}.call_markers", fields["call_markers"]),
     )
+
+
+def _base_url(where: str, value: object) -> str:
+    address = local_address(_text(f"{where}.base_url", value))
+    if address is None:
+        raise ValueError(
+            f"{where}.base_url must be http://127.0.0.1: and a port, such as"
+            " http://127.0.0.1:9931"
+        )
+    return address
 
 
 def _server(where: str, value: object) -> tuple[ServerKind, str]:

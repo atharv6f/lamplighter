@@ -53,8 +53,8 @@ def test_the_list_holds_every_built_in_tool(tmp_path: Path) -> None:
 
 
 def test_the_capture_rebuild_holds_the_front_a_run_sends(tmp_path: Path) -> None:
-    skill = ReadSkill("pdf-forms", "Made-up skill.", "Do it.\n", (), ())
-    own = OwnContext("Answer in metric units.\n", (skill,), (), ())
+    skill = ReadSkill("pdf-forms", "Made-up skill.", "Do it.\n", (), (), "")
+    own = OwnContext("Answer in metric units.\n", (skill,), (), (), ())
     config = dataclasses.replace(load_config(Trial(tmp_path).settings), own=own)
     tools = StubTools(FakeClock())
     spec = run_spec(

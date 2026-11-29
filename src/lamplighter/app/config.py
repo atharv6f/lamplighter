@@ -270,15 +270,7 @@ def tool_settings(tools: ToolSettings, home: Path) -> ToolSettings:
     The folders are not resolved: the chat's start refuses one that is
     reached through a link, so the settings must name the real place.
     """
-    for name, (least, most) in _RANGES.items():
-        value = getattr(tools, name)
-        if not least <= value <= most:
-            raise ValueError(f"tools.{name} must be from {least} to {most}: {value}")
-    if not 1 <= tools.shell_default_seconds <= tools.shell_max_seconds:
-        raise ValueError(
-            "tools.shell_default_seconds must be from 1 to tools.shell_max_seconds,"
-            f" not {tools.shell_default_seconds}"
-        )
+    check_tool_ranges(tools)
     parts = tools.shell_path.split(":")
     if not tools.shell_path or not all(Path(part).is_absolute() for part in parts):
         raise ValueError("every part of tools.shell_path must be an absolute path")
@@ -289,12 +281,32 @@ def tool_settings(tools: ToolSettings, home: Path) -> ToolSettings:
     )
 
 
+def check_tool_ranges(tools: ToolSettings) -> None:
+    """Raise ValueError for a tool setting out of its range. Folders are not read."""
+    for name, (least, most) in _RANGES.items():
+        value = getattr(tools, name)
+        if not least <= value <= most:
+            raise ValueError(f"tools.{name} must be from {least} to {most}: {value}")
+    if not 1 <= tools.shell_default_seconds <= tools.shell_max_seconds:
+        raise ValueError(
+            "tools.shell_default_seconds must be from 1 to tools.shell_max_seconds,"
+            f" not {tools.shell_default_seconds}"
+        )
+
+
 def context_settings(context: ContextSettings, home: Path) -> ContextSettings:
     """Give the context settings with `~` filled in, or raise ValueError.
 
     Your own folder is not resolved: it is opened without following a
     link, so the settings must name the real place.
     """
+    check_context_ranges(context)
+    own_dir = _absolute("context.own_dir", context.own_dir, home)
+    return dataclasses.replace(context, own_dir=str(own_dir))
+
+
+def check_context_ranges(context: ContextSettings) -> None:
+    """Raise ValueError for a context setting out of its range. own_dir is not read."""
     for name, (least, most) in _CONTEXT_RANGES.items():
         value = getattr(context, name)
         if not least <= value <= most:
@@ -306,8 +318,6 @@ def context_settings(context: ContextSettings, home: Path) -> ContextSettings:
             " context.keep_recent_permille and at most"
             f" {_MOST_AFTER_REDUCTION_PERMILLE}: {after}"
         )
-    own_dir = _absolute("context.own_dir", context.own_dir, home)
-    return dataclasses.replace(context, own_dir=str(own_dir))
 
 
 def check_across(

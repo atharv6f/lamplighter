@@ -1017,12 +1017,15 @@ def test_the_last_passes_run_with_the_handlers_in_place_and_the_store_open(
 def test_your_own_folder_reaches_the_front_and_each_skill_left_out_is_said(
     tmp_path: Path,
 ) -> None:
-    skill = ReadSkill("pdf-forms", "Made-up skill.", "Do the made-up thing.\n", (), ())
+    skill = ReadSkill(
+        "pdf-forms", "Made-up skill.", "Do the made-up thing.\n", (), (), ""
+    )
     own = OwnContext(
         instructions="Answer in metric units.\n",
         skills=(skill,),
         refused=("The skill in skills/bad is left out: it has no description.",),
         files=(),
+        tool_descriptions=(),
     )
     config = dataclasses.replace(config_in(tmp_path), own=own)
     seen: list[ModelRequest] = []

@@ -4,6 +4,7 @@ from lamplighter.adapters.counting_ids import CountingIds
 from lamplighter.adapters.fake_executor import FakeExecutor
 from lamplighter.adapters.fake_secrets import FakeSecrets
 from lamplighter.adapters.file_blob_store import BlobTotals, FileBlobStore
+from lamplighter.adapters.file_config_store import FileConfigStore
 from lamplighter.adapters.file_ledger import FileLedger
 from lamplighter.adapters.file_trace_cursor import FileTraceCursor
 from lamplighter.adapters.keychain import KeychainSecrets
@@ -28,6 +29,7 @@ from lamplighter.adapters.terminal import TerminalChannel
 __all__ = [
     "CountingIds",
     "FakeExecutor",
+    "FileConfigStore",
     "FileLedger",
     "MadeUpWorld",
     "WorldTools",

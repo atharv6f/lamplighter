@@ -62,6 +62,8 @@ WRITES: tuple[Write, ...] = (
     Write("BenchJobs", "run", "bench", on_service_path=False),
     Write("MemoryStore", "put", "memory"),
     Write("MemoryStore", "change", "memory"),
+    # Only the config commands store a config so far.
+    Write("ConfigStore", "put", "config", on_service_path=False),
 )
 
 READS: Mapping[str, frozenset[str]] = {
@@ -84,6 +86,7 @@ READS: Mapping[str, frozenset[str]] = {
     "SecretStore": frozenset({"get"}),
     "HealthCheck": frozenset({"health"}),
     "MemoryStore": frozenset({"get", "items", "recall"}),
+    "ConfigStore": frozenset({"get", "ids"}),
 }
 
 # Each event type `EventLog.append` may be given. A batch reaches the point
