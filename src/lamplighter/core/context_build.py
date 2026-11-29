@@ -153,6 +153,21 @@ def built_under(front: Front, context: ContextSettings, limit: int) -> str:
     return hashlib.sha256(plain.encode("utf-8")).hexdigest()
 
 
+def summary_share(front: Front, context: ContextSettings, limit: int) -> int:
+    """Give the tokens a summary may take: an eighth of the room, or the cap."""
+    return min(context.summary_max_output, room_of(front, context, limit) // 8)
+
+
+def summary_words(front: Front, context: ContextSettings, limit: int) -> int:
+    """Give the words a summary is asked to stay under.
+
+    The share is counted at the fixed rate and eight bytes a word, which
+    most text is under, so a summary that keeps to them stays inside it.
+    """
+    share = summary_share(front, context, limit)
+    return share * context.estimate_bytes_per_token // 8
+
+
 def build_request(
     events: Sequence[Event],
     front: Front,
@@ -203,7 +218,8 @@ def summary_request(
 ) -> Built | Failure:
     """Give the request for a summary of the history below `cut`, shown by `rules`.
 
-    `SUMMARY_INSTRUCTION` ends it: one more text of the last message when
+    The line that asks for at most `summary_words` words, then
+    `SUMMARY_INSTRUCTION`, end it: two more texts of the last message when
     that is on the user side, and one more user message after a reply.
     """
     below = [event for event in events if event.seq < cut]
@@ -218,12 +234,16 @@ def summary_request(
     if failed is not None:
         return failed
     messages = walk.messages
-    instruction = TextPart(harness_texts.SUMMARY_INSTRUCTION)
+    words = summary_words(front, context, limit)
+    asked = (
+        TextPart(harness_texts.summary_length(words)),
+        TextPart(harness_texts.SUMMARY_INSTRUCTION),
+    )
     if messages and messages[-1].role == "user":
         last = messages[-1]
-        messages[-1] = Message("user", (*last.parts, instruction))
+        messages[-1] = Message("user", (*last.parts, *asked))
     else:
-        messages.append(Message("user", (instruction,)))
+        messages.append(Message("user", asked))
     # The anchor is read from the whole log, as for the step's request. A
     # summary request extends no request, so only the session's rate is read.
     return _built(events, front, under, context, model, walk, tuple(messages), None)

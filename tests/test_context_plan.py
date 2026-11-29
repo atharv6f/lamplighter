@@ -3,7 +3,12 @@
 import dataclasses
 
 from lamplighter.core import harness_texts
-from lamplighter.core.context_build import built_under, room_of
+from lamplighter.core.context_build import (
+    built_under,
+    room_of,
+    summary_share,
+    summary_words,
+)
 from lamplighter.core.context_plan import (
     Compact,
     PlanInput,
@@ -126,10 +131,14 @@ def test_a_trim_that_leaves_too_much_gives_way_to_a_compaction() -> None:
     plan = plan_context(history.events, given())
     assert isinstance(plan, Compact)
     assert plan.cut in places
-    room = room_of(FRONT, CONTEXT, LIMIT)
-    assert plan.max_output == min(CONTEXT.summary_max_output, room // 8, 1_000)
-    last = plan.request.messages[-1].parts[-1]
-    assert last == TextPart(harness_texts.SUMMARY_INSTRUCTION)
+    # The step's own allowance, which the window holds: a model that
+    # reasons spends part of it before the summary's text.
+    assert plan.max_output == 1_000
+    words = summary_words(FRONT, CONTEXT, LIMIT)
+    assert plan.request.messages[-1].parts[-2:] == (
+        TextPart(harness_texts.summary_length(words)),
+        TextPart(harness_texts.SUMMARY_INSTRUCTION),
+    )
 
 
 def test_a_trim_must_bring_the_request_to_the_after_mark_not_just_the_limit() -> None:
@@ -228,6 +237,11 @@ def test_a_summary_request_that_fits_only_in_its_shortest_form() -> None:
     assert "0" * 3_000 not in said
     assert "8" * 3_000 in said
     assert plan.request.estimate + plan.max_output <= 12_000
+    # The call gets what the window leaves, up to the step's own, and that
+    # holds at least the summary's share.
+    assert plan.max_output == min(1_000, 12_000 - plan.request.estimate)
+    share = summary_share(FRONT, CONTEXT, LIMIT)
+    assert plan.max_output >= min(share, 1_000)
 
 
 def test_a_refusal_as_too_large_forces_one_compaction_whatever_the_estimate() -> None:
@@ -322,9 +336,9 @@ def test_with_a_summary_in_force_the_last_form_carries_that_summary_alone() -> N
     plan = plan_context(history.events, given(window=12_000))
     assert isinstance(plan, Compact)
     shown = [p for m in plan.request.messages for p in m.parts]
-    assert len(shown) == 2
+    assert len(shown) == 3
     assert isinstance(shown[0], TextPart) and "Looked once." in shown[0].text
-    assert shown[1] == TextPart(harness_texts.SUMMARY_INSTRUCTION)
+    assert shown[2] == TextPart(harness_texts.SUMMARY_INSTRUCTION)
 
 
 def test_the_summary_request_shows_the_results_whole_when_that_fits() -> None:

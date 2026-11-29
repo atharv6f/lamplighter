@@ -145,6 +145,15 @@ async def fetch(arguments: JsonObject) -> ToolResult:
     return ToolResult(text=text, is_error=False, effect="none")
 
 
+def asked_words(request: ModelRequest) -> int:
+    """Give the words a summary request asks to stay under."""
+    length = request.messages[-1].parts[-2]
+    assert isinstance(length, TextPart), length
+    found = re.search(r"under (\d+) words", length.text)
+    assert found is not None, length.text
+    return int(found.group(1))
+
+
 def is_summary(request: ModelRequest) -> bool:
     return request.messages[-1].parts[-1] == TextPart(harness_texts.SUMMARY_INSTRUCTION)
 
@@ -209,7 +218,9 @@ class Writer:
             self.refused.append(request)
             return ScriptedBreak((), TOO_LARGE)
         if is_summary(request):
-            size = self.rng.randint(50, request.max_output * 3)
+            # A model that keeps to the words it was asked for, at about
+            # six bytes a word.
+            size = self.rng.randint(50, asked_words(request) * 6)
             summary = made_up_text(self.rng, "prose", size).strip() or "x"
             return ScriptedReply((TextPart(summary),), "end", counted)
         self.thoughts += 1

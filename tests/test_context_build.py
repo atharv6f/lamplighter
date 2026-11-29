@@ -17,6 +17,7 @@ from lamplighter.core.context_build import (
     room_of,
     rules_in_force,
     summary_request,
+    summary_words,
 )
 from lamplighter.core.prompt_front import Front
 from lamplighter.core.reductions import reductions_in_force
@@ -191,6 +192,15 @@ def blob_id(text: str) -> str:
     data = text.encode("utf-8")
     return output_id(
         BlobHandle(hashlib.sha256(data).hexdigest(), len(data), SAVED_TEXT)
+    )
+
+
+def summary_asked(limit: int) -> tuple[TextPart, TextPart]:
+    """The two texts that end a summary request: its length, then the ask."""
+    words = summary_words(FRONT, CONTEXT, limit)
+    return (
+        TextPart(harness_texts.summary_length(words)),
+        TextPart(harness_texts.SUMMARY_INSTRUCTION),
     )
 
 
@@ -525,9 +535,7 @@ def test_after_a_reply_the_instruction_is_a_user_message_of_its_own() -> None:
     )
     assert not isinstance(asked, Failure)
     assert asked.messages[-2].role == "assistant"
-    assert asked.messages[-1] == Message(
-        "user", (TextPart(harness_texts.SUMMARY_INSTRUCTION),)
-    )
+    assert asked.messages[-1] == Message("user", summary_asked(LIMIT))
 
 
 def test_the_shorter_form_stubs_every_result_and_cuts_your_messages() -> None:
@@ -566,9 +574,7 @@ def test_the_shortest_form_leaves_out_the_history_below_its_start() -> None:
     rules = summary_rules(history, start=cut)
     asked = summary_request(history.events, FRONT, CONTEXT, MODEL, LIMIT, rules, cut)
     assert not isinstance(asked, Failure)
-    assert asked.messages == (
-        Message("user", (TextPart(harness_texts.SUMMARY_INSTRUCTION),)),
-    )
+    assert asked.messages == (Message("user", summary_asked(LIMIT)),)
 
 
 def test_a_summary_request_reads_the_newest_count_of_either_kind_as_a_rate() -> None:

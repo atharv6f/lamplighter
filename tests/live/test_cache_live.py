@@ -26,8 +26,8 @@ check refuses fails the test, with the place it was saved.
   estimate counts most text high, so the history must grow past the real
   count first.
 - `test_compaction`: a made-up history of about 60,000 tokens is summed
-  up. The summary must be whole and under its cap, and the next step must
-  read the front from the cache. About 30 to 50 cents.
+  up. The summary must be whole and under the words it was asked for, and
+  the next step must read the front from the cache. About 30 to 50 cents.
 
 A long scripted reply is kept out of every history the real model reads
 before a summary: five of 3,000 characters were refused by the API's
@@ -43,6 +43,7 @@ import asyncio
 import dataclasses
 import os
 import random
+import re
 from collections.abc import AsyncGenerator, Sequence
 from pathlib import Path
 
@@ -339,8 +340,17 @@ def check_summary(events: Sequence[Event], played: Played) -> Event:
     asked = played.summary_asks[0]
     output = reply.usage.output if reply.usage else None
     print(f"summary: cap {asked.max_output}, output {output}, end {reply.end}")
-    assert summary_of(reply) is not None, reply
+    text = summary_of(reply)
+    assert text is not None, reply
     assert isinstance(output, int) and output <= asked.max_output
+    # The length is asked for, not cut, so the model must keep to it.
+    length = asked.messages[-1].parts[-2]
+    assert isinstance(length, TextPart), length
+    found = re.search(r"under (\d+) words", length.text)
+    assert found is not None, length.text
+    words = len(text.split())
+    print(f"summary words {words}, asked under {found.group(1)}")
+    assert words <= int(found.group(1))
     return summary
 
 
