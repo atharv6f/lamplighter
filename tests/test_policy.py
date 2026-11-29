@@ -625,6 +625,8 @@ def test_a_file_tools_change_to_a_frozen_path_is_denied_whatever_the_table_says(
         "tests/test_notes.py.orig",
         "tests-old/test_notes.py",
         "conftest.py.txt",
+        "conftest.py/notes.txt",
+        "/Users/made-up/elsewhere/conftest.py",
         "src/notes.py",
         f"{SCRATCH}/tmp/out.txt",
     ],

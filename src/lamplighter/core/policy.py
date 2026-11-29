@@ -193,8 +193,12 @@ def _frozen_target(target: str, context: PolicyContext) -> bool:
     # the wall sees the path a link leads to, which this text cannot. A
     # kept folder is not either, since no file tool renames or removes one.
     parts = _parts(target, context.work_dir)
+    work = _absolute(context.work_dir)
+    # A frozen name holds in the work folder alone; a target outside it is
+    # the file tool's own to refuse, with its own reason.
+    in_work = parts[: len(work)] == work
     for rule in context.frozen:
-        if rule.how == "name" and parts[-1:] == _absolute(rule.path):
+        if rule.how == "name" and in_work and parts[-1:] == _absolute(rule.path):
             return True
         # A frozen file the head lacks may not be made, as a folder either.
         if rule.how in ("file", "folder"):
