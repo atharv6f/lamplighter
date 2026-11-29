@@ -79,9 +79,10 @@ class MemoryStore(Protocol):
       with the same fields, it changes nothing and returns None. With other
       fields, it is `conflict`. It never changes an item that exists.
     - `change` replaces `before` with `after`, which must have the same id,
-      else it is `invalid_input`. When the saved item is not exactly
-      `before`, it is `conflict` and nothing changes. When the saved item is
-      already exactly `after`, it changes nothing and returns None.
+      `tainted` and `private`, else it is `invalid_input`. When the saved
+      item is not exactly `before`, it is `conflict` and nothing changes.
+      When the saved item is already exactly `after`, it changes nothing
+      and returns None.
     - An item that `item_problem` finds fault with is never saved: a `put`
       of it, or a `change` to it, is `invalid_input`.
     - `get` gives the saved item, whatever its status. An id with no item is
@@ -94,8 +95,10 @@ class MemoryStore(Protocol):
       is found by the next call. The ranking is the adapter's own and is not
       promised to match another adapter's.
     - An item put or changed is seen by every later call of every method.
-    - A store that cannot be read or written is `unavailable`. Nothing
-      raises for an expected failure.
+    - A store that cannot be read or written is `unavailable`. Its effect
+      is `unknown` when the write may have landed, and `none` otherwise.
+      Nothing raises for an expected failure.
+    - `recall` with `k` below 1 gives no item.
     """
 
     async def put(self, item: MemoryItem) -> None | Failure:
@@ -148,6 +151,24 @@ def in_use(item: MemoryItem, items: Sequence[MemoryItem], private: bool) -> bool
     )
 
 
+def change_problem(before: MemoryItem, after: MemoryItem) -> str | None:
+    """Give the line that refuses a change, or None when the store may make it.
+
+    A change keeps the id, and never makes an item stop being from outside
+    text or private, nor start being so.
+    """
+    if (before.id, before.tainted, before.private) != (
+        after.id,
+        after.tainted,
+        after.private,
+    ):
+        return "A change keeps the item's id, tainted and private."
+    problem = item_problem(after)
+    if problem is not None:
+        return f"This item cannot be saved: {problem}."
+    return None
+
+
 def item_problem(item: MemoryItem) -> str | None:
     """Name the first field of an item that breaks its rule, as `bad <field>`, or None.
 
@@ -194,12 +215,20 @@ def _session_bad(value: object) -> bool:
     return not isinstance(value, str) or not is_id(value)
 
 
+# The largest number a header holds, so every item saved can be read back.
+MOST_NUMBER = 10**18 - 1
+
+
 def _seq_bad(value: object) -> bool:
-    return isinstance(value, bool) or not isinstance(value, int) or value < 1
+    return _index_bad(value) or value == 0
 
 
 def _index_bad(value: object) -> bool:
-    return isinstance(value, bool) or not isinstance(value, int) or value < 0
+    return (
+        isinstance(value, bool)
+        or not isinstance(value, int)
+        or not 0 <= value <= MOST_NUMBER
+    )
 
 
 def _replaced_by_bad(item: MemoryItem) -> bool:

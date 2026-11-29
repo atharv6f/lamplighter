@@ -25,6 +25,7 @@ from lamplighter.ports import (
     JsonObject,
     MemoryItem,
     StoredItems,
+    change_problem,
     in_use,
     is_item_id,
     item_problem,
@@ -44,6 +45,14 @@ _APPEND_FLAGS = os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_CL
 
 class _Unusable(Exception):
     """The memory folder cannot be used as it is: a link, or not a folder."""
+
+
+class _Landed(Exception):
+    """A write failed after its bytes reached the file, so it may have happened."""
+
+    def __init__(self, error: OSError) -> None:
+        super().__init__(error)
+        self.error = error
 
 
 class FileMemoryStore:
@@ -68,7 +77,7 @@ class FileMemoryStore:
                 if saved is None:
                     _write(self._items, item)
                     return None
-        except (OSError, _Unusable) as error:
+        except (OSError, _Unusable, _Landed) as error:
             return _unavailable(error)
         if saved == item:
             return None
@@ -78,11 +87,9 @@ class FileMemoryStore:
 
     async def change(self, before: MemoryItem, after: MemoryItem) -> None | Failure:
         """Replace the saved item with `after`, only when it is still `before`."""
-        if before.id != after.id:
-            return _refused("invalid_input", "A change keeps the item's id.")
-        problem = item_problem(after)
-        if problem is not None:
-            return _refused("invalid_input", f"This item cannot be saved: {problem}.")
+        refused = change_problem(before, after)
+        if refused is not None:
+            return _refused("invalid_input", refused)
         try:
             with _locked(self._folder) as items:
                 saved = _read(items, f"{after.id}.md")
@@ -91,7 +98,7 @@ class FileMemoryStore:
                 if saved == before:
                     _write(self._items, after)
                     return None
-        except (OSError, _Unusable) as error:
+        except (OSError, _Unusable, _Landed) as error:
             return _unavailable(error)
         return _refused("conflict", f"The item {after.id} changed since it was read.")
 
@@ -128,7 +135,7 @@ class FileMemoryStore:
         if isinstance(stored, Failure):
             return stored
         kept = [item for item in stored.items if in_use(item, stored.items, private)]
-        return rank(query, kept, k)
+        return rank(query, kept, k) if k >= 1 else ()
 
 
 def append_change(folder: Path, line: JsonObject) -> None | Failure:
@@ -142,13 +149,10 @@ def append_change(folder: Path, line: JsonObject) -> None | Failure:
         with _locked(folder):
             descriptor = os.open(folder / "changes.jsonl", _APPEND_FLAGS, 0o600)
             try:
-                view = memoryview(data)
-                while view:
-                    view = view[os.write(descriptor, view) :]
-                drive.flush(descriptor)
+                _append(descriptor, data)
             finally:
                 os.close(descriptor)
-    except (OSError, _Unusable) as error:
+    except (OSError, _Unusable, _Landed) as error:
         return _unavailable(error)
     return None
 
@@ -182,13 +186,30 @@ def _locked(folder: Path) -> Generator[int]:
             os.close(lock)
 
 
+def _append(descriptor: int, data: bytes) -> None:
+    view = memoryview(data)
+    written = False
+    try:
+        while view:
+            view = view[os.write(descriptor, view) :]
+            written = True
+        drive.flush(descriptor)
+    except OSError as error:
+        if written:
+            raise _Landed(error) from error
+        raise
+
+
 def _made(path: Path) -> None:
     # A link could point where a tool can write, so it is never followed.
+    # Two processes may make the folder at once, so one already made by
+    # the other is checked as any found folder is.
     try:
-        found = os.lstat(path)
-    except FileNotFoundError:
         os.mkdir(path, 0o700)
         return
+    except FileExistsError:
+        pass
+    found = os.lstat(path)
     if stat.S_ISLNK(found.st_mode):
         raise _Unusable("the memory folder is a link")
     if not stat.S_ISDIR(found.st_mode):
@@ -252,21 +273,27 @@ def _write(path: Path, item: MemoryItem) -> None:
         temporary, render(item).encode("utf-8"), os.O_EXCL | os.O_NOFOLLOW
     )
     os.rename(temporary, final)
-    drive.flush_folder(path)
+    # Every reader sees the new file from here, so a failure now is not
+    # a write that did not happen.
+    try:
+        drive.flush_folder(path)
+    except OSError as error:
+        raise _Landed(error) from error
 
 
 def _refused(kind: FailureKind, message: str) -> Failure:
     return Failure(kind=kind, effect="none", message=message, source=_SOURCE)
 
 
-def _unavailable(error: OSError | _Unusable) -> Failure:
-    if isinstance(error, _Unusable):
-        reason = str(error)
+def _unavailable(error: OSError | _Unusable | _Landed) -> Failure:
+    cause = error.error if isinstance(error, _Landed) else error
+    if isinstance(cause, _Unusable):
+        reason = str(cause)
     else:
-        reason = errno.errorcode.get(error.errno or 0, "unknown error")
+        reason = errno.errorcode.get(cause.errno or 0, "unknown error")
     return Failure(
         kind="unavailable",
-        effect="none",
+        effect="unknown" if isinstance(error, _Landed) else "none",
         message=f"Memory cannot be used: {reason}.",
         source=_SOURCE,
     )
