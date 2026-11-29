@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 from lamplighter.core.event_types import MODEL_REQUEST
 from lamplighter.core.status_text import (
     Asking,
+    Health,
     StatusFacts,
     Working,
     asking_of,
@@ -33,6 +34,11 @@ FACTS = StatusFacts(
     cap_runs=100,
     telegram_set_up=True,
     telegram_stopped=None,
+    telegram_taken_since=None,
+    from_others=0,
+    heartbeat_set_up=True,
+    last_ping=None,
+    health=(),
 )
 
 
@@ -55,6 +61,13 @@ def test_every_line_in_its_order() -> None:
             Asking("write_file", "0011223344556677", "2026-11-26T08:00:00.000Z"),
         ),
         telegram_stopped="Unauthorized.",
+        telegram_taken_since="21:02",
+        from_others=4,
+        last_ping=START - timedelta(minutes=3),
+        health=(
+            Health("Phoenix", None),
+            Health("Local model", START - timedelta(minutes=10)),
+        ),
     )
     assert status_text(facts).splitlines() == [
         "Safe mode: the service crashed again and again.",
@@ -63,13 +76,30 @@ def test_every_line_in_its_order() -> None:
         "Waiting for your answer: shell in fedcba98, closes 21:30.",
         "Waiting for your answer: write_file in 00112233, closes 21:45.",
         "Today (UTC): $1.23 of $3.00, 7 of 100 runs.",
+        "Heartbeat: last ping 21:17.",
+        "Phoenix: answering. Local model: not answering since 21:10.",
+        "Messages from others dropped since the start: 4.",
+        "Telegram: another program is reading this bot's messages since 21:02.",
         "Telegram: stopped, Unauthorized.",
     ]
 
 
 def test_with_no_telegram_channel_it_says_so() -> None:
-    facts = dataclasses.replace(FACTS, telegram_set_up=False, telegram_stopped="x")
+    facts = dataclasses.replace(
+        FACTS,
+        telegram_set_up=False,
+        telegram_stopped="x",
+        telegram_taken_since="21:02",
+        from_others=4,
+    )
     assert status_text(facts).splitlines()[-1] == "Telegram: not set up."
+    assert "dropped" not in status_text(facts)
+
+
+def test_with_no_ping_url_it_says_so_and_a_ping_not_yet_made_says_nothing() -> None:
+    lines = status_text(dataclasses.replace(FACTS, heartbeat_set_up=False))
+    assert lines.splitlines()[-1] == "Heartbeat: not set up."
+    assert "Heartbeat" not in status_text(FACTS)
 
 
 def event(seq: int, kind: str, run_id: str, at: str) -> Event:

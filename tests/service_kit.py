@@ -12,6 +12,7 @@ from typing import cast
 
 from lamplighter.adapters import CountingIds, ScriptedReply
 from lamplighter.adapters.in_memory import InMemoryTraceCursor, InMemoryTraceSink
+from lamplighter.adapters.redacting import Redaction
 from lamplighter.adapters.socket_terminal import SOCKET_FILE, SocketTerminals
 from lamplighter.adapters.sqlite import SqliteConversations, open_database
 from lamplighter.adapters.telegram import TelegramChannel
@@ -136,12 +137,15 @@ def served(
     choose: Choose = answers,
     paired: bool = True,
     held: bool = False,
+    redaction: Redaction = NO_SECRETS,
 ) -> Served:
     """Build a service whose Telegram is the fake Bot API, paired with you.
 
     `held` holds every model call until the test releases it. Each start's
-    inbox is kept, so a test can make it fail. `folder` must have a short
-    path, as `short_tmp` gives, since the store holds the socket.
+    inbox is kept, so a test can make it fail. The stores scrub with
+    `redaction`, which by default fails the test on any secret. `folder`
+    must have a short path, as `short_tmp` gives, since the store holds
+    the socket.
     """
     config = service_config(folder)
     folder = Path(config.store.dir)
@@ -160,7 +164,7 @@ def served(
         connection = open_database(at / "state.db", 5.0)
         if isinstance(connection, Failure):
             return connection
-        stores = stores_on(connection, at, config, clock, NO_SECRETS)
+        stores = stores_on(connection, at, config, clock, redaction)
         inbox = FailingInbox(stores.inbox)
         inboxes.append(inbox)
         stores = dataclasses.replace(stores, inbox=inbox)
@@ -189,6 +193,8 @@ def served(
         telegram_token=MadeUpToken(),
         telegram=telegram,
         terminals=terminals,
+        ping=None,
+        phoenix=None,
         sink=InMemoryTraceSink(),
         cursor=InMemoryTraceCursor(),
         code_revision=REVISION,

@@ -287,4 +287,5 @@ def test_status_on_telegram_gives_the_status_text(short_tmp: Path) -> None:
     assert status[1:] == [
         "Nothing is running.",
         "Today (UTC): $0.00 of $3.00, 1 of 100 runs.",
+        "Heartbeat: not set up.",
     ]

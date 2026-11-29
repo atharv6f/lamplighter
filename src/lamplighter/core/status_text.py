@@ -14,6 +14,7 @@ from lamplighter.ports import RUN_STARTED, Event
 SAFE_LINE = "Safe mode: the service crashed again and again."
 IDLE_LINE = "Nothing is running."
 NO_TELEGRAM_LINE = "Telegram: not set up."
+NO_HEARTBEAT_LINE = "Heartbeat: not set up."
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,13 +36,25 @@ class Asking:
 
 
 @dataclass(frozen=True, slots=True)
+class Health:
+    """A program the service watches, and since when it has not answered, if so."""
+
+    name: str
+    down_since: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
 class StatusFacts:
     """Everything the status says, gathered at one moment.
 
     Times are in the saved time form or aware datetimes, and are shown in
     `zone`. `telegram_stopped` is why the Telegram channel stopped, if it
     did, and `telegram_set_up` is False when the service has no Telegram
-    channel at all.
+    channel at all. `telegram_taken_since` is the time, already in your
+    zone, since which another program reads the bot's messages.
+    `from_others` counts the messages from anyone but you since the start.
+    `last_ping` is the last heartbeat ping that got through, and
+    `heartbeat_set_up` is False when there is no ping URL.
     """
 
     now: datetime
@@ -56,6 +69,11 @@ class StatusFacts:
     cap_runs: int
     telegram_set_up: bool
     telegram_stopped: str | None
+    telegram_taken_since: str | None
+    from_others: int
+    heartbeat_set_up: bool
+    last_ping: datetime | None
+    health: tuple[Health, ...]
 
 
 def status_text(facts: StatusFacts) -> str:
@@ -83,11 +101,49 @@ def status_text(facts: StatusFacts) -> str:
         f" of ${dollars(facts.cap_micro_dollars)},"
         f" {facts.runs} of {facts.cap_runs} runs."
     )
-    if not facts.telegram_set_up:
-        lines.append(NO_TELEGRAM_LINE)
-    elif facts.telegram_stopped is not None:
-        lines.append(f"Telegram: stopped, {facts.telegram_stopped}")
+    lines.extend(_watched(facts))
+    lines.extend(_telegram(facts))
     return "\n".join(lines)
+
+
+def _watched(facts: StatusFacts) -> list[str]:
+    # The heartbeat, and each program the service watches.
+    lines: list[str] = []
+    if not facts.heartbeat_set_up:
+        lines.append(NO_HEARTBEAT_LINE)
+    elif facts.last_ping is not None:
+        ping = facts.last_ping.astimezone(facts.zone).strftime("%H:%M")
+        lines.append(f"Heartbeat: last ping {ping}.")
+    if facts.health:
+        lines.append(
+            " ".join(_answering(health, facts.zone) for health in facts.health)
+        )
+    return lines
+
+
+def _answering(health: Health, zone: ZoneInfo) -> str:
+    if health.down_since is None:
+        return f"{health.name}: answering."
+    since = health.down_since.astimezone(zone).strftime("%H:%M")
+    return f"{health.name}: not answering since {since}."
+
+
+def _telegram(facts: StatusFacts) -> list[str]:
+    if not facts.telegram_set_up:
+        return [NO_TELEGRAM_LINE]
+    lines: list[str] = []
+    if facts.from_others:
+        lines.append(
+            f"Messages from others dropped since the start: {facts.from_others}."
+        )
+    if facts.telegram_taken_since is not None:
+        lines.append(
+            "Telegram: another program is reading this bot's messages since"
+            f" {facts.telegram_taken_since}."
+        )
+    if facts.telegram_stopped is not None:
+        lines.append(f"Telegram: stopped, {facts.telegram_stopped}")
+    return lines
 
 
 def working_of(session_id: str, events: Sequence[Event]) -> Working | None:

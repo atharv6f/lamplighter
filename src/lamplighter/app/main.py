@@ -39,9 +39,10 @@ from lamplighter.adapters.builtin_tools import (
 )
 from lamplighter.adapters.container import AsRoot, ContainerExecutor
 from lamplighter.adapters.harbor_jobs import HarborJobs, HarborPaths
+from lamplighter.adapters.heartbeat_ping import PING_NAME, HeartbeatPing, has_ping_form
 from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryEventLog
 from lamplighter.adapters.openai_chat import OpenAIChatModel, port_owner
-from lamplighter.adapters.phoenix import PhoenixSink
+from lamplighter.adapters.phoenix import PhoenixHealth, PhoenixSink
 from lamplighter.adapters.redacting import (
     RedactingBlobStore,
     RedactingEffectLedger,
@@ -109,7 +110,8 @@ from lamplighter.app.secrets import (
     key_refusal,
     scan_store,
 )
-from lamplighter.app.service import ServiceParts, ServiceStores, serve
+from lamplighter.app.service import EXIT_STORE, ServiceParts, ServiceStores, serve
+from lamplighter.app.service_log import LOG_FOLDER, log_to_file
 from lamplighter.app.telegram_pair import TOKEN_NAME, PairParts, pair
 from lamplighter.app.traces import export_spans, reset_cursor
 from lamplighter.app.weights_hash import weights_hash
@@ -283,7 +285,9 @@ def _parser() -> argparse.ArgumentParser:
     keys = commands.add_parser("secrets", help="check the key, or scan the store")
     reads = keys.add_subparsers(dest="action", required=True)
     reads.add_parser("check", help="read the key from the Keychain")
-    reads.add_parser("scan", help="look for the key in the log, inbox, ledger, blobs")
+    reads.add_parser(
+        "scan", help="look for the secrets in the log, inbox, ledger, blobs"
+    )
     telegram = commands.add_parser("telegram", help="pair the Telegram bot with you")
     bot_steps = telegram.add_subparsers(dest="action", required=True)
     pairing = bot_steps.add_parser("pair", help="tell the bot which account is yours")
@@ -364,24 +368,39 @@ def _service(config: Config, secrets: SecretStore, key_in_shell: bool) -> int:
         key = _key(secrets)
         if key is None:
             return 1
-    token = secrets.get(TOKEN_NAME)
-    known = None if isinstance(token, Failure) else token
-    # From here on, every log line and traceback is scrubbed of both.
-    redaction = guarded(key, known)
-    if isinstance(token, Failure):
-        _log.warning("The Telegram token could not be read: %s", token.kind)
+    token = _read(secrets, TOKEN_NAME)
+    ping_url = _read(secrets, PING_NAME)
+    # Before any file is made, the log's among them.
+    os.umask(0o077)
+    # From here on, every log line and traceback is scrubbed of all three.
+    redaction = guarded(key, token, ping_url)
+    unlogged = log_to_file(Path.home() / LOG_FOLDER, redaction)
+    if unlogged is not None:
+        print(unlogged, file=sys.stderr)
+        return EXIT_STORE
     _notices(config, key_in_shell)
     clock = SystemClock()
     # The clients are not closed: the process ends as the service does,
     # as a chat's does.
     models = build_models(config, key, clock)
-    return serve(config, service_parts(config, models, known, redaction, clock))
+    parts = service_parts(config, models, token, ping_url, redaction, clock)
+    return serve(config, parts)
+
+
+def _read(secrets: SecretStore, name: str) -> Secret | None:
+    # A secret the service can run without: a missing one turns its part off.
+    found = secrets.get(name)
+    if isinstance(found, Failure):
+        _log.warning("The Keychain item %s could not be read: %s", name, found.kind)
+        return None
+    return found
 
 
 def service_parts(
     config: Config,
     models: ModelSet,
     token: Secret | None,
+    ping_url: Secret | None,
     redaction: Redaction,
     clock: Clock,
 ) -> ServiceParts:
@@ -416,11 +435,27 @@ def service_parts(
         telegram_token=token,
         telegram=telegram,
         terminals=terminals,
+        ping=_ping(ping_url),
+        phoenix=PhoenixHealth(
+            config.traces.phoenix_url,
+            httpx.AsyncClient(trust_env=False, follow_redirects=False),
+        ),
         sink=trace_sink(config, clock),
         cursor=trace_cursor(config),
         code_revision=code_revision(REPO_ROOT),
         pid=os.getpid(),
     )
+
+
+def _ping(url: Secret | None) -> HeartbeatPing | None:
+    if url is None:
+        return None
+    if not has_ping_form(url):
+        _log.warning(
+            "The heartbeat ping is off: its URL in the Keychain has the wrong form."
+        )
+        return None
+    return HeartbeatPing(url)
 
 
 def _telegram_pair(config: Config, zone: str, secrets: SecretStore) -> int:
@@ -469,7 +504,8 @@ def _secrets(
     if key is None:
         return 1
     _notices(config, key_in_shell)
-    redaction = guarded(key)
+    # The service's two secrets too, when the Keychain has them.
+    redaction = guarded(key, _read(secrets, TOKEN_NAME), _read(secrets, PING_NAME))
     return scan_store(redaction.has_hit, Path(config.store.dir), sys.stdout, sys.stderr)
 
 

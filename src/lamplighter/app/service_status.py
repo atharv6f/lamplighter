@@ -4,6 +4,9 @@ from dataclasses import dataclass
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+from lamplighter.adapters.telegram import TelegramChannel
+from lamplighter.app.health_watch import HealthWatch
+from lamplighter.app.heartbeat_watch import HeartbeatWatch
 from lamplighter.core import (
     Asking,
     DailyCaps,
@@ -22,7 +25,12 @@ NOT_READ = "The status could not be read: {message}"
 
 @dataclass(frozen=True)
 class StatusParts:
-    """What the status reads: the log, the day's tally and the service's state."""
+    """What the status reads: the log, the day's tally and the service's state.
+
+    `telegram` is the Telegram channel, `heartbeat` the ping and `health`
+    the watch of the programs beside the service, each None when there is
+    none.
+    """
 
     log: EventLog
     clock: Clock
@@ -32,7 +40,9 @@ class StatusParts:
     questions: OpenQuestions
     sender: Sender
     up_since: datetime
-    telegram_set_up: bool
+    telegram: TelegramChannel | None
+    heartbeat: HeartbeatWatch | None
+    health: HealthWatch | None
 
 
 async def status_of(parts: StatusParts, safe_mode: bool) -> str:
@@ -67,7 +77,14 @@ async def status_of(parts: StatusParts, safe_mode: bool) -> str:
             cap_micro_dollars=cap_micro_dollars,
             runs=used[1],
             cap_runs=cap_runs,
-            telegram_set_up=parts.telegram_set_up,
+            telegram_set_up=parts.telegram is not None,
             telegram_stopped=parts.sender.stopped.get("telegram"),
+            telegram_taken_since=(
+                None if parts.telegram is None else parts.telegram.taken_since
+            ),
+            from_others=0 if parts.telegram is None else parts.telegram.from_others,
+            heartbeat_set_up=parts.heartbeat is not None,
+            last_ping=None if parts.heartbeat is None else parts.heartbeat.last_ping,
+            health=() if parts.health is None else parts.health.states(),
         )
     )

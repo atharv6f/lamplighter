@@ -1,7 +1,7 @@
 """The service's ticker: the heartbeat file, wakes after a sleep, the starts count."""
 
 import logging
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -24,6 +24,9 @@ class TickerParts:
     `folder` is the store's. `up_at` is the `monotonic` reading at the
     start. `safe_mode` keeps the count of starts as it is. `woken` is
     called after a gap, so the worker and the sender look again at once.
+    Each of `watchers` is called at every tick, last, with the tick's
+    `monotonic` reading, and keeps its own pace: the heartbeat ping and the
+    health watch.
     """
 
     folder: Path
@@ -31,6 +34,7 @@ class TickerParts:
     up_at: float
     safe_mode: bool
     woken: Callable[[], None]
+    watchers: tuple[Callable[[float], Awaitable[None]], ...] = ()
 
 
 async def run_ticker(parts: TickerParts) -> Failure:
@@ -57,5 +61,7 @@ async def run_ticker(parts: TickerParts) -> Failure:
             if cleared is not None:
                 return cleared
             counted = True
+        for watch in parts.watchers:
+            await watch(at)
         last = at
         await clock.sleep(max(0.0, at + TICK_S - clock.monotonic()))

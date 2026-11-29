@@ -10,11 +10,14 @@ from datetime import timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from lamplighter.adapters.heartbeat_ping import HeartbeatPing
 from lamplighter.adapters.socket_terminal import SocketTerminals
 from lamplighter.adapters.telegram import TelegramChannel, has_token_form
 from lamplighter.app.chat import Stores, Tooling, check_schemas, listed, run_spec
 from lamplighter.app.config import Config
+from lamplighter.app.health_watch import HealthWatch
 from lamplighter.app.heartbeat_file import last_alive
+from lamplighter.app.heartbeat_watch import HeartbeatWatch
 from lamplighter.app.owner import Owner, read_owner, zone_of
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.progress import session_progress_lines
@@ -89,7 +92,9 @@ class ServiceParts:
     stores once the folder is locked. `telegram_token` is the bot's token
     from the Keychain, or None when it could not be read, and
     `telegram(token, owner)` makes the Telegram channel. `terminals(folder)`
-    makes the socket in the store that a chat attaches to. `pid` is this
+    makes the socket in the store that a chat attaches to. `ping` is the
+    heartbeat ping, or None with no ping URL, and `phoenix` the health
+    check of the trace store, or None when traces go nowhere. `pid` is this
     process's id, for the count of starts.
     """
 
@@ -103,6 +108,8 @@ class ServiceParts:
     telegram_token: Secret | None
     telegram: Callable[[Secret, Owner], TelegramChannel]
     terminals: Callable[[Path], SocketTerminals]
+    ping: HeartbeatPing | None
+    phoenix: HealthCheck | None
     sink: TraceSink
     cursor: TraceCursor
     code_revision: str
@@ -251,6 +258,13 @@ class _Service:
         self._worker: Worker | None = None
         # Made at the start, when it is known whether it is in safe mode.
         self._link: TerminalLink | None = None
+        self._safe = False
+        self._heartbeat = (
+            None
+            if parts.ping is None
+            else HeartbeatWatch(parts.ping, parts.clock, self._unwell)
+        )
+        self._health = HealthWatch(_watched(parts), parts.clock, self._told)
         self._sender = Sender(
             SenderParts(
                 stores.outbox, stores.log, parts.clock, self._channels, self._pick
@@ -258,6 +272,7 @@ class _Service:
         )
 
     async def run(self, safe: bool) -> int:
+        self._safe = safe
         loop = asyncio.get_running_loop()
         for stopping in _STOP_SIGNALS:
             loop.add_signal_handler(stopping, self._stopping.set)
@@ -439,13 +454,27 @@ class _Service:
         )
 
     def _ticker_parts(self, safe: bool) -> TickerParts:
+        # In safe mode nothing is called that could be down, so nothing
+        # is watched: the ping alone says the service is unwell.
+        pinging = () if self._heartbeat is None else (self._heartbeat,)
         return TickerParts(
             folder=self._folder,
             clock=self._parts.clock,
             up_at=self._up_at,
             safe_mode=safe,
             woken=self._woken,
+            watchers=pinging if safe else (*pinging, self._health),
         )
+
+    def _unwell(self) -> bool:
+        # The fail URL is pinged in safe mode, and while another program
+        # reads the bot's messages, so Healthchecks.io alerts you.
+        taken = self._telegram is not None and self._telegram.taken_since is not None
+        return self._safe or taken
+
+    async def _told(self, text: str) -> None:
+        if self._telegram is not None:
+            await _notice(self._telegram, text)
 
     def _woken(self) -> None:
         self._sender.wake.wake()
@@ -462,7 +491,9 @@ class _Service:
                 questions=self._questions,
                 sender=self._sender,
                 up_since=self._up_since,
-                telegram_set_up=self._telegram is not None,
+                telegram=self._telegram,
+                heartbeat=self._heartbeat,
+                health=self._health,
             ),
             safe,
         )
@@ -530,6 +561,17 @@ class _Service:
         await asyncio.wait({sender, bound}, return_when=asyncio.FIRST_COMPLETED)
         bound.cancel()
         await _cancel(tasks.values())
+
+
+def _watched(parts: ServiceParts) -> dict[str, HealthCheck]:
+    # The programs beside the service, by the names you are told.
+    checks: dict[str, HealthCheck] = {}
+    if parts.phoenix is not None:
+        checks["Phoenix"] = parts.phoenix
+    models = sorted(parts.health.items())
+    for name, check in models:
+        checks["Local model" if len(models) == 1 else f"Local model {name}"] = check
+    return checks
 
 
 async def _failure_of(work: Awaitable[Failure]) -> Failure | None:

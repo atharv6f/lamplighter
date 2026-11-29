@@ -65,6 +65,7 @@ from lamplighter.core.session_privacy import session_is_private
 from lamplighter.core.status_text import (
     SAFE_LINE,
     Asking,
+    Health,
     StatusFacts,
     asking_of,
     status_text,
@@ -152,6 +153,7 @@ __all__ = [
     "Rule",
     "Verdict",
     "Asking",
+    "Health",
     "ChatIntake",
     "OpenQuestions",
     "ReadySessions",
