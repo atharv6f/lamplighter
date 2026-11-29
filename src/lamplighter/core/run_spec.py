@@ -80,6 +80,8 @@ class RunSpec:
     to `sub_run_output_cap` characters. `sub_run_kind` is the kind of a
     child's run, and None for a run that is no child. `depth` is 0 for a
     run that is no child, and one more than its parent's for a child.
+    `site_names` are the sites a reader may be started with, sorted, as
+    the app read them; the core reads no browser settings of its own.
     """
 
     config_id: str
@@ -111,6 +113,7 @@ class RunSpec:
     sub_run_output_cap: int = 0
     sub_run_kind: str | None = None
     depth: int = 0
+    site_names: tuple[str, ...] = ()
 
     def model(self, name: str) -> NamedModel:
         """Give the model entry of this name. The settings name each one once."""

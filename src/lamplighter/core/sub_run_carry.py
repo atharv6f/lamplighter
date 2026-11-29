@@ -172,7 +172,12 @@ async def _tools_of(
             if used is not None:
                 return used
             return await _not_started(session_id, view, call, NOT_STARTED, deps)
-    start = ChildStart(child_session_id=brief.child, kind=brief.kind, depth=brief.depth)
+    start = ChildStart(
+        child_session_id=brief.child,
+        kind=brief.kind,
+        depth=brief.depth,
+        settings=brief.settings,
+    )
     tools = await deps.child_tools.open(start)
     if not isinstance(tools, Failure):
         return _Opened(tools)
@@ -301,7 +306,7 @@ async def _save_report(
     if used is not None:
         return used
     await deps.child_tools.close(brief.child)
-    (entry,) = sub_run_entries((brief.kind,), spec.sub_run_output_cap)
+    (entry,) = sub_run_entries((brief.kind,), spec.sub_run_output_cap, spec.site_names)
     outcome = ToolResult(text=report.text, is_error=report.is_error, effect="none")
     payload = dict(await tool_payload(view, call, entry, outcome, deps))
     payload["sub_run"] = {"child": brief.child, "kind": brief.kind, **report.plain}

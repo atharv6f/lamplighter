@@ -116,7 +116,9 @@ async def _passes(
 ) -> TurnEnd | Waiting | Failure | None:
     provided = with_memory(deps.tools.list_tools(), spec.memory)
     listed = described(
-        with_sub_runs(provided, spec.sub_runs, spec.sub_run_output_cap),
+        with_sub_runs(
+            provided, spec.sub_runs, spec.sub_run_output_cap, spec.site_names
+        ),
         dict(spec.tool_descriptions),
     )
     entries = {entry.spec.name: entry for entry in listed}

@@ -4,16 +4,22 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from lamplighter.ports.failure import Failure
+from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.tool_provider import ToolProvider
 
 
 @dataclass(frozen=True, slots=True)
 class ChildStart:
-    """What a child's tools are built for: its session, its kind and its depth."""
+    """What a child's tools are built for: its session, kind, depth and settings.
+
+    `settings` are the kind's own, saved when the child was started: for a
+    reader, `{"site": <name or null>}`.
+    """
 
     child_session_id: str
     kind: str
     depth: int
+    settings: JsonObject
 
 
 class ChildTools(Protocol):

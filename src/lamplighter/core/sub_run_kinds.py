@@ -8,10 +8,12 @@ change of config.
 
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
+from typing import cast
 
 from lamplighter.core.harness_texts import (
     READ_PAGES_BRIEF_LINE,
     READ_PAGES_DESCRIPTION,
+    READ_PAGES_SITES_DESCRIPTION,
     READER_SYSTEM,
 )
 from lamplighter.ports import JsonObject, ToolEntry, ToolSpec
@@ -86,23 +88,33 @@ def kind_of_tool(tool: str, offered: Sequence[str]) -> SubRunKind | None:
     )
 
 
-def sub_run_entries(offered: Sequence[str], output_cap: int) -> tuple[ToolEntry, ...]:
+def sub_run_entries(
+    offered: Sequence[str], output_cap: int, site_names: Sequence[str]
+) -> tuple[ToolEntry, ...]:
     """Give the parent's entry for each kind it is offered.
 
     The call is a read: it changes nothing here. A kind whose child can
     send makes it outward and seen by others, so a tainted parent is asked
     before its brief goes out, and a private one is refused. The report is
-    the child's words, from outside.
+    the child's words, from outside. With `site_names`, the reader's entry
+    takes a `site`, one of them, so a name that is no site is refused by
+    the argument check before any child is made.
     """
-    return tuple(_entry(KINDS[name], output_cap) for name in offered)
+    return tuple(_entry(KINDS[name], output_cap, site_names) for name in offered)
 
 
-def _entry(kind: SubRunKind, output_cap: int) -> ToolEntry:
+def _entry(kind: SubRunKind, output_cap: int, site_names: Sequence[str]) -> ToolEntry:
+    description, schema = kind.description, kind.arguments_schema
+    if kind.name == READ_PAGES and site_names:
+        description, schema = (
+            READ_PAGES_SITES_DESCRIPTION,
+            _with_site(schema, site_names),
+        )
     return ToolEntry(
         spec=ToolSpec(
             name=kind.tool,
-            description=kind.description,
-            arguments_schema=kind.arguments_schema,
+            description=description,
+            arguments_schema=schema,
         ),
         action_class="read",
         output_cap=output_cap,
@@ -113,15 +125,28 @@ def _entry(kind: SubRunKind, output_cap: int) -> ToolEntry:
     )
 
 
+def _with_site(schema: JsonObject, site_names: Sequence[str]) -> JsonObject:
+    properties = cast(JsonObject, schema["properties"])
+    site: JsonObject = {
+        "type": "string",
+        "enum": sorted(site_names),
+        "description": "The site whose sign-in the reader uses, if any.",
+    }
+    return {**schema, "properties": {**properties, "site": site}}
+
+
 def with_sub_runs(
-    entries: Sequence[ToolEntry], offered: Sequence[str], output_cap: int
+    entries: Sequence[ToolEntry],
+    offered: Sequence[str],
+    output_cap: int,
+    site_names: Sequence[str],
 ) -> tuple[ToolEntry, ...]:
     """Give the entries with each offered kind's tool, sorted by name.
 
     Raises ValueError when a listed tool has the name of a kind's tool,
     since a call to it would run the wrong one.
     """
-    added = sub_run_entries(offered, output_cap)
+    added = sub_run_entries(offered, output_cap, site_names)
     taken = sorted({e.spec.name for e in entries} & {e.spec.name for e in added})
     if taken:
         raise ValueError(
@@ -141,6 +166,19 @@ def brief_text(kind: SubRunKind, arguments: JsonObject) -> str:
     if not isinstance(task, str):
         raise ValueError("a sub-run is started only with its task checked")
     return f"{kind.brief_line}\n{task}"
+
+
+def child_settings(kind: SubRunKind, arguments: JsonObject) -> JsonObject:
+    """Give what the child's tools are built with, beside its kind, from the call.
+
+    A reader gets the site its call named, or null for an open reader.
+    Each kind's settings are worked out here, in one place, and saved in
+    the brief, so a child resumed after a kill is built the same way.
+    """
+    if kind.name == READ_PAGES:
+        site = arguments.get("site")
+        return {"site": site if isinstance(site, str) else None}
+    return {}
 
 
 def kind_row(kind: SubRunKind) -> JsonObject:
