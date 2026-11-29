@@ -109,6 +109,7 @@ def test_a_split_that_is_not_the_functions_is_a_fault(bench: Bench) -> None:
     path.write_text(
         f'seed = "{split["seed"]}"\ndev = {json.dumps(dev)}\n'
         f"held_out = {json.dumps(held_out)}\n"
+        "added = []\nretired = []\n"
     )
     assert list_tasks(bench.parts()) == 1
     assert "bench/split.toml is not what the split function gives" in bench.said()

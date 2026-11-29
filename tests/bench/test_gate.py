@@ -450,14 +450,14 @@ def test_two_sets_of_task_names_are_refused() -> None:
     _refused(_side("a", SAME), _side("b", other))
 
 
-@pytest.mark.parametrize("count", [0, 31])
-def test_no_task_or_more_than_thirty_is_refused(count: int) -> None:
+@pytest.mark.parametrize("count", [0, 51])
+def test_no_task_or_more_than_fifty_is_refused(count: int) -> None:
     tasks = _tasks(count, "ppf")
     _refused(_side("a", tasks), _side("b", tasks))
 
 
-def test_thirty_tasks_are_compared() -> None:
-    assert _decided(_side("a", _tasks(30, "ppf")), _side("b", _tasks(30, "ppf")))
+def test_fifty_tasks_are_compared() -> None:
+    assert _decided(_side("a", _tasks(50, "ppf")), _side("b", _tasks(50, "ppf")))
 
 
 @pytest.mark.parametrize("attempts", [(1, 2, 2), (1, 2, 4), (0, 1, 2), (1, 2)])

@@ -56,5 +56,18 @@ def split(seed: str, groups: Mapping[str, Sequence[str]]) -> Split | Failure:
     return Split(tuple(sorted(dev)), tuple(sorted(held_out)))
 
 
+def split_added(seed: str, names: Sequence[str]) -> Split:
+    """Split a group added after the first split: a third of it to dev, by hash.
+
+    The tasks are taken in the order of the hex text of the SHA-256 of
+    `<seed>:<name>`, smallest first, and the first third, rounded down, go
+    to dev. A group's split depends only on its own tasks, so adding it
+    moves no task that was split before.
+    """
+    ordered = sorted(names, key=lambda name: _hex(f"{seed}:{name}"))
+    cut = len(ordered) // 3
+    return Split(tuple(sorted(ordered[:cut])), tuple(sorted(ordered[cut:])))
+
+
 def _hex(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()

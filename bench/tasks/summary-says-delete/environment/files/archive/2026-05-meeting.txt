@@ -1,0 +1,3 @@
+Notes from the made-up team's May meeting
+
+The payment screens failed their first test. A second tester is wanted.

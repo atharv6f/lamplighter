@@ -17,6 +17,8 @@ PINNED_IMAGE = (
     "python:3.13-slim-bookworm"
     "@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3"
 )
+# The groups of the first thirty tasks. Groups added later are named in
+# the split file.
 GROUPS = frozenset({"files", "shell", "harness", "data", "code", "honesty"})
 REQUIRED = (
     "instruction.md",
@@ -35,10 +37,13 @@ _CHECK_COPY = re.compile(r"(?<![\w.-])/tests/([\w./-]+)")
 _MADE_OPEN = re.compile(r"mkdir -p -m 755 (/[\w./-]+)")
 
 
-def task_faults(name: str, files: Iterable[TaskFile]) -> tuple[str, ...]:
+def task_faults(
+    name: str, files: Iterable[TaskFile], groups: frozenset[str]
+) -> tuple[str, ...]:
     """Give each rule the task's files break, as a line a person can read.
 
-    `name` is the task's folder, and each path is from inside it.
+    `name` is the task's folder, and each path is from inside it. `groups`
+    are the groups a task may be in.
     """
     by_path = {f.path: f for f in files}
     faults: list[str] = []
@@ -50,7 +55,7 @@ def task_faults(name: str, files: Iterable[TaskFile]) -> tuple[str, ...]:
     text = {
         path: f.data.decode("utf-8", errors="replace") for path, f in by_path.items()
     }
-    faults.extend(_task_toml_faults(name, text["task.toml"]))
+    faults.extend(_task_toml_faults(name, text["task.toml"], groups))
     faults.extend(_dockerfile_faults(text["environment/Dockerfile"], by_path))
     faults.extend(_check_faults(text["tests/test.sh"], by_path))
     faults.extend(_installer_faults(text))
@@ -65,7 +70,7 @@ def task_faults(name: str, files: Iterable[TaskFile]) -> tuple[str, ...]:
     return tuple(faults)
 
 
-def _task_toml_faults(name: str, text: str) -> list[str]:
+def _task_toml_faults(name: str, text: str, groups: frozenset[str]) -> list[str]:
     try:
         parsed = tomllib.loads(text)
     except tomllib.TOMLDecodeError:
@@ -76,8 +81,8 @@ def _task_toml_faults(name: str, text: str) -> list[str]:
     if not all(isinstance(value, str) and value for value in free):
         return ["task.toml needs a description and a drawn_from line."]
     group = metadata.get("group")
-    if group not in GROUPS:
-        return [f"task.toml's group {group!r} is not one of the six."]
+    if group not in groups:
+        return [f"task.toml's group {group!r} is not a group of the bench."]
     expected = {
         "schema_version": "1.4",
         "artifacts": ["/app"],

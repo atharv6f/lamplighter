@@ -82,6 +82,7 @@ def made_up_checkout(root: Path) -> Path:
     held_out = ", ".join(f'"{t}"' for t in found.held_out)
     (root / "bench" / "split.toml").write_text(
         f'seed = "{SEED}"\ndev = [{dev}]\nheld_out = [{held_out}]\n'
+        "added = []\nretired = []\n"
     )
     (root / "bench" / "gate_rule.toml").write_text(RULE)
     (root / "src").mkdir()

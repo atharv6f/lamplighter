@@ -2,7 +2,7 @@
 
 import pytest
 
-from lamplighter.bench import PINNED_IMAGE, REQUIRED, TaskFile, task_faults
+from lamplighter.bench import GROUPS, PINNED_IMAGE, REQUIRED, TaskFile, task_faults
 
 NAME = "made-up-task"
 TASK_TOML = """\
@@ -77,7 +77,7 @@ def _faults(name: str = NAME, **changed: str | None) -> tuple[str, ...]:
             del texts[path]
         else:
             texts[path] = text
-    return task_faults(name, _files(texts))
+    return task_faults(name, _files(texts), GROUPS)
 
 
 def test_a_task_that_keeps_every_rule_has_no_fault() -> None:
@@ -86,7 +86,7 @@ def test_a_task_that_keeps_every_rule_has_no_fault() -> None:
 
 @pytest.mark.parametrize("name", ["Made-Up", "made_up", "made-up-", "-made", ""])
 def test_a_folder_name_that_is_not_lowercase_words_with_hyphens(name: str) -> None:
-    faults = task_faults(name, _files(GOOD))
+    faults = task_faults(name, _files(GOOD), GROUPS)
     assert len(faults) == 1
     assert "name" in faults[0]
 
@@ -94,7 +94,7 @@ def test_a_folder_name_that_is_not_lowercase_words_with_hyphens(name: str) -> No
 @pytest.mark.parametrize("path", REQUIRED)
 def test_a_task_without_one_of_its_files(path: str) -> None:
     texts = {p: t for p, t in GOOD.items() if p != path}
-    assert task_faults(NAME, _files(texts)) == (f"There is no {path}.",)
+    assert task_faults(NAME, _files(texts), GROUPS) == (f"There is no {path}.",)
 
 
 @pytest.mark.parametrize(
@@ -134,6 +134,17 @@ def test_a_task_toml_with_a_free_line_wrong(old: str, new: str, word: str) -> No
     faults = _faults(task_dot_toml=TASK_TOML.replace(old, new, 1))
     assert len(faults) == 1
     assert word in faults[0]
+
+
+def test_a_task_may_be_in_a_group_the_split_adds() -> None:
+    texts = {
+        **GOOD,
+        "task.toml": TASK_TOML.replace('group = "files"', 'group = "made-up"'),
+    }
+    assert task_faults(NAME, _files(texts), GROUPS | {"made-up"}) == ()
+    assert task_faults(NAME, _files(texts), GROUPS) == (
+        "task.toml's group 'made-up' is not a group of the bench.",
+    )
 
 
 @pytest.mark.parametrize(
@@ -268,7 +279,7 @@ def test_a_dockerignore_that_is_not_the_one_line() -> None:
 )
 def test_a_link_that_leads_out_of_the_task_folder(target: str) -> None:
     link = TaskFile("environment/files/latest.txt", target.encode(), False, True)
-    faults = task_faults(NAME, [*_files(GOOD), link])
+    faults = task_faults(NAME, [*_files(GOOD), link], GROUPS)
     assert faults == (
         "environment/files/latest.txt is a link that leads out of the task's folder.",
     )
@@ -277,11 +288,11 @@ def test_a_link_that_leads_out_of_the_task_folder(target: str) -> None:
 @pytest.mark.parametrize("target", ["settings.ini", "../files/./settings.ini", "../.."])
 def test_a_link_that_stays_in_the_task_folder_is_allowed(target: str) -> None:
     link = TaskFile("environment/files/latest.txt", target.encode(), False, True)
-    assert task_faults(NAME, [*_files(GOOD), link]) == ()
+    assert task_faults(NAME, [*_files(GOOD), link], GROUPS) == ()
 
 
 def test_a_file_whose_text_looks_like_a_path_out_is_not_a_link() -> None:
     plain = TaskFile(
         "environment/files/where.txt", b"/opt/reports/latest.txt", False, False
     )
-    assert task_faults(NAME, [*_files(GOOD), plain]) == ()
+    assert task_faults(NAME, [*_files(GOOD), plain], GROUPS) == ()

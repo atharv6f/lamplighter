@@ -55,7 +55,7 @@ from lamplighter.bench.run_set import (
     run_set,
 )
 from lamplighter.bench.sign_flip import SignCounts, sign_counts
-from lamplighter.bench.split import DEV_PLACES, Split, split
+from lamplighter.bench.split import DEV_PLACES, Split, split, split_added
 from lamplighter.bench.task_rules import GROUPS, PINNED_IMAGE, REQUIRED, task_faults
 from lamplighter.bench.task_set import TaskFile, task_set_hash
 from lamplighter.bench.trial_record import (
@@ -98,6 +98,7 @@ __all__ = [
     "Split",
     "TaskFile",
     "split",
+    "split_added",
     "task_faults",
     "task_set_hash",
     "COST_GUARD",
