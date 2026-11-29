@@ -156,6 +156,57 @@ def test_a_stop_for_a_root_that_waits_on_its_child_stops_both() -> None:
     assert asyncio.run(ends()) == ["cancelled"]
 
 
+def test_an_answer_waiting_when_a_stop_ends_the_child_gets_a_notice() -> None:
+    made = _service()
+
+    async def scenario() -> str:
+        child = await _until_the_child_asks(made)
+        # Your yes is steered to the child, and your stop comes before its pass.
+        await _typed(made, "y2", "yes")
+        await made.say(stop("stop1"))
+        made.loop.running.ask_stop(SESSION)
+        await made.work_until(lambda: len(made.screen.sent) == 3)
+        assert await made.loop.pending() == ()
+        return child
+
+    child = asyncio.run(scenario())
+    told = [out.text for out in made.screen.sent[1:]]
+    assert NOT_OPEN_ANSWER in told
+    assert all(out.session_id == SESSION for out in made.screen.sent[1:])
+
+    async def ends() -> list[str]:
+        events = await made.events(child)
+        return [str(e.payload["reason"]) for e in of_type(events, RUN_END)]
+
+    assert asyncio.run(ends()) == ["cancelled"]
+
+
+def test_a_second_yes_for_the_child_is_no_message_to_its_model() -> None:
+    made = _service()
+
+    async def scenario() -> str:
+        child = await _until_the_child_asks(made)
+        # Both are steered while the question is open, and the first answers it.
+        await _typed(made, "y2", "yes")
+        await _typed(made, "y3", "yes")
+        await made.work_until(lambda: len(made.screen.sent) == 3)
+        assert await made.loop.pending() == ()
+        return child
+
+    child = asyncio.run(scenario())
+    kinds = [(out.kind, out.text) for out in made.screen.sent[1:]]
+    assert ("notice", NOT_OPEN_ANSWER) in kinds
+    assert [kind for kind, _ in kinds].count("reply") == 1
+
+    async def said() -> list[object]:
+        events = await made.events(child)
+        return [e.payload["text"] for e in of_type(events, USER)]
+
+    # The child's one message is its brief.
+    (brief,) = asyncio.run(said())
+    assert brief != "yes"
+
+
 def test_after_a_restart_the_root_carries_its_child_and_shows_its_question_again() -> (
     None
 ):

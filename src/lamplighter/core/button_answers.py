@@ -32,7 +32,7 @@ NOT_OPEN_ANSWER = "That question is not open. Your answer changed nothing."
 _CANNOT_UNDO: tuple[ActionClass, ...] = ("irreversible", "external_message")
 
 # Why a message was used up without being taken as an answer.
-type NotTaken = Literal["closed", "typed", "needs_code"]
+type NotTaken = Literal["closed", "typed", "needs_code", "late"]
 
 
 def code_reason_of(
@@ -104,6 +104,8 @@ def not_taken_text(
             return needs_code_text(open_id)
         case "closed":
             return pressed_text(pressed, events)
+        case "late":
+            return NOT_OPEN_ANSWER
 
 
 def late_answer_text(inbound: Inbound, events: Sequence[Event]) -> str:
