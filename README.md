@@ -2,7 +2,7 @@
 
 Working name. An always-on personal agent that runs on a Mac. It takes chores from a phone (Telegram) or a terminal chat, runs scheduled jobs, and checks its own results.
 
-The harness is written by hand in Python, to learn how one works.
+The harness is written in Python, with Claude writing the code and its author reviewing it, to learn how one works.
 
 ## Status
 
@@ -114,6 +114,12 @@ uv run pytest -m "sandbox and not crash"
 ```
 
 They try each known way out of the sandbox and check what must still work inside it. CI runs them on a macOS runner.
+
+The sandbox checks the path a command opens, not the file behind it, so a hard link in the work folder reaches the file it names. To put a copy of a local repo in the work folder, clone it with no hard links:
+
+```
+git clone --no-hardlinks PATH ~/lamplighter-work/NAME
+```
 
 ## Bench
 

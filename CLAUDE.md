@@ -1,12 +1,12 @@
 # Lamplighter
 
-An always-on personal agent that runs on a Mac. The harness is written by hand in Python, so its author learns how one works.
+An always-on personal agent that runs on a Mac, written in Python. Claude writes the code and the author reads and reviews it, to learn how an agent harness works.
 
 ## Who writes what
 
-- The author types the code under `src/lamplighter/` himself. There, your job is to explain and review. Write or change code there only when he asks for it in that request.
-- Outside `src/lamplighter/` you write what is asked: config, CI, scripts, docs and test scaffolding.
-- When you explain a fix for code under `src/lamplighter/`, say what is wrong, why, and what kind of change fixes it. Do not paste the finished code unless he asks.
+- You write the code, including everything under `src/lamplighter/`, with its tests. You also write config, CI, scripts and docs. Do not stop to ask the author to type code.
+- Be thorough. Run `make check`, see each new test fail once with the code broken on purpose, and run a review against `REVIEW.md` with each finding fixed or answered before you call a change done.
+- The author learns from reading the code, so write it to be read: plain names, small functions, and a comment wherever the reason is not obvious.
 
 ## Check your work
 

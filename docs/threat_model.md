@@ -82,6 +82,7 @@ Each row is one way in, against one asset. "Asks" means the action waits for you
 - A page that changes what the model tells you. Taint stops actions, not words. A reply can be wrong because a page lied.
 - A program on the Mac running as you, which can read the key from the Keychain.
 - A bug in the sandbox. Apple does not document the profile language, and the sandbox's tests run on a Mac to check what it does.
+- A hard link in the work folder that was made before the run. The sandbox checks the path a command opens, not the file behind it, so such a link reads and writes a protected file. A command inside cannot make a new one to a closed file. `git clone` of a local repo makes hard links, so clone into the work folder with `--no-hardlinks`.
 - Text you paste. It does not taint, so an injection in a pasted email can choose the address of the first fetch.
 - A private session's files in the shared work folder. A later ordinary session reads them with no question, and its model is not local. Closing it needs a record of which session wrote each file.
 - A process that starts its own session. It outlives the call, though it stays inside the wall.
