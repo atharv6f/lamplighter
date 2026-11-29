@@ -7,11 +7,13 @@ long for one message, `/new`, and a long run with a compaction, a stop,
 and a polite stop of the service in the run after it.
 """
 
+import dataclasses
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
 from lamplighter.adapters import ScriptedBreak, ScriptedReply
+from lamplighter.app.config import Config
 from lamplighter.core.harness_texts import SUMMARY_INSTRUCTION
 from lamplighter.core.policy import Rule
 from lamplighter.ports import (
@@ -20,6 +22,7 @@ from lamplighter.ports import (
     ModelRequest,
     TextPart,
     ToolCallPart,
+    Usage,
 )
 from tests.crash_table.scenarios import SCENARIOS as CLASS_SCENARIOS
 from tests.crash_table.world import ClassScenario
@@ -62,6 +65,10 @@ class Said:
     twice: bool = False
 
 
+def _as_given(config: Config) -> Config:
+    return config
+
+
 def _never(request: ModelRequest) -> bool:
     del request
     return False
@@ -74,12 +81,15 @@ class ServiceScenario:
     `action_class` is the class of the scenario's first tool call, whose
     path its cells follow, or None for a scenario with no call. You press
     the button named `answer` when a question shows, `answer_after_s`
-    later, or type the code for a yes that only the code may give. You type
-    `/stop` the first time the model is asked a request that `stop_typed`
-    holds for, and the service is stopped politely, as launchd stops it,
-    the first time it is asked one that `stopped` holds for. `changes`
-    are the tools whose change a run with no kill makes, and `reaches`
-    the crash points it must pass that no class scenario passes.
+    later, or type the code for a yes that only the code may give, or type
+    `typed_answer` instead when it is set. You type `/stop` the first time
+    the model is asked a request that `stop_typed` holds for, and the
+    service is stopped politely, as launchd stops it, the first time it is
+    asked one that `stopped` holds for. `changes` are the tools whose
+    change a run with no kill makes, and `reaches` the crash points it must
+    pass that no class scenario passes. `jobs` is the text of the jobs file
+    in the store before the first process, or empty for none, and
+    `settings` changes the settings the service is given.
     """
 
     name: str
@@ -88,6 +98,7 @@ class ServiceScenario:
     choose: Choose
     rules: tuple[Rule, ...] = ()
     answer: str | None = None
+    typed_answer: str | None = None
     answer_after_s: float = 0.0
     lies: bool = False
     model_seconds: float = 0.0
@@ -95,6 +106,8 @@ class ServiceScenario:
     stopped: Asked = _never
     changes: frozenset[str] = frozenset()
     reaches: frozenset[str] = frozenset()
+    jobs: str = ""
+    settings: Callable[[Config], Config] = _as_given
 
     @property
     def stops(self) -> int:
@@ -250,9 +263,89 @@ LONG_RUN = ServiceScenario(
     ),
 )
 
+BRIEF = "Read my made-up notes."
+# Once a day, a few minutes after the world's clock starts, so the run
+# sees one time of the job.
+ONE_JOB = (
+    'v = 1\nzone = "UTC"\n[[jobs]]\nid = "notes"\ntimes = ["07:40"]\n'
+    f'brief = "{BRIEF}"\n'
+)
+# After the job's time, so the run is quiet only once its run has ended.
+BARRIER = Said("Hi.", after_s=600.0)
+
+
+def _job_or_hi(request: ModelRequest) -> ScriptedReply | ScriptedBreak:
+    # A job's text starts with a line that names its time and how it was
+    # run, which a kill changes, so it is told by its brief.
+    check_request(request)
+    said, _ = last_said(request)
+    return text("Read them." if said.endswith(f"\n{BRIEF}") else "Hello.")
+
+
+JOB_ON_TIME = ServiceScenario(
+    name="a job at its time, with a check that passes, on the jobs channel",
+    action_class=None,
+    said=(BARRIER,),
+    choose=_job_or_hi,
+    jobs=ONE_JOB,
+    reaches=frozenset({"jobs.record_tick", "jobs.move", "log.append:check_verdict"}),
+)
+
+NOTE = next(s for s in CLASS_SCENARIOS if s.name == "note, asked, no answer")
+
+TYPED_YES = ServiceScenario(
+    name="a yes typed to a question with buttons, which is not taken",
+    action_class=None,
+    said=(Said(NOTE.message),),
+    choose=answers(NOTE.script()),
+    rules=(Rule(f"ask_{NOTE.tool}", "ask", tool=NOTE.tool),),
+    typed_answer="yes",
+    reaches=frozenset({"log.append:answer_not_taken"}),
+)
+
+# 100 input tokens at $4 and 500 output tokens at $20 per million: $0.0104
+# a call, past a cap of a cent, so a run under one stops before its next.
+COSTLY = Usage(input_uncached=100, cache_read=0, cache_write=0, output=500)
+CENT = 0.01
+NOTE_CALL = ToolCallPart(id="c1", name=NOTE.tool, arguments=dict(NOTE.arguments))
+COSTLY_NOTE = ScriptedReply((NOTE_CALL,), "tool_calls", COSTLY)
+
+
+def _day_capped(config: Config) -> Config:
+    service = dataclasses.replace(config.service, daily_dollars=CENT)
+    return dataclasses.replace(config, service=service)
+
+
+def _run_capped(config: Config) -> Config:
+    run = dataclasses.replace(config.run, max_micro_dollars=int(CENT * 1_000_000))
+    return dataclasses.replace(config, run=run)
+
+
+# A daily cap ends the run as a limit, but it is the day's limit, not the
+# run's, so no `limit_hit` is saved: the end state is what is new here.
+SPENT_FOR_THE_DAY = ServiceScenario(
+    name="a run that reaches the day's spend cap part way",
+    action_class=None,
+    said=(Said(NOTE.message),),
+    choose=answers({NOTE.message: (COSTLY_NOTE, text("Used note."))}),
+    rules=(Rule(f"allow_{NOTE.tool}", "allow", tool=NOTE.tool),),
+    settings=_day_capped,
+)
+
+SPENT_FOR_THE_RUN = dataclasses.replace(
+    SPENT_FOR_THE_DAY,
+    name="a run that reaches its own spend limit part way",
+    settings=_run_capped,
+    reaches=frozenset({"log.append:limit_hit"}),
+)
+
 SCENARIOS: tuple[ServiceScenario, ...] = (
     *(of_class(scenario) for scenario in CLASS_SCENARIOS),
     TWICE_AND_LONG,
     NEW_SESSION,
     LONG_RUN,
+    JOB_ON_TIME,
+    TYPED_YES,
+    SPENT_FOR_THE_DAY,
+    SPENT_FOR_THE_RUN,
 )

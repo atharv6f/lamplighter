@@ -216,8 +216,12 @@ def messages_once(saved: Saved, seen: Seen) -> list[str]:
     ]
     every = saved.every_event()
     # A message you type is saved as what you said, or, when it answers a
-    # question, as the answer.
-    said = Tally(e.event_id for e in of(every, "user_message", "approval_answered"))
+    # question, as the answer, or, when it is a typed yes or no that a
+    # question with buttons does not take, as an answer not taken.
+    said = Tally(
+        e.event_id
+        for e in of(every, "user_message", "approval_answered", "answer_not_taken")
+    )
     started = Tally(e.cause for e in of(every, "run_started"))
     for key in dict.fromkeys(seen.given):
         row = rows.get(key)

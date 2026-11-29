@@ -18,16 +18,21 @@ from collections.abc import Iterator, Sequence
 
 import pytest
 
+from lamplighter.core.button_answers import TYPED_NOTICE
 from lamplighter.ports import session_id_for
 from tests.crash_points import PATH_POINTS, SERVICE_POINTS
 from tests.crash_table.cells import SIDES, Cell, cells_of, in_order, in_part
 from tests.faults.hook import Point
-from tests.invariants import Expected, Saved, problems
+from tests.invariants import Saved, problems
 from tests.service_table.scenarios import (
+    JOB_ON_TIME,
     LONG_RUN,
     NEW_SESSION,
     SCENARIOS,
+    SPENT_FOR_THE_DAY,
+    SPENT_FOR_THE_RUN,
     TWICE_AND_LONG,
+    TYPED_YES,
     ServiceScenario,
 )
 from tests.service_table.world import (
@@ -46,7 +51,9 @@ def wrong_in(world: ServiceWorld) -> list[str]:
     """Give each rule the world breaks, and say if work was left undone."""
     done = [] if is_done(world) else ["went_quiet: work was left undone"]
     saved = world.saved()
-    return done + new_kept(world, saved) + problems(saved, world.seen(), Expected())
+    return (
+        done + new_kept(world, saved) + problems(saved, world.seen(), world.expected())
+    )
 
 
 def new_kept(world: ServiceWorld, saved: Saved) -> list[str]:
@@ -149,6 +156,35 @@ def test_the_long_run_is_stopped_and_the_next_carries_on_past_a_polite_stop() ->
     assert world.shown[-1].text.partition("\n\n")[0] == "Hi."
 
 
+def test_the_job_runs_once_and_its_reply_is_shown_with_its_time() -> None:
+    world = calm(JOB_ON_TIME)
+    (row,) = world.saved().occurrences
+    assert (row.job_id, row.state, row.mode) == ("notes", "ok", "on_time")
+    (reply,) = [out for out in world.shown if out.text.startswith("Read them.")]
+    assert reply.stamp is not None
+    assert (reply.stamp.job_id, reply.stamp.sent_at) == ("notes", row.due_at)
+
+
+def test_a_yes_typed_to_a_question_with_buttons_runs_nothing() -> None:
+    world = calm(TYPED_YES)
+    assert TYPED_NOTICE in [out.text for out in world.shown]
+    assert world.made.started == []
+
+
+@pytest.mark.parametrize(
+    ("scenario", "detail"),
+    [(SPENT_FOR_THE_DAY, "daily_cap"), (SPENT_FOR_THE_RUN, "micro_dollars")],
+    ids=["day", "run"],
+)
+def test_a_run_past_a_spend_cap_ends_before_its_next_model_call(
+    scenario: ServiceScenario, detail: str
+) -> None:
+    world = calm(scenario)
+    (ended,) = [e for e in world.saved().every_event() if e.type == "run_end"]
+    assert ended.payload == {"reason": "limit", "detail": detail}
+    assert len(world.requests) == 1
+
+
 def test_every_cell_on_a_calls_path_is_reached_by_some_scenario() -> None:
     expected = {
         (point, action_class)
@@ -160,8 +196,6 @@ def test_every_cell_on_a_calls_path_is_reached_by_some_scenario() -> None:
 
 # The service's points that no scenario here reaches yet, and why.
 NOT_YET: dict[str, str] = {
-    "jobs.move": "no scenario sets a job yet",
-    "log.append:limit_hit": "no scenario's run reaches one of its limits",
     "outbox.mark_failed": "no scenario has Telegram refuse a send",
     "outbox.give_up": "no scenario has Telegram refuse a send",
     "executor.run": "no made-up tool runs a command",
@@ -169,7 +203,6 @@ NOT_YET: dict[str, str] = {
     "log.append:context_trimmed": "no scenario's prompt is past its model's limit",
     "log.append:context_too_large": "no scenario's prompt is past its model's limit",
     "log.append:approval_superseded": "no scenario writes while a question is open",
-    "log.append:answer_not_taken": "no scenario types yes to a question with buttons",
     "blobs.renew": "no made-up tool copies a folder",
     "log.append:undo_planned": "no scenario undoes a change yet",
     "undo.put_back": "no scenario undoes a change yet",

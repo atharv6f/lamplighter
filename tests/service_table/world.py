@@ -22,7 +22,7 @@ import shutil
 import signal
 import sqlite3
 import tempfile
-from collections.abc import AsyncGenerator, Callable, Coroutine, Sequence
+from collections.abc import AsyncGenerator, Callable, Coroutine, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -45,28 +45,35 @@ from lamplighter.adapters.sqlite import (
 from lamplighter.adapters.telegram import TelegramChannel
 from lamplighter.app.chat import Tooling
 from lamplighter.app.config import Config
-from lamplighter.app.job_ticker import run_limits
+from lamplighter.app.job_ticker import JOBS_FILE, run_limits
 from lamplighter.app.main import stores_on
 from lamplighter.app.owner import Owner, write_owner, zone_of
 from lamplighter.app.service import ServiceParts, ServiceStores, run_service
 from lamplighter.app.single_instance import lock_store
 from lamplighter.core.policy import PolicySettings
 from lamplighter.ports import (
+    END_STATES,
     BlobStore,
+    Clock,
     Failure,
+    JobLedger,
     ModelClient,
     ModelEvent,
     ModelProfile,
     ModelRequest,
+    OccurrenceRow,
+    OccurrenceState,
     Outbound,
     Secret,
     approval_code,
+    read_jobs_file,
+    utc_text,
 )
 from tests.crash_table.world import ASKED_TEXT, nothing_left
 from tests.fake_bot_api import OWNER_ID, MadeUpToken
 from tests.faults.hook import FaultHook, Passed, Point
 from tests.hex_ids import HexIds
-from tests.invariants import Saved, Seen, SeenRequest
+from tests.invariants import Expected, Jobs, Saved, Seen, SeenRequest, SeenTick
 from tests.kill_kit import Killed
 from tests.lying_tools import Lie, LyingTools
 from tests.model_by_request import ModelByRequest, model_set
@@ -126,7 +133,8 @@ class ServiceWorld:
     has ended: each process's clock starts where the last one's stopped.
     `answered` says you have given your answer to the question,
     `stop_typed` that you have typed your stop, and `stopped` that the
-    service was stopped politely.
+    service was stopped politely. `ticks` is each job tick that returned,
+    and `quiet_at` the time the world was last seen with all done.
     """
 
     root: Path
@@ -141,6 +149,8 @@ class ServiceWorld:
     shown: list[Outbound] = field(default_factory=list[Outbound])
     requests: list[ModelRequest] = field(default_factory=list[ModelRequest])
     passed: list[Passed] = field(default_factory=list[Passed])
+    ticks: list[SeenTick] = field(default_factory=list[SeenTick])
+    quiet_at: str | None = None
     answered: bool = False
     stop_typed: bool = False
     stopped: bool = False
@@ -169,7 +179,17 @@ class ServiceWorld:
             requests=tuple(
                 SeenRequest(session_of[_first_said(r)], stays, r) for r in self.requests
             ),
+            ticks=tuple(self.ticks),
+            quiet_at=self.quiet_at,
         )
+
+    def expected(self) -> Expected:
+        """Give the jobs in force through the run, from the scenario's jobs file."""
+        if not self.scenario.jobs:
+            return Expected()
+        read = read_jobs_file(self.scenario.jobs.encode(), run_limits(self.config))
+        assert not isinstance(read, Failure), read
+        return Expected(jobs=Jobs(read.zone, read.jobs))
 
     def saved(self) -> Saved:
         """Give what the store holds."""
@@ -206,14 +226,16 @@ def is_done(world: ServiceWorld) -> bool:
     """Say whether every update is taken and nothing is left to do with it.
 
     A `/new` is taken once Telegram has it confirmed, since the service
-    confirms it only after it has acted on it.
+    confirms it only after it has acted on it. A job's run is done once its
+    row is in an end state.
     """
     saved = world.saved()
     taken = {row.inbound.native_id for row in saved.inbox}
     api = world.api
     saved_ones = {native_id(u) for u in api.updates if not is_new(u)}
     acted_on = all(u.update_id < api.confirmed_below for u in api.updates if is_new(u))
-    return saved_ones <= taken and acted_on and nothing_left(saved)
+    settled = all(row.state in END_STATES for row in saved.occurrences)
+    return saved_ones <= taken and acted_on and settled and nothing_left(saved)
 
 
 def new_world(scenario: ServiceScenario) -> ServiceWorld:
@@ -224,10 +246,12 @@ def new_world(scenario: ServiceScenario) -> ServiceWorld:
     root = Path(os.path.realpath(tempfile.mkdtemp(prefix="ll", dir="/tmp")))
     config = service_config(root)
     policy = PolicySettings(approval_minutes=APPROVAL_MINUTES, rules=scenario.rules)
-    config = dataclasses.replace(config, policy=policy)
+    config = scenario.settings(dataclasses.replace(config, policy=policy))
     world = ServiceWorld(root=root, config=config, scenario=scenario)
     world.store.mkdir(mode=0o700, parents=True)
     assert write_owner(world.store, Owner(OWNER_ID, ZONE)) is None
+    if scenario.jobs:
+        (world.store / JOBS_FILE).write_text(scenario.jobs)
     world.api.on_sent = lambda body, message_id: _taken(world, body, message_id)
     start = world.now()
     for said in scenario.said:
@@ -249,10 +273,16 @@ def _answer(world: ServiceWorld, body: dict[str, Any], message_id: int) -> None:
     # yes, after it has closed. A question shown again after a kill gets no
     # second answer.
     scenario = world.scenario
-    if scenario.answer is None or world.answered or ASKED_TEXT not in body["text"]:
+    if world.answered or ASKED_TEXT not in body["text"]:
+        return
+    at = world.now() + timedelta(seconds=scenario.answer_after_s)
+    if scenario.typed_answer is not None:
+        world.answered = True
+        world.api.message(scenario.typed_answer, at)
+        return
+    if scenario.answer is None:
         return
     world.answered = True
-    at = world.now() + timedelta(seconds=scenario.answer_after_s)
     buttons = {
         button["text"].lower(): button["callback_data"]
         for row in body["reply_markup"]["inline_keyboard"]
@@ -368,7 +398,10 @@ async def _stop_when_done(world: ServiceWorld, clock: JumpingClock) -> None:
     began = clock.monotonic()
     while True:
         await clock.sleep(LOOK_S)
-        if is_done(world) or clock.monotonic() - began >= DEADLINE_S:
+        if is_done(world):
+            world.quiet_at = utc_text(clock.now())
+            break
+        if clock.monotonic() - began >= DEADLINE_S:
             break
     signal.raise_signal(signal.SIGTERM)
 
@@ -490,7 +523,8 @@ def _parts(
             blobs=CountedBlobs(stores.blobs, counter),
         )
         conversations = CountedConversations(SqliteConversations(connection), counter)
-        jobs = CountedJobs(SqliteJobLedger(connection), counter)
+        seen = _TicksSeen(SqliteJobLedger(connection), world, clock)
+        jobs = CountedJobs(seen, counter)
         return ServiceStores(counted, conversations, jobs)
 
     def telegram(secret: Secret, owner: Owner) -> TelegramChannel:
@@ -537,3 +571,48 @@ def _parts(
         code_revision=REVISION,
         pid=PID,
     )
+
+
+class _TicksSeen:
+    # The job ledger, telling the world of each tick that returned, with
+    # the horizons it saved and the wall clock at its call.
+
+    def __init__(self, inner: JobLedger, world: ServiceWorld, clock: Clock) -> None:
+        self._inner, self._world, self._clock = inner, world, clock
+
+    async def horizons(self) -> Mapping[str, str] | Failure:
+        return await self._inner.horizons()
+
+    async def newest_due(self) -> Mapping[str, str] | Failure:
+        return await self._inner.newest_due()
+
+    async def record_tick(
+        self,
+        rows: Sequence[OccurrenceRow],
+        horizons: Mapping[str, str],
+        removed: Sequence[str],
+    ) -> None | Failure:
+        wall = utc_text(self._clock.now())
+        recorded = await self._inner.record_tick(rows, horizons, removed)
+        if recorded is None:
+            self._world.ticks.append(SeenTick(dict(horizons), wall))
+        return recorded
+
+    async def unsettled(self) -> tuple[OccurrenceRow, ...] | Failure:
+        return await self._inner.unsettled()
+
+    async def move(
+        self, key: str, state: OccurrenceState, reason: str | None, at: str
+    ) -> None | Failure:
+        return await self._inner.move(key, state, reason, at)
+
+    async def rows(self, since: str, limit: int) -> tuple[OccurrenceRow, ...] | Failure:
+        return await self._inner.rows(since, limit)
+
+    async def due_between(
+        self, start: str, end: str
+    ) -> tuple[OccurrenceRow, ...] | Failure:
+        return await self._inner.due_between(start, end)
+
+    async def of_session(self, session_id: str) -> OccurrenceRow | None | Failure:
+        return await self._inner.of_session(session_id)
