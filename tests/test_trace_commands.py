@@ -346,14 +346,30 @@ def test_the_report_reads_each_sign_in_through_the_secrets_it_is_given(
     tmp_path: Path, bench: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     # Reviewed and signed in, in the folder and store the settings name.
-    reviewed(tmp_path)
+    commands = reviewed(tmp_path)
     saved(tmp_path, made_up_day().events)
     argv = ["--config", settings(tmp_path), "report", "--day", "2026-11-26"]
+    assert main(argv, secrets=commands.secrets) == 0
+    assert capsys.readouterr().out.splitlines()[-1] == "Connectors: none"
+    # The same store with no sign-in in the secrets given.
     assert main(argv, secrets=FakeSecrets({})) == 0
     assert capsys.readouterr().out.splitlines()[-2:] == [
         "Connectors:",
         "  notes needs a sign-in: lamplighter connectors sign-in notes",
     ]
+    assert bench.is_dir()
+
+
+def test_a_folder_with_no_file_named_as_a_server_sets_none_up(
+    tmp_path: Path, bench: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    saved(tmp_path, made_up_day().events)
+    folder = tmp_path / "own" / "connectors"
+    folder.mkdir(parents=True)
+    (folder / "Bad Name.toml").write_text(HTTP_FILE)
+    argv = ["--config", settings(tmp_path), "report", "--day", "2026-11-26"]
+    assert main(argv, secrets=FakeSecrets({})) == 0
+    assert capsys.readouterr().out.splitlines()[-1] == "Memory: none"
     assert bench.is_dir()
 
 

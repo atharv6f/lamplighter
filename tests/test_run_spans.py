@@ -12,6 +12,7 @@ from lamplighter.ports import (
     JsonValue,
     Span,
     TextPart,
+    ToolCallPart,
     Usage,
     span_id_for,
     trace_id_for,
@@ -266,13 +267,42 @@ def test_a_call_the_policy_or_your_answer_stopped_is_named_from_the_reply(
     run.request()
     stopped = tool_call("c1", "change_file", path="/made/up")
     run.reply(stopped, reason="tool_calls")
-    run.result(stopped, text=f"The harness said {word}.", harness=word)
+    stopped_answer(run, stopped, word, asked=word != "denied")
     run.end()
 
     span = one(run, "tool")
     assert span.name == "execute_tool change_file"
     assert span.attributes[names.TOOL_NAME] == "change_file"
     assert span.attributes[names.HARNESS_KIND] == word
+
+
+def stopped_answer(run: MadeUpRun, call: ToolCallPart, word: str, asked: bool) -> None:
+    """Save the harness's answer `word` to a call, with its question's id if asked."""
+    payload = {"call_id": call.id, "text": "Made up.", "is_error": True}
+    payload["harness"] = word
+    if asked:
+        payload["approval_id"] = "made-up-question"
+    run.add("tool_result", payload, duration_ms=30)
+
+
+def test_a_call_set_aside_with_no_question_of_its_own_is_not_named() -> None:
+    # A message sets the asked call aside, and with it every later call of
+    # the reply, which the harness never looked up.
+    run = MadeUpLog().run()
+    run.start()
+    run.request()
+    asked = tool_call("c1", "change_file", path="/made/up")
+    later = tool_call("c2", MARKER, n=1)
+    run.reply(asked, later, reason="tool_calls")
+    stopped_answer(run, asked, "superseded", asked=True)
+    stopped_answer(run, later, "superseded", asked=False)
+    run.end()
+
+    first, second = of_kind(run, "tool")
+    assert first.attributes[names.TOOL_NAME] == "change_file"
+    assert second.name == "execute_tool"
+    assert names.TOOL_NAME not in second.attributes
+    no_marker(run)
 
 
 def test_the_name_comes_from_the_intent_and_not_from_the_reply() -> None:

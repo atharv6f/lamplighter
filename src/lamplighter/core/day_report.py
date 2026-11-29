@@ -181,10 +181,10 @@ class _ConnectorCalls:
     """The day's connector calls, by server and by how each ended.
 
     A result names only its call's id, so what names the call is kept
-    until the result comes: each intent of a connector tool, and each
-    session's newest reply when it has a connector call. A name counts
-    only when the harness looked the tool up, as a span's does, so a name
-    the model made up counts for no server.
+    until the result comes, or the run ends: each intent of a connector
+    tool, and each session's newest reply when it has a connector call.
+    A name counts only when the harness looked the tool up, as a span's
+    does, so a name the model made up counts for no server.
     """
 
     replies: dict[str, Event] = field(default_factory=dict[str, Event])
@@ -215,6 +215,18 @@ class _ConnectorCalls:
             return
         how = tool_error(result.payload) or "done"
         self.outcomes.setdefault(server_of(name), Counter())[how] += 1
+
+    def run_ended(self, ended: Event) -> None:
+        # Every result of a run is saved before its end, so what names a
+        # call of that run is kept no longer: a call run again after a kill
+        # leaves its first intent behind.
+        # A session runs one run at a time, so its kept reply is this run's.
+        self.replies.pop(ended.session_id, None)
+        self.intents = {
+            key: intent
+            for key, intent in self.intents.items()
+            if (intent.session_id, intent.run_id) != (ended.session_id, ended.run_id)
+        }
 
     def lines(self) -> list[str]:
         return [
@@ -360,6 +372,7 @@ class DayReport:
             self._questions.refused[str(result.payload.get("rule_id"))] += 1
 
     def _run_end(self, ended: Event, today: bool) -> None:
+        self._connectors.run_ended(ended)
         run = self._runs.pop((ended.session_id, ended.run_id or ""), None) or _Run()
         if not today:
             return

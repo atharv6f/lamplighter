@@ -28,11 +28,17 @@ def vetted_tool_name(
     result has no harness word, the word `arguments_invalid`, or one of the
     four words of a decision or a question, and the name
     is taken from the reply only when exactly one call of it has the id.
+    A message that sets a question aside answers every open call of the
+    reply `superseded`, and the harness had looked up only the one that
+    asked, so a `superseded` result names its call only when it holds its
+    question's id.
     """
     if intents:
         return _text(intents[-1].payload, "name")
     harness = _text(result.payload, "harness")
     if harness not in _FOUND_FIRST or reply is None:
+        return None
+    if harness == "superseded" and "approval_id" not in result.payload:
         return None
     call_id = _text(result.payload, "call_id")
     named = [part for part in reply_tool_calls(reply) if part.get("id") == call_id]

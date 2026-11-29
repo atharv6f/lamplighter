@@ -429,9 +429,17 @@ def test_connector_calls_are_counted_by_server_and_how_each_ended() -> None:
     down = tool_call("c4", "calendar__list_events")
     invented = tool_call("c5", "notes__made_up")
     local = tool_call("c6", "note", n=1)
+    local_refused = tool_call("c7", "note", n=2)
     run.request()
     reply = run.reply(
-        listed, added, refused, down, invented, local, reason="tool_calls"
+        listed,
+        added,
+        refused,
+        down,
+        invented,
+        local,
+        local_refused,
+        reason="tool_calls",
     )
     answered_through(run, reply, listed)
     intent = run.intent(added, "compensable", cause=reply.event_id)
@@ -443,6 +451,8 @@ def test_connector_calls_are_counted_by_server_and_how_each_ended() -> None:
     answered_through(run, reply, invented, harness="unknown_tool", text="No such.")
     intent = run.intent(local, cause=reply.event_id)
     run.result(local, cause=intent.event_id)
+    # A refusal names its tool from the reply, and this one is no connector's.
+    answered_through(run, reply, local_refused, harness="denied", text="No.")
     run.answered()
     run.end()
 
@@ -480,4 +490,71 @@ def test_a_result_is_named_only_through_its_own_reply_or_intent() -> None:
     # A result whose cause is no kept reply and no kept intent names nothing.
     run.result(first, cause="sess-a:made-up")
     run.result(first, cause=newer.event_id)
+    assert connector_calls(log.events) == ["notes calls: done 1"]
+
+
+def test_a_made_up_name_set_aside_after_an_asked_call_counts_for_no_server() -> None:
+    log = MadeUpLog()
+    run = one_run(log)
+    asked = tool_call("c1", "notes__add_note", title="Made up.")
+    invented = tool_call("c2", "other__made_up")
+    run.request()
+    reply = run.reply(asked, invented, reason="tool_calls")
+    # A message set the question aside: every open call is answered, and
+    # only the one that asked holds its question's id.
+    for call, question in ((asked, "made-up-question"), (invented, None)):
+        payload = {"call_id": call.id, "text": "Set aside.", "is_error": True}
+        payload["harness"] = "superseded"
+        if question is not None:
+            payload["approval_id"] = question
+        run.add("tool_result", payload, cause=reply.event_id)
+    run.end()
+    assert connector_calls(log.events) == ["notes calls: superseded 1"]
+
+
+def test_two_sessions_at_once_name_each_call_through_its_own_reply() -> None:
+    log = MadeUpLog()
+    first, second = one_run(log), log.run("sess-b", "run-1")
+    second.start()
+    notes, calendar = (
+        tool_call("c1", "notes__list_notes"),
+        tool_call("c1", "calendar__list_events"),
+    )
+    first.request()
+    second.request()
+    notes_reply = first.reply(notes, reason="tool_calls")
+    calendar_reply = second.reply(calendar, reason="tool_calls")
+    first.result(notes, cause=notes_reply.event_id)
+    second.result(calendar, cause=calendar_reply.event_id, harness="denied")
+    assert connector_calls(log.events) == [
+        "calendar calls: denied 1",
+        "notes calls: done 1",
+    ]
+
+
+def test_a_call_cut_by_a_kill_counts_once_its_answer_is_saved() -> None:
+    log = MadeUpLog()
+    run = one_run(log)
+    call = tool_call("c1", "notes__add_note", title="Made up.")
+    run.request()
+    reply = run.reply(call, reason="tool_calls")
+    intent = run.intent(call, "compensable", cause=reply.event_id)
+    assert connector_calls(log.events) == []
+    # The next start answers the call that was running, through its intent.
+    run.result(call, harness="interrupted", cause=intent.event_id)
+    run.end()
+    assert connector_calls(log.events) == ["notes calls: interrupted 1"]
+
+
+def test_a_run_s_end_leaves_another_session_s_calls_named() -> None:
+    log = MadeUpLog()
+    first, second = one_run(log), log.run("sess-b", "run-1")
+    second.start()
+    call = tool_call("c1", "notes__add_note", title="Made up.")
+    first.request()
+    reply = first.reply(call, reason="tool_calls")
+    intent = first.intent(call, "compensable", cause=reply.event_id)
+    second.answered()
+    second.end()
+    first.result(call, cause=intent.event_id)
     assert connector_calls(log.events) == ["notes calls: done 1"]
