@@ -48,6 +48,7 @@ from lamplighter.app.model_set import ModelSet
 from lamplighter.app.work_bounds import MOST_DEPTH, MOST_ENTRIES, MOST_STATED_BYTES
 from lamplighter.bench import Tokens, TrialRecord, read_record, record_text
 from lamplighter.core import run_summary
+from lamplighter.core.harness_texts import EXPLORE_SYSTEM
 from lamplighter.ports import (
     BlobStore,
     Event,
@@ -55,6 +56,7 @@ from lamplighter.ports import (
     Executor,
     Failure,
     JsonObject,
+    ModelRequest,
     Plan,
     TextPart,
     ToolCallPart,
@@ -313,6 +315,24 @@ def test_a_whole_trial_writes_its_record_last_from_the_runs_own_events(
     assert (exported / "manifest.json").is_file()
     assert record.session_id == SESSION and record.code_revision == REVISION
     assert record.left_out_of_bounds is None
+
+
+def test_a_trial_run_can_start_an_explorer(tmp_path: Path) -> None:
+    def explores(request: ModelRequest) -> ScriptedReply:
+        if EXPLORE_SYSTEM in request.system:
+            return ScriptedReply((TextPart(text="Found it."),), "end", USAGE)
+        if assistant_turns(request) == 0:
+            call = ToolCallPart(id="c1", name="explore", arguments={"task": "Look."})
+            return ScriptedReply((call,), "tool_calls", USAGE)
+        return DONE
+
+    model = ModelByRequest(explores)
+    record = Trial(tmp_path).run(model)
+    assert record.run_reason == "done"
+    children = [r for r in model.requests if EXPLORE_SYSTEM in r.system]
+    assert len(children) == 1
+    # The child's report reached the parent, so the child's tools were built.
+    assert "Found it." in str(model.requests[-1].messages[-1])
 
 
 def saved_events(trial: Trial) -> tuple[Event, ...]:

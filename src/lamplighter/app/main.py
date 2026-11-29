@@ -194,8 +194,9 @@ from lamplighter.core import (
     UPCASTERS,
     described,
     front_texts,
+    offered_sub_runs,
+    run_tools,
     secret_shape,
-    with_memory,
 )
 from lamplighter.ports import (
     BlobStore,
@@ -1450,7 +1451,13 @@ def rebuild_of(config: Config) -> Rebuild:
         tools=tuple(
             entry.spec
             for entry in described(
-                with_memory(tool_entries(config), config.memory),
+                run_tools(
+                    tool_entries(config),
+                    config.memory,
+                    offered_sub_runs(config.sub_runs),
+                    config.tools.output_cap_chars,
+                    (),
+                ),
                 dict(config.own.tool_descriptions),
             )
         ),

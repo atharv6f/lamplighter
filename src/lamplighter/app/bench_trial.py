@@ -16,10 +16,12 @@ from pathlib import Path
 from lamplighter.adapters.builtin_tools import LoadableSkill, ToolSettings
 from lamplighter.adapters.container import AsRoot, ContainerExecutor
 from lamplighter.app.chat import Stores, Tooling, check_schemas, listed, run_spec
+from lamplighter.app.child_tools import ChildToolsMap
 from lamplighter.app.config import Config, load_config, read_place
 from lamplighter.app.config_record import config_from_record, record_of
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.policy_settings import check_rules
+from lamplighter.app.read_child import read_only_child
 from lamplighter.app.work_bounds import out_of_bounds
 from lamplighter.bench import (
     OUTPUT_FAULT,
@@ -203,7 +205,7 @@ def _build(
         config.tools, store.stores.blobs, executor, config.own.loadable()
     )
     check_schemas(tools)
-    check_rules(config.policy.rules, listed(tools, config.memory))
+    check_rules(config.policy.rules, listed(tools, config))
     return _Built(store, executor, Tooling(tools, executor), parts.models(config))
 
 
@@ -297,6 +299,7 @@ async def _one_run(
         observers=Observers(),
         running=RunningSessions(),
         looks_secret=stores.looks_secret,
+        child_tools=ChildToolsMap(read_only_child(built.tooling.tools)),
     )
     ended = await run_turn(SESSION, spec, deps)
     if isinstance(ended, Waiting):

@@ -10,6 +10,7 @@ from pathlib import Path
 import httpx
 import pytest
 
+from lamplighter.adapters import ScriptedReply
 from lamplighter.adapters.telegram import TelegramChannel
 from lamplighter.adapters.telegram.text import REPEAT_LINE
 from lamplighter.app import service as service_module
@@ -29,8 +30,16 @@ from lamplighter.app.service import (
 )
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.ticker import SETTLED_S, TICK_S
-from lamplighter.ports import Failure, Secret
+from lamplighter.core.harness_texts import EXPLORE_SYSTEM
+from lamplighter.ports import (
+    Failure,
+    ModelRequest,
+    Secret,
+    TextPart,
+    ToolCallPart,
+)
 from tests.fake_bot_api import MadeUpToken
+from tests.model_by_request import assistant_turns
 from tests.service_kit import (
     PID,
     Served,
@@ -340,3 +349,24 @@ def test_a_stop_past_its_bound_ends_the_commands_and_still_exits_0(
     assert asyncio.run(scene(made)) == 0
     # A stop past its bound is still polite: the count of starts is emptied.
     assert starts_in(made.folder) == []
+
+
+def _explores(request: ModelRequest) -> ScriptedReply:
+    # The parent starts one explorer, whose report the parent then answers with.
+    turn = assistant_turns(request)
+    if EXPLORE_SYSTEM in request.system:
+        return ScriptedReply((TextPart(text="Found it."),), "end")
+    if turn == 0:
+        call = ToolCallPart(id="c1", name="explore", arguments={"task": "Look."})
+        return ScriptedReply((call,), "tool_calls")
+    return ScriptedReply((TextPart(text="Answer 1."),), "end")
+
+
+def test_a_run_of_the_service_can_start_an_explorer(short_tmp: Path) -> None:
+    made = served(short_tmp, _explores)
+    assert asyncio.run(answered_then_stopped(made)) == 0
+    children = [r for r in made.model.requests if EXPLORE_SYSTEM in r.system]
+    assert len(children) == 1
+    # The child's report reached the parent, so its tools were built.
+    parent = made.model.requests[-1]
+    assert "Found it." in str(parent.messages[-1])

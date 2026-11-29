@@ -181,13 +181,21 @@ recall_max = 10
 # The most facts one run may propose. The rest are refused.
 max_per_run = 10
 
+# Sub-runs: a run may start a child run, on a session of its own, that
+# looks into the work folder with tools that only read, and reports back.
+[sub_runs]
+# The most sub-runs one run may start. 0 offers none. Each child counts
+# towards daily_runs, and its spending towards its parent's limits.
+max_per_run = 4
+
 # Where spans go. Phoenix runs on this Mac: start it with scripts/phoenix/start.sh.
 [service]
 # The most the service spends on model calls in one UTC day, in dollars,
 # written with a point, such as 3.0.
 # A run past it ends before its next model call and says why.
 daily_dollars = 3.0
-# The most runs the service starts in one UTC day.
+# The most runs the service starts in one UTC day. A sub-run's child is a
+# run of its own, so each one counts here as well as its parent.
 daily_runs = 100
 
 [traces]

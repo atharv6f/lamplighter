@@ -12,18 +12,19 @@ from typing import NoReturn, TextIO
 
 from lamplighter.adapters import TerminalChannel
 from lamplighter.adapters.socket_terminal import SOCKET_FILE
+from lamplighter.app.child_tools import ChildToolsMap
 from lamplighter.app.config import Config
 from lamplighter.app.config_record import config_record
 from lamplighter.app.ctrl_c import CtrlC
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.progress import progress_lines
+from lamplighter.app.read_child import read_only_child
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.socket_client import attach
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.core import (
     DailyCaps,
     Deps,
-    MemorySettings,
     RunningSessions,
     RunSpec,
     SessionRoots,
@@ -32,14 +33,15 @@ from lamplighter.core import (
     config_id,
     drive,
     front_texts,
+    offered_sub_runs,
     pass_to_the_end,
     project_while_open,
     run_intake,
+    run_tools,
     session_is_private,
     take,
     unfinished_work,
     unsupported,
-    with_memory,
 )
 from lamplighter.ports import (
     BlobStore,
@@ -246,7 +248,7 @@ def _open_and_serve(
         tooling = build(stores.blobs)
         check_schemas(tooling.tools)
         try:
-            check_rules(config.policy.rules, listed(tooling.tools, config.memory))
+            check_rules(config.policy.rules, listed(tooling.tools, config))
         except ValueError as wrong:
             # A rule that fits no tool, or a tool with a memory tool's name,
             # is a mistake in the settings file.
@@ -325,6 +327,7 @@ async def _serve(
             config.service.daily_runs,
         ),
         undoer=tooling.undoer,
+        child_tools=ChildToolsMap(read_only_child(tooling.tools)),
     )
     projector = TraceProjector(stores.log, parts.sink, parts.cursor)
     failed = await _talk(
@@ -520,13 +523,20 @@ async def _wall_is_down(config: Config, executor: Executor) -> Failure | None:
     return None
 
 
-def listed(tools: ToolProvider, memory: MemorySettings) -> dict[str, ToolEntry]:
-    """Give the entry of each tool a run lists by its name, memory's with them.
+def listed(tools: ToolProvider, config: Config) -> dict[str, ToolEntry]:
+    """Give the entry of each tool a run on these settings lists, by its name.
 
-    Raises ValueError when memory is on and a tool has the name of one of
-    memory's tools.
+    Memory's tools and each offered sub-run's are with them. Raises
+    ValueError when two of them share a name.
     """
-    return {entry.spec.name: entry for entry in with_memory(tools.list_tools(), memory)}
+    entries = run_tools(
+        tools.list_tools(),
+        config.memory,
+        offered_sub_runs(config.sub_runs),
+        config.tools.output_cap_chars,
+        (),
+    )
+    return {entry.spec.name: entry for entry in entries}
 
 
 def check_schemas(tools: ToolProvider) -> None:
@@ -564,6 +574,7 @@ def run_spec(
     tools = tooling.tools.list_tools()
     tool_settings = dataclasses.asdict(config.tools)
     own = config.own
+    offered = offered_sub_runs(config.sub_runs)
     return RunSpec(
         config_id=config_id(
             config.models,
@@ -577,6 +588,8 @@ def run_spec(
             own.files,
             config.policy,
             config.memory,
+            config.sub_runs,
+            offered,
         ),
         portable_config_id=(
             config_record_id(config_record(config))
@@ -605,6 +618,9 @@ def run_spec(
         kind="chat",
         memory=config.memory if config.memory.enabled else None,
         tool_descriptions=own.tool_descriptions,
+        sub_runs=offered,
+        max_sub_runs=config.sub_runs.max_per_run,
+        sub_run_output_cap=config.tools.output_cap_chars,
     )
 
 

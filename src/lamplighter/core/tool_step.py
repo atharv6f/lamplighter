@@ -271,10 +271,12 @@ def _harness_text(
             | "superseded"
             | "sub_run_cap"
             | "sub_run_no_budget"
+            | "sub_run_cannot_ask"
         ):
             # The effect step writes the first, with the tool's own failure,
-            # the approval step the next three, with the rule or the
-            # question, and a sub-run's start the last two, with its count.
+            # the approval step the next three and the last, with the rule
+            # or the question, and a sub-run's start the two between, with
+            # its count.
             raise ValueError(f"a call is never answered {harness} by the loop")
 
 

@@ -1,4 +1,4 @@
-"""The config ids: one hash over the eleven parts of a run, and one without its place.
+"""The config ids: one hash over the thirteen parts of a run, and one without its place.
 
 Each pinned value was checked by running sha256sum on the saved JSON text.
 """
@@ -15,6 +15,7 @@ from lamplighter.core import (
     Route,
     Rule,
     RunSettings,
+    SubRunSettings,
     config_id,
 )
 from lamplighter.ports import JsonObject, ModelProfile, ToolEntry, ToolSpec
@@ -128,10 +129,12 @@ POLICY = PolicySettings(
 MEMORY = MemorySettings(
     enabled=True, max_index_tokens=2_000, recall_max=10, max_per_run=10
 )
-# Worked out once from the saved JSON text of the eleven, checked by running
+SUB_RUNS = SubRunSettings(max_per_run=4)
+OFFERED = ("explore",)
+# Worked out once from the saved JSON text of the thirteen, checked by running
 # sha256sum on that text, and pinned here, so a change to how the id is
 # made shows up as a change to this value.
-PINNED = "1653afd09b11a53f7b672afd8eff390cd83058092e1004ed6113c50716b33fe6"
+PINNED = "2237049e93c3c2e9e57085f0bba69fa8472d948d5feff01965e4ed75ff642790"
 
 
 def made(
@@ -146,6 +149,8 @@ def made(
     own_files: tuple[tuple[str, str], ...] = OWN_FILES,
     policy: PolicySettings = POLICY,
     memory: MemorySettings = MEMORY,
+    sub_runs: SubRunSettings = SUB_RUNS,
+    offered: tuple[str, ...] = OFFERED,
 ) -> str:
     return config_id(
         models,
@@ -159,6 +164,8 @@ def made(
         own_files,
         policy,
         memory,
+        sub_runs,
+        offered,
     )
 
 
@@ -259,7 +266,7 @@ def memories_changed() -> list[MemorySettings]:
     ]
 
 
-def test_a_change_to_any_of_the_eleven_gives_another_id() -> None:
+def test_a_change_to_any_of_the_thirteen_gives_another_id() -> None:
     changed = [
         *(made(models=models) for models in models_changed()),
         *(made(routes=routes) for routes in routes_changed()),
@@ -288,6 +295,9 @@ def test_a_change_to_any_of_the_eleven_gives_another_id() -> None:
         *(made(own_files=files) for files in own_files_changed()),
         *(made(policy=policy) for policy in policies_changed()),
         *(made(memory=memory) for memory in memories_changed()),
+        made(sub_runs=SubRunSettings(max_per_run=3)),
+        made(offered=()),
+        made(offered=("explore", "read_pages")),
     ]
     assert made() not in changed
     assert len(set(changed)) == len(changed)
