@@ -256,6 +256,46 @@ def test_a_missing_capability_answer_to_the_probe_never_falls_back() -> None:
     assert (opened_.kind, opened_.code) == ("protocol_error", -32021)
 
 
+def refused_connection(sent: httpx.Request) -> httpx.Response:
+    raise httpx.ConnectError("made-up refusal", request=sent)
+
+
+def needs_sign_in(sent: httpx.Request) -> httpx.Response:
+    return httpx.Response(401)
+
+
+def asks_a_wait(sent: httpx.Request) -> httpx.Response:
+    return httpx.Response(429, headers={"Retry-After": "7"})
+
+
+@pytest.mark.parametrize(
+    ("answer", "kind"),
+    [
+        (needs_sign_in, "sign_in_needed"),
+        (asks_a_wait, "throttled"),
+        (refused_connection, "unreachable"),
+    ],
+    ids=["sign-in", "wait", "no connection"],
+)
+def test_a_probe_that_cannot_reach_the_server_ends_the_opening_with_no_handshake(
+    answer: Callable[[httpx.Request], httpx.Response], kind: str
+) -> None:
+    methods: list[str] = []
+
+    async def handler(sent: httpx.Request) -> httpx.Response:
+        methods.append(json.loads(sent.content)["method"])
+        return answer(sent)
+
+    async def scenario() -> SessionFailure | None:
+        transport = HttpTransport(URL, httpx.MockTransport(handler))
+        return await McpSession(transport, "made-up", "0", 5).open()
+
+    opened_ = run(scenario)
+    assert isinstance(opened_, SessionFailure) and opened_.kind == kind
+    # Says nothing of the revision, so the legacy handshake is not tried.
+    assert methods == ["server/discover"]
+
+
 # The status table.
 
 
