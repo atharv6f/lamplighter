@@ -171,6 +171,20 @@ def test_a_5xx_or_an_answer_that_is_not_as_documented_takes_the_effect_given(
     assert found.message == "Telegram did not answer as it should."
 
 
+@pytest.mark.parametrize("if_cut_off", ["unknown", "none"])
+def test_an_answer_not_in_the_encoding_it_names_takes_the_effect_given(
+    if_cut_off: FailureEffect,
+) -> None:
+    found = failure_of(
+        lambda api: api.answer_raw(
+            "sendMessage", 200, "made-up, not gzip", {"Content-Encoding": "gzip"}
+        ),
+        if_cut_off=if_cut_off,
+    )
+    assert (found.kind, found.effect) == ("unavailable", if_cut_off)
+    assert found.message == "Telegram did not answer as it should."
+
+
 @pytest.mark.parametrize(
     "token",
     [

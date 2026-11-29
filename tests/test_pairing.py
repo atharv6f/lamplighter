@@ -304,6 +304,24 @@ def test_a_copy_left_by_a_kill_is_made_yours_alone_before_it_is_written(
     assert read_owner(tmp_path) == Owner(telegram_user_id=5, zone="UTC")
 
 
+def test_an_owner_file_the_drive_refuses_is_said_and_not_paired(
+    session: Session,
+) -> None:
+    # A folder in the file's place makes the rename fail, even for root.
+    (session.folder / OWNER_FILE).mkdir()
+    session.later(lambda api: api.message(CODE))
+    assert session.run() == 1
+    assert "could not be saved" in session.errors.getvalue()
+    assert PAIRED not in session.out.getvalue().splitlines()
+    assert session.api.calls_of("sendMessage") == []
+
+
+def test_a_folder_that_is_not_there_is_unavailable(tmp_path: Path) -> None:
+    found = write_owner(tmp_path / "gone", Owner(telegram_user_id=5, zone="UTC"))
+    assert isinstance(found, Failure)
+    assert (found.kind, found.effect) == ("unavailable", "unknown")
+
+
 def test_no_owner_file_is_no_owner(tmp_path: Path) -> None:
     assert read_owner(tmp_path) is None
 

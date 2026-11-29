@@ -158,7 +158,7 @@ async def current_is(setting: Setting, session: str) -> None:
     assert await setting.conversations.set_current(CHANNEL, CHAT, session) is None
 
 
-# Row 1 and 2: a press.
+# A press of a question.
 
 
 def test_a_press_goes_to_the_session_of_its_question(setting: Setting) -> None:
@@ -181,7 +181,7 @@ def test_a_press_of_a_question_never_asked_is_dropped(setting: Setting) -> None:
     assert routed_to(setting, press("c:p1", approval_id="fedcba9876543210")) is None
 
 
-# Row 3: a typed code.
+# A typed code.
 
 
 def test_a_typed_code_goes_to_its_questions_session_even_a_jobs(
@@ -233,6 +233,8 @@ def test_a_code_forwarded_or_given_as_a_command_is_not_the_code(
     code = approval_code(APPROVAL)
     forwarded = chat("m:5550123:1", code, outside=True)
     assert routed_to(setting, forwarded) == "sess-current"
+    stopping = dataclasses.replace(command("m:5550123:2", "stop"), text=code)
+    assert routed_to(setting, stopping) == "sess-current"
 
 
 def test_two_open_questions_with_one_code_match_neither(setting: Setting) -> None:
@@ -259,12 +261,14 @@ def _two_ids_with_one_code() -> tuple[str, str]:
     raise AssertionError("no two ids share a code")
 
 
-# Rows 4 and 5: a reply.
+# A reply.
 
 
 def test_a_reply_to_a_message_shown_goes_to_that_messages_session(
     setting: Setting,
 ) -> None:
+    # Even a stop: the message it replies to names its run over the one working.
+    setting.working[CHANNEL] = JOB_SESSION
     run(a_reply_shown(setting, "sess-earlier", "m:5550123:70"))
     run(a_message_saved(setting, "sess-other", "m:5550123:70"))
     run(current_is(setting, "sess-current"))
@@ -289,7 +293,7 @@ def test_a_reply_to_a_message_nobody_knows_goes_to_the_current_session(
     assert routed_to(setting, replying) == "sess-current"
 
 
-# Row 6: a stop.
+# A stop.
 
 
 def test_a_stop_nothing_else_places_goes_to_the_run_that_is_working(
@@ -316,7 +320,7 @@ def test_a_stop_with_no_run_working_goes_to_the_current_session(
     assert routed_to(setting, command("m:5550123:3", "stop")) == "sess-current"
 
 
-# Rows 7 and 8: the current session, or a new one.
+# The current session, or a new one.
 
 
 def test_a_message_with_no_other_place_starts_a_session_saved_as_current(

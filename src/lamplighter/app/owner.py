@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from lamplighter.adapters.drive import flush_folder, write_flushed
 from lamplighter.ports import Failure
 
 OWNER_FILE = "owner.toml"
@@ -56,31 +57,32 @@ def read_owner(folder: Path) -> Owner | None | Failure:
     return Owner(telegram_user_id=user_id, zone=zone)
 
 
-def write_owner(folder: Path, owner: Owner) -> None:
+def write_owner(folder: Path, owner: Owner) -> None | Failure:
     """Save the owner, readable by you alone, replacing any file before.
 
     A new copy is written and forced to the drive, then renamed over the old
-    one, so a kill leaves either the old file or the new one whole.
+    one, so a kill leaves either the old file or the new one whole. A drive
+    that refuses the write is `unavailable`, and the old file, if any, stays.
     """
     text = (
         f'v = 1\ntelegram_user_id = {owner.telegram_user_id}\nzone = "{owner.zone}"\n'
     )
-    path = folder / OWNER_FILE
     fresh = folder / f"{OWNER_FILE}.new"
-    held = os.open(fresh, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     try:
-        # A copy left by a kill keeps its own mode when it is opened again.
-        os.fchmod(held, 0o600)
-        os.write(held, text.encode("utf-8"))
-        os.fsync(held)
-    finally:
-        os.close(held)
-    os.replace(fresh, path)
-    folder_handle = os.open(folder, os.O_RDONLY)
-    try:
-        os.fsync(folder_handle)
-    finally:
-        os.close(folder_handle)
+        # A copy left by a kill would keep its own mode if it were opened
+        # again, so it goes, and the new copy is made 0600.
+        fresh.unlink(missing_ok=True)
+        write_flushed(fresh, text.encode("utf-8"))
+        os.replace(fresh, folder / OWNER_FILE)
+        flush_folder(folder)
+    except OSError as error:
+        return Failure(
+            kind="unavailable",
+            effect="unknown",
+            message=f"{folder / OWNER_FILE} could not be saved: {error.strerror}.",
+            source=_SOURCE,
+        )
+    return None
 
 
 def _invalid(message: str) -> Failure:

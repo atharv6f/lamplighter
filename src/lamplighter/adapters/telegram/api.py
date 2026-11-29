@@ -112,6 +112,12 @@ class BotApi:
             return _failure(
                 "unavailable", if_cut_off, "The connection to Telegram was lost."
             )
+        except httpx.DecodingError:
+            # An answer came, so the call reached Telegram, but its body was
+            # not in the encoding it named.
+            return _failure(
+                "unavailable", if_cut_off, "Telegram did not answer as it should."
+            )
         return _answer(response, if_cut_off)
 
 

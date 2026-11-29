@@ -154,9 +154,15 @@ class FakeBotApi:
         planned = Planned(status, json.dumps(answer), headers or {})
         self._plan(method, [planned] * times)
 
-    def answer_raw(self, method: str, status: int, text: str) -> None:
+    def answer_raw(
+        self,
+        method: str,
+        status: int,
+        text: str,
+        headers: dict[str, str | bytes] | None = None,
+    ) -> None:
         """Plan an answer to the next call of a method, with this body text."""
-        self._plan(method, [Planned(status, text)])
+        self._plan(method, [Planned(status, text, headers or {})])
 
     def break_with(self, method: str, error: Exception) -> None:
         """Plan an HTTP library error for the next call of a method."""

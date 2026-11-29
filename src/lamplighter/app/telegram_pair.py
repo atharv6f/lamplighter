@@ -99,7 +99,11 @@ async def _pair_with(bot: PairingBot, folder: Path, zone: str, parts: PairParts)
     if parts.ask(CONFIRM).strip() != "y":
         print(NOT_PAIRED, file=parts.out)
         return 1
-    write_owner(folder, Owner(telegram_user_id=found.user_id, zone=zone))
+    saved = write_owner(folder, Owner(telegram_user_id=found.user_id, zone=zone))
+    if isinstance(saved, Failure):
+        # Not "nothing was changed": the copy may have replaced the old file.
+        print(saved.message, file=parts.errors)
+        return 1
     finished = await bot.finish(found)
     if isinstance(finished, Failure):
         # The pairing is saved. Only the line in the chat is missing.
