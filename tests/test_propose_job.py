@@ -2,6 +2,7 @@
 
 import asyncio
 import dataclasses
+from collections.abc import Mapping
 from pathlib import Path
 
 from lamplighter.adapters import JobProposals, ScriptedReply
@@ -9,7 +10,9 @@ from lamplighter.adapters.in_memory import InMemoryJobLedger
 from lamplighter.adapters.job_proposal import (
     NO_ZONE,
     NOT_WRITABLE,
+    OLD_FILE_PROBLEM,
     PROPOSE_JOB,
+    added_as_written,
 )
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.core import TurnEnd, Waiting, run_turn
@@ -172,12 +175,88 @@ def test_a_value_no_job_holds_is_refused(tmp_path: Path) -> None:
     assert not (tmp_path / "jobs.toml").exists()
 
 
-def test_a_file_that_does_not_read_is_left_alone(tmp_path: Path) -> None:
-    broken = OLD + "times = 5\n"
-    (tmp_path / "jobs.toml").write_text(broken)
-    found = refused(propose(tool(tmp_path), proposed()))
-    assert found.startswith("jobs.toml: ")
-    assert (tmp_path / "jobs.toml").read_text() == broken
+def test_a_file_that_does_not_read_is_left_alone_and_its_jobs_unnamed(
+    tmp_path: Path,
+) -> None:
+    # Its problem would name the private job, and the result goes to the model.
+    private = (
+        '[[jobs]]\nid = "diary"\ntimes = ["21:00"]\nbrief = "Read my diary."\n'
+        'private = true\nchannel = "terminal"\nmax_steps = 0\n'
+    )
+    for broken in (
+        (OLD + private).encode(),
+        OLD.replace("\n", "\r").encode(),
+        OLD.encode() + b"# \xff\n",
+    ):
+        (tmp_path / "jobs.toml").write_bytes(broken)
+        found = refused(propose(tool(tmp_path), proposed()))
+        assert found == OLD_FILE_PROBLEM
+        assert (tmp_path / "jobs.toml").read_bytes() == broken
+
+
+def test_the_old_file_is_kept_byte_for_byte(tmp_path: Path) -> None:
+    windows = OLD.replace("\n", "\r\n").encode()
+    (tmp_path / "jobs.toml").write_bytes(windows)
+    assert propose(tool(tmp_path), proposed()) == saved("evening-walk")
+    assert (tmp_path / "jobs.toml").read_bytes().startswith(windows)
+
+
+def test_a_new_text_is_taken_only_as_the_old_with_the_one_job_added() -> None:
+    job: JsonObject = {"id": "evening-walk", "once": "2030-01-01 09:00", "brief": "Hi."}
+    table = '[[jobs]]\nid = "evening-walk"\nonce = "2030-01-01 09:00"\nbrief = "Hi."\n'
+    assert added_as_written(OLD, OLD + table, job)
+    # A brief that closed its own string and planted a second job.
+    planted = table + '[[jobs]]\nid = "planted"\nonce = "2030-01-01 09:00"\n'
+    assert not added_as_written(OLD, OLD + planted + 'brief = "x"\n', job)
+    # Or a key of its own.
+    assert not added_as_written(OLD, OLD + table + "enabled = false\n", job)
+    # Or a change to the top level.
+    moved = OLD.replace("Pacific/Auckland", "UTC")
+    assert not added_as_written(OLD, moved + table, job)
+    # Or to a job already there.
+    assert not added_as_written(OLD, OLD.replace("07:30", "08:30") + table, job)
+
+
+def test_a_save_of_yours_while_the_ledger_is_read_is_kept(tmp_path: Path) -> None:
+    jobs = tmp_path / "jobs.toml"
+    jobs.write_text(OLD)
+    yours = OLD + '\n[[jobs]]\nid = "yours"\nonce = "2030-01-01 09:00"\nbrief = "Hi."\n'
+
+    class SavedMeanwhile(InMemoryJobLedger):
+        async def newest_due(self) -> Mapping[str, str] | Failure:
+            # You save the file by hand while the tool waits on the ledger.
+            jobs.write_text(yours)
+            return await super().newest_due()
+
+    assert propose(tool(tmp_path, ledger=SavedMeanwhile()), proposed()) == saved(
+        "evening-walk"
+    )
+    assert jobs.read_text().startswith(yours)
+
+
+def test_the_probe_cannot_be_answered_while_its_apply_is_in_flight(
+    tmp_path: Path,
+) -> None:
+    held = asyncio.Event()
+
+    class HeldLedger(InMemoryJobLedger):
+        async def newest_due(self) -> Mapping[str, str] | Failure:
+            await held.wait()
+            return await super().newest_due()
+
+    made = tool(tmp_path, ledger=HeldLedger())
+
+    async def both() -> tuple[bool | None, bool | None]:
+        plan = await made.plan(PROPOSE_JOB, proposed())
+        assert isinstance(plan, Plan) and plan.probe is not None
+        applying = asyncio.ensure_future(made.apply(PROPOSE_JOB, proposed(), plan))
+        await asyncio.sleep(0)
+        during = await made.check(plan.probe)
+        held.set()
+        assert await applying == saved("evening-walk")
+        return during, await made.check(plan.probe)
+
+    assert asyncio.run(both()) == (None, True)
 
 
 def test_a_ledger_that_cannot_be_read_writes_nothing(tmp_path: Path) -> None:

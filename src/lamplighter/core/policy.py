@@ -17,7 +17,8 @@ TAINTED_OUTWARD = "tainted_outward"
 STANDING_FLAGS = "standing_flags"
 TAINTED_STANDING = "tainted_standing"
 STANDING_CHANGE = "standing_change"
-# The rules that ask about a standing tool: only those two ever do.
+# The two rules the standing step asks with. A standing tool that is also
+# outward, in a tainted session, is asked by tainted_outward first.
 STANDING_RULES = (TAINTED_STANDING, STANDING_CHANGE)
 NO_RULE = "no_rule"
 POLICY_ERROR = "policy_error"

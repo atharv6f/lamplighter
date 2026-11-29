@@ -1,12 +1,15 @@
 """A job in the running service: claimed at its time, run, delivered and settled."""
 
 import asyncio
+import dataclasses
 import sqlite3
 from pathlib import Path
 
 from lamplighter.adapters import ScriptedReply
+from lamplighter.adapters.in_memory import InMemoryJobLedger
 from lamplighter.adapters.sqlite import SqliteEventLog, SqliteJobLedger, open_database
 from lamplighter.app.job_ticker import JOBS_FILE, LAST_GOOD_FILE, PROBLEM_NOTICE
+from lamplighter.app.main import service_parts
 from lamplighter.app.service import run_service
 from lamplighter.core import UPCASTERS
 from lamplighter.ports import (
@@ -14,15 +17,25 @@ from lamplighter.ports import (
     USER_MESSAGE,
     Event,
     Failure,
+    JobLedger,
+    JsonObject,
     ModelRequest,
     OccurrenceRow,
+    Plan,
+    ToolProvider,
+    ToolResult,
 )
+from tests.fake_clock import FakeClock
+from tests.model_by_request import ModelByRequest, model_set
+from tests.redaction_kit import NO_SECRETS
 from tests.service_kit import (
+    ZONE,
     Served,
     answers,
     ended,
     sent_starting,
     served,
+    service_config,
     stop_politely,
     until_in_time,
 )
@@ -138,3 +151,67 @@ def test_at_start_the_last_good_jobs_are_in_force_and_telegram_names_none(
         "Next: a private job at 16:45 Fri.",
         "jobs.toml has a problem.",
     ]
+
+
+def _job_tool_given(folder: Path, paired: bool) -> tuple[JobLedger, str | None]:
+    """Start the service, and return what its job tool was built from."""
+    made = served(folder, paired=paired)
+    given: list[tuple[JobLedger, str | None]] = []
+    build = made.parts.job_tools
+
+    def recorded(ledger: JobLedger, zone: str | None) -> ToolProvider:
+        given.append((ledger, zone))
+        return build(ledger, zone)
+
+    parts = dataclasses.replace(made.parts, job_tools=recorded)
+
+    async def scene() -> int:
+        running = asyncio.ensure_future(run_service(made.config, parts))
+        await until_in_time(lambda: bool(given), made.clock, "build its tools")
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scene()) == 0
+    (only,) = given
+    return only
+
+
+def test_the_job_tool_gets_the_store_s_ledger_and_your_zone_or_none(
+    short_tmp: Path,
+) -> None:
+    ledger, zone = _job_tool_given(short_tmp / "paired", paired=True)
+    assert isinstance(ledger, SqliteJobLedger) and zone == ZONE
+    ledger, zone = _job_tool_given(short_tmp / "alone", paired=False)
+    assert isinstance(ledger, SqliteJobLedger) and zone is None
+
+
+def test_main_builds_the_job_tool_on_the_store_with_the_run_limits(
+    short_tmp: Path,
+) -> None:
+    config = service_config(short_tmp)
+    models = model_set(config, ModelByRequest(answers, FakeClock()))
+    built = service_parts(config, models, None, None, NO_SECRETS, FakeClock())
+    jobs = built.job_tools(InMemoryJobLedger(), "Pacific/Auckland")
+    store = Path(config.store.dir)
+    store.mkdir(parents=True, exist_ok=True)
+    arguments: JsonObject = {
+        "id": "made-up",
+        "once": "2030-01-01 09:00",
+        "brief": "Hi.",
+        "private": False,
+        "outside": False,
+    }
+
+    async def proposed(fields: JsonObject) -> object:
+        plan = await jobs.plan("propose_job", fields)
+        assert isinstance(plan, Plan)
+        return await jobs.apply("propose_job", fields, plan)
+
+    over = {**arguments, "max_steps": config.run.max_steps + 1}
+    found = asyncio.run(proposed(over))
+    assert isinstance(found, ToolResult) and "max_steps" in found.text
+    found = asyncio.run(proposed(arguments))
+    assert isinstance(found, ToolResult) and not found.is_error
+    assert (
+        (store / JOBS_FILE).read_text().startswith('v = 1\nzone = "Pacific/Auckland"\n')
+    )

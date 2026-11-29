@@ -29,6 +29,10 @@ NO_ZONE = (
     "No time zone is set. Run lamplighter telegram pair, or write jobs.toml by hand."
 )
 NOT_AS_WRITTEN = "jobs.toml: the new job did not read back as it was written."
+OLD_FILE_PROBLEM = (
+    "jobs.toml has a problem, so no job can be added until it is fixed."
+    " lamplighter jobs check on the Mac shows it."
+)
 NOT_WRITABLE = (
     "A job holds only text, numbers, true or false, and lists of text."
     " Give its fields as those."
@@ -118,6 +122,9 @@ class JobProposals:
         self._zone = zone
         self._limits = limits
         self._ledger = ledger
+        # The ids whose apply has started and not ended, which `check`
+        # cannot answer for yet.
+        self._applying: set[str] = set()
 
     def list_tools(self) -> tuple[ToolEntry, ...]:
         """Give the tool's entry: a change that cannot be undone, which stands."""
@@ -160,16 +167,50 @@ class JobProposals:
         """Add the job to the file, or change nothing and say why."""
         del name, plan
         job_id = str(arguments.get("id"))
+        self._applying.add(job_id)
+        try:
+            return await self._added(job_id, arguments)
+        finally:
+            self._applying.discard(job_id)
+
+    async def check(self, probe: JsonObject) -> bool | None:
+        """Say whether the probe's job is in the file, or None for another probe.
+
+        None too while the job's apply is in flight, as the port asks.
+        """
+        mine = probe.get("kind") == _PROBE_KIND and probe.get("path") == str(self._file)
+        if not mine or probe.get("id") in self._applying:
+            return None
+        try:
+            data = self._file.read_bytes()
+        except FileNotFoundError:
+            return False
+        except OSError:
+            return None
+        read = read_jobs_file(data, self._limits)
+        if isinstance(read, Failure):
+            # A file that does not read cannot say whether the job is in it.
+            return None
+        return probe.get("id") in {job.id for job in read.jobs}
+
+    async def _added(self, job_id: str, arguments: JsonObject) -> ToolResult | Failure:
+        # The ledger is read first, so nothing waits between the file's
+        # read and its write, where a save of yours could be overwritten.
+        newest = await self._ledger.newest_due()
+        if isinstance(newest, Failure):
+            return newest
         old = self._old_text()
         if isinstance(old, ToolResult):
             return old
         in_force = read_jobs_file(old.encode("utf-8"), self._limits)
         if isinstance(in_force, Failure):
-            # A job is added only to a file that reads as the service reads it.
-            return _refused(in_force.message)
-        used = await self._used({job.id for job in in_force.jobs}, job_id)
-        if used is not None:
-            return used
+            # A job is added only to a file that reads as the service reads
+            # it. Its problem may name a private job, so it is not repeated.
+            return _refused(OLD_FILE_PROBLEM)
+        if job_id in {job.id for job in in_force.jobs} or job_id in newest:
+            # An id is never used again, so a new job never takes an old
+            # one's rows in the ledger.
+            return _refused(f"The id {job_id} was used before. Pick a new one.")
         new = _with_job(old, arguments)
         if new is None:
             return _refused(NOT_WRITABLE)
@@ -192,57 +233,41 @@ class JobProposals:
             effect="done",
         )
 
-    async def check(self, probe: JsonObject) -> bool | None:
-        """Say whether the probe's job is in the file, or None for another probe."""
-        if probe.get("kind") != _PROBE_KIND or probe.get("path") != str(self._file):
-            return None
+    def _old_text(self) -> str | ToolResult:
+        # The file as it is, byte for byte, or a new one's first lines in the
+        # zone known. Bytes, not text mode, so no line ending is changed.
         try:
             data = self._file.read_bytes()
-        except FileNotFoundError:
-            return False
-        except OSError:
-            return None
-        read = read_jobs_file(data, self._limits)
-        if isinstance(read, Failure):
-            # A file that does not read cannot say whether the job is in it.
-            return None
-        return probe.get("id") in {job.id for job in read.jobs}
-
-    def _old_text(self) -> str | ToolResult:
-        # The file as it is, or a new one's first lines in the zone known.
-        try:
-            return self._file.read_text("utf-8")
         except FileNotFoundError:
             if self._zone is None:
                 return _refused(NO_ZONE)
             return f"v = 1\nzone = {_string(self._zone)}\n"
-        except (OSError, UnicodeDecodeError) as error:
-            return _refused(f"jobs.toml could not be read: {error}.")
-
-    async def _used(
-        self, in_file: set[str], job_id: str
-    ) -> ToolResult | Failure | None:
-        # An id is never used again, so a new job never takes an old one's
-        # rows in the ledger.
-        newest = await self._ledger.newest_due()
-        if isinstance(newest, Failure):
-            return newest
-        if job_id in in_file or job_id in newest:
-            return _refused(f"The id {job_id} was used before. Pick a new one.")
-        return None
+        except OSError as error:
+            return _refused(f"jobs.toml could not be read: {error.strerror}.")
+        try:
+            return data.decode("utf-8")
+        except UnicodeDecodeError:
+            return _refused(OLD_FILE_PROBLEM)
 
     def _problem(self, old: str, new: str, arguments: JsonObject) -> str | None:
         read = read_jobs_file(new.encode("utf-8"), self._limits)
         if isinstance(read, Failure):
             return read.message
-        # Both read as TOML: the old file was checked, and the new one just now.
-        before, after = tomllib.loads(old), tomllib.loads(new)
         proposed = {key: arguments[key] for key in _KEYS if key in arguments}
-        jobs_before: list[object] = list(before.get("jobs", []))
-        same_top = _top(before) == _top(after)
-        if not same_top or after.get("jobs") != [*jobs_before, proposed]:
-            return NOT_AS_WRITTEN
-        return None
+        return None if added_as_written(old, new, proposed) else NOT_AS_WRITTEN
+
+
+def added_as_written(old: str, new: str, proposed: JsonObject) -> bool:
+    """Say whether `new` reads as `old` with exactly the proposed job added.
+
+    Both must be TOML. The top level must be the same, and the jobs the old
+    file's followed by one equal to `proposed`, so a brief that closed its
+    own string and added a job or a key is caught before anything is saved.
+    """
+    before, after = tomllib.loads(old), tomllib.loads(new)
+    jobs_before: list[object] = list(before.get("jobs", []))
+    same_top = _top(before) == _top(after)
+    return same_top and after.get("jobs") == [*jobs_before, proposed]
 
 
 def _with_job(old: str, arguments: JsonObject) -> str | None:

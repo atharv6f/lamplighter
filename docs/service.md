@@ -16,7 +16,7 @@ A token or URL of the wrong form counts as a missing one. The log says which ite
 
 ## One session at a time
 
-The worker takes the sessions with work waiting, oldest first, and runs one turn of one session at a time. A message saved while a job is working gets `Job <id> is running. Your message is saved and will be read when it ends. Send /stop to stop the job.`, once for each job run.
+The worker runs one turn of one session at a time. It takes a chat with a message waiting first, then any other session with work waiting, then the job runs by their due times, each group oldest first. A message saved while a job is working gets `Job <id> is running. Your message is saved and will be read when it ends. Send /stop to stop the job.`, once for each job run.
 
 The sender sends the outbox's rows in order, one at a time. A send that fails is tried again later, and one that keeps failing is given up and logged. Each row has an id worked out from what it answers, so a reply put in twice, as after a kill, is kept once.
 

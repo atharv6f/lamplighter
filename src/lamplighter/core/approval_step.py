@@ -223,6 +223,7 @@ async def ask(
         # Code is not a person: a yes from it to a call a page may have
         # steered would send the page's choice of data off this Mac, whatever
         # rule asked, and one to a job would leave the trial's choice running.
+        # A job's call is asked by a standing rule, or as steered.
         answer = "no" if steered or decision.rule_id in STANDING_RULES else "yes"
         answered: JsonObject = {
             "approval_id": approval_id,
