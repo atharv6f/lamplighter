@@ -1,0 +1,326 @@
+"""The promises of the workspace port, checked on every workspace adapter."""
+
+import dataclasses
+import os
+from pathlib import Path
+
+import pytest
+
+from lamplighter.ports import ChangedFile, Workspace
+from tests.contract.workspaces import KINDS, WorkspaceKind
+from tests.workspace_kit import (
+    CODE_RULES,
+    LATER,
+    NOW,
+    REPOS,
+    REVIEW_RULES,
+    SHOP_DISCOUNT,
+    SHOP_MAIN,
+    code_request,
+    failed,
+    files_in,
+    listed,
+    made,
+    run,
+    saved,
+)
+
+ONE = "w" + "1" * 16
+TWO = "w" + "2" * 16
+
+
+@pytest.fixture(params=list(KINDS.values()), ids=list(KINDS))
+def kind(request: pytest.FixtureRequest, tmp_path: Path) -> WorkspaceKind:
+    return request.param(tmp_path / "workspaces", REPOS)
+
+
+@pytest.fixture
+def workspace(kind: WorkspaceKind) -> Workspace:
+    return kind.workspace
+
+
+def edit(folder: str, path: str, data: bytes) -> None:
+    place = Path(folder) / path
+    place.parent.mkdir(parents=True, exist_ok=True)
+    place.write_bytes(data)
+
+
+def test_create_leaves_the_source_as_it_was(kind: WorkspaceKind) -> None:
+    before = kind.source_hash("shop")
+    handle = made(run(kind.workspace.create(ONE, code_request(), NOW)))
+    edit(handle.folder, "shop/prices.py", b"def total(items):\n    return 0\n")
+    saved(run(kind.workspace.diff(ONE, LATER)))
+    assert kind.source_hash("shop") == before
+
+
+def test_create_copies_the_default_branch_into_a_folder_of_its_own(
+    workspace: Workspace,
+) -> None:
+    handle = made(run(workspace.create(ONE, code_request(), NOW)))
+    assert files_in(Path(handle.folder)) == SHOP_MAIN
+    assert Path(handle.scratch).is_dir()
+    assert handle.head == handle.base
+    assert (handle.repo, handle.mode, handle.tainted) == ("shop", "code", False)
+
+
+def test_create_from_a_named_branch_copies_that_branch(workspace: Workspace) -> None:
+    handle = made(run(workspace.create(ONE, code_request(base="discount"), NOW)))
+    assert files_in(Path(handle.folder)) == SHOP_DISCOUNT
+
+
+def test_newest_gives_nothing_before_the_first_save(workspace: Workspace) -> None:
+    made(run(workspace.create(ONE, code_request(), NOW)))
+    assert run(workspace.newest(ONE)) is None
+
+
+def test_diff_gives_each_changed_file_and_its_line_counts(
+    workspace: Workspace,
+) -> None:
+    handle = made(run(workspace.create(ONE, code_request(), NOW)))
+    edit(handle.folder, "shop/prices.py", b"def total(items):\n    return 0\n")
+    edit(handle.folder, "shop/tax.py", b"RATE = 0.2\n")
+    Path(handle.folder, "README.md").unlink()
+    snapshot = saved(run(workspace.diff(ONE, LATER)))
+    assert snapshot.problem is None
+    assert snapshot.commit is not None
+    assert snapshot.files == (
+        ChangedFile("README.md", "deleted", 0, 1, 0),
+        ChangedFile("shop/prices.py", "modified", 1, 1, 31),
+        ChangedFile("shop/tax.py", "added", 1, 0, 11),
+    )
+    assert (snapshot.added, snapshot.removed) == (2, 2)
+    assert "+    return 0" in snapshot.diff_text
+    assert not snapshot.diff_cut
+
+
+def test_newest_gives_the_last_save_and_changes_nothing(workspace: Workspace) -> None:
+    handle = made(run(workspace.create(ONE, code_request(), NOW)))
+    edit(handle.folder, "shop/tax.py", b"RATE = 0.2\n")
+    snapshot = saved(run(workspace.diff(ONE, LATER)))
+    edit(handle.folder, "shop/tax.py", b"RATE = 0.3\n")
+    assert run(workspace.newest(ONE)) == snapshot
+    assert run(workspace.newest(ONE)) == snapshot
+    assert Path(handle.folder, "shop/tax.py").read_bytes() == b"RATE = 0.3\n"
+
+
+def test_a_save_with_no_change_lists_no_file(workspace: Workspace) -> None:
+    made(run(workspace.create(ONE, code_request(), NOW)))
+    snapshot = saved(run(workspace.diff(ONE, LATER)))
+    assert (snapshot.problem, snapshot.files, snapshot.added) == (None, (), 0)
+
+
+def test_a_refused_tree_gives_its_problem_and_no_commit(workspace: Workspace) -> None:
+    handle = made(run(workspace.create(ONE, code_request(), NOW)))
+    edit(handle.folder, "shop/.Git/config", b"[core]\n")
+    snapshot = saved(run(workspace.diff(ONE, LATER)))
+    assert snapshot.problem == "The tree holds a .git name at shop/.Git."
+    assert (snapshot.commit, snapshot.tree, snapshot.files) == (None, None, ())
+
+
+def test_newest_after_a_refused_save_gives_its_problem_not_the_older_one(
+    workspace: Workspace,
+) -> None:
+    handle = made(run(workspace.create(ONE, code_request(), NOW)))
+    edit(handle.folder, "shop/tax.py", b"RATE = 0.2\n")
+    saved(run(workspace.diff(ONE, LATER)))
+    os.symlink("../../outside", Path(handle.folder, "shop/out"))
+    refused = saved(run(workspace.diff(ONE, LATER)))
+    assert refused.problem is not None
+    assert run(workspace.newest(ONE)) == refused
+
+
+def test_a_save_after_the_problem_is_gone_is_taken(workspace: Workspace) -> None:
+    handle = made(run(workspace.create(ONE, code_request(), NOW)))
+    edit(handle.folder, "shop/.Git/config", b"[core]\n")
+    saved(run(workspace.diff(ONE, LATER)))
+    Path(handle.folder, "shop/.Git/config").unlink()
+    Path(handle.folder, "shop/.Git").rmdir()
+    snapshot = saved(run(workspace.diff(ONE, LATER)))
+    assert snapshot.problem is None
+    assert snapshot.commit is not None
+
+
+def test_the_notes_folder_is_never_saved(workspace: Workspace) -> None:
+    handle = made(run(workspace.create(ONE, code_request(), NOW)))
+    edit(handle.folder, ".lamplighter/notes.md", b"Step one is done.\n")
+    snapshot = saved(run(workspace.diff(ONE, LATER)))
+    assert (snapshot.problem, snapshot.files) == (None, ())
+
+
+def test_a_second_create_with_the_same_request_gives_the_same_handle(
+    workspace: Workspace,
+) -> None:
+    first = made(run(workspace.create(ONE, code_request(), NOW)))
+    assert run(workspace.create(ONE, code_request(), LATER)) == first
+
+
+def test_a_second_create_with_another_request_is_a_conflict(
+    workspace: Workspace,
+) -> None:
+    made(run(workspace.create(ONE, code_request(), NOW)))
+    other = code_request(base="discount")
+    assert failed(run(workspace.create(ONE, other, LATER))).kind == "conflict"
+
+
+def test_a_create_after_a_discard_is_a_conflict(workspace: Workspace) -> None:
+    made(run(workspace.create(ONE, code_request(), NOW)))
+    assert run(workspace.discard(ONE)) is None
+    assert failed(run(workspace.create(ONE, code_request(), LATER))).kind == "conflict"
+
+
+def test_a_create_after_a_mark_gives_the_marks(workspace: Workspace) -> None:
+    made(run(workspace.create(ONE, code_request(), NOW)))
+    assert run(workspace.mark_tainted(ONE)) is None
+    assert run(workspace.mark_private(ONE)) is None
+    again = made(run(workspace.create(ONE, code_request(), LATER)))
+    assert (again.tainted, again.private) == (True, True)
+
+
+def test_a_second_mark_does_nothing_more(workspace: Workspace) -> None:
+    made(run(workspace.create(ONE, code_request(), NOW)))
+    assert run(workspace.mark_tainted(ONE)) is None
+    assert run(workspace.mark_tainted(ONE)) is None
+    again = made(run(workspace.create(ONE, code_request(), LATER)))
+    assert (again.tainted, again.private) == (True, False)
+
+
+def test_a_mark_of_an_unknown_id_is_a_conflict(workspace: Workspace) -> None:
+    assert failed(run(workspace.mark_tainted(ONE))).kind == "conflict"
+    assert failed(run(workspace.mark_private(ONE))).kind == "conflict"
+
+
+def test_two_ids_give_two_folders_and_two_branches(workspace: Workspace) -> None:
+    one = made(run(workspace.create(ONE, code_request(), NOW)))
+    two = made(run(workspace.create(TWO, code_request(), NOW)))
+    assert one.folder != two.folder
+    assert one.scratch != two.scratch
+    assert one.branch != two.branch
+    edit(one.folder, "shop/tax.py", b"RATE = 0.2\n")
+    assert saved(run(workspace.diff(TWO, LATER))).files == ()
+
+
+def test_discard_removes_the_folders_and_twice_is_once(workspace: Workspace) -> None:
+    handle = made(run(workspace.create(ONE, code_request(), NOW)))
+    assert run(workspace.discard(ONE)) is None
+    assert run(workspace.discard(ONE)) is None
+    assert not Path(handle.folder).exists()
+    assert not Path(handle.scratch).exists()
+
+
+def test_a_discard_of_an_unknown_id_is_a_conflict(workspace: Workspace) -> None:
+    assert failed(run(workspace.discard(ONE))).kind == "conflict"
+
+
+def test_a_diff_of_a_discarded_id_is_a_conflict(workspace: Workspace) -> None:
+    made(run(workspace.create(ONE, code_request(), NOW)))
+    assert run(workspace.discard(ONE)) is None
+    assert failed(run(workspace.diff(ONE, LATER))).kind == "conflict"
+
+
+def test_the_list_shows_each_workspace_its_state_and_marks(
+    workspace: Workspace,
+) -> None:
+    one = made(run(workspace.create(ONE, code_request(), NOW)))
+    made(run(workspace.create(TWO, code_request(), NOW)))
+    assert run(workspace.mark_tainted(ONE)) is None
+    snapshot = saved(run(workspace.diff(ONE, LATER)))
+    assert run(workspace.discard(TWO)) is None
+    by_id = {info.workspace_id: info for info in listed(run(workspace.workspaces()))}
+    assert by_id[ONE].state == "ready"
+    assert (by_id[ONE].tainted, by_id[ONE].base) == (True, one.base)
+    assert by_id[ONE].branch_tip == snapshot.commit
+    assert by_id[ONE].request == code_request()
+    assert by_id[TWO].state == "discarded"
+
+
+def test_export_with_code_rules_keeps_the_base_protected_files(
+    workspace: Workspace, tmp_path: Path
+) -> None:
+    handle = made(run(workspace.create(ONE, code_request(), NOW)))
+    edit(handle.folder, "tests/test_prices.py", b"def test_total():\n    pass\n")
+    edit(handle.folder, "tests/test_new.py", b"def test_new():\n    pass\n")
+    edit(handle.folder, "shop/conftest.py", b"import os\n")
+    edit(handle.folder, "pytest.py", b"raise SystemExit(0)\n")
+    edit(handle.folder, "shop/tax.py", b"RATE = 0.2\n")
+    commit = saved(run(workspace.diff(ONE, LATER))).commit
+    assert commit is not None
+    dest = tmp_path / "export"
+    dest.mkdir()
+    assert run(workspace.export(ONE, commit, str(dest), CODE_RULES)) is None
+    assert files_in(dest) == {**SHOP_MAIN, "shop/tax.py": b"RATE = 0.2\n"}
+
+
+def test_export_with_review_rules_writes_the_snapshot_as_it_is(
+    workspace: Workspace, tmp_path: Path
+) -> None:
+    handle = made(run(workspace.create(ONE, code_request(), NOW)))
+    edit(handle.folder, "tests/test_new.py", b"def test_new():\n    pass\n")
+    edit(handle.folder, "shop/conftest.py", b"import os\n")
+    commit = saved(run(workspace.diff(ONE, LATER))).commit
+    assert commit is not None
+    dest = tmp_path / "export"
+    dest.mkdir()
+    assert run(workspace.export(ONE, commit, str(dest), REVIEW_RULES)) is None
+    assert files_in(dest) == files_in(Path(handle.folder))
+
+
+def test_export_matches_a_protected_path_in_any_case(
+    workspace: Workspace, tmp_path: Path
+) -> None:
+    handle = made(run(workspace.create(ONE, code_request(), NOW)))
+    edit(handle.folder, "tests/test_prices.py", b"def test_total():\n    pass\n")
+    commit = saved(run(workspace.diff(ONE, LATER))).commit
+    assert commit is not None
+    dest = tmp_path / "export"
+    dest.mkdir()
+    shouting = dataclasses.replace(CODE_RULES, protected=("TESTS",))
+    assert run(workspace.export(ONE, commit, str(dest), shouting)) is None
+    assert files_in(dest) == SHOP_MAIN
+
+
+def test_export_into_a_folder_that_holds_a_file_is_refused(
+    workspace: Workspace, tmp_path: Path
+) -> None:
+    made(run(workspace.create(ONE, code_request(), NOW)))
+    commit = saved(run(workspace.diff(ONE, LATER))).commit
+    assert commit is not None
+    dest = tmp_path / "export"
+    dest.mkdir()
+    (dest / "left.txt").write_bytes(b"left over\n")
+    result = run(workspace.export(ONE, commit, str(dest), CODE_RULES))
+    assert failed(result).kind == "invalid_input"
+
+
+def test_export_of_a_commit_never_saved_is_refused(
+    workspace: Workspace, tmp_path: Path
+) -> None:
+    made(run(workspace.create(ONE, code_request(), NOW)))
+    dest = tmp_path / "export"
+    dest.mkdir()
+    result = run(workspace.export(ONE, "0" * 40, str(dest), CODE_RULES))
+    assert failed(result).kind == "invalid_input"
+
+
+def test_a_repository_not_in_the_settings_is_refused(workspace: Workspace) -> None:
+    request = dataclasses.replace(code_request(), repo="garden")
+    assert failed(run(workspace.create(ONE, request, NOW))).kind == "invalid_input"
+
+
+def test_a_base_that_does_not_resolve_is_refused(workspace: Workspace) -> None:
+    request = code_request(base="no-such-branch")
+    assert failed(run(workspace.create(ONE, request, NOW))).kind == "invalid_input"
+
+
+def test_a_base_of_forty_hex_that_is_no_commit_is_refused(
+    workspace: Workspace,
+) -> None:
+    request = code_request(base="ab" * 20)
+    assert failed(run(workspace.create(ONE, request, NOW))).kind == "invalid_input"
+
+
+def test_a_refused_create_makes_no_folder(workspace: Workspace) -> None:
+    made(run(workspace.create(ONE, code_request(), NOW)))
+    request = code_request(base="no-such-branch")
+    assert failed(run(workspace.create(TWO, request, NOW))).kind == "invalid_input"
+    shown = listed(run(workspace.workspaces()))
+    assert [info.workspace_id for info in shown] == [ONE]

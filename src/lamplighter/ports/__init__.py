@@ -276,6 +276,7 @@ from lamplighter.ports.rollout_ledger import (
 )
 from lamplighter.ports.rollout_state import Rollout, RolloutState, Stage, rollout_state
 from lamplighter.ports.secret_store import NAME_PATTERN, Secret, SecretStore
+from lamplighter.ports.test_rules import RepoEnv, TestRules
 from lamplighter.ports.tool_provider import (
     Plan,
     ToolEffect,
@@ -314,8 +315,52 @@ from lamplighter.ports.verdict import (
     is_check_name,
     verdict_problems,
 )
+from lamplighter.ports.visible_text import visible_text
+from lamplighter.ports.workspace import (
+    ChangedFile,
+    ChangeStatus,
+    Snapshot,
+    Workspace,
+    WorkspaceHandle,
+    WorkspaceInfo,
+    WorkspaceMode,
+    WorkspaceRequest,
+    WorkspaceState,
+)
+from lamplighter.ports.workspace_rules import (
+    LINK_MODE,
+    NESTED_MODE,
+    NOTES_FOLDER,
+    TreeEntry,
+    is_runner_name,
+    is_under,
+    name_key,
+    protected_paths,
+    tree_problem,
+)
 
 __all__ = [
+    "RepoEnv",
+    "TestRules",
+    "visible_text",
+    "ChangedFile",
+    "ChangeStatus",
+    "Snapshot",
+    "Workspace",
+    "WorkspaceHandle",
+    "WorkspaceInfo",
+    "WorkspaceMode",
+    "WorkspaceRequest",
+    "WorkspaceState",
+    "LINK_MODE",
+    "NESTED_MODE",
+    "NOTES_FOLDER",
+    "TreeEntry",
+    "is_runner_name",
+    "is_under",
+    "name_key",
+    "protected_paths",
+    "tree_problem",
     "Approval",
     "ApprovalKind",
     "CandidateBody",

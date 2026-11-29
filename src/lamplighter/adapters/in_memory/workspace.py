@@ -1,0 +1,398 @@
+"""A workspace port with made-up repositories kept in memory, for tests.
+
+Each copy is a real folder, so tools can work in it, but a repository and
+each snapshot are dicts from a path to a file, and nothing runs git.
+"""
+
+import difflib
+import hashlib
+import os
+import shutil
+import stat
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+from lamplighter.ports import (
+    LINK_MODE,
+    NOTES_FOLDER,
+    ChangedFile,
+    ChangeStatus,
+    Failure,
+    Snapshot,
+    TestRules,
+    TreeEntry,
+    WorkspaceHandle,
+    WorkspaceInfo,
+    WorkspaceRequest,
+    is_runner_name,
+    is_under,
+    name_key,
+    protected_paths,
+    tree_problem,
+)
+
+_SOURCE = "InMemoryWorkspace"
+_FILE_MODE = "100644"
+_RUN_MODE = "100755"
+# As the git adapter cuts a diff's text.
+_MOST_DIFF_BYTES = 4 * 1024 * 1024
+
+type _Files = Mapping[str, tuple[str, bytes]]
+
+
+@dataclass(frozen=True, slots=True)
+class MadeUpRepo:
+    """A made-up source repository: each branch's files, as a path to its bytes."""
+
+    branches: Mapping[str, Mapping[str, bytes]]
+    default_branch: str = "main"
+
+
+@dataclass(slots=True)
+class _Record:
+    request: WorkspaceRequest
+    handle: WorkspaceHandle
+    created_at: str
+    discarded: bool = False
+    tainted: bool = False
+    private: bool = False
+    last_save: str | None = None
+    last_problem: str | None = None
+    saved: bool = False
+
+
+class InMemoryWorkspace:
+    """Copies of made-up repositories in folders under `root`. Satisfies Workspace.
+
+    A commit is named by the hash of its files, so two equal trees are one
+    commit, and a repository's only commits are its branches' tips. Nothing
+    it does can reach a remote: it has none.
+    """
+
+    def __init__(self, root: Path, repos: Mapping[str, MadeUpRepo]) -> None:
+        """Keep copies under `root`, of the made-up `repos` by their names."""
+        self._root = root
+        self._repos = repos
+        self._records: dict[str, _Record] = {}
+        self._commits: dict[str, _Files] = {}
+        for repo in repos.values():
+            for files in repo.branches.values():
+                self._commits[_commit_of(_plain(files))] = _plain(files)
+
+    async def create(
+        self, workspace_id: str, request: WorkspaceRequest, now: str
+    ) -> WorkspaceHandle | Failure:
+        """Make the copy, or give the one this id already names."""
+        record = self._records.get(workspace_id)
+        if record is not None:
+            if record.discarded or record.request != request:
+                return _conflict(f"Workspace {workspace_id} has another request.")
+            return self._handle(record)
+        repo = self._repos.get(request.repo)
+        if repo is None:
+            return _invalid(f"No repository is named {request.repo}.")
+        base = self._commit_named(repo, request.base)
+        head = base if request.head is None else self._commit_named(repo, request.head)
+        if base is None or head is None:
+            return _invalid("The base or the head is not a commit of the repository.")
+        folder, scratch = self._folders(workspace_id)
+        for place in (folder, scratch):
+            shutil.rmtree(place, ignore_errors=True)
+        _write_files(folder, self._commits[head])
+        scratch.mkdir(parents=True)
+        handle = WorkspaceHandle(
+            workspace_id=workspace_id,
+            repo=request.repo,
+            folder=str(folder),
+            scratch=str(scratch),
+            branch=f"lamplighter/{workspace_id}",
+            base=base,
+            head=head,
+            mode=request.mode,
+            pull=request.pull,
+            tainted=False,
+            private=request.private,
+            head_is_own=request.head_is_own,
+        )
+        made = _Record(request, handle, now, private=request.private)
+        self._records[workspace_id] = made
+        return self._handle(made)
+
+    async def diff(self, workspace_id: str, now: str) -> Snapshot | Failure:
+        """Read the copy's files as a snapshot, and give its change from the base."""
+        del now
+        record = self._records.get(workspace_id)
+        if record is None or record.discarded:
+            return _conflict(f"Workspace {workspace_id} is not ready.")
+        files = _read_files(Path(record.handle.folder))
+        record.saved = True
+        problem = tree_problem(_entries(files))
+        if problem is not None:
+            record.last_problem = problem
+            return _refused(problem)
+        commit = _commit_of(files)
+        self._commits[commit] = files
+        record.last_save, record.last_problem = commit, None
+        return _change(self._commits[record.handle.base], files, commit)
+
+    async def newest(self, workspace_id: str) -> Snapshot | None | Failure:
+        """Give the outcome of the newest save, without saving."""
+        record = self._records.get(workspace_id)
+        if record is None:
+            return _conflict(f"Workspace {workspace_id} was not made by the harness.")
+        if not record.saved:
+            return None
+        if record.last_problem is not None or record.last_save is None:
+            return _refused(record.last_problem or "The copy was not saved.")
+        base = self._commits[record.handle.base]
+        return _change(base, self._commits[record.last_save], record.last_save)
+
+    async def export(
+        self, workspace_id: str, commit: str, dest: str, rules: TestRules
+    ) -> None | Failure:
+        """Write a snapshot's files into `dest`, protected ones as the base has them."""
+        record = self._records.get(workspace_id)
+        if record is None:
+            return _conflict(f"Workspace {workspace_id} was not made by the harness.")
+        if commit not in self._commits:
+            return _invalid(f"The commit {commit} is not in the stage.")
+        target = Path(dest)
+        if not target.is_dir() or any(target.iterdir()):
+            return _invalid(f"The folder {dest} is not an empty folder.")
+        base = self._commits[record.handle.base]
+        _write_files(target, _exported(self._commits[commit], base, rules))
+        return None
+
+    async def discard(self, workspace_id: str) -> None | Failure:
+        """Remove the copy and its scratch, and keep the record as discarded."""
+        record = self._records.get(workspace_id)
+        if record is None:
+            return _conflict(f"Workspace {workspace_id} was not made by the harness.")
+        record.discarded = True
+        for place in self._folders(workspace_id):
+            shutil.rmtree(place, ignore_errors=True)
+        return None
+
+    async def mark_tainted(self, workspace_id: str) -> None | Failure:
+        """Mark the workspace as read by a run that read text from outside."""
+        record = self._records.get(workspace_id)
+        if record is None:
+            return _conflict(f"Workspace {workspace_id} was not made by the harness.")
+        record.tainted = True
+        return None
+
+    async def mark_private(self, workspace_id: str) -> None | Failure:
+        """Mark the workspace as used by a private session."""
+        record = self._records.get(workspace_id)
+        if record is None:
+            return _conflict(f"Workspace {workspace_id} was not made by the harness.")
+        record.private = True
+        return None
+
+    async def workspaces(self) -> tuple[WorkspaceInfo, ...] | Failure:
+        """List every workspace, and every copy folder that has no record."""
+        listed = [self._info(workspace_id) for workspace_id in sorted(self._records)]
+        copies = self._root / "copies"
+        found = sorted(p.name for p in copies.iterdir()) if copies.is_dir() else []
+        listed.extend(_unfinished(name) for name in found if name not in self._records)
+        return tuple(listed)
+
+    def _info(self, workspace_id: str) -> WorkspaceInfo:
+        record = self._records[workspace_id]
+        return WorkspaceInfo(
+            workspace_id=workspace_id,
+            repo=record.request.repo,
+            state="discarded" if record.discarded else "ready",
+            base=record.handle.base,
+            branch_tip=None if record.discarded else record.last_save,
+            created_at=record.created_at,
+            tainted=record.tainted,
+            private=record.private,
+            job=record.request.job,
+            request=record.request,
+        )
+
+    def _handle(self, record: _Record) -> WorkspaceHandle:
+        return replace(record.handle, tainted=record.tainted, private=record.private)
+
+    def _folders(self, workspace_id: str) -> tuple[Path, Path]:
+        return (
+            self._root / "copies" / workspace_id,
+            self._root / "scratch" / workspace_id,
+        )
+
+    def _commit_named(self, repo: MadeUpRepo, name: str | None) -> str | None:
+        branch = repo.default_branch if name is None else name
+        if branch in repo.branches:
+            return _commit_of(_plain(repo.branches[branch]))
+        tips = {_commit_of(_plain(files)) for files in repo.branches.values()}
+        return name if name in tips else None
+
+
+def _plain(files: Mapping[str, bytes]) -> _Files:
+    return {path: (_FILE_MODE, data) for path, data in files.items()}
+
+
+def _commit_of(files: _Files) -> str:
+    digest = hashlib.sha1(usedforsecurity=False)
+    for path in sorted(files):
+        mode, data = files[path]
+        digest.update(f"{mode} {path}\0".encode() + hashlib.sha1(data).digest())
+    return digest.hexdigest()
+
+
+def _read_files(folder: Path) -> dict[str, tuple[str, bytes]]:
+    files: dict[str, tuple[str, bytes]] = {}
+    for top, dirs, names in os.walk(folder):
+        place = Path(top)
+        if place == folder:
+            # The copy's own git folder and the notes are never saved.
+            dirs[:] = [d for d in dirs if d != ".git" and name_key(d) != NOTES_FOLDER]
+            names = [n for n in names if name_key(n) != NOTES_FOLDER]
+        for name in [*names, *(d for d in dirs if (place / d).is_symlink())]:
+            path = place / name
+            relative = path.relative_to(folder).as_posix()
+            if path.is_symlink():
+                files[relative] = (LINK_MODE, os.readlink(path).encode())
+            else:
+                runs = path.stat().st_mode & stat.S_IXUSR
+                files[relative] = (_RUN_MODE if runs else _FILE_MODE, path.read_bytes())
+    return files
+
+
+def _entries(files: _Files) -> list[TreeEntry]:
+    folders = {
+        "/".join(path.split("/")[:end])
+        for path in files
+        for end in range(1, path.count("/") + 1)
+    }
+    entries = [TreeEntry("040000", "tree", "", folder) for folder in sorted(folders)]
+    for path, (mode, data) in sorted(files.items()):
+        target = data.decode("utf-8", "surrogateescape") if mode == LINK_MODE else None
+        entries.append(TreeEntry(mode, "blob", "", path, target))
+    return entries
+
+
+def _write_files(folder: Path, files: _Files) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    links = [(path, data) for path, (mode, data) in files.items() if mode == LINK_MODE]
+    for path, (mode, data) in sorted(files.items()):
+        if mode == LINK_MODE:
+            continue
+        place = folder / path
+        place.parent.mkdir(parents=True, exist_ok=True)
+        place.write_bytes(data)
+        place.chmod(0o755 if mode == _RUN_MODE else 0o644)
+    for path, data in links:
+        place = folder / path
+        place.parent.mkdir(parents=True, exist_ok=True)
+        os.symlink(data.decode("utf-8", "surrogateescape"), place)
+
+
+def _exported(snapshot: _Files, base: _Files, rules: TestRules) -> _Files:
+    protected = protected_paths(rules)
+
+    def kept(path: str) -> bool:
+        name = path.split("/")[-1]
+        guarded = any(is_under(path, p) for p in protected)
+        return guarded or is_runner_name(name, rules.runner_files)
+
+    return {
+        **{path: f for path, f in snapshot.items() if not kept(path)},
+        **{path: f for path, f in base.items() if kept(path)},
+    }
+
+
+def _change(base: _Files, files: _Files, commit: str) -> Snapshot:
+    changed: list[ChangedFile] = []
+    texts: list[str] = []
+    for path in sorted(set(base) | set(files), key=lambda p: p.encode()):
+        before, after = base.get(path), files.get(path)
+        if before == after:
+            continue
+        counts, text = _lines(path, before, after)
+        changed.append(
+            ChangedFile(
+                path=path,
+                status=_status(before, after),
+                added=None if counts is None else counts[0],
+                removed=None if counts is None else counts[1],
+                size=0 if after is None else len(after[1]),
+            )
+        )
+        texts.append(text)
+    whole = "".join(texts)
+    raw = whole.encode()
+    cut = len(raw) > _MOST_DIFF_BYTES
+    if cut:
+        whole = raw[:_MOST_DIFF_BYTES].decode("utf-8", "ignore")
+    return Snapshot(
+        commit=commit,
+        tree=commit,
+        files=tuple(changed),
+        added=sum(f.added or 0 for f in changed),
+        removed=sum(f.removed or 0 for f in changed),
+        diff_text=whole,
+        diff_cut=cut,
+        problem=None,
+    )
+
+
+def _status(
+    before: tuple[str, bytes] | None, after: tuple[str, bytes] | None
+) -> ChangeStatus:
+    if before is None:
+        return "added"
+    if after is None:
+        return "deleted"
+    if (before[0] == LINK_MODE) != (after[0] == LINK_MODE):
+        return "type_changed"
+    return "modified"
+
+
+def _lines(
+    path: str, before: tuple[str, bytes] | None, after: tuple[str, bytes] | None
+) -> tuple[tuple[int, int] | None, str]:
+    old = b"" if before is None else before[1]
+    new = b"" if after is None else after[1]
+    if b"\0" in old or b"\0" in new:
+        return None, f"Binary files a/{path} and b/{path} differ\n"
+    lines = list(
+        difflib.unified_diff(
+            old.decode("utf-8", "replace").splitlines(keepends=True),
+            new.decode("utf-8", "replace").splitlines(keepends=True),
+            f"a/{path}",
+            f"b/{path}",
+        )
+    )
+    added = sum(1 for line in lines[2:] if line.startswith("+"))
+    removed = sum(1 for line in lines[2:] if line.startswith("-"))
+    return (added, removed), "".join(lines)
+
+
+def _unfinished(workspace_id: str) -> WorkspaceInfo:
+    return WorkspaceInfo(
+        workspace_id=workspace_id,
+        repo="",
+        state="unfinished",
+        base=None,
+        branch_tip=None,
+        created_at=None,
+        tainted=False,
+        private=False,
+        job=None,
+        request=None,
+    )
+
+
+def _refused(problem: str) -> Snapshot:
+    return Snapshot(None, None, (), 0, 0, "", False, problem)
+
+
+def _conflict(message: str) -> Failure:
+    return Failure(kind="conflict", effect="none", message=message, source=_SOURCE)
+
+
+def _invalid(message: str) -> Failure:
+    return Failure(kind="invalid_input", effect="none", message=message, source=_SOURCE)

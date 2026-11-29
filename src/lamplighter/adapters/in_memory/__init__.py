@@ -14,6 +14,7 @@ from lamplighter.adapters.in_memory.outbox import InMemoryOutbox
 from lamplighter.adapters.in_memory.rollout_ledger import InMemoryRolloutLedger
 from lamplighter.adapters.in_memory.trace_cursor import InMemoryTraceCursor
 from lamplighter.adapters.in_memory.trace_sink import InMemoryTraceSink
+from lamplighter.adapters.in_memory.workspace import InMemoryWorkspace, MadeUpRepo
 
 __all__ = [
     "InMemoryConversations",
@@ -30,4 +31,6 @@ __all__ = [
     "InMemoryOutbox",
     "InMemoryTraceCursor",
     "InMemoryTraceSink",
+    "InMemoryWorkspace",
+    "MadeUpRepo",
 ]
