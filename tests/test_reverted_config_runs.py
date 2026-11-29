@@ -1,17 +1,15 @@
-"""The chat and the service end a run whose config a revert took out of use."""
+"""A chat ends a run whose config a revert took out of use."""
 
 import asyncio
 from pathlib import Path
 
 from lamplighter.adapters import FileRolloutLedger
-from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryRolloutLedger
+from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.app.chat import run_spec
 from lamplighter.app.main import rollout_ledger
-from lamplighter.app.service import run_service
 from lamplighter.core.harness_texts import CONFIG_REVERTED_NOTICE
 from lamplighter.ports import RolloutLedger
 from tests.rollout_kit import FIRST, override, reverted
-from tests.service_kit import ended, sent_starting, served, stop_politely, until
 from tests.stub_tools import StubTools
 from tests.terminal_kit import typed
 from tests.test_chat_command import REVISION, chat_with, config_in
@@ -40,24 +38,3 @@ def test_a_chat_ends_a_run_on_a_config_taken_out_of_use(tmp_path: Path) -> None:
     assert code == 0
     assert CONFIG_REVERTED_NOTICE in screen
     assert "Answer 1." not in screen
-
-
-def test_the_service_ends_a_run_on_a_config_taken_out_of_use(short_tmp: Path) -> None:
-    made = served(short_tmp)
-    ledger = made.parts.rollout
-    assert isinstance(ledger, InMemoryRolloutLedger)
-    stub = StubTools(WaitingClock())
-    tooling = tooling_for(made.config, stub)(InMemoryBlobStore(10))
-    spec = run_spec(made.config, tooling, made.parts.code_revision, private=False)
-
-    async def scene() -> int:
-        await take_out_of_use(ledger, spec.portable_config_id)
-        running = asyncio.ensure_future(run_service(made.config, made.parts))
-        made.api.message("Hello.")
-        notice = CONFIG_REVERTED_NOTICE[:40]
-        await until(lambda: bool(sent_starting(made.api, notice)), "end the run")
-        stop_politely()
-        return await ended(running)
-
-    assert asyncio.run(scene()) == 0
-    assert made.model.requests == []

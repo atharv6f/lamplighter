@@ -57,10 +57,11 @@ _log = logging.getLogger(__name__)
 class JobParts:
     """What the jobs are read from, written to and started through.
 
-    `folder` is the store's, which holds the jobs file. `local_models` are
-    the health checks of the models that stay on this Mac, which a private
-    job needs. `tell` sends a service notice to Telegram, and `wake` wakes
-    the worker and the sender once a tick has put work in.
+    `folder` is the store's, which holds the jobs file. `local_models()`
+    gives the health checks of the models that stay on this Mac in the
+    config a private job would run on now, one of which it needs. `tell`
+    sends a service notice to Telegram, and `wake` wakes the worker and the
+    sender once a tick has put work in.
     """
 
     folder: Path
@@ -70,7 +71,7 @@ class JobParts:
     log: EventLog
     clock: Clock
     limits: JobLimits
-    local_models: Mapping[str, HealthCheck]
+    local_models: Callable[[], Awaitable[Mapping[str, HealthCheck] | Failure]]
     tell: Callable[[str], Awaitable[None]]
     wake: Callable[[], None]
 
@@ -213,13 +214,20 @@ class JobTicker:
             # A kill came between the notice and the move: finish the
             # refusal, even if the model has come up since.
             return await self._move_refused(row)
-        if job.private and not await self._local_model_answers():
-            return await self._refuse(row)
+        if job.private:
+            answers = await self._local_model_answers()
+            if isinstance(answers, Failure):
+                return answers
+            if not answers:
+                return await self._refuse(row)
         accepted = await parts.inbox.accept(job_inbound(row))
         return accepted if isinstance(accepted, Failure) else None
 
-    async def _local_model_answers(self) -> bool:
-        for check in self._parts.local_models.values():
+    async def _local_model_answers(self) -> bool | Failure:
+        checks = await self._parts.local_models()
+        if isinstance(checks, Failure):
+            return checks
+        for check in checks.values():
             if await check.health() is None:
                 return True
         return False

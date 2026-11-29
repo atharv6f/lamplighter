@@ -579,7 +579,9 @@ def config_parts(settings: Path, place: Place) -> ConfigParts:
     )
 
 
-def _service(config: Config, secrets: SecretStore, key_in_shell: bool) -> int:
+def _service(
+    config: Config, place: Place, secrets: SecretStore, key_in_shell: bool
+) -> int:
     key: Secret | None = None
     if needs_key(config):
         key = _key(secrets)
@@ -597,10 +599,7 @@ def _service(config: Config, secrets: SecretStore, key_in_shell: bool) -> int:
         return EXIT_STORE
     _notices(config, key_in_shell)
     clock = SystemClock()
-    # The clients are not closed: the process ends as the service does,
-    # as a chat's does.
-    models = build_models(config, key, clock)
-    parts = service_parts(config, models, token, ping_url, redaction, clock)
+    parts = service_parts(config, place, key, token, ping_url, redaction, clock)
     return serve(config, parts)
 
 
@@ -666,13 +665,19 @@ def _read(secrets: SecretStore, name: str) -> Secret | None:
 
 def service_parts(
     config: Config,
-    models: ModelSet,
+    place: Place,
+    key: Secret | None,
     token: Secret | None,
     ping_url: Secret | None,
     redaction: Redaction,
     clock: Clock,
 ) -> ServiceParts:
-    """Build the service on the SQLite store, Telegram and the built-in tools."""
+    """Build the service on the SQLite store, Telegram and the built-in tools.
+
+    Each config's models are built with `key`, and with none their API
+    models are left out. The clients are not closed: the process ends as
+    the service does, as a chat's does.
+    """
 
     def open_stores(folder: Path) -> ServiceStores | Failure:
         connection = open_database(folder / "state.db", STORE_TIMEOUT_S)
@@ -695,10 +700,11 @@ def service_parts(
         return SocketTerminals(folder / SOCKET_FILE, clock, ids, os.getuid())
 
     return ServiceParts(
-        models=models.clients,
-        health=models.health,
-        tooling=builtin_tooling(config, clock, system_web()),
-        private_tooling=builtin_tooling(config, clock, closed_web()),
+        models=lambda each: build_models(each, key, clock),
+        tooling=lambda each, blobs: builtin_tooling(each, clock, system_web())(blobs),
+        private_tooling=lambda each, blobs: builtin_tooling(each, clock, closed_web())(
+            blobs
+        ),
         job_tools=lambda ledger, zone: JobProposals(
             Path(config.store.dir), zone, run_limits(config), ledger
         ),
@@ -715,6 +721,8 @@ def service_parts(
         code_revision=code_revision(REPO_ROOT),
         pid=os.getpid(),
         rollout=rollout_ledger(config.store.dir),
+        configs=config_store(config.store.dir),
+        place=place,
     )
 
 
@@ -761,7 +769,7 @@ def _keyed(
     if args.command == "telegram":
         return _telegram_pair(config, args.zone, store)
     if args.command == "service" and args.action == "run":
-        return _service(config, store, key_in_shell)
+        return _service(config, read_place(args.config), store, key_in_shell)
     if args.command == "service":
         # Only the running service reads the Keychain.
         return _service_command(args, config)

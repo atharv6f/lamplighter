@@ -1,0 +1,316 @@
+"""The service starts each run on the config the rollout names as the run starts."""
+
+import asyncio
+import dataclasses
+import sqlite3
+from collections.abc import Callable
+from pathlib import Path
+
+from lamplighter.adapters import ScriptedReply
+from lamplighter.adapters.fake_executor import FakeExecutor
+from lamplighter.adapters.in_memory import InMemoryConfigStore, InMemoryRolloutLedger
+from lamplighter.adapters.sqlite import SqliteEventLog, open_database
+from lamplighter.app.chat import Tooling
+from lamplighter.app.config import Config
+from lamplighter.app.config_record import config_record
+from lamplighter.app.job_ticker import JOBS_FILE
+from lamplighter.app.model_set import ModelSet
+from lamplighter.app.service import EXIT_STORE, run_service
+from lamplighter.core import UPCASTERS
+from lamplighter.core.harness_texts import CONFIG_REVERTED_NOTICE
+from lamplighter.ports import (
+    RUN_END,
+    RUN_STARTED,
+    BlobStore,
+    Event,
+    Failure,
+    ModelRequest,
+    config_record_id,
+)
+from tests.model_by_request import assistant_turns
+from tests.rollout_kit import override, reverted
+from tests.service_kit import (
+    USAGE,
+    Served,
+    answers,
+    ended,
+    sent_starting,
+    served,
+    stop_politely,
+    until,
+    until_in_time,
+)
+from tests.test_job_ticker import Health
+from tests.test_service_caps import CURRENT_TIME
+from tests.test_service_jobs import ledger_rows, session_events
+
+
+def every_event(folder: Path) -> tuple[Event, ...]:
+    connection = open_database(folder / "state.db", 5.0)
+    assert isinstance(connection, sqlite3.Connection)
+    try:
+        found = asyncio.run(
+            SqliteEventLog(connection, UPCASTERS, 4_194_304).tail(0, 500)
+        )
+    finally:
+        connection.close()
+    assert not isinstance(found, Failure), found
+    return found
+
+
+def started_on(folder: Path) -> list[object]:
+    return [
+        event.payload["portable_config_id"]
+        for event in every_event(folder)
+        if event.type == RUN_STARTED
+    ]
+
+
+def stored_variant(made: Served) -> str:
+    """Store a config whose runs take one step fewer than the service's own.
+
+    Its first model names a real adapter, as a stored config must. Every
+    model of the kit's service is the kit's one client whatever its name.
+    """
+    config = made.config
+    first = config.default_model()
+    profile = dataclasses.replace(first.profile, adapter="anthropic")
+    models = tuple(
+        dataclasses.replace(entry, profile=profile) if entry == first else entry
+        for entry in config.models
+    )
+    run = dataclasses.replace(config.run, max_steps=config.run.max_steps - 1)
+    variant = dataclasses.replace(config, models=models, run=run)
+    configs = made.parts.configs
+    assert isinstance(configs, InMemoryConfigStore)
+    stored = asyncio.run(configs.put(config_record(variant)))
+    assert isinstance(stored, str), stored
+    return stored
+
+
+def append(made: Served, *rows: object) -> None:
+    ledger = made.parts.rollout
+    assert isinstance(ledger, InMemoryRolloutLedger)
+    for row in rows:
+        assert asyncio.run(ledger.append(row)) is None  # type: ignore[arg-type]
+
+
+async def answered(made: Served, *texts: str) -> int:
+    running = asyncio.ensure_future(run_service(made.config, made.parts))
+    for number, text in enumerate(texts or ("Hello.",), start=1):
+        made.api.message(text)
+        # Two sends to Telegram are a second apart on the clock.
+        await until_in_time(_answered(made, number), made.clock, "answer")
+    stop_politely()
+    return await ended(running)
+
+
+def _answered(made: Served, number: int) -> Callable[[], bool]:
+    # Each message is answered by a run of its own.
+    return lambda: len(sent_starting(made.api, "Answer ")) >= number
+
+
+def own_id(made: Served) -> str:
+    return config_record_id(config_record(made.config))
+
+
+def test_a_run_starts_on_the_config_made_active_after_the_service_started(
+    short_tmp: Path,
+) -> None:
+    made = served(short_tmp)
+    variant = stored_variant(made)
+    append(made, override(variant, own_id(made)))
+    built: list[str] = []
+    models = made.parts.models
+
+    def counted(config: Config) -> ModelSet:
+        built.append(config_record_id(config_record(config)))
+        return models(config)
+
+    made = dataclasses.replace(
+        made, parts=dataclasses.replace(made.parts, models=counted)
+    )
+    assert asyncio.run(answered(made, "Hello.", "Again.")) == 0
+    assert started_on(made.folder) == [variant, variant]
+    # Each config's parts are built once, the service's own at its start.
+    assert built == [own_id(made), variant]
+
+
+def test_after_a_revert_the_next_run_starts_on_the_config_reverted_to(
+    short_tmp: Path,
+) -> None:
+    made = served(short_tmp)
+    variant = stored_variant(made)
+    append(
+        made,
+        override(variant, own_id(made)),
+        reverted(own_id(made), variant),
+    )
+    assert asyncio.run(answered(made)) == 0
+    assert started_on(made.folder) == [own_id(made)]
+
+
+def test_a_config_the_store_does_not_hold_stops_the_service(short_tmp: Path) -> None:
+    made = served(short_tmp)
+    append(made, override("e" * 64, own_id(made)))
+
+    async def scene() -> int:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        made.api.message("Hello.")
+        return await ended(running)
+
+    assert asyncio.run(scene()) == EXIT_STORE
+    assert made.model.requests == []
+
+
+def test_a_run_cut_off_by_a_kill_carries_on_on_its_own_config_after_a_promotion(
+    short_tmp: Path,
+) -> None:
+    made = served(short_tmp, held=True)
+    variant = stored_variant(made)
+
+    async def scene() -> int:
+        first = asyncio.ensure_future(run_service(made.config, made.parts))
+        made.api.message("Hello.")
+        await until(lambda: made.model.begun == 1, "call the model")
+        first.cancel()
+        await asyncio.wait([first])
+        # Another config is made active while the service is down.
+        ledger = made.parts.rollout
+        assert await ledger.append(override(variant, own_id(made))) is None
+        made.model.release()
+        second = asyncio.ensure_future(run_service(made.config, made.parts))
+        await until(lambda: bool(sent_starting(made.api, "Answer 1.")), "answer")
+        stop_politely()
+        return await ended(second)
+
+    assert asyncio.run(scene()) == 0
+    assert started_on(made.folder) == [own_id(made)]
+    ends = [e.payload for e in every_event(made.folder) if e.type == RUN_END]
+    assert [(end["reason"], end["detail"]) for end in ends] == [("done", "")]
+
+
+def test_a_polite_stop_ends_the_commands_of_every_config_built(
+    short_tmp: Path,
+) -> None:
+    made = served(short_tmp)
+    append(made, override(stored_variant(made), own_id(made)))
+    executors: list[FakeExecutor] = []
+
+    def kept(
+        build: Callable[[Config, BlobStore], Tooling],
+    ) -> Callable[[Config, BlobStore], Tooling]:
+        def built(config: Config, blobs: BlobStore) -> Tooling:
+            made = build(config, blobs)
+            assert isinstance(made.executor, FakeExecutor)
+            executors.append(made.executor)
+            return made
+
+        return built
+
+    parts = made.parts
+    made = dataclasses.replace(
+        made,
+        parts=dataclasses.replace(
+            parts,
+            tooling=kept(parts.tooling),
+            private_tooling=kept(parts.private_tooling),
+        ),
+    )
+    assert asyncio.run(answered(made)) == 0
+    # The open and the private tools of the service's own config, and of
+    # the one its run took.
+    assert len(executors) == 4
+    assert all(executor.killed_all for executor in executors)
+
+
+# Every five minutes, so one is due within minutes of the clock's start.
+PRIVATE_JOB = (
+    'v = 1\nzone = "UTC"\n[[jobs]]\nid = "diary"\nevery_minutes = 5\n'
+    'brief = "Read my made-up diary."\nprivate = true\nchannel = "terminal"\n'
+)
+
+
+def test_a_private_job_may_start_when_the_active_configs_local_model_answers(
+    short_tmp: Path,
+) -> None:
+    made = served(short_tmp)
+    variant = stored_variant(made)
+    append(made, override(variant, own_id(made)))
+    models = made.parts.models
+
+    def with_local(config: Config) -> ModelSet:
+        # Only the config made active has a model on this Mac, and it is up.
+        built = models(config)
+        if config_record_id(config_record(config)) != variant:
+            return built
+        return dataclasses.replace(built, health={"local": Health(True)})
+
+    made = dataclasses.replace(
+        made, parts=dataclasses.replace(made.parts, models=with_local)
+    )
+
+    async def scene() -> int:
+        (made.folder / JOBS_FILE).write_text(PRIVATE_JOB)
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        # Past the job's due time, and a while more for its run.
+        for _ in range(400):
+            await made.clock.advance(1.0)
+            await asyncio.sleep(0.002)
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scene()) == 0
+    # The job was let in and its run started on the active config. A job
+    # refused at its start has no run. The kit's model does not stay on
+    # this Mac, so the run itself then ends with no model to call.
+    (row,) = ledger_rows(made.folder)
+    events = session_events(made.folder, row.session_id or "")
+    assert started_on_events(events) == [variant]
+
+
+def started_on_events(events: tuple[Event, ...]) -> list[object]:
+    return [e.payload["portable_config_id"] for e in events if e.type == RUN_STARTED]
+
+
+def asks_the_time(request: ModelRequest) -> ScriptedReply:
+    """Ask for the time first, then answer."""
+    if assistant_turns(request) == 0:
+        return ScriptedReply((CURRENT_TIME,), "tool_calls", USAGE)
+    return answers(request)
+
+
+def test_a_run_open_on_a_config_a_revert_takes_out_of_use_ends(
+    short_tmp: Path,
+) -> None:
+    made = served(short_tmp, asks_the_time, held=True)
+    variant = stored_variant(made)
+
+    async def scene() -> int:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        made.api.message("Hello.")
+        await until(lambda: made.model.begun == 1, "call the model")
+        # While its model call is out, the run's config is put back in use
+        # and then reverted away from. The call asks for a tool, so the run
+        # has a next step, and that step ends it.
+        ledger = made.parts.rollout
+        for row in (
+            override(variant, own_id(made)),
+            override(own_id(made), variant),
+            reverted(variant, own_id(made)),
+        ):
+            assert await ledger.append(row) is None
+        made.model.release()
+        notice = CONFIG_REVERTED_NOTICE[:40]
+        await until_in_time(
+            lambda: bool(sent_starting(made.api, notice)), made.clock, "end the run"
+        )
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scene()) == 0
+    assert made.model.begun == 1
+    ends = [e.payload for e in every_event(made.folder) if e.type == RUN_END]
+    assert [(end["reason"], end["detail"]) for end in ends] == [
+        ("failed", "config_reverted")
+    ]

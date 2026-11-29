@@ -12,6 +12,7 @@ from lamplighter.core.job_sessions import JobSessions
 from lamplighter.core.open_questions import OpenQuestions
 from lamplighter.core.progress_text import finished_line, open_run_id, working_line
 from lamplighter.core.recovery import unfinished_work
+from lamplighter.core.run_configs import TurnParts
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_ending import TurnEnd
 from lamplighter.core.run_spec import RunSpec
@@ -24,6 +25,7 @@ from lamplighter.core.worker_queue import UNDO, Place, ReadySessions, place_of
 from lamplighter.ports import (
     JOBS_CHANNEL,
     Channel,
+    Event,
     Failure,
     Inbound,
     OccurrenceRow,
@@ -43,20 +45,20 @@ _log = logging.getLogger(__name__)
 class WorkerParts:
     """What the worker runs sessions with.
 
-    `deps` and `spec(private)` are for an ordinary session. `private_deps`
-    has the web closed, for a session that is private. A job's session
-    runs on `job_spec(row, private)`, built from the job its row holds and
-    private when the session is, and
-    `settled(row)` is called after each of its turns. `pick` gives the
-    channel to show a session's progress through, as the sender's does.
-    `zone` is the one your times are shown in.
+    `deps` holds the stores, the clock and the configs out of use, which
+    the worker reads between turns. `run_parts(events, job, private)` gives
+    the spec and the parts of a session's turn, from its log, the
+    occurrence a job's session runs or None, and whether it is private. A
+    job's session has `settled(row)` called after each of its turns.
+    `pick` gives the channel to show a session's progress through, as the
+    sender's does. `zone` is the one your times are shown in.
     """
 
     deps: Deps
-    private_deps: Deps
-    spec: Callable[[bool], RunSpec]
+    run_parts: Callable[
+        [Sequence[Event], OccurrenceRow | None, bool], Awaitable[TurnParts | Failure]
+    ]
     jobs: JobSessions
-    job_spec: Callable[[OccurrenceRow, bool], RunSpec]
     settled: Callable[[OccurrenceRow], Awaitable[Failure | None]]
     ready: ReadySessions
     questions: OpenQuestions
@@ -84,7 +86,8 @@ class Worker:
       so its undo is finished first.
     - `between_turns` runs its work while no session is carried on.
     - The sender is woken after every turn.
-    - A `Failure` from a store ends `run` and is returned.
+    - A `Failure` from a store, or from choosing a turn's config, ends `run`
+      and is returned.
     """
 
     def __init__(self, parts: WorkerParts) -> None:
@@ -222,13 +225,16 @@ class Worker:
         if isinstance(job, Failure):
             return job
         private = session_is_private(events) or any(row.private for row in rows)
-        spec = parts.spec(private) if job is None else parts.job_spec(job, private)
-        deps = parts.private_deps if private else parts.deps
+        turn = await parts.run_parts(events, job, private)
+        if isinstance(turn, Failure):
+            return turn
         name = await self._channel_name(session_id, rows)
         if isinstance(name, Failure):
             return name
         progress = None if private else self._progress_channel(session_id, name)
-        turned = await self._turn_shown(session_id, spec, deps, name, progress)
+        turned = await self._turn_shown(
+            session_id, turn.spec, turn.deps, name, progress
+        )
         if not isinstance(turned, Failure):
             # A turn finishes a pending undo before anything else.
             self._undoing.discard(session_id)

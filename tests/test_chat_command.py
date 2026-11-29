@@ -1124,7 +1124,10 @@ def test_the_chat_keeps_the_count_of_the_day_s_runs(tmp_path: Path) -> None:
     keyboard = Keyboard()
 
     def person(screen: Screen) -> None:
-        keyboard.type(b"Hello.\n")
+        # Typed once the first prompt shows, so the screen has it whatever
+        # the load on the machine.
+        if screen.wait_for("> "):
+            keyboard.type(b"Hello.\n")
         if screen.wait_for(f"{passed('Answer 1.')}\n> "):
             keyboard.type(b"Again.\n")
             screen.wait_for("daily_cap.]\n> ")

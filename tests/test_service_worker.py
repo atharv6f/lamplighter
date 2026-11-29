@@ -2,7 +2,7 @@
 
 import asyncio
 import dataclasses
-from collections.abc import AsyncGenerator, Callable
+from collections.abc import AsyncGenerator, Callable, Sequence
 from dataclasses import dataclass, field
 from zoneinfo import ZoneInfo
 
@@ -13,6 +13,7 @@ from lamplighter.core.event_types import SESSION_STARTED
 from lamplighter.core.job_runs import job_inbound
 from lamplighter.core.job_sessions import JobSessions
 from lamplighter.core.open_questions import OpenQuestions
+from lamplighter.core.run_configs import TurnParts
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.sender import Sender, SenderParts
 from lamplighter.core.session_channels import SessionChannels
@@ -123,13 +124,12 @@ class Service:
             self.loop.deps, models={MODEL_NAME: private_model}
         )
         self._yielding_inbox()
+        self.deps = self.loop.deps
         self.worker = Worker(
             WorkerParts(
-                deps=self.loop.deps,
-                private_deps=self.private_deps,
-                spec=self.spec_for,
+                deps=self.deps,
+                run_parts=self.run_parts,
                 jobs=JobSessions(self.ledger),
-                job_spec=self.job_spec,
                 settled=self.settle,
                 ready=self.ready,
                 questions=self.questions,
@@ -139,6 +139,14 @@ class Service:
                 zone=UTC,
             )
         )
+
+    async def run_parts(
+        self, events: Sequence[Event], job: OccurrenceRow | None, private: bool
+    ) -> TurnParts:
+        # One config only: the spec and parts the worker's own tests need.
+        del events
+        spec = self.spec_for(private) if job is None else self.job_spec(job, private)
+        return TurnParts(spec, self.private_deps if private else self.deps)
 
     def job_spec(self, row: OccurrenceRow, private: bool) -> RunSpec:
         self.job_specs.append((row, private))

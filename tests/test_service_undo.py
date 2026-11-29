@@ -19,7 +19,7 @@ import pytest
 
 from lamplighter.adapters.socket_terminal import SOCKET_FILE
 from lamplighter.adapters.sqlite import open_read_only
-from lamplighter.app.chat import Stores
+from lamplighter.app.chat import Stores, Tooling
 from lamplighter.app.config import Config
 from lamplighter.app.main import undo_parts
 from lamplighter.app.service import NO_UNDOER, run_service
@@ -32,7 +32,7 @@ from lamplighter.app.undo import (
 )
 from lamplighter.core.undo_offer import CUT_OFF, UNDONE
 from lamplighter.core.worker import LOOK_S
-from lamplighter.ports import Failure, JsonValue, NewEvent
+from lamplighter.ports import BlobStore, Failure, JsonValue, NewEvent
 from tests.pending_undo_kit import (
     NEW,
     OLD,
@@ -471,7 +471,11 @@ def test_a_service_whose_tools_cannot_put_files_back_refuses_an_undo(
     short_tmp: Path,
 ) -> None:
     made = served(short_tmp)
-    tooling = tooling_for(made.config, StubTools(made.clock))
+    clock = made.clock
+
+    def tooling(config: Config, blobs: BlobStore) -> Tooling:
+        return tooling_for(config, StubTools(clock))(blobs)
+
     made = dataclasses.replace(
         made, parts=dataclasses.replace(made.parts, tooling=tooling)
     )

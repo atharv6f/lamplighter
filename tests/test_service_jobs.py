@@ -27,13 +27,13 @@ from lamplighter.ports import (
 )
 from tests.fake_clock import FakeClock
 from tests.footer_kit import passed
-from tests.model_by_request import ModelByRequest, model_set
 from tests.redaction_kit import NO_SECRETS
 from tests.service_kit import (
     ZONE,
     Served,
     answers,
     ended,
+    place_of,
     sent_starting,
     served,
     service_config,
@@ -190,8 +190,9 @@ def test_main_builds_the_job_tool_on_the_store_with_the_run_limits(
     short_tmp: Path,
 ) -> None:
     config = service_config(short_tmp)
-    models = model_set(config, ModelByRequest(answers, FakeClock()))
-    built = service_parts(config, models, None, None, NO_SECRETS, FakeClock())
+    built = service_parts(
+        config, place_of(config), None, None, None, NO_SECRETS, FakeClock()
+    )
     jobs = built.job_tools(InMemoryJobLedger(), "Pacific/Auckland")
     store = Path(config.store.dir)
     store.mkdir(parents=True, exist_ok=True)

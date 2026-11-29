@@ -18,12 +18,14 @@ from lamplighter.adapters.socket_terminal import (
 )
 from lamplighter.adapters.telegram import TelegramChannel, has_token_form
 from lamplighter.app.chat import Stores, Tooling, check_schemas, listed, run_spec
-from lamplighter.app.config import Config
+from lamplighter.app.config import Config, Place
+from lamplighter.app.config_record import config_from_record
 from lamplighter.app.health_watch import HealthWatch
 from lamplighter.app.heartbeat_file import last_alive
 from lamplighter.app.heartbeat_watch import HeartbeatWatch
 from lamplighter.app.job_ticker import JobParts, JobTicker, job_spec, run_limits
 from lamplighter.app.joined_tools import JoinedTools
+from lamplighter.app.model_set import ModelSet
 from lamplighter.app.owner import Owner, read_owner, zone_of
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.progress import session_progress_lines
@@ -35,7 +37,9 @@ from lamplighter.app.terminal_link import LinkParts, TerminalLink
 from lamplighter.app.ticker import TickerParts, run_ticker
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.core import (
+    NO_CONFIG,
     ChatIntake,
+    ConfigRunParts,
     DailyCaps,
     Deps,
     JobSessions,
@@ -43,6 +47,7 @@ from lamplighter.core import (
     OutOfUse,
     ReadySessions,
     RouteDeps,
+    RunConfigs,
     RunningSessions,
     RunSpec,
     Sender,
@@ -61,18 +66,19 @@ from lamplighter.ports import (
     BlobStore,
     Channel,
     Clock,
+    ConfigStore,
     Conversations,
     Failure,
     HealthCheck,
     IdSource,
     JobLedger,
-    ModelClient,
     OccurrenceRow,
     RolloutLedger,
     Secret,
     ToolProvider,
     TraceCursor,
     TraceSink,
+    rollout_state,
 )
 
 EXIT_CRASH = 70
@@ -110,24 +116,26 @@ class ServiceStores:
 class ServiceParts:
     """What the service is built from beside the settings. A test gives its own.
 
-    The parts are those of `ChatParts`, with these. `job_tools(ledger,
-    zone)` gives the tool that proposes a job, on the store's ledger and
-    your zone, or None when none is set. `open_stores` opens the stores
-    once the folder is locked. `telegram_token` is the bot's token
+    The parts are those of `ChatParts`, with these. `models(config)`,
+    `tooling(config, blobs)` and `private_tooling(config, blobs)` build a
+    config's models and tools, once for each config a run takes. `configs`
+    holds the stored configs, each built to run where `place` says.
+    `job_tools(ledger, zone)` gives the tool that proposes a job, on the
+    store's ledger and your zone, or None when none is set. `open_stores`
+    opens the stores once the folder is locked. `telegram_token` is the bot's token
     from the Keychain, or None when it could not be read, and
     `telegram(token, owner)` makes the Telegram channel. `terminals(folder)`
     makes the socket in the store that a chat attaches to. `ping` is the
     heartbeat ping, or None with no ping URL, and `phoenix` the health
     check of the trace store, or None when traces go nowhere. `pid` is this
     process's id, for the count of starts. `rollout` is the rollout ledger,
-    read before each step of a run and while a run is parked, so a run on
-    a config taken out of use ends.
+    read for the config each run starts on, before each step of a run and
+    while a run is parked, so a run on a config taken out of use ends.
     """
 
-    models: Mapping[str, ModelClient]
-    health: Mapping[str, HealthCheck]
-    tooling: Callable[[BlobStore], Tooling]
-    private_tooling: Callable[[BlobStore], Tooling]
+    models: Callable[[Config], ModelSet]
+    tooling: Callable[[Config, BlobStore], Tooling]
+    private_tooling: Callable[[Config, BlobStore], Tooling]
     job_tools: Callable[[JobLedger, str | None], ToolProvider]
     clock: Clock
     ids: IdSource
@@ -142,6 +150,8 @@ class ServiceParts:
     code_revision: str
     pid: int
     rollout: RolloutLedger
+    configs: ConfigStore
+    place: Place
 
 
 def serve(config: Config, parts: ServiceParts) -> int:
@@ -293,6 +303,17 @@ class _Service:
         # A proposed job's first file needs a zone you set, never a guess.
         self._owner_zone = None if owner is None else owner.zone
         self._stopping = stopping
+        # The models of the config the service started on, whose servers
+        # on this Mac are watched. Another config builds its own.
+        self._models = parts.models(config)
+        # The parts of each config a run has taken, by its id, and every
+        # tooling made for them, whose commands a stop ends.
+        self._by_config: dict[str, ConfigRunParts] = {}
+        self._toolings: list[Tooling] = []
+        # Gives a config's parts, by its id, once the worker is made.
+        self._config_parts_of: (
+            Callable[[str], Awaitable[ConfigRunParts | Failure]] | None
+        ) = None
         self._up_at = parts.clock.monotonic()
         self._up_since = parts.clock.now()
         stores = opened.stores
@@ -322,7 +343,9 @@ class _Service:
             if parts.ping is None
             else HeartbeatWatch(parts.ping, parts.clock, self._unwell)
         )
-        self._health = HealthWatch(_watched(parts), parts.clock, self._told)
+        self._health = HealthWatch(
+            _watched(parts, self._models.health), parts.clock, self._told
+        )
         self._sender = Sender(
             SenderParts(
                 stores.outbox, stores.log, parts.clock, self._channels, self._pick
@@ -339,8 +362,11 @@ class _Service:
             outbox=stores.outbox,
             log=stores.log,
             clock=self._parts.clock,
+            # A job's budget is checked against the config the service
+            # started on. Each run is still held to its own config's
+            # limits, which `job_spec` takes.
             limits=run_limits(self._config),
-            local_models=self._parts.health,
+            local_models=self._active_local_models,
             tell=self._told,
             wake=self._woken,
         )
@@ -421,7 +447,7 @@ class _Service:
         built = self._built(link)
         if isinstance(built, int):
             return built
-        worker, executors = built
+        worker = built
         # The sender's own first round sends again what a kill cut off: the
         # outbox gives the oldest rows first, so they still go before any new.
         marked = await worker.mark_unfinished()
@@ -434,52 +460,34 @@ class _Service:
             ended = await self._until_stopped(tasks)
             if ended != 0:
                 return ended
-            await self._stop_politely(tasks, executors, terminals)
+            await self._stop_politely(tasks, terminals)
             return 0
         finally:
             # A failure, a crash or a stop that took too long leaves tasks
             # and commands running, which must not outlive the stores.
-            _kill_all(executors)
+            _kill_all(self._toolings)
             await _cancel(tasks.values(), self._parts.clock)
 
-    def _built(
-        self, link: TerminalLink
-    ) -> tuple[Worker, tuple[Tooling, Tooling]] | int:
-        # The tools and the worker, or the exit code when the settings
-        # name tool folders the service cannot use.
+    def _built(self, link: TerminalLink) -> Worker | int:
+        # The worker, or the exit code when the settings name tool folders
+        # the service cannot use.
         refused = make_tool_folders(self._config.tools)
         if refused is not None:
             _log.error("The tools cannot start: %s", refused)
             return EXIT_CRASH
-        parts = self._parts
-        stores = self._opened.stores
-        jobs = parts.job_tools(self._opened.jobs, self._owner_zone)
-        tooling = _with_job_tools(parts.tooling(stores.blobs), jobs)
-        private = _with_job_tools(parts.private_tooling(stores.blobs), jobs)
-        for each in (tooling, private):
-            check_schemas(each.tools)
-            check_rules(
-                self._config.policy.rules, listed(each.tools, self._config.memory)
-            )
-        specs = {
-            False: run_spec(self._config, tooling, parts.code_revision, False),
-            True: run_spec(self._config, private, parts.code_revision, True),
-        }
+        first = self._config_parts(self._config, self._models, link)
+        self._by_config[first.spec(False).portable_config_id] = first
 
-        def spec_of_job(row: OccurrenceRow, session_private: bool) -> RunSpec:
-            revision = parts.code_revision
-            return job_spec(
-                self._config, row, tooling, private, revision, session_private
-            )
+        async def built(config_id: str) -> ConfigRunParts | Failure:
+            return await self._parts_of(config_id, link)
 
-        deps = self._deps(tooling, link)
+        self._config_parts_of = built
+
         worker = Worker(
             WorkerParts(
-                deps=deps,
-                private_deps=self._deps(private, link),
-                spec=specs.__getitem__,
+                deps=first.deps,
+                run_parts=RunConfigs(self._parts.rollout, built),
                 jobs=self._job_sessions,
-                job_spec=spec_of_job,
                 settled=self._jobs.settled,
                 ready=self._ready,
                 questions=self._questions,
@@ -490,19 +498,83 @@ class _Service:
             )
         )
         self._worker = worker
-        self._undo = undo_deps(deps)
+        # Undo puts back the work folder, which is the place's and not a
+        # config's, so the first config's undoer serves every run.
+        self._undo = undo_deps(first.deps)
         self._worker_made.set()
-        return worker, (tooling, private)
+        return worker
 
-    def _deps(self, tooling: Tooling, link: TerminalLink) -> Deps:
+    async def _active_local_models(self) -> Mapping[str, HealthCheck] | Failure:
+        # A private job's first run takes the active config, so that
+        # config's models on this Mac decide whether the job may start.
+        built = self._config_parts_of
+        if built is None:
+            raise ValueError("a job starts only once the worker is made")
+        rows = await self._parts.rollout.rows()
+        if isinstance(rows, Failure):
+            return rows
+        active = rollout_state(rows).active
+        if active is None:
+            return Failure(
+                kind="needs_user", effect="none", message=NO_CONFIG, source="config"
+            )
+        parts = await built(active)
+        return parts if isinstance(parts, Failure) else parts.deps.health
+
+    async def _parts_of(
+        self, config_id: str, link: TerminalLink
+    ) -> ConfigRunParts | Failure:
+        found = self._by_config.get(config_id)
+        if found is not None:
+            return found
+        record = await self._parts.configs.get(config_id)
+        if isinstance(record, Failure):
+            return record
+        # A config cannot change once stored, so its parts never go stale.
+        config = config_from_record(record, self._parts.place)
+        made = self._config_parts(config, self._parts.models(config), link)
+        self._by_config[config_id] = made
+        return made
+
+    def _config_parts(
+        self, config: Config, models: ModelSet, link: TerminalLink
+    ) -> ConfigRunParts:
+        # Raises ValueError for a tool schema or a policy rule that cannot
+        # be checked, as a chat does at its start.
+        parts = self._parts
+        stores = self._opened.stores
+        jobs = parts.job_tools(self._opened.jobs, self._owner_zone)
+        tooling = _with_job_tools(parts.tooling(config, stores.blobs), jobs)
+        private = _with_job_tools(parts.private_tooling(config, stores.blobs), jobs)
+        self._toolings.extend((tooling, private))
+        for each in (tooling, private):
+            check_schemas(each.tools)
+            check_rules(config.policy.rules, listed(each.tools, config.memory))
+        revision = parts.code_revision
+        specs = {
+            False: run_spec(config, tooling, revision, False),
+            True: run_spec(config, private, revision, True),
+        }
+
+        def spec_of_job(row: OccurrenceRow, session_private: bool) -> RunSpec:
+            return job_spec(config, row, tooling, private, revision, session_private)
+
+        return ConfigRunParts(
+            deps=self._deps(tooling, models, link),
+            private_deps=self._deps(private, models, link),
+            spec=specs.__getitem__,
+            job_spec=spec_of_job,
+        )
+
+    def _deps(self, tooling: Tooling, models: ModelSet, link: TerminalLink) -> Deps:
         parts = self._parts
         stores = self._opened.stores
         return Deps(
             log=stores.log,
             inbox=stores.inbox,
             outbox=stores.outbox,
-            models=parts.models,
-            health=parts.health,
+            models=models.clients,
+            health=models.health,
             tools=tooling.tools,
             ledger=stores.ledger,
             blobs=stores.blobs,
@@ -632,11 +704,10 @@ class _Service:
     async def _stop_politely(
         self,
         tasks: dict[str, asyncio.Task[Failure | None]],
-        executors: tuple[Tooling, Tooling],
         terminals: SocketTerminals,
     ) -> None:
         clock = self._parts.clock
-        stopped = asyncio.ensure_future(self._in_order(tasks, executors, terminals))
+        stopped = asyncio.ensure_future(self._in_order(tasks, terminals))
         bound = asyncio.ensure_future(clock.sleep(STOP_BOUND_S))
         await asyncio.wait({stopped, bound}, return_when=asyncio.FIRST_COMPLETED)
         bound.cancel()
@@ -647,7 +718,7 @@ class _Service:
             # ended now, and the caller leaves what is left.
             _log.warning("The stop took too long. Ending the commands and leaving.")
             stopped.cancel()
-            _kill_all(executors)
+            _kill_all(self._toolings)
         cleared = clear_starts(self._folder)
         if cleared is not None:
             _log.error("The count of starts could not be emptied: %s", cleared.message)
@@ -655,7 +726,6 @@ class _Service:
     async def _in_order(
         self,
         tasks: dict[str, asyncio.Task[Failure | None]],
-        executors: tuple[Tooling, Tooling],
         terminals: SocketTerminals,
     ) -> None:
         intake = tasks.get("intake")
@@ -668,7 +738,7 @@ class _Service:
         if self._link is not None:
             await self._link.end_undos()
         await _cancel((tasks["worker"],), clock)
-        _kill_all(executors)
+        _kill_all(self._toolings)
         self._sender.stop()
         sender = tasks["sender"]
         bound = asyncio.ensure_future(clock.sleep(SENDER_BOUND_S))
@@ -677,12 +747,14 @@ class _Service:
         await _cancel(tasks.values(), clock)
 
 
-def _watched(parts: ServiceParts) -> dict[str, HealthCheck]:
+def _watched(
+    parts: ServiceParts, health: Mapping[str, HealthCheck]
+) -> dict[str, HealthCheck]:
     # The programs beside the service, by the names you are told.
     checks: dict[str, HealthCheck] = {}
     if parts.phoenix is not None:
         checks["Phoenix"] = parts.phoenix
-    models = sorted(parts.health.items())
+    models = sorted(health.items())
     for name, check in models:
         checks["Local model" if len(models) == 1 else f"Local model {name}"] = check
     return checks
@@ -725,6 +797,6 @@ async def _cancel(tasks: Iterable[asyncio.Task[Failure | None]], clock: Clock) -
         _log.warning("%d tasks did not end when cancelled, and are left.", left)
 
 
-def _kill_all(executors: tuple[Tooling, Tooling]) -> None:
-    for tooling in executors:
+def _kill_all(toolings: Iterable[Tooling]) -> None:
+    for tooling in toolings:
         tooling.executor.kill_all()

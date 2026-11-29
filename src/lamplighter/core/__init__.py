@@ -149,6 +149,12 @@ from lamplighter.core.route_step import ask_health
 from lamplighter.core.route_table import NamedModel, Route, RouteWhen
 from lamplighter.core.run_changes import changes_of_replies
 from lamplighter.core.run_config import RunFrom, RunOrigin, config_for_run
+from lamplighter.core.run_configs import (
+    NO_CONFIG,
+    ConfigRunParts,
+    RunConfigs,
+    TurnParts,
+)
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_ending import TurnEnd
 from lamplighter.core.run_spans import SPAN_LAYOUT
@@ -228,6 +234,10 @@ __all__ = [
     "fisher_p_worse",
     "millionths_up",
     "RunFrom",
+    "RunConfigs",
+    "TurnParts",
+    "ConfigRunParts",
+    "NO_CONFIG",
     "RunOrigin",
     "config_for_run",
     "SHADOW_BUDGET",

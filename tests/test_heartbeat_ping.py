@@ -17,9 +17,8 @@ from lamplighter.adapters.phoenix import PhoenixHealth
 from lamplighter.app.main import service_parts
 from lamplighter.ports import Failure, Secret
 from tests.fake_clock import FakeClock
-from tests.model_by_request import ModelByRequest, model_set
 from tests.redaction_kit import NO_SECRETS
-from tests.service_kit import answers, service_config
+from tests.service_kit import place_of, service_config
 
 # Made up: the form of a check's URL, not a real check.
 URL = "https://hc-ping.com/0b5c7d3e-made-up0-ping-urlforatest1"
@@ -176,12 +175,15 @@ def test_the_service_watches_phoenix_only_at_an_address_on_this_mac(
     short_tmp: Path,
 ) -> None:
     config = service_config(short_tmp)
-    models = model_set(config, ModelByRequest(answers, FakeClock()))
-    built = service_parts(config, models, None, None, NO_SECRETS, FakeClock())
+    built = service_parts(
+        config, place_of(config), None, None, None, NO_SECRETS, FakeClock()
+    )
     assert isinstance(built.phoenix, PhoenixHealth)
     traces = dataclasses.replace(config.traces, phoenix_url="https://example.com")
     elsewhere = dataclasses.replace(config, traces=traces)
-    built = service_parts(elsewhere, models, None, None, NO_SECRETS, FakeClock())
+    built = service_parts(
+        elsewhere, place_of(config), None, None, None, NO_SECRETS, FakeClock()
+    )
     assert built.phoenix is None
 
 

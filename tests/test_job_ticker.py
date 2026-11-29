@@ -3,7 +3,7 @@
 import asyncio
 import dataclasses
 import logging
-from collections.abc import Coroutine
+from collections.abc import Coroutine, Mapping
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -33,6 +33,7 @@ from lamplighter.ports import (
     USER_MESSAGE,
     DeliveryReceipt,
     Failure,
+    HealthCheck,
     Inbound,
     JobLimits,
     NewEvent,
@@ -86,6 +87,8 @@ class Jobs:
         self.outbox = InMemoryOutbox(self.clock, MOST)
         self.log = InMemoryEventLog(UPCASTERS, MOST)
         self.health = Health(up)
+        # What the config a private job would run on gives, by test.
+        self.local: dict[str, HealthCheck] | Failure = {"local": self.health}
         self.told: list[str] = []
         self.woken = 0
         self.ticker = JobTicker(
@@ -97,11 +100,14 @@ class Jobs:
                 log=self.log,
                 clock=self.clock,
                 limits=LIMITS,
-                local_models={"local": self.health},
+                local_models=self.local_models,
                 tell=self.tell,
                 wake=self.wake,
             )
         )
+
+    async def local_models(self) -> Mapping[str, HealthCheck] | Failure:
+        return self.local
 
     async def tell(self, text: str) -> None:
         self.told.append(text)
@@ -253,6 +259,31 @@ def test_a_private_job_with_the_local_model_up_runs(tmp_path: Path) -> None:
     assert not isinstance(pending, Failure)
     (entry,) = pending
     assert entry.inbound.private
+
+
+def test_a_private_job_asks_the_local_models_of_its_config_at_its_start(
+    tmp_path: Path,
+) -> None:
+    jobs = Jobs(tmp_path, up=False)
+    # The config in use now has another local model, which is up.
+    jobs.local = {"other": Health(True)}
+    jobs.write(HEAD + PRIVATE)
+    started(jobs)
+    jobs.at(5)
+    jobs.tick()
+    pending = run(jobs.inbox.pending())
+    assert not isinstance(pending, Failure) and len(pending) == 1
+
+
+def test_a_failure_reading_the_local_models_ends_the_tick(tmp_path: Path) -> None:
+    jobs = Jobs(tmp_path)
+    gone = Failure(kind="unavailable", effect="none", message="Gone.", source="m")
+    jobs.local = gone
+    jobs.write(HEAD + PRIVATE)
+    started(jobs)
+    jobs.at(5)
+    assert run(jobs.ticker.tick()) == gone
+    assert run(jobs.inbox.pending()) == ()
 
 
 def test_a_failing_file_is_told_once_and_the_last_good_stays_in_force(
