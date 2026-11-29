@@ -37,6 +37,7 @@ from lamplighter.adapters.in_memory import (
     InMemoryTraceSink,
 )
 from lamplighter.adapters.redacting import Redaction
+from lamplighter.adapters.socket_terminal import SOCKET_FILE
 from lamplighter.adapters.sqlite import (
     SqliteEffectLedger,
     SqliteEventLog,
@@ -1057,3 +1058,43 @@ def test_the_chat_keeps_the_count_of_the_day_s_runs(tmp_path: Path) -> None:
         "[Today's runs have reached the cap of 1 set in lamplighter.toml, so this"
         " run did not start. It resets at 00:00 UTC.]\n> "
     )
+
+
+def test_a_socket_file_with_no_service_behind_it_leaves_the_chat_to_itself(
+    short_tmp: Path,
+) -> None:
+    folder = short_tmp / "store"
+    folder.mkdir(mode=0o700)
+    # Left by a service that was killed: nothing answers there.
+    (folder / SOCKET_FILE).write_bytes(b"")
+    code, screen, errors = chat_with(short_tmp, typed(b"Hello.\n"))
+    assert (code, errors) == (0, "")
+    assert "Answer 1.\n" in screen
+
+
+def test_a_chat_goes_to_the_service_when_one_answers_on_the_socket(
+    short_tmp: Path,
+) -> None:
+    folder = short_tmp / "store"
+    folder.mkdir(mode=0o700)
+    listening = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listening.bind(str(folder / SOCKET_FILE))
+    listening.listen(1)
+
+    def service() -> None:
+        # Refuses the chat, which shows it reached the service first.
+        connected, _ = listening.accept()
+        with connected:
+            connected.recv(65_536)
+            connected.sendall(b'{"type": "refused", "text": "Made-up refusal."}\n')
+
+    answering = threading.Thread(target=service)
+    answering.start()
+    try:
+        code, screen, errors = chat_with(short_tmp, typed(b"Hello.\n"))
+    finally:
+        answering.join(CHAT_SECONDS)
+        listening.close()
+    assert (code, screen, errors) == (1, "", "Made-up refusal.\n")
+    # The chat never opened the store itself.
+    assert not (folder / "state.db").exists()

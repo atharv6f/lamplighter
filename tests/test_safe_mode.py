@@ -149,9 +149,9 @@ def test_a_heartbeat_that_cannot_be_saved_gives_a_failure(tmp_path: Path) -> Non
     assert saved.effect == "unknown"
 
 
-def safe_start(tmp_path: Path) -> Served:
+def safe_start(short_tmp: Path) -> Served:
     """A service whose store has three starts in the last ten minutes."""
-    made = served(tmp_path)
+    made = served(short_tmp)
     for minutes in (8, 5, 2):
         counted = count_start(
             made.folder, made.clock.now() - timedelta(minutes=minutes), 7
@@ -160,7 +160,7 @@ def safe_start(tmp_path: Path) -> Served:
     return made
 
 
-def test_a_start_after_three_crashes_runs_nothing_and_says_so(tmp_path: Path) -> None:
+def test_a_start_after_three_crashes_runs_nothing_and_says_so(short_tmp: Path) -> None:
     async def scene(made: Served) -> int:
         running = asyncio.ensure_future(run_service(made.config, made.parts))
         await until(lambda: SAFE_NOTICE in made.api.sent_texts(), "say safe mode")
@@ -177,7 +177,7 @@ def test_a_start_after_three_crashes_runs_nothing_and_says_so(tmp_path: Path) ->
         stop_politely()
         return await ended(running)
 
-    made = safe_start(tmp_path)
+    made = safe_start(short_tmp)
     assert asyncio.run(scene(made)) == 0
     # The message is saved for later, and no model is called.
     assert made.model.begun == 0
@@ -189,7 +189,7 @@ def test_a_start_after_three_crashes_runs_nothing_and_says_so(tmp_path: Path) ->
     assert len((made.folder / STARTS_FILE).read_text().splitlines()) == 4
 
 
-def test_safe_mode_keeps_the_count_after_ten_minutes(tmp_path: Path) -> None:
+def test_safe_mode_keeps_the_count_after_ten_minutes(short_tmp: Path) -> None:
     async def scene(made: Served) -> int:
         running = asyncio.ensure_future(run_service(made.config, made.parts))
         await until(lambda: SAFE_NOTICE in made.api.sent_texts(), "say safe mode")
@@ -197,7 +197,7 @@ def test_safe_mode_keeps_the_count_after_ten_minutes(tmp_path: Path) -> None:
         stop_politely()
         return await ended(running)
 
-    made = safe_start(tmp_path)
+    made = safe_start(short_tmp)
     assert asyncio.run(scene(made)) == 0
     assert len((made.folder / STARTS_FILE).read_text().splitlines()) == 4
     # The ticker still writes the heartbeat.

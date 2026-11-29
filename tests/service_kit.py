@@ -2,6 +2,7 @@
 
 import asyncio
 import dataclasses
+import os
 import signal
 import time
 from collections.abc import AsyncGenerator, Callable
@@ -11,6 +12,7 @@ from typing import cast
 
 from lamplighter.adapters import CountingIds, ScriptedReply
 from lamplighter.adapters.in_memory import InMemoryTraceCursor, InMemoryTraceSink
+from lamplighter.adapters.socket_terminal import SOCKET_FILE, SocketTerminals
 from lamplighter.adapters.sqlite import SqliteConversations, open_database
 from lamplighter.adapters.telegram import TelegramChannel
 from lamplighter.app.config import Config, load_config
@@ -130,7 +132,7 @@ class Served:
 
 
 def served(
-    tmp_path: Path,
+    folder: Path,
     choose: Choose = answers,
     paired: bool = True,
     held: bool = False,
@@ -138,9 +140,10 @@ def served(
     """Build a service whose Telegram is the fake Bot API, paired with you.
 
     `held` holds every model call until the test releases it. Each start's
-    inbox is kept, so a test can make it fail.
+    inbox is kept, so a test can make it fail. `folder` must have a short
+    path, as `short_tmp` gives, since the store holds the socket.
     """
-    config = service_config(tmp_path)
+    config = service_config(folder)
     folder = Path(config.store.dir)
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     if paired:
@@ -170,16 +173,22 @@ def served(
             secret, owner.telegram_user_id, zone, clock, api.transport
         )
 
+    ids = CountingIds()
+
+    def terminals(at: Path) -> SocketTerminals:
+        return SocketTerminals(at / SOCKET_FILE, clock, ids, os.getuid())
+
     parts = ServiceParts(
         models=models.clients,
         health=models.health,
         tooling=tooling_for(config, StubTools(clock)),
         private_tooling=tooling_for(config, StubTools(clock)),
         clock=clock,
-        ids=CountingIds(),
+        ids=ids,
         open_stores=open_stores,
         telegram_token=MadeUpToken(),
         telegram=telegram,
+        terminals=terminals,
         sink=InMemoryTraceSink(),
         cursor=InMemoryTraceCursor(),
         code_revision=REVISION,

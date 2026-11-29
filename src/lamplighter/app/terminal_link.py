@@ -1,0 +1,245 @@
+"""The service's answer to a chat on the socket: its hello's checks, then its lines."""
+
+import asyncio
+import dataclasses
+import logging
+from collections.abc import AsyncGenerator, Awaitable, Callable
+from dataclasses import dataclass
+
+from lamplighter.adapters.socket_terminal import (
+    VERSION,
+    Hello,
+    SocketChannel,
+    StatusAsk,
+    TerminalConnection,
+)
+from lamplighter.app.chat import PRIVATE_LINE
+from lamplighter.core import (
+    OpenQuestions,
+    RunningSessions,
+    SessionChannels,
+    run_intake,
+    session_is_private,
+)
+from lamplighter.ports import (
+    Capabilities,
+    Channel,
+    DeliveryReceipt,
+    EventLog,
+    Failure,
+    IdSource,
+    Inbound,
+    Inbox,
+    Outbound,
+    Outbox,
+    is_id,
+)
+
+OTHER_VERSION = (
+    "The service runs a different version of this program."
+    " Run lamplighter service update, or stop the service."
+)
+BAD_ID = "The session id {session_id!r} breaks the id rule."
+ON_TELEGRAM = "This session is on Telegram. Carry it on there."
+ATTACHED_ELSEWHERE = "Another terminal is attached to this session."
+_log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class LinkParts:
+    """What the link reads and wakes.
+
+    `is_working(session_id)` says whether the worker is carrying that
+    session on now. `status()` gives the status text. `refusing`, when
+    set, is the text every hello is refused with, as in safe mode.
+    """
+
+    log: EventLog
+    inbox: Inbox
+    outbox: Outbox
+    channels: SessionChannels
+    questions: OpenQuestions
+    running: RunningSessions
+    ids: IdSource
+    wake_worker: Callable[[], None]
+    wake_sender: Callable[[], None]
+    is_working: Callable[[str], bool]
+    status: Callable[[], Awaitable[str]]
+    refusing: str | None
+
+
+class TerminalLink:
+    """The chats attached to the service, at most one for each session.
+
+    Callers can rely on this:
+
+    - A hello is taken only when it passes every check, and only one chat
+      at a time is attached to a session.
+    - A line is saved before its ack, as `take` saves it.
+    - A question the session waits on is shown again to a chat that
+      attaches, marked as a possible repeat.
+    - A `Failure` from a store, or an exception, ends `until_failed`, so
+      the service ends with it.
+    """
+
+    def __init__(self, parts: LinkParts) -> None:
+        """Start with no chat attached."""
+        self._parts = parts
+        self._attached: dict[str, _Attached] = {}
+        self._failed: asyncio.Future[Failure] | None = None
+
+    def channel_of(self, session_id: str) -> Channel | None:
+        """Give the chat attached to the session, if one is, for the sender."""
+        return self._attached.get(session_id)
+
+    async def show_line(self, session_id: str, text: str) -> None:
+        """Show a line of the service's own at the session's chat, if one is there."""
+        attached = self._attached.get(session_id)
+        if attached is not None:
+            await attached.channel.show_line(text)
+
+    async def until_failed(self) -> Failure:
+        """Wait until a chat's answer meets a store that fails, and give it."""
+        return await self._failure()
+
+    async def handle(self, connection: TerminalConnection) -> None:
+        """Answer one chat, from its first frame until it leaves."""
+        try:
+            failed = await self._answer(connection)
+        except Exception as error:
+            # A bug: the service ends on it, as on one in any of its tasks.
+            self._failure().set_exception(error)
+            return
+        if failed is not None and not self._failure().done():
+            self._failure().set_result(failed)
+
+    def _failure(self) -> asyncio.Future[Failure]:
+        if self._failed is None:
+            self._failed = asyncio.get_running_loop().create_future()
+        return self._failed
+
+    async def _answer(self, connection: TerminalConnection) -> Failure | None:
+        first = await connection.first()
+        if first is None:
+            return None
+        if first.v != VERSION:
+            await connection.refuse(OTHER_VERSION)
+            return None
+        if isinstance(first, StatusAsk):
+            await connection.answer_status(await self._parts.status())
+            return None
+        if self._parts.refusing is not None:
+            await connection.refuse(self._parts.refusing)
+            return None
+        return await self._hello(connection, first)
+
+    async def _hello(
+        self, connection: TerminalConnection, hello: Hello
+    ) -> Failure | None:
+        parts = self._parts
+        session_id = hello.session
+        if session_id is not None and not is_id(session_id):
+            await connection.refuse(BAD_ID.format(session_id=session_id))
+            return None
+        if session_id is None:
+            session_id = parts.ids.new_id()
+            was_private = False
+        else:
+            known = await self._known(session_id)
+            if isinstance(known, Failure):
+                return known
+            name, was_private = known
+            if name == "telegram":
+                await connection.refuse(ON_TELEGRAM)
+                return None
+        # Checked with no wait since, so two hellos for one session cannot
+        # both be taken.
+        if session_id in self._attached:
+            await connection.refuse(ATTACHED_ELSEWHERE)
+            return None
+        private = hello.private or was_private
+        attached = _Attached(SocketChannel(session_id, private, connection), parts)
+        self._attached[session_id] = attached
+        try:
+            await connection.attach(session_id, private, _first_lines(private))
+            return await self._serve(attached)
+        finally:
+            del self._attached[session_id]
+
+    async def _known(self, session_id: str) -> tuple[str | None, bool] | Failure:
+        # The session's channel, None before it starts, and whether it is
+        # private.
+        name = await self._parts.channels.channel_of(session_id)
+        if isinstance(name, Failure):
+            return name
+        events = await self._parts.log.read(session_id, 0)
+        if isinstance(events, Failure):
+            return events
+        return name, session_is_private(events)
+
+    async def _serve(self, attached: "_Attached") -> Failure | None:
+        parts = self._parts
+        channel = attached.channel
+        shown = await self._question_again(channel)
+        if shown is not None:
+            return shown
+        # Replies that waited for a chat go now, and lines saved before go
+        # on being carried.
+        parts.wake_sender()
+        parts.wake_worker()
+        if not parts.is_working(channel.session_id):
+            await channel.show_prompt()
+        return await run_intake(
+            attached, parts.inbox, parts.running, parts.wake_worker, lambda: None
+        )
+
+    async def _question_again(self, channel: SocketChannel) -> Failure | None:
+        question = self._parts.questions.of(channel.session_id)
+        if question is None:
+            return None
+        rows = await self._parts.outbox.rows_of(channel.session_id)
+        if isinstance(rows, Failure):
+            return rows
+        if not any(r.out_id == question.out_id and r.state == "sent" for r in rows):
+            # Not sent yet: the sender sends it to this chat in its turn.
+            return None
+        sent = await channel.send(dataclasses.replace(question, maybe_duplicate=True))
+        if isinstance(sent, Failure):
+            _log.warning("A question shown again to a terminal failed: %s", sent.kind)
+        return None
+
+
+def _first_lines(private: bool) -> tuple[str, ...]:
+    return (PRIVATE_LINE,) if private else ()
+
+
+class _Attached:
+    # One attached chat as the sender and the intake use it. Satisfies
+    # Channel: each message shown is followed by the prompt when the
+    # session is not being carried on, so the prompt comes once the run's
+    # last message is shown.
+
+    def __init__(self, channel: SocketChannel, parts: LinkParts) -> None:
+        self.channel = channel
+        self._parts = parts
+
+    @property
+    def capabilities(self) -> Capabilities:
+        return self.channel.capabilities
+
+    def receive(self) -> AsyncGenerator[Inbound]:
+        return self.channel.receive()
+
+    async def ack(self, native_id: str) -> None:
+        await self.channel.ack(native_id)
+
+    async def send(self, out: Outbound) -> DeliveryReceipt | Failure:
+        sent = await self.channel.send(out)
+        if not isinstance(sent, Failure) and not self._parts.is_working(
+            self.channel.session_id
+        ):
+            await self.channel.show_prompt()
+        return sent
+
+    async def show_progress(self, run_id: str, text: str) -> None:
+        await self.channel.show_progress(run_id, text)

@@ -57,9 +57,9 @@ async def answered_then_stopped(made: Served) -> int:
 
 
 def test_a_message_on_telegram_is_answered_and_a_polite_stop_exits_0(
-    tmp_path: Path,
+    short_tmp: Path,
 ) -> None:
-    made = served(tmp_path)
+    made = served(short_tmp)
     assert asyncio.run(answered_then_stopped(made)) == 0
     assert len(made.model.requests) == 1
     # A polite stop outside safe mode empties the count of starts.
@@ -67,9 +67,9 @@ def test_a_message_on_telegram_is_answered_and_a_polite_stop_exits_0(
 
 
 def test_a_store_another_process_holds_exits_75_and_is_not_counted(
-    tmp_path: Path,
+    short_tmp: Path,
 ) -> None:
-    made = served(tmp_path)
+    made = served(short_tmp)
     held = lock_store(made.folder)
     assert held is not None
     try:
@@ -81,9 +81,9 @@ def test_a_store_another_process_holds_exits_75_and_is_not_counted(
 
 
 def test_a_store_that_does_not_open_exits_74_and_counts_as_a_crash(
-    tmp_path: Path,
+    short_tmp: Path,
 ) -> None:
-    made = served(tmp_path)
+    made = served(short_tmp)
     failure = Failure(kind="unavailable", effect="none", message="no", source="t")
 
     def not_opened(folder: Path) -> Failure:
@@ -94,8 +94,8 @@ def test_a_store_that_does_not_open_exits_74_and_counts_as_a_crash(
     assert [line.split(" ")[1] for line in starts_in(made.folder)] == [str(PID)]
 
 
-def test_an_exception_exits_70_and_the_next_start_carries_on(tmp_path: Path) -> None:
-    made = served(tmp_path)
+def test_an_exception_exits_70_and_the_next_start_carries_on(short_tmp: Path) -> None:
+    made = served(short_tmp)
 
     def broken(token: Secret, owner: Owner) -> TelegramChannel:
         raise RuntimeError("a bug")
@@ -108,7 +108,7 @@ def test_an_exception_exits_70_and_the_next_start_carries_on(tmp_path: Path) -> 
 
 
 def test_a_reply_cut_off_in_its_send_is_sent_again_by_the_first_round(
-    tmp_path: Path,
+    short_tmp: Path,
 ) -> None:
     async def scene(made: Served) -> None:
         # The first start is cut off, as a kill would, while the reply is
@@ -124,14 +124,14 @@ def test_a_reply_cut_off_in_its_send_is_sent_again_by_the_first_round(
         stop_politely()
         assert await ended(second) == 0
 
-    made = served(tmp_path)
+    made = served(short_tmp)
     asyncio.run(scene(made))
     assert len(made.model.requests) == 1
     assert len(sent_starting(made.api, AGAIN)) == 1
 
 
 def test_a_message_saved_before_a_kill_is_answered_after_the_next_start(
-    tmp_path: Path,
+    short_tmp: Path,
 ) -> None:
     async def scene(made: Served) -> None:
         # The first start is killed during the model call.
@@ -147,12 +147,12 @@ def test_a_message_saved_before_a_kill_is_answered_after_the_next_start(
         stop_politely()
         assert await ended(second) == 0
 
-    made = served(tmp_path, held=True)
+    made = served(short_tmp, held=True)
     asyncio.run(scene(made))
     assert len(sent_starting(made.api, "Answer 1.")) == 1
 
 
-def test_a_polite_stop_during_a_model_call_ends_it_and_exits_0(tmp_path: Path) -> None:
+def test_a_polite_stop_during_a_model_call_ends_it_and_exits_0(short_tmp: Path) -> None:
     async def scene(made: Served) -> int:
         running = asyncio.ensure_future(run_service(made.config, made.parts))
         made.api.message("Hello.")
@@ -160,13 +160,13 @@ def test_a_polite_stop_during_a_model_call_ends_it_and_exits_0(tmp_path: Path) -
         stop_politely()
         return await ended(running)
 
-    made = served(tmp_path, held=True)
+    made = served(short_tmp, held=True)
     assert asyncio.run(scene(made)) == 0
     assert made.clock.seconds < STOP_BOUND_S
     assert starts_in(made.folder) == []
 
 
-def test_the_stop_gives_the_sender_five_seconds_for_its_send(tmp_path: Path) -> None:
+def test_the_stop_gives_the_sender_five_seconds_for_its_send(short_tmp: Path) -> None:
     async def scene(made: Served) -> int:
         made.api.hang("sendMessage", 0)
         running = asyncio.ensure_future(run_service(made.config, made.parts))
@@ -178,11 +178,11 @@ def test_the_stop_gives_the_sender_five_seconds_for_its_send(tmp_path: Path) -> 
         await made.clock.advance(SENDER_BOUND_S)
         return await ended(running)
 
-    made = served(tmp_path)
+    made = served(short_tmp)
     assert asyncio.run(scene(made)) == 0
 
 
-def test_a_store_that_fails_while_up_exits_74(tmp_path: Path) -> None:
+def test_a_store_that_fails_while_up_exits_74(short_tmp: Path) -> None:
     async def scene(made: Served) -> int:
         running = asyncio.ensure_future(run_service(made.config, made.parts))
         await until(lambda: made.inboxes != [], "open its stores")
@@ -190,12 +190,12 @@ def test_a_store_that_fails_while_up_exits_74(tmp_path: Path) -> None:
         made.api.message("Hello.")
         return await ended(running)
 
-    made = served(tmp_path)
+    made = served(short_tmp)
     assert asyncio.run(scene(made)) == EXIT_STORE
     assert made.model.begun == 0
 
 
-def test_a_heartbeat_more_than_a_day_old_brings_a_notice(tmp_path: Path) -> None:
+def test_a_heartbeat_more_than_a_day_old_brings_a_notice(short_tmp: Path) -> None:
     async def scene(made: Served) -> int:
         running = asyncio.ensure_future(run_service(made.config, made.parts))
         made.api.message("Hello.")
@@ -205,27 +205,27 @@ def test_a_heartbeat_more_than_a_day_old_brings_a_notice(tmp_path: Path) -> None
         stop_politely()
         return await ended(running)
 
-    made = served(tmp_path)
+    made = served(short_tmp)
     assert write_heartbeat(made.folder, made.clock.now() - timedelta(hours=25)) is None
     assert asyncio.run(scene(made)) == 0
     assert made.api.sent_texts()[0] == OFF_A_DAY
 
 
-def test_a_heartbeat_of_less_than_a_day_brings_none(tmp_path: Path) -> None:
-    made = served(tmp_path)
+def test_a_heartbeat_of_less_than_a_day_brings_none(short_tmp: Path) -> None:
+    made = served(short_tmp)
     assert write_heartbeat(made.folder, made.clock.now() - timedelta(hours=23)) is None
     assert asyncio.run(answered_then_stopped(made)) == 0
     assert OFF_A_DAY not in made.api.sent_texts()
 
 
-def test_with_no_owner_file_the_service_runs_without_telegram(tmp_path: Path) -> None:
+def test_with_no_owner_file_the_service_runs_without_telegram(short_tmp: Path) -> None:
     async def scene(made: Served) -> int:
         running = asyncio.ensure_future(run_service(made.config, made.parts))
         await until(lambda: (made.folder / HEARTBEAT_FILE).exists(), "tick")
         stop_politely()
         return await ended(running)
 
-    made = served(tmp_path, paired=False)
+    made = served(short_tmp, paired=False)
     assert asyncio.run(scene(made)) == 0
     assert made.api.calls == []
 
@@ -238,7 +238,7 @@ def test_with_no_owner_file_the_service_runs_without_telegram(tmp_path: Path) ->
     ],
 )
 def test_with_no_usable_token_the_service_runs_without_telegram_and_says_why(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture, token: Secret | None, why: str
+    short_tmp: Path, caplog: pytest.LogCaptureFixture, token: Secret | None, why: str
 ) -> None:
     async def scene(made: Served) -> int:
         running = asyncio.ensure_future(run_service(made.config, made.parts))
@@ -246,7 +246,7 @@ def test_with_no_usable_token_the_service_runs_without_telegram_and_says_why(
         stop_politely()
         return await ended(running)
 
-    made = served(tmp_path)
+    made = served(short_tmp)
     made.parts = dataclasses.replace(made.parts, telegram_token=token)
     with caplog.at_level(logging.WARNING, logger="lamplighter.app.service"):
         assert asyncio.run(scene(made)) == 0
@@ -254,7 +254,7 @@ def test_with_no_usable_token_the_service_runs_without_telegram_and_says_why(
     assert f"Telegram is off: {why}" in caplog.messages
 
 
-def test_ten_minutes_up_empties_the_count_of_starts(tmp_path: Path) -> None:
+def test_ten_minutes_up_empties_the_count_of_starts(short_tmp: Path) -> None:
     async def scene(made: Served) -> int:
         running = asyncio.ensure_future(run_service(made.config, made.parts))
         await until(lambda: len(starts_in(made.folder)) == 1, "count its start")
@@ -265,11 +265,11 @@ def test_ten_minutes_up_empties_the_count_of_starts(tmp_path: Path) -> None:
         stop_politely()
         return await ended(running)
 
-    made = served(tmp_path)
+    made = served(short_tmp)
     assert asyncio.run(scene(made)) == 0
 
 
-def test_status_on_telegram_gives_the_status_text(tmp_path: Path) -> None:
+def test_status_on_telegram_gives_the_status_text(short_tmp: Path) -> None:
     async def scene(made: Served) -> int:
         running = asyncio.ensure_future(run_service(made.config, made.parts))
         made.api.message("Hello.")
@@ -281,7 +281,7 @@ def test_status_on_telegram_gives_the_status_text(tmp_path: Path) -> None:
         stop_politely()
         return await ended(running)
 
-    made = served(tmp_path)
+    made = served(short_tmp)
     assert asyncio.run(scene(made)) == 0
     status = sent_starting(made.api, "Up since")[0].splitlines()
     assert status[1:] == [

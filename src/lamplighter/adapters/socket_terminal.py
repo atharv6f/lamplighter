@@ -1,0 +1,387 @@
+"""The service's side of the terminal's socket: the peer check, frames and chats."""
+
+import asyncio
+import contextlib
+import json
+import os
+import socket
+import struct
+import sys
+from collections.abc import AsyncGenerator, Awaitable, Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import cast
+
+from lamplighter.ports import (
+    Capabilities,
+    Clock,
+    DeliveryReceipt,
+    Failure,
+    IdSource,
+    Inbound,
+    JsonValue,
+    Outbound,
+    Sender,
+    is_id,
+    utc_text,
+)
+
+SOCKET_FILE = "service.sock"
+# macOS keeps a socket's path in a field of 104 bytes, the last one a zero.
+MAX_PATH_BYTES = 103
+# A line from a chat is at most what one read of the terminal gives.
+MAX_LINE_BYTES = 65_536
+VERSION = 1
+# The same channel as a chat in its own process, so a session carries on
+# whichever way the terminal reached it.
+CHANNEL = "terminal"
+_TERMINAL = Capabilities(buttons=False, edits=False, leaves_mac=False)
+_SOURCE = "Channel/socket"
+_STOP = "stop"
+# The peer check of macOS: level 0 is SOL_LOCAL, option 1 is LOCAL_PEERCRED,
+# and the answer is an `xucred` of 76 bytes whose version is 0.
+_LOCAL_PEERCRED = (0, 1, 76)
+_XUCRED = struct.Struct("=II")
+_XUCRED_VERSION = 0
+_UCRED = struct.Struct("=iII")
+
+
+@dataclass(frozen=True)
+class Hello:
+    """A chat's first frame: the session to attach to, or None for a new one."""
+
+    v: int
+    session: str | None
+    private: bool
+
+
+@dataclass(frozen=True)
+class StatusAsk:
+    """A first frame that asks only for the status text."""
+
+    v: int
+
+
+type FirstFrame = Hello | StatusAsk
+
+
+def read_peer_uid(connected: socket.socket) -> int | None:
+    """Give the user id of the process at the other end, or None if unreadable."""
+    try:
+        if sys.platform == "darwin":
+            level, option, size = _LOCAL_PEERCRED
+            raw = connected.getsockopt(level, option, size)
+            version, uid = _XUCRED.unpack_from(raw)
+            return uid if version == _XUCRED_VERSION else None
+        raw = connected.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, _UCRED.size)
+        _, uid, _ = _UCRED.unpack(raw)
+        return uid
+    except (OSError, struct.error):
+        return None
+
+
+class SocketChannel:
+    """One attached chat's session. Satisfies Channel.
+
+    Each `line` frame is a message and each `stop` frame a stop. The input
+    ends at a `bye` frame, at the end of the connection, or at a frame that
+    does not read, which also closes the connection. `ack` sends the line's
+    id back, so the chat knows the line is saved. A `send` with the
+    connection closed fails with nothing shown, so the row waits for the
+    next chat.
+    """
+
+    def __init__(
+        self,
+        session_id: str,
+        private: bool,
+        connection: "TerminalConnection",
+    ) -> None:
+        """Speak for `session_id` on this connection."""
+        self.session_id = session_id
+        self._private = private
+        self._connection = connection
+
+    @property
+    def capabilities(self) -> Capabilities:
+        """Say that a terminal has no buttons, no edits, and stays on this Mac."""
+        return _TERMINAL
+
+    @property
+    def closed(self) -> bool:
+        """Say whether the chat at the other end has gone."""
+        return self._connection.closed
+
+    async def receive(self) -> AsyncGenerator[Inbound]:
+        """Yield each line and each stop, until the input ends."""
+        while (frame := await self._connection.read_frame()) is not None:
+            kind = frame.get("type")
+            if kind == "bye" and len(frame) == 1:
+                return
+            inbound = self._inbound(frame)
+            if inbound is None:
+                await self._connection.close()
+                return
+            yield inbound
+
+    def _inbound(self, frame: dict[str, JsonValue]) -> Inbound | None:
+        kind = frame.get("type")
+        if kind == _STOP and len(frame) == 1:
+            return self._made(self._connection.ids.new_id(), _STOP, _STOP)
+        native_id, text = frame.get("id"), frame.get("text")
+        if (
+            kind != "line"
+            or set(frame) != {"type", "id", "text"}
+            or not isinstance(native_id, str)
+            or not is_id(native_id)
+            or not isinstance(text, str)
+        ):
+            return None
+        return self._made(native_id, text, None)
+
+    def _made(self, native_id: str, text: str, command: str | None) -> Inbound:
+        # As a chat in its own process makes them: the same sender, and
+        # both times the moment the line arrived.
+        now = utc_text(self._connection.clock.now())
+        return Inbound(
+            channel=CHANNEL,
+            native_id=native_id,
+            conversation=self.session_id,
+            sender=Sender(id="local", verified=True),
+            kind="message" if command is None else "command",
+            text=text,
+            sent_at=now,
+            received_at=now,
+            command=command,
+            private=self._private,
+        )
+
+    async def ack(self, native_id: str) -> None:
+        """Tell the chat that the line with this id is saved."""
+        await self._connection.write({"type": "ack", "id": native_id})
+
+    async def send(self, out: Outbound) -> DeliveryReceipt | Failure:
+        """Show one message at the chat."""
+        if self.closed:
+            return Failure(
+                kind="unavailable",
+                effect="none",
+                message="No terminal is attached to this session.",
+                source=_SOURCE,
+            )
+        frame: dict[str, JsonValue] = {
+            "type": "show",
+            "kind": out.kind,
+            "text": out.text,
+            "maybe_duplicate": out.maybe_duplicate,
+        }
+        if not await self._connection.write(frame):
+            # Part of the frame may have reached the chat.
+            return Failure(
+                kind="unavailable",
+                effect="unknown",
+                message="The terminal went away while a message was sent to it.",
+                source=_SOURCE,
+            )
+        return DeliveryReceipt(at=utc_text(self._connection.clock.now()))
+
+    async def show_progress(self, run_id: str, text: str) -> None:
+        """Do nothing: a terminal shows a run's lines instead."""
+        del run_id, text
+
+    async def show_line(self, text: str) -> None:
+        """Show one line of the service's own, such as a progress line."""
+        await self._connection.write({"type": "line", "text": text})
+
+    async def show_prompt(self) -> None:
+        """Show the prompt, to say the agent waits for you."""
+        await self._connection.write({"type": "prompt"})
+
+
+class TerminalConnection:
+    """One chat's connection, from its first frame until it ends."""
+
+    def __init__(
+        self,
+        reader: asyncio.StreamReader,
+        writer: asyncio.StreamWriter,
+        clock: Clock,
+        ids: IdSource,
+    ) -> None:
+        """Read frames from `reader` and write them to `writer`."""
+        self.clock = clock
+        self.ids = ids
+        self._reader = reader
+        self._writer = writer
+
+    @property
+    def closed(self) -> bool:
+        """Say whether the connection has ended, from either side."""
+        return self._writer.is_closing()
+
+    async def first(self) -> FirstFrame | None:
+        """Give the first frame, or None when it is not a `hello` or a `status`."""
+        frame = await self.read_frame()
+        if frame is None:
+            return None
+        v = frame.get("v")
+        if type(v) is not int:
+            return None
+        if frame.get("type") == "status" and set(frame) == {"v", "type"}:
+            return StatusAsk(v)
+        if frame.get("type") != "hello":
+            return None
+        if v != VERSION:
+            # Another version's hello may hold other fields: it is refused
+            # for its version alone.
+            return Hello(v, None, False)
+        session, private = frame.get("session"), frame.get("private")
+        if (
+            set(frame) != {"v", "type", "session", "private"}
+            or not (session is None or isinstance(session, str))
+            or not isinstance(private, bool)
+        ):
+            return None
+        return Hello(v, session, private)
+
+    async def attach(
+        self, session_id: str, private: bool, lines: tuple[str, ...]
+    ) -> SocketChannel:
+        """Say the chat is attached, with the lines to show first."""
+        await self.write(
+            {"type": "attached", "session": session_id, "lines": list(lines)}
+        )
+        return SocketChannel(session_id, private, self)
+
+    async def refuse(self, text: str) -> None:
+        """Say why the chat is not attached, and end the connection."""
+        await self.write({"type": "refused", "text": text})
+        await self.close()
+
+    async def answer_status(self, text: str) -> None:
+        """Give the status text, and end the connection."""
+        await self.write({"type": "status", "text": text})
+        await self.close()
+
+    async def read_frame(self) -> dict[str, JsonValue] | None:
+        """Give the next frame, or None at the end or at a line that does not read."""
+        try:
+            line = await self._reader.readuntil(b"\n")
+        except (asyncio.IncompleteReadError, asyncio.LimitOverrunError, OSError):
+            # The stream's limit refuses a line longer than MAX_LINE_BYTES.
+            return None
+        try:
+            frame = json.loads(line.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError, RecursionError):
+            return None
+        if not isinstance(frame, dict):
+            return None
+        # JSON gives only text keys and JSON values.
+        return cast(dict[str, JsonValue], frame)
+
+    async def write(self, frame: dict[str, JsonValue]) -> bool:
+        """Write one frame, and say whether it went out whole."""
+        if self.closed:
+            return False
+        data = json.dumps(frame, ensure_ascii=False).encode("utf-8") + b"\n"
+        try:
+            self._writer.write(data)
+            await self._writer.drain()
+        except OSError:
+            self._writer.close()
+            return False
+        return True
+
+    async def close(self) -> None:
+        """End the connection."""
+        self._writer.close()
+        # The other end may have gone first: the connection is ended either way.
+        with contextlib.suppress(OSError):
+            await self._writer.wait_closed()
+
+
+class SocketTerminals:
+    """The socket file in the store, where a chat attaches to the running service.
+
+    Callers can rely on this:
+
+    - Only a process of `own_uid` gets an answer: any other is closed with
+      nothing read and nothing written.
+    - The socket's path is at most 103 bytes, or `open` refuses it.
+    - An old file at the path is removed first, and `close` removes the
+      file the service made.
+    - Each connection is handed to `handle` once its peer is checked, and
+      is closed once `handle` returns.
+    """
+
+    def __init__(
+        self,
+        path: Path,
+        clock: Clock,
+        ids: IdSource,
+        own_uid: int,
+        peer_uid: Callable[[socket.socket], int | None] = read_peer_uid,
+    ) -> None:
+        """Serve at `path`; `peer_uid` reads the user id at the other end."""
+        self._path = path
+        self._clock = clock
+        self._ids = ids
+        self._own_uid = own_uid
+        self._peer_uid = peer_uid
+        self._server: asyncio.Server | None = None
+
+    async def open(
+        self, handle: Callable[[TerminalConnection], Awaitable[None]]
+    ) -> Failure | None:
+        """Make the socket file and start taking connections."""
+        if len(os.fsencode(self._path)) > MAX_PATH_BYTES:
+            return self._failed(
+                f"The socket's path {self._path} is longer than {MAX_PATH_BYTES} bytes."
+            )
+
+        async def connected(
+            reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+        ) -> None:
+            await self._serve_one(reader, writer, handle)
+
+        try:
+            self._path.unlink(missing_ok=True)
+            self._server = await asyncio.start_unix_server(
+                connected, self._path, limit=MAX_LINE_BYTES
+            )
+        except OSError as error:
+            return self._failed(
+                f"The socket {self._path} could not be made: {error.strerror}."
+            )
+        return None
+
+    async def _serve_one(
+        self,
+        reader: asyncio.StreamReader,
+        writer: asyncio.StreamWriter,
+        handle: Callable[[TerminalConnection], Awaitable[None]],
+    ) -> None:
+        connection = TerminalConnection(reader, writer, self._clock, self._ids)
+        try:
+            connected = writer.get_extra_info("socket")
+            if self._peer_uid(connected) != self._own_uid:
+                return
+            await handle(connection)
+        finally:
+            await connection.close()
+
+    async def close(self) -> None:
+        """Stop taking connections, end every chat, and remove the socket file."""
+        server = self._server
+        if server is None:
+            return
+        self._server = None
+        # asyncio removes the socket file it made, once it is closed.
+        server.close()
+        server.close_clients()
+        await server.wait_closed()
+
+    def _failed(self, message: str) -> Failure:
+        return Failure(
+            kind="unavailable", effect="none", message=message, source=_SOURCE
+        )

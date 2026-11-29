@@ -52,6 +52,7 @@ from lamplighter.adapters.redacting import (
     scrubbing_excepthook,
 )
 from lamplighter.adapters.seatbelt import SeatbeltExecutor
+from lamplighter.adapters.socket_terminal import SOCKET_FILE, SocketTerminals
 from lamplighter.adapters.sqlite import (
     SqliteConversations,
     SqliteEffectLedger,
@@ -399,16 +400,22 @@ def service_parts(
         assert not isinstance(zone, Failure), zone
         return TelegramChannel(token, owner.telegram_user_id, zone, clock)
 
+    ids = SystemIds()
+
+    def terminals(folder: Path) -> SocketTerminals:
+        return SocketTerminals(folder / SOCKET_FILE, clock, ids, os.getuid())
+
     return ServiceParts(
         models=models.clients,
         health=models.health,
         tooling=builtin_tooling(config, clock, system_web()),
         private_tooling=builtin_tooling(config, clock, closed_web()),
         clock=clock,
-        ids=SystemIds(),
+        ids=ids,
         open_stores=open_stores,
         telegram_token=token,
         telegram=telegram,
+        terminals=terminals,
         sink=trace_sink(config, clock),
         cursor=trace_cursor(config),
         code_revision=code_revision(REPO_ROOT),
