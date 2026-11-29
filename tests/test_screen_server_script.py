@@ -57,7 +57,7 @@ def test_the_server_starts_on_loopback_with_its_adapter_and_cache_limit(
     line, *env = found.stdout.splitlines()
     screen = home / "lamplighter-models" / "screen"
     assert line == (
-        f"{screen}/env/bin/python -m mlx_lm.server --host 127.0.0.1 --port 9941"
+        f"{screen}/env/bin/python -I -m mlx_lm.server --host 127.0.0.1 --port 9941"
         f" --model {screen}/bases/{WEIGHTS}"
         f" --adapter-path {screen}/adapters/{ADAPTER}/adapter"
         " --decode-concurrency 4 --prompt-concurrency 4"

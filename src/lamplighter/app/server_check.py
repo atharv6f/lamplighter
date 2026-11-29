@@ -5,12 +5,12 @@ from pathlib import Path
 from typing import cast
 
 from lamplighter.app.weights_hash import weights_hash
+from lamplighter.core import MOST_CONCURRENCY
 from lamplighter.ports import Failure, is_hash
 
 _SOURCE = "screen check-server"
 LEAST_PORT = 1024
 MOST_PORT = 65535
-MOST_CONCURRENCY = 8
 
 
 def check_server(
@@ -26,7 +26,9 @@ def check_server(
     if not _whole_in(port, LEAST_PORT, MOST_PORT):
         return _refused(f"The port {port!r} is not a whole number from 1024 to 65535.")
     if not _whole_in(concurrency, 1, MOST_CONCURRENCY):
-        return _refused(f"The concurrency {concurrency!r} is not from 1 to 8.")
+        return _refused(
+            f"The concurrency {concurrency!r} is not from 1 to {MOST_CONCURRENCY}."
+        )
     base = _hashed_as(home / "bases" / weights, weights, "base")
     if base is not None or adapter == "none":
         return base
