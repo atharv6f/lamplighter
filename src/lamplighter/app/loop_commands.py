@@ -1,25 +1,34 @@
-"""The `loop` commands: list the failure cases, read one, tag, brief, propose, try.
+"""The `loop` commands: the failure cases, a candidate's way, and going back.
 
-Each command reads the two ledgers and the bench's trials, and writes at
-most one row of the rollout ledger. Only `propose` calls a model, and
-only `try` runs the bench.
+Each command writes at most one row of the rollout ledger, but `try`,
+which may add `gate_passed` after the bench's rows. Only `propose` calls
+a model, and only `try` runs the bench. Each first does the writes into
+your folder that the last row making a config active still owes.
 """
 
 import argparse
 import json
 from collections.abc import Sequence
+from pathlib import Path
 
 from lamplighter.app.bench_cases import FoundCase
+from lamplighter.app.folder_writes import write_owed, writes_done_file
 from lamplighter.app.loop_draft import try_draft
 from lamplighter.app.loop_parts import Known, LoopParts, read_known
 from lamplighter.app.loop_propose import propose
-from lamplighter.app.loop_try import try_candidate
+from lamplighter.app.loop_revert import revert
+from lamplighter.app.loop_try import SHOWN, try_candidate
 from lamplighter.core import PROPOSED_SURFACES, kept_from_proposer, packet
 from lamplighter.ports import (
+    Approval,
+    Failure,
+    MoveRow,
     SourceBody,
     SourceRow,
     TagBody,
     TagRow,
+    WithdrawnMove,
+    rollout_state,
     utc_text,
 )
 
@@ -60,10 +69,27 @@ def add_loop_parts(loop: argparse.ArgumentParser) -> None:
         "--type", dest="failure_type", help="the failure type your draft is for"
     )
     attempt.add_argument("--reason", help="why your draft should do better")
+    parts.add_parser("withdraw", help="take the candidate in rollout off your jobs")
+    back = parts.add_parser(
+        "revert", help="make the config in use before this one active again"
+    )
+    back.add_argument("--to", dest="config_id", metavar="ID")
 
 
 async def loop_command(args: argparse.Namespace, parts: LoopParts) -> int:
     """Run the part of `loop` the command line names, and give its exit code."""
+    own_dir = Path(parts.place.own_dir)
+    failed = await write_owed(
+        parts.rollout,
+        parts.configs,
+        own_dir,
+        writes_done_file(parts.place.store.dir),
+        parts.ids,
+        parts.out,
+        parts.errors,
+    )
+    if failed is not None:
+        return parts.refuse(failed.message)
     match args.action:
         case "failures":
             return await list_failures(parts, args.type, args.untagged, args.config_id)
@@ -77,6 +103,10 @@ async def loop_command(args: argparse.Namespace, parts: LoopParts) -> int:
             return await propose(parts, args.type, args.surface, args.target)
         case "try":
             return await _try(parts, args)
+        case "withdraw":
+            return await withdraw(parts)
+        case "revert":
+            return await revert(parts, args.config_id)
         case _:
             return await brief_type(parts, args.type)
 
@@ -214,6 +244,42 @@ async def brief_type(parts: LoopParts, failure_type: str) -> int:
         return parts.refuse(f"No case of the type {failure_type[:64]!r} is left.")
     for found in chosen:
         _print_packet(parts, found)
+    return 0
+
+
+async def withdraw(parts: LoopParts) -> int:
+    """Take the candidate in rollout off your jobs, in one `withdrawn` row.
+
+    It asks nothing, since it only takes a candidate out of use. The
+    ledger refuses it when the rollout ended since the rows were read.
+    """
+    rows = await parts.rollout.rows()
+    if isinstance(rows, Failure):
+        return parts.refuse(rows.message)
+    rollout = rollout_state(rows).rollout
+    if rollout is None:
+        return parts.refuse("No candidate is in rollout.")
+    row = MoveRow(
+        kind="move",
+        row_id=parts.ids.new_id(),
+        at=utc_text(parts.clock.now()),
+        by="command",
+        code_revision=parts.revision,
+        body=WithdrawnMove(
+            stage="withdrawn",
+            candidate=rollout.candidate,
+            approved_by=Approval(kind="you", rule=None),
+            why="you",
+        ),
+    )
+    failed = await parts.rollout.append(row)
+    if failed is not None:
+        return parts.refuse(failed.message)
+    print(
+        f"Candidate {rollout.candidate[:SHOWN]} was taken off your jobs, at"
+        f" {rollout.stage}.",
+        file=parts.out,
+    )
     return 0
 
 

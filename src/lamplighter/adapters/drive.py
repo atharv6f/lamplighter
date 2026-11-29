@@ -1,6 +1,7 @@
 """Forces a file or a folder to the drive, with the Mac's full flush where it exists.
 
-Shared by the adapters that write files of their own. It implements no port.
+Shared by the adapters that write files of their own, and by the loop's
+writes into your own folder. It implements no port.
 """
 
 import errno

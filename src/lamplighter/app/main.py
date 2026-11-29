@@ -102,6 +102,7 @@ from lamplighter.app.config_commands import (
     config_command,
 )
 from lamplighter.app.config_record import config_record, refused_config
+from lamplighter.app.folder_writes import writes_done_file
 from lamplighter.app.keep_awake import keep_awake
 from lamplighter.app.loop_commands import add_loop_parts, loop_command
 from lamplighter.app.loop_parts import LoopParts
@@ -474,6 +475,8 @@ def config_parts(settings: Path, place: Place) -> ConfigParts:
     """
     return ConfigParts(
         settings=settings,
+        own_dir=Path(place.own_dir),
+        writes_done=writes_done_file(place.store.dir),
         configs=config_store(place.store.dir),
         rollout=rollout_ledger(place.store.dir),
         clock=SystemClock(),

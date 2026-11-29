@@ -6,7 +6,10 @@ from collections.abc import Mapping
 from typing import cast
 
 from lamplighter.app.own_files import INSTRUCTIONS, SKILLS, TOOLS
-from lamplighter.ports import JsonObject
+from lamplighter.ports import JsonObject, Surface
+
+# The folder each behaviour table is given under, as a file of JSON.
+SETTINGS = "settings"
 
 
 def config_files(record: JsonObject) -> dict[str, str]:
@@ -21,7 +24,7 @@ def config_files(record: JsonObject) -> dict[str, str]:
     settings = cast(Mapping[str, object], record["settings"])
     for table, value in settings.items():
         text = json.dumps(value, indent=2, sort_keys=True, ensure_ascii=False)
-        files[f"settings/{table}.json"] = text + "\n"
+        files[f"{SETTINGS}/{table}.json"] = text + "\n"
     instructions = record["instructions"]
     if isinstance(instructions, str):
         files[INSTRUCTIONS] = instructions
@@ -38,6 +41,17 @@ def config_files(record: JsonObject) -> dict[str, str]:
 def changed_files(old: Mapping[str, str], new: Mapping[str, str]) -> list[str]:
     """Give, in order, the names of the files that differ or that one side lacks."""
     return sorted(name for name in {*old, *new} if old.get(name) != new.get(name))
+
+
+def changed_surfaces(
+    old: Mapping[str, str], new: Mapping[str, str]
+) -> set[tuple[Surface, str]]:
+    """Give each surface and target whose files differ between two configs' files.
+
+    The files are as `config_files` names them. Every file of one skill
+    is that skill's.
+    """
+    return {_surface_of(name) for name in changed_files(old, new)}
 
 
 def files_diff(
@@ -69,3 +83,14 @@ def _lines(text: str | None) -> list[str]:
     if lines and not lines[-1].endswith("\n"):
         lines[-1] += "\n\\ No newline at end of file\n"
     return lines
+
+
+def _surface_of(name: str) -> tuple[Surface, str]:
+    if name == INSTRUCTIONS:
+        return "instructions", INSTRUCTIONS
+    folder, _, rest = name.partition("/")
+    if folder == SKILLS:
+        return "skill", rest.split("/", 1)[0]
+    if folder == TOOLS:
+        return "tool_description", rest.removesuffix(".md")
+    return "settings", rest.removesuffix(".json")

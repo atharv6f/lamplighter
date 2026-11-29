@@ -10,6 +10,7 @@ from typing import TextIO
 from lamplighter.app.active_config import NO_CONFIG
 from lamplighter.app.config_files import changed_files, config_files, files_diff
 from lamplighter.app.config_record import read_draft, refused_config
+from lamplighter.app.folder_writes import write_owed
 from lamplighter.app.stored_configs import LEAST_PREFIX, stored_id
 from lamplighter.core import typed_answer
 from lamplighter.ports import (
@@ -44,12 +45,15 @@ class ConfigParts:
     """What the `config` commands use.
 
     `settings` is the settings file, whose behaviour tables and your own
-    folder are your draft. `revision` is the code's revision, saved on
-    each row. `ask` prints a question and gives the line typed, or None
+    folder, `own_dir`, are your draft. `writes_done` names the row whose
+    writes into your folder are done. `revision` is the code's revision,
+    saved on each row. `ask` prints a question and gives the line typed, or None
     when the input ends. It is None when there is no terminal.
     """
 
     settings: Path
+    own_dir: Path
+    writes_done: Path
     configs: ConfigStore
     rollout: RolloutLedger
     clock: Clock
@@ -77,7 +81,20 @@ async def config_command(args: argparse.Namespace, parts: ConfigParts) -> int:
     """Run the part of `config` the command line names, and give its exit code.
 
     0 when the command did its job, 1 when it refused or a store failed.
+    Each first does the writes into your folder that the last row making
+    a config active still owes, so your draft is read after them.
     """
+    failed = await write_owed(
+        parts.rollout,
+        parts.configs,
+        parts.own_dir,
+        parts.writes_done,
+        parts.ids,
+        parts.out,
+        parts.errors,
+    )
+    if failed is not None:
+        return _failed(parts, failed)
     match args.action:
         case "status":
             return await config_status(parts)

@@ -5,7 +5,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from lamplighter.app.active_config import NO_CONFIG
-from lamplighter.app.config_files import changed_files, config_files
+from lamplighter.app.config_files import SETTINGS, changed_surfaces, config_files
 from lamplighter.app.config_record import read_draft
 from lamplighter.app.loop_parts import LoopParts
 from lamplighter.app.loop_try import SHOWN, try_candidate
@@ -24,8 +24,6 @@ from lamplighter.ports import (
     utc_text,
 )
 
-# The folder `config_files` gives each behaviour table under.
-_SETTINGS = "settings"
 # A change you make by hand calls no model.
 _BY_HAND = Proposer(
     kind="you", model=None, input_tokens=0, output_tokens=0, micro_dollars=0
@@ -179,17 +177,6 @@ def replaced_sha256(
     return None if text is None else hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def changed_surfaces(
-    old: Mapping[str, str], new: Mapping[str, str]
-) -> set[tuple[Surface, str]]:
-    """Give each surface and target whose files differ between two configs' files.
-
-    The files are as `config_files` names them. Every file of one skill
-    is that skill's.
-    """
-    return {_surface_of(name) for name in changed_files(old, new)}
-
-
 def main_file(surface: Surface, target: str) -> str:
     """Give the file whose old text a change of this surface and target replaces.
 
@@ -204,15 +191,4 @@ def main_file(surface: Surface, target: str) -> str:
         case "instructions":
             return INSTRUCTIONS
         case "settings":
-            return f"{_SETTINGS}/{target}.json"
-
-
-def _surface_of(name: str) -> tuple[Surface, str]:
-    if name == INSTRUCTIONS:
-        return "instructions", INSTRUCTIONS
-    folder, _, rest = name.partition("/")
-    if folder == SKILLS:
-        return "skill", rest.split("/", 1)[0]
-    if folder == TOOLS:
-        return "tool_description", rest.removesuffix(".md")
-    return "settings", rest.removesuffix(".json")
+            return f"{SETTINGS}/{target}.json"

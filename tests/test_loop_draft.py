@@ -9,10 +9,9 @@ import pytest
 
 from lamplighter.app.active_config import NO_CONFIG
 from lamplighter.app.config import load_config
-from lamplighter.app.config_files import config_files
+from lamplighter.app.config_files import changed_surfaces, config_files
 from lamplighter.app.config_record import config_record
 from lamplighter.app.loop_draft import (
-    changed_surfaces,
     main_file,
     replaced_sha256,
     try_draft,
