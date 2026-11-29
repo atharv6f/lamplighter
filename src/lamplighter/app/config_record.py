@@ -12,7 +12,8 @@ import dataclasses
 import hashlib
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, cast
+from pathlib import Path
+from typing import Any, TextIO, cast
 
 from lamplighter.adapters.builtin_tools import ToolSettings, builtin_entries
 from lamplighter.app.config import (
@@ -23,6 +24,7 @@ from lamplighter.app.config import (
     check_memory,
     check_run,
     check_tool_ranges,
+    load_config,
 )
 from lamplighter.app.hidden_text import hidden_in
 from lamplighter.app.model_settings import (
@@ -111,6 +113,22 @@ def config_record(config: Config) -> JsonObject:
         "skills": {skill.name: _skill_files(skill) for skill in own.skills},
         "tool_descriptions": dict(own.tool_descriptions),
     }
+
+
+def draft_record(settings: Path, errors: TextIO) -> JsonObject | str:
+    """Give the record of your draft: the settings file and your own folder.
+
+    It gives why they do not load, in words, when they do not. What the
+    reading left out of your own folder is written to `errors`, since it
+    is not in the draft.
+    """
+    try:
+        config = load_config(settings)
+    except ValueError as error:
+        return str(error)
+    for line in config.own.refused:
+        errors.write(line + "\n")
+    return config_record(config)
 
 
 def refused_config(record: JsonObject) -> Failure | None:

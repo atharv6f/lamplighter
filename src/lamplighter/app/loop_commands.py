@@ -10,6 +10,7 @@ import json
 from collections.abc import Sequence
 
 from lamplighter.app.bench_cases import FoundCase
+from lamplighter.app.loop_draft import try_draft
 from lamplighter.app.loop_parts import Known, LoopParts, read_known
 from lamplighter.app.loop_propose import propose
 from lamplighter.app.loop_try import try_candidate
@@ -51,7 +52,12 @@ def add_loop_parts(loop: argparse.ArgumentParser) -> None:
     attempt = parts.add_parser(
         "try", help="put a candidate through the gate, on the dev and held-out sets"
     )
-    attempt.add_argument("candidate")
+    attempt.add_argument("candidate", nargs="?")
+    attempt.add_argument(
+        "--draft", action="store_true", help="make your draft a candidate first"
+    )
+    attempt.add_argument("--type", dest="failure_type")
+    attempt.add_argument("--reason")
 
 
 async def loop_command(args: argparse.Namespace, parts: LoopParts) -> int:
@@ -68,7 +74,7 @@ async def loop_command(args: argparse.Namespace, parts: LoopParts) -> int:
         case "propose":
             return await propose(parts, args.type, args.surface, args.target)
         case "try":
-            return await try_candidate(parts, args.candidate)
+            return await _try(parts, args)
         case _:
             return await brief_type(parts, args.type)
 
@@ -216,3 +222,15 @@ def _case(known: Known, case_id: str) -> FoundCase | None:
 def _print_packet(parts: LoopParts, found: FoundCase) -> None:
     made = packet(found.case, found.events, found.check_output)
     print(json.dumps(made, indent=2, ensure_ascii=False), file=parts.out)
+
+
+async def _try(parts: LoopParts, args: argparse.Namespace) -> int:
+    # Either a candidate by its id, or your draft with what it is for.
+    drafted = (args.failure_type, args.reason)
+    if args.draft and args.candidate is None and None not in drafted:
+        return await try_draft(parts, args.failure_type, args.reason)
+    if not args.draft and args.candidate is not None and drafted == (None, None):
+        return await try_candidate(parts, args.candidate)
+    return parts.refuse(
+        "Give a candidate's id, or --draft with --type and --reason, and not both."
+    )

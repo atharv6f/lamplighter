@@ -8,9 +8,8 @@ from pathlib import Path
 from typing import TextIO
 
 from lamplighter.app.active_config import NO_CONFIG
-from lamplighter.app.config import load_config
 from lamplighter.app.config_files import changed_files, config_files, files_diff
-from lamplighter.app.config_record import config_record, refused_config
+from lamplighter.app.config_record import draft_record, refused_config
 from lamplighter.app.stored_configs import LEAST_PREFIX, stored_id
 from lamplighter.core import typed_answer
 from lamplighter.ports import (
@@ -128,7 +127,7 @@ async def use_draft(parts: ConfigParts, reason: str) -> int:
     if parts.ask is None:
         parts.errors.write(NEEDS_TERMINAL + "\n")
         return 1
-    draft = _draft(parts)
+    draft = draft_record(parts.settings, parts.errors)
     if isinstance(draft, str):
         parts.errors.write(f"Your draft does not load: {draft}\n")
         return 1
@@ -229,18 +228,6 @@ async def _put_in_use(
     return 0
 
 
-def _draft(parts: ConfigParts) -> JsonObject | str:
-    # The record of the settings file and your own folder, or why they do
-    # not load. What reading left out is said, since it is not in the draft.
-    try:
-        config = load_config(parts.settings)
-    except ValueError as error:
-        return str(error)
-    for line in config.own.refused:
-        parts.errors.write(line + "\n")
-    return config_record(config)
-
-
 async def _active_record(
     parts: ConfigParts, state: RolloutState
 ) -> JsonObject | Failure | None:
@@ -277,7 +264,7 @@ def _move_name(row: RolloutRow) -> str:
 
 
 def _print_draft(parts: ConfigParts, active: JsonObject | None) -> None:
-    draft = _draft(parts)
+    draft = draft_record(parts.settings, parts.errors)
     if isinstance(draft, str):
         parts.out.write(f"Your draft does not load: {draft}\n")
         return

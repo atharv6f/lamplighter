@@ -211,7 +211,7 @@ class Trying:
         assert isinstance(row, MoveRow) and isinstance(row.body, GatePassedMove)
         return row
 
-    def set_loop(self, name: str, value: int) -> None:
+    def set_setting(self, name: str, value: int) -> None:
         text = self.settings.read_text()
         old = next(line for line in text.splitlines() if line.startswith(f"{name} ="))
         self.settings.write_text(text.replace(old, f"{name} = {value}"))
@@ -478,7 +478,7 @@ def test_a_second_look_at_the_same_revision_is_refused(kit: Trying) -> None:
 
 
 def test_a_try_that_would_pass_the_months_limit_is_refused(kit: Trying) -> None:
-    kit.set_loop("month_dollars", 1)
+    kit.set_setting("month_dollars", 1)
     row = proposal_refused()
     proposer = dataclasses.replace(row.body.proposer, micro_dollars=900_000)
     spent = dataclasses.replace(row.body, proposer=proposer)
@@ -492,7 +492,7 @@ def test_a_try_that_would_pass_the_months_limit_is_refused(kit: Trying) -> None:
         f" ${estimate / 1_000_000:,.2f} for the {trials} trials still to run.\n"
     )
     # A dollar more is room enough.
-    kit.set_loop("month_dollars", 2)
+    kit.set_setting("month_dollars", 2)
     assert kit.tried() == 0, kit.said()
 
 
@@ -510,7 +510,7 @@ def test_the_estimate_counts_only_the_sides_still_to_run(kit: Trying) -> None:
     # Spent so far: the candidate's row, the dev experiment's 102 trials and
     # the held-out baseline's 48. The cut side counts whole: 48 trials more.
     spent = 9_000 + (102 + 48) * PER_TRIAL
-    kit.set_loop("month_dollars", 1)
+    kit.set_setting("month_dollars", 1)
     row = proposal_refused()
     proposer = dataclasses.replace(row.body.proposer, micro_dollars=700_000)
     kit.append(
@@ -532,14 +532,14 @@ def test_a_try_with_no_priced_held_out_trial_is_refused(tmp_path: Path) -> None:
 
 
 def test_a_month_of_held_out_uses_is_refused(kit: Trying) -> None:
-    kit.set_loop("held_out_uses_per_month", 1)
+    kit.set_setting("held_out_uses_per_month", 1)
     assert refused(kit) == "The held-out set has been used 1 times this month.\n"
 
 
 def test_a_try_whose_held_out_experiment_started_is_not_counted_again(
     kit: Trying,
 ) -> None:
-    kit.set_loop("held_out_uses_per_month", 2)
+    kit.set_setting("held_out_uses_per_month", 2)
     jobs = kit.bench.jobs
     cut = f"{kit.names()[1]}--baseline"
 
@@ -605,7 +605,7 @@ def test_settings_with_no_loop_table_are_refused(kit: Trying) -> None:
     ("name", "value"), [("month_dollars", 0), ("held_out_uses_per_month", 0)]
 )
 def test_a_loop_limit_below_one_is_refused(kit: Trying, name: str, value: int) -> None:
-    kit.set_loop(name, value)
+    kit.set_setting(name, value)
     assert refused(kit) == f"{kit.settings}: loop.{name} must be 1 or more.\n"
 
 
@@ -643,7 +643,7 @@ def test_a_try_with_nothing_left_to_run_is_not_stopped_by_the_limit(
     kit.bench.ledger = InMemoryLedger()
     for row in kept:
         assert asyncio.run(kit.bench.ledger.append(row)) is None
-    kit.set_loop("month_dollars", 1)
+    kit.set_setting("month_dollars", 1)
     row = proposal_refused()
     proposer = dataclasses.replace(row.body.proposer, micro_dollars=1_000_000)
     kit.append(
@@ -682,7 +682,7 @@ def test_the_limits_are_checked_again_before_the_held_out_set(kit: Trying) -> No
         # While the dev set runs, the month's held-out uses are lowered to
         # the one already made, as another use elsewhere would leave it.
         if job.run_set == dev_side:
-            kit.set_loop("held_out_uses_per_month", 1)
+            kit.set_setting("held_out_uses_per_month", 1)
 
     jobs.when_run = used_meanwhile
     assert kit.tried() == 1
@@ -696,8 +696,8 @@ def test_a_try_carried_on_after_a_dev_stop_only_says_it_again(kit: Trying) -> No
     kit.baseline_passes = lambda task: True
     assert kit.tried() == 0
     # The held-out set was never planned, and will not be: no limit applies.
-    kit.set_loop("month_dollars", 1)
-    kit.set_loop("held_out_uses_per_month", 1)
+    kit.set_setting("month_dollars", 1)
+    kit.set_setting("held_out_uses_per_month", 1)
     row = proposal_refused()
     proposer = dataclasses.replace(row.body.proposer, micro_dollars=1_000_000)
     kit.append(
