@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from lamplighter.ports import ChangedFile, Workspace
+from lamplighter.ports import ChangedFile, FrozenPath, Workspace
 from tests.contract.workspaces import KINDS, WorkspaceKind
 from tests.workspace_kit import (
     CODE_RULES,
@@ -64,6 +64,39 @@ def test_create_copies_the_default_branch_into_a_folder_of_its_own(
     assert Path(handle.scratch).is_dir()
     assert handle.head == handle.base
     assert (handle.repo, handle.mode, handle.tainted) == ("shop", "code", False)
+
+
+def test_create_gives_the_copys_frozen_set_from_the_heads_tree(
+    workspace: Workspace,
+) -> None:
+    handle = made(run(workspace.create(ONE, code_request(), NOW)))
+    copy, scratch = handle.folder, handle.scratch
+    # The rules protect `tests` and `pyproject.toml`, and `-m pytest` the
+    # top-level `pytest.py` and `pytest/`. The base has only `tests`.
+    wanted = {
+        FrozenPath("kept", f"{copy}/tests"),
+        FrozenPath("file", f"{copy}/tests/test_prices.py"),
+        FrozenPath("file", f"{copy}/pyproject.toml"),
+        FrozenPath("file", f"{copy}/pytest.py"),
+        FrozenPath("file", f"{copy}/pytest"),
+        FrozenPath("folder", f"{scratch}/.save-git"),
+        FrozenPath("folder", f"{scratch}/.snapshot"),
+        FrozenPath("folder", f"{scratch}/venv"),
+        FrozenPath("name", "conftest.py"),
+        FrozenPath("name", "sitecustomize.py"),
+        FrozenPath("name", "usercustomize.py"),
+    }
+    assert set(handle.frozen) == wanted and len(handle.frozen) == len(wanted)
+
+
+def test_the_frozen_set_is_the_bases_not_the_copys_after_an_edit(
+    workspace: Workspace,
+) -> None:
+    first = made(run(workspace.create(ONE, code_request(), NOW)))
+    edit(first.folder, "tests/test_more.py", b"def test_more():\n    pass\n")
+    saved(run(workspace.diff(ONE, LATER)))
+    again = made(run(workspace.create(ONE, code_request(), LATER)))
+    assert again.frozen == first.frozen
 
 
 def test_create_from_a_named_branch_copies_that_branch(workspace: Workspace) -> None:

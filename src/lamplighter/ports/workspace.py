@@ -5,6 +5,7 @@ from typing import Literal, Protocol
 
 from lamplighter.ports.failure import Failure
 from lamplighter.ports.test_rules import TestRules
+from lamplighter.ports.workspace_rules import FrozenPath
 
 type WorkspaceMode = Literal["code", "review"]
 type ChangeStatus = Literal["added", "modified", "deleted", "type_changed"]
@@ -40,6 +41,9 @@ class WorkspaceHandle:
     `folder` is the copy and `scratch` its scratch folder, both absolute.
     `base` and `head` are commits. `tainted` and `private` are the marks
     the record has now, which a later session on the copy takes on.
+    `frozen` is the copy's frozen set, worked out from the head's tree when
+    the copy was made: what every command in the copy, and the file tools,
+    may read and not change.
     """
 
     workspace_id: str
@@ -54,6 +58,7 @@ class WorkspaceHandle:
     tainted: bool
     private: bool
     head_is_own: bool
+    frozen: tuple[FrozenPath, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,6 +121,10 @@ class Workspace(Protocol):
 
     - `create` leaves the source repository as it was: its branches,
       files, index and `.git`. It never writes there.
+    - `create` gives the copy's frozen set on its handle: the set of
+      `frozen_set` over the head's tree and the repository's test rules.
+      A create of an id whose record was made under other test rules
+      gives `conflict`, since its frozen set no longer fits them.
     - `create` with an id that has a `ready` record gives that record's
       handle, with `tainted` and `private` as the record has them now,
       when the request is the same. It gives `conflict` when the request

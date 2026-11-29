@@ -51,7 +51,8 @@ def _in_memory(root: Path, repos: Mapping[str, MadeUpRepo]) -> WorkspaceKind:
                 digest.update(f"{branch}\0{path}\0".encode() + data)
         return digest.hexdigest()
 
-    return WorkspaceKind(InMemoryWorkspace(root, repos), source_hash)
+    rules = {name: replace(CODE_RULES, repo=name) for name in repos}
+    return WorkspaceKind(InMemoryWorkspace(root, repos, rules), source_hash)
 
 
 def made_up_source(folder: Path, repo: MadeUpRepo) -> None:

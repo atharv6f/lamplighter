@@ -24,6 +24,7 @@ from lamplighter.ports import (
     Failure,
     JsonObject,
     Snapshot,
+    TestRules,
 )
 from tests.contract.workspaces import GIT, UV, made_up_source
 from tests.direct_executor import DirectExecutor
@@ -83,6 +84,11 @@ class Shop:
         self.workspace = GitWorkspace(
             str(self.root), {"shop": repo}, GIT, UV, PATH, self._wall
         )
+
+    def reopened(self, rules: TestRules) -> GitWorkspace:
+        """Give a workspace on the same root, as after a restart, under `rules`."""
+        repo = GitRepo("shop", str(self.source), "main", rules)
+        return GitWorkspace(str(self.root), {"shop": repo}, GIT, UV, PATH, self._wall)
 
     def _wall(self, wall: CopyWall) -> AfterEachCommand:
         self.walls.append(wall)
@@ -654,3 +660,29 @@ def test_an_id_that_could_lead_out_is_refused(shop: Shop) -> None:
 def test_a_review_cannot_be_made_yet(shop: Shop) -> None:
     review = replace(code_request(), mode="review", head="a" * 40, pull=7)
     assert failed(run(shop.workspace.create(ONE, review, NOW))).kind == "invalid_input"
+
+
+def test_a_create_under_changed_test_rules_is_a_conflict(shop: Shop) -> None:
+    first = made(run(shop.workspace.create(ONE, code_request(), NOW)))
+    same = shop.reopened(CODE_RULES)
+    assert run(same.create(ONE, code_request(), LATER)) == first
+    for changed in (
+        replace(CODE_RULES, protected=(*CODE_RULES.protected, "README.md")),
+        replace(CODE_RULES, runner_files=()),
+        replace(CODE_RULES, command=("python", "-m", "unittest")),
+    ):
+        refused = failed(run(shop.reopened(changed).create(ONE, code_request(), LATER)))
+        assert refused.kind == "conflict", changed
+        assert "test rules of shop changed" in refused.message
+    assert Path(first.folder).is_dir()
+
+
+def test_a_record_keeps_the_frozen_set_and_the_rules_beside_the_handle(
+    shop: Shop,
+) -> None:
+    handle = made(run(shop.workspace.create(ONE, code_request(), NOW)))
+    record = json.loads((shop.root / "records" / f"{ONE}.json").read_text())
+    assert record["v"] == 2
+    assert "frozen" not in record["handle"]
+    assert record["frozen"] == [[rule.how, rule.path] for rule in handle.frozen]
+    assert record["rules"]["protected"] == list(CODE_RULES.protected)

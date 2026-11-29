@@ -36,6 +36,7 @@ from lamplighter.ports import (
     Executor,
     Failure,
     FrozenPath,
+    JsonValue,
     Snapshot,
     TestRules,
     TreeEntry,
@@ -47,11 +48,13 @@ from lamplighter.ports import (
     is_runner_name,
     is_under,
     protected_paths,
+    to_plain,
     tree_problem,
 )
 
 _SOURCE = "GitWorkspace"
-_RECORD_VERSION = 1
+# The second version keeps the test rules the copy was made under.
+_RECORD_VERSION = 2
 _SAVE_SCRIPT = (Path(__file__).parent / "save_script.sh").read_text()
 # A save's own time limit, and the most output of it that is kept.
 _SAVE_MS = 300_000
@@ -105,7 +108,7 @@ class _Record:
     private: bool
     created_at: str
     last_save: _Save | None
-    frozen: tuple[FrozenPath, ...]
+    rules: JsonValue
 
 
 class GitWorkspace:
@@ -150,12 +153,29 @@ class GitWorkspace:
             if found is not None:
                 if found.state != "ready" or found.request != request:
                     return _conflict(f"Workspace {workspace_id} has another request.")
-                return _with_marks(found)
+                return self._still_fits(found)
             # A folder with no record was never handed out.
             removed = self._remove_folders(workspace_id)
             if removed is not None:
                 return removed
             return await self._create(workspace_id, request, now)
+
+    def _still_fits(self, record: _Record) -> WorkspaceHandle | Failure:
+        """Give a record's handle, if its repository's test rules are as they were.
+
+        The frozen set was worked out under the rules the copy was made
+        with. Under other rules it would leave a path unfrozen that the
+        tests now take from the base, or freeze one they no longer do.
+        """
+        repo = self._repos.get(record.request.repo)
+        if repo is None:
+            return _invalid(f"No repository is named {record.request.repo}.")
+        if to_plain(repo.rules) != record.rules:
+            return _conflict(
+                f"The test rules of {repo.name} changed after workspace"
+                f" {record.workspace_id} was made. Discard it and start again."
+            )
+        return _with_marks(record)
 
     async def diff(self, workspace_id: str, now: str) -> Snapshot | Failure:
         """Save the copy as a snapshot, and give its change from the base."""
@@ -304,6 +324,7 @@ class GitWorkspace:
             tainted=False,
             private=request.private,
             head_is_own=request.head_is_own,
+            frozen=frozen,
         )
         record = _Record(
             workspace_id,
@@ -314,7 +335,7 @@ class GitWorkspace:
             request.private,
             now,
             None,
-            frozen,
+            to_plain(repo.rules),
         )
         # The record is written last: a copy with no record is never handed out.
         self._write(record)
@@ -921,7 +942,7 @@ class GitWorkspace:
             wall = CopyWall(
                 handle.folder,
                 handle.scratch,
-                tuple(rule for rule in record.frozen if rule != pack_folder),
+                tuple(rule for rule in handle.frozen if rule != pack_folder),
                 self._marker(record.workspace_id),
             )
             found = self._executors[record.workspace_id] = self._walls(wall)
@@ -1200,18 +1221,23 @@ def _unfinished(workspace_id: str) -> WorkspaceInfo:
 
 
 def _record_json(record: _Record) -> dict[str, object]:
+    handle = asdict(record.handle)
+    # The frozen set is kept beside the handle as pairs, which read back as
+    # they were written.
+    del handle["frozen"]
     return {
         "v": _RECORD_VERSION,
         "workspace_id": record.workspace_id,
         "request": asdict(record.request),
-        "handle": asdict(record.handle),
+        "handle": handle,
         "state": record.state,
         "tainted": record.tainted,
         "private": record.private,
         "job": record.request.job,
         "created_at": record.created_at,
         "last_save": None if record.last_save is None else asdict(record.last_save),
-        "frozen": [[rule.how, rule.path] for rule in record.frozen],
+        "frozen": [[rule.how, rule.path] for rule in record.handle.frozen],
+        "rules": record.rules,
     }
 
 
@@ -1219,16 +1245,17 @@ def _record_of(data: dict[str, object]) -> _Record:
     if data["v"] != _RECORD_VERSION or data["state"] not in ("ready", "discarded"):
         raise ValueError("not a record this adapter wrote")
     last = data["last_save"]
+    frozen = tuple(FrozenPath(how, path) for how, path in data["frozen"])  # pyright: ignore
     return _Record(
         workspace_id=str(data["workspace_id"]),
         request=WorkspaceRequest(**data["request"]),  # pyright: ignore
-        handle=WorkspaceHandle(**data["handle"]),  # pyright: ignore
+        handle=WorkspaceHandle(**data["handle"], frozen=frozen),  # pyright: ignore
         state=str(data["state"]),
         tainted=data["tainted"] is True,
         private=data["private"] is True,
         created_at=str(data["created_at"]),
         last_save=None if last is None else _Save(**last),  # pyright: ignore
-        frozen=tuple(FrozenPath(how, path) for how, path in data["frozen"]),  # pyright: ignore
+        rules=data["rules"],  # pyright: ignore
     )
 
 

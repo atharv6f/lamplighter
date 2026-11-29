@@ -27,6 +27,7 @@ cache's stamp is written only once uv has ended with 0, which
 
 import asyncio
 import dataclasses
+import gc
 import os
 import random
 import stat
@@ -196,15 +197,18 @@ def run_in_process(shop: Shop, call: Call, at: int | None) -> tuple[object, int]
         ended = Killed
     finally:
         sys.settrace(tracing)
-    left = open_files() - files
     if not kill.fired:
         # A process lives on after a call, so a call must close its files.
+        left = open_files() - files
         assert left == set(), f"a call left files open: {left}"
         return ended, kill.lines
     # A `finally` may turn the kill into a failure value, but a dead
     # process returns nothing. Its files are closed, which an unwind by
-    # `Killed` does not do for a descriptor opened before its `try`.
-    for descriptor in left:
+    # `Killed` does not do for a descriptor opened before its `try`. The
+    # killed call's file objects are collected first: one left for later
+    # would close its number again once a later call had reused it.
+    gc.collect()
+    for descriptor in open_files() - files:
         os.close(descriptor)
     return Killed, kill.lines
 

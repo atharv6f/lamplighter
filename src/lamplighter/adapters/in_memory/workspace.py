@@ -25,6 +25,7 @@ from lamplighter.ports import (
     WorkspaceHandle,
     WorkspaceInfo,
     WorkspaceRequest,
+    frozen_set,
     is_above,
     is_runner_name,
     is_under,
@@ -71,10 +72,20 @@ class InMemoryWorkspace:
     it does can reach a remote: it has none.
     """
 
-    def __init__(self, root: Path, repos: Mapping[str, MadeUpRepo]) -> None:
-        """Keep copies under `root`, of the made-up `repos` by their names."""
+    def __init__(
+        self,
+        root: Path,
+        repos: Mapping[str, MadeUpRepo],
+        rules: Mapping[str, TestRules],
+    ) -> None:
+        """Keep copies under `root`, of the made-up `repos` by their names.
+
+        `rules` are each repository's test rules, by its name, as the
+        settings give them, and give a copy its frozen set.
+        """
         self._root = root
         self._repos = repos
+        self._rules = rules
         self._records: dict[str, _Record] = {}
         self._commits: dict[str, _Files] = {}
         for repo in repos.values():
@@ -115,6 +126,12 @@ class InMemoryWorkspace:
             tainted=False,
             private=request.private,
             head_is_own=request.head_is_own,
+            frozen=frozen_set(
+                _entries(self._commits[head]),
+                self._rules[request.repo],
+                str(folder),
+                str(scratch),
+            ),
         )
         made = _Record(request, handle, now, private=request.private)
         self._records[workspace_id] = made
