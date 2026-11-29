@@ -47,7 +47,7 @@ async def run_check(
         reply=move.end.text,
         changes=changes_of_run(view, effects),
         job_id=view.stamp.job_id if view.stamp is not None else None,
-        attempt=0,
+        attempt=view.attempt,
     )
     verdict = await _verdict(view.check, result, deps)
     cause = view.last_reply.event_id if view.last_reply is not None else None
@@ -55,7 +55,7 @@ async def run_check(
         view,
         utc_text(deps.clock.now()),
         CHECK_VERDICT,
-        verdict_payload(verdict),
+        verdict_payload(verdict, view.attempt),
         cause=cause,
     )
     appended = await deps.log.append(session_id, (event,), view.last_seq)
@@ -91,8 +91,8 @@ def not_run_verdict(check: CheckRef, reason: RunReason, detail: str) -> CheckVer
     )
 
 
-def verdict_payload(verdict: CheckVerdict) -> JsonObject:
-    """Give the payload of `check_verdict`: the verdict's fields and the attempt.
+def verdict_payload(verdict: CheckVerdict, attempt: int) -> JsonObject:
+    """Give the payload of `check_verdict`: the verdict's fields and the run's attempt.
 
     Raises ValueError for a verdict that breaks a rule of the port, which
     only a bug can make.
@@ -103,4 +103,4 @@ def verdict_payload(verdict: CheckVerdict) -> JsonObject:
     plain = to_plain(verdict)
     if not isinstance(plain, dict):
         raise ValueError("a verdict is a record")
-    return {**plain, "attempt": 0}
+    return {**plain, "attempt": attempt}

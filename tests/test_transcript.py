@@ -182,8 +182,8 @@ def test_a_saved_payload_with_a_field_this_code_does_not_know_still_reads() -> N
     "unreadable",
     [
         mark(2, "some_later_type"),
-        event(2, "user_message", {"text": "x"}, v=3),
-        event(2, "run_started", {"config_id": "c", "trigger": "message"}, v=4),
+        event(2, "user_message", {"text": "x"}, v=4),
+        event(2, "run_started", {"config_id": "c", "trigger": "message"}, v=5),
     ],
     ids=[
         "a type this code does not read",
@@ -239,7 +239,13 @@ HELLO = Message(role="user", parts=(TextPart(text="Hello."),))
         event(
             2,
             "reply_ready",
-            {"text": "Hi.", "kind": "reply", "run_reason": "done", "run_detail": ""},
+            {
+                "text": "Hi.",
+                "kind": "reply",
+                "run_reason": "done",
+                "run_detail": "",
+                "held": False,
+            },
         ),
         ended(2, "done"),
     ],
@@ -311,6 +317,7 @@ def test_a_run_cut_short_before_any_reply_then_a_new_message() -> None:
                     "kind": "notice",
                     "run_reason": "cancelled",
                     "run_detail": "",
+                    "held": False,
                 },
             ),
             ended(7, "cancelled"),

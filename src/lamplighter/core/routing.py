@@ -86,7 +86,8 @@ async def start_run(
                 "config_id": spec.config_id,
                 "portable_config_id": spec.portable_config_id,
                 "code_revision": spec.code_revision,
-                "trigger": "job" if from_job else "message",
+                "trigger": _trigger(first),
+                "attempt": 0 if first.repair is None else first.repair.attempt,
                 "check": {"name": check.name, "hash": check.hash},
                 "wall": spec.wall,
                 "private": spec.private,
@@ -128,6 +129,12 @@ async def take_messages(
     ]
     saved = await deps.log.append(session_id, batch, view.last_seq)
     return saved if isinstance(saved, Failure) else None
+
+
+def _trigger(first: Inbound) -> str:
+    if first.channel != JOBS_CHANNEL:
+        return "message"
+    return "job" if first.repair is None else "repair"
 
 
 def session_started(inbound: Inbound, at: str) -> NewEvent:

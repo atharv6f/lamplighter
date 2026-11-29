@@ -1,6 +1,6 @@
 """The upcasters that bring events saved by older code up to the versions read now."""
 
-from lamplighter.core.event_types import APPROVAL_ASKED, MODEL_REQUEST
+from lamplighter.core.event_types import APPROVAL_ASKED, MODEL_REQUEST, REPLY_READY
 from lamplighter.ports import (
     CLAIMS,
     CLAIMS_CHECK_HASH,
@@ -24,6 +24,12 @@ def _run_started_from_2(payload: JsonObject, at: str) -> JsonObject:
     return {**payload, "check": {"name": CLAIMS, "hash": CLAIMS_CHECK_HASH}}
 
 
+def _run_started_from_3(payload: JsonObject, at: str) -> JsonObject:
+    # Before repairs, every run was a first attempt.
+    del at
+    return {**payload, "attempt": 0}
+
+
 def _user_message_from_1(payload: JsonObject, at: str) -> JsonObject:
     # Before the times were kept, a message was your own words, sent and
     # seen when its event was saved, and no job's brief.
@@ -34,6 +40,18 @@ def _user_message_from_1(payload: JsonObject, at: str) -> JsonObject:
         "received_at": at,
         "job_id": None,
     }
+
+
+def _user_message_from_2(payload: JsonObject, at: str) -> JsonObject:
+    # Before repairs, no message started one.
+    del at
+    return {**payload, "repair": None}
+
+
+def _reply_ready_from_1(payload: JsonObject, at: str) -> JsonObject:
+    # Before repairs, every reply was sent.
+    del at
+    return {**payload, "held": False}
 
 
 def _model_request_from_1(payload: JsonObject, at: str) -> JsonObject:
@@ -59,7 +77,10 @@ def _approval_asked_from_1(payload: JsonObject, at: str) -> JsonObject:
 UPCASTERS: Upcasters = {
     (RUN_STARTED, 1): _run_started_from_1,
     (RUN_STARTED, 2): _run_started_from_2,
+    (RUN_STARTED, 3): _run_started_from_3,
     (USER_MESSAGE, 1): _user_message_from_1,
+    (USER_MESSAGE, 2): _user_message_from_2,
+    (REPLY_READY, 1): _reply_ready_from_1,
     (MODEL_REQUEST, 1): _model_request_from_1,
     (MODEL_REQUEST, 2): _model_request_from_2,
     (APPROVAL_ASKED, 1): _approval_asked_from_1,

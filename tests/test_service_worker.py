@@ -62,7 +62,7 @@ UTC = ZoneInfo("UTC")
 PRIVATE_DONE = ScriptedReply((TextPart(text="Done, privately."),), "end", USAGE)
 MOST_TURNS = 200_000
 # A run a kill left open, as `run_started` saves it.
-OPEN_RUN = {"private": False, "check": CLAIMS_CHECK}
+OPEN_RUN = {"private": False, "check": CLAIMS_CHECK, "trigger": "message", "attempt": 0}
 
 
 @dataclass
@@ -308,7 +308,7 @@ def test_an_open_run_left_by_a_kill_is_made_ready_at_the_start() -> None:
     async def scenario() -> None:
         at = utc_text(made.loop.clock.now())
         started = NewEvent(SESSION_STARTED, 1, {"channel": "terminal"}, at)
-        cut_off = NewEvent(RUN_STARTED, 3, OPEN_RUN, at, run_id="r1")
+        cut_off = NewEvent(RUN_STARTED, 4, OPEN_RUN, at, run_id="r1")
         saved = await made.loop.log.append("sess-a", (started, cut_off), 0)
         assert not isinstance(saved, Failure), saved
         assert await made.worker.mark_unfinished() is None
@@ -603,7 +603,7 @@ def test_a_job_s_session_left_open_by_a_kill_still_goes_after_other_work() -> No
         assert await made.ledger.record_tick((row,), {}, ()) is None
         at = utc_text(made.loop.clock.now())
         started = NewEvent(SESSION_STARTED, 1, {"channel": "jobs"}, at)
-        cut_off = NewEvent(RUN_STARTED, 3, OPEN_RUN, at, run_id="r1")
+        cut_off = NewEvent(RUN_STARTED, 4, OPEN_RUN, at, run_id="r1")
         saved = await made.loop.log.append(JOB_SESSION, (started, cut_off), 0)
         assert not isinstance(saved, Failure), saved
         assert await made.worker.mark_unfinished() is None

@@ -28,7 +28,7 @@ from lamplighter.app.job_ticker import (
     job_settings,
     job_spec,
 )
-from lamplighter.core import CLAIMS_REF, UPCASTERS, WakePages
+from lamplighter.core import CLAIMS_REF, MAX_REPAIRS, UPCASTERS, WakePages
 from lamplighter.ports import (
     JOBS_CHANNEL,
     USER_MESSAGE,
@@ -426,7 +426,7 @@ def test_a_run_that_ended_and_was_delivered_settles_ok(tmp_path: Path) -> None:
     (row,) = jobs.rows()
     session = row.session_id or ""
     # The run as the worker would save it, with its reply sent.
-    history = History(session).start()
+    history = History(session).start(trigger="job")
     history.request()
     ready = history.ready()
     history.end()
@@ -541,13 +541,19 @@ def test_a_private_job_runs_on_the_private_tools(tmp_path: Path) -> None:
     ):
         row = job_row(*fields)
         spec = job_spec(config, row, tooling, private_tooling, "rev", False)
-        expected = run_spec(job_settings(config, row), each, "rev", private)
+        settings = job_settings(config, row)
+        expected = run_spec(settings, each, "rev", private, max_repairs=MAX_REPAIRS)
         assert (spec.config_id, spec.private) == (expected.config_id, private)
     # A session made private keeps the job's run private too.
     row = job_row()
     spec = job_spec(config, row, tooling, private_tooling, "rev", True)
-    expected = run_spec(job_settings(config, row), private_tooling, "rev", True)
+    settings = job_settings(config, row)
+    expected = run_spec(settings, private_tooling, "rev", True, max_repairs=MAX_REPAIRS)
     assert (spec.config_id, spec.private) == (expected.config_id, True)
+    # A job's run may be repaired, so its config id is not a chat's.
+    assert spec.max_repairs == MAX_REPAIRS
+    chat = run_spec(settings, private_tooling, "rev", True)
+    assert chat.config_id != spec.config_id
     # The two tools differ, so the check above tells them apart.
     ordinary = run_spec(config, tooling, "rev", True)
     assert (

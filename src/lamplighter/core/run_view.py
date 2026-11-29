@@ -204,6 +204,7 @@ class Ending:
     kind: MessageKind
     run_reason: RunReason
     run_detail: str
+    held: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -267,6 +268,13 @@ class RunView:
 
     `wake_checks` are the ids of the job's messages whose wake test has
     been run, so a test whose answer is saved is never run again.
+
+    `trigger` and `attempt` are what started the open run, as its
+    `run_started` saved them: a job's brief is attempt 0, and a repair of
+    it 1 or 2. `took_yours` says the run took a message of yours, which is
+    no job's brief. `first_attempt_config_id` is, for a repair, the config
+    id the job's first attempt saved, since a repair carries on that run
+    and never one under other settings. It is None for any other run.
     """
 
     last_seq: int
@@ -282,6 +290,10 @@ class RunView:
     run_number: int = 0
     config_id: str | None = None
     check: CheckRef = CLAIMS_REF
+    trigger: str = "message"
+    attempt: int = 0
+    took_yours: bool = False
+    first_attempt_config_id: str | None = None
     step: int = 0
     used_ms: int = 0
     used_tokens: int = 0
@@ -356,7 +368,13 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
         # No run starts after the open one, so every start counts up to it.
         number = sum(1 for event in events if event.type == RUN_STARTED)
         view = _run_view(base, run, forced_compaction(events), requests)
-        return dataclasses.replace(view, run_number=number)
+        return dataclasses.replace(
+            view,
+            run_number=number,
+            first_attempt_config_id=_first_attempt_config_id(events)
+            if view.trigger == "repair"
+            else None,
+        )
     except ValueError:
         return Failure(
             kind="fatal",
@@ -416,6 +434,9 @@ def _run_view(
         run_id=tally.run_id,
         config_id=tally.config_id,
         check=_check_of(first),
+        trigger=_text(first, "trigger"),
+        attempt=_attempt_of(first),
+        took_yours=any(_is_yours(event) for event in run),
         step=tally.step,
         used_ms=tally.used_ms,
         used_tokens=tally.used_tokens,
@@ -445,6 +466,31 @@ def _check_of(started: Event) -> CheckRef:
     if not isinstance(name, str) or not isinstance(hashed, str):
         raise ValueError("a run_started holds a check that is not a name and a hash")
     return CheckRef(name, hashed)
+
+
+def _first_attempt_config_id(events: Sequence[Event]) -> str:
+    # A repair's row is put only after the job's first attempt ended, so a
+    # repair with none before it is a broken log.
+    for event in events:
+        if event.type == RUN_STARTED and event.payload.get("trigger") == "job":
+            found = event.payload.get("config_id")
+            if isinstance(found, str):
+                return found
+    raise ValueError("a repair runs in a session with no first attempt")
+
+
+def _attempt_of(started: Event) -> int:
+    # Every `run_started` read holds its attempt, by the upcaster for older
+    # ones: 0 for a first attempt or a run that is no job's.
+    found = started.payload.get("attempt")
+    if not isinstance(found, int) or isinstance(found, bool) or found < 0:
+        raise ValueError("a run_started holds no attempt")
+    return found
+
+
+def _is_yours(event: Event) -> bool:
+    # A message of the run that is no job's brief came from you.
+    return event.type == USER_MESSAGE and event.payload.get("job_id") is None
 
 
 def _stamp_of(run: Sequence[Event]) -> Stamp | None:
@@ -530,6 +576,7 @@ def _count_mark(tally: _Tally, event: Event) -> None:
             kind=_one_of(_KINDS, event, "kind"),
             run_reason=_one_of(_REASONS, event, "run_reason"),
             run_detail=_text(event, "run_detail"),
+            held=event.payload.get("held") is True,
         )
 
 

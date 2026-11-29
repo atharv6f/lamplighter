@@ -89,6 +89,10 @@ class RunSpec:
     check whatever the spec says, so a job's script never judges what you
     asked for yourself.
 
+    `max_repairs` is how many repairs a failed check of a job's run may
+    start: `MAX_REPAIRS` for a job's spec, 0 for every other. Only a run a
+    job's brief or a repair started is ever repaired.
+
     `wake` is the wake test of a job's run, run before the run starts: its
     script, with the hash its file had at the claim, or the pages whose
     change wakes it. It is None for a run with none. It is not in the
@@ -119,6 +123,7 @@ class RunSpec:
     work_dir: str
     kind: RunKind
     check: CheckRef
+    max_repairs: int
     wake: CheckRef | WakePages | None
 
     def model(self, name: str) -> NamedModel:

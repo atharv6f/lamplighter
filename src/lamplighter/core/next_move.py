@@ -161,13 +161,18 @@ class AnswerCall:
 
 @dataclass(frozen=True, slots=True)
 class EndRun:
-    """Save the end batch of a run: why it ended, and what you are told."""
+    """Save the end batch of a run: why it ended, and what you are told.
+
+    `held` says the reply is saved and not sent, since a repair of the
+    job's run will follow it.
+    """
 
     reason: RunReason
     detail: str
     kind: MessageKind
     text: str
     limit: LimitHit | None = None
+    held: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -365,9 +370,14 @@ def _with_no_run(view: RunView, rows: Sequence[InboxEntry], spec: RunSpec) -> Mo
     if wake is not None:
         return wake
     leading_stop = is_stop(rows[0].inbound)
+    if _is_job_brief(rows[0]):
+        # A job's brief, or a repair's, starts a run of its own.
+        return StartRun((rows[0],), new_session=not view.session_exists)
     front: list[InboxEntry] = []
     for row in rows:
         if is_stop(row.inbound) != leading_stop or _is_press(row):
+            break
+        if _is_job_brief(row):
             break
         front.append(row)
     if leading_stop:
@@ -375,11 +385,18 @@ def _with_no_run(view: RunView, rows: Sequence[InboxEntry], spec: RunSpec) -> Mo
     return StartRun(tuple(front), new_session=not view.session_exists)
 
 
+def _is_job_brief(row: InboxEntry) -> bool:
+    return row.inbound.channel == JOBS_CHANNEL
+
+
 def _wake_test(view: RunView, row: InboxEntry, spec: RunSpec) -> WakeTest | None:
     # Only the job's own message is tested, and only once: an answer of
-    # nothing new uses the message up, and any other lets the run start.
+    # nothing new uses the message up, and any other lets the run start. A
+    # repair follows an attempt that ran, so it is never tested.
     inbound = row.inbound
     if spec.wake is None or inbound.channel != JOBS_CHANNEL:
+        return None
+    if inbound.repair is not None:
         return None
     if _event_id(inbound) in view.wake_checks:
         return None
@@ -404,7 +421,12 @@ def _in_open_run(
             ending = _what_the_reply_leads_to(view, spec)
         if ending is not None:
             return _ending_move(view, spec, ending, stop_pending, caps)
-    if view.config_id != spec.config_id:
+    if view.config_id != spec.config_id or view.first_attempt_config_id not in (
+        None,
+        spec.config_id,
+    ):
+        # A repair carries on its job's first attempt, so it too runs only
+        # under the settings that attempt ran under.
         return EndRun("failed", "config_changed", "notice", CONFIG_CHANGED_NOTICE)
     if stop_pending:
         return EndRun("cancelled", "", "notice", STOPPED_NOTICE)
@@ -595,7 +617,10 @@ def _before_the_call(
     # Messages are taken first, so a message that came after the cap is
     # saved, and the notice answers it. Only a run with no model call yet
     # is held to the runs cap: it is the one that is one too many.
-    messages = tuple(row for row in rows if row.inbound.kind == "message")
+    # A job's brief, or a repair's, waits for a run of its own.
+    messages = tuple(
+        row for row in rows if row.inbound.kind == "message" and not _is_job_brief(row)
+    )
     if messages:
         return TakeMessages(messages)
     if caps.micro_dollars is not None:
@@ -672,6 +697,18 @@ def _why_no_summary(failure: FailedCompaction) -> str:
     return SUMMARY_EMPTY
 
 
+def _held(view: RunView, spec: RunSpec) -> bool:
+    # Only a job's own attempt is repaired, and only one that answers no
+    # message of yours: one that does answers you, so you get its reply. A
+    # run that no job's brief started took a message of yours, its first.
+    return (
+        view.verdict is not None
+        and view.verdict.outcome == "fail"
+        and view.attempt < spec.max_repairs
+        and not view.took_yours
+    )
+
+
 def _what_the_reply_leads_to(view: RunView, spec: RunSpec) -> EndRun | None:
     last = view.last_reply
     if last is None:
@@ -697,7 +734,7 @@ def _what_the_reply_leads_to(view: RunView, spec: RunSpec) -> EndRun | None:
         text = final_text(reply)
         if reply.end.reason in ("max_output", "other"):
             text = f"{text}\n\n{CUT_REPLY_LINE}"
-        return EndRun("done", "", "reply", text)
+        return EndRun("done", "", "reply", text, held=_held(view, spec))
     if is_refused(reply):
         return EndRun("failed", "refused", "notice", REFUSED_NOTICE)
     if is_empty(reply) and view.bad_streak >= 2:

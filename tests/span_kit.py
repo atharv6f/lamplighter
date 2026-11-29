@@ -289,7 +289,13 @@ class MadeUpRun:
         kind = "reply" if reason == "done" else "notice"
         return self.add(
             "reply_ready",
-            {"text": text, "kind": kind, "run_reason": reason, "run_detail": detail},
+            {
+                "text": text,
+                "kind": kind,
+                "run_reason": reason,
+                "run_detail": detail,
+                "held": False,
+            },
         )
 
     def end(self, reason: str = "done", detail: str = "", **more: Any) -> Event:

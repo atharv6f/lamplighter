@@ -33,15 +33,15 @@ CHECK_VERDICT = "check_verdict"
 # written by newer code, and old code never guesses at its meaning.
 READ_VERSION = {
     SESSION_STARTED: 1,
-    RUN_STARTED: 3,
-    USER_MESSAGE: 2,
+    RUN_STARTED: 4,
+    USER_MESSAGE: 3,
     MODEL_REQUEST: 3,
     MODEL_RESPONSE: 1,
     TOOL_INTENT: 1,
     TOOL_RESULT: 1,
     LIMIT_HIT: 1,
     CANCELLED: 1,
-    REPLY_READY: 1,
+    REPLY_READY: 2,
     RUN_END: 1,
     ROUTE_DECIDED: 1,
     CONTEXT_TRIMMED: 1,

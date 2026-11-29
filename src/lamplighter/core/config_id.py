@@ -25,8 +25,9 @@ def config_id(
     own_files: OwnFiles,
     policy: PolicySettings,
     check: CheckRef,
+    max_repairs: int,
 ) -> str:
-    """Give the SHA-256 of the saved JSON of the eleven, as 64 hex characters.
+    """Give the SHA-256 of the saved JSON of the twelve, as 64 hex characters.
 
     `models` are the settings' model entries, each a record with all its
     fields and its prices, and `routes` the rule table, both in the order of
@@ -44,6 +45,8 @@ def config_id(
     every field in the order of the file, so a changed rule gives a new id.
     `check` is the check that judges the run, with its hash, so a job's
     run is never carried on under another check, nor another version of it.
+    `max_repairs` is how many repairs a failed check may start, so a run
+    never carries on one that would hold its reply under another rule.
 
     A run saves it when it starts, so a run found open under other settings
     after a restart is ended and not carried on. The saved form is hashed,
@@ -63,6 +66,7 @@ def config_id(
             "own_files": own_files,
             "policy": policy,
             "check": check,
+            "max_repairs": max_repairs,
         }
     )
     return hashlib.sha256(text.encode("utf-8")).hexdigest()

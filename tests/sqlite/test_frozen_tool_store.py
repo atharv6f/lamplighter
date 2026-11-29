@@ -40,7 +40,7 @@ from lamplighter.adapters.sqlite import (
     SqliteOutbox,
 )
 from lamplighter.core import MODEL_REQUEST, ROUTE_DECIDED, UPCASTERS
-from lamplighter.core.event_types import READ_VERSION
+from lamplighter.core.event_types import READ_VERSION, REPLY_READY
 from lamplighter.ports import (
     CLAIMS,
     CLAIMS_CHECK_HASH,
@@ -75,9 +75,12 @@ WITH_BOTH = STORES / "version_5_verdicts_and_stamps.sql"
 ADDED: dict[tuple[str, int], dict[str, object]] = {
     (RUN_STARTED, 1): {"private": False},
     (RUN_STARTED, 2): {"check": {"name": CLAIMS, "hash": CLAIMS_CHECK_HASH}},
+    (RUN_STARTED, 3): {"attempt": 0},
     (MODEL_REQUEST, 1): {"model_name": None},
     (MODEL_REQUEST, 2): {"size_bytes": None, "estimate": None, "blobs": []},
     (USER_MESSAGE, 1): {"outside": False, "job_id": None},
+    (USER_MESSAGE, 2): {"repair": None},
+    (REPLY_READY, 1): {"held": False},
 }
 # The fields an upcaster takes from the event's own time, by the same key.
 FROM_AT = {(USER_MESSAGE, 1): ("sent_at", "received_at")}
@@ -225,12 +228,13 @@ def test_the_frozen_tool_store_with_routes_reads_back_what_its_rows_hold(
 @pytest.mark.parametrize(
     ("text", "raised"),
     [
-        (FIRST, 5 + 8 + 5),
-        (WITH_MODEL, 5 + 8 + 5),
-        (WITH_REVISION, 5 + 8 + 5),
-        # Every store's five run_started are raised, since none holds its check.
-        (WITH_ROUTES, 5 + 8 + 5),
-        (WITH_CONTEXT, 5 + 5),
+        (FIRST, 5 + 8 + 5 + 4),
+        (WITH_MODEL, 5 + 8 + 5 + 4),
+        (WITH_REVISION, 5 + 8 + 5 + 4),
+        # Every store's five run_started are raised, since none holds its
+        # check, and its four reply_ready, since none says it was held.
+        (WITH_ROUTES, 5 + 8 + 5 + 4),
+        (WITH_CONTEXT, 5 + 5 + 4),
     ],
     ids=["first", "model", "revision", "routes", "context"],
 )
@@ -241,7 +245,9 @@ def test_an_older_store_reads_up_with_only_the_fields_each_upcaster_adds(
     # settings, which had no name. Before sizes, a request had no size, no
     # estimate and no blob of its own. Before the times of a message were
     # kept, each of its five messages was your own words, sent and seen
-    # when saved. Nothing else of an event changes.
+    # when saved. Before repairs, each run was a first attempt, no message
+    # started a repair, and every reply was sent. Nothing else of an event
+    # changes.
     connection = frozen(tmp_path, text)
     found = 0
     for session in SESSIONS:

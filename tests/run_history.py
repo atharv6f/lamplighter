@@ -108,6 +108,7 @@ SPEC = RunSpec(
     work_dir=WORK_DIR,
     kind="chat",
     check=CLAIMS_REF,
+    max_repairs=0,
     wake=None,
 )
 TOOLS: dict[str, ToolEntry] = {
@@ -222,13 +223,16 @@ class History:
         run_id: str = "run-1",
         config_id: str = CONFIG,
         private: bool = False,
+        trigger: str = "message",
+        attempt: int = 0,
     ) -> "History":
         if not self.events:
             self.add("session_started", {"channel": "terminal", "conversation": "s"})
         self.run_id, self.step = run_id, None
         started = {
             "config_id": config_id,
-            "trigger": "message",
+            "trigger": trigger,
+            "attempt": attempt,
             "private": private,
             "check": CLAIMS_CHECK,
         }
@@ -245,6 +249,7 @@ class History:
                 "sent_at": AT,
                 "received_at": AT,
                 "job_id": None,
+                "repair": None,
             },
             event_id=inbound_event_id("terminal", native_id),
         )
@@ -360,20 +365,30 @@ class History:
         self.intent(made)
         self.result(made, text)
 
-    def checked(self) -> Event:
+    def checked(self, attempt: int = 0) -> Event:
         """Save the verdict of the claim check on a run that changed nothing."""
         verdict = claim_check(
-            JobResult(self.session, self.run_id or "", "", (), None, 0)
+            JobResult(self.session, self.run_id or "", "", (), None, attempt)
         )
-        return self.add("check_verdict", verdict_payload(verdict))
+        return self.add("check_verdict", verdict_payload(verdict, attempt))
 
     def ready(
-        self, text: str = "Done.", reason: str = "done", detail: str = ""
+        self,
+        text: str = "Done.",
+        reason: str = "done",
+        detail: str = "",
+        held: bool = False,
     ) -> Event:
         kind = "reply" if reason == "done" else "notice"
         return self.add(
             "reply_ready",
-            {"text": text, "kind": kind, "run_reason": reason, "run_detail": detail},
+            {
+                "text": text,
+                "kind": kind,
+                "run_reason": reason,
+                "run_detail": detail,
+                "held": held,
+            },
         )
 
     def end(self, reason: str = "done", detail: str = "") -> Event:

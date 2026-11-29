@@ -25,6 +25,7 @@ from lamplighter.ports import (
     RUN_STARTED,
     USER_MESSAGE,
     BlobStore,
+    CheckOutcome,
     CheckRef,
     Event,
     Failure,
@@ -138,6 +139,42 @@ def test_a_job_s_run_is_judged_by_the_check_it_names_as_claimed(
     short_tmp: Path,
 ) -> None:
     made = served(short_tmp)
+    # It fails every attempt, so the last repair's reply is sent with it.
+    fails: dict[str, CheckOutcome] = {f"Answer {n}.": "fail" for n in (1, 2, 3)}
+    held = HeldCheck(hashlib.sha256(SCRIPT).hexdigest(), fails)
+    check = FakeCheck({"notes-tidy": held})
+    built = made.parts.tooling
+
+    def checking(blobs: BlobStore) -> Tooling:
+        return dataclasses.replace(built(blobs), check=check)
+
+    parts = dataclasses.replace(made.parts, tooling=checking)
+
+    async def scene() -> int:
+        (made.folder / "checks").mkdir()
+        (made.folder / "checks" / "notes-tidy.sh").write_bytes(SCRIPT)
+        (made.folder / JOBS_FILE).write_text(JOBS + 'check = "notes-tidy"\n')
+        running = asyncio.ensure_future(run_service(made.config, parts))
+        await until_in_time(
+            lambda: bool(sent_starting(made.api, "Answer 3.")), made.clock, "run it"
+        )
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scene()) == 0
+    assert [ref for ref, _ in check.calls] == [CheckRef("notes-tidy", held.hash)] * 3
+    assert all(result.job_id == "notes" for _, result in check.calls)
+    (reply,) = sent_starting(made.api, "Answer 3.")
+    assert reply == (
+        "Answer 3.\n\n[Check: fail, notes-tidy, necessary only, not measured,"
+        " read the reply.]\n[The reply was judged fail.]\n\n(job notes, due 21:25)"
+    )
+
+
+def test_a_job_whose_check_fails_once_is_repaired_and_only_the_repair_is_sent(
+    short_tmp: Path,
+) -> None:
+    made = served(short_tmp)
     held = HeldCheck(hashlib.sha256(SCRIPT).hexdigest(), {"Answer 1.": "fail"})
     check = FakeCheck({"notes-tidy": held})
     built = made.parts.tooling
@@ -153,20 +190,27 @@ def test_a_job_s_run_is_judged_by_the_check_it_names_as_claimed(
         (made.folder / JOBS_FILE).write_text(JOBS + 'check = "notes-tidy"\n')
         running = asyncio.ensure_future(run_service(made.config, parts))
         await until_in_time(
-            lambda: bool(sent_starting(made.api, "Answer 1.")), made.clock, "run it"
+            lambda: bool(sent_starting(made.api, "Answer 2.")), made.clock, "repair"
         )
+        # A tick or two more, so the sent reply settles the occurrence.
+        for _ in range(40):
+            await made.clock.advance(1.0)
+            await asyncio.sleep(0.002)
         stop_politely()
         return await ended(running)
 
     assert asyncio.run(scene()) == 0
-    ((ref, result),) = check.calls
-    assert ref == CheckRef("notes-tidy", held.hash)
-    assert result.job_id == "notes"
-    (reply,) = sent_starting(made.api, "Answer 1.")
-    assert reply == (
-        "Answer 1.\n\n[Check: fail, notes-tidy, necessary only, not measured,"
-        " read the reply.]\n[The reply was judged fail.]\n\n(job notes, due 21:25)"
-    )
+    # The failed attempt was held: its reply never reached Telegram.
+    assert sent_starting(made.api, "Answer 1.") == []
+    assert [result.attempt for _, result in check.calls] == [0, 1]
+    (row,) = ledger_rows(made.folder)
+    assert (row.state, row.reason) == ("ok", None)
+    events = session_events(made.folder, row.session_id or "")
+    started = [e.payload for e in events if e.type == RUN_STARTED]
+    assert [(p["trigger"], p["attempt"]) for p in started] == [
+        ("job", 0),
+        ("repair", 1),
+    ]
 
 
 def test_a_job_whose_wake_test_finds_nothing_new_is_skipped_unseen(

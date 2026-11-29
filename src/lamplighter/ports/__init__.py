@@ -120,7 +120,7 @@ from lamplighter.ports.failure import Failure, FailureEffect, FailureKind
 from lamplighter.ports.health import HealthCheck
 from lamplighter.ports.hidden_text import hidden_character
 from lamplighter.ports.id_source import IdSource
-from lamplighter.ports.inbound import JOBS_CHANNEL, Inbound, Sender
+from lamplighter.ports.inbound import JOBS_CHANNEL, Inbound, RepairOf, Sender
 from lamplighter.ports.inbox import Accepted, Inbox, InboxEntry
 from lamplighter.ports.inbox_check import (
     check_accept,
@@ -420,6 +420,7 @@ __all__ = [
     "EFFECTS_UNDONE",
     "ReasoningEvent",
     "ReasoningPart",
+    "RepairOf",
     "Sender",
     "SessionInfo",
     "SessionState",

@@ -172,7 +172,7 @@ def test_the_key_of_a_call_is_its_name_and_its_saved_arguments() -> None:
 
 def test_an_event_this_code_cannot_read_gives_needs_user() -> None:
     history = History().start()
-    newer = dataclasses.replace(history.events[-1], v=3)
+    newer = dataclasses.replace(history.events[-1], v=4)
     made = view_of([*history.events[:-1], newer])
     assert isinstance(made, Failure)
     assert made.kind == "needs_user"
@@ -201,7 +201,13 @@ def test_an_ending_with_an_unknown_kind_or_reason_is_fatal(
     history = History().start()
     history.add(
         "reply_ready",
-        {"text": "Done.", "kind": kind, "run_reason": reason, "run_detail": ""},
+        {
+            "text": "Done.",
+            "kind": kind,
+            "run_reason": reason,
+            "run_detail": "",
+            "held": False,
+        },
     )
     made = view_of(history.events)
     assert isinstance(made, Failure)
@@ -511,7 +517,12 @@ def stamped(sent_at: str, seen_at: str, job_id: str | None) -> Stamp | None:
     history = History()
     history.add("session_started", {"channel": "jobs", "conversation": "s"})
     history.run_id = "run-1"
-    started = {"config_id": CONFIG, "trigger": "job", "check": CLAIMS_CHECK}
+    started = {
+        "config_id": CONFIG,
+        "trigger": "job",
+        "attempt": 0,
+        "check": CLAIMS_CHECK,
+    }
     history.add("run_started", started)
     message = {
         "text": "Brief.",
@@ -519,6 +530,7 @@ def stamped(sent_at: str, seen_at: str, job_id: str | None) -> Stamp | None:
         "sent_at": sent_at,
         "received_at": seen_at,
         "job_id": job_id,
+        "repair": None,
     }
     history.add("user_message", message)
     # A later message of the run does not change when the run was asked for.
