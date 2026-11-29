@@ -7,8 +7,8 @@ older effect is judged against the folder it would really meet.
 """
 
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
-from typing import Literal
+from dataclasses import dataclass, replace
+from typing import Literal, cast
 
 from lamplighter.core.claim_check import SHELL
 from lamplighter.ports import ChangeSet, Effect, Entry, PathChange, entries_match
@@ -145,8 +145,19 @@ def _item(effect: Effect, change_set: ChangeSet, state: dict[str, Entry]) -> Und
         if change.before is None:
             state.pop(change.path, None)
         else:
-            state[change.path] = change.before
+            state[change.path] = _left_by_undo(change.before, state.get(change.path))
     return _judged(effect, "will_undo", None, paths, folders)
+
+
+def _left_by_undo(before: Entry, there: Entry | None) -> Entry:
+    """Give the entry a path is left as once put back to `before`.
+
+    A file tool's "before" has no mode, and its file keeps the mode it has,
+    so an older effect is judged against that mode and not any mode.
+    """
+    if before.kind == "file" and before.mode is None and there is not None:
+        return replace(before, mode=there.mode)
+    return before
 
 
 def _cannot_undo(effect: Effect, change_set: ChangeSet) -> str | None:
@@ -234,12 +245,10 @@ def _folders(
     """
     own = {change.path for change in paths}
     parents = sorted({_parent(change.path) for change in paths} - own - {""})
-    folders: list[FolderMode] = []
-    for path in parents:
-        entry = state.get(path)
-        if entry is not None and entry.kind == "dir" and entry.mode is not None:
-            folders.append(FolderMode(path, entry.mode))
-    return tuple(folders)
+    # Each is a folder in `state`: every changed path that is there now has
+    # its folder there, every path to make has one by the misfit rule, and
+    # the walk keeps a whole tree. A folder always has a mode.
+    return tuple(FolderMode(path, cast(int, state[path].mode)) for path in parents)
 
 
 def _parent(path: str) -> str:
