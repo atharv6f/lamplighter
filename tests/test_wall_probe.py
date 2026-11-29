@@ -43,17 +43,11 @@ def reached(profile: str, cwd: str, host: str = "127.0.0.1", family: int = socke
 
 
 NETWORK = {
-    "star_then_deny_ip_star_port": '(deny network*)\n(allow network-outbound (remote ip "localhost:*"))\n(deny network-outbound (remote ip "*:PORT"))',
-    "star_then_deny_ip6_star_port": '(deny network*)\n(allow network-outbound (remote ip "localhost:*"))\n(deny network-outbound (remote ip6 "*:PORT"))',
-    "star_then_deny_ip4_and_ip6": '(deny network*)\n(allow network-outbound (remote ip "localhost:*"))\n(deny network-outbound (remote ip4 "*:PORT") (remote ip6 "*:PORT"))',
-    "star_then_deny_ip_and_ip6": '(deny network*)\n(allow network-outbound (remote ip "localhost:*"))\n(deny network-outbound (remote ip "*:PORT") (remote ip6 "*:PORT"))',
-    "star_then_deny_tcp6_star": '(deny network*)\n(allow network-outbound (remote ip "localhost:*"))\n(deny network-outbound (remote tcp6 "*:PORT"))',
-    "star_then_deny_ip6_localhost": '(deny network*)\n(allow network-outbound (remote ip "localhost:*"))\n(deny network-outbound (remote ip6 "localhost:PORT"))',
-    "star_then_deny_ip4_localhost": '(deny network*)\n(allow network-outbound (remote ip "localhost:*"))\n(deny network-outbound (remote ip4 "localhost:PORT"))',
-    "allow_ip4_localhost_only": '(deny network*)\n(allow network-outbound (remote ip4 "localhost:*"))',
-    "allow_ip4_then_deny_star": '(deny network*)\n(allow network-outbound (remote ip4 "localhost:*"))\n(deny network-outbound (remote ip "*:PORT"))',
-    "deny_first_then_allow": '(deny network*)\n(deny network-outbound (remote ip "localhost:PORT"))\n(allow network-outbound (remote ip "localhost:*"))',
-    "allow_star_deny_default_base": '(deny network*)\n(allow network-outbound (remote ip "localhost:*"))\n(deny network-outbound (remote ip "localhost:PORT"))\n(deny network-outbound (remote ip "*:PORT"))',
+    "A_ip_allow_ip4_ip6_star_deny": '(deny network*)\n(allow network-outbound (remote ip "localhost:*"))\n(deny network-outbound (remote ip4 "*:PORT") (remote ip6 "*:PORT"))',
+    "B_ip4_ip6_allow_ip4_ip6_star_deny": '(deny network*)\n(allow network-outbound (remote ip4 "localhost:*") (remote ip6 "localhost:*"))\n(deny network-outbound (remote ip4 "*:PORT") (remote ip6 "*:PORT"))',
+    "C_ip_allow_ip4_ip6_localhost_deny": '(deny network*)\n(allow network-outbound (remote ip "localhost:*"))\n(deny network-outbound (remote ip4 "localhost:PORT") (remote ip6 "localhost:PORT"))',
+    "D_ip_allow_ip_star_deny": '(deny network*)\n(allow network-outbound (remote ip "localhost:*"))\n(deny network-outbound (remote ip "*:PORT"))',
+    "E_ip_allow_only": '(deny network*)\n(allow network-outbound (remote ip "localhost:*"))',
 }
 
 
@@ -65,8 +59,9 @@ def test_probe(tmp_path: Path) -> None:
         lines: list[str] = []
         for name, rules in NETWORK.items():
             for host, family in (("127.0.0.1", socket.AF_INET), ("::1", socket.AF_INET6)):
-                got = reached(BASE + rules, str(home), host, family)
-                lines.append(f"NET {name} {host} reached={got['reached']}")
+                for base_name, base in (("allow", BASE), ("deny", "(version 1)\n(deny default)\n(allow process-exec)\n(allow process-fork)\n(allow file-read*)\n(allow file-write-data (literal \"/dev/null\"))\n(allow sysctl-read)\n(allow mach-lookup)\n")):
+                    got = [reached(base + rules, str(home), host, family)["reached"] for _ in range(4)]
+                    lines.append(f"NET {name} {base_name} {host} reached={got}")
         work = os.path.realpath(home)
         for v6 in (False, True):
             free = socket.socket(socket.AF_INET6 if v6 else socket.AF_INET)
@@ -77,12 +72,13 @@ def test_probe(tmp_path: Path) -> None:
             fam = "socket.AF_INET6" if v6 else "socket.AF_INET"
             bind_line = f"/usr/bin/python3 -c \"import socket; s=socket.socket({fam}); s.bind(('{host}', {bport})); s.listen()\""
             for name, rules in {
-                "bind_allow_then_deny_localhost": f'(deny network-bind)\n(allow network-bind (local ip "localhost:*"))\n(deny network-bind (local ip "localhost:{bport}"))',
-                "bind_allow_then_deny_star": f'(deny network-bind)\n(allow network-bind (local ip "localhost:*"))\n(deny network-bind (local ip "*:{bport}"))',
-                "bind_allow_then_deny_ip6_star": f'(deny network-bind)\n(allow network-bind (local ip "localhost:*"))\n(deny network-bind (local ip6 "*:{bport}"))',
+                "bind_ip_localhost_deny": f'(deny network-bind)\n(allow network-bind (local ip "localhost:*"))\n(deny network-bind (local ip "localhost:{bport}"))',
+                "bind_ip4_ip6_localhost_deny": f'(deny network-bind)\n(allow network-bind (local ip "localhost:*"))\n(deny network-bind (local ip4 "localhost:{bport}") (local ip6 "localhost:{bport}"))',
+                "bind_ip4_ip6_star_deny": f'(deny network-bind)\n(allow network-bind (local ip "localhost:*"))\n(deny network-bind (local ip4 "*:{bport}") (local ip6 "*:{bport}"))',
                 "bind_allow_localhost": '(deny network-bind)\n(allow network-bind (local ip "localhost:*"))',
             }.items():
-                lines.append(f"BIND {name} {host} exit={sandboxed(BASE + rules, bind_line, work)}")
+                codes = [sandboxed(BASE + rules, bind_line, work) for _ in range(3)]
+                lines.append(f"BIND {name} {host} exit={codes}")
         shutil.rmtree(Path(work).parent / "sidepk", ignore_errors=True)
         print("\n".join(lines))
         raise AssertionError("PROBE\n" + "\n".join(lines))
