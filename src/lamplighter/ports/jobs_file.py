@@ -21,6 +21,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from lamplighter.ports.failure import Failure
 from lamplighter.ports.json_text import canonical_json
 from lamplighter.ports.value_rules import is_job_id
+from lamplighter.ports.verdict import CLAIMS
 
 type Weekday = Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 type DeliverTo = Literal["telegram", "terminal"]
@@ -34,8 +35,6 @@ _TIME = re.compile(r"([01][0-9]|2[0-3]):[0-5][0-9]")
 _ONCE = re.compile(r"2[0-9]{3}-[0-9]{2}-[0-9]{2} ([01][0-9]|2[0-3]):[0-5][0-9]")
 _LINE = re.compile(r"at line (\d+)")
 _FORMS = ("times", "every_minutes", "once")
-# The check every run has, which needs no file in the checks folder.
-CLAIMS_CHECK = "claims"
 MOST_WAKE_URLS = 5
 MOST_URL_CHARS = 2_000
 
@@ -85,7 +84,7 @@ class ScheduledJob:
 # The keys a job's JSON text gained with checks. A text written before
 # them, as a row of the run ledger may hold, reads with their defaults.
 _CHECK_DEFAULTS: dict[str, Any] = {
-    "check": CLAIMS_CHECK,
+    "check": CLAIMS,
     "wake_test": None,
     "wake_on_change": None,
 }
@@ -298,7 +297,7 @@ def _filled(item: Mapping[str, object], limits: JobLimits) -> ScheduledJob:
         if dollars is None
         else _micro(cast(int | float, dollars)),
         enabled=cast(bool, item.get("enabled", True)),
-        check=cast(str, item.get("check", CLAIMS_CHECK)),
+        check=cast(str, item.get("check", CLAIMS)),
         wake_test=cast(str | None, item.get("wake_test")),
         wake_on_change=_urls(item.get("wake_on_change")),
     )
@@ -442,9 +441,9 @@ def _check_dollars(value: object, limits: JobLimits) -> str | None:
 
 def _check_check(value: object, limits: JobLimits) -> str | None:
     del limits
-    if value == CLAIMS_CHECK or (isinstance(value, str) and is_job_id(value)):
+    if value == CLAIMS or (isinstance(value, str) and is_job_id(value)):
         return None
-    return f"check must be {CLAIMS_CHECK}, or a check's name by the rule of an id"
+    return f"check must be {CLAIMS}, or a check's name by the rule of an id"
 
 
 def _check_wake_test(value: object, limits: JobLimits) -> str | None:

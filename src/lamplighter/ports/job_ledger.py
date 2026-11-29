@@ -30,6 +30,9 @@ END_STATES: tuple[OccurrenceState, ...] = (
     "expired",
 )
 SKIP_REASONS = ("collapsed", "overlap", "too_late")
+# The hash a row gives a check or a wake test whose file was not there at
+# its claim.
+MISSING_CHECK = "missing"
 # The end states a settled row may move to. `skipped` is written only by a
 # tick, with its row.
 SETTLED_STATES: tuple[OccurrenceState, ...] = (
@@ -50,7 +53,11 @@ class OccurrenceRow:
     `skipped` has neither, and its `ended_at` is its `claimed_at`. `reason`
     says why a row was skipped, refused or failed. `job_json` is the job as
     it was when the row was written, and `job_hash` its hash, so every run
-    of the occurrence is built from the same job.
+    of the occurrence is built from the same job. From version 2, a claimed
+    row has `check_hash` and `wake_hash`: the SHA-256 of the job's check
+    file and of its wake test's at the claim, `missing` for a file that
+    was not there, and None for the claim check or a job with no wake
+    test. A version 1 row has both None.
     """
 
     key: str
@@ -67,6 +74,8 @@ class OccurrenceRow:
     claimed_at: str
     ended_at: str | None
     v: int = 1
+    check_hash: str | None = None
+    wake_hash: str | None = None
 
 
 class JobLedger(Protocol):
@@ -215,6 +224,9 @@ def _wrong_fields(row: OccurrenceRow) -> str | None:
         return "has a hash that is not 64 hex characters"
     if row.session_id is not None and not is_id(row.session_id):
         return "has a session id that breaks the id rule"
+    for found in (row.check_hash, row.wake_hash):
+        if found is not None and found != MISSING_CHECK and not is_hash(found):
+            return "has a check's hash that is not 64 hex characters or missing"
     return None
 
 

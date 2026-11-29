@@ -120,6 +120,7 @@ from lamplighter.ports.inbox_check import (
 )
 from lamplighter.ports.job_ledger import (
     END_STATES,
+    MISSING_CHECK,
     JobLedger,
     OccurrenceMode,
     OccurrenceRow,
@@ -277,6 +278,7 @@ __all__ = [
     "WEEKDAYS",
     "DeliverTo",
     "END_STATES",
+    "MISSING_CHECK",
     "check_move",
     "check_tick_rows",
     "AgentSpec",

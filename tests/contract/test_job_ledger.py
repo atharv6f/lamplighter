@@ -96,6 +96,17 @@ def test_a_tick_writes_its_rows_and_horizons_and_reads_them_back(
     assert ok(run(ledger.newest_due())) == {"hourly": claimed.due_at}
 
 
+def test_a_row_s_check_hashes_are_read_back_as_written(ledger: JobLedger) -> None:
+    checked = dataclasses.replace(
+        row("hourly@2026-11-30T07:00:00Z"),
+        v=2,
+        check_hash="c" * 64,
+        wake_hash="missing",
+    )
+    assert tick(ledger, [checked], {"hourly": LATER}) is None
+    assert ok(run(ledger.unsettled())) == (checked,)
+
+
 def test_a_tick_moves_a_horizon_on_and_removes_the_ones_named(
     ledger: JobLedger,
 ) -> None:
@@ -143,6 +154,8 @@ def test_a_key_given_twice_in_one_tick_is_a_conflict_and_writes_nothing(
         dataclasses.replace(row(), due_at="2026-11-30 06:30"),
         dataclasses.replace(row(), job_hash="nope"),
         dataclasses.replace(row(), session_id="not an id"),
+        dataclasses.replace(row(), check_hash="nope"),
+        dataclasses.replace(row(), wake_hash="c" * 63),
     ],
 )
 def test_a_row_a_tick_may_not_write_is_refused_and_nothing_is_written(

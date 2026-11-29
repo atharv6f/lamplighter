@@ -6,6 +6,7 @@ keeps once, and settling reads only what is saved.
 """
 
 import dataclasses
+import hashlib
 import logging
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
@@ -15,6 +16,7 @@ from zoneinfo import ZoneInfo
 
 from lamplighter.adapters.drive import replace_flushed
 from lamplighter.app.chat import Tooling, run_spec
+from lamplighter.app.check_parts import CHECKS_FOLDER
 from lamplighter.app.config import Config
 from lamplighter.core import (
     NO_JOBS,
@@ -29,7 +31,9 @@ from lamplighter.core import (
     tick,
 )
 from lamplighter.ports import (
+    CLAIMS,
     JOBS_CHANNEL,
+    MISSING_CHECK,
     Clock,
     EventLog,
     Failure,
@@ -40,6 +44,7 @@ from lamplighter.ports import (
     OccurrenceRow,
     Outbound,
     Outbox,
+    ScheduledJob,
     job_notice_out_id,
     utc_text,
 )
@@ -50,6 +55,9 @@ PROBLEM_NOTICE = (
     "jobs.toml has a problem, so the last good version stays in force."
     " lamplighter jobs check on the Mac shows it."
 )
+# Why a job's occurrence was not run, as its notice ends.
+LOCAL_MODEL_DOWN = "the local model is not answering."
+CHECK_MISSING = "its check {check} is not in the checks folder."
 _log = logging.getLogger(__name__)
 
 
@@ -165,9 +173,35 @@ class JobTicker:
         if isinstance(open_jobs, Failure):
             return open_jobs
         plan = tick(
-            self.reading.in_force, horizons, newest, self._parts.clock.now(), open_jobs
+            self.reading.in_force,
+            horizons,
+            newest,
+            self._parts.clock.now(),
+            open_jobs,
+            self._check_hashes(),
         )
         return await ledger.record_tick(plan.rows, plan.horizons, plan.removed)
+
+    def _check_hashes(self) -> dict[str, str | None]:
+        """Give the hash of the file of each check and wake test the jobs in force name.
+
+        None is for a file that is not there. One that cannot be read is
+        logged and counted as not there, since no run could use it.
+        """
+        in_force = self.reading.in_force
+        names = {
+            name
+            for job in (in_force.jobs if in_force is not None else ())
+            for name in (job.check, job.wake_test)
+            if name is not None and name != CLAIMS
+        }
+        found: dict[str, str | None] = {}
+        for name in sorted(names):
+            data = self._read(self._parts.folder / CHECKS_FOLDER / f"{name}.sh")
+            found[name] = (
+                hashlib.sha256(data).hexdigest() if isinstance(data, bytes) else None
+            )
+        return found
 
     async def _open_jobs(self) -> set[str] | Failure:
         unsettled = await self._parts.ledger.unsettled()
@@ -211,10 +245,14 @@ class JobTicker:
             return told
         if told:
             # A kill came between the notice and the move: finish the
-            # refusal, even if the model has come up since.
-            return await self._move_refused(row)
+            # refusal, even if the model has come up or the check come back
+            # since.
+            return await self._move_refused(row, _refusal_reason(row))
+        missing = _missing_check(row, job)
+        if missing is not None:
+            return await self._refuse(row, CHECK_MISSING, missing)
         if job.private and not await self._local_model_answers():
-            return await self._refuse(row)
+            return await self._refuse(row, LOCAL_MODEL_DOWN, None)
         accepted = await parts.inbox.accept(job_inbound(row))
         return accepted if isinstance(accepted, Failure) else None
 
@@ -232,7 +270,9 @@ class JobTicker:
         notice_id = job_notice_out_id(session_id, row.key)
         return any(found.out_id == notice_id for found in rows)
 
-    async def _refuse(self, row: OccurrenceRow) -> Failure | None:
+    async def _refuse(
+        self, row: OccurrenceRow, why: str, check: str | None
+    ) -> Failure | None:
         # The notice goes in before the move, so a kill between them sends
         # it once, and the next tick finds it and only moves the row.
         parts = self._parts
@@ -242,17 +282,17 @@ class JobTicker:
             out_id=job_notice_out_id(row.session_id or "", row.key),
             session_id=row.session_id or "",
             kind="notice",
-            text=f"Job {job.id}, due {due}: not run, because the local model is"
-            " not answering.",
+            text=f"Job {job.id}, due {due}: not run, because "
+            + why.format(check=check),
         )
         queued = await parts.outbox.enqueue(notice)
         if isinstance(queued, Failure):
             return queued
-        return await self._move_refused(row)
+        return await self._move_refused(row, _refusal_reason(row))
 
-    async def _move_refused(self, row: OccurrenceRow) -> Failure | None:
+    async def _move_refused(self, row: OccurrenceRow, reason: str) -> Failure | None:
         at = utc_text(self._parts.clock.now())
-        return await self._parts.ledger.move(row.key, "refused", "local_model_down", at)
+        return await self._parts.ledger.move(row.key, "refused", reason, at)
 
     async def _settle(self, row: OccurrenceRow) -> Failure | None:
         parts = self._parts
@@ -283,6 +323,23 @@ class JobTicker:
             return error
         self._unreadable = None
         return data
+
+
+def _missing_check(row: OccurrenceRow, job: ScheduledJob) -> str | None:
+    # The name of the job's check or wake test whose file was not there at
+    # the claim, or None.
+    if row.check_hash == MISSING_CHECK:
+        return job.check
+    if row.wake_hash == MISSING_CHECK:
+        return job.wake_test
+    return None
+
+
+def _refusal_reason(row: OccurrenceRow) -> str:
+    # Read from the row, so a refusal a kill cut off is finished with its
+    # own reason.
+    missing = MISSING_CHECK in (row.check_hash, row.wake_hash)
+    return "check_missing" if missing else "local_model_down"
 
 
 def _local_minute(at: str, zone: str) -> str:

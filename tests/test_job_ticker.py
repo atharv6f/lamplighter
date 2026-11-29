@@ -2,6 +2,7 @@
 
 import asyncio
 import dataclasses
+import hashlib
 import logging
 from collections.abc import Coroutine
 from datetime import timedelta
@@ -241,6 +242,78 @@ def test_a_kill_after_the_not_run_notice_still_refuses_once_the_model_is_up(
     assert run(jobs.inbox.pending()) == ()
     due = run(jobs.outbox.due())
     assert not isinstance(due, Failure) and len(due) == 1
+
+
+CHECKED = EVERY + 'check = "notes-tidy"\n'
+WOKEN = EVERY + 'wake_test = "is-new"\n'
+SCRIPT = b"#!/bin/sh\nexit 0\n"
+
+
+def with_check(folder: Path, name: str) -> None:
+    (folder / "checks").mkdir(exist_ok=True)
+    (folder / "checks" / f"{name}.sh").write_bytes(SCRIPT)
+
+
+def test_a_claim_keeps_the_hash_of_the_job_s_check_and_runs(tmp_path: Path) -> None:
+    jobs = Jobs(tmp_path)
+    with_check(tmp_path, "notes-tidy")
+    jobs.write(HEAD + CHECKED)
+    started(jobs)
+    jobs.at(5)
+    jobs.tick()
+    (row,) = jobs.rows()
+    assert row.state == "running"
+    assert row.check_hash == hashlib.sha256(SCRIPT).hexdigest()
+    assert row.wake_hash is None
+    pending = run(jobs.inbox.pending())
+    assert not isinstance(pending, Failure) and len(pending) == 1
+
+
+@pytest.mark.parametrize(("text", "name"), [(CHECKED, "notes-tidy"), (WOKEN, "is-new")])
+def test_a_job_whose_check_is_not_there_is_refused_and_says_so(
+    tmp_path: Path, text: str, name: str
+) -> None:
+    jobs = Jobs(tmp_path)
+    jobs.write(HEAD + text)
+    started(jobs)
+    jobs.at(5)
+    jobs.tick()
+    (row,) = jobs.rows()
+    assert (row.state, row.reason) == ("refused", "check_missing")
+    assert run(jobs.inbox.pending()) == ()
+    due = run(jobs.outbox.due())
+    assert not isinstance(due, Failure)
+    (notice,) = due
+    assert notice.out_id == job_notice_out_id(row.session_id or "", row.key)
+    assert notice.text == (
+        f"Job notes, due 07:40: not run, because its check {name} is not in the"
+        " checks folder."
+    )
+
+
+def test_a_check_added_after_its_claim_still_leaves_the_row_refused(
+    tmp_path: Path,
+) -> None:
+    jobs = Jobs(tmp_path)
+    jobs.write(HEAD + CHECKED)
+    started(jobs)
+    move = jobs.ledger.move
+
+    async def killed(*args: Any) -> None | Failure:
+        jobs.ledger.move = move  # type: ignore[method-assign]  # one kill only
+        raise Killed
+
+    jobs.ledger.move = killed  # type: ignore[method-assign]  # a kill
+    jobs.at(5)
+    with pytest.raises(Killed):
+        run(jobs.ticker.tick())
+    # The check was added while the service was down: the claim said it
+    # was not there, and the notice went out.
+    with_check(tmp_path, "notes-tidy")
+    jobs.tick()
+    first, *_ = sorted(jobs.rows(), key=lambda found: found.due_at)
+    assert (first.state, first.reason) == ("refused", "check_missing")
+    assert run(jobs.inbox.session_of(JOBS_CHANNEL, first.key)) is None
 
 
 def test_a_private_job_with_the_local_model_up_runs(tmp_path: Path) -> None:

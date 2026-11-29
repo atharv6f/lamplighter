@@ -108,7 +108,7 @@ from lamplighter.app.chat import (
     chat,
     run_spec,
 )
-from lamplighter.app.check_parts import CheckParts
+from lamplighter.app.check_parts import CHECKS_FOLDER, CheckParts
 from lamplighter.app.checks import add_checks_parts, checks_command
 from lamplighter.app.code_revision import REPO_ROOT, code_revision
 from lamplighter.app.config import Config, load_config
@@ -1075,7 +1075,7 @@ def check_parts(config: Config, settings: BenchSettings) -> CheckParts:
     """
     folder = Path(settings.dir)
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-    checks_dir = Path(config.store.dir) / "checks"
+    checks_dir = Path(config.store.dir) / CHECKS_FOLDER
     clock = SystemClock()
     ids = SystemIds()
     wall = check_wall(config, clock)
