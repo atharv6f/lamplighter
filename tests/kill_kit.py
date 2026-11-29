@@ -91,9 +91,9 @@ INTERRUPTED_ANSWERS = {
     "not_run",
     "unconfirmed",
 }
-# The changes whose row may be left unknown: two have no probe, and the other
+# The changes whose row may be left unknown: three have no probe, and the other
 # ignores its cancel, so its check is skipped while it may still be running.
-MAY_STAY_UNKNOWN = {"launch", "shell", "stubborn_put"}
+MAY_STAY_UNKNOWN = {"launch", "post", "shell", "stubborn_put"}
 
 
 class Killed(BaseException):

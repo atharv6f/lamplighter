@@ -94,7 +94,10 @@ class _Hooked:
         self.on_plan: Callable[[], Awaitable[None]] | None = None
 
     def list_tools(self) -> tuple[ToolEntry, ...]:
-        return self.inner.list_tools()
+        # The frozen stores were written before these two tools came, and
+        # each request saves the tool list, so the samples leave them out.
+        later = ("book", "post")
+        return tuple(e for e in self.inner.list_tools() if e.spec.name not in later)
 
     def target(self, name: str, arguments: JsonObject) -> str:
         return self.inner.target(name, arguments)

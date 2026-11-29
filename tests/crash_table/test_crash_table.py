@@ -14,7 +14,7 @@ import pytest
 
 from lamplighter.ports import ActionClass
 from tests.crash_points import ALL_CLASSES, PATH_POINTS
-from tests.crash_table.scenarios import NO_TOOL_YET, SCENARIOS
+from tests.crash_table.scenarios import SCENARIOS
 from tests.crash_table.world import (
     ClassScenario,
     FolderWorld,
@@ -115,23 +115,22 @@ def test_with_no_kill_each_scenario_ends_clean(scenario: ClassScenario) -> None:
     world = calm(scenario)
     assert wrong_in(world) == []
     changes = {name for name, _ in world.made.changed}
-    if scenario.variant == "asked, no answer" or scenario.action_class == "read":
+    unanswered = ("asked, no answer", "asked, late yes")
+    if scenario.variant in unanswered or scenario.action_class == "read":
         assert changes == set()
     else:
         assert changes == {scenario.tool}
 
 
-def test_every_class_has_a_scenario_but_those_with_no_tool_yet() -> None:
-    classes = {scenario.action_class for scenario in SCENARIOS}
-    assert classes == ALL_CLASSES - NO_TOOL_YET
+def test_every_class_has_a_scenario() -> None:
+    assert {scenario.action_class for scenario in SCENARIOS} == ALL_CLASSES
 
 
 def test_every_cell_on_a_calls_path_is_reached_by_some_scenario() -> None:
-    classes = ALL_CLASSES - NO_TOOL_YET
     expected = {
         (point, action_class)
         for point, reaching in PATH_POINTS.items()
-        for action_class in reaching & classes
+        for action_class in reaching
     }
     assert sorted(expected - set(every_cell())) == []
 

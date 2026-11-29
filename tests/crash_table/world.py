@@ -95,7 +95,8 @@ type Variant = str
 class ClassScenario:
     """One tool call of one class, under one variant of the policy and your answer.
 
-    `variant` is `allowed`, `asked, yes`, `asked, no answer` or `lies`.
+    `variant` is `allowed`, `asked, yes`, `asked, no answer`, `asked, late
+    yes` or `lies`. A late yes is typed after the question has closed.
     """
 
     action_class: ActionClass
@@ -116,7 +117,7 @@ class ClassScenario:
     @property
     def answer(self) -> str | None:
         """Give what you type when the question shows, if anything."""
-        return "yes" if self.variant == "asked, yes" else None
+        return "yes" if self.variant in ("asked, yes", "asked, late yes") else None
 
     @property
     def spec(self) -> RunSpec:
@@ -131,9 +132,15 @@ class ClassScenario:
         return f"Use {self.tool}."
 
     def script(self) -> dict[str, tuple[ScriptedReply, ...]]:
-        """Give the model's replies: the one call, then a text."""
+        """Give the model's replies: the one call, then a text.
+
+        A late yes is a message of its own, which gets a text.
+        """
         made = ToolCallPart(id="c1", name=self.tool, arguments=dict(self.arguments))
-        return {self.message: (calls(made), text(f"Used {self.tool}."))}
+        return {
+            self.message: (calls(made), text(f"Used {self.tool}.")),
+            "yes": (text("Nothing is waiting for a yes."),),
+        }
 
 
 @dataclass
@@ -185,6 +192,8 @@ class _Terminal(ScriptedChannel):
         self._world.shown.append(out)
         answer = self._world.scenario.answer
         if answer is not None and ASKED_TEXT in out.text:
+            if self._world.scenario.variant == "asked, late yes":
+                self._world.clock.seconds += LATER_S
             now = utc_text(self._world.clock.now())
             typed = dataclasses.replace(
                 inbound(f"answer-{out.out_id[:12]}", answer),

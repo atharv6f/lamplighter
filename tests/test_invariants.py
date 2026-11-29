@@ -86,6 +86,10 @@ def _event(seq: int, kind: str, payload: dict[str, Any], **fields: Any) -> Event
     )
 
 
+# When the made-up run's questions close: after every event, which are all at AT.
+CLOSES = "2026-11-26T08:05:12.345Z"
+
+
 def _events() -> list[Event]:
     m1 = inbound_event_id("terminal", "m1")
     steps: list[tuple[str, dict[str, Any], dict[str, Any]]] = [
@@ -102,7 +106,11 @@ def _events() -> list[Event]:
         ("tool_result", {"call_id": "c1", "text": "A page.", "tainted": True}, {}),
         ("model_request", {}, {}),
         ("model_response", reply_payload((POST,), "tool_calls", None, None, None), {}),
-        ("approval_asked", {"call_id": "c2", "approval_id": "a1"}, {}),
+        (
+            "approval_asked",
+            {"call_id": "c2", "approval_id": "a1", "expires_at": CLOSES},
+            {},
+        ),
         (
             "approval_answered",
             {"approval_id": "a1", "answer": "yes"},
@@ -283,7 +291,10 @@ def _posted_after_no(saved: Saved, seen: Seen) -> tuple[Saved, Seen]:
         saved,
         seen,
         (
-            ("approval_asked", {"call_id": "c3", "approval_id": "a2"}),
+            (
+                "approval_asked",
+                {"call_id": "c3", "approval_id": "a2", "expires_at": CLOSES},
+            ),
             ("approval_answered", {"approval_id": "a2", "answer": "no"}),
         ),
     )
@@ -305,6 +316,22 @@ BREAKS: dict[str, tuple[str, Break]] = {
         lambda saved, seen: (
             saved,
             dataclasses.replace(seen, changes=(POST_KEY, POST_KEY)),
+        ),
+    ),
+    "a yes that came after its question closed": (
+        "questions_close",
+        lambda saved, seen: (
+            _with_events(
+                saved,
+                lambda events: _edit(
+                    events,
+                    QUESTION_SEQ,
+                    call_id="c2",
+                    approval_id="a1",
+                    expires_at=AT,
+                ),
+            ),
+            seen,
         ),
     ),
     "a message given and not saved": (

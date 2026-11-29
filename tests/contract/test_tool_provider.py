@@ -117,7 +117,12 @@ def _world(folder: Path, clock: WaitingClock) -> Made:
     other = MadeUpWorld(name="world-2", texts={"tea": "green"})
 
     def snapshot() -> object:
-        return (dict(world.texts), list(world.launched))
+        return (
+            dict(world.texts),
+            list(world.launched),
+            list(world.posted),
+            set(world.booked),
+        )
 
     def disturb() -> None:
         world.texts["tea"] = "black, put by hand"
@@ -203,6 +208,7 @@ KINDS = {
             stubborn=("stubborn_put", {"name": "tea", "text": "mint"}),
         ),
         taints=("page",),
+        outward=("post",),
         outside=("page",),
     ),
     "built-in": ToolKind(

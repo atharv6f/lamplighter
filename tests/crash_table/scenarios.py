@@ -1,8 +1,9 @@
-"""The crash table's scenarios: one tool call of each class it has a tool for.
+"""The crash table's scenarios: one tool call of each class, under each variant.
 
-Every such class is allowed, asked and answered yes, and asked and never
-answered. A change also lies once: it acts, then says it cannot tell
-whether it did. A read has no lie, since a read never applies.
+Every class is allowed, asked and answered yes, asked and never
+answered, and asked and answered yes after the question closed. A change
+also lies once: it acts, then says it cannot tell whether it did. A read
+has no lie, since a read never applies.
 """
 
 from lamplighter.ports import ActionClass, JsonObject
@@ -12,12 +13,11 @@ from tests.crash_table.world import ClassScenario
 TOOLS: dict[ActionClass, tuple[str, JsonObject]] = {
     "read": ("note", {"n": 1}),
     "reversible_write": ("put", {"name": "tea", "text": "mint"}),
+    "compensable": ("book", {"slot": "noon"}),
     "irreversible": ("launch", {"what": "rocket"}),
+    "external_message": ("post", {"to": "ana", "text": "Hi."}),
 }
-# The made-up world has no tool of these classes yet. Each leaves the
-# table when its tool comes, and the reached check holds the rest to it.
-NO_TOOL_YET: frozenset[ActionClass] = frozenset({"compensable", "external_message"})
-VARIANTS = ("allowed", "asked, yes", "asked, no answer", "lies")
+VARIANTS = ("allowed", "asked, yes", "asked, no answer", "asked, late yes", "lies")
 
 SCENARIOS: tuple[ClassScenario, ...] = tuple(
     ClassScenario(action_class, tool, arguments, variant)

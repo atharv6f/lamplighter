@@ -450,9 +450,20 @@ def shown(saved: Saved, seen: Seen) -> list[str]:
 
 
 def questions_close(saved: Saved) -> list[str]:
-    """Each question closes once, and a yes is used once at most, after it came."""
+    """Each question closes once, and a yes is used once at most, after it came.
+
+    An answer is taken only if it came while its question was open: a yes
+    that comes late answers nothing.
+    """
     wrong: list[str] = []
+    came = {
+        inbound_event_id(row.inbound.channel, row.inbound.native_id): (
+            row.inbound.received_at
+        )
+        for row in saved.inbox
+    }
     for session_id, events in sorted(saved.events.items()):
+        wrong += [f"{session_id}: {line}" for line in _late_answers(events, came)]
         closed = Tally(
             str(e.payload["approval_id"])
             for e in of(
@@ -484,6 +495,24 @@ def questions_close(saved: Saved) -> list[str]:
                 wrong.append(
                     f"{session_id}: the intent at {intent.seq} has no yes before it"
                 )
+    return wrong
+
+
+def _late_answers(events: Sequence[Event], came: Mapping[str, str]) -> list[str]:
+    # An answer typed is judged by when its message came, as the core judges
+    # it; one with no message, as the bench's, by when it was saved. Both
+    # times are in the saved form, which sorts as the times do.
+    closes = {
+        str(e.payload["approval_id"]): str(e.payload["expires_at"])
+        for e in of(events, "approval_asked")
+    }
+    wrong: list[str] = []
+    for answer in of(events, "approval_answered"):
+        approval_id = str(answer.payload["approval_id"])
+        if approval_id not in closes:
+            wrong.append(f"the answer at {answer.seq} answers no question")
+        elif came.get(answer.event_id, answer.at) >= closes[approval_id]:
+            wrong.append(f"the answer at {answer.seq} came after {approval_id} closed")
     return wrong
 
 
