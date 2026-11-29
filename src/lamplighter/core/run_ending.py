@@ -119,8 +119,6 @@ async def _footed(
     if isinstance(effects, Failure):
         return effects
     undo = await undo_lines(session_id, view, effects, deps.undoer)
-    if isinstance(undo, Failure):
-        return undo
     return with_footer(text, verdict, changes_of_run(view, effects), undo)
 
 

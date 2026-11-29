@@ -19,17 +19,14 @@ _VERBS = {"write_file": "wrote", "edit_file": "edited"}
 
 
 def with_footer(
-    text: str,
-    verdict: CheckVerdict,
-    changes: Sequence[Change],
-    undo: Sequence[str] = (),
+    text: str, verdict: CheckVerdict, changes: Sequence[Change], undo: Sequence[str]
 ) -> str:
     """Give the text with a blank line and the footer after it."""
     return f"{text}\n\n{footer(verdict, changes, undo)}"
 
 
 def footer(
-    verdict: CheckVerdict, changes: Sequence[Change], undo: Sequence[str] = ()
+    verdict: CheckVerdict, changes: Sequence[Change], undo: Sequence[str]
 ) -> str:
     """Give the footer's lines: the check, its evidence, what was changed, and undo.
 
