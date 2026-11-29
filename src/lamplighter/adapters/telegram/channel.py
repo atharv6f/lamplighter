@@ -366,9 +366,14 @@ class TelegramChannel:
         self.taken_since = None
 
     async def _paced(self) -> None:
-        if self._last_send is not None:
-            await self._wait(self._last_send + SEND_GAP_S - self._clock.monotonic())
-        self._last_send = self._clock.monotonic()
+        # The slot is taken before the wait, so sends made at once from
+        # several tasks each wait for the one before.
+        now = self._clock.monotonic()
+        slot = (
+            now if self._last_send is None else max(now, self._last_send + SEND_GAP_S)
+        )
+        self._last_send = slot
+        await self._wait(slot - now)
 
     async def _wait(self, seconds: float) -> None:
         # In steps on the clock that counts sleep, so a sleep of the Mac

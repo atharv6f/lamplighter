@@ -1,0 +1,471 @@
+"""The service's worker: one session at a time, chats first, questions parked."""
+
+import asyncio
+import dataclasses
+from collections.abc import AsyncGenerator, Callable
+from dataclasses import dataclass, field
+from zoneinfo import ZoneInfo
+
+from lamplighter.adapters import ScriptedReply
+from lamplighter.core.event_types import SESSION_STARTED
+from lamplighter.core.open_questions import OpenQuestions
+from lamplighter.core.run_spec import RunSpec
+from lamplighter.core.sender import Sender, SenderParts
+from lamplighter.core.session_channels import SessionChannels
+from lamplighter.core.worker import Worker, WorkerParts
+from lamplighter.core.worker_queue import ReadySessions
+from lamplighter.ports import (
+    RUN_STARTED,
+    ApprovalAsk,
+    Capabilities,
+    Channel,
+    Clock,
+    DeliveryReceipt,
+    Event,
+    Failure,
+    Inbound,
+    InboxEntry,
+    NewEvent,
+    Outbound,
+    TextPart,
+    ToolCallPart,
+    utc_text,
+)
+from tests.loop_kit import Loop, in_memory, in_order, note_tools
+from tests.model_by_request import ModelByRequest
+from tests.question_kit import (
+    ASK_PUT,
+    DONE,
+    USAGE,
+    Scene,
+    asks,
+    put,
+    scene_of,
+    with_rules,
+)
+from tests.run_history import MODEL_NAME, SPEC, inbound
+from tests.waiting_clock import JumpingClock, settle
+
+PHONE = Capabilities(buttons=True, edits=True, leaves_mac=True)
+SCREEN = Capabilities(buttons=False, edits=False, leaves_mac=False)
+UTC = ZoneInfo("UTC")
+PRIVATE_DONE = ScriptedReply((TextPart(text="Done, privately."),), "end", USAGE)
+MOST_TURNS = 200_000
+
+
+@dataclass
+class Screen:
+    """A channel that shows each message and each progress line it is given."""
+
+    capabilities: Capabilities
+    clock: Clock | None = None
+    sent: list[Outbound] = field(default_factory=lambda: [])
+    sent_at: list[float] = field(default_factory=lambda: [])
+    progress: list[tuple[str, str]] = field(default_factory=lambda: [])
+
+    async def send(self, out: Outbound) -> DeliveryReceipt | Failure:
+        self.sent.append(out)
+        if self.clock is not None:
+            self.sent_at.append(self.clock.monotonic())
+        return DeliveryReceipt(at="2026-11-26T07:35:12.345Z")
+
+    def receive(self) -> AsyncGenerator[Inbound]:
+        return _nothing()
+
+    async def ack(self, native_id: str) -> None:
+        del native_id
+
+    async def show_progress(self, run_id: str, text: str) -> None:
+        self.progress.append((run_id, text))
+
+
+async def _nothing() -> AsyncGenerator[Inbound]:
+    return
+    yield
+
+
+@dataclass
+class Service:
+    """A worker and a sender on one loop's ports, with one channel of each kind."""
+
+    loop: Loop
+    phone: Screen = field(default_factory=lambda: Screen(PHONE))
+    screen: Screen = field(default_factory=lambda: Screen(SCREEN))
+    specs: list[bool] = field(default_factory=lambda: [])
+    spec: RunSpec = SPEC
+
+    def __post_init__(self) -> None:
+        self.ready = ReadySessions()
+        self.questions = OpenQuestions()
+        channels = SessionChannels(self.loop.log)
+        self.sender = Sender(
+            SenderParts(
+                self.loop.outbox, self.loop.log, self.loop.clock, channels, self.pick
+            )
+        )
+        self.phone.clock = self.loop.clock
+        # A private run gets its own parts: here, a model with its own words.
+        private_model = ModelByRequest(in_order(*[PRIVATE_DONE] * 10))
+        self.private_deps = dataclasses.replace(
+            self.loop.deps, models={MODEL_NAME: private_model}
+        )
+        self._yielding_inbox()
+        self.worker = Worker(
+            WorkerParts(
+                deps=self.loop.deps,
+                private_deps=self.private_deps,
+                spec=self.spec_for,
+                ready=self.ready,
+                questions=self.questions,
+                channels=channels,
+                sender=self.sender,
+                pick=self.pick,
+                zone=UTC,
+            )
+        )
+
+    def _yielding_inbox(self) -> None:
+        # Each read of the inbox gives the other tasks a turn, as a store on
+        # a drive does, so a worker that never waits still lets a test look.
+        read = self.loop.inbox.pending
+
+        async def pending() -> tuple[InboxEntry, ...] | Failure:
+            await asyncio.sleep(0)
+            return await read()
+
+        self.loop.inbox.pending = pending  # type: ignore[method-assign]  # see above
+
+    def pick(self, channel: str, session_id: str) -> Channel | None:
+        del session_id
+        return self.phone if channel == "telegram" else self.screen
+
+    def spec_for(self, private: bool) -> RunSpec:
+        # Noted, and not used: a private spec needs a model on this Mac, and
+        # the private parts here are told apart by their model's words.
+        self.specs.append(private)
+        return self.spec
+
+    async def say(self, *messages: Inbound) -> None:
+        for message in messages:
+            accepted = await self.loop.inbox.accept(message)
+            assert not isinstance(accepted, Failure), accepted
+
+    async def work_until(self, done: Callable[[], bool], most_s: float = 600) -> None:
+        """Run the worker and the sender until `done`, or for `most_s` on the clock.
+
+        A worker that loops without letting the clock move is stopped after
+        a bound on turns of the event loop, and the test then fails.
+        """
+        tasks = [
+            asyncio.ensure_future(self.worker.run()),
+            asyncio.ensure_future(self.sender.run()),
+        ]
+        clock = self.loop.clock
+        started = clock.monotonic()
+        turns = 0
+        while not done() and clock.monotonic() - started < most_s:
+            for task in tasks:
+                assert not task.done(), task.result()
+            turns += 1
+            assert turns < MOST_TURNS, "the worker went round with the clock still"
+            await asyncio.sleep(0)
+        for task in tasks:
+            task.cancel()
+        await asyncio.wait(tasks)
+        await settle()
+
+    async def events(self, session_id: str) -> tuple[Event, ...]:
+        return await self.loop.events(session_id)
+
+
+def chat(native_id: str, session_id: str, channel: str, at: str) -> Inbound:
+    return dataclasses.replace(
+        inbound(native_id, session=session_id),
+        channel=channel,
+        sent_at=at,
+        received_at=at,
+    )
+
+
+AT_1 = "2026-11-26T07:30:00.000Z"
+AT_2 = "2026-11-26T07:31:00.000Z"
+AT_3 = "2026-11-26T07:32:00.000Z"
+
+
+def service() -> Service:
+    clock = JumpingClock()
+    return Service(in_memory(ModelByRequest(in_order(*[DONE] * 10)), clock))
+
+
+def run_order(events_by_session: dict[str, tuple[Event, ...]]) -> list[str]:
+    starts = [
+        (event.pos, session_id)
+        for session_id, events in events_by_session.items()
+        for event in events
+        if event.type == RUN_STARTED
+    ]
+    return [session_id for _, session_id in sorted(starts)]
+
+
+def test_chats_are_carried_on_before_other_sessions_each_oldest_first() -> None:
+    made = service()
+
+    async def scenario() -> list[str]:
+        await made.say(
+            chat("n1", "sess-other", "jobs", AT_1),
+            chat("n2", "sess-late-chat", "telegram", AT_3),
+            chat("n3", "sess-early-chat", "terminal", AT_2),
+        )
+        await made.work_until(
+            lambda: len(made.phone.sent) == 1 and len(made.screen.sent) == 2
+        )
+        return run_order(
+            {
+                sid: await made.events(sid)
+                for sid in ("sess-other", "sess-late-chat", "sess-early-chat")
+            }
+        )
+
+    assert asyncio.run(scenario()) == [
+        "sess-early-chat",
+        "sess-late-chat",
+        "sess-other",
+    ]
+    assert [out.text for out in made.phone.sent] == ["Done."]
+
+
+def test_a_message_saved_while_the_worker_runs_is_taken_up_when_it_is_woken() -> None:
+    made = service()
+
+    async def scenario() -> None:
+        task = asyncio.ensure_future(made.worker.run())
+        sender = asyncio.ensure_future(made.sender.run())
+        await settle()
+        assert made.phone.sent == []
+        await made.say(chat("n1", "sess-a", "telegram", AT_1))
+        made.worker.wake.wake()
+        while not made.phone.sent:
+            await asyncio.sleep(0)
+        task.cancel()
+        sender.cancel()
+        await asyncio.wait([task, sender])
+
+    asyncio.run(scenario())
+    assert [out.text for out in made.phone.sent] == ["Done."]
+    # The worker wakes the sender, so the reply does not wait for its round.
+    assert made.phone.sent_at == [0.0]
+    assert made.ready.working is None
+    assert not made.ready.is_ready("sess-a")
+
+
+def test_a_private_message_runs_its_session_with_the_private_parts() -> None:
+    made = service()
+
+    async def scenario() -> None:
+        private = dataclasses.replace(
+            chat("n1", "sess-a", "terminal", AT_1), private=True
+        )
+        await made.say(private, chat("n2", "sess-b", "terminal", AT_2))
+        await made.work_until(lambda: len(made.screen.sent) == 2)
+
+    asyncio.run(scenario())
+    assert made.specs == [True, False]
+    assert [out.text for out in made.screen.sent] == ["Done, privately.", "Done."]
+
+
+def test_an_open_run_left_by_a_kill_is_made_ready_at_the_start() -> None:
+    made = service()
+
+    async def scenario() -> None:
+        at = utc_text(made.loop.clock.now())
+        started = NewEvent(SESSION_STARTED, 1, {"channel": "terminal"}, at)
+        cut_off = NewEvent(RUN_STARTED, 2, {"private": False}, at, run_id="r1")
+        saved = await made.loop.log.append("sess-a", (started, cut_off), 0)
+        assert not isinstance(saved, Failure), saved
+        assert await made.worker.mark_unfinished() is None
+
+    asyncio.run(scenario())
+    assert made.ready.is_ready("sess-a")
+    assert not made.ready.is_ready("sess-b")
+
+
+def test_a_store_failure_ends_the_worker_with_it() -> None:
+    made = service()
+    broken = Failure(kind="unavailable", effect="none", message="Made-up.", source="t")
+
+    async def pending() -> Failure:
+        return broken
+
+    made.loop.inbox.pending = pending  # type: ignore[method-assign]  # a store that fails
+
+    async def scenario() -> Failure:
+        # Ends at once in real time, or the worker kept going past the failure.
+        return await asyncio.wait_for(made.worker.run(), timeout=5)
+
+    assert asyncio.run(scenario()) == broken
+
+
+def test_a_session_with_nothing_to_do_is_no_longer_ready_and_the_next_goes() -> None:
+    made = service()
+
+    async def scenario() -> None:
+        # Marked ready, as at a start, with no message and no run.
+        made.ready.mark_ready("sess-a", AT_1)
+        await made.say(chat("n1", "sess-b", "jobs", "2026-11-26T09:00:00.000Z"))
+        await made.work_until(lambda: bool(made.screen.sent))
+
+    asyncio.run(scenario())
+    assert not made.ready.is_ready("sess-a")
+    assert [out.session_id for out in made.screen.sent] == ["sess-b"]
+
+
+# A question: the session is parked, and the question is open.
+
+ASKING = with_rules(ASK_PUT)
+
+
+def asking_service(clock: JumpingClock | None = None) -> tuple[Service, Scene]:
+    scene = scene_of(asks(put("notes", "made-up")), clock=clock)
+    return Service(scene.loop, spec=ASKING), scene
+
+
+def ask_of() -> ApprovalAsk:
+    return ApprovalAsk(
+        approval_id="0123456789abcdef",
+        summary="put asks for your yes.",
+        code_reason=None,
+        expires_at="2026-11-26T08:35:12.345Z",
+    )
+
+
+def test_a_run_that_asks_parks_its_session_and_opens_its_question() -> None:
+    made, _ = asking_service()
+
+    async def scenario() -> None:
+        await made.say(chat("n1", "sess-a", "telegram", AT_1))
+        await made.work_until(lambda: bool(made.ready.parked) and bool(made.phone.sent))
+
+    asyncio.run(scenario())
+    (until,) = made.ready.parked.values()
+    question = made.questions.of("sess-a")
+    assert question is not None
+    assert [out.text for out in made.phone.sent] == [question.text]
+    assert not made.ready.is_ready("sess-a")
+    # Sent by the sender, so not shown a second time.
+    assert [out.maybe_duplicate for out in made.phone.sent] == [False]
+    assert until > AT_1
+
+
+def test_a_message_for_a_parked_session_takes_it_up_again() -> None:
+    made, _ = asking_service()
+
+    async def scenario() -> None:
+        await made.say(chat("n1", "sess-a", "telegram", AT_1))
+        await made.work_until(lambda: bool(made.ready.parked) and bool(made.phone.sent))
+        await made.say(chat("n2", "sess-a", "telegram", AT_2))
+        await made.work_until(lambda: len(made.phone.sent) >= 3)
+
+    asyncio.run(scenario())
+    # The other message set the question aside, and the run answered it.
+    assert made.questions.of("sess-a") is None
+    assert made.ready.parked == {}
+
+
+def test_a_parked_session_is_taken_up_when_its_question_closes() -> None:
+    clock = JumpingClock()
+    made, _ = asking_service(clock)
+
+    async def scenario() -> None:
+        await made.say(chat("n1", "sess-a", "telegram", AT_1))
+        await made.work_until(lambda: bool(made.ready.parked) and bool(made.phone.sent))
+        (until,) = made.ready.parked.values()
+        await made.work_until(
+            lambda: made.questions.of("sess-a") is None and len(made.phone.sent) >= 2,
+            most_s=24 * 3600,
+        )
+        assert utc_text(clock.now()) >= until
+
+    asyncio.run(scenario())
+    assert made.questions.of("sess-a") is None
+    # The question's closing notice went out.
+    assert len(made.phone.sent) >= 2
+
+
+def test_a_question_sent_before_this_process_is_shown_once_more_as_a_repeat() -> None:
+    made, scene = asking_service()
+
+    async def scenario() -> list[Outbound]:
+        await made.say(chat("n1", "sess-a", "telegram", AT_1))
+        await made.work_until(lambda: bool(made.ready.parked) and bool(made.phone.sent))
+        # A new process on the same stores: the question was sent by the
+        # one before, and its run still waits.
+        again = Service(scene.loop, spec=ASKING)
+        assert await again.worker.mark_unfinished() is None
+        await again.work_until(lambda: bool(again.ready.parked))
+        await again.work_until(lambda: False, most_s=60)
+        return again.phone.sent
+
+    (shown,) = asyncio.run(scenario())
+    assert shown.maybe_duplicate
+    assert shown.text == made.phone.sent[0].text
+
+
+def test_only_a_question_with_its_approval_is_given_to_the_routing() -> None:
+    questions = OpenQuestions()
+    plain = Outbound(out_id="a" * 64, session_id="sess-a", kind="notice", text="Ask?")
+    asked = dataclasses.replace(
+        plain,
+        out_id="b" * 64,
+        session_id="sess-b",
+        kind="approval_request",
+        approval=ask_of(),
+    )
+    questions.put("sess-b", "telegram", asked)
+    questions.put("sess-a", "telegram", plain)
+    (open_,) = questions.for_routing()
+    assert (open_.session_id, open_.channel, open_.ask) == (
+        "sess-b",
+        "telegram",
+        ask_of(),
+    )
+    questions.remove("sess-b")
+    assert questions.for_routing() == ()
+    assert questions.of("sess-a") == plain
+
+
+# Progress, on a channel that can edit what it showed.
+
+
+def test_a_long_run_shows_its_progress_then_its_end_on_a_channel_with_edits() -> None:
+    clock = JumpingClock()
+    note = ToolCallPart(id="c1", name="note", arguments={"n": 1})
+    loop = in_memory(
+        ModelByRequest(in_order(asks(note), DONE)), clock, note_tools(clock, 30)
+    )
+    made = Service(loop)
+
+    async def scenario() -> None:
+        await made.say(chat("n1", "sess-a", "telegram", AT_1))
+        await made.work_until(lambda: bool(made.phone.sent))
+
+    asyncio.run(scenario())
+    lines = [text for _, text in made.phone.progress]
+    assert lines[0].startswith("Working: step 1, note. Started ")
+    assert lines[-1].startswith("Finished at ")
+    assert lines[-1].endswith(" after 2 steps.")
+    assert len({run_id for run_id, _ in made.phone.progress}) == 1
+
+
+def test_a_short_run_and_a_channel_without_edits_show_no_progress() -> None:
+    made = service()
+
+    async def scenario() -> None:
+        await made.say(
+            chat("n1", "sess-a", "telegram", AT_1),
+            chat("n2", "sess-b", "terminal", AT_2),
+        )
+        await made.work_until(lambda: bool(made.phone.sent) and bool(made.screen.sent))
+
+    asyncio.run(scenario())
+    assert made.phone.progress == []
+    assert made.screen.progress == []

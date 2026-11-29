@@ -596,6 +596,35 @@ def test_lines_told_straight_are_paced_as_any_send() -> None:
     assert run(scenario) == [0, 1, 2]
 
 
+class SharedClock(FakeClock):
+    """A fake clock whose sleepers share time: each ends at its own time, not later.
+
+    Each sleep gives the other tasks a turn first, as a real wait does.
+    """
+
+    async def sleep(self, seconds: float) -> None:
+        until = self.seconds + seconds
+        await asyncio.sleep(0)
+        if self.seconds < until:
+            await super().sleep(until - self.seconds)
+
+
+def test_sends_made_at_once_from_two_tasks_still_go_a_second_apart() -> None:
+    async def scenario() -> list[float]:
+        api = FakeBotApi(SharedClock())
+        channel = TelegramChannel(
+            MadeUpToken(), OWNER_ID, ZONE, api.clock, api.transport
+        )
+        try:
+            await channel.tell("One.")
+            await asyncio.gather(channel.tell("Two."), channel.send(reply("Three.")))
+        finally:
+            await channel.close()
+        return [call.at for call in api.calls]
+
+    assert asyncio.run(scenario()) == [0, 1, 2]
+
+
 # Progress.
 
 
