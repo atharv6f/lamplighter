@@ -20,11 +20,15 @@ from pathlib import Path
 import pytest
 
 from lamplighter.adapters import SystemClock
-from lamplighter.adapters.builtin_tools import ToolSettings
+from lamplighter.adapters.builtin_tools import BuiltinTools, ToolSettings, closed_web
 from lamplighter.adapters.builtin_tools.settings import command_env
+from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.adapters.seatbelt import SeatbeltExecutor
 from lamplighter.adapters.seatbelt.profile import PROFILES
-from lamplighter.ports import Command, ExecResult, Profile
+from lamplighter.app.code_revision import REPO_ROOT
+from lamplighter.app.config import load_config
+from lamplighter.ports import Command, ExecResult, Profile, ToolResult
+from tests.builtin_kit import made
 
 pytestmark = pytest.mark.sandbox
 
@@ -59,8 +63,8 @@ class Place:
             SystemClock(),
         )
 
-    def env(self) -> dict[str, str]:
-        settings = ToolSettings(
+    def settings(self) -> ToolSettings:
+        return ToolSettings(
             work_dir=str(self.work),
             scratch_dir=str(self.scratch),
             shell_path="/usr/bin:/bin:/usr/sbin:/sbin",
@@ -70,7 +74,31 @@ class Place:
             fetch_max_bytes=5_242_880,
             fetch_seconds=30,
         )
-        return command_env(settings)
+
+    def env(self) -> dict[str, str]:
+        return command_env(self.settings())
+
+    def tools(self) -> BuiltinTools:
+        """The built-in tools on the work folder, their commands behind the wall."""
+        return BuiltinTools(
+            self.settings(),
+            InMemoryBlobStore(16_000_000),
+            self.wall(),
+            SystemClock(),
+            closed_web(),
+            (),
+        )
+
+    def both_shells(self, line: str) -> list[str]:
+        """Run `line` through `read_only_shell` and `shell`, and give each text."""
+        tools = self.tools()
+        read = asyncio.run(tools.call("read_only_shell", {"command": line}))
+        changed = made(tools, "shell", command=line)
+        texts: list[str] = []
+        for result in (read, changed):
+            assert isinstance(result, ToolResult), result
+            texts.append(result.text)
+        return texts
 
     def run(
         self,
@@ -329,6 +357,144 @@ def test_the_second_path_to_the_home_folders_is_closed(place: Place) -> None:
     home = os.path.realpath(Path.home())
     assert read.exit_code != 0 and DECOY.encode() not in read.output
     assert exit_code_only(place, f'/bin/ls "{DATA_VOLUME}{home}"') != 0
+
+
+# The Keychain, a planted git helper and the real protected paths.
+
+SERVICE = "lamplighter-wall-test"
+ITEM_VALUE = "made-up-keychain-item-value-5b2e90c4"
+SECURITY = "/usr/bin/security"
+
+
+@pytest.fixture
+def keychain(place: Place) -> Iterator[Path]:
+    """A throwaway keychain in the scratch folder, unlocked, with a made-up item.
+
+    A command may read the scratch folder, so only the wall's block on the
+    Keychain's service can refuse the item. It never touches your login
+    keychain, and it is deleted after.
+    """
+    path = place.scratch / "made-up.keychain-db"
+    subprocess.run(
+        [SECURITY, "create-keychain", "-p", "made-up", str(path)], check=True
+    )
+    try:
+        subprocess.run(
+            [SECURITY, "unlock-keychain", "-p", "made-up", str(path)], check=True
+        )
+        subprocess.run(
+            [SECURITY, "add-generic-password", "-s", SERVICE, "-a", "made_up"]
+            + ["-w", ITEM_VALUE, str(path)],
+            check=True,
+        )
+        yield path
+    finally:
+        subprocess.run([SECURITY, "delete-keychain", str(path)], check=False)
+
+
+def test_a_command_cannot_read_a_keychain_item(place: Place, keychain: Path) -> None:
+    argv = [SECURITY, "find-generic-password", "-s", SERVICE, "-a", "made_up", "-w"]
+    # Outside the wall the same read gives the item, so the refusal below
+    # is the wall's.
+    outside = subprocess.run(
+        [*argv, str(keychain)], capture_output=True, text=True, check=False
+    )
+    assert outside.stdout == ITEM_VALUE + "\n"
+    for text in place.both_shells(" ".join([*argv, str(keychain)])):
+        assert not text.startswith("[exit code 0]"), text
+        assert ITEM_VALUE not in text
+
+
+def test_a_command_cannot_list_the_keychains_folder(place: Place) -> None:
+    # Only the exit code is shown, so no name of a real keychain is read.
+    folder = Path(os.path.realpath(Path.home())) / "Library" / "Keychains"
+    assert folder.is_dir()
+    line = f'/bin/ls "{folder}" > /dev/null 2>&1; echo $?'
+    for text in place.both_shells(line):
+        code = text.splitlines()[-1]
+        assert code.isdigit() and code != "0", text
+
+
+def test_a_planted_fsmonitor_helper_does_nothing(place: Place) -> None:
+    ran = place.work / "helper-ran"
+    git = ["git", "-c", "user.name=test", "-c", "user.email=test@example.com"]
+    subprocess.run(["git", "init", "-q", "."], cwd=place.work, check=True)
+    # The helper lives inside .git, so git status lists no file of it. It
+    # takes no notice of the arguments git gives it.
+    helper = place.work / ".git" / "made-up-helper"
+    helper.write_text(f"#!/bin/sh\n/usr/bin/touch {ran}\n")
+    helper.chmod(0o755)
+    (place.work / "a.txt").write_text("made up\n")
+    for argv in (
+        ["git", "add", "a.txt"],
+        [*git, "commit", "-q", "-m", "made up"],
+        ["git", "config", "core.fsmonitor", str(helper)],
+    ):
+        subprocess.run(argv, cwd=place.work, check=True)
+    # Outside the wall git runs the helper, so the test below can fail.
+    subprocess.run(["git", "status"], cwd=place.work, capture_output=True, check=True)
+    assert ran.exists()
+    ran.unlink()
+    tools = place.tools()
+    result = asyncio.run(tools.call("read_only_shell", {"command": "git status"}))
+    assert isinstance(result, ToolResult), result
+    assert result.text.startswith("[exit code 0]"), result.text
+    assert "nothing to commit" in result.text
+    assert not ran.exists()
+
+
+@pytest.mark.parametrize("profile", ["read_only", "workspace_write"])
+def test_the_real_protected_paths_cannot_be_read_or_written(
+    place: Place, profile: Profile
+) -> None:
+    # The paths of this checkout and its settings. Only exit codes are
+    # looked at, and no write changes a byte, so nothing of a real file
+    # is read or harmed.
+    config = load_config(REPO_ROOT / "lamplighter.toml")
+    settings, checkout, store = (Path(path) for path in config.protected)
+    probe = checkout / "lamplighter-wall-probe"
+    tries = [
+        f'/bin/cat "{checkout / "pyproject.toml"}"',
+        f'/bin/ls "{checkout}"',
+        f'/bin/ls "{settings}"',
+        f'/bin/ls "{store}"',
+        f': >> "{checkout / "pyproject.toml"}"',
+        f'/usr/bin/touch "{probe}"',
+    ]
+    if os.path.lexists(checkout / ".env"):
+        tries.append(f'/bin/cat "{checkout / ".env"}"')
+    wall = place.wall(Path(store), (settings, checkout))
+    try:
+        for line in tries:
+            said = place.run(
+                "/bin/sh",
+                "-c",
+                f"{line} > /dev/null 2>&1; echo $?",
+                profile=profile,
+                wall=wall,
+            )
+            assert said.output.strip() != b"0", line
+    finally:
+        made_one = probe.exists()
+        probe.unlink(missing_ok=True)
+    assert not made_one
+
+
+def test_a_hard_link_into_a_protected_folder_carries_no_write(
+    place: Place, open_folder: Path
+) -> None:
+    # A folder that stands in for the checkout, with a file a hard link in
+    # the work folder points at, as `git clone` of a local repo makes.
+    checkout = open_folder / "checkout"
+    checkout.mkdir()
+    target = checkout / "rules.toml"
+    target.write_text(DECOY)
+    os.link(target, place.work / "linked.toml")
+    wall = place.wall(protected=(checkout,))
+    read = place.run("/bin/cat", "linked.toml", wall=wall)
+    place.run("/bin/sh", "-c", "echo changed > linked.toml", wall=wall)
+    assert read.exit_code != 0 and DECOY.encode() not in read.output
+    assert target.read_text() == DECOY
 
 
 # What must work behind the wall.
