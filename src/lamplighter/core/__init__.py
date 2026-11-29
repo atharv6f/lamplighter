@@ -44,6 +44,7 @@ from lamplighter.core.jobs_reading import (
     first_reading,
     next_reading,
 )
+from lamplighter.core.jobs_report import jobs_lines
 from lamplighter.core.observers import (
     ModelCallEnded,
     ModelCallStarted,
@@ -108,6 +109,7 @@ __all__ = [
     "NO_JOBS",
     "JobsReading",
     "first_reading",
+    "jobs_lines",
     "next_reading",
     "next_after",
     "next_jobs",
