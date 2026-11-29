@@ -833,7 +833,7 @@ def test_a_tool_whose_schema_the_check_cannot_read_stops_the_start(
 
     schema: JsonObject = {
         "type": "object",
-        "properties": {"names": {"type": "string", "items": {"type": "string"}}},
+        "properties": {"names": {"type": "string", "pattern": "^made-up"}},
     }
     tools = ScriptedTools([ScriptedTool(ToolSpec("listed", "Made up.", schema), run)])
     config = config_in(tmp_path)
@@ -853,7 +853,7 @@ def test_a_tool_whose_schema_the_check_cannot_read_stops_the_start(
             REVISION,
             NO_SECRETS,
         )
-        with pytest.raises(ValueError, match="the schema of listed: names.items$"):
+        with pytest.raises(ValueError, match="the schema of listed: names.pattern$"):
             chat(config, None, parts)
     finally:
         keyboard.done()
