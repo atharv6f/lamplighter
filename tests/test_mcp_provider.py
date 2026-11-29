@@ -11,7 +11,7 @@ import httpx
 import pytest
 
 from lamplighter.adapters import FakeBroker
-from lamplighter.adapters.mcp import McpToolProvider, ServerLink
+from lamplighter.adapters.mcp import LiveTools, McpToolProvider, ServerLink
 from lamplighter.adapters.mcp.server_link import CHECK_EVERY_SECONDS
 from lamplighter.adapters.mcp_http import HttpTransport
 from lamplighter.adapters.mcp_wire import MODERN, SessionFailure
@@ -502,12 +502,13 @@ def test_a_failed_live_check_holds_nothing_back_and_is_tried_again() -> None:
 def test_listing_the_live_tools_uses_a_session_of_its_own() -> None:
     built = build()
 
-    async def scenario(built: Built) -> list[dict[str, Any]] | SessionFailure | Failure:
+    async def scenario(built: Built) -> LiveTools | SessionFailure | Failure:
         await built.provider.call("notes__list_notes", {})
         return await built.link.list_live(Secret("made-up", "made-up-token-1"), 5)
 
     live = run(scenario, built)
-    assert isinstance(live, list) and len(live) == 3
+    assert isinstance(live, LiveTools)
+    assert (live.revision, live.tools) == (MODERN, built.server.tools)
     assert built.opened == 2
 
 

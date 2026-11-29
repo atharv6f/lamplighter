@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from lamplighter.adapters.mcp import Launcher, ServerLink
+from lamplighter.adapters.mcp import Launcher, ServerLink, WallPrefix
 from lamplighter.adapters.mcp_stdio import StdioTransport
 from lamplighter.adapters.mcp_wire import SessionFailure
 from lamplighter.ports import (
@@ -73,7 +73,7 @@ class Place:
         return ()
 
     def launcher(self, server: ConnectorServer) -> Launcher:
-        return Launcher(server, str(self.connectors), self.wall)
+        return launcher_of(server, str(self.connectors), self.wall)
 
     def start(
         self, server: ConnectorServer, token: Secret | None = None
@@ -91,6 +91,11 @@ class Place:
 
     def told_env(self) -> dict[str, Any]:
         return json.loads(self.told.read_text())
+
+
+def launcher_of(server: ConnectorServer, folder: str, wall: WallPrefix) -> Launcher:
+    assert isinstance(server.transport, StdioServer)
+    return Launcher(server.name, server.transport, server.sign_in, folder, wall)
 
 
 @pytest.fixture
@@ -137,7 +142,7 @@ def test_the_wall_is_given_the_program_and_folder_and_goes_first(
         return ("/usr/bin/env", "WALLED=yes")
 
     async def started() -> None:
-        got = await Launcher(server, str(place.connectors), env_wall).start(None)
+        got = await launcher_of(server, str(place.connectors), env_wall).start(None)
         assert isinstance(got, StdioTransport), got
         while not got.ended:
             await asyncio.sleep(0.01)

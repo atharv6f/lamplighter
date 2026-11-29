@@ -1,0 +1,352 @@
+"""The `connectors review` command: a server's file and live tools shown, then your yes.
+
+A yes writes the approved copy, the only thing that lets the server's
+tools reach the model. So everything the copy holds is shown first: the
+file's `[server]` tables, with each line that changed since the copy you
+approved before marked, and every row with what the server says of its
+tool. Every text from the file or the server is escaped, so none can move
+the cursor, hide a line or look like the question.
+"""
+
+import asyncio
+import hashlib
+import tomllib
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from typing import Any, cast
+
+from lamplighter.adapters import replace_flushed
+from lamplighter.adapters.mcp import LiveTools, ServerLink
+from lamplighter.adapters.mcp_wire import SessionFailure
+from lamplighter.app.connector_approval import (
+    ApprovedCopy,
+    approved,
+    copy_path,
+    read_copy,
+)
+from lamplighter.app.connector_file import (
+    SERVER_NAME,
+    FileLimits,
+    MappingFile,
+    mapping_path,
+    read_mapping,
+)
+from lamplighter.core import CLASS_WORDS, escaped
+from lamplighter.ports import (
+    Clock,
+    ConnectorRow,
+    ConnectorServer,
+    CredentialBroker,
+    Failure,
+    JsonObject,
+    Secret,
+    definition_hash,
+    saved_json,
+    utc_text,
+)
+
+YES = "yes"
+NOTHING = "Nothing was approved."
+_CHANGED = "* "
+_SAME = "  "
+
+
+@dataclass(frozen=True, slots=True)
+class ReviewParts:
+    """What a review needs. `app/main.py` builds these.
+
+    `link_for` gives a link to the server a file names, for a listing of
+    its tools. `ask` reads your answer, and `say` prints one line.
+    """
+
+    own_dir: str
+    store_dir: str
+    limits: FileLimits
+    broker: CredentialBroker
+    link_for: Callable[[MappingFile], ServerLink]
+    clock: Clock
+    ask: Callable[[], str]
+    say: Callable[[str], None]
+
+
+def review_command(server: str, parts: ReviewParts) -> int:
+    """Show a server's file and live tools, and write its approved copy at your yes."""
+    if SERVER_NAME.fullmatch(server) is None:
+        parts.say(f"{escaped(server)} is not a server's name. {NOTHING}")
+        return 1
+    path = mapping_path(parts.own_dir, server)
+    if not path.is_file():
+        parts.say(f"There is no connectors/{server}.toml in your folder. {NOTHING}")
+        return 1
+    # Every later step uses these bytes, so an edit made during the review
+    # is not covered by your yes, and its hash will not match at the start.
+    text = path.read_bytes()
+    checked = asyncio.run(_checked(server, text, parts))
+    if isinstance(checked, str):
+        parts.say(f"{checked} {NOTHING}")
+        return 1
+    mapping, record, live, definitions = checked
+    old = _old_copy(parts.store_dir, server)
+    for line in review_lines(mapping, record, text, old, live, definitions):
+        parts.say(line)
+    parts.say(f"Type yes to approve {server}, or anything else to leave it.")
+    if parts.ask().strip() != YES:
+        parts.say(NOTHING)
+        return 1
+    _write_copy(server, text, live.revision, definitions, parts)
+    parts.say(f"{server} is approved. The service uses it after its next start.")
+    return 0
+
+
+type Checked = tuple[MappingFile, ConnectorServer, LiveTools, dict[str, JsonObject]]
+
+
+async def _checked(server: str, text: bytes, parts: ReviewParts) -> Checked | str:
+    mapping = read_mapping(server, text, parts.limits)
+    if isinstance(mapping, str):
+        return mapping
+    live = await _live(mapping, parts)
+    if isinstance(live, str):
+        return live
+    definitions = _definitions(mapping, live.tools)
+    if isinstance(definitions, str):
+        return definitions
+    # The fourth check, against the live tools in place of a copy.
+    record = approved(mapping, definitions)
+    if isinstance(record, str):
+        return record
+    return mapping, record, live, definitions
+
+
+async def _live(mapping: MappingFile, parts: ReviewParts) -> LiveTools | str:
+    server = mapping.server
+    token: Secret | None = None
+    if mapping.sign_in.kind != "none":
+        got = await parts.broker.token(server)
+        # A server whose `tools/list` needs no token can be reviewed before
+        # its first sign-in, so only a missing one is not yet a refusal.
+        if isinstance(got, Failure) and got.kind != "needs_user":
+            return f"The sign-in of {server} could not be read: {escaped(got.message)}"
+        token = got if isinstance(got, Secret) else None
+    link = parts.link_for(mapping)
+    live = await _listed(link, mapping, token)
+    if (
+        isinstance(live, SessionFailure)
+        and live.kind == "sign_in_needed"
+        and token is not None
+    ):
+        # As the provider does: a refused token is renewed once, so a token
+        # that only ran out does not ask you for a new sign-in.
+        renewed = await parts.broker.renew(server, token)
+        if isinstance(renewed, Secret):
+            live = await _listed(link, mapping, renewed)
+        elif renewed.kind != "needs_user":
+            return (
+                f"The sign-in of {server} could not be renewed:"
+                f" {escaped(renewed.message)}"
+            )
+    if isinstance(live, SessionFailure):
+        return _not_listed(server, live, token is not None)
+    return live
+
+
+async def _listed(
+    link: ServerLink, mapping: MappingFile, token: Secret | None
+) -> LiveTools | SessionFailure | str:
+    """List the live tools within the server's time."""
+    server, seconds = mapping.server, mapping.timeout_seconds
+    try:
+        async with asyncio.timeout(seconds):
+            live = await link.list_live(token, seconds)
+    except TimeoutError:
+        return f"{server} did not list its tools in time ({seconds} s)."
+    if isinstance(live, Failure):
+        return escaped(live.message)
+    return live
+
+
+def _not_listed(server: str, failure: SessionFailure, had_token: bool) -> str:
+    if failure.kind == "sign_in_needed":
+        again = " again" if had_token else ""
+        return (
+            f"{server} lists its tools only after a sign-in. Sign in{again} first:"
+            f" lamplighter connectors sign-in {server}."
+        )
+    return f"{server} could not list its tools: {escaped(failure.message)}"
+
+
+def _definitions(
+    mapping: MappingFile, tools: list[dict[str, Any]]
+) -> dict[str, JsonObject] | str:
+    """Give each tool a row or an undo uses, as the server sent it."""
+    used = {row.server_tool for row in mapping.rows}
+    used |= {row.undo.tool for row in mapping.rows if row.undo is not None}
+    found: dict[str, JsonObject] = {}
+    for tool in tools:
+        name = tool.get("name")
+        if not isinstance(name, str) or name not in used:
+            continue
+        if name in found:
+            # A call could reach either definition, so neither is the one
+            # you would approve.
+            return f"{mapping.server} lists its tool {escaped(name)} more than once."
+        found[name] = cast(JsonObject, tool)
+    return found
+
+
+def _old_copy(store_dir: str, server: str) -> ApprovedCopy | None | str:
+    """Give the copy you approved before, None if there is none, or why it is unread."""
+    path = copy_path(store_dir, server)
+    if not path.is_file():
+        return None
+    copy = read_copy(server, path.read_bytes())
+    return (
+        copy
+        if copy is not None
+        else "The copy you approved before cannot be read, so every line is new."
+    )
+
+
+def review_lines(
+    mapping: MappingFile,
+    record: ConnectorServer,
+    text: bytes,
+    before: ApprovedCopy | None | str,
+    live: LiveTools,
+    definitions: Mapping[str, JsonObject],
+) -> list[str]:
+    """Give the lines a review shows before it asks.
+
+    `before` is the copy you approved before, None when there is none, or
+    why it could not be read.
+    """
+    lines = [f"Review of {record.name}, from connectors/{record.name}.toml."]
+    if before is None:
+        lines.append("There is no copy you approved before, so every line is new.")
+    elif isinstance(before, str):
+        lines.append(before)
+    else:
+        lines.append("A line marked * is new or changed since the copy you approved.")
+    old = before if isinstance(before, ApprovedCopy) else None
+    lines += ["", "The server, as your file names it:"]
+    lines += server_table_lines(text, old)
+    mark = _SAME if old is not None and old.revision == live.revision else _CHANGED
+    lines.append(f"{mark}It speaks MCP {escaped(live.revision)}.")
+    dropped = {row.model_name: row.drop for row in mapping.rows}
+    for row in record.rows:
+        lines += ["", *row_lines(row, dropped[row.model_name], definitions)]
+    return lines
+
+
+def server_table_lines(text: bytes, old: ApprovedCopy | None) -> list[str]:
+    """Give each value of the file's `[server]` tables, marked when it changed."""
+    now = _server_values(text.decode("utf-8"))
+    before = _server_values(old.file_text) if old is not None else {}
+    lines = [
+        f"{_SAME if before.get(key) == value else _CHANGED}{key} = {value}"
+        for key, value in now.items()
+    ]
+    lines += [f"{_CHANGED}{key} is gone." for key in before if key not in now]
+    return lines
+
+
+def _server_values(text: str) -> dict[str, str]:
+    """Give each value under `[server]` by its dotted key, escaped, in file order."""
+    try:
+        table = tomllib.loads(text).get("server", {})
+    except tomllib.TOMLDecodeError:
+        # Only an old copy can hold such a text: this file passed its
+        # checks. Its lines are then all shown as new.
+        return {}
+    values: dict[str, str] = {}
+    _flatten("server", table, values)
+    return values
+
+
+def _flatten(key: str, value: object, into: dict[str, str]) -> None:
+    if isinstance(value, dict):
+        for inner, held in cast(dict[str, object], value).items():
+            _flatten(f"{key}.{escaped(inner)}", held, into)
+        return
+    into[key] = escaped(saved_json(cast(Any, value)))
+
+
+def row_lines(
+    row: ConnectorRow, dropped: tuple[str, ...], definitions: Mapping[str, JsonObject]
+) -> list[str]:
+    """Give the lines of one row: what the model sees, and what the server says."""
+    tool = definitions[row.server_tool]
+    seen = "seen by others" if row.seen_by_others else "not seen by others"
+    lines = [
+        f"{row.model_name}, in the set {row.set_name}:"
+        f" {CLASS_WORDS[row.action_class]}, {seen}.",
+        f"  Server tool: {escaped(row.server_tool)}.",
+    ]
+    title = tool.get("title")
+    if isinstance(title, str):
+        lines.append(f"  Its title: {escaped(title)}")
+    lines.append(f"  What the model reads of it: {escaped(row.description)}")
+    hints = tool.get("annotations")
+    lines.append(f"  Its hints: {_json_line(hints) if hints else 'none stated.'}")
+    if row.action_class == "read" and not _says_read_only(hints):
+        lines.append("  ! Your file calls it a read, and the server does not say so.")
+    lines.append(f"  Its arguments: {_json_line(row.arguments_schema)}")
+    if row.fixed:
+        lines.append(f"  Fixed by your file: {_json_line(row.fixed)}")
+    if dropped:
+        lines.append(f"  Dropped by your file: {escaped(', '.join(dropped))}.")
+    lines += _undo_lines(row)
+    return lines
+
+
+def _undo_lines(row: ConnectorRow) -> list[str]:
+    if row.undo is None:
+        return []
+    undo = row.undo
+    given: dict[str, str] = {name: "fixed" for name in undo.fixed}
+    given |= {
+        name: f"from the call's {key}" for name, key in undo.from_arguments.items()
+    }
+    given |= {name: f"from its result at {at}" for name, at in undo.from_result.items()}
+    parts = ", ".join(f"{name} {how}" for name, how in sorted(given.items()))
+    lines = [f"  Undone by: {escaped(undo.tool)}, with {escaped(parts) or 'nothing'}."]
+    if undo.fixed:
+        lines.append(f"  The undo's fixed values: {_json_line(undo.fixed)}")
+    if undo.note is not None:
+        lines.append(f"  Your note on it: {escaped(undo.note)}")
+    return lines
+
+
+def _says_read_only(hints: object) -> bool:
+    return (
+        isinstance(hints, dict)
+        and cast(dict[str, object], hints).get("readOnlyHint") is True
+    )
+
+
+def _json_line(value: object) -> str:
+    return escaped(saved_json(cast(Any, value)))
+
+
+def _write_copy(
+    server: str,
+    text: bytes,
+    revision: str,
+    definitions: Mapping[str, JsonObject],
+    parts: ReviewParts,
+) -> None:
+    copy = {
+        "v": 1,
+        "server": server,
+        "file_sha256": hashlib.sha256(text).hexdigest(),
+        "approved_at": utc_text(parts.clock.now()),
+        "revision": revision,
+        "file_text": text.decode("utf-8"),
+        "definitions": dict(definitions),
+        "hashes": {name: definition_hash(tool) for name, tool in definitions.items()},
+    }
+    path = copy_path(parts.store_dir, server)
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    # The rename inside is the yes taking effect: a kill before it leaves
+    # the old copy, and after it the new one, read whole or not at all.
+    replace_flushed(path, saved_json(cast(Any, copy)).encode("utf-8"))

@@ -3,6 +3,7 @@
 import asyncio
 from collections import Counter
 from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass
 from typing import Any
 
 from lamplighter.adapters.mcp_http import HttpTransport
@@ -21,6 +22,14 @@ type OpenTransport = Callable[
     [Secret | None], Awaitable[Transport | SessionFailure | Failure]
 ]
 type OnHeldBack = Callable[[str, str], None]
+
+
+@dataclass(frozen=True, slots=True)
+class LiveTools:
+    """The tools a server lists now, as it sent them, and the revision it speaks."""
+
+    revision: str
+    tools: list[dict[str, Any]]
 
 
 class ServerLink:
@@ -79,7 +88,7 @@ class ServerLink:
 
     async def list_live(
         self, token: Secret | None, timeout_s: float
-    ) -> list[dict[str, Any]] | SessionFailure | Failure:
+    ) -> "LiveTools | SessionFailure | Failure":
         """List the live tools on a session of its own, closed after.
 
         It compares nothing and holds nothing back: a review must see tools
@@ -94,7 +103,11 @@ class ServerLink:
                 opened = await _opened(session)
                 if opened is not None:
                     return opened
-                return await session.list_tools(timeout_s)
+                tools = await session.list_tools(timeout_s)
+                if isinstance(tools, SessionFailure):
+                    return tools
+                assert session.revision is not None, "an open session has one"
+                return LiveTools(session.revision, tools)
             finally:
                 await session.close()
 

@@ -10,7 +10,7 @@ from pathlib import Path
 from lamplighter.adapters.mcp.call_answer import SOURCE
 from lamplighter.adapters.mcp_stdio import StdioTransport
 from lamplighter.adapters.mcp_wire import SessionFailure
-from lamplighter.ports import ConnectorServer, Failure, Secret, StdioServer
+from lamplighter.ports import Failure, Secret, SignIn, StdioServer
 
 # Only what a program needs to find the system's own tools. Nothing of the
 # harness's own environment is passed on, so no key reaches a server.
@@ -33,18 +33,25 @@ class Launcher:
     """
 
     def __init__(
-        self, server: ConnectorServer, connectors_folder: str, wall: WallPrefix
+        self,
+        server: str,
+        record: StdioServer,
+        sign_in: SignIn,
+        connectors_folder: str,
+        wall: WallPrefix,
     ) -> None:
-        """Start `server`, keeping its files under `connectors_folder`."""
-        if not isinstance(server.transport, StdioServer):
-            raise TypeError(f"{server.name} is not a local server")
-        self._name = server.name
-        self._record = server.transport
+        """Start the program of `record`, keeping its files under `connectors_folder`.
+
+        A review starts a server from its file alone, before any copy is
+        approved, so the launcher takes the file's own records.
+        """
+        self._name = server
+        self._record = record
         # The bench's made-up server runs the bench's own Python on its
         # script, so the script is the program that is checked.
-        place = 1 if server.sign_in.kind == "none" else 0
-        self._program = self._record.command[place]
-        self._folder = Path(connectors_folder, server.name)
+        place = 1 if sign_in.kind == "none" else 0
+        self._program = record.command[place]
+        self._folder = Path(connectors_folder, server)
         self._wall = wall
 
     async def start(

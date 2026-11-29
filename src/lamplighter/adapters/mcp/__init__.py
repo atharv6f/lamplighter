@@ -2,6 +2,6 @@
 
 from lamplighter.adapters.mcp.launch import Launcher, WallPrefix
 from lamplighter.adapters.mcp.provider import McpToolProvider
-from lamplighter.adapters.mcp.server_link import ServerLink
+from lamplighter.adapters.mcp.server_link import LiveTools, ServerLink
 
-__all__ = ["Launcher", "McpToolProvider", "ServerLink", "WallPrefix"]
+__all__ = ["Launcher", "LiveTools", "McpToolProvider", "ServerLink", "WallPrefix"]

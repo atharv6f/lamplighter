@@ -126,7 +126,7 @@ from lamplighter.core.proposer import (
     proposer_request,
     read_proposal,
 )
-from lamplighter.core.question import escaped
+from lamplighter.core.question import CLASS_WORDS, escaped
 from lamplighter.core.recovery import UnfinishedSession, UnfinishedWork, unfinished_work
 from lamplighter.core.reply import Reply, fold_reply
 from lamplighter.core.route_step import ask_health
@@ -174,6 +174,7 @@ from lamplighter.core.worker import Worker, WorkerParts
 from lamplighter.core.worker_queue import ReadySessions
 
 __all__ = [
+    "CLASS_WORDS",
     "CONFIG_CHARS",
     "Case",
     "CaseSource",
