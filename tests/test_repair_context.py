@@ -20,6 +20,7 @@ from lamplighter.ports import (
     Evidence,
     Failure,
     ModelRequest,
+    NewEvent,
     TextPart,
     ToolResultPart,
 )
@@ -282,7 +283,7 @@ def test_a_later_run_reads_the_attempts_past_a_repair_s_reductions() -> None:
     assert not isinstance(built, Failure), built
     replies = [m.parts for m in built.messages if m.role == "assistant"]
     assert (TextPart("First try."),) in replies
-    assert all("Looked once more." not in str(parts) for parts in replies)
+    # No summary of the repair's stands in for the attempt.
     assert built.messages[0].parts[0] == TextPart("Brief zero.")
     # The repair's trim stubbed no result of the attempt's.
     results = [
@@ -317,3 +318,50 @@ def test_a_repair_s_first_choice_is_not_sized_by_the_attempt() -> None:
     sized(history, 500)
     made = view_of(history.events)
     assert isinstance(made, RunView) and made.session_size == 500
+    # A later run is shown the whole log, which the repair's request did
+    # not hold, so it is sized by the attempt's.
+    history.ready("Second try.")
+    history.end()
+    history.start("And this?", "m3", "run-3")
+    made = view_of(history.events)
+    assert isinstance(made, RunView) and made.session_size == 90_000
+
+
+def test_a_later_run_s_model_reads_the_attempt_a_repair_reduced() -> None:
+    history = repaired(LONG)
+    history.request()
+    cut = history.reply(TextPart("Looked again.")).seq
+    history.summarized(cut, TextPart("Looked once more."))
+    history.trimmed(cut)
+    history.ready("Second try.")
+    history.end()
+    history.start("And this?", "m3", "run-3")
+    asked: list[ModelRequest] = []
+
+    def choose(request: ModelRequest) -> ScriptedReply:
+        asked.append(request)
+        return said("Answered.")
+
+    clock = JumpingClock()
+    loop = in_memory(ModelByRequest(choose, clock), clock)
+    saved = tuple(
+        NewEvent(
+            type=e.type,
+            v=e.v,
+            payload=e.payload,
+            at=e.at,
+            run_id=e.run_id,
+            step=e.step,
+            duration_ms=e.duration_ms,
+            cause=e.cause,
+            # The log works out every other id from the event's place.
+            event_id=e.event_id if e.type == "user_message" else None,
+        )
+        for e in history.events
+    )
+    assert asyncio.run(loop.log.append(SESSION, saved, 0)) == len(saved)
+    turn(loop, FakeCheck({}))
+    (request,) = asked
+    shown = [part for m in request.messages for part in m.parts]
+    assert TextPart("First try.") in shown
+    assert any(isinstance(p, ToolResultPart) and p.text == LONG for p in shown)

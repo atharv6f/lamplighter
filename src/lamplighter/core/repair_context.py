@@ -1,7 +1,7 @@
 """What a repair run's model is shown of the attempt it repairs. Pure.
 
 A repair starts fresh: its model reads the session only from the
-repair's first message on, so nothing of the failed attempt's steps
+repair's own `run_started` on, so nothing of the failed attempt's steps
 steers it. What it is told of that attempt is the held reply and the
 check's evidence, both wrapped as outside text, since the reply and the
 evidence may quote files the attempt wrote and pages it read.

@@ -243,7 +243,10 @@ class RunView:
     split the prompt. The estimate is on the safe side, so it may be above
     the next prompt's true count. It is None when neither is saved. A
     repair run reads only its own events for it, since its model is shown
-    nothing of the attempt before it. `route`
+    nothing of the attempt before it, and every other run reads none of a
+    repair's, since a repair's requests held only its own run. After a
+    repair it may then be below the next prompt, by the repair's own
+    events, and the context step measures the prompt itself. `route`
     is the run's last choice, and `signal` the one standing since it.
     `bad_streak` and the repeat rule count only what came after that
     choice, so a model the run has just moved to starts with the chances
@@ -361,7 +364,7 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
             session_private=session_is_private(events),
             tainted=any(holds_outside_text(event) for event in events),
             open_requests=sum(not request.closed for request in requests.values()),
-            session_size=_session_size(events, start),
+            session_size=_session_size(*_outside_repairs(events)),
             pending_undo=pending_undo(events),
         )
         if start is None:
@@ -398,6 +401,19 @@ def _wake_checks(events: Sequence[Event]) -> frozenset[str]:
                 raise ValueError("a wake check names no message")
             found.add(row_event)
     return frozenset(found)
+
+
+def _outside_repairs(events: Sequence[Event]) -> tuple[list[Event], int | None]:
+    # A repair's requests were built from its own run alone, so they say
+    # nothing of the size of the whole log any other run is shown. Given
+    # with the open run's start among the events kept.
+    repairs = {
+        event.run_id
+        for event in events
+        if event.type == RUN_STARTED and event.payload.get("trigger") == "repair"
+    }
+    kept = [event for event in events if event.run_id not in repairs]
+    return kept, _open_run_start(kept)
 
 
 def _open_run_start(events: Sequence[Event]) -> int | None:
