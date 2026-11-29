@@ -279,7 +279,7 @@ def _parser() -> argparse.ArgumentParser:
     keys = commands.add_parser("secrets", help="check the key, or scan the store")
     reads = keys.add_subparsers(dest="action", required=True)
     reads.add_parser("check", help="read the key from the Keychain")
-    reads.add_parser("scan", help="look for the key in every store")
+    reads.add_parser("scan", help="look for the key in the log, inbox, ledger, blobs")
     telegram = commands.add_parser("telegram", help="pair the Telegram bot with you")
     bot_steps = telegram.add_subparsers(dest="action", required=True)
     pairing = bot_steps.add_parser("pair", help="tell the bot which account is yours")

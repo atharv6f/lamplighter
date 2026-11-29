@@ -37,9 +37,19 @@ class Terminal:
     def __init__(
         self, folder: Path, behaviour: str, session: str | None = None
     ) -> None:
+        self._start(_command(folder, behaviour, session))
+
+    @classmethod
+    def running(cls, command: list[str]) -> "Terminal":
+        """A terminal on another command than the chat child, such as the real chat."""
+        terminal = cls.__new__(cls)
+        terminal._start(command)
+        return terminal
+
+    def _start(self, command: list[str]) -> None:
         self._screen, child_side = os.openpty()
         self.child = subprocess.Popen(
-            _command(folder, behaviour, session),
+            command,
             cwd=ROOT,
             env=_environment(),
             stdin=child_side,
