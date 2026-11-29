@@ -76,7 +76,9 @@ class RolloutTicker:
       tick makes the move.
     - In share, `share_step` takes the stage's step.
     - Each row is told once at most: a kill between a row and its notice
-      loses the notice.
+      loses the notice. The wait's notice is the one sent before its row:
+      it is sent again at each tick until Telegram takes it, so it may
+      come more than once.
     - A row the ledger refuses is logged, and the tick goes on. A failure
       of a store is returned.
     - With no rule read, nothing moves and nothing is rehearsed.

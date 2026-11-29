@@ -4,6 +4,7 @@ import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from lamplighter.core import RolloutRule
 from lamplighter.ports import (
@@ -15,6 +16,8 @@ from lamplighter.ports import (
     JobLedger,
     MoveBody,
     MoveRow,
+    NoticeBody,
+    NoticeRow,
     ReportBody,
     ReportRow,
     Rollout,
@@ -34,7 +37,9 @@ class RolloutParts:
 
     `rule` is the rollout's rule from the checkout, or why it could not be
     read, in which case no rollout moves. `code_revision` is the service's
-    own. `tell` sends a service notice to Telegram.
+    own. `tell` sends a service notice to Telegram, and gives the failure
+    when Telegram did not take it. `zone` is yours, for the times a
+    notice names.
     """
 
     rollout: RolloutLedger
@@ -45,7 +50,8 @@ class RolloutParts:
     ids: IdSource
     code_revision: str
     rule: RolloutRule | Failure
-    tell: Callable[[str], Awaitable[None]]
+    tell: Callable[[str], Awaitable[Failure | None]]
+    zone: ZoneInfo
 
 
 async def append_move(
@@ -70,6 +76,8 @@ async def append_move(
         return None
     if failed is not None:
         return failed
+    # A notice Telegram did not take is lost, as after a kill: the move
+    # stands either way.
     await parts.tell(notice)
     return None
 
@@ -96,6 +104,26 @@ async def append_report(
         )
         return None
     return row if failed is None else failed
+
+
+async def append_notice(parts: RolloutParts, body: NoticeBody) -> Failure | None:
+    """Append the row of the wait's notice, which Telegram has taken.
+
+    A refusal is logged.
+    """
+    row = NoticeRow(
+        kind="notice",
+        row_id=parts.ids.new_id(),
+        at=utc_text(parts.clock.now()),
+        by="service",
+        code_revision=parts.code_revision,
+        body=body,
+    )
+    failed = await parts.rollout.append(row)
+    if failed is not None and failed.kind in _REFUSED:
+        _log.warning("The rollout's wait notice was refused: %s", failed.message)
+        return None
+    return failed
 
 
 def ran_out(clock: Clock, rollout: Rollout, rule: RolloutRule) -> bool:

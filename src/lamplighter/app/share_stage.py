@@ -1,12 +1,19 @@
-"""The share stage at each tick: stop by itself, or write the share report."""
+"""The share stage at each tick: stop by itself, report, then wait or promote."""
 
 from collections.abc import Sequence
+from datetime import datetime, timedelta
 from typing import Literal
 
-from lamplighter.app.rollout_notices import ready_notice, withdrawn_notice
+from lamplighter.app.rollout_notices import (
+    promoted_by_wait_notice,
+    ready_notice,
+    wait_notice,
+    withdrawn_notice,
+)
 from lamplighter.app.rollout_parts import (
     RolloutParts,
     append_move,
+    append_notice,
     append_report,
     ran_out,
 )
@@ -24,6 +31,9 @@ from lamplighter.core import (
 from lamplighter.ports import (
     Approval,
     Failure,
+    NoticeBody,
+    NoticeRow,
+    PromotedMove,
     ReportBody,
     ReportRow,
     ReportWhy,
@@ -44,20 +54,19 @@ async def share_step(
 ) -> Failure | None:
     """Take the share stage's step for the candidate in share, if one is due.
 
-    A share report already written that is not within limits withdraws the
-    candidate, as after a kill between the report and its move. Without
-    one, the occurrences settled since the share move say whether the
-    candidate stops by itself, at a wall or by the tripwire, or whether
-    the share report is due, or is due as too few runs once the stage has
-    run out of days. A report within limits with no wait tells you the
-    candidate is ready. `rollout` is the one in share, from `rows`, and
-    `streak` the promotions in a row the rows count.
+    Before the share report, the occurrences settled since the share move
+    say whether the candidate stops by itself, at a wall or by the
+    tripwire, or whether the share report is due, or is due as too few
+    runs once the stage has run out of days. Straight after it, a report
+    within limits with no wait tells you the candidate is ready. Once it
+    is written, at this tick or a later one: a report not within limits
+    withdraws the candidate, and one with the wait sends the wait's notice
+    until Telegram takes it, then promotes the candidate once the wait has
+    run out. `rollout` is the one in share, from `rows`, and `streak` the
+    promotions in a row the rows count.
     """
     if rollout.share_report is not None:
-        why = rollout.share_report.body.why
-        if why is None:
-            return None
-        return await _withdraw(parts, rollout, why, "share_report", rule)
+        return await _report_written(parts, rollout, rollout.share_report, rule)
     settled = await _settled(parts, rollout)
     if isinstance(settled, Failure):
         return settled
@@ -126,12 +135,71 @@ async def _after_report(
 ) -> Failure | None:
     # Told once, just after the report: a kill before the notice loses it,
     # as it loses any move's.
+    if report.body.why is None and not report.body.wait:
+        await parts.tell(ready_notice(rollout.candidate))
+        return None
+    return await _report_written(parts, rollout, report, rule)
+
+
+async def _report_written(
+    parts: RolloutParts, rollout: Rollout, report: ReportRow, rule: RolloutRule
+) -> Failure | None:
+    # What a share report brings at each tick until the candidate leaves
+    # share. `rollout.notice` is read only with the wait, and a report
+    # just appended has none.
     body = report.body
     if body.why is not None:
         return await _withdraw(parts, rollout, body.why, "share_report", rule)
     if not body.wait:
-        await parts.tell(ready_notice(rollout.candidate))
-    return None
+        return None
+    if rollout.notice is None:
+        return await _tell_the_wait(parts, rollout, report, rule)
+    return await _promote_by_wait(parts, rollout, report, rollout.notice)
+
+
+async def _tell_the_wait(
+    parts: RolloutParts, rollout: Rollout, report: ReportRow, rule: RolloutRule
+) -> Failure | None:
+    # The wait starts only from a notice Telegram took, so a send that
+    # fails, or a kill before the row, sends it again at the next tick:
+    # you may get it twice, and never a promotion you were not told of.
+    promote_after = _wait_ends(parts.clock.now(), rule)
+    notice = wait_notice(rollout.candidate, promote_after.astimezone(parts.zone))
+    if await parts.tell(notice) is not None:
+        return None
+    body = NoticeBody(
+        candidate=rollout.candidate,
+        report=report.row_id,
+        promote_after=utc_text(promote_after),
+    )
+    return await append_notice(parts, body)
+
+
+def _wait_ends(now: datetime, rule: RolloutRule) -> datetime:
+    # Rounded up to the minute, so the time the notice names is the row's
+    # own, and the wait is never shorter than the rule's hours from the
+    # send.
+    ends = now + timedelta(hours=rule.promotion_wait_hours)
+    whole = ends.replace(second=0, microsecond=0)
+    return whole if whole == ends else whole + timedelta(minutes=1)
+
+
+async def _promote_by_wait(
+    parts: RolloutParts, rollout: Rollout, report: ReportRow, notice: NoticeRow
+) -> Failure | None:
+    # Times in the saved form sort as text in time order. The ledger checks
+    # the rest of the wait's rule: the streak, outside text and the surface.
+    if utc_text(parts.clock.now()) < notice.body.promote_after:
+        return None
+    promoted = PromotedMove(
+        stage="promoted",
+        candidate=rollout.candidate,
+        approved_by=Approval(kind="wait", rule=None),
+        report=report.row_id,
+    )
+    return await append_move(
+        parts, promoted, promoted_by_wait_notice(rollout.candidate)
+    )
 
 
 async def _withdraw(

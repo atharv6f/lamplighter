@@ -6,6 +6,7 @@ import logging
 from collections.abc import Coroutine
 from datetime import UTC, datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -35,6 +36,7 @@ from lamplighter.ports import (
     Event,
     Failure,
     MoveRow,
+    NoticeRow,
     OccurrenceRow,
     ReportRow,
     RolloutRow,
@@ -65,6 +67,8 @@ from tests.test_rehearsals import ended
 from tests.test_rollout_rule import plain
 
 MOST = 4_194_304
+# Yours, for the times a notice names: an hour ahead of UTC in winter.
+ZONE = ZoneInfo("Europe/Paris")
 GONE = Failure(kind="unavailable", effect="none", message="Gone.", source="test")
 
 
@@ -113,14 +117,17 @@ class Ledger(InMemoryRolloutLedger):
         for row in rows:
             assert run(super().append(row)) is None
         self.failure: Failure | None = None
-        # A failure for report rows alone.
+        # A failure for report rows alone, and one for notice rows.
         self.report_failure: Failure | None = None
+        self.notice_failure: Failure | None = None
 
     async def append(self, row: RolloutRow) -> Failure | None:
         if self.failure is not None:
             return self.failure
         if self.report_failure is not None and isinstance(row, ReportRow):
             return self.report_failure
+        if self.notice_failure is not None and isinstance(row, NoticeRow):
+            return self.notice_failure
         return await super().append(row)
 
 
@@ -153,11 +160,18 @@ class Rollout:
                 code_revision=revision,
                 rule=the_rule() if rule is None else rule,
                 tell=self.tell,
+                zone=ZONE,
             )
         )
+        # The failure of the next sends to Telegram, one each, which are
+        # then not told.
+        self.tell_failures: list[Failure] = []
 
-    async def tell(self, text: str) -> None:
+    async def tell(self, text: str) -> Failure | None:
+        if self.tell_failures:
+            return self.tell_failures.pop(0)
         self.told.append(text)
+        return None
 
     def rows(self) -> list[RolloutRow]:
         found = run(self.ledger.rows())

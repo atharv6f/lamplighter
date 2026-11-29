@@ -364,7 +364,8 @@ class _Service:
                 ids=parts.ids,
                 code_revision=parts.code_revision,
                 rule=parts.rollout_rule,
-                tell=self._told,
+                tell=self._told_taken,
+                zone=self._zone,
             )
         )
         self._jobs = JobTicker(self._job_parts())
@@ -669,6 +670,23 @@ class _Service:
     async def _told(self, text: str) -> None:
         if self._telegram is not None:
             await _notice(self._telegram, text)
+
+    async def _told_taken(self, text: str) -> Failure | None:
+        # The rollout's notices, which must know if Telegram took one: the
+        # wait starts only from a notice you were sent.
+        if self._telegram is None:
+            return Failure(
+                kind="unavailable",
+                effect="none",
+                message="The service has no Telegram to tell you through.",
+                source="service",
+            )
+        failed = await self._telegram.tell_taken(text)
+        if failed is None:
+            _log.info("A service notice was sent to Telegram: %s", text.split(",")[0])
+        else:
+            _log.warning("A service notice was not sent: %s", failed.message)
+        return failed
 
     def _woken(self) -> None:
         self._sender.wake.wake()

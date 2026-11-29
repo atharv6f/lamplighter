@@ -226,16 +226,15 @@ def test_enough_checked_runs_within_limits_write_the_report_and_you_are_told() -
     assert (len(share_reports(rollout)), len(rollout.told)) == (1, 1)
 
 
-def test_a_report_with_the_wait_tells_nothing_yet_and_outside_text_never_waits() -> (
-    None
-):
+def test_a_report_with_the_wait_tells_you_when_and_outside_text_never_waits() -> None:
     rule = share_rule(promotions_before_wait=0)
     rollout = in_share(rule)
     settled(rollout, PASS_MINE, PASS_LIVE, PASS_MINE, PASS_LIVE)
     assert tick(rollout) is None
     (made,) = share_reports(rollout)
     assert (made.body.wait, made.body.streak_needed) == (True, 0)
-    assert rollout.told == []
+    (told,) = rollout.told
+    assert told.startswith(f"Candidate {SHOWN} will be promoted at")
     outside = in_share(rule, from_outside=True)
     settled(outside, PASS_MINE, PASS_LIVE, PASS_MINE, PASS_LIVE)
     assert tick(outside) is None

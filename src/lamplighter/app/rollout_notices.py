@@ -1,5 +1,6 @@
 """The service's notices of the rollout's moves, sent to Telegram."""
 
+from datetime import datetime
 from fractions import Fraction
 from typing import Literal
 
@@ -44,6 +45,23 @@ def ready_notice(candidate: str) -> str:
         f"Candidate {shown} is ready. At the Mac: lamplighter loop show {shown},"
         f" then lamplighter loop promote {shown}."
     )
+
+
+def wait_notice(candidate: str, promote_after: datetime) -> str:
+    """Tell you when the wait will promote a candidate, unless you withdraw it.
+
+    `promote_after` is in your zone.
+    """
+    return (
+        f"Candidate {candidate[:SHOWN]} will be promoted at"
+        f" {promote_after:%H:%M} on {promote_after:%Y-%m-%d} unless you type"
+        " lamplighter loop withdraw at the Mac."
+    )
+
+
+def promoted_by_wait_notice(candidate: str) -> str:
+    """Tell you the wait made a candidate the config in use."""
+    return f"Config {candidate[:SHOWN]} is now in use, promoted by the wait."
 
 
 def withdrawn_notice(
