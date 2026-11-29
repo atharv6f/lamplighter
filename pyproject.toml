@@ -89,6 +89,7 @@ name = "no adapter imports another adapter's package"
 type = "independence"
 modules = [
     "lamplighter.adapters.anthropic",
+    "lamplighter.adapters.broker",
     "lamplighter.adapters.builtin_tools",
     "lamplighter.adapters.container",
     "lamplighter.adapters.harbor_jobs",

@@ -42,7 +42,11 @@ from lamplighter.ports.connector_server import (
     definition_hash,
 )
 from lamplighter.ports.conversations import Conversations, check_conversation
-from lamplighter.ports.credential_broker import CredentialBroker
+from lamplighter.ports.credential_broker import (
+    CredentialBroker,
+    Freshness,
+    FreshnessReport,
+)
 from lamplighter.ports.derived_ids import (
     approval_code,
     bench_answer_id,
@@ -327,6 +331,8 @@ __all__ = [
     "ConnectorServer",
     "ConnectorSet",
     "CredentialBroker",
+    "Freshness",
+    "FreshnessReport",
     "HttpServer",
     "NoSignIn",
     "OAuthSignIn",

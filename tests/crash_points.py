@@ -81,6 +81,7 @@ WRITES: tuple[Write, ...] = (
     # service's path asks for a token until the sign-in step wires it in.
     Write("CredentialBroker", "token", "broker", on_service_path=False),
     Write("CredentialBroker", "renew", "broker", on_service_path=False),
+    Write("CredentialBroker", "ensure_fresh", "broker", on_service_path=False),
     # Only the broker saves or removes a secret, and nothing builds it yet.
     Write("SecretStore", "put", "secrets", on_service_path=False),
     Write("SecretStore", "remove", "secrets", on_service_path=False),
