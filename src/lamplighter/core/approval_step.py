@@ -125,7 +125,10 @@ async def decide_and_run(
         case "deny":
             return await deny(session_id, view, call, decision, deps)
         case "ask":
-            if not _may_ask(spec):
+            # A run that is no child asks you; a child asks only if its
+            # kind may.
+            kind = spec.sub_run_kind
+            if kind is not None and not KINDS[kind].may_ask:
                 return await cannot_ask(session_id, view, call, decision, spec, deps)
             if move.messages_waiting:
                 # You wrote first: the reply's calls make way for the
@@ -227,11 +230,6 @@ async def deny(
         "reason": decision.reason,
     }
     return await _append(session_id, view, (_result(view, call, payload, deps),), deps)
-
-
-def _may_ask(spec: RunSpec) -> bool:
-    # A run that is no child asks you; a child asks only if its kind may.
-    return spec.sub_run_kind is None or KINDS[spec.sub_run_kind].may_ask
 
 
 async def cannot_ask(

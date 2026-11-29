@@ -205,7 +205,7 @@ def _build(
         config.tools, store.stores.blobs, executor, config.own.loadable()
     )
     check_schemas(tools)
-    check_rules(config.policy.rules, listed(tools, config.memory))
+    check_rules(config.policy.rules, listed(tools, config))
     return _Built(store, executor, Tooling(tools, executor), parts.models(config))
 
 

@@ -351,6 +351,16 @@ def test_a_rule_a_run_would_refuse_at_its_start_is_refused(
     assert reason in refusal(record)
 
 
+def test_a_rule_for_the_explorer_is_taken_unless_no_sub_run_may_start(
+    tmp_path: Path,
+) -> None:
+    rule = {"id": "x", "decision": "deny", "tool": "explore"}
+    record = changed(made_up_record(tmp_path), "settings", "policy", "rules", to=[rule])
+    assert refused_config(record) is None
+    none = changed(record, "settings", "sub_runs", to={"max_per_run": 0})
+    assert "explore is not a listed tool" in refusal(none)
+
+
 def test_a_tool_name_longer_than_a_file_of_tools_takes_is_refused(
     tmp_path: Path,
 ) -> None:

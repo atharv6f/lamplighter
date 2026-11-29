@@ -103,7 +103,7 @@ def test_a_skill_must_fit_the_share_of_the_smallest_room_of_any_ladder(
     # The local model's limit is 64,536 and the frontier model's 99,000.
     # At 50 permille a body of 8,000 bytes, about 4,000 tokens, is under
     # the frontier model's share of about 4,840 and over the local one's of
-    # about 3,090.
+    # about 3,080.
     write_skill(tmp_path / "own", "long", body="x" * 8_000)
     fifty = ("result_permille = 250", "result_permille = 50")
     assert [skill.name for skill in loaded(tmp_path, fifty).own.skills] == ["long"]
@@ -114,7 +114,7 @@ def test_a_skill_must_fit_the_share_of_the_smallest_room_of_any_ladder(
     path.write_text(text.replace(*fifty))
     both = load_config(path).own
     assert both.skills == ()
-    assert "over the 3094 that context.result_permille" in both.refused[0]
+    assert "over the 3081 that context.result_permille" in both.refused[0]
 
 
 def test_a_reference_over_the_characters_of_a_result_is_left_out(
@@ -185,6 +185,37 @@ def test_a_description_of_a_listed_tool_is_kept_and_of_no_tool_left_out(
         "The tool description in tools/load_skill.md is left out: a run lists"
         " no tool named load_skill.",
     )
+
+
+def test_a_description_of_the_explorer_is_kept_unless_no_sub_run_may_start(
+    tmp_path: Path,
+) -> None:
+    write_tool_description(tmp_path / "own", "explore.md", "Look around for me.")
+    config = loaded(tmp_path)
+    assert config.own.tool_descriptions == (("explore", "Look around for me."),)
+    none = loaded(tmp_path, ("max_per_run = 4", "max_per_run = 0"))
+    assert none.own.tool_descriptions == ()
+    assert none.own.refused == (
+        "The tool description in tools/explore.md is left out: a run lists"
+        " no tool named explore.",
+    )
+
+
+def test_the_front_is_counted_with_the_explorer_when_it_is_offered(
+    tmp_path: Path,
+) -> None:
+    # The least limit, under four fronts either way: each refusal gives
+    # the front's estimate.
+    smallest = ("max_prompt_tokens = 100_000", "max_prompt_tokens = 8_000")
+    estimates: list[int] = []
+    for most in ("4", "0"):
+        with pytest.raises(ValueError, match="front's estimate of") as raised:
+            loaded(tmp_path, smallest, ("max_per_run = 4", f"max_per_run = {most}"))
+        found = re.search(r"front's estimate of (\d+)", str(raised.value))
+        assert found is not None
+        estimates.append(int(found.group(1)))
+    offered, not_offered = estimates
+    assert offered > not_offered
 
 
 def test_a_load_skill_description_goes_when_every_skill_is_left_out(

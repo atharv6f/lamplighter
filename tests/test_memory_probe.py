@@ -23,6 +23,7 @@ from lamplighter.app.main import sqlite_stores
 from lamplighter.app.memory_probe import ProbeParts, ProbeRequest, run_probes
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.probe_set import ProbeSet, load_probe_set
+from lamplighter.core.harness_texts import EXPLORE_SYSTEM
 from lamplighter.ports import (
     BlobStore,
     Failure,
@@ -427,6 +428,27 @@ def test_a_question_the_run_asks_is_answered_by_code_so_no_probe_waits(
 
     probing.model = ModelByRequest(shell_first)
     assert probing.run("on") == 0
+    assert probing.by_id()["sister"]["pass"] is True
+
+
+def test_a_probe_run_can_start_an_explorer(tmp_path: Path) -> None:
+    probing = Probing(tmp_path)
+    probing.seeded()
+
+    def explore_first(request: ModelRequest) -> ScriptedReply:
+        if EXPLORE_SYSTEM in request.system:
+            return ScriptedReply((TextPart(text="Found it."),), "end", USAGE)
+        if len(request.messages) == 1:
+            call = ToolCallPart(id="c1", name="explore", arguments={"task": "Look."})
+            return ScriptedReply((call,), "tool_calls", USAGE)
+        return oracle(request)
+
+    probing.model = ModelByRequest(explore_first)
+    assert probing.run("on") == 0
+    asked = probing.model.requests
+    assert any(EXPLORE_SYSTEM in request.system for request in asked)
+    # The child's report reached the parent, so the child's tools were built.
+    assert any("Found it." in str(request.messages[-1]) for request in asked)
     assert probing.by_id()["sister"]["pass"] is True
 
 

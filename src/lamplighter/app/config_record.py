@@ -60,7 +60,8 @@ from lamplighter.core import (
     Route,
     RunSettings,
     SubRunSettings,
-    with_memory,
+    offered_sub_runs,
+    run_tools,
 )
 from lamplighter.ports import (
     Failure,
@@ -205,6 +206,7 @@ def config_from_record(record: JsonObject, place: Place) -> Config:
         tools,
         context,
         behaviour.memory,
+        behaviour.sub_runs,
     )
     return Config(
         models=models,
@@ -539,6 +541,7 @@ def _checked_front(folder: OwnFolder, behaviour: _Behaviour) -> OwnContext:
             behaviour.tools,
             behaviour.context,
             behaviour.memory,
+            behaviour.sub_runs,
         )
     except ValueError as error:
         raise _Refused(str(error)) from error
@@ -557,8 +560,11 @@ def _checked_front(folder: OwnFolder, behaviour: _Behaviour) -> OwnContext:
 def _check_rules(behaviour: _Behaviour, own: OwnContext) -> None:
     # The policy's rules against the tools a run of this record lists, as
     # a run's start checks them.
-    entries = with_memory(
-        builtin_entries(behaviour.tools, own.loadable()), behaviour.memory
+    entries = run_tools(
+        builtin_entries(behaviour.tools, own.loadable()),
+        behaviour.memory,
+        offered_sub_runs(behaviour.sub_runs),
+        behaviour.tools.output_cap_chars,
     )
     try:
         check_rules(

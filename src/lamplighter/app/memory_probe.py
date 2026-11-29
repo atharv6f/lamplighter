@@ -273,7 +273,7 @@ async def _session(
 ) -> ProbeResult | Failure:
     tooling = parts.tooling(config)(stores.blobs)
     check_schemas(tooling.tools)
-    check_rules(config.policy.rules, listed(tooling.tools, config.memory))
+    check_rules(config.policy.rules, listed(tooling.tools, config))
     models = parts.models(config)
     try:
         # A trial's kind, since no person is there to answer a question:

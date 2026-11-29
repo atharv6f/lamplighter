@@ -23,26 +23,24 @@ from lamplighter.app.single_instance import lock_store
 from lamplighter.app.socket_client import attach
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.core import (
-    EXPLORE,
     DailyCaps,
     Deps,
-    MemorySettings,
     RunningSessions,
     RunSpec,
-    SubRunSettings,
     TraceProjector,
     Wake,
     config_id,
     drive,
     front_texts,
+    offered_sub_runs,
     pass_to_the_end,
     project_while_open,
     run_intake,
+    run_tools,
     session_is_private,
     take,
     unfinished_work,
     unsupported,
-    with_memory,
 )
 from lamplighter.ports import (
     BlobStore,
@@ -242,7 +240,7 @@ def _open_and_serve(
         tooling = build(stores.blobs)
         check_schemas(tooling.tools)
         try:
-            check_rules(config.policy.rules, listed(tooling.tools, config.memory))
+            check_rules(config.policy.rules, listed(tooling.tools, config))
         except ValueError as wrong:
             # A rule that fits no tool, or a tool with a memory tool's name,
             # is a mistake in the settings file.
@@ -493,13 +491,19 @@ async def _wall_is_down(config: Config, executor: Executor) -> Failure | None:
     return None
 
 
-def listed(tools: ToolProvider, memory: MemorySettings) -> dict[str, ToolEntry]:
-    """Give the entry of each tool a run lists by its name, memory's with them.
+def listed(tools: ToolProvider, config: Config) -> dict[str, ToolEntry]:
+    """Give the entry of each tool a run on these settings lists, by its name.
 
-    Raises ValueError when memory is on and a tool has the name of one of
-    memory's tools.
+    Memory's tools and each offered sub-run's are with them. Raises
+    ValueError when two of them share a name.
     """
-    return {entry.spec.name: entry for entry in with_memory(tools.list_tools(), memory)}
+    entries = run_tools(
+        tools.list_tools(),
+        config.memory,
+        offered_sub_runs(config.sub_runs),
+        config.tools.output_cap_chars,
+    )
+    return {entry.spec.name: entry for entry in entries}
 
 
 def check_schemas(tools: ToolProvider) -> None:
@@ -585,11 +589,6 @@ def run_spec(
         max_sub_runs=config.sub_runs.max_per_run,
         sub_run_output_cap=config.tools.output_cap_chars,
     )
-
-
-def offered_sub_runs(sub_runs: SubRunSettings) -> tuple[str, ...]:
-    """Give the kinds of sub-run a run is offered: an explorer, unless none may."""
-    return (EXPLORE,) if sub_runs.max_per_run > 0 else ()
 
 
 def _refused(message: str, parts: ChatParts) -> int:
