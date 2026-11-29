@@ -41,11 +41,16 @@ WRITES: tuple[Write, ...] = (
     Write("Outbox", "start_send", "outbox"),
     Write("Outbox", "mark_sent", "outbox"),
     Write("Outbox", "mark_failed", "outbox"),
+    Write("Outbox", "give_up", "outbox"),
+    Write("Conversations", "set_current", "conversations"),
     # For Telegram, the next `getUpdates` inside `receive` is what tells
     # Telegram that an update is confirmed, so it is killed like a write.
     Write("Channel", "receive", "channel"),
     Write("Channel", "ack", "channel"),
     Write("Channel", "send", "channel"),
+    # It shows you something, so a kill after it has shown what a kill
+    # before it has not.
+    Write("Channel", "show_progress", "channel"),
     Write("ModelClient", "stream", "model"),
     # A read tool changes nothing here, but it is the read class's action,
     # and it may taint the session, which a kill after it must not lose.
@@ -64,11 +69,12 @@ WRITES: tuple[Write, ...] = (
 
 READS: Mapping[str, frozenset[str]] = {
     "EventLog": frozenset({"read", "sessions", "tail"}),
-    "Inbox": frozenset({"pending"}),
+    "Inbox": frozenset({"pending", "session_of"}),
     "EffectLedger": frozenset({"unresolved", "effects_of"}),
     "BlobStore": frozenset({"get", "exists"}),
-    "Outbox": frozenset({"due"}),
-    "Channel": frozenset[str](),
+    "Outbox": frozenset({"due", "session_of", "session_of_approval", "rows_of"}),
+    "Conversations": frozenset({"current"}),
+    "Channel": frozenset({"capabilities"}),
     "ModelClient": frozenset({"profile", "count_tokens"}),
     "ToolProvider": frozenset({"list_tools", "plan", "check", "target"}),
     "Executor": frozenset({"wall"}),
