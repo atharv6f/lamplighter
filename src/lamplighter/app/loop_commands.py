@@ -9,18 +9,19 @@ your folder that the last row making a config active still owes.
 import argparse
 import json
 from collections.abc import Sequence
-from pathlib import Path
 
 from lamplighter.app.bench_cases import FoundCase
-from lamplighter.app.folder_writes import write_owed, writes_done_file
+from lamplighter.app.candidate_screen import candidate_screen, how_far
 from lamplighter.app.loop_draft import try_draft
-from lamplighter.app.loop_parts import Known, LoopParts, read_known
+from lamplighter.app.loop_parts import Known, LoopParts, read_known, write_folder
+from lamplighter.app.loop_promote import promote
 from lamplighter.app.loop_propose import propose
 from lamplighter.app.loop_revert import revert
-from lamplighter.app.loop_try import SHOWN, try_candidate
+from lamplighter.app.loop_try import SHOWN, named_candidate, try_candidate
 from lamplighter.core import PROPOSED_SURFACES, kept_from_proposer, packet
 from lamplighter.ports import (
     Approval,
+    CandidateRow,
     Failure,
     MoveRow,
     SourceBody,
@@ -74,22 +75,34 @@ def add_loop_parts(loop: argparse.ArgumentParser) -> None:
         "revert", help="make the config in use before this one active again"
     )
     back.add_argument("--to", dest="config_id", metavar="ID")
+    parts.add_parser("list", help="list every candidate and how far it got")
+    shown = parts.add_parser("show", help="print a candidate's change and how it did")
+    shown.add_argument("candidate")
+    promotion = parts.add_parser(
+        "promote", help="put a candidate in use, after its screen and your yes"
+    )
+    promotion.add_argument("candidate")
+    how = promotion.add_mutually_exclusive_group()
+    how.add_argument(
+        "--override",
+        dest="override",
+        metavar="REASON",
+        help="promote it at any stage, or not in rollout, for this reason",
+    )
+    how.add_argument(
+        "--unmeasured",
+        action="store_true",
+        help="promote an agent's skill that has no bench tasks of its kind",
+    )
 
 
 async def loop_command(args: argparse.Namespace, parts: LoopParts) -> int:
     """Run the part of `loop` the command line names, and give its exit code."""
-    own_dir = Path(parts.place.own_dir)
-    failed = await write_owed(
-        parts.rollout,
-        parts.configs,
-        own_dir,
-        writes_done_file(parts.place.store.dir),
-        parts.ids,
-        parts.out,
-        parts.errors,
-    )
+    failed = await write_folder(parts)
     if failed is not None:
         return parts.refuse(failed.message)
+    if args.action in _CANDIDATE_ACTIONS:
+        return await _candidate_action(args, parts)
     match args.action:
         case "failures":
             return await list_failures(parts, args.type, args.untagged, args.config_id)
@@ -99,16 +112,38 @@ async def loop_command(args: argparse.Namespace, parts: LoopParts) -> int:
             return await tag_case(parts, args.case, args.type)
         case "source":
             return await record_source(parts, args.task, args.cases)
+        case _:
+            return await brief_type(parts, args.type)
+
+
+# The parts that make or move a candidate, or the config in use.
+_CANDIDATE_ACTIONS = (
+    "propose",
+    "try",
+    "list",
+    "show",
+    "promote",
+    "withdraw",
+    "revert",
+)
+
+
+async def _candidate_action(args: argparse.Namespace, parts: LoopParts) -> int:
+    match args.action:
         case "propose":
             return await propose(parts, args.type, args.surface, args.target)
         case "try":
             return await _try(parts, args)
+        case "list":
+            return await list_candidates(parts)
+        case "show":
+            return await show_candidate(parts, args.candidate)
+        case "promote":
+            return await promote(parts, args.candidate, args.override, args.unmeasured)
         case "withdraw":
             return await withdraw(parts)
-        case "revert":
-            return await revert(parts, args.config_id)
         case _:
-            return await brief_type(parts, args.type)
+            return await revert(parts, args.config_id)
 
 
 async def list_failures(
@@ -280,6 +315,56 @@ async def withdraw(parts: LoopParts) -> int:
         f" {rollout.stage}.",
         file=parts.out,
     )
+    return 0
+
+
+async def list_candidates(parts: LoopParts) -> int:
+    """Print one line per candidate, oldest first: id, type, surface, target, by whom.
+
+    Each line ends with how far it got. A candidate's type is its latest
+    tag's, when it was given one, or its own.
+    """
+    rows = await parts.rollout.rows()
+    if isinstance(rows, Failure):
+        return parts.refuse(rows.message)
+    for row in rows:
+        if not isinstance(row, CandidateRow):
+            continue
+        body = row.body
+        tags = [
+            r.body.failure_type
+            for r in rows
+            if isinstance(r, TagRow) and r.body.candidate == body.candidate
+        ]
+        failure_type = tags[-1] if tags else body.failure_type or "untyped"
+        print(
+            "  ".join(
+                [
+                    body.candidate[:SHOWN],
+                    failure_type,
+                    body.surface,
+                    body.target,
+                    body.proposer.kind,
+                    how_far(rows, body.candidate),
+                ]
+            ),
+            file=parts.out,
+        )
+    return 0
+
+
+async def show_candidate(parts: LoopParts, named: str) -> int:
+    """Print a candidate's screen: what `loop promote` shows before it asks."""
+    rows = await parts.rollout.rows()
+    if isinstance(rows, Failure):
+        return parts.refuse(rows.message)
+    found = named_candidate(rows, named)
+    if isinstance(found, str):
+        return parts.refuse(found)
+    screen = await candidate_screen(parts, rows, found)
+    if isinstance(screen, Failure):
+        return parts.refuse(screen.message)
+    print(screen, end="", file=parts.out)
     return 0
 
 

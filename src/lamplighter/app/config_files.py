@@ -55,12 +55,17 @@ def changed_surfaces(
 
 
 def files_diff(
-    old_name: str, old: Mapping[str, str], new_name: str, new: Mapping[str, str]
+    old_name: str,
+    old: Mapping[str, str],
+    new_name: str,
+    new: Mapping[str, str],
+    context: int = 3,
 ) -> str:
     """Give the unified diff of each changed file, each path after its side's name.
 
     A file that one side lacks is diffed against no lines, so its whole
-    text shows as taken out or put in.
+    text shows as taken out or put in. `context` is the lines kept on
+    each side of a change.
     """
     lines: list[str] = []
     for name in changed_files(old, new):
@@ -70,6 +75,7 @@ def files_diff(
                 _lines(new.get(name)),
                 fromfile=f"{old_name}/{name}",
                 tofile=f"{new_name}/{name}",
+                n=context,
             )
         )
     return "".join(lines)

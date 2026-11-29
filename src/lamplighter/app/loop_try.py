@@ -137,7 +137,7 @@ async def _chosen(parts: LoopParts, named: str, revision: str) -> _Try | str:
     read = await _read(parts)
     if isinstance(read, str):
         return read
-    found = _candidate(read.rows, named)
+    found = named_candidate(read.rows, named)
     if isinstance(found, str):
         return found
     candidate = found.body.candidate
@@ -206,7 +206,12 @@ async def _read(parts: LoopParts) -> _Read | str:
     )
 
 
-def _candidate(rows: Sequence[RolloutRow], named: str) -> CandidateRow | str:
+def named_candidate(rows: Sequence[RolloutRow], named: str) -> CandidateRow | str:
+    """Give the candidate row `named` names, or why there is not one.
+
+    `named` is a start of the candidate's id of at least `LEAST_PREFIX`
+    characters, which no other candidate's id starts with.
+    """
     found = [
         row
         for row in rows

@@ -96,8 +96,21 @@ class Back:
         self.bench = Bench(tmp_path / "bench-kit")
         self.rollout: Landing = Racing()
         self.ids = CountingIds("loop")
+        self.revision = "5" * 40
+        self.terminal = True
+        self.typed: str | None = "yes"
+        self.asked: list[str] = []
         self.out = io.StringIO()
         self.errors = io.StringIO()
+
+    def ask(self, question: str) -> str | None:
+        self.asked.append(question)
+        return self.typed
+
+    def racing(self, rows: list[RolloutRow]) -> None:
+        """Add each row just before one row the command appends."""
+        assert isinstance(self.rollout, Racing)
+        self.rollout.racing = rows
 
     def parts(self) -> LoopParts:
         return LoopParts(
@@ -109,7 +122,8 @@ class Back:
             bench=self.bench.parts(),
             clock=self.bench.clock,
             ids=self.ids,
-            revision="5" * 40,
+            revision=self.revision,
+            ask=self.ask if self.terminal else None,
             out=self.out,
             errors=self.errors,
         )

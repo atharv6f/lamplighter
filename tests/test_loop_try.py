@@ -178,6 +178,7 @@ class Trying:
             clock=self.bench.clock,
             ids=self.ids,
             revision=self.bench.revision(),
+            ask=None,
             out=self.out,
             errors=self.errors,
         )

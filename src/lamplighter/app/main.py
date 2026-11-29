@@ -453,6 +453,7 @@ def loop_parts(settings: Path, bench: BenchParts) -> LoopParts:
         clock=clock,
         ids=SystemIds(),
         revision=code_revision(REPO_ROOT),
+        ask=_terminal_question if sys.stdin.isatty() else None,
         out=sys.stdout,
         errors=sys.stderr,
     )

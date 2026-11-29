@@ -8,6 +8,7 @@ from typing import TextIO
 from lamplighter.app.bench_cases import FoundCase, bench_cases
 from lamplighter.app.bench_parts import BenchParts, task_view
 from lamplighter.app.config import Config, Place
+from lamplighter.app.folder_writes import draft_differs, write_owed, writes_done_file
 from lamplighter.app.model_set import ModelSet
 from lamplighter.ports import (
     Clock,
@@ -30,7 +31,9 @@ class LoopParts:
     each row. `settings_file` is the settings file the command was given,
     and `place` what it says about where a run of a stored config would
     happen. `models` builds the model clients of a config, or says why it
-    cannot: only a command that calls a model reads the key.
+    cannot: only a command that calls a model reads the key. `ask` prints
+    a question and gives the line typed, or None when the input ends; it
+    is None when there is no terminal.
     """
 
     rollout: RolloutLedger
@@ -42,6 +45,7 @@ class LoopParts:
     clock: Clock
     ids: IdSource
     revision: str
+    ask: Callable[[str], str | None] | None
     out: TextIO
     errors: TextIO
 
@@ -89,3 +93,33 @@ async def read_known(parts: LoopParts) -> Known | str:
         if isinstance(row, RunSetRow) and row.body.run_set.get("split") == "held_out"
     )
     return Known(rows, cases, frozenset(view.groups), held_out_run_sets)
+
+
+async def write_folder(parts: LoopParts) -> Failure | None:
+    """Do the writes into your own folder that the rows still owe, and say them."""
+    return await write_owed(
+        parts.rollout,
+        parts.configs,
+        Path(parts.place.own_dir),
+        writes_done_file(parts.place.store.dir),
+        parts.ids,
+        parts.out,
+        parts.errors,
+    )
+
+
+async def folder_after_move(parts: LoopParts, active_id: str) -> int:
+    """Write your folder after a row made `active_id` active, and give the exit code.
+
+    It says when your draft still differs from that config.
+    """
+    failed = await write_folder(parts)
+    if failed is not None:
+        return parts.refuse(failed.message)
+    active = await parts.configs.get(active_id)
+    if isinstance(active, Failure):
+        return parts.refuse(active.message)
+    note = draft_differs(parts.settings_file, active)
+    if note is not None:
+        print(note, file=parts.out)
+    return 0

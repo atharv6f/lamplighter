@@ -146,6 +146,7 @@ class Loop:
             clock=self.bench.clock,
             ids=self.ids,
             revision="5" * 40,
+            ask=None,
             out=self.out,
             errors=self.errors,
         )

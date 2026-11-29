@@ -1,15 +1,9 @@
 """`loop revert`: the config in use before, or one named, made active again."""
 
 from collections.abc import Sequence
-from pathlib import Path
 
 from lamplighter.app.active_config import NO_CONFIG
-from lamplighter.app.folder_writes import (
-    draft_differs,
-    write_owed,
-    writes_done_file,
-)
-from lamplighter.app.loop_parts import LoopParts
+from lamplighter.app.loop_parts import LoopParts, folder_after_move
 from lamplighter.app.loop_try import SHOWN
 from lamplighter.app.stored_configs import LEAST_PREFIX
 from lamplighter.ports import (
@@ -130,22 +124,4 @@ async def _reverted(parts: LoopParts, rows: Sequence[RolloutRow], row: MoveRow) 
             f"That ended the rollout of candidate {rollout.candidate[:SHOWN]}.",
             file=parts.out,
         )
-    own_dir = Path(parts.place.own_dir)
-    failed = await write_owed(
-        parts.rollout,
-        parts.configs,
-        own_dir,
-        writes_done_file(parts.place.store.dir),
-        parts.ids,
-        parts.out,
-        parts.errors,
-    )
-    if failed is not None:
-        return parts.refuse(failed.message)
-    active = await parts.configs.get(body.to)
-    if isinstance(active, Failure):
-        return parts.refuse(active.message)
-    note = draft_differs(parts.settings_file, active)
-    if note is not None:
-        print(note, file=parts.out)
-    return 0
+    return await folder_after_move(parts, body.to)
