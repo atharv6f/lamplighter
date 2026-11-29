@@ -9,6 +9,7 @@ from lamplighter.core.running_sessions import RunningSessions
 from lamplighter.ports import (
     BlobStore,
     Clock,
+    Compensator,
     EffectLedger,
     EventLog,
     Failure,
@@ -39,7 +40,8 @@ class Deps:
     read before every model call. A caller with no daily caps leaves it
     out. `undoer` puts the work folder's paths back for an undo you said
     yes to. A caller that never undoes, such as a trial of the bench,
-    leaves it out.
+    leaves it out. `compensator` makes up for a connector's change in such
+    an undo, and a process with no connectors leaves it out.
     """
 
     log: EventLog
@@ -58,3 +60,4 @@ class Deps:
     looks_secret: Callable[[str], str | None]
     daily_cap: Callable[[], Awaitable[CapsReached | Failure]] = never_reached
     undoer: Undoer | None = None
+    compensator: Compensator | None = None

@@ -130,7 +130,7 @@ async def _saved_plan(session: str, stores: Stores, work: Path) -> None:
         changes[effect.effect_id] = change_set
     now = await undoer.now()
     assert isinstance(now, dict), now
-    plan = undo_plan(session, RUN, effects, changes, now)
+    plan = undo_plan(session, RUN, effects, changes, now, frozenset())
     events = await log.read(session, 0)
     assert not isinstance(events, Failure), events
     deps = UndoDeps(log, ledger, blobs, SystemClock(), undoer)
