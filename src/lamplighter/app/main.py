@@ -7,6 +7,7 @@ import functools
 import logging
 import os
 import re
+import shutil
 import sqlite3
 import sys
 from collections.abc import Callable, Sequence
@@ -530,13 +531,23 @@ def trial_store(
 ) -> TrialStore | Failure:
     """Open a new store for one trial in `folder`, and say how to export its session.
 
-    The trial holds the connection, because the export reads it.
+    The trial holds the connection, because the export reads it. Its memory
+    store is new and empty, and closing the stores removes it, so a trial
+    never reads the person's memory and keeps none of its own.
     """
     folder.mkdir(mode=0o700)
     connection = open_database(folder / "state.db", STORE_TIMEOUT_S)
     if isinstance(connection, Failure):
         return connection
-    stores = stores_on(connection, folder, config, clock, redaction)
+    opened = stores_on(connection, folder, config, clock, redaction)
+    memory_folder = folder / "memory"
+    memory_folder.mkdir(mode=0o700)
+
+    def close() -> None:
+        opened.close()
+        shutil.rmtree(memory_folder)
+
+    stores = dataclasses.replace(opened, close=close)
 
     async def export(session_id: str, into: Path) -> int | Failure:
         made = await export_session(connection, stores.blobs, session_id, into, clock)

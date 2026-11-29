@@ -51,8 +51,18 @@ def test_the_rule_is_the_one_the_spec_names() -> None:
 
 
 def _here(config: Config) -> Config:
-    # A config read from bench/configs has that folder as its settings folder.
-    return dataclasses.replace(config, settings_dir=str(REPO_ROOT))
+    # A config read from bench/configs has that folder as its settings folder,
+    # and memory off, so that a trial of it never depends on what a store holds.
+    assert not config.memory.enabled
+    memory = dataclasses.replace(config.memory, enabled=True)
+    return dataclasses.replace(config, settings_dir=str(REPO_ROOT), memory=memory)
+
+
+def test_every_bench_config_has_memory_off() -> None:
+    configs = sorted((BENCH / "configs").glob("*.toml"))
+    assert len(configs) == 5
+    for path in configs:
+        assert not load_config(path).memory.enabled, path
 
 
 def test_the_planted_worse_config_differs_only_in_max_steps() -> None:
