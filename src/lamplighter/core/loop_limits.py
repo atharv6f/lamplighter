@@ -119,6 +119,51 @@ def room(ledger: Sequence[LedgerRow], config_id: str, task_set_hash: str) -> int
     return sum(count < full for count in passes.values())
 
 
+def cost_per_valid_trial(ledger: Sequence[LedgerRow]) -> int | None:
+    """Give the latest held-out run set's cost per priced valid trial, rounded up.
+
+    A valid trial is a pass or a fail. A trial with no price is left out,
+    so one run set with a few unpriced trials still gives an estimate.
+    None when no held-out run set has a priced valid trial.
+    """
+    for row in reversed(ledger):
+        if (
+            not isinstance(row, RunSetRow)
+            or row.body.run_set.get("split") != "held_out"
+        ):
+            continue
+        trials = cast(Sequence[Mapping[str, object]], row.body.run_set["trials"])
+        costs = [
+            cast(int, trial["micro_dollars"])
+            for trial in trials
+            if trial["outcome"] in ("pass", "fail")
+            and trial["micro_dollars"] is not None
+        ]
+        if costs:
+            return -(-sum(costs) // len(costs))
+    return None
+
+
+def trials_not_run(
+    ledger: Sequence[LedgerRow], planned: Mapping[str, int], trials_per_task: int
+) -> int:
+    """Count the trials of the planned experiments' sides that have no run set yet.
+
+    `planned` gives each experiment's number of tasks. A side counts whole
+    until its run set row is written, so a side cut part way is counted as
+    if none of it had run, and the estimate is never short.
+    """
+    done = {
+        (row.experiment, row.body.side) for row in ledger if isinstance(row, RunSetRow)
+    }
+    return sum(
+        tasks * trials_per_task
+        for experiment, tasks in planned.items()
+        for side in ("baseline", "candidate")
+        if (experiment, side) not in done
+    )
+
+
 def _last_refresh(ledger: Sequence[LedgerRow], refresh_new_tasks: int) -> int:
     # The place of the last held-out plan that refreshed the set, or -1 when
     # none did, so that every use counts since.

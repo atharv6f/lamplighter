@@ -413,26 +413,29 @@ def _loop(args: argparse.Namespace, secrets: SecretStore) -> int:
     settings = load_bench_settings(BENCH / "bench.toml", Path.home())
     if isinstance(settings, Failure):
         return _failed(settings)
-    parts = loop_parts(read_place(args.config), settings, secrets)
+    version = harbor_version(BENCH / "harbor" / "uv.lock")
+    if isinstance(version, Failure):
+        return _failed(version)
+    parts = loop_parts(args.config, bench_parts(settings, version, secrets))
     return asyncio.run(loop_command(args, parts))
 
 
-def loop_parts(place: Place, bench: BenchSettings, secrets: SecretStore) -> LoopParts:
-    """Build the `loop` commands on the ledgers, the store, bench files and terminal.
+def loop_parts(settings: Path, bench: BenchParts) -> LoopParts:
+    """Build the `loop` commands on the ledgers, the store, the bench and terminal.
 
-    The bench folder is made here, as `bench` makes it, since the bench
-    ledger's lock is a file in it. Nothing is made in the store. The key
-    is read from `secrets` only when a command builds a config's models,
-    and only when one of them is on Anthropic's API.
+    `settings` is the settings file the command was given. Nothing is made
+    in the store. The key is read from the bench's store of secrets only
+    when a command builds a config's models, and only when one of them is
+    on Anthropic's API, or when `loop try` runs the bench, which reads it
+    as `bench run` does.
     """
-    folder = Path(bench.dir)
-    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-    clock = SystemClock()
+    place = read_place(settings)
+    clock = bench.clock
 
     def models(config: Config) -> ModelSet | Failure:
         key: Secret | None = None
         if needs_key(config):
-            found = secrets.get(KEY_NAME)
+            found = bench.secrets.get(KEY_NAME)
             if isinstance(found, Failure):
                 return dataclasses.replace(found, message=key_refusal(found))
             key = found
@@ -442,11 +445,10 @@ def loop_parts(place: Place, bench: BenchSettings, secrets: SecretStore) -> Loop
     return LoopParts(
         rollout=rollout_ledger(place.store.dir),
         configs=config_store(place.store.dir),
+        settings_file=settings,
         place=place,
         models=models,
-        bench_ledger=FileLedger(folder / "ledger.jsonl"),
-        jobs=harbor_jobs(folder),
-        root=REPO_ROOT,
+        bench=bench,
         clock=clock,
         ids=SystemIds(),
         revision=code_revision(REPO_ROOT),
@@ -928,7 +930,7 @@ def measure_parts(settings: BenchSettings, version: str) -> MeasureParts:
         return stores if isinstance(stores, Failure) else (stores.log, stores.close)
 
     bakeoff = BakeoffParts(
-        bench=bench_parts(settings, version),
+        bench=bench_parts(settings, version, KeychainSecrets()),
         models=lambda config: build_models(config, None, clock),
         chat_ids=lambda config: chat_config_ids(config, clock),
         rebuild=rebuild_of,
@@ -991,14 +993,17 @@ def _bench(args: argparse.Namespace) -> int:
     version = harbor_version(BENCH / "harbor" / "uv.lock")
     if isinstance(version, Failure):
         return _failed(version)
-    return asyncio.run(bench_command(bench_parts(settings, version), args, args.config))
+    parts = bench_parts(settings, version, KeychainSecrets())
+    return asyncio.run(bench_command(parts, args, args.config))
 
 
-def bench_parts(settings: BenchSettings, version: str) -> BenchParts:
+def bench_parts(
+    settings: BenchSettings, version: str, secrets: SecretStore
+) -> BenchParts:
     """Build the bench command on Harbor, the ledger file, this checkout and terminal.
 
     The bench folder is made here, so that the ledger and the job folders
-    have somewhere to go.
+    have somewhere to go. The harness's key is read from `secrets`.
     """
     folder = Path(settings.dir)
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -1014,7 +1019,7 @@ def bench_parts(settings: BenchSettings, version: str) -> BenchParts:
         portable_id=settings_portable_id,
         configs=config_store,
         environ=os.environ,
-        secrets=KeychainSecrets(),
+        secrets=secrets,
         user=(os.getuid(), os.getgid()),
         out=sys.stdout,
         errors=sys.stderr,

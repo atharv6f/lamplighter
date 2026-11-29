@@ -1,6 +1,7 @@
 """The `loop` commands about failure cases, on the fakes and a made-up bench."""
 
 import asyncio
+import dataclasses
 import io
 import json
 from collections.abc import Callable, Sequence
@@ -135,11 +136,13 @@ class Loop:
         return LoopParts(
             rollout=self.rollout,
             configs=self.configs,
+            settings_file=self.settings,
             place=self.place,
             models=self.models,
-            bench_ledger=self.bench.ledger,
-            jobs=self.bench.jobs,
-            root=self.bench.root,
+            # The bench prints where the loop does, as on the command line.
+            bench=dataclasses.replace(
+                self.bench.parts(), out=self.out, errors=self.errors
+            ),
             clock=self.bench.clock,
             ids=self.ids,
             revision="5" * 40,

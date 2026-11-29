@@ -36,10 +36,12 @@ from lamplighter.core.intake import run_intake, take
 from lamplighter.core.loop_limits import (
     LOOP_EXPERIMENT,
     HeldOutUses,
+    cost_per_valid_trial,
     held_out_counts,
     month_of,
     month_spend,
     room,
+    trials_not_run,
 )
 from lamplighter.core.memory_day import MemoryDay
 from lamplighter.core.memory_gate import (
@@ -143,6 +145,8 @@ __all__ = [
     "LOOP_EXPERIMENT",
     "HeldOutUses",
     "held_out_counts",
+    "trials_not_run",
+    "cost_per_valid_trial",
     "month_of",
     "month_spend",
     "room",

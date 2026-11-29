@@ -1,7 +1,8 @@
-"""The `loop` commands: list the failure cases, read one, tag them, brief, propose.
+"""The `loop` commands: list the failure cases, read one, tag, brief, propose, try.
 
 Each command reads the two ledgers and the bench's trials, and writes at
-most one row of the rollout ledger. Only `propose` calls a model.
+most one row of the rollout ledger. Only `propose` calls a model, and
+only `try` runs the bench.
 """
 
 import argparse
@@ -11,6 +12,7 @@ from collections.abc import Sequence
 from lamplighter.app.bench_cases import FoundCase
 from lamplighter.app.loop_parts import Known, LoopParts, read_known
 from lamplighter.app.loop_propose import propose
+from lamplighter.app.loop_try import try_candidate
 from lamplighter.core import PROPOSED_SURFACES, kept_from_proposer, packet
 from lamplighter.ports import (
     SourceBody,
@@ -46,6 +48,10 @@ def add_loop_parts(loop: argparse.ArgumentParser) -> None:
     proposal.add_argument("type")
     proposal.add_argument("--surface", required=True, choices=PROPOSED_SURFACES)
     proposal.add_argument("--target", required=True)
+    attempt = parts.add_parser(
+        "try", help="put a candidate through the gate, on the dev and held-out sets"
+    )
+    attempt.add_argument("candidate")
 
 
 async def loop_command(args: argparse.Namespace, parts: LoopParts) -> int:
@@ -61,6 +67,8 @@ async def loop_command(args: argparse.Namespace, parts: LoopParts) -> int:
             return await record_source(parts, args.task, args.cases)
         case "propose":
             return await propose(parts, args.type, args.surface, args.target)
+        case "try":
+            return await try_candidate(parts, args.candidate)
         case _:
             return await brief_type(parts, args.type)
 

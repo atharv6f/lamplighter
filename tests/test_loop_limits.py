@@ -3,12 +3,20 @@
 import dataclasses
 from typing import Any
 
-from lamplighter.core import HeldOutUses, held_out_counts, month_spend, room
+from lamplighter.core import (
+    HeldOutUses,
+    cost_per_valid_trial,
+    held_out_counts,
+    month_spend,
+    room,
+    trials_not_run,
+)
 from lamplighter.ports import (
     LedgerRow,
     PlanRow,
     RolloutRow,
     RunSetRow,
+    SplitName,
     StartRow,
 )
 from tests.ledger_kit import BASELINE_ID, TASK_SET, loose, plan, run_set, start
@@ -160,3 +168,47 @@ def test_an_infra_trial_leaves_room() -> None:
         row, body=dataclasses.replace(row.body, run_set=record)
     )
     assert room([with_infra], BASELINE_ID, TASK_SET) == 1
+
+
+# The estimate of a try.
+
+
+def priced(*trials: tuple[str, int | None], split: SplitName = "held_out") -> RunSetRow:
+    """A run set of trials, each an outcome and a cost."""
+    row = run_set("made-up", split=split)
+    record = {
+        **row.body.run_set,
+        "trials": [
+            {"task": "a", "outcome": outcome, "micro_dollars": cost}
+            for outcome, cost in trials
+        ],
+    }
+    return dataclasses.replace(row, body=dataclasses.replace(row.body, run_set=record))
+
+
+def test_the_cost_per_trial_is_the_latest_held_out_run_sets_rounded_up() -> None:
+    older = priced(("pass", 100))
+    latest = priced(("pass", 10), ("fail", 11), ("fail", None), ("infra", 1_000))
+    later_dev = priced(("pass", 5_000), split="dev")
+    # Of the latest held-out run set, the priced valid trials: 21 over 2.
+    assert cost_per_valid_trial([older, latest, later_dev]) == 11
+
+
+def test_a_run_set_with_no_priced_valid_trial_gives_way_to_an_older_one() -> None:
+    older = priced(("pass", 100))
+    unpriced = priced(("pass", None), ("infra", 50))
+    assert cost_per_valid_trial([older, unpriced]) == 100
+    assert cost_per_valid_trial([unpriced]) is None
+    assert cost_per_valid_trial([priced(("pass", 7), split="dev")]) is None
+
+
+def test_the_trials_not_run_are_those_of_sides_with_no_run_set() -> None:
+    ledger: list[LedgerRow] = [
+        run_set("loop-dev", "baseline"),
+        run_set("loop-dev", "candidate"),
+        run_set("loop-held", "baseline"),
+        run_set("made-up-other", "candidate"),
+    ]
+    planned = {"loop-dev": 10, "loop-held": 4}
+    assert trials_not_run(ledger, planned, 3) == 4 * 3
+    assert trials_not_run([], planned, 3) == (10 + 4) * 3 * 2

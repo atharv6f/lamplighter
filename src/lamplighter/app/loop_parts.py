@@ -6,14 +6,12 @@ from pathlib import Path
 from typing import TextIO
 
 from lamplighter.app.bench_cases import FoundCase, bench_cases
-from lamplighter.app.bench_parts import task_view
+from lamplighter.app.bench_parts import BenchParts, task_view
 from lamplighter.app.config import Config, Place
 from lamplighter.app.model_set import ModelSet
 from lamplighter.ports import (
-    BenchJobs,
     Clock,
     ConfigStore,
-    ExperimentLedger,
     Failure,
     IdSource,
     RolloutLedger,
@@ -26,21 +24,21 @@ from lamplighter.ports import (
 class LoopParts:
     """What the `loop` commands use.
 
-    `bench_ledger` and `jobs` are the bench's, where the trials of its
-    run sets are. `root` is the checkout, whose task set says which tasks
-    are held out. `revision` is the code's revision, saved on each row.
-    `place` says where a run of a stored config would happen, and
-    `models` builds the model clients of a config, or says why it cannot:
-    only a command that calls a model reads the key.
+    `bench` is the bench's own parts: its ledger, its job runner, where
+    the trials of its run sets are, and the checkout, whose task set says
+    which tasks are held out. `revision` is the code's revision, saved on
+    each row. `settings_file` is the settings file the command was given,
+    and `place` what it says about where a run of a stored config would
+    happen. `models` builds the model clients of a config, or says why it
+    cannot: only a command that calls a model reads the key.
     """
 
     rollout: RolloutLedger
     configs: ConfigStore
+    settings_file: Path
     place: Place
     models: Callable[[Config], ModelSet | Failure]
-    bench_ledger: ExperimentLedger
-    jobs: BenchJobs
-    root: Path
+    bench: BenchParts
     clock: Clock
     ids: IdSource
     revision: str
@@ -73,16 +71,16 @@ async def read_known(parts: LoopParts) -> Known | str:
     rows = await parts.rollout.rows()
     if isinstance(rows, Failure):
         return rows.message
-    ledger = await parts.bench_ledger.rows()
+    ledger = await parts.bench.ledger.rows()
     if isinstance(ledger, Failure):
         return ledger.message
-    view = task_view(parts.root)
+    view = task_view(parts.bench.root)
     if isinstance(view, Failure):
         return view.message
     if view.split is None:
         return view.faults[0]
     held_out = [task for task in view.groups if view.side(task) == "held_out"]
-    cases = await bench_cases(ledger, parts.jobs, rows, held_out)
+    cases = await bench_cases(ledger, parts.bench.jobs, rows, held_out)
     if isinstance(cases, Failure):
         return cases.message
     held_out_run_sets = frozenset(
