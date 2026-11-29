@@ -1,6 +1,7 @@
 """Reads the settings file."""
 
 import dataclasses
+import os
 import re
 import tomllib
 from collections.abc import Mapping
@@ -24,6 +25,7 @@ from lamplighter.app.policy_settings import read_policy
 from lamplighter.app.protected import checked_checkout
 from lamplighter.core import (
     DEFAULT_SCREEN,
+    SCREEN_HOME,
     SCREEN_PORTS,
     ContextSettings,
     MemorySettings,
@@ -158,7 +160,7 @@ class Config:
 
     `settings_dir` is the folder of the settings file that was read, and
     `checkout` the checkout this code runs from, both resolved. With the
-    store they are the protected paths.
+    store and the screen's folder they are the protected paths.
 
     `stored_as` is the id of the stored config this was built from, and
     None for one read from the settings file and your own folder.
@@ -184,8 +186,14 @@ class Config:
 
     @property
     def protected(self) -> tuple[str, ...]:
-        """Give the paths no change may touch: the settings, the checkout, the store."""
-        return (self.settings_dir, self.checkout, self.store.dir)
+        """Give the paths no change may touch and no command may read.
+
+        They are the settings, the checkout, the store, and the screen's
+        folder, whose adapters were trained on your results and are as
+        private as they are.
+        """
+        screen_home = os.path.expanduser(SCREEN_HOME)
+        return (self.settings_dir, self.checkout, self.store.dir, screen_home)
 
     def default_model(self) -> ModelEntry:
         """Give the model an ordinary run starts on: the first of the default route."""

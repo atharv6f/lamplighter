@@ -142,6 +142,7 @@ from lamplighter.core.run_turn import run_turn
 from lamplighter.core.running_sessions import RunningSessions
 from lamplighter.core.saved_facts import TokenCounts, saved_cost
 from lamplighter.core.schedule import next_after
+from lamplighter.core.screen_outside import read_outside
 from lamplighter.core.screen_settings import (
     DEFAULT_SCREEN,
     RUN_PORTS,
@@ -195,6 +196,7 @@ __all__ = [
     "SCREEN_PORTS",
     "ScreenSettings",
     "check_screen",
+    "read_outside",
     "DEFAULT_SUB_RUNS",
     "EXPLORE",
     "READ_TOOLS",

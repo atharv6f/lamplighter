@@ -1,5 +1,6 @@
 """The threat model page names every way text gets in and every protected path."""
 
+import os
 import re
 from pathlib import Path
 
@@ -28,16 +29,18 @@ def test_the_ways_in_name_every_tool_that_taints() -> None:
     assert tainting <= named, tainting - named
 
 
-def test_the_protected_paths_are_the_three_the_code_gives() -> None:
+def test_the_protected_paths_are_the_four_the_code_gives() -> None:
     config = load_config(SETTINGS)
     assert config.protected == (
         str(SETTINGS.parent.resolve()),
         str(ROOT.resolve()),
         config.store.dir,
+        os.path.expanduser("~/lamplighter-models/screen"),
     )
     words = section("Words")
     line = next(part for part in words.split("\n- ") if "**A protected path**" in part)
-    for name in ("the settings file's folder", "the code's checkout", "the store"):
+    names = ("the settings file's folder", "the code's checkout", "the store")
+    for name in (*names, "the screen's folder"):
         assert name in line, name
 
 

@@ -141,6 +141,12 @@ from lamplighter.app.owner import Owner, zone_of
 from lamplighter.app.probe_set import load_probe_set
 from lamplighter.app.protected import env_notice
 from lamplighter.app.report import audit_line, audit_not_checked, day_lines
+from lamplighter.app.screen_commands import (
+    ScreenParts,
+    add_screen_parts,
+    screen_command,
+)
+from lamplighter.app.screen_env import run_uv
 from lamplighter.app.secrets import (
     ENV_KEY,
     KEY_IN_SHELL,
@@ -434,6 +440,9 @@ def _parser() -> argparse.ArgumentParser:
     add_audit_parts(commands.add_parser("audit", help="label runs that passed"))
     add_undo_parts(commands.add_parser("undo", help="put back what a run changed"))
     _add_models_parts(commands.add_parser("models", help="list the models, and more"))
+    add_screen_parts(
+        commands.add_parser("screen", help="make, train and test the screen")
+    )
     return parser
 
 
@@ -1217,6 +1226,20 @@ def _models(args: argparse.Namespace) -> int:
     return 0
 
 
+def _screen(args: argparse.Namespace) -> int:
+    # The screen's commands read no key and open no store of yours.
+    parts = ScreenParts(
+        home=Path(os.path.expanduser(SCREEN_HOME)),
+        user_home=str(Path.home()),
+        repo=REPO_ROOT,
+        path=os.environ.get("PATH", "/usr/bin:/bin"),
+        run_uv=run_uv,
+        out=sys.stdout,
+        errors=sys.stderr,
+    )
+    return screen_command(args, parts)
+
+
 def _bakeoff(args: argparse.Namespace) -> int:
     settings = load_bench_settings(BENCH / "bench.toml", Path.home())
     if isinstance(settings, Failure):
@@ -1373,6 +1396,7 @@ def _label(config: Config, ledger: FileLedger) -> int:
 # one. Each loads the settings it needs itself.
 _NO_KEY_NO_STORE: dict[str, Callable[[argparse.Namespace], int]] = {
     "models": _models,
+    "screen": _screen,
     "checks": _checks,
     "audit": _audit,
 }
