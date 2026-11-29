@@ -76,7 +76,7 @@ class RunConfigs:
         `job` is the occurrence a job's session runs, or None, and
         `private` says the session is private.
         """
-        config_id = await self._config_of(events, job)
+        config_id = await run_config_id(self._rollout, events, job)
         if isinstance(config_id, Failure):
             return config_id
         parts = await self._built(config_id)
@@ -85,24 +85,34 @@ class RunConfigs:
         spec = parts.spec(private) if job is None else parts.job_spec(job, private)
         return TurnParts(spec, parts.private_deps if private else parts.deps)
 
-    async def _config_of(
-        self, events: Sequence[Event], job: OccurrenceRow | None
-    ) -> str | Failure:
-        view = view_of(events)
-        if isinstance(view, Failure):
-            return view
-        # Set only for a run still open.
-        if view.portable_config_id is not None:
-            return view.portable_config_id
-        rows = await self._rollout.rows()
-        if isinstance(rows, Failure):
-            return rows
-        chosen = config_for_run(rollout_state(rows), _run_from(events, job))
-        if chosen is None:
-            return Failure(
-                kind="needs_user", effect="none", message=NO_CONFIG, source="config"
-            )
-        return chosen
+
+async def run_config_id(
+    rollout: RolloutLedger, events: Sequence[Event], job: OccurrenceRow | None
+) -> str | Failure:
+    """Give the id of the stored config the next turn of a session runs on.
+
+    `events` is the session's log.
+    A run still open keeps the config its `run_started` saved. Any other
+    turn takes what `config_for_run` gives from the ledger as it is now.
+    `job` is the occurrence a job's session runs, or None. `needs_user`
+    with `NO_CONFIG` when the ledger names no active config, and a failure
+    of the ledger as it is.
+    """
+    view = view_of(events)
+    if isinstance(view, Failure):
+        return view
+    # Set only for a run still open.
+    if view.portable_config_id is not None:
+        return view.portable_config_id
+    rows = await rollout.rows()
+    if isinstance(rows, Failure):
+        return rows
+    chosen = config_for_run(rollout_state(rows), _run_from(events, job))
+    if chosen is None:
+        return Failure(
+            kind="needs_user", effect="none", message=NO_CONFIG, source="config"
+        )
+    return chosen
 
 
 def _run_from(events: Sequence[Event], job: OccurrenceRow | None) -> RunFrom:

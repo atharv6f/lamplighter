@@ -17,9 +17,9 @@ from lamplighter.adapters.socket_terminal import (
     UndoAsk,
 )
 from lamplighter.adapters.telegram import TelegramChannel, has_token_form
+from lamplighter.app.built_configs import BuiltConfigs
 from lamplighter.app.chat import Stores, Tooling, check_schemas, listed, run_spec
 from lamplighter.app.config import Config, Place
-from lamplighter.app.config_record import config_from_record
 from lamplighter.app.health_watch import HealthWatch
 from lamplighter.app.heartbeat_file import last_alive
 from lamplighter.app.heartbeat_watch import HeartbeatWatch
@@ -306,14 +306,10 @@ class _Service:
         # The models of the config the service started on, whose servers
         # on this Mac are watched. Another config builds its own.
         self._models = parts.models(config)
-        # The parts of each config a run has taken, by its id, and every
-        # tooling made for them, whose commands a stop ends.
-        self._by_config: dict[str, ConfigRunParts] = {}
+        # Every tooling made for a config, whose commands a stop ends.
         self._toolings: list[Tooling] = []
         # Gives a config's parts, by its id, once the worker is made.
-        self._config_parts_of: (
-            Callable[[str], Awaitable[ConfigRunParts | Failure]] | None
-        ) = None
+        self._config_parts_of: BuiltConfigs[ConfigRunParts] | None = None
         self._up_at = parts.clock.monotonic()
         self._up_since = parts.clock.now()
         stores = opened.stores
@@ -476,11 +472,12 @@ class _Service:
             _log.error("The tools cannot start: %s", refused)
             return EXIT_CRASH
         first = self._config_parts(self._config, self._models, link)
-        self._by_config[first.spec(False).portable_config_id] = first
 
-        async def built(config_id: str) -> ConfigRunParts | Failure:
-            return await self._parts_of(config_id, link)
+        def build(config: Config) -> ConfigRunParts:
+            return self._config_parts(config, self._parts.models(config), link)
 
+        built = BuiltConfigs(build, self._parts.configs, self._parts.place)
+        built.keep(first.spec(False).portable_config_id, first)
         self._config_parts_of = built
 
         worker = Worker(
@@ -520,21 +517,6 @@ class _Service:
             )
         parts = await built(active)
         return parts if isinstance(parts, Failure) else parts.deps.health
-
-    async def _parts_of(
-        self, config_id: str, link: TerminalLink
-    ) -> ConfigRunParts | Failure:
-        found = self._by_config.get(config_id)
-        if found is not None:
-            return found
-        record = await self._parts.configs.get(config_id)
-        if isinstance(record, Failure):
-            return record
-        # A config cannot change once stored, so its parts never go stale.
-        config = config_from_record(record, self._parts.place)
-        made = self._config_parts(config, self._parts.models(config), link)
-        self._by_config[config_id] = made
-        return made
 
     def _config_parts(
         self, config: Config, models: ModelSet, link: TerminalLink

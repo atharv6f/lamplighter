@@ -79,6 +79,7 @@ from tests.port_counter import (
 from tests.question_kit import with_rules
 from tests.run_history import MODEL_NAME, SESSION, SPEC, inbound
 from tests.store_reading import read_saved
+from tests.turn_parts_kit import same_parts
 from tests.waiting_clock import JumpingClock
 
 MOST_RECORD_BYTES = 200_000
@@ -342,7 +343,13 @@ async def _one_process(world: FolderWorld, hook: FaultHook) -> None:
         wake.end_input()
         channel = CountedChannel(_Terminal(world, inbox), counter)
         driven = await drive(
-            SESSION, world.scenario.spec, deps, channel, wake, lambda: None, _no_line
+            SESSION,
+            deps,
+            same_parts(world.scenario.spec, deps),
+            channel,
+            wake,
+            lambda: None,
+            _no_line,
         )
         assert driven is None, driven
     finally:

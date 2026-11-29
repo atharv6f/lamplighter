@@ -66,13 +66,13 @@ def started_on(folder: Path) -> list[object]:
     ]
 
 
-def stored_variant(made: Served) -> str:
-    """Store a config whose runs take one step fewer than the service's own.
+def variant_of(config: Config) -> Config:
+    """Give a config whose runs take one step fewer than `config`'s.
 
     Its first model names a real adapter, as a stored config must. Every
-    model of the kit's service is the kit's one client whatever its name.
+    model of the kits' chats and services is the kit's one client whatever
+    its name.
     """
-    config = made.config
     first = config.default_model()
     profile = dataclasses.replace(first.profile, adapter="anthropic")
     models = tuple(
@@ -80,7 +80,12 @@ def stored_variant(made: Served) -> str:
         for entry in config.models
     )
     run = dataclasses.replace(config.run, max_steps=config.run.max_steps - 1)
-    variant = dataclasses.replace(config, models=models, run=run)
+    return dataclasses.replace(config, models=models, run=run)
+
+
+def stored_variant(made: Served) -> str:
+    """Store a variant of the service's config, and give its id."""
+    variant = variant_of(made.config)
     configs = made.parts.configs
     assert isinstance(configs, InMemoryConfigStore)
     stored = asyncio.run(configs.put(config_record(variant)))

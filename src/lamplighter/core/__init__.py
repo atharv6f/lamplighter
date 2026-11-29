@@ -154,6 +154,7 @@ from lamplighter.core.run_configs import (
     ConfigRunParts,
     RunConfigs,
     TurnParts,
+    run_config_id,
 )
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_ending import TurnEnd
@@ -386,6 +387,7 @@ __all__ = [
     "run_intake",
     "in_protected",
     "run_turn",
+    "run_config_id",
     "config_id",
     "take",
     "unfinished_work",

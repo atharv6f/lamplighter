@@ -442,6 +442,7 @@ def _day(text: str) -> str:
 
 def _chat(
     config: Config,
+    place: Place,
     session_id: str | None,
     private: bool,
     secrets: SecretStore,
@@ -456,12 +457,12 @@ def _chat(
     _notices(config, key_in_shell)
     redaction = guarded(key)
     clock = SystemClock()
-    models = build_models(config, key, clock)
     parts = chat_parts(
         config,
-        models,
-        builtin_tooling(config, clock, system_web()),
-        builtin_tooling(config, clock, closed_web()),
+        place,
+        lambda each: build_models(each, key, clock),
+        lambda each, blobs: builtin_tooling(each, clock, system_web())(blobs),
+        lambda each, blobs: builtin_tooling(each, clock, closed_web())(blobs),
         trace_sink(config, clock),
         trace_cursor(config),
         sys.stdin.fileno(),
@@ -763,7 +764,8 @@ def _keyed(
 ) -> int:
     store = KeychainSecrets() if secrets is None else secrets
     if args.command == "chat":
-        return _chat(config, args.session, args.private, store, key_in_shell)
+        place = read_place(args.config)
+        return _chat(config, place, args.session, args.private, store, key_in_shell)
     if args.command == "memory":
         return _memory(args, config, store, key_in_shell)
     if args.command == "telegram":
@@ -1020,9 +1022,10 @@ def tool_entries(config: Config) -> tuple[ToolEntry, ...]:
 
 def chat_parts(
     config: Config,
-    models: ModelSet,
-    tooling: Callable[[BlobStore], Tooling],
-    private_tooling: Callable[[BlobStore], Tooling],
+    place: Place,
+    models: Callable[[Config], ModelSet],
+    tooling: Callable[[Config, BlobStore], Tooling],
+    private_tooling: Callable[[Config, BlobStore], Tooling],
     sink: TraceSink,
     cursor: TraceCursor,
     reader: int,
@@ -1036,7 +1039,9 @@ def chat_parts(
     The chat sends the spans of its log to `sink`, and keeps how far it got
     in `cursor`. Every run saves `revision` as the code that made it. A
     private session's tools are built by `private_tooling`. The stores
-    scrub the forms of `redaction` out of every value they save.
+    scrub the forms of `redaction` out of every value they save. A run on
+    a stored config builds that config's models and tools with `models`
+    and `tooling`, on this Mac's `place`.
     """
     clock = SystemClock()
     ids = SystemIds()
@@ -1048,20 +1053,21 @@ def chat_parts(
         return TerminalChannel(session_id, clock, ids, reader, writer)
 
     return ChatParts(
-        models.clients,
-        models.health,
-        tooling,
-        private_tooling,
-        clock,
-        ids,
-        open_stores,
-        terminal,
-        writer,
-        errors,
-        sink,
-        cursor,
-        revision,
-        rollout_ledger(config.store.dir),
+        models=models,
+        tooling=tooling,
+        private_tooling=private_tooling,
+        clock=clock,
+        ids=ids,
+        open_stores=open_stores,
+        terminal=terminal,
+        writer=writer,
+        errors=errors,
+        sink=sink,
+        cursor=cursor,
+        code_revision=revision,
+        rollout=rollout_ledger(config.store.dir),
+        configs=config_store(config.store.dir),
+        place=place,
     )
 
 
