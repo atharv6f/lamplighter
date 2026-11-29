@@ -202,12 +202,18 @@ def _called(events: Sequence[Event]) -> dict[str, tuple[str, str]]:
 
 
 def messages_once(saved: Saved, seen: Seen) -> list[str]:
-    """Every message given is saved, taken into a session once, and starts one run.
+    """Every message given is saved once, taken into a session once, and starts one run.
 
     A message or a stop the service has not taken by the end is lost.
     """
     wrong: list[str] = []
     rows = {(row.inbound.channel, row.inbound.native_id): row for row in saved.inbox}
+    copies = Tally((row.inbound.channel, row.inbound.native_id) for row in saved.inbox)
+    wrong += [
+        f"message {key[1]} on {key[0]} is in the inbox {count} times"
+        for key, count in sorted(copies.items())
+        if count > 1
+    ]
     every = saved.every_event()
     # A message you type is saved as what you said, or, when it answers a
     # question, as the answer.

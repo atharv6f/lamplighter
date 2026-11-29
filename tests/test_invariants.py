@@ -338,6 +338,13 @@ BREAKS: dict[str, tuple[str, Break]] = {
         "messages_once",
         lambda saved, seen: (dataclasses.replace(saved, inbox=saved.inbox[1:]), seen),
     ),
+    "a message saved twice": (
+        "messages_once",
+        lambda saved, seen: (
+            dataclasses.replace(saved, inbox=(*saved.inbox, saved.inbox[0])),
+            seen,
+        ),
+    ),
     "a stop given and never taken": (
         "messages_once",
         lambda saved, seen: (

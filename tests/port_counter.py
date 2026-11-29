@@ -17,6 +17,7 @@ from lamplighter.ports import (
     BlobStore,
     Capabilities,
     Channel,
+    Command,
     Conversations,
     CursorMark,
     DeliveryReceipt,
@@ -25,6 +26,8 @@ from lamplighter.ports import (
     EffectResult,
     Event,
     EventLog,
+    ExecResult,
+    Executor,
     Failure,
     Inbound,
     Inbox,
@@ -52,9 +55,15 @@ from lamplighter.ports import (
 
 type When = Literal["before", "after"]
 type Hook = Callable[[int, When, str], Awaitable[None]]
+# The hook of a call that does not wait, such as an executor's `kill_all`.
+type HookAtOnce = Callable[[int, When, str], None]
 
 
 async def no_hook(number: int, when: When, name: str) -> None:
+    del number, when, name
+
+
+def no_hook_at_once(number: int, when: When, name: str) -> None:
     del number, when, name
 
 
@@ -74,6 +83,7 @@ class Counter:
     """
 
     hook: Hook = no_hook
+    hook_at_once: HookAtOnce = no_hook_at_once
     names: list[str] = field(default_factory=list[str])
     fail_at: int | None = None
 
@@ -90,6 +100,15 @@ class Counter:
             return cast(T, STORE_FAILURE)
         result = await call()
         await self.hook(number, "after", name)
+        return result
+
+    def around_at_once[T](self, name: str, call: Callable[[], T]) -> T:
+        """Count a call that does not wait, as `around` counts one that does."""
+        self.names.append(name)
+        number = len(self.names)
+        self.hook_at_once(number, "before", name)
+        result = call()
+        self.hook_at_once(number, "after", name)
         return result
 
 
@@ -347,6 +366,22 @@ class CountedBlobs:
         return await self.counter.around(
             "blobs.exists", lambda: self.inner.exists(handle)
         )
+
+
+class CountedExecutor:
+    def __init__(self, inner: Executor, counter: Counter) -> None:
+        self.inner, self.counter = inner, counter
+
+    async def run(self, command: Command) -> ExecResult | Failure:
+        return await self.counter.around(
+            "executor.run", lambda: self.inner.run(command)
+        )
+
+    def wall(self) -> JsonObject:
+        return self.inner.wall()
+
+    def kill_all(self) -> None:
+        self.counter.around_at_once("executor.kill_all", self.inner.kill_all)
 
 
 class CountedSink:
