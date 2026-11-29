@@ -393,6 +393,21 @@ def test_a_line_one_byte_past_the_cap_ends_the_session(tmp_path: Path) -> None:
     assert ended
 
 
+def test_a_reply_that_could_not_be_saved_is_dropped_and_the_next_one_read(
+    tmp_path: Path,
+) -> None:
+    served = serving(tmp_path, "--unsavable-reply")
+
+    async def scenario() -> str:
+        session = await served.opened()
+        got = text_of(await session.call_tool("echo", {}, 5))
+        await session.close()
+        return got
+
+    assert run(scenario) == "{}"
+    assert served.dropped == 1
+
+
 def test_a_line_nested_too_deep_to_parse_is_dropped_and_counted(
     tmp_path: Path,
 ) -> None:

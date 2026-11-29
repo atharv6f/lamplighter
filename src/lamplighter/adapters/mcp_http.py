@@ -22,6 +22,7 @@ from lamplighter.adapters.mcp_wire import (
     encoded,
     incoming,
     notification,
+    parsed,
     refusal,
 )
 from lamplighter.adapters.sse import SseReader
@@ -228,7 +229,7 @@ class HttpTransport:
             if len(body) > MAX_MESSAGE_BYTES:
                 return _too_long()
         try:
-            data = json.loads(body)
+            data = parsed(body)
         except (ValueError, RecursionError):
             # A body nested too deep for the parser is not a message either.
             return SessionFailure("bad_reply", "The server's answer was not JSON.")
@@ -260,7 +261,7 @@ class HttpTransport:
 
     async def _take_event(self, data: str, request_id: int) -> Reply | None:
         try:
-            message = incoming(json.loads(data))
+            message = incoming(parsed(data))
         except (ValueError, RecursionError):
             self.dropped += 1
             return None
