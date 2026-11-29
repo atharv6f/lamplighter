@@ -40,6 +40,10 @@ class Home:
             "tools.scratch_dir": str(self.path / "made-up-scratch"),
             "checks.scratch_dir": str(self.path / "made-up-checks"),
         }
+        self.protected = {
+            "the settings file's folder": str(self.path / "made-up-settings"),
+            "the checkout": str(self.path / "src" / "lamplighter"),
+        }
 
     def _program(self, name: str) -> str:
         program = self.path / "bin" / name
@@ -62,7 +66,7 @@ class Home:
         return table
 
     def read(self, table: dict[str, Any]) -> CodeSettings | None:
-        return read_code(table, self.path, self.taken)
+        return read_code(table, self.path, self.taken, self.protected)
 
 
 @pytest.fixture
@@ -77,7 +81,7 @@ def refused(home: Home, table: dict[str, Any]) -> str:
 
 
 def test_no_code_table_gives_no_code_settings(home: Home) -> None:
-    assert read_code(None, home.path, home.taken) is None
+    assert read_code(None, home.path, home.taken, home.protected) is None
 
 
 def test_a_table_with_only_what_is_needed_takes_every_default(home: Home) -> None:
@@ -350,6 +354,35 @@ def test_a_folder_of_copies_in_a_folder_a_run_writes_is_refused(
     assert says in refused(home, home.table(dir=folder))
 
 
+@pytest.mark.parametrize(
+    ("folder", "says"),
+    [
+        ("~/made-up-settings/code", "must not be the settings file's folder"),
+        ("~/src/lamplighter/copies", "must not be the checkout"),
+        ("~/src", "must not be the checkout"),
+        ("~/SRC/Lamplighter", "must not be the checkout"),
+    ],
+)
+def test_a_folder_of_copies_in_or_around_a_folder_no_run_changes_is_refused(
+    home: Home, folder: str, says: str
+) -> None:
+    # Every change in a copy there would be refused as a protected path.
+    assert f"code.dir {says}" in refused(home, home.table(dir=folder))
+
+
+def test_the_checkout_and_the_settings_folder_may_be_repositories(home: Home) -> None:
+    # A repository is only read: each copy of it is made elsewhere.
+    table = home.table()
+    for name, place in (
+        ("lamplighter", home.protected["the checkout"]),
+        ("settings", home.protected["the settings file's folder"]),
+    ):
+        (Path(place) / ".git").mkdir(parents=True)
+        table["repos"].append({**table["repos"][0], "name": name, "path": place})
+    read = home.read(table)
+    assert read is not None and len(read.repos) == 3
+
+
 def test_a_folder_of_copies_that_holds_a_folder_a_run_writes_is_refused(
     home: Home,
 ) -> None:
@@ -505,6 +538,22 @@ def test_the_settings_file_refuses_code_in_a_folder_a_run_writes(
     with pytest.raises(ValueError, match=f"code.dir must not be {taken}"):
         loaded(tmp_path, text)
     with pytest.raises(ValueError, match=f"code.dir must not be {taken}"):
+        read_place(settings_file(tmp_path, text))
+
+
+def test_the_settings_file_refuses_code_in_the_settings_files_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = Home(tmp_path)
+    # The home folder holds the settings file's folder, `settings/`.
+    monkeypatch.setenv("HOME", str(tmp_path))
+    text = GOOD + _code_text(home.git, home.uv).replace(
+        "[code]\n", '[code]\ndir = "~/settings/copies"\n'
+    ).replace("~/code/notes-app", "~/home/code/notes-app")
+    says = "code.dir must not be the settings file's folder"
+    with pytest.raises(ValueError, match=says):
+        loaded(tmp_path, text)
+    with pytest.raises(ValueError, match=says):
         read_place(settings_file(tmp_path, text))
 
 

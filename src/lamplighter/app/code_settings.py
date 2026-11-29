@@ -126,13 +126,20 @@ class CodeSettings:
 
 
 def read_code(
-    table: object, home: Path, taken: Mapping[str, str]
+    table: object,
+    home: Path,
+    taken: Mapping[str, str],
+    protected: Mapping[str, str],
 ) -> CodeSettings | None:
     """Read the `[code]` table, or give None when the settings have none.
 
     `taken` names the folders, by their setting, that the copies' folder
     and each repository must stay apart from: the store, the tool folders
-    and the checks' scratch folder. Raises ValueError for a key the table
+    and the checks' scratch folder. `protected` names the folders no run
+    may change, the settings file's and the checkout, which the copies'
+    folder must stay apart from too: a copy inside one could not be
+    changed at all. A repository may be one of them, since only a copy is
+    ever written. Raises ValueError for a key the table
     does not know, a value of the wrong type or out of its range, or a
     folder or program that breaks a rule.
     """
@@ -143,7 +150,7 @@ def read_code(
     code["max_micro_dollars"] = _micro_dollars(code.pop("max_dollars"))
     settings = _from("code", CodeSettings, {**code, "repos": []})
     _check_limits(settings)
-    folder = _code_dir(settings.dir, home, taken)
+    folder = _code_dir(settings.dir, home, {**taken, **protected})
     repos = tuple(
         _checked_repo(_from(f"code.repos[{n}]", CodeRepo, _repo(n, repo)), home)
         for n, repo in enumerate(listed)
