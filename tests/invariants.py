@@ -83,11 +83,17 @@ class SeenRequest:
 class SeenTick:
     """One scheduler write that returned: the horizons it saved, and the wall time.
 
-    `wall` is the wall clock at the call, in the saved time form.
+    `wall` is the wall clock at the call, in the saved time form. `rows`
+    are the rows it wrote, and `open_at_read` and `open_at_write` the jobs
+    whose run was open by the store when the ticker read its unsettled
+    rows before the write, and at the write, as `open_jobs` gives them.
     """
 
     horizons: Mapping[str, str]
     wall: str
+    rows: tuple[OccurrenceRow, ...] = ()
+    open_at_read: frozenset[str] = frozenset()
+    open_at_write: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)
@@ -404,6 +410,59 @@ def _ticks_wrong(seen: Seen) -> list[str]:
     return wrong
 
 
+def claims_true(seen: Seen) -> list[str]:
+    """A job's time is skipped as `overlap` only while a run of the job is open.
+
+    And it is claimed, or skipped as too late, only while none is. Each
+    tick's rows are judged by the jobs open when the ticker read its
+    unsettled rows and when it wrote the tick: a run that ended between
+    the two may be either. A time collapsed into a later one is judged
+    with that one.
+    """
+    wrong: list[str] = []
+    for tick in seen.ticks:
+        for row in tick.rows:
+            if row.reason == "collapsed":
+                continue
+            open_then = row.job_id in tick.open_at_read | tick.open_at_write
+            open_throughout = row.job_id in tick.open_at_read & tick.open_at_write
+            if row.reason == "overlap" and not open_then:
+                wrong.append(f"{row.key} was skipped as overlap, with no run open")
+            if row.reason != "overlap" and open_throughout:
+                wrong.append(f"{row.key} was {_ended(row)}, beside an open run")
+    return wrong
+
+
+def _ended(row: OccurrenceRow) -> str:
+    return "claimed" if row.reason is None else f"skipped as {row.reason}"
+
+
+def open_jobs(saved: Saved) -> frozenset[str]:
+    """Give each job with a time not yet settled whose session has a run open.
+
+    A session that has not started its run counts as open, since its run
+    is still to come. One whose wake test found nothing new will start
+    none, so it is not.
+    """
+    return frozenset(
+        row.job_id
+        for row in saved.occurrences
+        if row.state not in END_STATES
+        and run_open(saved.events.get(row.session_id or "", ()))
+    )
+
+
+def run_open(events: Sequence[Event]) -> bool:
+    """Say whether a job's session has its run still to come, or one not ended."""
+    if any(
+        e.type == "wake_checked" and e.payload.get("result") == "nothing_new"
+        for e in events
+    ):
+        return False
+    kinds = [e.type for e in events if e.type in ("run_started", "run_end")]
+    return not kinds or kinds[-1] == "run_started"
+
+
 def _instant(text: str) -> datetime:
     return datetime.fromisoformat(text).astimezone(UTC)
 
@@ -590,6 +649,41 @@ def _undo_row_wrong(row: Effect, by_id: Mapping[int, Effect]) -> list[str]:
     return []
 
 
+def wakes_once(saved: Saved) -> list[str]:
+    """A job's message has its wake test's answer saved once at most, and it is kept.
+
+    An answer of nothing new uses the message up: it starts no run, and
+    the occurrence is skipped as `nothing_new`. Any other answer lets the
+    message start its run.
+    """
+    checks = [e for e in saved.every_event() if e.type == "wake_checked"]
+    wrong = [
+        f"the wake test of {message} has {count} answers saved"
+        for message, count in sorted(
+            Tally(str(e.payload.get("row_event")) for e in checks).items()
+        )
+        if count > 1
+    ]
+    started = {e.cause for e in of(saved.every_event(), "run_started")}
+    for check in checks:
+        message = str(check.payload.get("row_event"))
+        nothing_new = check.payload.get("result") == "nothing_new"
+        if nothing_new and message in started:
+            wrong.append(f"{message} found nothing new, and started a run")
+        if not nothing_new and message not in started:
+            wrong.append(f"{message} found {check.payload.get('result')}, and no run")
+    for row in saved.occurrences:
+        events = saved.events.get(row.session_id or "", ())
+        skipped = any(
+            e.type == "wake_checked" and e.payload.get("result") == "nothing_new"
+            for e in events
+        )
+        if skipped and (row.state, row.reason) != ("skipped", "nothing_new"):
+            ended = row.state if row.reason is None else f"{row.state} as {row.reason}"
+            wrong.append(f"{row.key} found nothing new, and is {ended}")
+    return wrong
+
+
 def questions_close(saved: Saved) -> list[str]:
     """Each question closes once, and a yes is used once at most, after it came.
 
@@ -683,6 +777,8 @@ def problems(saved: Saved, seen: Seen, expected: Expected) -> list[str]:
         ("shown", lambda: shown(saved, seen)),
         ("questions_close", lambda: questions_close(saved)),
         ("undos_end", lambda: undos_end(saved)),
+        ("wakes_once", lambda: wakes_once(saved)),
+        ("claims_true", lambda: claims_true(seen)),
     ]
     jobs, secret = expected.jobs, expected.secret
     if jobs is not None:

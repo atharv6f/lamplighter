@@ -18,6 +18,9 @@ from lamplighter.ports import (
     Capabilities,
     ChangeSet,
     Channel,
+    Check,
+    CheckRef,
+    CheckVerdict,
     Command,
     Conversations,
     CursorMark,
@@ -35,6 +38,7 @@ from lamplighter.ports import (
     Inbox,
     InboxEntry,
     JobLedger,
+    JobResult,
     JsonObject,
     ModelClient,
     ModelEvent,
@@ -58,6 +62,7 @@ from lamplighter.ports import (
     TraceCursor,
     TraceSink,
     Undoer,
+    WakeAnswer,
 )
 
 type When = Literal["before", "after"]
@@ -506,4 +511,26 @@ class CountedJobs:
     async def of_session(self, session_id: str) -> OccurrenceRow | None | Failure:
         return await self.counter.around(
             "jobs.of_session", lambda: self.inner.of_session(session_id)
+        )
+
+    async def newest_ok(self, job_id: str) -> OccurrenceRow | None | Failure:
+        return await self.counter.around(
+            "jobs.newest_ok", lambda: self.inner.newest_ok(job_id)
+        )
+
+
+class CountedCheck:
+    # Both are reads, so no kill is planned at one. They are counted so a
+    # process that has died dies at one too, before the check runs.
+    def __init__(self, inner: Check, counter: Counter) -> None:
+        self.inner, self.counter = inner, counter
+
+    async def run(self, ref: CheckRef, result: JobResult) -> CheckVerdict:
+        return await self.counter.around(
+            "check.run", lambda: self.inner.run(ref, result)
+        )
+
+    async def wake(self, ref: CheckRef, job_id: str, due_at: str) -> WakeAnswer:
+        return await self.counter.around(
+            "check.wake", lambda: self.inner.wake(ref, job_id, due_at)
         )

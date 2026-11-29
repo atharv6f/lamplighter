@@ -37,6 +37,8 @@ from tests.service_table.scenarios import (
     TWICE_AND_LONG,
     TYPED_YES,
     UNDONE_AT_THE_TERMINAL,
+    WAKE_TESTED,
+    WOKEN_BY_A_PAGE,
     ServiceScenario,
 )
 from tests.service_table.world import (
@@ -57,7 +59,8 @@ def wrong_in(world: ServiceWorld) -> list[str]:
     done = [] if is_done(world) else ["went_quiet: work was left undone"]
     saved = world.saved()
     checked = problems(saved, world.seen(), world.expected())
-    kept = world.terminal_wrong + new_kept(world, saved)
+    spun = [] if world.spun is None else [world.spun]
+    kept = spun + world.terminal_wrong + world.wake_wrong + new_kept(world, saved)
     return done + kept + checked + folder_wrong(world, saved) + undo_wrong(world, saved)
 
 
@@ -204,6 +207,46 @@ def test_the_job_runs_once_and_its_reply_is_shown_with_its_time() -> None:
     (reply,) = [out for out in world.shown if out.text.startswith("Read them.")]
     assert reply.stamp is not None
     assert (reply.stamp.job_id, reply.stamp.sent_at) == ("notes", row.due_at)
+
+
+def test_a_wake_test_skips_the_time_it_found_nothing_new_and_runs_the_next() -> None:
+    world = calm(WAKE_TESTED)
+    saved = world.saved()
+    first, second = sorted(saved.occurrences, key=lambda row: row.due_at)
+    assert (first.state, first.reason) == ("skipped", "nothing_new")
+    assert (second.state, second.reason) == ("ok", None)
+    # The skipped time saved only its test's answer, and asked no model.
+    skipped = saved.events[first.session_id or ""]
+    assert [event.type for event in skipped] == ["session_started", "wake_checked"]
+    ran = saved.events[second.session_id or ""]
+    assert [e.payload["result"] for e in ran if e.type == "wake_checked"] == ["wake"]
+    (reply,) = [out for out in world.shown if out.text.startswith("Read them.")]
+    assert reply.session_id == second.session_id
+    assert world.check is not None
+    assert [due_at for _, _, due_at in world.check.wake_calls] == [
+        "2026-11-26T07:40:00.000Z",
+        "2026-11-26T07:50:00.000Z",
+    ]
+
+
+def test_a_job_woken_by_its_page_runs_once_and_skips_the_same_page() -> None:
+    world = calm(WOKEN_BY_A_PAGE)
+    saved = world.saved()
+    first, second = sorted(saved.occurrences, key=lambda row: row.due_at)
+    assert (first.state, first.reason) == ("ok", None)
+    assert (second.state, second.reason) == ("skipped", "nothing_new")
+    (url,) = WOKEN_BY_A_PAGE.pages
+    assert world.fetched == [url, url]
+    checks = [
+        event.payload
+        for row in (first, second)
+        for event in saved.events[row.session_id or ""]
+        if event.type == "wake_checked"
+    ]
+    assert [check["result"] for check in checks] == ["wake", "nothing_new"]
+    assert checks[0]["pages"] == checks[1]["pages"]
+    (reply,) = [out for out in world.shown if out.text.startswith("Read them.")]
+    assert reply.session_id == first.session_id
 
 
 def test_a_private_job_with_no_local_model_is_refused_and_its_notice_read() -> None:

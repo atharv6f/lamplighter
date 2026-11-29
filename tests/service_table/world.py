@@ -18,6 +18,7 @@ launchd stops it, once in a run.
 import asyncio
 import contextlib
 import dataclasses
+import hashlib
 import os
 import re
 import shutil
@@ -39,7 +40,9 @@ from pathlib import Path
 from typing import Any
 
 from lamplighter.adapters import (
+    FakeCheck,
     FakeExecutor,
+    HeldCheck,
     JobProposals,
     MadeUpWorld,
     WorldTools,
@@ -59,6 +62,7 @@ from lamplighter.adapters.sqlite import (
 )
 from lamplighter.adapters.telegram import TelegramChannel
 from lamplighter.app.chat import Tooling
+from lamplighter.app.check_parts import CHECKS_FOLDER
 from lamplighter.app.config import Config
 from lamplighter.app.job_ticker import JOBS_FILE, run_limits
 from lamplighter.app.main import stores_on
@@ -68,10 +72,15 @@ from lamplighter.app.single_instance import lock_store
 from lamplighter.core.policy import PolicySettings
 from lamplighter.ports import (
     END_STATES,
+    JOBS_CHANNEL,
+    WAKE_CHECKED,
     BlobStore,
+    CheckRef,
+    CheckVerdict,
     Clock,
     Failure,
     JobLedger,
+    JobResult,
     ModelClient,
     ModelEvent,
     ModelProfile,
@@ -80,7 +89,9 @@ from lamplighter.ports import (
     OccurrenceState,
     Outbound,
     Secret,
+    WakeAnswer,
     approval_code,
+    inbound_event_id,
     read_jobs_file,
     utc_text,
 )
@@ -88,13 +99,22 @@ from tests.crash_table.world import ASKED_TEXT, nothing_left
 from tests.fake_bot_api import OWNER_ID, MadeUpToken
 from tests.faults.hook import FaultHook, Passed, Point
 from tests.hex_ids import HexIds
-from tests.invariants import Expected, Jobs, Saved, Seen, SeenRequest, SeenTick
+from tests.invariants import (
+    Expected,
+    Jobs,
+    Saved,
+    Seen,
+    SeenRequest,
+    SeenTick,
+    open_jobs,
+)
 from tests.kill_kit import Killed
 from tests.lying_tools import Lie, LyingTools
 from tests.model_by_request import ModelByRequest, model_set
 from tests.model_samples import PROFILE
 from tests.port_counter import (
     CountedBlobs,
+    CountedCheck,
     CountedConversations,
     CountedCursor,
     CountedExecutor,
@@ -108,14 +128,17 @@ from tests.port_counter import (
     CountedTools,
     CountedUndoer,
     Counter,
+    When,
 )
 from tests.real_folder import RealFolder, new_folder
 from tests.redaction_kit import NO_SECRETS
 from tests.service_kit import PID, REVISION, ZONE, service_config
 from tests.service_table.counted_telegram import CountedTelegram, sending
+from tests.service_table.fetched_pages import FetchedPages
 from tests.service_table.scenarios import (
     APPROVAL_MINUTES,
     ServiceScenario,
+    WakeTestFile,
     your_texts,
 )
 from tests.service_table.scripted_terminal import Frame, TerminalYou, use_terminal
@@ -138,6 +161,9 @@ DEADLINE_S = 3 * 3600.0
 RESTART_S = 11 * 60.0
 # More processes than any run needs after its kills.
 MOST_PROCESSES = 6
+# Hooks with no time passing on the clock: the hook runs before a port call
+# and after it. A process of a scenario runs at most about 230.
+MOST_CALLS_AT_ONE_TIME = 2_000
 # More waits than any task of a killed process has left to end.
 MOST_ENDS = 1_000
 CURSOR_TARGET = "made-up-phoenix"
@@ -158,7 +184,12 @@ class ServiceWorld:
     `terminal` is you at the terminal, when the scenario has you there,
     `shown_at_terminal` each message shown there, and `terminal_wrong`
     each way your terminal's task failed. `folder` is the real work folder
-    of the built-in tools, when the scenario has them.
+    of the built-in tools, when the scenario has them. `check` answers the
+    scenario's wake test, when it has one, and `wake_wrong` holds each
+    time the test ran again for a message after its answer was saved.
+    `fetched` is each page `web_fetch` fetched, when the scenario has pages.
+    `spun` says the last process was ended for making port calls with no
+    time passing, without end.
     """
 
     root: Path
@@ -179,6 +210,10 @@ class ServiceWorld:
     shown_at_terminal: list[Outbound] = field(default_factory=list[Outbound])
     terminal_wrong: list[str] = field(default_factory=list[str])
     folder: RealFolder | None = None
+    check: FakeCheck | None = None
+    wake_wrong: list[str] = field(default_factory=list[str])
+    fetched: list[str] = field(default_factory=list[str])
+    spun: str | None = None
     answered: bool = False
     stop_typed: bool = False
     stopped: bool = False
@@ -288,6 +323,8 @@ def new_world(scenario: ServiceScenario) -> ServiceWorld:
     assert write_owner(world.store, Owner(OWNER_ID, ZONE)) is None
     if scenario.jobs:
         (world.store / JOBS_FILE).write_text(scenario.jobs)
+    if scenario.wake_test is not None:
+        world.check = _with_wake_test(world.store, scenario.wake_test)
     world.api.on_sent = lambda body, message_id: _taken(world, body, message_id)
     if scenario.at_terminal:
         world.terminal = TerminalYou(
@@ -298,6 +335,17 @@ def new_world(scenario: ServiceScenario) -> ServiceWorld:
         at = start + timedelta(seconds=said.after_s)
         world.api.message(said.text, at, said.twice)
     return world
+
+
+def _with_wake_test(store: Path, wake: WakeTestFile) -> FakeCheck:
+    # The ticker hashes the file at each claim, and the fake check answers
+    # only a ref with that hash, as the script check runs only those bytes.
+    data = f"#!/bin/sh\n# A made-up wake test: {wake.name}.\nexit 0\n".encode()
+    folder = store / CHECKS_FOLDER
+    folder.mkdir(mode=0o700)
+    (folder / f"{wake.name}.sh").write_bytes(data)
+    held = HeldCheck(hashlib.sha256(data).hexdigest(), {}, dict(wake.answers))
+    return FakeCheck({wake.name: held})
 
 
 def _working_in(config: Config, folder: RealFolder) -> Config:
@@ -407,7 +455,7 @@ def played(scenario: ServiceScenario, kills: Sequence[Point] = ()) -> ServiceWor
     try:
         for _ in range(MOST_PROCESSES):
             run_process(world, kills)
-            if is_done(world):
+            if is_done(world) or world.spun is not None:
                 break
     except BaseException:
         remove(world)
@@ -427,7 +475,8 @@ def run_process(world: ServiceWorld, kills: Sequence[Point] = ()) -> None:
         world.passed, kills, die=_frozen(loop), die_at_once=_frozen_at_once(loop)
     )
     tracked = _Tracked()
-    counter = Counter(hook=hook, hook_at_once=hook.at_once)
+    moving = _TimeMoves(hook, clock, world)
+    counter = Counter(hook=moving, hook_at_once=hook.at_once)
     parts = _parts(world, clock, counter, tracked, lambda: not hook.dead)
     try:
         ended = loop.run_until_complete(_process(world, clock, parts))
@@ -449,6 +498,32 @@ def run_process(world: ServiceWorld, kills: Sequence[Point] = ()) -> None:
         if world.folder is not None:
             world.folder.release()
     _check_unlocked(world.store)
+
+
+class _TimeMoves:
+    # The fault hook, and a death of the process once the hook has run too
+    # many times with no time passing. A service that does the same work
+    # over and over at once never waits, so the clock never jumps, and the
+    # run would never end. The death is kept for the checker, and no later
+    # process starts.
+
+    def __init__(
+        self, hook: FaultHook, clock: JumpingClock, world: ServiceWorld
+    ) -> None:
+        self._hook, self._clock, self._world = hook, clock, world
+        self._at, self._calls = -1.0, 0
+
+    async def __call__(self, number: int, when: When, call: str) -> None:
+        if self._clock.seconds != self._at:
+            self._at, self._calls = self._clock.seconds, 0
+        self._calls += 1
+        if self._calls > MOST_CALLS_AT_ONE_TIME and not self._hook.dead:
+            self._world.spun = (
+                f"spun: {MOST_CALLS_AT_ONE_TIME} hooks, before and after port calls,"
+                f" with no time passing, up to {call}"
+            )
+            self._hook.dead = True
+        await self._hook(number, when, call)
 
 
 def _frozen(loop: asyncio.AbstractEventLoop) -> Callable[[], Coroutine[Any, Any, None]]:
@@ -700,16 +775,23 @@ def _parts(
     made = WorldTools(world.made, clock)
     tracked.tools.append(made)
     lying = LyingTools(made, world.lie)
-    tools = CountedTools(lying if world.scenario.lies else made, counter)
+    base = lying if world.scenario.lies else made
+    pages = world.scenario.pages
+    tools = CountedTools(
+        FetchedPages(base, pages, lambda url: _fetching(world, url)) if pages else base,
+        counter,
+    )
+
+    check = None if world.check is None else CountedCheck(_WakeWatched(world), counter)
 
     def tooling(blobs: BlobStore) -> Tooling:
         executor = FakeExecutor(Path(config.tools.work_dir), lambda _: ENDED_WELL)
         counted = CountedExecutor(executor, counter)
         if world.folder is None:
-            return Tooling(tools, counted)
+            return Tooling(tools, counted, check=check)
         on_folder = CountedTools(world.folder.tools(blobs, _nobody_arrives), counter)
         undoer = BuiltinUndoer(config.tools.work_dir, blobs)
-        return Tooling(on_folder, counted, CountedUndoer(undoer, counter))
+        return Tooling(on_folder, counted, CountedUndoer(undoer, counter), check)
 
     return ServiceParts(
         models=models.clients,
@@ -778,10 +860,14 @@ def _failure_kept(world: ServiceWorld) -> Callable[[asyncio.Task[None]], None]:
 
 class _TicksSeen:
     # The job ledger, telling the world of each tick that returned, with
-    # the horizons it saved and the wall clock at its call.
+    # the horizons and rows it saved, the wall clock at its call, and the
+    # jobs open by the store before it and at it.
 
     def __init__(self, inner: JobLedger, world: ServiceWorld, clock: Clock) -> None:
         self._inner, self._world, self._clock = inner, world, clock
+        # The jobs open when the ticker last read the unsettled rows, which
+        # it does just before it plans a tick.
+        self._open_at_read: frozenset[str] = frozenset()
 
     async def horizons(self) -> Mapping[str, str] | Failure:
         return await self._inner.horizons()
@@ -796,12 +882,18 @@ class _TicksSeen:
         removed: Sequence[str],
     ) -> None | Failure:
         wall = utc_text(self._clock.now())
+        open_at_write = open_jobs(self._world.saved())
         recorded = await self._inner.record_tick(rows, horizons, removed)
         if recorded is None:
-            self._world.ticks.append(SeenTick(dict(horizons), wall))
+            self._world.ticks.append(
+                SeenTick(
+                    dict(horizons), wall, tuple(rows), self._open_at_read, open_at_write
+                )
+            )
         return recorded
 
     async def unsettled(self) -> tuple[OccurrenceRow, ...] | Failure:
+        self._open_at_read = open_jobs(self._world.saved())
         return await self._inner.unsettled()
 
     async def move(
@@ -819,3 +911,67 @@ class _TicksSeen:
 
     async def of_session(self, session_id: str) -> OccurrenceRow | None | Failure:
         return await self._inner.of_session(session_id)
+
+    async def newest_ok(self, job_id: str) -> OccurrenceRow | None | Failure:
+        return await self._inner.newest_ok(job_id)
+
+
+class _WakeWatched:
+    # The world's check, noting a wake test run for a message whose answer
+    # is already saved: the service promises it runs a message's test
+    # again only after a kill before the answer was saved.
+
+    def __init__(self, world: ServiceWorld) -> None:
+        assert world.check is not None
+        self._world, self._check = world, world.check
+
+    async def run(self, ref: CheckRef, result: JobResult) -> CheckVerdict:
+        return await self._check.run(ref, result)
+
+    async def wake(self, ref: CheckRef, job_id: str, due_at: str) -> WakeAnswer:
+        again = (
+            f"the wake test of {job_id} due at {due_at} ran again after its"
+            " answer was saved"
+        )
+        if again not in self._world.wake_wrong and _wake_saved(
+            self._world.saved(), job_id, due_at
+        ):
+            self._world.wake_wrong.append(again)
+        return await self._check.wake(ref, job_id, due_at)
+
+
+def _fetching(world: ServiceWorld, url: str) -> None:
+    # Pages are fetched only for a job's message whose wake test has no
+    # answer saved yet, so a fetch with none is a test run again.
+    world.fetched.append(url)
+    saved = world.saved()
+    answered = {
+        str(e.payload.get("row_event"))
+        for e in saved.every_event()
+        if e.type == WAKE_CHECKED
+    }
+    untested = [
+        row
+        for row in saved.inbox
+        if row.inbound.channel == JOBS_CHANNEL
+        and inbound_event_id(JOBS_CHANNEL, row.inbound.native_id) not in answered
+    ]
+    again = f"{url} was fetched with every job's wake test answered"
+    if not untested and again not in world.wake_wrong:
+        world.wake_wrong.append(again)
+
+
+def _wake_saved(saved: Saved, job_id: str, due_at: str) -> bool:
+    # A job's message is named by its job's id and when it was due, and
+    # its wake test's answer names the message's event id.
+    messages = {
+        inbound_event_id(row.inbound.channel, row.inbound.native_id)
+        for row in saved.inbox
+        if row.inbound.channel == JOBS_CHANNEL
+        and row.inbound.sent_at == due_at
+        and row.inbound.native_id.partition("@")[0] == job_id
+    }
+    return any(
+        event.type == WAKE_CHECKED and event.payload.get("row_event") in messages
+        for event in saved.every_event()
+    )

@@ -86,11 +86,20 @@ READS: Mapping[str, frozenset[str]] = {
     "TraceSink": frozenset({"leaves_this_mac"}),
     "TraceCursor": frozenset({"read"}),
     "JobLedger": frozenset(
-        {"horizons", "newest_due", "unsettled", "rows", "due_between", "of_session"}
+        {
+            "horizons",
+            "newest_due",
+            "unsettled",
+            "rows",
+            "due_between",
+            "of_session",
+            "newest_ok",
+        }
     ),
     # A check reads the work folder and changes nothing, and its verdict
-    # is kept only by the `check_verdict` event that follows it.
-    "Check": frozenset({"run"}),
+    # is kept only by the `check_verdict` event that follows it. A wake
+    # test is the same, and its answer is kept by `wake_checked`.
+    "Check": frozenset({"run", "wake"}),
     "Undoer": frozenset({"changes", "now", "entry_of"}),
     "ExperimentLedger": frozenset({"rows"}),
     "BenchJobs": frozenset({"trials"}),
@@ -128,6 +137,7 @@ EVENT_TYPES: frozenset[str] = frozenset(
         "check_verdict",
         "undo_planned",
         "effects_undone",
+        "wake_checked",
     }
 )
 

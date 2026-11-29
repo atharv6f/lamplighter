@@ -41,7 +41,9 @@ from tests.invariants import (
     SeenRequest,
     SeenTick,
     messages_once,
+    open_jobs,
     problems,
+    run_open,
 )
 from tests.run_history import AT, CONFIG, reply_payload
 from tests.schedule_kit import job
@@ -453,6 +455,14 @@ BREAKS: dict[str, tuple[str, Break]] = {
             seen,
         ),
     ),
+    "a wake test's answer saved twice": (
+        "wakes_once",
+        lambda saved, seen: (_wake_checked(saved, "wake", "wake"), seen),
+    ),
+    "a time skipped as overlap with no run open": (
+        "claims_true",
+        lambda saved, seen: (saved, _tick("overlap", read=False, write=False)),
+    ),
     "the secret in a log line": (
         "no_secret_leaked",
         lambda saved, seen: (
@@ -488,6 +498,8 @@ def test_every_rule_has_a_break() -> None:
         "shown",
         "questions_close",
         "undos_end",
+        "wakes_once",
+        "claims_true",
         "no_secret_leaked",
     }
 
@@ -625,6 +637,179 @@ def test_a_press_that_came_in_time_and_whose_question_expired_is_lost() -> None:
     assert messages_once(_as_press(expired, CLOSES), seen) == []
     # And one saved as the answer is taken.
     assert messages_once(_as_press(saved, AT), seen) == []
+
+
+def _wake_checked(saved: Saved, *results: str, message: str = "m1") -> Saved:
+    # A wake test's answer for each result, for the message `message`.
+    # The clean run's own message is m1, which started its run.
+    row_event = inbound_event_id("terminal", message)
+    return _with_events(
+        saved,
+        lambda events: [
+            _append(
+                events,
+                "wake_checked",
+                {"row_event": row_event, "result": result, "evidence": "Made up."},
+            )
+            for result in results
+        ],
+    )
+
+
+def _found(saved: Saved) -> list[str]:
+    # Every rule, on the clean run's outside and this store.
+    return problems(saved, clean()[1], EXPECTED)
+
+
+@pytest.mark.parametrize("result", ["wake", "unclear"])
+def test_a_wake_test_that_let_its_message_start_a_run_is_clean(result: str) -> None:
+    assert _found(_wake_checked(clean()[0], result)) == []
+
+
+def test_a_message_that_found_nothing_new_and_started_a_run_is_named() -> None:
+    m1 = inbound_event_id("terminal", "m1")
+    assert _found(_wake_checked(clean()[0], "nothing_new")) == [
+        f"wakes_once: {m1} found nothing new, and started a run"
+    ]
+
+
+def test_a_message_whose_wake_test_let_it_run_and_started_none_is_named() -> None:
+    m9 = inbound_event_id("terminal", "m9")
+    assert _found(_wake_checked(clean()[0], "wake", message="m9")) == [
+        f"wakes_once: {m9} found wake, and no run"
+    ]
+
+
+def _occurrence_of_session(state: str, reason: str | None) -> OccurrenceRow:
+    due_at = "2026-03-07T10:15:00Z"
+    return dataclasses.replace(_row(due_at, state), session_id=SESSION, reason=reason)
+
+
+OCCURRENCE = "wakes_once: quarter@2026-03-07T10:15:00Z found nothing new, and is"
+
+
+@pytest.mark.parametrize(
+    ("state", "reason", "found"),
+    [
+        ("skipped", "nothing_new", []),
+        ("ok", None, [f"{OCCURRENCE} ok"]),
+        ("skipped", "too_late", [f"{OCCURRENCE} skipped as too_late"]),
+    ],
+    ids=["skipped", "ran", "another_reason"],
+)
+def test_an_occurrence_that_found_nothing_new_is_skipped_as_nothing_new(
+    state: str, reason: str | None, found: list[str]
+) -> None:
+    saved = _wake_checked(clean()[0], "nothing_new", message="m9")
+    saved = dataclasses.replace(
+        saved, occurrences=(_occurrence_of_session(state, reason),)
+    )
+    assert _found(saved) == found
+
+
+LATER = "2026-11-26T07:40:00.000Z"
+
+
+def _tick(reason: str | None, read: bool, write: bool) -> Seen:
+    # One tick that wrote a time of the job: claimed when `reason` is None,
+    # else skipped for it, with the job's run open when the ticker read
+    # its unsettled rows, and when it wrote, as `read` and `write` say.
+    row = dataclasses.replace(
+        _row(LATER, "running" if reason is None else "skipped"), reason=reason
+    )
+    opened = frozenset({"quarter"})
+    tick = SeenTick(
+        {"quarter": LATER},
+        LATER,
+        (row,),
+        opened if read else frozenset(),
+        opened if write else frozenset(),
+    )
+    return dataclasses.replace(clean()[1], ticks=(tick,))
+
+
+TIME = "claims_true: quarter@2026-11-26T07:40:00.000Z was"
+
+
+@pytest.mark.parametrize(
+    ("reason", "read", "write", "found"),
+    [
+        ("overlap", True, True, []),
+        # The run ended between the read and the write, so either is right.
+        ("overlap", True, False, []),
+        (None, True, False, []),
+        (None, False, False, []),
+        ("too_late", False, False, []),
+        ("collapsed", True, True, []),
+        ("overlap", False, False, [f"{TIME} skipped as overlap, with no run open"]),
+        (None, True, True, [f"{TIME} claimed, beside an open run"]),
+        ("too_late", True, True, [f"{TIME} skipped as too_late, beside an open run"]),
+    ],
+    ids=[
+        "overlap_open",
+        "overlap_ending",
+        "claimed_ending",
+        "claimed",
+        "too_late",
+        "collapsed",
+        "overlap_with_none_open",
+        "claimed_beside_open",
+        "too_late_beside_open",
+    ],
+)
+def test_a_time_is_skipped_as_overlap_only_while_a_run_of_its_job_is_open(
+    reason: str | None, read: bool, write: bool, found: list[str]
+) -> None:
+    assert problems(clean()[0], _tick(reason, read, write), EXPECTED) == found
+
+
+def _job_session(*kinds: str) -> tuple[Event, ...]:
+    payloads: dict[str, dict[str, Any]] = {
+        "wake_checked": {"result": "nothing_new"},
+        "wake_checked:wake": {"result": "wake"},
+    }
+    return tuple(
+        _event(seq, kind.partition(":")[0], payloads.get(kind, {}))
+        for seq, kind in enumerate(("session_started", *kinds), start=1)
+    )
+
+
+@pytest.mark.parametrize(
+    ("kinds", "is_open"),
+    [
+        ((), True),
+        (("wake_checked:wake",), True),
+        (("run_started",), True),
+        (("run_started", "run_end"), False),
+        (("run_started", "run_end", "run_started"), True),
+        (("wake_checked",), False),
+        (("wake_checked", "run_started"), False),
+    ],
+    ids=[
+        "to_come",
+        "woken",
+        "started",
+        "ended",
+        "started_again",
+        "nothing_new",
+        "nothing_new_then_yours",
+    ],
+)
+def test_a_job_s_run_is_open_from_its_claim_to_its_end(
+    kinds: tuple[str, ...], is_open: bool
+) -> None:
+    assert run_open(_job_session(*kinds)) is is_open
+
+
+def test_only_a_job_with_a_time_not_settled_is_open() -> None:
+    waiting = dataclasses.replace(_row(LATER, "running"), session_id=SESSION)
+    settled = dataclasses.replace(waiting, job_id="settled", state="ok")
+    saved = dataclasses.replace(
+        clean()[0],
+        events={SESSION: _job_session("run_started")},
+        occurrences=(waiting, settled),
+    )
+    assert open_jobs(saved) == {"quarter"}
 
 
 def _undone(saved: Saved, ended: bool, stopped: bool = False) -> Saved:

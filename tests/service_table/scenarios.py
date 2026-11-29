@@ -5,13 +5,16 @@ The service's own scenarios each reach points, or an end state, that no
 class scenario reaches: an update Telegram gives twice and a reply too
 long for one message, `/new`, a long run with a compaction, a stop, and
 a polite stop of the service in the run after it, a job at its time, a
-private job refused and its notice read at a terminal, a yes typed to a
-question with buttons, and a run past the day's cap or its own limit.
+job's wake test that skips one time and lets the next run, a job woken
+by its page that runs one time and skips the next, a private job
+refused and its notice read at a terminal, a run undone at the terminal,
+a yes typed to a question with buttons, and a run past the day's cap or
+its own limit.
 """
 
 import dataclasses
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
 from lamplighter.adapters import ScriptedBreak, ScriptedReply
@@ -25,6 +28,7 @@ from lamplighter.ports import (
     TextPart,
     ToolCallPart,
     Usage,
+    WakeResult,
 )
 from tests.crash_table.scenarios import SCENARIOS as CLASS_SCENARIOS
 from tests.crash_table.world import ClassScenario
@@ -68,6 +72,18 @@ class Said:
     twice: bool = False
 
 
+@dataclass(frozen=True, slots=True)
+class WakeTestFile:
+    """A job's wake test in the store's checks folder, and its answers.
+
+    `answers` gives what it finds for each time the job was due, as the
+    occurrence's message gives that time.
+    """
+
+    name: str
+    answers: Mapping[str, WakeResult]
+
+
 def _as_given(config: Config) -> Config:
     return config
 
@@ -96,7 +112,9 @@ class ServiceScenario:
     terminal chat on the service's socket too when `at_terminal` is set.
     The tools are the built-in ones on a real work folder when
     `in_a_folder` is set, and you undo the run whose reply you were shown,
-    at the terminal, when `undoes` is set.
+    at the terminal, when `undoes` is set. `wake_test` is the file of the
+    wake test the jobs file names, if any, and `pages` the made-up pages
+    `web_fetch` gives, by address, beside the other tools.
     """
 
     name: str
@@ -118,6 +136,8 @@ class ServiceScenario:
     at_terminal: bool = False
     in_a_folder: bool = False
     undoes: bool = False
+    wake_test: WakeTestFile | None = None
+    pages: Mapping[str, str] = dataclasses.field(default_factory=dict[str, str])
 
     @property
     def stops(self) -> int:
@@ -316,6 +336,46 @@ PRIVATE_JOB_REFUSED = ServiceScenario(
     at_terminal=True,
 )
 
+# Twice, and you write once after both times, so the run is quiet only
+# once the second occurrence's run has ended.
+TWICE_TESTED = (
+    'v = 1\nzone = "UTC"\n[[jobs]]\nid = "notes"\ntimes = ["07:40", "07:50"]\n'
+    f'brief = "{BRIEF}"\nwake_test = "notes-new"\n'
+)
+# The first time finds nothing new, and the second something.
+NOTES_NEW = WakeTestFile(
+    "notes-new",
+    {"2026-11-26T07:40:00.000Z": "nothing_new", "2026-11-26T07:50:00.000Z": "wake"},
+)
+
+WAKE_TESTED = ServiceScenario(
+    name="a job's wake test, which skips its first time and lets its second run",
+    action_class=None,
+    said=(Said("Hi.", after_s=1200.0),),
+    choose=_job_or_hi,
+    jobs=TWICE_TESTED,
+    wake_test=NOTES_NEW,
+    reaches=frozenset({"log.append:wake_checked"}),
+)
+
+PAGE = "https://example.com/made-up-notes"
+TWICE_ON_A_PAGE = (
+    'v = 1\nzone = "UTC"\n[[jobs]]\nid = "notes"\ntimes = ["07:40", "07:50"]\n'
+    f'brief = "{BRIEF}"\nwake_on_change = ["{PAGE}"]\n'
+)
+
+# The first time has no good run to compare its page with, so it runs.
+# The second finds the page as the first run's test saved it.
+WOKEN_BY_A_PAGE = ServiceScenario(
+    name="a job woken by its page, which runs its first time and skips its second",
+    action_class=None,
+    said=(Said("Hi.", after_s=1200.0),),
+    choose=_job_or_hi,
+    jobs=TWICE_ON_A_PAGE,
+    pages={PAGE: "Two made-up notes."},
+    reaches=frozenset({"log.append:wake_checked"}),
+)
+
 COOL = "Cool the pot."
 
 UNDONE_AT_THE_TERMINAL = ServiceScenario(
@@ -392,6 +452,8 @@ SCENARIOS: tuple[ServiceScenario, ...] = (
     NEW_SESSION,
     LONG_RUN,
     JOB_ON_TIME,
+    WAKE_TESTED,
+    WOKEN_BY_A_PAGE,
     PRIVATE_JOB_REFUSED,
     UNDONE_AT_THE_TERMINAL,
     TYPED_YES,
