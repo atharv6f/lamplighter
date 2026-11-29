@@ -142,6 +142,14 @@ from lamplighter.core.run_turn import run_turn
 from lamplighter.core.running_sessions import RunningSessions
 from lamplighter.core.saved_facts import TokenCounts, saved_cost
 from lamplighter.core.schedule import next_after
+from lamplighter.core.screen_settings import (
+    DEFAULT_SCREEN,
+    RUN_PORTS,
+    SCREEN_HOME,
+    SCREEN_PORTS,
+    ScreenSettings,
+    check_screen,
+)
 from lamplighter.core.secret_shapes import secret_shape
 from lamplighter.core.sender import Sender, SenderParts
 from lamplighter.core.session_channels import SessionChannels
@@ -181,6 +189,12 @@ from lamplighter.core.worker import Worker, WorkerParts
 from lamplighter.core.worker_queue import ReadySessions
 
 __all__ = [
+    "DEFAULT_SCREEN",
+    "RUN_PORTS",
+    "SCREEN_HOME",
+    "SCREEN_PORTS",
+    "ScreenSettings",
+    "check_screen",
     "DEFAULT_SUB_RUNS",
     "EXPLORE",
     "READ_TOOLS",

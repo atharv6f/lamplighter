@@ -3,11 +3,11 @@
 The record is plain JSON with five keys. `settings` holds each behaviour
 table of the settings file in the form the file writes it, read and
 checked by the same readers as the file, less the fields that say where a
-run happens. The `[sub_runs]` table is held only when it is not the
-default, so a record stored before sub-runs existed keeps its id. The
-other three hold the texts of your own folder. The id of a record is the
-SHA-256 of its canonical JSON, so the same behaviour gives the same id on
-any machine.
+run happens. The `[sub_runs]` and `[screen]` tables are held only when
+they are not the default, so a record stored before either existed keeps
+its id. The other three hold the texts of your own folder. The id of a
+record is the SHA-256 of its canonical JSON, so the same behaviour gives
+the same id on any machine.
 """
 
 import dataclasses
@@ -53,13 +53,16 @@ from lamplighter.app.own_files import (
 from lamplighter.app.policy_settings import check_rules, read_policy
 from lamplighter.app.skill_header import read_skill_file
 from lamplighter.core import (
+    DEFAULT_SCREEN,
     DEFAULT_SUB_RUNS,
     ContextSettings,
     MemorySettings,
     PolicySettings,
     Route,
     RunSettings,
+    ScreenSettings,
     SubRunSettings,
+    check_screen,
     offered_sub_runs,
     run_tools,
 )
@@ -81,12 +84,15 @@ RECORD_KEYS = frozenset(
 BEHAVIOUR_TABLES = frozenset(
     {"models", "routes", "run", "tools", "context", "policy", "memory"}
 )
-# A table a record holds only when it is not the default.
+# The tables a record holds only when they are not the default.
 SUB_RUNS_TABLE = "sub_runs"
+SCREEN_TABLE = "screen"
+_OPTIONAL_TABLES = frozenset({SUB_RUNS_TABLE, SCREEN_TABLE})
 # Where a run happens, not how it behaves: each trial of the bench has its
 # own folders, and two machines have their own command PATH and own folder.
 TOOL_PLACE = ("work_dir", "scratch_dir", "shell_path")
 CONTEXT_PLACE = ("own_dir",)
+SCREEN_PLACE = ("server_dir",)
 # A hosted model's name that moves to a newer model when one comes out.
 _MOVING_ALIAS = "-latest"
 _REFERENCE_ENDINGS = (".md", ".txt")
@@ -112,6 +118,7 @@ def config_record(config: Config) -> JsonObject:
         config.policy,
         config.memory,
         config.sub_runs,
+        config.screen,
     )
     return {
         "v": VERSION,
@@ -185,6 +192,7 @@ def config_from_record(record: JsonObject, place: Place) -> Config:
         shell_path=place.shell_path,
     )
     context = dataclasses.replace(behaviour.context, own_dir=place.own_dir)
+    screen = dataclasses.replace(behaviour.screen, server_dir=place.screen_server_dir)
     check_across(
         place.store,
         tools,
@@ -225,6 +233,7 @@ def config_from_record(record: JsonObject, place: Place) -> Config:
         service=place.service,
         stored_as=config_record_id(record),
         sub_runs=behaviour.sub_runs,
+        screen=screen,
     )
 
 
@@ -330,11 +339,12 @@ def _check_shape(record: JsonObject) -> None:
     settings = record["settings"]
     if (
         not isinstance(settings, dict)
-        or frozenset(settings) - {SUB_RUNS_TABLE} != BEHAVIOUR_TABLES
+        or frozenset(settings) - _OPTIONAL_TABLES != BEHAVIOUR_TABLES
     ):
         raise _Refused(
             f"settings must hold exactly {', '.join(sorted(BEHAVIOUR_TABLES))},"
-            f" and {SUB_RUNS_TABLE} when it is not the default"
+            f" and {' and '.join(sorted(_OPTIONAL_TABLES))} each when it is not"
+            " the default"
         )
     if not isinstance(record["instructions"], str | None):
         raise _Refused("instructions must be a text or null")
@@ -370,6 +380,7 @@ class _Behaviour:
     policy: PolicySettings
     memory: MemorySettings
     sub_runs: SubRunSettings
+    screen: ScreenSettings
 
 
 def _behaviour(settings: JsonObject) -> _Behaviour:
@@ -388,10 +399,13 @@ def _behaviour(settings: JsonObject) -> _Behaviour:
         memory = from_plain(MemorySettings, settings["memory"])
         check_memory(memory)
         sub_runs = _sub_runs(settings)
+        screen = _screen(settings)
         check_table(models, routes, run.model_max_output)
     except ValueError as error:
         raise _Refused(str(error)) from error
-    return _Behaviour(models, routes, run, tools, context, policy, memory, sub_runs)
+    return _Behaviour(
+        models, routes, run, tools, context, policy, memory, sub_runs, screen
+    )
 
 
 def _sub_runs(settings: JsonObject) -> SubRunSettings:
@@ -402,6 +416,22 @@ def _sub_runs(settings: JsonObject) -> SubRunSettings:
     sub_runs = from_plain(SubRunSettings, settings[SUB_RUNS_TABLE])
     check_sub_runs(sub_runs)
     return sub_runs
+
+
+def _screen(settings: JsonObject) -> ScreenSettings:
+    # A record without the table runs with the screen off, as the code that
+    # stored it did before the screen existed. Its folder is the place's.
+    if SCREEN_TABLE not in settings:
+        return DEFAULT_SCREEN
+    screen = _with_place(ScreenSettings, settings[SCREEN_TABLE], SCREEN_PLACE)
+    screen = dataclasses.replace(screen, server_dir=DEFAULT_SCREEN.server_dir)
+    check_screen(screen)
+    return screen
+
+
+def _screen_behaviour(screen: ScreenSettings) -> ScreenSettings:
+    # The screen as a record compares it: without where its program is.
+    return dataclasses.replace(screen, server_dir=DEFAULT_SCREEN.server_dir)
 
 
 def _written(behaviour: _Behaviour) -> JsonObject:
@@ -421,6 +451,8 @@ def _written(behaviour: _Behaviour) -> JsonObject:
     }
     if behaviour.sub_runs != DEFAULT_SUB_RUNS:
         written[SUB_RUNS_TABLE] = _plain(behaviour.sub_runs)
+    if _screen_behaviour(behaviour.screen) != DEFAULT_SCREEN:
+        written[SCREEN_TABLE] = _without(_plain(behaviour.screen), SCREEN_PLACE)
     return written
 
 
@@ -429,10 +461,11 @@ def _check_written_form(settings: JsonObject, behaviour: _Behaviour) -> None:
     # field set to null where the record leaves it out, would give the
     # same behaviour a second id.
     written = _written(behaviour)
-    if SUB_RUNS_TABLE in settings and SUB_RUNS_TABLE not in written:
-        raise _Refused(
-            f"settings.{SUB_RUNS_TABLE} holds the default, which a record leaves out"
-        )
+    for table in sorted(_OPTIONAL_TABLES):
+        if table in settings and table not in written:
+            raise _Refused(
+                f"settings.{table} holds the default, which a record leaves out"
+            )
     for table in sorted(written):
         if canonical_json(settings[table]) != canonical_json(written[table]):
             raise _Refused(

@@ -156,13 +156,13 @@ def test_a_config_runs_where_the_place_says_not_where_its_draft_was(
     tmp_path: Path,
 ) -> None:
     record = made_up_record(tmp_path / "there", with_local())
-    here = with_local().replace("9931", "9944").replace("made-up-work", "work-here")
+    here = with_local().replace("9931", "9934").replace("made-up-work", "work-here")
     place = read_place(settings_file(tmp_path / "here", here))
     config = config_from_record(record, place)
     assert config.tools.work_dir == place.work_dir
     assert config.tools.work_dir.endswith("work-here")
     local = next(entry.local for entry in config.models if entry.local is not None)
-    assert local.base_url == "http://127.0.0.1:9944"
+    assert local.base_url == "http://127.0.0.1:9934"
     assert config.context.own_dir == place.own_dir
 
 

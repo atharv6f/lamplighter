@@ -23,12 +23,16 @@ from lamplighter.app.own_context import OwnContext, own_context
 from lamplighter.app.policy_settings import read_policy
 from lamplighter.app.protected import checked_checkout
 from lamplighter.core import (
+    DEFAULT_SCREEN,
+    SCREEN_PORTS,
     ContextSettings,
     MemorySettings,
     PolicySettings,
     Route,
     RunSettings,
+    ScreenSettings,
     SubRunSettings,
+    check_screen,
     in_protected,
 )
 from lamplighter.ports import from_plain
@@ -150,6 +154,7 @@ class Config:
     against every model's limit. `policy` is the safety policy, its rules
     in the order of the file. `memory` is the memory settings, whether
     memory is on or off. `sub_runs` says how many sub-runs a run may start.
+    `screen` is the screen that reads tainting results, on or off.
 
     `settings_dir` is the folder of the settings file that was read, and
     `checkout` the checkout this code runs from, both resolved. With the
@@ -175,6 +180,7 @@ class Config:
     service: ServiceSettings
     stored_as: str | None
     sub_runs: SubRunSettings
+    screen: ScreenSettings = DEFAULT_SCREEN
 
     @property
     def protected(self) -> tuple[str, ...]:
@@ -203,8 +209,11 @@ def load_config(path: Path) -> Config:
         raise ValueError(
             "the settings now list models under [[models]] and routes under [[routes]]"
         )
-    models = read_models(plain.pop("models", None))
+    model_tables = plain.pop("models", None)
+    check_screen_ports(read_server_places(model_tables))
+    models = read_models(model_tables)
     routes = read_routes(plain.pop("routes", None))
+    screen = read_screen(plain.pop("screen", None))
     if "policy" not in plain:
         raise ValueError("policy: the section is missing")
     policy = read_policy(plain.pop("policy"))
@@ -251,6 +260,7 @@ def load_config(path: Path) -> Config:
         sections.service,
         None,
         sections.sub_runs,
+        screen,
     )
 
 
@@ -263,6 +273,7 @@ class Place:
     and `own_dir` your own folder, each filled in as `load_config` fills
     it. `checks` and `service` are as in `Config`: neither is part of a
     stored config. `settings_dir` and `checkout` are as in `Config`.
+    `screen_server_dir` is the folder of the screen server's program.
     """
 
     store: StoreSettings
@@ -276,6 +287,7 @@ class Place:
     service: ServiceSettings
     settings_dir: str
     checkout: str
+    screen_server_dir: str = DEFAULT_SCREEN.server_dir
 
 
 def read_place(path: Path) -> Place:
@@ -312,10 +324,12 @@ def read_place(path: Path) -> Place:
     )
     service = from_plain(ServiceSettings, plain.get("service"))
     check_service(service)
+    servers = read_server_places(plain.get("models"))
+    check_screen_ports(servers)
     return Place(
         store=dataclasses.replace(store, dir=str(store_folder(store.dir, home))),
         traces=traces,
-        servers=read_server_places(plain.get("models")),
+        servers=servers,
         work_dir=str(work_dir),
         scratch_dir=str(scratch_dir),
         shell_path=shell_path,
@@ -324,7 +338,68 @@ def read_place(path: Path) -> Place:
         service=service,
         settings_dir=str(path.resolve().parent),
         checkout=str(checked_checkout(REPO_ROOT)),
+        screen_server_dir=_screen_server_dir(plain.get("screen")),
     )
+
+
+def read_screen(table: object) -> ScreenSettings:
+    """Read the `[screen]` table, whose missing fields take the defaults.
+
+    Raises ValueError, naming the field, for a field the table does not
+    have, one of the wrong type, one out of its range, or a screen turned
+    on with its placeholders. No table reads as the defaults: off.
+    """
+    if table is None:
+        return DEFAULT_SCREEN
+    if not isinstance(table, dict):
+        raise ValueError("screen must be a table")
+    fields = cast(dict[str, object], table)
+    known = {field.name for field in dataclasses.fields(ScreenSettings)}
+    unknown = sorted(set(fields) - known)
+    if unknown:
+        raise ValueError(f"screen.{unknown[0]} is not a setting of the screen")
+    for name, value in fields.items():
+        default = getattr(DEFAULT_SCREEN, name)
+        # bool is a kind of int in Python, and must not pass as one.
+        if type(value) is not type(default):
+            raise ValueError(f"screen.{name} must be a {type(default).__name__}")
+    screen = dataclasses.replace(DEFAULT_SCREEN, **cast(dict[str, Any], fields))
+    check_screen(screen)
+    return screen
+
+
+def check_screen_ports(servers: Mapping[str, ServerPlace]) -> None:
+    """Raise ValueError for a local model whose server would take a screen's port.
+
+    The screen's servers use fixed ports, and two servers cannot share one.
+    """
+    for name, place in servers.items():
+        port = _port_of(place.base_url)
+        if port in SCREEN_PORTS:
+            raise ValueError(
+                f"model {name}'s base_url uses port {port}, which the screen's"
+                f" servers use: ports {SCREEN_PORTS[0]} to {SCREEN_PORTS[-1]}"
+            )
+
+
+def _port_of(base_url: str) -> int | None:
+    # A local model's address is http://127.0.0.1:<port>, which its own
+    # reader has checked.
+    _, _, rest = base_url.rpartition(":")
+    digits = rest.rstrip("/")
+    return int(digits) if digits.isdigit() else None
+
+
+def _screen_server_dir(table: object) -> str:
+    # Only the place part of `[screen]`: the rest is your draft, and a draft
+    # that does not load stops no run of a stored config.
+    if not isinstance(table, dict):
+        return DEFAULT_SCREEN.server_dir
+    folder = cast(dict[str, object], table).get("server_dir", DEFAULT_SCREEN.server_dir)
+    if not isinstance(folder, str):
+        raise ValueError("screen.server_dir must be a str")
+    check_screen(dataclasses.replace(DEFAULT_SCREEN, server_dir=folder))
+    return folder
 
 
 def _settings_plain(path: Path) -> dict[str, Any]:
