@@ -52,7 +52,7 @@ async def no_hook(number: int, when: When, name: str) -> None:
 
 
 # The stores, whose every call may answer with a failure.
-STORES = ("log.", "inbox.", "outbox.", "ledger.", "blobs.")
+STORES = ("log.", "inbox.", "outbox.", "effects.", "blobs.")
 STORE_FAILURE = Failure(
     kind="unavailable", effect="none", message="The drive is gone.", source="t"
 )
@@ -246,26 +246,26 @@ class CountedLedger:
         self, action: Action, probe: JsonObject | None, undo: JsonObject | None
     ) -> Begun | Failure:
         return await self.counter.around(
-            "ledger.begin", lambda: self.inner.begin(action, probe, undo)
+            "effects.begin", lambda: self.inner.begin(action, probe, undo)
         )
 
     async def finish(self, effect_id: int, result: EffectResult) -> None | Failure:
         return await self.counter.around(
-            f"ledger.finish {result.outcome}",
+            f"effects.finish {result.outcome}",
             lambda: self.inner.finish(effect_id, result),
         )
 
     async def resolve(self, effect_id: int, outcome: Outcome) -> None | Failure:
         return await self.counter.around(
-            "ledger.resolve", lambda: self.inner.resolve(effect_id, outcome)
+            "effects.resolve", lambda: self.inner.resolve(effect_id, outcome)
         )
 
     async def unresolved(self) -> tuple[Effect, ...] | Failure:
-        return await self.counter.around("ledger.unresolved", self.inner.unresolved)
+        return await self.counter.around("effects.unresolved", self.inner.unresolved)
 
     async def effects_of(self, session_id: str) -> tuple[Effect, ...] | Failure:
         return await self.counter.around(
-            "ledger.effects_of", lambda: self.inner.effects_of(session_id)
+            "effects.effects_of", lambda: self.inner.effects_of(session_id)
         )
 
 

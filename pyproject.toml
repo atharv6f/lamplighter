@@ -53,11 +53,12 @@ testpaths = ["tests"]
 # about 700 MB once installed, tests marked "container" need Docker, and
 # tests marked "mac" run programs only macOS has, and tests marked
 # "live_local" need the model server on this Mac running, and tests marked
-# "slow" run a property over many more cases, so the default run leaves all
-# eight out. "-m live", "-m crash", "-m sandbox", "-m phoenix",
-# "-m container", "-m mac", "-m live_local" or "-m slow" on the command line
-# runs them.
-addopts = "-m 'not live and not crash and not sandbox and not phoenix and not container and not mac and not live_local and not slow'"
+# "slow" run a property over many more cases, and tests marked "sim" kill
+# the chat at every write of the crash table, so the default run leaves all
+# nine out. "-m live", "-m crash", "-m sandbox", "-m phoenix",
+# "-m container", "-m mac", "-m live_local", "-m slow" or "-m sim" on the
+# command line runs them.
+addopts = "-m 'not live and not crash and not sandbox and not phoenix and not container and not mac and not live_local and not slow and not sim'"
 markers = [
     "live: calls the real Anthropic API and needs ANTHROPIC_API_KEY",
     "crash: kills a process that writes to a real store, 200 times",
@@ -67,6 +68,7 @@ markers = [
     "mac: runs programs only macOS has at their paths, such as /usr/sbin/lsof",
     "live_local: calls the model server on this Mac, which must be running",
     "slow: runs a property test over many more random cases",
+    "sim: kills the chat at every write of the crash table, which CI splits with --part",
 ]
 
 [tool.importlinter]

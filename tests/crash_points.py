@@ -11,6 +11,8 @@ log has one point per event type, such as `log.append:tool_intent`.
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+from lamplighter.ports import ActionClass
+
 
 @dataclass(frozen=True, slots=True)
 class Write:
@@ -107,3 +109,49 @@ EVENT_TYPES: frozenset[str] = frozenset(
         "approval_superseded",
     }
 )
+
+ALL_CLASSES: frozenset[ActionClass] = frozenset(
+    {"read", "reversible_write", "compensable", "irreversible", "external_message"}
+)
+_CHANGES = ALL_CLASSES - {"read"}
+
+# The points on a tool call's path, from the reply that names the call to
+# the result that answers it, and the classes whose path reaches each. The
+# question's points are those of a call that asks for your yes, and
+# `effects.resolve` is reached when a change with a probe cannot say
+# whether it happened.
+PATH_POINTS: Mapping[str, frozenset[ActionClass]] = {
+    "log.append:model_response": ALL_CLASSES,
+    "tools.call": frozenset({"read"}),
+    "effects.begin": _CHANGES,
+    "log.append:tool_intent": ALL_CLASSES,
+    "log.append:approval_asked": ALL_CLASSES,
+    "outbox.enqueue": ALL_CLASSES,
+    "outbox.start_send": ALL_CLASSES,
+    "channel.send": ALL_CLASSES,
+    "outbox.mark_sent": ALL_CLASSES,
+    "inbox.accept": ALL_CLASSES,
+    "log.append:approval_answered": ALL_CLASSES,
+    "inbox.mark_routed": ALL_CLASSES,
+    "log.append:approval_expired": ALL_CLASSES,
+    "tools.apply": _CHANGES,
+    "effects.finish": _CHANGES,
+    "effects.resolve": frozenset({"reversible_write", "compensable"}),
+    "log.append:tool_result": ALL_CLASSES,
+}
+
+_POINTS = {f"{write.short}.{write.method}" for write in WRITES}
+
+
+def points_of(name: str) -> tuple[str, ...]:
+    """Give the crash points a counted call reaches: none for a read.
+
+    A counted call is named by its point, then a space and a detail, such as
+    `tools.apply put`. A call of the log's `append` names the types of its
+    batch, such as `log.append run_started,user_message`, and reaches the
+    point of each.
+    """
+    point, _, detail = name.partition(" ")
+    if point == "log.append":
+        return tuple(f"log.append:{kind}" for kind in detail.split(","))
+    return (point,) if point in _POINTS else ()
