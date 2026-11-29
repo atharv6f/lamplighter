@@ -8,6 +8,7 @@ recall that gives a tainted item marks its own result tainted.
 
 from collections.abc import Sequence
 
+from lamplighter.core.memory_replies import MOST_FORGET_REASON_CHARS
 from lamplighter.core.memory_settings import MemorySettings
 from lamplighter.ports import (
     MEMORY_TYPES,
@@ -31,7 +32,6 @@ DEFAULT_RECALL = 5
 # which the gate refuses with a line that says why.
 _MOST_ID_CHARS = 20
 _MOST_QUERY_CHARS = 500
-_MOST_FORGET_REASON_CHARS = 200
 # The longest result is a recall of 20 items of at most 300 characters,
 # each with a naming line and perhaps the wrapper for outside text.
 _OUTPUT_CAP = 26_000
@@ -120,7 +120,7 @@ def memory_specs(settings: MemorySettings) -> tuple[ToolSpec, ToolSpec, ToolSpec
             "properties": {
                 "id": _text("The id of the memory.", _MOST_ID_CHARS),
                 "reason": _text(
-                    "Why it is forgotten, in a few words.", _MOST_FORGET_REASON_CHARS
+                    "Why it is forgotten, in a few words.", MOST_FORGET_REASON_CHARS
                 ),
             },
             "required": ["id", "reason"],

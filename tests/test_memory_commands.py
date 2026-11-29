@@ -232,6 +232,23 @@ def test_review_yes_approves_the_item_and_retires_the_one_it_replaces() -> None:
     assert ran.code == 0
 
 
+def test_review_names_only_a_replaced_item_that_is_still_in_use() -> None:
+    gone = item(OLD.id, OLD.text, "forgotten", reason="forgotten: x")
+    ran = run(["review"], (gone, HELD), typed=["yes"])
+    assert "Yes also retires" not in ran.out
+    assert ran.item(gone.id) == gone
+    assert ran.item(HELD.id).status == "active"
+
+
+def test_review_never_retires_a_shared_item_named_by_a_private_one() -> None:
+    # The gate refuses such a correction, but a hand edit can make one.
+    mine = dataclasses.replace(HELD, private=True)
+    ran = run(["review"], (OLD, mine), typed=["yes"])
+    assert "Yes also retires" not in ran.out
+    assert ran.item(OLD.id) == OLD
+    assert ran.item(mine.id).status == "active"
+
+
 def test_review_no_refuses_and_skip_or_any_other_line_leaves_it() -> None:
     ran = run(["review"], (OLD, HELD), typed=["no"])
     assert (ran.item(HELD.id).status, ran.item(HELD.id).reason) == (
@@ -343,6 +360,16 @@ def test_add_retires_a_held_copy_from_a_private_session_too() -> None:
     assert ran.item(held.id).status == "replaced"
 
 
+def test_add_of_a_fact_a_private_item_holds_saves_one_every_session_sees() -> None:
+    mine = by_command("m-0000000000cc", "Sam plays the cello.", private=True)
+    ran = run(["add", "user", "Sam plays the cello."], (mine,))
+    (new_id,) = [key for key in ran.store.by_id if key != mine.id]
+    new = ran.item(new_id)
+    assert (new.status, new.private) == ("active", False)
+    assert ran.item(mine.id) == mine
+    assert ran.out.startswith(f"Saved {new_id}.")
+
+
 def test_add_of_a_saved_fact_confirms_it() -> None:
     ran = run(["add", "user", FISH.text], (FISH,))
     assert ran.out == (
@@ -386,6 +413,17 @@ def from_session(item_id: str, status: MemoryStatus = "active") -> MemoryItem:
     return item(item_id, f"Sam fact {item_id}.", status, session_id="s-9d9d")
 
 
+def test_forget_refuses_a_reason_too_long_before_it_reads_the_store() -> None:
+    ran = run(["forget", FISH.id, "x" * 201], (FISH,))
+    assert (ran.code, ran.errors) == (
+        1,
+        "Not forgotten: the reason is over 200 characters.\n",
+    )
+    assert ran.item(FISH.id) == FISH
+    ran = run(["forget", FISH.id, "x" * 200], (FISH,))
+    assert ran.item(FISH.id).reason == "forgotten: " + "x" * 200
+
+
 def test_forget_session_asks_once_and_forgets_each_item_in_use_or_held() -> None:
     kept = from_session("m-0000000000c3", "rejected")
     chosen = (
@@ -426,6 +464,18 @@ def test_upkeep_asks_only_about_items_in_use() -> None:
     # The held item is not in use, so only the one it would replace is asked.
     assert ran.asked == ["Keep? yes / no / skip "]
     assert ran.item(HELD.id) == HELD
+
+
+def test_upkeep_asks_about_twenty_items_at_most_oldest_first() -> None:
+    later = NOW + timedelta(days=91)
+    old = [
+        by_command(f"m-0000000001{number:02x}", f"Sam fact {number}.")
+        for number in range(21)
+    ]
+    ran = run(["upkeep"], old, typed=["skip"] * 21, now=later)
+    assert ran.asked == ["Keep? yes / no / skip "] * 20
+    # They were all confirmed at once, so the last id is the one left out.
+    assert old[-1].id not in ran.out and old[-2].id in ran.out
 
 
 def test_upkeep_leaves_an_item_confirmed_within_its_days() -> None:

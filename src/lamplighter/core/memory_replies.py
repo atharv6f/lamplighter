@@ -60,6 +60,8 @@ FORGET_TEXT = (
     " the session where it was learned until that session is deleted."
 )
 NO_MATCH = "No memory matches. Try other words for the same thing."
+# The most characters of your reason to forget an item, as the item keeps it.
+MOST_FORGET_REASON_CHARS = 200
 
 
 def remember_text(decision: Decision, replaces: str | None, most: int) -> str:
@@ -121,7 +123,16 @@ def recall_text(found: Sequence[MemoryItem]) -> str:
 def forget_reason_problem(
     why: str, looks_secret: Callable[[str], str | None]
 ) -> str | None:
-    """Give why a reason to forget is refused, or None: a hidden mark or a secret."""
+    """Give why a reason to forget is refused, or None.
+
+    A reason may be too long, or hold a hidden mark or a secret. It is
+    checked before the store is read, so a forget refused for its reason
+    never gets as far as the store's own item rules.
+    """
+    if len(why) > MOST_FORGET_REASON_CHARS:
+        return (
+            f"Not forgotten: the reason is over {MOST_FORGET_REASON_CHARS} characters."
+        )
     hidden = hidden_character(why)
     if hidden is not None:
         return (

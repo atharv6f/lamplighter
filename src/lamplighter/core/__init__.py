@@ -22,7 +22,13 @@ from lamplighter.core.event_types import (
 )
 from lamplighter.core.intake import run_intake, take
 from lamplighter.core.memory_day import MemoryDay
-from lamplighter.core.memory_gate import Candidate, Decision, gate, twins
+from lamplighter.core.memory_gate import (
+    Candidate,
+    Decision,
+    gate,
+    reaches_as_far,
+    twins,
+)
 from lamplighter.core.memory_index import index_order
 from lamplighter.core.memory_moves import (
     approved,
@@ -88,6 +94,7 @@ __all__ = [
     "Candidate",
     "Decision",
     "gate",
+    "reaches_as_far",
     "twins",
     "approved",
     "confirmed",
