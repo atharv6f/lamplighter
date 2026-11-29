@@ -103,22 +103,23 @@ class JobTicker:
         kept = None if isinstance(last_good, OSError) else last_good
         if isinstance(data, OSError):
             # A file that cannot be read is not a file with no jobs: the
-            # last good copy is in force until it can be.
+            # last good copy is in force until it can be, and is not saved
+            # again from itself.
             outcome = first_reading(kept, None, limits)
+            await self._took(outcome.reading, outcome.tell, None)
         else:
             outcome = first_reading(data, kept, limits)
-        return await self._took(outcome.reading, outcome.tell, outcome.last_good)
+            await self._took(outcome.reading, outcome.tell, outcome.last_good)
+        return None
 
     async def tick(self) -> Failure | None:
         """Read the file, write the tick's rows, then start and settle each open row."""
         parts = self._parts
         data = self._read(parts.folder / JOBS_FILE)
-        failed = None
         if not isinstance(data, OSError):
             outcome = next_reading(self.reading, data, parts.limits)
-            failed = await self._took(outcome.reading, outcome.tell, outcome.last_good)
-        if failed is None:
-            failed = await self._record()
+            await self._took(outcome.reading, outcome.tell, outcome.last_good)
+        failed = await self._record()
         if failed is None:
             failed = await self._start_and_settle()
         parts.wake()
@@ -137,7 +138,7 @@ class JobTicker:
 
     async def _took(
         self, reading: JobsReading, tell: bool, last_good: bytes | None
-    ) -> Failure | None:
+    ) -> None:
         self.reading = reading
         if last_good is not None:
             try:
@@ -151,7 +152,6 @@ class JobTicker:
         if tell and reading.problem is not None:
             _log.warning("%s", reading.problem)
             await self._parts.tell(PROBLEM_NOTICE)
-        return None
 
     async def _record(self) -> Failure | None:
         ledger = self._parts.ledger
@@ -206,6 +206,13 @@ class JobTicker:
         if isinstance(put, Failure) or put is not None:
             return put if isinstance(put, Failure) else None
         job, _ = job_of(row)
+        told = await self._refusal_told(row)
+        if isinstance(told, Failure):
+            return told
+        if told:
+            # A kill came between the notice and the move: finish the
+            # refusal, even if the model has come up since.
+            return await self._move_refused(row)
         if job.private and not await self._local_model_answers():
             return await self._refuse(row)
         accepted = await parts.inbox.accept(job_inbound(row))
@@ -217,9 +224,17 @@ class JobTicker:
                 return True
         return False
 
+    async def _refusal_told(self, row: OccurrenceRow) -> bool | Failure:
+        session_id = row.session_id or ""
+        rows = await self._parts.outbox.rows_of(session_id)
+        if isinstance(rows, Failure):
+            return rows
+        notice_id = job_notice_out_id(session_id, row.key)
+        return any(found.out_id == notice_id for found in rows)
+
     async def _refuse(self, row: OccurrenceRow) -> Failure | None:
         # The notice goes in before the move, so a kill between them sends
-        # it once and refuses the row at the next tick.
+        # it once, and the next tick finds it and only moves the row.
         parts = self._parts
         job, zone = job_of(row)
         due = _local_minute(row.due_at, zone.key)
@@ -233,8 +248,11 @@ class JobTicker:
         queued = await parts.outbox.enqueue(notice)
         if isinstance(queued, Failure):
             return queued
-        at = utc_text(parts.clock.now())
-        return await parts.ledger.move(row.key, "refused", "local_model_down", at)
+        return await self._move_refused(row)
+
+    async def _move_refused(self, row: OccurrenceRow) -> Failure | None:
+        at = utc_text(self._parts.clock.now())
+        return await self._parts.ledger.move(row.key, "refused", "local_model_down", at)
 
     async def _settle(self, row: OccurrenceRow) -> Failure | None:
         parts = self._parts
@@ -275,15 +293,18 @@ def job_settings(config: Config, row: OccurrenceRow) -> Config:
     """Give the settings a job's runs keep: the file's, with the job's budgets and wait.
 
     The job is the one its row holds, as it was when the row was written,
-    so a change to the jobs file never changes a run already claimed. The
-    wait is in the config id, as every run setting is.
+    so a change to the jobs file never changes a run already claimed. A
+    budget is never above the run setting in force: the row holds the
+    setting of when it was written, which may since have been lowered.
+    The wait is in the config id, as every run setting is.
     """
     job, _ = job_of(row)
+    limits = config.run
     run = dataclasses.replace(
-        config.run,
-        max_steps=job.max_steps,
-        max_seconds=job.max_seconds,
-        max_micro_dollars=job.max_micro_dollars,
+        limits,
+        max_steps=min(job.max_steps, limits.max_steps),
+        max_seconds=min(job.max_seconds, limits.max_seconds),
+        max_micro_dollars=min(job.max_micro_dollars, limits.max_micro_dollars),
     )
     policy = dataclasses.replace(config.policy, approval_minutes=job.wait_hours * 60)
     return dataclasses.replace(config, run=run, policy=policy)
@@ -295,8 +316,13 @@ def job_spec(
     tooling: Tooling,
     private_tooling: Tooling,
     code_revision: str,
+    session_private: bool,
 ) -> RunSpec:
-    """Give a job's run spec: its settings, and the private tools if it is private."""
-    private = job_of(row)[0].private
+    """Give a job's run spec: its settings, and the private tools if it is private.
+
+    It is private when the job is, or when the session has become private,
+    as when you attach to it with --private.
+    """
+    private = job_of(row)[0].private or session_private
     each = private_tooling if private else tooling
     return run_spec(job_settings(config, row), each, code_revision, private)

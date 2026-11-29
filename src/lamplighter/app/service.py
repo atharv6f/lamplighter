@@ -424,8 +424,11 @@ class _Service:
             True: run_spec(self._config, private, parts.code_revision, True),
         }
 
-        def spec_of_job(row: OccurrenceRow) -> RunSpec:
-            return job_spec(self._config, row, tooling, private, parts.code_revision)
+        def spec_of_job(row: OccurrenceRow, session_private: bool) -> RunSpec:
+            revision = parts.code_revision
+            return job_spec(
+                self._config, row, tooling, private, revision, session_private
+            )
 
         worker = Worker(
             WorkerParts(

@@ -44,7 +44,8 @@ class WorkerParts:
 
     `deps` and `spec(private)` are for an ordinary session. `private_deps`
     has the web closed, for a session that is private. A job's session
-    runs on `job_spec(row)`, built from the job its row holds, and
+    runs on `job_spec(row, private)`, built from the job its row holds and
+    private when the session is, and
     `settled(row)` is called after each of its turns. `pick` gives the
     channel to show a session's progress through, as the sender's does.
     `zone` is the one your times are shown in.
@@ -54,7 +55,7 @@ class WorkerParts:
     private_deps: Deps
     spec: Callable[[bool], RunSpec]
     jobs: JobSessions
-    job_spec: Callable[[OccurrenceRow], RunSpec]
+    job_spec: Callable[[OccurrenceRow, bool], RunSpec]
     settled: Callable[[OccurrenceRow], Awaitable[Failure | None]]
     ready: ReadySessions
     questions: OpenQuestions
@@ -167,13 +168,16 @@ class Worker:
         if isinstance(job, Failure):
             return job
         private = session_is_private(events) or any(row.private for row in rows)
-        spec = parts.spec(private) if job is None else parts.job_spec(job)
+        spec = parts.spec(private) if job is None else parts.job_spec(job, private)
         deps = parts.private_deps if private else parts.deps
         name = await self._channel_name(session_id, rows)
         if isinstance(name, Failure):
             return name
         progress = None if private else self._progress_channel(session_id, name)
         turned = await self._turn_shown(session_id, spec, deps, name, progress)
+        if isinstance(turned, TurnEnd):
+            # Its run is over, so its due time places nothing any more.
+            self._due.pop(session_id, None)
         failed = await self._after(session_id, turned)
         if failed is not None or job is None:
             return failed

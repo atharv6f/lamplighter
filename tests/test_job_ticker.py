@@ -1,6 +1,7 @@
 """The jobs part of a tick: the file in force, the rows, runs started and settled."""
 
 import asyncio
+import dataclasses
 import logging
 from collections.abc import Coroutine
 from datetime import timedelta
@@ -42,6 +43,7 @@ from lamplighter.ports import (
     out_id_for,
 )
 from tests.fake_clock import FakeClock
+from tests.kill_kit import Killed
 from tests.run_history import History
 from tests.service_kit import service_config
 from tests.stub_tools import StubTools
@@ -215,6 +217,32 @@ def test_a_private_job_with_the_local_model_down_is_refused_and_says_so(
     )
 
 
+def test_a_kill_after_the_not_run_notice_still_refuses_once_the_model_is_up(
+    tmp_path: Path,
+) -> None:
+    jobs = Jobs(tmp_path, up=False)
+    jobs.write(HEAD + PRIVATE)
+    started(jobs)
+    move = jobs.ledger.move
+
+    async def killed(*args: Any) -> None | Failure:
+        jobs.ledger.move = move  # type: ignore[method-assign]  # one kill only
+        raise Killed
+
+    jobs.ledger.move = killed  # type: ignore[method-assign]  # a kill
+    jobs.at(5)
+    with pytest.raises(Killed):
+        run(jobs.ticker.tick())
+    # The model came up while the service was down.
+    jobs.health.up = True
+    jobs.tick()
+    (row,) = jobs.rows()
+    assert (row.state, row.reason) == ("refused", "local_model_down")
+    assert run(jobs.inbox.pending()) == ()
+    due = run(jobs.outbox.due())
+    assert not isinstance(due, Failure) and len(due) == 1
+
+
 def test_a_private_job_with_the_local_model_up_runs(tmp_path: Path) -> None:
     jobs = Jobs(tmp_path)
     jobs.write(HEAD + PRIVATE)
@@ -365,12 +393,28 @@ def test_a_row_already_settled_is_not_settled_again(tmp_path: Path) -> None:
 
 def test_a_job_s_runs_keep_its_budgets_and_its_wait(tmp_path: Path) -> None:
     config = service_config(tmp_path)
-    row = job_row("wait_hours = 3", "max_steps = 7", "max_seconds = 60")
+    fields = ("wait_hours = 3", "max_steps = 7", "max_seconds = 60")
+    row = job_row(*fields, "max_dollars = 0.25")
     settings = job_settings(config, row)
     assert settings.policy.approval_minutes == 180
     assert (settings.run.max_steps, settings.run.max_seconds) == (7, 60)
-    assert settings.run.max_micro_dollars == 1_000_000
+    assert settings.run.max_micro_dollars == 250_000
     assert settings.run.model_max_output == config.run.model_max_output
+
+
+def test_a_job_s_budgets_never_pass_the_run_settings_now_in_force(
+    tmp_path: Path,
+) -> None:
+    # The row holds the run's budgets of when it was written, then the
+    # settings are lowered before its run starts.
+    config = service_config(tmp_path)
+    row = job_row("max_steps = 7")
+    lowered = dataclasses.replace(
+        config.run, max_steps=5, max_seconds=30, max_micro_dollars=200_000
+    )
+    settings = job_settings(dataclasses.replace(config, run=lowered), row)
+    assert settings.run.max_steps == 5
+    assert (settings.run.max_seconds, settings.run.max_micro_dollars) == (30, 200_000)
 
 
 class OneTool(StubTools):
@@ -390,9 +434,14 @@ def test_a_private_job_runs_on_the_private_tools(tmp_path: Path) -> None:
         (("private = true", 'channel = "terminal"'), private_tooling, True),
     ):
         row = job_row(*fields)
-        spec = job_spec(config, row, tooling, private_tooling, "rev")
+        spec = job_spec(config, row, tooling, private_tooling, "rev", False)
         expected = run_spec(job_settings(config, row), each, "rev", private)
         assert (spec.config_id, spec.private) == (expected.config_id, private)
+    # A session made private keeps the job's run private too.
+    row = job_row()
+    spec = job_spec(config, row, tooling, private_tooling, "rev", True)
+    expected = run_spec(job_settings(config, row), private_tooling, "rev", True)
+    assert (spec.config_id, spec.private) == (expected.config_id, True)
     # The two tools differ, so the check above tells them apart.
     ordinary = run_spec(config, tooling, "rev", True)
     assert (

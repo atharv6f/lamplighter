@@ -108,7 +108,7 @@ class Service:
         self.questions = OpenQuestions()
         self.ledger = InMemoryJobLedger()
         self.settled: list[OccurrenceRow] = []
-        self.job_specs: list[OccurrenceRow] = []
+        self.job_specs: list[tuple[OccurrenceRow, bool]] = []
         channels = SessionChannels(self.loop.log, JobSessions(self.ledger))
         self.sender = Sender(
             SenderParts(
@@ -139,8 +139,8 @@ class Service:
             )
         )
 
-    def job_spec(self, row: OccurrenceRow) -> RunSpec:
-        self.job_specs.append(row)
+    def job_spec(self, row: OccurrenceRow, private: bool) -> RunSpec:
+        self.job_specs.append((row, private))
         return self.spec
 
     async def settle(self, row: OccurrenceRow) -> Failure | None:
@@ -542,9 +542,23 @@ def test_a_job_s_brief_runs_on_its_job_s_spec_after_other_work_and_is_settled() 
     assert asyncio.run(scenario()) == ["sess-other", JOB_SESSION]
     # The job's reply goes where its job says, on its job's spec.
     assert [out.session_id for out in made.phone.sent] == [JOB_SESSION]
-    assert made.job_specs == [row]
+    assert made.job_specs == [(row, False)]
     assert made.specs == [False]
     assert made.settled == [row]
+
+
+def test_a_private_line_in_a_job_s_session_makes_its_run_private() -> None:
+    made = service()
+    row = job_row()
+
+    async def scenario() -> None:
+        assert await made.ledger.record_tick((row,), {}, ()) is None
+        typed = chat("t1", JOB_SESSION, "terminal", AFTER_CLAIM)
+        await made.say(dataclasses.replace(typed, private=True))
+        await made.work_until(lambda: bool(made.job_specs))
+
+    asyncio.run(scenario())
+    assert made.job_specs[0] == (row, True)
 
 
 def test_a_job_s_session_left_open_by_a_kill_still_goes_after_other_work() -> None:
