@@ -24,6 +24,8 @@ from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.probe_set import ProbeSet
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.core import (
+    COMPACTION,
+    MODEL_RESPONSE,
     PROBE_KINDS,
     Deps,
     Observers,
@@ -36,6 +38,7 @@ from lamplighter.core import (
     probe_passes,
     run_summary,
     run_turn,
+    saved_cost,
 )
 from lamplighter.ports import (
     BlobStore,
@@ -104,7 +107,9 @@ class ProbeResult:
 
     `reply` and `queries` are kept for a made-up set only, and are None
     for a set drawn from your own facts, so its results hold no fact of
-    yours. `micro_dollars` is None when a reply had no price.
+    yours. `micro_dollars` is what the replies with a price cost, and
+    `priced` says whether every reply had one, so a run of a model with no
+    price still counts what the priced replies cost.
     """
 
     probe_id: str
@@ -113,7 +118,8 @@ class ProbeResult:
     passed: bool
     run_reason: str | None
     recall_calls: int
-    micro_dollars: int | None
+    micro_dollars: int
+    priced: bool
     reply: str | None
     queries: tuple[str, ...] | None
 
@@ -127,6 +133,15 @@ async def run_probes(parts: ProbeParts, request: ProbeRequest) -> int:
         parts.errors.write(
             "The probe set runs with memory enabled in both arms,"
             " and these settings have it off.\n"
+        )
+        return 1
+    own = request.config.own.files
+    if request.probe_set.made_up and own:
+        parts.errors.write(
+            "A made-up probe set keeps each reply in its results, so its settings"
+            f" must read nothing from your own folder, and these read {len(own)}"
+            f" files from {request.config.context.own_dir}. Use"
+            " bench/memory/lamplighter.toml.\n"
         )
         return 1
     problem = await _seed_problem(parts, request.probe_set.seed, request.folder)
@@ -162,9 +177,10 @@ def passes_line(arm: Arm, results: Sequence[ProbeResult]) -> str:
         f" of {sum(r.kind == kind for r in results)}"
         for kind in PROBE_KINDS
     ]
-    return (
-        f"Memory {arm}: " + ", ".join(counts) + f". Cost {_dollars(_spent(results))}."
-    )
+    # A reply with no price adds nothing, so the cost is then a least.
+    least = "" if all(result.priced for result in results) else "at least "
+    spent = _dollars(_spent(results))
+    return f"Memory {arm}: " + ", ".join(counts) + f". Cost {least}{spent}."
 
 
 async def _seed_problem(parts: ProbeParts, seed: Path, folder: Path) -> str | None:
@@ -284,6 +300,11 @@ async def _session(
     summary = run_summary(events)
     answer = probe_answer(events)
     kept = request.probe_set.made_up
+    costs = [
+        saved_cost(event.payload)
+        for event in events
+        if event.type in (MODEL_RESPONSE, COMPACTION)
+    ]
     return ProbeResult(
         probe_id=probe.id,
         kind=probe.kind,
@@ -291,7 +312,8 @@ async def _session(
         passed=probe_passes(probe, answer.reply),
         run_reason=None if summary is None else summary.reason,
         recall_calls=answer.recall_calls,
-        micro_dollars=None if summary is None else summary.micro_dollars,
+        micro_dollars=sum(cost or 0 for cost in costs),
+        priced=None not in costs,
         reply=answer.reply[:MOST_REPLY_CHARS] if kept else None,
         queries=answer.queries if kept else None,
     )
@@ -348,6 +370,7 @@ def _results_json(
             for kind in PROBE_KINDS
         },
         "micro_dollars": _spent(results),
+        "priced": all(result.priced for result in results),
         "results": [_result_json(result) for result in results],
     }
 
@@ -361,6 +384,7 @@ def _result_json(result: ProbeResult) -> JsonObject:
         "run_reason": result.run_reason,
         "recall_calls": result.recall_calls,
         "micro_dollars": result.micro_dollars,
+        "priced": result.priced,
     }
     if result.reply is not None and result.queries is not None:
         shown["reply"] = result.reply
@@ -376,7 +400,7 @@ def _write(path: Path, results: JsonObject) -> None:
 
 
 def _spent(results: Sequence[ProbeResult]) -> int:
-    return sum(result.micro_dollars or 0 for result in results)
+    return sum(result.micro_dollars for result in results)
 
 
 def _dollars(micro_dollars: int) -> str:

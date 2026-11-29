@@ -11,6 +11,7 @@ from lamplighter.core.day_report import DayReport
 from lamplighter.core.delivery import deliver_due
 from lamplighter.core.event_types import (
     CANCELLED,
+    COMPACTION,
     LIMIT_HIT,
     MODEL_REQUEST,
     MODEL_RESPONSE,
@@ -85,7 +86,7 @@ from lamplighter.core.run_spec import RunSettings, RunSpec
 from lamplighter.core.run_summary import RunSummary, run_summary
 from lamplighter.core.run_turn import run_turn
 from lamplighter.core.running_sessions import RunningSessions
-from lamplighter.core.saved_facts import TokenCounts
+from lamplighter.core.saved_facts import TokenCounts, saved_cost
 from lamplighter.core.secret_shapes import secret_shape
 from lamplighter.core.session_front import session_front
 from lamplighter.core.session_privacy import session_is_private
@@ -134,6 +135,7 @@ __all__ = [
     "SESSION_STARTED",
     "SPAN_LAYOUT",
     "TOOL_INTENT",
+    "COMPACTION",
     "MODEL_RESPONSE",
     "TOOL_RESULT",
     "DayReport",
@@ -168,6 +170,7 @@ __all__ = [
     "run_summary",
     "RunSummary",
     "TokenCounts",
+    "saved_cost",
     "ask_health",
     "project_while_open",
     "rebuild_messages",

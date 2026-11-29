@@ -333,6 +333,63 @@ def test_settings_with_memory_off_are_refused(tmp_path: Path) -> None:
     assert probing.model.requests == []
 
 
+def with_own_files(config: Config) -> Config:
+    # As if the settings' own folder held an AGENTS.md of yours.
+    own = dataclasses.replace(config.own, files=(("AGENTS.md", "a" * 64),))
+    return dataclasses.replace(config, own=own)
+
+
+def test_a_made_up_set_with_settings_that_read_your_folder_is_refused(
+    tmp_path: Path,
+) -> None:
+    # Its results keep each reply, which could repeat words of yours.
+    probing = Probing(tmp_path)
+    probing.seeded()
+    assert probing.run("on", config=with_own_files(probing.config)) == 1
+    assert probing.errors.getvalue() == (
+        "A made-up probe set keeps each reply in its results, so its settings"
+        " must read nothing from your own folder, and these read 1 files from"
+        f" {probing.config.context.own_dir}. Use bench/memory/lamplighter.toml.\n"
+    )
+    assert probing.model.requests == []
+
+
+def test_a_set_of_your_own_may_read_your_folder(tmp_path: Path) -> None:
+    probing = Probing(tmp_path, made_up=False)
+    probing.seeded()
+    assert probing.run("on", config=with_own_files(probing.config)) == 0
+
+
+def unpriced_first(request: ModelRequest) -> ScriptedReply:
+    """Read a note with no price on the first reply, then answer as the oracle."""
+    called = any(
+        isinstance(part, ToolResultPart)
+        for message in request.messages
+        for part in message.parts
+    )
+    if not called:
+        note = ToolCallPart(id="c0", name="recall", arguments={"query": "note"})
+        # A count the model left out leaves the reply with no price.
+        unknown = dataclasses.replace(USAGE, cache_read=None)
+        return ScriptedReply((note,), "tool_calls", unknown)
+    return oracle(request)
+
+
+def test_a_run_with_a_reply_of_no_price_still_counts_the_priced_ones(
+    tmp_path: Path,
+) -> None:
+    probing = Probing(tmp_path)
+    probing.seeded()
+    probing.model = ModelByRequest(unpriced_first)
+    assert probing.run("on", budget_micro_dollars=1) == 1
+    # The first run cost something, so no second run started.
+    (first,) = probing.by_id().values()
+    assert isinstance(first["micro_dollars"], int) and first["micro_dollars"] > 0
+    assert first["priced"] is False
+    assert probing.written()["priced"] is False
+    assert "Cost at least $" in probing.out.getvalue()
+
+
 def test_no_run_starts_once_the_budget_is_spent(tmp_path: Path) -> None:
     probing = Probing(tmp_path)
     probing.seeded()
