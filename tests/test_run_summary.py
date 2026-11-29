@@ -33,7 +33,7 @@ def three_runs() -> MadeUpLog:
 
 
 def report_line(events: list[Event], start: str) -> str:
-    counts = DayReport(DAY)
+    counts = DayReport(DAY, None)
     for event in events:
         counts.count(event)
     return next(line for line in counts.lines() if line.startswith(start))

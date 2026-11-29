@@ -1,8 +1,9 @@
 """The ports one call of the loop uses, handed in together."""
 
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 
+from lamplighter.core.day_tally import CapsReached, never_reached
 from lamplighter.core.observers import Observers
 from lamplighter.core.running_sessions import RunningSessions
 from lamplighter.ports import (
@@ -10,6 +11,7 @@ from lamplighter.ports import (
     Clock,
     EffectLedger,
     EventLog,
+    Failure,
     HealthCheck,
     IdSource,
     Inbox,
@@ -17,6 +19,7 @@ from lamplighter.ports import (
     ModelClient,
     Outbox,
     ToolProvider,
+    Undoer,
 )
 
 
@@ -32,7 +35,11 @@ class Deps:
     a text breaks that keeps it out of memory, a secret in use or the shape
     of one, or gives None. `observers`, `running` and `looks_secret` are not
     ports. They touch nothing outside the process, and `running` is shared
-    by the whole of it.
+    by the whole of it. `daily_cap` gives the daily caps reached so far,
+    read before every model call. A caller with no daily caps leaves it
+    out. `undoer` puts the work folder's paths back for an undo you said
+    yes to. A caller that never undoes, such as a trial of the bench,
+    leaves it out.
     """
 
     log: EventLog
@@ -49,3 +56,5 @@ class Deps:
     observers: Observers
     running: RunningSessions
     looks_secret: Callable[[str], str | None]
+    daily_cap: Callable[[], Awaitable[CapsReached | Failure]] = never_reached
+    undoer: Undoer | None = None

@@ -3,6 +3,8 @@
 from typing import Any, cast
 
 from lamplighter.core import ContextSettings, NamedModel, Prices, Reply, Route
+from lamplighter.core.check_step import verdict_payload
+from lamplighter.core.claim_check import claim_check
 from lamplighter.core.event_types import READ_VERSION
 from lamplighter.core.policy import Rule
 from lamplighter.core.run_spec import RunSpec
@@ -12,6 +14,7 @@ from lamplighter.ports import (
     Failure,
     Inbound,
     InboxEntry,
+    JobResult,
     JsonObject,
     Message,
     Part,
@@ -219,10 +222,16 @@ class History:
         self.said(text, native_id)
         return self
 
-    def said(self, text: str, native_id: str) -> Event:
+    def said(self, text: str, native_id: str, outside: bool = False) -> Event:
         return self.add(
             "user_message",
-            {"text": text},
+            {
+                "text": text,
+                "outside": outside,
+                "sent_at": AT,
+                "received_at": AT,
+                "job_id": None,
+            },
             event_id=inbound_event_id("terminal", native_id),
         )
 
@@ -337,6 +346,13 @@ class History:
         self.intent(made)
         self.result(made, text)
 
+    def checked(self) -> Event:
+        """Save the verdict of the claim check on a run that changed nothing."""
+        verdict = claim_check(
+            JobResult(self.session, self.run_id or "", "", (), None, 0)
+        )
+        return self.add("check_verdict", verdict_payload(verdict))
+
     def ready(
         self, text: str = "Done.", reason: str = "done", detail: str = ""
     ) -> Event:
@@ -355,5 +371,6 @@ class History:
         """A whole run that ends with a final text."""
         self.request()
         self.reply(TextPart(text=text))
+        self.checked()
         self.ready(text)
         self.end()

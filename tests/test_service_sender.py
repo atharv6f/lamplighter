@@ -1,0 +1,398 @@
+"""The service's sender: each session's messages to its own channel, in order."""
+
+import asyncio
+import hashlib
+import logging
+from collections.abc import AsyncGenerator, Coroutine
+from dataclasses import dataclass, field
+
+import pytest
+
+from lamplighter.adapters.in_memory import (
+    InMemoryEventLog,
+    InMemoryJobLedger,
+    InMemoryOutbox,
+)
+from lamplighter.core.event_types import SESSION_STARTED
+from lamplighter.core.job_sessions import JobSessions
+from lamplighter.core.sender import HELD_PRIVATE, Sender, SenderParts
+from lamplighter.core.session_channels import SessionChannels
+from lamplighter.ports import (
+    RUN_STARTED,
+    Capabilities,
+    Channel,
+    DeliveryReceipt,
+    EventLog,
+    Failure,
+    FailureKind,
+    Inbound,
+    NewEvent,
+    Outbound,
+    OutboxRow,
+    utc_text,
+)
+from tests.fake_clock import START, FakeClock
+from tests.loop_kit import MAX_RECORD_BYTES
+
+PHONE = Capabilities(buttons=True, edits=True, leaves_mac=True)
+SCREEN = Capabilities(buttons=False, edits=False, leaves_mac=False)
+TG = "sess-telegram"
+TERM = "sess-terminal"
+
+
+@dataclass
+class Shown:
+    """A channel that shows what it is sent, or answers with the failures given."""
+
+    capabilities: Capabilities
+    answers: list[Failure] = field(default_factory=lambda: [])
+    sent: list[Outbound] = field(default_factory=lambda: [])
+
+    async def send(self, out: Outbound) -> DeliveryReceipt | Failure:
+        if self.answers:
+            return self.answers.pop(0)
+        self.sent.append(out)
+        return DeliveryReceipt(at=utc_text(START))
+
+    def receive(self) -> AsyncGenerator[Inbound]:
+        return _nothing()
+
+    async def ack(self, native_id: str) -> None:
+        del native_id
+
+    async def show_progress(self, run_id: str, text: str) -> None:
+        del run_id, text
+
+    def texts(self) -> list[str]:
+        return [out.text for out in self.sent]
+
+
+def oid(session_id: str, text: str) -> str:
+    return hashlib.sha256(f"{session_id} {text}".encode()).hexdigest()
+
+
+def failed(kind: FailureKind, retry_after_ms: int | None = None) -> Failure:
+    return Failure(
+        kind=kind,
+        effect="none",
+        message=f"Made-up {kind} answer.",
+        source="test",
+        retry_after_ms=retry_after_ms,
+    )
+
+
+@dataclass
+class World:
+    clock: FakeClock = field(default_factory=FakeClock)
+    phone: Shown = field(default_factory=lambda: Shown(PHONE))
+    screen: Shown | None = field(default_factory=lambda: Shown(SCREEN))
+
+    def __post_init__(self) -> None:
+        self.log: EventLog = InMemoryEventLog({}, MAX_RECORD_BYTES)
+        self.outbox = InMemoryOutbox(self.clock, MAX_RECORD_BYTES)
+        self.sender = Sender(
+            SenderParts(
+                outbox=self.outbox,
+                log=self.log,
+                clock=self.clock,
+                channels=SessionChannels(self.log, JobSessions(InMemoryJobLedger())),
+                pick=self.pick,
+            )
+        )
+
+    def pick(self, channel: str, session_id: str) -> Channel | None:
+        del session_id
+        return self.phone if channel == "telegram" else self.screen
+
+    def started(self, session_id: str, channel: str, private: bool = False) -> None:
+        at = utc_text(self.clock.now())
+        batch = [NewEvent(SESSION_STARTED, 1, {"channel": channel}, at)]
+        if private:
+            batch.append(NewEvent(RUN_STARTED, 2, {"private": True}, at, run_id="r1"))
+        assert run(self.log.append(session_id, batch, 0)) is not None
+
+    def enqueue(self, session_id: str, text: str) -> str:
+        out_id = oid(session_id, text)
+        out = Outbound(out_id=out_id, session_id=session_id, kind="reply", text=text)
+        assert run(self.outbox.enqueue(out)) is None
+        return out_id
+
+    def round(self) -> None:
+        assert run(self.sender.round()) is None
+
+    def rows(self, session_id: str) -> dict[str, OutboxRow]:
+        found = run(self.outbox.rows_of(session_id))
+        assert not isinstance(found, Failure)
+        return {row.out_id: row for row in found}
+
+    def due(self) -> list[str]:
+        found = run(self.outbox.due())
+        assert not isinstance(found, Failure)
+        return [out.text for out in found]
+
+
+def run[T](step: Coroutine[object, object, T]) -> T:
+    return asyncio.run(step)
+
+
+async def _nothing() -> AsyncGenerator[Inbound]:
+    return
+    yield
+
+
+@pytest.fixture
+def world() -> World:
+    made = World()
+    made.started(TG, "telegram")
+    made.started(TERM, "terminal")
+    return made
+
+
+def test_each_sessions_messages_go_to_its_own_channel_oldest_first(
+    world: World,
+) -> None:
+    world.enqueue(TG, "one")
+    world.enqueue(TERM, "two")
+    world.enqueue(TG, "three")
+    world.round()
+    assert world.phone.texts() == ["one", "three"]
+    assert world.screen is not None and world.screen.texts() == ["two"]
+    assert world.due() == []
+    assert {row.state for row in world.rows(TG).values()} == {"sent"}
+    assert world.sender.sent_here(oid(TG, "one"))
+
+
+def test_a_terminal_session_with_nothing_attached_waits_in_the_outbox() -> None:
+    world = World(screen=None)
+    world.started(TERM, "terminal")
+    world.enqueue(TERM, "two")
+    world.round()
+    assert world.due() == ["two"]
+    world.screen = Shown(SCREEN)
+    world.round()
+    assert world.screen.texts() == ["two"]
+
+
+def test_a_session_not_started_yet_waits(world: World) -> None:
+    world.enqueue("sess-new", "one")
+    world.round()
+    assert world.due() == ["one"]
+
+
+def test_a_failed_send_holds_the_rest_of_its_session_and_no_other(world: World) -> None:
+    world.phone.answers.append(failed("unavailable"))
+    world.enqueue(TG, "one")
+    world.enqueue(TG, "two")
+    world.enqueue(TERM, "three")
+    world.round()
+    assert world.phone.texts() == []
+    assert world.screen is not None and world.screen.texts() == ["three"]
+    assert world.rows(TG)[oid(TG, "one")].state == "pending"
+    assert world.rows(TG)[oid(TG, "two")].state == "pending"
+    world.round()
+    assert world.phone.texts() == ["one", "two"]
+
+
+def test_a_message_the_channel_refuses_is_given_up_and_the_next_goes(
+    world: World,
+) -> None:
+    world.phone.answers.append(failed("invalid_input"))
+    world.enqueue(TG, "one")
+    world.enqueue(TG, "two")
+    world.round()
+    assert world.phone.texts() == ["two"]
+    given = world.rows(TG)[oid(TG, "one")]
+    assert (given.state, given.reason) == ("given_up", "Made-up invalid_input answer.")
+
+
+def test_a_long_refusal_is_cut_to_what_the_outbox_keeps(world: World) -> None:
+    long = Failure(kind="invalid_input", effect="none", message="x" * 900, source="t")
+    world.phone.answers.append(long)
+    world.enqueue(TG, "one")
+    world.round()
+    assert world.rows(TG)[oid(TG, "one")].reason == "x" * 500
+
+
+def test_a_throttled_channel_gets_nothing_until_its_wait_has_passed(
+    world: World,
+) -> None:
+    world.phone.answers.append(failed("throttled", retry_after_ms=3_000))
+    world.enqueue(TG, "one")
+    world.enqueue("sess-other-chat", "two")
+    world.started("sess-other-chat", "telegram")
+    world.round()
+    assert world.phone.texts() == []
+    world.clock.seconds += 2.9
+    world.round()
+    assert world.phone.texts() == []
+    world.clock.seconds += 0.2
+    world.round()
+    assert world.phone.texts() == ["one", "two"]
+
+
+@pytest.mark.parametrize("kind", ["fatal", "denied"])
+def test_a_channel_that_refuses_the_bot_is_stopped_until_the_service_starts_again(
+    world: World, kind: FailureKind
+) -> None:
+    world.phone.answers.append(failed(kind))
+    world.enqueue(TG, "one")
+    world.enqueue(TERM, "two")
+    world.round()
+    world.clock.seconds += 3_600
+    world.round()
+    assert world.phone.texts() == []
+    assert world.screen is not None and world.screen.texts() == ["two"]
+    assert world.sender.stopped == {"telegram": f"Made-up {kind} answer."}
+    assert world.due() == ["one"]
+
+
+def test_a_private_sessions_message_never_leaves_the_mac(
+    world: World, caplog: pytest.LogCaptureFixture
+) -> None:
+    world.started("sess-private", "telegram", private=True)
+    world.enqueue("sess-private", "secret one")
+    world.enqueue("sess-private", "secret two")
+    with caplog.at_level(logging.WARNING):
+        world.round()
+        # Held again each round, but logged once.
+        world.round()
+    assert world.phone.texts() == []
+    assert world.due() == ["secret one", "secret two"]
+    held = [line for line in caplog.messages if HELD_PRIVATE in line]
+    assert held == [f"{HELD_PRIVATE} Session sess-pri."]
+    assert "secret" not in caplog.text
+
+
+def test_a_private_sessions_message_reaches_a_channel_on_the_mac(world: World) -> None:
+    world.started("sess-private", "terminal", private=True)
+    world.enqueue("sess-private", "mine")
+    world.round()
+    assert world.screen is not None and world.screen.texts() == ["mine"]
+
+
+def test_a_store_that_fails_ends_the_round_with_its_failure(world: World) -> None:
+    broken = failed("unavailable")
+
+    async def due() -> Failure:
+        return broken
+
+    world.outbox.due = due  # type: ignore[method-assign]  # a store that fails
+    assert run(world.sender.round()) == broken
+
+
+# A question shown again.
+
+
+def question(session_id: str) -> Outbound:
+    return Outbound(
+        out_id=oid(session_id, "q"), session_id=session_id, kind="notice", text="Ask?"
+    )
+
+
+def test_a_question_not_shown_here_is_shown_once_more_marked_as_a_repeat(
+    world: World,
+) -> None:
+    assert run(world.sender.show_again(question(TG))) is None
+    assert run(world.sender.show_again(question(TG))) is None
+    (again,) = world.phone.sent
+    assert (again.text, again.maybe_duplicate) == ("Ask?", True)
+
+
+def test_a_question_this_process_sent_is_not_shown_again(world: World) -> None:
+    out = question(TG)
+    assert run(world.outbox.enqueue(out)) is None
+    world.round()
+    assert run(world.sender.show_again(out)) is None
+    assert [shown.maybe_duplicate for shown in world.phone.sent] == [False]
+
+
+def test_a_private_sessions_question_is_not_shown_again_off_the_mac(
+    world: World,
+) -> None:
+    world.started("sess-private", "telegram", private=True)
+    assert run(world.sender.show_again(question("sess-private"))) is None
+    assert world.phone.sent == []
+
+
+def test_a_question_shown_again_that_fails_is_logged_and_tried_again_later(
+    world: World,
+) -> None:
+    world.phone.answers.append(failed("unavailable"))
+    assert run(world.sender.show_again(question(TG))) is None
+    assert run(world.sender.show_again(question(TG))) is None
+    assert len(world.phone.sent) == 1
+
+
+# The loop.
+
+
+def test_a_wake_sends_at_once_and_the_loop_ends_on_a_store_failure(
+    world: World,
+) -> None:
+    world.enqueue(TG, "one")
+
+    async def scenario() -> Failure:
+        broken = failed("unavailable")
+        calls = 0
+        real_due = world.outbox.due
+
+        async def due() -> object:
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                # Woken during the first round: the second follows at once.
+                world.sender.wake.wake()
+            return broken if calls == 3 else await real_due()
+
+        world.outbox.due = due  # type: ignore[method-assign]  # fails the third round
+        ended = await world.sender.run()
+        assert ended is not None
+        return ended
+
+    assert asyncio.run(scenario()).message == "Made-up unavailable answer."
+    assert world.phone.texts() == ["one"]
+    assert world.clock.slept == [5.0]
+
+
+def test_a_stop_lets_the_send_under_way_end_and_begins_no_other(world: World) -> None:
+    world.enqueue(TG, "one")
+    world.enqueue(TG, "two")
+    real_send = world.phone.send
+
+    async def send(out: Outbound) -> DeliveryReceipt | Failure:
+        # The stop comes while the first send is under way.
+        world.sender.stop()
+        return await real_send(out)
+
+    world.phone.send = send  # type: ignore[method-assign]  # stops mid-send
+    rounds = 0
+    real_due = world.outbox.due
+
+    async def due() -> object:
+        # The fake clock never waits, so a loop that went on after the stop
+        # would never give the test back: a second round fails it instead.
+        nonlocal rounds
+        rounds += 1
+        assert rounds == 1, "the sender began a round after the stop"
+        return await real_due()
+
+    world.outbox.due = due  # type: ignore[method-assign]  # counts the rounds
+
+    async def scenario() -> Failure | None:
+        return await world.sender.run()
+
+    assert asyncio.run(scenario()) is None
+    world.outbox.due = real_due  # type: ignore[method-assign]  # reads the rows
+    assert world.phone.texts() == ["one"]
+    assert world.due() == ["two"]
+
+
+def test_a_stop_while_waiting_ends_the_loop_at_once(world: World) -> None:
+    async def scenario() -> Failure | None:
+        running = asyncio.ensure_future(world.sender.run())
+        await asyncio.sleep(0)
+        world.sender.stop()
+        # Bounded in real time, so a loop that does not end fails the test.
+        return await asyncio.wait_for(running, 5.0)
+
+    assert asyncio.run(scenario()) is None

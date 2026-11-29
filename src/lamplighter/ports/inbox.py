@@ -38,6 +38,9 @@ class Inbox(Protocol):
     - An inbound message over the size limit is `too_large`, and one that
       breaks a rule is `invalid_input`. Nothing is written for either.
     - An inbox id is never used twice. Ids may have gaps.
+    - `session_of` gives the session that the row with that channel and
+      native id was routed to, or the `conversation` of a row not routed
+      yet, or None when there is no such row.
     """
 
     async def accept(self, inbound: Inbound) -> Accepted | Failure:
@@ -52,4 +55,8 @@ class Inbox(Protocol):
         self, inbox_id: int, session_id: str, seq: int
     ) -> None | Failure:
         """Save which session and seq a message was saved to as an event."""
+        ...
+
+    async def session_of(self, channel: str, native_id: str) -> str | None | Failure:
+        """Give the session of the message with this channel and native id."""
         ...

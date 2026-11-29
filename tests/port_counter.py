@@ -15,6 +15,7 @@ from lamplighter.ports import (
     Begun,
     BlobHandle,
     BlobStore,
+    Capabilities,
     Channel,
     DeliveryReceipt,
     Effect,
@@ -34,6 +35,7 @@ from lamplighter.ports import (
     NewEvent,
     Outbound,
     Outbox,
+    OutboxRow,
     Outcome,
     Plan,
     SessionInfo,
@@ -138,6 +140,11 @@ class CountedInbox:
             lambda: self.inner.mark_routed(inbox_id, session_id, seq),
         )
 
+    async def session_of(self, channel: str, native_id: str) -> str | None | Failure:
+        return await self.counter.around(
+            "inbox.session_of", lambda: self.inner.session_of(channel, native_id)
+        )
+
 
 class CountedOutbox:
     def __init__(self, inner: Outbox, counter: Counter) -> None:
@@ -164,6 +171,27 @@ class CountedOutbox:
     async def mark_failed(self, out_id: str, failure: Failure) -> None | Failure:
         return await self.counter.around(
             "outbox.mark_failed", lambda: self.inner.mark_failed(out_id, failure)
+        )
+
+    async def give_up(self, out_id: str, reason: str) -> None | Failure:
+        return await self.counter.around(
+            "outbox.give_up", lambda: self.inner.give_up(out_id, reason)
+        )
+
+    async def session_of(self, channel: str, native_id: str) -> str | None | Failure:
+        return await self.counter.around(
+            "outbox.session_of", lambda: self.inner.session_of(channel, native_id)
+        )
+
+    async def session_of_approval(self, approval_id: str) -> str | None | Failure:
+        return await self.counter.around(
+            "outbox.session_of_approval",
+            lambda: self.inner.session_of_approval(approval_id),
+        )
+
+    async def rows_of(self, session_id: str) -> tuple[OutboxRow, ...] | Failure:
+        return await self.counter.around(
+            "outbox.rows_of", lambda: self.inner.rows_of(session_id)
         )
 
 
@@ -223,7 +251,8 @@ class CountedTools:
 
 
 class CountedChannel:
-    """Counts `ack` and `send`. What arrives is not a call the process makes."""
+    """Counts `ack`, `send` and `show_progress`. What arrives is not a call the
+    process makes."""
 
     def __init__(self, inner: Channel, counter: Counter) -> None:
         self.inner, self.counter = inner, counter
@@ -236,6 +265,15 @@ class CountedChannel:
 
     async def send(self, out: Outbound) -> DeliveryReceipt | Failure:
         return await self.counter.around("channel.send", lambda: self.inner.send(out))
+
+    @property
+    def capabilities(self) -> Capabilities:
+        return self.inner.capabilities
+
+    async def show_progress(self, run_id: str, text: str) -> None:
+        await self.counter.around(
+            "channel.show_progress", lambda: self.inner.show_progress(run_id, text)
+        )
 
 
 class CountedLedger:
@@ -258,6 +296,11 @@ class CountedLedger:
     async def resolve(self, effect_id: int, outcome: Outcome) -> None | Failure:
         return await self.counter.around(
             "effects.resolve", lambda: self.inner.resolve(effect_id, outcome)
+        )
+
+    async def mark_undone(self, effect_id: int, by: int) -> None | Failure:
+        return await self.counter.around(
+            "ledger.mark_undone", lambda: self.inner.mark_undone(effect_id, by)
         )
 
     async def unresolved(self) -> tuple[Effect, ...] | Failure:
@@ -284,4 +327,9 @@ class CountedBlobs:
     async def exists(self, handle: BlobHandle) -> bool | Failure:
         return await self.counter.around(
             "blobs.exists", lambda: self.inner.exists(handle)
+        )
+
+    async def renew(self, handle: BlobHandle) -> bool | Failure:
+        return await self.counter.around(
+            "blobs.renew", lambda: self.inner.renew(handle)
         )

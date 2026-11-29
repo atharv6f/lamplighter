@@ -14,6 +14,7 @@ from datetime import timedelta
 
 from lamplighter.core import harness_texts
 from lamplighter.core.action import action_for
+from lamplighter.core.button_answers import code_reason_of
 from lamplighter.core.effect_step import run_change
 from lamplighter.core.event_types import (
     APPROVAL_ANSWERED,
@@ -28,15 +29,15 @@ from lamplighter.core.next_move import Expire, RunCall, SaveAnswer, SetAside
 from lamplighter.core.policy import (
     APPROVAL_MISMATCH,
     POLICY_ERROR,
+    STANDING_RULES,
     TOO_LONG_TO_SHOW,
     Decision,
     PolicyContext,
     decide,
 )
 from lamplighter.core.question import (
-    MOST_SHOWN_CHARS,
+    MOST_SUMMARY_CHARS,
     closed_text,
-    longest_value,
     question_text,
     set_aside_text,
     summary_of,
@@ -48,6 +49,7 @@ from lamplighter.core.run_view import OpenCall, Request, RunView
 from lamplighter.core.tool_step import harness_result, run_call, warned_if_repeated
 from lamplighter.ports import (
     Action,
+    ApprovalAsk,
     Failure,
     JsonObject,
     NewEvent,
@@ -111,7 +113,7 @@ async def decide_and_run(
             "approval_id": request.approval_id,
         }
         return await _run(session_id, view, call, entry, spec, deps, fields)
-    decision = _decided(action, view, spec)
+    decision = _decided(action, entry, view, spec)
     match decision.decision:
         case "allow":
             fields = {"decision": "allow", "rule_id": decision.rule_id}
@@ -139,12 +141,15 @@ def _action(
     return action_for(session_id, call, entry.action_class, target, entry.outward)
 
 
-def _decided(action: Action, view: RunView, spec: RunSpec) -> Decision:
+def _decided(
+    action: Action, entry: ToolEntry, view: RunView, spec: RunSpec
+) -> Decision:
     context = PolicyContext(
         tainted=view.tainted,
         private=spec.private or view.session_private,
         work_dir=spec.work_dir,
         protected=spec.protected,
+        standing=entry.standing,
     )
     try:
         return decide(action, context, spec.rules)
@@ -214,19 +219,20 @@ async def ask(
 ) -> Failure | None:
     """Save the question for a call. In a trial, save the bench's answer with it.
 
-    A value too long to read is not asked about: the call is refused. The
+    A question too long to read is not asked: the call is refused. The
     question goes into the outbox on the next pass, which waits for it.
     """
-    arguments = action.args
-    if longest_value(arguments) > MOST_SHOWN_CHARS:
+    summary = summary_of(
+        action.tool, action.action_class, action.outward, action.args, decision
+    )
+    if len(summary) > MOST_SUMMARY_CHARS:
         too_long = Decision("deny", TOO_LONG_TO_SHOW, harness_texts.TOO_LONG_TO_READ)
         return await deny(session_id, view, call, too_long, deps)
     now = deps.clock.now()
     at = utc_text(now)
     approval_id = deps.ids.new_id()
-    summary = summary_of(
-        action.tool, action.action_class, action.outward, arguments, decision
-    )
+    # A page the session read may have chosen what this call sends.
+    steered = action.outward and view.tainted
     asked: JsonObject = {
         "reply_seq": call.reply_seq,
         "call_index": call.place,
@@ -237,13 +243,15 @@ async def ask(
         "expires_at": utc_text(now + timedelta(milliseconds=spec.approval_ms)),
         "rule_id": decision.rule_id,
         "reason": decision.reason,
+        "code_reason": code_reason_of(action.action_class, decision.rule_id, steered),
     }
     batch = [in_run(view, at, APPROVAL_ASKED, asked, cause=call.reply_id)]
     if spec.kind == "trial":
         # Code is not a person: a yes from it to a call a page may have
         # steered would send the page's choice of data off this Mac, whatever
-        # rule asked.
-        answer = "no" if action.outward and view.tainted else "yes"
+        # rule asked, and one to a job would leave the trial's choice running.
+        # A job's call is asked by a standing rule, or as steered.
+        answer = "no" if steered or decision.rule_id in STANDING_RULES else "yes"
         answered: JsonObject = {
             "approval_id": approval_id,
             "answer": answer,
@@ -265,12 +273,23 @@ async def ask(
 async def enqueue_question(
     session_id: str, request: Request, deps: Deps
 ) -> Outbound | Failure:
-    """Put the question in the outbox, under the id of its request. Again is a no-op."""
+    """Put the question in the outbox, under the id of its request. Again is a no-op.
+
+    It goes with what a channel with buttons shows. A channel without
+    them shows its text, which takes a typed yes or no.
+    """
+    ask = ApprovalAsk(
+        approval_id=request.approval_id,
+        summary=request.summary,
+        code_reason=request.code_reason,
+        expires_at=request.expires_at,
+    )
     question = Outbound(
         out_id=out_id_for(session_id, request.seq),
         session_id=session_id,
-        kind="notice",
+        kind="approval_request",
         text=question_text(request.summary, request.expires_at),
+        approval=ask,
     )
     queued = await deps.outbox.enqueue(question)
     return queued if isinstance(queued, Failure) else question

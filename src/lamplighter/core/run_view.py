@@ -3,6 +3,7 @@
 import dataclasses
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Literal
 
 from lamplighter.core.event_types import (
@@ -10,6 +11,7 @@ from lamplighter.core.event_types import (
     APPROVAL_ASKED,
     APPROVAL_EXPIRED,
     APPROVAL_SUPERSEDED,
+    CHECK_VERDICT,
     COMPACTION,
     COMPACTION_REQUEST,
     CONTEXT_TOO_LARGE,
@@ -30,17 +32,25 @@ from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import is_whole, tool_calls
 from lamplighter.core.route_signals import standing_signal
 from lamplighter.core.session_privacy import session_is_private
+from lamplighter.core.taint import holds_outside_text
+from lamplighter.core.tick import ON_TIME
+from lamplighter.core.undo_pending import PendingUndo, pending_undo
+from lamplighter.core.user_message import is_outside
 from lamplighter.ports import (
     RUN_END,
     RUN_STARTED,
     USER_MESSAGE,
+    CheckVerdict,
+    CodeReason,
     Event,
     Failure,
     JsonObject,
+    Stamp,
     ToolCallPart,
     Usage,
     from_stored,
     saved_json,
+    verdict_problems,
 )
 
 _SOURCE = "run_view"
@@ -54,6 +64,7 @@ _REASONS: tuple[RunReason, ...] = ("done", "limit", "cancelled", "failed")
 _KINDS: tuple[MessageKind, ...] = ("reply", "notice")
 _ANSWERS: tuple[Answer, ...] = ("yes", "no")
 _CLOSINGS = (APPROVAL_ANSWERED, APPROVAL_EXPIRED, APPROVAL_SUPERSEDED)
+_CODE_REASONS = ("cannot_undo", "outside_text", "standing_change")
 
 
 @dataclass(frozen=True, slots=True)
@@ -121,6 +132,16 @@ class Request:
     def rule_id(self) -> str:
         """Give the id of the rule that asked."""
         return _field(self.payload, "rule_id")
+
+    @property
+    def code_reason(self) -> CodeReason | None:
+        """Give why only the question's code may say yes, or None when a press may."""
+        value = self.payload.get("code_reason")
+        if value is None:
+            return None
+        if value not in _CODE_REASONS:
+            raise ValueError(f"approval_asked has no code reason {value}")
+        return value
 
 
 @dataclass(frozen=True, slots=True)
@@ -209,7 +230,7 @@ type ContextFailure = FailedCompaction | ContextTooLarge
 class RunView:
     """What the session's events say about its open run, and nothing else.
 
-    With no open run, every field after `session_size` is empty. What the
+    With no open run, every field after `pending_undo` is empty. What the
     run has used is summed over its saved events, so a resumed run keeps
     counting from where it was.
 
@@ -235,14 +256,20 @@ class RunView:
     compaction has been made for it yet, and `newest_compaction` is the
     seq of the run's newest `compaction`, or 0.
 
-    `tainted` says a tool result of the session, in any run, read text you
-    did not type, and `tainted_from` is the seq of the first such result,
-    or None. `your_words` are the seq and the text of each of your messages
-    in the session, oldest first. `open_requests` is the number of the
+    `tainted` says a tool result or a message of the session, in any run,
+    holds text you did not type, such as a forwarded message, and
+    `tainted_from` is the seq of the first such event, or None.
+    `your_words` are the seq and the text of each of your messages in the
+    session, oldest first. `stamp` is when the open run's first message was
+    sent and seen, for its reply. `open_requests` is the number of the
     session's questions that no event has closed yet. `memory_snapshot` is
     the text of the session's first `memory_snapshot`, in any run, or None
     when it has none. `memory_count` is how many facts the open run has
-    proposed for memory.
+    proposed for memory. `verdict` is the open run's saved
+    `check_verdict`, which a run has at most one of. `pending_undo` is the
+    undo saved at your yes whose `effects_undone` is not saved yet.
+    `run_number` is the open run's place among the session's runs, counted
+    from 1, as the footer and `undo` name it.
     """
 
     last_seq: int
@@ -255,7 +282,9 @@ class RunView:
     open_requests: int = 0
     memory_snapshot: str | None = None
     session_size: int | None = None
+    pending_undo: PendingUndo | None = None
     run_id: str | None = None
+    run_number: int = 0
     config_id: str | None = None
     step: int = 0
     used_ms: int = 0
@@ -272,6 +301,8 @@ class RunView:
     forced_compaction: bool = False
     newest_compaction: int = 0
     memory_count: int = 0
+    verdict: CheckVerdict | None = None
+    stamp: Stamp | None = None
 
 
 @dataclass
@@ -294,6 +325,7 @@ class _Tally:
     after_route: int = 0
     newest_compaction: int = 0
     memory_count: int = 0
+    verdict: CheckVerdict | None = None
 
 
 def view_of(events: Sequence[Event]) -> RunView | Failure:
@@ -312,7 +344,9 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
                 source=_SOURCE,
             )
     try:
-        tainted_from = next((event.seq for event in events if is_tainting(event)), None)
+        tainted_from = next(
+            (event.seq for event in events if holds_outside_text(event)), None
+        )
         start = _open_run_start(events)
         requests = _requests(events)
         base = RunView(
@@ -326,11 +360,15 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
             open_requests=sum(not request.closed for request in requests.values()),
             memory_snapshot=_memory_snapshot(events),
             session_size=_session_size(events, start),
+            pending_undo=pending_undo(events),
         )
         if start is None:
             return base
         run = events[start:]
-        return _run_view(base, run, forced_compaction(events), requests)
+        # No run starts after the open one, so every start counts up to it.
+        number = sum(1 for event in events if event.type == RUN_STARTED)
+        view = _run_view(base, run, forced_compaction(events), requests)
+        return dataclasses.replace(view, run_number=number)
     except ValueError:
         return Failure(
             kind="fatal",
@@ -395,6 +433,25 @@ def _run_view(
         forced_compaction=forced,
         newest_compaction=tally.newest_compaction,
         memory_count=tally.memory_count,
+        verdict=tally.verdict,
+        stamp=_stamp_of(run),
+    )
+
+
+def _stamp_of(run: Sequence[Event]) -> Stamp | None:
+    # A run on time is seen within the tick's own rule for on time.
+    first = next((event for event in run if event.type == USER_MESSAGE), None)
+    if first is None:
+        return None
+    sent_at = _text(first, "sent_at")
+    seen_at = _text(first, "received_at")
+    job_id = first.payload.get("job_id")
+    late = datetime.fromisoformat(seen_at) - datetime.fromisoformat(sent_at)
+    return Stamp(
+        sent_at=sent_at,
+        seen_at=seen_at,
+        job_id=job_id if isinstance(job_id, str) else None,
+        catch_up=late > ON_TIME,
     )
 
 
@@ -439,8 +496,8 @@ def _count(
 
 
 def _count_mark(tally: _Tally, event: Event) -> None:
-    # The events that mark where the run is: its choice, its ending, and
-    # how many facts it has proposed for memory.
+    # The events that mark where the run is: its choice, its verdict, its
+    # ending, and how many facts it has proposed for memory.
     if event.type == ROUTE_DECIDED:
         tally.route = RouteFact(
             route_id=_text(event, "route_id"),
@@ -449,6 +506,14 @@ def _count_mark(tally: _Tally, event: Event) -> None:
             seq=event.seq,
         )
         tally.bad_streak = 0
+    elif event.type == CHECK_VERDICT:
+        # Every run carries exactly one verdict, so a second is a broken log.
+        if tally.verdict is not None:
+            raise ValueError("a run has a second check_verdict")
+        verdict = from_stored(CheckVerdict, event.payload)
+        if verdict_problems(verdict):
+            raise ValueError("a saved verdict breaks the rules of a verdict")
+        tally.verdict = verdict
     elif event.type == REPLY_READY:
         tally.ending = Ending(
             seq=event.seq,
@@ -561,13 +626,8 @@ def _your_words(events: Sequence[Event]) -> tuple[tuple[int, str], ...]:
     return tuple(
         (event.seq, _text(event, "text"))
         for event in events
-        if event.type == USER_MESSAGE and event.payload.get("outside") is not True
+        if event.type == USER_MESSAGE and not is_outside(event.payload)
     )
-
-
-def is_tainting(event: Event) -> bool:
-    """Say whether the event put text from outside this Mac before the model."""
-    return event.type == TOOL_RESULT and event.payload.get("tainted") is True
 
 
 def _requests(events: Sequence[Event]) -> dict[tuple[int, int], Request]:

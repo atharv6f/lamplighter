@@ -3,6 +3,7 @@
 from collections.abc import Sequence
 
 from lamplighter.core.event_types import (
+    EFFECTS_UNDONE,
     MODEL_RESPONSE,
     READ_VERSION,
     TOOL_RESULT,
@@ -10,6 +11,8 @@ from lamplighter.core.event_types import (
 from lamplighter.core.harness_texts import EMPTY_REPLY_NOTE, run_end_note
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import as_sent_back, is_empty, is_whole
+from lamplighter.core.undo_note import undone_note
+from lamplighter.core.user_message import shown_text
 from lamplighter.ports import (
     RUN_END,
     USER_MESSAGE,
@@ -28,13 +31,13 @@ _SOURCE = "transcript"
 def rebuild_messages(events: Sequence[Event]) -> tuple[Message, ...] | Failure:
     """Give the transcript of one session's events, oldest first.
 
-    A user message, a tool result, the note after an empty reply and the
-    note after a run that did not end `done` each add a part on the user
-    side. The user side parts between two replies become one message, tool
-    results first and texts after, each in event order. A whole reply is
-    added as one assistant message, without its blank text parts. A reply
-    that failed or was refused is left out, and no missing tool result is
-    ever made up. Every other event adds nothing.
+    A user message, a tool result, the note after an empty reply, the note
+    after a run that did not end `done` and the note after an undo each add
+    a part on the user side. The user side parts between two replies become
+    one message, tool results first and texts after, each in event order.
+    A whole reply is added as one assistant message, without its blank
+    text parts. A reply that failed or was refused is left out, and no
+    missing tool result is ever made up. Every other event adds nothing.
 
     Gives `needs_user` for a type or version this code cannot read, and
     `fatal` for a payload that does not fit its type.
@@ -73,7 +76,7 @@ def rebuild_messages(events: Sequence[Event]) -> tuple[Message, ...] | Failure:
 
 def _read(event: Event) -> TextPart | ToolResultPart | Message | None:
     if event.type == USER_MESSAGE:
-        return from_stored(TextPart, event.payload)
+        return TextPart(text=shown_text(event.payload))
     if event.type == TOOL_RESULT:
         return from_stored(ToolResultPart, event.payload)
     if event.type == MODEL_RESPONSE:
@@ -84,6 +87,8 @@ def _read(event: Event) -> TextPart | ToolResultPart | Message | None:
             raise ValueError("a run_end names its reason")
         note = run_end_note(reason)
         return None if note is None else TextPart(text=note)
+    if event.type == EFFECTS_UNDONE:
+        return TextPart(text=undone_note(event.payload))
     return None
 
 

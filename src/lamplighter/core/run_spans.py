@@ -2,7 +2,8 @@
 
 A run gives one span for itself, one for each step, and under each step
 one for the model call and one for each tool call. A summary call is a
-step with its model call and no tool call. Each span becomes whole at the
+step with its model call and no tool call. A run whose check ran gives a
+span for the check, under the run's. Each span becomes whole at the
 log position of the one event that ends what it describes, and it never
 changes after that. So a span may be sent as soon as it is whole.
 """
@@ -15,6 +16,7 @@ from typing import cast
 
 from lamplighter.core import span_names as names
 from lamplighter.core.event_types import (
+    CHECK_VERDICT,
     COMPACTION,
     COMPACTION_REQUEST,
     CONTEXT_TOO_LARGE,
@@ -46,7 +48,7 @@ from lamplighter.ports import (
 # The number of the rules in this file: which spans a run gives and what
 # each holds. A change to them needs a new number, so that new spans never
 # meet old ones in a store that keeps the first copy of an id.
-SPAN_LAYOUT = 2
+SPAN_LAYOUT = 3
 
 # A model name as a provider writes one. It keeps out a sentence, a line
 # break and the control characters a terminal acts on.
@@ -81,6 +83,7 @@ def spans_of_run(events: Sequence[Event]) -> tuple[WholeSpan, ...]:
     steps = _steps(events)
     marks = _context_marks(events, steps)
     whole: list[WholeSpan] = []
+    # The run's own children: its steps, and its check.
     step_spans: list[WholeSpan] = []
     for step in steps:
         children = _children(run, step, events)
@@ -88,6 +91,9 @@ def spans_of_run(events: Sequence[Event]) -> tuple[WholeSpan, ...]:
         made = _step_span(run, step, children, events, marks)
         if made is not None:
             step_spans.append(made)
+    check = _check_span(run, events)
+    if check is not None:
+        step_spans.append(check)
     whole.extend(step_spans)
     ended = _run_span(run, events, steps, step_spans, marks)
     if ended is not None:
@@ -442,17 +448,54 @@ def _step_span(
     return WholeSpan(span, ender.pos)
 
 
+def _check_span(run: _RunFacts, events: Sequence[Event]) -> WholeSpan | None:
+    """Give the span of the run's check, from the reply it judged to its verdict.
+
+    A verdict saved because the run ended before its check judged no reply,
+    so it gives no span. The run's span still holds its outcome.
+    """
+    verdict = next((event for event in events if event.type == CHECK_VERDICT), None)
+    if verdict is None:
+        return None
+    judged = next((event for event in events if event.event_id == verdict.cause), None)
+    if judged is None:
+        return None
+    start, end = _timed(_ms(verdict.at), None, _ms(judged.at))
+    attributes: dict[str, JsonValue] = {**run.common, names.SEQ: verdict.seq}
+    attributes.update(_check_attributes(verdict))
+    span = Span(
+        trace_id=run.trace_id,
+        span_id=run.span_for("check", verdict),
+        parent_id=run.span_id,
+        name=names.CHECK_SPAN,
+        kind="check",
+        start_ms=start,
+        duration_ms=end - start,
+        error=None,
+        attributes=attributes,
+    )
+    return WholeSpan(span, verdict.pos)
+
+
+def _check_attributes(verdict: Event) -> dict[str, JsonValue]:
+    attributes: dict[str, JsonValue] = {}
+    _put(attributes, names.CHECK_OUTCOME, _text(verdict.payload, "outcome"))
+    _put(attributes, names.CHECK_STRENGTH, _text(verdict.payload, "strength"))
+    _put(attributes, names.CHECK_ID, _text(verdict.payload, "check_id"))
+    return attributes
+
+
 def _run_span(
     run: _RunFacts,
     events: Sequence[Event],
     steps: Sequence[_Step],
-    step_spans: Sequence[WholeSpan],
+    children: Sequence[WholeSpan],
     marks: Mapping[str | None, tuple[SpanEvent, ...]],
 ) -> WholeSpan | None:
     ended = next((event for event in events if event.type == RUN_END), None)
     if ended is None:
         return None
-    held = [step.span for step in step_spans if step.pos <= ended.pos]
+    held = [child.span for child in children if child.pos <= ended.pos]
     opened = min(_ms(run.started.at), _ms(ended.at))
     start, end = _holding(opened, _ms(ended.at), held)
     reason = _text(ended.payload, "reason")
@@ -469,6 +512,9 @@ def _run_span(
     _put(attributes, names.RUN_END_REASON, reason)
     _put(attributes, names.RUN_END_DETAIL, detail or None)
     _put(attributes, names.ERROR_TYPE, error)
+    verdict = next((event for event in events if event.type == CHECK_VERDICT), None)
+    if verdict is not None:
+        attributes.update(_check_attributes(verdict))
     span = Span(
         trace_id=run.trace_id,
         span_id=run.span_id,

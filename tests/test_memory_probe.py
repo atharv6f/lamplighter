@@ -164,7 +164,9 @@ class Probing:
         def tooling(config: Config):  # noqa: ANN202 - the builder's own type
             def build(blobs: BlobStore) -> Tooling:
                 wall = FakeExecutor(Path(config.tools.work_dir), lambda c: ENDED_WELL)
-                tools = BuiltinTools(config.tools, blobs, wall, clock, closed_web(), ())
+                tools = BuiltinTools(
+                    config.tools, blobs, wall, clock, closed_web(), (), copies=None
+                )
                 return Tooling(tools, wall)
 
             return build

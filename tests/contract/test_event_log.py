@@ -119,6 +119,23 @@ def test_an_approval_answer_keeps_the_id_it_carries(log: EventLog) -> None:
     assert saved.event_id == inbound_event_id("terminal", "8812")
 
 
+def test_an_answer_not_taken_keeps_the_id_it_carries_and_needs_one(
+    log: EventLog,
+) -> None:
+    used_up = NewEvent(
+        type="answer_not_taken",
+        v=1,
+        payload={"approval_id": None, "reason": "closed"},
+        at=AT,
+        event_id=inbound_event_id("telegram", "8812"),
+    )
+    run(log.append("sess-a", [used_up], 0))
+    saved = events_of(run(log.read("sess-a", 0)))[0]
+    assert saved.event_id == inbound_event_id("telegram", "8812")
+    bare = dataclasses.replace(used_up, event_id=None)
+    assert failure_of(run(log.append("sess-a", [bare], 1))).kind == "invalid_input"
+
+
 def test_an_answer_with_the_id_of_a_message_already_saved_is_a_conflict(
     log: EventLog,
 ) -> None:
@@ -238,12 +255,14 @@ def test_an_event_of_a_type_no_code_knows_comes_back_unchanged(log: EventLog) ->
     assert saved.payload == odd.payload
 
 
-def _rename_name_to_title(payload: JsonObject) -> JsonObject:
+def _rename_name_to_title(payload: JsonObject, at: str) -> JsonObject:
+    del at
     return {"title": payload["name"]}
 
 
-def _add_a_colour(payload: JsonObject) -> JsonObject:
-    return {**payload, "colour": "blue"}
+def _add_a_colour(payload: JsonObject, at: str) -> JsonObject:
+    # The event's time is given too, for a field older code kept only there.
+    return {**payload, "colour": "blue", "noted_at": at}
 
 
 def test_an_old_event_reads_in_its_newest_form(stores: Stores) -> None:
@@ -251,7 +270,7 @@ def test_an_old_event_reads_in_its_newest_form(stores: Stores) -> None:
     log = stores.log(upcasters)
     old = NewEvent(type="made_up", v=1, payload={"name": "tea"}, at=AT)
     run(log.append("sess-a", [old, note()], 0))
-    newest = {"title": "tea", "colour": "blue"}
+    newest = {"title": "tea", "colour": "blue", "noted_at": AT}
     read_back = events_of(run(log.read("sess-a", 0)))[0]
     tailed = events_of(run(log.tail(0, 1)))[0]
     for event in (read_back, tailed):
@@ -382,6 +401,26 @@ def test_a_session_is_unfinished_while_its_last_run_has_not_ended(
     assert not isinstance(idle, Failure)
     assert [i.session_id for i in unfinished] == ["again", "open"]
     assert [i.session_id for i in idle] == ["closed", "quiet"]
+
+
+def test_a_session_is_unfinished_while_its_last_undo_has_not_ended(
+    log: EventLog,
+) -> None:
+    run(log.append("saved", [run_mark("run_started"), run_mark("run_end")], 0))
+    run(log.append("saved", [run_mark("undo_planned")], 2))
+    run(log.append("undone", [run_mark("undo_planned"), run_mark("effects_undone")], 0))
+    run(log.append("then", [run_mark("undo_planned"), run_mark("effects_undone")], 0))
+    run(log.append("then", [run_mark("run_started")], 2))
+    run(log.append("after", [run_mark("run_started"), run_mark("run_end")], 0))
+    run(log.append("after", [run_mark("undo_planned"), note()], 2))
+    infos = run(log.sessions(None))
+    assert not isinstance(infos, Failure)
+    assert {i.session_id: i.state for i in infos} == {
+        "after": "unfinished",
+        "saved": "unfinished",
+        "then": "unfinished",
+        "undone": "idle",
+    }
 
 
 def test_an_empty_log_has_no_sessions(log: EventLog) -> None:

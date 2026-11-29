@@ -9,8 +9,11 @@ from lamplighter.ports.json_value import JsonObject
 
 USER_MESSAGE = "user_message"
 APPROVAL_ANSWERED = "approval_answered"
+ANSWER_NOT_TAKEN = "answer_not_taken"
 RUN_STARTED = "run_started"
 RUN_END = "run_end"
+UNDO_PLANNED = "undo_planned"
+EFFECTS_UNDONE = "effects_undone"
 
 
 @dataclass(frozen=True, slots=True)
@@ -19,9 +22,10 @@ class NewEvent:
 
     `at` is the time text form, stamped by the caller. `step` counts the
     model requests of a run from 1. `event_id` is set only on a user message,
-    from its channel and the channel's own id, and on an approval answer,
+    from its channel and the channel's own id, on an approval answer,
     which carries the id of the message it came from or the bench's id for
-    it. The log works out every other id from the event's place.
+    it, and on an answer not taken, which carries the id of the message it
+    used up. The log works out every other id from the event's place.
     """
 
     type: str
@@ -65,7 +69,9 @@ class SessionInfo:
     """One session in short.
 
     `state` is "unfinished" when the session has a run_started event with no
-    run_end after it, and "idle" otherwise.
+    run_end after it, or an undo_planned with no effects_undone after it,
+    and "idle" otherwise. So a start carries on an undo a kill cut off
+    before it wrote anything, as it carries on a run.
     """
 
     session_id: str
@@ -74,8 +80,9 @@ class SessionInfo:
     state: SessionState
 
 
-# Turns the payload of one type at version n into that payload at n + 1.
-type Upcaster = Callable[[JsonObject], JsonObject]
+# Turns the payload of one type at version n into that payload at n + 1. It
+# is given the event's `at` too, for a field older code kept only there.
+type Upcaster = Callable[[JsonObject, str], JsonObject]
 
 # The upcaster for each event type and version that has a newer form.
 type Upcasters = Mapping[tuple[str, int], Upcaster]
