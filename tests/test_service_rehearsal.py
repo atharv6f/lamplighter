@@ -4,7 +4,7 @@ import asyncio
 from pathlib import Path
 
 from lamplighter.app.job_ticker import JOBS_FILE
-from lamplighter.app.rollout_ticker import shadow_notice
+from lamplighter.app.rollout_notices import shadow_notice
 from lamplighter.app.service import run_service
 from lamplighter.ports import (
     RUN_END,

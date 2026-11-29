@@ -2,21 +2,33 @@
 
 The service moves a candidate that passed the gate into shadow, takes off
 one whose gate ran on other code, and puts a rehearsal of each job it
-starts while the shadow needs one. The rows say everything: a kill at any
-point leaves rows the next tick reads and carries on from.
+starts while the shadow needs one. Once enough rehearsals have ended, or
+the stage has run out of days, it writes the shadow report and makes the
+move the report calls for. The rows say everything: a kill at any point
+leaves rows the next tick reads and carries on from.
 """
 
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 
+from lamplighter.app.rollout_notices import (
+    code_changed_notice,
+    shadow_notice,
+    share_notice,
+    withdrawn_notice,
+)
 from lamplighter.core import (
     Rehearsal,
     RolloutRule,
+    StageVerdict,
     job_of,
     rehearsal_of,
+    rollout_rule_hash,
     shadow_inbound,
+    shadow_ran_out,
+    shadow_report,
     shadow_room,
 )
 from lamplighter.ports import (
@@ -31,39 +43,22 @@ from lamplighter.ports import (
     MoveBody,
     MoveRow,
     OccurrenceRow,
+    ReportBody,
+    ReportRow,
     Rollout,
     RolloutLedger,
     ShadowMove,
+    ShareMove,
     WithdrawnMove,
     rollout_state,
     shadow_session_id,
     utc_text,
 )
 
-# How many hex characters of a config id a notice shows.
-SHOWN = 8
 # The failures of an append that are the ledger's rules refusing the row,
 # not the store failing: logged, and the tick goes on.
 _REFUSED = ("conflict", "invalid_input")
 _log = logging.getLogger(__name__)
-
-
-def shadow_notice(candidate: str) -> str:
-    """Tell you a candidate passed the gate and rehearses beside your jobs."""
-    return (
-        f"Candidate {candidate[:SHOWN]} passed the gate. It is rehearsing beside"
-        " your next jobs and doing nothing."
-    )
-
-
-def code_changed_notice(candidate: str) -> str:
-    """Tell you a candidate was taken off your jobs because the code changed."""
-    shown = candidate[:SHOWN]
-    return (
-        f"Candidate {shown} was taken off your jobs: the code changed since its"
-        f" gate. Nothing else changed. lamplighter loop try {shown} runs the gate"
-        " on the new code."
-    )
 
 
 @dataclass(frozen=True)
@@ -95,6 +90,15 @@ class RolloutTicker:
       service's is withdrawn, `code_changed`, and you are told.
     - A candidate at `gate_passed` moves to `shadow`, approved by the rule
       `gate_passed`, and you are told.
+    - In shadow, the shadow report is appended once the rule's count of
+      counted rehearsals have ended with their real runs, or, failing
+      that, once `stage_max_days` have passed since the shadow move, as
+      too few runs.
+    - A shadow report within limits moves the candidate to `share`, and
+      one not within limits withdraws it with the report's `why`, each
+      approved by the rule `shadow_report`, and you are told. A kill
+      between the report and its move leaves the report, and the next
+      tick makes the move.
     - Each row is told once at most: a kill between a row and its notice
       loses the notice.
     - A row the ledger refuses is logged, and the tick goes on. A failure
@@ -113,7 +117,8 @@ class RolloutTicker:
 
     async def tick(self) -> Failure | None:
         """Move the candidate in rollout one step, if one is due."""
-        if isinstance(self._parts.rule, Failure):
+        rule = self._parts.rule
+        if isinstance(rule, Failure):
             return None
         rows = await self._parts.rollout.rows()
         if isinstance(rows, Failure):
@@ -137,7 +142,11 @@ class RolloutTicker:
                 approved_by=Approval(kind="rule", rule="gate_passed"),
             )
             return await self._moved(shadow, shadow_notice(rollout.candidate))
-        return None
+        if rollout.stage != "shadow":
+            return None
+        if rollout.shadow_report is not None:
+            return await self._after_shadow(rollout, rollout.shadow_report, rule)
+        return await self._shadow_report(rollout, rule)
 
     async def rehearse(self, row: OccurrenceRow) -> Failure | None:
         """Put the rehearsal of a job's occurrence, when the shadow has room for it.
@@ -196,6 +205,79 @@ class RolloutTicker:
             return failed
         await parts.tell(notice)
         return None
+
+    async def _shadow_report(
+        self, rollout: Rollout, rule: RolloutRule
+    ) -> Failure | None:
+        # Appends the report when it is due, then the move it calls for.
+        rehearsals = await self._rehearsals(rollout)
+        if isinstance(rehearsals, Failure):
+            return rehearsals
+        verdict = shadow_report(rehearsals, rule)
+        if verdict is None and self._ran_out(rollout, rule):
+            verdict = shadow_ran_out(rehearsals)
+        if verdict is None:
+            return None
+        report = self._report_row(rollout, verdict, rule)
+        failed = await self._parts.rollout.append(report)
+        if failed is not None and failed.kind in _REFUSED:
+            _log.warning("The rollout's shadow report was refused: %s", failed.message)
+            return None
+        if failed is not None:
+            return failed
+        return await self._after_shadow(rollout, report, rule)
+
+    def _ran_out(self, rollout: Rollout, rule: RolloutRule) -> bool:
+        since = datetime.fromisoformat(rollout.stage_since)
+        return self._parts.clock.now() - since >= timedelta(days=rule.stage_max_days)
+
+    def _report_row(
+        self, rollout: Rollout, verdict: StageVerdict, rule: RolloutRule
+    ) -> ReportRow:
+        parts = self._parts
+        return ReportRow(
+            kind="report",
+            row_id=parts.ids.new_id(),
+            at=utc_text(parts.clock.now()),
+            by="service",
+            code_revision=parts.code_revision,
+            body=ReportBody(
+                candidate=rollout.candidate,
+                stage="shadow",
+                rule_hash=rollout_rule_hash(rule),
+                within_limits=verdict.why is None,
+                why=verdict.why,
+                runs=verdict.runs,
+                numbers=verdict.numbers,
+                wait=False,
+                streak_needed=0,
+            ),
+        )
+
+    async def _after_shadow(
+        self, rollout: Rollout, report: ReportRow, rule: RolloutRule
+    ) -> Failure | None:
+        # The move a shadow report calls for, as the stage is still shadow.
+        approved = Approval(kind="rule", rule="shadow_report")
+        why = report.body.why
+        if why is not None:
+            withdrawn = WithdrawnMove(
+                stage="withdrawn",
+                candidate=rollout.candidate,
+                approved_by=approved,
+                why=why,
+            )
+            notice = withdrawn_notice(rollout.candidate, why, rule)
+            return await self._moved(withdrawn, notice)
+        share = ShareMove(
+            stage="share",
+            candidate=rollout.candidate,
+            approved_by=approved,
+            report=report.row_id,
+            share_permille=rule.share_permille,
+        )
+        notice = share_notice(rollout.candidate, rule.share_permille)
+        return await self._moved(share, notice)
 
     async def _rehearsal_put(
         self, rollout: Rollout, row: OccurrenceRow

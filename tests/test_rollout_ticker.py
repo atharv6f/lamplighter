@@ -15,13 +15,19 @@ from lamplighter.adapters.in_memory import (
     InMemoryJobLedger,
     InMemoryRolloutLedger,
 )
-from lamplighter.app.rollout_ticker import (
-    RolloutParts,
-    RolloutTicker,
+from lamplighter.app.rollout_notices import (
     code_changed_notice,
     shadow_notice,
+    share_notice,
 )
-from lamplighter.core import UPCASTERS, RolloutRule, rollout_rule, shadow_inbound
+from lamplighter.app.rollout_ticker import RolloutParts, RolloutTicker
+from lamplighter.core import (
+    UPCASTERS,
+    RolloutRule,
+    rollout_rule,
+    rollout_rule_hash,
+    shadow_inbound,
+)
 from lamplighter.ports import (
     SHADOW_CHANNEL,
     Approval,
@@ -29,8 +35,10 @@ from lamplighter.ports import (
     Failure,
     MoveRow,
     OccurrenceRow,
+    ReportRow,
     RolloutRow,
     ShadowMove,
+    ShareMove,
     WithdrawnMove,
     job_session_id,
     rollout_state,
@@ -42,13 +50,17 @@ from tests.rollout_kit import (
     OTHER_REVISION,
     REVISION,
     SECOND,
+    by_rule,
     candidate,
     gate_passed,
+    move,
     override,
+    report,
     shadow,
 )
 from tests.run_history import History
 from tests.test_job_runs import row_of
+from tests.test_rehearsals import ended
 from tests.test_rollout_rule import plain
 
 MOST = 4_194_304
@@ -100,10 +112,14 @@ class Ledger(InMemoryRolloutLedger):
         for row in rows:
             assert run(super().append(row)) is None
         self.failure: Failure | None = None
+        # A failure for report rows alone.
+        self.report_failure: Failure | None = None
 
     async def append(self, row: RolloutRow) -> Failure | None:
         if self.failure is not None:
             return self.failure
+        if self.report_failure is not None and isinstance(row, ReportRow):
+            return self.report_failure
         return await super().append(row)
 
 
@@ -124,6 +140,7 @@ class Rollout:
         clock = FakeClock()
         # The evening after the kit's shadow move, when its rows are due.
         clock.wall = datetime(2026, 11, 29, 20, 0, tzinfo=UTC)
+        self.clock = clock
         self.ticker = RolloutTicker(
             RolloutParts(
                 rollout=self.ledger,
@@ -350,3 +367,166 @@ def test_a_failure_of_a_store_ends_the_rehearsal_s_put() -> None:
     rollout.jobs.due_between = gone  # type: ignore[method-assign]  # fails once
     assert run(rollout.ticker.rehearse(row)) == GONE
     assert rollout.rehearsed_keys() == []
+
+
+# The shadow report, and the move it calls for.
+
+
+def rehearsed(
+    rollout: Rollout, *pairs: tuple[OccurrenceRow, tuple[Event, ...]]
+) -> None:
+    """Put each occurrence's rehearsal and give both its sessions a log.
+
+    The real run ends done; the rehearsal ends as its events say.
+    """
+    rollout.claimed(*(row for row, _ in pairs))
+    for row, shadow_events in pairs:
+        assert run(rollout.ticker.rehearse(row)) is None
+        rollout.logs.events[shadow_session_id(SECOND, row.key)] = shadow_events
+        rollout.logs.events[row.session_id or ""] = ended()
+
+
+def shadow_moves(rollout: Rollout) -> list[MoveRow]:
+    return [
+        row
+        for row in rollout.rows()
+        if isinstance(row, MoveRow) and row.body.stage in ("share", "withdrawn")
+    ]
+
+
+def reports(rollout: Rollout) -> list[ReportRow]:
+    return [row for row in rollout.rows() if isinstance(row, ReportRow)]
+
+
+def test_enough_ended_rehearsals_within_limits_move_the_candidate_into_share() -> None:
+    rollout = in_shadow(the_rule(shadow_runs=2))
+    rows = [occurrence(hour) for hour in (11, 12)]
+    rehearsed(rollout, *((row, ended()) for row in rows))
+    assert run(rollout.ticker.tick()) is None
+    (made,) = reports(rollout)
+    assert (made.by, made.code_revision) == ("service", REVISION)
+    assert made.body.candidate == SECOND
+    assert (made.body.stage, made.body.within_limits, made.body.why) == (
+        "shadow",
+        True,
+        None,
+    )
+    assert made.body.rule_hash == rollout_rule_hash(the_rule(shadow_runs=2))
+    assert made.body.runs == tuple(
+        session
+        for row in rows
+        for session in (shadow_session_id(SECOND, row.key), row.session_id)
+    )
+    assert (made.body.wait, made.body.streak_needed) == (False, 0)
+    (moved,) = shadow_moves(rollout)
+    assert moved.body == ShareMove(
+        stage="share",
+        candidate=SECOND,
+        approved_by=Approval(kind="rule", rule="shadow_report"),
+        report=made.row_id,
+        share_permille=200,
+    )
+    assert rollout_state(rollout.rows()).rollout is not None
+    assert rollout.told == [share_notice(SECOND, 200)]
+    assert rollout.told[0] == f"Candidate {SECOND[:8]} now runs 1 in 5 of your jobs."
+    # In share, a tick writes nothing more.
+    assert run(rollout.ticker.tick()) is None
+    assert (len(reports(rollout)), len(shadow_moves(rollout))) == (1, 1)
+
+
+def test_a_failed_rehearsal_withdraws_the_candidate_and_you_are_told_why() -> None:
+    rollout = in_shadow(the_rule(shadow_runs=2))
+    rows = [occurrence(hour) for hour in (11, 12)]
+    rehearsed(rollout, (rows[0], ended()), (rows[1], ended(reason="failed")))
+    assert run(rollout.ticker.tick()) is None
+    (made,) = reports(rollout)
+    assert (made.body.within_limits, made.body.why) == (False, "failed")
+    (moved,) = shadow_moves(rollout)
+    assert moved.body == WithdrawnMove(
+        stage="withdrawn",
+        candidate=SECOND,
+        approved_by=Approval(kind="rule", rule="shadow_report"),
+        why="failed",
+    )
+    assert SECOND in rollout_state(rollout.rows()).out_of_use
+    assert rollout.told == [
+        f"Candidate {SECOND[:8]} was taken off your jobs: a rehearsal run failed."
+        " Nothing else changed."
+    ]
+
+
+def test_no_report_is_written_while_a_counted_rehearsal_s_real_run_is_open() -> None:
+    rollout = in_shadow(the_rule(shadow_runs=2))
+    rows = [occurrence(hour) for hour in (11, 12)]
+    rehearsed(rollout, *((row, ended()) for row in rows))
+    open_run = History()
+    open_run.start()
+    rollout.logs.events[rows[1].session_id or ""] = tuple(open_run.events)
+    assert run(rollout.ticker.tick()) is None
+    assert (reports(rollout), shadow_moves(rollout), rollout.told) == ([], [], [])
+
+
+def test_a_shadow_past_its_days_is_reported_as_too_few_runs_and_withdrawn() -> None:
+    rule = dataclasses.replace(the_rule(shadow_runs=2), stage_max_days=10)
+    # The shadow move two hours after the gate, which the days count from.
+    moved_at = "2026-11-29T12:00:00.000Z"
+    into_shadow = ShadowMove(
+        stage="shadow", candidate=SECOND, approved_by=by_rule("gate_passed")
+    )
+    rollout = Rollout(*past_the_gate(), move(into_shadow, at=moved_at), rule=rule)
+    rehearsed(rollout, (occurrence(13), ended()))
+    # Ten days after the gate, and not yet after the shadow move.
+    rollout.clock.wall = datetime(2026, 12, 9, 11, 0, tzinfo=UTC)
+    assert run(rollout.ticker.tick()) is None
+    assert reports(rollout) == []
+    rollout.clock.wall = datetime(2026, 12, 9, 12, 0, tzinfo=UTC)
+    assert run(rollout.ticker.tick()) is None
+    (made,) = reports(rollout)
+    assert (made.body.within_limits, made.body.why) == (False, "too_few_runs")
+    assert len(made.body.runs) == 2
+    (moved,) = shadow_moves(rollout)
+    assert isinstance(moved.body, WithdrawnMove)
+    assert moved.body.why == "too_few_runs"
+    assert rollout.told == [
+        f"Candidate {SECOND[:8]} was taken off your jobs: it did not get enough"
+        " runs in 10 days. Nothing else changed."
+    ]
+
+
+def test_a_report_left_by_a_kill_gets_its_move_at_the_next_tick() -> None:
+    within = report(SECOND, "shadow")
+    rollout = Rollout(*past_the_gate(), shadow(SECOND), within)
+    assert run(rollout.ticker.tick()) is None
+    assert reports(rollout) == [within]
+    (moved,) = shadow_moves(rollout)
+    assert isinstance(moved.body, ShareMove)
+    assert moved.body.report == within.row_id
+    assert rollout.told == [share_notice(SECOND, 200)]
+    not_within = report(SECOND, "shadow", why="cost")
+    withdrawn_by = Rollout(*past_the_gate(), shadow(SECOND), not_within)
+    assert run(withdrawn_by.ticker.tick()) is None
+    (moved,) = shadow_moves(withdrawn_by)
+    assert isinstance(moved.body, WithdrawnMove)
+    assert moved.body.why == "cost"
+    assert withdrawn_by.told == [
+        f"Candidate {SECOND[:8]} was taken off your jobs: it cost more than 1.25"
+        " times as much. Nothing else changed."
+    ]
+
+
+def test_a_refused_report_is_logged_and_a_failed_store_ends_the_tick(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    rollout = in_shadow(the_rule(shadow_runs=1))
+    rehearsed(rollout, (occurrence(11), ended(reason="failed")))
+    # Only the report is refused, so a move after it would be written.
+    rollout.ledger.report_failure = Failure(
+        kind="conflict", effect="none", message="Made-up refusal.", source="test"
+    )
+    with caplog.at_level(logging.WARNING):
+        assert run(rollout.ticker.tick()) is None
+    assert "The rollout's shadow report was refused: Made-up refusal." in caplog.text
+    rollout.ledger.report_failure = GONE
+    assert run(rollout.ticker.tick()) == GONE
+    rollout.ledger.report_failure = None
+    assert (reports(rollout), shadow_moves(rollout), rollout.told) == ([], [], [])
