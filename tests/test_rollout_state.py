@@ -20,12 +20,14 @@ from lamplighter.ports import (
     rollout_state,
 )
 from tests.rollout_kit import (
+    AT,
     FIRST,
     FOURTH,
     LATER,
     OTHER_REVISION,
     SECOND,
     THIRD,
+    by_rule,
     candidate,
     gate_passed,
     in_share,
@@ -131,6 +133,20 @@ def test_revert_to_walks_back_down_the_promotions() -> None:
     assert rollout_state(rows).revert_to is None
 
 
+def test_a_revert_goes_back_to_the_last_time_its_config_was_active() -> None:
+    # FIRST was active twice. Going back to it leaves the stack as it was
+    # the second time, with SECOND under it, and not as it was the first.
+    rows = [
+        override(FIRST, None),
+        override(SECOND, FIRST),
+        override(FIRST, SECOND),
+        override(THIRD, FIRST),
+        reverted(FIRST, THIRD),
+    ]
+    state = rollout_state(rows)
+    assert (state.active, state.revert_to) == (FIRST, SECOND)
+
+
 def test_a_revert_off_the_stack_can_itself_be_undone() -> None:
     rows = [
         override(FIRST, None),
@@ -188,6 +204,9 @@ def _promotion(config: str, active: str) -> list[RolloutRow]:
 # upgrades and retries, as the design's review ran them.
 _CONFIGS = tuple(f"{n:x}" * 64 for n in range(1, 10))
 _REVISIONS = ("1" * 40, "2" * 40, "3" * 40)
+# A wait's end and a promotion's time are drawn from these, so that a
+# promotion before the wait ends is tried.
+_TIMES = (AT, "2026-11-30T10:00:00.000Z", LATER)
 
 
 @dataclasses.dataclass
@@ -223,18 +242,24 @@ def _attempt(world: _World, chance: random.Random) -> RolloutRow:
             wait=chance.random() < 0.5,
             streak_needed=chance.randrange(3),
         ),
-        lambda: notice(in_rollout, _id(share_report), LATER),
+        lambda: notice(in_rollout, _id(share_report), chance.choice(_TIMES)),
         lambda: promoted(in_rollout, _id(share_report), revision=world.revision),
         lambda: promoted(
             in_rollout,
             _id(share_report),
             Approval(kind="wait", rule=None),
             revision=world.revision,
-            at=LATER,
+            at=chance.choice(_TIMES),
         ),
         lambda: withdrawn(in_rollout, chance.choice(["you", "tripwire"])),
         lambda: reverted(state.revert_to or config, active),
         lambda: reverted(chance.choice(state.history or _CONFIGS), active),
+        lambda: promoted(
+            in_rollout,
+            _id(share_report),
+            by_rule("share_report"),
+            revision=world.revision,
+        ),
     ]
     if world.tried and chance.random() < 0.05:
         # A retry of a row already tried, as after a timeout.
@@ -282,6 +307,8 @@ def _check_laws(rows: list[RolloutRow]) -> None:
     # Each row is checked once, when it is added, against the rows before it.
     _check_the_new_config_was_approved(rows[:-1], rows[-1])
     _check_a_promotion_was_approved(rows[:-1], rows[-1])
+    # A run may always start on the active config.
+    assert state.active not in state.out_of_use
     if state.active is not None:
         for config in {state.revert_to, *state.history} - {None, state.active}:
             assert config is not None

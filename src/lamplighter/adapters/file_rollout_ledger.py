@@ -27,10 +27,9 @@ _FORM = RowForm[RolloutRow](
 class FileRolloutLedger(RolloutLedger):
     """The rollout ledger kept in one file, mode 0600.
 
-    It reads no clock and makes no id: the caller fills both. The service
-    and the commands append to the one file, and the lock makes each
-    append's check and write one step, so of two moves that cannot both
-    stand the second is refused.
+    It reads no clock and makes no id: the caller fills both. Two commands
+    may append at once, and the lock makes each append's check and write
+    one step, so of two moves that cannot both stand the second is refused.
     """
 
     def __init__(self, path: Path) -> None:

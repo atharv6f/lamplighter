@@ -113,10 +113,10 @@ def test_a_candidate_stored_twice_is_a_conflict() -> None:
 
 
 # Rule 4.
-def test_a_candidate_made_from_a_config_not_in_use_is_a_conflict() -> None:
+def test_a_candidate_made_from_a_config_not_active_is_a_conflict() -> None:
     kind, message = refusal([override(FIRST, None)], candidate(SECOND, THIRD))
     assert kind == "conflict"
-    assert "was made from config cccccccc, and config aaaaaaaa is in use" in message
+    assert "was made from config cccccccc, and config aaaaaaaa is active" in message
 
 
 # Rule 5.
@@ -145,13 +145,13 @@ def test_a_writer_claims_only_its_own_kind_of_approval(
 
 
 # Rule 7.
-def test_an_override_must_replace_the_config_in_use() -> None:
+def test_an_override_must_replace_the_active_config() -> None:
     first = override(FIRST, None)
     kind, message = refusal([first], override(FIRST, FIRST))
-    assert (kind, message) == ("invalid_input", "Config aaaaaaaa is in use already.")
+    assert (kind, message) == ("invalid_input", "Config aaaaaaaa is active already.")
     kind, message = refusal([first], override(SECOND, None))
     assert kind == "invalid_input"
-    assert "replaces no config, and config aaaaaaaa is in use" in message
+    assert "replaces no config, and config aaaaaaaa is active" in message
     let_through([first, override(SECOND, FIRST)])
 
 
@@ -204,6 +204,11 @@ def test_a_second_gate_pass_at_one_code_revision_is_a_conflict() -> None:
         {"held_out": gate_side("dev", "keep", (FIRST, SECOND))},
         {"dev": gate_side("dev", "reject", (FIRST, SECOND))},
         {
+            "dev": dataclasses.replace(
+                gate_side("dev", "keep", (FIRST, SECOND)), guard_down=2
+            )
+        },
+        {
             "held_out": dataclasses.replace(
                 gate_side("held_out", "keep", (FIRST, SECOND)), guard_down=2
             )
@@ -223,12 +228,12 @@ def test_an_inconclusive_dev_decision_is_let_through() -> None:
 
 
 # Rule 12.
-def test_a_keep_against_another_config_than_the_one_in_use_is_a_conflict() -> None:
+def test_a_keep_against_another_config_than_the_active_one_is_a_conflict() -> None:
     held_out = gate_side("held_out", "keep", (THIRD, SECOND))
     row = with_gate(gate_passed(SECOND, FIRST), held_out=held_out)
     kind, message = refusal(started(), row)
     assert kind == "conflict"
-    assert "against config aaaaaaaa, the config in use" in message
+    assert "against config aaaaaaaa, the active config" in message
 
 
 def test_a_keep_of_a_config_against_itself_is_a_conflict() -> None:
@@ -245,6 +250,14 @@ def test_a_gate_pass_at_another_revision_than_its_decisions_is_a_conflict() -> N
     kind, message = refusal(started(), row)
     assert kind == "conflict"
     assert "another code revision than 2222" in message
+
+
+def test_a_gate_pass_with_a_dev_decision_at_another_revision_is_a_conflict() -> None:
+    gate = gate_passed(SECOND, FIRST)
+    dev = dataclasses.replace(gate_body(gate).dev, code_revision=OTHER_REVISION)
+    kind, message = refusal(started(), with_gate(gate, dev=dev))
+    assert kind == "conflict"
+    assert "another code revision than 1111" in message
 
 
 # Rule 14.
@@ -359,15 +372,29 @@ def test_the_wait_never_promotes_a_candidate_from_outside() -> None:
     assert kind == "invalid_input"
 
 
+def test_the_wait_never_promotes_a_new_tool_description() -> None:
+    rows = waiting()
+    stored = rows[1]
+    assert isinstance(stored, CandidateRow)
+    rows[1] = dataclasses.replace(
+        stored,
+        body=dataclasses.replace(
+            stored.body, surface="tool_description", target="shell"
+        ),
+    )
+    kind, _ = refusal(rows, by_the_wait(rows))
+    assert kind == "invalid_input"
+
+
 # Rule 19.
-def test_a_revert_from_a_config_not_in_use_or_to_one_never_active_is_refused() -> None:
+def test_a_revert_from_a_config_not_active_or_to_one_never_active_is_refused() -> None:
     rows = whole_rollout()
     kind, message = refusal(rows, reverted(SECOND, FIRST))
     assert kind == "invalid_input"
-    assert "The revert leaves aaaaaaaa, and config bbbbbbbb is in use" in message
+    assert "The revert leaves aaaaaaaa, and config bbbbbbbb is active" in message
     kind, message = refusal(rows, reverted(THIRD, SECOND))
     assert kind == "invalid_input"
-    assert "was never in use before" in message
+    assert "was never active before" in message
 
 
 def test_a_revert_to_a_config_an_earlier_revert_left_is_let_through() -> None:
@@ -382,6 +409,12 @@ def test_a_report_of_no_rollout_stage_or_a_second_one_is_a_conflict() -> None:
         "conflict",
         "Candidate bbbbbbbb is not in rollout at shadow.",
     )
+    in_shadow = [*gate, shadow(SECOND)]
+    kind, message = refusal(in_shadow, report(THIRD, "shadow"))
+    assert (kind, message) == (
+        "conflict",
+        "Candidate cccccccc is not in rollout at shadow.",
+    )
     first = report(SECOND, "shadow")
     kind, message = refusal([*gate, shadow(SECOND), first], report(SECOND, "shadow"))
     assert kind == "conflict"
@@ -395,6 +428,8 @@ def test_a_notice_of_no_waiting_report_or_a_second_one_is_a_conflict() -> None:
     kind, _ = refusal([*rows, plain], notice(SECOND, plain.row_id))
     assert kind == "conflict"
     rows = waiting()
+    kind, _ = refusal(rows[:-1], notice(THIRD, rows[-2].row_id))
+    assert kind == "conflict"
     kind, message = refusal(rows, notice(SECOND, rows[-2].row_id))
     assert kind == "conflict"
     assert "has its notice" in message

@@ -84,7 +84,7 @@ def refused_rollout_row(rows: Sequence[RolloutRow], row: RolloutRow) -> Failure 
     """Give why the row may not be added after these rows, or None.
 
     The rules, in order: the row's shape; a row id already used; then, by
-    kind, a candidate stored twice or made from a config not in use, or
+    kind, a candidate stored twice or made from a config not active, or
     from outside on a surface other than a skill; a move or override
     approved by something its writer may not claim; an override not by
     you or that does not replace the active config; a move of no stored
@@ -93,7 +93,7 @@ def refused_rollout_row(rows: Sequence[RolloutRow], row: RolloutRow) -> Failure 
     another code revision; a step of a candidate not in rollout, at
     another code revision than its gate, or out of its stage's order; a
     promotion by a rule, or by a wait that did not run its course; a
-    revert from a config not in use or to one never active; and a report
+    revert from a config not active or to one never active; and a report
     or notice that is not this rollout's next one.
     """
     try:
@@ -122,7 +122,7 @@ def _candidate_rules(
         return _refused(
             "conflict",
             f"Candidate {_short(body.candidate)} was made from config"
-            f" {_short(body.parent)}, and {_in_use(state)} is in use.",
+            f" {_short(body.parent)}, and {_active(state)} is active.",
         )
     if body.from_outside and body.surface != "skill":
         return _refused(
@@ -158,13 +158,13 @@ def _override_rule(
         return _refused("invalid_input", "Only you approve an override.")
     if body.config == state.active:
         return _refused(
-            "invalid_input", f"Config {_short(body.config)} is in use already."
+            "invalid_input", f"Config {_short(body.config)} is active already."
         )
     if body.previous != state.active:
         return _refused(
             "invalid_input",
             f"The override replaces {_named_config(body.previous)}, and"
-            f" {_in_use(state)} is in use.",
+            f" {_active(state)} is active.",
         )
     return None
 
@@ -238,7 +238,7 @@ def _gate_baseline_fault(
         return _refused(
             "conflict",
             f"The held-out keep is not of candidate {_short(body.candidate)}"
-            f" against {_in_use(state)}, the config in use.",
+            f" against {_active(state)}, the active config.",
         )
     if {body.dev.code_revision, body.held_out.code_revision} != {row.code_revision}:
         return _refused(
@@ -338,12 +338,14 @@ def _revert_rule(
     if body.leaves != state.active:
         return _refused(
             "invalid_input",
-            f"The revert leaves {_short(body.leaves)}, and {_in_use(state)} is in use.",
+            f"The revert leaves {_short(body.leaves)}, and {_active(state)} is active.",
         )
-    if body.to not in state.history or body.to == state.active:
+    # The shape refuses a revert to the config it leaves, which is the
+    # active one, so only a config never active is left to refuse.
+    if body.to not in state.history:
         return _refused(
             "invalid_input",
-            f"Config {_short(body.to)} was never in use before the one in use now.",
+            f"Config {_short(body.to)} was never active before the active one.",
         )
     return None
 
@@ -446,7 +448,7 @@ def _out_of_order(rollout: Rollout, stage: str) -> Failure:
     )
 
 
-def _in_use(state: RolloutState) -> str:
+def _active(state: RolloutState) -> str:
     return _named_config(state.active)
 
 
