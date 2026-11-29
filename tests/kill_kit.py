@@ -35,6 +35,7 @@ from lamplighter.core import (
 )
 from lamplighter.core.harness_texts import NO_EFFECT, TOOK_EFFECT
 from lamplighter.ports import (
+    Action,
     Begun,
     Effect,
     EffectLedger,
@@ -431,14 +432,18 @@ def broken_rules(
     and `messages` is how many messages were sent in. What the channel
     showed is checked apart, because each channel records it its own way.
     """
-    wrong = _runs(ended.events) + _calls(ended.events, started)
+    wrong = runs_wrong(ended.events) + calls_wrong(ended.events, started)
     wrong += _messages(ended, messages)
     if ended.due:
         wrong.append(f"outbox rows not sent: {ended.due}")
     return wrong
 
 
-def _runs(events: Sequence[Event]) -> list[str]:
+def runs_wrong(events: Sequence[Event]) -> list[str]:
+    """Give each run of one session that starts inside another or never ends.
+
+    `events` are one session's, in seq order.
+    """
     wrong: list[str] = []
     open_run: str | None = None
     for event in events:
@@ -455,7 +460,16 @@ def _runs(events: Sequence[Event]) -> list[str]:
     return wrong
 
 
-def _calls(events: Sequence[Event], started: Sequence[tuple[str, str]]) -> list[str]:
+def calls_wrong(
+    events: Sequence[Event], started: Sequence[tuple[str, str]]
+) -> list[str]:
+    """Give each call without exactly one result, or started more often than intended.
+
+    `events` may be every session's at once: call ids are unique across
+    sessions, and `started`, each tool start as its name and canonical
+    arguments, is the world's, so it must be checked against all of them in
+    one call.
+    """
     wrong: list[str] = []
     calls = _whole_calls(events)
     intents = Tally(
@@ -681,9 +695,7 @@ def _row_wrong(
     if row.state == "unknown" and row.action.tool not in MAY_STAY_UNKNOWN:
         wrong.append(f"{named} is left unknown")
     if row.state in ("done", "failed"):
-        call_id = intents.get(row.effect_id) or _call_id_at(
-            events, row.action.reply_seq, row.action.call_index
-        )
+        call_id = intents.get(row.effect_id) or _call_id_at(events, row.action)
         payload = results.get(call_id)
         output = row.result.output if row.result is not None else None
         if payload is None or saved_json(output) != saved_json(payload):
@@ -749,7 +761,12 @@ def _key(row: Effect) -> tuple[str, str]:
     return (row.action.tool, canonical_json(row.action.args))
 
 
-def _call_id_at(events: Sequence[Event], reply_seq: int, call_index: int) -> str:
-    (reply,) = [e for e in events if e.seq == reply_seq]
+def _call_id_at(events: Sequence[Event], action: Action) -> str:
+    # The events may be every session's, so the seq is looked up in its own.
+    (reply,) = [
+        e
+        for e in events
+        if e.session_id == action.session_id and e.seq == action.reply_seq
+    ]
     found = [part for part in _parts(reply) if part.get("kind") == "tool_call"]
-    return str(found[call_index]["id"])
+    return str(found[action.call_index]["id"])
