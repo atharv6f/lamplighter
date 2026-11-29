@@ -175,8 +175,9 @@ def test_delete_removes_no_blob_while_a_command_is_running(
     said = capsys.readouterr().out
     assert said.startswith(f"Deleted session sess-a after exporting it to {out}.\n")
     assert (
-        "A command is running, so no blob was removed. Run delete again later to"
-        " remove them." in said
+        "No blob was removed: sess-c has a command begun and not finished, which"
+        " may have copied files no row names yet. Run delete again once it ends."
+        in said
     )
     assert [p.name for p in (folder / "blobs").iterdir() if not p.name.startswith(".")]
 

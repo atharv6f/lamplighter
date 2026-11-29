@@ -15,7 +15,10 @@ from lamplighter.ports import BlobHandle, BlobStore, Failure, is_hash, read_save
 
 _SOURCE = "retention/sqlite"
 _RECIPES = "SELECT undo FROM effects WHERE undo IS NOT NULL"
-_STILL_RUNNING = "SELECT 1 FROM effects WHERE state = 'intended' LIMIT 1"
+_STILL_RUNNING = (
+    "SELECT DISTINCT session_id FROM effects WHERE state = 'intended'"
+    " ORDER BY session_id"
+)
 
 
 async def listed_blobs(
@@ -63,17 +66,18 @@ async def hashes_in_copies(
     return frozenset(found)
 
 
-def commands_running(connection: sqlite3.Connection) -> bool | Failure:
-    """Say whether any session has an effect begun and not yet finished.
+def sessions_running(connection: sqlite3.Connection) -> tuple[str, ...] | Failure:
+    """Give each session with an effect begun and not yet finished, by id.
 
     A command puts its copy's blobs before it runs, and a row names them
     only when it is finished, which can be more than the hour the store
-    keeps a blob that nothing names.
+    keeps a blob that nothing names. A session cut off part way keeps its
+    row begun until its next chat settles it.
     """
     return read(
         connection,
         _SOURCE,
-        lambda c: c.execute(_STILL_RUNNING).fetchone() is not None,
+        lambda c: tuple(session for (session,) in c.execute(_STILL_RUNNING)),
     )
 
 

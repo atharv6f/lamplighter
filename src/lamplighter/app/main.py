@@ -59,13 +59,13 @@ from lamplighter.adapters.sqlite import (
     SqliteEventLog,
     SqliteInbox,
     SqliteOutbox,
-    commands_running,
     delete_session,
     export_session,
     hashes_in_copies,
     hashes_in_use,
     open_database,
     open_read_only,
+    sessions_running,
     store_sizes,
 )
 from lamplighter.app.audit import AuditParts, add_audit_parts, audit_report
@@ -997,16 +997,21 @@ async def _delete(
     exported = (
         f"Deleted session {session_id} after exporting it to {report.export.folder}."
     )
-    removed = await _sweep(connection, blobs)
-    if isinstance(removed, Failure):
-        return _failed(removed)
-    if removed is None:
+    running = sessions_running(connection)
+    if isinstance(running, Failure):
+        return _failed(running)
+    if running:
         print(exported)
         print(
-            "A command is running, so no blob was removed. Run delete again later"
-            " to remove them."
+            f"No blob was removed: {', '.join(running)} has a command begun and"
+            " not finished, which may have copied files no row names yet. Run"
+            " delete again once it ends. A session cut off part way settles it"
+            " at its next chat."
         )
     else:
+        removed = await _sweep(connection, blobs)
+        if isinstance(removed, Failure):
+            return _failed(removed)
         print(f"{exported} Removed {removed} blobs that nothing else uses.")
     if not report.log_cleared:
         print("Another process was busy, so the next start clears the log file.")
@@ -1016,17 +1021,9 @@ async def _delete(
     return 0
 
 
-async def _sweep(
-    connection: sqlite3.Connection, blobs: FileBlobStore
-) -> int | None | Failure:
+async def _sweep(connection: sqlite3.Connection, blobs: FileBlobStore) -> int | Failure:
     # The sweep is the one job that needs both the SQLite file and the blob
-    # folder, so it is joined here and nowhere else. None while a command
-    # runs: its copy's blobs are named by no row until it is finished.
-    running = commands_running(connection)
-    if isinstance(running, Failure):
-        return running
-    if running:
-        return None
+    # folder, so it is joined here and nowhere else.
     in_use = hashes_in_use(connection)
     if isinstance(in_use, Failure):
         return in_use

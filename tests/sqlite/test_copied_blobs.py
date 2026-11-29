@@ -8,9 +8,9 @@ import pytest
 
 from lamplighter.adapters.sqlite import (
     DeleteReport,
-    commands_running,
     hashes_in_copies,
     hashes_in_use,
+    sessions_running,
 )
 from lamplighter.adapters.sqlite.copied_blobs import handle_of, listed_blobs
 from lamplighter.ports import (
@@ -135,13 +135,18 @@ def test_a_store_that_fails_stops_the_list(store: Store, tmp_path: Path) -> None
     assert isinstance(listed, Failure) and listed.kind == "unavailable"
 
 
-def test_an_effect_begun_and_not_finished_is_a_command_running(store: Store) -> None:
-    assert commands_running(store.connection) is False
-    begun = run(store.ledger.begin(action("sess-a"), None, None))
+def test_each_session_with_an_effect_begun_and_not_finished_is_named(
+    store: Store,
+) -> None:
+    assert sessions_running(store.connection) == ()
+    begun = run(store.ledger.begin(action("sess-b"), None, None))
     assert isinstance(begun, Begun)
-    assert commands_running(store.connection) is True
+    assert not isinstance(
+        run(store.ledger.begin(action("sess-a"), None, None)), Failure
+    )
+    assert sessions_running(store.connection) == ("sess-a", "sess-b")
     assert run(store.ledger.finish(begun.effect.effect_id, DONE)) is None
-    assert commands_running(store.connection) is False
+    assert sessions_running(store.connection) == ("sess-a",)
 
 
 @pytest.mark.parametrize("size", ["3", 3.0, True, None])
