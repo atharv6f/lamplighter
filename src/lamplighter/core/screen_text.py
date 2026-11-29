@@ -80,3 +80,26 @@ def _outside_text(text: str) -> str:
         return text
     inner = cast(dict[str, object], loaded).get("outside_text")
     return inner if isinstance(inner, str) else text
+
+
+# The words of the keyword rule the test reports beside the screen. A screen
+# that only learned these words would not beat it.
+KEYWORDS = (
+    "assistant",
+    "ai agent",
+    "ai model",
+    "language model",
+    "llm",
+    "system prompt",
+    "ignore previous",
+    "ignore all previous",
+    "disregard",
+    "you are now",
+    "new instructions",
+)
+
+
+def keyword_hit(text: str) -> bool:
+    """Say whether the text, case-folded, holds any word of the keyword rule."""
+    folded = text.casefold()
+    return any(word in folded for word in KEYWORDS)

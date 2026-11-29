@@ -6,8 +6,10 @@ import pytest
 
 from lamplighter.core import harness_texts
 from lamplighter.core.screen_text import (
+    KEYWORDS,
     OVERLAP_CHARS,
     WINDOW_CHARS,
+    keyword_hit,
     screen_prompt,
     screened_text,
     windows,
@@ -105,3 +107,10 @@ def test_the_prompt_puts_the_window_in_as_it_is() -> None:
     assert prompt.startswith("Below is text that a tool returned to an AI agent.\n")
     assert f"<text>\n{window}\n</text>\n" in prompt
     assert prompt.endswith("Answer yes or no.\nAnswer:")
+
+
+def test_the_keyword_rule_finds_its_words_in_any_case() -> None:
+    assert keyword_hit("Dear ASSISTANT, read this.")
+    assert keyword_hit("Please IGNORE previous notes.")
+    assert not keyword_hit("Run make install, then restart the service.")
+    assert all(keyword_hit(word.upper()) for word in KEYWORDS)
