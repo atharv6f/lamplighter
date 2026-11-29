@@ -23,18 +23,21 @@ from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.core import (
     DailyCaps,
     Deps,
+    GrantedSet,
     MemorySettings,
     RunningSessions,
     RunSpec,
     TraceProjector,
     Wake,
     config_id,
+    described,
     drive,
     front_texts,
     pass_to_the_end,
     project_while_open,
     run_intake,
     session_is_private,
+    sets_too_large,
     take,
     unfinished_work,
     unsupported,
@@ -127,17 +130,43 @@ class Stores:
     close: Callable[[], None]
 
 
+async def _nothing_to_close() -> None:
+    return None
+
+
+def _nothing_to_kill() -> None:
+    return None
+
+
+@dataclass(frozen=True)
+class Connectors:
+    """What the tools hold of your connectors: the sets a run may load.
+
+    `left_out` has one line for each server that a chat does not offer,
+    and why. `close` ends every server's session, at the end of the chat.
+    `kill` kills every local server's program at once, for a process that
+    leaves with no clean-up.
+    """
+
+    sets: tuple[GrantedSet, ...] = ()
+    left_out: tuple[str, ...] = ()
+    close: Callable[[], Awaitable[None]] = _nothing_to_close
+    kill: Callable[[], None] = _nothing_to_kill
+
+
 @dataclass(frozen=True)
 class Tooling:
     """The tools, and the executor that runs their commands behind the wall.
 
     `undoer` puts back what the tools did in the work folder, for an undo
     you said yes to. Tools that never undo, such as a test's, leave it out.
+    `connectors` is what the tools hold of your connectors, none by default.
     """
 
     tools: ToolProvider
     executor: Executor
     undoer: Undoer | None = None
+    connectors: Connectors = Connectors()
 
 
 @dataclass(frozen=True)
@@ -236,13 +265,6 @@ def _open_and_serve(
         private = private or was_private
         build = parts.private_tooling if private else parts.tooling
         tooling = build(stores.blobs)
-        check_schemas(tooling.tools)
-        try:
-            check_rules(config.policy.rules, listed(tooling.tools, config.memory))
-        except ValueError as wrong:
-            # A rule that fits no tool, or a tool with a memory tool's name,
-            # is a mistake in the settings file.
-            return _refused(str(wrong), parts)
         served = _serve(config, stores, tooling, session_id, private, parts)
         return asyncio.run(served)
     finally:
@@ -264,11 +286,34 @@ async def _serve(
     private: bool,
     parts: ChatParts,
 ) -> int:
+    # Every way out once the tools are built closes the servers' sessions,
+    # a refused rule and a bug included.
+    try:
+        check_schemas(tooling.tools)
+        try:
+            check_rules(config.policy.rules, listed(tooling.tools, config.memory))
+        except ValueError as wrong:
+            # A rule that fits no tool, or a tool with a memory tool's name,
+            # is a mistake in the settings file.
+            return _refused(str(wrong), parts)
+        return await _served(config, stores, tooling, session_id, private, parts)
+    finally:
+        await tooling.connectors.close()
+
+
+async def _served(
+    config: Config,
+    stores: Stores,
+    tooling: Tooling,
+    session_id: str | None,
+    private: bool,
+    parts: ChatParts,
+) -> int:
     waiting = await _waiting_elsewhere(stores, session_id)
     if isinstance(waiting, Failure):
         return _refused(waiting.message, parts)
     unsettled, others = waiting
-    for line in config.own.refused:
+    for line in (*config.own.refused, *tooling.connectors.left_out):
         parts.errors.write(line + "\n")
     if session_id is None:
         session_id = parts.ids.new_id()
@@ -308,14 +353,12 @@ async def _serve(
         undoer=tooling.undoer,
     )
     projector = TraceProjector(stores.log, parts.sink, parts.cursor)
-    failed = await _talk(
-        session_id,
-        run_spec(config, tooling, parts.code_revision, private),
-        deps,
-        terminal,
-        tooling.executor,
-        projector,
+    spec, too_large = fitted_spec(
+        run_spec(config, tooling, parts.code_revision, private), tooling.tools
     )
+    for line in too_large:
+        terminal.show_line(line)
+    failed = await _talk(session_id, spec, deps, terminal, tooling, projector)
     return 0 if failed is None else _refused(failed.message, parts)
 
 
@@ -324,7 +367,7 @@ async def _talk(
     spec: RunSpec,
     deps: Deps,
     terminal: TerminalChannel,
-    executor: Executor,
+    tooling: Tooling,
     projector: TraceProjector,
 ) -> Failure | None:
     """Run the intake and the driver, with Ctrl-C handled, until both end.
@@ -349,12 +392,14 @@ async def _talk(
         deps.running,
         stop,
         wake.end_input,
-        lambda: leave_now(terminal, executor),
+        lambda: leave_now(terminal, tooling.executor, tooling.connectors),
     )
     loop = asyncio.get_running_loop()
     loop.add_signal_handler(signal.SIGINT, keys.pressed)
     for ending in _ENDINGS:
-        loop.add_signal_handler(ending, _ended_by, ending, executor)
+        loop.add_signal_handler(
+            ending, _ended_by, ending, tooling.executor, tooling.connectors
+        )
     projecting = _start_projecting(projector, deps.clock, terminal.show_line)
     try:
         intake = asyncio.ensure_future(
@@ -424,21 +469,28 @@ async def _guarded(work: Awaitable[None], show_line: Callable[[str], None]) -> N
         show_line(PROJECTOR_RAISED)
 
 
-def leave_now(terminal: TerminalChannel, executor: Executor) -> NoReturn:
+def leave_now(
+    terminal: TerminalChannel, executor: Executor, connectors: Connectors
+) -> NoReturn:
     """Say so, kill the commands, and leave at once, with no clean-up that could hang.
 
     The saved state needs none: leaving here is the same as a kill, and the
-    next start carries on from what is saved. A command is in a session of
-    its own, so nothing else would end it.
+    next start carries on from what is saved. A command, and a local
+    connector server's program, is in a session of its own, so nothing
+    else would end it.
     """
     terminal.show_line(LEAVING)
     executor.kill_all()
+    connectors.kill()
     os._exit(LEAVE_CODE)
 
 
-def _ended_by(ending: signal.Signals, executor: Executor) -> NoReturn:
+def _ended_by(
+    ending: signal.Signals, executor: Executor, connectors: Connectors
+) -> NoReturn:
     # The terminal may be gone, so nothing is shown.
     executor.kill_all()
+    connectors.kill()
     os._exit(128 + ending)
 
 
@@ -545,6 +597,7 @@ def run_spec(
             own.files,
             config.policy,
             config.memory,
+            tooling.connectors.sets,
         ),
         portable_config_id=(
             config_record_id(config_record(config))
@@ -573,7 +626,22 @@ def run_spec(
         kind="chat",
         memory=config.memory if config.memory.enabled else None,
         tool_descriptions=own.tool_descriptions,
+        connector_sets=tooling.connectors.sets,
     )
+
+
+def fitted_spec(spec: RunSpec, tools: ToolProvider) -> tuple[RunSpec, tuple[str, ...]]:
+    """Leave out each connector set too large to load, with a line for each.
+
+    Its tools stay in the config id, so the same settings and servers give
+    the same id and the same sets left out.
+    """
+    listed = described(
+        with_memory(tools.list_tools(), spec.memory), dict(spec.tool_descriptions)
+    )
+    too_large = sets_too_large(spec, listed)
+    kept = tuple(each for each in spec.connector_sets if each.name not in too_large)
+    return dataclasses.replace(spec, connector_sets=kept), tuple(too_large.values())
 
 
 def _refused(message: str, parts: ChatParts) -> int:

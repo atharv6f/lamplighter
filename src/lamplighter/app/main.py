@@ -36,7 +36,7 @@ from lamplighter.adapters import (
     local_address,
 )
 from lamplighter.adapters.anthropic import AnthropicModel
-from lamplighter.adapters.broker import OAuthBroker, SignInParts
+from lamplighter.adapters.broker import OAuthBroker, ServerSignIn, SignInParts
 from lamplighter.adapters.builtin_tools import (
     BuiltinTools,
     BuiltinUndoer,
@@ -53,7 +53,7 @@ from lamplighter.adapters.container import AsRoot, ContainerExecutor
 from lamplighter.adapters.harbor_jobs import HarborJobs, HarborPaths
 from lamplighter.adapters.heartbeat_ping import PING_NAME, HeartbeatPing, has_ping_form
 from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryEventLog
-from lamplighter.adapters.mcp import Launcher, ServerLink, WallPrefix
+from lamplighter.adapters.mcp import Launcher, McpToolProvider, ServerLink, WallPrefix
 from lamplighter.adapters.mcp_http import HttpTransport
 from lamplighter.adapters.mcp_stdio import StdioTransport
 from lamplighter.adapters.mcp_wire import SessionFailure
@@ -117,6 +117,7 @@ from lamplighter.app.capture_set import Rebuild
 from lamplighter.app.chat import (
     OFF_THIS_MAC,
     ChatParts,
+    Connectors,
     Stores,
     Tooling,
     chat,
@@ -142,8 +143,10 @@ from lamplighter.app.connector_commands import (
 )
 from lamplighter.app.connector_file import FileLimits
 from lamplighter.app.connector_review import LinkFor, ReviewParts, review_command
+from lamplighter.app.connector_servers import ready_servers
 from lamplighter.app.job_ticker import run_limits
 from lamplighter.app.jobs_commands import jobs_check, jobs_list
+from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.keep_awake import keep_awake
 from lamplighter.app.launchd import AGENTS, run_program
 from lamplighter.app.loop_commands import LoopParts, add_loop_parts, loop_command
@@ -194,6 +197,7 @@ from lamplighter.core import (
     UPCASTERS,
     described,
     front_texts,
+    granted_sets,
     secret_shape,
     with_memory,
 )
@@ -499,11 +503,7 @@ def connector_parts(
 ) -> ConnectorParts:
     """Build the connectors commands on your folder, the store and the Keychain."""
     clock = SystemClock()
-    limits = FileLimits(
-        config.tools.output_cap_chars,
-        sys.executable,
-        str(BENCH / "connectors" / "fake_server.py"),
-    )
+    limits = connector_limits(config)
     servers = folder_servers(config.context.own_dir, limits)
     broker = OAuthBroker(
         servers.signed,
@@ -528,7 +528,8 @@ def connector_parts(
         limits=limits,
         broker=broker,
         sign_in=sign_in,
-        link_for=connector_link_for(config),
+        # A command prints a link's refusal itself, so a link says nothing.
+        link_for=connector_link_for(config, lambda server, text: None),
         read_hidden=stops_at_ctrl_c(getpass.getpass),
         ask=stops_at_ctrl_c(input),
         on_new_secret=redaction.add,
@@ -551,10 +552,22 @@ def review_parts(parts: ConnectorParts) -> ReviewParts:
     )
 
 
-def connector_link_for(config: Config) -> LinkFor:
+def connector_limits(config: Config) -> FileLimits:
+    """Give the limits a mapping file is read under, from the settings."""
+    return FileLimits(
+        config.tools.output_cap_chars,
+        sys.executable,
+        str(BENCH / "connectors" / "fake_server.py"),
+    )
+
+
+def connector_link_for(
+    config: Config, on_held_back: Callable[[str, str], None]
+) -> LinkFor:
     """Give the builder of a server's link: its HTTP address, or its program walled.
 
-    A command prints a link's refusal itself, so the link says nothing more.
+    `on_held_back(server, text)` hears once of a server whose live tools
+    changed since its review.
     """
     version = importlib.metadata.version("lamplighter")
 
@@ -581,7 +594,7 @@ def connector_link_for(config: Config) -> LinkFor:
             hashes,
             open_transport,
             SystemClock(),
-            lambda server, text: None,
+            on_held_back,
             version,
         )
 
@@ -648,7 +661,11 @@ def _chat(
     parts = chat_parts(
         config,
         models,
-        builtin_tooling(config, clock, system_web()),
+        # A private session is never given a connector: what it reads must
+        # not leave this Mac.
+        connector_tooling(
+            config, secrets, redaction.add, builtin_tooling(config, clock, system_web())
+        ),
         builtin_tooling(config, clock, closed_web()),
         trace_sink(config, clock),
         trace_cursor(config),
@@ -1131,6 +1148,75 @@ def builtin_tooling(
     return build
 
 
+def connector_tooling(
+    config: Config,
+    secrets: SecretStore,
+    on_new_secret: Callable[[Secret], None],
+    build: Callable[[BlobStore], Tooling],
+) -> Callable[[BlobStore], Tooling]:
+    """Build the tools of `build` with the rows of every server that passed its checks.
+
+    The broker reads each sign-in from the Keychain when a call needs it,
+    and `on_new_secret` hears of each before it is sent. A server held back
+    while the chat runs is said on standard error.
+    """
+
+    def built(blobs: BlobStore) -> Tooling:
+        tooling = build(blobs)
+        ready = ready_servers(
+            config.context.own_dir, config.store.dir, connector_limits(config)
+        )
+        if not ready.servers:
+            return dataclasses.replace(
+                tooling, connectors=Connectors(left_out=ready.left_out)
+            )
+        # One client for every call of the chat, as for the commands: no
+        # proxy from the environment, and no redirect, sees a token.
+        http = httpx.AsyncClient(trust_env=False, follow_redirects=False)
+        clock = SystemClock()
+        broker = OAuthBroker(
+            {s.name: ServerSignIn(s.transport, s.sign_in) for s in ready.servers},
+            secrets,
+            clock,
+            http,
+            str(Path(config.store.dir) / "connectors"),
+            on_new_secret,
+        )
+        link_for = connector_link_for(config, _said_held_back)
+        links = {
+            s.name: link_for(s.name, s.transport, s.sign_in, s.hashes)
+            for s in ready.servers
+        }
+        provider = McpToolProvider(ready.servers, links, broker, clock)
+
+        async def close() -> None:
+            # Together, since each local program may take seconds to end.
+            try:
+                async with asyncio.TaskGroup() as closing:
+                    for link in links.values():
+                        closing.create_task(link.close())
+            finally:
+                await http.aclose()
+
+        def kill() -> None:
+            for link in links.values():
+                link.kill_now()
+
+        return dataclasses.replace(
+            tooling,
+            tools=JoinedTools(tooling.tools, provider),
+            connectors=Connectors(
+                granted_sets(ready.servers), ready.left_out, close, kill=kill
+            ),
+        )
+
+    return built
+
+
+def _said_held_back(server: str, text: str) -> None:
+    sys.stderr.write(f"{text}.\n")
+
+
 def undo_parts(config: Config) -> UndoParts:
     """Build the undo command on the SQLite store and the work folder's undoer.
 
@@ -1427,10 +1513,13 @@ def measure_parts(settings: BenchSettings, version: str) -> MeasureParts:
 
 
 def chat_config_ids(config: Config, clock: Clock) -> frozenset[str]:
-    """Give the config ids a chat on these settings saves, private and not.
+    """Give the config ids a chat with no connector sets saves, private and not.
 
     The tools are built as `chat` builds them, with blobs in memory, only
-    to be listed and hashed.
+    to be listed and hashed. A chat granted connector sets saves another
+    id, so the bake-off passes over its runs, counted in
+    `runs_passed_over`: `rebuild_of` lists none of their tools, and those
+    tools change with each review.
     """
     found: set[str] = set()
     for web, private in ((system_web(), False), (closed_web(), True)):

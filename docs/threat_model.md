@@ -39,7 +39,7 @@ The bottom line: assume an attacker's text reaches the model and changes what th
 | The model itself, wrong but not attacked | Its own tool calls | Nothing. It is overeager: it deletes the wrong folder, or runs a command that cannot be undone |
 | A program on the Mac running as you | Anything you can do | Out of scope. It can already read your files, and it can read the key in the Keychain too, as Silverfort's report "Skipping the lock" of 28 July 2026 shows. The Keychain protects the key at rest, on a disk or in a backup, not from your own programs |
 | Someone with your Telegram account | Messages that arrive as you | The Telegram channel, when it is built, accepts only your numeric id |
-| The author of a skill or MCP server | Tool descriptions and tool results | Not yet: no tool written by others is used. The rule for them is fixed below |
+| The author of a skill or MCP server | Tool descriptions and tool results | The same as a page's author. Only a connector server you reviewed is used, under the rule below. No skill written by others is used yet |
 | A web page in your browser | Requests to the local model servers on `127.0.0.1` | A known limit of the local model servers: llama-server and vLLM accept any origin. No stored history is exposed. A key on those servers is for a later change |
 
 ## Where outside text gets in
@@ -53,7 +53,9 @@ The bottom line: assume an attacker's text reaches the model and changes what th
 | Text you paste into the chat, such as an email or a log | Yes | No. It arrives as your own message, and a terminal cannot tell a paste from typing |
 | `recall` of a memory first proposed after outside text was read, which you approved | Yes | Yes, and its text is wrapped. Such a memory is never put in the prompt at the start of a session |
 | An email body, a file in Downloads | No tool reads them yet | When a tool does, its entry marks it |
-| A skill or MCP server written by someone else | Not yet | Its tool descriptions taint every session that lists them |
+| A connector server's tool descriptions | Yes, once its set is loaded | Yes: a `load_tools` call marks the session |
+| A connector server's tool results | Yes | Yes, and wrapped |
+| A skill written by someone else | Not yet | Its descriptions will taint every session that lists them |
 | A stolen Telegram account | Not yet | Not taint: it is a false "you", stopped by the sender check |
 
 ## What stops each pair
@@ -100,7 +102,7 @@ Each row is one way in, against one asset. "Asks" means the action waits for you
 
 ## The rule for outside skills and MCP servers
 
-No skill or server written by someone else is used yet. When one comes, these rules hold, and the change that brings it builds them:
+Connector servers follow these rules now. No skill written by someone else is used yet; when one comes, the same rules hold, and the change that brings it builds them:
 
 - It is read before it is installed, and pinned by a content hash or an exact version. A change to it is a new install.
 - Its tool descriptions are outside text. Listing them taints the session, because they enter the prompt.

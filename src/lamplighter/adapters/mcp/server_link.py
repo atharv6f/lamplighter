@@ -8,6 +8,7 @@ from typing import Any
 
 from lamplighter.adapters.mcp_http import HttpTransport
 from lamplighter.adapters.mcp_session import McpSession, Transport
+from lamplighter.adapters.mcp_stdio import StdioTransport
 from lamplighter.adapters.mcp_wire import SessionFailure
 from lamplighter.ports import Clock, Failure, Secret, definition_hash
 
@@ -119,6 +120,16 @@ class ServerLink:
             self._session = None
             self._transport = None
 
+    def kill_now(self) -> None:
+        """Kill the local program of the session, if there is one, waiting for nothing.
+
+        It is for a process that leaves at once, as on a second Ctrl-C, when
+        `close` would wait. A remote server has nothing to kill: its
+        connection ends with the process.
+        """
+        if isinstance(self._transport, StdioTransport):
+            self._transport.kill_now()
+
     async def _open_session(
         self, token: Secret | None
     ) -> McpSession | SessionFailure | Failure:
@@ -129,15 +140,19 @@ class ServerLink:
             return self._session
         if self._session is not None:
             await self._session.close()
-            self._session = None
+            self._session, self._transport = None, None
         transport = await self._open_transport(token)
         if isinstance(transport, SessionFailure | Failure):
             return transport
+        # Held from the start, so a process that leaves while the session
+        # is still opening kills the program too.
+        self._transport = transport
         session = McpSession(transport, self._server, self._client_version)
         opened = await _opened(session)
         if opened is not None:
+            self._transport = None
             return opened
-        self._session, self._transport = session, transport
+        self._session = session
         self._checked_at = None
         return session
 

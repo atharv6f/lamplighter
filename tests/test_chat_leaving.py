@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from lamplighter.adapters import CountingIds, FakeExecutor, TerminalChannel
-from lamplighter.app.chat import LEAVE_CODE, LEAVING, leave_now
+from lamplighter.app.chat import LEAVE_CODE, LEAVING, Connectors, leave_now
 from lamplighter.ports import ExecResult
 from tests.contract.test_executor import is_alive_here as is_alive
 from tests.fake_clock import FakeClock
@@ -94,8 +94,12 @@ def test_leaving_at_once_kills_every_command_then_leaves_with_its_code(
     screen = io.StringIO()
     terminal = TerminalChannel("sess-a", FakeClock(), CountingIds(), 0, screen)
     monkeypatch.setattr(os, "_exit", left)
+    killed: list[str] = []
+    connectors = Connectors(kill=lambda: killed.append("servers"))
     with pytest.raises(_Left) as leaving:
-        leave_now(terminal, executor)
+        leave_now(terminal, executor, connectors)
     assert leaving.value.args == (LEAVE_CODE,)
     assert executor.killed_all == 1
+    # A local connector server is in a session of its own too.
+    assert killed == ["servers"]
     assert LEAVING in screen.getvalue()

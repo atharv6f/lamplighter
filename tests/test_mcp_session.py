@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 
+from lamplighter.adapters.mcp.server_link import ServerLink
 from lamplighter.adapters.mcp_session import McpSession
 from lamplighter.adapters.mcp_stdio import StdioTransport
 from lamplighter.adapters.mcp_wire import (
@@ -21,6 +22,7 @@ from lamplighter.adapters.mcp_wire import (
     MODERN,
     SessionFailure,
 )
+from tests.fake_clock import FakeClock
 
 SERVER = Path(__file__).with_name("mcp_test_server.py")
 NAMES = [f"tool_{place}" for place in range(5)]
@@ -742,6 +744,87 @@ def test_close_ends_the_program_and_its_group(
     assert not _alive(started["started"])
     if "grandchild" in started:
         assert not _alive(started["grandchild"])
+
+
+STUBBORN = ("--ignore-stdin-close", "--ignore-term", "--grandchild")
+
+
+async def _until_dead(*pids: int) -> bool:
+    # A SIGKILL is sent, not waited on, so the test gives it a moment, far
+    # less than the 4 seconds a close takes to reach SIGKILL for a program
+    # that ignores its input closing and SIGTERM.
+    for _ in range(75):
+        if not any(_alive(pid) for pid in pids):
+            return True
+        await asyncio.sleep(0.02)
+    return False
+
+
+def test_kill_now_ends_the_program_and_its_group_at_once(tmp_path: Path) -> None:
+    served = serving(tmp_path, *STUBBORN)
+
+    async def scenario() -> bool:
+        session = await served.opened()
+        (started,) = served.starts()
+        assert served.transport is not None
+        served.transport.kill_now()
+        dead = await _until_dead(started["started"], started["grandchild"])
+        await session.close()
+        return dead
+
+    assert run(scenario)
+
+
+def test_a_link_kills_the_program_of_its_open_session(tmp_path: Path) -> None:
+    served = serving(tmp_path, *STUBBORN)
+
+    async def started_transport(token: object) -> StdioTransport:
+        made = await StdioTransport.start(served.argv, {}, str(tmp_path))
+        assert isinstance(made, StdioTransport), made
+        return made
+
+    async def scenario() -> bool:
+        clock = FakeClock()
+        link = ServerLink("notes", {}, started_transport, clock, print, "0")
+        # Nothing is open yet, so there is nothing to kill.
+        link.kill_now()
+        assert isinstance(await link.ready(None, 5), McpSession)
+        (started,) = served.starts()
+        link.kill_now()
+        dead = await _until_dead(started["started"], started["grandchild"])
+        await link.close()
+        return dead
+
+    assert run(scenario)
+
+
+def test_a_link_kills_a_program_whose_session_is_still_opening(
+    tmp_path: Path,
+) -> None:
+    served = serving(tmp_path, *STUBBORN, "--hang-initialize", revision="legacy")
+
+    async def started_transport(token: object) -> StdioTransport:
+        made = await StdioTransport.start(served.argv, {}, str(tmp_path))
+        assert isinstance(made, StdioTransport), made
+        return made
+
+    async def scenario() -> bool:
+        link = ServerLink("notes", {}, started_transport, FakeClock(), print, "0")
+        opening = asyncio.ensure_future(link.ready(None, 5))
+        while not served.starts():
+            await asyncio.sleep(0.02)
+        (started,) = served.starts()
+        # A legacy opening asks `initialize`, which this server never answers.
+        await asyncio.sleep(0.2)
+        assert not opening.done()
+        # The process leaves before the server ever answers its opening.
+        link.kill_now()
+        dead = await _until_dead(started["started"], started["grandchild"])
+        opening.cancel()
+        await asyncio.wait([opening])
+        return dead
+
+    assert run(scenario)
 
 
 def _call_id(served: Served, tool: str) -> int:

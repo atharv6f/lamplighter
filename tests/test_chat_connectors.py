@@ -1,0 +1,345 @@
+"""A chat offers the sets of your reviewed servers, and closes them at its end."""
+
+import asyncio
+import dataclasses
+import io
+import os
+import signal
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+
+from lamplighter.adapters import (
+    FakeSecrets,
+    ScriptedReply,
+    ScriptedTool,
+    ScriptedTools,
+    SystemClock,
+)
+from lamplighter.adapters.in_memory import InMemoryBlobStore
+from lamplighter.adapters.mcp.server_link import ServerLink
+from lamplighter.app import main as main_module
+from lamplighter.app.chat import (
+    ChatParts,
+    Connectors,
+    Tooling,
+    chat,
+    fitted_spec,
+    run_spec,
+)
+from lamplighter.app.config import Config
+from lamplighter.app.connector_approval import copy_path
+from lamplighter.app.connector_file import mapping_path
+from lamplighter.app.joined_tools import JoinedTools
+from lamplighter.app.main import connector_tooling, main
+from lamplighter.core import GrantedSet, Rule
+from lamplighter.ports import JsonObject, ModelRequest, ToolResult, ToolSpec
+from tests.config_kit import put_in_use
+from tests.redaction_kit import keychain_with_key
+from tests.run_history import SPEC
+from tests.stub_tools import StubTools
+from tests.terminal_kit import Screen, typed
+from tests.test_chat_command import (
+    REVISION,
+    SETTINGS,
+    answers,
+    config_in,
+    parts_for,
+)
+from tests.test_connector_approval import copy_text
+from tests.test_connector_file import HTTP_FILE
+from tests.test_memory_tools import MEMORY
+from tests.tooling_kit import tooling_for
+
+NOTES = GrantedSet("notes", "Made-up notes.", ("notes__find",))
+SCHEMA: JsonObject = {"type": "object", "properties": {}}
+
+
+def with_folders(tmp_path: Path, copy: bytes | None) -> Config:
+    """Give the chat's settings, with the notes file in your folder and its copy."""
+    config = config_in(tmp_path)
+    own = tmp_path / "own"
+    mapping_path(str(own), "notes").parent.mkdir(parents=True)
+    mapping_path(str(own), "notes").write_text(HTTP_FILE)
+    if copy is not None:
+        copy_path(config.store.dir, "notes").parent.mkdir(parents=True)
+        copy_path(config.store.dir, "notes").write_bytes(copy)
+    return dataclasses.replace(
+        config, context=dataclasses.replace(config.context, own_dir=str(own))
+    )
+
+
+def built(config: Config) -> Tooling:
+    plain = tooling_for(config, StubTools(SystemClock()))
+    return connector_tooling(config, FakeSecrets({}), lambda secret: None, plain)(
+        InMemoryBlobStore(10)
+    )
+
+
+async def closed(tooling: Tooling) -> None:
+    await tooling.connectors.close()
+
+
+def no_chat(*args: object) -> int:
+    return 0
+
+
+def test_a_reviewed_server_s_rows_and_sets_join_the_tools(tmp_path: Path) -> None:
+    config = with_folders(tmp_path, copy_text())
+    tooling = built(config)
+    names = [entry.spec.name for entry in tooling.tools.list_tools()]
+    assert {"notes__add_note", "notes__list_notes"} <= set(names)
+    assert "wait" in names
+    [only] = tooling.connectors.sets
+    assert only.tools == ("notes__add_note", "notes__list_notes")
+    assert tooling.connectors.left_out == ()
+    # Nothing is open before a call, and the end closes the client too.
+    asyncio.run(closed(tooling))
+
+
+def test_the_end_closes_each_link_and_the_client_and_a_kill_kills_each_link(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    done: list[str] = []
+
+    async def link_closed(link: ServerLink) -> None:
+        done.append("link closed")
+
+    async def client_closed(client: httpx.AsyncClient) -> None:
+        done.append("client closed")
+
+    monkeypatch.setattr(ServerLink, "close", link_closed)
+
+    def killed(link: ServerLink) -> None:
+        done.append("killed")
+
+    monkeypatch.setattr(ServerLink, "kill_now", killed)
+    monkeypatch.setattr(httpx.AsyncClient, "aclose", client_closed)
+    tooling = built(with_folders(tmp_path, copy_text()))
+    tooling.connectors.kill()
+    assert done == ["killed"]
+    asyncio.run(closed(tooling))
+    # The client goes last, after every link that may still use it.
+    assert done == ["killed", "link closed", "client closed"]
+
+
+def test_a_server_not_reviewed_is_left_out_and_said(tmp_path: Path) -> None:
+    config = with_folders(tmp_path, None)
+    tooling = built(config)
+    assert not any("__" in e.spec.name for e in tooling.tools.list_tools())
+    assert tooling.connectors.sets == ()
+    assert tooling.connectors.left_out == (
+        "notes is held back until you review it: lamplighter connectors review notes",
+    )
+
+
+def test_the_spec_holds_the_sets_and_its_id_covers_them(tmp_path: Path) -> None:
+    config = with_folders(tmp_path, copy_text())
+    tooling = built(config)
+    spec = run_spec(config, tooling, REVISION, private=False)
+    assert spec.connector_sets == tooling.connectors.sets != ()
+    # The same tools with no sets to load: only the sets differ.
+    plain = dataclasses.replace(tooling, connectors=Connectors())
+    assert run_spec(config, plain, REVISION, False).config_id != spec.config_id
+    asyncio.run(closed(tooling))
+
+
+async def answered(arguments: JsonObject) -> ToolResult:
+    del arguments
+    return ToolResult("A made-up answer.", False, "none")
+
+
+def notes_tools(description: str) -> ScriptedTools:
+    return ScriptedTools(
+        [ScriptedTool(ToolSpec("notes__find", description, SCHEMA), answered)]
+    )
+
+
+def test_a_set_too_large_to_ever_load_is_left_out_with_a_line() -> None:
+    spec = dataclasses.replace(SPEC, connector_sets=(NOTES,))
+    kept, lines = fitted_spec(spec, notes_tools("Find a made-up note."))
+    assert (kept, lines) == (spec, ())
+    # 60,000 bytes at 2 a token is more than a quarter of 100,000 tokens.
+    left, [line] = fitted_spec(spec, notes_tools("x" * 60_000))
+    assert left == dataclasses.replace(spec, connector_sets=())
+    assert line.startswith("The set notes is left out: with it the tools")
+
+
+def test_the_size_counts_your_descriptions_and_the_memory_tools() -> None:
+    spec = dataclasses.replace(SPEC, connector_sets=(NOTES,))
+    small = notes_tools("Find a made-up note.")
+    # Your own description of a tool replaces the server's in the prompt.
+    long_find = (("notes__find", "x" * 60_000),)
+    described = dataclasses.replace(spec, tool_descriptions=long_find)
+    assert fitted_spec(described, small)[0].connector_sets == ()
+    # A memory tool is listed only with memory on, and so counted only then.
+    long_recall = (("recall", "x" * 60_000),)
+    off = dataclasses.replace(spec, tool_descriptions=long_recall)
+    assert fitted_spec(off, small)[0].connector_sets == (NOTES,)
+    on = dataclasses.replace(off, memory=MEMORY)
+    assert fitted_spec(on, small)[0].connector_sets == ()
+
+
+def test_the_chat_says_what_was_left_out_and_closes_the_servers(
+    tmp_path: Path,
+) -> None:
+    config = config_in(tmp_path)
+    keyboard, screen, errors = typed(b"Hello.\n"), Screen(), io.StringIO()
+    parts = parts_for(config, keyboard, screen, errors)
+    closed: list[str] = []
+
+    async def close() -> None:
+        closed.append("closed")
+
+    connectors = Connectors(left_out=("A made-up line.",), close=close)
+
+    def tooling(blobs: Any) -> Tooling:
+        return dataclasses.replace(parts.tooling(blobs), connectors=connectors)
+
+    try:
+        code = chat(config, None, dataclasses.replace(parts, tooling=tooling))
+    finally:
+        keyboard.close()
+        keyboard.done()
+    assert code == 0
+    assert errors.getvalue() == "A made-up line.\n"
+    assert "Answer 1." in screen.getvalue()
+    assert closed == ["closed"]
+
+
+def test_a_chat_refused_for_a_rule_still_closes_the_servers(tmp_path: Path) -> None:
+    config = config_in(tmp_path)
+    typo = Rule(id="typo", decision="deny", tool="shel")
+    config = dataclasses.replace(
+        config, policy=dataclasses.replace(config.policy, rules=(typo,))
+    )
+    keyboard, screen, errors = typed(b""), Screen(), io.StringIO()
+    parts = parts_for(config, keyboard, screen, errors)
+    closed: list[str] = []
+
+    async def close() -> None:
+        closed.append("closed")
+
+    def tooling(blobs: Any) -> Tooling:
+        return dataclasses.replace(
+            parts.tooling(blobs), connectors=Connectors(close=close)
+        )
+
+    try:
+        code = chat(config, None, dataclasses.replace(parts, tooling=tooling))
+    finally:
+        keyboard.close()
+        keyboard.done()
+    assert code == 1
+    assert "shel is not a listed tool" in errors.getvalue()
+    assert closed == ["closed"]
+
+
+def test_a_private_chat_is_built_with_no_connector(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    given: list[tuple[Any, ...]] = []
+    wrapped: list[object] = []
+    handed: list[object] = []
+
+    def parts(*args: Any) -> ChatParts:
+        given.append(args)
+        return real(*args)
+
+    def spy(*args: Any) -> object:
+        made = real_tooling(*args)
+        wrapped.append(made)
+        handed.append(args[2])
+        return made
+
+    real, real_tooling = main_module.chat_parts, main_module.connector_tooling
+    monkeypatch.setattr(main_module, "chat_parts", parts)
+    monkeypatch.setattr(main_module, "connector_tooling", spy)
+    monkeypatch.setattr(main_module, "chat", no_chat)
+    nothing = (tmp_path / "typed").open("w+")
+    monkeypatch.setattr("sys.stdin", nothing)
+    settings = tmp_path / "lamplighter.toml"
+    settings.write_text(
+        SETTINGS.read_text().replace(
+            'dir = "~/.lamplighter"', f'dir = "{tmp_path / "store"}"'
+        )
+    )
+    put_in_use(settings)
+    try:
+        assert main(["--config", str(settings), "chat"], keychain_with_key()) == 0
+    finally:
+        nothing.close()
+    [args] = given
+    [made] = wrapped
+    # The tools of a chat that is not private carry the connectors, and the
+    # tools of a private one are built without them.
+    assert args[2] is made
+    assert args[3] is not made
+    # Each sign-in the broker reads is added to the chat's own scrub, the
+    # one its stores, logs and tracebacks use.
+    [on_new_secret] = handed
+    assert on_new_secret == args[10].add
+
+
+def test_the_chat_never_offers_a_set_too_large_to_load(tmp_path: Path) -> None:
+    config = config_in(tmp_path)
+    keyboard, screen, errors = typed(b"Hello.\n"), Screen(), io.StringIO()
+    offered: list[list[str]] = []
+
+    def choose(request: ModelRequest) -> ScriptedReply:
+        offered.append([tool.name for tool in request.tools])
+        return answers(request)
+
+    parts = parts_for(config, keyboard, screen, errors, choose)
+
+    def tooling(blobs: Any) -> Tooling:
+        plain = parts.tooling(blobs)
+        return dataclasses.replace(
+            plain,
+            tools=JoinedTools(plain.tools, notes_tools("x" * 60_000)),
+            connectors=Connectors(sets=(NOTES,)),
+        )
+
+    try:
+        code = chat(config, None, dataclasses.replace(parts, tooling=tooling))
+    finally:
+        keyboard.close()
+        keyboard.done()
+    assert code == 0
+    assert "The set notes is left out: with it the tools" in screen.getvalue()
+    [names] = offered
+    assert "load_tools" not in names and "notes__find" not in names
+
+
+def test_a_kill_of_the_chat_kills_the_local_servers_before_it_leaves(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = config_in(tmp_path)
+    keyboard, screen, errors = typed(b"Hello.\n"), Screen(), io.StringIO()
+
+    def killed_while_asking(request: ModelRequest) -> ScriptedReply:
+        # A plain kill comes while the model is asked.
+        os.kill(os.getpid(), signal.SIGTERM)
+        return answers(request)
+
+    parts = parts_for(config, keyboard, screen, errors, killed_while_asking)
+    killed: list[str] = []
+    connectors = Connectors(kill=lambda: killed.append("servers"))
+
+    def tooling(blobs: Any) -> Tooling:
+        return dataclasses.replace(parts.tooling(blobs), connectors=connectors)
+
+    def left(code: int) -> None:
+        raise SystemExit(code)
+
+    monkeypatch.setattr(os, "_exit", left)
+    try:
+        with pytest.raises(SystemExit) as leaving:
+            chat(config, None, dataclasses.replace(parts, tooling=tooling))
+    finally:
+        keyboard.close()
+        keyboard.done()
+    assert leaving.value.code == 128 + signal.SIGTERM
+    assert killed == ["servers"]

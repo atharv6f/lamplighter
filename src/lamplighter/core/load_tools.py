@@ -76,7 +76,10 @@ def load_tools_entry(sets: Sequence[GrantedSet]) -> ToolEntry:
         spec=ToolSpec(LOAD_TOOLS, "\n".join([_ABOUT, *lines]), schema),
         action_class="read",
         output_cap=_OUTPUT_CAP,
-        taints=False,
+        # A load puts the server's own tool descriptions in every request
+        # after it, and they are outside text. A refused load taints too,
+        # which errs on the safe side.
+        taints=True,
         outward=False,
         outside=False,
         seen_by_others=False,
@@ -104,14 +107,7 @@ def load_answer(
         # Only a call cut off by a kill, run again under settings that no
         # longer grant the set, can name one.
         return ToolResult(f"{set_name} is not a set of this chat.", True, "none")
-    after = run_entries(listed, spec, loaded | {set_name})
-    front = Front(tuple(entry.spec for entry in after), spec.system_texts)
-    if spec.memory is not None:
-        front = session_front(front, events)
-    size = tokens_at(
-        fixed_rate(spec.context.estimate_bytes_per_token),
-        front_bytes(front.tools, front.system),
-    )
+    size = _front_tokens(spec, events, listed, loaded | {set_name})
     refused = _too_small(spec, size)
     if refused is not None:
         model, limit = refused
@@ -124,6 +120,29 @@ def load_answer(
             "none",
         )
     return ToolResult(f"Loaded {set_name}: {', '.join(granted.tools)}.", False, "none")
+
+
+def sets_too_large(spec: RunSpec, listed: Sequence[ToolEntry]) -> dict[str, str]:
+    """Give the line that says why, for each granted set that could not load at all.
+
+    A set is checked alone, as the first load of a new chat would be, so a
+    set that could never load is left out before any run offers it. With
+    memory on, room is kept for the largest index the settings allow, since
+    a new session's index is not known yet and a load counts it.
+    """
+    index = 0 if spec.memory is None else spec.memory.max_index_tokens
+    lines: dict[str, str] = {}
+    for granted in spec.connector_sets:
+        size = _front_tokens(spec, (), listed, frozenset({granted.name})) + index
+        refused = _too_small(spec, size)
+        if refused is not None:
+            model, limit = refused
+            lines[granted.name] = (
+                f"The set {granted.name} is left out: with it the tools and the"
+                f" system texts would take about {size} tokens, and {model} can hold"
+                f" {limit}, which needs four times that."
+            )
+    return lines
 
 
 class WithLoadTools:
@@ -187,6 +206,23 @@ class WithLoadTools:
     async def check(self, probe: JsonObject) -> bool | None:
         """Check the provider's probe."""
         return await self._tools.check(probe)
+
+
+def _front_tokens(
+    spec: RunSpec,
+    events: Sequence[Event],
+    listed: Sequence[ToolEntry],
+    loaded: frozenset[str],
+) -> int:
+    """Give the size of the front a request of the session sends with these sets."""
+    after = run_entries(listed, spec, loaded)
+    front = Front(tuple(entry.spec for entry in after), spec.system_texts)
+    if spec.memory is not None:
+        front = session_front(front, events)
+    return tokens_at(
+        fixed_rate(spec.context.estimate_bytes_per_token),
+        front_bytes(front.tools, front.system),
+    )
 
 
 def _too_small(spec: RunSpec, front_tokens: int) -> tuple[str, int] | None:

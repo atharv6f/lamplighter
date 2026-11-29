@@ -12,7 +12,13 @@ from dataclasses import dataclass
 from lamplighter.core.event_types import MODEL_RESPONSE, TOOL_RESULT
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import is_whole, tool_calls
-from lamplighter.ports import Event, ToolCallPart, ToolEntry, from_stored
+from lamplighter.ports import (
+    ConnectorServer,
+    Event,
+    ToolCallPart,
+    ToolEntry,
+    from_stored,
+)
 
 # A connector tool's model name is `<server>__<tool>`. No built-in tool,
 # memory tool or job tool has two underscores in a row in its name.
@@ -31,6 +37,18 @@ class GrantedSet:
     name: str
     about: str
     tools: tuple[str, ...]
+
+
+def granted_sets(servers: Sequence[ConnectorServer]) -> tuple[GrantedSet, ...]:
+    """Give every set of the servers, with all its rows granted, by full name."""
+    granted: list[GrantedSet] = []
+    for server in servers:
+        for each in server.sets:
+            tools = sorted(
+                row.model_name for row in server.rows if row.set_name == each.full_name
+            )
+            granted.append(GrantedSet(each.full_name, each.about, tuple(tools)))
+    return tuple(sorted(granted, key=lambda one: one.name))
 
 
 def is_connector_name(name: str) -> bool:

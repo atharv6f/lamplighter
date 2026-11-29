@@ -3,6 +3,7 @@
 import asyncio
 from collections.abc import Sequence
 from dataclasses import replace
+from pathlib import Path
 from typing import cast
 
 import pytest
@@ -11,6 +12,7 @@ from lamplighter.adapters import ScriptedReply, ScriptedTool, ScriptedTools
 from lamplighter.core import NamedModel, Route, RunningSessions, RunSpec, run_turn
 from lamplighter.core.connector_grant import (
     GrantedSet,
+    granted_sets,
     is_connector_name,
     loaded_before_reply,
     loaded_sets,
@@ -21,9 +23,12 @@ from lamplighter.core.load_tools import (
     WithLoadTools,
     load_answer,
     run_entries,
+    sets_too_large,
 )
 from lamplighter.core.reply import Reply
 from lamplighter.ports import (
+    ConnectorServer,
+    ConnectorSet,
     Event,
     EventLog,
     Failure,
@@ -36,6 +41,7 @@ from lamplighter.ports import (
     StopEvent,
     TextPart,
     ToolCallPart,
+    ToolEntry,
     ToolResult,
     ToolSpec,
     to_plain,
@@ -44,6 +50,7 @@ from tests.loop_kit import Loop, in_memory
 from tests.model_by_request import Choose, ModelByRequest, assistant_turns
 from tests.model_samples import PROFILE
 from tests.run_history import PRICES, SESSION, SPEC, inbound
+from tests.test_connector_approval import TOOLS, approved, mapping
 from tests.test_memory_tools import MEMORY
 
 SCHEMA: JsonObject = {"type": "object", "properties": {}}
@@ -127,6 +134,8 @@ def test_a_load_lists_the_set_s_granted_tools_from_the_next_request() -> None:
         loaded, found = results(await loop.events(SESSION))
         assert loaded["text"] == "Loaded notes.read: notes__find."
         assert loaded["is_error"] is False
+        # The descriptions it brings are the server's words, not yours.
+        assert loaded["tainted"] is True
         assert found["text"] == "A made-up answer."
         # files.read is still to load, so load_tools stays listed.
         assert listed_names(model.requests[1]) == [LOAD_TOOLS, "note", "notes__find"]
@@ -292,7 +301,9 @@ def test_load_tools_is_a_read_naming_each_granted_set() -> None:
     entries = run_entries(tools().list_tools(), GRANTED, frozenset())
     entry = next(entry for entry in entries if entry.spec.name == LOAD_TOOLS)
     assert entry.action_class == "read"
-    assert not (entry.outward or entry.seen_by_others or entry.taints)
+    assert not (entry.outward or entry.seen_by_others)
+    # A load brings the server's own descriptions into the prompt.
+    assert entry.taints
     lines = entry.spec.description.splitlines()
     assert lines[1:] == [
         "- files.read: Read made-up files. (1 tools)",
@@ -509,3 +520,61 @@ def test_a_load_s_target_names_its_set() -> None:
     wrapped = WithLoadTools(tools(), GRANTED, (), tools().list_tools())
     assert wrapped.target(LOAD_TOOLS, {"set": "notes.read"}) == "load_tools/notes.read"
     assert wrapped.target("note", {}) == tools().target("note", {})
+
+
+def test_every_set_of_the_servers_is_granted_with_all_its_rows(
+    tmp_path: Path,
+) -> None:
+    notes = approved(mapping(tmp_path), TOOLS)
+    assert isinstance(notes, ConnectorServer)
+    add, listing = notes.rows[1], notes.rows[0]
+    # A second server, whose rows are split into two sets.
+    split = replace(
+        notes,
+        name="aa",
+        sets=(ConnectorSet("aa.write", "Write."), ConnectorSet("aa", "Read.")),
+        rows=(
+            replace(add, model_name="aa__add", set_name="aa.write"),
+            replace(listing, model_name="aa__list", set_name="aa"),
+            replace(listing, model_name="aa__find", set_name="aa"),
+        ),
+    )
+    assert granted_sets((notes, split)) == (
+        GrantedSet("aa", "Read.", ("aa__find", "aa__list")),
+        GrantedSet("aa.write", "Write.", ("aa__add",)),
+        GrantedSet(
+            "notes",
+            "Read your notes, and add ones that nobody else sees.",
+            ("notes__add_note", "notes__list_notes"),
+        ),
+    )
+    assert granted_sets(()) == ()
+
+
+def test_a_set_too_large_to_load_alone_is_named_at_start() -> None:
+    listed = tools("x" * 60_000).list_tools()
+    assert sets_too_large(GRANTED, listed) == {
+        "notes.read": (
+            "The set notes.read is left out: with it the tools and the system"
+            f" texts would take about {front_size('notes.read', listed)} tokens,"
+            " and made-up can hold 100000, which needs four times that."
+        )
+    }
+    assert sets_too_large(GRANTED, tools().list_tools()) == {}
+    assert sets_too_large(SPEC, listed) == {}
+
+
+def front_size(set_name: str, listed: Sequence[ToolEntry]) -> int:
+    """Give the size the refusal of a load names, from its text."""
+    text = load_answer(set_name, GRANTED, [], listed).text
+    return int(text.split("take about ")[1].split(" tokens")[0])
+
+
+def test_the_start_check_keeps_room_for_the_largest_memory_index() -> None:
+    # About 23,000 tokens of tools fit a quarter of 100,000 alone, and not
+    # with an index of 5,000 more.
+    listed = tools("x" * 46_000).list_tools()
+    assert sets_too_large(GRANTED, listed) == {}
+    memory = replace(MEMORY, max_index_tokens=5_000)
+    too_large = sets_too_large(replace(GRANTED, memory=memory), listed)
+    assert list(too_large) == ["notes.read"]
