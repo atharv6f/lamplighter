@@ -123,7 +123,9 @@ class FolderCopies:
         if not read.steady:
             return "changing"
         handle = _handle(read)
-        there = await self._blobs.exists(handle)
+        # A renew, not a look: a blob already held may be old enough for a
+        # sweep to remove before this command's row names it.
+        there = await self._blobs.renew(handle)
         if isinstance(there, Failure):
             return there
         if there:

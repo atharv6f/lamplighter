@@ -285,3 +285,8 @@ class CountedBlobs:
         return await self.counter.around(
             "blobs.exists", lambda: self.inner.exists(handle)
         )
+
+    async def renew(self, handle: BlobHandle) -> bool | Failure:
+        return await self.counter.around(
+            "blobs.renew", lambda: self.inner.renew(handle)
+        )

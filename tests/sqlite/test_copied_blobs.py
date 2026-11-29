@@ -1,18 +1,22 @@
 """The blobs a command's copy lists: kept by the sweep, copied by an export."""
 
 import hashlib
+import json
 from datetime import timedelta
 from pathlib import Path
 
 import pytest
 
+from lamplighter.adapters import FileBlobStore
 from lamplighter.adapters.sqlite import (
     DeleteReport,
+    export_session,
     hashes_in_copies,
     hashes_in_use,
     sessions_running,
 )
-from lamplighter.adapters.sqlite.copied_blobs import handle_of, listed_blobs
+from lamplighter.adapters.sqlite.copied_blobs import listed_blobs
+from lamplighter.adapters.sqlite.saved_handle import handle_of
 from lamplighter.ports import (
     Begun,
     BlobHandle,
@@ -154,3 +158,97 @@ def test_a_value_whose_size_is_not_a_whole_number_is_no_handle(size: object) -> 
     fields = {"sha256": OLD_HASH, "media_type": "text/plain"}
     assert handle_of({**fields, "size": 3}) == BlobHandle(OLD_HASH, 3, "text/plain")
     assert handle_of({**fields, "size": size}) is None
+
+
+def test_a_manifest_the_store_cannot_read_stops_the_list(
+    store: Store, tmp_path: Path
+) -> None:
+    # A folder in its place: the store gives `fatal`, which may pass, not damage.
+    recipe = commanded(store, tmp_path)
+    before = recipe["before"]
+    assert isinstance(before, dict)
+    path = store.folder / "blobs" / str(before["sha256"])
+    path.unlink()
+    path.mkdir()
+    listed = run(listed_blobs(store.blobs, recipe))
+    assert isinstance(listed, Failure) and listed.kind == "fatal"
+    finished(store, "sess-a", recipe)
+    in_copies = run(hashes_in_copies(store.connection, store.blobs))
+    assert isinstance(in_copies, Failure)
+    exported = store.export("sess-a", tmp_path / "out")
+    assert isinstance(exported, Failure) and exported.kind == "fatal"
+
+
+def test_a_saved_recipe_that_is_not_json_is_damage(store: Store) -> None:
+    begun = run(store.ledger.begin(action("sess-a"), None, None))
+    assert isinstance(begun, Begun)
+    store.connection.execute(
+        "UPDATE effects SET undo = 'not json' WHERE effect_id = ?",
+        (begun.effect.effect_id,),
+    )
+    in_copies = run(hashes_in_copies(store.connection, store.blobs))
+    assert isinstance(in_copies, Failure) and in_copies.kind == "fatal"
+
+
+def test_a_file_already_kept_is_renewed_by_the_next_copy(
+    store: Store, tmp_path: Path
+) -> None:
+    # An old copy of the bytes that no row names, as a deleted session leaves.
+    store.put(OLD)
+    store.clock.wall += timedelta(hours=2)
+    recipe = commanded(store, tmp_path)
+    # The command's row is not finished, so no row names its copy yet.
+    in_use = hashes_in_use(store.connection)
+    assert not isinstance(in_use, Failure)
+    assert not isinstance(store.blobs.remove_unused(in_use), Failure)
+    assert run(listed_blobs(store.blobs, recipe)) != ()
+    assert (store.folder / "blobs" / OLD_HASH).exists()
+
+
+def test_an_export_leaves_out_a_listed_file_the_store_lost(
+    store: Store, tmp_path: Path
+) -> None:
+    finished(store, "sess-a", commanded(store, tmp_path))
+    (store.folder / "blobs" / OLD_HASH).unlink()
+    report = store.export("sess-a", tmp_path / "out")
+    assert not isinstance(report, Failure), report
+    assert (report.blobs_gone, OLD_HASH in report.blobs) == ((OLD_HASH,), False)
+    manifest = json.loads((tmp_path / "out" / "manifest.json").read_text())
+    assert manifest["blobs_gone"] == [OLD_HASH]
+
+
+def test_an_export_stops_at_a_listed_file_the_store_cannot_read(
+    store: Store, tmp_path: Path
+) -> None:
+    finished(store, "sess-a", commanded(store, tmp_path))
+    path = store.folder / "blobs" / OLD_HASH
+    path.unlink()
+    path.mkdir()
+    report = store.export("sess-a", tmp_path / "out")
+    assert isinstance(report, Failure) and report.kind == "fatal"
+
+
+def test_an_export_stops_when_a_copy_s_manifest_cannot_be_read_once(
+    store: Store, tmp_path: Path
+) -> None:
+    recipe = commanded(store, tmp_path)
+    finished(store, "sess-a", recipe)
+    before = recipe["before"]
+    assert isinstance(before, dict)
+
+    class FailsOnce(FileBlobStore):
+        """The store, whose first read of the manifest fails as a busy drive may."""
+
+        failed = False
+
+        async def get(self, handle: BlobHandle) -> bytes | Failure:
+            if handle.sha256 == before["sha256"] and not self.failed:
+                self.failed = True
+                return Failure("unavailable", "none", "Made-up busy drive.", "test")
+            return await super().get(handle)
+
+    blobs = FailsOnce(store.folder / "blobs", store.clock, 16_000_000)
+    exported = run(
+        export_session(store.connection, blobs, "sess-a", tmp_path / "out", store.clock)
+    )
+    assert isinstance(exported, Failure) and exported.kind == "unavailable"

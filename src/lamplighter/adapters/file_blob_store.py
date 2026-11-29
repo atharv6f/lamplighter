@@ -84,6 +84,25 @@ class FileBlobStore:
             return refused
         return (self._folder / handle.sha256).is_file()
 
+    async def renew(self, handle: BlobHandle) -> bool | Failure:
+        """Keep a held blob as if it were put now, and say whether it is held.
+
+        Its time is set under the lock a put takes, so a sweep either removed
+        it before, and this says False, or sees the new time.
+        """
+        refused = check_handle(handle, _SOURCE)
+        if refused is not None:
+            return refused
+        moment = self._clock.now().timestamp()
+        try:
+            with self._locked(fcntl.LOCK_SH):
+                os.utime(self._folder / handle.sha256, (moment, moment))
+        except FileNotFoundError:
+            return False
+        except OSError as error:
+            return _os_failure(error)
+        return True
+
     def remove_unused(self, in_use: Set[str]) -> int | Failure:
         """Remove every blob not in `in_use` and older than an hour. Give the count.
 

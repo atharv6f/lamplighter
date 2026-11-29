@@ -15,6 +15,7 @@ from lamplighter.ports import (
     BlobHandle,
     EffectResult,
     Failure,
+    JsonObject,
     NewEvent,
     Plan,
     ToolResult,
@@ -175,17 +176,15 @@ def test_delete_removes_no_blob_while_a_command_is_running(
     said = capsys.readouterr().out
     assert said.startswith(f"Deleted session sess-a after exporting it to {out}.\n")
     assert (
-        "No blob was removed: sess-c has a command begun and not finished, which"
-        " may have copied files no row names yet. Run delete again once it ends."
-        in said
+        "No blob was removed, since session sess-c has an effect begun and not"
+        " finished, which may have copied files no row names yet. The next"
+        " delete after it ends removes them." in said
     )
     assert [p.name for p in (folder / "blobs").iterdir() if not p.name.startswith(".")]
 
 
-def test_delete_keeps_the_files_another_session_s_command_copied(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    make_store(tmp_path)
+def copied_in(tmp_path: Path, session_id: str) -> JsonObject:
+    """Run a command that removed a file, in a session of the store. Give its recipe."""
     folder = tmp_path / "store"
     work = tmp_path / "work"
     work.mkdir()
@@ -194,18 +193,28 @@ def test_delete_keeps_the_files_another_session_s_command_copied(
     blobs = FileBlobStore(folder / "blobs", SystemClock(), 10_000)
     ledger = SqliteEffectLedger(connection, SystemClock(), 10_000)
 
-    async def command_in_another_session() -> None:
+    async def command() -> JsonObject:
         tools = tools_on(work.resolve(), blobs=blobs, copies=True)
         plan = Plan(target=".", probe=None, undo=None)
         result = await tools.apply("shell", {"command": "rm a.txt"}, plan)
         assert isinstance(result, ToolResult) and result.undo is not None
-        begun = await ledger.begin(action("sess-c"), None, None)
+        begun = await ledger.begin(action(session_id), None, None)
         assert isinstance(begun, Begun)
         done = EffectResult("done", {}, undo=result.undo)
         assert await ledger.finish(begun.effect.effect_id, done) is None
+        return result.undo
 
-    asyncio.run(command_in_another_session())
+    recipe = asyncio.run(command())
     connection.close()
+    return recipe
+
+
+def test_delete_keeps_the_files_another_session_s_command_copied(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    make_store(tmp_path)
+    folder = tmp_path / "store"
+    copied_in(tmp_path, "sess-c")
     for path in (folder / "blobs").iterdir():
         old = path.stat().st_mtime - 7_200
         os.utime(path, (old, old))
@@ -214,3 +223,39 @@ def test_delete_keeps_the_files_another_session_s_command_copied(
     assert "Removed 1 blobs" in capsys.readouterr().out
     kept = hashlib.sha256(b"Made-up words a command removed.\n").hexdigest()
     assert (folder / "blobs" / kept).exists()
+
+
+def test_delete_stops_before_the_sweep_when_a_copy_cannot_be_read(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    make_store(tmp_path)
+    folder = tmp_path / "store"
+    recipe = copied_in(tmp_path, "sess-c")
+    before = recipe["before"]
+    assert isinstance(before, dict)
+    manifest = folder / "blobs" / str(before["sha256"])
+    manifest.unlink()
+    manifest.mkdir()
+    for path in (folder / "blobs").iterdir():
+        old = path.stat().st_mtime - 7_200
+        os.utime(path, (old, old))
+    out = tmp_path / "copy"
+    assert store_command(tmp_path, "delete", "sess-a", "--export-to", str(out)) == 1
+    assert "could not be used" in capsys.readouterr().err
+    kept = hashlib.sha256(b"Made-up words a command removed.\n").hexdigest()
+    assert (folder / "blobs" / kept).exists()
+
+
+def test_export_says_which_copied_files_the_store_lost(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    make_store(tmp_path)
+    copied_in(tmp_path, "sess-a")
+    lost = hashlib.sha256(b"Made-up words a command removed.\n").hexdigest()
+    (tmp_path / "store" / "blobs" / lost).unlink()
+    out = tmp_path / "copy"
+    assert store_command(tmp_path, "export", "sess-a", str(out)) == 0
+    assert (
+        "1 files a command's copy listed were no longer in the store, so they"
+        " are not in the export" in capsys.readouterr().out
+    )

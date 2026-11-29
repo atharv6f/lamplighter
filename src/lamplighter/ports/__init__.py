@@ -11,7 +11,12 @@ from lamplighter.ports.bench_jobs import (
     RunnerAgentSpec,
     TrialFacts,
 )
-from lamplighter.ports.blob_check import blob_damage, check_handle, check_put
+from lamplighter.ports.blob_check import (
+    blob_damage,
+    check_handle,
+    check_put,
+    is_blob_damage,
+)
 from lamplighter.ports.blob_store import BlobHandle, BlobStore
 from lamplighter.ports.channel import Channel
 from lamplighter.ports.check import Check, CheckRef
@@ -367,6 +372,7 @@ __all__ = [
     "Verdict",
     "as_saved",
     "blob_damage",
+    "is_blob_damage",
     "canonical_json",
     "check_accept",
     "check_append",

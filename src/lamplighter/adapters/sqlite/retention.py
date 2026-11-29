@@ -15,8 +15,9 @@ from pathlib import Path
 from typing import Any, cast
 
 from lamplighter.adapters.drive import flush_folder, is_full, write_flushed
-from lamplighter.adapters.sqlite.copied_blobs import handle_of, listed_blobs
+from lamplighter.adapters.sqlite.copied_blobs import listed_blobs
 from lamplighter.adapters.sqlite.errors import damaged
+from lamplighter.adapters.sqlite.saved_handle import handle_of
 from lamplighter.adapters.sqlite.transaction import read, write
 from lamplighter.ports import (
     RUN_END,
@@ -25,6 +26,7 @@ from lamplighter.ports import (
     BlobStore,
     Clock,
     Failure,
+    is_blob_damage,
     is_id,
     read_saved_json,
     saved_json,
@@ -79,7 +81,12 @@ _HEX_RUN = re.compile(r"(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])")
 
 @dataclass(frozen=True, slots=True)
 class ExportReport:
-    """What an export wrote: the folder, the row counts and the blobs copied."""
+    """What an export wrote: the folder, the row counts and the blobs copied.
+
+    `blobs_gone` names each file a command's copy listed that the store no
+    longer had, or held damaged, so it could not be copied: an undo of that
+    command could not put it back either.
+    """
 
     folder: str
     last_seq: int
@@ -89,6 +96,7 @@ class ExportReport:
     outbox: int
     blobs: tuple[str, ...]
     files_sha256: Mapping[str, str]
+    blobs_gone: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -188,12 +196,13 @@ async def export_session(
             " the export cannot copy it and check it. Nothing was written.",
             source=_SOURCE,
         )
-    handles = await _export_handles(blobs, rows)
-    if isinstance(handles, Failure):
-        return handles
-    copied = await _write_export(blobs, folder, rows, handles)
-    if isinstance(copied, Failure):
-        return copied
+    listed = await _listed_only(blobs, rows)
+    if isinstance(listed, Failure):
+        return listed
+    written = await _write_export(blobs, folder, rows, listed)
+    if isinstance(written, Failure):
+        return written
+    copied, gone = written
     files_sha256 = {name: _sha256(text) for name, text in rows.texts.items()}
     manifest = {
         "format": EXPORT_FORMAT,
@@ -205,6 +214,7 @@ async def export_session(
         "inbox": rows.counts["inbox.jsonl"],
         "outbox": rows.counts["outbox.jsonl"],
         "blobs": list(copied),
+        "blobs_gone": list(gone),
         "sha256": files_sha256,
     }
     try:
@@ -221,6 +231,7 @@ async def export_session(
         outbox=rows.counts["outbox.jsonl"],
         blobs=copied,
         files_sha256=files_sha256,
+        blobs_gone=gone,
     )
 
 
@@ -483,22 +494,29 @@ async def _blobs_named_by_hash_alone(
     return tuple(found)
 
 
-async def _export_handles(
+async def _listed_only(
     blobs: BlobStore, rows: _SessionTexts
 ) -> tuple[BlobHandle, ...] | Failure:
-    # The rows' own handles, and each blob a command's copy lists, once each.
-    handles = {handle.sha256: handle for handle in rows.handles}
+    # Each blob a command's copy lists that no row names itself, once each.
+    named = {handle.sha256 for handle in rows.handles}
+    listed: dict[str, BlobHandle] = {}
     for recipe in rows.recipes:
-        listed = await listed_blobs(blobs, recipe)
-        if isinstance(listed, Failure):
-            return listed
-        handles.update((handle.sha256, handle) for handle in listed)
-    return tuple(handles[sha256] for sha256 in sorted(handles))
+        found = await listed_blobs(blobs, recipe)
+        if isinstance(found, Failure):
+            return found
+        listed.update((h.sha256, h) for h in found if h.sha256 not in named)
+    return tuple(listed[sha256] for sha256 in sorted(listed))
 
 
 async def _write_export(
-    blobs: BlobStore, folder: Path, rows: _SessionTexts, handles: tuple[BlobHandle, ...]
-) -> tuple[str, ...] | Failure:
+    blobs: BlobStore, folder: Path, rows: _SessionTexts, listed: tuple[BlobHandle, ...]
+) -> tuple[tuple[str, ...], tuple[str, ...]] | Failure:
+    """Write the rows and copy the blobs. Give the hashes copied, and those gone.
+
+    A blob a row names must be copied. A blob only a copy lists is left out
+    when the store no longer has it, or holds it damaged, so one lost file
+    does not make the session impossible to export or delete.
+    """
     try:
         folder.mkdir(mode=0o700, parents=True)
         (folder / "blobs").mkdir(mode=0o700)
@@ -507,8 +525,12 @@ async def _write_export(
     except OSError as error:
         return _os_failure(error)
     copied: list[str] = []
-    for handle in handles:
+    gone: list[str] = []
+    for handle in (*rows.handles, *listed):
         data = await blobs.get(handle)
+        if isinstance(data, Failure) and handle in listed and is_blob_damage(data):
+            gone.append(handle.sha256)
+            continue
         if isinstance(data, Failure):
             return data
         try:
@@ -520,7 +542,7 @@ async def _write_export(
         flush_folder(folder / "blobs")
     except OSError as error:
         return _os_failure(error)
-    return tuple(copied)
+    return tuple(sorted(copied)), tuple(gone)
 
 
 def _sha256(text: str) -> str:

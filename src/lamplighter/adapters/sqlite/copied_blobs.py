@@ -10,8 +10,16 @@ import json
 import sqlite3
 from typing import Any, cast
 
+from lamplighter.adapters.sqlite.errors import damaged
+from lamplighter.adapters.sqlite.saved_handle import handle_of
 from lamplighter.adapters.sqlite.transaction import read
-from lamplighter.ports import BlobHandle, BlobStore, Failure, is_hash, read_saved_json
+from lamplighter.ports import (
+    BlobHandle,
+    BlobStore,
+    Failure,
+    is_blob_damage,
+    read_saved_json,
+)
 
 _SOURCE = "retention/sqlite"
 _RECIPES = "SELECT undo FROM effects WHERE undo IS NOT NULL"
@@ -27,16 +35,16 @@ async def listed_blobs(
     """Give every file's blob the "before" manifest of a command's recipe lists.
 
     Nothing for any other recipe. A manifest the store no longer has, or
-    holds damaged, lists nothing: its undo then says it has no copy. Any
-    other failure of the store is returned.
+    holds damaged, lists nothing, as there is no copy left to keep. Any
+    other failure of the store is returned, since it may pass and the
+    manifest's files are still needed.
     """
     before = _before_of(recipe)
     if before is None:
         return ()
     data = await blobs.get(before)
     if isinstance(data, Failure):
-        # The store gives `fatal` for a blob that is missing or damaged.
-        return () if data.kind == "fatal" else data
+        return () if is_blob_damage(data) else data
     # The store checked the bytes against the handle, so they are the
     # manifest the command saved.
     entries: dict[str, Any] = json.loads(data)["entries"]
@@ -59,7 +67,11 @@ async def hashes_in_copies(
         return recipes
     found: set[str] = set()
     for text in recipes:
-        listed = await listed_blobs(blobs, read_saved_json(text))
+        try:
+            recipe = read_saved_json(text)
+        except ValueError:
+            return damaged("A saved undo recipe is not JSON.", _SOURCE)
+        listed = await listed_blobs(blobs, recipe)
         if isinstance(listed, Failure):
             return listed
         found.update(handle.sha256 for handle in listed)
@@ -88,23 +100,3 @@ def _before_of(recipe: object) -> BlobHandle | None:
     if fields.get("kind") != "restore_tree":
         return None
     return handle_of(fields.get("before"))
-
-
-def handle_of(value: object) -> BlobHandle | None:
-    """Give the blob handle a saved value is, or None for any other value."""
-    if not isinstance(value, dict):
-        return None
-    fields = cast(dict[str, Any], value)
-    sha256, size, media_type = (
-        fields.get("sha256"),
-        fields.get("size"),
-        fields.get("media_type"),
-    )
-    if not (
-        isinstance(sha256, str)
-        and is_hash(sha256)
-        and type(size) is int
-        and isinstance(media_type, str)
-    ):
-        return None
-    return BlobHandle(sha256, size, media_type)

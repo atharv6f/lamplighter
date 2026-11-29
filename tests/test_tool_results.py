@@ -114,6 +114,9 @@ class FailingBlobs:
     async def exists(self, handle: BlobHandle) -> bool | Failure:
         raise AssertionError("never asked")
 
+    async def renew(self, handle: BlobHandle) -> bool | Failure:
+        raise AssertionError("never asked")
+
 
 def test_a_failed_save_still_saves_the_cut_result_with_a_note_and_no_handle() -> None:
     loop = loop_saying("z" * 300)

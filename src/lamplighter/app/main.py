@@ -935,6 +935,7 @@ async def _store_command(
                 f" {len(report.blobs)} blobs"
                 f" to {report.folder}."
             )
+            _say_gone(report.blobs_gone)
             return 0
         case _:
             return await _delete(
@@ -1000,13 +1001,19 @@ async def _delete(
     running = sessions_running(connection)
     if isinstance(running, Failure):
         return _failed(running)
+    _say_gone(report.export.blobs_gone)
     if running:
         print(exported)
+        held = (
+            f"session {running[0]} has"
+            if len(running) == 1
+            else f"sessions {', '.join(running)} have"
+        )
         print(
-            f"No blob was removed: {', '.join(running)} has a command begun and"
-            " not finished, which may have copied files no row names yet. Run"
-            " delete again once it ends. A session cut off part way settles it"
-            " at its next chat."
+            f"No blob was removed, since {held} an effect begun and not finished,"
+            " which may have copied files no row names yet. The next delete"
+            " after it ends removes them. A session cut off part way ends it at"
+            " its next chat."
         )
     else:
         removed = await _sweep(connection, blobs)
@@ -1019,6 +1026,15 @@ async def _delete(
         print(f"The session's audit packets in {report.packets} could not be removed.")
         print("Remove that folder yourself.")
     return 0
+
+
+def _say_gone(gone: tuple[str, ...]) -> None:
+    if gone:
+        print(
+            f"{len(gone)} files a command's copy listed were no longer in the"
+            " store, so they are not in the export, and an undo could not put"
+            " them back."
+        )
 
 
 async def _sweep(connection: sqlite3.Connection, blobs: FileBlobStore) -> int | Failure:
