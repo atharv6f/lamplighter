@@ -797,3 +797,14 @@ def test_a_plan_with_another_target_than_its_call_is_a_bug_and_nothing_starts() 
     assert of(events, "tool_intent") == []
     assert scene.rows == {}
     assert scene.world.started == []
+
+
+def test_a_recipe_known_only_after_the_call_is_saved_on_its_row() -> None:
+    scene = scene_of(asks(put("tea", "mint")), texts={"tea": "green"})
+    recipe: JsonObject = {"kind": "made_up_after", "v": 1}
+    scene.tools.after_apply = lambda applied: (
+        replace(applied, undo=recipe) if isinstance(applied, ToolResult) else applied
+    )
+    played(scene)
+    assert scene.row.state == "done"
+    assert scene.row.undo == recipe

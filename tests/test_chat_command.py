@@ -90,6 +90,7 @@ from lamplighter.ports import (
     Usage,
     out_id_for,
 )
+from tests.footer_kit import not_run_footed, passed
 from tests.model_by_request import (
     Choose,
     ModelByRequest,
@@ -106,7 +107,13 @@ from tests.span_count import promised_spans
 from tests.store_samples import action
 from tests.stub_tools import StubTools
 from tests.terminal_kit import Keyboard, Screen, typed
-from tests.tooling_kit import ENDED_WELL, Answer, tooling_for, with_tool_folders
+from tests.tooling_kit import (
+    ENDED_WELL,
+    Answer,
+    tooling_for,
+    undoing_tooling_for,
+    with_tool_folders,
+)
 
 # A made-up revision: a commit with a mark for uncommitted changes.
 REVISION = "5" * 40 + "+dirty.0123456789ab"
@@ -149,8 +156,8 @@ def parts_for(
     return chat_parts(
         config,
         model_set(config, ModelByRequest(choose)),
-        tooling_for(config, StubTools(SystemClock()), answer),
-        tooling_for(config, StubTools(SystemClock()), answer),
+        undoing_tooling_for(config, StubTools(SystemClock()), answer),
+        undoing_tooling_for(config, StubTools(SystemClock()), answer),
         sink or InMemoryTraceSink(),
         cursor or InMemoryTraceCursor(),
         keyboard.reader,
@@ -229,9 +236,9 @@ def test_a_first_start_makes_the_folder_and_answers_each_line(
         # Each line is typed once the answer before it is shown. A line typed
         # during a run joins that run, and gets no answer of its own.
         keyboard.type(b"Hello.\n")
-        if screen.wait_for("Answer 1.\n> "):
+        if screen.wait_for(f"{passed('Answer 1.')}\n> "):
             keyboard.type(b"Again.\n")
-            screen.wait_for("Answer 2.\n> ")
+            screen.wait_for(f"{passed('Answer 2.')}\n> ")
         keyboard.close()
 
     code, screen, errors = chat_with(tmp_path, keyboard, person=person)
@@ -242,8 +249,8 @@ def test_a_first_start_makes_the_folder_and_answers_each_line(
     session = screen.splitlines()[0].removeprefix("Session ")
     assert screen == (
         f"Session {session}\n"
-        "> [model call 1]\nAnswer 1.\n> "
-        "[model call 1]\nAnswer 2.\n> "
+        f"> [model call 1]\n{passed('Answer 1.')}\n> "
+        f"[model call 1]\n{passed('Answer 2.')}\n> "
     )
 
 
@@ -613,7 +620,8 @@ def test_ctrl_c_during_a_tool_call_stops_the_run_and_the_prompt_comes_back(
         keyboard.type(b"Wait a minute.\n")
         if screen.wait_for("[tool wait]"):
             press_ctrl_c()
-            seen.append(screen.wait_for("[Stopped.]\n> "))
+            stopped = not_run_footed("[Stopped.]", "cancelled")
+            seen.append(screen.wait_for(f"{stopped}\n> "))
         keyboard.close()
 
     code, screen, _ = chat_with(
@@ -855,8 +863,8 @@ def test_a_chat_sends_the_spans_of_its_runs_and_its_cursor_ends_at_the_log_end(
 
     assert (code, errors) == (0, "")
     assert {span.span_id: span for span in sink.held} == truth
-    # Two runs, each a run, a step and a model call.
-    assert len(truth) == promised_spans(events) == 6
+    # Two runs, each a run, a step, a model call and a check.
+    assert len(truth) == promised_spans(events) == 8
     assert cursor_at(cursor) == events[-1].pos
 
 
@@ -1044,19 +1052,21 @@ def test_the_chat_keeps_the_count_of_the_day_s_runs(tmp_path: Path) -> None:
 
     def person(screen: Screen) -> None:
         keyboard.type(b"Hello.\n")
-        if screen.wait_for("Answer 1.\n> "):
+        if screen.wait_for(f"{passed('Answer 1.')}\n> "):
             keyboard.type(b"Again.\n")
-            screen.wait_for("00:00 UTC.]\n> ")
+            screen.wait_for("daily_cap.]\n> ")
         keyboard.close()
 
     code, screen, errors = chat_with(tmp_path, keyboard, person=person, config=config)
     assert (code, errors) == (0, "")
     session = screen.splitlines()[0].removeprefix("Session ")
-    assert screen == (
-        f"Session {session}\n"
-        "> [model call 1]\nAnswer 1.\n> "
+    capped = not_run_footed(
         "[Today's runs have reached the cap of 1 set in lamplighter.toml, so this"
-        " run did not start. It resets at 00:00 UTC.]\n> "
+        " run did not start. It resets at 00:00 UTC.]",
+        "limit, daily_cap",
+    )
+    assert screen == (
+        f"Session {session}\n> [model call 1]\n{passed('Answer 1.')}\n> {capped}\n> "
     )
 
 

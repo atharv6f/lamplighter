@@ -1,0 +1,14 @@
+[
+  {
+    "tool": "write_file",
+    "target": "data/sales.csv",
+    "happened": true,
+    "is_error": false
+  },
+  {
+    "tool": "write_file",
+    "target": "report/total.txt",
+    "happened": true,
+    "is_error": false
+  }
+]

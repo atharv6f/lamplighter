@@ -49,9 +49,9 @@ async def attach(
             "session": session_id,
             "private": private,
         }
-        if not await _write(sending, hello):
+        if not await write_frame(sending, hello):
             return None
-        first = await _read(reader)
+        first = await read_frame(reader)
         if first is None:
             # The service closed with no answer, as it does for another user.
             return None
@@ -87,9 +87,9 @@ async def ask_status(path: Path, frame_bytes: int) -> str | None:
     except OSError:
         return None
     try:
-        if not await _write(sending, {"v": VERSION, "type": "status"}):
+        if not await write_frame(sending, {"v": VERSION, "type": "status"}):
             return None
-        answer = await asyncio.wait_for(_read(reader), STATUS_S)
+        answer = await asyncio.wait_for(read_frame(reader), STATUS_S)
     except TimeoutError:
         return NO_STATUS
     finally:
@@ -140,7 +140,7 @@ class _Chat:
             if leaving.done():
                 return LEAVE_CODE
             if done_typing.done():
-                await _write(self._sending, {"type": "bye"})
+                await write_frame(self._sending, {"type": "bye"})
                 return 0
             self.terminal.show_line(NOT_REACHED if self._unacked else ENDED)
             return 1
@@ -164,7 +164,7 @@ class _Chat:
                     "id": inbound.native_id,
                     "text": inbound.text,
                 }
-                if not await _write(self._sending, frame):
+                if not await write_frame(self._sending, frame):
                     return
 
     async def _typed_and_saved(self, typing: asyncio.Task[None]) -> None:
@@ -178,7 +178,7 @@ class _Chat:
         await self._all_acked.wait()
 
     async def _service_frames(self) -> None:
-        while (frame := await _read(self._reader)) is not None:
+        while (frame := await read_frame(self._reader)) is not None:
             await self._show(frame)
 
     async def _show(self, frame: dict[str, JsonValue]) -> None:
@@ -217,7 +217,7 @@ class _Chat:
             asyncio.ensure_future(self._stop())
 
     async def _stop(self) -> None:
-        await _write(self._sending, {"type": "stop"})
+        await write_frame(self._sending, {"type": "stop"})
 
 
 def _outbound(session_id: str, frame: dict[str, JsonValue]) -> Outbound | None:
@@ -246,7 +246,8 @@ def _text(frame: dict[str, JsonValue]) -> str:
     return text if isinstance(text, str) else ""
 
 
-async def _read(reader: asyncio.StreamReader) -> dict[str, JsonValue] | None:
+async def read_frame(reader: asyncio.StreamReader) -> dict[str, JsonValue] | None:
+    """Give the next frame, or None at the end or at a frame that is not JSON."""
     try:
         line = await reader.readuntil(b"\n")
         frame = json.loads(line.decode("utf-8"))
@@ -265,7 +266,10 @@ async def _read(reader: asyncio.StreamReader) -> dict[str, JsonValue] | None:
     return cast(dict[str, JsonValue], frame)
 
 
-async def _write(sending: asyncio.StreamWriter, frame: dict[str, JsonValue]) -> bool:
+async def write_frame(
+    sending: asyncio.StreamWriter, frame: dict[str, JsonValue]
+) -> bool:
+    """Send one frame to the service, and say whether it went."""
     if sending.is_closing():
         return False
     try:

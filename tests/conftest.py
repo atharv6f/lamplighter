@@ -1,9 +1,9 @@
-"""What every test shares: no real own folder, and logging and the excepthook put back.
+"""What every test shares: no real own folder, and the process's settings put back.
 
-A command run through `main` puts the scrubbing handler on the root logger
-and replaces `sys.excepthook`, once per process as a real start does, and
-the service's log sets levels too. A test process runs many, so each test
-gets back what it started with.
+A command run through `main` puts the scrubbing handler on the root logger,
+replaces `sys.excepthook` and sets the umask, once per process as a real
+start does, and the service's log sets levels too. A test process runs
+many, so each test gets back what it started with.
 """
 
 import logging
@@ -31,6 +31,16 @@ def pytest_addoption(parser: pytest.Parser) -> None:
 @pytest.fixture(autouse=True)
 def _no_real_own_folder(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(config, "own_context", guarded_own_context)
+
+
+@pytest.fixture(autouse=True)
+def _umask_put_back() -> Iterator[None]:
+    # A test that makes files and folders reads their modes, which the
+    # umask a start sets before it would change.
+    was = os.umask(0o022)
+    os.umask(was)
+    yield
+    os.umask(was)
 
 
 # The loggers the service's log sets to warnings.

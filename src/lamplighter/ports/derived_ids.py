@@ -49,6 +49,26 @@ def closed_out_id(session_id: str, seq: int) -> str:
     return _hash(["closed", session_id, seq])
 
 
+def not_taken_out_id(session_id: str, event_id: str, text: str) -> str:
+    """Give the id of the notice that a message was not taken as an answer.
+
+    `event_id` is the used-up message's own, which exists before anything
+    is saved, so a pass that makes the same move after a kill puts the same
+    row, which the outbox keeps once. `text` is the notice's: a pass after a
+    kill may find the question closed meanwhile and say so, which is a new
+    notice and not a clash with the first.
+    """
+    return _hash(["not_taken", session_id, event_id, text])
+
+
+def closed_answer_out_id(channel: str, native_id: str) -> str:
+    """Give the id of the notice that a press came for a session with no run open.
+
+    It is worked out from the press itself, as its inbox row is.
+    """
+    return _hash(["closed_answer", channel, native_id])
+
+
 def job_session_id(key: str) -> str:
     """Give the session of one occurrence of a job, from its key.
 
@@ -56,6 +76,15 @@ def job_session_id(key: str) -> str:
     it starts is the one the ledger's row points to.
     """
     return _hash(["job_session", key])
+
+
+def job_notice_out_id(session_id: str, key: str) -> str:
+    """Give the id of the notice that a job's occurrence was not run.
+
+    A start that tries the occurrence again after a kill puts the same row,
+    which the outbox keeps once.
+    """
+    return _hash(["job_notice", session_id, key])
 
 
 def session_id_for(channel: str, native_id: str) -> str:

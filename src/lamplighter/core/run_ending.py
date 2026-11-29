@@ -4,21 +4,27 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from lamplighter.core import harness_texts
+from lamplighter.core.check_step import not_run_verdict, verdict_payload
 from lamplighter.core.effect_step import close_unstarted
 from lamplighter.core.event_types import (
     APPROVAL_SUPERSEDED,
     CANCELLED,
+    CHECK_VERDICT,
     LIMIT_HIT,
     REPLY_READY,
     TOOL_RESULT,
 )
+from lamplighter.core.footer_undo import undo_lines
 from lamplighter.core.next_move import EndRun
+from lamplighter.core.reply_footer import with_footer
+from lamplighter.core.run_changes import changes_of_run
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import in_run, open_run_id
 from lamplighter.core.run_view import Ending, RunReason, RunView
 from lamplighter.core.tool_step import harness_result
 from lamplighter.ports import (
     RUN_END,
+    CheckVerdict,
     Failure,
     InboxEntry,
     NewEvent,
@@ -42,7 +48,12 @@ async def end_run(
     session_id: str, view: RunView, move: EndRun, deps: Deps
 ) -> Failure | None:
     """Save the end batch: why the run ended, a `not_run` result for each open
-    call, and `reply_ready` with what you are told.
+    call, the verdict when the run has none, and `reply_ready` with what you
+    are told, the footer under it.
+
+    A run that ends `done` was checked first, so its verdict is saved. Any
+    other ending of a run with no verdict gets `unknown`, saying the check
+    did not run, so every run carries exactly one verdict.
 
     A question still open is closed in the batch, as set aside by the run's
     end. One you answered is closed already and gets nothing more, so no
@@ -79,8 +90,19 @@ async def end_run(
         return closed
     for call, result in answered:
         batch.append(in_run(view, at, TOOL_RESULT, result, cause=call.reply_id))
+    verdict = view.verdict
+    if verdict is None:
+        if move.reason == "done":
+            raise ValueError("a run ends done only after its check")
+        verdict = not_run_verdict(move.reason, move.detail)
+        batch.append(in_run(view, at, CHECK_VERDICT, verdict_payload(verdict)))
+    # Read after the unstarted rows are closed, so the footer sees them as
+    # they now stand.
+    text = await _footed(session_id, view, move.text, verdict, deps)
+    if isinstance(text, Failure):
+        return text
     ready = {
-        "text": move.text,
+        "text": text,
         "kind": move.kind,
         "run_reason": move.reason,
         "run_detail": move.detail,
@@ -88,6 +110,16 @@ async def end_run(
     batch.append(in_run(view, at, REPLY_READY, ready))
     saved = await deps.log.append(session_id, batch, view.last_seq)
     return saved if isinstance(saved, Failure) else None
+
+
+async def _footed(
+    session_id: str, view: RunView, text: str, verdict: CheckVerdict, deps: Deps
+) -> str | Failure:
+    effects = await deps.ledger.effects_of(session_id)
+    if isinstance(effects, Failure):
+        return effects
+    undo = await undo_lines(session_id, view, effects, deps.undoer)
+    return with_footer(text, verdict, changes_of_run(view, effects), undo)
 
 
 async def close_run(
@@ -113,6 +145,8 @@ async def close_run(
         session_id=session_id,
         kind=ending.kind,
         text=ending.text,
+        # Only the model's own reply says when its message was seen.
+        stamp=view.stamp if ending.kind == "reply" else None,
     )
     queued = await deps.outbox.enqueue(out)
     if isinstance(queued, Failure):

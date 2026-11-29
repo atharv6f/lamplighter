@@ -4,21 +4,32 @@ import sqlite3
 import stat
 import threading
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
-from lamplighter.adapters.sqlite import SqliteOutbox, database, open_database
+from lamplighter.adapters.sqlite import (
+    SqliteEffectLedger,
+    SqliteJobLedger,
+    SqliteOutbox,
+    database,
+    open_database,
+)
 from lamplighter.adapters.sqlite.database import APPLICATION_ID, LAYOUT, LAYOUT_VERSION
 from lamplighter.ports import (
+    Begun,
     DeliveryReceipt,
+    Effect,
+    OccurrenceRow,
     Outbound,
     OutboxRow,
+    job_session_id,
     out_id_for,
     saved_json,
 )
 from tests.fake_clock import FakeClock
 from tests.sqlite.helpers import failure_of, opened
+from tests.store_samples import DONE, action
 
 
 def mode(path: Path) -> int:
@@ -387,3 +398,75 @@ def test_a_version_3_store_gains_the_lookups_and_its_old_rows_still_read(
     receipt = DeliveryReceipt(at="2026-11-26T07:35:13.000Z")
     assert asyncio.run(outbox.mark_sent(old.out_id, receipt)) is None
     assert asyncio.run(outbox.session_of_approval("appr-1")) is None
+
+
+def test_a_version_4_store_gains_the_undone_columns_and_its_rows_still_read(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "state.db"
+    version_1_store(path)
+    connection = sqlite3.connect(path)
+    steps = (*database.OUTBOX_LAYOUT, *database.JOBS_LAYOUT, *database.LOOKUPS_LAYOUT)
+    for statement in steps:
+        connection.execute(statement)
+    connection.execute(
+        "INSERT INTO effects (effect_key, v, session_id, state, action, begun_at,"
+        " finished_at, result) VALUES (?, 1, 'sess-a', 'done', ?, ?, ?, ?)",
+        (
+            action().effect_key,
+            saved_json(action()),
+            "2026-11-26T07:35:12.000Z",
+            "2026-11-26T07:35:13.000Z",
+            saved_json(DONE),
+        ),
+    )
+    connection.execute("PRAGMA user_version = 4")
+    connection.commit()
+    connection.close()
+    moved = opened(path)
+    assert moved.execute("PRAGMA user_version").fetchone() == (LAYOUT_VERSION,)
+    ledger = SqliteEffectLedger(moved, FakeClock(), 10_000)
+    (old,) = cast(tuple[Effect, ...], asyncio.run(ledger.effects_of("sess-a")))
+    assert (old.state, old.undone_by, old.undone_at) == ("done", None, None)
+    by = asyncio.run(ledger.begin(action(call_index=1), None, None))
+    assert isinstance(by, Begun)
+    assert asyncio.run(ledger.mark_undone(old.effect_id, by.effect.effect_id)) is None
+
+
+def test_a_version_5_store_gains_the_check_hashes_and_its_rows_still_read(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "state.db"
+    version_1_store(path)
+    connection = sqlite3.connect(path)
+    steps = (
+        *database.OUTBOX_LAYOUT,
+        *database.JOBS_LAYOUT,
+        *database.LOOKUPS_LAYOUT,
+        *database.UNDONE_LAYOUT,
+    )
+    for statement in steps:
+        connection.execute(statement)
+    connection.execute(
+        "INSERT INTO occurrences (key, job_id, due_at, state, reason, mode,"
+        " session_id, deliver_to, jobs_hash, job_hash, job_json, claimed_at,"
+        " ended_at, v) VALUES (?, 'notes', ?, 'running', NULL, 'on_time', ?,"
+        " 'telegram', ?, ?, '{}', ?, NULL, 1)",
+        (
+            "notes@2026-11-26T07:30:00Z",
+            "2026-11-26T07:30:00.000Z",
+            job_session_id("notes@2026-11-26T07:30:00Z"),
+            "a" * 64,
+            "b" * 64,
+            "2026-11-26T07:30:01.000Z",
+        ),
+    )
+    connection.execute("PRAGMA user_version = 5")
+    connection.commit()
+    connection.close()
+    moved = opened(path)
+    assert moved.execute("PRAGMA user_version").fetchone() == (LAYOUT_VERSION,)
+    (old,) = cast(
+        tuple[OccurrenceRow, ...], asyncio.run(SqliteJobLedger(moved).unsettled())
+    )
+    assert (old.v, old.check_hash, old.wake_hash) == (1, None, None)

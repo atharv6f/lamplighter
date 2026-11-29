@@ -6,11 +6,15 @@ tests/stores/version_2_tools_with_revision.sql,
 tests/stores/version_2_routes.sql,
 tests/stores/version_2_context.sql,
 tests/stores/version_2_flags.sql,
-tests/stores/version_2_decisions.sql and
-tests/stores/version_2_first_text.sql were each made once, by running
-these chats through the loop of their day on the SQLite adapters and
-dumping the file as SQL. The text files are never edited, and these chats
-are not changed. The test compares the newer file with what the in-memory
+tests/stores/version_2_decisions.sql,
+tests/stores/version_3_tools.sql,
+tests/stores/version_3_verdicts.sql,
+tests/stores/version_4_stamps.sql,
+tests/stores/version_5_verdicts_and_stamps.sql and
+tests/stores/version_6_first_text_verdicts_and_stamps.sql were each made
+once, by running these chats through the loop of their day on the SQLite
+adapters and dumping the file as SQL. The text files are never edited, and these chats
+are not changed. The test compares the newest file with what the in-memory
 stores hold after the same chats, so a change that reads old data
 differently fails it. The chats leave an effect row in each state the
 ledger can reach.
@@ -141,6 +145,9 @@ class _Breaking:
 
     async def resolve(self, effect_id: int, outcome: Any) -> Any:
         return await self.inner.resolve(effect_id, outcome)
+
+    async def mark_undone(self, effect_id: int, by: int) -> Any:
+        return await self.inner.mark_undone(effect_id, by)
 
     async def unresolved(self) -> Any:
         return await self.inner.unresolved()

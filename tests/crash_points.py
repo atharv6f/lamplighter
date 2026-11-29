@@ -36,7 +36,11 @@ WRITES: tuple[Write, ...] = (
     Write("EffectLedger", "begin", "effects"),
     Write("EffectLedger", "finish", "effects"),
     Write("EffectLedger", "resolve", "effects"),
+    Write("EffectLedger", "mark_undone", "effects"),
     Write("BlobStore", "put", "blobs"),
+    # It makes a held blob count as new, so a kill after it keeps a blob
+    # that a kill before it may let go.
+    Write("BlobStore", "renew", "blobs"),
     Write("Outbox", "enqueue", "outbox"),
     Write("Outbox", "start_send", "outbox"),
     Write("Outbox", "mark_sent", "outbox"),
@@ -63,6 +67,7 @@ WRITES: tuple[Write, ...] = (
     Write("TraceCursor", "reset", "cursor", on_service_path=False),
     Write("JobLedger", "record_tick", "jobs"),
     Write("JobLedger", "move", "jobs"),
+    Write("Undoer", "put_back", "undo"),
     Write("ExperimentLedger", "append", "experiments", on_service_path=False),
     Write("BenchJobs", "run", "bench", on_service_path=False),
 )
@@ -80,7 +85,13 @@ READS: Mapping[str, frozenset[str]] = {
     "Executor": frozenset({"wall"}),
     "TraceSink": frozenset({"leaves_this_mac"}),
     "TraceCursor": frozenset({"read"}),
-    "JobLedger": frozenset({"horizons", "newest_due", "unsettled", "rows"}),
+    "JobLedger": frozenset(
+        {"horizons", "newest_due", "unsettled", "rows", "due_between", "of_session"}
+    ),
+    # A check reads the work folder and changes nothing, and its verdict
+    # is kept only by the `check_verdict` event that follows it.
+    "Check": frozenset({"run"}),
+    "Undoer": frozenset({"changes", "now", "entry_of"}),
     "ExperimentLedger": frozenset({"rows"}),
     "BenchJobs": frozenset({"trials"}),
     "Clock": frozenset({"now", "monotonic", "sleep", "sleep_until"}),
@@ -113,6 +124,10 @@ EVENT_TYPES: frozenset[str] = frozenset(
         "approval_answered",
         "approval_expired",
         "approval_superseded",
+        "answer_not_taken",
+        "check_verdict",
+        "undo_planned",
+        "effects_undone",
     }
 )
 

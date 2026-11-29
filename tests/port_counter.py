@@ -341,6 +341,11 @@ class CountedLedger:
             "effects.resolve", lambda: self.inner.resolve(effect_id, outcome)
         )
 
+    async def mark_undone(self, effect_id: int, by: int) -> None | Failure:
+        return await self.counter.around(
+            "effects.mark_undone", lambda: self.inner.mark_undone(effect_id, by)
+        )
+
     async def unresolved(self) -> tuple[Effect, ...] | Failure:
         return await self.counter.around("effects.unresolved", self.inner.unresolved)
 
@@ -365,6 +370,11 @@ class CountedBlobs:
     async def exists(self, handle: BlobHandle) -> bool | Failure:
         return await self.counter.around(
             "blobs.exists", lambda: self.inner.exists(handle)
+        )
+
+    async def renew(self, handle: BlobHandle) -> bool | Failure:
+        return await self.counter.around(
+            "blobs.renew", lambda: self.inner.renew(handle)
         )
 
 

@@ -11,19 +11,28 @@ from lamplighter.ports.bench_jobs import (
     RunnerAgentSpec,
     TrialFacts,
 )
-from lamplighter.ports.blob_check import blob_damage, check_handle, check_put
+from lamplighter.ports.blob_check import (
+    blob_damage,
+    check_handle,
+    check_put,
+    is_blob_damage,
+)
 from lamplighter.ports.blob_store import BlobHandle, BlobStore
 from lamplighter.ports.channel import Capabilities, Channel
+from lamplighter.ports.check import Check, CheckRef
 from lamplighter.ports.clock import Clock, utc_text
 from lamplighter.ports.conversations import Conversations, check_conversation
 from lamplighter.ports.derived_ids import (
     approval_code,
     bench_answer_id,
+    closed_answer_out_id,
     closed_out_id,
     effect_key,
     event_id_for,
     inbound_event_id,
+    job_notice_out_id,
     job_session_id,
+    not_taken_out_id,
     out_id_for,
     session_id_for,
     span_id_for,
@@ -33,6 +42,7 @@ from lamplighter.ports.effect_check import (
     check_begin,
     check_finish,
     check_resolve,
+    check_undone,
     unknown_effect,
 )
 from lamplighter.ports.effect_ledger import (
@@ -47,9 +57,12 @@ from lamplighter.ports.effect_ledger import (
 )
 from lamplighter.ports.event_check import check_append, check_read, check_tail
 from lamplighter.ports.event_log import (
+    ANSWER_NOT_TAKEN,
     APPROVAL_ANSWERED,
+    EFFECTS_UNDONE,
     RUN_END,
     RUN_STARTED,
+    UNDO_PLANNED,
     USER_MESSAGE,
     Event,
     EventLog,
@@ -67,6 +80,9 @@ from lamplighter.ports.executor import (
     refused_command,
 )
 from lamplighter.ports.experiment_ledger import (
+    Answer,
+    AuditBody,
+    AuditRow,
     BakeoffBody,
     BakeoffRow,
     BakeoffStage,
@@ -74,10 +90,14 @@ from lamplighter.ports.experiment_ledger import (
     CorrectionRow,
     DecisionBody,
     DecisionRow,
+    Expected,
     ExperimentLedger,
     LedgerRow,
     PlanBody,
     PlanRow,
+    PlantedBody,
+    PlantedCase,
+    PlantedRow,
     RunSetBody,
     RunSetRow,
     RunSetSide,
@@ -91,7 +111,7 @@ from lamplighter.ports.experiment_ledger import (
 from lamplighter.ports.failure import Failure, FailureEffect, FailureKind
 from lamplighter.ports.health import HealthCheck
 from lamplighter.ports.id_source import IdSource
-from lamplighter.ports.inbound import Inbound, Sender
+from lamplighter.ports.inbound import JOBS_CHANNEL, Inbound, Sender
 from lamplighter.ports.inbox import Accepted, Inbox, InboxEntry
 from lamplighter.ports.inbox_check import (
     check_accept,
@@ -99,7 +119,9 @@ from lamplighter.ports.inbox_check import (
     unknown_inbox_row,
 )
 from lamplighter.ports.job_ledger import (
+    CHECKED_ROW_VERSION,
     END_STATES,
+    MISSING_CHECK,
     JobLedger,
     OccurrenceMode,
     OccurrenceRow,
@@ -107,7 +129,7 @@ from lamplighter.ports.job_ledger import (
     check_move,
     check_tick_rows,
 )
-from lamplighter.ports.job_result import Change, JobResult
+from lamplighter.ports.job_result import Change, JobResult, group_of
 from lamplighter.ports.jobs_file import (
     WEEKDAYS,
     DeliverTo,
@@ -116,6 +138,7 @@ from lamplighter.ports.jobs_file import (
     ScheduledJob,
     Weekday,
     file_hash,
+    job_from_json,
     job_hash,
     job_json,
     read_jobs_file,
@@ -129,6 +152,9 @@ from lamplighter.ports.json_text import (
 )
 from lamplighter.ports.json_value import JsonObject, JsonValue
 from lamplighter.ports.ledger_check import (
+    LEAST_RIGHT_CASES,
+    LEAST_WRONG_CASES,
+    audit_packet,
     held_out_uses,
     read_row,
     refused_row,
@@ -183,6 +209,19 @@ from lamplighter.ports.tool_provider import (
 )
 from lamplighter.ports.trace_cursor import CursorMark, TraceCursor
 from lamplighter.ports.trace_sink import Span, SpanEvent, SpanKind, TraceSink
+from lamplighter.ports.undoer import (
+    OWNER_BITS,
+    ChangeSet,
+    Entry,
+    EntryKind,
+    PathChange,
+    PutBack,
+    PutBackOutcome,
+    Undoer,
+    entries_match,
+    now_matches,
+    on_the_way,
+)
 from lamplighter.ports.upcast import upcast
 from lamplighter.ports.value_rules import is_hash, is_id, is_job_id, is_time_text
 from lamplighter.ports.verdict import (
@@ -201,12 +240,15 @@ from lamplighter.ports.verdict import (
 )
 
 __all__ = [
+    "group_of",
     "CLAIMS",
     "CLAIMS_CHECK_HASH",
     "MOST_EVIDENCE",
     "MOST_EVIDENCE_CHARS",
     "Change",
+    "Check",
     "CheckOutcome",
+    "CheckRef",
     "CheckVerdict",
     "Evidence",
     "EvidenceKind",
@@ -224,9 +266,12 @@ __all__ = [
     "OccurrenceState",
     "ScheduledJob",
     "Weekday",
+    "job_from_json",
     "job_hash",
     "job_json",
+    "job_notice_out_id",
     "job_session_id",
+    "not_taken_out_id",
     "session_id_for",
     "approval_code",
     "read_jobs_file",
@@ -234,6 +279,8 @@ __all__ = [
     "WEEKDAYS",
     "DeliverTo",
     "END_STATES",
+    "MISSING_CHECK",
+    "CHECKED_ROW_VERSION",
     "check_move",
     "check_tick_rows",
     "AgentSpec",
@@ -241,7 +288,16 @@ __all__ = [
     "HarnessAgentSpec",
     "Job",
     "RunnerAgentSpec",
+    "Answer",
+    "AuditBody",
+    "AuditRow",
     "BakeoffBody",
+    "Expected",
+    "LEAST_RIGHT_CASES",
+    "LEAST_WRONG_CASES",
+    "PlantedBody",
+    "PlantedCase",
+    "PlantedRow",
     "BakeoffRow",
     "BakeoffStage",
     "CorrectionBody",
@@ -260,6 +316,7 @@ __all__ = [
     "SplitName",
     "StartBody",
     "StartRow",
+    "audit_packet",
     "held_out_uses",
     "read_row",
     "refused_row",
@@ -327,6 +384,7 @@ __all__ = [
     "FailureEffect",
     "FailureKind",
     "Inbound",
+    "JOBS_CHANNEL",
     "Inbox",
     "InboxEntry",
     "JsonObject",
@@ -342,6 +400,8 @@ __all__ = [
     "Part",
     "RUN_END",
     "RUN_STARTED",
+    "UNDO_PLANNED",
+    "EFFECTS_UNDONE",
     "ReasoningEvent",
     "ReasoningPart",
     "Sender",
@@ -356,6 +416,7 @@ __all__ = [
     "ToolResultPart",
     "ToolSpec",
     "USER_MESSAGE",
+    "ANSWER_NOT_TAKEN",
     "APPROVAL_ANSWERED",
     "Upcaster",
     "Upcasters",
@@ -364,6 +425,7 @@ __all__ = [
     "Verdict",
     "as_saved",
     "blob_damage",
+    "is_blob_damage",
     "canonical_json",
     "check_accept",
     "check_append",
@@ -375,8 +437,10 @@ __all__ = [
     "check_read",
     "check_request",
     "check_resolve",
+    "check_undone",
     "check_tail",
     "bench_answer_id",
+    "closed_answer_out_id",
     "closed_out_id",
     "effect_key",
     "event_id_for",
@@ -395,4 +459,15 @@ __all__ = [
     "unknown_inbox_row",
     "upcast",
     "utc_text",
+    "OWNER_BITS",
+    "ChangeSet",
+    "Entry",
+    "EntryKind",
+    "PathChange",
+    "PutBack",
+    "PutBackOutcome",
+    "Undoer",
+    "entries_match",
+    "now_matches",
+    "on_the_way",
 ]

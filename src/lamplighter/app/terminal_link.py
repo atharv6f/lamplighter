@@ -5,6 +5,7 @@ import dataclasses
 import logging
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from dataclasses import dataclass
+from zoneinfo import ZoneInfo
 
 from lamplighter.adapters.socket_terminal import (
     VERSION,
@@ -12,12 +13,15 @@ from lamplighter.adapters.socket_terminal import (
     SocketChannel,
     StatusAsk,
     TerminalConnection,
+    UndoAsk,
 )
 from lamplighter.app.chat import PRIVATE_LINE
 from lamplighter.core import (
+    JobSessions,
     OpenQuestions,
     RunningSessions,
     SessionChannels,
+    result_waiting_line,
     run_intake,
     session_is_private,
 )
@@ -51,7 +55,10 @@ class LinkParts:
 
     `is_working(session_id)` says whether the worker is carrying that
     session on now. `status()` gives the status text. `refusing`, when
-    set, is the text every hello is refused with, as in safe mode.
+    set, is the text every hello is refused with, as in safe mode. `jobs`
+    tells a job's session, whose result waiting for a terminal is named
+    to any chat that attaches, with its time in `zone`. `undo` answers a
+    connection that asks for an undo, from its plan to its end.
     """
 
     log: EventLog
@@ -66,6 +73,9 @@ class LinkParts:
     is_working: Callable[[str], bool]
     status: Callable[[], Awaitable[str]]
     refusing: str | None
+    jobs: JobSessions
+    zone: ZoneInfo
+    undo: Callable[[TerminalConnection, UndoAsk], Awaitable[None]]
 
 
 class TerminalLink:
@@ -79,7 +89,8 @@ class TerminalLink:
     - A question the session waits on is shown again to a chat that
       attaches, marked as a possible repeat.
     - A `Failure` from a store, or an exception, ends `until_failed`, so
-      the service ends with it.
+      the service ends with it. An undo's `Failure` is the exception: it
+      is said to the chat that asked, as `undo` says.
     """
 
     def __init__(self, parts: LinkParts) -> None:
@@ -87,6 +98,8 @@ class TerminalLink:
         self._parts = parts
         self._attached: dict[str, _Attached] = {}
         self._failed: asyncio.Future[Failure] | None = None
+        # The tasks answering an undo, so a stop can end them.
+        self._undoing: set[asyncio.Task[object]] = set()
 
     def channel_of(self, session_id: str) -> Channel | None:
         """Give the chat attached to the session, if one is, for the sender."""
@@ -97,6 +110,19 @@ class TerminalLink:
         attached = self._attached.get(session_id)
         if attached is not None:
             await attached.channel.show_line(text)
+
+    async def end_undos(self) -> None:
+        """End each undo being answered, as a kill would, and wait until it has ended.
+
+        A stop calls it before it ends the worker, so no undo begins once
+        the service is asked to stop. What an undo saved is carried on by
+        the next start.
+        """
+        undoing = set(self._undoing)
+        for task in undoing:
+            task.cancel()
+        if undoing:
+            await asyncio.wait(undoing)
 
     async def until_failed(self) -> Failure:
         """Wait until a chat's answer meets a store that fails, and give it."""
@@ -133,7 +159,19 @@ class TerminalLink:
         if self._parts.refusing is not None:
             await connection.refuse(self._parts.refusing)
             return None
+        if isinstance(first, UndoAsk):
+            return await self._undo(connection, first)
         return await self._hello(connection, first)
+
+    async def _undo(self, connection: TerminalConnection, ask: UndoAsk) -> None:
+        task = asyncio.current_task()
+        if task is None:
+            raise ValueError("a connection is answered in a task")
+        self._undoing.add(task)
+        try:
+            await self._parts.undo(connection, ask)
+        finally:
+            self._undoing.discard(task)
 
     async def _hello(
         self, connection: TerminalConnection, hello: Hello
@@ -154,6 +192,9 @@ class TerminalLink:
             if name == "telegram":
                 await connection.refuse(ON_TELEGRAM)
                 return None
+        waiting = await self._results_waiting(session_id)
+        if isinstance(waiting, Failure):
+            return waiting
         # Checked with no wait since, so two hellos for one session cannot
         # both be taken.
         if session_id in self._attached:
@@ -163,10 +204,30 @@ class TerminalLink:
         attached = _Attached(SocketChannel(session_id, private, connection), parts)
         self._attached[session_id] = attached
         try:
-            await connection.attach(session_id, private, _first_lines(private))
+            lines = (*_first_lines(private), *waiting)
+            await connection.attach(session_id, private, lines)
             return await self._serve(attached)
         finally:
             del self._attached[session_id]
+
+    async def _results_waiting(self, attaching: str) -> tuple[str, ...] | Failure:
+        # One line for each other job's session whose result waits in the
+        # outbox for a terminal.
+        due = await self._parts.outbox.due()
+        if isinstance(due, Failure):
+            return due
+        lines: list[str] = []
+        named: set[str] = {attaching}
+        for out in due:
+            if out.session_id in named:
+                continue
+            named.add(out.session_id)
+            row = await self._parts.jobs.row_of(out.session_id)
+            if isinstance(row, Failure):
+                return row
+            if row is not None and row.deliver_to == "terminal":
+                lines.append(result_waiting_line(row, self._parts.zone))
+        return tuple(lines)
 
     async def _known(self, session_id: str) -> tuple[str | None, bool] | Failure:
         # The session's channel, None before it starts, and whether it is

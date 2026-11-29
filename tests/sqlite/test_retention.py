@@ -19,6 +19,7 @@ from lamplighter.adapters.sqlite import (
     SqliteEffectLedger,
     SqliteEventLog,
     SqliteInbox,
+    SqliteJobLedger,
     SqliteOutbox,
     delete_session,
     export_session,
@@ -39,6 +40,7 @@ from lamplighter.ports import (
 from tests.fake_clock import FakeClock
 from tests.sqlite.helpers import AT, failure_of, note, opened, run
 from tests.store_samples import DONE, TIMED_OUT, action, inbound
+from tests.test_job_runs import row_of as job_row
 
 LIMIT = 100_000
 
@@ -55,6 +57,7 @@ class Store:
         self.inbox = SqliteInbox(self.connection, LIMIT)
         self.blobs = FileBlobStore(folder / "blobs", self.clock, LIMIT)
         self.outbox = SqliteOutbox(self.connection, self.clock, LIMIT)
+        self.audit_dir = folder / "audit"
 
     def put(self, data: bytes) -> BlobHandle:
         handle = run(self.blobs.put(data, "text/plain"))
@@ -73,7 +76,14 @@ class Store:
 
     def delete(self, session_id: str, folder: Path) -> DeleteReport | Failure:
         return run(
-            delete_session(self.connection, self.blobs, session_id, folder, self.clock)
+            delete_session(
+                self.connection,
+                self.blobs,
+                session_id,
+                folder,
+                self.clock,
+                self.audit_dir,
+            )
         )
 
 
@@ -270,6 +280,52 @@ def test_after_a_delete_the_sweep_removes_only_the_blobs_nothing_uses(
     assert hashlib.sha256(b"only in sess-a").hexdigest() not in left
 
 
+def test_a_delete_removes_the_session_s_audit_packets_and_keeps_every_other(
+    store: Store, tmp_path: Path
+) -> None:
+    for session in ("sess-a", "sess-b"):
+        (store.audit_dir / session).mkdir(parents=True)
+        (store.audit_dir / session / "run-1.txt").write_text("Made-up packet.\n")
+    report = store.delete("sess-a", tmp_path / "out")
+    assert isinstance(report, DeleteReport), report
+    assert report.packets_removed
+    assert report.packets == store.audit_dir / "sess-a"
+    assert sorted(path.name for path in store.audit_dir.iterdir()) == ["sess-b"]
+    # A packet is never put in the export: the label's text goes with its session.
+    assert not list((tmp_path / "out").rglob("run-1.txt"))
+
+
+def test_a_delete_of_a_session_with_no_audit_packets_says_none_were_left(
+    store: Store, tmp_path: Path
+) -> None:
+    report = store.delete("sess-a", tmp_path / "out")
+    assert isinstance(report, DeleteReport), report
+    assert report.packets_removed
+
+
+def test_packets_that_cannot_be_removed_are_said_after_the_rows_are_gone(
+    store: Store, tmp_path: Path
+) -> None:
+    # A file where the session's folder would be cannot be removed as one.
+    store.audit_dir.mkdir()
+    (store.audit_dir / "sess-a").write_text("Made-up file in the way.\n")
+    report = store.delete("sess-a", tmp_path / "out")
+    assert isinstance(report, DeleteReport), report
+    assert not report.packets_removed
+    c = store.connection
+    assert count(c, "SELECT count(*) FROM events WHERE session_id = 'sess-a'") == 0
+
+
+def test_a_refused_delete_leaves_the_audit_packets(
+    store: Store, tmp_path: Path
+) -> None:
+    store.append("sess-b", mark("run_started"))
+    (store.audit_dir / "sess-b").mkdir(parents=True)
+    (store.audit_dir / "sess-b" / "run-0.txt").write_text("Made-up packet.\n")
+    assert failure_of(store.delete("sess-b", tmp_path / "out")).kind == "conflict"
+    assert (store.audit_dir / "sess-b" / "run-0.txt").exists()
+
+
 def test_a_session_whose_run_has_not_ended_is_not_deleted(
     store: Store, tmp_path: Path
 ) -> None:
@@ -290,6 +346,21 @@ def test_a_session_with_an_unsettled_effect_is_not_deleted(
     failure = failure_of(store.delete("sess-b", tmp_path / "out"))
     assert failure.kind == "conflict"
     assert count(store.connection, "SELECT count(*) FROM events") == 4
+
+
+def test_a_job_s_session_whose_occurrence_is_not_settled_is_not_deleted(
+    store: Store, tmp_path: Path
+) -> None:
+    ledger = SqliteJobLedger(store.connection)
+    row = dataclasses.replace(job_row(), session_id="sess-b")
+    assert run(ledger.record_tick((row,), {}, ())) is None
+    refused = failure_of(store.delete("sess-b", tmp_path / "out"))
+    assert refused.kind == "conflict"
+    assert "job run not yet settled" in refused.message
+    assert not (tmp_path / "out").exists()
+    at = "2026-11-26T09:30:00.000Z"
+    assert run(ledger.move(row.key, "ok", None, at)) is None
+    assert isinstance(store.delete("sess-b", tmp_path / "out"), DeleteReport)
 
 
 def test_an_event_saved_between_the_export_and_the_delete_stops_the_delete(
@@ -320,6 +391,33 @@ def test_an_event_saved_between_the_export_and_the_delete_stops_the_delete(
         )
         == 4
     )
+
+
+def test_a_delete_stopped_in_its_transaction_leaves_the_audit_packets(
+    store: Store, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The packets go only after the rows: an audit that wrote one while
+    # the delete ran would otherwise see the session still there.
+    import lamplighter.adapters.sqlite.retention as retention
+
+    real_export = retention.export_session
+
+    async def export_then_write(
+        connection: sqlite3.Connection,
+        blobs: FileBlobStore,
+        session_id: str,
+        folder: Path,
+        clock: FakeClock,
+    ) -> ExportReport | Failure:
+        report = await real_export(connection, blobs, session_id, folder, clock)
+        assert await store.log.append("sess-a", [note("late")], 3) == 4
+        return report
+
+    monkeypatch.setattr(retention, "export_session", export_then_write)
+    (store.audit_dir / "sess-a").mkdir(parents=True)
+    (store.audit_dir / "sess-a" / "run-1.txt").write_text("Made-up packet.\n")
+    assert failure_of(store.delete("sess-a", tmp_path / "out")).kind == "conflict"
+    assert (store.audit_dir / "sess-a" / "run-1.txt").exists()
 
 
 def test_a_delete_leaves_no_copy_of_the_rows_in_the_file(

@@ -5,6 +5,10 @@ from typing import Literal
 
 from lamplighter.ports.blob_store import BlobHandle
 
+# The channel of a job's brief, put in the inbox by the service's tick. Its
+# native id is the occurrence's key, `<job id>@<due time>`.
+JOBS_CHANNEL = "jobs"
+
 
 @dataclass(frozen=True, slots=True)
 class Sender:

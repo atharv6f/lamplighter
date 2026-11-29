@@ -30,6 +30,11 @@ END_STATES: tuple[OccurrenceState, ...] = (
     "expired",
 )
 SKIP_REASONS = ("collapsed", "overlap", "too_late")
+# The hash a row gives a check or a wake test whose file was not there at
+# its claim.
+MISSING_CHECK = "missing"
+# The version of a row that holds its check's hashes.
+CHECKED_ROW_VERSION = 2
 # The end states a settled row may move to. `skipped` is written only by a
 # tick, with its row.
 SETTLED_STATES: tuple[OccurrenceState, ...] = (
@@ -50,7 +55,11 @@ class OccurrenceRow:
     `skipped` has neither, and its `ended_at` is its `claimed_at`. `reason`
     says why a row was skipped, refused or failed. `job_json` is the job as
     it was when the row was written, and `job_hash` its hash, so every run
-    of the occurrence is built from the same job.
+    of the occurrence is built from the same job. From version 2, a claimed
+    row has `check_hash` and `wake_hash`: the SHA-256 of the job's check
+    file and of its wake test's at the claim, `missing` for a file that
+    was not there, and None for the claim check or a job with no wake
+    test. A version 1 row has both None.
     """
 
     key: str
@@ -67,6 +76,8 @@ class OccurrenceRow:
     claimed_at: str
     ended_at: str | None
     v: int = 1
+    check_hash: str | None = None
+    wake_hash: str | None = None
 
 
 class JobLedger(Protocol):
@@ -93,8 +104,12 @@ class JobLedger(Protocol):
       `due_at` first, then by key.
     - `rows` gives the rows with `due_at` at or after `since`, newest first,
       then by key, at most `limit` of them.
+    - `due_between` gives every row with `due_at` at or after `start` and
+      before `end`, oldest first, then by key.
     - `newest_due` gives the newest `due_at` of each job id the ledger has
       ever held a row for.
+    - `of_session` gives the claimed row whose session is the one named, in
+      its state now, or None when no row names that session.
     - An expected failure is returned, never raised.
     """
 
@@ -127,6 +142,16 @@ class JobLedger(Protocol):
 
     async def rows(self, since: str, limit: int) -> tuple[OccurrenceRow, ...] | Failure:
         """Give the rows due at or after `since`, newest first."""
+        ...
+
+    async def due_between(
+        self, start: str, end: str
+    ) -> tuple[OccurrenceRow, ...] | Failure:
+        """Give every row due at or after `start` and before `end`, oldest first."""
+        ...
+
+    async def of_session(self, session_id: str) -> OccurrenceRow | None | Failure:
+        """Give the row whose run is that session, or None for any other session."""
         ...
 
 
@@ -201,6 +226,12 @@ def _wrong_fields(row: OccurrenceRow) -> str | None:
         return "has a hash that is not 64 hex characters"
     if row.session_id is not None and not is_id(row.session_id):
         return "has a session id that breaks the id rule"
+    hashes = (row.check_hash, row.wake_hash)
+    if row.v < CHECKED_ROW_VERSION and hashes != (None, None):
+        return "holds a check's hash at a version before them"
+    for found in hashes:
+        if found is not None and found != MISSING_CHECK and not is_hash(found):
+            return "has a check's hash that is not 64 hex characters or missing"
     return None
 
 

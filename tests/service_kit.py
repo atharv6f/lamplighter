@@ -10,13 +10,18 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
-from lamplighter.adapters import CountingIds, ScriptedReply
+from lamplighter.adapters import CountingIds, JobProposals, ScriptedReply
 from lamplighter.adapters.in_memory import InMemoryTraceCursor, InMemoryTraceSink
 from lamplighter.adapters.redacting import Redaction
 from lamplighter.adapters.socket_terminal import SOCKET_FILE, SocketTerminals
-from lamplighter.adapters.sqlite import SqliteConversations, open_database
+from lamplighter.adapters.sqlite import (
+    SqliteConversations,
+    SqliteJobLedger,
+    open_database,
+)
 from lamplighter.adapters.telegram import TelegramChannel
 from lamplighter.app.config import Config, load_config
+from lamplighter.app.job_ticker import run_limits
 from lamplighter.app.main import stores_on
 from lamplighter.app.owner import Owner, write_owner, zone_of
 from lamplighter.app.service import ServiceParts, ServiceStores
@@ -39,7 +44,7 @@ from tests.model_samples import PROFILE
 from tests.redaction_kit import NO_SECRETS
 from tests.settings_text import with_profile
 from tests.stub_tools import StubTools
-from tests.tooling_kit import tooling_for, with_tool_folders
+from tests.tooling_kit import undoing_tooling_for, with_tool_folders
 from tests.waiting_clock import WaitingClock
 
 SETTINGS = Path(__file__).parents[1] / "lamplighter.toml"
@@ -168,7 +173,9 @@ def served(
         inbox = FailingInbox(stores.inbox)
         inboxes.append(inbox)
         stores = dataclasses.replace(stores, inbox=inbox)
-        return ServiceStores(stores, SqliteConversations(connection))
+        return ServiceStores(
+            stores, SqliteConversations(connection), SqliteJobLedger(connection)
+        )
 
     def telegram(secret: Secret, owner: Owner) -> TelegramChannel:
         zone = zone_of(owner.zone)
@@ -185,8 +192,11 @@ def served(
     parts = ServiceParts(
         models=models.clients,
         health=models.health,
-        tooling=tooling_for(config, StubTools(clock)),
-        private_tooling=tooling_for(config, StubTools(clock)),
+        tooling=undoing_tooling_for(config, StubTools(clock)),
+        private_tooling=undoing_tooling_for(config, StubTools(clock)),
+        job_tools=lambda ledger, zone: JobProposals(
+            folder, zone, run_limits(config), ledger
+        ),
         clock=clock,
         ids=ids,
         open_stores=open_stores,

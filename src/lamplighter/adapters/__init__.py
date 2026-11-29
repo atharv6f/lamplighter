@@ -1,11 +1,14 @@
 """Code that talks to the outside world. Each adapter implements one port."""
 
 from lamplighter.adapters.counting_ids import CountingIds
+from lamplighter.adapters.drive import flush_folder, write_flushed
+from lamplighter.adapters.fake_check import FakeCheck, HeldCheck
 from lamplighter.adapters.fake_executor import FakeExecutor
 from lamplighter.adapters.fake_secrets import FakeSecrets
 from lamplighter.adapters.file_blob_store import BlobTotals, FileBlobStore
 from lamplighter.adapters.file_ledger import FileLedger
 from lamplighter.adapters.file_trace_cursor import FileTraceCursor
+from lamplighter.adapters.job_proposal import JobProposals
 from lamplighter.adapters.keychain import KeychainSecrets
 from lamplighter.adapters.loopback_address import local_address
 from lamplighter.adapters.made_up_world import MadeUpWorld, WorldTools
@@ -23,11 +26,17 @@ from lamplighter.adapters.scripted_tools import (
 )
 from lamplighter.adapters.system_clock import SystemClock
 from lamplighter.adapters.system_ids import SystemIds
-from lamplighter.adapters.terminal import TerminalChannel
+from lamplighter.adapters.terminal import TerminalChannel, shown
 
 __all__ = [
+    "flush_folder",
+    "write_flushed",
+    "shown",
+    "JobProposals",
     "CountingIds",
+    "FakeCheck",
     "FakeExecutor",
+    "HeldCheck",
     "FileLedger",
     "MadeUpWorld",
     "WorldTools",

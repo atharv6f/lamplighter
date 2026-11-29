@@ -4,15 +4,22 @@ import asyncio
 import dataclasses
 import itertools
 import os
+from datetime import date
 from multiprocessing.queues import Queue
 from multiprocessing.synchronize import Barrier
 from pathlib import Path
 from typing import Any
 
 from lamplighter.ports import (
+    CLAIMS,
+    CLAIMS_CHECK_HASH,
+    Answer,
+    AuditBody,
+    AuditRow,
     BakeoffBody,
     BakeoffRow,
     BakeoffStage,
+    CheckOutcome,
     CorrectionBody,
     CorrectionRow,
     DecisionBody,
@@ -20,6 +27,9 @@ from lamplighter.ports import (
     LedgerRow,
     PlanBody,
     PlanRow,
+    PlantedBody,
+    PlantedCase,
+    PlantedRow,
     RunSetBody,
     RunSetRow,
     SettingsFile,
@@ -200,6 +210,75 @@ def _bakeoff(stage: BakeoffStage, body: dict[str, Any]) -> BakeoffRow:
         config_ids=(),
         code_revision="unknown",
         body=dataclasses.replace(empty, **body),
+    )
+
+
+CHECK_HASH = "a" * 64
+
+
+def planted(
+    outcomes: tuple[CheckOutcome, ...] = ("fail",) * 5 + ("pass",) * 2,
+    right: int = 2,
+) -> PlantedRow:
+    """A planted row whose counts are those of its cases: the last `right` are right."""
+    wrong = len(outcomes) - right
+    cases = tuple(
+        PlantedCase(f"case-{place}", "wrong" if place < wrong else "right", outcome)
+        for place, outcome in enumerate(outcomes)
+    )
+    return PlantedRow(
+        kind="planted",
+        row_id=new_id(),
+        at="2026-11-28T15:00:00.000000Z",
+        experiment="",
+        config_ids=(),
+        code_revision="unknown",
+        body=PlantedBody(
+            check="made-up-check",
+            check_hash=CHECK_HASH,
+            label="verifies",
+            cases=cases,
+            wrong=wrong,
+            caught=sum(o == "fail" for o in outcomes[:wrong]),
+            right=right,
+            passed=sum(o == "pass" for o in outcomes[wrong:]),
+        ),
+    )
+
+
+def audited(
+    run_id: str = "made-up-run",
+    week: str | None = None,
+    answer: Answer = "right",
+    session_id: str = "made-up-session",
+    check_id: str = "made-up-check",
+    at: str = "2026-11-28T15:00:00.000Z",
+) -> AuditRow:
+    """A label of one run given at `at`, in its week unless `week` says otherwise.
+
+    The packet is where the audit writes it. A label of the claim check
+    carries the claim check's hash and strength, as its verdict does.
+    """
+    year, number, _ = date.fromisoformat(at[:10]).isocalendar()
+    claims = check_id == CLAIMS
+    return AuditRow(
+        kind="audit",
+        row_id=new_id(),
+        at=at,
+        experiment="",
+        config_ids=(),
+        code_revision="unknown",
+        body=AuditBody(
+            week=week or f"{year}-W{number:02d}",
+            session_id=session_id,
+            run_id=run_id,
+            check_id=check_id,
+            check_hash=CLAIMS_CHECK_HASH if claims else CHECK_HASH,
+            strength="necessary_only" if claims else "verifies",
+            answer=answer,
+            packet=f"audit/{session_id}/{run_id}.txt",
+            packet_hash="b" * 64,
+        ),
     )
 
 

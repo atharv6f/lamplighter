@@ -220,7 +220,26 @@ def run_end_note(reason: str) -> str | None:
     return _RUN_END_NOTES.get(reason)
 
 
+def undo_note(scope: str, put_back: int, left: int) -> str:
+    """Give the note the model reads after an undo, before the next message.
+
+    `scope` names what was undone, such as "run 3". The model is told to
+    read again, since a file it saw may no longer hold what it saw.
+    """
+    changes = "1 change was" if put_back == 1 else f"{put_back} changes were"
+    others = "1 was left as it is" if left == 1 else f"{left} were left as they are"
+    return (
+        f"Note from the harness, not from the user: the user undid {scope}."
+        f" {changes} put back, and {others}. Read a file again before you"
+        " rely on it."
+    )
+
+
 STOPPED_NOTICE = "Stopped."
+
+# How the evidence of a run that ended before its check begins. The daily
+# report counts these unknowns apart from the ones the check gave.
+CHECK_NOT_RUN = "The check did not run"
 
 _GO_ON = "The work so far is saved. Send a message to go on."
 

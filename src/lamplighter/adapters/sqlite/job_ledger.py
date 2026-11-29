@@ -19,7 +19,7 @@ from lamplighter.ports import (
 _SOURCE = "JobLedger/sqlite"
 _COLUMNS = (
     "key, job_id, due_at, state, reason, mode, session_id, deliver_to,"
-    " jobs_hash, job_hash, job_json, claimed_at, ended_at, v"
+    " jobs_hash, job_hash, job_json, claimed_at, ended_at, v, check_hash, wake_hash"
 )
 
 
@@ -72,7 +72,7 @@ class SqliteJobLedger:
             # transaction with it, as `conflict`.
             connection.executemany(
                 f"INSERT INTO occurrences ({_COLUMNS})"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [_values(row) for row in rows],
             )
             connection.executemany(
@@ -135,6 +135,37 @@ class SqliteJobLedger:
         )
         return rows if isinstance(rows, Failure) else tuple(map(_row, rows))
 
+    async def due_between(
+        self, start: str, end: str
+    ) -> tuple[OccurrenceRow, ...] | Failure:
+        """Give every row due at or after `start` and before `end`, oldest first."""
+        rows = read(
+            self._connection,
+            _SOURCE,
+            lambda connection: connection.execute(
+                f"SELECT {_COLUMNS} FROM occurrences WHERE due_at >= ? AND due_at < ?"
+                " ORDER BY due_at, key",
+                (start, end),
+            ).fetchall(),
+        )
+        return rows if isinstance(rows, Failure) else tuple(map(_row, rows))
+
+    async def of_session(self, session_id: str) -> OccurrenceRow | None | Failure:
+        """Give the row whose run is that session, or None for any other session."""
+        # No index: the service asks once for each session and keeps the
+        # answer, and a scan of the occurrences is quick.
+        found = read(
+            self._connection,
+            _SOURCE,
+            lambda connection: connection.execute(
+                f"SELECT {_COLUMNS} FROM occurrences WHERE session_id = ?",
+                (session_id,),
+            ).fetchone(),
+        )
+        if isinstance(found, Failure) or found is None:
+            return found
+        return _row(found)
+
 
 def _values(row: OccurrenceRow) -> tuple[object, ...]:
     return (
@@ -152,6 +183,8 @@ def _values(row: OccurrenceRow) -> tuple[object, ...]:
         row.claimed_at,
         row.ended_at,
         row.v,
+        row.check_hash,
+        row.wake_hash,
     )
 
 
@@ -171,4 +204,6 @@ def _row(values: tuple[object, ...]) -> OccurrenceRow:
         claimed_at=cast(str, values[11]),
         ended_at=cast(str | None, values[12]),
         v=cast(int, values[13]),
+        check_hash=cast(str | None, values[14]),
+        wake_hash=cast(str | None, values[15]),
     )

@@ -9,6 +9,7 @@ from lamplighter.adapters.sqlite.errors import damaged
 from lamplighter.adapters.sqlite.transaction import read, write
 from lamplighter.ports import (
     RUN_STARTED,
+    UNDO_PLANNED,
     Event,
     Failure,
     NewEvent,
@@ -39,12 +40,15 @@ _INSERT = (
 # The last event of each session, and the last run mark of each session.
 # When a query has one MAX(), SQLite takes the other plain columns from the
 # row that holds the maximum.
+# The last of these in a session says whether it has work a kill cut off.
+_OPEN_MARKS = (RUN_STARTED, UNDO_PLANNED)
 _SESSIONS = """
 SELECT last.session_id, last.seq, last.at, mark.type
   FROM (SELECT session_id, MAX(seq) AS seq, at FROM events
          GROUP BY session_id) AS last
   LEFT JOIN (SELECT session_id, MAX(seq) AS seq, type FROM events
-              WHERE type IN ('run_started', 'run_end')
+              WHERE type IN ('run_started', 'run_end', 'undo_planned',
+                             'effects_undone')
               GROUP BY session_id) AS mark
     ON mark.session_id = last.session_id
  ORDER BY last.session_id
@@ -145,7 +149,7 @@ class SqliteEventLog:
                 session_id=session_id,
                 last_seq=last_seq,
                 last_at=last_at,
-                state="unfinished" if mark == RUN_STARTED else "idle",
+                state="unfinished" if mark in _OPEN_MARKS else "idle",
             )
             for session_id, last_seq, last_at, mark in rows
         )

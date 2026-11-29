@@ -33,6 +33,7 @@ from lamplighter.core.next_move import (
     Idle,
     Move,
     RunCall,
+    RunCheck,
     SettleEffect,
     StartRun,
     TakeMessages,
@@ -42,7 +43,6 @@ from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import RunView, view_of
 from lamplighter.ports import (
     Failure,
-    Inbound,
     InboxEntry,
     TextPart,
     ToolEntry,
@@ -282,6 +282,8 @@ def test_a_whole_text_reply_ends_the_run_done_with_its_visible_text() -> None:
     history.reply(
         TextPart(text="One."), REASONING, TextPart(text=" "), TextPart(text="Two.")
     )
+    assert move(history) == RunCheck(ended("done", "", "One.\n\nTwo."))
+    history.checked()
     assert move(history) == ended("done", "", "One.\n\nTwo.")
 
 
@@ -290,6 +292,7 @@ def test_a_text_reply_that_was_cut_says_so(reason: str) -> None:
     history = opened()
     history.request()
     history.reply(TextPart(text="Half"), reason=reason)  # type: ignore[arg-type]
+    history.checked()
     assert move(history) == ended(
         "done", "", "Half\n\n[The reply was cut off before the model finished.]"
     )
@@ -578,7 +581,11 @@ def test_a_saved_final_reply_wins_over_a_stop_and_changed_settings() -> None:
     history = History().start(config_id="d" * 64)
     history.request()
     history.reply(TextPart(text="Here it is."))
-    assert move(history, (row(2, stop("s2")),)) == ended("done", "", "Here it is.")
+    # The check runs first: the reply is whole, so the stop waits for it.
+    stopped = (row(2, stop("s2")),)
+    assert move(history, stopped) == RunCheck(ended("done", "", "Here it is."))
+    history.checked()
+    assert move(history, stopped) == ended("done", "", "Here it is.")
 
 
 def test_a_saved_ending_with_a_stop_pending_closes_with_no_second_ending() -> None:
@@ -630,18 +637,9 @@ def test_when_steps_and_tokens_are_both_reached_steps_is_named() -> None:
 # A row the intake never lets in
 
 
-@pytest.mark.parametrize(
-    "odd",
-    [
-        dataclasses.replace(stop("s1"), command="pause"),
-        dataclasses.replace(
-            inbound("a1"), kind="approval_answer", approval_id="ap-1", answer="yes"
-        ),
-    ],
-    ids=["another command", "an approval answer"],
-)
-def test_a_row_that_is_neither_a_message_nor_a_stop_is_a_bug(odd: Inbound) -> None:
-    with pytest.raises(ValueError, match="neither a message nor a stop"):
+def test_a_command_other_than_stop_is_a_bug() -> None:
+    odd = dataclasses.replace(stop("s1"), command="pause")
+    with pytest.raises(ValueError, match="not a message, a stop or a press"):
         move(opened(), (row(1, odd),))
 
 

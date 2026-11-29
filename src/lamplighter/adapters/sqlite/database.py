@@ -15,7 +15,7 @@ from lamplighter.ports import Failure
 # The letters LAMP read as one number, so a file of another program is never
 # mistaken for a store.
 APPLICATION_ID = 1279348048
-LAYOUT_VERSION = 4
+LAYOUT_VERSION = 6
 
 # SQLite's WAL page describes a bug, fixed in 3.51.3, that can damage a file
 # when two connections write or checkpoint at the same instant. A retention
@@ -153,6 +153,20 @@ LOOKUPS_LAYOUT = (
     "CREATE INDEX conversations_session ON conversations (session_id)",
 )
 
+# What layout version 5 added to version 4: which undo's own effect put an
+# effect back, and when.
+UNDONE_LAYOUT = (
+    "ALTER TABLE effects ADD COLUMN undone_by INTEGER",
+    "ALTER TABLE effects ADD COLUMN undone_at TEXT",
+)
+
+# What layout version 6 added to version 5: the hashes of an occurrence's
+# check and wake test at its claim, so a restart judges with the same ones.
+CHECKED_JOBS_LAYOUT = (
+    "ALTER TABLE occurrences ADD COLUMN check_hash TEXT",
+    "ALTER TABLE occurrences ADD COLUMN wake_hash TEXT",
+)
+
 # Each setting, the value it is set to, and what reading it back must give.
 # Only journal_mode is kept in the file. The others belong to the connection,
 # so they are set on every open, here and nowhere else.
@@ -198,6 +212,70 @@ def open_database(path: Path, timeout_s: float) -> sqlite3.Connection | Failure:
         connection.close()
         return refused
     return connection
+
+
+def open_read_only(path: Path, timeout_s: float) -> sqlite3.Connection | Failure:
+    """Open the store at `path` to read only, beside the process that writes it.
+
+    Nothing is written to the file: no setting, no change of layout. The
+    WAL mode the writer set lets this read while it writes. A missing
+    file, one of another program, and a store at a layout other than this
+    code's are refused, the last since only the writer may bring it up to
+    date.
+    """
+    if not path.is_file():
+        return Failure(
+            kind="needs_user",
+            effect="none",
+            message=f"There is no store at {path}.",
+            source=_SOURCE,
+        )
+    try:
+        connection = sqlite3.connect(
+            f"{path.as_uri()}?mode=ro", timeout=timeout_s, autocommit=True, uri=True
+        )
+    except sqlite3.Error as error:
+        return _sqlite_failure(error)
+    try:
+        refused = _read_only_refusal(connection)
+    except BaseException as error:
+        connection.close()
+        if isinstance(error, sqlite3.Error):
+            return _sqlite_failure(error)
+        raise
+    if refused is not None:
+        connection.close()
+        return refused
+    return connection
+
+
+def _read_only_refusal(connection: sqlite3.Connection) -> Failure | None:
+    identity = read(connection, _SOURCE, _identity)
+    if isinstance(identity, Failure):
+        return identity
+    refused = _refusal(*identity)
+    if refused is not None:
+        return refused
+    application_id, version, _ = identity
+    # Only an empty file passes the refusal with another id: no store was
+    # ever made in it.
+    if application_id != APPLICATION_ID:
+        return Failure(
+            kind="needs_user",
+            effect="none",
+            message="The store is empty: nothing has run in it yet.",
+            source=_SOURCE,
+        )
+    if version < LAYOUT_VERSION:
+        return Failure(
+            kind="needs_user",
+            effect="none",
+            message=f"The store is at layout {version}, older than this code's"
+            f" {LAYOUT_VERSION}. Start the service or a chat once to bring it up"
+            " to date.",
+            source=_SOURCE,
+        )
+    return None
 
 
 def _create_empty(path: Path) -> None:
@@ -304,7 +382,7 @@ def _create_layout(connection: sqlite3.Connection) -> bool:
     # Read again under the write lock: another process may have just made it.
     if _table_count(connection) > 0:
         return False
-    for statement in (*LAYOUT, *OUTBOX_LAYOUT, *JOBS_LAYOUT, *LOOKUPS_LAYOUT):
+    for statement in _EVERY_STATEMENT:
         connection.execute(statement)
     connection.execute(f"PRAGMA application_id = {APPLICATION_ID}")
     connection.execute(f"PRAGMA user_version = {LAYOUT_VERSION}")
@@ -325,7 +403,14 @@ def _step(connection: sqlite3.Connection, start: int) -> bool:
 
 
 # What each step adds, by the version it starts at.
-_STEPS = (OUTBOX_LAYOUT, JOBS_LAYOUT, LOOKUPS_LAYOUT)
+_STEPS = (
+    OUTBOX_LAYOUT,
+    JOBS_LAYOUT,
+    LOOKUPS_LAYOUT,
+    UNDONE_LAYOUT,
+    CHECKED_JOBS_LAYOUT,
+)
+_EVERY_STATEMENT = (*LAYOUT, *(statement for step in _STEPS for statement in step))
 
 
 def _table_count(connection: sqlite3.Connection) -> int:

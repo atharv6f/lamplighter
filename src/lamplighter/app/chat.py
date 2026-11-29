@@ -55,6 +55,7 @@ from lamplighter.ports import (
     ToolProvider,
     TraceCursor,
     TraceSink,
+    Undoer,
     is_id,
 )
 
@@ -118,10 +119,15 @@ class Stores:
 
 @dataclass(frozen=True)
 class Tooling:
-    """The tools, and the executor that runs their commands behind the wall."""
+    """The tools, and the executor that runs their commands behind the wall.
+
+    `undoer` puts back what the tools did in the work folder, for an undo
+    you said yes to. Tools that never undo, such as a test's, leave it out.
+    """
 
     tools: ToolProvider
     executor: Executor
+    undoer: Undoer | None = None
 
 
 @dataclass(frozen=True)
@@ -286,6 +292,7 @@ async def _serve(
             config.service.daily_dollars,
             config.service.daily_runs,
         ),
+        undoer=tooling.undoer,
     )
     projector = TraceProjector(stores.log, parts.sink, parts.cursor)
     failed = await _talk(
@@ -427,8 +434,8 @@ async def _waiting_elsewhere(
 ) -> tuple[int, list[str]] | Failure:
     """Give the count of unsettled actions and the other sessions with work.
 
-    Work waits in a run that has not ended, a message not yet routed, or a
-    reply not yet sent. An action whose outcome is not known no longer
+    Work waits in a run or an undo that has not ended, a message not yet
+    routed, or a reply not yet sent. An action whose outcome is not known no longer
     stops the start: the loop settles its own session's in its first
     passes, and the count tells the person about the rest.
     """

@@ -43,7 +43,7 @@ from lamplighter.ports import (
 )
 from tests.bench.test_run_set import PLAN, built_run_set, whole_trials
 from tests.bench_kit import HARBOR_VERSION, RULE, USER, Bench, git
-from tests.ledger_kit import bakeoff_candidate, bakeoff_rule
+from tests.ledger_kit import audited, bakeoff_candidate, bakeoff_rule, planted
 from tests.test_bench_trial import quick_settings
 
 NAME = "made-up"
@@ -281,6 +281,25 @@ def test_a_bake_off_row_is_printed_with_its_stage_and_candidate(bench: Bench) ->
         "bake-off rule",
         "bake-off candidate llama.cpp made-up-27b",
     ]
+
+
+def test_a_planted_row_is_printed_with_its_check_and_its_counts(bench: Bench) -> None:
+    row = planted(("fail", "fail", "unknown", "fail", "pass", "pass", "fail"))
+    assert asyncio.run(bench.ledger.append(row)) is None
+    assert asyncio.run(show_ledger(bench.parts(), None)) == 0
+    [line] = bench.out.getvalue().splitlines()
+    assert line.split("  ", 4)[4] == (
+        "made-up-check caught 3 of 5 wrong cases, passed 1 of 2 right"
+    )
+
+
+def test_a_label_is_printed_with_its_check_run_and_answer(bench: Bench) -> None:
+    assert asyncio.run(bench.ledger.append(audited(answer="wrong"))) is None
+    assert asyncio.run(show_ledger(bench.parts(), None)) == 0
+    [line] = bench.out.getvalue().splitlines()
+    assert line.split("  ", 4)[4] == (
+        "made-up-check passed made-up-session/made-up-run, labelled wrong"
+    )
 
 
 def test_one_experiments_rows_are_printed_in_full_with_the_noise_floor(
