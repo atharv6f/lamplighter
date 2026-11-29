@@ -3,6 +3,8 @@
 import dataclasses
 import io
 import json
+import signal
+import threading
 import time
 from pathlib import Path
 from typing import cast
@@ -26,7 +28,7 @@ from lamplighter.app.sign_in_window import Window, saved_state
 from lamplighter.ports import Failure, JsonObject
 from tests.config_kit import put_in_use
 from tests.fake_docker import calls, fake_docker
-from tests.fake_node import fake_node, seen
+from tests.fake_node import fake_node, pipe_folder, seen, signals
 from tests.made_up_keychain import MadeUpKeychain
 from tests.settings_text import BROWSER, with_browser
 
@@ -166,43 +168,78 @@ def test_a_window_closed_with_no_sign_in_saves_nothing(tmp_path: Path) -> None:
     assert keychain.changed == []
 
 
-def test_a_window_that_never_wrote_ends_the_wait_at_once(tmp_path: Path) -> None:
+def test_a_window_that_never_wrote_ends_the_read_at_once(tmp_path: Path) -> None:
     keychain = MadeUpKeychain()
     parts = parts_for(tmp_path, keychain, write=None)
     began = time.monotonic()
     assert browser_sign_in("mail", parts) == 1
-    # The read waiting in the pipe's open is ended, not waited out.
+    # The read ends when the window does, and is not waited out.
     assert time.monotonic() - began < 5
     assert errors(parts) == (
         "Nothing was saved: Playwright did not write a sign-in this harness can"
         " read. Sign in again.\n"
     )
     assert keychain.changed == []
+    assert not pipe_folder(tmp_path / "node").exists()
+
+
+def window_of(
+    folder: Path, write: str | None, sleep: float = 0.0, code: int = 0
+) -> Window:
+    node = fake_node(folder / "node", write, sleep, code)
+    cli = folder / "cli.js"
+    cli.write_text("")
+    return Window(str(node), cli, str(folder), 30.0)
 
 
 def test_more_than_the_limit_is_refused(tmp_path: Path) -> None:
-    node = fake_node(tmp_path / "node", "x" * 200_000)
-    cli = tmp_path / "cli.js"
-    cli.write_text("")
-    window = Window(str(node), cli, str(tmp_path), 30.0)
+    window = window_of(tmp_path, "x" * 200_000)
     said = saved_state(window, "https://mail.example.com", 100)
     assert isinstance(said, Failure)
     assert said.message == "Nothing was saved: Playwright wrote more than 100 bytes."
+    assert not pipe_folder(tmp_path / "node").exists()
 
 
-def test_a_window_left_open_past_its_time_is_closed(tmp_path: Path) -> None:
-    node = fake_node(tmp_path / "node", "{}", sleep=30.0)
-    cli = tmp_path / "cli.js"
-    cli.write_text("")
-    window = Window(str(node), cli, str(tmp_path), 120.0)
+def test_a_playwright_that_failed_is_said_with_its_exit(tmp_path: Path) -> None:
+    said = saved_state(window_of(tmp_path, None, code=1), "https://a.example", 100)
+    assert isinstance(said, Failure)
+    assert said.message == (
+        "Nothing was saved: Playwright ended with exit 1. Its message, if it gave"
+        " one, is above."
+    )
+    assert not pipe_folder(tmp_path / "node").exists()
+
+
+def test_a_window_left_open_past_its_time_is_asked_to_close(tmp_path: Path) -> None:
+    window = dataclasses.replace(
+        window_of(tmp_path, "{}", sleep=30.0), limit_seconds=1.0
+    )
     began = time.monotonic()
-    said = saved_state(dataclasses.replace(window, limit_seconds=1.0), "https://a", 100)
+    said = saved_state(window, "https://a.example", 100)
     assert time.monotonic() - began < 10
     assert isinstance(said, Failure)
     assert said.message == (
         "Nothing was saved: the window was open longer than a sign-in may take,"
         " so it was closed. Sign in again."
     )
+    # Asked with SIGINT, on which Playwright closes its browser, not killed.
+    assert signals(tmp_path / "node") == ["SIGINT"]
+    assert not pipe_folder(tmp_path / "node").exists()
+
+
+def test_a_ctrl_c_asks_the_window_to_close_and_keeps_nothing(tmp_path: Path) -> None:
+    window = window_of(tmp_path, "{}", sleep=30.0)
+    # A Ctrl-C at the terminal reaches this process as a SIGINT.
+    pressed = threading.Timer(1.0, signal.raise_signal, (signal.SIGINT,))
+    pressed.start()
+    try:
+        said = saved_state(window, "https://a.example", 100)
+    finally:
+        pressed.cancel()
+    assert isinstance(said, Failure)
+    assert said.message == "Nothing was saved: the sign-in was cancelled."
+    assert signals(tmp_path / "node") == ["SIGINT"]
+    assert not pipe_folder(tmp_path / "node").exists()
 
 
 @pytest.mark.parametrize("missing", ["node", "cli"])
@@ -223,6 +260,8 @@ def test_a_missing_program_is_said_before_any_window(
     parts = dataclasses.replace(parts, window=window)
     assert browser_sign_in("mail", parts) == 1
     assert errors(parts).startswith(said)
+    # Said before the line that a window opens, and no window is started.
+    assert out(parts) == ""
     assert not (tmp_path / "node" / "seen.json").exists()
 
 
@@ -247,7 +286,8 @@ def test_the_sites_say_which_has_a_sign_in(tmp_path: Path) -> None:
     assert out(parts) == (
         "docs: https://docs.example.com. A reader of it signs in to nothing.\n"
         "mail: https://mail.example.com, https://login.example.com. No sign-in"
-        " to it reads. Run lamplighter browser sign-in mail.\n"
+        " to it can be read: none is kept, or the Keychain is locked. Run"
+        " lamplighter browser sign-in mail to keep one.\n"
         "docs: https://docs.example.com. A reader of it signs in to nothing.\n"
         "mail: https://mail.example.com, https://login.example.com. A sign-in is"
         " kept for it.\n"

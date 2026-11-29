@@ -9,6 +9,7 @@ whatever happens.
 
 import os
 import shutil
+import signal
 import subprocess
 import tempfile
 import threading
@@ -17,8 +18,10 @@ from pathlib import Path
 
 from lamplighter.ports import Failure
 
-# How long the read may go on once the window's program has ended.
-_DRAIN_SECONDS = 10.0
+# How long Playwright is given to close its browser once it is asked to,
+# and how long the read may go on once Playwright has ended.
+_CLOSE_SECONDS = 10.0
+_READ_CHUNK = 65_536
 SOURCE = "browser_cmd"
 
 
@@ -37,30 +40,8 @@ class Window:
     limit_seconds: float
 
 
-def saved_state(window: Window, origin: str, most_bytes: int) -> bytes | Failure:
-    """Open a window on `origin`, and give what Playwright saved once you closed it.
-
-    It gives the bytes as Playwright wrote them, at most `most_bytes`. A
-    window that ended with nothing written gives empty bytes, which the
-    sign-in's save then refuses with its own reason.
-    """
-    missing = _missing_program(window)
-    if missing is not None:
-        return missing
-    # Made by the system with mode 0700, so no other user can open the pipe.
-    folder = Path(tempfile.mkdtemp(prefix="lamplighter-sign-in-"))
-    try:
-        pipe = folder / "state"
-        os.mkfifo(pipe, 0o600)
-        reader = _PipeReader(pipe, most_bytes)
-        reader.start()
-        ended = _run_window(window, pipe, origin)
-        return _read_after(reader, pipe, ended, most_bytes)
-    finally:
-        shutil.rmtree(folder, ignore_errors=True)
-
-
-def _missing_program(window: Window) -> Failure | None:
+def missing_program(window: Window) -> Failure | None:
+    """Say which of the window's programs is not there, before any window opens."""
     if not (os.path.isfile(window.node) and os.access(window.node, os.X_OK)):
         return _failed(
             f"Node is not at {window.node}. Install it, for example with brew"
@@ -75,41 +56,81 @@ def _missing_program(window: Window) -> Failure | None:
     return None
 
 
-def _run_window(window: Window, pipe: Path, origin: str) -> Failure | None:
+def saved_state(window: Window, origin: str, most_bytes: int) -> bytes | Failure:
+    """Open a window on `origin`, and give what Playwright saved once you closed it.
+
+    It gives the bytes as Playwright wrote them, at most `most_bytes`. A
+    window that ended with nothing written gives empty bytes, which the
+    sign-in's save then refuses with its own reason. A window left open
+    past its time, or a Ctrl-C, asks Playwright to close its browser, and
+    keeps nothing it wrote.
+    """
+    # Made by the system with mode 0700, so no other user can open the pipe.
+    folder = Path(tempfile.mkdtemp(prefix="lamplighter-sign-in-"))
+    try:
+        pipe = folder / "state"
+        os.mkfifo(pipe, 0o600)
+        with _OpenPipe(pipe) as opened:
+            reader = _PipeReader(opened.read_end, most_bytes)
+            reader.start()
+            ended = _run_window(window, pipe, origin)
+            # Playwright has ended, so the last writer left is this
+            # process's own: closing it ends the read at what was written.
+            opened.close_write_end()
+            reader.join(_CLOSE_SECONDS)
+        return _state_of(ended, reader, most_bytes)
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def _run_window(window: Window, pipe: Path, origin: str) -> int | Failure:
     opened = ["open", "--browser", "chromium", "--save-storage", str(pipe), origin]
     try:
-        subprocess.run(
+        node = subprocess.Popen(
             [window.node, str(window.cli), *opened],
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             # Playwright's own errors, such as a Chromium not installed,
             # reach your terminal. It never prints the state.
             env={"HOME": window.home, "PATH": "/usr/bin:/bin", "LC_ALL": "C"},
-            timeout=window.limit_seconds,
-            check=False,
         )
+    except OSError as error:
+        return _failed(f"Node could not be started: {error.strerror}.")
+    try:
+        return node.wait(window.limit_seconds)
     except subprocess.TimeoutExpired:
+        _close(node)
         return _failed(
             "Nothing was saved: the window was open longer than a sign-in may"
             " take, so it was closed. Sign in again."
         )
-    except OSError as error:
-        return _failed(f"Node could not be started: {error.strerror}.")
-    return None
+    except KeyboardInterrupt:
+        _close(node)
+        return _failed("Nothing was saved: the sign-in was cancelled.")
 
 
-def _read_after(
-    reader: "_PipeReader", pipe: Path, ended: Failure | None, most_bytes: int
+def _close(node: subprocess.Popen[bytes]) -> None:
+    # Playwright closes its browser on SIGINT. A kill would leave the
+    # browser, which Playwright starts in a group of its own, and its
+    # profile folder, so it is only for a Playwright that does not end.
+    node.send_signal(signal.SIGINT)
+    try:
+        node.wait(_CLOSE_SECONDS)
+    except (subprocess.TimeoutExpired, KeyboardInterrupt):
+        node.kill()
+        node.wait()
+
+
+def _state_of(
+    ended: int | Failure, reader: "_PipeReader", most_bytes: int
 ) -> bytes | Failure:
-    # Playwright writes the state before it ends. When it never opened the
-    # pipe, the read still waits in its open: opening the pipe to write and
-    # closing it ends that wait with nothing read. When the read is past its
-    # open, this adds no byte, and the read ends at the end of what was
-    # written.
-    _open_and_close(pipe)
-    reader.join(_DRAIN_SECONDS)
-    if ended is not None:
+    if isinstance(ended, Failure):
         return ended
+    if ended != 0:
+        return _failed(
+            f"Nothing was saved: Playwright ended with exit {ended}. Its message,"
+            " if it gave one, is above."
+        )
     if reader.is_alive() or reader.read is None:
         return _failed("Nothing was saved: Playwright did not finish writing.")
     if len(reader.read) > most_bytes:
@@ -119,32 +140,61 @@ def _read_after(
     return reader.read
 
 
-def _open_and_close(pipe: Path) -> None:
-    try:
-        end = os.open(pipe, os.O_WRONLY | os.O_NONBLOCK)
-    except OSError:
-        # No read waits on the pipe any more: it has opened and ended.
-        return
-    os.close(end)
+class _OpenPipe:
+    """Both ends of the pipe, opened by this process before Playwright starts.
+
+    With this process holding a write end, a read never waits for a writer
+    to open the pipe, and ends only once this end is closed too, so
+    Playwright's open, its write and its end can come in any order.
+    """
+
+    def __init__(self, pipe: Path) -> None:
+        # A read end opened without waiting, then a write end, which opens
+        # at once since a reader is there. The read end then waits for data.
+        self.read_end = os.open(pipe, os.O_RDONLY | os.O_NONBLOCK)
+        self._write_end: int | None = os.open(pipe, os.O_WRONLY | os.O_NONBLOCK)
+        os.set_blocking(self.read_end, True)
+
+    def __enter__(self) -> "_OpenPipe":
+        return self
+
+    def __exit__(self, *raised: object) -> None:
+        self.close_write_end()
+
+    def close_write_end(self) -> None:
+        """Close this process's write end, once, so the read can end."""
+        if self._write_end is not None:
+            os.close(self._write_end)
+            self._write_end = None
 
 
 class _PipeReader(threading.Thread):
-    """Reads the pipe once, until its writer closes it, at most one byte past the limit.
+    """Reads the pipe until its writers close it, or it holds more than the limit.
 
-    It is a daemon, so a read that never ends cannot keep the command from
-    ending.
+    It closes the read end when it stops, so a writer of more than the
+    limit gets an error, not a wait. It is a daemon, so a read that never
+    ends cannot keep the command from ending.
     """
 
-    def __init__(self, pipe: Path, most_bytes: int) -> None:
+    def __init__(self, read_end: int, most_bytes: int) -> None:
         super().__init__(daemon=True)
-        self._pipe = pipe
+        self._read_end = read_end
         self._most_bytes = most_bytes
         self.read: bytes | None = None
 
     def run(self) -> None:
-        # The open waits until a writer opens the pipe too.
-        with self._pipe.open("rb") as pipe:
-            self.read = pipe.read(self._most_bytes + 1)
+        chunks: list[bytes] = []
+        size = 0
+        try:
+            while size <= self._most_bytes:
+                chunk = os.read(self._read_end, _READ_CHUNK)
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                size += len(chunk)
+        finally:
+            os.close(self._read_end)
+        self.read = b"".join(chunks)
 
 
 def _failed(message: str) -> Failure:

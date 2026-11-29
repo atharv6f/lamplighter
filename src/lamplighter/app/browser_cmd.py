@@ -20,7 +20,7 @@ from lamplighter.adapters.browser import (
     sign_in_kept,
     sweep_browsers,
 )
-from lamplighter.app.sign_in_window import Window, saved_state
+from lamplighter.app.sign_in_window import Window, missing_program, saved_state
 from lamplighter.core import escaped
 from lamplighter.ports import Failure, SecretStore
 
@@ -82,6 +82,9 @@ def browser_sign_in(name: str, parts: BrowserParts) -> int:
             file=parts.errors,
         )
         return 1
+    missing = missing_program(parts.window)
+    if missing is not None:
+        return _said(missing, parts)
     print(
         f"A window opens on {site.origins[0]}. Sign in there, then close the window.",
         file=parts.out,
@@ -138,7 +141,11 @@ def _kept(site: Site, parts: BrowserParts) -> str:
         return "A reader of it signs in to nothing."
     if sign_in_kept(parts.secrets, site):
         return "A sign-in is kept for it."
-    return f"No sign-in to it reads. Run lamplighter browser sign-in {site.name}."
+    # The Keychain does not tell a locked Keychain from a missing item.
+    return (
+        "No sign-in to it can be read: none is kept, or the Keychain is"
+        f" locked. Run lamplighter browser sign-in {site.name} to keep one."
+    )
 
 
 def _site(name: str, parts: BrowserParts) -> Site | None:
