@@ -21,6 +21,7 @@ from lamplighter.ports.blob_store import BlobHandle, BlobStore
 from lamplighter.ports.channel import Capabilities, Channel
 from lamplighter.ports.check import Check, CheckRef
 from lamplighter.ports.clock import Clock, utc_text
+from lamplighter.ports.compensator import Compensated, Compensator
 from lamplighter.ports.config_store import (
     ConfigCheck,
     ConfigStore,
@@ -330,6 +331,8 @@ __all__ = [
     "ConnectorRow",
     "ConnectorServer",
     "ConnectorSet",
+    "Compensated",
+    "Compensator",
     "CredentialBroker",
     "Freshness",
     "FreshnessReport",
