@@ -68,15 +68,18 @@ def test_the_local_configs_differ_only_in_their_models_and_route() -> None:
     baseline = load_config(REPO_ROOT / "lamplighter.toml")
     only = load_config(BENCH / "configs" / "local_only.toml")
     first = load_config(BENCH / "configs" / "local_first.toml")
-    (local,) = only.models
-    assert local.name == "local" and local.local is not None
+    local = next(entry for entry in baseline.models if entry.local is not None)
     assert local.profile.stays_on_mac
-    assert first.models == (baseline.default_model(), local)
+    assert only.models == (local,)
+    assert first.models == baseline.models
+    private = ("private", "private", ("local",))
     assert [(r.id, r.when, r.models) for r in only.routes] == [
-        ("default", "always", ("local",))
+        private,
+        ("default", "always", ("local",)),
     ]
     assert [(r.id, r.when, r.models) for r in first.routes] == [
-        ("default", "always", ("local", "frontier"))
+        private,
+        ("default", "always", ("local", "frontier")),
     ]
     for config in (only, first):
         same = dataclasses.replace(

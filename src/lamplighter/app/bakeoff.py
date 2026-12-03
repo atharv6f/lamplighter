@@ -61,7 +61,8 @@ class BakeoffParts:
     """What the bake-off's commands are built from. A test gives its own.
 
     `models` builds the clients of a settings file. `chat_ids` gives the
-    config ids, private and not, that a chat on a settings file saves.
+    config ids, private and not, that a chat on a settings file saves, or
+    the Failure of making the tools' folders.
     `rebuild` gives what a request takes from a settings file. `open_log`
     opens the store a settings file names, and gives its log and how to
     close it.
@@ -69,7 +70,7 @@ class BakeoffParts:
 
     bench: BenchParts
     models: Callable[[Config], ModelSet]
-    chat_ids: Callable[[Config], frozenset[str]]
+    chat_ids: Callable[[Config], frozenset[str] | Failure]
     rebuild: Callable[[Config], Rebuild]
     open_log: Callable[[Config], tuple[EventLog, Callable[[], None]] | Failure]
 
@@ -175,7 +176,9 @@ async def write_rule(parts: BakeoffParts, replaces: str, why: str) -> int:
         capture_set_hash=digest if isinstance(digest, str) else "",
         capture_counts=summary,
     )
-    answer = await append_step(parts, parts.bench.ids.new_id(), body)
+    answer = await append_step(
+        parts, parts.bench.ids.new_id(), body, parts.bench.revision()
+    )
     if answer is not None:
         return parts.refuse(answer.message)
     parts.say(f"The rule row is in: {body.rule_hash}, on the capture set {digest}.")
@@ -206,7 +209,9 @@ async def choose(parts: BakeoffParts) -> int:
             chosen=True,
         )
     body = dataclasses.replace(body, why=choice.why)
-    answer = await append_step(parts, parts.bench.ids.new_id(), body)
+    answer = await append_step(
+        parts, parts.bench.ids.new_id(), body, parts.bench.revision()
+    )
     if answer is not None:
         return parts.refuse(answer.message)
     parts.say(f"Chosen: {'none' if winner is None else _named(winner)}, {choice.why}.")
@@ -281,9 +286,14 @@ def empty_body(stage: BakeoffStage, rule_hash: str) -> BakeoffBody:
 
 
 async def append_step(
-    parts: BakeoffParts, row_id: str, body: BakeoffBody
+    parts: BakeoffParts, row_id: str, body: BakeoffBody, revision: str
 ) -> Failure | None:
-    """Add one bake-off row to the ledger, now, with the id given."""
+    """Add one bake-off row to the ledger, now, with the id given.
+
+    `revision` is the code that measured the row, read when the command
+    started: a run or a soak takes hours, and the checkout may be moved
+    to other code before its row is written.
+    """
     bench = parts.bench
     row = BakeoffRow(
         kind="bakeoff",
@@ -291,7 +301,7 @@ async def append_step(
         at=utc_text(bench.clock.now()),
         experiment="",
         config_ids=(),
-        code_revision=bench.revision(),
+        code_revision=revision,
         body=body,
     )
     return await bench.ledger.append(row)
@@ -319,12 +329,15 @@ def capture_path(folder: Path, digest: str) -> Path:
 async def _gathered(
     parts: BakeoffParts, config: Config
 ) -> tuple[Gathered, Gathered] | Failure:
+    ids = parts.chat_ids(config)
+    if isinstance(ids, Failure):
+        return ids
     opened = parts.open_log(config)
     if isinstance(opened, Failure):
         return opened
     log, close = opened
     try:
-        chat = await chat_runs(log, parts.chat_ids(config), parts.rebuild(config))
+        chat = await chat_runs(log, ids, parts.rebuild(config))
     finally:
         close()
     if isinstance(chat, Failure):
