@@ -11,6 +11,8 @@ from lamplighter.ports.rollout_ledger import (
     GatePassedMove,
     GateScreen,
     GateSide,
+    ScreenTestFacts,
+    ScreenValues,
 )
 
 # The most results in a thousand that the candidate's trials may leave
@@ -65,16 +67,25 @@ def screen_decision_fault(
     return None
 
 
-def _screen_on_fault(screen: GateScreen) -> str | None:
-    test = screen.test
+def screen_test_fault(values: ScreenValues, test: ScreenTestFacts | None) -> str | None:
+    """Say why a screen turned on lacks the test that lets it pass the gate, or None.
+
+    `test` is the newest test that chose the screen's adapter. Its trials
+    cannot make up for this, so `loop try` checks it before it spends.
+    """
     if test is None:
-        return (
-            f"No test of the screen chose adapter {screen.values.adapter_sha256[:12]}."
-        )
+        return f"No test of the screen chose adapter {values.adapter_sha256[:12]}."
     if not test.pass_mark_met:
         return "The screen's test did not meet its pass mark."
-    if test.values != screen.values:
+    if test.values != values:
         return "The candidate's screen is not the one its test read."
+    return None
+
+
+def _screen_on_fault(screen: GateScreen) -> str | None:
+    untested = screen_test_fault(screen.values, screen.test)
+    if untested is not None:
+        return untested
     counts = screen.counts
     screened = counts.hit + counts.clear + counts.unclear
     if not screened:

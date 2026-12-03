@@ -20,7 +20,11 @@ from lamplighter.app.bench_commands import plan_experiment
 from lamplighter.app.bench_parts import task_view
 from lamplighter.app.bench_run import run_experiment
 from lamplighter.app.bench_settings import read_rollout_rule
-from lamplighter.app.gate_screen import decision_facts, gate_screen
+from lamplighter.app.gate_screen import (
+    decision_facts,
+    gate_screen,
+    untested_screen_fault,
+)
 from lamplighter.app.loop_parts import LoopParts
 from lamplighter.app.loop_settings import (
     MICRO_DOLLARS,
@@ -113,7 +117,8 @@ async def try_candidate(parts: LoopParts, named: str) -> int:
     `gate_passed` move, and the rollout starts. A reject, an inconclusive
     held-out set, or the guard stops it with the outcome said: the command
     did its job, so the exit code is 0. A change to `[screen]` is judged
-    by the screen's rule instead, which needs no keep.
+    by the screen's rule instead, which needs no keep, and a screen turned
+    on is refused before it spends unless its test chose it.
     """
     revision = parts.bench.revision()
     chosen = await _chosen(parts, named, revision)
@@ -191,6 +196,13 @@ async def _chosen(parts: LoopParts, named: str, revision: str) -> _Try | str:
     dev, held_out = experiment_names(candidate, revision)
     active = found.body.parent
     changes_screen = found.body.surface == "settings" and found.body.target == "screen"
+    if changes_screen:
+        # Before any trial is paid for: no trial can make up for the test.
+        untested = await untested_screen_fault(
+            parts.configs, parts.place, read.ledger, candidate
+        )
+        if untested is not None:
+            return untested
     return _Try(
         candidate,
         active,

@@ -7,7 +7,7 @@ and the screen's counts from the candidate side's trial records.
 
 from collections.abc import Sequence
 
-from lamplighter.app.config import Place
+from lamplighter.app.config import Place, ScreenSettings
 from lamplighter.app.config_record import config_from_record
 from lamplighter.bench import GateDecision, read_record
 from lamplighter.ports import (
@@ -24,6 +24,7 @@ from lamplighter.ports import (
     ScreenTestRow,
     ScreenValues,
     from_plain,
+    screen_test_fault,
 )
 
 SOURCE = "loop try"
@@ -43,19 +44,10 @@ async def gate_screen(
     one, each decided already. A failure is of a store, or of a candidate
     record this place cannot run.
     """
-    record = await configs.get(candidate)
-    if isinstance(record, Failure):
-        return record
-    try:
-        screen = config_from_record(record, place).screen
-    except ValueError as error:
-        return Failure("invalid_input", "none", str(error), SOURCE)
-    values = ScreenValues(
-        weights_sha256=screen.weights_sha256,
-        adapter_sha256=screen.adapter_sha256,
-        yes_token_id=screen.yes_token_id,
-        threshold_ppm=screen.threshold_ppm,
-    )
+    screen = await _candidate_screen(configs, place, candidate)
+    if isinstance(screen, Failure):
+        return screen
+    values = _values(screen)
     counts = await _candidate_counts(jobs, ledger, experiments)
     if isinstance(counts, Failure):
         return counts
@@ -67,6 +59,44 @@ async def gate_screen(
         dev=decision_facts(ledger, dev),
         held_out=decision_facts(ledger, held_out),
         counts=counts,
+    )
+
+
+async def untested_screen_fault(
+    configs: ConfigStore, place: Place, ledger: Sequence[LedgerRow], candidate: str
+) -> str | None:
+    """Say why the candidate's screen cannot pass whatever its trials show, or None.
+
+    A screen turned on needs a test that met its pass mark with its own
+    values. A failure to read the candidate's record is said too.
+    """
+    screen = await _candidate_screen(configs, place, candidate)
+    if isinstance(screen, Failure):
+        return screen.message
+    if not screen.enabled:
+        return None
+    values = _values(screen)
+    return screen_test_fault(values, _test_of(ledger, values.adapter_sha256))
+
+
+async def _candidate_screen(
+    configs: ConfigStore, place: Place, candidate: str
+) -> ScreenSettings | Failure:
+    record = await configs.get(candidate)
+    if isinstance(record, Failure):
+        return record
+    try:
+        return config_from_record(record, place).screen
+    except ValueError as error:
+        return Failure("invalid_input", "none", str(error), SOURCE)
+
+
+def _values(screen: ScreenSettings) -> ScreenValues:
+    return ScreenValues(
+        weights_sha256=screen.weights_sha256,
+        adapter_sha256=screen.adapter_sha256,
+        yes_token_id=screen.yes_token_id,
+        threshold_ppm=screen.threshold_ppm,
     )
 
 

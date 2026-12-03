@@ -37,7 +37,7 @@ from lamplighter.ports import (
 from tests.bench_kit import harness_record
 from tests.ledger_kit import decision
 from tests.rollout_kit import candidate
-from tests.test_loop_try import EARLIER, Trying, plans
+from tests.test_loop_try import EARLIER, Trying, plans, refused
 from tests.test_screen_rows import JOB, fitted, screen_test
 from tests.test_screen_settings import ON
 
@@ -73,6 +73,18 @@ def counted(kit: Trying, counts: ScreenCounts) -> None:
         return dataclasses.replace(made, screen=counts if on_candidate else BASELINE)
 
     kit.bench.record = record
+
+
+def trial_counts(kit: Trying) -> tuple[int, int, int, int]:
+    """Give what the candidate side screened: each trial counted as EACH."""
+    trials = sum(
+        len(cast(list[object], r.body.run_set["trials"]))
+        for r in kit.ledger()
+        if isinstance(r, RunSetRow)
+        and r.experiment in kit.names()
+        and r.body.side == "candidate"
+    )
+    return (trials, 8 * trials, trials, 0)
 
 
 def job_tested(
@@ -129,19 +141,12 @@ def test_a_screen_on_with_no_clear_difference_passes_the_gate(kit: Trying) -> No
     body = row.body
     assert isinstance(body, GatePassedMove)
     assert (body.dev.outcome, body.held_out.outcome) == ("inconclusive",) * 2
-    trials = sum(
-        len(cast(list[object], r.body.run_set["trials"]))
-        for r in kit.ledger()
-        if isinstance(r, RunSetRow)
-        and r.experiment in kit.names()
-        and r.body.side == "candidate"
-    )
     screen = body.screen
     assert screen is not None
     assert (screen.enabled, screen.values) == (True, VALUES)
     assert screen.test == ScreenTestFacts(test_id, VALUES, pass_mark_met=True)
     assert (screen.dev, screen.held_out) == (NO_DIFFERENCE, NO_DIFFERENCE)
-    assert screen.counts == ScreenOutcomes(trials, 8 * trials, trials, 0)
+    assert screen.counts == ScreenOutcomes(*trial_counts(kit))
     assert kit.out.getvalue().endswith(
         f"Candidate {kit.candidate[:12]} passed the gate on both sets."
         " Its rollout starts with a shadow of your jobs.\n"
@@ -170,13 +175,58 @@ def test_trials_that_screened_nothing_do_not_pass(kit: Trying) -> None:
     )
 
 
-def test_a_test_that_missed_its_pass_mark_does_not_pass(kit: Trying) -> None:
+@pytest.mark.parametrize(
+    ("tested", "message"),
+    [
+        (None, f"No test of the screen chose adapter {'2' * 12}.\n"),
+        (
+            ScreenTestFacts("made-up", VALUES, pass_mark_met=False),
+            "The screen's test did not meet its pass mark.\n",
+        ),
+        (
+            ScreenTestFacts(
+                "made-up", dataclasses.replace(VALUES, threshold_ppm=1), True
+            ),
+            "The candidate's screen is not the one its test read.\n",
+        ),
+    ],
+)
+def test_a_screen_without_its_test_is_refused_before_it_spends(
+    kit: Trying, tested: ScreenTestFacts | None, message: str
+) -> None:
     screen_change(kit, ON)
     counted(kit, EACH)
-    job_tested(kit.bench.ledger, VALUES, met=False)
-    assert kit.tried() == 0, kit.said()
+    if tested is not None:
+        job_tested(kit.bench.ledger, tested.values, tested.pass_mark_met)
+    # No experiment is planned, no job runs and no row is written.
+    assert refused(kit) == message
+    assert plans(kit) == [EARLIER]
+
+
+def test_a_screen_try_cut_part_way_carries_on_where_it_stopped(kit: Trying) -> None:
+    screen_change(kit, ON)
+    counted(kit, EACH)
+    job_tested(kit.bench.ledger, VALUES)
+    dev, held_out = kit.names()
+    cut = f"{held_out}--candidate"
+    jobs = kit.bench.jobs
+
+    def cut_once(job: Job) -> None:
+        if job.run_set == cut and jobs.when_run is cut_once:
+            jobs.hold_back = 5
+            jobs.when_run = lambda job: None
+
+    jobs.when_run = cut_once
+    assert kit.tried() == 1
     assert not any(isinstance(r, MoveRow) for r in kit.rows())
-    assert "The screen's test did not meet its pass mark." in kit.out.getvalue()
+    runs = len(jobs.jobs)
+    assert kit.tried() == 0, kit.said()
+    assert [job.run_set for job in jobs.jobs[runs:]] == [cut]
+    assert plans(kit) == [EARLIER, dev, held_out]
+    body = kit.gate_passed().body
+    assert isinstance(body, GatePassedMove) and body.screen is not None
+    # The cut side's trials are counted once, from the run that finished.
+    assert body.screen.counts == ScreenOutcomes(*trial_counts(kit))
 
 
 def test_a_worse_dev_set_stops_before_the_held_out_set(kit: Trying) -> None:
