@@ -46,6 +46,8 @@ from lamplighter.app.read_child import read_only_child
 from lamplighter.app.rollout_parts import RolloutParts
 from lamplighter.app.rollout_ticker import RolloutTicker
 from lamplighter.app.safe_mode import SAFE_NOTICE, clear_starts, count_start
+from lamplighter.app.service_code_on import RUNS_NOT_READ as COPY_RUNS_NOT_READ
+from lamplighter.app.service_code_on import copy_ask
 from lamplighter.app.service_discard import RUNS_NOT_READ, answer_discard
 from lamplighter.app.service_status import StatusParts, status_of
 from lamplighter.app.service_undo import answer_undo
@@ -107,6 +109,7 @@ from lamplighter.ports import (
     ToolProvider,
     TraceCursor,
     TraceSink,
+    WorkspaceAsk,
     WorkspaceHandle,
     rollout_state,
 )
@@ -474,6 +477,7 @@ class _Service:
             undo=self._answer_undo,
             holders=self._holders,
             discard=self._answer_discard,
+            copy_for=self._copy_for,
         )
 
     def _holders(self) -> dict[str, str] | None:
@@ -522,6 +526,15 @@ class _Service:
             await connection.refuse(RUNS_NOT_READ)
             return
         await answer_discard(connection, ask, workers, coding.workspace)
+
+    async def _copy_for(self, workspace_id: str, private: bool) -> WorkspaceAsk | str:
+        coding, holders = self._coding, self._holders()
+        if isinstance(coding, NoCoding):
+            return coding.reason
+        if holders is None:
+            # A run a kill left open may hold the copy, and is not known yet.
+            return COPY_RUNS_NOT_READ
+        return await copy_ask(coding.workspace, holders, workspace_id, private)
 
     def _wake_worker(self) -> None:
         if self._workers is not None:

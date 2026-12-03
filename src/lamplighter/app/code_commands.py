@@ -6,7 +6,8 @@ from pathlib import Path
 from typing import TextIO
 
 from lamplighter.adapters import TerminalChannel
-from lamplighter.app.service_discard import HELD, save_seen, state_of
+from lamplighter.app.copy_info import info_of
+from lamplighter.app.service_discard import HELD, save_seen
 from lamplighter.app.socket_client import (
     VERSION,
     Refused,
@@ -94,6 +95,28 @@ async def start_coding(
         "base": base,
         "private": private,
     }
+    return await _coding_chat(ask, parts)
+
+
+async def code_on_copy(workspace_id: str, private: bool, parts: CodeParts) -> int:
+    """Talk to a new coding session that works on in an existing copy.
+
+    The service refuses a copy that is not ready, that an open run holds,
+    or whose privacy is not the session's. The new session works in the
+    copy as its last run left it, with its saves.
+    """
+    ask: dict[str, JsonValue] = {
+        "v": VERSION,
+        "type": "code_on",
+        "workspace": workspace_id,
+        "private": private,
+    }
+    return await _coding_chat(ask, parts)
+
+
+async def _coding_chat(ask: dict[str, JsonValue], parts: CodeParts) -> int:
+    # Attaches with the ask as the first frame, and says why when no
+    # service runs or none takes the ask.
     talked = await attach_with(
         parts.socket, ask, parts.terminal, parts.writer, parts.errors, parts.frame_bytes
     )
@@ -208,10 +231,10 @@ async def _shown(
 ) -> Snapshot | None | Failure:
     # Shows what a discard of the copy would remove, and gives its newest
     # save as shown: none for a copy already discarded.
-    state = await state_of(workspace, workspace_id)
-    if isinstance(state, Failure):
-        return state
-    if state == "discarded":
+    info = await info_of(workspace, workspace_id)
+    if isinstance(info, Failure):
+        return info
+    if info is not None and info.state == "discarded":
         parts.writer.write(f"{ALREADY_DISCARDED.format(workspace_id=workspace_id)}\n")
         return None
     newest = await workspace.newest(workspace_id)

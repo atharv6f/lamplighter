@@ -11,8 +11,9 @@ import logging
 from functools import partial
 
 from lamplighter.adapters.socket_terminal import DiscardAsk, TerminalConnection
+from lamplighter.app.copy_info import info_of
 from lamplighter.app.worker_lanes import WorkerLanes
-from lamplighter.ports import Failure, Snapshot, Workspace, WorkspaceState, is_id
+from lamplighter.ports import Failure, Snapshot, Workspace, is_id
 
 BAD_ID = "The workspace id {workspace_id!r} breaks the id rule."
 DISCARDED = "Workspace {workspace_id} is discarded."
@@ -64,23 +65,6 @@ async def answer_discard(
         await connection.refuse(refused)
 
 
-async def state_of(
-    workspace: Workspace, workspace_id: str
-) -> WorkspaceState | None | Failure:
-    """Give the state the list of workspaces gives the copy, or None if it has none.
-
-    A discarded copy's newest save may be gone from git by now, so its
-    state is read first, and its save is never asked for.
-    """
-    infos = await workspace.workspaces()
-    if isinstance(infos, Failure):
-        return infos
-    found: list[WorkspaceState] = [
-        info.state for info in infos if info.workspace_id == workspace_id
-    ]
-    return found[0] if found else None
-
-
 def save_seen(newest: Snapshot | None) -> tuple[str | None, str | None]:
     """Give the commit and the problem that tell one newest save from another.
 
@@ -98,12 +82,13 @@ async def _discarded(
     holder = workers.holders().get(workspace_id)
     if holder is not None:
         return HELD.format(workspace_id=workspace_id, session_id=holder)
-    state = await state_of(workspace, workspace_id)
-    if isinstance(state, Failure):
-        return _failed(workspace_id, state)
+    info = await info_of(workspace, workspace_id)
+    if isinstance(info, Failure):
+        return _failed(workspace_id, info)
     # A copy already discarded has nothing left a run could have saved:
-    # discarding it again finishes what a cut-off discard left.
-    if state != "discarded":
+    # discarding it again finishes what a cut-off discard left. Its newest
+    # save may be gone from git by now, so it is not read.
+    if info is None or info.state != "discarded":
         newest = await workspace.newest(workspace_id)
         if isinstance(newest, Failure):
             return _failed(workspace_id, newest)

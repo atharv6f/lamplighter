@@ -98,6 +98,19 @@ class CodeAsk:
 
 
 @dataclass(frozen=True)
+class CodeOnAsk:
+    """A first frame that asks for a coding chat, on a new session, in an existing copy.
+
+    `workspace` names the copy, and `private` keeps the new session on this
+    Mac.
+    """
+
+    v: int
+    workspace: str
+    private: bool
+
+
+@dataclass(frozen=True)
 class HoldersAsk:
     """A first frame that asks which session's open run holds each copy."""
 
@@ -119,7 +132,9 @@ class DiscardAsk:
     problem: str | None
 
 
-type FirstFrame = Hello | StatusAsk | UndoAsk | CodeAsk | HoldersAsk | DiscardAsk
+type FirstFrame = (
+    Hello | StatusAsk | UndoAsk | CodeAsk | CodeOnAsk | HoldersAsk | DiscardAsk
+)
 
 _UNDO_KEYS = {"v", "type", "session", "run", "and_later", "effect", "all"}
 _CODE_KEYS = {"v", "type", "repo", "base", "private"}
@@ -531,6 +546,20 @@ def _code_ask(v: int, frame: dict[str, JsonValue]) -> CodeAsk | None:
     return CodeAsk(v, repo, base, private)
 
 
+def _code_on_ask(v: int, frame: dict[str, JsonValue]) -> CodeOnAsk | None:
+    if v != VERSION:
+        # As with a code ask: refused for its version alone.
+        return CodeOnAsk(v, "", False)
+    workspace, private = frame.get("workspace"), frame.get("private")
+    if (
+        set(frame) != {"v", "type", "workspace", "private"}
+        or not isinstance(workspace, str)
+        or not isinstance(private, bool)
+    ):
+        return None
+    return CodeOnAsk(v, workspace, private)
+
+
 def _discard_ask(v: int, frame: dict[str, JsonValue]) -> DiscardAsk | None:
     if v != VERSION:
         # As with a code ask: refused for its version alone.
@@ -551,6 +580,7 @@ def _discard_ask(v: int, frame: dict[str, JsonValue]) -> DiscardAsk | None:
 _ASKS: dict[str, Callable[[int, dict[str, JsonValue]], FirstFrame | None]] = {
     "undo_plan": _undo_ask,
     "code": _code_ask,
+    "code_on": _code_on_ask,
     "discard": _discard_ask,
 }
 

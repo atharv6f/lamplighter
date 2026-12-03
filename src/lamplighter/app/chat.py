@@ -22,6 +22,7 @@ from lamplighter.app.model_set import ModelSet
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.progress import progress_lines
 from lamplighter.app.read_child import read_only_child
+from lamplighter.app.session_kind import SessionKind, session_kind
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.socket_client import attach
 from lamplighter.app.tool_folders import make_tool_folders
@@ -47,7 +48,6 @@ from lamplighter.core import (
     run_config_id,
     run_intake,
     run_tools,
-    session_is_private,
     sets_too_large,
     take,
     unfinished_work,
@@ -94,6 +94,11 @@ NO_WALL = (
 WAITING = (
     "Session {id} has unfinished work."
     " Carry it on with: lamplighter chat --session {id}"
+)
+CODING_NEEDS_SERVICE = (
+    "Session {id} is a coding session, and only the running service carries"
+    " one on, in its copy. Start it with lamplighter service start, then"
+    " carry the session on with: lamplighter chat --session {id}"
 )
 NOT_A_ROOT = (
     "Session {id} is a sub-run of session {root}, which carries it on."
@@ -300,10 +305,14 @@ def _open_and_serve(
             return _refused(not_a_root, parts)
         # Read before the tools are built, so a private session never gets
         # the web, even for a moment.
-        was_private = asyncio.run(_was_private(stores, session_id))
-        if isinstance(was_private, Failure):
-            return _refused(was_private.message, parts)
-        private = private or was_private
+        kind = asyncio.run(_kind_of(stores, session_id))
+        if isinstance(kind, Failure):
+            return _refused(kind.message, parts)
+        if kind.coding:
+            # A chat of its own has no coding lane, so it would carry the
+            # session on outside its copy.
+            return _refused(CODING_NEEDS_SERVICE.format(id=session_id), parts)
+        private = private or kind.private
         build = parts.private_tooling if private else parts.tooling
         tooling = build(config, stores.blobs)
         served = _serve(config, stores, tooling, session_id, private, parts)
@@ -340,11 +349,10 @@ def _checked_tooling(config: Config, tooling: Tooling) -> Tooling | Failure:
     return tooling
 
 
-async def _was_private(stores: Stores, session_id: str | None) -> bool | Failure:
+async def _kind_of(stores: Stores, session_id: str | None) -> SessionKind | Failure:
     if session_id is None:
-        return False
-    events = await stores.log.read(session_id, 0)
-    return events if isinstance(events, Failure) else session_is_private(events)
+        return SessionKind(coding=False, private=False)
+    return await session_kind(stores.log, stores.inbox, session_id)
 
 
 async def _serve(

@@ -48,6 +48,7 @@ from lamplighter.adapters.sqlite import (
 from lamplighter.app import main as main_module
 from lamplighter.app.active_config import NO_CONFIG
 from lamplighter.app.chat import (
+    CODING_NEEDS_SERVICE,
     LOCK_HELD,
     NO_WALL,
     NOT_A_ROOT,
@@ -98,8 +99,10 @@ from lamplighter.ports import (
     TraceCursor,
     TraceSink,
     Usage,
+    WorkspaceAsk,
     config_record_id,
     out_id_for,
+    to_plain,
 )
 from tests.config_kit import put_in_use
 from tests.footer_kit import not_run_footed, passed
@@ -129,6 +132,7 @@ from tests.tooling_kit import (
     with_tool_folders,
 )
 from tests.turn_parts_kit import make_active, same_models, same_tooling
+from tests.workspace_kit import code_request
 
 # A made-up revision: a commit with a mark for uncommitted changes.
 REVISION = "5" * 40 + "+dirty.0123456789ab"
@@ -649,6 +653,36 @@ def test_a_chat_will_not_carry_on_a_sub_runs_child(tmp_path: Path) -> None:
     code, screen, errors = chat_with(tmp_path, typed(b"Hello.\n"), session=CHILD)
     assert (code, screen) == (1, "")
     assert errors == NOT_A_ROOT.format(id=CHILD, root="sess-b") + "\n"
+
+
+CODER = "sess-code"
+CODING_ASK = WorkspaceAsk("w" + "1" * 16, code_request())
+
+
+async def a_coding_run(saved: Saved) -> None:
+    # A coding session whose first run asked for a copy, and ended.
+    asked: JsonObject = {"private": False, "asked": to_plain(CODING_ASK)}
+    started = NewEvent(type="run_started", v=1, payload=asked, at=AT, run_id="r-1")
+    assert await saved.log.append(CODER, [started], 0) == 1
+
+
+async def a_coding_first_line(saved: Saved) -> None:
+    # A coding session whose first line, asking for a copy, waits for its run.
+    line = dataclasses.replace(
+        inbound("line-1", "Add a discount.", CODER), workspace=CODING_ASK
+    )
+    assert not isinstance(await saved.inbox.accept(line), Failure)
+
+
+@pytest.mark.parametrize("step", [a_coding_run, a_coding_first_line])
+def test_a_chat_will_not_carry_on_a_coding_session(
+    tmp_path: Path, step: Callable[[Saved], Coroutine[Any, Any, None]]
+) -> None:
+    # It has no coding lane, so it would work outside the session's copy.
+    fill(tmp_path, step)
+    code, screen, errors = chat_with(tmp_path, typed(b"Hello.\n"), session=CODER)
+    assert (code, screen) == (1, "")
+    assert errors == CODING_NEEDS_SERVICE.format(id=CODER) + "\n"
 
 
 def test_a_missing_key_is_said_and_nothing_is_made(

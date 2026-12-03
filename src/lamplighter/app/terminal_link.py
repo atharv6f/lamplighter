@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 from lamplighter.adapters.socket_terminal import (
     VERSION,
     CodeAsk,
+    CodeOnAsk,
     DiscardAsk,
     Hello,
     HoldersAsk,
@@ -20,6 +21,7 @@ from lamplighter.adapters.socket_terminal import (
     UndoAsk,
 )
 from lamplighter.app.chat import NOT_A_ROOT, PRIVATE_LINE
+from lamplighter.app.session_kind import session_kind
 from lamplighter.core import (
     JobSessions,
     OpenQuestions,
@@ -28,7 +30,6 @@ from lamplighter.core import (
     SessionRoots,
     result_waiting_line,
     run_intake,
-    session_is_private,
 )
 from lamplighter.ports import (
     Capabilities,
@@ -54,6 +55,13 @@ OTHER_VERSION = (
 BAD_ID = "The session id {session_id!r} breaks the id rule."
 ON_TELEGRAM = "This session is on Telegram. Carry it on there."
 ATTACHED_ELSEWHERE = "Another terminal is attached to this session."
+CODING_NOT_PRIVATE = (
+    "Session {id} is a coding session that is not private. A private run"
+    " would mark its copy private for good, and with it every session that"
+    " works in it, so one started on Telegram could no longer answer there."
+    " Carry it on without --private, or start a private one with lamplighter"
+    " code --private."
+)
 HOLDERS_UNKNOWN = (
     "The workspaces are not listed until the service has read which runs"
     " hold them, which it does not do in safe mode."
@@ -75,6 +83,9 @@ class LinkParts:
     end. `holders()` gives each copy an open run holds, by its id, with that
     run's session, or None while that is not known. `discard` answers a
     connection that asks for a copy to be discarded, to its end.
+    `copy_for(workspace_id, private)` gives the ask for an existing copy
+    that a new session's first line carries, as the copy's record has it,
+    or the text that refuses it.
     """
 
     log: EventLog
@@ -94,6 +105,7 @@ class LinkParts:
     undo: Callable[[TerminalConnection, UndoAsk], Awaitable[None]]
     holders: Callable[[], dict[str, str] | None]
     discard: Callable[[TerminalConnection, DiscardAsk], Awaitable[None]]
+    copy_for: Callable[[str, bool], Awaitable[WorkspaceAsk | str]]
 
 
 class TerminalLink:
@@ -192,6 +204,8 @@ class TerminalLink:
             return None
         if isinstance(first, CodeAsk):
             return await self._code(connection, first)
+        if isinstance(first, CodeOnAsk):
+            return await self._code_on(connection, first)
         return await self._hello(connection, first)
 
     async def _holders(self, connection: TerminalConnection) -> None:
@@ -223,16 +237,15 @@ class TerminalLink:
             return None
         if session_id is None:
             session_id = parts.ids.new_id()
-            was_private = False
+            private = hello.private
         else:
-            known = await self._known(session_id)
+            known = await self._known(session_id, hello.private)
             if isinstance(known, Failure):
                 return known
             if isinstance(known, str):
                 await connection.refuse(known)
                 return None
-            was_private = known
-        private = hello.private or was_private
+            private = known
         return await self._attach(connection, session_id, private, None)
 
     async def _code(
@@ -254,6 +267,18 @@ class TerminalLink:
         )
         workspace = WorkspaceAsk(session_workspace_id(session_id), request)
         return await self._attach(connection, session_id, ask.private, workspace)
+
+    async def _code_on(
+        self, connection: TerminalConnection, ask: CodeOnAsk
+    ) -> Failure | None:
+        # The copy's id and request are its record's, so the coding lane
+        # makes no new copy: it hands the new session the one there is.
+        copy = await self._parts.copy_for(ask.workspace, ask.private)
+        if isinstance(copy, str):
+            await connection.refuse(copy)
+            return None
+        session_id = self._parts.ids.new_id()
+        return await self._attach(connection, session_id, ask.private, copy)
 
     async def _attach(
         self,
@@ -301,9 +326,11 @@ class TerminalLink:
                 lines.append(result_waiting_line(row, self._parts.zone))
         return tuple(lines)
 
-    async def _known(self, session_id: str) -> str | bool | Failure:
+    async def _known(self, session_id: str, private: bool) -> str | bool | Failure:
         # Why a terminal may not attach to the session, or else whether
-        # the session is private.
+        # the session is private once attached: `private` is whether the
+        # chat asks it to be. A line still waiting counts, as its run will
+        # be private.
         parts = self._parts
         name = await parts.channels.channel_of(session_id)
         if isinstance(name, Failure):
@@ -316,10 +343,16 @@ class TerminalLink:
         if root != session_id:
             # Nothing a child says is shown but in its root's chat.
             return NOT_A_ROOT.format(id=session_id, root=root)
-        events = await parts.log.read(session_id, 0)
-        if isinstance(events, Failure):
-            return events
-        return session_is_private(events)
+        kind = await session_kind(parts.log, parts.inbox, session_id)
+        if isinstance(kind, Failure):
+            return kind
+        if private and kind.coding and not kind.private:
+            # A run made private marks its copy private for good, and other
+            # sessions may work in that copy. A coding session that is not
+            # private has a copy that is not either, as only a private
+            # session's request or run makes a copy private.
+            return CODING_NOT_PRIVATE.format(id=session_id)
+        return private or kind.private
 
     async def _serve(self, attached: "_Attached") -> Failure | None:
         parts = self._parts

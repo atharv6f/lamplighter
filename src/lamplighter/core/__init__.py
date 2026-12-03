@@ -187,6 +187,7 @@ from lamplighter.core.schedule import next_after
 from lamplighter.core.secret_shapes import secret_shape
 from lamplighter.core.sender import Sender, SenderParts
 from lamplighter.core.session_channels import SessionChannels
+from lamplighter.core.session_copy import asked_workspace
 from lamplighter.core.session_front import session_front
 from lamplighter.core.session_lanes import CHAT_LANE, CODE_LANE, Lane, SessionLanes
 from lamplighter.core.session_privacy import session_is_private
@@ -434,6 +435,7 @@ __all__ = [
     "project_while_open",
     "rebuild_messages",
     "session_is_private",
+    "asked_workspace",
     "run_intake",
     "in_protected",
     "run_turn",

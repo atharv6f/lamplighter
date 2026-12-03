@@ -137,6 +137,7 @@ from lamplighter.app.check_parts import CheckParts
 from lamplighter.app.checks import add_checks_parts, checks_command
 from lamplighter.app.code_commands import (
     CodeParts,
+    code_on_copy,
     discard_workspace,
     list_workspaces,
     show_diff,
@@ -262,6 +263,14 @@ SERVER_HOMES = Path.home() / "Library" / "Caches" / "Lamplighter" / "connectors"
 # How long a write waits for another process that holds the store's lock.
 STORE_TIMEOUT_S = 5.0
 _DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+_ON_COPY_ALONE = (
+    "lamplighter code --workspace takes only --private: the workspace names"
+    " its repository and its base."
+)
+_NOTHING_NAMED = (
+    "lamplighter code needs a repository's name, list, diff, discard,"
+    " or --workspace ID."
+)
 _log = logging.getLogger(__name__)
 
 
@@ -416,6 +425,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     coding.add_argument(
         "repo",
+        nargs="?",
         help=(
             "the repository's name in your settings; or list, to list the"
             " workspaces; or diff, to show one's newest change; or discard,"
@@ -427,6 +437,12 @@ def _parser() -> argparse.ArgumentParser:
     )
     coding.add_argument(
         "--base", help="a branch, or a full commit id on one of your branches"
+    )
+    coding.add_argument(
+        "--workspace",
+        dest="on_copy",
+        metavar="ID",
+        help="work on in this existing workspace, in place of a repository",
     )
     coding.add_argument(
         "--private",
@@ -782,6 +798,16 @@ def _without_draft(
 def _code(args: argparse.Namespace, config: Config) -> int:
     # `repo` is a repository's name, or one of the command's own words.
     parts = code_parts(config)
+    if args.on_copy is not None:
+        # A positional workspace id comes only after a repository word, so
+        # checking the repository covers it.
+        if args.repo is not None or args.base is not None:
+            print(_ON_COPY_ALONE, file=sys.stderr)
+            return 2
+        return asyncio.run(code_on_copy(args.on_copy, args.private, parts))
+    if args.repo is None:
+        print(_NOTHING_NAMED, file=sys.stderr)
+        return 2
     if args.repo not in ("list", "diff", "discard"):
         if args.workspace is not None:
             print(
