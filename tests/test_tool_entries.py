@@ -31,6 +31,7 @@ def test_the_listed_tools_give_the_portable_id_a_trial_works_out(
         dataclasses.asdict(config.tools),
         config.context,
         config.own.files,
+        config.policy,
     )
     assert listed == trial.portable(request)
     assert trial_config(request).tools.work_dir != config.tools.work_dir
@@ -41,6 +42,7 @@ def test_the_list_holds_every_built_in_tool(tmp_path: Path) -> None:
     assert [entry.spec.name for entry in tool_entries(config)] == [
         "edit_file",
         "read_file",
+        "read_only_shell",
         "read_output",
         "search_files",
         "shell",

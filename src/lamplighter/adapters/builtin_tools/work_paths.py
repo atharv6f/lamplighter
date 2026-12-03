@@ -48,6 +48,39 @@ def path_parts(path: str, root: str) -> tuple[str, ...] | Refused:
     """
     if "\0" in path or not _is_utf8(path):
         return Refused("That is not a valid path.")
+    parts = _below(path, root)
+    if parts is None:
+        return Refused(
+            f"The path {path} leaves the work folder. File tools work only inside it."
+        )
+    return parts
+
+
+def path_target(path: str, root: str) -> str:
+    """Give the target of the model's path, from its text alone, as the policy sees it.
+
+    A path in the work folder gives the path below it, as a plan gives it,
+    and `.` for the work folder itself. Any other path gives itself made
+    absolute, so the policy sees where it leads before the path rule
+    refuses it.
+    """
+    parts = _below(path, root)
+    if parts is None:
+        return "/" + "/".join(_resolved(path, root))
+    return target_of(parts) or "."
+
+
+def _below(path: str, root: str) -> tuple[str, ...] | None:
+    parts = _resolved(path, root)
+    base = [part for part in root.split("/") if part]
+    if parts[: len(base)] != base:
+        return None
+    return tuple(parts[len(base) :])
+
+
+def _resolved(path: str, root: str) -> list[str]:
+    # A relative path is joined to the work folder. `.`, empty and `..`
+    # parts are resolved in the text alone.
     joined = path if path.startswith("/") else f"{root}/{path}"
     parts: list[str] = []
     for part in joined.split("/"):
@@ -56,12 +89,7 @@ def path_parts(path: str, root: str) -> tuple[str, ...] | Refused:
                 parts.pop()
         elif part not in ("", "."):
             parts.append(part)
-    base = [part for part in root.split("/") if part]
-    if parts[: len(base)] != base:
-        return Refused(
-            f"The path {path} leaves the work folder. File tools work only inside it."
-        )
-    return tuple(parts[len(base) :])
+    return parts
 
 
 def target_of(parts: tuple[str, ...]) -> str:

@@ -6,6 +6,10 @@ from dataclasses import dataclass
 from typing import Literal
 
 from lamplighter.core.event_types import (
+    APPROVAL_ANSWERED,
+    APPROVAL_ASKED,
+    APPROVAL_EXPIRED,
+    APPROVAL_SUPERSEDED,
     COMPACTION,
     COMPACTION_REQUEST,
     CONTEXT_TOO_LARGE,
@@ -41,8 +45,12 @@ _SOURCE = "run_view"
 type RunReason = Literal["done", "limit", "cancelled", "failed"]
 type MessageKind = Literal["reply", "notice"]
 
+type Answer = Literal["yes", "no"]
+
 _REASONS: tuple[RunReason, ...] = ("done", "limit", "cancelled", "failed")
 _KINDS: tuple[MessageKind, ...] = ("reply", "notice")
+_ANSWERS: tuple[Answer, ...] = ("yes", "no")
+_CLOSINGS = (APPROVAL_ANSWERED, APPROVAL_EXPIRED, APPROVAL_SUPERSEDED)
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,6 +80,47 @@ class SavedIntent:
 
 
 @dataclass(frozen=True, slots=True)
+class Request:
+    """One question put to you for one call: its `approval_asked`, and how it ended.
+
+    `at` and `seq` are the time and the seq of the event. `answer` is your
+    yes or no once it is saved, and `closed` is True once any event that
+    ends a question names it.
+    """
+
+    payload: JsonObject
+    at: str
+    seq: int
+    answer: Answer | None
+    closed: bool
+
+    @property
+    def approval_id(self) -> str:
+        """Give the id that the question's answer and its action are bound to."""
+        return _field(self.payload, "approval_id")
+
+    @property
+    def action_hash(self) -> str:
+        """Give the hash of the action the question was put for."""
+        return _field(self.payload, "action_hash")
+
+    @property
+    def expires_at(self) -> str:
+        """Give the time the question closes, in the log's time form."""
+        return _field(self.payload, "expires_at")
+
+    @property
+    def summary(self) -> str:
+        """Give the summary harness code built from the call."""
+        return _field(self.payload, "summary")
+
+    @property
+    def rule_id(self) -> str:
+        """Give the id of the rule that asked."""
+        return _field(self.payload, "rule_id")
+
+
+@dataclass(frozen=True, slots=True)
 class OpenCall:
     """A call of the newest whole reply that has no result yet.
 
@@ -79,7 +128,9 @@ class OpenCall:
     the calls of its reply, whose event is at `reply_seq`. `intents` are the
     intents saved for it, oldest first: a call with one was started. `cut`
     says it is the last part of a reply that stopped at the output limit, so
-    its arguments may be cut too.
+    its arguments may be cut too. `request` is the question put for it, if
+    one was: bound by the reply's seq and the call's place, never by the
+    call id alone, since a later reply may use the same id.
     """
 
     call: ToolCallPart
@@ -89,6 +140,7 @@ class OpenCall:
     place: int
     intents: tuple[SavedIntent, ...]
     cut: bool
+    request: Request | None = None
 
     @property
     def intent_id(self) -> str | None:
@@ -177,12 +229,18 @@ class RunView:
     says the open run's newest reply was refused as too large and no
     compaction has been made for it yet, and `newest_compaction` is the
     seq of the run's newest `compaction`, or 0.
+
+    `tainted` says a tool result of the session, in any run, read text you
+    did not type. `open_requests` is the number of the session's questions
+    that no event has closed yet.
     """
 
     last_seq: int
     session_exists: bool
     event_ids: Mapping[str, int]
     session_private: bool = False
+    tainted: bool = False
+    open_requests: int = 0
     session_size: int | None = None
     run_id: str | None = None
     config_id: str | None = None
@@ -239,17 +297,20 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
             )
     try:
         start = _open_run_start(events)
+        requests = _requests(events)
         base = RunView(
             last_seq=events[-1].seq if events else 0,
             session_exists=bool(events),
             event_ids={event.event_id: event.seq for event in events},
             session_private=session_is_private(events),
+            tainted=any(_is_tainted(event) for event in events),
+            open_requests=sum(not request.closed for request in requests.values()),
             session_size=_session_size(events, start),
         )
         if start is None:
             return base
         run = events[start:]
-        return _run_view(base, run, forced_compaction(events))
+        return _run_view(base, run, forced_compaction(events), requests)
     except ValueError:
         return Failure(
             kind="fatal",
@@ -268,7 +329,12 @@ def _open_run_start(events: Sequence[Event]) -> int | None:
     return None
 
 
-def _run_view(base: RunView, run: Sequence[Event], forced: bool) -> RunView:
+def _run_view(
+    base: RunView,
+    run: Sequence[Event],
+    forced: bool,
+    requests: Mapping[tuple[int, int], Request],
+) -> RunView:
     first = run[0]
     config_id = first.payload.get("config_id")
     tally = _Tally(
@@ -286,6 +352,8 @@ def _run_view(base: RunView, run: Sequence[Event], forced: bool) -> RunView:
         session_exists=base.session_exists,
         event_ids=base.event_ids,
         session_private=base.session_private,
+        tainted=base.tainted,
+        open_requests=base.open_requests,
         session_size=base.session_size,
         run_id=tally.run_id,
         config_id=tally.config_id,
@@ -293,7 +361,7 @@ def _run_view(base: RunView, run: Sequence[Event], forced: bool) -> RunView:
         used_ms=tally.used_ms,
         used_tokens=tally.used_tokens,
         used_micro_dollars=tally.used_micro_dollars,
-        open_calls=_open_calls(tally, calls, intents),
+        open_calls=_open_calls(tally, calls, intents, requests),
         last_reply=tally.last_reply,
         bad_streak=tally.bad_streak,
         calls=tuple(calls),
@@ -418,7 +486,10 @@ def _saved_intent(event: Event) -> SavedIntent:
 
 
 def _open_calls(
-    tally: _Tally, calls: list[CallRecord], intents: dict[int, list[SavedIntent]]
+    tally: _Tally,
+    calls: list[CallRecord],
+    intents: dict[int, list[SavedIntent]],
+    requests: Mapping[tuple[int, int], Request],
 ) -> tuple[OpenCall, ...]:
     if tally.whole is None:
         return ()
@@ -432,6 +503,9 @@ def _open_calls(
         place = tally.first_call + offset
         if calls[place].result is not None:
             continue
+        request = requests.get((tally.whole_seq, offset))
+        if request is not None and request.payload.get("call_id") != call.id:
+            raise ValueError("approval_asked names another call at its place")
         found.append(
             OpenCall(
                 call=call,
@@ -441,9 +515,55 @@ def _open_calls(
                 place=offset,
                 intents=tuple(intents.get(place, ())),
                 cut=cut_reply and parts[-1] == call,
+                request=request,
             )
         )
     return tuple(found)
+
+
+def _is_tainted(event: Event) -> bool:
+    return event.type == TOOL_RESULT and event.payload.get("tainted") is True
+
+
+def _requests(events: Sequence[Event]) -> dict[tuple[int, int], Request]:
+    """Give each question of the session, by the reply's seq and the call's place.
+
+    A closing event that names no question, a second closing event for one
+    question, and a second question for one call can only come from a bug,
+    so each is a broken log.
+    """
+    by_place: dict[tuple[int, int], Request] = {}
+    by_id: dict[str, tuple[int, int]] = {}
+    for event in events:
+        if event.type == APPROVAL_ASKED:
+            place = (_whole(event, "reply_seq"), _whole(event, "call_index"))
+            approval_id = _text(event, "approval_id")
+            if place in by_place or approval_id in by_id:
+                raise ValueError("approval_asked for a call that has a question")
+            for name in ("call_id", "action_hash", "summary", "expires_at", "rule_id"):
+                _text(event, name)
+            by_place[place] = Request(event.payload, event.at, event.seq, None, False)
+            by_id[approval_id] = place
+        elif event.type in _CLOSINGS:
+            place = by_id.get(_text(event, "approval_id"))
+            if place is None or by_place[place].closed:
+                raise ValueError(f"{event.type} names no open question")
+            answer = (
+                _one_of(_ANSWERS, event, "answer")
+                if event.type == APPROVAL_ANSWERED
+                else None
+            )
+            by_place[place] = dataclasses.replace(
+                by_place[place], answer=answer, closed=True
+            )
+    return by_place
+
+
+def _field(payload: JsonObject, name: str) -> str:
+    value = payload.get(name)
+    if not isinstance(value, str):
+        raise ValueError(f"approval_asked has no text field {name}")
+    return value
 
 
 def call_key(call: ToolCallPart) -> tuple[str, str, str]:

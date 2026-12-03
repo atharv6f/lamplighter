@@ -14,14 +14,19 @@ from lamplighter.ports import (
 
 
 def action_for(
-    session_id: str, call: OpenCall, action_class: ActionClass, target: str
+    session_id: str,
+    call: OpenCall,
+    action_class: ActionClass,
+    target: str,
+    outward: bool,
 ) -> Action:
     """Give the action of a call, from where it came from and what it changes.
 
-    Every field is worked out from the saved reply, the class and the
-    target, so a pass after a kill builds the same action and `begin` finds
-    the row it saved. Raises ValueError for a call whose arguments did not
-    parse, because such a call is never planned.
+    Every field is worked out from the saved reply, the class, the target
+    and whether the call sends something off this machine, so a pass after
+    a kill builds the same action and `begin` finds the row it saved.
+    Raises ValueError for a call whose arguments did not parse, because
+    such a call is never planned.
     """
     arguments = call.call.arguments
     if arguments is None:
@@ -37,7 +42,7 @@ def action_for(
         target=target,
         effect_key=effect_key(session_id, call.reply_seq, call.place, 0),
         action_hash=action_hash(call.call.name, arguments, target),
-        outward=False,
+        outward=outward,
     )
 
 

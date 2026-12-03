@@ -88,7 +88,15 @@ def tool_events(events: tuple[Event, ...]) -> list[tuple[str, JsonObject]]:
     ]
 
 
-INTENT = {"call_id": "c1", "name": "look", "action_class": "read"}
+# The kits' table allows every class, so each intent carries its allow.
+INTENT = {
+    "call_id": "c1",
+    "name": "look",
+    "action_class": "read",
+    "outward": False,
+    "decision": "allow",
+    "rule_id": "allow_read",
+}
 
 
 def test_a_read_cut_off_by_a_kill_runs_once_more_behind_a_second_intent() -> None:

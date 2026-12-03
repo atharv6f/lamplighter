@@ -1,0 +1,417 @@
+"""The policy: its order of steps, its fixed rules, its table, and its laws."""
+
+import dataclasses
+import random
+import unicodedata
+from collections.abc import Sequence
+
+import pytest
+
+from lamplighter.core.policy import (
+    NO_RULE,
+    PRIVATE_OUTWARD,
+    PROTECTED_PATH,
+    RESERVED_IDS,
+    TAINTED_OUTWARD,
+    Decision,
+    PolicyContext,
+    Rule,
+    decide,
+    in_protected,
+)
+from lamplighter.core.shell_words import shell_words
+from lamplighter.ports import Action, ActionClass, JsonObject
+
+WORK = "/Users/made-up/lamplighter-work"
+CHECKOUT = "/Users/made-up/Documents/Lamplighter"
+STORE = "/Users/made-up/.lamplighter"
+PROTECTED = (CHECKOUT, STORE)
+CLEAN = PolicyContext(tainted=False, private=False, work_dir=WORK, protected=PROTECTED)
+TAINTED = PolicyContext(tainted=True, private=False, work_dir=WORK, protected=PROTECTED)
+PRIVATE = PolicyContext(tainted=False, private=True, work_dir=WORK, protected=PROTECTED)
+READS = Rule(id="reads", decision="allow", action_class="read")
+FILE_CHANGES = Rule(
+    id="file_changes", decision="allow", action_class="reversible_write"
+)
+SHIPPED = (READS, FILE_CHANGES)
+CLASSES: tuple[ActionClass, ...] = (
+    "read",
+    "reversible_write",
+    "compensable",
+    "irreversible",
+    "external_message",
+)
+STRICTNESS = {"allow": 0, "ask": 1, "deny": 2}
+
+
+def action(
+    tool: str = "write_file",
+    action_class: ActionClass = "reversible_write",
+    target: str = "notes.md",
+    outward: bool = False,
+    args: JsonObject | None = None,
+) -> Action:
+    return Action(
+        session_id="sess-a",
+        reply_seq=4,
+        call_index=0,
+        attempt=0,
+        tool=tool,
+        args=args if args is not None else {"path": target},
+        action_class=action_class,
+        target=target,
+        effect_key="e" * 64,
+        action_hash="h" * 64,
+        outward=outward,
+    )
+
+
+def shell(line: str, tool: str = "shell") -> Action:
+    action_class: ActionClass = "irreversible" if tool == "shell" else "read"
+    return action(tool, action_class, ".", args={"command": line})
+
+
+def fetch(url: str = "https://example.invalid/?q=notes") -> Action:
+    return action("web_fetch", "read", url, outward=True, args={"url": url})
+
+
+# The order of steps and the fixed rules.
+
+
+def test_a_change_to_a_protected_path_is_denied_whatever_the_table_says() -> None:
+    target = f"{CHECKOUT}/bench/tasks/a/check.sh"
+    allow_all = (Rule(id="everything", decision="allow", tool="edit_file"),)
+    found = decide(action("edit_file", target=target), CLEAN, allow_all)
+    assert found == Decision("deny", PROTECTED_PATH, f"{target} is a protected path")
+
+
+def test_a_relative_path_that_leads_into_a_protected_path_is_denied() -> None:
+    target = "../Documents/Lamplighter/lamplighter.toml"
+    found = decide(action(target=target), CLEAN, SHIPPED)
+    assert (found.decision, found.rule_id) == ("deny", PROTECTED_PATH)
+
+
+def test_a_read_of_a_protected_path_is_not_refused_by_the_policy() -> None:
+    # The file tools' path rule and the wall refuse it. A read changes nothing.
+    target = f"{STORE}/state.db"
+    found = decide(action("read_file", "read", target), CLEAN, SHIPPED)
+    assert found == Decision("allow", "reads", "rule reads")
+
+
+def test_an_outward_call_in_a_private_session_is_denied() -> None:
+    allow_fetch = (Rule(id="fetches", decision="allow", tool="web_fetch"),)
+    found = decide(fetch(), PRIVATE, allow_fetch)
+    assert found == Decision(
+        "deny",
+        PRIVATE_OUTWARD,
+        "this session is private, and nothing in it is sent off this Mac",
+    )
+
+
+def test_protected_comes_before_private() -> None:
+    target = f"{STORE}/x"
+    made = action("web_fetch", "irreversible", target, outward=True)
+    assert decide(made, PRIVATE, SHIPPED).rule_id == PROTECTED_PATH
+
+
+def test_an_outward_call_the_table_allows_asks_in_a_tainted_session() -> None:
+    found = decide(fetch(), TAINTED, SHIPPED)
+    assert found == Decision(
+        "ask",
+        TAINTED_OUTWARD,
+        "this session has read text from outside, and this call sends something"
+        " off this Mac",
+    )
+
+
+def test_an_outward_call_in_a_clean_session_follows_the_table() -> None:
+    assert decide(fetch(), CLEAN, SHIPPED) == Decision("allow", "reads", "rule reads")
+
+
+def test_a_tainted_session_keeps_a_deny_of_the_table() -> None:
+    deny_fetch = (*SHIPPED, Rule(id="no_web", decision="deny", tool="web_fetch"))
+    found = decide(fetch(), TAINTED, deny_fetch)
+    assert found == Decision("deny", "no_web", "rule no_web")
+
+
+def test_a_call_that_is_not_outward_is_not_asked_for_taint() -> None:
+    found = decide(action(), TAINTED, SHIPPED)
+    assert found == Decision("allow", "file_changes", "rule file_changes")
+
+
+# The table.
+
+
+def test_no_rule_means_ask() -> None:
+    found = decide(shell("rm notes.md"), CLEAN, SHIPPED)
+    assert found == Decision("ask", NO_RULE, "no rule allows it")
+
+
+def test_an_empty_table_asks_for_everything() -> None:
+    for made in (action(), fetch(), shell("ls")):
+        assert decide(made, CLEAN, ()).rule_id == NO_RULE
+
+
+def test_the_strictest_wins_and_the_first_names_it() -> None:
+    rules = (
+        Rule(id="all_shell", decision="allow", tool="shell"),
+        Rule(id="ask_rm", decision="ask", tool="shell", command=("rm", "*")),
+        Rule(id="deny_rm", decision="deny", tool="shell", command=("rm", "*")),
+        Rule(id="deny_rm_again", decision="deny", action_class="irreversible"),
+    )
+    assert decide(shell("rm notes.md"), CLEAN, rules) == Decision(
+        "deny", "deny_rm", "rule deny_rm"
+    )
+    assert decide(shell("ls"), CLEAN, rules[:3]) == Decision(
+        "allow", "all_shell", "rule all_shell"
+    )
+
+
+def test_a_rule_names_a_tool_a_class_or_both() -> None:
+    by_tool = Rule(id="by_tool", decision="deny", tool="write_file")
+    by_class = Rule(id="by_class", decision="deny", action_class="reversible_write")
+    both = Rule(
+        id="both", decision="deny", tool="edit_file", action_class="reversible_write"
+    )
+    assert decide(action(), CLEAN, (by_tool,)).rule_id == "by_tool"
+    assert decide(action("edit_file"), CLEAN, (by_tool,)).rule_id == NO_RULE
+    assert decide(action("edit_file"), CLEAN, (by_class,)).rule_id == "by_class"
+    assert decide(action("edit_file"), CLEAN, (both,)).rule_id == "both"
+    assert decide(action(), CLEAN, (both,)).rule_id == NO_RULE
+
+
+def test_a_command_rule_allows_its_exact_line_and_a_front_with_a_star() -> None:
+    exact = Rule(id="status", decision="allow", tool="shell", command=("git", "status"))
+    front = Rule(
+        id="tests", decision="allow", tool="shell", command=("uv", "run", "pytest", "*")
+    )
+    rules = (exact, front)
+    assert decide(shell("git status"), CLEAN, rules).rule_id == "status"
+    assert decide(shell("git  'status'"), CLEAN, rules).rule_id == "status"
+    assert decide(shell("git status -s"), CLEAN, rules).rule_id == NO_RULE
+    assert decide(shell("uv run pytest -q"), CLEAN, rules).rule_id == "tests"
+    assert decide(shell("uv run pytest"), CLEAN, rules).rule_id == "tests"
+    assert decide(shell("uv run ruff"), CLEAN, rules).rule_id == NO_RULE
+
+
+# A line that is not plain.
+
+
+def test_a_line_that_is_not_plain_matches_no_allow_rule_with_a_command() -> None:
+    front = Rule(id="echo", decision="allow", tool="shell", command=("echo", "*"))
+    assert decide(shell("echo a; rm -rf notes"), CLEAN, (front,)).rule_id == NO_RULE
+
+
+def test_a_line_that_is_not_plain_matches_an_ask_rule_with_a_command() -> None:
+    rules = (
+        Rule(id="all_shell", decision="allow", tool="shell"),
+        Rule(id="ask_git", decision="ask", tool="shell", command=("git", "push")),
+    )
+    found = decide(shell("ls | wc -l"), CLEAN, rules)
+    assert found == Decision(
+        "ask",
+        "ask_git",
+        "the line cannot be read for sure, and rule ask_git may match it",
+    )
+
+
+def test_a_line_that_is_not_plain_matches_a_deny_rule_with_a_command_as_ask() -> None:
+    rules = (
+        Rule(id="all_shell", decision="allow", tool="shell"),
+        Rule(id="no_rm", decision="deny", tool="shell", command=("rm", "*")),
+    )
+    for line in ("rm -rf ~/notes", "rm -rf notes; true", "ls | wc -l"):
+        found = decide(shell(line), CLEAN, rules)
+        assert found == Decision(
+            "ask",
+            "no_rm",
+            "the line cannot be read for sure, and rule no_rm may match it",
+        ), line
+    assert decide(shell("rm -rf notes"), CLEAN, rules).decision == "deny"
+    assert decide(shell("ls -la"), CLEAN, rules).decision == "allow"
+
+
+def test_a_rule_without_a_command_matches_a_line_of_any_kind() -> None:
+    rules = (Rule(id="all_shell", decision="allow", tool="shell"),)
+    assert decide(shell("ls | wc -l"), CLEAN, rules).decision == "allow"
+
+
+def test_a_command_rule_reads_a_missing_command_as_not_plain() -> None:
+    rule = Rule(id="ls", decision="allow", tool="shell", command=("ls",))
+    made = action("shell", "irreversible", ".", args={"timeout_s": 5})
+    assert decide(made, CLEAN, (rule,)).rule_id == NO_RULE
+
+
+# Protected paths.
+
+
+def test_a_git_folder_is_protected_for_the_file_tools() -> None:
+    for tool in ("write_file", "edit_file"):
+        for target in (".git/config", "repo/.git/hooks/pre-commit", "a/.GIT/x"):
+            found = decide(action(tool, target=target), CLEAN, SHIPPED)
+            assert found == Decision(
+                "deny", PROTECTED_PATH, f"{target} is a protected path"
+            ), (tool, target)
+
+
+def test_a_git_part_of_the_work_folders_own_path_is_not_refused() -> None:
+    work = "/Users/made-up/.git/lamplighter-work"
+    context = dataclasses.replace(CLEAN, work_dir=work)
+    assert decide(action(target="notes.md"), context, SHIPPED).decision == "allow"
+    for target in (".git/config", "/Users/made-up/.git/config"):
+        found = decide(action(target=target), context, SHIPPED)
+        assert found.rule_id == PROTECTED_PATH, target
+
+
+def test_a_git_folder_is_not_protected_for_another_tool_or_a_near_name() -> None:
+    assert decide(action(target="notes.git/x"), CLEAN, SHIPPED).decision == "allow"
+    assert decide(action(target=".github/x"), CLEAN, SHIPPED).decision == "allow"
+    other = action("made_up", "reversible_write", ".git/config")
+    assert decide(other, CLEAN, SHIPPED).decision == "allow"
+
+
+@pytest.mark.parametrize(
+    "spelling",
+    [
+        "/Users/made-up/Documents/Lamplighter/x",
+        "/Users/made-up/Documents/LAMPLIGHTER/x",
+        "/users/MADE-UP/documents/lamplighter/x",
+        "/Users/made-up/Documents/./Lamplighter//x",
+        "/Users/made-up/Documents/other/../Lamplighter/x",
+    ],
+)
+def test_protected_paths_compare_without_case(spelling: str) -> None:
+    assert in_protected(spelling, WORK, PROTECTED)
+    assert decide(action(target=spelling), CLEAN, SHIPPED).rule_id == PROTECTED_PATH
+
+
+def test_protected_paths_compare_in_one_unicode_form() -> None:
+    composed = unicodedata.normalize("NFC", "/Users/made-up/Café")
+    split = unicodedata.normalize("NFD", composed)
+    assert composed != split
+    assert in_protected(f"{split}/x", WORK, (composed,))
+    assert in_protected(f"{composed}/x", WORK, (split,))
+
+
+def test_a_path_beside_a_protected_one_is_not_in_it() -> None:
+    assert not in_protected(f"{CHECKOUT}-copy/x", WORK, PROTECTED)
+    assert not in_protected("/Users/made-up/Documents", WORK, PROTECTED)
+    assert in_protected(CHECKOUT, WORK, PROTECTED)
+
+
+def test_a_relative_path_is_joined_to_the_work_folder() -> None:
+    assert in_protected("x", WORK, (WORK,))
+    assert not in_protected("x", WORK, PROTECTED)
+    assert in_protected("../.lamplighter/state.db", WORK, PROTECTED)
+
+
+# The laws, on random actions and tables.
+
+TOOLS = ("shell", "read_only_shell", "write_file", "edit_file", "web_fetch", "made_up")
+LINES = (
+    "ls",
+    "git status",
+    "git status -s",
+    "rm notes.md",
+    "rm -rf notes",
+    "uv run pytest -q",
+    "ls | wc -l",
+    "rm -rf ~/x",
+    "echo a; rm b",
+    "A=1 ls",
+)
+WORDS = (("ls",), ("git", "*"), ("git", "status"), ("rm", "*"), ("uv", "run", "*"))
+TARGETS = (
+    "notes.md",
+    ".git/config",
+    "../Documents/Lamplighter/x",
+    f"{STORE}/state.db",
+    "/tmp/x",
+    ".",
+    "https://example.invalid/",
+)
+
+
+def random_action(rng: random.Random) -> Action:
+    tool = rng.choice(TOOLS)
+    args: JsonObject = {}
+    if "shell" in tool:
+        args = {"command": rng.choice(LINES)}
+    return action(
+        tool,
+        rng.choice(CLASSES),
+        rng.choice(TARGETS),
+        outward=rng.random() < 0.3,
+        args=args,
+    )
+
+
+def random_rule(rng: random.Random, place: int) -> Rule:
+    tool = rng.choice((None, *TOOLS))
+    action_class = rng.choice((None, *CLASSES)) if tool else rng.choice(CLASSES)
+    command = None
+    if tool in ("shell", "read_only_shell") and rng.random() < 0.6:
+        command = rng.choice(WORDS)
+    return Rule(
+        id=f"r{place}",
+        decision=rng.choice(("allow", "ask", "deny")),
+        tool=tool,
+        action_class=action_class,
+        command=command,
+    )
+
+
+def random_context(rng: random.Random) -> PolicyContext:
+    return PolicyContext(
+        tainted=rng.random() < 0.5,
+        private=rng.random() < 0.3,
+        work_dir=WORK,
+        protected=PROTECTED,
+    )
+
+
+def plain(made: Action) -> bool:
+    line = made.args.get("command")
+    return isinstance(line, str) and shell_words(line) is not None
+
+
+def check_laws(made: Action, context: PolicyContext, rules: Sequence[Rule]) -> None:
+    found = decide(made, context, rules)
+    # Every action gets one of the three.
+    assert found.decision in STRICTNESS
+    # The same inputs give the same decision.
+    assert decide(made, context, rules) == found
+    # The rule id is the table's or a reserved one.
+    assert found.rule_id in {rule.id for rule in rules} | set(RESERVED_IDS)
+    if found.decision != "allow":
+        return
+    # No table loosens a fixed rule, or reads a line it cannot.
+    assert made.action_class == "read" or not in_protected(made.target, WORK, PROTECTED)
+    assert not (made.outward and (context.private or context.tainted))
+    rule = next(rule for rule in rules if rule.id == found.rule_id)
+    assert rule.command is None or plain(made)
+
+
+def test_the_laws_hold_on_random_actions_and_tables() -> None:
+    rng = random.Random(5)
+    for _ in range(20_000):
+        made = random_action(rng)
+        context = random_context(rng)
+        rules = [random_rule(rng, place) for place in range(rng.randrange(0, 6))]
+        check_laws(made, context, rules)
+        # An added rule, at any place, never loosens a decision but
+        # for a first allow where no rule matched.
+        before = decide(made, context, rules)
+        added = random_rule(rng, 99)
+        for place in range(len(rules) + 1):
+            grown = [*rules[:place], added, *rules[place:]]
+            check_laws(made, context, grown)
+            after = decide(made, context, grown)
+            if before.rule_id == NO_RULE and after.decision == "allow":
+                assert after.rule_id == added.id
+                continue
+            assert STRICTNESS[after.decision] >= STRICTNESS[before.decision], (
+                made,
+                context,
+                grown,
+            )

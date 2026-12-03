@@ -255,6 +255,26 @@ def test_a_tool_the_harness_looked_up_is_named_from_the_reply_or_its_intent() ->
     ]
 
 
+@pytest.mark.parametrize("word", ["denied", "declined", "expired", "superseded"])
+def test_a_call_the_policy_or_your_answer_stopped_is_named_from_the_reply(
+    word: str,
+) -> None:
+    # The policy decides only on a call it has found and checked, so the
+    # name in the reply is one of the tools.
+    run = MadeUpLog().run()
+    run.start()
+    run.request()
+    stopped = tool_call("c1", "change_file", path="/made/up")
+    run.reply(stopped, reason="tool_calls")
+    run.result(stopped, text=f"The harness said {word}.", harness=word)
+    run.end()
+
+    span = one(run, "tool")
+    assert span.name == "execute_tool change_file"
+    assert span.attributes[names.TOOL_NAME] == "change_file"
+    assert span.attributes[names.HARNESS_KIND] == word
+
+
 def test_the_name_comes_from_the_intent_and_not_from_the_reply() -> None:
     run = MadeUpLog().run()
     run.start()
@@ -744,6 +764,7 @@ def everything() -> MadeUpRun:
         read,
         text=f"The file says {MARKER}.",
         tainted=True,
+        outside=True,
         full_output={"sha256": "a" * 64, "size": 90_000},
     )
     run.intent(change, action_class="change", effect_id=3, target=f"/made/{MARKER}")
@@ -754,6 +775,27 @@ def everything() -> MadeUpRun:
     run.ready(f"It says {MARKER}.", "failed", "model_error")
     run.end("failed", "model_error")
     return run
+
+
+@pytest.mark.parametrize(
+    ("tainted", "outside"), [(True, False), (False, True), (True, True)]
+)
+def test_a_tool_span_marks_outside_text_only_when_the_result_was_wrapped(
+    tainted: bool, outside: bool
+) -> None:
+    run = MadeUpLog().run()
+    run.start()
+    read = tool_call("c1", "read_file", path="a")
+    run.request()
+    run.reply(read, reason="tool_calls")
+    run.intent(read)
+    run.result(read, tainted=tainted, outside=outside)
+    run.request()
+    run.reply(TextPart(text="All done."))
+    run.ready()
+    run.end()
+    (tool,) = of_kind(run, "tool")
+    assert tool.attributes.get(names.OUTSIDE_TEXT) is (True if outside else None)
 
 
 def test_no_outside_text_reaches_a_span() -> None:

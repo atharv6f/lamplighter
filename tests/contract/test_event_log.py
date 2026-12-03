@@ -39,6 +39,17 @@ def user_message(native_id: str) -> NewEvent:
     )
 
 
+def approval_answer(native_id: str) -> NewEvent:
+    """Your answer to a question, with the id of the message it came from."""
+    return NewEvent(
+        type="approval_answered",
+        v=1,
+        payload={"approval_id": "made-up", "answer": "yes", "answered_by": "you"},
+        at=AT,
+        event_id=inbound_event_id("terminal", native_id),
+    )
+
+
 def run_mark(kind: str) -> NewEvent:
     return NewEvent(type=kind, v=1, payload={}, at=AT, run_id="run-1")
 
@@ -100,6 +111,21 @@ def test_a_user_message_keeps_the_id_it_carries(log: EventLog) -> None:
     run(log.append("sess-a", [user_message("8812")], 0))
     saved = events_of(run(log.read("sess-a", 0)))[0]
     assert saved.event_id == inbound_event_id("terminal", "8812")
+
+
+def test_an_approval_answer_keeps_the_id_it_carries(log: EventLog) -> None:
+    run(log.append("sess-a", [approval_answer("8812")], 0))
+    saved = events_of(run(log.read("sess-a", 0)))[0]
+    assert saved.event_id == inbound_event_id("terminal", "8812")
+
+
+def test_an_answer_with_the_id_of_a_message_already_saved_is_a_conflict(
+    log: EventLog,
+) -> None:
+    # One message is either a message or an answer, never both.
+    run(log.append("sess-a", [user_message("8812")], 0))
+    failure = failure_of(run(log.append("sess-a", [approval_answer("8812")], 1)))
+    assert failure.kind == "conflict"
 
 
 def test_a_read_starts_after_the_seq_it_is_given(log: EventLog) -> None:
@@ -254,6 +280,12 @@ BROKEN = {
     "a user message with no id": dataclasses.replace(user_message("1"), event_id=None),
     "a user message whose id is no hash": dataclasses.replace(
         user_message("1"), event_id="8812"
+    ),
+    "an approval answer with no id": dataclasses.replace(
+        approval_answer("1"), event_id=None
+    ),
+    "an approval answer whose id is no hash": dataclasses.replace(
+        approval_answer("1"), event_id="8812"
     ),
     "another type that carries an id": note(event_id=event_id_for("sess-a", 1)),
     "a payload that is no JSON": note(text="\ud800"),

@@ -14,7 +14,14 @@ from lamplighter.adapters import (
     ScriptedTool,
     ScriptedTools,
 )
-from lamplighter.core import Deps, RunningSessions, TurnEnd, harness_texts, run_turn
+from lamplighter.core import (
+    Deps,
+    RunningSessions,
+    TurnEnd,
+    Waiting,
+    harness_texts,
+    run_turn,
+)
 from lamplighter.core.context_build import build_request
 from lamplighter.core.context_plan import Compact, PlanInput, plan_context
 from lamplighter.core.prompt_front import Front
@@ -130,7 +137,9 @@ def reading(model: ModelByRequest) -> Loop:
     )
 
 
-async def asked(loop: Loop, spec: RunSpec = SMALL) -> TurnEnd | Failure | None:
+async def asked(
+    loop: Loop, spec: RunSpec = SMALL
+) -> TurnEnd | Waiting | Failure | None:
     accepted = await loop.inbox.accept(inbound("n1", "Read the book."))
     assert not isinstance(accepted, Failure), accepted
     return await run_turn(SESSION, spec, loop.deps)

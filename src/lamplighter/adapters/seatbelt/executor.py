@@ -5,10 +5,15 @@ import os
 import platform
 import stat
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 from lamplighter.adapters.command_run import kill_every_command, run_command
-from lamplighter.adapters.seatbelt.profile import PROFILES, profiles_sha256
+from lamplighter.adapters.seatbelt.profile import (
+    profile_text,
+    profiles_sha256,
+    protected_param,
+)
 from lamplighter.ports import (
     Clock,
     Command,
@@ -29,21 +34,32 @@ _DETAIL_BYTES = 500
 class SeatbeltExecutor:
     """Runs each command under Apple's sandbox. Satisfies Executor.
 
-    The three folders are resolved once, because a profile names real
-    paths and on macOS `/tmp` and `/var` are links into `/private`. The
-    first call runs the self-test, and its answer is kept for the life of
-    the process: a wall that failed once is not trusted again.
+    The folders are resolved once, because a profile names real paths and
+    on macOS `/tmp` and `/var` are links into `/private`. The first call
+    runs the self-test, and its answer is kept for the life of the process:
+    a wall that failed once is not trusted again. The protected paths are
+    named in the wall's record, so a wall around other paths is another
+    wall.
     """
 
-    def __init__(self, work: str, scratch: str, state: str, clock: Clock) -> None:
-        """Wall commands into `work` and `scratch`, and away from `state`."""
+    def __init__(
+        self,
+        work: str,
+        scratch: str,
+        state: str,
+        protected: Sequence[str],
+        clock: Clock,
+    ) -> None:
+        """Wall commands into `work` and `scratch`, and away from the rest."""
         self._work = os.path.realpath(work)
         self._scratch = os.path.realpath(scratch)
         self._state = os.path.realpath(state)
+        self._protected = tuple(os.path.realpath(path) for path in protected)
         self._clock = clock
         self._wall: JsonObject = {
             "adapter": "seatbelt",
-            "profile_sha256": profiles_sha256(),
+            "profile_sha256": profiles_sha256(len(self._protected)),
+            "protected": list(self._protected),
             "os_version": platform.mac_ver()[0],
             "kernel": platform.version(),
         }
@@ -78,10 +94,14 @@ class SeatbeltExecutor:
         return [
             SANDBOX_EXEC,
             "-p",
-            PROFILES[profile],
+            profile_text(profile, len(self._protected)),
             f"-DWORK={self._work}",
             f"-DSCRATCH={self._scratch}",
             f"-DSTATE={self._state}",
+            *(
+                f"-D{protected_param(place)}={path}"
+                for place, path in enumerate(self._protected)
+            ),
             "--",
         ]
 

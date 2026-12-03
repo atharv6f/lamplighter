@@ -1,0 +1,168 @@
+"""Text from outside marks the whole session, and only a tool's own result marks it."""
+
+import asyncio
+
+from lamplighter.adapters import ScriptedTool, ScriptedTools
+from lamplighter.core import TurnEnd, Waiting, run_turn
+from lamplighter.core.policy import Rule
+from lamplighter.core.run_view import RunView, view_of
+from lamplighter.ports import Event, Failure, JsonObject
+from tests.folder_scenarios import run
+from tests.kill_kit import Scenario, ended, killed_once, new_world, points, run_process
+from tests.kill_scenarios import calls, text
+from tests.loop_kit import in_memory, in_order
+from tests.model_by_request import ModelByRequest
+from tests.question_kit import (
+    DONE,
+    PAGE,
+    Scene,
+    acted,
+    asks,
+    of_type,
+    page,
+    results,
+    scene_of,
+    send,
+    with_rules,
+)
+from tests.run_history import SESSION, SPEC, History, call, inbound
+from tests.waiting_clock import JumpingClock
+
+
+def view(history: History) -> RunView:
+    made = view_of(history.events)
+    assert isinstance(made, RunView), made
+    return made
+
+
+def outside_read(history: History, text: str = "A made-up page.") -> None:
+    made = call("p1", "page")
+    history.step_with(made)
+    history.intent(made, "read", "page")
+    history.add(
+        "tool_result",
+        {"call_id": "p1", "text": text, "is_error": False, "tainted": True},
+    )
+
+
+def test_a_session_with_no_outside_read_is_not_tainted() -> None:
+    history = History().start()
+    made = call()
+    history.step_with(made)
+    history.ran(made)
+    assert view(history).tainted is False
+
+
+def test_an_outside_read_taints_the_run_that_made_it() -> None:
+    history = History().start()
+    outside_read(history)
+    assert view(history).tainted is True
+
+
+def test_the_taint_outlives_the_run_and_marks_the_next_one() -> None:
+    history = History().start()
+    outside_read(history)
+    history.answered()
+    assert view(history).tainted is True
+    history.start("Again.", "m2", run_id="run-2")
+    assert view(history).tainted is True
+
+
+def test_the_taint_outlives_a_compaction_and_a_trim_of_the_result() -> None:
+    history = History().start()
+    outside_read(history)
+    history.summarized(history.events[-1].seq)
+    history.trimmed(history.events[-1].seq)
+    assert view(history).tainted is True
+
+
+def test_a_result_marked_false_or_not_at_all_does_not_taint() -> None:
+    history = History().start()
+    made = call("p1", "page")
+    history.step_with(made)
+    history.intent(made, "read", "page")
+    history.add(
+        "tool_result",
+        {"call_id": "p1", "text": "Made up.", "is_error": False, "tainted": False},
+    )
+    assert view(history).tainted is False
+
+
+def test_after_an_outside_read_in_an_earlier_run_a_send_asks() -> None:
+    scene = scene_of(asks(page()), DONE, asks(send("weather")))
+
+    async def body(scene: Scene) -> None:
+        await scene.say(inbound("m1", "Read the page."))
+        assert isinstance(await scene.turn(), TurnEnd)
+        await scene.say(inbound("m2", "Now send."))
+        assert isinstance(await scene.turn(), Waiting)
+
+    events = acted(scene, body)
+    (asked,) = of_type(events, "approval_asked")
+    assert asked.payload["rule_id"] == "tainted_outward"
+    assert scene.sent == []
+
+
+def test_a_refused_outside_read_does_not_taint_so_a_send_runs() -> None:
+    scene = scene_of(asks(page()), asks(send("weather")))
+    spec = with_rules(Rule("deny_page", "deny", tool="page"))
+
+    async def body(scene: Scene) -> None:
+        await scene.say(inbound("m1", "Read the page, then send."))
+        assert isinstance(await scene.turn(spec), TurnEnd)
+
+    events = acted(scene, body)
+    refused, sent = results(events)
+    assert refused["harness"] == "denied"
+    assert "tainted" not in refused
+    assert sent["call_id"] == "s1" and "harness" not in sent
+    assert of_type(events, "approval_asked") == []
+    assert scene.sent == ["weather"]
+
+
+async def no_page(arguments: JsonObject) -> Failure:
+    del arguments
+    return Failure(kind="unavailable", effect="none", message="Gone.", source="t")
+
+
+def test_a_tool_that_taints_taints_with_its_failure_too() -> None:
+    tools = ScriptedTools([ScriptedTool(PAGE, no_page, taints=True, outside=True)])
+    loop = in_memory(
+        ModelByRequest(in_order(asks(page()), DONE)), JumpingClock(), tools
+    )
+
+    async def body() -> tuple[Event, ...]:
+        accepted = await loop.inbox.accept(inbound("m1", "Read the page."))
+        assert not isinstance(accepted, Failure), accepted
+        assert isinstance(await run_turn(SESSION, SPEC, loop.deps), TurnEnd)
+        return await loop.events(SESSION)
+
+    (result,) = results(asyncio.run(body()))
+    assert (result["failure_kind"], result["tainted"]) == ("unavailable", True)
+
+
+ONE_COMMAND = Scenario(
+    "one command that prints",
+    waiting=(inbound("m1", "Print."),),
+    tools="folder",
+    clock="still",
+    script={"Print.": (calls(run("c1", "echo made-up")), text("Printed."))},
+)
+
+
+def test_a_command_settled_from_its_ledger_row_after_a_kill_keeps_its_flag() -> None:
+    probe = new_world(ONE_COMMAND)
+    count = run_process(probe, ONE_COMMAND).calls
+    from_row = 0
+    for point in points(count):
+        world = killed_once(ONE_COMMAND, point)
+        (result,) = results(ended(world).events)
+        if "harness" in result:
+            # Cut off before its output was saved: no outside text is shown.
+            assert "tainted" not in result, point
+            continue
+        assert result["tainted"] is True, point
+        (event,) = [e for e in ended(world).events if e.type == "tool_result"]
+        # A result written from the row has no time of its own.
+        from_row += event.duration_ms is None
+    assert from_row > 0

@@ -13,6 +13,7 @@ from typing import NoReturn, TextIO
 from lamplighter.adapters import TerminalChannel
 from lamplighter.app.config import Config
 from lamplighter.app.ctrl_c import CtrlC
+from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.progress import progress_lines
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.tool_folders import make_tool_folders
@@ -47,6 +48,7 @@ from lamplighter.ports import (
     Inbox,
     ModelClient,
     Outbox,
+    ToolEntry,
     ToolProvider,
     TraceCursor,
     TraceSink,
@@ -198,6 +200,11 @@ def _open_and_serve(
         build = parts.private_tooling if private else parts.tooling
         tooling = build(stores.blobs)
         check_schemas(tooling.tools)
+        try:
+            check_rules(config.policy.rules, listed(tooling.tools))
+        except ValueError as wrong:
+            # A rule that fits no tool is a mistake in the settings file.
+            return _refused(str(wrong), parts)
         served = _serve(config, stores, tooling, session_id, private, parts)
         return asyncio.run(served)
     finally:
@@ -308,7 +315,13 @@ async def _talk(
         )
         try:
             driven = await drive(
-                session_id, spec, deps, terminal, wake, terminal.show_prompt
+                session_id,
+                spec,
+                deps,
+                terminal,
+                wake,
+                terminal.show_prompt,
+                terminal.show_line,
             )
         finally:
             # The input may still be open, as after Ctrl-C at the prompt.
@@ -428,6 +441,11 @@ async def _wall_is_down(config: Config, executor: Executor) -> Failure | None:
     return None
 
 
+def listed(tools: ToolProvider) -> dict[str, ToolEntry]:
+    """Give the entry of each listed tool by its name."""
+    return {entry.spec.name: entry for entry in tools.list_tools()}
+
+
 def check_schemas(tools: ToolProvider) -> None:
     """Raise ValueError if a tool's schema has a part the argument check cannot read.
 
@@ -451,7 +469,9 @@ def run_spec(
 
     `chat` and a trial of the bench both build their spec here, so one
     settings file gives one front and one tool list in both. `private` says
-    the runs may use only models whose calls stay on this Mac.
+    the runs may use only models whose calls stay on this Mac. The spec is
+    a chat's, with the protected paths of the settings: a trial puts its
+    own kind and adds its own paths, neither of which is in a config id.
     """
     run = config.run
     wall = tooling.executor.wall()
@@ -469,6 +489,7 @@ def run_spec(
             private,
             config.context,
             own.files,
+            config.policy,
         ),
         portable_config_id=portable_config_id(
             config.models,
@@ -478,6 +499,7 @@ def run_spec(
             tool_settings,
             config.context,
             own.files,
+            config.policy,
         ),
         code_revision=code_revision,
         models=tuple(entry.named() for entry in config.models),
@@ -494,6 +516,11 @@ def run_spec(
         model_retries=run.model_retries,
         cancel_bound_ms=run.cancel_bound_ms,
         wall=wall,
+        rules=config.policy.rules,
+        approval_ms=config.policy.approval_minutes * 60_000,
+        protected=config.protected,
+        work_dir=os.path.realpath(config.tools.work_dir),
+        kind="chat",
     )
 
 

@@ -2,8 +2,15 @@
 
 from collections.abc import Mapping
 
+from lamplighter.core.approval_step import (
+    Waiting,
+    close_question,
+    decide_and_run,
+    enqueue_question,
+    save_answer,
+)
 from lamplighter.core.context_step import context_step
-from lamplighter.core.effect_step import run_change, settle_effect
+from lamplighter.core.effect_step import settle_effect
 from lamplighter.core.harness_texts import no_model_notice, private_no_model_notice
 from lamplighter.core.model_choice import Choice, Keep, NoModel
 from lamplighter.core.next_move import (
@@ -13,13 +20,17 @@ from lamplighter.core.next_move import (
     DropStops,
     EndRun,
     Escalate,
+    Expire,
     FinishRouting,
     Idle,
     Move,
     RunCall,
+    SaveAnswer,
+    SetAside,
     SettleEffect,
     StartRun,
     TakeMessages,
+    Wait,
     next_move,
 )
 from lamplighter.core.route_step import is_private, route_step
@@ -33,16 +44,16 @@ from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_ending import TurnEnd, close_run, end_run
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import RunView, view_of
-from lamplighter.core.tool_step import answer_call, run_call
-from lamplighter.ports import Event, Failure, ToolEntry, ToolSpec
+from lamplighter.core.tool_step import answer_call
+from lamplighter.ports import Event, Failure, ToolEntry, ToolSpec, utc_text
 
 _SOURCE = "run_turn"
 
 
 async def run_turn(
     session_id: str, spec: RunSpec, deps: Deps
-) -> TurnEnd | Failure | None:
-    """Carry the session on until one run ends, or until there is nothing to do.
+) -> TurnEnd | Waiting | Failure | None:
+    """Carry the session on until a run ends, waits for you, or nothing is left to do.
 
     Callers can rely on this:
 
@@ -50,6 +61,10 @@ async def run_turn(
       None and appends nothing.
     - It ends at most one run, and returns that run's `TurnEnd` as soon as
       its `run_end` is saved. If more messages wait, the caller calls again.
+    - It returns `Waiting` when a question to you is open and nothing has
+      answered it, once the question is in the outbox. The caller shows it
+      and calls again when a message arrives or the question closes. A
+      trial never waits: the bench answers each question as it is put.
     - A `Failure` from a store ends the call and is returned as it is. What
       was saved stays saved, and the next call carries on from there.
     - After a kill at any moment, the next call carries on. A tool call that
@@ -76,7 +91,7 @@ async def run_turn(
 
 async def _passes(
     session_id: str, spec: RunSpec, deps: Deps
-) -> TurnEnd | Failure | None:
+) -> TurnEnd | Waiting | Failure | None:
     entries = {entry.spec.name: entry for entry in deps.tools.list_tools()}
     events: list[Event] = []
     while True:
@@ -95,11 +110,15 @@ async def _passes(
         view = view_of(events)
         if isinstance(view, Failure):
             return view
-        move = next_move(view, rows, spec, entries)
+        # Read once for the pass, so every check of it sees one time.
+        now = utc_text(deps.clock.now())
+        move = next_move(view, rows, spec, entries, now)
         if isinstance(move, Idle):
             return None
         if isinstance(move, CloseRun):
             return await close_run(session_id, view, move.ending, move.stops, deps)
+        if isinstance(move, Wait):
+            return await _wait(session_id, move, deps)
         failed = await _carry_out(
             session_id, view, move, tuple(events), entries, spec, deps
         )
@@ -118,29 +137,21 @@ async def _carry_out(
 ) -> Failure | None:
     tools = tuple(entry.spec for entry in entries.values())
     match move:
-        case FinishRouting():
-            return await finish_routing(session_id, move.routes, deps)
-        case DropStops():
-            return await drop_stops(
-                session_id, view, move.stops, move.new_session, deps
-            )
-        case StartRun():
-            return await start_run(
-                session_id, view, move.messages, move.new_session, spec, deps
-            )
-        case TakeMessages():
-            return await take_messages(session_id, view, move.messages, deps)
+        case FinishRouting() | DropStops() | StartRun() | TakeMessages():
+            return await _routing_move(session_id, view, move, spec, deps)
         case CallModel() | Escalate():
             return await _model_move(session_id, view, move, events, tools, spec, deps)
         case RunCall() | SettleEffect():
             return await _tool_move(session_id, view, move, entries, spec, deps)
+        case SaveAnswer() | SetAside() | Expire():
+            return await _question_move(session_id, view, move, deps)
         case AnswerCall():
             return await answer_call(
                 session_id, view, move.call, move.harness, tools, deps
             )
         case EndRun():
             return await end_run(session_id, view, move, deps)
-        case Idle() | CloseRun():
+        case Idle() | CloseRun() | Wait():
             raise ValueError("the loop itself handles this move")
 
 
@@ -188,6 +199,38 @@ async def _escalate(
     return await end_run(session_id, view, move.end, deps)
 
 
+async def _routing_move(
+    session_id: str,
+    view: RunView,
+    move: FinishRouting | DropStops | StartRun | TakeMessages,
+    spec: RunSpec,
+    deps: Deps,
+) -> Failure | None:
+    match move:
+        case FinishRouting():
+            return await finish_routing(session_id, move.routes, deps)
+        case DropStops():
+            return await drop_stops(
+                session_id, view, move.stops, move.new_session, deps
+            )
+        case StartRun():
+            return await start_run(
+                session_id, view, move.messages, move.new_session, spec, deps
+            )
+        case TakeMessages():
+            return await take_messages(session_id, view, move.messages, deps)
+
+
+async def _question_move(
+    session_id: str, view: RunView, move: SaveAnswer | SetAside | Expire, deps: Deps
+) -> Failure | None:
+    match move:
+        case SaveAnswer():
+            return await save_answer(session_id, view, move, deps)
+        case SetAside() | Expire():
+            return await close_question(session_id, view, move, deps)
+
+
 async def _tool_move(
     session_id: str,
     view: RunView,
@@ -200,6 +243,16 @@ async def _tool_move(
     if isinstance(move, SettleEffect):
         return await settle_effect(session_id, view, move.call, deps)
     entry = entries[move.call.call.name]
-    if entry.action_class == "read":
-        return await run_call(session_id, view, move.call, entry, spec, deps)
-    return await run_change(session_id, view, move.call, entry, spec, deps)
+    return await decide_and_run(session_id, view, move, entry, spec, deps)
+
+
+async def _wait(session_id: str, move: Wait, deps: Deps) -> Waiting | Failure:
+    # The question may not be in the outbox yet: a kill can land between
+    # saving it and putting it there. A second enqueue is a no-op.
+    request = move.call.request
+    if request is None:
+        raise ValueError("a call waits only for its own question")
+    question = await enqueue_question(session_id, request, deps)
+    if isinstance(question, Failure):
+        return question
+    return Waiting(until=move.until, question=question)

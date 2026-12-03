@@ -66,7 +66,7 @@ from tests.kill_kit import Turn, answers, call, last_said
 from tests.model_by_request import Choose, ModelByRequest, model_set
 from tests.model_samples import PROFILE
 from tests.own_folder_guard import guard
-from tests.run_history import inbound, stop
+from tests.run_history import ALLOW_ALL, inbound, stop
 from tests.settings_text import with_profile
 from tests.span_file import SPANS_SENT, SpanFileSink
 from tests.stub_tools import StubTools
@@ -285,6 +285,9 @@ class RecordedTools:
     def list_tools(self) -> tuple[ToolEntry, ...]:
         return self._inner.list_tools()
 
+    def target(self, name: str, arguments: JsonObject) -> str:
+        return self._inner.target(name, arguments)
+
     async def call(self, name: str, arguments: JsonObject) -> ToolResult | Failure:
         self._note(name, arguments)
         return await self._inner.call(name, arguments)
@@ -328,13 +331,21 @@ def stubborn_tools() -> ScriptedTools:
 
 
 def config_for(folder: Path, cancel_bound_ms: int) -> Config:
-    """Give the repo's settings, with the store in `folder` and the test model."""
+    """Give the repo's settings, with the store in `folder` and the test model.
+
+    The table allows every class, so the child's scripted commands run with
+    no question: the kills test the chat, and the questions have tests of
+    their own.
+    """
     config = load_config(ROOT / "lamplighter.toml")
     run = dataclasses.replace(
         config.run, model_max_output=1_000, cancel_bound_ms=cancel_bound_ms
     )
+    policy = dataclasses.replace(config.policy, rules=ALLOW_ALL)
     return dataclasses.replace(
-        with_profile(with_tool_folders(config, folder), PROFILE), run=run
+        with_profile(with_tool_folders(config, folder), PROFILE),
+        run=run,
+        policy=policy,
     )
 
 
@@ -352,7 +363,13 @@ def builtin_tooling(
         tools = config.tools
         clock = SystemClock()
         executor: Executor = (
-            SeatbeltExecutor(tools.work_dir, tools.scratch_dir, config.store.dir, clock)
+            SeatbeltExecutor(
+                tools.work_dir,
+                tools.scratch_dir,
+                config.store.dir,
+                config.protected,
+                clock,
+            )
             if walled
             else DirectExecutor(Path(tools.work_dir), clock)
         )

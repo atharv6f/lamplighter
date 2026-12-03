@@ -50,6 +50,7 @@ from lamplighter.ports import (
 from tests.ladder_kit import DEFAULT_ROUTE, FRONTIER, LADDER, LOCAL, private
 from tests.model_samples import REASONING
 from tests.run_history import (
+    AT,
     SPEC,
     TOOLS,
     History,
@@ -77,8 +78,9 @@ def move(
     rows: tuple[InboxEntry, ...] = (),
     spec: RunSpec = SPEC,
     entries: Mapping[str, ToolEntry] = TOOLS,
+    now: str = AT,
 ) -> Move:
-    return next_move(view(history), rows, spec, entries)
+    return next_move(view(history), rows, spec, entries, now)
 
 
 def interrupted(answered: Move, call_id: str = "call_a") -> bool:

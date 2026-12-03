@@ -15,7 +15,7 @@ from lamplighter.adapters.builtin_tools import (
 )
 from lamplighter.adapters.builtin_tools.file_change import file_check
 from lamplighter.adapters.builtin_tools.settings import ToolSettings
-from lamplighter.adapters.builtin_tools.work_paths import open_work_folder
+from lamplighter.adapters.builtin_tools.work_paths import open_work_folder, path_target
 from lamplighter.ports import (
     ActionClass,
     BlobStore,
@@ -34,6 +34,18 @@ _SOURCE = "ToolProvider/builtin"
 
 type _Job = Callable[[], ToolResult | Failure]
 type _JobMaker = Callable[..., _Job | ToolResult]
+
+# The argument each tool's target comes from. A tool not named here, such
+# as a command, touches the work folder as a whole.
+_TARGET_KEYS = {
+    "read_file": "path",
+    "search_files": "path",
+    "write_file": "path",
+    "edit_file": "path",
+    "read_output": "id",
+    "web_fetch": "url",
+    load_skill.NAME: "name",
+}
 
 
 class BuiltinTools:
@@ -73,8 +85,20 @@ class BuiltinTools:
         """Give every entry, sorted by name."""
         return self._entries
 
+    def target(self, name: str, arguments: JsonObject) -> str:
+        """Give a path's target, the address or id as given, or `.` for a command."""
+        key = _TARGET_KEYS.get(name)
+        if key is None:
+            return "."
+        value = arguments.get(key, ".")
+        if not isinstance(value, str):
+            return "."
+        if key == "path":
+            return path_target(value, self._work.root)
+        return value
+
     async def call(self, name: str, arguments: JsonObject) -> ToolResult | Failure:
-        """Run a read: a file in a worker thread, or a search behind the wall."""
+        """Run a read: a file in a worker thread, and the rest behind the wall."""
         if name == "read_output":
             return await read_output.read_output(self._blobs, arguments)
         if name == load_skill.NAME and self._skills:
@@ -91,6 +115,10 @@ class BuiltinTools:
         if name == "web_fetch":
             return await web_fetch.web_fetch(
                 self._settings, self._web, self._clock, arguments
+            )
+        if name == "read_only_shell":
+            return await shell.run_read_only_shell(
+                self._settings, self._executor, arguments
             )
         return _no_tool(name, "reads")
 
@@ -159,24 +187,37 @@ def builtin_entries(
 ) -> tuple[ToolEntry, ...]:
     """Give the entry of every built-in tool these settings and skills give, by name.
 
-    `load_skill` is one of them only when there is a skill. It reads text
-    from your own folder, which no tool can write, so it does not taint.
+    The flags are `taints`, `outward` and `outside`, in that order. A tool
+    that shows a file, a search or a command's output taints, since any of
+    them can show text you did not type. Only a fetch sends something off
+    this machine, and only a fetched page, or a saved cut of one, comes
+    from off it. `load_skill` is one of them only when there is a skill. It
+    reads text from your own folder, which no tool can write, so it has no
+    flag.
     """
-    kinds: list[tuple[ToolSpec, ActionClass, bool]] = [
-        (read_file.SPEC, "read", False),
-        (read_output.SPEC, "read", True),
-        (search_files.SPEC, "read", False),
-        (write_file.SPEC, "reversible_write", False),
-        (edit_file.SPEC, "reversible_write", False),
-        (shell.shell_spec(settings), "irreversible", False),
-        (web_fetch.SPEC, "read", True),
+    kinds: list[tuple[ToolSpec, ActionClass, bool, bool, bool]] = [
+        (read_file.SPEC, "read", True, False, False),
+        (read_output.SPEC, "read", True, False, True),
+        (search_files.SPEC, "read", True, False, False),
+        (write_file.SPEC, "reversible_write", False, False, False),
+        (edit_file.SPEC, "reversible_write", False, False, False),
+        (shell.shell_spec(settings), "irreversible", True, False, False),
+        (shell.read_only_shell_spec(settings), "read", True, False, False),
+        (web_fetch.SPEC, "read", True, True, True),
     ]
     if skills:
-        kinds.append((load_skill.SPEC, "read", False))
+        kinds.append((load_skill.SPEC, "read", False, False, False))
     cap = settings.output_cap_chars
     entries = (
-        ToolEntry(spec=spec, action_class=action_class, output_cap=cap, taints=taints)
-        for spec, action_class, taints in kinds
+        ToolEntry(
+            spec=spec,
+            action_class=action_class,
+            output_cap=cap,
+            taints=taints,
+            outward=outward,
+            outside=outside,
+        )
+        for spec, action_class, taints, outward, outside in kinds
     )
     return tuple(sorted(entries, key=lambda entry: entry.spec.name))
 

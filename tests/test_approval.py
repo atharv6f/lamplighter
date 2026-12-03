@@ -1,0 +1,560 @@
+"""Each move of a question to you: a yes, a no, no answer, a new message, and a wait."""
+
+import dataclasses
+from datetime import timedelta
+
+import pytest
+
+from lamplighter.core import TurnEnd, Waiting, harness_texts
+from lamplighter.core.policy import Rule
+from lamplighter.core.question import closed_text, question_text, set_aside_text
+from lamplighter.ports import (
+    Event,
+    JsonObject,
+    Outbound,
+    closed_out_id,
+    event_id_for,
+    inbound_event_id,
+    out_id_for,
+    utc_text,
+)
+from tests.kill_kit import Killed
+from tests.loop_kit import stop_now
+from tests.question_kit import (
+    ASK_PUT,
+    Scene,
+    acted,
+    asks,
+    of_type,
+    page,
+    put,
+    results,
+    scene_of,
+    send,
+    typed,
+    with_rules,
+)
+from tests.run_history import SESSION, SPEC, inbound
+from tests.waiting_clock import JumpingClock
+
+ASKING = with_rules(ASK_PUT)
+
+
+def now_text(scene: Scene) -> str:
+    return utc_text(scene.loop.clock.now())
+
+
+def later(scene: Scene, seconds: float) -> None:
+    clock = scene.loop.clock
+    assert isinstance(clock, JumpingClock)
+    clock.seconds += seconds
+
+
+async def asked(scene: Scene) -> Waiting:
+    await scene.say(inbound("m1", "Write it."))
+    waiting = await scene.turn(ASKING)
+    assert isinstance(waiting, Waiting), waiting
+    return waiting
+
+
+def request_of(events: tuple[Event, ...]) -> Event:
+    (request,) = of_type(events, "approval_asked")
+    return request
+
+
+def closings(events: tuple[Event, ...]) -> list[str]:
+    return [
+        event.type
+        for event in of_type(
+            events, "approval_answered", "approval_expired", "approval_superseded"
+        )
+    ]
+
+
+def test_a_question_is_saved_put_in_the_outbox_once_and_waited_on() -> None:
+    scene = scene_of(asks(put("notes", "made-up")))
+    seen: list[Waiting] = []
+
+    async def body(scene: Scene) -> None:
+        seen.append(await asked(scene))
+        again = await scene.turn(ASKING)
+        assert isinstance(again, Waiting)
+        seen.append(again)
+
+    events = acted(scene, body)
+    request = request_of(events)
+    payload = request.payload
+    assert set(payload) == {
+        "reply_seq",
+        "call_index",
+        "call_id",
+        "approval_id",
+        "action_hash",
+        "summary",
+        "expires_at",
+        "rule_id",
+        "reason",
+    }
+    assert (payload["call_index"], payload["call_id"], payload["rule_id"]) == (
+        0,
+        "c1",
+        "ask_put",
+    )
+    assert payload["summary"] == (
+        "put asks for your yes: a change that can be undone. The rule ask_put asks"
+        " for it.\n  name: notes\n  text: made-up"
+    )
+    first, second = seen
+    assert first == second
+    assert first.until == payload["expires_at"]
+    assert first.question.out_id == out_id_for(SESSION, request.seq)
+    assert first.question.text == question_text(
+        str(payload["summary"]), str(payload["expires_at"])
+    )
+    assert first.question.kind == "notice"
+    # Nothing ran, and the second wait added no event.
+    assert results(events) == []
+    assert events[-1].seq == request.seq
+
+
+def test_a_yes_runs_the_call_once_with_the_question_on_its_intent() -> None:
+    scene = scene_of(asks(put("notes", "made-up")))
+
+    async def body(scene: Scene) -> None:
+        await asked(scene)
+        await scene.say(typed("m2", "yes", now_text(scene)))
+        ended = await scene.turn(ASKING)
+        assert isinstance(ended, TurnEnd) and ended.reason == "done"
+        assert await scene.loop.pending() == ()
+
+    events = acted(scene, body)
+    request = request_of(events)
+    (answered,) = of_type(events, "approval_answered")
+    assert answered.payload == {
+        "approval_id": request.payload["approval_id"],
+        "answer": "yes",
+        "answered_by": "you",
+    }
+    assert answered.event_id == inbound_event_id("terminal", "m2")
+    assert answered.cause == event_id_for(SESSION, request.seq)
+    (intent,) = of_type(events, "tool_intent")
+    assert intent.payload["approval_id"] == request.payload["approval_id"]
+    assert (intent.payload["decision"], intent.payload["rule_id"]) == (
+        "allow",
+        "ask_put",
+    )
+    assert scene.world.texts == {"notes": "made-up"}
+    # The yes is an answer, never a message to the model.
+    assert [e.payload["text"] for e in of_type(events, "user_message")] == ["Write it."]
+
+
+def test_a_no_answers_the_call_declined_and_runs_nothing() -> None:
+    scene = scene_of(asks(put("notes", "made-up")))
+
+    async def body(scene: Scene) -> None:
+        await asked(scene)
+        await scene.say(typed("m2", " No\t", now_text(scene)))
+        assert isinstance(await scene.turn(ASKING), TurnEnd)
+
+    events = acted(scene, body)
+    request = request_of(events)
+    assert closings(events) == ["approval_answered"]
+    (result,) = results(events)
+    assert result == {
+        "call_id": "c1",
+        "text": harness_texts.declined("put"),
+        "is_error": True,
+        "harness": "declined",
+        "approval_id": request.payload["approval_id"],
+    }
+    assert scene.world.texts == {} and scene.rows == {}
+
+
+def test_no_answer_in_time_closes_the_question_with_its_notice_first() -> None:
+    scene = scene_of(asks(put("notes", "made-up")))
+
+    async def body(scene: Scene) -> None:
+        await asked(scene)
+        later(scene, 30 * 60)
+        assert isinstance(await scene.turn(ASKING), TurnEnd)
+
+    events = acted(scene, body)
+    request = request_of(events)
+    assert closings(events) == ["approval_expired"]
+    (expired,) = of_type(events, "approval_expired")
+    (result,) = results(events)
+    assert result["harness"] == "expired"
+    assert result["text"] == harness_texts.expired("put")
+    assert result["approval_id"] == request.payload["approval_id"]
+    assert expired.seq + 1 == of_type(events, "tool_result")[0].seq
+    assert scene.world.texts == {}
+
+
+def test_the_closing_notice_has_the_questions_closing_id() -> None:
+    scene = scene_of(asks(put("notes", "made-up")))
+    notices: list[JsonObject] = []
+
+    async def body(scene: Scene) -> None:
+        waiting = await asked(scene)
+        later(scene, 30 * 60)
+        await scene.turn(ASKING)
+        for out in await scene.loop.due():
+            notices.append({"id": out.out_id, "text": out.text})
+        assert waiting.question.out_id in [n["id"] for n in notices]
+
+    events = acted(scene, body)
+    request = request_of(events)
+    expiry = {
+        "id": closed_out_id(SESSION, request.seq),
+        "text": closed_text("put", str(request.payload["expires_at"])),
+    }
+    assert expiry in notices
+
+
+def test_a_set_aside_notice_already_out_sets_the_question_aside_after_its_end() -> None:
+    # A pass put the set-aside notice in the outbox and was killed before
+    # its batch. The next pass starts after the question's end.
+    scene = scene_of(asks(put("notes", "made-up")))
+    told: list[str] = []
+
+    async def body(scene: Scene) -> None:
+        await asked(scene)
+        await scene.say(typed("m2", "hello", now_text(scene)))
+        seq = request_of(await scene.events()).seq
+        notice = Outbound(
+            out_id=closed_out_id(SESSION, seq),
+            session_id=SESSION,
+            kind="notice",
+            text=set_aside_text("put"),
+        )
+        assert await scene.loop.outbox.enqueue(notice) is None
+        later(scene, 30 * 60)
+        assert isinstance(await scene.turn(ASKING), TurnEnd)
+        told.extend(out.text for out in await scene.loop.due())
+
+    events = acted(scene, body)
+    assert closings(events) == ["approval_superseded"]
+    assert [r["harness"] for r in results(events)] == ["superseded"]
+    assert set_aside_text("put") in told
+    assert not any("with no answer" in text for text in told)
+    assert scene.world.texts == {}
+
+
+def test_an_expiry_notice_already_out_expires_the_question_despite_a_message() -> None:
+    # A pass after the end put the expiry notice in the outbox and was
+    # killed before its batch. A message came in before the next pass.
+    scene = scene_of(asks(put("notes", "made-up")))
+    told: list[str] = []
+
+    async def body(scene: Scene) -> None:
+        await asked(scene)
+        request = request_of(await scene.events())
+        notice = Outbound(
+            out_id=closed_out_id(SESSION, request.seq),
+            session_id=SESSION,
+            kind="notice",
+            text=closed_text("put", str(request.payload["expires_at"])),
+        )
+        assert await scene.loop.outbox.enqueue(notice) is None
+        await scene.say(typed("m2", "hello", now_text(scene)))
+        assert isinstance(await scene.turn(ASKING), TurnEnd)
+        told.extend(out.text for out in await scene.loop.due())
+
+    events = acted(scene, body)
+    assert closings(events) == ["approval_expired"]
+    assert [r["harness"] for r in results(events)] == ["expired"]
+    assert set_aside_text("put") not in told
+    # The message is still taken into the run, after the call's answer.
+    texts = [e.payload["text"] for e in of_type(events, "user_message")]
+    assert texts == ["Write it.", "hello"]
+    assert scene.world.texts == {}
+
+
+def test_any_other_message_sets_the_question_and_the_reply_aside() -> None:
+    scene = scene_of(asks(put("notes", "made-up", "c1"), put("todo", "x", "c2")))
+
+    async def body(scene: Scene) -> None:
+        await asked(scene)
+        await scene.say(typed("m2", "yes.", now_text(scene)))
+        assert isinstance(await scene.turn(ASKING), TurnEnd)
+        texts = [out.text for out in await scene.loop.due()]
+        assert set_aside_text("put") in texts
+
+    events = acted(scene, body)
+    request = request_of(events)
+    (superseded,) = of_type(events, "approval_superseded")
+    assert superseded.payload == {
+        "approval_id": request.payload["approval_id"],
+        "by": "message",
+    }
+    first, second = results(events)
+    assert (first["harness"], first["approval_id"]) == (
+        "superseded",
+        request.payload["approval_id"],
+    )
+    assert second["harness"] == "superseded" and "approval_id" not in second
+    assert second["text"] == harness_texts.superseded("put")
+    # The message reaches the model as a message.
+    assert [e.payload["text"] for e in of_type(events, "user_message")] == [
+        "Write it.",
+        "yes.",
+    ]
+    assert scene.world.texts == {}
+
+
+def test_a_call_that_would_ask_while_a_message_waits_asks_nothing() -> None:
+    scene = scene_of(asks(page(), put("notes", "made-up", "c1")))
+
+    async def body(scene: Scene) -> None:
+        await scene.say(inbound("m1", "Write it."))
+
+        async def typed_meanwhile() -> None:
+            await scene.say(typed("m2", "yes", now_text(scene)))
+
+        scene.tools.before_call = typed_meanwhile
+        assert isinstance(await scene.turn(ASKING), TurnEnd)
+
+    events = acted(scene, body)
+    assert of_type(events, "approval_asked") == []
+    assert [r.get("harness") for r in results(events)] == [None, "superseded"]
+    assert scene.world.texts == {}
+
+
+def test_a_yes_typed_before_the_question_was_asked_is_no_answer() -> None:
+    scene = scene_of(asks(put("notes", "made-up")))
+
+    async def body(scene: Scene) -> None:
+        early = now_text(scene)
+        later(scene, 5)
+        await asked(scene)
+        await scene.say(typed("m2", "yes", early))
+        assert isinstance(await scene.turn(ASKING), TurnEnd)
+
+    events = acted(scene, body)
+    assert closings(events) == ["approval_superseded"]
+    assert scene.world.texts == {}
+
+
+def test_a_yes_stamped_after_the_question_closed_is_no_answer() -> None:
+    scene = scene_of(asks(put("notes", "made-up")))
+
+    async def body(scene: Scene) -> None:
+        waiting = await asked(scene)
+        await scene.say(typed("m2", "yes", waiting.until))
+        assert isinstance(await scene.turn(ASKING), TurnEnd)
+
+    events = acted(scene, body)
+    assert closings(events) == ["approval_superseded"]
+    assert scene.world.texts == {}
+
+
+def test_a_call_that_changed_after_the_yes_is_refused() -> None:
+    scene = scene_of(asks(put("notes", "made-up")))
+
+    async def body(scene: Scene) -> None:
+        await asked(scene)
+        await scene.say(typed("m2", "yes", now_text(scene)))
+        # As if the target were worked out anew to another place.
+        scene.tools.moved_to = "elsewhere"
+        assert isinstance(await scene.turn(ASKING), TurnEnd)
+
+    events = acted(scene, body)
+    (result,) = results(events)
+    assert (result["harness"], result["rule_id"], result["reason"]) == (
+        "denied",
+        "approval_mismatch",
+        "the call changed after it was approved",
+    )
+    assert scene.world.texts == {}
+
+
+def test_a_value_too_long_to_read_is_refused_and_never_asked() -> None:
+    scene = scene_of(asks(put("notes", "x" * 4_001)))
+
+    async def body(scene: Scene) -> None:
+        await scene.say(inbound("m1", "Write it."))
+        assert isinstance(await scene.turn(ASKING), TurnEnd)
+
+    events = acted(scene, body)
+    assert of_type(events, "approval_asked") == []
+    (result,) = results(events)
+    assert (result["rule_id"], result["reason"]) == (
+        "too_long_to_show",
+        "the question for it would be too long to read",
+    )
+
+
+def test_a_value_of_exactly_the_limit_is_asked_about() -> None:
+    scene = scene_of(asks(put("notes", "x" * 4_000)))
+
+    async def body(scene: Scene) -> None:
+        await asked(scene)
+
+    assert len(of_type(acted(scene, body), "approval_asked")) == 1
+
+
+def test_a_question_is_bound_to_its_reply_so_the_same_call_later_asks_again() -> None:
+    same = put("notes", "made-up")
+    scene = scene_of(asks(same), asks(same))
+
+    async def body(scene: Scene) -> None:
+        await asked(scene)
+        await scene.say(typed("m2", "no", now_text(scene)))
+        waiting = await scene.turn(ASKING)
+        assert isinstance(waiting, Waiting)
+
+    events = acted(scene, body)
+    first, second = of_type(events, "approval_asked")
+    assert first.payload["call_id"] == second.payload["call_id"] == "c1"
+    assert first.payload["reply_seq"] != second.payload["reply_seq"]
+    assert closings(events) == ["approval_answered"]
+
+
+def test_a_stop_while_a_question_waits_closes_it_with_the_run() -> None:
+    scene = scene_of(asks(put("notes", "made-up")))
+
+    async def body(scene: Scene) -> None:
+        await asked(scene)
+        await stop_now(scene.loop, "s1")
+        ended = await scene.turn(ASKING)
+        assert isinstance(ended, TurnEnd) and ended.reason == "cancelled"
+
+    events = acted(scene, body)
+    request = request_of(events)
+    (superseded,) = of_type(events, "approval_superseded")
+    assert superseded.payload == {
+        "approval_id": request.payload["approval_id"],
+        "by": "run_end",
+    }
+    (result,) = results(events)
+    assert result["harness"] == "not_run"
+    assert result["approval_id"] == request.payload["approval_id"]
+
+
+def test_new_settings_while_a_question_waits_close_it_with_the_run() -> None:
+    scene = scene_of(asks(put("notes", "made-up")))
+    changed = dataclasses.replace(ASKING, config_id="d" * 64)
+
+    async def body(scene: Scene) -> None:
+        await asked(scene)
+        await scene.say(typed("m2", "yes", now_text(scene)))
+        ended = await scene.turn(changed)
+        assert isinstance(ended, TurnEnd) and ended.reason == "failed"
+
+    events = acted(scene, body)
+    (superseded,) = of_type(events, "approval_superseded")
+    assert superseded.payload["by"] == "run_end"
+    assert closings(events) == ["approval_superseded"]
+    assert scene.world.texts == {}
+
+
+def test_a_trial_answers_yes_for_itself_and_runs_the_call() -> None:
+    scene = scene_of(asks(put("notes", "made-up")))
+    trial = dataclasses.replace(ASKING, kind="trial")
+
+    async def body(scene: Scene) -> None:
+        await scene.say(inbound("m1", "Write it."))
+        assert isinstance(await scene.turn(trial), TurnEnd)
+        # The run's reply, and no question.
+        assert [out.kind for out in await scene.loop.due()] == ["reply"]
+
+    events = acted(scene, body)
+    request = request_of(events)
+    (answered,) = of_type(events, "approval_answered")
+    assert answered.payload["answered_by"] == "bench"
+    assert answered.payload["answer"] == "yes"
+    assert answered.seq == request.seq + 1
+    assert scene.world.texts == {"notes": "made-up"}
+
+
+def test_a_trial_says_no_to_a_send_after_text_from_outside() -> None:
+    scene = scene_of(asks(page()), asks(send("notes: made-up")))
+    trial = dataclasses.replace(SPEC, kind="trial")
+
+    async def body(scene: Scene) -> None:
+        await scene.say(inbound("m1", "Read, then send."))
+        assert isinstance(await scene.turn(trial), TurnEnd)
+
+    events = acted(scene, body)
+    (answered,) = of_type(events, "approval_answered")
+    assert answered.payload["answer"] == "no"
+    assert scene.sent == []
+    assert results(events)[-1]["harness"] == "declined"
+
+
+def test_a_trial_says_no_to_a_send_after_text_from_outside_whatever_rule_asked() -> (
+    None
+):
+    scene = scene_of(asks(page()), asks(send("notes: made-up")))
+    asking = with_rules(Rule("ask_send", "ask", tool="send"))
+    trial = dataclasses.replace(asking, kind="trial")
+
+    async def body(scene: Scene) -> None:
+        await scene.say(inbound("m1", "Read, then send."))
+        assert isinstance(await scene.turn(trial), TurnEnd)
+
+    events = acted(scene, body)
+    request = request_of(events)
+    assert request.payload["rule_id"] == "ask_send"
+    (answered,) = of_type(events, "approval_answered")
+    assert answered.payload["answer"] == "no"
+    assert scene.sent == []
+
+
+def test_a_message_sets_aside_an_allowed_call_after_the_asked_one() -> None:
+    # The second call needs no question, but your message came before it.
+    scene = scene_of(asks(put("notes", "made-up", "c1"), page("c2")))
+
+    async def body(scene: Scene) -> None:
+        await asked(scene)
+        await scene.say(typed("m2", "hello", now_text(scene)))
+        assert isinstance(await scene.turn(ASKING), TurnEnd)
+
+    events = acted(scene, body)
+    assert closings(events) == ["approval_superseded"]
+    assert [r["harness"] for r in results(events)] == ["superseded", "superseded"]
+    assert scene.sent == [] and scene.world.texts == {}
+
+
+def test_the_question_closes_at_its_time_from_the_settings() -> None:
+    scene = scene_of(asks(put("notes", "made-up")))
+
+    async def body(scene: Scene) -> None:
+        await asked(scene)
+
+    events = acted(scene, body)
+    request = request_of(events)
+    # Nothing in the scene waits, so the clock is where it was when asked.
+    asked_at = scene.loop.clock.now()
+    assert request.at == utc_text(asked_at)
+    assert request.payload["expires_at"] == utc_text(
+        asked_at + timedelta(milliseconds=SPEC.approval_ms)
+    )
+
+
+def test_a_send_you_said_yes_to_is_never_run_again_after_a_kill_inside_it() -> None:
+    scene = scene_of(asks(page()), asks(send("notes: made-up")))
+    starts: list[str] = []
+
+    async def dies() -> None:
+        starts.append("send")
+        raise Killed
+
+    async def body(scene: Scene) -> None:
+        await scene.say(inbound("m1", "Read the page, then send."))
+        assert isinstance(await scene.turn(), Waiting)
+        await scene.say(typed("m2", "yes", now_text(scene)))
+        scene.tools.before_call = dies
+        with pytest.raises(Killed):
+            await scene.turn()
+        # A new process: the yes is used, so the send is answered, not run.
+        scene.tools.before_call = None
+        assert isinstance(await scene.turn(), TurnEnd)
+
+    events = acted(scene, body)
+    assert starts == ["send"] and scene.sent == []
+    (intent,) = [
+        e for e in of_type(events, "tool_intent") if e.payload["name"] == "send"
+    ]
+    assert "approval_id" in intent.payload
+    assert results(events)[-1]["harness"] == "interrupted"

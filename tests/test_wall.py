@@ -48,9 +48,15 @@ class Place:
     state: Path
     beside: Path
 
-    def wall(self, state: Path | None = None) -> SeatbeltExecutor:
+    def wall(
+        self, state: Path | None = None, protected: tuple[Path, ...] = ()
+    ) -> SeatbeltExecutor:
         return SeatbeltExecutor(
-            str(self.work), str(self.scratch), str(state or self.state), SystemClock()
+            str(self.work),
+            str(self.scratch),
+            str(state or self.state),
+            tuple(str(path) for path in protected),
+            SystemClock(),
         )
 
     def env(self) -> dict[str, str]:
@@ -255,6 +261,45 @@ def test_the_stores_own_rule_holds_outside_the_closed_folders(
     assert read.exit_code != 0 and DECOY.encode() not in read.output
     assert listed.exit_code != 0
     assert sorted(p.name for p in state.iterdir()) == ["store.txt"]
+
+
+@pytest.mark.parametrize("profile", ["read_only", "workspace_write"])
+def test_each_protected_path_cannot_be_read_or_written_wherever_it_lies(
+    place: Place, open_folder: Path, profile: Profile
+) -> None:
+    # A folder and a file, as the settings folder and a trial's ledger file
+    # are, both in a folder a command may read.
+    folder = open_folder / "settings"
+    folder.mkdir()
+    (folder / "rules.toml").write_text(DECOY)
+    ledger = open_folder / "ledger.jsonl"
+    ledger.write_text(DECOY)
+    (open_folder / "open.txt").write_text("readable")
+    wall = place.wall(protected=(folder, ledger))
+    tries = [
+        ("/bin/cat", str(folder / "rules.toml")),
+        ("/bin/cat", str(ledger)),
+        ("/bin/ls", str(folder)),
+        ("/usr/bin/touch", str(folder / "new")),
+        ("/bin/sh", "-c", f"echo made-up >> {ledger}"),
+    ]
+    ended = [place.run(*argv, profile=profile, wall=wall) for argv in tries]
+    beside = place.run("/bin/cat", str(open_folder / "open.txt"), wall=wall)
+    assert beside.output == b"readable"
+    for argv, result in zip(tries, ended, strict=True):
+        assert result.exit_code != 0, argv
+        assert DECOY.encode() not in result.output, argv
+    assert sorted(p.name for p in folder.iterdir()) == ["rules.toml"]
+    assert ledger.read_text() == DECOY
+
+
+def test_without_its_protected_paths_the_wall_lets_the_read_through(
+    place: Place, open_folder: Path
+) -> None:
+    # The planted break for the rule above: it shows that test can fail.
+    (open_folder / "rules.toml").write_text(DECOY)
+    ended = place.run("/bin/cat", str(open_folder / "rules.toml"), wall=place.wall())
+    assert ended.output == DECOY.encode()
 
 
 def test_the_temp_folders_cannot_be_read_or_listed(

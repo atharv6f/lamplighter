@@ -82,6 +82,7 @@ from lamplighter.app.keep_awake import keep_awake
 from lamplighter.app.memory_watch import pressure_level, server_footprint
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.models_command import entry_field, list_models
+from lamplighter.app.protected import env_notice
 from lamplighter.app.report import day_lines
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.app.traces import export_spans, reset_cursor
@@ -273,6 +274,9 @@ def _day(text: str) -> str:
 
 
 def _chat(config: Config, session_id: str | None, private: bool) -> int:
+    notice = env_notice(Path(config.checkout))
+    if notice is not None:
+        print(notice, file=sys.stderr)
     key = os.environ.get("ANTHROPIC_API_KEY", "")
     if not key and needs_key(config):
         print(NO_KEY, file=sys.stderr)
@@ -306,7 +310,7 @@ def builtin_tooling(
     def build(blobs: BlobStore) -> Tooling:
         tools = config.tools
         executor = SeatbeltExecutor(
-            tools.work_dir, tools.scratch_dir, config.store.dir, clock
+            tools.work_dir, tools.scratch_dir, config.store.dir, config.protected, clock
         )
         skills = config.own.loadable()
         built = BuiltinTools(tools, blobs, executor, clock, web, skills)
@@ -416,8 +420,15 @@ def trial_parts(api_key: str, revision: str) -> TrialParts:
     """Build the parts of a trial on the real stores, the container and the model.
 
     Web access is closed in a trial: every fetch gets the tool's own result
-    for a name that cannot be found.
+    for a name that cannot be found. The bench's ledger file and run sets
+    folder are protected in it, so the settings are read here too, and a
+    file that cannot be read raises ValueError, as the trial's own copy
+    does.
     """
+    bench = load_bench_settings(BENCH / "bench.toml", Path.home())
+    if isinstance(bench, Failure):
+        raise ValueError(bench.message)
+    folder = Path(bench.dir)
     clock = SystemClock()
 
     def executor(
@@ -444,6 +455,7 @@ def trial_parts(api_key: str, revision: str) -> TrialParts:
         executor=executor,
         tools=tools,
         models=models,
+        protected=(str(folder / "ledger.jsonl"), str(folder / "run_sets")),
     )
 
 
@@ -615,6 +627,7 @@ def settings_portable_id(config: Config) -> str:
         dataclasses.asdict(config.tools),
         config.context,
         config.own.files,
+        config.policy,
     )
 
 

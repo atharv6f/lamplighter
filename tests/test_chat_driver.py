@@ -144,6 +144,7 @@ def test_a_driver_with_nothing_to_do_shows_the_prompt_and_waits() -> None:
                 made.channel,
                 wake,
                 lambda: prompts.append(True),
+                lambda _: None,
             )
         )
         await asyncio.sleep(0)

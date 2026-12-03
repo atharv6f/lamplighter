@@ -5,6 +5,7 @@ import hashlib
 from collections.abc import Sequence
 
 from lamplighter.core.context_settings import ContextSettings
+from lamplighter.core.policy import PolicySettings
 from lamplighter.core.route_table import Route
 from lamplighter.core.run_spec import RunSettings
 from lamplighter.ports import JsonObject, ToolEntry, saved_json
@@ -22,14 +23,15 @@ def config_id(
     private: bool,
     context: ContextSettings,
     own_files: OwnFiles,
+    policy: PolicySettings,
 ) -> str:
-    """Give the SHA-256 of the saved JSON of the nine, as 64 hex characters.
+    """Give the SHA-256 of the saved JSON of the ten, as 64 hex characters.
 
     `models` are the settings' model entries, each a record with all its
     fields and its prices, and `routes` the rule table, both in the order of
     the file. So a new weights hash, server version, window, ladder or
     route id each give a new id. `tools` are the entries, each with its
-    spec, class, cap and taint flag. `tool_settings` is the settings file's
+    spec, class, cap and three flags. `tool_settings` is the settings file's
     section for the tools, and `wall` the executor's record of its wall, so
     a new version of the system or a moved work folder each give a new id.
     `private` is the run's own flag, so a private run never carries on a run
@@ -37,7 +39,8 @@ def config_id(
     settings, and `own_files` a pair of a path and a SHA-256 for each file
     of your own folder that was read and kept, sorted by path. So an edit
     to AGENTS.md or a skill, or a file moved from one skill to another,
-    gives a new id.
+    gives a new id. `policy` is the settings file's policy, every rule with
+    every field in the order of the file, so a changed rule gives a new id.
 
     A run saves it when it starts, so a run found open under other settings
     after a restart is ended and not carried on. The saved form is hashed,
@@ -55,6 +58,7 @@ def config_id(
             "private": private,
             "context": context,
             "own_files": own_files,
+            "policy": policy,
         }
     )
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
@@ -73,6 +77,7 @@ def portable_config_id(
     tool_settings: JsonObject,
     context: ContextSettings,
     own_files: OwnFiles,
+    policy: PolicySettings,
 ) -> str:
     """Give one hash that names the same settings on any machine, as 64 hex characters.
 
@@ -98,6 +103,7 @@ def portable_config_id(
                 if key != "own_dir"
             },
             "own_files": own_files,
+            "policy": policy,
         }
     )
     return hashlib.sha256(text.encode("utf-8")).hexdigest()

@@ -16,6 +16,8 @@ from lamplighter.ports.blob_store import BlobHandle, BlobStore
 from lamplighter.ports.channel import Channel
 from lamplighter.ports.clock import Clock, utc_text
 from lamplighter.ports.derived_ids import (
+    bench_answer_id,
+    closed_out_id,
     effect_key,
     event_id_for,
     inbound_event_id,
@@ -41,6 +43,7 @@ from lamplighter.ports.effect_ledger import (
 )
 from lamplighter.ports.event_check import check_append, check_read, check_tail
 from lamplighter.ports.event_log import (
+    APPROVAL_ANSWERED,
     RUN_END,
     RUN_STARTED,
     USER_MESSAGE,
@@ -258,6 +261,7 @@ __all__ = [
     "ToolResultPart",
     "ToolSpec",
     "USER_MESSAGE",
+    "APPROVAL_ANSWERED",
     "Upcaster",
     "Upcasters",
     "Usage",
@@ -277,6 +281,8 @@ __all__ = [
     "check_request",
     "check_resolve",
     "check_tail",
+    "bench_answer_id",
+    "closed_out_id",
     "effect_key",
     "event_id_for",
     "from_plain",

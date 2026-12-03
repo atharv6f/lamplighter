@@ -1,4 +1,4 @@
-"""The config ids: one hash over the nine parts of a run, and one without its place."""
+"""The config ids: one hash over the ten parts of a run, and one without its place."""
 
 import dataclasses
 from dataclasses import dataclass
@@ -6,8 +6,10 @@ from dataclasses import dataclass
 from lamplighter.core import (
     ContextSettings,
     NamedModel,
+    PolicySettings,
     Prices,
     Route,
+    Rule,
     RunSettings,
     config_id,
     portable_config_id,
@@ -76,7 +78,14 @@ WAIT = ToolSpec(
         "properties": {"seconds": {"type": "number", "maximum": 0.5}},
     },
 )
-ENTRY = ToolEntry(spec=WAIT, action_class="read", output_cap=30_000, taints=False)
+ENTRY = ToolEntry(
+    spec=WAIT,
+    action_class="read",
+    output_cap=30_000,
+    taints=False,
+    outward=False,
+    outside=False,
+)
 TOOL_SETTINGS: JsonObject = {
     "work_dir": "/made-up/work",
     "scratch_dir": "/made-up/scratch",
@@ -105,14 +114,21 @@ OWN_FILES = (
     ("skills/made-up/SKILL.md", "2" * 64),
     ("skills/made-up/references/notes.md", "3" * 64),
 )
-# Worked out once from the saved JSON text of the nine, checked by running
+POLICY = PolicySettings(
+    approval_minutes=30,
+    rules=(
+        Rule(id="reads", decision="allow", action_class="read"),
+        Rule(id="tests", decision="allow", tool="shell", command=("uv", "run", "*")),
+    ),
+)
+# Worked out once from the saved JSON text of the ten, checked by running
 # sha256sum on that text, and pinned here, so a change to how the id is
 # made shows up as a change to this value.
-PINNED = "55fe874c91c7b868d91dd0b83d291e13e13e7f13a9f6ad0740c55668e5da3025"
-# The portable id of the same seven, without the wall, the three settings
+PINNED = "c149bebe97939ae1a52a5ac5c4b96ed42d186ecca61a8443da2aab810bb160a2"
+# The portable id of the same eight, without the wall, the three settings
 # of where it runs and the path of your own folder, worked out and checked
 # the same way.
-PORTABLE_PINNED = "6febc583b6686ff9669a0dac641a3d62b862e648d7e03d69d78d45715a86c647"
+PORTABLE_PINNED = "750d85d63cf0e023edc9636cc6cf45edf5961fac19cd6488f0f9aa3186e43ef2"
 
 
 def made(
@@ -125,9 +141,19 @@ def made(
     private: bool = False,
     context: ContextSettings = CONTEXT,
     own_files: tuple[tuple[str, str], ...] = OWN_FILES,
+    policy: PolicySettings = POLICY,
 ) -> str:
     return config_id(
-        models, routes, run, tools, tool_settings, wall, private, context, own_files
+        models,
+        routes,
+        run,
+        tools,
+        tool_settings,
+        wall,
+        private,
+        context,
+        own_files,
+        policy,
     )
 
 
@@ -163,6 +189,31 @@ def models_changed() -> list[tuple[object, ...]]:
     ]
 
 
+def policies_changed() -> list[PolicySettings]:
+    """Give the made-up policy with one thing changed in each."""
+    reads, tests = POLICY.rules
+    return [
+        dataclasses.replace(POLICY, approval_minutes=31),
+        dataclasses.replace(POLICY, rules=(tests, reads)),
+        dataclasses.replace(POLICY, rules=(reads,)),
+        dataclasses.replace(
+            POLICY, rules=(dataclasses.replace(reads, id="read"), tests)
+        ),
+        dataclasses.replace(
+            POLICY, rules=(dataclasses.replace(reads, decision="ask"), tests)
+        ),
+        dataclasses.replace(
+            POLICY, rules=(dataclasses.replace(reads, tool="x"), tests)
+        ),
+        dataclasses.replace(
+            POLICY, rules=(reads, dataclasses.replace(tests, command=("uv", "*")))
+        ),
+        dataclasses.replace(
+            POLICY, rules=(reads, dataclasses.replace(tests, action_class="read"))
+        ),
+    ]
+
+
 def own_files_changed() -> list[tuple[tuple[str, str], ...]]:
     """Give the made-up files of your own folder with one thing changed in each.
 
@@ -193,7 +244,7 @@ def test_the_id_of_known_settings_is_the_pinned_value() -> None:
     assert made() == PINNED
 
 
-def test_a_change_to_any_of_the_nine_gives_another_id() -> None:
+def test_a_change_to_any_of_the_ten_gives_another_id() -> None:
     changed = [
         *(made(models=models) for models in models_changed()),
         *(made(routes=routes) for routes in routes_changed()),
@@ -210,6 +261,8 @@ def test_a_change_to_any_of_the_nine_gives_another_id() -> None:
         made(tools=(dataclasses.replace(ENTRY, action_class="irreversible"),)),
         made(tools=(dataclasses.replace(ENTRY, output_cap=26_000),)),
         made(tools=(dataclasses.replace(ENTRY, taints=True),)),
+        made(tools=(dataclasses.replace(ENTRY, outward=True),)),
+        made(tools=(dataclasses.replace(ENTRY, outside=True),)),
         made(tool_settings={**TOOL_SETTINGS, "work_dir": "/made-up/moved"}),
         made(wall={**WALL, "os_version": "26.5.1"}),
         made(wall={**WALL, "profile_sha256": "b" * 64}),
@@ -217,6 +270,7 @@ def test_a_change_to_any_of_the_nine_gives_another_id() -> None:
         made(context=dataclasses.replace(CONTEXT, result_permille=200)),
         made(context=dataclasses.replace(CONTEXT, own_dir="/made-up/other")),
         *(made(own_files=files) for files in own_files_changed()),
+        *(made(policy=policy) for policy in policies_changed()),
     ]
     assert made() not in changed
     assert len(set(changed)) == len(changed)
@@ -235,9 +289,10 @@ def portable(
     tool_settings: JsonObject = TOOL_SETTINGS,
     context: ContextSettings = CONTEXT,
     own_files: tuple[tuple[str, str], ...] = OWN_FILES,
+    policy: PolicySettings = POLICY,
 ) -> str:
     return portable_config_id(
-        models, routes, run, tools, tool_settings, context, own_files
+        models, routes, run, tools, tool_settings, context, own_files, policy
     )
 
 
@@ -270,7 +325,7 @@ def test_the_folders_the_path_and_the_wall_are_not_in_the_portable_id() -> None:
     assert portable(context=moved) == portable()
 
 
-def test_a_change_to_any_of_the_seven_gives_another_portable_id() -> None:
+def test_a_change_to_any_of_the_eight_gives_another_portable_id() -> None:
     changed = [
         *(portable(models=models) for models in models_changed()),
         *(portable(routes=routes) for routes in routes_changed()),
@@ -278,10 +333,13 @@ def test_a_change_to_any_of_the_seven_gives_another_portable_id() -> None:
         portable(run=dataclasses.replace(RUN, system="Hi.")),
         portable(tools=()),
         portable(tools=(dataclasses.replace(ENTRY, taints=True),)),
+        portable(tools=(dataclasses.replace(ENTRY, outward=True),)),
+        portable(tools=(dataclasses.replace(ENTRY, outside=True),)),
         portable(tool_settings={**TOOL_SETTINGS, "shell_default_seconds": 60}),
         portable(tool_settings={**TOOL_SETTINGS, "fetch_seconds": 31}),
         portable(context=dataclasses.replace(CONTEXT, max_prompt_tokens=12_000)),
         *(portable(own_files=files) for files in own_files_changed()),
+        *(portable(policy=policy) for policy in policies_changed()),
     ]
     assert portable() not in changed
     assert len(set(changed)) == len(changed)

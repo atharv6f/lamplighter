@@ -139,13 +139,15 @@ BIG_OUTSIDE_AND_INVALID = Scenario(
     clock="still",
     script={
         "Read big things.": (
+            # The page comes first: after the command's output a fetch,
+            # which sends something off this Mac, would ask for a yes.
             calls(
-                run("c1", "head -c 31000 /dev/zero | tr '\\0' x"),
                 ToolCallPart(
                     id="c2",
                     name="web_fetch",
                     arguments={"url": PAGE_URL},
                 ),
+                run("c1", "head -c 31000 /dev/zero | tr '\\0' x"),
             ),
             calls(
                 ToolCallPart(id="c3", name="write_file", arguments={"path": "tea.txt"}),

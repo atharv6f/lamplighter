@@ -235,6 +235,7 @@ class MadeUpRun:
         failure_kind: str | None = None,
         duration_ms: int | None = 30,
         tainted: bool = False,
+        outside: bool = False,
         full_output: JsonObject | None = None,
         **more: Any,
     ) -> Event:
@@ -251,6 +252,8 @@ class MadeUpRun:
             payload["is_error"] = True
         if tainted:
             payload["tainted"] = True
+        if outside:
+            payload["outside"] = True
         if full_output is not None:
             payload["full_output"] = full_output
         return self.add("tool_result", payload, duration_ms=duration_ms, **more)

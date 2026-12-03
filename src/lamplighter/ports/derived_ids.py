@@ -32,10 +32,26 @@ def effect_key(session_id: str, reply_seq: int, call_index: int, attempt: int) -
 def out_id_for(session_id: str, seq: int) -> str:
     """Give the id of the message to you made from the event at `seq`.
 
-    The event is the run's reply_ready, so a close that runs again after a
-    kill enqueues the same row and the outbox keeps one.
+    The event is the run's reply_ready, or the approval_asked of a question,
+    so a step that runs again after a kill enqueues the same row and the
+    outbox keeps one.
     """
     return _hash(["out", session_id, seq])
+
+
+def closed_out_id(session_id: str, seq: int) -> str:
+    """Give the id of the notice that a question ended with nothing run.
+
+    `seq` is the question's approval_asked. Its two such endings, expiry and
+    a message that set it aside, share the id, so the outbox keeps only the
+    first one put and refuses the other.
+    """
+    return _hash(["closed", session_id, seq])
+
+
+def bench_answer_id(approval_id: str) -> str:
+    """Give the event id of the bench's answer to one question in a trial."""
+    return _hash(["bench_answer", approval_id])
 
 
 def trace_id_for(layout: int, session_id: str, run_id: str) -> str:

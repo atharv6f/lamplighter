@@ -19,7 +19,11 @@ import pytest
 
 from lamplighter.adapters import SystemClock
 from lamplighter.adapters.seatbelt import SeatbeltExecutor, executor
-from lamplighter.adapters.seatbelt.profile import PROFILES, profiles_sha256
+from lamplighter.adapters.seatbelt.profile import (
+    PROFILES,
+    profile_text,
+    profiles_sha256,
+)
 from lamplighter.ports import Command, ExecResult, Failure
 
 # What the stand-in does: "faithful" refuses a command that names the store's
@@ -57,12 +61,13 @@ os.execv(command[0], command)
 
 @dataclass
 class Folders:
-    """The three folders, and the stand-in's own folder."""
+    """The three folders, two protected paths, and the stand-in's own folder."""
 
     work: Path
     scratch: Path
     state: Path
     stand_in: Path
+    protected: tuple[Path, Path]
 
     def mode(self, mode: str) -> None:
         (self.stand_in / "mode").write_text(mode)
@@ -75,14 +80,22 @@ class Folders:
 
     def executor(self) -> SeatbeltExecutor:
         return SeatbeltExecutor(
-            str(self.work), str(self.scratch), str(self.state), SystemClock()
+            str(self.work),
+            str(self.scratch),
+            str(self.state),
+            tuple(str(path) for path in self.protected),
+            SystemClock(),
         )
 
 
 @pytest.fixture
 def folders(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Folders:
     made = Folders(
-        tmp_path / "work", tmp_path / "scratch", tmp_path / "state", tmp_path / "wall"
+        tmp_path / "work",
+        tmp_path / "scratch",
+        tmp_path / "state",
+        tmp_path / "wall",
+        (tmp_path / "settings", tmp_path / "ledger.jsonl"),
     )
     for folder in (made.work, made.scratch / "tmp", made.state, made.stand_in):
         folder.mkdir(parents=True)
@@ -110,7 +123,9 @@ def test_on_linux_the_wall_is_unavailable_and_nothing_starts(tmp_path: Path) -> 
     if sys.platform == "darwin":
         pytest.skip("this test is for systems with no sandbox-exec")
     marker = tmp_path / "marker"
-    wall = SeatbeltExecutor(str(tmp_path), str(tmp_path), str(tmp_path), SystemClock())
+    wall = SeatbeltExecutor(
+        str(tmp_path), str(tmp_path), str(tmp_path), (), SystemClock()
+    )
     failed = asyncio.run(wall.run(command(tmp_path, "/usr/bin/touch", str(marker))))
     assert isinstance(failed, Failure)
     assert (failed.kind, failed.effect) == ("unavailable", "none")
@@ -136,12 +151,15 @@ def test_the_command_runs_behind_the_prefix_after_the_self_test(
     assert isinstance(ran, ExecResult)
     assert (ran.exit_code, ran.output) == (0, b"made-up\n")
     *test, real = folders.calls()
+    settings, ledger = folders.protected
     head = [
         "-p",
-        PROFILES["workspace_write"],
+        profile_text("workspace_write", 2),
         f"-DWORK={folders.work.resolve()}",
         f"-DSCRATCH={folders.scratch.resolve()}",
         f"-DSTATE={folders.state.resolve()}",
+        f"-DPROTECTED_0={settings.resolve()}",
+        f"-DPROTECTED_1={ledger.resolve()}",
         "--",
     ]
     name = f".lamplighter-wall-test-{os.getpid()}"
@@ -152,7 +170,7 @@ def test_the_command_runs_behind_the_prefix_after_the_self_test(
     ]
     assert real == [
         "-p",
-        PROFILES["read_only"],
+        profile_text("read_only", 2),
         *head[2:],
         "/bin/echo",
         "made-up",
@@ -263,16 +281,23 @@ def test_a_command_outside_the_work_folder_is_refused_before_the_self_test(
 def test_the_wall_names_its_profiles_and_the_system(folders: Folders) -> None:
     wall = folders.executor()
     record = wall.wall()
-    assert set(record) == {"adapter", "profile_sha256", "os_version", "kernel"}
+    assert set(record) == {
+        "adapter",
+        "profile_sha256",
+        "protected",
+        "os_version",
+        "kernel",
+    }
     assert record["adapter"] == "seatbelt"
-    assert record["profile_sha256"] == profiles_sha256()
+    assert record["profile_sha256"] == profiles_sha256(2)
+    assert record["protected"] == [str(path.resolve()) for path in folders.protected]
     assert wall.wall() == record
 
 
 def test_the_profiles_are_pinned_and_differ_only_in_writing() -> None:
     # A change to a profile changes the config id, so it must be on purpose:
     # this value changes with it.
-    assert profiles_sha256() == (
+    assert profiles_sha256(0) == (
         "ef927027544c4421af7daee9e5fad1c6a3e30fc2d55c30d2a6913bb2970b68af"
     )
     read_only = PROFILES["read_only"].splitlines()
@@ -339,3 +364,19 @@ def test_a_folder_with_files_at_the_test_name_stops_the_wall_and_raises_nothing(
             " Remove it, then start again."
         )
     assert folders.calls() == []
+
+
+def test_each_protected_path_is_closed_last_for_reads_and_writes() -> None:
+    for profile in ("read_only", "workspace_write"):
+        assert profile_text(profile, 0) == PROFILES[profile]
+        lines = profile_text(profile, 3).splitlines()
+        assert lines[:-4] == PROFILES[profile].splitlines()
+        assert lines[-4:] == [
+            "(deny file-read* file-write*",
+            '  (subpath (param "PROTECTED_0"))',
+            '  (subpath (param "PROTECTED_1"))',
+            '  (subpath (param "PROTECTED_2")))',
+        ]
+    # The record names the profile for its count, so another count of paths
+    # is another wall.
+    assert len({profiles_sha256(count) for count in range(4)}) == 4

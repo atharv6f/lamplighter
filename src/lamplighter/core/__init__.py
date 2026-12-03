@@ -1,6 +1,7 @@
 """The agent's own logic. Imports ports, never adapters."""
 
 from lamplighter.core import harness_texts
+from lamplighter.core.approval_step import Waiting
 from lamplighter.core.arguments_check import problems, unsupported
 from lamplighter.core.chat_session import Wake, drive
 from lamplighter.core.config_id import config_id, portable_config_id
@@ -27,6 +28,13 @@ from lamplighter.core.observers import (
     Observers,
     ToolCallEnded,
     ToolCallStarted,
+)
+from lamplighter.core.policy import (
+    RESERVED_IDS,
+    PolicySettings,
+    Rule,
+    Verdict,
+    in_protected,
 )
 from lamplighter.core.projector_loop import pass_to_the_end, project_while_open
 from lamplighter.core.prompt_front import SkillEntry, front_texts, skills_index
@@ -80,6 +88,7 @@ __all__ = [
     "ToolCallStarted",
     "TraceProjector",
     "TurnEnd",
+    "Waiting",
     "Wake",
     "UnfinishedSession",
     "UnfinishedWork",
@@ -99,6 +108,7 @@ __all__ = [
     "session_is_private",
     "route_for",
     "run_intake",
+    "in_protected",
     "run_turn",
     "config_id",
     "take",
@@ -117,4 +127,8 @@ __all__ = [
     "prompt_limit",
     "skills_index",
     "tokens_at",
+    "PolicySettings",
+    "RESERVED_IDS",
+    "Rule",
+    "Verdict",
 ]

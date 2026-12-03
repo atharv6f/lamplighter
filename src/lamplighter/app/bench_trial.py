@@ -15,9 +15,10 @@ from pathlib import Path
 
 from lamplighter.adapters.builtin_tools import LoadableSkill, ToolSettings
 from lamplighter.adapters.container import AsRoot, ContainerExecutor
-from lamplighter.app.chat import Stores, Tooling, check_schemas, run_spec
+from lamplighter.app.chat import Stores, Tooling, check_schemas, listed, run_spec
 from lamplighter.app.config import Config, load_config
 from lamplighter.app.model_set import ModelSet
+from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.work_bounds import out_of_bounds
 from lamplighter.bench import (
     OUTPUT_FAULT,
@@ -37,6 +38,7 @@ from lamplighter.core import (
     RunSpec,
     RunSummary,
     TurnEnd,
+    Waiting,
     run_summary,
     run_turn,
 )
@@ -97,6 +99,8 @@ class TrialParts:
     """What a trial is built from beside its request. A test gives its own.
 
     `code_revision` is the code this process loaded, worked out once.
+    `protected` are the bench's own paths no change in a trial may touch:
+    its ledger file and its run sets folder.
     """
 
     clock: Clock
@@ -108,6 +112,7 @@ class TrialParts:
         [ToolSettings, BlobStore, Executor, tuple[LoadableSkill, ...]], ToolProvider
     ]
     models: Callable[[Config], ModelSet]
+    protected: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -184,6 +189,7 @@ def _build(
         config.tools, store.stores.blobs, executor, config.own.loadable()
     )
     check_schemas(tools)
+    check_rules(config.policy.rules, listed(tools))
     return _Built(store, executor, Tooling(tools, executor), parts.models(config))
 
 
@@ -194,7 +200,14 @@ async def _with_built(
     built: _Built,
     began: float,
 ) -> TrialRecord:
-    spec = run_spec(config, built.tooling, parts.code_revision, private=False)
+    chat_spec = run_spec(config, built.tooling, parts.code_revision, private=False)
+    # The trial's own store is the store of this run.
+    store = str(request.trial_folder / "harness" / "store")
+    spec = dataclasses.replace(
+        chat_spec,
+        kind="trial",
+        protected=(*chat_spec.protected, *parts.protected, store),
+    )
     if not await built.executor.mark():
         return _stopped(parts, config, spec, "executor_unavailable", began)
     planned = (request.planned_portable_id, request.planned_revision)
@@ -270,6 +283,8 @@ async def _one_run(
         running=RunningSessions(),
     )
     ended = await run_turn(SESSION, spec, deps)
+    if isinstance(ended, Waiting):
+        raise ValueError("a trial never waits: the bench answers each question")
     return None if ended is None or isinstance(ended, Failure) else ended
 
 

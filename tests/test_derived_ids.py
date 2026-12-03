@@ -4,7 +4,9 @@ import hashlib
 import re
 
 from lamplighter.ports import (
+    bench_answer_id,
     canonical_json,
+    closed_out_id,
     effect_key,
     event_id_for,
     inbound_event_id,
@@ -60,6 +62,23 @@ def test_the_action_hash_example_follows_from_its_formula() -> None:
 def test_an_outbound_id_is_worked_out_from_the_session_and_the_seq() -> None:
     assert out_id_for("demo-session", 12) == (
         "9131f9196d24c6b60400011912c7ea9b0d0c4d966a4b0c60ff33d9f42ed17e2a"
+    )
+
+
+def test_a_closing_notice_id_is_worked_out_from_the_question() -> None:
+    assert closed_out_id("demo-session", 12) == (
+        "bc423cea0af853b108b16c204b59eb384fa98eb0de618a42345db5091243583f"
+    )
+    # The question and its closing never share a row.
+    assert closed_out_id("demo-session", 12) != out_id_for("demo-session", 12)
+
+
+def test_the_bench_answer_id_is_worked_out_from_the_question_alone() -> None:
+    assert bench_answer_id("made-up-approval") == (
+        "23cb0b0d23e45f922f1b18b724121ffd36581724491bbbf00a4d14aaff3d38b6"
+    )
+    assert bench_answer_id("made-up-approval") != inbound_event_id(
+        "bench", "made-up-approval"
     )
 
 

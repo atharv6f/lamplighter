@@ -116,6 +116,7 @@ class Process:
     wake: Wake
     counter: Counter
     model: ModelByRequest
+    lines: list[str] = field(default_factory=list[str])
 
 
 def process(
@@ -157,7 +158,13 @@ async def chat(made: Process, spec: RunSpec) -> Failure | None:
         # longer than any chat takes.
         async with asyncio.timeout(CHAT_SECONDS):
             driven = await drive(
-                SESSION, spec, made.deps, made.channel, wake, lambda: None
+                SESSION,
+                spec,
+                made.deps,
+                made.channel,
+                wake,
+                lambda: None,
+                made.lines.append,
             )
     finally:
         if not intake.done():

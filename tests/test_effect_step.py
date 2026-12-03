@@ -10,7 +10,7 @@ import pytest
 from lamplighter.adapters import MadeUpWorld, ScriptedReply, WorldTools
 from lamplighter.adapters.in_memory import InMemoryEffectLedger
 from lamplighter.adapters.made_up_world import text_hash
-from lamplighter.core import TurnEnd, harness_texts, run_turn
+from lamplighter.core import TurnEnd, Waiting, harness_texts, run_turn
 from lamplighter.core.action import action_hash
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.ports import (
@@ -63,6 +63,9 @@ class Hooked:
     def list_tools(self) -> tuple[ToolEntry, ...]:
         return self.entries or self.inner.list_tools()
 
+    def target(self, name: str, arguments: JsonObject) -> str:
+        return self.inner.target(name, arguments)
+
     async def call(self, name: str, arguments: JsonObject) -> ToolResult | Failure:
         return await self.inner.call(name, arguments)
 
@@ -95,7 +98,7 @@ class Scene:
     tools: Hooked
     rows: dict[int, Effect]
 
-    async def turn(self, spec: RunSpec = SPEC) -> TurnEnd | Failure | None:
+    async def turn(self, spec: RunSpec = SPEC) -> TurnEnd | Waiting | Failure | None:
         return await run_turn(SESSION, spec, self.loop.deps)
 
     async def events(self) -> tuple[Event, ...]:
@@ -157,7 +160,10 @@ def test_one_change_saves_these_events_and_this_row() -> None:
         "name": "put",
         "action_class": "reversible_write",
         "target": "tea",
+        "outward": False,
         "effect_id": 1,
+        "decision": "allow",
+        "rule_id": "allow_reversible_write",
     }
     assert intent.cause == reply.event_id
     payload = {"call_id": "c1", "text": "Put tea.", "is_error": False}
@@ -724,3 +730,64 @@ def test_no_tool_observer_sees_a_change_that_is_settled() -> None:
 
     played(scene, body)
     assert [name for name, _ in seen] == ["a.before_model", "a.after_model"]
+
+
+def outward_puts(tools: Hooked, outward: bool) -> tuple[ToolEntry, ...]:
+    return tuple(
+        replace(entry, outward=outward) if entry.spec.name == "put" else entry
+        for entry in tools.inner.list_tools()
+    )
+
+
+def test_an_outward_change_says_so_on_its_intent_and_its_row() -> None:
+    scene = scene_of(asks(put("tea", "mint")))
+    scene.tools.entries = outward_puts(scene.tools, True)
+    events = played(scene)
+    (intent,) = of(events, "tool_intent")
+    assert intent.payload["outward"] is True
+    assert scene.row.action.outward is True
+
+
+def test_a_settled_change_is_outward_as_its_intent_says_whatever_the_entry_says() -> (
+    None
+):
+    scene = scene_of(asks(put("tea", "mint")))
+    scene.tools.entries = outward_puts(scene.tools, True)
+
+    async def body(scene: Scene) -> None:
+        log = scene.loop.log
+        scene.loop.log = LosesTheResult(log)  # type: ignore[assignment]
+        assert isinstance(await scene.turn(), Failure)
+        scene.loop.log = log
+        # The settings changed: the entry is no longer outward. The row was
+        # begun as outward, and only the intent still says so.
+        scene.tools.entries = outward_puts(scene.tools, False)
+        assert isinstance(await scene.turn(), TurnEnd)
+
+    events = played(scene, body)
+    assert result_of(events) == scene.row.result.output  # type: ignore[union-attr]
+    assert scene.row.action.outward is True
+    assert len(scene.world.started) == 1
+
+
+class TargetsElsewhere(Hooked):
+    """The world's tools, with a target that is not the one its plans give."""
+
+    def target(self, name: str, arguments: JsonObject) -> str:
+        del name, arguments
+        return "somewhere else"
+
+
+def test_a_plan_with_another_target_than_its_call_is_a_bug_and_nothing_starts() -> None:
+    scene = scene_of(asks(put("tea", "mint")))
+    scene.tools = TargetsElsewhere(scene.tools.inner)
+    scene.loop.tools = scene.tools
+
+    async def body(scene: Scene) -> None:
+        with pytest.raises(ValueError, match="has another target"):
+            await scene.turn()
+
+    events = played(scene, body)
+    assert of(events, "tool_intent") == []
+    assert scene.rows == {}
+    assert scene.world.started == []

@@ -25,6 +25,13 @@ _STOP = "stop"
 _STOP_WORDS = (_STOP, "/" + _STOP)
 _SOURCE = "Channel/terminal"
 _READ_BYTES = 65_536
+# Characters that move the cursor, hide text or reorder it. A newline and a
+# tab are kept, so a reply keeps its shape, and so are emoji and the
+# zero-width joiners they are made with.
+_CONTROLS = {
+    code for code in (*range(0x20), *range(0x7F, 0xA0)) if chr(code) not in "\n\t"
+}
+_DIRECTION = {0x061C, 0x200E, 0x200F, *range(0x202A, 0x202F), *range(0x2066, 0x206A)}
 
 
 class TerminalChannel:
@@ -115,14 +122,36 @@ class TerminalChannel:
         return DeliveryReceipt(at=utc_text(self._clock.now()))
 
     def show_line(self, text: str) -> None:
-        """Print one line of the app's own, such as a progress line."""
-        self._writer.write(text + "\n")
+        """Print one line of the app's own, such as a progress line.
+
+        Every text printed passes through `shown`, a reply's too.
+        """
+        self._writer.write(shown(text) + "\n")
         self._writer.flush()
 
     def show_prompt(self) -> None:
         """Print the prompt, to say the agent waits for you."""
         self._writer.write(PROMPT)
         self._writer.flush()
+
+
+def shown(text: str) -> str:
+    """Give the text with each control and direction character as an escape.
+
+    A control character below U+0020, but the newline and the tab, and one
+    from U+007F to U+009F, is shown as `\\x` and two hex digits. A direction
+    control is shown as `\\u` and four. Hex digits are small letters.
+    """
+    return "".join(_escaped(character) for character in text)
+
+
+def _escaped(character: str) -> str:
+    code = ord(character)
+    if code in _CONTROLS:
+        return f"\\x{code:02x}"
+    if code in _DIRECTION:
+        return f"\\u{code:04x}"
+    return character
 
 
 def read_lines(
