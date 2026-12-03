@@ -20,6 +20,10 @@ Two workers run at once: one for chats and jobs, and one for coding sessions, wh
 
 The sender sends the outbox's rows in order, one at a time. A send that fails is tried again later, and one that keeps failing is given up and logged. Each row has an id worked out from what it answers, so a reply put in twice, as after a kill, is kept once.
 
+## The terminal
+
+`lamplighter chat` attaches to the service when it runs, and `lamplighter code <repo> [--base REF] [--private]` only through it. The code command starts a coding chat on a new session and prints its id. The first line you type is the task, and it alone asks for the copy, as `/code` does on Telegram. A stop typed before it asks for nothing. Once that line is saved, carry the session on later with `lamplighter chat --session <id>`. While a run of the session is working, in either lane, an attached chat shows no prompt until the run ends.
+
 ## Telegram
 
 Only the account in `owner.toml` is answered. Messages from anyone else are dropped and counted in `status`.

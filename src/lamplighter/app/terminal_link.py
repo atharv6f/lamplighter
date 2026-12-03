@@ -4,11 +4,13 @@ import asyncio
 import dataclasses
 import logging
 from collections.abc import AsyncGenerator, Awaitable, Callable
+from contextlib import aclosing
 from dataclasses import dataclass
 from zoneinfo import ZoneInfo
 
 from lamplighter.adapters.socket_terminal import (
     VERSION,
+    CodeAsk,
     Hello,
     SocketChannel,
     StatusAsk,
@@ -37,7 +39,10 @@ from lamplighter.ports import (
     Inbox,
     Outbound,
     Outbox,
+    WorkspaceAsk,
+    WorkspaceRequest,
     is_id,
+    session_workspace_id,
 )
 
 OTHER_VERSION = (
@@ -56,9 +61,10 @@ class LinkParts:
 
     `is_working(session_id)` says whether a worker of either lane is
     carrying that session on now. `status()` gives the status text.
-    `refusing`, when set, is the text every hello is refused with, as in
-    safe mode. `jobs` tells a job's session, whose result waiting for a
-    terminal is named to any chat that attaches, with its time in `zone`.
+    `refusing`, when set, is the text every hello, undo and code ask is
+    refused with, as in safe mode. `jobs` tells a job's session, whose
+    result waiting for a terminal is named to any chat that attaches, with
+    its time in `zone`.
     `undo` answers a connection that asks for an undo, from its plan to its
     end.
     """
@@ -90,6 +96,8 @@ class TerminalLink:
     - A line is saved before its ack, as `take` saves it.
     - A question the session waits on is shown again to a chat that
       attaches, marked as a possible repeat.
+    - A chat that asks to code is attached to a new session, and the
+      first line typed in it, and no other, asks for the copy.
     - A `Failure` from a store, or an exception, ends `until_failed`, so
       the service ends with it. An undo's `Failure` is the exception: it
       is said to the chat that asked, as `undo` says.
@@ -163,6 +171,8 @@ class TerminalLink:
             return None
         if isinstance(first, UndoAsk):
             return await self._undo(connection, first)
+        if isinstance(first, CodeAsk):
+            return await self._code(connection, first)
         return await self._hello(connection, first)
 
     async def _undo(self, connection: TerminalConnection, ask: UndoAsk) -> None:
@@ -194,6 +204,38 @@ class TerminalLink:
                 await connection.refuse(known)
                 return None
             was_private = known
+        private = hello.private or was_private
+        return await self._attach(connection, session_id, private, None)
+
+    async def _code(
+        self, connection: TerminalConnection, ask: CodeAsk
+    ) -> Failure | None:
+        # The session is new, so the copy's id worked out from it names no
+        # copy yet. Whether the repository is in your settings is for the
+        # coding lane to say, as it is for every coding session.
+        session_id = self._parts.ids.new_id()
+        request = WorkspaceRequest(
+            repo=ask.repo,
+            base=ask.base,
+            head=None,
+            mode="code",
+            pull=None,
+            private=ask.private,
+            head_is_own=True,
+            job=None,
+        )
+        workspace = WorkspaceAsk(session_workspace_id(session_id), request)
+        return await self._attach(connection, session_id, ask.private, workspace)
+
+    async def _attach(
+        self,
+        connection: TerminalConnection,
+        session_id: str,
+        private: bool,
+        workspace: WorkspaceAsk | None,
+    ) -> Failure | None:
+        # `workspace` is the copy the first line typed asks for, if any.
+        parts = self._parts
         waiting = await self._results_waiting(session_id)
         if isinstance(waiting, Failure):
             return waiting
@@ -202,8 +244,8 @@ class TerminalLink:
         if session_id in self._attached:
             await connection.refuse(ATTACHED_ELSEWHERE)
             return None
-        private = hello.private or was_private
-        attached = _Attached(SocketChannel(session_id, private, connection), parts)
+        channel = SocketChannel(session_id, private, connection)
+        attached = _Attached(channel, parts, workspace)
         self._attached[session_id] = attached
         try:
             lines = (*_first_lines(private), *waiting)
@@ -296,18 +338,27 @@ class _Attached:
     # One attached chat as the sender and the intake use it. Satisfies
     # Channel: each message shown is followed by the prompt when the
     # session is not being carried on, so the prompt comes once the run's
-    # last message is shown.
+    # last message is shown. A coding chat's first message line carries
+    # the copy it asks for: that message starts the session's first run.
 
-    def __init__(self, channel: SocketChannel, parts: LinkParts) -> None:
+    def __init__(
+        self, channel: SocketChannel, parts: LinkParts, workspace: WorkspaceAsk | None
+    ) -> None:
         self.channel = channel
         self._parts = parts
+        self._workspace = workspace
 
     @property
     def capabilities(self) -> Capabilities:
         return self.channel.capabilities
 
-    def receive(self) -> AsyncGenerator[Inbound]:
-        return self.channel.receive()
+    async def receive(self) -> AsyncGenerator[Inbound]:
+        async with aclosing(self.channel.receive()) as typed:
+            async for inbound in typed:
+                if self._workspace is not None and inbound.kind == "message":
+                    inbound = dataclasses.replace(inbound, workspace=self._workspace)
+                    self._workspace = None
+                yield inbound
 
     async def ack(self, native_id: str) -> None:
         await self.channel.ack(native_id)

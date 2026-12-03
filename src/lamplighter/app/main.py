@@ -131,9 +131,11 @@ from lamplighter.app.chat import (
     Tooling,
     chat,
     run_spec,
+    service_frame_bytes,
 )
 from lamplighter.app.check_parts import CheckParts
 from lamplighter.app.checks import add_checks_parts, checks_command
+from lamplighter.app.code_commands import CodeParts, start_coding
 from lamplighter.app.code_revision import REPO_ROOT, code_revision
 from lamplighter.app.code_settings import CodeSettings, rules_of_repo
 from lamplighter.app.coding_parts import CodingBuild, CopyTooling
@@ -341,7 +343,7 @@ def main(argv: Sequence[str] | None = None, secrets: SecretStore | None = None) 
     # Taken out before anything is built, so nothing this process starts
     # can be given it.
     key_in_shell = os.environ.pop(ENV_KEY, None) is not None
-    if args.command in ("config", "chat", "loop"):
+    if args.command in ("config", "chat", "code", "loop"):
         return _without_draft(args, secrets, key_in_shell)
     if args.command in _NO_KEY_NO_STORE:
         return _NO_KEY_NO_STORE[args.command](args)
@@ -402,6 +404,18 @@ def _parser() -> argparse.ArgumentParser:
         "--private",
         action="store_true",
         help="use only models on this Mac, with web access off, from now on",
+    )
+    coding = commands.add_parser(
+        "code", help="change a repository of yours, in a copy, through the service"
+    )
+    coding.add_argument("repo", help="the repository's name in your settings")
+    coding.add_argument(
+        "--base", help="a branch, or a full commit id on one of your branches"
+    )
+    coding.add_argument(
+        "--private",
+        action="store_true",
+        help="use only models on this Mac, with web access off",
     )
     store = commands.add_parser("store", help="look after the saved state")
     actions = store.add_subparsers(dest="action", required=True)
@@ -743,7 +757,28 @@ def _without_draft(
     active = _active(args.config)
     if isinstance(active, Failure):
         return _failed(active)
+    if args.command == "code":
+        # Only the service reads the key: the command just talks to it.
+        return asyncio.run(
+            start_coding(args.repo, args.base, args.private, code_parts(active))
+        )
     return _keyed(args, active, secrets, key_in_shell)
+
+
+def code_parts(config: Config) -> CodeParts:
+    """Build the code command on this terminal and the service's socket."""
+    clock, ids = SystemClock(), SystemIds()
+
+    def terminal(session_id: str) -> TerminalChannel:
+        return TerminalChannel(session_id, clock, ids, sys.stdin.fileno(), sys.stdout)
+
+    return CodeParts(
+        socket=Path(config.store.dir) / SOCKET_FILE,
+        terminal=terminal,
+        writer=sys.stdout,
+        errors=sys.stderr,
+        frame_bytes=service_frame_bytes(config),
+    )
 
 
 def _active(settings: Path) -> Config | Failure:

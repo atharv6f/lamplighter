@@ -111,7 +111,7 @@ uv run lamplighter service resume     # leave safe mode, and restart
 uv run lamplighter service uninstall  # stop the agents and remove them
 ```
 
-A terminal chat attaches to the running service, so `lamplighter chat` works the same with the service up. `[service]` in `lamplighter.toml` caps each UTC day's spend and runs. The log is `~/Library/Logs/Lamplighter/service.log`.
+A terminal chat attaches to the running service, so `lamplighter chat` works the same with the service up. `lamplighter code <repo>` starts a coding chat on a new session, through the service only: the first line you type is the task, worked on in a copy of the repository named `<repo>` in your code settings. `--base REF` starts the copy at that branch, or at a full commit id on one of your branches, and `--private` keeps the session on this Mac. With the service down it is refused. `[service]` in `lamplighter.toml` caps each UTC day's spend and runs. The log is `~/Library/Logs/Lamplighter/service.log`.
 
 On Telegram, `/new` starts a session, `/code <repo> <task>` starts a coding session in a copy of that repository (one it cannot make is refused, and takes no more messages until `/new` or another `/code`), `/status` shows the status and `/stop` stops the run. A question for your yes has buttons. One that cannot be undone, sends off the Mac after the session read text from outside, or sets up a job shows a four-digit code to type instead.
 

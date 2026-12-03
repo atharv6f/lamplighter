@@ -6,6 +6,7 @@ import json
 import signal
 from collections.abc import Callable
 from contextlib import aclosing
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TextIO, cast
 
@@ -23,6 +24,15 @@ NO_STATUS = "The service did not give its status within 10 seconds."
 _KINDS = ("reply", "notice", "approval_request")
 
 
+@dataclass(frozen=True)
+class Unanswered:
+    """The service took the connection, then closed it with no answer it reads.
+
+    A service of an older version does so with a first frame it does not
+    know, and one that refuses another user does so too.
+    """
+
+
 async def attach(
     path: Path,
     session_id: str | None,
@@ -37,34 +47,52 @@ async def attach(
     With no session id the service starts a new one, and its id is shown.
     `frame_bytes` is the longest frame the service may send.
     """
+    hello: dict[str, JsonValue] = {
+        "v": VERSION,
+        "type": "hello",
+        "session": session_id,
+        "private": private,
+    }
+    talked = await attach_with(path, hello, terminal, writer, errors, frame_bytes)
+    # A chat runs by itself when the service takes it or not.
+    return None if isinstance(talked, Unanswered) else talked
+
+
+async def attach_with(
+    path: Path,
+    first: dict[str, JsonValue],
+    terminal: Callable[[str], TerminalChannel],
+    writer: TextIO,
+    errors: TextIO,
+    frame_bytes: int,
+) -> int | Unanswered | None:
+    """Send `first`, then talk to the session the service attaches.
+
+    None means no service could be reached, and `Unanswered` that one was
+    and did not take `first`. A first frame that names no session gets a
+    new one, whose id is shown. A refusal is shown, and gives 1.
+    """
     try:
         reader, sending = await asyncio.open_unix_connection(path, limit=frame_bytes)
     except OSError:
         # No file, no process behind it, or not ours to open.
         return None
     try:
-        hello: dict[str, JsonValue] = {
-            "v": VERSION,
-            "type": "hello",
-            "session": session_id,
-            "private": private,
-        }
-        if not await write_frame(sending, hello):
-            return None
-        first = await read_frame(reader)
-        if first is None:
-            # The service closed with no answer, as it does for another user.
-            return None
-        if first.get("type") == "refused":
-            errors.write(f"{_text(first)}\n")
+        if not await write_frame(sending, first):
+            return Unanswered()
+        answer = await read_frame(reader)
+        if answer is None:
+            return Unanswered()
+        if answer.get("type") == "refused":
+            errors.write(f"{_text(answer)}\n")
             return 1
-        attached = first.get("session")
-        if first.get("type") != "attached" or not isinstance(attached, str):
-            return None
-        if session_id is None:
+        attached = answer.get("session")
+        if answer.get("type") != "attached" or not isinstance(attached, str):
+            return Unanswered()
+        if first.get("session") is None:
             writer.write(f"Session {attached}\n")
         chat = _Chat(attached, terminal(attached), reader, sending)
-        for line in _lines(first):
+        for line in _lines(answer):
             chat.terminal.show_line(line)
         return await chat.talk()
     finally:

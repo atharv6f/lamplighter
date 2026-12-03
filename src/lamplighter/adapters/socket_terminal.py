@@ -82,9 +82,25 @@ class UndoAsk:
     all: bool
 
 
-type FirstFrame = Hello | StatusAsk | UndoAsk
+@dataclass(frozen=True)
+class CodeAsk:
+    """A first frame that asks for a coding chat on a new session.
+
+    `repo` names a repository of your settings, and `base` a branch or a
+    commit of it, or is None for its default branch. `private` keeps the
+    session, and so its copy, on this Mac.
+    """
+
+    v: int
+    repo: str
+    base: str | None
+    private: bool
+
+
+type FirstFrame = Hello | StatusAsk | UndoAsk | CodeAsk
 
 _UNDO_KEYS = {"v", "type", "session", "run", "and_later", "effect", "all"}
+_CODE_KEYS = {"v", "type", "repo", "base", "private"}
 
 
 def read_peer_uid(connected: socket.socket) -> int | None:
@@ -242,7 +258,7 @@ class TerminalConnection:
         return self._writer.is_closing()
 
     async def first(self) -> FirstFrame | None:
-        """Give the first frame: a hello, a status or an undo_plan, else None."""
+        """Give the first frame: hello, status, undo_plan or code, else None."""
         frame = await self.read_frame()
         if frame is None:
             return None
@@ -253,6 +269,8 @@ class TerminalConnection:
             return StatusAsk(v)
         if frame.get("type") == "undo_plan":
             return _undo_ask(v, frame)
+        if frame.get("type") == "code":
+            return _code_ask(v, frame)
         if frame.get("type") != "hello":
             return None
         if v != VERSION:
@@ -461,6 +479,22 @@ def _undo_ask(v: int, frame: dict[str, JsonValue]) -> UndoAsk | None:
     ):
         return None
     return UndoAsk(v, session, run, and_later, effect, every)
+
+
+def _code_ask(v: int, frame: dict[str, JsonValue]) -> CodeAsk | None:
+    if v != VERSION:
+        # Another version's ask may hold other fields: it is refused for
+        # its version alone.
+        return CodeAsk(v, "", None, False)
+    repo, base, private = frame.get("repo"), frame.get("base"), frame.get("private")
+    if (
+        set(frame) != _CODE_KEYS
+        or not isinstance(repo, str)
+        or not (base is None or isinstance(base, str))
+        or not isinstance(private, bool)
+    ):
+        return None
+    return CodeAsk(v, repo, base, private)
 
 
 async def _within(work: Awaitable[None], clock: Clock) -> bool:

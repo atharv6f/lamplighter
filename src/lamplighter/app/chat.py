@@ -130,6 +130,11 @@ _FIRST_COMMAND_MS = 5_000
 _ESCAPED_BYTES = 8
 
 
+def service_frame_bytes(config: Config) -> int:
+    """Give the longest frame the service may send a chat attached to it."""
+    return _ESCAPED_BYTES * config.store.max_record_bytes
+
+
 @dataclass(frozen=True)
 class Stores:
     """The stores on one opened store file, and how to close that file.
@@ -258,7 +263,7 @@ def chat(
             parts.terminal,
             parts.writer,
             parts.errors,
-            _ESCAPED_BYTES * config.store.max_record_bytes,
+            service_frame_bytes(config),
         )
     )
     if attached is not None:
