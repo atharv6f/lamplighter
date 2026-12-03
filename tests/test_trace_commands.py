@@ -320,7 +320,7 @@ def test_the_report_prints_the_day_from_the_store(
         "  Candidate: none.",
         "  Held-out uses: 0 in all, 0 this month of 4, 0 since the last refresh of 10.",
         "  Loop spend this month: $0.00 of $40.",
-        "  Failure cases not tagged: 0.",
+        "  Failure cases not tagged: 0. Unmeasured skills in use: none.",
     ]
     # No label was ever kept, so the audit is due.
     start = lines.index("Checks:")

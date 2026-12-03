@@ -1709,6 +1709,7 @@ async def _loop_lines(
         rule=read_rollout_rule(REPO_ROOT / "bench" / "rollout_rule.toml"),
         jobs=ledger,
         log=log,
+        configs=config_store(config.store.dir),
     )
     return await loop_section(parts, day)
 
