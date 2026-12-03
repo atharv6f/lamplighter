@@ -394,6 +394,9 @@ def intake_of(setting: Setting, told: Told, woken: list[int]) -> ChatIntake:
     async def status() -> str:
         return "Made-up status."
 
+    async def workspaces() -> str:
+        return "Made-up workspaces."
+
     log = InMemoryEventLog({}, 20_000)
     return ChatIntake(
         # The intake of a chat calls only ack on its channel.
@@ -405,6 +408,7 @@ def intake_of(setting: Setting, told: Told, woken: list[int]) -> ChatIntake:
         wake=lambda: woken.append(1),
         tell=told.tell,
         status=status,
+        workspaces=workspaces,
         roots=SessionRoots(log),
     )
 

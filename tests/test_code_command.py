@@ -26,6 +26,7 @@ from lamplighter.app.safe_mode import SAFE_NOTICE
 from lamplighter.app.service import run_service
 from lamplighter.app.socket_client import attach
 from lamplighter.app.terminal_link import OTHER_VERSION
+from lamplighter.core import NO_CODE_SETTINGS
 from lamplighter.ports import (
     JsonValue,
     WorkspaceAsk,
@@ -384,3 +385,17 @@ def test_a_chat_on_a_coding_session_at_work_gets_no_prompt_until_its_answer(
     session = screen.getvalue().splitlines()[0].removeprefix("Session ")
     copy = session_workspace_id(session)
     assert later.getvalue() == f"{passed_in_copy('Answer 1.', copy)}\n> "
+
+
+def test_main_refuses_code_list_with_a_base_or_with_no_code_settings(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    settings = settings_for(tmp_path)
+    put_in_use(settings)
+    argv = ["--config", str(settings), "code", "list"]
+    assert main([*argv, "--private"]) == 2
+    assert main([*argv, "--base", "main"]) == 2
+    said = "lamplighter code list takes no --base or --private.\n"
+    assert capsys.readouterr().err == said * 2
+    assert main(argv) == 1
+    assert capsys.readouterr().err == f"{NO_CODE_SETTINGS}\n"

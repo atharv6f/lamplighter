@@ -21,6 +21,7 @@ _COMMANDS = {
     "Stop": "stop",
     "/status": "status",
     "/new": "new",
+    "/workspaces": "workspaces",
 }
 _PRESS = re.compile(r"([yn]):([0-9a-f]{16})")
 # Any of these says the text is not your own words.

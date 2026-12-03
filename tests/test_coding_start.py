@@ -974,19 +974,29 @@ def test_a_pending_undo_with_no_message_is_carried_in_the_copy(
         (UNDO_PLANNED, {"plan": plan, "plan_hash": "b" * 64}, None),
     ]
     at = utc_text(loop.clock.now())
-    saved = tuple(
-        NewEvent(kind, READ_VERSION.get(kind, 1), payload, at, run_id=run_id)
-        for kind, payload, run_id in shapes
-    )
 
-    async def scenario() -> TurnEnd | HeldBack | CodingTurn | Failure | None:
-        assert not isinstance(await loop.log.append("sess-a", saved, 0), Failure)
-        events = await loop.events("sess-a")
+    async def scenario(
+        session_id: str, shapes: list[tuple[str, JsonObject, str | None]]
+    ) -> tuple[object, dict[str, str]]:
+        saved = tuple(
+            NewEvent(kind, READ_VERSION.get(kind, 1), payload, at, run_id=run_id)
+            for kind, payload, run_id in shapes
+        )
+        assert not isinstance(await loop.log.append(session_id, saved, 0), Failure)
+        events = await loop.events(session_id)
         starts = CodingStarts(parts, ReadySessions())
-        return await starts.turn_of("sess-a", events, (), SPEC, loop.deps, copies)
+        turn = await starts.turn_of(session_id, events, (), SPEC, loop.deps, copies)
+        return turn, starts.holders()
 
-    # The undo puts back the copy's files, so its turn is in the copy.
-    assert isinstance(asyncio.run(scenario()), CodingTurn)
+    # The undo puts back the copy's files, so its turn is in the copy. No
+    # run is open, so the copy is held by none.
+    turn, holders = asyncio.run(scenario("sess-a", shapes))
+    assert isinstance(turn, CodingTurn)
+    assert holders == {}
+    # A turn of a run still open holds the copy from its start.
+    turn, holders = asyncio.run(scenario("sess-b", shapes[:2]))
+    assert isinstance(turn, CodingTurn)
+    assert holders == {ASK.workspace_id: "sess-b"}
 
 
 def test_a_stop_waits_while_a_whole_reply_needs_its_copy(tmp_path: Path) -> None:

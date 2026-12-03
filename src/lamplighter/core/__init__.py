@@ -243,6 +243,7 @@ from lamplighter.core.usable_reply import ReplyReason, ReplyVerdict, judge_reply
 from lamplighter.core.wilson import wilson_bounds, wilson_text
 from lamplighter.core.worker import Worker, WorkerParts
 from lamplighter.core.worker_queue import ReadySessions
+from lamplighter.core.workspace_list import workspaces_text
 
 __all__ = [
     "NO_CODE_SETTINGS",
@@ -464,6 +465,7 @@ __all__ = [
     "memory_specs",
     "secret_shape",
     "with_memory",
+    "workspaces_text",
     "described",
     "Asking",
     "Health",

@@ -22,7 +22,7 @@ The sender sends the outbox's rows in order, one at a time. A send that fails is
 
 ## The terminal
 
-`lamplighter chat` attaches to the service when it runs, and `lamplighter code <repo> [--base REF] [--private]` only through it. The code command starts a coding chat on a new session and prints its id. The first line you type is the task, and it alone asks for the copy, as `/code` does on Telegram. A stop typed before it asks for nothing. Once that line is saved, carry the session on later with `lamplighter chat --session <id>`. While a run of the session is working, in either lane, an attached chat shows no prompt until the run ends.
+`lamplighter chat` attaches to the service when it runs, and `lamplighter code <repo> [--base REF] [--private]` only through it. The code command starts a coding chat on a new session and prints its id. The first line you type is the task, and it alone asks for the copy, as `/code` does on Telegram. A stop typed before it asks for nothing. Once that line is saved, carry the session on later with `lamplighter chat --session <id>`. While a run of the session is working, in either lane, an attached chat shows no prompt until the run ends. `lamplighter code list` reads the copies itself, and asks the service which session's open run holds each one: with the service down none does. In safe mode, and while the service is starting, before it has read the runs a kill left open, it is refused.
 
 ## Telegram
 
@@ -34,6 +34,7 @@ Only the account in `owner.toml` is answered. Messages from anyone else are drop
 | `/new` | A new session, from your next message on |
 | `/code <repo> <task>` | A new coding session, as `/new` makes one, whose first message is the task, in a copy of the repository named `<repo>` in your code settings. Your next messages go to it. With no code settings, or a name not in them, it is refused and takes no more messages: each message after is answered that it was not read, until `/new` or another `/code` |
 | `/status` | The status text |
+| `/workspaces` | The list of copies, as `lamplighter code list` gives it, with the session whose open run holds each one. In safe mode it lists none, since which runs hold a copy is read only once the service runs them |
 | `/stop` | Stops the run that is working |
 
 A question for your yes comes with the buttons `Yes` and `No`. Pressing a button answers it. A typed `yes` or `no` answers nothing: you are told to use the buttons, since a typed word is easy to send by mistake. Any other message sets the question aside, and the run carries on with your message.

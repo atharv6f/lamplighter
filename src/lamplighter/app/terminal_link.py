@@ -12,6 +12,7 @@ from lamplighter.adapters.socket_terminal import (
     VERSION,
     CodeAsk,
     Hello,
+    HoldersAsk,
     SocketChannel,
     StatusAsk,
     TerminalConnection,
@@ -52,6 +53,10 @@ OTHER_VERSION = (
 BAD_ID = "The session id {session_id!r} breaks the id rule."
 ON_TELEGRAM = "This session is on Telegram. Carry it on there."
 ATTACHED_ELSEWHERE = "Another terminal is attached to this session."
+HOLDERS_UNKNOWN = (
+    "The workspaces are not listed until the service has read which runs"
+    " hold them, which it does not do in safe mode."
+)
 _log = logging.getLogger(__name__)
 
 
@@ -61,12 +66,13 @@ class LinkParts:
 
     `is_working(session_id)` says whether a worker of either lane is
     carrying that session on now. `status()` gives the status text.
-    `refusing`, when set, is the text every hello, undo and code ask is
-    refused with, as in safe mode. `jobs` tells a job's session, whose
+    `refusing`, when set, is the text every hello, undo, code and holders
+    ask is refused with, as in safe mode. `jobs` tells a job's session, whose
     result waiting for a terminal is named to any chat that attaches, with
     its time in `zone`.
     `undo` answers a connection that asks for an undo, from its plan to its
-    end.
+    end. `holders()` gives each copy an open run holds, by its id, with that
+    run's session, or None while that is not known.
     """
 
     log: EventLog
@@ -84,6 +90,7 @@ class LinkParts:
     jobs: JobSessions
     zone: ZoneInfo
     undo: Callable[[TerminalConnection, UndoAsk], Awaitable[None]]
+    holders: Callable[[], dict[str, str] | None]
 
 
 class TerminalLink:
@@ -169,11 +176,21 @@ class TerminalLink:
         if self._parts.refusing is not None:
             await connection.refuse(self._parts.refusing)
             return None
+        if isinstance(first, HoldersAsk):
+            await self._holders(connection)
+            return None
         if isinstance(first, UndoAsk):
             return await self._undo(connection, first)
         if isinstance(first, CodeAsk):
             return await self._code(connection, first)
         return await self._hello(connection, first)
+
+    async def _holders(self, connection: TerminalConnection) -> None:
+        holders = self._parts.holders()
+        if holders is None:
+            await connection.refuse(HOLDERS_UNKNOWN)
+        else:
+            await connection.answer_holders(holders)
 
     async def _undo(self, connection: TerminalConnection, ask: UndoAsk) -> None:
         task = asyncio.current_task()

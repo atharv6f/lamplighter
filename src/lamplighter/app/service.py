@@ -48,7 +48,7 @@ from lamplighter.app.safe_mode import SAFE_NOTICE, clear_starts, count_start
 from lamplighter.app.service_status import StatusParts, status_of
 from lamplighter.app.service_undo import answer_undo
 from lamplighter.app.single_instance import lock_store
-from lamplighter.app.terminal_link import LinkParts, TerminalLink
+from lamplighter.app.terminal_link import HOLDERS_UNKNOWN, LinkParts, TerminalLink
 from lamplighter.app.ticker import TickerParts, run_ticker
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.app.worker_lanes import WorkerLanes, working_sessions
@@ -87,6 +87,7 @@ from lamplighter.core import (
     run_chat_intake,
     run_safe_intake,
     undo_deps,
+    workspaces_text,
 )
 from lamplighter.ports import (
     BlobStore,
@@ -374,6 +375,9 @@ class _Service:
         # undo waits for them.
         self._undo: UndoDeps | None = None
         self._workers_made = asyncio.Event()
+        # Set once the workers have noted the runs a kill left open, which
+        # hold their copies from before this start. Never set in safe mode.
+        self._open_runs_noted = False
         # Made at the start, when it is known whether it is in safe mode.
         self._link: TerminalLink | None = None
         self._safe = False
@@ -463,7 +467,29 @@ class _Service:
             jobs=self._job_sessions,
             zone=self._zone,
             undo=self._answer_undo,
+            holders=self._holders,
         )
+
+    def _holders(self) -> dict[str, str] | None:
+        # Each copy an open run holds, with its session, or None while that
+        # is not known: before the open runs are noted, and in safe mode.
+        workers = self._workers
+        if not self._open_runs_noted or workers is None:
+            return None
+        return workers.holders()
+
+    async def _workspaces(self) -> str:
+        coding = self._parts.coding
+        if isinstance(coding, NoCoding):
+            return coding.reason
+        holders = self._holders()
+        if holders is None:
+            return HOLDERS_UNKNOWN
+        infos = await coding.workspace.workspaces()
+        if isinstance(infos, Failure):
+            _log.warning("The workspaces could not be listed: %s", infos.message)
+            return f"The workspaces could not be listed: {infos.message}"
+        return workspaces_text(infos, holders)
 
     async def _answer_undo(self, connection: TerminalConnection, ask: UndoAsk) -> None:
         await self._workers_made.wait()
@@ -511,6 +537,7 @@ class _Service:
         # outbox gives the oldest rows first, so they still go before any new.
         marked = await workers.mark_unfinished()
         if marked is None:
+            self._open_runs_noted = True
             marked = await self._jobs.begin()
         if marked is not None:
             return _store_failed(marked)
@@ -755,6 +782,7 @@ class _Service:
             wake=(lambda: None) if workers is None else workers.wake,
             tell=telegram.tell,
             status=lambda: self._status(safe, leaves_mac=True),
+            workspaces=self._workspaces,
             roots=SessionRoots(stores.log),
         )
 

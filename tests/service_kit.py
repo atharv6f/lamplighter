@@ -100,6 +100,11 @@ class HeldModel(ModelByRequest):
         if self._released is not None:
             self._released.set()
 
+    def hold_again(self) -> None:
+        """Hold the next calls, as at the start, in a new event loop."""
+        self._held = True
+        self._released = None
+
     async def stream(self, request: ModelRequest) -> AsyncGenerator[ModelEvent]:
         self.begun += 1
         if self._held:

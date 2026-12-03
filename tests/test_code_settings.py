@@ -240,6 +240,7 @@ def test_a_remote_needs_an_author(home: Home) -> None:
         ({"name": "Notes"}, "a name is 1 to 40 of a-z"),
         ({"name": "1notes"}, "a name is 1 to 40 of a-z"),
         ({"name": "n" * 41}, "a name is 1 to 40 of a-z"),
+        ({"name": "list"}, "'list': lamplighter code takes that name as a command"),
         ({"path": "code/notes-app"}, "path must start with ~/ or /"),
         ({"path": "~/code"}, "holds no .git"),
         ({"default_branch": "a..b"}, "is not a branch name"),

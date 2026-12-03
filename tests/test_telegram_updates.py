@@ -104,6 +104,7 @@ def test_a_message_from_you_with_no_text_is_answered_by_the_adapter(
         ("/status@made_up_lamp_bot", "status"),
         ("/new", "new"),
         (" /new@made_up_lamp_bot ", "new"),
+        ("/workspaces", "workspaces"),
         ("/code shop Add a discount.", "code"),
         ("/code@made_up_lamp_bot shop\nAdd a discount.", "code"),
         ("/code", "code"),

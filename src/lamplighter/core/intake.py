@@ -37,8 +37,9 @@ _log = logging.getLogger(__name__)
 class ChatIntake:
     """What the intake of a channel whose chats are not sessions uses.
 
-    `tell` sends a line straight to the chat, not through the outbox, and
-    `status` gives the status text. `roots` reads from `log`.
+    `tell` sends a line straight to the chat, not through the outbox,
+    `status` gives the status text and `workspaces` the list of
+    workspaces. `roots` reads from `log`.
     """
 
     channel: Channel
@@ -49,6 +50,7 @@ class ChatIntake:
     wake: Callable[[], None]
     tell: Callable[[str], Awaitable[None]]
     status: Callable[[], Awaitable[str]]
+    workspaces: Callable[[], Awaitable[str]]
     roots: SessionRoots
 
 
@@ -128,7 +130,8 @@ async def take_from_chat(inbound: Inbound, intake: ChatIntake) -> Failure | None
     says so. `/code <repo> <task>` saves a new current session too, whose
     first message is the task, asking for a copy of the repository, saved
     as `take` saves it; with no repository or no task it is confirmed and
-    answered with how to write it. `/status` answers, then confirms it.
+    answered with how to write it. `/status` and `/workspaces` answer with
+    their text, then confirm it.
     Anything else is routed to its session, then saved as `take` saves
     it. A press of a question that is not open is confirmed, dropped and
     answered.
@@ -150,8 +153,9 @@ async def take_from_chat(inbound: Inbound, intake: ChatIntake) -> Failure | None
         return None
     if inbound.kind == "command" and inbound.command == "code":
         return await _start_coding(inbound, intake)
-    if inbound.kind == "command" and inbound.command == "status":
-        await intake.tell(await intake.status())
+    answer = _answer_of(inbound, intake)
+    if answer is not None:
+        await intake.tell(await answer())
         await channel.ack(inbound.native_id)
         return None
     routed = await route(inbound, intake.routes)
@@ -165,6 +169,19 @@ async def take_from_chat(inbound: Inbound, intake: ChatIntake) -> Failure | None
     if isinstance(steered, Failure):
         return steered
     return await take(steered, intake.inbox, channel, intake.running, intake.wake)
+
+
+def _answer_of(
+    inbound: Inbound, intake: ChatIntake
+) -> Callable[[], Awaitable[str]] | None:
+    # The command answered with a text and nothing else, if it is one.
+    if inbound.kind != "command":
+        return None
+    if inbound.command == "status":
+        return intake.status
+    if inbound.command == "workspaces":
+        return intake.workspaces
+    return None
 
 
 async def _start_coding(inbound: Inbound, intake: ChatIntake) -> Failure | None:
@@ -220,14 +237,15 @@ async def run_safe_intake(intake: ChatIntake, notice: str) -> Failure | None:
 
     In safe mode nothing runs, so each message from you is saved for later
     and told why nothing answers it. `/status` gets only the status, which
-    says safe mode in its first line.
+    says safe mode in its first line, and `/workspaces` only its answer,
+    which says why it lists none.
     """
     async with aclosing(intake.channel.receive()) as arriving:
         async for inbound in arriving:
             failed = await take_from_chat(inbound, intake)
             if failed is not None:
                 return failed
-            is_status = inbound.kind == "command" and inbound.command == "status"
-            if inbound.sender.verified and not is_status:
+            answered = _answer_of(inbound, intake) is not None
+            if inbound.sender.verified and not answered:
                 await intake.tell(notice)
     return None

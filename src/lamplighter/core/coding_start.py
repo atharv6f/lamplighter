@@ -88,9 +88,8 @@ class NoCoding:
 
 @dataclass(frozen=True, slots=True)
 class CodingTurn:
-    """A coding session's next turn: its copy, and the spec and ports it runs on."""
+    """A coding session's next turn in its copy: the spec and ports it runs on."""
 
-    handle: WorkspaceHandle
     spec: RunSpec
     deps: Deps
 
@@ -182,6 +181,10 @@ class CodingStarts:
         if ask is not None and open_run_id(events) is not None:
             self._holders[ask.workspace_id] = session_id
 
+    def holders(self) -> dict[str, str]:
+        """Give each copy an open run holds, by its id, with that run's session."""
+        return dict(self._holders)
+
     def holds_back(self, session_id: str, rows: Sequence[InboxEntry]) -> bool:
         """Say whether the session's pending rows must leave it where it is.
 
@@ -236,22 +239,15 @@ class CodingStarts:
                 return ended
         return await self._in_copy(asked)
 
-    def after_turn(
-        self,
-        session_id: str,
-        handle: WorkspaceHandle | None,
-        turned: TurnEnd | Waiting | None,
-    ) -> None:
-        """Note whether the session's run holds its copy, and free what waited on it.
+    def after_turn(self, session_id: str, turned: TurnEnd | Waiting | None) -> None:
+        """Free the copy of a run that ended, and what waited on it.
 
-        A run that waits for your answer is still open and holds its copy.
-        One that ended holds nothing, and each session that waited for it
-        is no longer held back: its pending row makes it ready at the next
-        pick. A turn with nothing to do changes neither.
+        A run holds its copy from the start of its turn in it. One that
+        waits for your answer is still open and keeps holding it. One that
+        ended holds nothing, and each session that waited for it is no
+        longer held back: its pending row makes it ready at the next pick.
         """
-        if isinstance(turned, Waiting) and handle is not None:
-            self._holders[handle.workspace_id] = session_id
-        elif isinstance(turned, TurnEnd):
+        if isinstance(turned, TurnEnd):
             self._holders = {
                 held: holder
                 for held, holder in self._holders.items()
@@ -297,6 +293,10 @@ class CodingStarts:
             if isinstance(turn, Failure):
                 return await self._failed(asked, turn)
             self._failures.pop(asked.session_id, None)
+            if _has_a_run(asked.view, asked.rows):
+                # The run holds the copy from its turn's start, so the list
+                # of workspaces names the session at work.
+                self._holders[copy.workspace_id] = asked.session_id
             return turn
         if isinstance(copy, Busy):
             self._waiting_for[asked.session_id] = copy.holder
@@ -370,7 +370,13 @@ def _turn_in(
     coding = coding_spec(spec, handle, rules, parts.limits, ports.wall)
     # The run saves and marks its copy through the workspace that made it.
     deps = replace(ports.deps, workspace=parts.workspace)
-    return CodingTurn(handle, coding, deps)
+    return CodingTurn(coding, deps)
+
+
+def _has_a_run(view: RunView, rows: Sequence[InboxEntry]) -> bool:
+    # A run is open, or a message starts one. A turn that only finishes a
+    # pending undo works in the copy with no run, so it holds nothing.
+    return view.run_id is not None or any(row.inbound.kind == "message" for row in rows)
 
 
 def _starts_nothing(view: RunView, rows: Sequence[InboxEntry]) -> bool:

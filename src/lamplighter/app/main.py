@@ -135,7 +135,7 @@ from lamplighter.app.chat import (
 )
 from lamplighter.app.check_parts import CheckParts
 from lamplighter.app.checks import add_checks_parts, checks_command
-from lamplighter.app.code_commands import CodeParts, start_coding
+from lamplighter.app.code_commands import CodeParts, list_workspaces, start_coding
 from lamplighter.app.code_revision import REPO_ROOT, code_revision
 from lamplighter.app.code_settings import CodeSettings, rules_of_repo
 from lamplighter.app.coding_parts import CodingBuild, CopyTooling
@@ -408,7 +408,10 @@ def _parser() -> argparse.ArgumentParser:
     coding = commands.add_parser(
         "code", help="change a repository of yours, in a copy, through the service"
     )
-    coding.add_argument("repo", help="the repository's name in your settings")
+    coding.add_argument(
+        "repo",
+        help="the repository's name in your settings, or list to list the workspaces",
+    )
     coding.add_argument(
         "--base", help="a branch, or a full commit id on one of your branches"
     )
@@ -759,10 +762,22 @@ def _without_draft(
         return _failed(active)
     if args.command == "code":
         # Only the service reads the key: the command just talks to it.
-        return asyncio.run(
-            start_coding(args.repo, args.base, args.private, code_parts(active))
-        )
+        return _code(args, active)
     return _keyed(args, active, secrets, key_in_shell)
+
+
+def _code(args: argparse.Namespace, config: Config) -> int:
+    parts = code_parts(config)
+    if args.repo != "list":
+        return asyncio.run(start_coding(args.repo, args.base, args.private, parts))
+    if args.base is not None or args.private:
+        print("lamplighter code list takes no --base or --private.", file=sys.stderr)
+        return 2
+    if config.code is None:
+        print(NO_CODE_SETTINGS, file=sys.stderr)
+        return 1
+    workspace = code_workspace(config, config.code, SystemClock())
+    return asyncio.run(list_workspaces(workspace, parts))
 
 
 def code_parts(config: Config) -> CodeParts:
@@ -1289,15 +1304,7 @@ def coding_build(
     if code is None:
         return NoCoding(NO_CODE_SETTINGS)
     rules = {repo.name: rules_of_repo(repo, code) for repo in code.repos}
-    repos = {
-        repo.name: GitRepo(repo.name, repo.path, repo.default_branch, rules[repo.name])
-        for repo in code.repos
-    }
-
-    def walls(wall: CopyWall) -> Executor:
-        return copy_executor(config, clock, wall)
-
-    workspace = GitWorkspace(code.dir, repos, code.git, code.uv, copy_path(code), walls)
+    workspace = code_workspace(config, code, clock)
     limits = CodingLimits(
         code.max_steps, code.max_seconds, code.max_tokens, code.max_micro_dollars
     )
@@ -1319,6 +1326,21 @@ def coding_build(
         copy_tooling(clock, closed_web(), workspace),
         functools.partial(git_problem, code.git),
     )
+
+
+def code_workspace(config: Config, code: CodeSettings, clock: Clock) -> GitWorkspace:
+    """Build the copies of the repositories in `code`, each behind its own wall."""
+    repos = {
+        repo.name: GitRepo(
+            repo.name, repo.path, repo.default_branch, rules_of_repo(repo, code)
+        )
+        for repo in code.repos
+    }
+
+    def walls(wall: CopyWall) -> Executor:
+        return copy_executor(config, clock, wall)
+
+    return GitWorkspace(code.dir, repos, code.git, code.uv, copy_path(code), walls)
 
 
 def copy_path(code: CodeSettings) -> str:

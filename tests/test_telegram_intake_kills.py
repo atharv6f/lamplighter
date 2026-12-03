@@ -235,6 +235,7 @@ async def one_life(
         wake=lambda: None,
         tell=channel.tell,
         status=status,
+        workspaces=status,
         roots=SessionRoots(log),
     )
     try:

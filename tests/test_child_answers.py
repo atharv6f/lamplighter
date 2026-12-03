@@ -244,5 +244,6 @@ def _chat_intake(loop: Loop, conversations: InMemoryConversations) -> ChatIntake
         wake=lambda: None,
         tell=tell,
         status=status,
+        workspaces=status,
         roots=SessionRoots(loop.log),
     )

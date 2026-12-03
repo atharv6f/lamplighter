@@ -26,11 +26,19 @@ _KINDS = ("reply", "notice", "approval_request")
 
 @dataclass(frozen=True)
 class Unanswered:
-    """The service took the connection, then closed it with no answer it reads.
+    """The service took the connection, then gave no answer that reads.
 
-    A service of an older version does so with a first frame it does not
-    know, and one that refuses another user does so too.
+    A service of an older version closes with a first frame it does not
+    know, and one that refuses another user closes too. A stuck one gives
+    nothing within an ask's bound.
     """
+
+
+@dataclass(frozen=True)
+class Refused:
+    """The service refused an ask, and said why in `text`."""
+
+    text: str
 
 
 async def attach(
@@ -128,6 +136,39 @@ async def ask_status(path: Path, frame_bytes: int) -> str | None:
         return None
     # A refusal, such as of another version, comes from a running service.
     return _text(answer)
+
+
+async def ask_holders(
+    path: Path, frame_bytes: int
+) -> dict[str, str] | Refused | Unanswered | None:
+    """Give each copy an open run holds, with its session, as the service says.
+
+    None means no service could be reached, so no run is open. A service
+    that refuses the ask, as in safe mode, gives its refusal. One that
+    closes, gives an answer that does not read, or gives none within ten
+    seconds gives `Unanswered`.
+    """
+    try:
+        reader, sending = await asyncio.open_unix_connection(path, limit=frame_bytes)
+    except OSError:
+        return None
+    try:
+        if not await write_frame(sending, {"v": VERSION, "type": "holders"}):
+            return Unanswered()
+        answer = await asyncio.wait_for(read_frame(reader), STATUS_S)
+    except TimeoutError:
+        return Unanswered()
+    finally:
+        sending.close()
+        with contextlib.suppress(OSError):
+            await sending.wait_closed()
+    if answer is not None and answer.get("type") == "refused":
+        return Refused(_text(answer))
+    held = None if answer is None else answer.get("holders")
+    if answer is None or answer.get("type") != "holders" or not isinstance(held, dict):
+        return Unanswered()
+    holders = {key: value for key, value in held.items() if isinstance(value, str)}
+    return holders if len(holders) == len(held) else Unanswered()
 
 
 class _Chat:

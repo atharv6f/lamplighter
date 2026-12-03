@@ -133,6 +133,8 @@ class Served:
     working: set[str] = field(default_factory=lambda: set[str]())
     # Each undo asked for, which the link hands on whole.
     undo_asks: list[UndoAsk] = field(default_factory=lambda: list[UndoAsk]())
+    # Each copy an open run holds, or None while that is not known.
+    holders: dict[str, str] | None = None
     worker_woken: int = 0
     sender_woken: int = 0
 
@@ -162,6 +164,7 @@ class Served:
                 jobs=JobSessions(self.jobs),
                 zone=ZoneInfo("Pacific/Chatham"),
                 undo=self._undo,
+                holders=lambda: self.holders,
             )
         )
         self.terminals = SocketTerminals(

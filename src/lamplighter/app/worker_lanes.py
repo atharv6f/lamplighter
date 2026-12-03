@@ -31,6 +31,14 @@ class WorkerLanes:
         )
         return tuple(session_id for session_id in found if session_id is not None)
 
+    def holders(self) -> dict[str, str]:
+        """Give each copy an open run holds, by its id, with that run's session.
+
+        Only coding sessions work in a copy, so only the coding lane's runs
+        hold one.
+        """
+        return self.code.holders()
+
     def wake(self) -> None:
         """Wake both workers, as a new row may be for either lane."""
         self.chat.wake.wake()

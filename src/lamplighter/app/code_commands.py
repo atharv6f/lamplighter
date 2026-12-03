@@ -6,8 +6,15 @@ from pathlib import Path
 from typing import TextIO
 
 from lamplighter.adapters import TerminalChannel
-from lamplighter.app.socket_client import VERSION, Unanswered, attach_with
-from lamplighter.ports import JsonValue
+from lamplighter.app.socket_client import (
+    VERSION,
+    Refused,
+    Unanswered,
+    ask_holders,
+    attach_with,
+)
+from lamplighter.core import workspaces_text
+from lamplighter.ports import Failure, JsonValue, Workspace
 
 NO_SERVICE = (
     "No service answers. A coding session runs only in the service:"
@@ -15,7 +22,8 @@ NO_SERVICE = (
 )
 NOT_TAKEN = (
     "The service did not take the ask. It may run an older version of this"
-    " program: run lamplighter service update."
+    " program, which lamplighter service update cures, or be stuck:"
+    " lamplighter service status says how it is."
 )
 
 
@@ -62,3 +70,28 @@ async def start_coding(
         parts.errors.write(f"{NOT_TAKEN}\n")
         return 1
     return talked
+
+
+async def list_workspaces(workspace: Workspace, parts: CodeParts) -> int:
+    """Show each workspace, with the session whose open run holds it, if any.
+
+    Only the service knows which runs are open and holds them, so it is
+    asked; with no service running, no run is open. A refusal, as in safe
+    mode, or no answer, is said, and nothing is listed, since a list that
+    shows no holder could be wrong.
+    """
+    holders = await ask_holders(parts.socket, parts.frame_bytes)
+    if isinstance(holders, Refused):
+        parts.errors.write(f"{holders.text}\n")
+        return 1
+    if isinstance(holders, Unanswered):
+        parts.errors.write(f"{NOT_TAKEN}\n")
+        return 1
+    infos = await workspace.workspaces()
+    if isinstance(infos, Failure):
+        parts.errors.write(f"The workspaces could not be listed: {infos.message}\n")
+        return 1
+    parts.writer.write(
+        f"{workspaces_text(infos, {} if holders is None else holders)}\n"
+    )
+    return 0

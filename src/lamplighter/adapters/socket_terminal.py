@@ -97,7 +97,14 @@ class CodeAsk:
     private: bool
 
 
-type FirstFrame = Hello | StatusAsk | UndoAsk | CodeAsk
+@dataclass(frozen=True)
+class HoldersAsk:
+    """A first frame that asks which session's open run holds each copy."""
+
+    v: int
+
+
+type FirstFrame = Hello | StatusAsk | UndoAsk | CodeAsk | HoldersAsk
 
 _UNDO_KEYS = {"v", "type", "session", "run", "and_later", "effect", "all"}
 _CODE_KEYS = {"v", "type", "repo", "base", "private"}
@@ -258,7 +265,7 @@ class TerminalConnection:
         return self._writer.is_closing()
 
     async def first(self) -> FirstFrame | None:
-        """Give the first frame: hello, status, undo_plan or code, else None."""
+        """Give the first frame as its type names it, or None when it does not read."""
         frame = await self.read_frame()
         if frame is None:
             return None
@@ -267,6 +274,8 @@ class TerminalConnection:
             return None
         if frame.get("type") == "status" and set(frame) == {"v", "type"}:
             return StatusAsk(v)
+        if frame.get("type") == "holders" and set(frame) == {"v", "type"}:
+            return HoldersAsk(v)
         if frame.get("type") == "undo_plan":
             return _undo_ask(v, frame)
         if frame.get("type") == "code":
@@ -304,6 +313,11 @@ class TerminalConnection:
         """Give the status text, and end the connection."""
         await self.write({"type": "status", "text": text})
         await self.close()
+
+    async def answer_holders(self, holders: dict[str, str]) -> None:
+        """Give each copy an open run holds, by its id, with that run's session."""
+        held: dict[str, JsonValue] = dict(holders)
+        await self.write({"type": "holders", "holders": held})
 
     async def show_undo(self, text: str, plan_hash: str) -> bool:
         """Show an undo's plan, with the hash its yes is bound to."""

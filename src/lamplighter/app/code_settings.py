@@ -30,6 +30,8 @@ _SYNCED = (
     "Library/CloudStorage",
 )
 _REPO_NAME = re.compile(r"[a-z][a-z0-9-]{0,39}")
+# `lamplighter code <word>` reads these as its own commands, not repositories.
+_COMMAND_WORDS = ("list",)
 _GITHUB = re.compile(r"[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}")
 _AUTHOR = re.compile(r"[^<>]*\S[^<>]* <[^<>\s]+@[^<>\s]+>")
 # Control and format characters, and the two Unicode line breaks.
@@ -292,6 +294,8 @@ def _checked_repo(repo: CodeRepo, home: Path) -> CodeRepo:
         raise ValueError(
             f"{where}: a name is 1 to 40 of a-z, 0-9 and -, with a letter first"
         )
+    if repo.name in _COMMAND_WORDS:
+        raise ValueError(f"{where}: lamplighter code takes that name as a command")
     path = _real(f"{where} path", repo.path, home)
     if not (path / ".git").exists():
         raise ValueError(f"{where}: {path} holds no .git")

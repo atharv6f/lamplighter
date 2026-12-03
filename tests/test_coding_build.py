@@ -421,3 +421,23 @@ def test_a_copy_s_tools_are_busy_while_a_change_is_written(
         return before, during, made.busy() or private.busy()
 
     assert asyncio.run(scene()) == (False, True, False)
+
+
+def test_the_list_command_reads_the_copies_where_the_service_makes_them(
+    tmp_path: Path,
+) -> None:
+    config = coded(tmp_path, "2.47.1")
+    assert config.code is not None
+    listed = main.code_workspace(config, config.code, SystemClock())
+    built = built_from(config)
+    assert isinstance(built, CodingBuild)
+    copies = tmp_path / "copies" / "copies" / "w0000000000000001"
+    copies.mkdir(parents=True)
+    # A copy folder with no record, as a cut-off create leaves, is listed
+    # by both.
+    found = asyncio.run(listed.workspaces())
+    assert not isinstance(found, Failure), found
+    assert found == asyncio.run(built.workspace.workspaces())
+    assert [(each.workspace_id, each.state) for each in found] == [
+        ("w0000000000000001", "unfinished")
+    ]

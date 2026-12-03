@@ -171,6 +171,10 @@ class Worker:
         working = self._parts.ready.working
         return working if self._working_channel == channel else None
 
+    def holders(self) -> dict[str, str]:
+        """Give each copy an open run of this lane holds, with that run's session."""
+        return self._coding.holders()
+
     async def mark_unfinished(self) -> Failure | None:
         """Make ready each session with a run or undo open, or an effect unsettled."""
         work = await unfinished_work(self._parts.deps.log, self._parts.deps.ledger)
@@ -436,7 +440,7 @@ class Worker:
             failed = None
         elif isinstance(coding, TurnEnd):
             # Its open run was ended with no turn in its copy.
-            self._coding.after_turn(session_id, None, coding)
+            self._coding.after_turn(session_id, coding)
             self._due.pop(session_id, None)
             failed = await self._finish_shown(session_id, rows)
             if failed is None:
@@ -458,9 +462,8 @@ class Worker:
         coding: CodingTurn | None,
     ) -> Failure | None:
         # One turn of the session, in its copy when `coding` names one.
-        handle = None
         if coding is not None:
-            handle, spec, deps = coding.handle, coding.spec, coding.deps
+            spec, deps = coding.spec, coding.deps
         name = await self._channel_name(session_id, rows)
         if isinstance(name, Failure):
             return name
@@ -469,7 +472,7 @@ class Worker:
         if not isinstance(turned, Failure):
             # A turn finishes a pending undo before anything else.
             self._undoing.discard(session_id)
-            self._coding.after_turn(session_id, handle, turned)
+            self._coding.after_turn(session_id, turned)
         if isinstance(turned, TurnEnd):
             # Its run is over, so its due time places nothing any more.
             self._due.pop(session_id, None)
