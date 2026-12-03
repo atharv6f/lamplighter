@@ -179,6 +179,15 @@ class StdioTransport:
         # here: its failure was logged when it stopped.
         await asyncio.wait({self._reader, self._errors})
 
+    def kill_now(self) -> None:
+        """Send SIGKILL to the program's group at once, waiting for nothing.
+
+        For a process about to leave with no clean-up: the program is in a
+        session of its own, with its token in its environment, so nothing
+        else would end it or a helper it started.
+        """
+        _signal_group(self._process.pid, signal.SIGKILL)
+
     async def _cancel(self, request_id: int) -> None:
         if self._failure is not None:
             return

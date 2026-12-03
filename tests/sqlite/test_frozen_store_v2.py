@@ -121,7 +121,7 @@ def test_its_intent_with_no_class_is_answered_interrupted_and_not_run_again(
     assert "action_class" not in intent.payload
     cut_off = view_of(events[: intent.seq])
     assert isinstance(cut_off, RunView)
-    answered = next_move(cut_off, (), SPEC, TOOLS, AT, NONE_REACHED)
+    answered = next_move(cut_off, (), SPEC, TOOLS, AT, NONE_REACHED, frozenset())
     assert isinstance(answered, AnswerCall)
     assert answered.harness == "interrupted"
     # The same intent with a class would be run once more: the class decides.
@@ -130,7 +130,9 @@ def test_its_intent_with_no_class_is_answered_interrupted_and_not_run_again(
     )
     with_class = view_of((*events[: intent.seq - 1], classed))
     assert isinstance(with_class, RunView)
-    assert isinstance(next_move(with_class, (), SPEC, TOOLS, AT, NONE_REACHED), RunCall)
+    assert isinstance(
+        next_move(with_class, (), SPEC, TOOLS, AT, NONE_REACHED, frozenset()), RunCall
+    )
 
 
 def test_it_holds_every_event_type_and_every_outbox_state(tmp_path: Path) -> None:

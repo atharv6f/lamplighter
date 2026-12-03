@@ -596,6 +596,35 @@ def test_lines_told_straight_are_paced_as_any_send() -> None:
     assert run(scenario) == [0, 1, 2]
 
 
+def test_a_line_told_and_taken_says_so_and_a_refused_one_gives_why() -> None:
+    async def scenario(
+        channel: TelegramChannel, api: FakeBotApi
+    ) -> tuple[Failure | None, Failure | None, list[float]]:
+        taken = await channel.tell_taken("One.")
+        api.refuse("sendMessage", 400)
+        refused = await channel.tell_taken("Two.")
+        return taken, refused, [call.at for call in api.calls_of("sendMessage")]
+
+    taken, refused, at = run(scenario)
+    assert taken is None
+    assert isinstance(refused, Failure)
+    # Paced as any send.
+    assert at == [0, 1]
+
+
+def test_a_line_cut_off_on_its_way_may_have_been_taken() -> None:
+    def plan(api: FakeBotApi) -> None:
+        api.break_with("sendMessage", httpx.ReadTimeout("made-up"))
+
+    async def scenario(channel: TelegramChannel, api: FakeBotApi) -> Failure | None:
+        del api
+        return await channel.tell_taken("One.")
+
+    cut = run(scenario, plan)
+    assert isinstance(cut, Failure)
+    assert cut.effect == "unknown"
+
+
 class SharedClock(FakeClock):
     """A fake clock whose sleepers share time: each ends at its own time, not later.
 
