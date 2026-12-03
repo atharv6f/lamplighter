@@ -735,7 +735,7 @@ def test_nothing_of_a_held_out_task_reaches_the_proposer(kit: Proposing) -> None
 def add_earlier_candidates(kit: Proposing) -> None:
     """Add earlier tries of the type, each with a marker that must not be sent."""
     model = Proposer("model", "frontier", 1, 1, 1)
-    agent = Proposer("agent", "frontier", 1, 1, 1)
+    agent = Proposer("agent", None, 0, 0, 0)
     you = Proposer("you", None, 0, 0, 0)
 
     def made(

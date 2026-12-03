@@ -74,7 +74,7 @@ async def run_change(
         raise ValueError("a call whose arguments did not parse is never run")
     planned = await deps.tools.plan(part.name, part.arguments)
     if not isinstance(planned, Plan):
-        return await _nothing_to_change(session_id, view, call, entry, planned, deps)
+        return await nothing_to_change(session_id, view, call, entry, planned, deps)
     if planned.target != deps.tools.target(part.name, part.arguments):
         # The policy decides on the target `target` gives, so a plan that
         # touches something else breaks the port's promise.
@@ -229,7 +229,7 @@ async def close_unstarted(
     return None
 
 
-async def _nothing_to_change(
+async def nothing_to_change(
     session_id: str,
     view: RunView,
     call: OpenCall,
@@ -237,8 +237,11 @@ async def _nothing_to_change(
     planned: ToolResult | Failure,
     deps: Deps,
 ) -> Failure | None:
-    # A kill after `begin` and before the intent may have left a row for
-    # this call. Nothing was started, so that row is closed as failed.
+    """Save the result a plan gave in place of a plan. Nothing was changed.
+
+    A kill after `begin` and before the intent may have left a row for
+    this call. Nothing was started, so that row is closed as failed.
+    """
     payload = await tool_payload(view, call, entry, planned, deps)
     closed = await close_unstarted(session_id, ((call, payload),), deps)
     if isinstance(closed, Failure):

@@ -32,6 +32,7 @@ from lamplighter.app.job_ticker import run_limits
 from lamplighter.app.main import stores_on
 from lamplighter.app.owner import Owner, write_owner, zone_of
 from lamplighter.app.service import ServiceParts, ServiceStores
+from lamplighter.app.skill_proposal import SkillProposals
 from lamplighter.ports import (
     Accepted,
     Failure,
@@ -224,6 +225,9 @@ def served(
     def terminals(at: Path) -> SocketTerminals:
         return SocketTerminals(at / SOCKET_FILE, clock, ids, os.getuid())
 
+    rollout = in_use(config)
+    configs = InMemoryConfigStore(refused_config)
+    skills = SkillProposals(rollout, configs, clock, ids, REVISION, str(folder))
     parts = ServiceParts(
         models=lambda each: model_set(each, model),
         tooling=lambda each, blobs: undoing_tooling_for(each, StubTools(clock))(blobs),
@@ -233,6 +237,7 @@ def served(
         job_tools=lambda ledger, zone: JobProposals(
             folder, zone, run_limits(config), ledger
         ),
+        skill_tools=skills,
         clock=clock,
         ids=ids,
         open_stores=open_stores,
@@ -245,9 +250,9 @@ def served(
         cursor=InMemoryTraceCursor(),
         code_revision=REVISION,
         pid=PID,
-        rollout=in_use(config),
+        rollout=rollout,
         rollout_rule=read_rollout_rule(RULE_FILE),
-        configs=InMemoryConfigStore(refused_config),
+        configs=configs,
         place=place_of(config),
     )
     return Served(config, folder, clock, api, model, parts, inboxes)

@@ -12,6 +12,7 @@ from lamplighter.ports import (
     GatePassedMove,
     MoveRow,
     PromotedMove,
+    Proposer,
     RolloutRow,
     refused_rollout_row,
 )
@@ -72,6 +73,33 @@ def started() -> list[RolloutRow]:
 def test_a_whole_rollout_and_every_kind_of_row_is_let_through() -> None:
     rows = whole_rollout()
     let_through([*rows, tag(), tag(None, SECOND), source(), proposal_refused()])
+
+
+def agent_skill(proposer: Proposer) -> CandidateRow:
+    row = candidate(SECOND, FIRST)
+    body = dataclasses.replace(
+        row.body, proposer=proposer, failure_type=None, unmeasured=True, cases=()
+    )
+    return dataclasses.replace(row, body=body)
+
+
+def test_an_agent_s_skill_names_no_model_and_no_cost() -> None:
+    no_call = Proposer("agent", None, 0, 0, 0)
+    let_through([override(FIRST, None), agent_skill(no_call)])
+    for called in (
+        Proposer("agent", "made-up-model", 0, 0, 0),
+        Proposer("agent", None, 1, 0, 0),
+    ):
+        kind, message = refusal([override(FIRST, None)], agent_skill(called))
+        assert kind == "invalid_input"
+        assert "a change by agent with a model call" in message
+    yours = candidate(SECOND, FIRST)
+    paid = Proposer("you", None, 0, 0, 1)
+    by_hand = dataclasses.replace(
+        yours, body=dataclasses.replace(yours.body, proposer=paid)
+    )
+    _, message = refusal([override(FIRST, None)], by_hand)
+    assert "a change by you with a model call" in message
 
 
 # Rule 1: the shape.

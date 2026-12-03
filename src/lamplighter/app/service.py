@@ -125,7 +125,8 @@ class ServiceParts:
     config's models and tools, once for each config a run takes. `configs`
     holds the stored configs, each built to run where `place` says.
     `job_tools(ledger, zone)` gives the tool that proposes a job, on the
-    store's ledger and your zone, or None when none is set. `open_stores`
+    store's ledger and your zone, or None when none is set. `skill_tools`
+    is the tool that proposes a skill. `open_stores`
     opens the stores once the folder is locked. `telegram_token` is the bot's token
     from the Keychain, or None when it could not be read, and
     `telegram(token, owner)` makes the Telegram channel. `terminals(folder)`
@@ -143,6 +144,7 @@ class ServiceParts:
     tooling: Callable[[Config, BlobStore], Tooling]
     private_tooling: Callable[[Config, BlobStore], Tooling]
     job_tools: Callable[[JobLedger, str | None], ToolProvider]
+    skill_tools: ToolProvider
     clock: Clock
     ids: IdSource
     open_stores: Callable[[Path], ServiceStores | Failure]
@@ -263,10 +265,24 @@ def _telegram(owner: Owner | None, parts: ServiceParts) -> TelegramChannel | Non
     return parts.telegram(token, owner)
 
 
-def _with_job_tools(tooling: Tooling, jobs: ToolProvider) -> Tooling:
-    # The job tool writes only the store's jobs file, so it needs no wall,
-    # and undo never puts that file back. The undoer stays the tools' own.
-    return replace(tooling, tools=JoinedTools(tooling.tools, jobs))
+def session_toolings(
+    parts: ServiceParts, config: Config, blobs: BlobStore, jobs: ToolProvider
+) -> tuple[Tooling, Tooling]:
+    """Give the tools of an ordinary session and of a private one, on `config`.
+
+    Both may propose a job, with `jobs`. Only an ordinary one may propose a
+    skill, since a candidate's text goes to the bench's hosted model and to
+    the proposer.
+    """
+    ordinary = _with_store_tools(parts.tooling(config, blobs), jobs)
+    private = _with_store_tools(parts.private_tooling(config, blobs), jobs)
+    return _with_store_tools(ordinary, parts.skill_tools), private
+
+
+def _with_store_tools(tooling: Tooling, tools: ToolProvider) -> Tooling:
+    # These tools write only the store, so they need no wall, and undo
+    # never puts back what they wrote. The undoer stays the tools' own.
+    return replace(tooling, tools=JoinedTools(tooling.tools, tools))
 
 
 def _zone(owner: Owner) -> ZoneInfo:
@@ -550,8 +566,7 @@ class _Service:
         parts = self._parts
         stores = self._opened.stores
         jobs = parts.job_tools(self._opened.jobs, self._owner_zone)
-        tooling = _with_job_tools(parts.tooling(config, stores.blobs), jobs)
-        private = _with_job_tools(parts.private_tooling(config, stores.blobs), jobs)
+        tooling, private = session_toolings(parts, config, stores.blobs, jobs)
         self._toolings.extend((tooling, private))
         for each in (tooling, private):
             check_schemas(each.tools)

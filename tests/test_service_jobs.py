@@ -6,11 +6,13 @@ import sqlite3
 from pathlib import Path
 
 from lamplighter.adapters import ScriptedReply
-from lamplighter.adapters.in_memory import InMemoryJobLedger
+from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryJobLedger
 from lamplighter.adapters.sqlite import SqliteEventLog, SqliteJobLedger, open_database
+from lamplighter.app.chat import Tooling
 from lamplighter.app.job_ticker import JOBS_FILE, LAST_GOOD_FILE, PROBLEM_NOTICE
 from lamplighter.app.main import service_parts
-from lamplighter.app.service import run_service
+from lamplighter.app.service import run_service, session_toolings
+from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.core import UPCASTERS
 from lamplighter.ports import (
     RUN_STARTED,
@@ -99,8 +101,9 @@ def test_a_job_runs_at_its_time_and_its_reply_reaches_telegram_stamped(
 
     made = served(short_tmp, answered)
     assert asyncio.run(scene(made)) == 0
-    # The service's runs may propose a job.
+    # The service's runs may propose a job, and an ordinary one a skill.
     assert offered and all("propose_job" in names for names in offered)
+    assert all("propose_skill" in names for names in offered)
     # Chatham, the owner's zone, is 13 hours and 45 minutes ahead in summer.
     (reply,) = sent_starting(made.api, "Answer 1.")
     assert reply == passed("Answer 1.") + "\n\n(job notes, due 21:25)"
@@ -217,3 +220,19 @@ def test_main_builds_the_job_tool_on_the_store_with_the_run_limits(
     assert (
         (store / JOBS_FILE).read_text().startswith('v = 1\nzone = "Pacific/Auckland"\n')
     )
+
+
+def test_only_an_ordinary_session_may_propose_a_skill(short_tmp: Path) -> None:
+    made = served(short_tmp)
+    assert make_tool_folders(made.config.tools) is None
+    jobs = made.parts.job_tools(InMemoryJobLedger(), "UTC")
+    blobs = InMemoryBlobStore(made.config.store.max_blob_bytes)
+    ordinary, private = session_toolings(made.parts, made.config, blobs, jobs)
+
+    def names(tooling: Tooling) -> set[str]:
+        return {entry.spec.name for entry in tooling.tools.list_tools()}
+
+    assert {"propose_job", "propose_skill"} <= names(ordinary)
+    # A candidate's text would leave this Mac, for the bench and the proposer.
+    assert "propose_job" in names(private)
+    assert "propose_skill" not in names(private)

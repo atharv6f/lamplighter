@@ -39,7 +39,8 @@ type WithdrawWhy = Literal[
 class Proposer:
     """Who made a change, and what its model call cost.
 
-    `model` is None, and the counts 0, for a change you made by hand.
+    `model` is None, and the counts 0, for a change you made by hand and
+    for the agent's skill, whose model and cost are its run's.
     """
 
     kind: ProposerKind

@@ -192,7 +192,7 @@ def unmeasured_candidate(config: str, parent: str) -> CandidateRow:
     row = candidate(config, parent)
     agent = Proposer(
         kind="agent",
-        model="made-up-model",
+        model=None,
         input_tokens=0,
         output_tokens=0,
         micro_dollars=0,

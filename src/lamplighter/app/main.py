@@ -168,6 +168,7 @@ from lamplighter.app.service_commands import (
     update,
 )
 from lamplighter.app.service_log import LOG_FOLDER, log_to_file
+from lamplighter.app.skill_proposal import SkillProposals
 from lamplighter.app.socket_client import ask_status
 from lamplighter.app.stored_configs import configs_folder
 from lamplighter.app.telegram_pair import TOKEN_NAME, PairParts, pair
@@ -703,6 +704,10 @@ def service_parts(
     def terminals(folder: Path) -> SocketTerminals:
         return SocketTerminals(folder / SOCKET_FILE, clock, ids, os.getuid())
 
+    rollout = rollout_ledger(config.store.dir)
+    configs = config_store(config.store.dir)
+    revision = code_revision(REPO_ROOT)
+    skills = SkillProposals(rollout, configs, clock, ids, revision, config.store.dir)
     return ServiceParts(
         models=lambda each: build_models(each, key, clock),
         tooling=lambda each, blobs: builtin_tooling(each, clock, system_web())(blobs),
@@ -712,6 +717,7 @@ def service_parts(
         job_tools=lambda ledger, zone: JobProposals(
             Path(config.store.dir), zone, run_limits(config), ledger
         ),
+        skill_tools=skills,
         clock=clock,
         ids=ids,
         open_stores=open_stores,
@@ -722,11 +728,11 @@ def service_parts(
         phoenix=_phoenix(config),
         sink=trace_sink(config, clock),
         cursor=trace_cursor(config),
-        code_revision=code_revision(REPO_ROOT),
+        code_revision=revision,
         pid=os.getpid(),
-        rollout=rollout_ledger(config.store.dir),
+        rollout=rollout,
         rollout_rule=read_rollout_rule(REPO_ROOT / "bench" / "rollout_rule.toml"),
-        configs=config_store(config.store.dir),
+        configs=configs,
         place=place,
     )
 
