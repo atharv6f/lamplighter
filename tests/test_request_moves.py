@@ -64,7 +64,7 @@ def view(history: History) -> RunView:
 
 
 def move(history: History, *rows: InboxEntry, now: str = AT) -> Move:
-    return next_move(view(history), rows, SPEC, TOOLS, now, NONE_REACHED)
+    return next_move(view(history), rows, SPEC, TOOLS, now, NONE_REACHED, frozenset())
 
 
 def typed(native_id: str, text: str, at: str = JUST_AFTER) -> InboxEntry:
