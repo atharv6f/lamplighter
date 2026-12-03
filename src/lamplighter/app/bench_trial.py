@@ -206,15 +206,20 @@ def trial_config(request: TrialRequest) -> Config:
 
 
 def spent(job_folder: Path) -> int:
-    """Add up the cost of the trial records already in a job folder.
+    """Add up the least that the trials already in a job folder spent.
 
-    A record that cannot be read, or whose cost is not known, adds nothing.
+    A record adds what its replies with a price cost, even when another of
+    its replies had none, so one failed call does not hide a trial's spend.
+    A record written before that was kept adds its cost, or nothing when the
+    cost is not known. A record that cannot be read adds nothing.
     """
     total = 0
     for found in sorted(job_folder.glob(f"*/harness/{RECORD}")):
         record = read_record(found.read_text(encoding="utf-8", errors="replace"))
-        if record is not None and record.micro_dollars is not None:
-            total += record.micro_dollars
+        if record is None:
+            continue
+        least = record.least_micro_dollars
+        total += least if least is not None else record.micro_dollars or 0
     return total
 
 
@@ -456,6 +461,7 @@ def _record(
         tool_calls=0 if summary is None else summary.tool_calls,
         tokens=tokens,
         micro_dollars=0 if summary is None else summary.micro_dollars,
+        least_micro_dollars=0 if summary is None else summary.least_micro_dollars,
         ms=int((parts.clock.monotonic() - began) * 1000),
         exported_events=exported_events,
     )
