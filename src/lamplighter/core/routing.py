@@ -8,7 +8,7 @@ from lamplighter.core.memory_snapshot import snapshot_payload
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import in_run
 from lamplighter.core.run_spec import RunSpec
-from lamplighter.core.run_view import RunView
+from lamplighter.core.run_view import RunView, view_of
 from lamplighter.core.session_copy import kept_handle
 from lamplighter.core.user_message import user_message_payload
 from lamplighter.ports import (
@@ -39,6 +39,27 @@ async def finish_routing(
     return None
 
 
+async def use_up_unstarted(session_id: str, deps: Deps) -> Failure | None:
+    """Use up every pending row of a session whose run is not to start.
+
+    Each row is routed to the session with no run, so it is never taken
+    again.
+    """
+    events = await deps.log.read(session_id, 0)
+    if isinstance(events, Failure):
+        return events
+    view = view_of(events)
+    if isinstance(view, Failure):
+        return view
+    pending = await deps.inbox.pending()
+    if isinstance(pending, Failure):
+        return pending
+    rows = [row for row in pending if row.inbound.conversation == session_id]
+    if not rows:
+        return None
+    return await use_up_with_no_run(session_id, view, rows, not events, deps)
+
+
 async def use_up_with_no_run(
     session_id: str,
     view: RunView,
@@ -61,6 +82,18 @@ async def use_up_with_no_run(
     return await finish_routing(session_id, [(row.inbox_id, seq) for row in rows], deps)
 
 
+def _trigger(first: Inbound, spec: RunSpec) -> str:
+    # What started the run: a rehearsal of a job, a job, a parent run's
+    # call, or your message.
+    if spec.kind == "shadow":
+        return "shadow"
+    if first.channel == JOBS_CHANNEL:
+        return "job"
+    if first.sub_run is not None:
+        return "sub_run"
+    return "message"
+
+
 async def start_run(
     session_id: str,
     view: RunView,
@@ -74,9 +107,9 @@ async def start_run(
     The inbox rows are marked by the next pass, which finds the messages
     in the log. With memory on, a session's first run also saves the
     memory index the session gets, before `run_started`. When memory could
-    not be read, the index is empty and you are told once, after the batch.
-    A kill between the batch and the notice loses only the notice: the
-    snapshot records the failure.
+    not be read, the index is empty and you are told once, after the batch,
+    unless the run is a rehearsal. A kill between the batch and the notice
+    loses only the notice: the snapshot records the failure.
     """
     first = messages[0].inbound
     run_id = deps.ids.new_id()
@@ -87,19 +120,24 @@ async def start_run(
     snapshot = await _snapshot(view, spec, deps, run_id, at)
     if snapshot is not None:
         batch.append(snapshot)
+    started: dict[str, JsonValue] = {
+        "config_id": spec.config_id,
+        "portable_config_id": spec.portable_config_id,
+        "code_revision": spec.code_revision,
+        "trigger": _trigger(first, spec),
+        "wall": spec.wall,
+        "private": spec.private,
+        **_run_workspace(first, spec),
+    }
+    if spec.preloaded_sets:
+        # Their servers' own descriptions are in the run's first request,
+        # so the start itself brings outside text in, as a load would.
+        started["preloaded_sets"] = [name for name in spec.preloaded_sets]
     batch.append(
         NewEvent(
             type=RUN_STARTED,
             v=READ_VERSION[RUN_STARTED],
-            payload={
-                "config_id": spec.config_id,
-                "portable_config_id": spec.portable_config_id,
-                "code_revision": spec.code_revision,
-                "trigger": _trigger(first),
-                "wall": spec.wall,
-                "private": spec.private,
-                **_run_workspace(first, spec),
-            },
+            payload=started,
             at=at,
             run_id=run_id,
             cause=_event_id(first),
@@ -119,7 +157,8 @@ async def start_run(
     saved = await deps.log.append(session_id, batch, view.last_seq)
     if isinstance(saved, Failure):
         return saved
-    if snapshot is None or "failed" not in snapshot.payload:
+    # A rehearsal sends nothing, so it says nothing of memory either.
+    if snapshot is None or "failed" not in snapshot.payload or spec.kind == "shadow":
         return None
     seq = view.last_seq + batch.index(snapshot) + 1
     notice = Outbound(
@@ -172,14 +211,6 @@ async def take_messages(
     ]
     saved = await deps.log.append(session_id, batch, view.last_seq)
     return saved if isinstance(saved, Failure) else None
-
-
-def _trigger(first: Inbound) -> str:
-    if first.channel == JOBS_CHANNEL:
-        return "job"
-    if first.sub_run is not None:
-        return "sub_run"
-    return "message"
 
 
 def _session_started(inbound: Inbound, at: str) -> NewEvent:

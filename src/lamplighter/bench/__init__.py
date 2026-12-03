@@ -35,6 +35,7 @@ from lamplighter.bench.gate import (
     compare,
 )
 from lamplighter.bench.gate_rule import GateGuards, GateRule, gate_rule, rule_hash
+from lamplighter.bench.guard import guard_down
 from lamplighter.bench.interval import T_THOUSANDTHS, half_width_bp, mean_bp
 from lamplighter.bench.outcome import (
     OutcomeKind,
@@ -131,6 +132,7 @@ __all__ = [
     "TrialResult",
     "check_outcome",
     "compare",
+    "guard_down",
     "gate_rule",
     "half_width_bp",
     "harness_outcome",
