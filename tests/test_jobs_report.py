@@ -64,7 +64,9 @@ def test_each_state_is_counted_and_each_row_to_look_at_has_a_line() -> None:
 
 def report(ledger: InMemoryJobLedger) -> list[str] | Failure:
     return asyncio.run(
-        day_lines(ListedLog([]), InMemoryMemoryStore(), ledger, "2026-11-26", None)
+        day_lines(
+            ListedLog([]), InMemoryMemoryStore(), ledger, "2026-11-26", None, None
+        )
     )
 
 

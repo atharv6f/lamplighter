@@ -286,6 +286,36 @@ def test_rows_due_between_two_times_come_oldest_first(ledger: JobLedger) -> None
     assert ok(run(ledger.due_between(end, end))) == ()
 
 
+def test_rows_ended_between_two_times_come_in_the_order_they_ended(
+    ledger: JobLedger,
+) -> None:
+    first, tied, second, open_one = (
+        row("a@2026-11-30T06:30:00Z"),
+        row("e@2026-11-29T05:30:00Z"),
+        row("b@2026-11-29T06:30:00Z"),
+        row("c@2026-11-30T05:30:00Z"),
+    )
+    before = skipped("d@2026-11-28T06:00:00Z")
+    assert tick(ledger, [first, tied, second, open_one, before]) is None
+    # The one due last ends first, and a tie in time goes by key.
+    assert run(ledger.move(first.key, "ok", None, "2026-11-30T06:40:00.000Z")) is None
+    assert run(ledger.move(tied.key, "ok", None, LATER)) is None
+    assert run(ledger.move(second.key, "failed", "x", LATER)) is None
+    assert run(ledger.move(open_one.key, "waiting", None, LATER)) is None
+    start, end = "2026-11-30T06:40:00.000Z", "2026-12-01T00:00:00.000Z"
+    found = ok(run(ledger.ended_between(start, end)))
+    assert [r.key for r in found] == [first.key, second.key, tied.key]
+    assert (found[1].ended_at, found[1].state) == (LATER, "failed")
+    # The start is in, the end is not, and a row not ended never is.
+    assert ok(run(ledger.ended_between(start, LATER))) == (found[0],)
+    assert [r.key for r in ok(run(ledger.ended_between(AT, end)))] == [
+        before.key,
+        first.key,
+        second.key,
+        tied.key,
+    ]
+
+
 def test_newest_due_names_every_job_that_ever_had_a_row(ledger: JobLedger) -> None:
     tick(
         ledger,

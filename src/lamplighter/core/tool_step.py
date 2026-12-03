@@ -271,6 +271,7 @@ def _harness_text(
             | "superseded"
             | "sub_run_cap"
             | "sub_run_no_budget"
+            | "shadow_skipped"
         ):
             # The effect step writes the first, with the tool's own failure,
             # the approval step the next three, with the rule or the
