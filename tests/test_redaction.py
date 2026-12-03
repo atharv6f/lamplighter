@@ -413,3 +413,30 @@ def test_a_short_part_after_a_colon_is_not_a_form() -> None:
         (Secret("anthropic", "made-up-key-of-a-good-length:short"),), Hits()
     )
     assert scrub.text("log", "short") == "short"
+
+
+def test_a_secret_added_after_the_start_is_scrubbed_in_each_form() -> None:
+    scrub, hits = redaction()
+    token = "made-up-token-" + MARKER[12:40]
+    scrub.add(Secret("connector_notes_access", token))
+    for text in (token, token.encode().hex(), *b64_forms(token)):
+        hits.calls.clear()
+        out = scrub.text("event log", text)
+        assert token not in out and "<secret connector_notes_access>" in out, text
+        assert hits.calls == [("event log", "connector_notes_access")], text
+    assert scrub.text("event log", MARKER) == PLACEHOLDER
+    assert "connector_notes_access" in repr(scrub)
+
+
+def test_a_secret_added_twice_is_one_form() -> None:
+    scrub, hits = redaction()
+    scrub.add(Secret("again", MARKER))
+    assert scrub.text("event log", MARKER) == PLACEHOLDER
+    assert hits.calls == [("event log", "anthropic")]
+
+
+def test_an_added_secret_that_holds_another_is_replaced_whole() -> None:
+    scrub, _ = redaction()
+    longer = MARKER + "-and-a-made-up-tail"
+    scrub.add(Secret("longer", longer))
+    assert scrub.text("event log", f"[{longer}]") == "[<secret longer>]"

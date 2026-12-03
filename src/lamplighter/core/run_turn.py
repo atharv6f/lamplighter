@@ -1,6 +1,7 @@
 """The loop: one call carries a session's run on, pass by pass, from what is saved."""
 
 from collections.abc import Mapping
+from dataclasses import replace
 
 from lamplighter.core.approval_step import (
     Waiting,
@@ -10,10 +11,16 @@ from lamplighter.core.approval_step import (
     save_answer,
 )
 from lamplighter.core.check_step import run_check
+from lamplighter.core.connector_grant import (
+    LOAD_TOOLS,
+    loaded_before_reply,
+    loaded_sets,
+)
 from lamplighter.core.context_step import context_step
 from lamplighter.core.day_tally import CapsReached
 from lamplighter.core.effect_step import settle_effect
 from lamplighter.core.harness_texts import no_model_notice, private_no_model_notice
+from lamplighter.core.load_tools import WithLoadTools, run_entries
 from lamplighter.core.memory_tools import with_memory
 from lamplighter.core.model_choice import Choice, Keep, NoModel
 from lamplighter.core.next_move import (
@@ -42,6 +49,7 @@ from lamplighter.core.next_move import (
     next_move,
 )
 from lamplighter.core.not_taken import drop_press, use_up
+from lamplighter.core.rehearsals import rehearsal_tools
 from lamplighter.core.route_step import is_private, route_step
 from lamplighter.core.routing import (
     finish_routing,
@@ -87,6 +95,9 @@ async def run_turn(
       answered it, once the question is in the outbox. The caller shows it
       and calls again when a message arrives or the question closes. A
       trial never waits: the bench answers each question as it is put.
+    - A rehearsal, a run whose spec's kind is `shadow`, never waits and
+      puts nothing in the outbox: its questions are answered no as they are
+      put, and its reply and notices stay in its log.
     - A `Failure` from a store ends the call and is returned as it is. What
       was saved stays saved, and the next call carries on from there.
     - After a kill at any moment, the next call carries on. A tool call that
@@ -111,28 +122,47 @@ async def run_turn(
         deps.running.end(session_id)
 
 
-async def _passes(
-    session_id: str, spec: RunSpec, deps: Deps
-) -> TurnEnd | Waiting | Failure | None:
+def _listed(spec: RunSpec, deps: Deps) -> tuple[ToolEntry, ...]:
+    # The tools a run's model is told of, which are the ones it can call.
+    # A rehearsal lists no sub-run's tool: a child is a run of its own,
+    # which writes your store and whose changes no rehearsal skips.
     provided = with_memory(deps.tools.list_tools(), spec.memory)
-    listed = described(
+    if spec.kind == "shadow":
+        return rehearsal_tools(described(provided, dict(spec.tool_descriptions)))
+    return described(
         with_sub_runs(provided, spec.sub_runs, spec.sub_run_output_cap),
         dict(spec.tool_descriptions),
     )
-    entries = {entry.spec.name: entry for entry in listed}
+
+
+async def _passes(
+    session_id: str, spec: RunSpec, deps: Deps
+) -> TurnEnd | Waiting | Failure | None:
+    listed = _listed(spec, deps)
     events: list[Event] = []
     while True:
         read = await _read_pass(session_id, events, deps)
         if isinstance(read, Failure):
             return read
-        view, rows, now, caps = read
-        move = next_move(view, rows, spec, entries, now, caps)
+        view, rows, now, limits = read
+        # A load changes the list, so it is worked out again each pass. The
+        # newest reply's calls are checked against the list its request
+        # had, and the next request gets the list as it is now.
+        shown = _by_name(
+            run_entries(listed, spec, loaded_before_reply(spec.preloaded_sets, events))
+        )
+        entries = _by_name(
+            run_entries(listed, spec, loaded_sets(spec.preloaded_sets, events))
+        )
+        move = next_move(view, rows, spec, shown, now, *limits)
         if isinstance(move, Idle):
             return None
         if isinstance(move, CloseRun):
-            return await close_run(session_id, view, move.ending, move.stops, deps)
+            return await close_run(
+                session_id, view, move.ending, move.stops, spec, deps
+            )
         if isinstance(move, Wait):
-            return await _wait(session_id, move, spec, deps)
+            return await _wait(session_id, view, move, spec, deps)
         if isinstance(move, CarryChild):
             # The child's question is this run's: its wait is given back.
             carried = await carry_child(session_id, view, move, spec, deps, run_turn)
@@ -140,7 +170,7 @@ async def _passes(
                 return carried
             continue
         failed = await _carry_out(
-            session_id, view, move, tuple(events), entries, spec, deps
+            session_id, view, move, tuple(events), listed, shown, entries, spec, deps
         )
         if failed is not None:
             return failed
@@ -148,8 +178,10 @@ async def _passes(
 
 async def _read_pass(
     session_id: str, events: list[Event], deps: Deps
-) -> tuple[RunView, list[InboxEntry], str, CapsReached] | Failure:
-    """Read what one pass decides on: the view, the session's rows, the time, the caps.
+) -> (
+    tuple[RunView, list[InboxEntry], str, tuple[CapsReached, frozenset[str]]] | Failure
+):
+    """Read what one pass decides on: the view, the rows, the time and the limits.
 
     New events are added to `events`, which the loop keeps across passes.
     """
@@ -170,10 +202,22 @@ async def _read_pass(
         return view
     # Read once for the pass, so every check of it sees one time.
     now = utc_text(deps.clock.now())
+    limits = await _limits(deps)
+    if isinstance(limits, Failure):
+        return limits
+    return view, rows, now, limits
+
+
+async def _limits(deps: Deps) -> tuple[CapsReached, frozenset[str]] | Failure:
+    # Read each pass, so a cap reached or a config taken out of use while
+    # the run waits is seen before its next step.
     caps = await deps.daily_cap()
     if isinstance(caps, Failure):
         return caps
-    return view, rows, now, caps
+    out_of_use = await deps.out_of_use()
+    if isinstance(out_of_use, Failure):
+        return out_of_use
+    return caps, out_of_use
 
 
 async def _carry_out(
@@ -181,10 +225,14 @@ async def _carry_out(
     view: RunView,
     move: Move,
     events: tuple[Event, ...],
+    listed: tuple[ToolEntry, ...],
+    shown: Mapping[str, ToolEntry],
     entries: Mapping[str, ToolEntry],
     spec: RunSpec,
     deps: Deps,
 ) -> Failure | None:
+    # `listed` is every tool's entry, `shown` the ones the newest reply's
+    # request listed, and `entries` the ones the next request lists.
     tools = tuple(entry.spec for entry in entries.values())
     match move:
         case FinishRouting() | DropStops() | StartRun() | TakeMessages():
@@ -192,7 +240,9 @@ async def _carry_out(
         case CallModel() | Escalate():
             return await _model_move(session_id, view, move, events, tools, spec, deps)
         case RunCall() | SettleEffect():
-            return await _tool_move(session_id, view, move, entries, spec, deps)
+            return await _tool_move(
+                session_id, view, move, events, listed, shown, spec, deps
+            )
         case SaveAnswer() | SetAside() | Expire():
             return await _question_move(session_id, view, move, deps)
         case UseUp():
@@ -200,8 +250,10 @@ async def _carry_out(
         case DropPress():
             return await drop_press(session_id, view, move, events, deps)
         case AnswerCall():
+            # An unknown tool's answer names the tools its reply could see.
+            seen = tuple(entry.spec for entry in shown.values())
             return await answer_call(
-                session_id, view, move.call, move.harness, tools, deps
+                session_id, view, move.call, move.harness, seen, deps
             )
         case RunCheck() | FinishUndo() | EndRun():
             return await _closing_move(session_id, view, move, deps)
@@ -302,19 +354,24 @@ async def _tool_move(
     session_id: str,
     view: RunView,
     move: RunCall | SettleEffect,
-    entries: Mapping[str, ToolEntry],
+    events: tuple[Event, ...],
+    listed: tuple[ToolEntry, ...],
+    shown: Mapping[str, ToolEntry],
     spec: RunSpec,
     deps: Deps,
 ) -> Failure | None:
     # A change is settled from its saved intent, so it needs no entry.
     if isinstance(move, SettleEffect):
         return await settle_effect(session_id, view, move.call, deps)
-    entry = entries[move.call.call.name]
-    return await decide_and_run(session_id, view, move, entry, spec, deps)
+    name = move.call.call.name
+    if name == LOAD_TOOLS:
+        # The core answers it, from the session's events as read this pass.
+        deps = replace(deps, tools=WithLoadTools(deps.tools, spec, events, listed))
+    return await decide_and_run(session_id, view, move, shown[name], spec, deps)
 
 
 async def _wait(
-    session_id: str, move: Wait, spec: RunSpec, deps: Deps
+    session_id: str, view: RunView, move: Wait, spec: RunSpec, deps: Deps
 ) -> Waiting | Failure:
     # The question may not be in the outbox yet: a kill can land between
     # saving it and putting it there. A second enqueue is a no-op.
@@ -324,4 +381,8 @@ async def _wait(
     question = await enqueue_question(session_id, request, deps, spec.sub_run_kind)
     if isinstance(question, Failure):
         return question
-    return Waiting(until=move.until, question=question)
+    return Waiting(move.until, question, view.portable_config_id)
+
+
+def _by_name(listed: tuple[ToolEntry, ...]) -> dict[str, ToolEntry]:
+    return {entry.spec.name: entry for entry in listed}

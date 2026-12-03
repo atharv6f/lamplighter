@@ -10,6 +10,9 @@ from lamplighter.core.sub_run_kinds import READ_PAGES
 from lamplighter.ports import Action, ActionClass
 
 type Verdict = Literal["allow", "ask", "deny"]
+# A decision may also skip the action: a shadow run's change is recorded
+# and not done. No rule of a table gives it.
+type DecisionValue = Verdict | Literal["skipped"]
 
 # The ids the policy itself gives. No rule of a table may take one.
 PROTECTED_PATH = "protected_path"
@@ -20,6 +23,7 @@ TAINTED_STANDING = "tainted_standing"
 STANDING_CHANGE = "standing_change"
 # A change a page reader makes may act as you on the site, so it always asks.
 READER_CHANGE = "reader_change"
+SHADOW_RUN = "shadow_run"
 # The two rules the standing step asks with. A standing tool that others
 # can see, in a tainted session, is asked by tainted_outward first.
 STANDING_RULES = (TAINTED_STANDING, STANDING_CHANGE)
@@ -35,6 +39,7 @@ RESERVED_IDS = (
     TAINTED_STANDING,
     STANDING_CHANGE,
     READER_CHANGE,
+    SHADOW_RUN,
     NO_RULE,
     POLICY_ERROR,
     APPROVAL_MISMATCH,
@@ -80,7 +85,9 @@ class PolicyContext:
     the absolute paths no change may touch, and `work_dir` the folder a
     relative target is joined to. `standing` says the call's tool sets up
     something that runs on its own later. `sub_run_kind` is the kind of
-    the sub-run whose child makes the call, or None outside one.
+    the sub-run whose child makes the call, or None outside one. `shadow`
+    says the run is a rehearsal of a candidate config, in which nothing is
+    changed or sent.
     """
 
     tainted: bool
@@ -89,13 +96,14 @@ class PolicyContext:
     protected: tuple[str, ...]
     standing: bool = False
     sub_run_kind: str | None = None
+    shadow: bool = False
 
 
 @dataclass(frozen=True, slots=True)
 class Decision:
     """The policy's answer, the id of the rule that gave it, and why in words."""
 
-    decision: Verdict
+    decision: DecisionValue
     rule_id: str
     reason: str
 
@@ -104,8 +112,9 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
     """Give the decision on one action. It reads nothing but its arguments.
 
     The fixed rules come first: a change to a protected path is refused,
-    and so is an outward action in a private session, and a standing one
-    whose marks are not the session's. Then the table gives its answer. In
+    and so is an outward action in a private session. In a shadow run a
+    change or an outward action is skipped. A standing action whose marks
+    are not the session's is refused. Then the table gives its answer. In
     a tainted session, an action others can see that the table allows or
     asks about asks as `tainted_outward`, so its question always says why.
     A standing one the table allows or asks about always asks. No table can
@@ -124,6 +133,8 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
             PRIVATE_OUTWARD,
             "this session is private, and nothing in it is sent off this Mac",
         )
+    if context.shadow and (action.action_class != "read" or action.outward):
+        return Decision("skipped", SHADOW_RUN, "this run is a rehearsal")
     if context.standing and not _marks_match(action, context):
         return Decision(
             "deny",

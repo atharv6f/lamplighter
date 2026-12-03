@@ -4,14 +4,15 @@ import argparse
 import asyncio
 import io
 import os
-from collections.abc import Callable
+import signal
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import cast
 
 import pytest
 
-from lamplighter.adapters import SystemClock
+from lamplighter.adapters import FakeCompensator, FakeSecrets, SystemClock
 from lamplighter.adapters.builtin_tools import closed_web
 from lamplighter.adapters.in_memory import (
     InMemoryBlobStore,
@@ -20,7 +21,8 @@ from lamplighter.adapters.in_memory import (
     InMemoryOutbox,
 )
 from lamplighter.adapters.socket_terminal import MAX_LINE_BYTES
-from lamplighter.app.chat import LOCK_HELD, Stores
+from lamplighter.app import undo as undo_module
+from lamplighter.app.chat import LOCK_HELD, Connectors, Stores
 from lamplighter.app.config import load_config
 from lamplighter.app.main import builtin_tooling, main
 from lamplighter.app.single_instance import lock_store
@@ -38,9 +40,18 @@ from lamplighter.core.undo_offer import (
     STOPPED_ITEM,
     UNDONE,
 )
-from lamplighter.ports import BlobStore, Failure, PutBack, Undoer
+from lamplighter.core.undo_step import NO_CONNECTORS
+from lamplighter.ports import (
+    BlobStore,
+    Compensated,
+    Failure,
+    JsonObject,
+    PutBack,
+    Undoer,
+)
 from tests.pending_undo_kit import pending_undo
 from tests.run_history import SESSION
+from tests.test_undo_made_up import DELETE, connector_change
 from tests.undo_kit import FailingPutBack, Undoing, tree, undoing
 
 OLD = b"made-up old words\n"
@@ -75,6 +86,7 @@ class Command:
     closed: int = 0
     stores_refused: Failure | None = None
     undoer_refused: Failure | None = None
+    connectors: Connectors = Connectors()
 
     def open_stores(self, folder: Path) -> Stores | Failure:
         assert folder == self.store_dir
@@ -105,6 +117,7 @@ class Command:
             store_dir=self.store_dir,
             open_stores=self.open_stores,
             undoer=self.undoer,
+            connectors=lambda: self.connectors,
             clock=self.undo.loop.clock,
             ask=self.typed,
             out=self.out,
@@ -397,6 +410,10 @@ def settings(tmp_path: Path, work: Path) -> str:
     text = SETTINGS.read_text()
     text = text.replace('dir = "~/.lamplighter"', f'dir = "{tmp_path / "store"}"')
     text = text.replace('"~/lamplighter-work"', f'"{work}"')
+    # Never your own folder: its connectors would be read.
+    own = 'own_dir = "~/.config/lamplighter"'
+    assert own in text
+    text = text.replace(own, f'own_dir = "{tmp_path / "own"}"')
     path.write_text(text)
     return str(path)
 
@@ -406,7 +423,7 @@ def test_the_entry_point_refuses_a_store_that_is_not_there(
 ) -> None:
     config = settings(tmp_path, tmp_path / "work")
 
-    assert main(["--config", config, "undo", SESSION, "1"]) == 1
+    assert main(["--config", config, "undo", SESSION, "1"], FakeSecrets({})) == 1
 
     state = tmp_path / "store" / "state.db"
     assert capsys.readouterr().err == f"There is no store at {state}.\n"
@@ -421,7 +438,7 @@ def test_the_entry_point_refuses_a_work_folder_that_is_not_there(
     (tmp_path / "store").mkdir(mode=0o700)
     (tmp_path / "store" / "state.db").touch()
 
-    assert main(["--config", config, "undo", SESSION, "1"]) == 1
+    assert main(["--config", config, "undo", SESSION, "1"], FakeSecrets({})) == 1
 
     assert capsys.readouterr().err == (
         f"The work folder {work} could not be opened: No such file or directory.\n"
@@ -434,7 +451,7 @@ def test_the_entry_point_finishes_a_cut_off_undo_on_the_real_store(
     config = settings(tmp_path, tmp_path / "work")
     path = pending_undo(load_config(Path(config)), SESSION)
 
-    assert main(["--config", config, "undo", SESSION, "1"]) == 0
+    assert main(["--config", config, "undo", SESSION, "1"], FakeSecrets({})) == 0
 
     assert capsys.readouterr().out == CUT_OFF.format(undone=1, left=0) + "\n"
     assert path.read_bytes() == OLD
@@ -454,3 +471,103 @@ def test_the_built_in_tools_give_the_undoer_of_their_work_folder(
     now = asyncio.run(built.undoer.now())
     assert not isinstance(now, Failure), now
     assert list(now) == ["a.txt"]
+
+
+def test_a_connector_change_is_made_up_for_and_its_sessions_ended_after(
+    tmp_path: Path,
+) -> None:
+    undo = undoing(tmp_path)
+    connector_change(undo)
+    made = Command(undo, tmp_path / "store", Typed(["yes\n"]))
+    fake = FakeCompensator({"notes": ["delete_note"]})
+    ended: list[asyncio.AbstractEventLoop] = []
+    during: list[asyncio.AbstractEventLoop] = []
+
+    async def close() -> None:
+        ended.append(asyncio.get_running_loop())
+
+    async def compensate(recipe: JsonObject) -> Compensated | Failure:
+        during.append(asyncio.get_running_loop())
+        return await fake.compensate(recipe)
+
+    made.connectors = Connectors(close=close, compensator=Calling(compensate))
+
+    assert made.ran(SESSION, "1") == 0
+
+    assert "make up for it: notes delete_note" in made.out.getvalue()
+    assert fake.calls == [DELETE]
+    # The sessions end once, in the loop the call ran in.
+    assert ended == during and len(ended) == 1
+
+
+def test_a_connector_change_with_no_connectors_says_nothing_was_sent(
+    tmp_path: Path,
+) -> None:
+    undo = undoing(tmp_path)
+    connector_change(undo)
+    made = Command(undo, tmp_path / "store", Typed(["yes\n"]))
+
+    assert made.ran(SESSION, "1") == 0
+
+    assert NO_CONNECTORS in made.out.getvalue()
+    assert undo.rows()[0].state == "done"
+
+
+@dataclass
+class Calling:
+    """A compensator that is one function. Satisfies Compensator."""
+
+    call: Callable[[JsonObject], Awaitable[Compensated | Failure]]
+
+    async def compensate(self, recipe: JsonObject) -> Compensated | Failure:
+        return await self.call(recipe)
+
+
+def test_a_close_cut_short_kills_the_local_servers(tmp_path: Path) -> None:
+    undo = undoing(tmp_path)
+    connector_change(undo)
+    made = Command(undo, tmp_path / "store", Typed(["yes\n"]))
+    killed: list[str] = []
+
+    async def cut_short() -> None:
+        # As a second Ctrl-C cuts the clean end short.
+        raise KeyboardInterrupt
+
+    made.connectors = Connectors(
+        close=cut_short,
+        kill=lambda: killed.append("killed"),
+        compensator=FakeCompensator({"notes": ["delete_note"]}),
+    )
+
+    with pytest.raises(KeyboardInterrupt):
+        made.ran(SESSION, "1")
+
+    assert killed == ["killed"]
+
+
+@pytest.mark.parametrize("ending", [signal.SIGTERM, signal.SIGHUP])
+def test_a_kill_during_the_undo_kills_the_local_servers_and_leaves(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ending: signal.Signals
+) -> None:
+    undo = undoing(tmp_path)
+    connector_change(undo)
+    made = Command(undo, tmp_path / "store", Typed(["yes\n"]))
+    seen: list[object] = []
+    fake = FakeCompensator({"notes": ["delete_note"]})
+
+    async def compensate(recipe: JsonObject) -> Compensated | Failure:
+        os.kill(os.getpid(), ending)
+        # The handler runs once the loop has control again.
+        await asyncio.sleep(0.05)
+        return await fake.compensate(recipe)
+
+    monkeypatch.setattr(undo_module.os, "_exit", seen.append)
+    made.connectors = Connectors(
+        kill=lambda: seen.append("killed"), compensator=Calling(compensate)
+    )
+
+    made.ran(SESSION, "1")
+
+    assert seen[:2] == ["killed", 128 + ending]
+    # The handlers are gone once the command ends.
+    assert signal.getsignal(ending) in (signal.SIG_DFL, signal.default_int_handler)

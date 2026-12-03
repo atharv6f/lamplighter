@@ -5,7 +5,7 @@ import re
 
 from lamplighter.ports import (
     approval_code,
-    bench_answer_id,
+    automatic_answer_id,
     canonical_json,
     closed_answer_out_id,
     closed_out_id,
@@ -77,11 +77,11 @@ def test_a_closing_notice_id_is_worked_out_from_the_question() -> None:
     assert closed_out_id("demo-session", 12) != out_id_for("demo-session", 12)
 
 
-def test_the_bench_answer_id_is_worked_out_from_the_question_alone() -> None:
-    assert bench_answer_id("made-up-approval") == (
+def test_the_automatic_answer_id_is_worked_out_from_the_question_alone() -> None:
+    assert automatic_answer_id("made-up-approval") == (
         "23cb0b0d23e45f922f1b18b724121ffd36581724491bbbf00a4d14aaff3d38b6"
     )
-    assert bench_answer_id("made-up-approval") != inbound_event_id(
+    assert automatic_answer_id("made-up-approval") != inbound_event_id(
         "bench", "made-up-approval"
     )
 
@@ -157,15 +157,22 @@ def test_an_approval_code_is_four_digits_worked_out_from_the_id() -> None:
     assert len(codes) > 150
 
 
-def test_a_job_s_notice_id_is_worked_out_from_its_session_and_occurrence() -> None:
+def test_a_job_s_notice_id_is_worked_out_from_its_session_occurrence_and_reason() -> (
+    None
+):
     key = "notes@2026-11-26T07:40:00Z"
-    assert job_notice_out_id("demo-session", key) == (
-        "81824d8d0ee315b0d5400d0ddc83afa18c3e4c736cdd83b6dbc78e8db191ce86"
+    down = "local_model_down"
+    assert job_notice_out_id("demo-session", key, down) == (
+        "b623fa226e21634eb4e925dcf8efa0cbbd2c6bf1eb194b89a0aeb4f33122484f"
     )
     # Each occurrence of one session has its own notice.
     later = "notes@2026-11-26T07:45:00Z"
-    assert job_notice_out_id("demo-session", key) != job_notice_out_id(
-        "demo-session", later
+    assert job_notice_out_id("demo-session", key, down) != job_notice_out_id(
+        "demo-session", later, down
+    )
+    # Each reason too, so the id alone says why a job was not run.
+    assert job_notice_out_id("demo-session", key, down) != job_notice_out_id(
+        "demo-session", key, "sign_in_needed"
     )
 
 
