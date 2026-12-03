@@ -642,6 +642,24 @@ def test_progress_is_one_message_per_run_edited_as_it_works() -> None:
     ]
 
 
+def test_progress_that_has_not_changed_is_not_sent_again() -> None:
+    # Telegram refuses an edit that changes nothing, so it would only warn.
+    async def scenario(channel: TelegramChannel, api: FakeBotApi) -> list[Any]:
+        for text in ("Reading.", "Reading.", "Writing.", "Writing.", "Writing."):
+            await channel.show_progress("run-1", text)
+        return [(call.method, call.body.get("text")) for call in api.calls]
+
+    def plan(api: FakeBotApi) -> None:
+        api.refuse("editMessageText", 429)
+
+    # The refused edit is tried again, since the message still shows the old line.
+    assert run(scenario, plan) == [
+        ("sendMessage", "Reading."),
+        ("editMessageText", "Writing."),
+        ("editMessageText", "Writing."),
+    ]
+
+
 def test_progress_edits_the_message_it_sent() -> None:
     async def scenario(channel: TelegramChannel, api: FakeBotApi) -> Any:
         receipt = await channel.send(reply("Before."))
