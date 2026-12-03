@@ -25,6 +25,7 @@ from lamplighter.app.model_set import ModelSet
 from lamplighter.bench import GROUPS, GateDecision, Split, split, split_added
 from lamplighter.ports import (
     DecisionRow,
+    Event,
     Failure,
     GatePassedMove,
     Job,
@@ -70,6 +71,11 @@ class Landing(InMemoryRolloutLedger):
 
 def no_models(config: Config) -> ModelSet | Failure:
     raise AssertionError("loop try built a config's models")
+
+
+async def no_log(session_id: str) -> tuple[Event, ...]:
+    """Read a log that has no events, as a store with no sessions has."""
+    return ()
 
 
 def with_groups(root: Path) -> dict[str, list[str]]:
@@ -179,6 +185,7 @@ class Trying:
             ids=self.ids,
             revision=self.bench.revision(),
             ask=None,
+            read_log=no_log,
             out=self.out,
             errors=self.errors,
         )

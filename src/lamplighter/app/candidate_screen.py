@@ -1,8 +1,8 @@
 """What `loop show` and `loop promote` print of a candidate before anything is done.
 
 Its change in full, why it was made, the cases it was made from, how the
-gate decided, the guard, what its rollout's reports counted, and how far
-it got.
+gate decided, the guard, what its rollout's reports counted, the actions
+its shadow runs wanted, and how far it got.
 """
 
 from collections.abc import Sequence
@@ -12,6 +12,7 @@ from lamplighter.app.config_files import config_files, files_diff
 from lamplighter.app.loop_parts import LoopParts
 from lamplighter.app.loop_try import SHOWN
 from lamplighter.bench import GateDecision
+from lamplighter.core import WantedAction, escaped, wanted_actions
 from lamplighter.ports import (
     CandidateRow,
     DecisionRow,
@@ -29,12 +30,23 @@ from lamplighter.ports import (
     WithdrawnMove,
     canonical_json,
     from_plain,
+    saved_json,
 )
 
 FROM_OUTSIDE = "Made from runs that read outside text. Read every line."
 # Enough lines of context to show every changed file whole: no file of a
 # skill or a tool description comes near it.
 _WHOLE_FILE = 1_000_000
+# The most characters of one wanted action's arguments shown. A note or a
+# message can be long, and the list is what was wanted, not a copy of it:
+# the whole call is in the shadow session's log.
+MOST_ARGUMENTS = 300
+# Said of a candidate past the gate with no shadow report: its rehearsals
+# may be under way, and an override can promote it before they end.
+NO_SHADOW_REPORT = (
+    "It has no shadow report since the gate, so the actions its shadow runs"
+    " wanted are not listed."
+)
 
 
 async def candidate_screen(
@@ -43,8 +55,10 @@ async def candidate_screen(
     """Give the candidate's screen as lines of text, each ending in a newline.
 
     The decisions are read from the bench's ledger, and the reports are
-    those after the candidate's latest pass of the gate. A failure is of
-    a store.
+    those after the candidate's latest pass of the gate. The wanted
+    actions are read from the log, of the sessions the latest shadow
+    report read; when the log cannot be read, the screen says so. A
+    failure is of a store.
     """
     body = found.body
     parent = await parts.configs.get(body.parent)
@@ -73,7 +87,56 @@ async def candidate_screen(
         _WHOLE_FILE,
     )
     text = "\n".join(lines) + "\n" + diff
-    return text + "".join(f"{line}\n" for line in _measured(rows, ledger, found))
+    gate = _latest_gate(rows, body.candidate)
+    wanted = [] if gate is None else await _wanted(parts, rows[gate:], found)
+    measured = _measured(rows, ledger, found, gate, wanted)
+    return text + "".join(f"{line}\n" for line in measured)
+
+
+async def _wanted(
+    parts: LoopParts, since_gate: Sequence[RolloutRow], found: CandidateRow
+) -> list[str]:
+    # From the latest shadow report since the gate: the sessions a
+    # rehearsal ran in are named only by the report that read them.
+    reports = [
+        row
+        for row in since_gate
+        if isinstance(row, ReportRow)
+        and row.body.candidate == found.body.candidate
+        and row.body.stage == "shadow"
+    ]
+    if not reports:
+        return [NO_SHADOW_REPORT]
+    lines: list[str] = []
+    # Each rehearsal's session comes before its real run's: only the
+    # rehearsals skip anything.
+    for session in reports[-1].body.runs[::2]:
+        events = await parts.read_log(session)
+        if isinstance(events, Failure):
+            why = events.message
+            return [f"The actions its shadow runs wanted could not be read: {why}"]
+        if not events:
+            # A rehearsal the report counted had a reply, so its log was
+            # taken away since: what it wanted is not known.
+            lines.append(f"  Session {session[:SHOWN]} is no longer in the log.")
+        lines.extend(
+            f"  {_action_line(action)}, in session {session[:SHOWN]}."
+            for action in wanted_actions(events)
+        )
+    if not lines:
+        return ["Actions its shadow runs wanted: none."]
+    return ["Actions its shadow runs wanted and did not get:", *lines]
+
+
+def _action_line(action: WantedAction) -> str:
+    tool = escaped(action.tool)
+    if action.arguments is None:
+        return f"{tool}, its arguments not in the log, {action.how}"
+    written = saved_json(action.arguments)
+    shown = escaped(written)
+    if len(shown) > MOST_ARGUMENTS:
+        shown = f"{shown[:MOST_ARGUMENTS]}... (cut from {len(written)} characters)"
+    return f"{tool} {shown}, {action.how}"
 
 
 def _proposer(found: CandidateRow) -> str:
@@ -99,34 +162,44 @@ def _case_type(rows: Sequence[RolloutRow], case: str) -> str:
 
 
 def _measured(
-    rows: Sequence[RolloutRow], ledger: Sequence[LedgerRow], found: CandidateRow
+    rows: Sequence[RolloutRow],
+    ledger: Sequence[LedgerRow],
+    found: CandidateRow,
+    gate: int | None,
+    wanted: Sequence[str],
 ) -> list[str]:
     # The gate, the guard and the reports, from the latest pass of the
-    # gate on, and the candidate's last step.
+    # gate on, the wanted actions, and the candidate's last step. `gate`
+    # is where that pass is in the rows.
     candidate = found.body.candidate
-    steps = [
-        (index, row)
-        for index, row in enumerate(rows)
-        if isinstance(row, MoveRow | OverrideRow) and row.body.candidate == candidate
-    ]
-    passes = [
-        (index, row)
-        for index, row in steps
-        if isinstance(row, MoveRow) and isinstance(row.body, GatePassedMove)
-    ]
-    if not passes:
+    if gate is None:
         lines = ["It has not passed the gate."]
     else:
-        start, gate = passes[-1]
-        lines = _gate(gate, ledger)
+        lines = _gate(rows[gate], ledger)
         lines.extend(
             _report(row)
-            for row in rows[start:]
+            for row in rows[gate:]
             if isinstance(row, ReportRow) and row.body.candidate == candidate
         )
-    if steps:
+    lines.extend(wanted)
+    if any(
+        isinstance(row, MoveRow | OverrideRow) and row.body.candidate == candidate
+        for row in rows
+    ):
         lines.append(f"Its last step: {how_far(rows, candidate)}.")
     return lines
+
+
+def _latest_gate(rows: Sequence[RolloutRow], candidate: str) -> int | None:
+    # Where the candidate's latest pass of the gate is in the rows.
+    passes = [
+        index
+        for index, row in enumerate(rows)
+        if isinstance(row, MoveRow)
+        and isinstance(row.body, GatePassedMove)
+        and row.body.candidate == candidate
+    ]
+    return passes[-1] if passes else None
 
 
 def how_far(rows: Sequence[RolloutRow], candidate: str) -> str:
@@ -201,9 +274,9 @@ def _made_active(row: RolloutRow) -> str | None:
     return None
 
 
-def _gate(gate: MoveRow, ledger: Sequence[LedgerRow]) -> list[str]:
+def _gate(gate: RolloutRow, ledger: Sequence[LedgerRow]) -> list[str]:
+    assert isinstance(gate, MoveRow) and isinstance(gate.body, GatePassedMove)
     body = gate.body
-    assert isinstance(body, GatePassedMove)
     return [
         _decision("Dev set", body.dev, ledger),
         _decision("Held-out set", body.held_out, ledger),

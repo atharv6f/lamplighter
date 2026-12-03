@@ -172,6 +172,7 @@ from lamplighter.core.sender import Sender, SenderParts
 from lamplighter.core.session_channels import SessionChannels
 from lamplighter.core.session_front import session_front
 from lamplighter.core.session_privacy import session_is_private
+from lamplighter.core.shadow_actions import WantedAction, wanted_actions
 from lamplighter.core.shadow_report import (
     SHADOW_BUDGET,
     Rehearsal,
@@ -444,4 +445,6 @@ __all__ = [
     "run_safe_intake",
     "status_text",
     "working_of",
+    "WantedAction",
+    "wanted_actions",
 ]

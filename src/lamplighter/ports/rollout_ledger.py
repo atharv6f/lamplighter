@@ -227,7 +227,8 @@ class ReportBody:
     """What one stage of a rollout showed.
 
     `why` is None exactly when it is within limits. `runs` are the session
-    ids it read and `numbers` what it counted. `wait` and `streak_needed`
+    ids it read, for a shadow report each rehearsal's session and then its
+    real run's, and `numbers` what it counted. `wait` and `streak_needed`
     are for a share report: `wait` is whether a promotion by the wait
     applies, and `streak_needed` the promotions it needed first. A shadow
     report has them False and 0.

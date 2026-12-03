@@ -46,6 +46,7 @@ from lamplighter.ports import (
 from tests.bench_kit import Bench
 from tests.config_kit import file_store, settings_file
 from tests.settings_text import GOOD
+from tests.test_loop_try import no_log
 from tests.test_transcript import END, event, replied, result, said
 
 RUN_SET = "made-up-loose"
@@ -147,6 +148,7 @@ class Loop:
             ids=self.ids,
             revision="5" * 40,
             ask=None,
+            read_log=no_log,
             out=self.out,
             errors=self.errors,
         )

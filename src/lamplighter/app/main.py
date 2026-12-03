@@ -538,6 +538,17 @@ def loop_parts(settings: Path, bench: BenchParts) -> LoopParts:
         guarded(key)
         return build_models(config, key, clock)
 
+    async def read_log(session_id: str) -> Sequence[Event] | Failure:
+        # Read only and without the store's lock, beside the service.
+        connection = open_read_only(Path(place.store.dir) / "state.db", STORE_TIMEOUT_S)
+        if isinstance(connection, Failure):
+            return connection
+        try:
+            log = SqliteEventLog(connection, UPCASTERS, place.store.max_record_bytes)
+            return await log.read(session_id, 0)
+        finally:
+            connection.close()
+
     return LoopParts(
         rollout=rollout_ledger(place.store.dir),
         configs=config_store(place.store.dir),
@@ -549,6 +560,7 @@ def loop_parts(settings: Path, bench: BenchParts) -> LoopParts:
         ids=SystemIds(),
         revision=code_revision(REPO_ROOT),
         ask=_terminal_question if sys.stdin.isatty() else None,
+        read_log=read_log,
         out=sys.stdout,
         errors=sys.stderr,
     )

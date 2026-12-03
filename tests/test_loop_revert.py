@@ -14,6 +14,7 @@ from lamplighter.app.loop_commands import add_loop_parts, loop_command
 from lamplighter.app.loop_parts import LoopParts
 from lamplighter.ports import (
     Approval,
+    Event,
     Failure,
     FailureKind,
     MoveRow,
@@ -102,10 +103,15 @@ class Back:
         self.asked: list[str] = []
         self.out = io.StringIO()
         self.errors = io.StringIO()
+        # The store's log, by session; a session not here has no events.
+        self.logs: dict[str, tuple[Event, ...] | Failure] = {}
 
     def ask(self, question: str) -> str | None:
         self.asked.append(question)
         return self.typed
+
+    async def read_log(self, session_id: str) -> tuple[Event, ...] | Failure:
+        return self.logs.get(session_id, ())
 
     def racing(self, rows: list[RolloutRow]) -> None:
         """Add each row just before one row the command appends."""
@@ -124,6 +130,7 @@ class Back:
             ids=self.ids,
             revision=self.revision,
             ask=self.ask if self.terminal else None,
+            read_log=self.read_log,
             out=self.out,
             errors=self.errors,
         )
