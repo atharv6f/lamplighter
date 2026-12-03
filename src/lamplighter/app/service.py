@@ -386,6 +386,7 @@ class _Service:
                 rule=parts.rollout_rule,
                 tell=self._told_taken,
                 zone=self._zone,
+                instance=self._config.service.instance,
             )
         )
         self._jobs = JobTicker(self._job_parts())
