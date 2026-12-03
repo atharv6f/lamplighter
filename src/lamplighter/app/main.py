@@ -83,6 +83,7 @@ from lamplighter.app.memory_watch import pressure_level, server_footprint
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.models_command import entry_field, list_models
 from lamplighter.app.report import day_lines
+from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.app.traces import export_spans, reset_cursor
 from lamplighter.app.weights_hash import weights_hash
 from lamplighter.bench import TrialRecord
@@ -512,12 +513,18 @@ def measure_parts(settings: BenchSettings, version: str) -> MeasureParts:
     )
 
 
-def chat_config_ids(config: Config, clock: Clock) -> frozenset[str]:
+def chat_config_ids(config: Config, clock: Clock) -> frozenset[str] | Failure:
     """Give the config ids a chat on these settings saves, private and not.
 
     The tools are built as `chat` builds them, with blobs in memory, only
-    to be listed and hashed.
+    to be listed and hashed. Their folders are made first, as `chat` makes
+    them, because the tools open the work folder when they are built.
     """
+    refused = make_tool_folders(config.tools)
+    if refused is not None:
+        return Failure(
+            kind="invalid_input", effect="none", message=refused, source="settings"
+        )
     found: set[str] = set()
     for web, private in ((system_web(), False), (closed_web(), True)):
         blobs = InMemoryBlobStore(config.store.max_blob_bytes)

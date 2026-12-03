@@ -590,8 +590,8 @@ def test_the_run_spec_holds_the_models_and_the_routes_of_the_settings(
     assert spec.models == tuple(entry.named() for entry in config.models)
     assert spec.routes == config.routes
     assert not spec.private
-    [only] = spec.models
-    assert (only.profile.model, only.profile.adapter) == ("made-up-1", "scripted")
+    [scripted] = [model for model in spec.models if model.profile.adapter == "scripted"]
+    assert (scripted.name, scripted.profile.model) == ("frontier", "made-up-1")
 
 
 def test_main_builds_the_seven_built_in_tools_behind_the_wall(tmp_path: Path) -> None:

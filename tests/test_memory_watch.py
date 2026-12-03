@@ -3,16 +3,20 @@
 import asyncio
 import os
 import socket
+import subprocess
 import sys
 
 import pytest
 
 from lamplighter.app.memory_watch import (
+    Gone,
     MemoryPeaks,
     MemoryWatch,
-    phys_footprint,
+    child_pids,
     pressure_level,
+    process_footprint,
     server_footprint,
+    tree_footprint,
 )
 from lamplighter.ports import Failure
 from tests.fake_clock import FakeClock
@@ -89,12 +93,70 @@ def test_the_watch_reads_once_a_second_until_cancelled() -> None:
     assert watch.peaks().longest_gap_ms == 1_000
 
 
+# A made-up server: 10 listens, and runs its model in 11, which has a
+# helper 12 of its own.
+TREE = {10: [11], 11: [12], 12: []}
+SIZES: dict[int, int | Gone | None] = {10: 4 * GB, 11: 30 * GB, 12: GB}
+
+
+def test_the_server_and_every_process_under_it_are_added_up() -> None:
+    assert tree_footprint(10, SIZES.__getitem__, TREE.__getitem__) == 35 * GB
+
+
+def test_a_child_that_ended_before_its_read_counts_nothing() -> None:
+    sizes: dict[int, int | Gone | None] = {**SIZES, 12: "gone"}
+    assert tree_footprint(10, sizes.__getitem__, TREE.__getitem__) == 34 * GB
+
+
+@pytest.mark.parametrize(
+    ("sizes", "tree"),
+    [
+        ({**SIZES, 10: "gone"}, TREE),
+        ({**SIZES, 11: None}, TREE),
+        (SIZES, {**TREE, 11: None}),
+    ],
+    ids=["server_ended", "child_unread", "children_unlisted"],
+)
+def test_a_tree_with_a_part_unread_gives_no_total(
+    sizes: dict[int, int | Gone | None],
+    tree: dict[int, list[int] | None],
+) -> None:
+    assert tree_footprint(10, sizes.__getitem__, tree.__getitem__) is None
+
+
 @pytest.mark.mac
 def test_this_process_s_footprint_and_the_pressure_can_be_read() -> None:
     assert sys.platform == "darwin"
-    footprint = phys_footprint(os.getpid())()
-    assert footprint is not None and footprint > 1_000_000
+    footprint = process_footprint(os.getpid())
+    assert isinstance(footprint, int) and footprint > 1_000_000
     assert pressure_level() in (1, 2, 4)
+
+
+@pytest.mark.mac
+def test_a_child_s_memory_is_in_its_parent_s_tree() -> None:
+    assert sys.platform == "darwin"
+    holding = 300 * 1_000_000
+    child = subprocess.Popen(
+        [
+            sys.executable,
+            "-c",
+            f"import sys; b = bytearray({holding}); print(1, flush=True);"
+            " sys.stdin.read()",
+        ],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+    )
+    try:
+        assert child.stdout is not None and child.stdout.readline() == b"1\n"
+        assert child.pid in (child_pids(os.getpid()) or [])
+        own = process_footprint(os.getpid())
+        tree = tree_footprint(os.getpid(), process_footprint, child_pids)
+        assert isinstance(own, int) and tree is not None
+        assert tree >= own + holding
+    finally:
+        child.kill()
+        child.wait()
+    assert process_footprint(child.pid) == "gone"
 
 
 @pytest.mark.mac
