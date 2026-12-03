@@ -115,12 +115,16 @@ async def show_diff(workspace: Workspace, workspace_id: str, parts: CodeParts) -
     if newest is None:
         parts.writer.write(f"No save of workspace {workspace_id} has run yet.\n")
     elif newest.problem is not None:
-        said = f"The newest save of workspace {workspace_id} was refused:"
+        said = f"The newest save of workspace {workspace_id} did not go through:"
         parts.writer.write(f"{said} {visible_text(newest.problem)}\n")
-    elif not newest.diff_text:
+    elif not newest.files:
         parts.writer.write(f"Workspace {workspace_id} changes nothing from its base.\n")
     else:
         parts.writer.write(visible_text(newest.diff_text))
         if newest.diff_cut:
+            # The cut falls anywhere in a line: the note goes on a line of
+            # its own, so it does not read as part of the file.
+            if not newest.diff_text.endswith("\n"):
+                parts.writer.write("\n")
             parts.writer.write(f"{DIFF_CUT}\n")
     return 0

@@ -1,19 +1,23 @@
 """`lamplighter code diff`: a copy's newest change, with hidden characters shown."""
 
 import asyncio
+import dataclasses
 import io
 from pathlib import Path
 
 import pytest
 
 from lamplighter.adapters.in_memory import InMemoryWorkspace
+from lamplighter.app import main as main_module
 from lamplighter.app.code_commands import DIFF_CUT, CodeParts, show_diff
+from lamplighter.app.config import Config
 from lamplighter.app.main import main
 from lamplighter.core import NO_CODE_SETTINGS
-from lamplighter.ports import Failure, Snapshot, WorkspaceHandle
+from lamplighter.ports import ChangedFile, Failure, Snapshot, WorkspaceHandle
 from tests.config_kit import put_in_use
 from tests.terminal_kit import Keyboard, Screen
 from tests.test_code_command import parts_on
+from tests.test_coding_build import coded
 from tests.test_store_commands import settings_for
 from tests.workspace_kit import CODE_RULES, REPOS, code_request
 
@@ -64,44 +68,68 @@ def test_the_newest_change_is_shown_with_its_hidden_characters(
     said = f"Workspace {ONE} changes nothing from its base.\n"
     assert shown(workspace, ONE) == (0, said, "")
     # A right-to-left mark and a zero-width space, which no reader sees.
-    (Path(handle.folder) / "notes.txt").write_text("pay‮ later​\n")
+    (Path(handle.folder) / "notes.txt").write_text("pay\u202e later\u200b\n")
     assert not isinstance(asyncio.run(workspace.diff(ONE, AT)), Failure)
     code, out, err = shown(workspace, ONE)
     assert (code, err) == (0, "")
     assert "+pay⟨U+202E⟩ later⟨U+200B⟩" in out
-    assert "‮" not in out and "​" not in out
+    assert "\u202e" not in out and "\u200b" not in out
     assert "notes.txt" in out
     assert DIFF_CUT not in out
 
 
-def snapshot(**changed: object) -> Snapshot:
-    """A made-up save of a one-line change, with `changed` in it."""
-    fields: dict[str, object] = {
-        "commit": "c" * 40,
-        "tree": "d" * 40,
-        "files": (),
-        "added": 1,
-        "removed": 0,
-        "diff_text": "+one line\n",
-        "diff_cut": False,
-        "problem": None,
-    }
-    fields.update(changed)
-    return Snapshot(**fields)  # pyright: ignore[reportArgumentType]
+ONE_LINE = Snapshot(
+    commit="c" * 40,
+    tree="d" * 40,
+    files=(ChangedFile("notes.txt", "added", 1, 0, 9),),
+    added=1,
+    removed=0,
+    diff_text="+one line\n",
+    diff_cut=False,
+    problem=None,
+)
 
 
-def test_a_cut_diff_says_so_after_what_it_shows(tmp_path: Path) -> None:
-    workspace = SavedWorkspace(tmp_path, snapshot(diff_cut=True))
-    assert shown(workspace, ONE) == (0, f"+one line\n{DIFF_CUT}\n", "")
+def test_a_cut_diff_says_so_on_a_line_after_what_it_shows(tmp_path: Path) -> None:
+    cut = dataclasses.replace(ONE_LINE, diff_cut=True)
+    assert shown(SavedWorkspace(tmp_path, cut), ONE) == (
+        0,
+        f"+one line\n{DIFF_CUT}\n",
+        "",
+    )
+    # A cut in the middle of a line still leaves the note a line of its own.
+    cut = dataclasses.replace(cut, diff_text="+one li")
+    assert shown(SavedWorkspace(tmp_path, cut), ONE) == (
+        0,
+        f"+one li\n{DIFF_CUT}\n",
+        "",
+    )
 
 
-def test_a_refused_save_says_why_with_its_hidden_characters_shown(
+def test_a_save_that_did_not_go_through_says_why_with_its_hidden_characters_shown(
     tmp_path: Path,
 ) -> None:
-    refused = snapshot(commit=None, tree=None, diff_text="", problem="A link​.")
+    refused = dataclasses.replace(
+        ONE_LINE,
+        commit=None,
+        tree=None,
+        files=(),
+        diff_text="",
+        problem="A link\u200b.",
+    )
     workspace = SavedWorkspace(tmp_path, refused)
-    said = f"The newest save of workspace {ONE} was refused: A link⟨U+200B⟩.\n"
+    said = f"The newest save of workspace {ONE} did not go through: A link⟨U+200B⟩.\n"
     assert shown(workspace, ONE) == (0, said, "")
+
+
+def test_an_empty_file_added_is_a_change(tmp_path: Path) -> None:
+    workspace, handle = made(tmp_path)
+    (Path(handle.folder) / "empty.txt").write_bytes(b"")
+    assert not isinstance(asyncio.run(workspace.diff(ONE, AT)), Failure)
+    code, out, err = shown(workspace, ONE)
+    assert (code, err) == (0, "")
+    assert "empty.txt" in out
+    assert "changes nothing" not in out
 
 
 def test_an_id_that_breaks_the_rule_or_names_no_workspace_is_refused(
@@ -143,3 +171,25 @@ def test_main_refuses_code_diff_with_no_code_settings(
     put_in_use(settings)
     assert main(["--config", str(settings), "code", "diff", ONE]) == 1
     assert capsys.readouterr().err == f"{NO_CODE_SETTINGS}\n"
+
+
+def test_main_shows_the_diff_of_the_workspace_named(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    settings = settings_for(tmp_path)
+    put_in_use(settings)
+    with_code = coded(tmp_path, "2.47.1")
+
+    async def active(*_: object) -> Config:
+        return with_code
+
+    monkeypatch.setattr(main_module, "active_config", active)
+    # No copy is made, so the id named reaches the copies' records and is
+    # not found there.
+    assert main(["--config", str(settings), "code", "diff", ONE]) == 1
+    assert capsys.readouterr() == (
+        "",
+        f"Workspace {ONE} was not made by the harness.\n",
+    )

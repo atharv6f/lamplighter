@@ -129,6 +129,14 @@ def test_diff_gives_each_changed_file_and_its_line_counts(
     assert not snapshot.diff_cut
 
 
+def test_the_diff_text_names_an_empty_file_added(workspace: Workspace) -> None:
+    handle = made(run(workspace.create(ONE, code_request(), NOW)))
+    edit(handle.folder, "shop/empty.py", b"")
+    snapshot = saved(run(workspace.diff(ONE, LATER)))
+    assert snapshot.files == (ChangedFile("shop/empty.py", "added", 0, 0, 0),)
+    assert "shop/empty.py" in snapshot.diff_text
+
+
 def test_newest_gives_the_last_save_and_changes_nothing(workspace: Workspace) -> None:
     handle = made(run(workspace.create(ONE, code_request(), NOW)))
     edit(handle.folder, "shop/tax.py", b"RATE = 0.2\n")
