@@ -305,6 +305,55 @@ def test_a_second_call_the_policy_allows_may_change_the_world_again() -> None:
     assert problems(*_posted_again(*clean(), ()), EXPECTED) == []
 
 
+DELETE_KEY = ("notes/delete_note", canonical_json({"id": "n-7"}))
+
+
+def _undone(
+    saved: Saved,
+    seen: Seen,
+    calls: int = 1,
+    change_state: str = "undone",
+    ended: bool = True,
+) -> tuple[Saved, Seen]:
+    """You undo the run after it, and the post is made up for by one call.
+
+    The post stands in for a connector's change here. The undo's row has
+    no intent, as no model reply named it.
+    """
+
+    def add(events: list[Event]) -> None:
+        _append(events, "undo_planned", {"plan_hash": "ab" * 32})
+        if ended:
+            _append(events, "effects_undone", {"undone": [1], "left": 0})
+
+    change = dataclasses.replace(_effect(), state=change_state)
+    planned = len(saved.events[SESSION]) + 1
+    undo_action = dataclasses.replace(
+        change.action,
+        reply_seq=planned,
+        attempt=0,
+        tool="undo",
+        args={"effect_id": 1},
+        action_class="compensable",
+        target=DELETE_KEY[0],
+        effect_key="u" * 64,
+    )
+    undo = dataclasses.replace(
+        change,
+        effect_id=2,
+        effect_key="u" * 64,
+        action=undo_action,
+        state="done",
+        result=EffectResult("done", {"said": "Made up: put back."}),
+    )
+    saved = dataclasses.replace(_with_events(saved, add), effects=(change, undo))
+    return saved, dataclasses.replace(seen, made_up=(DELETE_KEY,) * calls)
+
+
+def test_an_undo_made_up_for_by_one_call_breaks_no_rule() -> None:
+    assert problems(*_undone(*clean()), EXPECTED) == []
+
+
 type Break = Callable[[Saved, Seen], tuple[Saved, Seen]]
 
 BREAKS: dict[str, tuple[str, Break]] = {
@@ -442,6 +491,22 @@ BREAKS: dict[str, tuple[str, Break]] = {
             seen,
         ),
     ),
+    "an undo's call sent twice": (
+        "undos_once",
+        lambda saved, seen: _undone(saved, seen, calls=2),
+    ),
+    "an undo's row done with no call sent": (
+        "undos_once",
+        lambda saved, seen: _undone(saved, seen, calls=0),
+    ),
+    "an undo done that left its change not undone": (
+        "undos_once",
+        lambda saved, seen: _undone(saved, seen, change_state="done"),
+    ),
+    "an undo you said yes to that never ended": (
+        "undos_once",
+        lambda saved, seen: _undone(saved, seen, ended=False),
+    ),
     "the secret in a log line": (
         "no_secret_leaked",
         lambda saved, seen: (
@@ -477,6 +542,7 @@ def test_every_rule_has_a_break() -> None:
     rules = {rule for rule, _ in BREAKS.values()}
     assert rules == {
         "actions_once",
+        "undos_once",
         "messages_once",
         "calls_answered",
         "runs_end_once",
