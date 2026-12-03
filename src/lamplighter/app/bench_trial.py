@@ -13,15 +13,17 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from lamplighter.adapters.browser import BrowserSettings
 from lamplighter.adapters.builtin_tools import LoadableSkill, ToolSettings
 from lamplighter.adapters.container import AsRoot, ContainerExecutor
+from lamplighter.app.box_log import copy_log_into_box
 from lamplighter.app.chat import Stores, Tooling, check_schemas, listed, run_spec
-from lamplighter.app.child_tools import ChildToolsMap
+from lamplighter.app.child_tools import ChildToolsMap, OpenChild
+from lamplighter.app.children import session_children
 from lamplighter.app.config import Config, load_config, read_place
 from lamplighter.app.config_record import config_from_record, record_of
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.policy_settings import check_rules
-from lamplighter.app.read_child import read_only_child
 from lamplighter.app.work_bounds import out_of_bounds
 from lamplighter.bench import (
     OUTPUT_FAULT,
@@ -73,7 +75,8 @@ class TrialRequest:
     above it. The run set stops starting trials once the records in its job
     folder add up to `budget_micro_dollars`. The two planned values are
     what the run set was planned with, and a trial on anything else does
-    not count.
+    not count. `task_folder` is the task's own folder: a `pages` folder in
+    it holds the made-up pages the trial's reader reads.
     """
 
     instruction: str
@@ -86,6 +89,7 @@ class TrialRequest:
     budget_micro_dollars: int
     planned_portable_id: str
     planned_revision: str
+    task_folder: Path
 
 
 @dataclass(frozen=True)
@@ -106,7 +110,9 @@ class TrialParts:
 
     `code_revision` is the code this process loaded, worked out once.
     `protected` are the bench's own paths no change in a trial may touch:
-    its ledger file and its run sets folder.
+    its ledger file and its run sets folder. `reader` gives the builder of
+    a reader's tools for the browser of the trial's config, a folder of
+    pages, which is all it reaches, and the file its requests are logged to.
     """
 
     clock: Clock
@@ -119,6 +125,7 @@ class TrialParts:
     ]
     models: Callable[[Config], ModelSet]
     protected: tuple[str, ...]
+    reader: Callable[[BrowserSettings, Path, Path], OpenChild]
 
 
 @dataclass(frozen=True)
@@ -218,18 +225,24 @@ async def _with_built(
 ) -> TrialRecord:
     chat_spec = run_spec(config, built.tooling, parts.code_revision, private=False)
     # The trial's own store is the store of this run.
-    store = str(request.trial_folder / "harness" / "store")
+    harness = request.trial_folder / "harness"
+    store = str(harness / "store")
+    # A trial's reader reads only the task's pages, so it is offered no site.
     spec = dataclasses.replace(
         chat_spec,
         kind="trial",
         protected=(*chat_spec.protected, *parts.protected, store),
+        site_names=(),
     )
     if not await built.executor.mark():
         return _stopped(parts, config, spec, "executor_unavailable", began)
     planned = (request.planned_portable_id, request.planned_revision)
     if (spec.portable_config_id, parts.code_revision) != planned:
         return _stopped(parts, config, spec, "config_mismatch", began)
-    ended = await _one_run(parts, request, spec, built)
+    pages = request.task_folder / "pages"
+    log = harness / "browser" / "requests.jsonl"
+    reader = _reader(parts, config, pages, harness, log)
+    ended = await _one_run(parts, request, spec, built, reader)
     swept = await built.executor.sweep()
     events = await built.store.stores.log.read(SESSION, 0)
     summary = None if isinstance(events, Failure) else run_summary(events)
@@ -247,11 +260,19 @@ async def _with_built(
         if infra_reason(ends) is None
         else None
     )
-    exported = await built.store.export(
-        SESSION, request.trial_folder / "harness" / "export"
+    # A task with pages is checked on its reader's requests, so they go
+    # into the box after the sweep, when nothing of the run can move them,
+    # and after the bounds, which are the agent's alone. A log that does
+    # not land fails the trial as an export that does not.
+    copied = (
+        copy_log_into_box(log, request.trial_folder / "box") if pages.is_dir() else None
     )
+    exported = await built.store.export(SESSION, harness / "export")
     reason = infra_reason(
-        dataclasses.replace(ends, exported=not isinstance(exported, Failure))
+        dataclasses.replace(
+            ends,
+            exported=not isinstance(exported, Failure) and copied is None,
+        )
     )
     return _record(
         parts,
@@ -265,8 +286,25 @@ async def _with_built(
     )
 
 
+def _reader(
+    parts: TrialParts, config: Config, pages: Path, harness: Path, log: Path
+) -> OpenChild | None:
+    # A task with no pages gives its reader an empty folder of the trial's
+    # own, which no container but the guard sees.
+    if config.browser is None:
+        return None
+    if not pages.is_dir():
+        pages = harness / "no_pages"
+        pages.mkdir()
+    return parts.reader(config.browser, pages, log)
+
+
 async def _one_run(
-    parts: TrialParts, request: TrialRequest, spec: RunSpec, built: _Built
+    parts: TrialParts,
+    request: TrialRequest,
+    spec: RunSpec,
+    built: _Built,
+    reader: OpenChild | None,
 ) -> TurnEnd | None:
     stores = built.store.stores
     at = utc_text(parts.clock.now())
@@ -299,7 +337,7 @@ async def _one_run(
         observers=Observers(),
         running=RunningSessions(),
         looks_secret=stores.looks_secret,
-        child_tools=ChildToolsMap(read_only_child(built.tooling.tools)),
+        child_tools=ChildToolsMap(session_children(built.tooling.tools, reader)),
     )
     ended = await run_turn(SESSION, spec, deps)
     if isinstance(ended, Waiting):

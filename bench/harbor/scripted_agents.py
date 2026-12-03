@@ -249,3 +249,15 @@ class ShowsItsEnvironment(HarnessAgent):
             _DONE,
         )
     )
+
+
+class NotesItsTask(HarnessAgent):
+    """Says it is done, and notes the task folder its trial was given."""
+
+    @staticmethod
+    async def trial(request: TrialRequest) -> TrialRecord:
+        """Run a trial that does nothing, and note its task folder beside it."""
+        record = await scripted(_DONE)(request)
+        noted = request.trial_folder / "task_folder.txt"
+        noted.write_text(str(request.task_folder))
+        return record

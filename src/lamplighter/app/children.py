@@ -1,4 +1,4 @@
-"""Builds each sub-run child's tools in a chat or the service, by the child's kind."""
+"""Builds each sub-run child's tools in a chat, the service or a trial, by kind."""
 
 from lamplighter.app.child_tools import OpenChild, by_kind
 from lamplighter.app.read_child import read_only_child

@@ -8,6 +8,7 @@ import shlex
 import socket
 from collections.abc import Callable
 from pathlib import Path
+from typing import cast
 
 import pytest
 
@@ -18,6 +19,7 @@ from lamplighter.adapters import (
     ScriptedReply,
     SystemClock,
 )
+from lamplighter.adapters.browser import BrowserSettings
 from lamplighter.adapters.builtin_tools import (
     BuiltinTools,
     LoadableSkill,
@@ -41,6 +43,7 @@ from lamplighter.app.bench_trial import (
     trial_config,
 )
 from lamplighter.app.chat import Tooling, chat, run_spec
+from lamplighter.app.child_tools import OpenChild, OpenedChild
 from lamplighter.app.config import Config, load_config
 from lamplighter.app.config_record import config_record
 from lamplighter.app.main import builtin_tooling, chat_parts, trial_parts, trial_store
@@ -48,9 +51,10 @@ from lamplighter.app.model_set import ModelSet
 from lamplighter.app.work_bounds import MOST_DEPTH, MOST_ENTRIES, MOST_STATED_BYTES
 from lamplighter.bench import Tokens, TrialRecord, read_record, record_text
 from lamplighter.core import run_summary
-from lamplighter.core.harness_texts import EXPLORE_SYSTEM
+from lamplighter.core.harness_texts import EXPLORE_SYSTEM, READER_SYSTEM
 from lamplighter.ports import (
     BlobStore,
+    ChildStart,
     Event,
     ExecResult,
     Executor,
@@ -74,6 +78,8 @@ from tests.model_by_request import ModelByRequest, assistant_turns, model_set
 from tests.own_folder_guard import MADE_UP_OWN
 from tests.redaction_kit import MADE_UP_KEY, NO_SECRETS, made_up_key
 from tests.run_history import inbound
+from tests.settings_text import BROWSER
+from tests.stub_tools import StubTools
 from tests.terminal_kit import Screen, typed
 from tests.tooling_kit import with_tool_folders
 
@@ -179,8 +185,13 @@ class Trial:
         self.settings.write_text(settings_text or quick_settings())
         for made in ("work", "scratch/home", "scratch/tmp"):
             (self.folder / "box" / made).mkdir(parents=True)
+        self.task = tmp_path / "task"
+        self.task.mkdir()
         self.export_fails = False
         self.closed: list[str] = []
+        # What each reader was built with, and what its guard logs.
+        self.readers: list[tuple[BrowserSettings, Path, Path]] = []
+        self.guard_lines = '{"host": "shop.fixture.invalid"}\n'
 
     @property
     def work(self) -> Path:
@@ -198,6 +209,7 @@ class Trial:
             budget_micro_dollars=BUDGET,
             planned_portable_id="",
             planned_revision=REVISION,
+            task_folder=self.task,
         )
         made = dataclasses.replace(made, **changes)  # type: ignore[arg-type]
         if not made.planned_portable_id:
@@ -250,7 +262,23 @@ class Trial:
                 {entry.name: model for entry in config.models}, {}, close
             ),
             protected=("/made-up/bench/ledger.jsonl", "/made-up/bench/run_sets"),
+            reader=self._reader,
         )
+
+    def _reader(self, browser: BrowserSettings, pages: Path, log: Path) -> OpenChild:
+        self.readers.append((browser, pages, log))
+
+        async def open_reader(start: ChildStart) -> OpenedChild:
+            # As the guard does, a line for each request, as the reader runs.
+            log.parent.mkdir(parents=True, exist_ok=True)
+            log.write_text(self.guard_lines)
+            self.happened.append("reader")
+            return OpenedChild(StubTools(SystemClock()), self._reader_closed)
+
+        return open_reader
+
+    async def _reader_closed(self) -> None:
+        self.closed.append("reader")
 
     def _noted(self, made: TrialStore):  # noqa: ANN202 - the export's own type
         async def export(session_id: str, into: Path) -> int | Failure:
@@ -333,6 +361,114 @@ def test_a_trial_run_can_start_an_explorer(tmp_path: Path) -> None:
     assert len(children) == 1
     # The child's report reached the parent, so the child's tools were built.
     assert "Found it." in str(model.requests[-1].messages[-1])
+
+
+# A reader of the task's pages.
+
+
+def reads(request: ModelRequest) -> ScriptedReply:
+    """A model whose run starts a reader, which reads and reports."""
+    if READER_SYSTEM in request.system:
+        return ScriptedReply((TextPart(text="The price is 42."),), "end", USAGE)
+    if assistant_turns(request) == 0:
+        call = ToolCallPart(
+            id="c1", name="read_pages", arguments={"task": "Read the price."}
+        )
+        return ScriptedReply((call,), "tool_calls", USAGE)
+    return DONE
+
+
+def with_reader(tmp_path: Path) -> Trial:
+    return Trial(tmp_path, quick_settings() + BROWSER)
+
+
+def browser_of(trial: Trial) -> BrowserSettings:
+    browser = trial_config(trial.request()).browser
+    assert browser is not None
+    return browser
+
+
+def test_a_trials_reader_reads_the_tasks_pages_and_its_log_goes_into_the_box(
+    tmp_path: Path,
+) -> None:
+    trial = with_reader(tmp_path)
+    (trial.task / "pages").mkdir()
+    at_the_sweep: list[bool] = []
+    box_log = trial.work / ".browser" / "requests.jsonl"
+    trial.container.at_the_sweep = lambda: at_the_sweep.append(box_log.exists())
+    model = ModelByRequest(reads)
+    record = trial.run(model)
+    assert (record.run_reason, record.gradable) == ("done", True)
+    log = trial.folder / "harness" / "browser" / "requests.jsonl"
+    assert trial.readers == [(browser_of(trial), trial.task / "pages", log)]
+    assert "The price is 42." in str(model.requests[-1].messages[-1])
+    assert trial.closed == ["reader", "model"]
+    # Copied once the sweep has ended what the run started.
+    assert at_the_sweep and not any(at_the_sweep)
+    assert box_log.read_text() == trial.guard_lines
+
+
+def test_a_trials_reader_is_offered_no_site(tmp_path: Path) -> None:
+    model = ModelByRequest(reads)
+    with_reader(tmp_path).run(model)
+    (entry,) = [t for t in model.requests[0].tools if t.name == "read_pages"]
+    properties = cast(JsonObject, entry.arguments_schema["properties"])
+    assert sorted(properties) == ["task"]
+
+
+def test_a_task_with_no_pages_gives_its_reader_an_empty_folder_and_no_log(
+    tmp_path: Path,
+) -> None:
+    trial = with_reader(tmp_path)
+    record = trial.run(ModelByRequest(reads))
+    assert record.gradable
+    empty = trial.folder / "harness" / "no_pages"
+    log = trial.folder / "harness" / "browser" / "requests.jsonl"
+    assert trial.readers == [(browser_of(trial), empty, log)]
+    assert list(empty.iterdir()) == []
+    assert not (trial.work / ".browser").exists()
+
+
+def test_a_trial_with_no_browser_offers_no_reader(tmp_path: Path) -> None:
+    trial = Trial(tmp_path)
+    (trial.task / "pages").mkdir()
+    model = playing(DONE)
+    assert trial.run(model).gradable
+    assert trial.readers == []
+    assert "read_pages" not in [t.name for t in model.requests[0].tools]
+    # A task with pages is always given the log, empty when no reader ran.
+    assert (trial.work / ".browser" / "requests.jsonl").read_bytes() == b""
+
+
+def test_a_log_the_agent_left_in_the_box_is_replaced(tmp_path: Path) -> None:
+    trial = with_reader(tmp_path)
+    (trial.task / "pages").mkdir()
+    made_up = trial.work / ".browser"
+    made_up.mkdir()
+    (made_up / "requests.jsonl").write_text("")
+    (made_up / "more.txt").write_text("Made up.")
+    trial.run(ModelByRequest(reads))
+    assert sorted(p.name for p in made_up.iterdir()) == ["requests.jsonl"]
+    assert (made_up / "requests.jsonl").read_text() == trial.guard_lines
+
+
+def test_a_log_that_cannot_go_into_the_box_fails_the_trial_as_an_export(
+    tmp_path: Path,
+) -> None:
+    trial = with_reader(tmp_path)
+    (trial.task / "pages").mkdir()
+
+    def linked() -> None:
+        # What a command could leave: the work folder moved, a link in its
+        # place.
+        if not trial.work.is_symlink():
+            trial.work.rename(trial.folder / "box" / "moved")
+            trial.work.symlink_to(trial.folder / "box" / "moved")
+
+    trial.container.at_the_sweep = linked
+    record = trial.run(ModelByRequest(reads))
+    assert (record.gradable, record.infra_reason) == (False, "export_failed")
+    assert not (trial.folder / "box" / "moved" / ".browser").exists()
 
 
 def saved_events(trial: Trial) -> tuple[Event, ...]:

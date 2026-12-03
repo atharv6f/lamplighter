@@ -19,6 +19,7 @@ from lamplighter.app.bench_parts import (
     NOT_CLEAN,
 )
 from lamplighter.app.bench_run import STALE_PLAN, run_experiment, run_loose
+from lamplighter.app.config import load_config
 from lamplighter.bench import (
     HARNESS,
     ConfigLadder,
@@ -334,6 +335,19 @@ def test_harbors_exit_code_is_said_with_its_log(bench: Bench) -> None:
     bench.jobs.failure = Failure("unavailable", "none", line, "fake")
     assert _experiment(bench) == 1
     assert bench.said() == line + "\n"
+
+
+def test_each_job_starts_after_a_sweep_for_the_config_it_runs(bench: Bench) -> None:
+    _plan(bench)
+    _experiment(bench)
+    _loose(bench)
+    steps = load_config(bench.baseline).run.max_steps
+    # The candidate's settings differ from the baseline's in their steps.
+    assert [(config.run.max_steps, ran) for config, ran in bench.swept] == [
+        (steps, 0),
+        (1, 1),
+        (steps, 2),
+    ]
 
 
 def test_a_checkout_that_changes_during_a_run_set_is_not_written(bench: Bench) -> None:

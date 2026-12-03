@@ -165,7 +165,7 @@ async def run_loose(
     if isinstance(made, str):
         return parts.refuse(made)
     job, planned = made
-    found = await _whole(parts, job, planned)
+    found = await _whole(parts, job, planned, settings.config)
     if isinstance(found, int):
         return found
     if tasks:
@@ -305,7 +305,7 @@ async def _side(
     )
     attempts = plan.body.trials_per_task
     job = _harness_job(parts, name, plan.body.tasks, attempts, copy, revision)
-    found = await _whole(parts, job, planned)
+    found = await _whole(parts, job, planned, copy.config)
     if isinstance(found, int):
         return found
     owner = _Owner(plan.experiment, side, (planned_id,))
@@ -313,13 +313,15 @@ async def _side(
 
 
 async def _whole(
-    parts: BenchParts, job: Job, planned: RunSetPlan
+    parts: BenchParts, job: Job, planned: RunSetPlan, config: Config
 ) -> tuple[RunSet, Sequence[TrialFacts]] | int:
     # The job names the code it was planned on, and the checkout must be
     # that code before the job and after it.
     if parts.revision() != planned.code_revision:
         return parts.refuse(CHANGED_DURING)
     print(f"Trials at once: {job.concurrent_trials}.", file=parts.out)
+    # A trial's process killed with its reader open leaves its network.
+    await parts.sweep(config)
     failed = await parts.jobs.run(job)
     if failed is not None:
         return parts.refuse(failed.message)

@@ -41,9 +41,11 @@ from lamplighter.adapters.browser import (
     BrowserSettings,
     BrowserTools,
     DockerRunner,
+    Fixture,
     Leftovers,
     Live,
     ReaderPlace,
+    Swept,
     browser_opener,
     site_hosts,
     sweep_browsers,
@@ -1355,6 +1357,21 @@ def reader_tools(place: ReaderPlace) -> OpenChild:
     return open_reader
 
 
+def fixture_reader(place: ReaderPlace) -> OpenChild:
+    """Give the builder of a trial's reader, which reads only the place's pages.
+
+    A trial's reader names no site, since the trial offers none, so it
+    loads no sign-in and the Keychain in the place is never read.
+    """
+
+    async def open_reader(start: ChildStart) -> OpenedChild:
+        opener = browser_opener(place, None)
+        tools = BrowserTools(place.settings, None, opener, place.clock)
+        return OpenedChild(tools, tools.close)
+
+    return open_reader
+
+
 def _browser(args: argparse.Namespace, config: Config, secrets: SecretStore) -> int:
     if config.browser is None:
         print("The settings have no [browser] section.", file=sys.stderr)
@@ -1402,11 +1419,31 @@ def sweep_leftovers(place: ReaderPlace, errors: TextIO) -> None:
     container or an empty network, and the next start tries again.
     """
     swept = asyncio.run(sweep_browsers(place.docker, place.owner, place.token))
+    _say_leftovers(swept, errors)
+
+
+async def sweep_before_trials(config: Config) -> None:
+    """Remove what readers of ended trials left, for a config with a browser.
+
+    A bench run runs it before each job: a trial's process killed with a
+    reader open leaves the reader's network, and Docker has room for only
+    some dozens. This process has no browser, so nothing of its own is
+    removed.
+    """
+    if config.browser is None:
+        return
+    home = str(Path.home())
+    docker = DockerRunner(config.browser.docker, home, SystemClock(), _DOCKER_SECONDS)
+    swept = await sweep_browsers(docker, os.getpid(), SystemIds().new_id())
+    _say_leftovers(swept, sys.stderr)
+
+
+def _say_leftovers(swept: Swept, errors: TextIO) -> None:
     if swept.failed:
         errors.write(
             "The browser's leftovers could not all be removed:"
-            f" {', '.join(swept.failed)}. The next start of chat or the service"
-            " tries again.\n"
+            f" {', '.join(swept.failed)}. The next start of chat, the service"
+            " or a bench run tries again.\n"
         )
 
 
@@ -1501,7 +1538,9 @@ def trial_parts(key: Secret, revision: str) -> TrialParts:
     """Build the parts of a trial on the real stores, the container and the model.
 
     Web access is closed in a trial: every fetch gets the tool's own result
-    for a name that cannot be found. The stores scrub the key out of every
+    for a name that cannot be found, and a reader reaches only the pages
+    the trial gives it, through a guard that opens no connection. The
+    stores scrub the key out of every
     value, as a chat's do. The bench's ledger file and run sets folder are
     protected in it, so the settings are read here too, and a file that
     cannot be read raises ValueError, as the trial's own copy does.
@@ -1533,6 +1572,20 @@ def trial_parts(key: Secret, revision: str) -> TrialParts:
     def models(config: Config) -> ModelSet:
         return build_models(config, key, clock)
 
+    def reader(browser: BrowserSettings, pages: Path, log: Path) -> OpenChild:
+        # Every browser of the trial logs to its one file. Each line is
+        # written whole and flushed at once to a file opened to append, so
+        # two readers' lines do not mix.
+        def log_path(unique: str) -> Path:
+            return log
+
+        place = dataclasses.replace(
+            reader_place(browser, KeychainSecrets(), log.parent, clock),
+            mode=Fixture(pages),
+            log_path=log_path,
+        )
+        return fixture_reader(place)
+
     return TrialParts(
         clock=clock,
         ids=SystemIds(),
@@ -1542,6 +1595,7 @@ def trial_parts(key: Secret, revision: str) -> TrialParts:
         tools=tools,
         models=models,
         protected=(str(folder / "ledger.jsonl"), str(folder / "run_sets")),
+        reader=reader,
     )
 
 
@@ -1802,6 +1856,7 @@ def bench_parts(settings: BenchSettings, version: str) -> BenchParts:
         environ=os.environ,
         secrets=KeychainSecrets(),
         user=(os.getuid(), os.getgid()),
+        sweep=sweep_before_trials,
         out=sys.stdout,
         errors=sys.stderr,
     )

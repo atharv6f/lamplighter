@@ -11,6 +11,7 @@ import pytest
 from lamplighter.adapters.browser import (
     BrowserSettings,
     BrowserTools,
+    Fixture,
     Live,
     ReaderPlace,
     Site,
@@ -25,10 +26,17 @@ from lamplighter.app.chat import ChatParts, listed, run_spec
 from lamplighter.app.child_tools import OpenChild, OpenedChild, by_kind
 from lamplighter.app.children import session_children
 from lamplighter.app.config import Config, load_config
-from lamplighter.app.main import main, reader_place, reader_tools, sweep_leftovers
+from lamplighter.app.main import (
+    main,
+    reader_place,
+    reader_tools,
+    sweep_before_trials,
+    sweep_leftovers,
+    trial_parts,
+)
 from lamplighter.app.run_offers import Offers, offers_of
 from lamplighter.core import SubRunSettings
-from lamplighter.ports import ChildStart, Failure, ToolResult
+from lamplighter.ports import ChildStart, Failure, Secret, ToolResult
 from tests.config_kit import put_in_use
 from tests.fake_docker import calls, fake_docker
 from tests.redaction_kit import keychain_with_key
@@ -39,6 +47,8 @@ from tests.tooling_kit import tooling_for
 SETTINGS = Path(__file__).parents[1] / "lamplighter.toml"
 CHILD = "c" + "1" * 24
 REVISION = "0" * 40
+# Past the highest process id a Mac or Linux gives, so no process has it.
+NO_PROCESS = 99_999_999
 
 
 def read(folder: Path, text: str) -> Config:
@@ -266,7 +276,59 @@ def test_the_sweep_says_what_it_could_not_remove(tmp_path: Path) -> None:
     assert ["rm", "-f", "lamp-b-0123456789ab"] in calls(tmp_path)
     assert errors.getvalue() == (
         "The browser's leftovers could not all be removed: lamp-b-0123456789ab."
-        " The next start of chat or the service tries again.\n"
+        " The next start of chat, the service or a bench run tries again.\n"
+    )
+
+
+def test_a_trials_reader_reads_its_pages_logs_to_its_file_and_names_no_site(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    opened: list[tuple[object, Path, str | None]] = []
+
+    def opener(place: ReaderPlace, site: Site | None) -> object:
+        name = None if site is None else site.name
+        opened.append((place.mode, place.log_path("a" * 12), name))
+        return browser_opener(place, site)
+
+    monkeypatch.setattr(main_module, "browser_opener", opener)
+    parts = trial_parts(Secret("anthropic", "made-up-key"), REVISION)
+    pages, log = tmp_path / "pages", tmp_path / "harness" / "requests.jsonl"
+    browser = browser_of(tmp_path)
+    opened_child = opened_by(parts.reader(browser, pages, log), start(None))
+    assert isinstance(opened_child, OpenedChild)
+    assert isinstance(opened_child.tools, BrowserTools)
+    assert opened == [(Fixture(pages), log, None)]
+
+
+@pytest.mark.parametrize("browser", [True, False])
+def test_a_bench_run_sweeps_for_a_config_with_a_browser(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    browser: bool,
+) -> None:
+    # Docker is run with HOME, where the made-up program keeps its notes.
+    monkeypatch.setenv("HOME", str(tmp_path))
+    docker = fake_docker(
+        tmp_path,
+        [
+            (["ps"], 0, f"lamp-b-0123456789ab\t{NO_PROCESS}\tmade-up-token\n"),
+            (["network", "ls"], 0, ""),
+            (["rm"], 1, ""),
+        ],
+    )
+    config = read(tmp_path, with_browser() if browser else GOOD)
+    if config.browser is not None:
+        settings = dataclasses.replace(config.browser, docker=docker.docker)
+        config = dataclasses.replace(config, browser=settings)
+    asyncio.run(sweep_before_trials(config))
+    if not browser:
+        assert calls(tmp_path) == []
+        return
+    assert ["rm", "-f", "lamp-b-0123456789ab"] in calls(tmp_path)
+    assert capsys.readouterr().err == (
+        "The browser's leftovers could not all be removed: lamp-b-0123456789ab."
+        " The next start of chat, the service or a bench run tries again.\n"
     )
 
 

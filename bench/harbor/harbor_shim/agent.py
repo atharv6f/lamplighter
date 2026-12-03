@@ -109,6 +109,7 @@ class HarnessAgent(BaseAgent):
                 budget_micro_dollars=self._budget,
                 planned_portable_id=self._portable_id,
                 planned_revision=self._revision,
+                task_folder=environment.environment_dir.parent.resolve(),
             )
         )
         _fill(context, record)

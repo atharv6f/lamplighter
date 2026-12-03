@@ -5,7 +5,7 @@ from lamplighter.adapters.browser.images import pull_images
 from lamplighter.adapters.browser.leftovers import Leftovers
 from lamplighter.adapters.browser.provider import BrowserTools
 from lamplighter.adapters.browser.reader_browser import ReaderPlace, browser_opener
-from lamplighter.adapters.browser.run_lines import Live, site_hosts
+from lamplighter.adapters.browser.run_lines import Fixture, Live, site_hosts
 from lamplighter.adapters.browser.settings import BrowserSettings, Site
 from lamplighter.adapters.browser.sign_ins import (
     MOST_STATE_BYTES,
@@ -21,6 +21,7 @@ __all__ = [
     "BrowserSettings",
     "BrowserTools",
     "DockerRunner",
+    "Fixture",
     "Leftovers",
     "Live",
     "ReaderPlace",

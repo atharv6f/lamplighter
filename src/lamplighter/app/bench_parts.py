@@ -5,7 +5,7 @@ where to print, so a test runs it on the two fakes.
 """
 
 import hashlib
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TextIO
@@ -63,7 +63,8 @@ class BenchParts:
     `environ` is where Harbor's own agents' key and the mark of a capped
     key are read, and `secrets` where the harness's key is. `user` is the
     process's user id and group id, which a command in a task's container
-    runs as.
+    runs as. `sweep` removes what readers of ended trials left, for a
+    config with a browser, before a job of its trials starts.
     """
 
     jobs: BenchJobs
@@ -79,6 +80,7 @@ class BenchParts:
     environ: Mapping[str, str]
     secrets: SecretStore
     user: tuple[int, int]
+    sweep: Callable[[Config], Awaitable[None]]
     out: TextIO
     errors: TextIO
 

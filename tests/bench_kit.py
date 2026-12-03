@@ -18,6 +18,7 @@ from lamplighter.adapters.in_memory import FakeBenchJobs, InMemoryLedger
 from lamplighter.app.bench_parts import BenchParts
 from lamplighter.app.bench_settings import BenchSettings
 from lamplighter.app.code_revision import code_revision
+from lamplighter.app.config import Config
 from lamplighter.app.main import config_store, settings_portable_id
 from lamplighter.bench import GROUPS, Split, TrialRecord, record_text, split
 from lamplighter.ports import (
@@ -187,6 +188,11 @@ class Bench:
         self.user: tuple[int, int] = USER
         self.out = io.StringIO()
         self.errors = io.StringIO()
+        # The config each sweep was given, and how many jobs had run then.
+        self.swept: list[tuple[Config, int]] = []
+
+    async def _sweep(self, config: Config) -> None:
+        self.swept.append((config, len(self.jobs.jobs)))
 
     def parts(self) -> BenchParts:
         settings = BenchSettings(str(self.folder), "/usr/bin:/bin", 30_000_000, 4)
@@ -204,6 +210,7 @@ class Bench:
             environ=self.environ,
             secrets=self.secrets,
             user=self.user,
+            sweep=self._sweep,
             out=self.out,
             errors=self.errors,
         )

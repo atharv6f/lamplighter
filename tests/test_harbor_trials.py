@@ -181,3 +181,12 @@ def test_the_key_of_harbors_process_is_in_no_container_and_no_file(
         if found.is_file() and not found.is_symlink():
             assert marker.encode() not in found.read_bytes(), found
     assert os.environ["ANTHROPIC_API_KEY"] == marker
+
+
+def test_a_trial_is_given_its_tasks_own_folder(tmp_path: Path) -> None:
+    facts = trial(tmp_path, "NotesItsTask")
+    given = Path((Path(facts.folder) / "task_folder.txt").read_text())
+    # Harbor's copy of the task or the task itself: the folder that holds
+    # the task's files, where a task's pages are.
+    assert given.name == TASK
+    assert (given / "task.toml").is_file() and (given / "environment").is_dir()
