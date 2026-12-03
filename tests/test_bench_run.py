@@ -19,6 +19,7 @@ from lamplighter.app.bench_parts import (
     NOT_CLEAN,
 )
 from lamplighter.app.bench_run import STALE_PLAN, run_experiment, run_loose
+from lamplighter.app.task_files import GATE, TASK_SETS
 from lamplighter.bench import (
     HARNESS,
     ConfigLadder,
@@ -40,7 +41,7 @@ from lamplighter.ports import (
     TrialFacts,
     from_plain,
 )
-from tests.bench_kit import USER, Bench, git, harness_record
+from tests.bench_kit import HARD_TASKS, USER, Bench, git, harness_record
 from tests.test_bench_trial import quick_settings
 
 NAME = "made-up"
@@ -74,7 +75,7 @@ def _loose(
     bench: Bench, name: str = "made-up-loose", harness: str = HARNESS, *tasks: str
 ) -> int:
     parts = bench.parts()
-    return asyncio.run(run_loose(parts, name, harness, tasks, bench.baseline, ""))
+    return asyncio.run(run_loose(parts, name, harness, tasks, bench.baseline, "", GATE))
 
 
 def _decision(bench: Bench) -> GateDecision:
@@ -564,7 +565,7 @@ class _ChangingLedger:
 
 def test_a_checkout_that_changed_before_the_job_starts_no_job(bench: Bench) -> None:
     parts = dataclasses.replace(bench.parts(), ledger=_ChangingLedger(bench))
-    loose = run_loose(parts, "made-up-loose", HARNESS, (), bench.baseline, "")
+    loose = run_loose(parts, "made-up-loose", HARNESS, (), bench.baseline, "", GATE)
     assert asyncio.run(loose) == 1
     assert bench.said() == CHANGED_DURING + "\n"
     assert bench.jobs.jobs == []
@@ -692,3 +693,46 @@ def test_a_decision_reads_run_sets_kept_before_their_ladders(bench: Bench) -> No
     parts = dataclasses.replace(bench.parts(), ledger=_OlderLedger(bench))
     assert asyncio.run(run_experiment(parts, NAME)) == 0
     assert bench.kinds() == WHOLE
+
+
+# A tier: a set to measure with, run whole, with its own folder and stop.
+
+
+def _tier(bench: Bench, *tasks: str) -> int:
+    parts = bench.parts()
+    hard = TASK_SETS["hard"]
+    return asyncio.run(
+        run_loose(parts, "made-up-hard", HARNESS, tasks, bench.baseline, "", hard)
+    )
+
+
+def test_a_tier_runs_whole_from_its_own_folder_under_its_own_stop(
+    bench: Bench,
+) -> None:
+    assert _tier(bench) == 0
+    (job,) = bench.jobs.jobs
+    assert (job.tasks, job.task_folder) == (HARD_TASKS, "bench/tiers/hard")
+    agent = job.agent
+    assert isinstance(agent, HarnessAgentSpec)
+    assert agent.budget_micro_dollars == 80_000_000
+    (row,) = _run_set_rows(bench)
+    found = from_plain(RunSet, row.body.run_set)
+    assert found.split == "hard"
+    assert {trial.task for trial in found.trials} == set(HARD_TASKS)
+
+
+def test_a_gate_run_set_keeps_the_gates_folder_and_stop(bench: Bench) -> None:
+    assert _loose(bench) == 0
+    (job,) = bench.jobs.jobs
+    assert job.task_folder == "bench/tasks"
+    agent = job.agent
+    assert isinstance(agent, HarnessAgentSpec)
+    assert agent.budget_micro_dollars == 30_000_000
+    (row,) = _run_set_rows(bench)
+    assert from_plain(RunSet, row.body.run_set).split == "dev"
+
+
+def test_a_tier_takes_only_its_own_tasks(bench: Bench) -> None:
+    assert _tier(bench, "code-one") == 1
+    assert "There is no task named code-one." in bench.errors.getvalue()
+    assert bench.jobs.jobs == []

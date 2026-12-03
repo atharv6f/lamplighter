@@ -739,7 +739,7 @@ def harbor_jobs(bench: Path) -> HarborJobs:
         HarborPaths(
             start_script=harbor / "start.sh",
             bench=bench,
-            tasks=BENCH / "tasks",
+            checkout=REPO_ROOT,
             compose=harbor / "no_network.yaml",
             agent_class="harbor_shim.agent:HarnessAgent",
             reference_class="harbor_shim.reference:ReferenceAsCommandUser",

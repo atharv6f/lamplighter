@@ -21,6 +21,7 @@ from lamplighter.app.bench_parts import (
 )
 from lamplighter.app.bench_run import BASELINES, run_experiment, run_loose
 from lamplighter.app.bench_show import transcript_lines
+from lamplighter.app.task_files import GATE, TASK_SETS, TaskSet
 from lamplighter.app.task_set_view import TaskSetView
 from lamplighter.bench import (
     HARNESS,
@@ -57,8 +58,8 @@ ORACLE_ATTEMPTS = 3
 def add_bench_parts(bench: argparse.ArgumentParser) -> None:
     """Add the six parts of `bench` to its parser."""
     parts = bench.add_subparsers(dest="action", required=True)
-    parts.add_parser("tasks", help="list and check the tasks and the split")
-    parts.add_parser(
+    tasks = parts.add_parser("tasks", help="list and check the tasks and the split")
+    check = parts.add_parser(
         "check", help="run the reference solution and nothing on each task"
     )
     plan = parts.add_parser("plan", help="plan an experiment against these settings")
@@ -73,6 +74,10 @@ def add_bench_parts(bench: argparse.ArgumentParser) -> None:
     run.add_argument("--harness", choices=(HARNESS, *BASELINES), default=HARNESS)
     run.add_argument("--task", action="append", default=[])
     run.add_argument("--note", default="")
+    for part in (tasks, check, run):
+        part.add_argument(
+            "--set", dest="task_set", choices=tuple(TASK_SETS), default=GATE.name
+        )
     ledger = parts.add_parser("ledger", help="print the ledger, or correct a row")
     ledger.add_argument("--experiment")
     ledger.add_argument("--correct", metavar="ROW")
@@ -93,9 +98,9 @@ async def bench_command(
     """
     match args.action:
         case "tasks":
-            return list_tasks(parts)
+            return list_tasks(parts, TASK_SETS[args.task_set])
         case "check":
-            return await check_tasks(parts)
+            return await check_tasks(parts, TASK_SETS[args.task_set])
         case "plan":
             split: SplitName = args.split
             return await plan_experiment(
@@ -109,9 +114,9 @@ async def bench_command(
             return await show_trial(parts, args.run_set, args.task, args.attempt)
 
 
-def list_tasks(parts: BenchParts) -> int:
+def list_tasks(parts: BenchParts, task_set: TaskSet) -> int:
     """Print each task with its group and side, every fault, and the task set hash."""
-    view = task_view(parts.root)
+    view = task_view(parts.root, task_set)
     if isinstance(view, Failure):
         return parts.refuse(view.message)
     for task, group in view.groups.items():
@@ -220,7 +225,7 @@ async def correct_row(parts: BenchParts, row_id: str, note: str) -> int:
     return 0
 
 
-async def check_tasks(parts: BenchParts) -> int:
+async def check_tasks(parts: BenchParts, task_set: TaskSet) -> int:
     """Run the reference solution 3 times and nothing once on every task.
 
     The reference solution runs as this process's user, as a trial's
@@ -231,7 +236,7 @@ async def check_tasks(parts: BenchParts) -> int:
     """
     if parts.user[0] == 0:
         return parts.refuse(AS_ROOT)
-    view = task_view(parts.root)
+    view = task_view(parts.root, task_set)
     if isinstance(view, Failure):
         return parts.refuse(view.message)
     tasks = tuple(view.groups)
@@ -245,7 +250,9 @@ async def check_tasks(parts: BenchParts) -> int:
     )
     for name, spec, attempts in runs:
         pace = parts.settings.concurrent_trials
-        job = Job(f"{stamp}-{name}", tasks, attempts, pace, False, spec)
+        job = Job(
+            f"{stamp}-{name}", tasks, attempts, pace, False, spec, task_set.folder
+        )
         failed = await parts.check_jobs.run(job)
         if failed is not None:
             return parts.refuse(failed.message)
@@ -297,13 +304,16 @@ async def show_trial(parts: BenchParts, run_set: str, task: str, attempt: int) -
 
 
 async def _run(parts: BenchParts, args: argparse.Namespace, settings_file: Path) -> int:
+    task_set = TASK_SETS[args.task_set]
     if args.experiment is None:
         harness: str = args.harness
         return await run_loose(
-            parts, args.name, harness, args.task, settings_file, args.note
+            parts, args.name, harness, args.task, settings_file, args.note, task_set
         )
-    if args.harness != HARNESS or args.task or args.note:
-        return parts.refuse("--harness, --task and --note are for a loose run set.")
+    if args.harness != HARNESS or args.task or args.note or task_set != GATE:
+        return parts.refuse(
+            "--harness, --task, --note and --set are for a loose run set."
+        )
     return await run_experiment(parts, args.experiment)
 
 
@@ -333,7 +343,7 @@ def _plan_inputs(
     rule = parts.rule()
     if isinstance(rule, Failure):
         return rule.message
-    view = task_view(parts.root)
+    view = task_view(parts.root, GATE)
     if isinstance(view, Failure):
         return view.message
     if view.faults or view.split is None:

@@ -8,7 +8,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import cast
 
-from lamplighter.app.task_files import SPLIT, TASKS
+from lamplighter.app.task_files import TaskSet
 from lamplighter.bench import Split, TaskFile, split, task_faults, task_set_hash
 from lamplighter.ports import Failure
 
@@ -17,9 +17,11 @@ from lamplighter.ports import Failure
 class TaskSetView:
     """The tasks by name with their group, the split, the hash and every fault.
 
-    A task whose group cannot be read has the group "". `split` is what
-    `split.toml` holds, and is None when the file cannot be read. With no
-    fault, it is also what the split function gives.
+    A task whose group cannot be read has the group "". For the gate's
+    set, `split` is what its split file holds, and is None when the file
+    cannot be read; with no fault, it is also what the split function
+    gives. A tier has no split file, and every one of its tasks is on the
+    dev side.
     """
 
     groups: dict[str, str]
@@ -36,7 +38,9 @@ class TaskSetView:
         return "held_out" if task in self.split.held_out else ""
 
 
-def task_set_view(files: Iterable[TaskFile], ignored: Sequence[str]) -> TaskSetView:
+def task_set_view(
+    files: Iterable[TaskFile], ignored: Sequence[str], task_set: TaskSet
+) -> TaskSetView:
     """Check the task set's files and give what they hold.
 
     `ignored` names the task files git leaves out, each of which is a
@@ -50,10 +54,10 @@ def task_set_view(files: Iterable[TaskFile], ignored: Sequence[str]) -> TaskSetV
     ]
     split_text: bytes | None = None
     for file in files:
-        if file.path == SPLIT:
+        if file.path == task_set.split:
             split_text = file.data
             continue
-        name, _, inner = file.path.removeprefix(f"{TASKS}/").partition("/")
+        name, _, inner = file.path.removeprefix(f"{task_set.folder}/").partition("/")
         if not inner:
             faults.append(f"{file.path} is not inside a task's folder.")
             continue
@@ -64,7 +68,10 @@ def task_set_view(files: Iterable[TaskFile], ignored: Sequence[str]) -> TaskSetV
     for name, inner_files in sorted(by_task.items()):
         faults.extend(f"{name}: {fault}" for fault in task_faults(name, inner_files))
         groups[name] = _group(inner_files)
-    found, split_faults = _split(split_text, groups)
+    if task_set.split is None:
+        found, split_faults = _all_dev(groups)
+    else:
+        found, split_faults = _split(task_set.split, split_text, groups)
     return TaskSetView(groups, found, task_set_hash(files), (*faults, *split_faults))
 
 
@@ -78,10 +85,15 @@ def _group(files: list[TaskFile]) -> str:
     return group if isinstance(group, str) else ""
 
 
+def _all_dev(groups: dict[str, str]) -> tuple[Split, list[str]]:
+    found = Split(tuple(sorted(groups)), ())
+    return found, [] if groups else ["There is no task."]
+
+
 def _split(
-    text: bytes | None, groups: dict[str, str]
+    path: str, text: bytes | None, groups: dict[str, str]
 ) -> tuple[Split | None, list[str]]:
-    read = _split_file(text)
+    read = _split_file(path, text)
     if isinstance(read, str):
         return None, [read]
     seed, found = read
@@ -100,19 +112,19 @@ def _split(
         list(worked_out.held_out),
     ):
         return found, [
-            f"{SPLIT} is not what the split function gives:"
+            f"{path} is not what the split function gives:"
             f" dev is {', '.join(worked_out.dev)}."
         ]
     return worked_out, []
 
 
-def _split_file(text: bytes | None) -> tuple[str, Split] | str:
+def _split_file(path: str, text: bytes | None) -> tuple[str, Split] | str:
     if text is None:
-        return f"There is no {SPLIT}."
+        return f"There is no {path}."
     try:
         parsed = tomllib.loads(text.decode("utf-8"))
     except (UnicodeDecodeError, tomllib.TOMLDecodeError):
-        return f"{SPLIT} is not TOML."
+        return f"{path} is not TOML."
     seed = parsed.get("seed")
     dev, held_out = _names(parsed.get("dev")), _names(parsed.get("held_out"))
     if (
@@ -121,7 +133,7 @@ def _split_file(text: bytes | None) -> tuple[str, Split] | str:
         or dev is None
         or held_out is None
     ):
-        return f"{SPLIT} needs a seed, a dev list and a held_out list, only."
+        return f"{path} needs a seed, a dev list and a held_out list, only."
     return seed, Split(dev, held_out)
 
 

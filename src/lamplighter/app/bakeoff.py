@@ -29,6 +29,7 @@ from lamplighter.app.capture_sources import (
 )
 from lamplighter.app.config import Config, load_config
 from lamplighter.app.model_set import ModelSet
+from lamplighter.app.task_files import GATE
 from lamplighter.bench import (
     BakeoffChoice,
     BakeoffRule,
@@ -362,7 +363,7 @@ def _copy_of(parts: BakeoffParts) -> Callable[[Path], TrialSettings | str]:
 
 def _held_out_texts(parts: BakeoffParts) -> list[str] | Failure:
     root = parts.bench.root
-    view = task_view(root)
+    view = task_view(root, GATE)
     if isinstance(view, Failure):
         return view
     if view.split is None:

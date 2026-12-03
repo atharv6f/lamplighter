@@ -20,6 +20,7 @@ from lamplighter.adapters.in_memory import FakeBenchJobs
 from lamplighter.ports import BenchJobs, Failure, Job, RunnerAgentSpec, TrialFacts
 from tests.container_kit import IMAGE
 from tests.harbor_kit import (
+    TASK_FOLDER,
     agents_up,
     child_run,
     harbor_paths,
@@ -40,6 +41,7 @@ def made_up_job(attempts: int = 2) -> Job:
         concurrent_trials=2,
         network=False,
         agent=ORACLE,
+        task_folder=TASK_FOLDER,
     )
 
 
