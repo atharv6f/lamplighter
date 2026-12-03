@@ -117,7 +117,8 @@ async def end_without_copy(
     gone, as when its tools cannot be built again. `spec` is the session's
     outside a copy: the child's spec is made from it with the run's own
     config id, so the child ends for its stop and not for new settings,
-    and nothing else of it is read, as no new call is decided. The run
+    and only its kind is read besides, to send the run's last reply, as no
+    new call is decided. The run
     then ends through the same two writes as any run's end, so a kill
     between them is carried on by `close_ended`. Its pending stops are used up with it,
     and its other rows stay pending for the session's next turn.
@@ -138,17 +139,24 @@ async def end_without_copy(
     view = await _view_now(session_id, deps)
     if isinstance(view, Failure):
         return view
-    return await close_ended(session_id, view, rows, deps)
+    return await close_ended(session_id, view, rows, spec, deps)
 
 
 async def close_ended(
-    session_id: str, view: RunView, rows: Sequence[InboxEntry], deps: Deps
+    session_id: str,
+    view: RunView,
+    rows: Sequence[InboxEntry],
+    spec: RunSpec,
+    deps: Deps,
 ) -> TurnEnd | Failure:
-    """Close an open run whose end batch is saved, which needs no copy."""
+    """Close an open run whose end batch is saved, which needs no copy.
+
+    `spec` is the session's outside a copy, read only for its kind.
+    """
     if view.ending is None:
         raise ValueError("only a run with its end batch saved is closed")
     stops = tuple(row for row in rows if is_stop(row.inbound))
-    return await close_run(session_id, view, view.ending, stops, deps)
+    return await close_run(session_id, view, view.ending, stops, spec, deps)
 
 
 async def _answer_unchecked(
