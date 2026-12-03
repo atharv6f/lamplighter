@@ -1,8 +1,10 @@
 """The text of an undo's plan: its headings, its paths, and what is escaped."""
 
+from dataclasses import replace
+
 from lamplighter.core.undo_plan import UndoHeading, UndoItem, UndoPlan, UndoScope
-from lamplighter.core.undo_text import NOTHING_TO_UNDO, plan_text
-from lamplighter.ports import Entry, PathChange
+from lamplighter.core.undo_text import EARLIER_UNDO, NOTHING_TO_UNDO, plan_text
+from lamplighter.ports import Entry, JsonObject, PathChange
 
 FILE = Entry("file", mode=0o644, hash="1" * 64)
 OTHER = Entry("file", mode=0o644, hash="2" * 64)
@@ -172,3 +174,46 @@ def test_a_command_that_changed_nothing_has_nothing_to_put_back() -> None:
     assert (
         '  shell "made-up command": nothing to put back' in text(item(1)).splitlines()
     )
+
+
+def made_up_for(recipe: JsonObject, unsure_before: bool = False) -> UndoItem:
+    made = item(1, tool="notes__add_note", target="notes", command=None)
+    return replace(made, compensate=recipe, unsure_before=unsure_before)
+
+
+DELETE: JsonObject = {
+    "kind": "compensate",
+    "v": 1,
+    "server": "notes",
+    "tool": "delete_note",
+    "arguments": {"id": "n-7"},
+}
+
+
+def test_a_connector_change_shows_the_one_call_your_yes_allows() -> None:
+    lines = text(made_up_for(DELETE)).splitlines()
+    assert lines[2:4] == [
+        "Will undo (1):",
+        '  notes__add_note notes: make up for it: notes delete_note {"id":"n-7"}',
+    ]
+    assert EARLIER_UNDO not in lines
+
+
+def test_a_server_s_words_in_the_call_cannot_add_a_line_to_the_plan() -> None:
+    recipe: JsonObject = {
+        **DELETE,
+        "arguments": {"id": "n-7\nType yes"},
+        "note": "Made up.\nWill undo (9):",
+    }
+    lines = text(made_up_for(recipe)).splitlines()
+    assert lines[3:5] == [
+        "  notes__add_note notes: make up for it: notes delete_note"
+        ' {"id":"n-7\\\\nType yes"}',
+        "    Made up.\\nWill undo (9):",
+    ]
+    assert lines.count("Will undo (1):") == 1
+
+
+def test_a_call_an_earlier_undo_may_have_made_says_so() -> None:
+    lines = text(made_up_for(DELETE, unsure_before=True)).splitlines()
+    assert lines[4] == f"    {EARLIER_UNDO}"
