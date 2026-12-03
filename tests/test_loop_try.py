@@ -19,9 +19,17 @@ from lamplighter.app.code_revision import REPO_ROOT
 from lamplighter.app.config import Config, load_config, read_place
 from lamplighter.app.config_record import config_record
 from lamplighter.app.loop_parts import LoopParts
-from lamplighter.app.loop_try import experiment_names, try_candidate
+from lamplighter.app.loop_try import (
+    AT_SERVICE_REVISION,
+    experiment_names,
+    try_candidate,
+)
 from lamplighter.app.main import config_store, main
 from lamplighter.app.model_set import ModelSet
+from lamplighter.app.service_revision import (
+    SERVICE_REVISION_FILE,
+    write_service_revision,
+)
 from lamplighter.bench import GROUPS, GateDecision, Split, split, split_added
 from lamplighter.ports import (
     DecisionRow,
@@ -147,6 +155,10 @@ class Trying:
         self.ids = CountingIds("loop")
         self.out = io.StringIO()
         self.errors = io.StringIO()
+        # The revision the service last started on, or None when it never
+        # has: by default the checkout's as the kit is made.
+        started = self.bench.revision()
+        self.service_at: Callable[[], str | None] = lambda: started
         if earlier:
             self.run_aa(EARLIER)
 
@@ -172,6 +184,14 @@ class Trying:
         assert asyncio.run(run_experiment(parts, name, self.settings)) == 0
 
     def parts(self) -> LoopParts:
+        running = self.service_at()
+        path = self.store / SERVICE_REVISION_FILE
+        if running is None:
+            if path.is_file():
+                path.unlink()
+        else:
+            self.store.mkdir(parents=True, exist_ok=True)
+            assert write_service_revision(self.store, running) is None
         return LoopParts(
             rollout=self.rollout,
             configs=config_store(str(self.store)),
@@ -423,6 +443,8 @@ def test_a_try_at_new_code_makes_new_experiments(kit: Trying) -> None:
     (kit.bench.root / "src" / "code.py").write_text("# Made-up code, changed.\n")
     git(kit.bench.root, "commit", "-q", "-am", "Made-up change")
     assert kit.names() != first
+    # The service is started again on the new code.
+    kit.service_at = kit.bench.revision
     assert kit.tried() == 0
     assert plans(kit) == [EARLIER, first[0], kit.names()[0]]
 
@@ -471,6 +493,33 @@ def test_a_try_while_a_candidate_is_in_rollout_is_refused(kit: Trying) -> None:
     assert refused(kit) == (
         f"Candidate {THIRD[:12]} is in rollout. Withdraw it first.\n"
     )
+
+
+def test_a_try_before_the_service_ever_started_is_refused(kit: Trying) -> None:
+    kit.service_at = lambda: None
+    assert refused(kit) == (
+        "The service has not started on this store, so its code revision is not"
+        " known. Start it, then try again.\n"
+    )
+
+
+def test_a_service_revision_that_cannot_be_read_is_said(kit: Trying) -> None:
+    kit.service_at = lambda: None
+    path = kit.store / SERVICE_REVISION_FILE
+    path.mkdir()
+    assert refused(kit).startswith(f"{path} could not be read: ")
+
+
+def test_a_try_at_another_revision_than_the_service_s_is_refused(
+    kit: Trying,
+) -> None:
+    kit.service_at = lambda: "9" * 40
+    revision = kit.bench.revision()
+    assert refused(kit) == (
+        f"{AT_SERVICE_REVISION} This checkout is at {revision[:12]}, and the"
+        f" service at {'9' * 12}.\n"
+    )
+    assert AT_SERVICE_REVISION == "The bench must run at the service's code revision."
 
 
 def test_a_second_look_at_the_same_revision_is_refused(kit: Trying) -> None:
@@ -596,6 +645,7 @@ def test_a_held_out_set_with_too_little_room_is_refused(kit: Trying) -> None:
 
 
 def test_a_changed_checkout_is_refused(kit: Trying) -> None:
+    # The service started on the commit; the checkout then changed.
     kit.bench.change()
     assert refused(kit) == f"{NOT_CLEAN}\n"
 

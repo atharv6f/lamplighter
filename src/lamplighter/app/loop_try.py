@@ -15,9 +15,10 @@ holds the bench between a check and the start row it allows.
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 from lamplighter.app.bench_commands import plan_experiment
-from lamplighter.app.bench_parts import task_view
+from lamplighter.app.bench_parts import revision_fault, task_view
 from lamplighter.app.bench_run import run_experiment
 from lamplighter.app.bench_settings import read_rollout_rule
 from lamplighter.app.loop_parts import LoopParts
@@ -26,6 +27,7 @@ from lamplighter.app.loop_settings import (
     LoopSettings,
     read_loop_settings,
 )
+from lamplighter.app.service_revision import service_revision
 from lamplighter.app.stored_configs import LEAST_PREFIX
 from lamplighter.bench import GateDecision, RunSet, guard_down
 from lamplighter.core import (
@@ -62,6 +64,7 @@ from lamplighter.ports import (
 
 # The fewest held-out tasks below full passes with which a keep can happen.
 ROOM_NEEDED = 4
+AT_SERVICE_REVISION = "The bench must run at the service's code revision."
 # An agent's skill is made with no type. The gate reads none, but it
 # takes a skill only once you have named the failures it is for, as every
 # other candidate was made for its type.
@@ -148,6 +151,9 @@ async def _chosen(parts: LoopParts, named: str, revision: str) -> _Try | str:
     candidate = found.body.candidate
     state = rollout_state(read.rows)
     refused = _rollout_fault(read.rows, state, found, revision)
+    if refused is not None:
+        return refused
+    refused = service_revision_fault(parts, revision)
     if refused is not None:
         return refused
     # After the refusals a type cannot cure, so a retype is never in vain.
@@ -263,6 +269,33 @@ def _rollout_fault(
         return (
             f"{candidate[:SHOWN]} went through the gate at this code revision"
             " already. A second look on the same held-out set is not allowed."
+        )
+    return None
+
+
+def service_revision_fault(parts: LoopParts, revision: str) -> str | None:
+    """Say why the gate cannot run at the checkout's `revision`, or None.
+
+    The checkout must be clean, as every experiment's must, and at the
+    code the service last started on: the service withdraws a candidate
+    whose gate was at other code, so a try at another revision would be
+    paid for and then thrown away.
+    """
+    unusable = revision_fault(revision, clean=True)
+    if unusable is not None:
+        return unusable
+    running = service_revision(Path(parts.place.store.dir))
+    if isinstance(running, Failure):
+        return running.message
+    if running is None:
+        return (
+            "The service has not started on this store, so its code revision is"
+            " not known. Start it, then try again."
+        )
+    if running != revision:
+        return (
+            f"{AT_SERVICE_REVISION} This checkout is at {revision[:SHOWN]}, and"
+            f" the service at {running[:SHOWN]}."
         )
     return None
 

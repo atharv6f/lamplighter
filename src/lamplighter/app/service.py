@@ -33,6 +33,7 @@ from lamplighter.app.progress import session_progress_lines
 from lamplighter.app.rollout_parts import RolloutParts
 from lamplighter.app.rollout_ticker import RolloutTicker
 from lamplighter.app.safe_mode import SAFE_NOTICE, clear_starts, count_start
+from lamplighter.app.service_revision import write_service_revision
 from lamplighter.app.service_status import StatusParts, status_of
 from lamplighter.app.service_undo import answer_undo
 from lamplighter.app.single_instance import lock_store
@@ -206,6 +207,9 @@ async def run_service(config: Config, parts: ServiceParts) -> int:
         safe = count_start(folder, parts.clock.now(), parts.pid)
         if isinstance(safe, Failure):
             return _store_failed(safe)
+        written = write_service_revision(folder, parts.code_revision)
+        if written is not None:
+            return _store_failed(written)
         opened = parts.open_stores(folder)
         if isinstance(opened, Failure):
             return _store_failed(opened)
