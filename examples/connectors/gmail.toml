@@ -1,0 +1,76 @@
+# Gmail, through Google's own MCP server. Copy this file to
+# ~/.config/lamplighter/connectors/gmail.toml, then follow the README's steps
+# for Gmail. It uses the same OAuth client as Calendar, with its own sign-in.
+v = 1
+
+[server]
+transport = "http"
+# This address has no tool that sends, replies or forwards: the agent
+# writes drafts, and you send them from Gmail.
+url = "https://gmailmcp.googleapis.com/mcp/v1self"
+
+[server.sign_in]
+kind = "oauth"
+issuer = "https://accounts.google.com"
+authorization_endpoint = "https://accounts.google.com/o/oauth2/v2/auth"
+token_endpoint = "https://oauth2.googleapis.com/token"
+revocation_endpoint = "https://oauth2.googleapis.com/revoke"
+resource = "https://gmailmcp.googleapis.com/mcp/v1self"
+scopes = [
+  "https://www.googleapis.com/auth/gmail.readonly",
+  "https://www.googleapis.com/auth/gmail.compose",
+  "https://www.googleapis.com/auth/gmail.modify",
+]
+client = "typed"
+client_secret = true
+redirect_port = 0
+extra_authorization = { access_type = "offline", prompt = "consent" }
+
+[[set]]
+name = "gmail"
+about = "Read your mail, write drafts you send yourself, and star messages."
+
+[[tool]]
+name = "search_threads"
+class = "read"
+seen_by_others = false
+
+[[tool]]
+name = "get_thread"
+class = "read"
+seen_by_others = false
+
+[[tool]]
+name = "get_message"
+class = "read"
+seen_by_others = false
+
+[[tool]]
+name = "list_labels"
+class = "read"
+seen_by_others = false
+
+[[tool]]
+name = "list_drafts"
+class = "read"
+seen_by_others = false
+
+[[tool]]
+name = "get_draft"
+class = "read"
+seen_by_others = false
+
+# The server has no tool that deletes a draft, so a draft is not undone.
+[[tool]]
+name = "create_draft"
+class = "irreversible"
+seen_by_others = false
+
+[[tool]]
+name = "star"
+server_tool = "label_message"
+class = "compensable"
+seen_by_others = false
+fixed = { labelIds = ["STARRED"] }
+target = ["messageId"]
+undo = { tool = "unlabel_message", fixed = { labelIds = ["STARRED"] }, from_arguments = { messageId = "messageId" }, note = "removes the star, even one you had put there before" }

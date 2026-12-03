@@ -1,0 +1,225 @@
+"""The five example mapping files pass the reader's first three checks, row by row."""
+
+from pathlib import Path
+
+import pytest
+
+from lamplighter.app.connector_file import (
+    FileLimits,
+    MappedRow,
+    MappingFile,
+    read_mapping,
+)
+from lamplighter.ports import OAuthSignIn, StaticSignIn, StdioServer
+
+EXAMPLES = Path(__file__).resolve().parent.parent / "examples" / "connectors"
+GITHUB_PROGRAM = "/usr/local/bin/github-mcp-server"
+
+# Each row: its class, whether others see what it sends, and its undo tool.
+ROWS: dict[str, dict[str, tuple[str, bool, str | None]]] = {
+    "calendar": {
+        "list_calendars": ("read", False, None),
+        "list_events": ("read", False, None),
+        "get_event": ("read", False, None),
+        "suggest_time": ("read", False, None),
+        "add_event": ("irreversible", False, None),
+    },
+    "gmail": {
+        "search_threads": ("read", False, None),
+        "get_thread": ("read", False, None),
+        "get_message": ("read", False, None),
+        "list_labels": ("read", False, None),
+        "list_drafts": ("read", False, None),
+        "get_draft": ("read", False, None),
+        "create_draft": ("irreversible", False, None),
+        "star": ("compensable", False, "unlabel_message"),
+    },
+    "github": {
+        "pull_request_read": ("read", False, None),
+        "get_file_contents": ("read", False, None),
+        "list_pull_requests": ("read", False, None),
+        "get_me": ("read", False, None),
+        "review_draft": ("compensable", False, "pull_request_review_write"),
+        "review_comment": ("irreversible", False, None),
+        "review_submit": ("external_message", True, None),
+        "list_branches": ("read", False, None),
+        "list_commits": ("read", False, None),
+        "get_commit": ("read", False, None),
+        "create_branch": ("irreversible", True, None),
+        "push_files": ("irreversible", True, None),
+        "create_pull_request": ("external_message", True, None),
+        "issue_read": ("read", False, None),
+        "list_issues": ("read", False, None),
+        "search_pull_requests": ("read", False, None),
+    },
+    "notion": {
+        "search": ("read", False, None),
+        "fetch": ("read", False, None),
+        "create_page": ("irreversible", False, None),
+    },
+    "slack": {
+        "search": ("read", False, None),
+        "read_channel": ("read", False, None),
+        "read_thread": ("read", False, None),
+        "search_channels": ("read", False, None),
+        "save_draft": ("irreversible", False, None),
+        "send_message": ("external_message", True, None),
+    },
+}
+
+
+PULL = ("owner", "repo", "pullNumber")
+# Each row that changes something: its server tool, the values it fixes,
+# the arguments it drops and the ones that name its target. These keep a
+# write as small as its class and the policy take it to be.
+WRITES: dict[
+    str, dict[str, tuple[str, dict[str, object], set[str], tuple[str, ...]]]
+] = {
+    "calendar": {
+        "add_event": (
+            "create_event",
+            {
+                "calendarId": "primary",
+                "notificationLevel": "NONE",
+                "visibility": "private",
+                "eventType": "DEFAULT",
+            },
+            {
+                "attendees",
+                "attendeeEmails",
+                "guestPermissions",
+                "addGoogleMeetUrl",
+                "googleMeetUrl",
+            },
+            (),
+        ),
+    },
+    "gmail": {
+        "create_draft": ("create_draft", {}, set(), ()),
+        "star": ("label_message", {"labelIds": ["STARRED"]}, set(), ("messageId",)),
+    },
+    "github": {
+        "review_draft": (
+            "pull_request_review_write",
+            {"method": "create"},
+            {"event", "threadId"},
+            PULL,
+        ),
+        "review_comment": ("add_comment_to_pending_review", {}, set(), PULL),
+        "review_submit": (
+            "pull_request_review_write",
+            {"method": "submit_pending"},
+            {"threadId", "commitID"},
+            PULL,
+        ),
+        "create_branch": ("create_branch", {}, set(), ("owner", "repo", "branch")),
+        "push_files": ("push_files", {}, set(), ("owner", "repo", "branch")),
+        "create_pull_request": ("create_pull_request", {}, set(), ("owner", "repo")),
+    },
+    "notion": {
+        "create_page": ("notion-create-pages", {}, {"parent"}, ()),
+    },
+    "slack": {
+        "save_draft": ("slack_send_message_draft", {}, set(), ("channel_id",)),
+        "send_message": ("slack_send_message", {}, set(), ("channel_id",)),
+    },
+}
+
+
+def read_example(server: str, tmp_path: Path) -> MappingFile:
+    """Read an example as the reader would, with GitHub's program made up here.
+
+    The reader needs the program to be a file, and this machine has none.
+    """
+    text = (EXAMPLES / f"{server}.toml").read_text()
+    if server == "github":
+        program = tmp_path / "github-mcp-server"
+        program.write_bytes(b"made-up program")
+        assert text.count(GITHUB_PROGRAM) == 2
+        text = text.replace(GITHUB_PROGRAM, str(program))
+    limits = FileLimits(30_000, str(tmp_path / "python"), str(tmp_path / "fake.py"))
+    read = read_mapping(server, text.encode(), limits)
+    assert isinstance(read, MappingFile), read
+    return read
+
+
+def test_there_is_one_example_for_each_server() -> None:
+    assert sorted(path.stem for path in EXAMPLES.glob("*.toml")) == sorted(ROWS)
+
+
+@pytest.mark.parametrize("server", sorted(ROWS))
+def test_each_example_has_its_rows(server: str, tmp_path: Path) -> None:
+    read = read_example(server, tmp_path)
+    rows = {
+        row.model_name.split("__", 1)[1]: (
+            row.action_class,
+            row.seen_by_others,
+            row.undo.tool if row.undo is not None else None,
+        )
+        for row in read.rows
+    }
+    assert rows == ROWS[server]
+
+
+def test_github_runs_its_four_toolsets_with_a_hash_you_fill_in(tmp_path: Path) -> None:
+    read = read_example("github", tmp_path)
+    assert isinstance(read.transport, StdioServer)
+    assert read.transport.command[1:] == (
+        "stdio",
+        "--toolsets=context,repos,pull_requests,issues",
+    )
+    assert read.transport.token_env == "GITHUB_PERSONAL_ACCESS_TOKEN"
+    assert isinstance(read.sign_in, StaticSignIn)
+    # A hash no program has, so the server never starts until you put its own.
+    assert read.transport.command_sha256 == "0" * 64
+    sets = sorted(found.full_name for found in read.sets)
+    assert sets == ["github.code", "github.issues", "github.review"]
+
+
+def test_the_google_files_ask_for_a_refresh_token(tmp_path: Path) -> None:
+    for server in ("calendar", "gmail"):
+        sign_in = read_example(server, tmp_path).sign_in
+        assert isinstance(sign_in, OAuthSignIn)
+        assert sign_in.extra_authorization == {
+            "access_type": "offline",
+            "prompt": "consent",
+        }
+
+
+def test_each_compensable_example_row_names_what_its_undo_needs(
+    tmp_path: Path,
+) -> None:
+    star = _row(read_example("gmail", tmp_path), "star")
+    assert star.undo is not None
+    assert star.undo.fixed == {"labelIds": ["STARRED"]}
+    assert star.undo.from_arguments == {"messageId": "messageId"}
+    undo = _row(read_example("github", tmp_path), "review_draft").undo
+    assert undo is not None
+    assert undo.fixed == {"method": "delete_pending"}
+    assert undo.from_arguments == {
+        "owner": "owner",
+        "repo": "repo",
+        "pullNumber": "pullNumber",
+    }
+
+
+@pytest.mark.parametrize("server", sorted(ROWS))
+def test_each_write_row_calls_its_tool_held_as_the_file_says(
+    server: str, tmp_path: Path
+) -> None:
+    writes = {
+        row.model_name.split("__", 1)[1]: (
+            row.server_tool,
+            dict(row.fixed),
+            set(row.drop),
+            tuple(row.target),
+        )
+        for row in read_example(server, tmp_path).rows
+        if row.action_class != "read"
+    }
+    assert writes == WRITES[server]
+
+
+def _row(read: MappingFile, name: str) -> MappedRow:
+    (found,) = [row for row in read.rows if row.model_name.endswith(f"__{name}")]
+    return found

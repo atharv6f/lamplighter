@@ -206,6 +206,28 @@ The sandbox checks the path a command opens, not the file behind it, so a hard l
 git clone --no-hardlinks PATH ~/lamplighter-work/NAME
 ```
 
+## Connectors
+
+A connector is an MCP server whose tools the agent may call: your calendar, mail, GitHub, Notion or Slack. Each server has one mapping file, `~/.config/lamplighter/connectors/<server>.toml`, which says how to reach it, how to sign in, and which of its tools the agent gets, each as a row with its class, which the policy reads, and whether others can see what a call sends. `examples/connectors/` holds a file for each of the five servers below. Your own folder is closed to the agent's tools, so only you change these files.
+
+```
+uv run lamplighter connectors list             # one line for each server file, and its state
+uv run lamplighter connectors review SERVER    # show the file and the server's live tools, and approve them
+uv run lamplighter connectors sign-in SERVER   # sign in, and keep the sign-in in the Keychain
+uv run lamplighter connectors sign-out SERVER  # remove the sign-in
+uv run lamplighter connectors check            # check each server as a job would use it
+```
+
+`review` shows each row with the server's own definition of its tool, and writes an approved copy only after your yes. A server whose file or tools changed since is held back until you review it again. The sign-in opens your browser at the address in the file, never one the server names. A chat gets the rows of every approved server, a job only the ones its `connector_tools` names, and a private session none.
+
+The five examples, and what each needs from you:
+
+- **Calendar** (`calendar.toml`). In a Google Cloud project, turn on the Google Calendar API and the Calendar MCP API, set up the OAuth consent screen, and make an OAuth client of type Desktop app. On the consent screen, choose the Internal audience if your account has it, or else External with yourself as a test user, and add the file's scopes under Data Access. An External app left in Testing gives sign-ins that end after 7 days, so then you sign in again each week. `sign-in calendar` asks for the client's id and secret. The rows read your calendars and add a private event that invites nobody and sends no email. Calendar's MCP server has no delete here, so you delete such an event in Calendar.
+- **Gmail** (`gmail.toml`). In the same project, turn on the Gmail API and the Gmail MCP API, and sign in with the same client. The rows read mail, write drafts, and star a message; a star is undone by `lamplighter undo`. There is no row that sends: you send a draft from Gmail.
+- **GitHub** (`github.toml`). Download the `github-mcp-server` archive for your Mac from GitHub's releases page, check the archive against the release's checksums file, unpack it, and install the program as `/usr/local/bin/github-mcp-server`. Put the output of `shasum -a 256 /usr/local/bin/github-mcp-server` in the file's `command_sha256`, so a changed program is never started. Make a fine-grained personal access token with an expiry, for only the repositories it should reach, with read and write on Contents and Pull requests, and read on Issues and Metadata; `sign-in github` asks for it and its expiry date. A pending review the agent started is undone by `lamplighter undo`, with every comment then in it. A comment is not undone by itself, since the server cannot delete one comment. The server runs on your Mac inside a sandbox that closes your home folders, the Keychain and the store. After a chat is killed with `kill -9`, check with `ps` that no `github-mcp-server` is left.
+- **Notion** (`notion.toml`). Nothing to set up first: `sign-in notion` registers a client with Notion once and reuses it, on the fixed port in the file. `sign-in notion --register` registers a new one. Pages it adds have no parent, so they are private to you.
+- **Slack** (`slack.toml`). Make an internal Slack app in your workspace, turn on PKCE under OAuth and Permissions, which Slack cannot turn off again, add `http://localhost:53118/callback` as its redirect URL and the file's scopes as user scopes, and turn on its MCP access. `sign-in slack` asks for its client id. Slack's server has no tool that deletes or edits a message or a draft, so no Slack write is undone.
+
 ## Bench
 
 The bench needs Docker. It runs [Harbor](https://pypi.org/project/harbor/) 0.27.0, pinned with its own lock in `bench/harbor/`, and the harness itself on this machine. Each command the agent runs goes into the task's container, as your user, with no network. Job folders and the ledger go in `~/lamplighter-bench/`, as `bench/bench.toml` says.
