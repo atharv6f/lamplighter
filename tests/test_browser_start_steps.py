@@ -94,6 +94,8 @@ def test_a_live_start_makes_the_outside_network_once_and_closes_what_it_made(
             "network",
             "create",
             "--internal",
+            "-o",
+            "com.docker.network.bridge.inhibit_ipv4=true",
             "--label",
             "lamplighter.browser.owner=4242",
             "--label",
