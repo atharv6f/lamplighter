@@ -95,8 +95,8 @@ def test_each_adapter_is_listed_with_its_manifest_in_hash_order(
     (home / "adapters" / f"{OTHER[:-1]}6.tmp").mkdir()
     found = listed(home, [])
     assert found == (
-        KeptAdapter(ADAPTER, BASE, JOB, "3" * 64, False, False, None),
-        KeptAdapter(OTHER, BASE, "j", "d", True, False, None),
+        KeptAdapter(ADAPTER, BASE, JOB, "3" * 64, False, None, None),
+        KeptAdapter(OTHER, BASE, "j", "d", True, None, None),
     )
 
 
@@ -115,7 +115,7 @@ def test_with_no_adapter_folder_nothing_is_listed(tmp_path: Path) -> None:
     assert out.getvalue() == "No adapter is kept.\n"
 
 
-def test_the_pass_mark_is_met_only_by_the_fit_a_test_chose_and_passed(
+def test_only_the_fit_a_test_chose_has_met_or_missed_the_pass_mark(
     tmp_path: Path,
 ) -> None:
     home = tmp_path / "screen"
@@ -131,13 +131,13 @@ def test_the_pass_mark_is_met_only_by_the_fit_a_test_chose_and_passed(
     found = listed(home, [*fitted(), chosen])
     assert [(k.adapter, k.pass_mark_met) for k in found] == [
         (ADAPTER, True),
-        (OTHER, False),
+        (OTHER, None),
     ]
     # Chosen, but short of the pass mark.
     short = dataclasses.replace(
         chosen, body=dataclasses.replace(chosen.body, pass_mark_met=False)
     )
-    assert not listed(home, [*fitted(), short])[0].pass_mark_met
+    assert listed(home, [*fitted(), short])[0].pass_mark_met is False
 
 
 def test_the_newest_held_out_decision_naming_the_adapter_is_its_decision(
@@ -193,6 +193,17 @@ def test_the_lines_for_a_person_and_for_a_program(tmp_path: Path) -> None:
         f"{ADAPTER}  base {BASE}  job {JOB}  dataset None  fresh"
         "  pass mark met  bench keep\n"
     )
+    lines = io.StringIO()
+    missed = dataclasses.replace(kept, pass_mark_met=False, bench_decision=None)
+    untested = dataclasses.replace(missed, pass_mark_met=None)
+    print_adapters((missed, untested), lines)
+    assert [line.split("  ")[5:] for line in lines.getvalue().splitlines()] == [
+        ["pass mark not met", "bench none"],
+        ["pass mark not tested", "bench none"],
+    ]
+    out = io.StringIO()
+    print_adapters_json((untested,), out)
+    assert json.loads(out.getvalue())["pass_mark_met"] is None
     out = io.StringIO()
     print_adapters_json((kept,), out)
     assert json.loads(out.getvalue()) == {
