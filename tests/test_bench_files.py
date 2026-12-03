@@ -107,17 +107,23 @@ def test_the_local_configs_differ_only_in_their_models_and_route() -> None:
         assert _here(same) == baseline
 
 
-def test_the_window_configs_differ_only_in_own_folder_memory_and_limit() -> None:
-    # The two are run against each other, so both hold memory off, which
-    # the small limit needs.
+def test_the_window_configs_differ_only_in_own_folder_memory_browser_and_limit() -> (
+    None
+):
+    # The two are run against each other, so both hold memory and the
+    # browser off, which the small limit needs.
     baseline = load_config(REPO_ROOT / "lamplighter.toml")
     full = load_config(BENCH / "configs" / "full_window.toml")
     small = load_config(BENCH / "configs" / "small_window.toml")
     assert full.context.own_dir == "/var/empty"
     assert not full.memory.enabled
+    assert full.browser is None
     own = dataclasses.replace(full.context, own_dir=baseline.context.own_dir)
     memory = dataclasses.replace(full.memory, enabled=True)
-    assert _here(dataclasses.replace(full, context=own, memory=memory)) == baseline
+    whole = dataclasses.replace(
+        full, context=own, memory=memory, browser=baseline.browser
+    )
+    assert _here(whole) == baseline
     assert (small.context.max_prompt_tokens, small.run.model_max_output) == (
         12_000,
         4_000,
