@@ -22,6 +22,7 @@ from lamplighter.ports import (
     ChangeSet,
     EffectResult,
     Failure,
+    JsonObject,
     NewEvent,
     effect_key,
 )
@@ -75,22 +76,10 @@ def with_stores(
 
 
 async def _saved_run(session: str, stores: Stores, work: Path) -> None:
-    log, ledger, blobs = stores.log, stores.ledger, stores.blobs
+    ledger, blobs = stores.ledger, stores.blobs
     history = History(session)
     history.start().answered()
-    batch = [
-        NewEvent(
-            type=event.type,
-            v=event.v,
-            payload=event.payload,
-            at=event.at,
-            run_id=event.run_id,
-            step=event.step,
-            event_id=event.event_id if event.type == "user_message" else None,
-        )
-        for event in history.events
-    ]
-    assert not isinstance(await log.append(session, batch, 0), Failure)
+    await _seeded(stores, session, history)
     copies = FolderCopies(str(work), blobs)
     before = await copies.before()
     assert isinstance(before, BlobHandle), before
@@ -117,6 +106,23 @@ async def _saved_run(session: str, stores: Stores, work: Path) -> None:
     assert await ledger.finish(begun.effect.effect_id, done) is None
 
 
+async def _seeded(stores: Stores, session: str, history: History) -> None:
+    """Save the history's events in the log, as the loop would have."""
+    batch = [
+        NewEvent(
+            type=event.type,
+            v=event.v,
+            payload=event.payload,
+            at=event.at,
+            run_id=event.run_id,
+            step=event.step,
+            event_id=event.event_id if event.type == "user_message" else None,
+        )
+        for event in history.events
+    ]
+    assert not isinstance(await stores.log.append(session, batch, 0), Failure)
+
+
 async def _saved_plan(session: str, stores: Stores, work: Path) -> None:
     log, ledger, blobs = stores.log, stores.ledger, stores.blobs
     rows = await ledger.effects_of(session)
@@ -130,8 +136,53 @@ async def _saved_plan(session: str, stores: Stores, work: Path) -> None:
         changes[effect.effect_id] = change_set
     now = await undoer.now()
     assert isinstance(now, dict), now
-    plan = undo_plan(session, RUN, effects, changes, now)
+    plan = undo_plan(session, RUN, effects, changes, now, frozenset())
     events = await log.read(session, 0)
     assert not isinstance(events, Failure), events
     deps = UndoDeps(log, ledger, blobs, SystemClock(), undoer)
     assert isinstance(await save_undo(events, plan, deps), int)
+
+
+# The recipe a made-up notes server's result gave for the note it added.
+DELETE_NOTE: JsonObject = {
+    "kind": "compensate",
+    "v": 1,
+    "server": "notes",
+    "tool": "delete_note",
+    "arguments": {"id": "n-7"},
+}
+
+
+def pending_connector_undo(config: Config, session: str) -> None:
+    """Save a session whose one call, in run 1, added a note, and its undo, pending.
+
+    The undo is cut off at your yes, before its call to the server.
+    """
+    Path(config.tools.work_dir).mkdir(parents=True, exist_ok=True)
+    with_stores(config, lambda stores: _saved_connector_run(session, stores))
+    say_yes(config, session)
+
+
+async def _saved_connector_run(session: str, stores: Stores) -> None:
+    history = History(session)
+    history.start().answered()
+    await _seeded(stores, session, history)
+    seq = len(history.events)
+    action = Action(
+        session_id=session,
+        reply_seq=seq,
+        call_index=0,
+        attempt=0,
+        tool="notes__add_note",
+        args={"title": "Made-up title"},
+        action_class="compensable",
+        target="notes__add_note",
+        effect_key=effect_key(session, seq, 0, 0),
+        action_hash="b" * 64,
+        outward=True,
+        seen_by_others=False,
+    )
+    begun = await stores.ledger.begin(action, None, None)
+    assert not isinstance(begun, Failure), begun
+    done = EffectResult("done", {"text": "Made up: added."}, undo=DELETE_NOTE)
+    assert await stores.ledger.finish(begun.effect.effect_id, done) is None
