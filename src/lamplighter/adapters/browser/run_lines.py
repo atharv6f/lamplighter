@@ -94,6 +94,26 @@ def labels(owner: int, token: str) -> list[str]:
     return ["--label", f"{OWNER_LABEL}={owner}", "--label", f"{RUN_LABEL}={token}"]
 
 
+def network_argv(names: ContainerNames, tied_to: list[str]) -> list[str]:
+    """Give the words of the `docker network create` of a reader's own network.
+
+    It is internal, so it has no way out, and its bridge is given no
+    address. Docker otherwise gives the bridge the network's first
+    address, which belongs to the machine Docker runs on, so a container
+    on the network could reach any service that listens there on every
+    address: on Docker Desktop, two services of its Linux VM did answer.
+    """
+    return [
+        "network",
+        "create",
+        "--internal",
+        "-o",
+        "com.docker.network.bridge.inhibit_ipv4=true",
+        *tied_to,
+        names.network,
+    ]
+
+
 def guard_config(settings: BrowserSettings, mode: Live | Fixture) -> JsonObject:
     """Give what the guard is told: its mode, its hosts and networks, and its cap."""
     cap_bytes = settings.net_cap_mb * _MEGABYTE
