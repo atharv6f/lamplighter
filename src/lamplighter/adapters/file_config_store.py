@@ -8,6 +8,7 @@ from datetime import datetime
 from pathlib import Path
 
 from lamplighter.adapters.drive import flush_folder, write_flushed
+from lamplighter.adapters.private_folder import make_private_folder
 from lamplighter.ports import (
     ConfigCheck,
     ConfigStore,
@@ -123,7 +124,7 @@ class FileConfigStore(ConfigStore):
             pass
         # A file under the name whose bytes differ is a damaged copy, and
         # the rename below puts the right bytes in its place.
-        self._folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        make_private_folder(self._folder)
         temporary = self._folder / temporary_name
         write_flushed(temporary, text)
         os.rename(temporary, final)
