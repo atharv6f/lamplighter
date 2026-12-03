@@ -702,3 +702,29 @@ def test_a_daily_cap_at_the_edge_of_its_range_is_taken(
     )
     service = load_config(write(tmp_path, text)).service
     assert (service.daily_dollars, service.daily_runs) == (float(dollars), int(runs))
+
+
+# The service's instance.
+
+
+def test_the_instance_is_yours_when_the_settings_do_not_name_one(
+    tmp_path: Path,
+) -> None:
+    assert "instance" not in GOOD
+    assert load_config(write(tmp_path, GOOD)).service.instance == "main"
+
+
+@pytest.mark.parametrize("instance", ["main", "trial"])
+def test_the_instance_is_read_as_written(tmp_path: Path, instance: str) -> None:
+    text = GOOD.replace("[service]\n", f'[service]\ninstance = "{instance}"\n')
+    assert load_config(write(tmp_path, text)).service.instance == instance
+
+
+@pytest.mark.parametrize("instance", ['"service"', '"Trial"', '""', "1"])
+def test_an_instance_that_is_neither_main_nor_trial_is_refused(
+    tmp_path: Path, instance: str
+) -> None:
+    text = GOOD.replace("[service]\n", f"[service]\ninstance = {instance}\n")
+    with pytest.raises(ValueError) as refused:
+        load_config(write(tmp_path, text))
+    assert str(refused.value) == "[service] instance must be main or trial."

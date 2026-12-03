@@ -115,6 +115,27 @@ A terminal chat attaches to the running service, so `lamplighter chat` works the
 
 On Telegram, `/new` starts a session, `/status` shows the status and `/stop` stops the run. A question for your yes has buttons. One that cannot be undone, sends off the Mac after the session read text from outside, or sets up a job shows a four-digit code to type instead.
 
+## The trial instance
+
+The trial is a second service on this Mac that tests run on, so nothing of yours is touched. It runs from the same clone as yours, on `trial.toml`, with its own store `~/.lamplighter-trial`, work folder `~/lamplighter-trial-work`, own folder `~/.config/lamplighter-trial`, Phoenix project `lamplighter-trial` and bot. Its launchd agent is `local.lamplighter.trial` and its log is in `~/Library/Logs/Lamplighter/trial/`. It shares your key, your model server and Phoenix. Its daily caps are its own: $1.00 and 400 runs.
+
+Make a second bot with @BotFather, then put its token in the Keychain under the trial's own service, typed at the prompt. A ping URL is optional, under the same service, as `-a heartbeat`; with none the trial sends no ping.
+
+```
+security add-generic-password -U -s lamplighter-trial -a telegram -w
+```
+
+Then pair it and start it. Every command takes the trial's settings, and `service install` takes them by an absolute path, which its agent keeps:
+
+```
+cd ~/lamplighter-service
+uv run lamplighter --config trial.toml telegram pair --zone ZONE
+uv run lamplighter --config ~/lamplighter-service/trial.toml service install
+uv run lamplighter --config trial.toml service status
+```
+
+`stop`, `start`, `restart`, `resume` and `uninstall` with `--config trial.toml` act on the trial's agent only, and a terminal chat with it attaches to the trial. `service update` is refused for the trial: it shares your clone, so update with your own settings and then restart the trial. `install` refuses settings in `~/Documents`, `~/Desktop` or `~/Downloads`, a store whose socket path would be too long, and your own store.
+
 ## Jobs
 
 A job is a brief that runs on its own at set times. The jobs are in `<store>/jobs.toml`, which you write by hand, or which Lamplighter adds to after your yes when you ask it in a chat. An example, made up:
