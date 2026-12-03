@@ -22,6 +22,7 @@ from tests.rollout_kit import (
     append_each,
     append_forever,
     candidate,
+    gate_passed,
     override,
     tag,
     texts,
@@ -99,6 +100,10 @@ def test_a_torn_last_row_is_left_out_by_a_reader_and_cut_by_a_writer(
         ("not json", "is not a row of this ledger"),
         (
             rollout_row_text(tag()).replace('"v":1', '"v":2'),
+            "was written by a newer build. Run the newer build",
+        ),
+        (
+            rollout_row_text(gate_passed(SECOND, FIRST)).replace('"v":1', '"v":3'),
             "was written by a newer build. Run the newer build",
         ),
         (

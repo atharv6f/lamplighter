@@ -92,10 +92,21 @@ def unreadable_rollout_line(text: str) -> str:
         plain = read_saved_json(text)
     except ValueError:
         plain = None
-    v = plain.get("v") if isinstance(plain, dict) else None
-    if type(v) is int and v > GATE_PASS_VERSION:
+    if not isinstance(plain, dict):
+        return "is not a row of this ledger"
+    v = plain.get("v")
+    if type(v) is int and v > _newest_version(plain):
         return "was written by a newer build. Run the newer build"
     return "is not a row of this ledger"
+
+
+def _newest_version(plain: dict[str, JsonValue]) -> int:
+    # Only a gate pass has reached its second version, so a tag at the
+    # second is as new to this build as a gate pass at the third.
+    body = plain.get("body")
+    if isinstance(body, dict) and body.get("stage") == "gate_passed":
+        return GATE_PASS_VERSION
+    return 1
 
 
 def refused_rollout_row(rows: Sequence[RolloutRow], row: RolloutRow) -> Failure | None:
