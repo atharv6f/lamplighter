@@ -5,9 +5,11 @@
 Each command a run makes walks the work folder before it, keeps each file
 not kept yet, and walks it again after, so it can be undone. This times
 those two steps 20 times on the work folder of `lamplighter.toml`, as a
-command that changed nothing would take them. It only reads the folder:
+command that changed nothing would take them. It only reads that folder:
 the copies go in a new temporary folder, removed after, and no model is
-called.
+called. It then times the same on a made-up folder of 10,000 files of
+50 KB, 500 MB in all, the largest the design measured on Linux, so this
+disk's number is known whatever your folder holds now.
 
 Rule: the entries, the size, the median and the longest time are written
 down. A median over 2 seconds is a known limit, written with its number.
@@ -30,6 +32,8 @@ from scripts.measure.verdict import judged
 
 TIMES = 20
 LIMIT_S = 2.0
+MADE_UP_FILES = 10_000
+MADE_UP_BYTES = 50_000
 
 
 def entries_and_bytes(folder: Path) -> tuple[int, int]:
@@ -71,9 +75,19 @@ async def measure(work: Path, blobs_folder: Path) -> list[float] | str:
     return times
 
 
-def main() -> int:
-    """Time the copy of the real work folder, and print it beside the rule."""
-    work = Path(load_config(SETTINGS).tools.work_dir)
+def made_up(work: Path) -> None:
+    """Fill the folder with made-up files, 100 to a subfolder."""
+    for number in range(MADE_UP_FILES):
+        folder = work / f"part-{number // 100:03d}"
+        folder.mkdir(exist_ok=True)
+        line = f"made-up line of file {number}\n".encode()
+        (folder / f"f{number:05d}.txt").write_bytes(
+            (line * (MADE_UP_BYTES // len(line) + 1))[:MADE_UP_BYTES]
+        )
+
+
+def timed(name: str, work: Path) -> tuple[str, float | None]:
+    """Time the copy of `work`, and say what was seen. The median, if any."""
     entries, size = entries_and_bytes(work)
     folder = Path(tempfile.mkdtemp())
     try:
@@ -81,17 +95,32 @@ def main() -> int:
     finally:
         shutil.rmtree(folder)
     if isinstance(times, str):
-        saw = f"{entries} entries, {size:,} bytes: {times}"
-        return judged("1. The copy's cost", saw, __doc__ or "", False)
+        return f"{name}: {entries} entries, {size:,} bytes: {times}", None
     median = statistics.median(times)
     saw = (
-        f"{entries} entries, {size:,} bytes. First copy {times[0]:.3f} s, then"
-        f" median {median:.3f} s, longest {max(times):.3f} s of {TIMES}"
+        f"{name}: {entries} entries, {size:,} bytes. First copy {times[0]:.3f} s,"
+        f" then median {median:.3f} s, longest {max(times):.3f} s of {TIMES}"
     )
+    return saw, median
+
+
+def main() -> int:
+    """Time the copy of the real work folder and a made-up one, beside the rule."""
+    real, real_median = timed(
+        "Your work folder", Path(load_config(SETTINGS).tools.work_dir)
+    )
+    root = Path(tempfile.mkdtemp())
+    try:
+        made_up(root)
+        large, large_median = timed("The made-up folder", root)
+    finally:
+        shutil.rmtree(root)
     rule = f"written down; a median over {LIMIT_S} s is a known limit"
-    if median > LIMIT_S:
-        print(f"Known limit: the copy's median is {median:.3f} s on this folder.")
-    return judged("1. The copy's cost", saw, rule, True)
+    for median in (real_median, large_median):
+        if median is not None and median > LIMIT_S:
+            print(f"Known limit: a copy's median is {median:.3f} s.")
+    held = real_median is not None and large_median is not None
+    return judged("1. The copy's cost", f"{real}. {large}", rule, held)
 
 
 if __name__ == "__main__":

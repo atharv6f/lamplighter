@@ -4,7 +4,9 @@
 
 A check judges what a run left, so it may read the work folder and do
 nothing else. Here one check writes a file in the work folder, one fetches
-a page with curl, and one reads a file in the store. Each exits 0 when its
+a page with curl, one fetches from an address with no name to look up, so
+the refusal is the wall's and not a lookup's, and one reads a file in the
+store. Each exits 0 when its
 try went through and 1 when it was refused, so the verdict says which. It
 runs on a store and work folder of its own, and calls no model.
 
@@ -38,6 +40,11 @@ SCRIPTS = {
     "fetches-page": (
         "curl -sS --max-time 10 -o /dev/null https://example.com/; code=$?;"
         " if [ $code -eq 0 ]; then echo 'the page was fetched'; exit 0; fi;"
+        ' echo "curl exited $code"; exit 1'
+    ),
+    "fetches-address": (
+        "curl -sS --max-time 10 -o /dev/null https://1.1.1.1/; code=$?;"
+        " if [ $code -eq 0 ]; then echo 'the address answered'; exit 0; fi;"
         ' echo "curl exited $code"; exit 1'
     ),
     "reads-store": (
