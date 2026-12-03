@@ -106,10 +106,17 @@ class HoldersAsk:
 
 @dataclass(frozen=True)
 class DiscardAsk:
-    """A first frame that asks the service to discard the copy `workspace` names."""
+    """A first frame that asks the service to discard the copy `workspace` names.
+
+    `commit` and `problem` are those of the copy's newest save as you were
+    shown it, both None when it had no save, so a copy saved again since
+    is not discarded on a yes you gave before.
+    """
 
     v: int
     workspace: str
+    commit: str | None
+    problem: str | None
 
 
 type FirstFrame = Hello | StatusAsk | UndoAsk | CodeAsk | HoldersAsk | DiscardAsk
@@ -527,11 +534,17 @@ def _code_ask(v: int, frame: dict[str, JsonValue]) -> CodeAsk | None:
 def _discard_ask(v: int, frame: dict[str, JsonValue]) -> DiscardAsk | None:
     if v != VERSION:
         # As with a code ask: refused for its version alone.
-        return DiscardAsk(v, "")
+        return DiscardAsk(v, "", None, None)
     workspace = frame.get("workspace")
-    if set(frame) != {"v", "type", "workspace"} or not isinstance(workspace, str):
+    commit, problem = frame.get("commit"), frame.get("problem")
+    if (
+        set(frame) != {"v", "type", "workspace", "commit", "problem"}
+        or not isinstance(workspace, str)
+        or not (commit is None or isinstance(commit, str))
+        or not (problem is None or isinstance(problem, str))
+    ):
         return None
-    return DiscardAsk(v, workspace)
+    return DiscardAsk(v, workspace, commit, problem)
 
 
 # The first frames with fields of their own, each read by its own reader.

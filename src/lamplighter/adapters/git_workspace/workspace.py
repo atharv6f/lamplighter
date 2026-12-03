@@ -151,7 +151,9 @@ class GitWorkspace:
             if isinstance(found, Failure):
                 return found
             if found is not None:
-                if found.state != "ready" or found.request != request:
+                if found.state != "ready":
+                    return _conflict(f"Workspace {workspace_id} was discarded.")
+                if found.request != request:
                     return _conflict(f"Workspace {workspace_id} has another request.")
                 return self._still_fits(found)
             # A folder with no record was never handed out.

@@ -172,9 +172,15 @@ async def ask_holders(
 
 
 async def ask_discard(
-    path: Path, workspace_id: str, frame_bytes: int
+    path: Path,
+    workspace_id: str,
+    commit: str | None,
+    problem: str | None,
+    frame_bytes: int,
 ) -> str | Refused | Unanswered | None:
     """Ask the service to discard a copy, and give its answer's text once it is gone.
+
+    `commit` and `problem` are those of the newest save you were shown.
 
     None means no service could be reached. A refusal, as of a copy an
     open run holds, gives its text. A service that closes or gives an
@@ -191,6 +197,8 @@ async def ask_discard(
             "v": VERSION,
             "type": "discard",
             "workspace": workspace_id,
+            "commit": commit,
+            "problem": problem,
         }
         if not await write_frame(sending, ask):
             return Unanswered()

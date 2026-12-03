@@ -22,9 +22,11 @@ from lamplighter.adapters.socket_terminal import (
 )
 from lamplighter.app import main as main_module
 from lamplighter.app.code_commands import (
+    ALREADY_DISCARDED,
     DISCARD_GOES,
     DISCARD_QUESTION,
     DISCARD_UNANSWERED,
+    DISCARD_WAITS,
     NO_DISCARD_SERVICE,
     NOT_TAKEN,
     NOTHING_DISCARDED,
@@ -40,6 +42,7 @@ from lamplighter.app.service_discard import (
     DISCARDED,
     HELD,
     RUNS_NOT_READ,
+    SAVED_SINCE,
     answer_discard,
 )
 from lamplighter.app.socket_client import Refused, Unanswered, ask_discard, ask_holders
@@ -74,6 +77,14 @@ ONE = "w" + "1" * 16
 TWO = "w" + "2" * 16
 AT = "2026-11-26T07:30:00.000Z"
 type Frame = dict[str, JsonValue]
+UNANSWERED = DISCARD_UNANSWERED.format(workspace_id=ONE)
+DISCARD_FRAME: Frame = {
+    "v": 1,
+    "type": "discard",
+    "workspace": ONE,
+    "commit": "c" * 40,
+    "problem": None,
+}
 type Answer = Callable[[asyncio.StreamReader, asyncio.StreamWriter], Awaitable[None]]
 
 
@@ -150,19 +161,56 @@ def test_the_copy_is_discarded_once_you_type_its_id_again(
     handle = asyncio.run(workspace.create(ONE, code_request(), AT))
     assert isinstance(handle, WorkspaceHandle)
     (Path(handle.folder) / "notes.txt").write_text("one\ntwo\n")
-    assert not isinstance(asyncio.run(workspace.diff(ONE, AT)), Failure)
+    (Path(handle.folder) / "todo.txt").write_text("")
+    saved = asyncio.run(workspace.diff(ONE, AT))
+    assert isinstance(saved, Snapshot) and saved.commit is not None
     served_link = Served(short_tmp)
     served_link.holders = {}
     typed = Typed(ONE)
     code, out, err = discarded(served_link.path, workspace, typed, on_link(served_link))
     assert (code, err) == (0, "")
     assert out == (
-        f"The newest save of workspace {ONE} changes 1 file:"
+        f"The newest save of workspace {ONE} changes 2 files:"
         " 2 lines added and 0 removed.\n"
-        f"{DISCARD_GOES}\nMade-up discard of {ONE}.\n"
+        f"{DISCARD_GOES}\n{DISCARD_WAITS}\nMade-up discard of {ONE}.\n"
     )
     assert typed.asked == [DISCARD_QUESTION]
-    assert served_link.discard_asks == [DiscardAsk(1, ONE)]
+    # The yes is for the save you were shown.
+    assert served_link.discard_asks == [DiscardAsk(1, ONE, saved.commit, None)]
+
+
+def test_one_file_and_one_line_are_said_as_one(short_tmp: Path, tmp_path: Path) -> None:
+    workspace = made_copy(tmp_path)
+    handle = asyncio.run(workspace.create(ONE, code_request(), AT))
+    assert isinstance(handle, WorkspaceHandle)
+    (Path(handle.folder) / "notes.txt").write_text("one\n")
+    assert not isinstance(asyncio.run(workspace.diff(ONE, AT)), Failure)
+    served_link = Served(short_tmp)
+    served_link.holders = {}
+    _, out, _ = discarded(
+        served_link.path, workspace, Typed(None), on_link(served_link)
+    )
+    assert out.splitlines()[0] == (
+        f"The newest save of workspace {ONE} changes 1 file:"
+        " 1 line added and 0 removed."
+    )
+
+
+def test_a_copy_already_discarded_is_said_to_be(
+    short_tmp: Path, tmp_path: Path
+) -> None:
+    workspace = made_copy(tmp_path)
+    assert asyncio.run(workspace.discard(ONE)) is None
+    served_link = Served(short_tmp)
+    served_link.holders = {}
+    code, out, err = discarded(
+        served_link.path, workspace, Typed(ONE), on_link(served_link)
+    )
+    assert (code, err) == (0, "")
+    assert out == (
+        f"{ALREADY_DISCARDED.format(workspace_id=ONE)}\n{DISCARD_WAITS}\n"
+        f"Made-up discard of {ONE}.\n"
+    )
 
 
 def test_anything_but_the_id_typed_again_discards_nothing(
@@ -230,12 +278,13 @@ def test_a_save_that_did_not_go_through_is_said_before_the_question(
     served_link = Served(short_tmp)
     served_link.holders = {}
     code, out, err = discarded(
-        served_link.path, workspace, Typed(None), on_link(served_link)
+        served_link.path, workspace, Typed(ONE), on_link(served_link)
     )
     assert (code, err) == (0, "")
     assert out.splitlines()[0] == (
         f"The newest save of workspace {ONE} did not go through."
     )
+    assert served_link.discard_asks == [DiscardAsk(1, ONE, None, "Made up.")]
 
 
 def test_an_id_that_breaks_the_rule_or_names_no_copy_is_refused(
@@ -283,19 +332,25 @@ def test_the_command_says_each_way_the_discard_ask_can_end(
     path = short_tmp / SOCKET_FILE
     cases: list[tuple[Frame | None, int, str, str]] = [
         ({"type": "refused", "text": "Made up."}, 1, "", "Made up.\n"),
-        ({"type": "made-up"}, 1, "", f"{DISCARD_UNANSWERED}\n"),
-        (None, 1, "", f"{DISCARD_UNANSWERED}\n"),
+        ({"type": "made-up"}, 1, "", f"{UNANSWERED}\n"),
+        (None, 1, "", f"{UNANSWERED}\n"),
     ]
     for frame, code, said, errors in cases:
         played: list[Played] = []
         played.append(Played(path, answering(played, frame)))
         out = discarded(path, workspace, Typed(ONE), on_server(played[0]))
         assert out[0] == code
-        assert out[1].endswith(f"{DISCARD_GOES}\n{said}")
+        assert out[1].endswith(f"{DISCARD_GOES}\n{DISCARD_WAITS}\n{said}")
         assert out[2] == errors
         assert played[0].frames == [
             {"v": 1, "type": "holders"},
-            {"v": 1, "type": "discard", "workspace": ONE},
+            {
+                "v": 1,
+                "type": "discard",
+                "workspace": ONE,
+                "commit": None,
+                "problem": None,
+            },
         ]
 
 
@@ -318,13 +373,15 @@ def test_the_client_tells_each_way_the_discard_ask_can_end(short_tmp: Path) -> N
     def asked(frame: Frame | None) -> object:
         played: list[Played] = []
         played.append(Played(path, answering(played, frame)))
-        return asyncio.run(with_server(played[0], ask_discard(path, ONE, FRAME_BYTES)))
+        asking = ask_discard(path, ONE, None, "Made up.", FRAME_BYTES)
+        return asyncio.run(with_server(played[0], asking))
 
     assert asked({"type": "discarded", "text": "Gone."}) == "Gone."
     assert asked({"type": "refused", "text": "Made up."}) == Refused("Made up.")
     assert asked({"type": "made-up"}) == Unanswered()
     assert asked(None) == Unanswered()
-    assert asyncio.run(ask_discard(short_tmp / "none.sock", ONE, FRAME_BYTES)) is None
+    nowhere = short_tmp / "none.sock"
+    assert asyncio.run(ask_discard(nowhere, ONE, None, None, FRAME_BYTES)) is None
 
 
 def test_the_link_hands_a_discard_ask_on_and_refuses_one_that_does_not_fit(
@@ -334,16 +391,19 @@ def test_the_link_hands_a_discard_ask_on_and_refuses_one_that_does_not_fit(
 
     async def play() -> None:
         chat = await connect(served_link)
-        await chat.write({"v": 1, "type": "discard", "workspace": ONE})
+        await chat.write(DISCARD_FRAME)
         assert await chat.read() == {
             "type": "discarded",
             "text": f"Made-up discard of {ONE}.",
         }
         assert await chat.read() is None
         for unreadable in (
-            {"v": 1, "type": "discard", "workspace": 7},
+            {**DISCARD_FRAME, "workspace": 7},
             {"v": 1, "type": "discard"},
-            {"v": 1, "type": "discard", "workspace": ONE, "made_up": 1},
+            {**DISCARD_FRAME, "made_up": 1},
+            {**DISCARD_FRAME, "commit": 7},
+            {**DISCARD_FRAME, "problem": 7},
+            {"v": 1, "type": "discard", "workspace": ONE},
         ):
             chat = await connect(served_link)
             await chat.write(unreadable)  # pyright: ignore[reportArgumentType]
@@ -353,7 +413,7 @@ def test_the_link_hands_a_discard_ask_on_and_refuses_one_that_does_not_fit(
         assert await chat.read() == {"type": "refused", "text": OTHER_VERSION}
 
     scene(served_link, play())
-    assert served_link.discard_asks == [DiscardAsk(1, ONE)]
+    assert served_link.discard_asks == [DiscardAsk(1, ONE, "c" * 40, None)]
 
 
 def test_a_discard_ask_in_safe_mode_is_refused(short_tmp: Path) -> None:
@@ -361,7 +421,7 @@ def test_a_discard_ask_in_safe_mode_is_refused(short_tmp: Path) -> None:
 
     async def play() -> None:
         chat = await connect(served_link)
-        await chat.write({"v": 1, "type": "discard", "workspace": ONE})
+        await chat.write(DISCARD_FRAME)
         assert await chat.read() == {"type": "refused", "text": SAFE_NOTICE}
 
     scene(served_link, play())
@@ -397,15 +457,21 @@ class CodeWorker:
 
 
 def answered(
-    workspace: InMemoryWorkspace, workspace_id: str, holders: dict[str, str]
+    workspace: InMemoryWorkspace,
+    workspace_id: str,
+    holders: dict[str, str],
+    seen: tuple[str | None, str | None] = (None, None),
 ) -> tuple[list[tuple[str, str]], int]:
-    """Answer a discard ask with made-up workers, and give what the chat was told."""
+    """Answer a discard ask with made-up workers, and give what the chat was told.
+
+    `seen` is the newest save the ask says you were shown: none by default.
+    """
     connection, code = Connection(), CodeWorker(holders)
     workers = WorkerLanes(cast(Worker, None), cast(Worker, code))
     asyncio.run(
         answer_discard(
             cast(TerminalConnection, connection),
-            DiscardAsk(1, workspace_id),
+            DiscardAsk(1, workspace_id, *seen),
             workers,
             workspace,
         )
@@ -438,6 +504,40 @@ def test_the_service_checks_again_that_no_run_holds_the_copy(tmp_path: Path) -> 
     assert state_of(workspace, ONE) == "ready"
 
 
+def test_the_service_refuses_a_copy_saved_since_you_were_shown_it(
+    tmp_path: Path,
+) -> None:
+    workspace = made_copy(tmp_path)
+    saved = asyncio.run(workspace.diff(ONE, AT))
+    assert isinstance(saved, Snapshot)
+    since = SAVED_SINCE.format(workspace_id=ONE)
+    assert answered(workspace, ONE, {}) == ([("refused", since)], 1)
+    assert answered(workspace, ONE, {}, (saved.commit, "Made up.")) == (
+        [("refused", since)],
+        1,
+    )
+    assert state_of(workspace, ONE) == "ready"
+    said = [("discarded", DISCARDED.format(workspace_id=ONE))]
+    assert answered(workspace, ONE, {}, (saved.commit, None)) == (said, 1)
+
+
+class UndiscardableWorkspace(InMemoryWorkspace):
+    """A workspace whose discard fails."""
+
+    async def discard(self, workspace_id: str) -> None | Failure:
+        return Failure(
+            kind="unavailable", effect="none", message="Made-up fault.", source="t"
+        )
+
+
+def test_the_service_says_why_a_discard_did_not_go_through(tmp_path: Path) -> None:
+    workspace = UndiscardableWorkspace(tmp_path, REPOS, {"shop": CODE_RULES})
+    assert isinstance(
+        asyncio.run(workspace.create(ONE, code_request(), AT)), WorkspaceHandle
+    )
+    assert answered(workspace, ONE, {}) == ([("refused", "Made-up fault.")], 1)
+
+
 def test_the_service_refuses_a_bad_id_and_says_why_a_discard_failed(
     tmp_path: Path,
 ) -> None:
@@ -453,30 +553,35 @@ def test_the_running_service_discards_a_copy_once_its_run_has_ended(
 ) -> None:
     coding = coding_on(served(short_tmp, held=True), tmp_path / "copies")
     made = coding.served
+    workspace = workspace_of(made.parts.coding)
     path = made.folder / SOCKET_FILE
 
-    async def scene_() -> tuple[str, str, bool, object]:
+    async def scene_() -> tuple[str, str, bool, object, object]:
         running = asyncio.ensure_future(run_service(made.config, made.parts))
         made.api.message("/code shop Add a discount.")
         await until(lambda: made.model.begun == 1, "call the model")
         holders = await holders_given(path)
         (copy,) = holders
-        # The turn is going on, so the discard waits for it to end, and
-        # the run then holds nothing.
-        discarding = asyncio.ensure_future(ask_discard(path, copy, FRAME_BYTES))
+        # The turn is going on, so the discard waits for it to end. The
+        # run saves the copy as it ends, so a yes given before is refused.
+        early = asyncio.ensure_future(ask_discard(path, copy, None, None, FRAME_BYTES))
         await asyncio.sleep(0.05)
-        waited = not discarding.done()
+        waited = not early.done()
         made.model.release()
-        await until_in_time(discarding.done, made.clock, "discard")
+        await until_in_time(early.done, made.clock, "answer the discard")
+        newest = await workspace.newest(copy)
+        assert isinstance(newest, Snapshot)
+        later = await ask_discard(path, copy, newest.commit, None, FRAME_BYTES)
         stop_politely()
         assert await ended(running) == 0
-        return copy, holders[copy], waited, discarding.result()
+        return copy, holders[copy], waited, early.result(), later
 
-    copy, holder, waited, answer = asyncio.run(scene_())
+    copy, holder, waited, early, later = asyncio.run(scene_())
     assert copy == session_workspace_id(holder)
     assert waited
-    assert answer == DISCARDED.format(workspace_id=copy)
-    assert state_of(workspace_of(made.parts.coding), copy) == "discarded"
+    assert early == Refused(SAVED_SINCE.format(workspace_id=copy))
+    assert later == DISCARDED.format(workspace_id=copy)
+    assert state_of(workspace, copy) == "discarded"
 
 
 def workspace_of(coding: CodingBuild | NoCoding) -> InMemoryWorkspace:
@@ -487,7 +592,7 @@ def workspace_of(coding: CodingBuild | NoCoding) -> InMemoryWorkspace:
 
 
 def test_a_stop_ends_a_discard_waiting_for_a_turn_with_nothing_discarded(
-    short_tmp: Path, tmp_path: Path
+    short_tmp: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     made = coding_on(served(short_tmp, held=True), tmp_path / "copies").served
     workspace = workspace_of(made.parts.coding)
@@ -501,7 +606,8 @@ def test_a_stop_ends_a_discard_waiting_for_a_turn_with_nothing_discarded(
         running = asyncio.ensure_future(run_service(made.config, made.parts))
         made.api.message("/code shop Add a discount.")
         await until(lambda: made.model.begun == 1, "call the model")
-        discarding = asyncio.ensure_future(ask_discard(path, ONE, FRAME_BYTES))
+        asking = ask_discard(path, ONE, None, None, FRAME_BYTES)
+        discarding = asyncio.ensure_future(asking)
         await asyncio.sleep(0.05)
         stop_politely()
         assert await ended(running) == 0
@@ -512,6 +618,7 @@ def test_a_stop_ends_a_discard_waiting_for_a_turn_with_nothing_discarded(
 
     assert asyncio.run(scene_()) == Unanswered()
     assert state_of(workspace, ONE) == "ready"
+    assert f"A discard of workspace {ONE} was cut off." in caplog.messages
 
 
 def asked_of_service(made: ServedService) -> object:
@@ -521,7 +628,7 @@ def asked_of_service(made: ServedService) -> object:
     async def scene_() -> object:
         running = asyncio.ensure_future(run_service(made.config, made.parts))
         await until(path.exists, "open its socket")
-        answer = await ask_discard(path, ONE, FRAME_BYTES)
+        answer = await ask_discard(path, ONE, None, None, FRAME_BYTES)
         stop_politely()
         assert await ended(running) == 0
         return answer
@@ -556,7 +663,7 @@ def test_a_discard_is_refused_until_the_open_runs_are_noted(
         await until(path.exists, "open its socket")
         # The workers are made before the open runs are noted.
         await asyncio.sleep(0.05)
-        answer = await ask_discard(path, ONE, FRAME_BYTES)
+        answer = await ask_discard(path, ONE, None, None, FRAME_BYTES)
         noting.set()
         stop_politely()
         assert await ended(running) == 0

@@ -713,7 +713,7 @@ def test_a_waiting_run_whose_copy_is_gone_ends_and_frees_the_others(
     asyncio.run(scenario())
     first = asyncio.run(made.events("sess-a"))
     assert ends_of(first) == [("failed", "workspace")]
-    gone = "Workspace w1111111111111111 has another request."
+    gone = "Workspace w1111111111111111 was discarded."
     assert said(made, closing(gone)) == 1
     # A copy that is gone cannot be saved, and the save says why.
     assert (
@@ -858,7 +858,7 @@ def test_a_run_whose_started_read_lost_its_copy_ends_with_the_read_cut_off(
     assert result["harness"] == "interrupted"
     # The copy is saved after the call's answer, before the run's end.
     assert ends_with_a_save(events)
-    gone = "Workspace w1111111111111111 has another request."
+    gone = "Workspace w1111111111111111 was discarded."
     assert said(after, closing(gone)) == len(notices(after)) == 1
 
 

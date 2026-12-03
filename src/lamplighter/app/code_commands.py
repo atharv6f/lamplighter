@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import TextIO
 
 from lamplighter.adapters import TerminalChannel
-from lamplighter.app.service_discard import HELD
+from lamplighter.app.service_discard import HELD, save_seen
 from lamplighter.app.socket_client import (
     VERSION,
     Refused,
@@ -45,10 +45,16 @@ DISCARD_GOES = (
     " and any work in it not saved."
 )
 NOTHING_DISCARDED = "Nothing was discarded."
+DISCARD_WAITS = "The service discards it once the coding lane's turn ends."
+ALREADY_DISCARDED = (
+    "Workspace {workspace_id} is already discarded. Discarding it again"
+    " removes anything a discard that was cut off left."
+)
 DISCARD_UNANSWERED = (
-    "The service ended without saying whether the copy is discarded:"
-    " lamplighter code list shows whether it is. A service of an older"
-    " version does this too, which lamplighter service update cures."
+    "The service ended without saying whether the copy is discarded. Run"
+    " lamplighter code discard {workspace_id} again, which finishes a discard"
+    " that was cut off. A service of an older version ends this way too,"
+    " which lamplighter service update cures."
 )
 
 
@@ -163,23 +169,28 @@ async def discard_workspace(
     """Have the service discard a copy, once you have seen it and typed its id.
 
     Refused while an open run holds the copy, as the service says, and the
-    service checks that again before it discards. The copy's saves and its
-    branches go with it, so you type its id again as your yes.
+    service checks that again before it discards, with the newest save you
+    were shown. The copy's saves and its branches go with it, so you type
+    its id again as your yes. Once typed, the discard goes ahead when the
+    coding lane's turn ends, even if you leave first.
     """
     if not is_id(workspace_id):
         parts.errors.write(f"The workspace id {workspace_id!r} breaks the id rule.\n")
         return 1
     if not await _held_by_no_run(workspace_id, parts):
         return 1
-    newest = await workspace.newest(workspace_id)
-    if isinstance(newest, Failure):
-        parts.errors.write(f"{newest.message}\n")
+    shown = await _shown(workspace, workspace_id, parts)
+    if isinstance(shown, Failure):
+        parts.errors.write(f"{shown.message}\n")
         return 1
-    parts.writer.write(f"{_newest_save(workspace_id, newest)}\n{DISCARD_GOES}\n")
     if parts.ask(DISCARD_QUESTION) != workspace_id:
         parts.writer.write(f"{NOTHING_DISCARDED}\n")
         return 0
-    answer = await ask_discard(parts.socket, workspace_id, parts.frame_bytes)
+    parts.writer.write(f"{DISCARD_WAITS}\n")
+    commit, problem = save_seen(shown)
+    answer = await ask_discard(
+        parts.socket, workspace_id, commit, problem, parts.frame_bytes
+    )
     if isinstance(answer, str):
         parts.writer.write(f"{answer}\n")
         return 0
@@ -188,8 +199,27 @@ async def discard_workspace(
     elif isinstance(answer, Refused):
         parts.errors.write(f"{answer.text}\n")
     else:
-        parts.errors.write(f"{DISCARD_UNANSWERED}\n")
+        parts.errors.write(f"{DISCARD_UNANSWERED.format(workspace_id=workspace_id)}\n")
     return 1
+
+
+async def _shown(
+    workspace: Workspace, workspace_id: str, parts: CodeParts
+) -> Snapshot | None | Failure:
+    # Shows what a discard of the copy would remove, and gives its newest
+    # save as shown.
+    newest = await workspace.newest(workspace_id)
+    if isinstance(newest, Failure):
+        return newest
+    infos = await workspace.workspaces()
+    if isinstance(infos, Failure):
+        return infos
+    if any(i.workspace_id == workspace_id and i.state == "discarded" for i in infos):
+        said = ALREADY_DISCARDED.format(workspace_id=workspace_id)
+    else:
+        said = f"{_newest_save(workspace_id, newest)}\n{DISCARD_GOES}"
+    parts.writer.write(f"{said}\n")
+    return newest
 
 
 async def _held_by_no_run(workspace_id: str, parts: CodeParts) -> bool:
@@ -216,9 +246,9 @@ def _newest_save(workspace_id: str, newest: Snapshot | None) -> str:
         return f"Workspace {workspace_id} has no save yet."
     if newest.problem is not None:
         return f"The newest save of workspace {workspace_id} did not go through."
-    files = len(newest.files)
+    files, added = len(newest.files), newest.added
     return (
         f"The newest save of workspace {workspace_id} changes {files}"
-        f" file{'' if files == 1 else 's'}: {newest.added} lines added and"
-        f" {newest.removed} removed."
+        f" file{'' if files == 1 else 's'}: {added} line{'' if added == 1 else 's'}"
+        f" added and {newest.removed} removed."
     )

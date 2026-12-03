@@ -98,7 +98,9 @@ class InMemoryWorkspace:
         """Make the copy, or give the one this id already names."""
         record = self._records.get(workspace_id)
         if record is not None:
-            if record.discarded or record.request != request:
+            if record.discarded:
+                return _conflict(f"Workspace {workspace_id} was discarded.")
+            if record.request != request:
                 return _conflict(f"Workspace {workspace_id} has another request.")
             return self._handle(record)
         repo = self._repos.get(request.repo)

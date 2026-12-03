@@ -240,7 +240,11 @@ def test_a_second_create_with_another_request_is_a_conflict(
 def test_a_create_after_a_discard_is_a_conflict(workspace: Workspace) -> None:
     made(run(workspace.create(ONE, code_request(), NOW)))
     assert run(workspace.discard(ONE)) is None
-    assert failed(run(workspace.create(ONE, code_request(), LATER))).kind == "conflict"
+    refused = failed(run(workspace.create(ONE, code_request(), LATER)))
+    assert (refused.kind, refused.message) == (
+        "conflict",
+        f"Workspace {ONE} was discarded.",
+    )
 
 
 def test_a_create_after_a_mark_gives_the_marks(workspace: Workspace) -> None:
