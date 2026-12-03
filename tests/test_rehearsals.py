@@ -89,7 +89,7 @@ def test_the_occurrence_a_session_rehearses_is_read_from_its_first_message() -> 
 
 def entry(name: str, standing: bool = False) -> ToolEntry:
     spec = ToolSpec(name, f"A made-up tool, {name}.", {"type": "object"})
-    return ToolEntry(spec, "read", 1_000, False, False, False, standing)
+    return ToolEntry(spec, "read", 1_000, False, False, False, False, standing=standing)
 
 
 def test_a_rehearsal_lists_no_tool_that_writes_your_store() -> None:
