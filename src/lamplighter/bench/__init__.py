@@ -59,9 +59,11 @@ from lamplighter.bench.split import DEV_PLACES, Split, split, split_added
 from lamplighter.bench.task_rules import GROUPS, PINNED_IMAGE, REQUIRED, task_faults
 from lamplighter.bench.task_set import TaskFile, task_set_hash
 from lamplighter.bench.trial_record import (
+    NO_SCREEN,
     OUTPUT_FAULT,
     BoundWord,
     InfraReason,
+    ScreenCounts,
     Tokens,
     TrialEnds,
     TrialRecord,
@@ -72,6 +74,7 @@ from lamplighter.bench.trial_record import (
 
 __all__ = [
     "HARD",
+    "NO_SCREEN",
     "OUTPUT_FAULT",
     "AdapterPerRequest",
     "BakeoffChoice",
@@ -127,6 +130,7 @@ __all__ = [
     "Tokens",
     "TrialEnds",
     "TrialOutcome",
+    "ScreenCounts",
     "TrialRecord",
     "TrialResult",
     "check_outcome",

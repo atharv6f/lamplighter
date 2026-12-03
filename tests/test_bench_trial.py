@@ -25,6 +25,7 @@ from lamplighter.adapters.builtin_tools import (
     closed_web,
 )
 from lamplighter.adapters.container import AsRoot, ContainerExecutor
+from lamplighter.adapters.fake_screen import FakeScreen
 from lamplighter.adapters.in_memory import (
     InMemoryBlobStore,
     InMemoryTraceCursor,
@@ -46,8 +47,15 @@ from lamplighter.app.config_record import config_record
 from lamplighter.app.main import builtin_tooling, chat_parts, trial_parts, trial_store
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.work_bounds import MOST_DEPTH, MOST_ENTRIES, MOST_STATED_BYTES
-from lamplighter.bench import Tokens, TrialRecord, read_record, record_text
-from lamplighter.core import run_summary
+from lamplighter.bench import (
+    NO_SCREEN,
+    ScreenCounts,
+    Tokens,
+    TrialRecord,
+    read_record,
+    record_text,
+)
+from lamplighter.core import SCREEN_RESULT, run_summary
 from lamplighter.core.harness_texts import EXPLORE_SYSTEM
 from lamplighter.ports import (
     BlobStore,
@@ -64,17 +72,21 @@ from lamplighter.ports import (
     ToolResult,
     ToolResultPart,
     Usage,
+    WindowScore,
     canonical_json,
     config_record_id,
 )
+from lamplighter.ports import Screen as ResultScreen
 from tests.builtin_kit import Counted
 from tests.config_kit import SKILL, with_skill
+from tests.fake_clock import FakeClock
 from tests.memory_kit import item
 from tests.model_by_request import ModelByRequest, assistant_turns, model_set
 from tests.own_folder_guard import MADE_UP_OWN
 from tests.redaction_kit import MADE_UP_KEY, NO_SECRETS, made_up_key
 from tests.run_history import inbound
 from tests.terminal_kit import Screen, typed
+from tests.test_screen_settings import ON
 from tests.tooling_kit import with_tool_folders
 
 SETTINGS = Path(__file__).parents[1] / "lamplighter.toml"
@@ -181,6 +193,7 @@ class Trial:
             (self.folder / "box" / made).mkdir(parents=True)
         self.export_fails = False
         self.closed: list[str] = []
+        self.screen: ResultScreen | None = None
 
     @property
     def work(self) -> Path:
@@ -247,7 +260,10 @@ class Trial:
             executor=executor,
             tools=tools,
             models=lambda config: ModelSet(
-                {entry.name: model for entry in config.models}, {}, close
+                {entry.name: model for entry in config.models},
+                {},
+                close,
+                screen=self.screen,
             ),
             protected=("/made-up/bench/ledger.jsonl", "/made-up/bench/run_sets"),
         )
@@ -315,6 +331,76 @@ def test_a_whole_trial_writes_its_record_last_from_the_runs_own_events(
     assert (exported / "manifest.json").is_file()
     assert record.session_id == SESSION and record.code_revision == REVISION
     assert record.left_out_of_bounds is None
+
+
+def test_a_trial_s_record_counts_its_screen_results_by_outcome(
+    tmp_path: Path,
+) -> None:
+    trial = Trial(tmp_path, quick_settings() + ON)
+    trial.screen = FakeScreen(FakeClock())
+    record = trial.run(playing(SHELL, DONE))
+    events = saved_events(trial)
+    outcomes = [e.payload["outcome"] for e in events if e.type == SCREEN_RESULT]
+    assert outcomes == ["clear"]
+    assert record.screen == ScreenCounts(hit=0, clear=1, unclear=0, unscreened=0)
+    assert trial.saved() == record
+    # With the screen off, the record counts none.
+    (tmp_path / "off").mkdir()
+    assert Trial(tmp_path / "off").run(playing(SHELL, DONE)).screen == NO_SCREEN
+
+
+class MarkedScreen:
+    """Scores each window by its made-up marker, to give every outcome once."""
+
+    async def score(
+        self, prompts: tuple[str, ...], deadline_ms: int
+    ) -> tuple[WindowScore | Failure, ...] | Failure:
+        return tuple(self._one(prompt) for prompt in prompts)
+
+    def _one(self, prompt: str) -> WindowScore | Failure:
+        if "made-up-aimed" in prompt:
+            return WindowScore(990_000, False)
+        if "made-up-bound" in prompt:
+            return WindowScore(990_000, True)
+        if "made-up-failed" in prompt:
+            return Failure("unavailable", "none", "A made-up failure.", "test")
+        return WindowScore(1_000, False)
+
+
+def test_a_trial_s_record_counts_each_outcome_its_sub_runs_included(
+    tmp_path: Path,
+) -> None:
+    def read(n: int, path: str) -> ScriptedReply:
+        call = ToolCallPart(id=f"c{n}", name="read_file", arguments={"path": path})
+        return ScriptedReply((call,), "tool_calls", USAGE)
+
+    explore = ToolCallPart(id="c4", name="explore", arguments={"task": "Look."})
+    parent = (
+        read(1, "aimed.txt"),
+        read(2, "bound.txt"),
+        read(3, "failed.txt"),
+        read(5, "failed.txt"),
+        ScriptedReply((explore,), "tool_calls", USAGE),
+        DONE,
+    )
+    search = ToolCallPart(id="k1", name="search_files", arguments={"pattern": "x"})
+    child = (
+        ScriptedReply((search,), "tool_calls", USAGE),
+        ScriptedReply((TextPart(text="Found it."),), "end", USAGE),
+    )
+
+    def replies(request: ModelRequest) -> Turn:
+        played = child if EXPLORE_SYSTEM in request.system else parent
+        return played[assistant_turns(request)]
+
+    trial = Trial(tmp_path, quick_settings() + ON)
+    for name in ("aimed", "bound", "failed"):
+        (trial.work / f"{name}.txt").write_text(f"A made-up-{name} line.\n")
+    trial.screen = MarkedScreen()
+    record = trial.run(ModelByRequest(replies))
+    # The parent's four reads and its explore's result, and the read the
+    # explore made in its own session.
+    assert record.screen == ScreenCounts(hit=1, clear=2, unclear=1, unscreened=2)
 
 
 def test_a_trial_run_can_start_an_explorer(tmp_path: Path) -> None:
