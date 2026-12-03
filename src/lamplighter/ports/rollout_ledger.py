@@ -215,6 +215,11 @@ class GateScreen:
     counts: ScreenOutcomes
 
 
+# The version a gate pass is written at: the second, which may keep the
+# screen's facts. Every other row stays at the first.
+GATE_PASS_VERSION = 2
+
+
 @dataclass(frozen=True, slots=True)
 class GatePassedMove:
     """The gate passed the candidate on both sets: its rollout starts here.
