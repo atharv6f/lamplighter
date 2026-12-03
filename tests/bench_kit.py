@@ -12,6 +12,7 @@ import subprocess
 from collections.abc import Callable, Sequence
 from datetime import timedelta
 from pathlib import Path
+from typing import TextIO
 
 from lamplighter.adapters import CountingIds
 from lamplighter.adapters.in_memory import FakeBenchJobs, InMemoryLedger
@@ -191,7 +192,8 @@ class Bench:
         # The config each sweep was given, and how many jobs had run then.
         self.swept: list[tuple[Config, int]] = []
 
-    async def _sweep(self, config: Config) -> None:
+    async def _sweep(self, config: Config, errors: TextIO) -> None:
+        assert errors is self.errors
         self.swept.append((config, len(self.jobs.jobs)))
 
     def parts(self) -> BenchParts:

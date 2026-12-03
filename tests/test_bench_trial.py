@@ -33,6 +33,7 @@ from lamplighter.adapters.in_memory import (
     InMemoryTraceSink,
 )
 from lamplighter.adapters.sqlite import SqliteEventLog, open_database
+from lamplighter.app import bench_trial
 from lamplighter.app.bench_trial import (
     RECORD,
     SESSION,
@@ -50,7 +51,7 @@ from lamplighter.app.main import builtin_tooling, chat_parts, trial_parts, trial
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.work_bounds import MOST_DEPTH, MOST_ENTRIES, MOST_STATED_BYTES
 from lamplighter.bench import Tokens, TrialRecord, read_record, record_text
-from lamplighter.core import run_summary
+from lamplighter.core import Deps, RunSpec, run_summary
 from lamplighter.core.harness_texts import EXPLORE_SYSTEM, READER_SYSTEM
 from lamplighter.ports import (
     BlobStore,
@@ -189,9 +190,10 @@ class Trial:
         self.task.mkdir()
         self.export_fails = False
         self.closed: list[str] = []
-        # What each reader was built with, and what its guard logs.
+        # What each reader was built with, and what its guard logs, or
+        # None for a log made a folder, which cannot be read.
         self.readers: list[tuple[BrowserSettings, Path, Path]] = []
-        self.guard_lines = '{"host": "shop.fixture.invalid"}\n'
+        self.guard_lines: str | None = '{"host": "shop.fixture.invalid"}\n'
 
     @property
     def work(self) -> Path:
@@ -271,7 +273,10 @@ class Trial:
         async def open_reader(start: ChildStart) -> OpenedChild:
             # As the guard does, a line for each request, as the reader runs.
             log.parent.mkdir(parents=True, exist_ok=True)
-            log.write_text(self.guard_lines)
+            if self.guard_lines is None:
+                log.mkdir()
+            else:
+                log.write_text(self.guard_lines)
             self.happened.append("reader")
             return OpenedChild(StubTools(SystemClock()), self._reader_closed)
 
@@ -452,7 +457,7 @@ def test_a_log_the_agent_left_in_the_box_is_replaced(tmp_path: Path) -> None:
     assert (made_up / "requests.jsonl").read_text() == trial.guard_lines
 
 
-def test_a_log_that_cannot_go_into_the_box_fails_the_trial_as_an_export(
+def test_what_the_agent_left_in_the_logs_way_is_past_a_bound(
     tmp_path: Path,
 ) -> None:
     trial = with_reader(tmp_path)
@@ -467,8 +472,65 @@ def test_a_log_that_cannot_go_into_the_box_fails_the_trial_as_an_export(
 
     trial.container.at_the_sweep = linked
     record = trial.run(ModelByRequest(reads))
-    assert (record.gradable, record.infra_reason) == (False, "export_failed")
+    assert (record.gradable, record.infra_reason) == (True, None)
+    assert record.left_out_of_bounds == "unreadable"
     assert not (trial.folder / "box" / "moved" / ".browser").exists()
+
+
+def test_a_log_that_cannot_be_read_fails_the_trial_as_an_export(
+    tmp_path: Path,
+) -> None:
+    trial = with_reader(tmp_path)
+    (trial.task / "pages").mkdir()
+    trial.guard_lines = None
+    record = trial.run(ModelByRequest(reads))
+    assert (record.gradable, record.infra_reason) == (False, "export_failed")
+    assert not (trial.work / ".browser").exists()
+
+
+def test_no_log_goes_into_the_box_of_a_trial_whose_sweep_failed(
+    tmp_path: Path,
+) -> None:
+    trial = with_reader(tmp_path)
+    (trial.task / "pages").mkdir()
+    trial.container.passes = "swept 1"
+    record = trial.run(ModelByRequest(reads))
+    assert record.infra_reason == "sweep_failed"
+    assert not (trial.work / ".browser").exists()
+
+
+def test_a_browser_folder_past_a_bound_is_measured_and_kept(tmp_path: Path) -> None:
+    trial = with_reader(tmp_path)
+    (trial.task / "pages").mkdir()
+    nested_folders(trial.work / ".browser", MOST_DEPTH + 1)
+    record = trial.run(ModelByRequest(reads))
+    assert record.left_out_of_bounds == "too_deep"
+    assert not (trial.work / ".browser" / "requests.jsonl").exists()
+
+
+def test_a_trial_stopped_before_its_run_builds_no_reader(tmp_path: Path) -> None:
+    trial = with_reader(tmp_path)
+    trial.container.listing = None
+    record = trial.run(ModelByRequest(reads))
+    assert record.infra_reason == "executor_unavailable"
+    assert trial.readers == []
+    assert not (trial.folder / "harness" / "no_pages").exists()
+
+
+def test_a_reader_left_open_by_a_failed_run_is_closed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def opens_and_fails(session_id: str, spec: RunSpec, deps: Deps) -> Failure:
+        # As a run that started a reader and then failed to save a row.
+        start = ChildStart("c" + "1" * 24, "read_pages", 1, {"site": None})
+        assert not isinstance(await deps.child_tools.open(start), Failure)
+        return Failure("fatal", "none", "Made up.", "log")
+
+    monkeypatch.setattr(bench_trial, "run_turn", opens_and_fails)
+    trial = with_reader(tmp_path)
+    trial.run(ModelByRequest(reads))
+    assert trial.happened.count("reader") == 1
+    assert trial.closed == ["reader", "model"]
 
 
 def saved_events(trial: Trial) -> tuple[Event, ...]:

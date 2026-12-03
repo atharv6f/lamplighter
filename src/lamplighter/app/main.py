@@ -1422,7 +1422,7 @@ def sweep_leftovers(place: ReaderPlace, errors: TextIO) -> None:
     _say_leftovers(swept, errors)
 
 
-async def sweep_before_trials(config: Config) -> None:
+async def sweep_before_trials(config: Config, errors: TextIO) -> None:
     """Remove what readers of ended trials left, for a config with a browser.
 
     A bench run runs it before each job: a trial's process killed with a
@@ -1435,7 +1435,7 @@ async def sweep_before_trials(config: Config) -> None:
     home = str(Path.home())
     docker = DockerRunner(config.browser.docker, home, SystemClock(), _DOCKER_SECONDS)
     swept = await sweep_browsers(docker, os.getpid(), SystemIds().new_id())
-    _say_leftovers(swept, sys.stderr)
+    _say_leftovers(swept, errors)
 
 
 def _say_leftovers(swept: Swept, errors: TextIO) -> None:
@@ -1540,10 +1540,10 @@ def trial_parts(key: Secret, revision: str) -> TrialParts:
     Web access is closed in a trial: every fetch gets the tool's own result
     for a name that cannot be found, and a reader reaches only the pages
     the trial gives it, through a guard that opens no connection. The
-    stores scrub the key out of every
-    value, as a chat's do. The bench's ledger file and run sets folder are
-    protected in it, so the settings are read here too, and a file that
-    cannot be read raises ValueError, as the trial's own copy does.
+    stores scrub the key out of every value, as a chat's do. The bench's
+    ledger file and run sets folder are protected in it, so the settings
+    are read here too, and a file that cannot be read raises ValueError,
+    as the trial's own copy does.
     """
     bench = load_bench_settings(BENCH / "bench.toml", Path.home())
     if isinstance(bench, Failure):

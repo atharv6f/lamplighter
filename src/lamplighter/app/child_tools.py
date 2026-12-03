@@ -68,3 +68,8 @@ class ChildToolsMap:
         opened = self._open.pop(child_session_id, None)
         if opened is not None:
             await opened.close()
+
+    async def close_all(self) -> None:
+        """Let go of every child's tools this process still holds."""
+        for child_session_id in list(self._open):
+            await self.close(child_session_id)

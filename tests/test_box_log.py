@@ -63,15 +63,21 @@ def test_a_file_in_place_of_the_folder_is_removed(tmp_path: Path) -> None:
     assert (box / "work" / ".browser" / "requests.jsonl").read_bytes() == LINES
 
 
-def test_a_link_in_place_of_the_work_folder_fails_and_writes_nothing(
+def test_a_link_in_place_of_the_work_folder_is_what_the_agent_left(
     tmp_path: Path,
 ) -> None:
     log, box, outside = made(tmp_path)
     (box / "work").rmdir()
     (box / "work").symlink_to(outside)
+    assert copy_log_into_box(log, box) == "unreadable"
+    assert list(outside.iterdir()) == []
+
+
+def test_a_log_that_cannot_be_read_is_a_failure(tmp_path: Path) -> None:
+    log, box, _ = made(tmp_path)
+    log.unlink()
+    log.mkdir()
     copied = copy_log_into_box(log, box)
     assert isinstance(copied, Failure)
-    assert copied.message.startswith(
-        "The reader's request log could not go into the box:"
-    )
-    assert list(outside.iterdir()) == []
+    assert copied.message.startswith("The reader's request log could not be read:")
+    assert not (box / "work" / ".browser").exists()

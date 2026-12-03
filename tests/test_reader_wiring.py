@@ -23,7 +23,7 @@ from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.adapters.system_clock import SystemClock
 from lamplighter.app import main as main_module
 from lamplighter.app.chat import ChatParts, listed, run_spec
-from lamplighter.app.child_tools import OpenChild, OpenedChild, by_kind
+from lamplighter.app.child_tools import ChildToolsMap, OpenChild, OpenedChild, by_kind
 from lamplighter.app.children import session_children
 from lamplighter.app.config import Config, load_config
 from lamplighter.app.main import (
@@ -154,6 +154,33 @@ def test_each_kind_gets_its_own_builder_and_a_kind_with_none_fails() -> None:
         "No tools for a read_pages sub-run are built here.",
         "child_tools",
     )
+
+
+def test_close_all_lets_go_of_every_child_still_held() -> None:
+    closed: list[str] = []
+
+    def builder(start: ChildStart) -> OpenedChild:
+        async def close() -> None:
+            closed.append(start.child_session_id)
+
+        return OpenedChild(StubTools(SystemClock()), close)
+
+    async def open_child(start: ChildStart) -> OpenedChild:
+        return builder(start)
+
+    children = ChildToolsMap(open_child)
+
+    async def run() -> None:
+        for child in ("a", "b", "c"):
+            await children.open(ChildStart(child, "explore", 1, {}))
+        await children.close("b")
+        await children.close_all()
+        assert closed == ["b", "a", "c"]
+        # Nothing is held now, so nothing is let go twice.
+        await children.close_all()
+
+    asyncio.run(run())
+    assert closed == ["b", "a", "c"]
 
 
 def test_a_session_with_no_browser_builds_no_reader_and_one_with_it_does(
@@ -302,10 +329,7 @@ def test_a_trials_reader_reads_its_pages_logs_to_its_file_and_names_no_site(
 
 @pytest.mark.parametrize("browser", [True, False])
 def test_a_bench_run_sweeps_for_a_config_with_a_browser(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    browser: bool,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, browser: bool
 ) -> None:
     # Docker is run with HOME, where the made-up program keeps its notes.
     monkeypatch.setenv("HOME", str(tmp_path))
@@ -321,12 +345,13 @@ def test_a_bench_run_sweeps_for_a_config_with_a_browser(
     if config.browser is not None:
         settings = dataclasses.replace(config.browser, docker=docker.docker)
         config = dataclasses.replace(config, browser=settings)
-    asyncio.run(sweep_before_trials(config))
+    errors = io.StringIO()
+    asyncio.run(sweep_before_trials(config, errors))
     if not browser:
         assert calls(tmp_path) == []
         return
     assert ["rm", "-f", "lamp-b-0123456789ab"] in calls(tmp_path)
-    assert capsys.readouterr().err == (
+    assert errors.getvalue() == (
         "The browser's leftovers could not all be removed: lamp-b-0123456789ab."
         " The next start of chat, the service or a bench run tries again.\n"
     )

@@ -64,7 +64,8 @@ class BenchParts:
     key are read, and `secrets` where the harness's key is. `user` is the
     process's user id and group id, which a command in a task's container
     runs as. `sweep` removes what readers of ended trials left, for a
-    config with a browser, before a job of its trials starts.
+    config with a browser, before a job of its trials starts, and says on
+    the stream it is given what it could not remove.
     """
 
     jobs: BenchJobs
@@ -80,7 +81,7 @@ class BenchParts:
     environ: Mapping[str, str]
     secrets: SecretStore
     user: tuple[int, int]
-    sweep: Callable[[Config], Awaitable[None]]
+    sweep: Callable[[Config, TextIO], Awaitable[None]]
     out: TextIO
     errors: TextIO
 

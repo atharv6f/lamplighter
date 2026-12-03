@@ -7,6 +7,7 @@ record, which then says the trial did not test the agent. Nothing is
 caught: an exception is a bug, and leaves no record.
 """
 
+import asyncio
 import dataclasses
 import os
 from collections.abc import Awaitable, Callable
@@ -261,17 +262,24 @@ async def _with_built(
         else None
     )
     # A task with pages is checked on its reader's requests, so they go
-    # into the box after the sweep, when nothing of the run can move them,
-    # and after the bounds, which are the agent's alone. A log that does
-    # not land fails the trial as an export that does not.
+    # into the box of a trial that still counts and left nothing past a
+    # bound: the sweep has then ended every process of the run, and the
+    # bounds measured what the agent left alone. What the agent left in
+    # the log's way is past a bound too. A log that cannot be read fails
+    # the trial as an export that fails.
     copied = (
-        copy_log_into_box(log, request.trial_folder / "box") if pages.is_dir() else None
+        copy_log_into_box(log, request.trial_folder / "box")
+        if pages.is_dir() and infra_reason(ends) is None and left is None
+        else None
     )
+    if isinstance(copied, str):
+        left = copied
     exported = await built.store.export(SESSION, harness / "export")
     reason = infra_reason(
         dataclasses.replace(
             ends,
-            exported=not isinstance(exported, Failure) and copied is None,
+            exported=not isinstance(exported, Failure)
+            and not isinstance(copied, Failure),
         )
     )
     return _record(
@@ -322,6 +330,7 @@ async def _one_run(
     )
     if isinstance(accepted, Failure):
         return None
+    children = ChildToolsMap(session_children(built.tooling.tools, reader))
     deps = Deps(
         log=stores.log,
         inbox=stores.inbox,
@@ -337,9 +346,15 @@ async def _one_run(
         observers=Observers(),
         running=RunningSessions(),
         looks_secret=stores.looks_secret,
-        child_tools=ChildToolsMap(session_children(built.tooling.tools, reader)),
+        child_tools=children,
     )
-    ended = await run_turn(SESSION, spec, deps)
+    try:
+        ended = await run_turn(SESSION, spec, deps)
+    finally:
+        # A run that ends on a failure while a child is open leaves its
+        # tools held, and a reader's browser would run on in Harbor's
+        # process, which runs the job's later trials too.
+        await asyncio.shield(children.close_all())
     if isinstance(ended, Waiting):
         raise ValueError("a trial never waits: the bench answers each question")
     return None if ended is None or isinstance(ended, Failure) else ended

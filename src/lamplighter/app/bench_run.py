@@ -321,7 +321,7 @@ async def _whole(
         return parts.refuse(CHANGED_DURING)
     print(f"Trials at once: {job.concurrent_trials}.", file=parts.out)
     # A trial's process killed with its reader open leaves its network.
-    await parts.sweep(config)
+    await parts.sweep(config, parts.errors)
     failed = await parts.jobs.run(job)
     if failed is not None:
         return parts.refuse(failed.message)
