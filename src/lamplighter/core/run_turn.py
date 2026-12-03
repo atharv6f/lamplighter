@@ -89,7 +89,10 @@ async def run_turn(
     Callers can rely on this:
 
     - With no open run, no pending undo and no pending inbox row for the
-      session, it returns None and appends nothing.
+      session, it returns None and appends nothing. It also returns None,
+      once the stops and presses ahead are used up, when the session has
+      had no run and its first message asks for a copy that `spec` has
+      not got: that message is left for a turn with one.
     - A pending undo is carried out to its end before anything else, so
       no run starts while one is pending.
     - It ends at most one run, and returns that run's `TurnEnd` as soon as

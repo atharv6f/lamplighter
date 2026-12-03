@@ -293,6 +293,7 @@ class RunView:
     proposed for memory. `verdict` is the open run's saved
     `check_verdict`, which a run has at most one of. `pending_undo` is the
     undo saved at your yes whose `effects_undone` is not saved yet.
+    `had_run` says a run of the session has started, open or ended.
     `run_number` is the open run's place among the session's runs, counted
     from 1, as the footer and `undo` name it. `portable_config_id` is the
     stored config the open run started on, as its `run_started` saved it.
@@ -319,6 +320,7 @@ class RunView:
     open_requests: int = 0
     memory_snapshot: str | None = None
     session_size: int | None = None
+    had_run: bool = False
     pending_undo: PendingUndo | None = None
     run_id: str | None = None
     run_number: int = 0
@@ -406,6 +408,7 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
             open_requests=sum(not request.closed for request in requests.values()),
             memory_snapshot=_memory_snapshot(events),
             session_size=_session_size(events, start),
+            had_run=any(event.type == RUN_STARTED for event in events),
             pending_undo=pending_undo(events),
         )
         if start is None:
@@ -473,6 +476,7 @@ def _run_view(
         open_requests=base.open_requests,
         memory_snapshot=base.memory_snapshot,
         session_size=base.session_size,
+        had_run=True,
         run_id=tally.run_id,
         config_id=tally.config_id,
         portable_config_id=portable if isinstance(portable, str) else None,

@@ -99,7 +99,11 @@ class FinishUndo:
 
 @dataclass(frozen=True, slots=True)
 class Idle:
-    """Nothing to do: no open run and no waiting row."""
+    """Nothing to do: no open run, and no waiting row this turn can take.
+
+    A session's first message that asks for a copy is taken only by a
+    turn with one, so it waits when the turn has none.
+    """
 
 
 @dataclass(frozen=True, slots=True)
@@ -341,7 +345,7 @@ def next_move(
     if view.pending_undo is not None:
         return FinishUndo(view.pending_undo)
     if view.run_id is None:
-        return _with_no_run(view, rows)
+        return _with_no_run(view, rows, spec)
     if view.ending is not None:
         stops = tuple(row for row in rows if is_stop(row.inbound))
         return CloseRun(view.ending, stops)
@@ -384,7 +388,7 @@ def _event_id(inbound: Inbound) -> str:
     return inbound_event_id(inbound.channel, inbound.native_id)
 
 
-def _with_no_run(view: RunView, rows: Sequence[InboxEntry]) -> Move:
+def _with_no_run(view: RunView, rows: Sequence[InboxEntry], spec: RunSpec) -> Move:
     if not rows:
         return Idle()
     if _is_press(rows[0]):
@@ -398,6 +402,12 @@ def _with_no_run(view: RunView, rows: Sequence[InboxEntry]) -> Move:
         front.append(row)
     if leading_stop:
         return DropStops(tuple(front), new_session=not view.session_exists)
+    asks_a_copy = front[0].inbound.workspace is not None
+    if asks_a_copy and not view.had_run and spec.workspace is None:
+        # A coding session's first message came in while a chat's turn,
+        # which has no copy, used up the session's earlier stop. It waits
+        # for the coding lane's turn.
+        return Idle()
     return StartRun(tuple(front), new_session=not view.session_exists)
 
 

@@ -126,7 +126,7 @@ class _Retrying:
 
 
 class CodingStarts:
-    """Finds each coding session's copy before its turn, as the worker carries it on.
+    """Finds each coding session's copy before its turn, as its worker carries it on.
 
     Callers can rely on this:
 

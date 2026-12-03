@@ -238,7 +238,7 @@ def _chat_intake(loop: Loop, conversations: InMemoryConversations) -> ChatIntake
             inbox=loop.inbox,
             conversations=conversations,
             open_questions=lambda: [],
-            working_session=lambda channel: None,
+            working_for=lambda channel: (),
         ),
         running=RunningSessions(),
         wake=lambda: None,

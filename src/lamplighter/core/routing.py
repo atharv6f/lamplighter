@@ -241,8 +241,10 @@ def _run_workspace(first: Inbound, spec: RunSpec) -> dict[str, JsonValue]:
     # Each run of a coding session names its copy, with the marks the copy
     # had when the run began. The first run also keeps the copy its first
     # message asked for, so each later run asks for the same one.
+    # A first message that asks for a copy waits for a turn with one, so
+    # only a later message can ask with none, which no channel sends.
     if first.workspace is not None and spec.workspace is None:
-        raise ValueError("a coding session's first run needs the copy's spec")
+        raise ValueError("a message that asks for a copy needs the copy's spec")
     if spec.workspace is None:
         return {}
     kept: dict[str, JsonValue] = {"workspace": kept_handle(spec.workspace)}

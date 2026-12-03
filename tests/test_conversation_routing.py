@@ -88,7 +88,7 @@ class Setting:
 
     stores: Stores
     questions: list[OpenQuestion] = field(default_factory=lambda: [])
-    working: dict[str, str] = field(default_factory=lambda: {})
+    working: dict[str, tuple[str, ...]] = field(default_factory=lambda: {})
 
     def __post_init__(self) -> None:
         self.outbox = self.stores.outbox()
@@ -101,7 +101,7 @@ class Setting:
             inbox=self.inbox,
             conversations=self.conversations,
             open_questions=lambda: self.questions,
-            working_session=self.working.get,
+            working_for=lambda channel: self.working.get(channel, ()),
         )
 
 
@@ -276,7 +276,7 @@ def test_a_reply_to_a_message_shown_goes_to_that_messages_session(
     setting: Setting,
 ) -> None:
     # Even a stop: the message it replies to names its run over the one working.
-    setting.working[CHANNEL] = JOB_SESSION
+    setting.working[CHANNEL] = (JOB_SESSION,)
     run(a_reply_shown(setting, "sess-earlier", "m:5550123:70"))
     run(a_message_saved(setting, "sess-other", "m:5550123:70"))
     run(current_is(setting, "sess-current"))
@@ -307,15 +307,27 @@ def test_a_reply_to_a_message_nobody_knows_goes_to_the_current_session(
 def test_a_stop_nothing_else_places_goes_to_the_run_that_is_working(
     setting: Setting,
 ) -> None:
-    setting.working[CHANNEL] = JOB_SESSION
+    setting.working[CHANNEL] = (JOB_SESSION,)
     run(current_is(setting, "sess-current"))
     assert routed_to(setting, command("m:5550123:3", "stop")) == JOB_SESSION
     replying = command("m:5550123:4", "stop", reply_to="m:5550123:99")
     assert routed_to(setting, replying) == JOB_SESSION
 
 
+def test_a_stop_goes_to_the_chat_s_own_run_when_two_are_working(
+    setting: Setting,
+) -> None:
+    # One run in each lane: a job's in the chat lane, the chat's own in the
+    # coding lane.
+    setting.working[CHANNEL] = (JOB_SESSION, "sess-current")
+    run(current_is(setting, "sess-current"))
+    assert routed_to(setting, command("m:5550123:3", "stop")) == "sess-current"
+    setting.working[CHANNEL] = (JOB_SESSION, "sess-other")
+    assert routed_to(setting, command("m:5550123:4", "stop")) == JOB_SESSION
+
+
 def test_a_message_is_never_sent_to_the_working_run(setting: Setting) -> None:
-    setting.working[CHANNEL] = JOB_SESSION
+    setting.working[CHANNEL] = (JOB_SESSION,)
     run(current_is(setting, "sess-current"))
     assert routed_to(setting, chat("m:5550123:3", "stop please")) == "sess-current"
 
@@ -323,7 +335,7 @@ def test_a_message_is_never_sent_to_the_working_run(setting: Setting) -> None:
 def test_a_stop_with_no_run_working_goes_to_the_current_session(
     setting: Setting,
 ) -> None:
-    setting.working["terminal"] = "sess-terminal"
+    setting.working["terminal"] = ("sess-terminal",)
     run(current_is(setting, "sess-current"))
     assert routed_to(setting, command("m:5550123:3", "stop")) == "sess-current"
 
@@ -432,7 +444,7 @@ def test_status_answers_then_confirms_and_saves_nothing(setting: Setting) -> Non
 
 
 def test_a_stop_is_routed_then_saved_and_raises_the_flag(setting: Setting) -> None:
-    setting.working[CHANNEL] = JOB_SESSION
+    setting.working[CHANNEL] = (JOB_SESSION,)
     told = Told()
     intake = intake_of(setting, told, [])
 

@@ -54,12 +54,13 @@ _log = logging.getLogger(__name__)
 class LinkParts:
     """What the link reads and wakes.
 
-    `is_working(session_id)` says whether the worker is carrying that
-    session on now. `status()` gives the status text. `refusing`, when
-    set, is the text every hello is refused with, as in safe mode. `jobs`
-    tells a job's session, whose result waiting for a terminal is named
-    to any chat that attaches, with its time in `zone`. `undo` answers a
-    connection that asks for an undo, from its plan to its end.
+    `is_working(session_id)` says whether a worker of either lane is
+    carrying that session on now. `status()` gives the status text.
+    `refusing`, when set, is the text every hello is refused with, as in
+    safe mode. `jobs` tells a job's session, whose result waiting for a
+    terminal is named to any chat that attaches, with its time in `zone`.
+    `undo` answers a connection that asks for an undo, from its plan to its
+    end.
     """
 
     log: EventLog
@@ -115,7 +116,7 @@ class TerminalLink:
     async def end_undos(self) -> None:
         """End each undo being answered, as a kill would, and wait until it has ended.
 
-        A stop calls it before it ends the worker, so no undo begins once
+        A stop calls it before it ends the workers, so no undo begins once
         the service is asked to stop. What an undo saved is carried on by
         the next start.
         """

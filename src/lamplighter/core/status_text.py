@@ -43,7 +43,7 @@ class JobName:
 
 @dataclass(frozen=True, slots=True)
 class Working:
-    """The session the worker carries on: its run's step and when the run began."""
+    """A session a lane's worker carries on: its run's step and when it began."""
 
     session_id: str
     step: int
@@ -91,14 +91,15 @@ class StatusFacts:
     `heartbeat_set_up` is False when there is no ping URL. `next_jobs` are
     the next occurrences, soonest first, and `jobs_problem` the jobs file's
     line while a version of it fails. `leaves_mac` says the status goes to
-    a channel off this Mac, which names no private job.
+    a channel off this Mac, which names no private job. `working` has the
+    run each lane is carrying on, the chat lane's first.
     """
 
     now: datetime
     zone: ZoneInfo
     safe_mode: bool
     up_since: datetime
-    working: Working | None
+    working: tuple[Working, ...]
     asking: tuple[Asking, ...]
     spent_micro_dollars: int
     cap_micro_dollars: int
@@ -121,10 +122,9 @@ def status_text(facts: StatusFacts) -> str:
     lines = [SAFE_LINE] if facts.safe_mode else []
     up = facts.up_since.astimezone(facts.zone).strftime("%Y-%m-%d %H:%M")
     lines.append(f"Up since {up} ({_duration(facts.up_since, facts.now)}).")
-    working = facts.working
-    if working is None:
+    if not facts.working:
         lines.append(IDLE_LINE)
-    else:
+    for working in facts.working:
         since = datetime.fromisoformat(working.since)
         name = _named(working.session_id, working.job, facts.leaves_mac)
         lines.append(

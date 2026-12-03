@@ -24,6 +24,7 @@ from lamplighter.core.run_configs import TurnParts
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.sender import Sender, SenderParts
 from lamplighter.core.session_channels import SessionChannels
+from lamplighter.core.session_lanes import CHAT_LANE, Lane, SessionLanes
 from lamplighter.core.user_message import user_message_payload
 from lamplighter.core.worker import Worker, WorkerParts
 from lamplighter.core.worker_queue import ReadySessions
@@ -108,7 +109,7 @@ async def _nothing() -> AsyncGenerator[Inbound]:
 
 @dataclass
 class Service:
-    """A worker and a sender on one loop's ports, with one channel of each kind."""
+    """Workers and a sender on one loop's ports, with one channel of each kind."""
 
     loop: Loop
     phone: Screen = field(default_factory=lambda: Screen(PHONE))
@@ -117,9 +118,13 @@ class Service:
     spec: RunSpec = SPEC
     coding: CodingParts | NoCoding = NoCoding(NO_CODE_SETTINGS)
     copies: CopyParts | None = None
+    # One worker for each lane, each with its own queue. The first is
+    # `worker`, with `ready`: the coding tests ask for the coding lane's.
+    lanes: tuple[Lane, ...] = (CHAT_LANE,)
 
     def __post_init__(self) -> None:
-        self.ready = ReadySessions()
+        self.readies = [ReadySessions() for _ in self.lanes]
+        self.ready = self.readies[0]
         self.questions = OpenQuestions()
         self.ledger = InMemoryJobLedger()
         self.settled: list[OccurrenceRow] = []
@@ -141,22 +146,29 @@ class Service:
         )
         self._yielding_inbox()
         self.deps = self.loop.deps
-        self.worker = Worker(
-            WorkerParts(
-                deps=self.deps,
-                run_parts=self.run_parts,
-                rehearsal_parts=self.rehearsal_parts,
-                jobs=JobSessions(self.ledger),
-                settled=self.settle,
-                ready=self.ready,
-                questions=self.questions,
-                channels=channels,
-                sender=self.sender,
-                pick=self.pick,
-                zone=UTC,
-                coding=self.coding,
+        self.session_lanes = SessionLanes(self.loop.log)
+        self.workers = [
+            Worker(
+                WorkerParts(
+                    deps=self.deps,
+                    run_parts=self.run_parts,
+                    rehearsal_parts=self.rehearsal_parts,
+                    jobs=JobSessions(self.ledger),
+                    settled=self.settle,
+                    ready=ready,
+                    questions=self.questions,
+                    channels=channels,
+                    sender=self.sender,
+                    pick=self.pick,
+                    zone=UTC,
+                    coding=self.coding,
+                    lane=lane,
+                    lanes=self.session_lanes,
+                )
             )
-        )
+            for lane, ready in zip(self.lanes, self.readies, strict=True)
+        ]
+        self.worker = self.workers[0]
 
     async def run_parts(
         self, events: Sequence[Event], job: OccurrenceRow | None, private: bool
@@ -211,13 +223,13 @@ class Service:
             assert not isinstance(accepted, Failure), accepted
 
     async def work_until(self, done: Callable[[], bool], most_s: float = 600) -> None:
-        """Run the worker and the sender until `done`, or for `most_s` on the clock.
+        """Run the workers and the sender until `done`, or for `most_s` on the clock.
 
         A worker that loops without letting the clock move is stopped after
         a bound on turns of the event loop, and the test then fails.
         """
         tasks = [
-            asyncio.ensure_future(self.worker.run()),
+            *(asyncio.ensure_future(worker.run()) for worker in self.workers),
             asyncio.ensure_future(self.sender.run()),
         ]
         clock = self.loop.clock

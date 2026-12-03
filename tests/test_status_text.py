@@ -36,7 +36,7 @@ FACTS = StatusFacts(
     zone=ZONE,
     safe_mode=False,
     up_since=START - timedelta(hours=2, minutes=5, seconds=30),
-    working=None,
+    working=(),
     asking=(),
     spent_micro_dollars=1_234_567,
     cap_micro_dollars=3_000_000,
@@ -66,7 +66,7 @@ def test_every_line_in_its_order() -> None:
         FACTS,
         safe_mode=True,
         up_since=START - timedelta(seconds=59),
-        working=Working("0123456789abcdef", 3, "2026-11-26T07:30:00.000Z"),
+        working=(Working("0123456789abcdef", 3, "2026-11-26T07:30:00.000Z"),),
         asking=(
             Asking("shell", "fedcba9876543210", "2026-11-26T07:45:00.000Z"),
             Asking("write_file", "0011223344556677", "2026-11-26T08:00:00.000Z"),
@@ -162,7 +162,7 @@ def test_a_job_s_session_is_named_by_its_job_and_a_private_one_not_off_the_mac()
 ):
     facts = dataclasses.replace(
         FACTS,
-        working=Working("0123456789abcdef", 1, "2026-11-26T07:30:00.000Z", NOTES),
+        working=(Working("0123456789abcdef", 1, "2026-11-26T07:30:00.000Z", NOTES),),
         asking=(
             Asking("shell", "fedcba9876543210", "2026-11-26T07:45:00.000Z", DIARY),
         ),
@@ -251,7 +251,8 @@ def test_a_rehearsal_is_named_as_one_and_not_as_its_job() -> None:
     found = job_name_of(history.events)
     assert found == JobName("morning-notes", private=False, rehearsal=True)
     facts = dataclasses.replace(
-        FACTS, working=Working("0123456789abcdef", 2, "2026-11-26T07:30:00.000Z", found)
+        FACTS,
+        working=(Working("0123456789abcdef", 2, "2026-11-26T07:30:00.000Z", found),),
     )
     assert status_text(facts).splitlines()[1] == (
         "Working: a rehearsal of job morning-notes, step 2, for 5 min."
@@ -262,3 +263,17 @@ def test_a_question_in_a_job_s_session_names_the_job() -> None:
     history = waiting()
     events = with_job_id(history, "notes")
     assert asking_of(SESSION, events) == Asking("wait", SESSION, UNTIL, NOTES)
+
+
+def test_each_lane_s_run_has_its_own_working_line() -> None:
+    facts = dataclasses.replace(
+        FACTS,
+        working=(
+            Working("0123456789abcdef", 3, "2026-11-26T07:30:00.000Z"),
+            Working("fedcba9876543210", 12, "2026-11-26T07:20:00.000Z"),
+        ),
+    )
+    assert status_text(facts).splitlines()[1:3] == [
+        "Working: 01234567, step 3, for 5 min.",
+        "Working: fedcba98, step 12, for 15 min.",
+    ]

@@ -68,7 +68,7 @@ def asked_workspace(
     if first_run is not None:
         saved = first_run.payload.get("asked")
         return None if saved is None else from_stored(WorkspaceAsk, saved)
-    message = next((r for r in rows if _starts_a_run(r)), None)
+    message = next((r for r in rows if starts_a_run(r)), None)
     return None if message is None else message.inbound.workspace
 
 
@@ -85,5 +85,6 @@ def kept_handle(handle: WorkspaceHandle) -> JsonObject:
     return kept
 
 
-def _starts_a_run(row: InboxEntry) -> bool:
+def starts_a_run(row: InboxEntry) -> bool:
+    """Say whether a row starts a run: a message, not a stop or a press."""
     return not is_stop(row.inbound) and row.inbound.kind != "approval_answer"

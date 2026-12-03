@@ -54,15 +54,15 @@ class CodingBuild:
 class CopyToolings:
     """Each copy's tools on each config, kept for the next run on both.
 
-    The worker takes one turn at a time, and asks for a copy's tools on the
-    turn's config as the turn starts, so no turn uses the tools of another
-    copy or another config. Those are closed then, as each copy's tools
-    hold open folders and an always-on service works through copies
-    without end. Tools that are still busy are kept: a change a cut-off
-    call left running is still guarded, so the copy's next run cannot
-    write the file again before it ends. They are closed at a later turn,
-    once idle. The guard is the work folder's, so tools on another config
-    in the same copy wait for it too.
+    Only the coding lane's worker asks for a copy's tools, and it takes one
+    turn at a time, asking for them on the turn's config as the turn
+    starts, so no turn uses the tools of another copy or another config.
+    Those are closed then, as each copy's tools hold open folders and an
+    always-on service works through copies without end. Tools that are
+    still busy are kept: a change a cut-off call left running is still
+    guarded, so the copy's next run cannot write the file again before it
+    ends. They are closed at a later turn, once idle. The guard is the work
+    folder's, so tools on another config in the same copy wait for it too.
     """
 
     def __init__(

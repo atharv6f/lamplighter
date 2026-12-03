@@ -51,7 +51,10 @@ from lamplighter.app.single_instance import lock_store
 from lamplighter.app.terminal_link import LinkParts, TerminalLink
 from lamplighter.app.ticker import TickerParts, run_ticker
 from lamplighter.app.tool_folders import make_tool_folders
+from lamplighter.app.worker_lanes import WorkerLanes, working_sessions
 from lamplighter.core import (
+    CHAT_LANE,
+    CODE_LANE,
     NO_CONFIG,
     ChatIntake,
     CodingParts,
@@ -61,6 +64,7 @@ from lamplighter.core import (
     DailyCaps,
     Deps,
     JobSessions,
+    Lane,
     NoCoding,
     OpenQuestions,
     OutOfUse,
@@ -73,6 +77,7 @@ from lamplighter.core import (
     Sender,
     SenderParts,
     SessionChannels,
+    SessionLanes,
     SessionRoots,
     TraceProjector,
     UndoDeps,
@@ -339,10 +344,10 @@ class _Service:
         self._models = parts.models(config)
         # Every tooling made for a config, whose commands a stop ends.
         self._toolings: list[Tooling] = []
-        # The tools kept in each copy, shown and private, once the worker is
-        # made with coding sessions on. A stop ends their commands too.
+        # The tools kept in each copy, shown and private, once the workers
+        # are made with coding sessions on. A stop ends their commands too.
         self._copies: tuple[CopyToolings, CopyToolings] | None = None
-        # Gives a config's parts, by its id, once the worker is made.
+        # Gives a config's parts, by its id, once the workers are made.
         self._config_parts_of: BuiltConfigs[ConfigRunParts] | None = None
         self._up_at = parts.clock.monotonic()
         self._up_since = parts.clock.now()
@@ -355,16 +360,20 @@ class _Service:
         )
         self._job_sessions = JobSessions(opened.jobs)
         self._channels = SessionChannels(stores.log, self._job_sessions)
-        self._ready = ReadySessions()
+        # The queue of each lane: chats and coding sessions run at once.
+        self._readies: tuple[ReadySessions, ReadySessions] = (
+            ReadySessions(),
+            ReadySessions(),
+        )
         self._questions = OpenQuestions()
         self._running = RunningSessions()
         # Made only outside safe mode, where something may run.
-        self._worker: Worker | None = None
-        # The parts an undo uses, made with the worker when its tools have
-        # an undoer. A connection can come before the worker is made, so an
-        # undo waits for it.
+        self._workers: WorkerLanes | None = None
+        # The parts an undo uses, made with the workers when their tools have
+        # an undoer. A connection can come before the workers are made, so an
+        # undo waits for them.
         self._undo: UndoDeps | None = None
-        self._worker_made = asyncio.Event()
+        self._workers_made = asyncio.Event()
         # Made at the start, when it is known whether it is in safe mode.
         self._link: TerminalLink | None = None
         self._safe = False
@@ -448,7 +457,7 @@ class _Service:
             ids=self._parts.ids,
             wake_worker=self._wake_worker,
             wake_sender=self._sender.wake.wake,
-            is_working=lambda session_id: self._ready.working == session_id,
+            is_working=lambda session_id: session_id in working_sessions(self._readies),
             status=lambda: self._status(safe, leaves_mac=False),
             refusing=SAFE_NOTICE if safe else None,
             jobs=self._job_sessions,
@@ -457,18 +466,18 @@ class _Service:
         )
 
     async def _answer_undo(self, connection: TerminalConnection, ask: UndoAsk) -> None:
-        await self._worker_made.wait()
-        worker, undo = self._worker, self._undo
-        if worker is None:
-            raise ValueError("the worker is made before it is said to be")
+        await self._workers_made.wait()
+        workers, undo = self._workers, self._undo
+        if workers is None:
+            raise ValueError("the workers are made before they are said to be")
         if undo is None:
             await connection.refuse(NO_UNDOER)
             return
-        await answer_undo(connection, ask, worker, undo)
+        await answer_undo(connection, ask, workers, undo)
 
     def _wake_worker(self) -> None:
-        if self._worker is not None:
-            self._worker.wake.wake()
+        if self._workers is not None:
+            self._workers.wake()
 
     def _pick(self, channel: str, session_id: str) -> Channel | None:
         if channel == "telegram":
@@ -497,15 +506,15 @@ class _Service:
         built = self._built(link, await _checked(self._parts.coding))
         if isinstance(built, int):
             return built
-        worker = built
+        workers = built
         # The sender's own first round sends again what a kill cut off: the
         # outbox gives the oldest rows first, so they still go before any new.
-        marked = await worker.mark_unfinished()
+        marked = await workers.mark_unfinished()
         if marked is None:
             marked = await self._jobs.begin()
         if marked is not None:
             return _store_failed(marked)
-        tasks = self._tasks(worker, link)
+        tasks = self._tasks(workers, link)
         try:
             ended = await self._until_stopped(tasks)
             if ended != 0:
@@ -521,8 +530,8 @@ class _Service:
 
     def _built(
         self, link: TerminalLink, coding: CodingBuild | NoCoding
-    ) -> Worker | int:
-        # The worker, or the exit code when the settings name tool folders
+    ) -> WorkerLanes | int:
+        # The workers, or the exit code when the settings name tool folders
         # the service cannot use.
         refused = make_tool_folders(self._config.tools)
         if refused is not None:
@@ -540,31 +549,41 @@ class _Service:
         self._config_parts_of = built
 
         configs = RunConfigs(self._parts.rollout, built)
-        worker = Worker(
-            WorkerParts(
-                deps=first.deps,
-                run_parts=configs,
-                rehearsal_parts=configs.rehearsal,
-                jobs=self._job_sessions,
-                settled=self._jobs.settled,
-                ready=self._ready,
-                questions=self._questions,
-                channels=self._channels,
-                sender=self._sender,
-                pick=self._pick,
-                zone=self._zone,
-                coding=_shared(coding),
+        lanes = SessionLanes(first.deps.log)
+
+        def worker(lane: Lane, ready: ReadySessions) -> Worker:
+            return Worker(
+                WorkerParts(
+                    deps=first.deps,
+                    run_parts=configs,
+                    rehearsal_parts=configs.rehearsal,
+                    jobs=self._job_sessions,
+                    settled=self._jobs.settled,
+                    ready=ready,
+                    questions=self._questions,
+                    channels=self._channels,
+                    sender=self._sender,
+                    pick=self._pick,
+                    zone=self._zone,
+                    coding=_shared(coding),
+                    lane=lane,
+                    lanes=lanes,
+                )
             )
+
+        chat_ready, code_ready = self._readies
+        workers = WorkerLanes(
+            worker(CHAT_LANE, chat_ready), worker(CODE_LANE, code_ready)
         )
-        self._worker = worker
+        self._workers = workers
         # Undo puts back the work folder, which is the place's and not a
         # config's, and makes up for a connector change over the links that
         # every config shares, so the first config's undoers serve every run
         # outside a copy. They refuse a change made in a coding session's
         # copy, as one in another folder.
         self._undo = undo_deps(first.deps)
-        self._worker_made.set()
-        return worker
+        self._workers_made.set()
+        return workers
 
     def _copy_toolings(self, coding: CodingBuild) -> tuple[CopyToolings, CopyToolings]:
         # The shown and the private tools of each copy, with the job tools
@@ -612,7 +631,7 @@ class _Service:
         # config's models on this Mac decide whether the job may start.
         built = self._config_parts_of
         if built is None:
-            raise ValueError("a job starts only once the worker is made")
+            raise ValueError("a job starts only once the workers are made")
         rows = await self._parts.rollout.rows()
         if isinstance(rows, Failure):
             return rows
@@ -698,13 +717,14 @@ class _Service:
         )
 
     def _tasks(
-        self, worker: Worker, link: TerminalLink
+        self, workers: WorkerLanes, link: TerminalLink
     ) -> dict[str, asyncio.Task[Failure | None]]:
         parts = self._parts
         projector = TraceProjector(self._opened.stores.log, parts.sink, parts.cursor)
         tasks: dict[str, asyncio.Task[Failure | None]] = {
             "sender": asyncio.ensure_future(self._sender.run()),
-            "worker": asyncio.ensure_future(_failure_of(worker.run())),
+            "chat worker": asyncio.ensure_future(_failure_of(workers.chat.run())),
+            "coding worker": asyncio.ensure_future(_failure_of(workers.code.run())),
             "projector": asyncio.ensure_future(_projecting(projector, parts.clock)),
             "socket": asyncio.ensure_future(_failure_of(link.until_failed())),
         }
@@ -716,14 +736,14 @@ class _Service:
 
     def _intake(self, telegram: TelegramChannel, safe: bool) -> ChatIntake:
         stores = self._opened.stores
-        worker = self._worker
+        workers = self._workers
         routes = RouteDeps(
             outbox=stores.outbox,
             inbox=stores.inbox,
             conversations=self._opened.conversations,
             open_questions=self._questions.for_routing,
-            working_session=(
-                (lambda channel: None) if worker is None else worker.working_session
+            working_for=(
+                (lambda channel: ()) if workers is None else workers.working_for
             ),
         )
         return ChatIntake(
@@ -732,7 +752,7 @@ class _Service:
             log=stores.log,
             routes=routes,
             running=self._running,
-            wake=(lambda: None) if worker is None else worker.wake.wake,
+            wake=(lambda: None) if workers is None else workers.wake,
             tell=telegram.tell,
             status=lambda: self._status(safe, leaves_mac=True),
             roots=SessionRoots(stores.log),
@@ -809,7 +829,7 @@ class _Service:
                 clock=self._parts.clock,
                 zone=self._zone,
                 caps=self._caps,
-                ready=self._ready,
+                readies=self._readies,
                 questions=self._questions,
                 sender=self._sender,
                 up_since=self._up_since,
@@ -882,10 +902,10 @@ class _Service:
         # No line comes in after this, from Telegram or from a chat.
         await terminals.close()
         # Closing a connection does not end the task that answers it, so
-        # an undo waiting for a turn would begin once the worker ends.
+        # an undo waiting for a turn would begin once the workers end.
         if self._link is not None:
             await self._link.end_undos()
-        await _cancel((tasks["worker"],), clock)
+        await _cancel((tasks["chat worker"], tasks["coding worker"]), clock)
         _kill_all(self._toolings)
         self._sender.stop()
         sender = tasks["sender"]

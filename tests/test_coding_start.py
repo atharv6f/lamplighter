@@ -2,6 +2,7 @@
 
 import asyncio
 import dataclasses
+from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
@@ -27,6 +28,7 @@ from lamplighter.core.run_ending import TurnEnd, end_run
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import view_of
 from lamplighter.core.session_copy import kept_handle
+from lamplighter.core.session_lanes import CODE_LANE, Lane
 from lamplighter.core.user_message import user_message_payload
 from lamplighter.core.worker_queue import ReadySessions
 from lamplighter.ports import (
@@ -79,9 +81,18 @@ from tests.sub_run_kit import (
     by_run,
 )
 from tests.test_run_turn import FailingOutbox
-from tests.test_service_worker import ASKING, AT_1, AT_2, Service, chat
+from tests.test_service_worker import ASKING, AT_1, AT_2, chat
+from tests.test_service_worker import Service as ChatService
 from tests.waiting_clock import JumpingClock
 from tests.workspace_kit import CODE_RULES, REPOS, code_request, ends_with_a_save
+
+
+@dataclass
+class Service(ChatService):
+    """The worker kit, with its one worker on the coding lane."""
+
+    lanes: tuple[Lane, ...] = (CODE_LANE,)
+
 
 ONE = "w" + "1" * 16
 OBJECT: JsonObject = {"type": "object", "properties": {}}
@@ -267,7 +278,10 @@ def test_a_private_chat_runs_its_copy_on_the_private_ports(tmp_path: Path) -> No
 
 
 def test_a_session_that_asks_for_no_copy_runs_as_before(tmp_path: Path) -> None:
-    made, workspace, shown, _ = coding_service(tmp_path)
+    coding, workspace, shown, private = coding_service(tmp_path)
+    # A chat is the chat lane's worker's to carry on, with coding on.
+    copies = copies_of(shown, private)
+    made = ChatService(coding.loop, coding=coding.coding, copies=copies)
 
     async def scenario() -> None:
         await made.say(chat("n1", "sess-a", "telegram", AT_1))

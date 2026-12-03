@@ -53,6 +53,17 @@ def test_a_run_that_ended_leaves_no_open_run_but_its_ids_stay() -> None:
     assert made.event_ids[history.events[2].event_id] == 3
 
 
+def test_had_run_says_a_run_started_whether_or_not_it_is_open() -> None:
+    assert view(History()).had_run is False
+    started = History()
+    started.add("session_started", {"channel": "terminal", "conversation": "s"})
+    assert view(started).had_run is False
+    history = History().start()
+    assert view(history).had_run is True
+    history.answered()
+    assert view(history).had_run is True
+
+
 def test_the_open_run_has_its_id_its_config_and_its_step() -> None:
     history = History().start(run_id="run-7")
     history.request()

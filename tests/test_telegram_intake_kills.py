@@ -229,7 +229,7 @@ async def one_life(
             inbox=inbox,
             conversations=conversations,
             open_questions=lambda: [],
-            working_session=lambda channel: None,
+            working_for=lambda channel: (),
         ),
         running=KilledRunning(killer),
         wake=lambda: None,

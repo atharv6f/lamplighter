@@ -236,12 +236,32 @@ def test_a_run_keeps_its_copy_small_however_many_paths_are_frozen(
     assert saved_size(kept) < 1_000
 
 
-def test_a_coding_row_with_no_copy_in_the_spec_is_a_bug(tmp_path: Path) -> None:
+def test_a_first_message_asking_for_a_copy_waits_for_a_turn_with_one() -> None:
+    loop = done_loop()
+
+    async def scenario() -> tuple[object, int, int]:
+        await loop.inbox.accept(stop("s1"))
+        await loop.inbox.accept(coding_row("m1"))
+        # A turn with no copy, as the chat lane's: the stop is used up, and
+        # the message waits.
+        ended = await run_turn(SESSION, SPEC, loop.deps)
+        pending = await loop.inbox.pending()
+        assert not isinstance(pending, Failure)
+        events = await loop.events(SESSION)
+        return ended, len(pending), sum(e.type == "run_started" for e in events)
+
+    ended, waiting, runs = asyncio.run(scenario())
+    assert not isinstance(ended, Failure)
+    assert (waiting, runs) == (1, 0)
+
+
+def test_a_later_message_asking_for_a_copy_with_none_in_the_spec_is_a_bug() -> None:
     loop = done_loop()
 
     async def scenario() -> None:
-        accepted = await loop.inbox.accept(coding_row("m1"))
-        assert not isinstance(accepted, Failure), accepted
+        await loop.inbox.accept(inbound("m1"))
+        await run_turn(SESSION, SPEC, loop.deps)
+        await loop.inbox.accept(coding_row("m2"))
         await run_turn(SESSION, SPEC, loop.deps)
 
     with pytest.raises(ValueError, match="needs the copy's spec"):
