@@ -167,6 +167,24 @@ def test_a_standing_signal_moves_the_run_up_with_no_signal_given() -> None:
     assert saved.step() == Choice("default", FRONTIER, 1, "invalid_calls")
 
 
+def test_a_signal_moves_the_run_only_where_the_prompt_cap_holds_the_size() -> None:
+    history = started()
+    history.chose(LOCAL, 0)
+    history.request()
+    usage = Usage(input_uncached=40_000, cache_read=0, cache_write=0, output=0)
+    history.reply(TextPart(text="Long."), usage=usage)
+    saved = Saved(history)
+    assert saved.step(given="model_failed") == Choice(
+        "default", FRONTIER, 1, "model_failed"
+    )
+    # A cap under the size binds every model, the frontier one too.
+    capped = dataclasses.replace(
+        LADDER, context=dataclasses.replace(LADDER.context, max_prompt_tokens=30_000)
+    )
+    saved = Saved(history)
+    assert saved.step(capped, given="model_failed") == Keep()
+
+
 def test_with_a_signal_and_no_model_above_up_the_answer_is_keep_and_unsaved() -> None:
     history = started()
     history.chose(LOCAL, 0)

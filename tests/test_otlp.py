@@ -11,7 +11,7 @@ from opentelemetry.proto.trace.v1.trace_pb2 import Span as WireSpan
 from opentelemetry.proto.trace.v1.trace_pb2 import Status
 
 from lamplighter.adapters.phoenix.otlp import encoded
-from lamplighter.ports import JsonValue, Span, SpanKind
+from lamplighter.ports import JsonValue, Span, SpanEvent, SpanKind
 
 TRACE = "0e9989490d36bd20896dd8df2ee81290"
 START = 1_795_678_512_100
@@ -118,3 +118,42 @@ def test_a_value_a_span_never_holds_raises(value: JsonValue) -> None:
 
     with pytest.raises(ValueError, match="cannot hold"):
         encoded([odd], "lamplighter")
+
+
+def test_the_events_of_a_span_arrive_with_their_names_times_and_attributes() -> None:
+    marked = dataclasses.replace(
+        STEP,
+        events=(
+            SpanEvent("lamp.context.trimmed", START + 7, {"lamp.context.upto": 12}),
+            SpanEvent(
+                "lamp.context.too_large",
+                START + 9,
+                {"lamp.context.estimate": 130_000, "lamp.context.limit": 100_000},
+            ),
+        ),
+    )
+    [wire] = decoded([marked]).resource_spans[0].scope_spans[0].spans
+    assert [
+        (
+            event.name,
+            event.time_unix_nano,
+            {kv.key: plain(kv.value) for kv in event.attributes},
+        )
+        for event in wire.events
+    ] == [
+        (
+            "lamp.context.trimmed",
+            (START + 7) * 1_000_000,
+            {"lamp.context.upto": ("int_value", 12)},
+        ),
+        (
+            "lamp.context.too_large",
+            (START + 9) * 1_000_000,
+            {
+                "lamp.context.estimate": ("int_value", 130_000),
+                "lamp.context.limit": ("int_value", 100_000),
+            },
+        ),
+    ]
+    [plain_wire] = decoded([STEP]).resource_spans[0].scope_spans[0].spans
+    assert list(plain_wire.events) == []

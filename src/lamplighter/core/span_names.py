@@ -52,6 +52,7 @@ CACHE_READ_TOKENS = "gen_ai.usage.cache_read.input_tokens"
 CACHE_WRITE_TOKENS = "gen_ai.usage.cache_write.input_tokens"
 COST = "lamp.cost_micro_dollars"
 TOOL_CALLS = "lamp.tool_calls"
+PURPOSE = "lamp.purpose"
 
 # On a tool call's span.
 TOOL_NAME = "gen_ai.tool.name"
@@ -65,6 +66,14 @@ FULL_OUTPUT_BYTES = "lamp.full_output_bytes"
 OUTSIDE_TEXT = "lamp.outside_text"
 HARNESS_KIND = "lamp.harness_kind"
 
+# The events on a step's span, or on the run's when no step follows, and
+# what they hold.
+CONTEXT_TRIMMED = "lamp.context.trimmed"
+CONTEXT_TOO_LARGE = "lamp.context.too_large"
+CONTEXT_UPTO = "lamp.context.upto"
+CONTEXT_ESTIMATE = "lamp.context.estimate"
+CONTEXT_LIMIT = "lamp.context.limit"
+
 # The fixed values some of the names above take.
 INVOKE_AGENT = "invoke_agent"
 CHAT = "chat"
@@ -72,3 +81,5 @@ EXECUTE_TOOL = "execute_tool"
 AGENT = "lamplighter"
 CHAIN = "CHAIN"
 FUNCTION = "function"
+FOR_A_STEP = "step"
+FOR_A_SUMMARY = "compaction"

@@ -71,6 +71,29 @@ def test_the_counts_of_a_run_equal_those_of_the_day_report() -> None:
     assert (summary.steps, summary.tool_calls) == (2, 2)
 
 
+def test_a_summary_call_is_a_step_and_its_reply_is_summed() -> None:
+    log = MadeUpLog()
+    run = log.run("sess-a", "run-1")
+    run.start()
+    run.request()
+    run.reply(usage=Usage(300, 120, 30, 60), cost=1_000)
+    run.summary(cut=3)
+    run.request()
+    run.reply(TextPart(text="All done."), usage=Usage(10, 20, 0, 5), cost=500)
+    run.end()
+    summary = run_summary(log.events)
+    assert summary is not None
+    assert summary.steps == 3
+    assert summary.micro_dollars == 1_000 + 1_234 + 500
+    assert summary.tokens == TokenCounts(
+        300 + 100 + 10, 120 + 40 + 20, 30 + 10, 60 + 20 + 5
+    )
+    assert report_line(log.events, "Steps: ") == "Steps: 3"
+    assert report_line(log.events, "Tokens out: ") == (
+        f"Tokens out: {summary.tokens.output}"
+    )
+
+
 def test_a_run_that_has_not_ended_has_no_reason() -> None:
     summary = run_summary(
         [event for event in three_runs().events if event.session_id == "sess-b"]
@@ -108,6 +131,19 @@ def test_the_models_asked_are_named_once_each_in_order() -> None:
     asked(history, "frontier")
     history.reply(TextPart(text="Done."))
     history.end()
+    summary = run_summary(history.events)
+    assert summary is not None
+    assert summary.models_called == ("local", "frontier")
+    assert summary.escalated
+
+
+def test_a_model_asked_only_for_a_summary_is_named_and_counts_as_a_move() -> None:
+    history = History().start()
+    history.chose("local")
+    asked(history, "local")
+    history.chose("frontier", 1, "model_failed")
+    history.add("compaction_request", {"cut": 1, "model_name": "frontier"})
+    history.end("failed", "compaction_failed")
     summary = run_summary(history.events)
     assert summary is not None
     assert summary.models_called == ("local", "frontier")

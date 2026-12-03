@@ -8,6 +8,8 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from lamplighter.core.event_types import (
+    COMPACTION,
+    COMPACTION_REQUEST,
     MODEL_REQUEST,
     MODEL_RESPONSE,
     ROUTE_DECIDED,
@@ -23,7 +25,8 @@ class RunSummary:
     """What one run did, and how it ended.
 
     `reason` and `detail` are those of its `run_end`, or None while it has
-    not ended. A reply with a token count missing adds nothing to `tokens`.
+    not ended. A summary call is a step, and its reply is summed with the
+    others. A reply with a token count missing adds nothing to `tokens`.
     `micro_dollars` is None when a reply had no price. `models_called` are
     the names of the models it asked, in the order it first asked each.
     `escalated` says it moved up its ladder on a signal and then asked the
@@ -64,14 +67,14 @@ def _summed(run_id: str, events: list[Event]) -> RunSummary:
     reason: str | None = None
     detail: str | None = None
     for event in events:
-        if event.type == MODEL_REQUEST:
+        if event.type in (MODEL_REQUEST, COMPACTION_REQUEST):
             steps += 1
         elif event.type == TOOL_RESULT:
             tool_calls += 1
         elif event.type == RUN_END:
             reason = _text(event.payload.get("reason"))
             detail = _text(event.payload.get("detail"))
-        elif event.type == MODEL_RESPONSE:
+        elif event.type in (MODEL_RESPONSE, COMPACTION):
             counts = token_counts(event.payload)
             if counts is not None:
                 uncached += counts.uncached
@@ -103,7 +106,7 @@ def _models_called(events: list[Event]) -> tuple[str, ...]:
     names = [
         event.payload.get("model_name")
         for event in events
-        if event.type == MODEL_REQUEST
+        if event.type in (MODEL_REQUEST, COMPACTION_REQUEST)
     ]
     return tuple(dict.fromkeys(n for n in names if isinstance(n, str)))
 
@@ -116,7 +119,8 @@ def _escalated(events: list[Event]) -> bool:
             model = _text(event.payload.get("model"))
             moved_to = None if reason in _NOT_SIGNALS else model
             continue
-        asked = event.payload.get("model_name") if event.type == MODEL_REQUEST else None
+        called = event.type in (MODEL_REQUEST, COMPACTION_REQUEST)
+        asked = event.payload.get("model_name") if called else None
         if moved_to is not None and asked == moved_to:
             return True
     return False

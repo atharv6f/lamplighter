@@ -24,14 +24,18 @@ from tests.phoenix_process import listed_spans
 _BATCH = 1_000
 
 
+# A step's request and a summary call's: each opens a step.
+_REQUESTS = ("model_request", "compaction_request")
+
+
 def promised_spans(events: Sequence[Event]) -> int:
     """Give the number of spans that are whole in `events`, a log in order.
 
     A run is told apart by its session id and its run id together, because
     two sessions may use one run id. Each ended run counts one, each tool
-    result of a step that has its request one, each request that is not its
-    run's last event one, and each request that a later request or the run's
-    end follows one more.
+    result of a step that has its request one, each request, a step's or a
+    summary call's, that is not its run's last event one, and each request
+    that a later request or the run's end follows one more.
     """
     runs: defaultdict[tuple[str, str], list[Event]] = defaultdict(list[Event])
     for event in events:
@@ -43,17 +47,17 @@ def promised_spans(events: Sequence[Event]) -> int:
 def _run_count(run: Sequence[Event]) -> int:
     if not any(event.type == "run_started" for event in run):
         return 0
-    asked = {event.step for event in run if event.type == "model_request"}
+    asked = {event.step for event in run if event.type in _REQUESTS}
     count = sum(1 for event in run if event.type == "run_end")
     count += sum(
         1 for event in run if event.type == "tool_result" and event.step in asked
     )
     for index, event in enumerate(run):
-        if event.type != "model_request":
+        if event.type not in _REQUESTS:
             continue
         later = [after.type for after in run[index + 1 :]]
         count += bool(later)
-        count += "model_request" in later or "run_end" in later
+        count += any(kind in (*_REQUESTS, "run_end") for kind in later)
     return count
 
 

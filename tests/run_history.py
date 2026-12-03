@@ -125,6 +125,26 @@ def row(inbox_id: int, made: Inbound) -> InboxEntry:
     return InboxEntry(inbox_id=inbox_id, inbound=made)
 
 
+def reply_payload(
+    parts: tuple[Part, ...],
+    reason: StopReason,
+    usage: Usage | None,
+    cost: int | None,
+    error: Failure | None,
+) -> dict[str, Any]:
+    """Give a reply as a `model_response` saves it, with its cost when one is given."""
+    end: StopEvent | ErrorEvent = (
+        StopEvent(reason=reason, provider_reason=reason, model_reported=None, skipped=0)
+        if error is None
+        else ErrorEvent(failure=error, model_reported=None, skipped=0)
+    )
+    made = Reply(Message(role="assistant", parts=parts), usage, end)
+    payload = cast(dict[str, Any], to_plain(made))
+    if cost is not None:
+        payload["cost_micro_dollars"] = cost
+    return payload
+
+
 class History:
     """The events of one session, added one at a time in the loop's shapes."""
 
@@ -217,28 +237,64 @@ class History:
         duration_ms: int = 1_000,
         error: Failure | None = None,
     ) -> Event:
-        end: StopEvent | ErrorEvent = (
-            StopEvent(
-                reason=reason, provider_reason=reason, model_reported=None, skipped=0
-            )
-            if error is None
-            else ErrorEvent(failure=error, model_reported=None, skipped=0)
-        )
-        made = Reply(Message(role="assistant", parts=parts), usage, end)
-        payload = cast(dict[str, Any], to_plain(made))
-        if cost is not None:
-            payload["cost_micro_dollars"] = cost
+        payload = reply_payload(parts, reason, usage, cost, error)
         return self.add("model_response", payload, duration_ms=duration_ms)
+
+    def summary_asked(self, cut: int, estimate: int = 1) -> Event:
+        """Save a summary request, as the context step writes it before its call."""
+        self.step = (self.step or 0) + 1
+        payload: dict[str, Any] = {
+            "cut": cut,
+            "deadline_ms": 600_000,
+            "model_name": MODEL_NAME,
+            "model": PROFILE.model,
+            "provider": PROFILE.adapter,
+            "size_bytes": 1,
+            "estimate": estimate,
+            "blobs": [],
+        }
+        return self.add("compaction_request", payload)
+
+    def summarized(
+        self,
+        cut: int,
+        *parts: Part,
+        reason: StopReason = "end",
+        usage: Usage | None = None,
+        cost: int | None = None,
+        duration_ms: int = 1_000,
+        error: Failure | None = None,
+    ) -> Event:
+        """Save a summary request and its reply, by default a summary of one text."""
+        asked = self.summary_asked(cut)
+        shown = parts or (TextPart("A made-up summary."),)
+        payload = {**reply_payload(shown, reason, usage, cost, error), "cut": cut}
+        return self.add(
+            "compaction", payload, duration_ms=duration_ms, cause=asked.event_id
+        )
+
+    def trimmed(self, upto: int) -> Event:
+        return self.add("context_trimmed", {"upto": upto, "blobs": []})
+
+    def too_large(self, estimate: int, limit: int) -> Event:
+        payload = {"model_name": MODEL_NAME, "estimate": estimate, "limit": limit}
+        return self.add("context_too_large", payload)
 
     def step_with(self, *parts: Part, reason: StopReason = "tool_calls") -> Event:
         self.request()
         return self.reply(*parts, reason=reason)
 
-    def intent(self, made: ToolCallPart, action_class: str | None = None) -> Event:
+    def intent(
+        self,
+        made: ToolCallPart,
+        action_class: str | None = None,
+        target: str = "notes.txt",
+    ) -> Event:
         """Save an intent. With no class it is one that older code wrote."""
         payload: dict[str, Any] = {"call_id": made.id, "name": made.name}
         if action_class is not None:
             payload["action_class"] = action_class
+            payload["target"] = target
         return self.add("tool_intent", payload)
 
     def result(

@@ -13,6 +13,7 @@ import pytest
 from lamplighter.app.chat import OFF_THIS_MAC
 from lamplighter.app.config import Config, TraceSettings, load_config
 from lamplighter.app.main import NO_KEY, main, trace_cursor, trace_sink
+from lamplighter.core import SPAN_LAYOUT
 from lamplighter.ports import CursorMark, canonical_json
 from tests.fake_clock import FakeClock
 from tests.phoenix_stand_in import stand_in
@@ -131,7 +132,7 @@ def targets_in(written: str) -> list[str]:
 def test_the_cursor_is_kept_for_the_address_the_rule_gives_back(
     tmp_path: Path, setting: str
 ) -> None:
-    target = canonical_json(["http://127.0.0.1:6006", "made-up", 1])
+    target = canonical_json(["http://127.0.0.1:6006", "made-up", SPAN_LAYOUT])
     written = cursor_file_after_a_move(tmp_path, setting)
 
     assert written == canonical_json(
@@ -142,7 +143,7 @@ def test_the_cursor_is_kept_for_the_address_the_rule_gives_back(
 def test_a_setting_that_fails_the_rule_never_goes_into_the_cursor(
     tmp_path: Path,
 ) -> None:
-    target = canonical_json(["", "made-up", 1])
+    target = canonical_json(["", "made-up", SPAN_LAYOUT])
     written = cursor_file_after_a_move(tmp_path, f"http://é{MARKER}:6006")
 
     assert MARKER not in written

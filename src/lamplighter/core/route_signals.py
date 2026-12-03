@@ -21,6 +21,8 @@ _ENDING_SIGNALS: dict[str, Signal] = {
     "empty_reply": "empty_reply",
     "refused": "refused",
     "model_too_large": "too_large",
+    "context_too_large": "too_large",
+    "compaction_failed": "model_failed",
 }
 
 
@@ -57,7 +59,11 @@ def ending_signal(detail: str) -> Signal | None:
     """Give the signal of a run end, by its detail, or None for an end that is none.
 
     Every `model_` end but `model_too_large` is `model_failed`: a request
-    one server cannot take, another may.
+    one server cannot take, another may. `context_too_large` is
+    `too_large`: what must stay word for word did not fit this model's
+    limit, and a model with a larger one may hold it. `compaction_failed`
+    is `model_failed`: this model could not write the summary, and the
+    next may.
     """
     if detail in _ENDING_SIGNALS:
         return _ENDING_SIGNALS[detail]

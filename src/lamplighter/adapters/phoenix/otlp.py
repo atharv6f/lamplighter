@@ -68,6 +68,16 @@ def _wire(span: Span) -> WireSpan:
         start_time_unix_nano=span.start_ms * _NS_PER_MS,
         end_time_unix_nano=(span.start_ms + span.duration_ms) * _NS_PER_MS,
         attributes=[_attribute(key, value) for key, value in span.attributes.items()],
+        events=[
+            WireSpan.Event(
+                time_unix_nano=event.time_ms * _NS_PER_MS,
+                name=event.name,
+                attributes=[
+                    _attribute(key, value) for key, value in event.attributes.items()
+                ],
+            )
+            for event in span.events
+        ],
     )
     # With no error the status is left as it is made: unset. OK is never sent.
     if span.error is not None:

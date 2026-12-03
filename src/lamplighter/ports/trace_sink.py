@@ -12,6 +12,19 @@ type SpanKind = Literal["run", "step", "model", "tool"]
 
 
 @dataclass(frozen=True, slots=True)
+class SpanEvent:
+    """One moment inside a span: its name, its time, and what it holds.
+
+    The time is whole milliseconds since 1970 in UTC. The attributes follow
+    the span's own rules.
+    """
+
+    name: str
+    time_ms: int
+    attributes: JsonObject
+
+
+@dataclass(frozen=True, slots=True)
 class Span:
     """One timed box of a trace: a run, a step, a model call or a tool call.
 
@@ -21,7 +34,8 @@ class Span:
     never negative. `error` is None, or one word from a fixed list of this
     repo. An attribute value is a string, a whole number, true or false, or
     a list of strings. A fact that is not known is left out, never sent as
-    null, zero or an empty string.
+    null, zero or an empty string. `events` are the moments inside it, in
+    the order they happened.
     """
 
     trace_id: str
@@ -33,6 +47,7 @@ class Span:
     duration_ms: int
     error: str | None
     attributes: JsonObject
+    events: tuple[SpanEvent, ...] = ()
 
 
 class TraceSink(Protocol):

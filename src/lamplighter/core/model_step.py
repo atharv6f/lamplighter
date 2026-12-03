@@ -1,31 +1,39 @@
-"""Carries out one model call: save the request, ask the model, save the reply."""
+"""Carries out one model call: save the request, ask the model, save the reply.
+
+A step's call and a summary call are made the same way, and differ only
+in the event types they save and the output they ask for.
+"""
 
 from contextlib import aclosing
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import Any, cast
 
-from lamplighter.core.context_build import build_request
+from lamplighter.core.context_build import Built
+from lamplighter.core.context_plan import Compact
 from lamplighter.core.cost import Prices, cost_micro_dollars
-from lamplighter.core.event_types import MODEL_REQUEST, MODEL_RESPONSE
+from lamplighter.core.event_types import (
+    COMPACTION,
+    COMPACTION_REQUEST,
+    MODEL_REQUEST,
+    MODEL_RESPONSE,
+)
 from lamplighter.core.harness_texts import MODEL_OUT_OF_TIME
 from lamplighter.core.interruptible import CutShort, Finished, NotStarted, interruptible
 from lamplighter.core.limits import time_left_ms
 from lamplighter.core.observers import ModelCallEnded, ModelCallStarted, notify
-from lamplighter.core.prompt_front import Front
 from lamplighter.core.reply import Reply, fold_reply
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import elapsed_ms, in_run, open_run_id
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import RunView
 from lamplighter.ports import (
+    BlobHandle,
     ErrorEvent,
-    Event,
     Failure,
     JsonObject,
     ModelClient,
     ModelEvent,
     ModelRequest,
-    ToolSpec,
     event_id_for,
     to_plain,
     utc_text,
@@ -42,49 +50,103 @@ _OUT_OF_TIME = ErrorEvent(
 )
 
 
+@dataclass(frozen=True, slots=True)
+class _Kinds:
+    # The event types a call saves before it and after it.
+    asked: str
+    answered: str
+
+
+_STEP = _Kinds(MODEL_REQUEST, MODEL_RESPONSE)
+_SUMMARY = _Kinds(COMPACTION_REQUEST, COMPACTION)
+
+
 async def call_model(
     session_id: str,
     view: RunView,
-    events: tuple[Event, ...],
-    tools: tuple[ToolSpec, ...],
+    built: Built,
+    blobs: tuple[BlobHandle, ...],
     spec: RunSpec,
     deps: Deps,
 ) -> Failure | None:
-    """Save `model_request`, call the model, and save its reply.
+    """Save `model_request`, call the run's model with `built`, and save its reply.
 
-    The model is the one of the run's last choice. The request is built
-    from the session's events behind the front of `tools` and the spec's
-    system texts, and is saved with its size and its estimate. It is saved
-    first, so a call lost to a kill still counts as a step. Its deadline is
-    the smaller of the setting and the time the run has left, which is at
-    least 1 ms because the time limit is checked before this move is picked.
-    A stop cuts the call short and nothing more is saved. A call still
-    running one cancel bound after its deadline is cut, and saved as a
-    `timeout` failure with what had arrived.
+    The request is saved with the hash of what its history is shown under,
+    its size, its estimate and `blobs`, the handles of the blobs it brings
+    into a prompt, which are saved already.
+    It is saved first, so a call lost to a kill still counts as a step. Its
+    deadline is the smaller of the setting and the time the run has left,
+    which is at least 1 ms because the time limit is checked before this
+    move is picked. A stop cuts the call short and nothing more is saved. A
+    call still running one cancel bound after its deadline is cut, and
+    saved as a `timeout` failure with what had arrived.
     """
+    return await _exchange(
+        session_id, view, _STEP, built, spec.model_max_output, blobs, {}, spec, deps
+    )
+
+
+async def call_for_summary(
+    session_id: str,
+    view: RunView,
+    compact: Compact,
+    blobs: tuple[BlobHandle, ...],
+    spec: RunSpec,
+    deps: Deps,
+) -> Failure | None:
+    """Save `compaction_request`, call the run's model for a summary, save `compaction`.
+
+    The call is made as a step's is, with its own output limit, and counts
+    as a step. Both events carry the cut. Tool calls in the reply are
+    saved as they came and never run.
+    """
+    cut: JsonObject = {"cut": compact.cut}
+    return await _exchange(
+        session_id,
+        view,
+        _SUMMARY,
+        compact.request,
+        compact.max_output,
+        blobs,
+        cut,
+        spec,
+        deps,
+    )
+
+
+async def _exchange(
+    session_id: str,
+    view: RunView,
+    kinds: _Kinds,
+    built: Built,
+    max_output: int,
+    blobs: tuple[BlobHandle, ...],
+    extra: JsonObject,
+    spec: RunSpec,
+    deps: Deps,
+) -> Failure | None:
     if view.route is None:
         raise ValueError("a model is called only after the run chose one")
     named = spec.model(view.route.model)
-    built = build_request(events, Front(tools, spec.system_texts), spec.context, named)
-    if isinstance(built, Failure):
-        return built
     deadline_ms = min(spec.model_deadline_ms, time_left_ms(view, spec))
     # The request and its reply carry the step the request begins.
     asked = replace(view, step=view.step + 1)
     asking: JsonObject = {
+        **extra,
         "deadline_ms": deadline_ms,
         "model_name": named.name,
         "model": named.profile.model,
         "provider": named.profile.adapter,
+        "built_under": built.built_under,
         "size_bytes": built.size_bytes,
         "estimate": built.estimate,
-        "blobs": [],
+        "blobs": [to_plain(handle) for handle in blobs],
     }
-    request_event = in_run(asked, utc_text(deps.clock.now()), MODEL_REQUEST, asking)
+    request_event = in_run(asked, utc_text(deps.clock.now()), kinds.asked, asking)
     request_seq = await deps.log.append(session_id, (request_event,), view.last_seq)
     if isinstance(request_seq, Failure):
         return request_seq
-    request = built.request(spec.model_max_output, deadline_ms, spec.model_retries)
+    request = built.request(max_output, deadline_ms, spec.model_retries)
     run_id, step = open_run_id(view), view.step + 1
     started = ModelCallStarted(session_id, run_id, step, request)
     await notify(deps.observers.before_model, started, deps.clock)
@@ -97,8 +159,8 @@ async def call_model(
     response = in_run(
         asked,
         utc_text(deps.clock.now()),
-        MODEL_RESPONSE,
-        _reply_payload(reply, named.prices),
+        kinds.answered,
+        {**_reply_payload(reply, named.prices), **extra},
         cause=event_id_for(session_id, request_seq),
         duration_ms=duration_ms,
     )

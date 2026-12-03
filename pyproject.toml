@@ -51,10 +51,11 @@ testpaths = ["tests"]
 # kill a process 200 times and take minutes, tests marked "sandbox" need
 # macOS's sandbox-exec, tests marked "phoenix" start the pinned Phoenix,
 # about 700 MB once installed, tests marked "container" need Docker, and
-# tests marked "mac" run programs only macOS has, so the default run leaves
-# all six out. "-m live", "-m crash", "-m sandbox", "-m phoenix",
-# "-m container" or "-m mac" on the command line runs them.
-addopts = "-m 'not live and not crash and not sandbox and not phoenix and not container and not mac'"
+# tests marked "mac" run programs only macOS has, and tests marked
+# "live_local" need the model server on this Mac running, so the default run
+# leaves all seven out. "-m live", "-m crash", "-m sandbox", "-m phoenix",
+# "-m container", "-m mac" or "-m live_local" on the command line runs them.
+addopts = "-m 'not live and not crash and not sandbox and not phoenix and not container and not mac and not live_local'"
 markers = [
     "live: calls the real Anthropic API and needs ANTHROPIC_API_KEY",
     "crash: kills a process that writes to a real store, 200 times",
@@ -62,6 +63,7 @@ markers = [
     "phoenix: starts the pinned Phoenix through scripts/phoenix/start.sh",
     "container: runs commands in a Docker container of the pinned image",
     "mac: runs programs only macOS has at their paths, such as /usr/sbin/lsof",
+    "live_local: calls the model server on this Mac, which must be running",
 ]
 
 [tool.importlinter]

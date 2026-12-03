@@ -54,6 +54,7 @@ def test_a_made_up_day_gives_every_line_of_the_report() -> None:
         "Runs ended: 3 (1 done, 1 failed, 1 limit)",
         "Steps: 5",
         "Tool calls: 2",
+        "Context: 0 trims, 0 compactions, 0 too large.",
         "Tokens in: 450 (300 not cached, 120 read from the cache,"
         " 30 written to the cache)",
         "Tokens out: 60",
@@ -88,6 +89,7 @@ def test_a_day_with_no_events_says_so_on_every_line() -> None:
         "Runs ended: 0",
         "Steps: 0",
         "Tool calls: 0",
+        "Context: 0 trims, 0 compactions, 0 too large.",
         "Tokens in: 0 (0 not cached, 0 read from the cache, 0 written to the cache)",
         "Tokens out: 0",
         "Cache hit rate: none",
@@ -214,3 +216,25 @@ def test_a_failed_reply_that_reports_no_model_is_in_its_requested_models_row() -
         "  made-up-1: 2 calls, 0.2 s, in 100 + 40 read + 10 written, out 20,"
         " $0.001234 (1 call with no price)"
     ]
+
+
+def test_a_summary_call_is_a_step_and_each_reduction_is_on_the_context_line() -> None:
+    log = MadeUpLog()
+    run = log.run("sess-a", "run-1")
+    run.start()
+    read = tool_call("c1", "read_file", path="/made/up")
+    run.request()
+    run.reply(read, reason="tool_calls")
+    run.ran(read)
+    run.trimmed(5)
+    run.summary(5)
+    run.request()
+    run.reply(TextPart(text="All done."))
+    run.too_large(130_000, 100_000)
+    run.end("failed", "context_too_large")
+    lines = report(log.events)
+    assert "Steps: 3" in lines
+    assert "Context: 1 trim, 1 compaction, 1 too large." in lines
+    # The summary call's tokens and cost are with the replies'.
+    assert "Tokens out: 60" in lines
+    assert "Cost: $0.003702" in lines

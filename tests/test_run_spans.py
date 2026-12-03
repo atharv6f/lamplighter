@@ -187,6 +187,7 @@ def test_the_plain_run_has_every_attribute_of_the_table_with_its_value() -> None
         names.CACHE_WRITE_TOKENS: 10,
         names.COST: 1_234,
         names.TOOL_CALLS: 1,
+        names.PURPOSE: "step",
     }
     assert tool.attributes == {
         **common,
@@ -780,6 +781,11 @@ TABLE = [
     "gen_ai.usage.output_tokens",
     "lamp.action_class",
     "lamp.config_id",
+    "lamp.context.estimate",
+    "lamp.context.limit",
+    "lamp.context.too_large",
+    "lamp.context.trimmed",
+    "lamp.context.upto",
     "lamp.cost_micro_dollars",
     "lamp.effect_id",
     "lamp.full_output_bytes",
@@ -787,6 +793,7 @@ TABLE = [
     "lamp.harness_kind",
     "lamp.layout",
     "lamp.outside_text",
+    "lamp.purpose",
     "lamp.result_chars",
     "lamp.run.cache_read_tokens",
     "lamp.run.cache_write_tokens",
@@ -821,19 +828,79 @@ def test_the_names_file_holds_exactly_the_names_of_the_table() -> None:
 
 
 def test_the_spans_use_every_name_of_the_table_and_no_other() -> None:
-    written = {
-        name
-        for build in LOGS.values()
-        for made in spans(build())
-        for name in made.span.attributes
+    made = [made.span for build in LOGS.values() for made in spans(build())]
+    written = {name for span in made for name in span.attributes}
+    written |= {event.name for span in made for event in span.events}
+    written |= {
+        name for span in made for event in span.events for name in event.attributes
     }
 
     assert sorted(written) == TABLE
 
 
+# A run that kept its context inside the limit.
+
+
+def kept_small() -> MadeUpRun:
+    """A step, a trim, a summary call, a step after it, and a marker at the end."""
+    run = MadeUpLog().run()
+    run.start()
+    read = tool_call("c1", "read_file", path="/made/up")
+    run.request()
+    run.reply(read, reason="tool_calls")
+    run.ran(read)
+    run.trimmed(5)
+    run.summary(5)
+    run.request()
+    run.reply(TextPart(text="All done."))
+    run.too_large(130_000, 100_000)
+    run.end(reason="failed", detail="context_too_large")
+    return run
+
+
+def test_a_summary_call_is_a_step_with_its_model_call_and_no_tool_call() -> None:
+    made = spans(kept_small())
+    steps = [m.span for m in made if m.span.kind == "step"]
+    models = [m.span for m in made if m.span.kind == "model"]
+    assert [step.attributes[names.STEP] for step in steps] == [1, 2, 3]
+    assert [model.attributes[names.PURPOSE] for model in models] == [
+        "step",
+        "compaction",
+        "step",
+    ]
+    summary_step = steps[1].span_id
+    assert not [
+        m for m in made if m.span.kind == "tool" and m.span.parent_id == summary_step
+    ]
+    assert models[1].attributes[names.INPUT_TOKENS] == 150
+    whole_run = one(kept_small(), "run")
+    assert whole_run.attributes[names.RUN_STEPS] == 3
+
+
+def test_a_trim_marks_the_next_step_and_a_marker_with_no_step_after_marks_the_run() -> (
+    None
+):
+    run = kept_small()
+    trimmed = next(e for e in run.events if e.type == "context_trimmed")
+    too_large = next(e for e in run.events if e.type == "context_too_large")
+    steps = of_kind(run, "step")
+    assert steps[0].events == ()
+    (mark,) = steps[1].events
+    assert (mark.name, mark.time_ms) == (names.CONTEXT_TRIMMED, at(trimmed.pos))
+    assert mark.attributes == {names.CONTEXT_UPTO: 5}
+    assert steps[2].events == ()
+    (marker,) = one(run, "run").events
+    assert (marker.name, marker.time_ms) == (names.CONTEXT_TOO_LARGE, at(too_large.pos))
+    assert marker.attributes == {
+        names.CONTEXT_ESTIMATE: 130_000,
+        names.CONTEXT_LIMIT: 100_000,
+    }
+
+
 # The rules every run keeps.
 
 LOGS: dict[str, Callable[[], MadeUpRun]] = {
+    "kept small": kept_small,
     "plain": plain_run,
     "harness answers": harness_answers,
     "unknown then invalid": unknown_then_invalid,

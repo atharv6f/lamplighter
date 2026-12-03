@@ -2,10 +2,10 @@
 
 from collections.abc import Mapping
 
+from lamplighter.core.context_step import context_step
 from lamplighter.core.effect_step import run_change, settle_effect
 from lamplighter.core.harness_texts import no_model_notice, private_no_model_notice
 from lamplighter.core.model_choice import Choice, Keep, NoModel
-from lamplighter.core.model_step import call_model
 from lamplighter.core.next_move import (
     AnswerCall,
     CallModel,
@@ -172,7 +172,7 @@ async def _model_move(
             ending = EndRun("failed", "no_model", "notice", notice)
             return await end_run(session_id, view, ending, deps)
         case Keep():
-            return await call_model(session_id, view, events, tools, spec, deps)
+            return await context_step(session_id, view, events, tools, spec, deps)
 
 
 async def _escalate(

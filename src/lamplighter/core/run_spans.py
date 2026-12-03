@@ -1,9 +1,10 @@
 """Turns the saved events of one run into the spans that are whole. Pure.
 
 A run gives one span for itself, one for each step, and under each step
-one for the model call and one for each tool call. Each span becomes whole
-at the log position of the one event that ends what it describes, and it
-never changes after that. So a span may be sent as soon as it is whole.
+one for the model call and one for each tool call. A summary call is a
+step with its model call and no tool call. Each span becomes whole at the
+log position of the one event that ends what it describes, and it never
+changes after that. So a span may be sent as soon as it is whole.
 """
 
 import re
@@ -14,6 +15,10 @@ from typing import cast
 
 from lamplighter.core import span_names as names
 from lamplighter.core.event_types import (
+    COMPACTION,
+    COMPACTION_REQUEST,
+    CONTEXT_TOO_LARGE,
+    CONTEXT_TRIMMED,
     MODEL_REQUEST,
     MODEL_RESPONSE,
     TOOL_INTENT,
@@ -32,6 +37,7 @@ from lamplighter.ports import (
     JsonObject,
     JsonValue,
     Span,
+    SpanEvent,
     SpanKind,
     span_id_for,
     trace_id_for,
@@ -40,13 +46,15 @@ from lamplighter.ports import (
 # The number of the rules in this file: which spans a run gives and what
 # each holds. A change to them needs a new number, so that new spans never
 # meet old ones in a store that keeps the first copy of an id.
-SPAN_LAYOUT = 1
+SPAN_LAYOUT = 2
 
 # A model name as a provider writes one. It keeps out a sentence, a line
 # break and the control characters a terminal acts on.
 _MODEL_NAME = re.compile(r"[A-Za-z0-9._:/@-]{1,64}")
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
-_STEP_TYPES = (MODEL_REQUEST, MODEL_RESPONSE, TOOL_INTENT, TOOL_RESULT)
+_REQUESTS = (MODEL_REQUEST, COMPACTION_REQUEST)
+_REPLIES = (MODEL_RESPONSE, COMPACTION)
+_STEP_TYPES = (*_REQUESTS, *_REPLIES, TOOL_INTENT, TOOL_RESULT)
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,16 +79,17 @@ def spans_of_run(events: Sequence[Event]) -> tuple[WholeSpan, ...]:
         return ()
     run = _RunFacts.of(started)
     steps = _steps(events)
+    marks = _context_marks(events, steps)
     whole: list[WholeSpan] = []
     step_spans: list[WholeSpan] = []
     for step in steps:
         children = _children(run, step, events)
         whole.extend(children)
-        made = _step_span(run, step, children, events)
+        made = _step_span(run, step, children, events, marks)
         if made is not None:
             step_spans.append(made)
     whole.extend(step_spans)
-    ended = _run_span(run, events, steps, step_spans)
+    ended = _run_span(run, events, steps, step_spans, marks)
     if ended is not None:
         whole.append(ended)
     return tuple(sorted(whole, key=lambda made: made.pos))
@@ -156,9 +165,9 @@ def _steps(events: Sequence[Event]) -> list[_Step]:
         if event.step is None or event.type not in _STEP_TYPES:
             continue
         step = by_number.setdefault(event.step, _Step(event.step))
-        if event.type == MODEL_REQUEST:
+        if event.type in _REQUESTS:
             step.request = event
-        elif event.type == MODEL_RESPONSE:
+        elif event.type in _REPLIES:
             step.reply = event
         else:
             step.entries.append(event)
@@ -166,6 +175,40 @@ def _steps(events: Sequence[Event]) -> list[_Step]:
     # results under it give no span.
     kept = [step for step in by_number.values() if step.request is not None]
     return sorted(kept, key=lambda step: _request(step).pos)
+
+
+def _context_marks(
+    events: Sequence[Event], steps: Sequence[_Step]
+) -> dict[str | None, tuple[SpanEvent, ...]]:
+    """Give each trim and too-large marker as an event, by the step it goes on.
+
+    A marker goes on the step whose request is the first after it, keyed by
+    that request's event id, or on the run's span, keyed by None, when no
+    step follows it.
+    """
+    requests = [_request(step) for step in steps]
+    found: dict[str | None, list[SpanEvent]] = {}
+    for event in events:
+        mark = _context_mark(event)
+        if mark is None:
+            continue
+        after = next((r for r in requests if r.pos > event.pos), None)
+        found.setdefault(None if after is None else after.event_id, []).append(mark)
+    return {key: tuple(marks) for key, marks in found.items()}
+
+
+def _context_mark(event: Event) -> SpanEvent | None:
+    attributes: dict[str, JsonValue] = {}
+    if event.type == CONTEXT_TRIMMED:
+        name = names.CONTEXT_TRIMMED
+        _put(attributes, names.CONTEXT_UPTO, _whole(event.payload, "upto"))
+    elif event.type == CONTEXT_TOO_LARGE:
+        name = names.CONTEXT_TOO_LARGE
+        _put(attributes, names.CONTEXT_ESTIMATE, _whole(event.payload, "estimate"))
+        _put(attributes, names.CONTEXT_LIMIT, _whole(event.payload, "limit"))
+    else:
+        return None
+    return SpanEvent(name=name, time_ms=_ms(event.at), attributes=attributes)
 
 
 def _calls(step: _Step) -> list[_Call]:
@@ -224,10 +267,13 @@ def _model_span(
 
 
 def _model_attributes(step: _Step) -> dict[str, JsonValue]:
-    request = _request(step).payload
+    asked = _request(step)
+    request = asked.payload
+    summary = asked.type == COMPACTION_REQUEST
     attributes: dict[str, JsonValue] = {
         names.OPERATION: names.CHAT,
         names.STEP: step.number,
+        names.PURPOSE: names.FOR_A_SUMMARY if summary else names.FOR_A_STEP,
     }
     _put(attributes, names.PROVIDER, _text(request, "provider"))
     _put(attributes, names.REQUEST_MODEL, _text(request, "model"))
@@ -341,7 +387,11 @@ def _vetted_tool_name(
 
 
 def _step_span(
-    run: _RunFacts, step: _Step, children: Sequence[WholeSpan], events: Sequence[Event]
+    run: _RunFacts,
+    step: _Step,
+    children: Sequence[WholeSpan],
+    events: Sequence[Event],
+    marks: Mapping[str | None, tuple[SpanEvent, ...]],
 ) -> WholeSpan | None:
     request = _request(step)
     # No more children can come once the next request or the run's end is
@@ -350,7 +400,7 @@ def _step_span(
         (
             event
             for event in events
-            if event.pos > request.pos and event.type in (MODEL_REQUEST, RUN_END)
+            if event.pos > request.pos and event.type in (*_REQUESTS, RUN_END)
         ),
         None,
     )
@@ -374,6 +424,7 @@ def _step_span(
         duration_ms=end - start,
         error=None,
         attributes=attributes,
+        events=marks.get(request.event_id, ()),
     )
     return WholeSpan(span, ender.pos)
 
@@ -383,6 +434,7 @@ def _run_span(
     events: Sequence[Event],
     steps: Sequence[_Step],
     step_spans: Sequence[WholeSpan],
+    marks: Mapping[str | None, tuple[SpanEvent, ...]],
 ) -> WholeSpan | None:
     ended = next((event for event in events if event.type == RUN_END), None)
     if ended is None:
@@ -414,6 +466,7 @@ def _run_span(
         duration_ms=end - start,
         error=error,
         attributes=attributes,
+        events=marks.get(None, ()),
     )
     return WholeSpan(span, ended.pos)
 

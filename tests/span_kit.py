@@ -177,6 +177,36 @@ class MadeUpRun:
         more.setdefault("cause", asked[-1].event_id if asked else None)
         return self.add("model_response", payload, duration_ms=duration_ms, **more)
 
+    def summary(self, cut: int, text: str = "A made-up summary.") -> Event:
+        """Add a summary call: its request, then its reply, as the context step does."""
+        self.step += 1
+        asked = self.add(
+            "compaction_request",
+            {
+                "cut": cut,
+                "deadline_ms": 600_000,
+                "model": "made-up-1",
+                "provider": "made-up",
+            },
+        )
+        end = StopEvent(
+            reason="end",
+            provider_reason="end",
+            model_reported="made-up-1-2026",
+            skipped=0,
+        )
+        made = Reply(Message("assistant", (TextPart(text),)), USAGE, end)
+        payload = {**cast(dict[str, Any], to_plain(made)), "cut": cut}
+        payload["cost_micro_dollars"] = 1_234
+        return self.add("compaction", payload, duration_ms=80, cause=asked.event_id)
+
+    def trimmed(self, upto: int) -> Event:
+        return self.add("context_trimmed", {"upto": upto, "blobs": []})
+
+    def too_large(self, estimate: int, limit: int) -> Event:
+        payload = {"model_name": "made-up", "estimate": estimate, "limit": limit}
+        return self.add("context_too_large", payload)
+
     def intent(
         self,
         call: ToolCallPart,

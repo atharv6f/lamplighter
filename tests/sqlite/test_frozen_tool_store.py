@@ -1,12 +1,13 @@
-"""Five frozen stores of tool calls, as the loop wrote them, must read the same now.
+"""Six frozen stores of tool calls, as the loop wrote them, must read the same now.
 
 Each holds every event the loop writes for reads and changes, and an effect
 row in each state the ledger can reach, as `tests/frozen_tool_samples.py`
 made them. The first was made before a model request saved its model and
 a failed tool its failure kind, the second before a run saved its
 portable config id and its code revision, the third before runs had
-routes, and the fourth before a model request saved its size, so each is
-read back row for row and read up through the upcasters. The fifth was
+routes, the fourth before a model request saved its size, and the fifth
+before it saved the hash of what its history was shown under, so each is
+read back row for row and read up through the upcasters. The sixth was
 made after, and is compared with what this code writes today.
 """
 
@@ -54,11 +55,13 @@ WITH_MODEL = STORES / "version_2_tools_with_model.sql"
 WITH_REVISION = STORES / "version_2_tools_with_revision.sql"
 WITH_ROUTES = STORES / "version_2_routes.sql"
 WITH_CONTEXT = STORES / "version_2_context.sql"
+WITH_HASH = STORES / "version_2_built_under.sql"
 # What the upcasters add to each event type, from each version it was saved at.
 ADDED: dict[tuple[str, int], dict[str, object]] = {
     (RUN_STARTED, 1): {"private": False},
     (MODEL_REQUEST, 1): {"model_name": None},
     (MODEL_REQUEST, 2): {"size_bytes": None, "estimate": None, "blobs": []},
+    (MODEL_REQUEST, 3): {"built_under": None},
 }
 LIMIT = 4_194_304
 STATES = {"intended", "done", "failed", "unknown", "resolved"}
@@ -201,17 +204,41 @@ def test_the_frozen_tool_store_with_routes_reads_back_what_its_rows_hold(
     assert asked == 8
 
 
+def test_the_frozen_tool_store_with_sizes_reads_back_what_its_rows_hold(
+    tmp_path: Path,
+) -> None:
+    connection = frozen(tmp_path, WITH_CONTEXT)
+    log = SqliteEventLog(connection, {}, LIMIT)
+    asked = 0
+    for session in SESSIONS:
+        read = run(log.read(session, 0))
+        assert not isinstance(read, Failure), read
+        assert list(read) == rows_as_events(connection, session)
+        for event in read:
+            if event.type == MODEL_REQUEST:
+                asked += 1
+                assert event.v == 3 and "built_under" not in event.payload
+    assert asked == 8
+
+
 @pytest.mark.parametrize(
     ("text", "raised"),
-    [(FIRST, 5 + 8), (WITH_MODEL, 5 + 8), (WITH_REVISION, 5 + 8), (WITH_ROUTES, 8)],
-    ids=["first", "model", "revision", "routes"],
+    [
+        (FIRST, 5 + 8),
+        (WITH_MODEL, 5 + 8),
+        (WITH_REVISION, 5 + 8),
+        (WITH_ROUTES, 8),
+        (WITH_CONTEXT, 8),
+    ],
+    ids=["first", "model", "revision", "routes", "sizes"],
 )
 def test_an_older_store_reads_up_with_only_the_fields_each_upcaster_adds(
     tmp_path: Path, text: Path, raised: int
 ) -> None:
     # Before routes, each run was an ordinary one, on the one model of the
     # settings, which had no name. Before sizes, a request had no size, no
-    # estimate and no blob of its own. Nothing else of an event changes.
+    # estimate and no blob of its own. Before the hash, a request named
+    # nothing its history was shown under. Nothing else of an event changes.
     connection = frozen(tmp_path, text)
     found = 0
     for session in SESSIONS:
@@ -231,10 +258,10 @@ def test_an_older_store_reads_up_with_only_the_fields_each_upcaster_adds(
     assert found == raised
 
 
-def test_the_frozen_tool_store_with_sizes_reads_as_this_code_would_write_it(
+def test_the_frozen_tool_store_with_the_hash_reads_as_this_code_would_write_it(
     tmp_path: Path,
 ) -> None:
-    connection = frozen(tmp_path, WITH_CONTEXT)
+    connection = frozen(tmp_path, WITH_HASH)
     expected, actions = fakes()
     from_file = run(
         everything(
@@ -284,8 +311,15 @@ def test_the_second_store_saves_the_model_and_the_provider_on_each_request(
 
 @pytest.mark.parametrize(
     "text",
-    [FIRST, WITH_MODEL, WITH_REVISION, WITH_ROUTES, WITH_CONTEXT],
-    ids=["first", "with_model", "with_revision", "with_routes", "with_context"],
+    [FIRST, WITH_MODEL, WITH_REVISION, WITH_ROUTES, WITH_CONTEXT, WITH_HASH],
+    ids=[
+        "first",
+        "with_model",
+        "with_revision",
+        "with_routes",
+        "with_context",
+        "with_hash",
+    ],
 )
 def test_it_holds_every_tool_payload_and_an_effect_in_each_state(
     tmp_path: Path, text: Path
