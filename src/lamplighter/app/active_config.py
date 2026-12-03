@@ -2,9 +2,8 @@
 
 from lamplighter.app.config import Config, Place
 from lamplighter.app.config_record import config_from_record
+from lamplighter.core import NO_CONFIG
 from lamplighter.ports import ConfigStore, Failure, RolloutLedger, rollout_state
-
-NO_CONFIG = "No config is in use. Type lamplighter config use at the Mac."
 
 
 async def active_config(

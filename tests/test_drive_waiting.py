@@ -2,11 +2,12 @@
 
 import asyncio
 import dataclasses
+from collections.abc import Sequence
 
 from lamplighter.adapters import ScriptedChannel
-from lamplighter.core import Wake, drive
+from lamplighter.core import TurnParts, Wake, drive
 from lamplighter.core.question import stays_open_text
-from lamplighter.ports import Clock, Failure, Outbound, utc_text
+from lamplighter.ports import Clock, Event, Failure, Outbound, utc_text
 from tests.question_kit import (
     ASK_PUT,
     Scene,
@@ -18,6 +19,7 @@ from tests.question_kit import (
     with_rules,
 )
 from tests.run_history import SESSION, inbound
+from tests.turn_parts_kit import same_parts
 from tests.waiting_clock import JumpingClock
 
 ASKING = with_rules(ASK_PUT)
@@ -59,8 +61,8 @@ def counted_scene() -> tuple[Scene, JumpingClock]:
 async def driven(scene: Scene, screen: Screen, wake: Wake) -> Failure | None:
     return await drive(
         SESSION,
-        ASKING,
         scene.loop.deps,
+        same_parts(ASKING, scene.loop.deps),
         screen.channel,
         wake,
         screen.prompt,
@@ -164,4 +166,40 @@ def test_an_answer_wakes_the_driver_and_the_call_runs() -> None:
     asyncio.run(body())
     assert scene.world.texts == {"notes": "made-up"}
     assert wake.steps[:1] == [60]
+    scene.close()
+
+
+def test_each_turn_takes_its_parts_for_the_sessions_log_as_it_is() -> None:
+    scene, _ = counted_scene()
+    given: list[tuple[str, ...]] = []
+
+    async def noted(events: Sequence[Event]) -> TurnParts | Failure:
+        given.append(tuple(event.type for event in events))
+        return TurnParts(ASKING, scene.loop.deps)
+
+    async def body() -> None:
+        await scene.say(inbound("m1", "Write it."))
+        # A second drive, as after a restart, finds the run open.
+        for _ in range(2):
+            wake = Wake()
+            wake.end_input()
+            screen = Screen(scene)
+            assert (
+                await drive(
+                    SESSION,
+                    scene.loop.deps,
+                    noted,
+                    screen.channel,
+                    wake,
+                    screen.prompt,
+                    screen.lines.append,
+                )
+                is None
+            )
+
+    asyncio.run(body())
+    first, again = given
+    assert "run_started" not in first
+    # So a run that is open keeps the config it started on.
+    assert {"run_started", "approval_asked"} <= set(again)
     scene.close()

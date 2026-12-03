@@ -6,11 +6,13 @@ from dataclasses import dataclass
 from lamplighter.core.day_tally import CapsReached, never_reached
 from lamplighter.core.no_child_tools import NO_CHILD_TOOLS
 from lamplighter.core.observers import Observers
+from lamplighter.core.out_of_use import none_out_of_use
 from lamplighter.core.running_sessions import RunningSessions
 from lamplighter.ports import (
     BlobStore,
     ChildTools,
     Clock,
+    Compensator,
     EffectLedger,
     EventLog,
     Failure,
@@ -43,7 +45,11 @@ class Deps:
     out. `undoer` puts the work folder's paths back for an undo you said
     yes to. A caller that never undoes, such as a trial of the bench,
     leaves it out. `child_tools` builds the tools of a sub-run's child,
-    and a caller that offers no sub-run leaves it out. `screen` scores
+    and a caller that offers no sub-run leaves it out. `compensator` makes
+    up for a connector's change in such an undo, and a process with no
+    connectors leaves it out. `out_of_use` gives the stored configs taken
+    out of use, read as often as the daily caps; a caller whose configs
+    never go out of use, such as a trial, leaves it out. `screen` scores
     tainting results for text aimed at an agent. A caller whose settings
     keep the screen off leaves it out, and with the screen on and none
     given, each result is saved as not screened.
@@ -66,4 +72,6 @@ class Deps:
     daily_cap: Callable[[], Awaitable[CapsReached | Failure]] = never_reached
     undoer: Undoer | None = None
     child_tools: ChildTools = NO_CHILD_TOOLS
+    compensator: Compensator | None = None
+    out_of_use: Callable[[], Awaitable[frozenset[str] | Failure]] = none_out_of_use
     screen: Screen | None = None
