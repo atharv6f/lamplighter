@@ -264,7 +264,7 @@ class CodingStarts:
         # An open run's end that needs no copy, or None when it needs one.
         if asked.view.ending is not None:
             return await close_ended(
-                asked.session_id, asked.view, asked.rows, asked.deps
+                asked.session_id, asked.view, asked.rows, asked.spec, asked.deps
             )
         retrying = self._failures.get(asked.session_id)
         if retrying is None or not retrying.stoppable or not _stop_in(asked.rows):
