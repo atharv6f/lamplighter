@@ -158,7 +158,7 @@ from lamplighter.app.screen_fit_run import RunParts
 from lamplighter.app.screen_inputs import InputSources
 from lamplighter.app.screen_mark import MarkParts
 from lamplighter.app.screen_python import run_python
-from lamplighter.app.screen_survey import TIMED_AT_ONCE, SurveyParts, SurveyServer
+from lamplighter.app.screen_survey import SurveyParts
 from lamplighter.app.screen_sweep import SweptStore, sweep_datasets
 from lamplighter.app.secrets import (
     ENV_KEY,
@@ -188,6 +188,7 @@ from lamplighter.app.socket_client import ask_status
 from lamplighter.app.stored_configs import configs_folder
 from lamplighter.app.telegram_pair import TOKEN_NAME, PairParts, pair
 from lamplighter.app.traces import export_spans, reset_cursor
+from lamplighter.app.training_server import AT_ONCE, Served, TrainingServer
 from lamplighter.app.undo import UndoParts, add_undo_parts, undo_command
 from lamplighter.app.weights_hash import weights_hash
 from lamplighter.bench import TrialRecord
@@ -1309,18 +1310,11 @@ def open_survey(
         return opened
     sources, close = opened
     clock = SystemClock()
-    server = SurveyServer(
-        script=REPO_ROOT / "scripts" / "screen_server.sh",
-        server_dir=str(home / "env"),
-        log=home / "logs" / "training-server.log",
-        listener=port_listener,
-        screen_on=lambda weights, yes: training_screen(home, weights, yes, clock),
-    )
     parts = SurveyParts(
         sources=sources,
         job_file=BENCH / "screen" / "job.toml",
         home=home,
-        server=server,
+        server=training_server(home, clock),
         clock=clock,
         out=sys.stdout,
     )
@@ -1431,18 +1425,29 @@ def survey_log(config: Config) -> tuple[EventLog, Callable[[], None]] | Failure:
     return SqliteEventLog(connection, UPCASTERS, limit), connection.close
 
 
+def training_server(home: Path, clock: Clock) -> TrainingServer:
+    """Give how the screen's commands serve a base on the training port."""
+    return TrainingServer(
+        script=REPO_ROOT / "scripts" / "screen_server.sh",
+        server_dir=str(home / "env"),
+        log=home / "logs" / "training-server.log",
+        listener=port_listener,
+        screen_on=lambda served: training_screen(home, served, clock),
+    )
+
+
 @contextlib.asynccontextmanager
 async def training_screen(
-    home: Path, weights: str, yes_token_id: int, clock: Clock
+    home: Path, served: Served, clock: Clock
 ) -> AsyncGenerator[Screen]:
-    """Give a screen on the training port alone, for a base with no adapter."""
+    """Give a screen that sends to the training port alone, for the base served."""
     spec = ScreenServerSpec(
         screen_home=str(home),
         server_dir=str(home / "env"),
-        weights_sha256=weights,
-        adapter_sha256=None,
-        yes_token_id=yes_token_id,
-        concurrency=TIMED_AT_ONCE,
+        weights_sha256=served.weights_sha256,
+        adapter_sha256=served.adapter_sha256,
+        yes_token_id=served.yes_token_id,
+        concurrency=AT_ONCE,
         ports=(TRAINING_PORT,),
     )
     screen = MlxScreen(spec, port_owner, clock)

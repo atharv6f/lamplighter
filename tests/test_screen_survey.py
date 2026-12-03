@@ -16,10 +16,10 @@ from lamplighter.app.code_revision import REPO_ROOT
 from lamplighter.app.screen_survey import (
     TIMED_WINDOWS,
     SurveyParts,
-    SurveyServer,
     made_up_windows,
     survey,
 )
+from lamplighter.app.training_server import Served, TrainingServer
 from lamplighter.core import WINDOW_CHARS
 from lamplighter.ports import Failure, Screen, WindowScore
 from tests.fake_clock import FakeClock
@@ -79,8 +79,9 @@ class Survey:
         (bases / f"{weights}.json").write_text(json.dumps(facts))
 
     @contextlib.asynccontextmanager
-    async def screen_on(self, weights: str, yes: int) -> AsyncGenerator[Screen]:
-        self.opened.append((weights, yes))
+    async def screen_on(self, served: Served) -> AsyncGenerator[Screen]:
+        assert served.adapter_sha256 is None
+        self.opened.append((served.weights_sha256, served.yes_token_id))
         yield self.screen
 
     def parts(self) -> SurveyParts:
@@ -94,7 +95,7 @@ class Survey:
             repo=world.bench.root,
             has_secret=lambda text: False,
         )
-        server = SurveyServer(
+        server = TrainingServer(
             script=self.script,
             server_dir=str(self.home / "env"),
             log=self.home / "logs" / "training-server.log",

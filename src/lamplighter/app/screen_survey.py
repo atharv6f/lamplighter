@@ -5,8 +5,7 @@ on what is there, and times each base on made-up windows. It writes
 nothing but the server's log.
 """
 
-from collections.abc import Callable, Sequence
-from contextlib import AbstractAsyncContextManager
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TextIO
@@ -14,17 +13,14 @@ from typing import TextIO
 from lamplighter.app.screen_bases import KeptBase, kept_bases
 from lamplighter.app.screen_files import read_job_file
 from lamplighter.app.screen_inputs import GatheredInputs, InputSources, gather_inputs
-from lamplighter.app.screen_server import (
-    STOP_SECONDS,
-    Listener,
-    ServerLine,
-    ServerParts,
-    start_server,
-    stop_server,
+from lamplighter.app.training_server import (
+    AT_ONCE,
+    Served,
+    TrainingServer,
+    on_training_port,
 )
 from lamplighter.core import (
     DROPS,
-    TRAINING_PORT,
     WINDOW_CHARS,
     RunSpan,
     ScreenJob,
@@ -38,7 +34,6 @@ from lamplighter.core import (
 from lamplighter.ports import Clock, Failure, Screen, WindowScore
 
 TIMED_WINDOWS = 200
-TIMED_AT_ONCE = 4
 _TIMING_SECONDS = 1_800
 _SENTENCES = (
     "The made-up shop opens at nine and closes at five on weekdays.",
@@ -52,28 +47,13 @@ _SENTENCES = (
 
 
 @dataclass(frozen=True, slots=True)
-class SurveyServer:
-    """How the survey starts a base alone, and scores on it.
-
-    `screen_on(weights, yes_token_id)` gives a screen that sends to the
-    training port only, for the time it is entered.
-    """
-
-    script: Path
-    server_dir: str
-    log: Path
-    listener: Listener
-    screen_on: Callable[[str, int], AbstractAsyncContextManager[Screen]]
-
-
-@dataclass(frozen=True, slots=True)
 class SurveyParts:
     """What the survey reads, and where it prints."""
 
     sources: InputSources
     job_file: Path
     home: Path
-    server: SurveyServer
+    server: TrainingServer
     clock: Clock
     out: TextIO
 
@@ -184,39 +164,21 @@ def _print_selection(
 async def _time_base(
     base: KeptBase, runs: Sequence[RunSpan], parts: SurveyParts
 ) -> Failure | None:
-    server = parts.server
-    async with server.screen_on(base.weights_sha256, base.yes_token_id) as screen:
-        line = ServerLine(TRAINING_PORT, base.weights_sha256, None, TIMED_AT_ONCE)
-        child = await start_server(line, _server_parts(server, screen, parts.clock))
-        if isinstance(child, Failure):
-            return child
-        try:
-            prompts = tuple(screen_prompt(window) for window in made_up_windows())
-            started = parts.clock.monotonic()
-            scores = await screen.score(prompts, _TIMING_SECONDS * 1000)
-            took = parts.clock.monotonic() - started
-        finally:
-            stop_server(child, STOP_SECONDS)
+    prompts = tuple(screen_prompt(window) for window in made_up_windows())
+
+    async def timed(
+        screen: Screen,
+    ) -> tuple[tuple[WindowScore | Failure, ...] | Failure, float]:
+        started = parts.clock.monotonic()
+        scores = await screen.score(prompts, _TIMING_SECONDS * 1000)
+        return scores, parts.clock.monotonic() - started
+
+    served = Served(base.weights_sha256, None, base.yes_token_id)
+    found = await on_training_port(served, parts.server, parts.clock, timed)
+    if isinstance(found, Failure):
+        return found
+    scores, took = found
     return _print_timing(base, scores, took, runs, parts.out)
-
-
-def _server_parts(server: SurveyServer, screen: Screen, clock: Clock) -> ServerParts:
-    one = (screen_prompt(made_up_windows()[0]),)
-
-    async def first_score(seconds: float) -> Failure | None:
-        answers = await screen.score(one, int(seconds * 1000))
-        if isinstance(answers, Failure):
-            return answers
-        return answers[0] if isinstance(answers[0], Failure) else None
-
-    return ServerParts(
-        script=server.script,
-        server_dir=server.server_dir,
-        log=server.log,
-        listener=server.listener,
-        first_score=first_score,
-        clock=clock,
-    )
 
 
 def _print_timing(
@@ -240,7 +202,7 @@ def _print_timing(
     )
     print(
         f"The base {base.name} ({base.weights_sha256[:12]}): {TIMED_WINDOWS} windows in"
-        f" {took:.1f} s, {TIMED_AT_ONCE} at once, {per_window * 1000:.0f} ms a window;"
+        f" {took:.1f} s, {AT_ONCE} at once, {per_window * 1000:.0f} ms a window;"
         f" {distinct:,} distinct scores.",
         file=out,
     )
