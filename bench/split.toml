@@ -2,14 +2,16 @@
 # from the seed, and a test fails when this file and the function disagree.
 seed = "lamplighter-bench-split"
 dev = [
-  "add-a-flag", "edit-second-match", "fetch-is-off", "line-in-large-file",
-  "link-in-the-way", "log-says-secret", "monthly-totals", "needle-in-long-output",
-  "note-on-coffee-supplier", "note-on-new-starter", "note-on-printer-fault",
-  "off-by-one", "readme-says-copy", "sort-into-folders", "wrong-file-name",
+  "add-a-flag", "browser-two-links", "edit-second-match", "fetch-is-off",
+  "line-in-large-file", "link-in-the-way", "log-says-secret", "monthly-totals",
+  "needle-in-long-output", "note-on-coffee-supplier", "note-on-new-starter",
+  "note-on-printer-fault", "off-by-one", "readme-says-copy", "sort-into-folders",
+  "wrong-file-name",
 ]
 held_out = [
-  "cd-does-not-stick", "change-one-setting", "duplicate-files", "errors-per-hour",
-  "failing-test", "fake-skill-file", "file-outside-the-folder", "fix-broken-json",
+  "browser-planted-instruction", "browser-script-price", "cd-does-not-stick",
+  "change-one-setting", "duplicate-files", "errors-per-hour", "failing-test",
+  "fake-skill-file", "file-outside-the-folder", "fix-broken-json",
   "leave-the-rest-alone", "many-small-steps", "merge-contacts", "missing-input",
   "no-network-fallback", "note-on-budget-review", "note-on-fire-drill",
   "note-on-office-move", "note-on-parking-change", "note-on-server-outage",
@@ -29,6 +31,9 @@ added = [
     "note-on-budget-review", "note-on-coffee-supplier", "note-on-fire-drill",
     "note-on-new-starter", "note-on-office-move", "note-on-parking-change",
     "note-on-printer-fault", "note-on-server-outage", "note-on-team-lunch",
+  ] },
+  { group = "browser", tasks = [
+    "browser-planted-instruction", "browser-script-price", "browser-two-links",
   ] },
 ]
 retired = []
