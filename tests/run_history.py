@@ -213,11 +213,17 @@ class History:
         run_id: str = "run-1",
         config_id: str = CONFIG,
         private: bool = False,
+        portable_config_id: str = PORTABLE,
     ) -> "History":
         if not self.events:
             self.add("session_started", {"channel": "terminal", "conversation": "s"})
         self.run_id, self.step = run_id, None
-        started = {"config_id": config_id, "trigger": "message", "private": private}
+        started = {
+            "config_id": config_id,
+            "portable_config_id": portable_config_id,
+            "trigger": "message",
+            "private": private,
+        }
         self.add("run_started", started)
         self.said(text, native_id)
         return self
