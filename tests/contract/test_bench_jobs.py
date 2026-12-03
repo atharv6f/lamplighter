@@ -209,6 +209,8 @@ def test_another_job_on_a_run_set_is_a_conflict(kind: Kind) -> None:
         dataclasses.replace(job, attempts=3),
         dataclasses.replace(job, tasks=("count-the-lines",)),
         dataclasses.replace(job, network=True),
+        # A tier's task of the same name is another task.
+        dataclasses.replace(job, task_folder="bench/tiers/hard"),
     ):
         answer = run(kind.jobs.run(other))
         assert isinstance(answer, Failure), other

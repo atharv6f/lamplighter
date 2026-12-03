@@ -50,7 +50,7 @@ cost_per_valid_trial_permille = 1250
 SEED = "made-up-seed"
 # Two tasks in each of the six groups: twelve, of which ten are dev.
 TASKS = tuple(f"{group}-{n}" for group in sorted(GROUPS) for n in ("one", "two"))
-# The hard tier's tasks. A tier has no split, so they need no group.
+# The hard tier's tasks. The easy tier has none.
 HARD_TASKS = ("made-up-hard-one", "made-up-hard-two")
 USER = (1001, 1001)
 HARBOR_VERSION = "0.0.0-made-up"
@@ -89,6 +89,11 @@ def made_up_checkout(root: Path) -> Path:
         folder = root / "bench" / "tiers" / "hard" / name
         shutil.copytree(TASK, folder)
         toml = (folder / "task.toml").read_text().replace("change-one-port", name)
+        # A tier's task names its tier and minutes, with the long timeout.
+        toml = toml.replace(
+            "[agent]",
+            'difficulty = "hard"\nexpert_time_estimate_min = 90\n\n[agent]',
+        ).replace("timeout_sec = 1500.0", "timeout_sec = 3900.0")
         (folder / "task.toml").write_text(toml)
     (root / "bench" / "gate_rule.toml").write_text(RULE)
     (root / "src").mkdir()

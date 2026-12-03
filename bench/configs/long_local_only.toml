@@ -64,8 +64,9 @@ max_steps = 150
 # The most seconds the run's model calls and tool calls may take, together.
 max_seconds = 3_600
 # The most tokens the run's model calls may use, input and output together.
-# A step reads the whole prompt, often near its limit of 100,000, so 150
-# steps of a full prompt are 15,000,000. The money limit binds first.
+# The same as the other long configs'. It never binds here: the local
+# model's prompt stays under about 49,500, so 150 steps read under
+# 7,500,000, and its replies are not priced. Steps or the hour bind first.
 max_tokens = 15_000_000
 # The most the run may cost, in micro-dollars. 5_000_000 is $5.00.
 max_micro_dollars = 5_000_000

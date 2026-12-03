@@ -370,7 +370,7 @@ def _held_out_texts(parts: BakeoffParts) -> list[str] | Failure:
         return _refused("The task set's split cannot be read.")
     texts: list[str] = []
     for task in view.split.held_out:
-        path = root / "bench" / "tasks" / task / "instruction.md"
+        path = root / GATE.folder / task / "instruction.md"
         try:
             texts.append(path.read_text(encoding="utf-8"))
         except OSError as error:

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from lamplighter.app.git_output import git_output
-from lamplighter.bench import TaskFile
+from lamplighter.bench import TaskFile, TaskForm
 from lamplighter.ports import Failure
 
 SOURCE = "task_files"
@@ -19,20 +19,30 @@ class TaskSet:
     `split` is the gate's split file. A tier has none: it is a set to
     measure with, never to gate with, so every task of it runs in every
     run set, and a run set of it names the tier where a gate run set
-    names its side of the split.
+    names its side of the split. `form` is what its tasks' task.toml says.
     """
 
     name: str
     folder: str
     split: str | None
+    form: TaskForm
 
 
-GATE = TaskSet("gate", "bench/tasks", "bench/split.toml")
+# The shipped run limit is 1,200 seconds, and the long-run configs' is
+# 3,600. Harbor's timeout is a backstop 300 seconds behind each.
+_SHORT = 1500.0
+_LONG = 3900.0
+GATE = TaskSet("gate", "bench/tasks", "bench/split.toml", TaskForm(None, _SHORT))
 # Easiest first. Each tier is a set of its own, so a run set and its
-# money stop cover one tier.
+# money stop cover one tier. Hard and very hard run under the long configs.
 TIERS = tuple(
-    TaskSet(name, f"bench/tiers/{name}", None)
-    for name in ("easy", "moderate", "hard", "very-hard")
+    TaskSet(name, f"bench/tiers/{name}", None, TaskForm(name, timeout))
+    for name, timeout in (
+        ("easy", _SHORT),
+        ("moderate", _SHORT),
+        ("hard", _LONG),
+        ("very-hard", _LONG),
+    )
 )
 TASK_SETS = {task_set.name: task_set for task_set in (GATE, *TIERS)}
 

@@ -9,6 +9,7 @@ import pytest
 
 from lamplighter.adapters import FakeSecrets
 from lamplighter.app.bench_commands import plan_experiment
+from lamplighter.app.bench_lines import ledger_line
 from lamplighter.app.bench_parts import (
     AS_ROOT,
     CHANGED_DURING,
@@ -698,11 +699,11 @@ def test_a_decision_reads_run_sets_kept_before_their_ladders(bench: Bench) -> No
 # A tier: a set to measure with, run whole, with its own folder and stop.
 
 
-def _tier(bench: Bench, *tasks: str) -> int:
+def _tier(bench: Bench, *tasks: str, tier: str = "hard") -> int:
     parts = bench.parts()
-    hard = TASK_SETS["hard"]
+    task_set = TASK_SETS[tier]
     return asyncio.run(
-        run_loose(parts, "made-up-hard", HARNESS, tasks, bench.baseline, "", hard)
+        run_loose(parts, "made-up-hard", HARNESS, tasks, bench.baseline, "", task_set)
     )
 
 
@@ -719,6 +720,7 @@ def test_a_tier_runs_whole_from_its_own_folder_under_its_own_stop(
     found = from_plain(RunSet, row.body.run_set)
     assert found.split == "hard"
     assert {trial.task for trial in found.trials} == set(HARD_TASKS)
+    assert " on hard, made-up-hard: 6 passed" in ledger_line(row)
 
 
 def test_a_gate_run_set_keeps_the_gates_folder_and_stop(bench: Bench) -> None:
@@ -730,6 +732,13 @@ def test_a_gate_run_set_keeps_the_gates_folder_and_stop(bench: Bench) -> None:
     assert agent.budget_micro_dollars == 30_000_000
     (row,) = _run_set_rows(bench)
     assert from_plain(RunSet, row.body.run_set).split == "dev"
+
+
+def test_a_tier_with_no_task_starts_no_job(bench: Bench) -> None:
+    assert _tier(bench, tier="easy") == 1
+    assert bench.said() == "There is no task.\n"
+    assert bench.jobs.jobs == []
+    assert bench.rows() == []
 
 
 def test_a_tier_takes_only_its_own_tasks(bench: Bench) -> None:

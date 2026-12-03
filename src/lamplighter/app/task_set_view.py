@@ -66,7 +66,10 @@ def task_set_view(
         )
     groups: dict[str, str] = {}
     for name, inner_files in sorted(by_task.items()):
-        faults.extend(f"{name}: {fault}" for fault in task_faults(name, inner_files))
+        faults.extend(
+            f"{name}: {fault}"
+            for fault in task_faults(name, inner_files, task_set.form)
+        )
         groups[name] = _group(inner_files)
     if task_set.split is None:
         found, split_faults = _all_dev(groups)
@@ -85,9 +88,11 @@ def _group(files: list[TaskFile]) -> str:
     return group if isinstance(group, str) else ""
 
 
-def _all_dev(groups: dict[str, str]) -> tuple[Split, list[str]]:
-    found = Split(tuple(sorted(groups)), ())
-    return found, [] if groups else ["There is no task."]
+def _all_dev(groups: dict[str, str]) -> tuple[Split | None, list[str]]:
+    # With no split, a set with no task would make a run set of nothing.
+    if not groups:
+        return None, ["There is no task."]
+    return Split(tuple(sorted(groups)), ()), []
 
 
 def _split(
