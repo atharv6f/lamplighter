@@ -2,11 +2,13 @@
 
 import asyncio
 import dataclasses
+import ipaddress
 import json
 import os
 import re
 import shutil
 import signal
+import socket
 import subprocess
 import uuid
 from pathlib import Path
@@ -25,7 +27,12 @@ from lamplighter.adapters.browser.reader_start import (
     close_made,
     start,
 )
-from lamplighter.adapters.browser.run_lines import Fixture, labels, names_for
+from lamplighter.adapters.browser.run_lines import (
+    Fixture,
+    labels,
+    names_for,
+    network_argv,
+)
 from lamplighter.adapters.browser.settings import BrowserSettings
 from lamplighter.adapters.mcp_wire import SessionFailure
 from lamplighter.adapters.system_clock import SystemClock
@@ -314,3 +321,49 @@ def test_a_close_removes_containers_that_no_longer_answer(
         return await left(docker, plan_made)
 
     assert asyncio.run(run()) == []
+
+
+def test_a_readers_network_reaches_no_service_of_the_machine_docker_runs_on() -> None:
+    # A server on every address of this machine, which counts what reaches it.
+    server = socket.create_server(("0.0.0.0", 0))
+    server.settimeout(0.5)
+    port = server.getsockname()[1]
+    names = names_for(uuid.uuid4().hex[:12])
+    docker = [DOCKER, "network"]
+    subprocess.run(
+        [DOCKER, *network_argv(names, labels(os.getpid(), TOKEN))], check=True
+    )
+    try:
+        subnet = subprocess.run(
+            [*docker, "inspect", names.network, "--format", NETWORK_SUBNET],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        # The address Docker would give the network's bridge, and so the
+        # machine it runs on, were it given one.
+        bridge = str(next(ipaddress.ip_network(subnet).hosts()))
+        tried = subprocess.run(
+            [DOCKER, "run", "--rm", "--network", names.network, SETTINGS.guard_image]
+            + ["python", "-c", CONNECT, bridge, str(port)],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+    finally:
+        subprocess.run([*docker, "rm", "-f", names.network], capture_output=True)
+    with pytest.raises(TimeoutError):
+        server.accept()
+    server.close()
+    assert tried.stdout.strip() == "not reached", tried.stdout + tried.stderr
+
+
+NETWORK_SUBNET = "{{range .IPAM.Config}}{{.Subnet}}{{end}}"
+CONNECT = """
+import socket, sys
+try:
+    socket.create_connection((sys.argv[1], int(sys.argv[2])), timeout=5).close()
+    print("reached")
+except OSError:
+    print("not reached")
+"""
