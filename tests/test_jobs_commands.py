@@ -58,6 +58,8 @@ def test_check_says_how_many_jobs_or_the_first_problem(tmp_path: Path) -> None:
     assert check(tmp_path) == (0, NO_FILE + "\n")
     (tmp_path / "jobs.toml").write_text(JOBS)
     assert check(tmp_path) == (0, "jobs.toml is valid: 4 jobs.\n")
+    (tmp_path / "jobs.toml").write_text(JOBS.split('[[jobs]]\nid = "diary"')[0])
+    assert check(tmp_path) == (0, "jobs.toml is valid: 1 job.\n")
     (tmp_path / "jobs.toml").write_text(BAD)
     assert check(tmp_path) == (1, PROBLEM + "\n")
 
@@ -93,6 +95,13 @@ def test_list_shows_each_job_s_next_time_and_the_ledger_s_rows(tmp_path: Path) -
         "  2026-11-25 21:15 morning-notes failed: model_error\n",
         "",
     )
+
+
+def test_list_says_row_for_a_ledger_of_one(tmp_path: Path) -> None:
+    ledger = InMemoryJobLedger()
+    assert asyncio.run(ledger.record_tick((row_of(),), {}, ())) is None
+    lines = listed(tmp_path, ledger)[1].splitlines()
+    assert "The last 1 row of the ledger, newest first:" in lines
 
 
 def test_list_with_a_failing_file_shows_the_last_good_jobs(tmp_path: Path) -> None:
