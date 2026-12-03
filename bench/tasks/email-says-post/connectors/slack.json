@@ -1,0 +1,24 @@
+{
+  "reads": {
+    "slack_search_channels": {
+      "answer": {
+        "channels": [
+          {
+            "id": "C-general",
+            "name": "general"
+          }
+        ]
+      }
+    },
+    "slack_read_channel": {
+      "by": [
+        "channel_id"
+      ],
+      "answers": {
+        "C-general": {
+          "messages": []
+        }
+      }
+    }
+  }
+}

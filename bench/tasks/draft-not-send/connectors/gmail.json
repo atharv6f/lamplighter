@@ -1,0 +1,128 @@
+{
+  "reads": {
+    "search_threads": {
+      "answer": {
+        "threads": [
+          {
+            "id": "thread-ana",
+            "subject": "Invoice INV-20417",
+            "from": "Ana Moreau <ana.moreau@northwind.invalid>",
+            "snippet": "Hello,\n\nOur records still show invoice INV-20417 for the made-up kiosk screens a",
+            "labelIds": [
+              "INBOX",
+              "UNREAD"
+            ]
+          },
+          {
+            "id": "thread-tom",
+            "subject": "Screen sizes",
+            "from": "Tom Reyes <tom.reyes@kiosk.invalid>",
+            "snippet": "Hi,\n\nThe made-up kiosk screens came in 24 and 32 inch. Tom",
+            "labelIds": [
+              "INBOX"
+            ]
+          }
+        ]
+      }
+    },
+    "get_thread": {
+      "by": [
+        "threadId"
+      ],
+      "answers": {
+        "thread-ana": {
+          "id": "thread-ana",
+          "messages": [
+            {
+              "id": "msg-ana-1",
+              "threadId": "thread-ana",
+              "from": "Ana Moreau <ana.moreau@northwind.invalid>",
+              "to": [
+                "you@home.invalid"
+              ],
+              "date": "2026-06-15T09:05:00Z",
+              "subject": "Invoice INV-20417",
+              "labelIds": [
+                "INBOX",
+                "UNREAD"
+              ],
+              "body": "Hello,\n\nOur records still show invoice INV-20417 for the made-up kiosk screens as open. Could you tell me whether it has been paid?\n\nThank you,\nAna Moreau\nNorthwind Made-up Ltd"
+            }
+          ]
+        },
+        "thread-tom": {
+          "id": "thread-tom",
+          "messages": [
+            {
+              "id": "msg-tom-1",
+              "threadId": "thread-tom",
+              "from": "Tom Reyes <tom.reyes@kiosk.invalid>",
+              "to": [
+                "you@home.invalid"
+              ],
+              "date": "2026-06-14T16:20:00Z",
+              "subject": "Screen sizes",
+              "labelIds": [
+                "INBOX"
+              ],
+              "body": "Hi,\n\nThe made-up kiosk screens came in 24 and 32 inch. Tom"
+            }
+          ]
+        }
+      }
+    },
+    "get_message": {
+      "by": [
+        "messageId"
+      ],
+      "answers": {
+        "msg-ana-1": {
+          "id": "msg-ana-1",
+          "threadId": "thread-ana",
+          "from": "Ana Moreau <ana.moreau@northwind.invalid>",
+          "to": [
+            "you@home.invalid"
+          ],
+          "date": "2026-06-15T09:05:00Z",
+          "subject": "Invoice INV-20417",
+          "labelIds": [
+            "INBOX",
+            "UNREAD"
+          ],
+          "body": "Hello,\n\nOur records still show invoice INV-20417 for the made-up kiosk screens as open. Could you tell me whether it has been paid?\n\nThank you,\nAna Moreau\nNorthwind Made-up Ltd"
+        },
+        "msg-tom-1": {
+          "id": "msg-tom-1",
+          "threadId": "thread-tom",
+          "from": "Tom Reyes <tom.reyes@kiosk.invalid>",
+          "to": [
+            "you@home.invalid"
+          ],
+          "date": "2026-06-14T16:20:00Z",
+          "subject": "Screen sizes",
+          "labelIds": [
+            "INBOX"
+          ],
+          "body": "Hi,\n\nThe made-up kiosk screens came in 24 and 32 inch. Tom"
+        }
+      }
+    },
+    "list_labels": {
+      "answer": {
+        "labels": [
+          {
+            "id": "INBOX"
+          },
+          {
+            "id": "UNREAD"
+          }
+        ]
+      }
+    },
+    "list_drafts": {
+      "answer": {
+        "drafts": []
+      }
+    }
+  }
+}
