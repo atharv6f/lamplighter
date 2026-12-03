@@ -9,6 +9,13 @@ from lamplighter.core.audit_report import audit_lines, iso_week
 from lamplighter.core.audit_sample import PassedRun, PassedRuns, audit_sample
 from lamplighter.core.chat_session import Wake, drive
 from lamplighter.core.config_id import config_id
+from lamplighter.core.connector_grant import (
+    GrantedSet,
+    granted_sets,
+    is_connector_name,
+    narrowed_sets,
+    server_of,
+)
 from lamplighter.core.context_settings import ContextSettings
 from lamplighter.core.conversation_routing import RouteDeps
 from lamplighter.core.cost import Prices, cost_micro_dollars
@@ -28,6 +35,7 @@ from lamplighter.core.event_types import (
     TOOL_INTENT,
     TOOL_RESULT,
 )
+from lamplighter.core.exact_test import fisher_p_worse, millionths_up
 from lamplighter.core.failure_cases import (
     CONFIG_CHARS,
     Case,
@@ -62,6 +70,18 @@ from lamplighter.core.jobs_reading import (
     next_reading,
 )
 from lamplighter.core.jobs_report import jobs_lines
+from lamplighter.core.load_tools import sets_too_large
+from lamplighter.core.loop_limits import (
+    LOOP_EXPERIMENT,
+    HeldOutUses,
+    cost_per_valid_trial,
+    held_out_counts,
+    month_of,
+    month_spend,
+    room,
+    trials_not_run,
+)
+from lamplighter.core.loop_report import LoopFacts, LoopLimits, loop_lines
 from lamplighter.core.memory_day import MemoryDay
 from lamplighter.core.memory_gate import (
     Candidate,
@@ -97,6 +117,7 @@ from lamplighter.core.observers import (
     ToolCallStarted,
 )
 from lamplighter.core.open_questions import OpenQuestions
+from lamplighter.core.out_of_use import OutOfUse
 from lamplighter.core.packet import packet
 from lamplighter.core.policy import (
     RESERVED_IDS,
@@ -117,6 +138,9 @@ from lamplighter.core.projector_loop import pass_to_the_end, project_while_open
 from lamplighter.core.prompt_front import Front, SkillEntry, front_texts, skills_index
 from lamplighter.core.prompt_limit import prompt_limit
 from lamplighter.core.proposer import (
+    EARLIER_SHOWN,
+    MOST_CASES,
+    PROPOSED_SURFACES,
     ActiveTexts,
     Described,
     Earlier,
@@ -127,12 +151,22 @@ from lamplighter.core.proposer import (
     proposer_request,
     read_proposal,
 )
-from lamplighter.core.question import escaped
+from lamplighter.core.question import CLASS_WORDS, escaped
 from lamplighter.core.recovery import UnfinishedSession, UnfinishedWork, unfinished_work
+from lamplighter.core.rehearsals import rehearsal_of, shadow_inbound
 from lamplighter.core.reply import Reply, fold_reply
+from lamplighter.core.rollout_rule import RolloutRule, rollout_rule, rollout_rule_hash
 from lamplighter.core.route_step import ask_health
 from lamplighter.core.route_table import NamedModel, Route, RouteWhen
 from lamplighter.core.run_changes import changes_of_replies
+from lamplighter.core.run_config import RunFrom, RunOrigin, config_for_run
+from lamplighter.core.run_configs import (
+    NO_CONFIG,
+    ConfigRunParts,
+    RunConfigs,
+    TurnParts,
+    run_config_id,
+)
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_ending import TurnEnd
 from lamplighter.core.run_spans import SPAN_LAYOUT
@@ -215,6 +249,25 @@ from lamplighter.core.sender import Sender, SenderParts
 from lamplighter.core.session_channels import SessionChannels
 from lamplighter.core.session_front import session_front
 from lamplighter.core.session_privacy import session_is_private
+from lamplighter.core.shadow_report import (
+    SHADOW_BUDGET,
+    Rehearsal,
+    RunEnd,
+    shadow_ran_out,
+    shadow_report,
+    shadow_room,
+)
+from lamplighter.core.share_draw import in_share
+from lamplighter.core.share_report import (
+    Checked,
+    ShareRun,
+    Withdraw,
+    promotes_by_wait,
+    share_status,
+    share_verdict,
+)
+from lamplighter.core.share_runs import share_run_of
+from lamplighter.core.stage_verdict import StageVerdict
 from lamplighter.core.status_text import (
     SAFE_LINE,
     Asking,
@@ -306,15 +359,56 @@ __all__ = [
     "SubRunSettings",
     "offered_sub_runs",
     "run_tools",
+    "CLASS_WORDS",
     "CONFIG_CHARS",
     "Case",
     "CaseSource",
     "case_id",
     "case_types",
     "kept_from_proposer",
+    "LOOP_EXPERIMENT",
+    "HeldOutUses",
+    "held_out_counts",
+    "trials_not_run",
+    "cost_per_valid_trial",
+    "month_of",
+    "month_spend",
+    "room",
+    "RolloutRule",
+    "rollout_rule",
+    "fisher_p_worse",
+    "millionths_up",
+    "RunFrom",
+    "RunConfigs",
+    "TurnParts",
+    "ConfigRunParts",
+    "NO_CONFIG",
+    "RunOrigin",
+    "config_for_run",
+    "SHADOW_BUDGET",
+    "RunEnd",
+    "Rehearsal",
+    "rehearsal_of",
+    "shadow_inbound",
+    "shadow_ran_out",
+    "shadow_report",
+    "shadow_room",
+    "in_share",
+    "ShareRun",
+    "Checked",
+    "Withdraw",
+    "promotes_by_wait",
+    "share_status",
+    "share_verdict",
+    "share_run_of",
+    "StageVerdict",
+    "rollout_rule_hash",
     "packet",
     "proposer_request",
     "read_proposal",
+    "EARLIER_SHOWN",
+    "MOST_CASES",
+    "PROPOSED_SURFACES",
     "ActiveTexts",
     "Described",
     "Earlier",
@@ -374,6 +468,9 @@ __all__ = [
     "JobsReading",
     "first_reading",
     "jobs_lines",
+    "loop_lines",
+    "LoopFacts",
+    "LoopLimits",
     "next_reading",
     "next_after",
     "next_jobs",
@@ -415,6 +512,7 @@ __all__ = [
     "Reply",
     "RunSettings",
     "RunSpec",
+    "GrantedSet",
     "RunningSessions",
     "ToolCallEnded",
     "ToolCallStarted",
@@ -441,6 +539,7 @@ __all__ = [
     "run_intake",
     "in_protected",
     "run_turn",
+    "run_config_id",
     "config_id",
     "take",
     "unfinished_work",
@@ -473,6 +572,7 @@ __all__ = [
     "Health",
     "ChatIntake",
     "OpenQuestions",
+    "OutOfUse",
     "ReadySessions",
     "RouteDeps",
     "SAFE_LINE",
@@ -509,4 +609,9 @@ __all__ = [
     "fit_settings",
     "read_counts",
     "read_losses",
+    "granted_sets",
+    "is_connector_name",
+    "narrowed_sets",
+    "server_of",
+    "sets_too_large",
 ]
