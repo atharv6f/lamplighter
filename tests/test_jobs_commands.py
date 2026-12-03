@@ -36,7 +36,7 @@ PROBLEM = (
 
 def check(folder: Path) -> tuple[int, str]:
     out = io.StringIO()
-    code = jobs_check(folder, LIMITS, out, io.StringIO())
+    code = jobs_check(folder, LIMITS, frozenset(), out, io.StringIO())
     return code, out.getvalue()
 
 
@@ -53,13 +53,31 @@ def test_check_says_how_many_jobs_or_the_first_problem(tmp_path: Path) -> None:
     unreadable = tmp_path / "unreadable"
     (unreadable / "jobs.toml").mkdir(parents=True)
     err = io.StringIO()
-    assert jobs_check(unreadable, LIMITS, io.StringIO(), err) == 1
+    assert jobs_check(unreadable, LIMITS, frozenset(), io.StringIO(), err) == 1
     assert err.getvalue() == "jobs.toml could not be read: Is a directory.\n"
     assert check(tmp_path) == (0, NO_FILE + "\n")
     (tmp_path / "jobs.toml").write_text(JOBS)
     assert check(tmp_path) == (0, "jobs.toml is valid: 4 jobs.\n")
     (tmp_path / "jobs.toml").write_text(BAD)
     assert check(tmp_path) == (1, PROBLEM + "\n")
+
+
+def test_check_says_which_connector_tools_no_reviewed_server_offers(
+    tmp_path: Path,
+) -> None:
+    named = JOBS + 'connector_tools = ["notes__find", "mail__read_inbox"]\n'
+    (tmp_path / "jobs.toml").write_text(named)
+    out = io.StringIO()
+    rows = frozenset({"notes__find"})
+    assert jobs_check(tmp_path, LIMITS, rows, out, io.StringIO()) == 1
+    assert out.getvalue() == (
+        'jobs.toml: job "paused": connector_tools names mail__read_inbox,'
+        " which no reviewed server offers now: lamplighter connectors list.\n"
+    )
+    out = io.StringIO()
+    rows = frozenset({"notes__find", "mail__read_inbox"})
+    assert jobs_check(tmp_path, LIMITS, rows, out, io.StringIO()) == 0
+    assert out.getvalue() == "jobs.toml is valid: 4 jobs.\n"
 
 
 def test_check_reads_the_run_limits_as_the_service_does(tmp_path: Path) -> None:

@@ -16,8 +16,10 @@ from lamplighter.adapters.telegram.channel import (
     TAKEN_NOTICE,
     TAKEN_WAIT_S,
 )
+from lamplighter.app.config import Config
 from lamplighter.app.health_watch import DOWN_AFTER_TICKS, HealthWatch
 from lamplighter.app.heartbeat_watch import LOG_EVERY_S, PING_EVERY_S, HeartbeatWatch
+from lamplighter.app.model_set import ModelSet
 from lamplighter.app.service import run_service
 from lamplighter.app.ticker import TICK_S
 from lamplighter.core import Health
@@ -256,7 +258,12 @@ def test_the_running_service_tells_of_the_screen_down(short_tmp: Path) -> None:
     screen = Program()
     screen.up = False
     made = served(short_tmp)
+    models = made.parts.models
+
+    def with_screen(config: Config) -> ModelSet:
+        return dataclasses.replace(models(config), screen_health=screen)
+
     made = dataclasses.replace(
-        made, parts=dataclasses.replace(made.parts, screen_health=screen)
+        made, parts=dataclasses.replace(made.parts, models=with_screen)
     )
     assert asyncio.run(scene(made)) == 0
