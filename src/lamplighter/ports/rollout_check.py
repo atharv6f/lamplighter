@@ -9,6 +9,7 @@ from collections.abc import Callable, Sequence
 
 from lamplighter.ports.failure import Failure, FailureKind
 from lamplighter.ports.json_text import canonical_json, read_saved_json
+from lamplighter.ports.json_value import JsonValue
 from lamplighter.ports.plain import from_plain
 from lamplighter.ports.rollout_ledger import (
     CandidateRow,
@@ -29,9 +30,11 @@ from lamplighter.ports.rollout_ledger import (
 )
 from lamplighter.ports.rollout_shape import shape_fault
 from lamplighter.ports.rollout_state import Rollout, RolloutState, rollout_state
+from lamplighter.ports.screen_gate import screen_gate_fault
 
 SOURCE = "rollout_ledger"
-VERSION = 1
+# The newest version of a row: a gate pass that may keep the screen's facts.
+VERSION = 2
 _ROWS: dict[str, type[RolloutRow]] = {
     "candidate": CandidateRow,
     "proposal_refused": ProposalRefusedRow,
@@ -52,11 +55,27 @@ def read_rollout_row(text: str) -> RolloutRow:
     kind = plain.get("kind") if isinstance(plain, dict) else None
     if not isinstance(kind, str) or kind not in _ROWS:
         raise ValueError(f"{kind!r} is not a kind of row")
-    row = from_plain(_ROWS[kind], plain)
+    row = from_plain(_ROWS[kind], _with_screen(plain))
     fault = shape_fault(row)
     if fault is not None:
         raise ValueError(fault)
     return row
+
+
+def _with_screen(plain: JsonValue) -> JsonValue:
+    # A gate pass of the first version was written before the screen's
+    # facts were kept, so it reads with none.
+    if not isinstance(plain, dict):
+        return plain
+    body = plain.get("body")
+    if (
+        plain.get("v") == 1
+        and isinstance(body, dict)
+        and body.get("stage") == "gate_passed"
+        and "screen" not in body
+    ):
+        return {**plain, "body": {**body, "screen": None}}
+    return plain
 
 
 def rollout_row_text(row: RolloutRow) -> str:
@@ -84,17 +103,18 @@ def refused_rollout_row(rows: Sequence[RolloutRow], row: RolloutRow) -> Failure 
     """Give why the row may not be added after these rows, or None.
 
     The rules, in order: the row's shape; a row id already used; then, by
-    kind, a candidate stored twice or made from a config not active, or
-    from outside on a surface other than a skill; a move or override
-    approved by something its writer may not claim; an override not by
-    you or that does not replace the active config; a move of no stored
-    candidate; a gate pass during a rollout, twice at one code revision,
-    on decisions that do not keep it against the active config, or at
-    another code revision; a step of a candidate not in rollout, at
+    kind, a candidate stored twice or made from a config not active, or from
+    outside on a surface other than a skill; a move or override approved by
+    something its writer may not claim; an override not by you or that does
+    not replace the active config; a move of no stored candidate; a gate
+    pass during a rollout, twice at one code revision, on decisions that do
+    not keep it against the active config, or at another code revision,
+    where a change to the screen is kept by the screen's own rule and only
+    it keeps the screen's facts; a step of a candidate not in rollout, at
     another code revision than its gate, or out of its stage's order; a
-    promotion by a rule, or by a wait that did not run its course; a
-    revert from a config not active or to one never active; and a report
-    or notice that is not this rollout's next one.
+    promotion by a rule, or by a wait that did not run its course; a revert
+    from a config not active or to one never active; and a report or notice
+    that is not this rollout's next one.
     """
     try:
         read_rollout_row(rollout_row_text(row))
@@ -203,10 +223,38 @@ def _gate_passed_rules(
             f"Candidate {_short(body.candidate)} passed the gate at code"
             f" {row.code_revision} already.",
         )
-    return _gate_decisions_fault(body) or _gate_baseline_fault(rows, state, row, body)
+    return (
+        _gate_screen_fault(rows, body)
+        or _gate_decisions_fault(body)
+        or _gate_baseline_fault(rows, state, row, body)
+    )
+
+
+def _gate_screen_fault(
+    rows: Sequence[RolloutRow], body: GatePassedMove
+) -> Failure | None:
+    # The rule of a move's candidate ran first, so it is named.
+    found = candidate_row(rows, body.candidate or "")
+    changes_screen = (
+        found is not None
+        and found.body.surface == "settings"
+        and found.body.target == "screen"
+    )
+    if changes_screen != (body.screen is not None):
+        # A pass of another change judged by the screen's rule would need
+        # no keep, so the facts come only with a change to the screen.
+        return _refused(
+            "invalid_input",
+            "A gate pass keeps the screen's facts exactly when its candidate"
+            " changes [screen].",
+        )
+    return None
 
 
 def _gate_decisions_fault(body: GatePassedMove) -> Failure | None:
+    if body.screen is not None:
+        fault = screen_gate_fault(body, body.screen)
+        return None if fault is None else _refused("invalid_input", fault)
     if body.held_out.outcome != "keep" or body.held_out.split != "held_out":
         return _refused("invalid_input", "The held-out decision is not a keep.")
     if body.dev.outcome == "reject":

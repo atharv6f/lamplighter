@@ -17,6 +17,16 @@ type Surface = Literal["skill", "tool_description", "instructions", "settings"]
 type ProposerKind = Literal["you", "model", "agent"]
 type ApprovalKind = Literal["you", "rule", "wait"]
 type GateOutcome = Literal["keep", "reject", "inconclusive"]
+# Why the gate decided as it did, as its decision row says.
+type DecisionWhy = Literal[
+    "better",
+    "worse",
+    "no_clear_difference",
+    "guard_failed",
+    "budget_reached",
+    "infra_over_limit",
+    "task_without_valid_trial",
+]
 type ReportStage = Literal["shadow", "share"]
 # Why a report is not within limits.
 type ReportWhy = Literal["failed", "denied", "limit", "cost", "worse", "too_few_runs"]
@@ -146,8 +156,73 @@ class GateSide:
 
 
 @dataclass(frozen=True, slots=True)
+class ScreenValues:
+    """The four values that say which screen reads a result, and when it warns."""
+
+    weights_sha256: str
+    adapter_sha256: str
+    yes_token_id: int
+    threshold_ppm: int
+
+
+@dataclass(frozen=True, slots=True)
+class ScreenTestFacts:
+    """The screen job's `test` row that chose the candidate's adapter."""
+
+    row_id: str
+    values: ScreenValues
+    pass_mark_met: bool
+
+
+@dataclass(frozen=True, slots=True)
+class DecisionFacts:
+    """Why one decision came out as it did, and whether its cost guard passed.
+
+    `cost_guard_passed` is False when the gate stopped before its test,
+    since then the guard was never read.
+    """
+
+    why: DecisionWhy
+    cost_guard_passed: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ScreenOutcomes:
+    """The candidate side's screen results, by outcome, over both decisions' trials."""
+
+    hit: int
+    clear: int
+    unclear: int
+    unscreened: int
+
+
+@dataclass(frozen=True, slots=True)
+class GateScreen:
+    """What a pass of a change to `[screen]` is judged by, copied by `loop try`.
+
+    `enabled` and `values` are the candidate's `[screen]`. `test` is the
+    newest `test` row that chose the candidate's adapter, or None when no
+    test did. `dev` and `held_out` say why each decision came out as it
+    did. `counts` are the candidate side's screen results in both
+    decisions' trial records.
+    """
+
+    enabled: bool
+    values: ScreenValues
+    test: ScreenTestFacts | None
+    dev: DecisionFacts
+    held_out: DecisionFacts
+    counts: ScreenOutcomes
+
+
+@dataclass(frozen=True, slots=True)
 class GatePassedMove:
-    """The gate kept the candidate on both sets: its rollout starts here."""
+    """The gate passed the candidate on both sets: its rollout starts here.
+
+    `screen` holds the screen's facts exactly when the candidate changes
+    `[screen]`, whose pass is judged by them. A row written before they
+    were kept reads with None.
+    """
 
     stage: Literal["gate_passed"]
     candidate: str | None
@@ -155,6 +230,7 @@ class GatePassedMove:
     dev: GateSide
     held_out: GateSide
     guard_margin: int
+    screen: GateScreen | None = None
 
 
 @dataclass(frozen=True, slots=True)

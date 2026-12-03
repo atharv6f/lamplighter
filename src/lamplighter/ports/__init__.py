@@ -266,8 +266,11 @@ from lamplighter.ports.rollout_ledger import (
     ApprovalKind,
     CandidateBody,
     CandidateRow,
+    DecisionFacts,
+    DecisionWhy,
     GateOutcome,
     GatePassedMove,
+    GateScreen,
     GateSide,
     MoveBody,
     MoveRow,
@@ -288,6 +291,9 @@ from lamplighter.ports.rollout_ledger import (
     RolloutLedger,
     RolloutRow,
     RowAuthor,
+    ScreenOutcomes,
+    ScreenTestFacts,
+    ScreenValues,
     ShadowMove,
     ShareMove,
     SourceBody,
@@ -312,6 +318,7 @@ from lamplighter.ports.screen import (
     Screen,
     WindowScore,
 )
+from lamplighter.ports.screen_gate import MOST_UNSCREENED_PERMILLE, screen_gate_fault
 from lamplighter.ports.screen_row_rules import replaced_by, screen_test_refused
 from lamplighter.ports.screen_rows import (
     FamilyRead,
@@ -398,6 +405,14 @@ from lamplighter.ports.workspace_rules import (
 )
 
 __all__ = [
+    "DecisionFacts",
+    "DecisionWhy",
+    "GateScreen",
+    "ScreenOutcomes",
+    "ScreenTestFacts",
+    "ScreenValues",
+    "MOST_UNSCREENED_PERMILLE",
+    "screen_gate_fault",
     "RepoEnv",
     "TestRules",
     "visible_text",
