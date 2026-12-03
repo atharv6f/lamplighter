@@ -12,8 +12,8 @@ from typing import cast
 from lamplighter.adapters import flush_folder, write_flushed
 from lamplighter.app.screen_python import RunPython
 from lamplighter.app.weights_hash import weights_hash
-from lamplighter.core import screen_prompt
-from lamplighter.ports import Failure, is_job_id
+from lamplighter.core import is_base_name, screen_prompt
+from lamplighter.ports import Failure
 
 _SOURCE = "screen base add"
 _REPO = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*")
@@ -157,8 +157,11 @@ def _row_problem(
 
 
 def _request_problem(request: BaseRequest) -> str | None:
-    if not is_job_id(request.name):
-        return f"The name {request.name!r} is not 1 to 40 of a-z, 0-9 and -."
+    # The job file names its bases, so a base takes the names it can.
+    if not is_base_name(request.name):
+        return (
+            f"The name {request.name!r} is not 1 to 40 of a-z, 0-9, dots and hyphens."
+        )
     if _REPO.fullmatch(request.repo) is None:
         return f"The repository {request.repo!r} is not OWNER/NAME."
     if _REVISION.fullmatch(request.revision) is None:

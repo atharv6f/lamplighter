@@ -127,6 +127,15 @@ class ScreenJob:
     pass_mark: PassMark
 
 
+def is_base_name(text: str) -> bool:
+    """Say whether the text names a base or a fit as the job file does.
+
+    It is 1 to 40 of lowercase letters, digits, dots and hyphens, starting
+    and ending with a letter or digit, so `qwen3-1.7b-base` is one.
+    """
+    return len(text) <= 40 and _NAME.fullmatch(text) is not None
+
+
 def read_job(plain: JsonValue) -> ScreenJob | Failure:
     """Read a job, refusing any key it does not have and any value that cannot be."""
     try:
@@ -183,9 +192,10 @@ def _shape_problem(job: ScreenJob) -> str | None:
     if not job.fits or len(set(fit_names)) != len(fit_names):
         return "fits must name one fit or more, each once."
     named = [*job.bases, *fit_names]
-    if any(_NAME.fullmatch(name) is None for name in named):
+    if not all(is_base_name(name) for name in named):
         return (
-            "A base's or a fit's name is lowercase letters, digits, dots and hyphens."
+            "A base's or a fit's name is 1 to 40 of lowercase letters, digits, dots"
+            " and hyphens."
         )
     if any(fit.base not in job.bases for fit in job.fits):
         return "Each fit's base must be one of bases."

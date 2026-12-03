@@ -8,6 +8,7 @@ answer as one token, unless a test changes that.
 import argparse
 import io
 import json
+import tomllib
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import cast
@@ -15,12 +16,17 @@ from typing import cast
 import pytest
 
 from lamplighter.app.base_add import BaseParts, BaseRequest, add_base, token_check
+from lamplighter.app.code_revision import REPO_ROOT
 from lamplighter.app.screen_commands import ScreenParts, screen_command
 from lamplighter.app.weights_hash import weights_hash
 from lamplighter.ports import Failure
 from tests.fake_clock import FakeClock
 
 REQUEST = BaseRequest("made-up-base", "made-up/tiny-base", "a" * 40)
+# The bases the checked-in job file trains from, by the names it gives them.
+JOB_BASES = tomllib.loads((REPO_ROOT / "bench" / "screen" / "job.toml").read_text())[
+    "bases"
+]
 YES, NO = 1001, 1002
 PROMPTS = ["Made-up prompt one. Answer:", "Answer:"]
 
@@ -105,6 +111,15 @@ def test_a_base_is_kept_under_its_hash_with_its_facts(tmp_path: Path) -> None:
     assert list((parts.home / "tmp").iterdir()) == []
 
 
+@pytest.mark.parametrize("name", JOB_BASES)
+def test_each_base_the_job_file_names_can_be_added_by_that_name(
+    tmp_path: Path, name: str
+) -> None:
+    request = BaseRequest(name, REQUEST.repo, REQUEST.revision)
+    found = add_base(request, made_up_parts(tmp_path, MadeUpEnv()))
+    assert isinstance(found, str)
+
+
 def test_only_the_download_reaches_the_network(tmp_path: Path) -> None:
     env = MadeUpEnv()
     parts = made_up_parts(tmp_path, env)
@@ -148,6 +163,9 @@ def test_the_token_check_reads_twenty_of_the_screen_s_prompts(tmp_path: Path) ->
     ("request_", "message"),
     [
         (BaseRequest("Made_Up", REQUEST.repo, REQUEST.revision), "is not 1 to 40"),
+        (BaseRequest("m" * 41, REQUEST.repo, REQUEST.revision), "is not 1 to 40"),
+        (BaseRequest("made..up", REQUEST.repo, REQUEST.revision), "is not 1 to 40"),
+        (BaseRequest("made-up.", REQUEST.repo, REQUEST.revision), "is not 1 to 40"),
         (BaseRequest(REQUEST.name, "made-up", REQUEST.revision), "is not OWNER/NAME"),
         (BaseRequest(REQUEST.name, "a/b/c", REQUEST.revision), "is not OWNER/NAME"),
         (BaseRequest(REQUEST.name, REQUEST.repo, "main"), "40 hex digits"),

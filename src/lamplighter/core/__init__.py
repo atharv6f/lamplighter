@@ -175,6 +175,7 @@ from lamplighter.core.screen_job import (
     ScreenFit,
     ScreenJob,
     check_job,
+    is_base_name,
     read_job,
 )
 from lamplighter.core.screen_mark_values import (
@@ -493,6 +494,7 @@ __all__ = [
     "working_of",
     "ScreenFamily",
     "check_job",
+    "is_base_name",
     "mark_values",
     "marked_bases",
     "marked_families",
