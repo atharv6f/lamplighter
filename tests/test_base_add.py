@@ -310,6 +310,7 @@ def test_the_command_prints_the_base_s_hash(tmp_path: Path) -> None:
         open_test=lambda: Failure("invalid_input", "none", "no test here", "test"),
         read_screens=lambda: Failure("invalid_input", "none", "no store here", "test"),
         open_forget=lambda: Failure("invalid_input", "none", "no store here", "test"),
+        read_adapters=lambda: Failure("invalid_input", "none", "no ledger here", "t"),
         sweep=lambda: None,
         clock=FakeClock(),
         out=out,

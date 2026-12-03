@@ -10,6 +10,11 @@ from typing import TextIO
 
 from lamplighter.app.base_add import BaseParts, BaseRequest, add_base
 from lamplighter.app.outside_file import add_outside
+from lamplighter.app.screen_adapters import (
+    KeptAdapter,
+    print_adapters,
+    print_adapters_json,
+)
 from lamplighter.app.screen_dataset_job import DatasetParts, build_job_dataset
 from lamplighter.app.screen_env import RunUv, make_env
 from lamplighter.app.screen_fit import FitParts, fit_job
@@ -42,6 +47,8 @@ type OpenTest = Callable[[], ScreenTestParts | Failure]
 type OpenForget = Callable[[], ForgetParts | Failure]
 # Gives the active config's screen and the candidate's in rollout.
 type ReadScreens = Callable[[], Screens | Failure]
+# Gives each kept adapter, with its test and its newest decision.
+type ReadAdapters = Callable[[], tuple[KeptAdapter, ...] | Failure]
 # Sweeps the screen's datasets against your store.
 type Sweep = Callable[[], Failure | None]
 
@@ -59,7 +66,8 @@ class ScreenParts:
     `open_test` are called only by `screen mark`, `screen fit` and
     `screen test`, since they read the bench's settings, and
     `read_screens` and `open_forget` only by `screen field` and `screen
-    forget`, since they read your store's configs.
+    forget`, since they read your store's configs. `read_adapters` is
+    called only by `screen adapters`, since it reads the bench's ledger.
     """
 
     home: Path
@@ -75,6 +83,7 @@ class ScreenParts:
     open_test: OpenTest
     read_screens: ReadScreens
     open_forget: OpenForget
+    read_adapters: ReadAdapters
     sweep: Sweep
     clock: Clock
     out: TextIO
@@ -125,6 +134,10 @@ def add_screen_parts(screen: argparse.ArgumentParser) -> None:
     field.add_argument(
         "--for", dest="serving", choices=("active", "candidate"), required=True
     )
+    adapters = actions.add_parser(
+        "adapters", help="list each kept adapter, its test and its newest decision"
+    )
+    adapters.add_argument("--json", action="store_true", help="one JSON object a line")
     check = actions.add_parser(
         "check-server", help="check a screen server's base and adapter, for its script"
     )
@@ -148,12 +161,15 @@ def screen_command(args: argparse.Namespace, parts: ScreenParts) -> int:
     reads the screen's folder and appends to the ledger, as the bench's
     own commands do. Nor does `field`, which a service agent's script
     runs and which changes nothing; it runs no sweep either, so a sweep
-    that fails never keeps a screen server down.
+    that fails never keeps a screen server down. Nor does `adapters`,
+    which only reads, so it answers while a fit runs.
     """
     if args.action == "mark":
         return _marked(args, parts)
     if args.action == "field":
         return _fielded(args.serving, parts)
+    if args.action == "adapters":
+        return _listed(args.json, parts)
     if args.action == "check-server":
         return _printed_failure(
             check_server(
@@ -221,6 +237,15 @@ def _fielded(serving: Serving, parts: ScreenParts) -> int:
     if isinstance(line, Failure):
         return _printed_failure(line, parts.errors)
     print(line, file=parts.out)
+    return 0
+
+
+def _listed(as_json: bool, parts: ScreenParts) -> int:
+    adapters = parts.read_adapters()
+    if isinstance(adapters, Failure):
+        return _printed_failure(adapters, parts.errors)
+    shown = print_adapters_json if as_json else print_adapters
+    shown(adapters, parts.out)
     return 0
 
 

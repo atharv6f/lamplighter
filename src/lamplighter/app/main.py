@@ -147,6 +147,7 @@ from lamplighter.app.owner import Owner, zone_of
 from lamplighter.app.probe_set import load_probe_set
 from lamplighter.app.protected import env_notice
 from lamplighter.app.report import audit_line, audit_not_checked, day_lines
+from lamplighter.app.screen_adapters import KeptAdapter, kept_adapters
 from lamplighter.app.screen_agents import ScreenAgents
 from lamplighter.app.screen_commands import (
     ScreenParts,
@@ -1275,6 +1276,7 @@ def _screen(args: argparse.Namespace) -> int:
         open_test=lambda: open_test(home),
         read_screens=lambda: read_screens(args.config),
         open_forget=lambda: open_forget(args.config, home),
+        read_adapters=lambda: read_adapters(home),
         sweep=lambda: asyncio.run(
             sweep_datasets(lambda: sweep_store(args.config), home)
         ),
@@ -1392,6 +1394,15 @@ def open_forget(settings: Path, home: Path) -> ForgetParts | Failure:
         ledger=FileLedger(Path(bench.dir) / "ledger.jsonl"),
         out=sys.stdout,
     )
+
+
+def read_adapters(home: Path) -> tuple[KeptAdapter, ...] | Failure:
+    """Give each kept adapter, with its test and decision from the bench's ledger."""
+    bench = load_bench_settings(BENCH / "bench.toml", Path.home())
+    if isinstance(bench, Failure):
+        return bench
+    ledger = FileLedger(Path(bench.dir) / "ledger.jsonl")
+    return asyncio.run(kept_adapters(home, ledger))
 
 
 def screen_agents(settings: Path) -> ScreenAgents:

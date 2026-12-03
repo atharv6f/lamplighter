@@ -17,6 +17,7 @@ import pytest
 
 from lamplighter.app.code_revision import REPO_ROOT
 from lamplighter.app.main import main, sweep_store
+from lamplighter.app.screen_adapters import KeptAdapter
 from lamplighter.app.screen_commands import (
     BUSY,
     ScreenParts,
@@ -102,6 +103,10 @@ def no_forget() -> ForgetParts | Failure:
     raise AssertionError("no test here forgets an adapter but through its own parts")
 
 
+def no_adapters() -> tuple[KeptAdapter, ...] | Failure:
+    raise AssertionError("no test here lists the adapters but through its own")
+
+
 def made_up_parts(
     tmp_path: Path, uv: Recorded | None = None
 ) -> tuple[ScreenParts, io.StringIO, io.StringIO]:
@@ -120,6 +125,7 @@ def made_up_parts(
         open_test=no_test,
         read_screens=no_screens,
         open_forget=no_forget,
+        read_adapters=no_adapters,
         sweep=lambda: None,
         clock=FakeClock(),
         out=out,
