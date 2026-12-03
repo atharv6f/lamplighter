@@ -5,6 +5,7 @@ from datetime import timedelta
 from zoneinfo import ZoneInfo
 
 from lamplighter.core.event_types import MODEL_REQUEST
+from lamplighter.core.rehearsals import shadow_inbound
 from lamplighter.core.status_text import (
     JOBS_PROBLEM_LINE,
     PRIVATE_JOB,
@@ -20,10 +21,12 @@ from lamplighter.core.status_text import (
     status_text,
     working_of,
 )
+from lamplighter.core.user_message import user_message_payload
 from lamplighter.ports import RUN_END, RUN_STARTED, USER_MESSAGE, Event
 from tests.fake_clock import START
 from tests.run_history import SESSION, History
 from tests.schedule_kit import disabled, job, jobs_file, utc
+from tests.test_job_runs import row_of
 from tests.test_request_moves import UNTIL, closed, waiting
 
 # Chatham is 13 hours and 45 minutes ahead of UTC in its summer.
@@ -235,6 +238,24 @@ def test_a_session_s_job_is_read_from_its_first_message() -> None:
     private = with_job_id(History().start(private=True), "diary")
     assert job_name_of(private) == DIARY
     assert working_of(SESSION, private) == Working(SESSION, 0, private[1].at, DIARY)
+
+
+def test_a_rehearsal_is_named_as_one_and_not_as_its_job() -> None:
+    row = row_of()
+    history = History().start()
+    at = next(i for i, e in enumerate(history.events) if e.type == USER_MESSAGE)
+    history.events[at] = dataclasses.replace(
+        history.events[at],
+        payload=user_message_payload(shadow_inbound(row, "b" * 64)),
+    )
+    found = job_name_of(history.events)
+    assert found == JobName("morning-notes", private=False, rehearsal=True)
+    facts = dataclasses.replace(
+        FACTS, working=Working("0123456789abcdef", 2, "2026-11-26T07:30:00.000Z", found)
+    )
+    assert status_text(facts).splitlines()[1] == (
+        "Working: a rehearsal of job morning-notes, step 2, for 5 min."
+    )
 
 
 def test_a_question_in_a_job_s_session_names_the_job() -> None:

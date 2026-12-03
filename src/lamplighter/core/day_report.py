@@ -4,10 +4,10 @@ The events are handed over one at a time, in log order, from the start of
 the log, and none is kept. What is kept across days is small: the sums of
 each run that has not ended, since a run's line covers all of its replies,
 the model each unanswered request named, since a reply can come on the
-day after its request, and the questions of the day still waiting for
-their ending, since you can answer on the next day. A summary call is a
-step, and its reply is counted with the others. A verdict is counted on
-the day it was saved.
+day after its request, the questions of the day still waiting for
+their ending, since you can answer on the next day, and what names a
+connector call until its result. A summary call is a step, and its reply
+is counted with the others. A verdict is counted on the day it was saved.
 """
 
 from collections import Counter
@@ -15,6 +15,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import cast
 
+from lamplighter.core.connector_grant import is_connector_name, server_of
 from lamplighter.core.event_types import (
     APPROVAL_ANSWERED,
     APPROVAL_ASKED,
@@ -27,6 +28,7 @@ from lamplighter.core.event_types import (
     CONTEXT_TRIMMED,
     MODEL_REQUEST,
     MODEL_RESPONSE,
+    TOOL_INTENT,
     TOOL_RESULT,
 )
 from lamplighter.core.harness_texts import CHECK_NOT_RUN
@@ -37,6 +39,7 @@ from lamplighter.core.saved_facts import (
     token_counts,
     tool_error,
 )
+from lamplighter.core.vetted_name import reply_tool_calls, vetted_tool_name
 from lamplighter.ports import RUN_END, RUN_STARTED, Event, JsonObject
 
 NO_REPLY = (
@@ -100,25 +103,38 @@ class _Run:
 
 @dataclass(slots=True)
 class _Questions:
-    """The questions asked on the day, how each ended, and the day's refusals."""
+    """The questions asked on the day, how each ended, and the day's refusals.
+
+    A rehearsal's questions and the actions it skipped are counted apart:
+    neither was asked of you nor refused by a rule.
+    """
 
     endings: dict[str, str] = field(default_factory=dict[str, str])
-    rules: Counter[str] = field(default_factory=Counter[str])
+    rules: dict[str, str] = field(default_factory=dict[str, str])
     bench: int = 0
     refused: Counter[str] = field(default_factory=Counter[str])
+    rehearsal_no: set[str] = field(default_factory=set[str])
+    skipped: Counter[str] = field(default_factory=Counter[str])
 
     def asked(self, event: Event) -> None:
-        self.endings[str(event.payload.get("approval_id"))] = _STILL_OPEN
-        self.rules[str(event.payload.get("rule_id"))] += 1
+        approval_id = str(event.payload.get("approval_id"))
+        self.endings[approval_id] = _STILL_OPEN
+        self.rules[approval_id] = str(event.payload.get("rule_id"))
 
     def closed(self, event: Event) -> None:
         # A question asked on another day is counted on that day.
         approval_id = str(event.payload.get("approval_id"))
         if approval_id not in self.endings:
             return
-        if event.type == APPROVAL_ANSWERED:
+        by = event.payload.get("answered_by")
+        if event.type == APPROVAL_ANSWERED and by == "shadow":
+            # A rehearsal's question is answered no as it is saved, so it
+            # was never put to you.
+            del self.endings[approval_id], self.rules[approval_id]
+            self.rehearsal_no.add(approval_id)
+        elif event.type == APPROVAL_ANSWERED:
             self.endings[approval_id] = str(event.payload.get("answer"))
-            self.bench += event.payload.get("answered_by") == "bench"
+            self.bench += by == "bench"
         elif event.type == APPROVAL_EXPIRED:
             self.endings[approval_id] = "no answer"
         else:
@@ -130,11 +146,15 @@ class _Questions:
             ended = Counter(self.endings.values())
             split = ", ".join(f"{ending} {ended[ending]}" for ending in _ENDINGS)
             rows.append(f"Questions asked: {len(self.endings)} ({split})")
-            rows.append(f"Asked by rule: {_by_rule(self.rules)}")
+            rows.append(f"Asked by rule: {_by_rule(Counter(self.rules.values()))}")
         if self.bench:
             rows.append(f"Answered by the bench: {self.bench}")
         if self.refused:
             rows.append(f"Refused by rule: {_by_rule(self.refused)}")
+        if self.rehearsal_no:
+            rows.append(f"Answered no in rehearsals: {len(self.rehearsal_no)}")
+        if self.skipped:
+            rows.append(f"Skipped in rehearsals by rule: {_by_rule(self.skipped)}")
         return _section("Questions and refusals", rows)
 
 
@@ -173,6 +193,65 @@ class _Checks:
         )
 
 
+@dataclass(slots=True)
+class _ConnectorCalls:
+    """The day's connector calls, by server and by how each ended.
+
+    A result names only its call's id, so what names the call is kept
+    until the result comes, or the run ends: each intent of a connector
+    tool, and each session's newest reply when it has a connector call.
+    A name counts only when the harness looked the tool up, as a span's
+    does, so a name the model made up counts for no server.
+    """
+
+    replies: dict[str, Event] = field(default_factory=dict[str, Event])
+    intents: dict[str, Event] = field(default_factory=dict[str, Event])
+    outcomes: dict[str, Counter[str]] = field(default_factory=dict[str, Counter[str]])
+
+    def replied(self, reply: Event) -> None:
+        names = [part.get("name") for part in reply_tool_calls(reply)]
+        if any(isinstance(name, str) and is_connector_name(name) for name in names):
+            self.replies[reply.session_id] = reply
+        else:
+            # A session's next reply comes after every result of the last.
+            self.replies.pop(reply.session_id, None)
+
+    def intended(self, intent: Event) -> None:
+        name = intent.payload.get("name")
+        if isinstance(name, str) and is_connector_name(name):
+            self.intents[intent.event_id] = intent
+
+    def ended(self, result: Event, today: bool) -> None:
+        cause = result.cause or ""
+        intent = self.intents.pop(cause, None)
+        reply = self.replies.get(result.session_id)
+        if reply is not None and reply.event_id != cause:
+            reply = None
+        name = vetted_tool_name(() if intent is None else (intent,), result, reply)
+        if not today or name is None or not is_connector_name(name):
+            return
+        how = tool_error(result.payload) or "done"
+        self.outcomes.setdefault(server_of(name), Counter())[how] += 1
+
+    def run_ended(self, ended: Event) -> None:
+        # Every result of a run is saved before its end, so what names a
+        # call of that run is kept no longer: a call run again after a kill
+        # leaves its first intent behind.
+        # A session runs one run at a time, so its kept reply is this run's.
+        self.replies.pop(ended.session_id, None)
+        self.intents = {
+            key: intent
+            for key, intent in self.intents.items()
+            if (intent.session_id, intent.run_id) != (ended.session_id, ended.run_id)
+        }
+
+    def lines(self) -> list[str]:
+        return [
+            f"{server} calls: {_by_rule(counts)}"
+            for server, counts in sorted(self.outcomes.items())
+        ]
+
+
 class DayReport:
     """The counts of one day, built up one event at a time."""
 
@@ -197,6 +276,7 @@ class DayReport:
         self._context: Counter[str] = Counter()
         self._questions = _Questions()
         self._checks = _Checks(audit)
+        self._connectors = _ConnectorCalls()
 
     def count(self, event: Event) -> None:
         """Take the next event of the log into the counts."""
@@ -208,6 +288,8 @@ class DayReport:
             self._reply(event, today, run)
         elif event.type == TOOL_RESULT:
             self._result(event, today, run)
+        elif event.type == TOOL_INTENT:
+            self._connectors.intended(event)
         elif event.type == RUN_END:
             self._run_end(event, today)
         elif event.type == APPROVAL_ASKED and today:
@@ -250,6 +332,14 @@ class DayReport:
         lines += _section("Runs", self._run_lines)
         return lines
 
+    def connector_calls(self) -> list[str]:
+        """Give one line for each server called on the day: its calls by how each ended.
+
+        A call that went well ended `done`. Any other ended with its error
+        word, so a call refused or held back is never counted as done.
+        """
+        return self._connectors.lines()
+
     def _run_of(self, event: Event) -> _Run | None:
         if event.run_id is None:
             return None
@@ -271,6 +361,7 @@ class DayReport:
         cause = reply.cause or ""
         self._unanswered.discard(cause)
         requested = self._requested.pop(cause, None)
+        self._connectors.replied(reply)
         if run is not None:
             run.replies.add(reply)
         if not today:
@@ -285,18 +376,28 @@ class DayReport:
             self._errors[f"model {failure}"] += 1
 
     def _result(self, result: Event, today: bool, run: _Run | None) -> None:
+        self._connectors.ended(result, today)
         if run is not None:
             run.tool_calls += 1
         if not today:
             return
         self._tool_calls += 1
         word = tool_error(result.payload)
-        if word is not None:
+        rule_id = str(result.payload.get("rule_id"))
+        rehearsed = result.payload.get("approval_id") in self._questions.rehearsal_no
+        if word == "shadow_skipped":
+            # A rehearsal's action not done, as it is meant to be: no error.
+            self._questions.skipped[rule_id] += 1
+        elif word == "declined" and rehearsed:
+            # The result of a rehearsal's question its run answered no.
+            pass
+        elif word is not None:
             self._errors[f"tool {word}"] += 1
         if result.payload.get("harness") == "denied":
-            self._questions.refused[str(result.payload.get("rule_id"))] += 1
+            self._questions.refused[rule_id] += 1
 
     def _run_end(self, ended: Event, today: bool) -> None:
+        self._connectors.run_ended(ended)
         run = self._runs.pop((ended.session_id, ended.run_id or ""), None) or _Run()
         if not today:
             return

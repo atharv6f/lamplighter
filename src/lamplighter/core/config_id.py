@@ -3,6 +3,7 @@
 import hashlib
 from collections.abc import Sequence
 
+from lamplighter.core.connector_grant import GrantedSet
 from lamplighter.core.context_settings import ContextSettings
 from lamplighter.core.memory_settings import MemorySettings
 from lamplighter.core.policy import PolicySettings
@@ -26,10 +27,12 @@ def config_id(
     own_files: OwnFiles,
     policy: PolicySettings,
     memory: MemorySettings,
+    connector_sets: Sequence[GrantedSet],
+    preloaded_sets: Sequence[str],
     sub_runs: SubRunSettings,
     offered: Sequence[str],
 ) -> str:
-    """Give the SHA-256 of the saved JSON of the thirteen, as 64 hex characters.
+    """Give the SHA-256 of the saved JSON of the fifteen, as 64 hex characters.
 
     `models` are the settings' model entries, each a record with all its
     fields and its prices, and `routes` the rule table, both in the order of
@@ -47,30 +50,39 @@ def config_id(
     every field in the order of the file, so a changed rule gives a new id.
     `memory` is the whole `[memory]` table. What memory holds is not in
     it, since it changes many times a day: each session records the index
-    it got instead. `sub_runs` is the `[sub_runs]` table, and `offered`
-    the kinds of sub-run a run may start, since each gives the model a
-    tool. A kind's own row is hashed into its child's id, not this one.
+    it got instead. `connector_sets` are the sets a run may load, each with
+    its about and its tools, so a new review that moves a row to another
+    set gives a new id; each tool's entry is in `tools`. `preloaded_sets`
+    names those a run starts with loaded. With no sets the two parts are
+    left out, so the settings of a run with none keep the id they had
+    before there were sets. `sub_runs` is the `[sub_runs]` table, and
+    `offered` the kinds of sub-run a run may start, since each gives the
+    model a tool. A kind's own row is hashed into its child's id, not this
+    one.
 
     A run saves it when it starts, so a run found open under other settings
     after a restart is ended and not carried on. The saved form is hashed,
     and not the canonical one, because a tool's schema may hold a number
     with a decimal point, which the canonical form refuses.
     """
-    text = saved_json(
-        {
-            "models": models,
-            "routes": routes,
-            "run": run,
-            "tools": tools,
-            "tool_settings": tool_settings,
-            "wall": wall,
-            "private": private,
-            "context": context,
-            "own_files": own_files,
-            "policy": policy,
-            "memory": memory,
-            "sub_runs": sub_runs,
-            "offered": offered,
-        }
-    )
+    parts: dict[str, object] = {
+        "models": models,
+        "routes": routes,
+        "run": run,
+        "tools": tools,
+        "tool_settings": tool_settings,
+        "wall": wall,
+        "private": private,
+        "context": context,
+        "own_files": own_files,
+        "policy": policy,
+        "memory": memory,
+        "sub_runs": sub_runs,
+        "offered": offered,
+    }
+    if connector_sets:
+        parts["connector_sets"] = connector_sets
+    if preloaded_sets:
+        parts["preloaded_sets"] = preloaded_sets
+    text = saved_json(parts)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()

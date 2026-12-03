@@ -22,16 +22,36 @@ from lamplighter.ports.channel import Capabilities, Channel
 from lamplighter.ports.check import Check, CheckRef
 from lamplighter.ports.child_tools import ChildStart, ChildTools
 from lamplighter.ports.clock import Clock, utc_text
+from lamplighter.ports.compensator import Compensated, Compensator
 from lamplighter.ports.config_store import (
     ConfigCheck,
     ConfigStore,
     config_record_id,
     is_config_id,
 )
+from lamplighter.ports.connector_server import (
+    ConnectorRow,
+    ConnectorServer,
+    ConnectorSet,
+    HttpServer,
+    NoSignIn,
+    OAuthSignIn,
+    ServerTransport,
+    SignIn,
+    StaticSignIn,
+    StdioServer,
+    UndoRule,
+    definition_hash,
+)
 from lamplighter.ports.conversations import Conversations, check_conversation
+from lamplighter.ports.credential_broker import (
+    CredentialBroker,
+    Freshness,
+    FreshnessReport,
+)
 from lamplighter.ports.derived_ids import (
     approval_code,
-    bench_answer_id,
+    automatic_answer_id,
     closed_answer_out_id,
     closed_out_id,
     effect_key,
@@ -42,6 +62,7 @@ from lamplighter.ports.derived_ids import (
     not_taken_out_id,
     out_id_for,
     session_id_for,
+    shadow_session_id,
     span_id_for,
     sub_session_id,
     trace_id_for,
@@ -121,6 +142,7 @@ from lamplighter.ports.health import HealthCheck
 from lamplighter.ports.id_source import IdSource
 from lamplighter.ports.inbound import (
     JOBS_CHANNEL,
+    SHADOW_CHANNEL,
     SUB_RUN_CHANNEL,
     Inbound,
     Sender,
@@ -232,6 +254,7 @@ from lamplighter.ports.output_id import output_id, read_output_id
 from lamplighter.ports.plain import from_plain, from_stored, to_plain
 from lamplighter.ports.request_check import check_request
 from lamplighter.ports.rollout_check import (
+    candidate_row,
     read_rollout_row,
     refused_rollout_row,
     rollout_row_text,
@@ -274,7 +297,14 @@ from lamplighter.ports.rollout_ledger import (
     WithdrawnMove,
     WithdrawWhy,
 )
-from lamplighter.ports.rollout_state import Rollout, RolloutState, Stage, rollout_state
+from lamplighter.ports.rollout_shape import MOST_REASON
+from lamplighter.ports.rollout_state import (
+    Rollout,
+    RolloutState,
+    Stage,
+    last_made_active,
+    rollout_state,
+)
 from lamplighter.ports.secret_store import NAME_PATTERN, Secret, SecretStore
 from lamplighter.ports.test_rules import RepoEnv, TestRules
 from lamplighter.ports.tool_provider import (
@@ -363,6 +393,23 @@ __all__ = [
     "name_key",
     "protected_paths",
     "tree_problem",
+    "ConnectorRow",
+    "ConnectorServer",
+    "ConnectorSet",
+    "Compensated",
+    "Compensator",
+    "CredentialBroker",
+    "Freshness",
+    "FreshnessReport",
+    "HttpServer",
+    "NoSignIn",
+    "OAuthSignIn",
+    "ServerTransport",
+    "SignIn",
+    "StaticSignIn",
+    "StdioServer",
+    "UndoRule",
+    "definition_hash",
     "Approval",
     "ApprovalKind",
     "CandidateBody",
@@ -399,7 +446,9 @@ __all__ = [
     "WithdrawWhy",
     "WithdrawnMove",
     "read_rollout_row",
+    "candidate_row",
     "refused_rollout_row",
+    "MOST_REASON",
     "rollout_row_text",
     "unreadable_rollout_line",
     "Rollout",
@@ -441,6 +490,8 @@ __all__ = [
     "job_json",
     "job_notice_out_id",
     "job_session_id",
+    "last_made_active",
+    "shadow_session_id",
     "not_taken_out_id",
     "session_id_for",
     "sub_session_id",
@@ -556,6 +607,7 @@ __all__ = [
     "FailureKind",
     "Inbound",
     "JOBS_CHANNEL",
+    "SHADOW_CHANNEL",
     "SUB_RUN_CHANNEL",
     "Inbox",
     "InboxEntry",
@@ -612,7 +664,7 @@ __all__ = [
     "check_resolve",
     "check_undone",
     "check_tail",
-    "bench_answer_id",
+    "automatic_answer_id",
     "closed_answer_out_id",
     "closed_out_id",
     "effect_key",
