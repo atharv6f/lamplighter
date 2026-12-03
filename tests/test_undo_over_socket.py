@@ -1,11 +1,14 @@
 """Tests of the undo command's side of the socket, against a scripted service.
 
-The command runs in a thread of its own, as a second process would, and
-the test's service answers each frame as the script says.
+The service runs in a thread of its own, as a second process would, and
+answers each frame as the script says. The command runs on the main
+thread, as it does from a terminal, where it may take the signals that
+end it.
 """
 
 import asyncio
 import json
+import threading
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -47,17 +50,26 @@ def ran(short_tmp: Path, script: Script, *words: str) -> tuple[Command, int]:
     """Run the command against the scripted service. Give it and its exit code."""
     made = command(short_tmp, "yes")
     made.store_dir.mkdir()
+    loop = asyncio.new_event_loop()
+    listening = threading.Event()
 
-    async def scene() -> int:
+    def serve() -> None:
         path = made.store_dir / SOCKET_FILE
-        server = await asyncio.start_unix_server(script.serve, path)
-        try:
-            return await asyncio.to_thread(made.ran, *words)
-        finally:
-            server.close()
-            await server.wait_closed()
+        server = loop.run_until_complete(asyncio.start_unix_server(script.serve, path))
+        listening.set()
+        loop.run_forever()
+        server.close()
+        loop.run_until_complete(server.wait_closed())
+        loop.close()
 
-    return made, asyncio.run(scene())
+    service = threading.Thread(target=serve)
+    service.start()
+    listening.wait()
+    try:
+        return made, made.ran(*words)
+    finally:
+        loop.call_soon_threadsafe(loop.stop)
+        service.join()
 
 
 def test_the_ask_names_the_scope_and_a_yes_carries_the_shown_hash(
