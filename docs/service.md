@@ -1,6 +1,6 @@
 # The service
 
-The service is the process that runs all day on the Mac. launchd starts it at login and again after a crash. It takes your messages from Telegram and from terminal chats, runs one session at a time, sends the replies, and runs the jobs in `jobs.toml` at their times. This page says how it behaves, and what to do when something goes wrong. The commands are in the README.
+The service is the process that runs all day on the Mac. launchd starts it at login and again after a crash. It takes your messages from Telegram and from terminal chats, runs one chat at a time beside one coding session, sends the replies, and runs the jobs in `jobs.toml` at their times. This page says how it behaves, and what to do when something goes wrong. The commands are in the README.
 
 ## What it reads
 
@@ -16,7 +16,7 @@ A token or URL of the wrong form counts as a missing one. The log says which ite
 
 ## One session at a time
 
-The worker runs one turn of one session at a time. It takes a chat with a message waiting first, then any other session with work waiting, then the job runs by their due times, each group oldest first. A message saved while a job is working gets `Job <id> is running. Your message is saved and will be read when it ends. Send /stop to stop the job.`, once for each job run.
+Two workers run at once: one for chats and jobs, and one for coding sessions, which work in a copy of a repository, so a long coding turn never keeps a chat waiting. Each runs one turn of one session at a time. The first takes a chat with a message waiting first, then any other session with work waiting, then the job runs by their due times, each group oldest first. A message saved while a job is working gets `Job <id> is running. Your message is saved and will be read when it ends. Send /stop to stop the job.`, once for each job run.
 
 The sender sends the outbox's rows in order, one at a time. A send that fails is tried again later, and one that keeps failing is given up and logged. Each row has an id worked out from what it answers, so a reply put in twice, as after a kill, is kept once.
 
