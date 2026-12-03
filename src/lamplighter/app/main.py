@@ -112,6 +112,7 @@ from lamplighter.app.bench_settings import (
     BenchSettings,
     harbor_version,
     load_bench_settings,
+    read_rollout_rule,
 )
 from lamplighter.app.bench_trial import (
     TrialParts,
@@ -151,13 +152,17 @@ from lamplighter.app.connector_file import SERVER_NAME, FileLimits, server_names
 from lamplighter.app.connector_review import LinkFor, ReviewParts, review_command
 from lamplighter.app.connector_servers import ReadyServers, ready_servers
 from lamplighter.app.connector_states import states_needing_you
+from lamplighter.app.folder_writes import writes_done_file
 from lamplighter.app.held_back import HeldBackNotices
 from lamplighter.app.job_ticker import run_limits
 from lamplighter.app.jobs_commands import jobs_check, jobs_list
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.keep_awake import keep_awake
 from lamplighter.app.launchd import AGENTS, run_program
-from lamplighter.app.loop_commands import LoopParts, add_loop_parts, loop_command
+from lamplighter.app.loop_commands import add_loop_parts, loop_command
+from lamplighter.app.loop_parts import LoopParts
+from lamplighter.app.loop_report import LoopReportParts, loop_not_read, loop_section
+from lamplighter.app.loop_settings import read_loop_settings
 from lamplighter.app.memory_command import add_memory_parts, run_memory
 from lamplighter.app.memory_parts import MemoryParts
 from lamplighter.app.memory_probe import ProbeParts, ProbeRequest, run_probes
@@ -438,7 +443,9 @@ def _parser() -> argparse.ArgumentParser:
     service_steps.add_parser("update", help="pull the clone, sync it, and restart")
     service_steps.add_parser("resume", help="leave safe mode, and restart")
     add_bench_parts(commands.add_parser("bench", help="run the bench and the gate"))
-    add_loop_parts(commands.add_parser("loop", help="read and tag the failure cases"))
+    add_loop_parts(
+        commands.add_parser("loop", help="read the failure cases, and propose changes")
+    )
     add_config_parts(
         commands.add_parser("config", help="show the config in use, or use your draft")
     )
@@ -674,6 +681,7 @@ def _day(text: str) -> str:
 
 def _chat(
     config: Config,
+    place: Place,
     session_id: str | None,
     private: bool,
     secrets: SecretStore,
@@ -688,16 +696,16 @@ def _chat(
     _notices(config, key_in_shell)
     redaction = guarded(key)
     clock = SystemClock()
-    models = build_models(config, key, clock)
     parts = chat_parts(
         config,
-        models,
+        place,
+        lambda each: build_models(each, key, clock),
         # A private session is never given a connector: what it reads must
         # not leave this Mac.
-        connector_tooling(
-            config, secrets, redaction.add, builtin_tooling(config, clock, system_web())
-        ),
-        builtin_tooling(config, clock, closed_web()),
+        lambda each, blobs: connector_tooling(
+            each, secrets, redaction.add, builtin_tooling(each, clock, system_web())
+        )(blobs),
+        lambda each, blobs: builtin_tooling(each, clock, closed_web())(blobs),
         trace_sink(config, clock),
         trace_cursor(config),
         sys.stdin.fileno(),
@@ -720,7 +728,7 @@ def _without_draft(
         parts = config_parts(args.config, read_place(args.config))
         return asyncio.run(config_command(args, parts))
     if args.command == "loop":
-        return _loop(args)
+        return _loop(args, KeychainSecrets() if secrets is None else secrets)
     active = _active(args.config)
     if isinstance(active, Failure):
         return _failed(active)
@@ -736,30 +744,50 @@ def _active(settings: Path) -> Config | Failure:
     )
 
 
-def _loop(args: argparse.Namespace) -> int:
+def _loop(args: argparse.Namespace, secrets: SecretStore) -> int:
     settings = load_bench_settings(BENCH / "bench.toml", Path.home())
     if isinstance(settings, Failure):
         return _failed(settings)
-    parts = loop_parts(read_place(args.config), settings)
+    version = harbor_version(BENCH / "harbor" / "uv.lock")
+    if isinstance(version, Failure):
+        return _failed(version)
+    parts = loop_parts(args.config, bench_parts(settings, version, secrets))
     return asyncio.run(loop_command(args, parts))
 
 
-def loop_parts(place: Place, bench: BenchSettings) -> LoopParts:
-    """Build the `loop` commands on the rollout ledger, bench files and terminal.
+def loop_parts(settings: Path, bench: BenchParts) -> LoopParts:
+    """Build the `loop` commands on the ledgers, the store, the bench and terminal.
 
-    The bench folder is made here, as `bench` makes it, since the bench
-    ledger's lock is a file in it. Nothing is made in the store.
+    `settings` is the settings file the command was given. Nothing is made
+    in the store. The key is read from the bench's store of secrets only
+    when a command builds a config's models, and only when one of them is
+    on Anthropic's API, or when `loop try` runs the bench, which reads it
+    as `bench run` does.
     """
-    folder = Path(bench.dir)
-    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    place = read_place(settings)
+    clock = bench.clock
+
+    def models(config: Config) -> ModelSet | Failure:
+        key: Secret | None = None
+        if needs_key(config):
+            found = bench.secrets.get(KEY_NAME)
+            if isinstance(found, Failure):
+                return dataclasses.replace(found, message=key_refusal(found))
+            key = found
+        guarded(key)
+        return build_models(config, key, clock)
+
     return LoopParts(
         rollout=rollout_ledger(place.store.dir),
-        bench_ledger=FileLedger(folder / "ledger.jsonl"),
-        jobs=harbor_jobs(folder),
-        root=REPO_ROOT,
-        clock=SystemClock(),
+        configs=config_store(place.store.dir),
+        settings_file=settings,
+        place=place,
+        models=models,
+        bench=bench,
+        clock=clock,
         ids=SystemIds(),
         revision=code_revision(REPO_ROOT),
+        ask=_terminal_question if sys.stdin.isatty() else None,
         out=sys.stdout,
         errors=sys.stderr,
     )
@@ -782,6 +810,8 @@ def config_parts(settings: Path, place: Place) -> ConfigParts:
     """
     return ConfigParts(
         settings=settings,
+        own_dir=Path(place.own_dir),
+        writes_done=writes_done_file(place.store.dir),
         configs=config_store(place.store.dir),
         rollout=rollout_ledger(place.store.dir),
         clock=SystemClock(),
@@ -793,7 +823,9 @@ def config_parts(settings: Path, place: Place) -> ConfigParts:
     )
 
 
-def _service(config: Config, secrets: SecretStore, key_in_shell: bool) -> int:
+def _service(
+    config: Config, place: Place, secrets: SecretStore, key_in_shell: bool
+) -> int:
     key: Secret | None = None
     if needs_key(config):
         key = _key(secrets)
@@ -811,10 +843,9 @@ def _service(config: Config, secrets: SecretStore, key_in_shell: bool) -> int:
         return EXIT_STORE
     _notices(config, key_in_shell)
     clock = SystemClock()
-    # The clients are not closed: the process ends as the service does,
-    # as a chat's does.
-    models = build_models(config, key, clock)
-    parts = service_parts(config, models, secrets, token, ping_url, redaction, clock)
+    parts = service_parts(
+        config, place, key, secrets, token, ping_url, redaction, clock
+    )
     return serve(config, parts)
 
 
@@ -880,7 +911,8 @@ def _read(secrets: SecretStore, name: str) -> Secret | None:
 
 def service_parts(
     config: Config,
-    models: ModelSet,
+    place: Place,
+    key: Secret | None,
     secrets: SecretStore,
     token: Secret | None,
     ping_url: Secret | None,
@@ -889,8 +921,11 @@ def service_parts(
 ) -> ServiceParts:
     """Build the service on the SQLite store, Telegram and the tools.
 
-    Its chats that are not private get your reviewed connectors too, whose
-    sign-ins the broker reads from `secrets`.
+    Each config's models are built with `key`, and with none their API
+    models are left out. The clients are not closed: the process ends as
+    the service does, as a chat's does. Its chats that are not private get
+    your reviewed connectors too, whose sign-ins the broker reads from
+    `secrets`.
     """
 
     def open_stores(folder: Path) -> ServiceStores | Failure:
@@ -914,12 +949,13 @@ def service_parts(
         return SocketTerminals(folder / SOCKET_FILE, clock, ids, os.getuid())
 
     return ServiceParts(
-        models=models.clients,
-        health=models.health,
-        tooling=connector_tooling(
-            config, secrets, redaction.add, builtin_tooling(config, clock, system_web())
+        models=lambda each: build_models(each, key, clock),
+        tooling=lambda each, blobs: connector_tooling(
+            each, secrets, redaction.add, builtin_tooling(each, clock, system_web())
+        )(blobs),
+        private_tooling=lambda each, blobs: builtin_tooling(each, clock, closed_web())(
+            blobs
         ),
-        private_tooling=builtin_tooling(config, clock, closed_web()),
         job_tools=lambda ledger, zone: JobProposals(
             Path(config.store.dir), zone, run_limits(config), ledger
         ),
@@ -935,6 +971,10 @@ def service_parts(
         cursor=trace_cursor(config),
         code_revision=code_revision(REPO_ROOT),
         pid=os.getpid(),
+        rollout=rollout_ledger(config.store.dir),
+        rollout_rule=read_rollout_rule(REPO_ROOT / "bench" / "rollout_rule.toml"),
+        configs=config_store(config.store.dir),
+        place=place,
     )
 
 
@@ -978,13 +1018,14 @@ def _keyed(
         # No key is read: the connectors' own sign-ins are their secrets.
         return asyncio.run(_connectors(args, config, store))
     if args.command == "chat":
-        return _chat(config, args.session, args.private, store, key_in_shell)
+        place = read_place(args.config)
+        return _chat(config, place, args.session, args.private, store, key_in_shell)
     if args.command == "memory":
         return _memory(args, config, store, key_in_shell)
     if args.command == "telegram":
         return _telegram_pair(config, args.zone, store)
     if args.command == "service" and args.action == "run":
-        return _service(config, store, key_in_shell)
+        return _service(config, read_place(args.config), store, key_in_shell)
     if args.command == "service":
         # Only the running service reads the Keychain.
         return _service_command(args, config)
@@ -1332,9 +1373,10 @@ def tool_entries(config: Config) -> tuple[ToolEntry, ...]:
 
 def chat_parts(
     config: Config,
-    models: ModelSet,
-    tooling: Callable[[BlobStore], Tooling],
-    private_tooling: Callable[[BlobStore], Tooling],
+    place: Place,
+    models: Callable[[Config], ModelSet],
+    tooling: Callable[[Config, BlobStore], Tooling],
+    private_tooling: Callable[[Config, BlobStore], Tooling],
     sink: TraceSink,
     cursor: TraceCursor,
     reader: int,
@@ -1348,7 +1390,9 @@ def chat_parts(
     The chat sends the spans of its log to `sink`, and keeps how far it got
     in `cursor`. Every run saves `revision` as the code that made it. A
     private session's tools are built by `private_tooling`. The stores
-    scrub the forms of `redaction` out of every value they save.
+    scrub the forms of `redaction` out of every value they save. A run on
+    a stored config builds that config's models and tools with `models`
+    and `tooling`, on this Mac's `place`.
     """
     clock = SystemClock()
     ids = SystemIds()
@@ -1360,19 +1404,21 @@ def chat_parts(
         return TerminalChannel(session_id, clock, ids, reader, writer)
 
     return ChatParts(
-        models.clients,
-        models.health,
-        tooling,
-        private_tooling,
-        clock,
-        ids,
-        open_stores,
-        terminal,
-        writer,
-        errors,
-        sink,
-        cursor,
-        revision,
+        models=models,
+        tooling=tooling,
+        private_tooling=private_tooling,
+        clock=clock,
+        ids=ids,
+        open_stores=open_stores,
+        terminal=terminal,
+        writer=writer,
+        errors=errors,
+        sink=sink,
+        cursor=cursor,
+        code_revision=revision,
+        rollout=rollout_ledger(config.store.dir),
+        configs=config_store(config.store.dir),
+        place=place,
     )
 
 
@@ -1563,7 +1609,7 @@ def measure_parts(settings: BenchSettings, version: str) -> MeasureParts:
         return stores if isinstance(stores, Failure) else (stores.log, stores.close)
 
     bakeoff = BakeoffParts(
-        bench=bench_parts(settings, version),
+        bench=bench_parts(settings, version, KeychainSecrets()),
         models=lambda config: build_models(config, None, clock),
         chat_ids=lambda config: chat_config_ids(config, clock),
         rebuild=rebuild_of,
@@ -1629,7 +1675,8 @@ def _bench(args: argparse.Namespace) -> int:
     version = harbor_version(BENCH / "harbor" / "uv.lock")
     if isinstance(version, Failure):
         return _failed(version)
-    return asyncio.run(bench_command(bench_parts(settings, version), args, args.config))
+    parts = bench_parts(settings, version, KeychainSecrets())
+    return asyncio.run(bench_command(parts, args, args.config))
 
 
 def _checks(args: argparse.Namespace) -> int:
@@ -1742,11 +1789,13 @@ def check_wall(config: Config, clock: Clock) -> CheckWall:
     return wall
 
 
-def bench_parts(settings: BenchSettings, version: str) -> BenchParts:
+def bench_parts(
+    settings: BenchSettings, version: str, secrets: SecretStore
+) -> BenchParts:
     """Build the bench command on Harbor, the ledger file, this checkout and terminal.
 
     The bench folder is made here, so that the ledger and the job folders
-    have somewhere to go.
+    have somewhere to go. The harness's key is read from `secrets`.
     """
     folder = Path(settings.dir)
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -1762,7 +1811,7 @@ def bench_parts(settings: BenchSettings, version: str) -> BenchParts:
         portable_id=settings_portable_id,
         configs=config_store,
         environ=os.environ,
-        secrets=KeychainSecrets(),
+        secrets=secrets,
         user=(os.getuid(), os.getgid()),
         out=sys.stdout,
         errors=sys.stderr,
@@ -1826,7 +1875,8 @@ async def _store_command(
     if args.command == "report":
         day = args.day or clock.now().date().isoformat()
         states = await _connector_states(config, secrets)
-        return await _report(log, config, SqliteJobLedger(connection), day, states)
+        ledger = SqliteJobLedger(connection)
+        return await _report(log, config, ledger, day, states, args.config)
     if args.command == "jobs":
         ledger = SqliteJobLedger(connection)
         folder, limits = Path(config.store.dir), run_limits(config)
@@ -1972,6 +2022,7 @@ async def _report(
     ledger: SqliteJobLedger,
     day: str,
     connectors: list[str] | None,
+    settings: Path,
 ) -> int:
     # The report writes no item, so it needs no scan's wrapping. Reading the
     # store makes its memory folders if they are missing, and nothing else.
@@ -1980,9 +2031,36 @@ async def _report(
     lines = await day_lines(log, memory, ledger, day, audit, connectors)
     if isinstance(lines, Failure):
         return _failed(lines)
-    for line in lines:
+    loop = await _loop_lines(log, config, ledger, day, settings)
+    for line in [*lines, *loop]:
         print(line)
     return 0
+
+
+async def _loop_lines(
+    log: SqliteEventLog,
+    config: Config,
+    ledger: SqliteJobLedger,
+    day: str,
+    settings: Path,
+) -> list[str]:
+    # The bench's ledger and trials hold the loop's experiments and cases.
+    # `_audit_line` has made the bench's folder by now, or said why not.
+    bench = load_bench_settings(BENCH / "bench.toml", Path.home())
+    if isinstance(bench, Failure):
+        return loop_not_read(bench.message)
+    folder = Path(bench.dir)
+    parts = LoopReportParts(
+        rollout=rollout_ledger(config.store.dir),
+        bench_ledger=FileLedger(folder / "ledger.jsonl"),
+        bench_jobs=harbor_jobs(folder),
+        root=REPO_ROOT,
+        settings=read_loop_settings(settings),
+        rule=read_rollout_rule(REPO_ROOT / "bench" / "rollout_rule.toml"),
+        jobs=ledger,
+        log=log,
+    )
+    return await loop_section(parts, day)
 
 
 async def _audit_line(day: str) -> str | None:

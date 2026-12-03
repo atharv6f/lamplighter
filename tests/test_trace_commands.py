@@ -315,10 +315,19 @@ def test_the_report_prints_the_day_from_the_store(
         "Runs ended: 3 (1 done, 1 failed, 1 limit)",
         "Steps: 5",
     ]
-    assert len(lines) == 27
+    assert len(lines) == 33
     assert "Questions and refusals: none" in lines
     # No memory was proposed that day, and the store holds nothing.
-    assert lines[-1] == "Memory: none"
+    assert lines[-7] == "Memory: none"
+    # The loop has done nothing yet.
+    assert lines[-6:] == [
+        "Loop:",
+        "  In use: no config yet.",
+        "  Candidate: none.",
+        "  Held-out uses: 0 in all, 0 this month of 4, 0 since the last refresh of 10.",
+        "  Loop spend this month: $0.00 of $40.",
+        "  Failure cases not tagged: 0.",
+    ]
     # No label was ever kept, so the audit is due.
     start = lines.index("Checks:")
     assert lines[start + 1] == "  The weekly audit is due: lamplighter audit"
@@ -483,7 +492,10 @@ def test_a_bench_ledger_that_cannot_be_read_is_said_in_the_report(
     lines = capsys.readouterr().out.splitlines()
     (said,) = [line for line in lines if "audit" in line]
     assert said.startswith("  The weekly audit could not be checked: ")
-    assert len(lines) == 27
+    # The loop reads the same ledger, and says so too.
+    assert lines[-2] == "Loop:"
+    assert lines[-1].startswith("  It could not be read: ")
+    assert len(lines) == 29
 
 
 @pytest.mark.parametrize(

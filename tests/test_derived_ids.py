@@ -5,7 +5,7 @@ import re
 
 from lamplighter.ports import (
     approval_code,
-    bench_answer_id,
+    automatic_answer_id,
     canonical_json,
     closed_answer_out_id,
     closed_out_id,
@@ -77,11 +77,11 @@ def test_a_closing_notice_id_is_worked_out_from_the_question() -> None:
     assert closed_out_id("demo-session", 12) != out_id_for("demo-session", 12)
 
 
-def test_the_bench_answer_id_is_worked_out_from_the_question_alone() -> None:
-    assert bench_answer_id("made-up-approval") == (
+def test_the_automatic_answer_id_is_worked_out_from_the_question_alone() -> None:
+    assert automatic_answer_id("made-up-approval") == (
         "23cb0b0d23e45f922f1b18b724121ffd36581724491bbbf00a4d14aaff3d38b6"
     )
-    assert bench_answer_id("made-up-approval") != inbound_event_id(
+    assert automatic_answer_id("made-up-approval") != inbound_event_id(
         "bench", "made-up-approval"
     )
 

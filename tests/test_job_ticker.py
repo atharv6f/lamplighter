@@ -3,7 +3,7 @@
 import asyncio
 import dataclasses
 import logging
-from collections.abc import Coroutine
+from collections.abc import Coroutine, Mapping
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -18,6 +18,7 @@ from lamplighter.adapters.in_memory import (
     InMemoryOutbox,
 )
 from lamplighter.app.chat import Connectors, run_spec
+from lamplighter.app.config_record import config_record
 from lamplighter.app.job_ticker import (
     JOBS_FILE,
     LAST_GOOD_FILE,
@@ -35,6 +36,7 @@ from lamplighter.ports import (
     Failure,
     Freshness,
     FreshnessReport,
+    HealthCheck,
     Inbound,
     JobLimits,
     NewEvent,
@@ -42,6 +44,7 @@ from lamplighter.ports import (
     Outbound,
     Secret,
     ToolEntry,
+    config_record_id,
     job_notice_out_id,
     out_id_for,
 )
@@ -118,8 +121,13 @@ class Jobs:
         self.outbox = InMemoryOutbox(self.clock, MOST)
         self.log = InMemoryEventLog(UPCASTERS, MOST)
         self.health = Health(up)
+        # What the config a private job would run on gives, by test.
+        self.local: dict[str, HealthCheck] | Failure = {"local": self.health}
         self.told: list[str] = []
         self.woken = 0
+        # Each row a start asked to rehearse, and what the asking gives.
+        self.rehearsed: list[OccurrenceRow] = []
+        self.rehearsal: Failure | None = None
         self.ticker = JobTicker(
             JobParts(
                 folder=folder,
@@ -129,12 +137,20 @@ class Jobs:
                 log=self.log,
                 clock=self.clock,
                 limits=LIMITS,
-                local_models={"local": self.health},
+                local_models=self.local_models,
                 tell=self.tell,
                 wake=self.wake,
+                rehearse=self.rehearse,
                 connectors=lambda: self.connectors,
             )
         )
+
+    async def rehearse(self, row: OccurrenceRow) -> Failure | None:
+        self.rehearsed.append(row)
+        return self.rehearsal
+
+    async def local_models(self) -> Mapping[str, HealthCheck] | Failure:
+        return self.local
 
     async def tell(self, text: str) -> None:
         self.told.append(text)
@@ -226,6 +242,32 @@ def test_a_kill_between_the_claim_and_the_brief_puts_it_at_the_next_tick(
     jobs.tick()
     pending = run(jobs.inbox.pending())
     assert not isinstance(pending, Failure) and len(pending) == 1
+
+
+def test_a_starting_run_asks_for_its_rehearsal_before_its_brief(
+    tmp_path: Path,
+) -> None:
+    jobs = Jobs(tmp_path)
+    jobs.write(HEAD + EVERY)
+    started(jobs)
+    jobs.at(5)
+    jobs.rehearsal = Failure(
+        kind="unavailable", effect="none", message="x", source="test"
+    )
+    assert run(jobs.ticker.tick()) == jobs.rehearsal
+    (row,) = jobs.rows()
+    assert jobs.rehearsed == [row]
+    # A rehearsal that could not be put holds the brief back, and the next
+    # tick asks for both again.
+    assert run(jobs.inbox.pending()) == ()
+    jobs.rehearsal = None
+    jobs.tick()
+    assert jobs.rehearsed == [row, row]
+    pending = run(jobs.inbox.pending())
+    assert not isinstance(pending, Failure) and len(pending) == 1
+    # A run that has its brief asks for no rehearsal again.
+    jobs.tick()
+    assert jobs.rehearsed == [row, row]
 
 
 def test_a_private_job_with_the_local_model_down_is_refused_and_says_so(
@@ -422,6 +464,31 @@ def test_a_private_job_with_the_local_model_up_runs(tmp_path: Path) -> None:
     assert entry.inbound.private
 
 
+def test_a_private_job_asks_the_local_models_of_its_config_at_its_start(
+    tmp_path: Path,
+) -> None:
+    jobs = Jobs(tmp_path, up=False)
+    # The config in use now has another local model, which is up.
+    jobs.local = {"other": Health(True)}
+    jobs.write(HEAD + PRIVATE)
+    started(jobs)
+    jobs.at(5)
+    jobs.tick()
+    pending = run(jobs.inbox.pending())
+    assert not isinstance(pending, Failure) and len(pending) == 1
+
+
+def test_a_failure_reading_the_local_models_ends_the_tick(tmp_path: Path) -> None:
+    jobs = Jobs(tmp_path)
+    gone = Failure(kind="unavailable", effect="none", message="Gone.", source="m")
+    jobs.local = gone
+    jobs.write(HEAD + PRIVATE)
+    started(jobs)
+    jobs.at(5)
+    assert run(jobs.ticker.tick()) == gone
+    assert run(jobs.inbox.pending()) == ()
+
+
 def test_a_failing_file_is_told_once_and_the_last_good_stays_in_force(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -567,6 +634,19 @@ def test_a_job_s_runs_keep_its_budgets_and_its_wait(tmp_path: Path) -> None:
     assert (settings.run.max_steps, settings.run.max_seconds) == (7, 60)
     assert settings.run.max_micro_dollars == 250_000
     assert settings.run.model_max_output == config.run.model_max_output
+
+
+def test_a_job_s_runs_keep_the_portable_id_of_the_config_they_run_on(
+    tmp_path: Path,
+) -> None:
+    # A later run of the job's session is built from the id its first run
+    # saved, so it must be the id of a config the store holds or would.
+    config = service_config(tmp_path)
+    row = job_row("max_steps = 7", "wait_hours = 3")
+    own = config_record_id(config_record(config))
+    assert job_settings(config, row).stored_as == own
+    stored = dataclasses.replace(config, stored_as="d" * 64)
+    assert job_settings(stored, row).stored_as == "d" * 64
 
 
 def test_a_job_s_budgets_never_pass_the_run_settings_now_in_force(

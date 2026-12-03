@@ -10,7 +10,7 @@ from lamplighter.core.policy import Rule
 from lamplighter.core.route_table import NamedModel, Route
 from lamplighter.ports import JsonObject
 
-type RunKind = Literal["chat", "trial"]
+type RunKind = Literal["chat", "trial", "shadow"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,7 +67,8 @@ class RunSpec:
     `approval_ms` how long a question to you stays open. `protected` are
     the absolute paths no change may touch, and `work_dir` the folder a
     relative target is joined to. `kind` says whether you answer the
-    questions at a chat, or the bench answers them in a trial.
+    questions at a chat, or the bench answers them in a trial, or the run
+    is a shadow rehearsal of a candidate config, which changes nothing.
 
     `memory` is the memory settings when memory is on, and None when it is
     off. With it on, a session's first run saves the memory index it gets.

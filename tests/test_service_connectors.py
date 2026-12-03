@@ -7,6 +7,7 @@ from pathlib import Path
 from lamplighter.adapters import FakeSecrets, ScriptedReply, ScriptedTool, ScriptedTools
 from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.app.chat import Connectors, Tooling
+from lamplighter.app.config import Config
 from lamplighter.app.held_back import HeldBackNotices
 from lamplighter.app.job_ticker import JOBS_FILE
 from lamplighter.app.joined_tools import JoinedTools
@@ -23,12 +24,13 @@ from lamplighter.ports import (
     ToolSpec,
 )
 from tests.fake_clock import FakeClock
-from tests.model_by_request import ModelByRequest, assistant_turns, model_set
+from tests.model_by_request import assistant_turns
 from tests.redaction_kit import NO_SECRETS
 from tests.service_kit import (
     Served,
     answers,
     ended,
+    place_of,
     sent_starting,
     served,
     stop_politely,
@@ -74,8 +76,8 @@ def with_notes(
     )
     plain = made.parts.tooling
 
-    def tooling(blobs: BlobStore) -> Tooling:
-        base = plain(blobs)
+    def tooling(each: Config, blobs: BlobStore) -> Tooling:
+        base = plain(each, blobs)
         return dataclasses.replace(
             base,
             tools=JoinedTools(base.tools, connector),
@@ -121,12 +123,19 @@ def test_a_set_too_large_to_load_is_never_offered_to_a_service_chat(
 def test_main_gives_the_service_s_chats_your_reviewed_servers(tmp_path: Path) -> None:
     config = with_folders(tmp_path, copy_text())
     Path(config.tools.work_dir).mkdir(parents=True)
-    models = model_set(config, ModelByRequest(answers_once, FakeClock()))
     built = service_parts(
-        config, models, FakeSecrets({}), None, None, NO_SECRETS, FakeClock()
+        config,
+        place_of(config),
+        None,
+        FakeSecrets({}),
+        None,
+        None,
+        NO_SECRETS,
+        FakeClock(),
     )
     blobs = InMemoryBlobStore(10)
-    tooling, private = built.tooling(blobs), built.private_tooling(blobs)
+    tooling = built.tooling(config, blobs)
+    private = built.private_tooling(config, blobs)
     assert "notes__list_notes" in [e.spec.name for e in tooling.tools.list_tools()]
     assert tooling.connectors.sets != ()
     # A job's start asks the broker about the servers that need a sign-in.
@@ -139,10 +148,6 @@ def test_main_gives_the_service_s_chats_your_reviewed_servers(tmp_path: Path) ->
     assert not any("__" in e.spec.name for e in private.tools.list_tools())
     assert private.connectors.sets == ()
     asyncio.run(closed(tooling))
-
-
-def answers_once(request: ModelRequest) -> ScriptedReply:
-    return ScriptedReply((TextPart("Answer 1."),), "end")
 
 
 def test_a_service_job_runs_with_the_tool_it_names_loaded_from_the_start(
@@ -192,9 +197,9 @@ def test_a_close_past_its_bound_kills_the_local_programs_and_still_exits_0(
     made = served(short_tmp)
     plain = made.parts.tooling
 
-    def tooling(blobs: BlobStore) -> Tooling:
+    def tooling(each: Config, blobs: BlobStore) -> Tooling:
         return dataclasses.replace(
-            plain(blobs),
+            plain(each, blobs),
             connectors=Connectors(
                 close=never_closes, kill=lambda: killed.append("killed")
             ),

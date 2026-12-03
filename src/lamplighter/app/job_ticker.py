@@ -16,6 +16,7 @@ from zoneinfo import ZoneInfo
 from lamplighter.adapters.drive import replace_flushed
 from lamplighter.app.chat import Connectors, Tooling, run_spec
 from lamplighter.app.config import Config
+from lamplighter.app.config_record import config_record
 from lamplighter.core import (
     NO_JOBS,
     JobsReading,
@@ -43,6 +44,7 @@ from lamplighter.ports import (
     Outbound,
     Outbox,
     ScheduledJob,
+    config_record_id,
     job_notice_out_id,
     utc_text,
 )
@@ -72,10 +74,12 @@ _log = logging.getLogger(__name__)
 class JobParts:
     """What the jobs are read from, written to and started through.
 
-    `folder` is the store's, which holds the jobs file. `local_models` are
-    the health checks of the models that stay on this Mac, which a private
-    job needs. `tell` sends a service notice to Telegram, and `wake` wakes
-    the worker and the sender once a tick has put work in. `connectors`
+    `folder` is the store's, which holds the jobs file. `local_models()`
+    gives the health checks of the models that stay on this Mac in the
+    config a private job would run on now, one of which it needs. `tell`
+    sends a service notice to Telegram, and `wake` wakes the worker and the
+    sender once a tick has put work in. `rehearse(row)` puts the rehearsal
+    of an occurrence whose run starts, when one is wanted. `connectors`
     gives the connectors the service's chats hold now, none until its
     tools are built.
     """
@@ -87,9 +91,10 @@ class JobParts:
     log: EventLog
     clock: Clock
     limits: JobLimits
-    local_models: Mapping[str, HealthCheck]
+    local_models: Callable[[], Awaitable[Mapping[str, HealthCheck] | Failure]]
     tell: Callable[[str], Awaitable[None]]
     wake: Callable[[], None]
+    rehearse: Callable[[OccurrenceRow], Awaitable[Failure | None]]
     connectors: Callable[[], Connectors] = Connectors
 
 
@@ -231,18 +236,27 @@ class JobTicker:
             # A kill came between the notice and the move: finish the
             # refusal it told, even if the model has come up since.
             return await self._move_refused(row, told)
-        refusal = await self._refusal(row, job)
+        refusal = await self._refusal(job)
+        if isinstance(refusal, Failure):
+            return refusal
         if refusal is not None:
             return await self._refuse(row, *refusal)
+        # The rehearsal goes in before the brief, so a kill between them
+        # puts it again with the brief at the next tick.
+        rehearsed = await parts.rehearse(row)
+        if rehearsed is not None:
+            return rehearsed
         accepted = await parts.inbox.accept(job_inbound(row))
         return accepted if isinstance(accepted, Failure) else None
 
-    async def _refusal(
-        self, row: OccurrenceRow, job: ScheduledJob
-    ) -> tuple[str, str] | None:
+    async def _refusal(self, job: ScheduledJob) -> tuple[str, str] | Failure | None:
         # The reason a job may not start now, and the words that say why.
-        if job.private and not await self._local_model_answers():
-            return "local_model_down", LOCAL_MODEL_DOWN
+        if job.private:
+            answers = await self._local_model_answers()
+            if isinstance(answers, Failure):
+                return answers
+            if not answers:
+                return "local_model_down", LOCAL_MODEL_DOWN
         if not job.connector_tools:
             return None
         connectors = self._parts.connectors()
@@ -284,8 +298,11 @@ class JobTicker:
                 )
         return None
 
-    async def _local_model_answers(self) -> bool:
-        for check in self._parts.local_models.values():
+    async def _local_model_answers(self) -> bool | Failure:
+        checks = await self._parts.local_models()
+        if isinstance(checks, Failure):
+            return checks
+        for check in checks.values():
             if await check.health() is None:
                 return True
         return False
@@ -378,7 +395,8 @@ def job_settings(config: Config, row: OccurrenceRow) -> Config:
     so a change to the jobs file never changes a run already claimed. A
     budget is never above the run setting in force: the row holds the
     setting of when it was written, which may since have been lowered.
-    The wait is in the config id, as every run setting is.
+    The wait is in the config id, as every run setting is. The portable id
+    stays the given config's.
     """
     job, _ = job_of(row)
     limits = config.run
@@ -389,7 +407,10 @@ def job_settings(config: Config, row: OccurrenceRow) -> Config:
         max_micro_dollars=min(job.max_micro_dollars, limits.max_micro_dollars),
     )
     policy = dataclasses.replace(config.policy, approval_minutes=job.wait_hours * 60)
-    return dataclasses.replace(config, run=run, policy=policy)
+    # The job runs on the config it was given, so its runs save that
+    # config's portable id, which a later run of the session is built from.
+    own = config.stored_as or config_record_id(config_record(config))
+    return dataclasses.replace(config, run=run, policy=policy, stored_as=own)
 
 
 def job_spec(

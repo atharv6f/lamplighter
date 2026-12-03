@@ -14,6 +14,7 @@ _FOUND_FIRST = (
     "declined",
     "expired",
     "superseded",
+    "shadow_skipped",
 )
 
 
@@ -26,7 +27,7 @@ def vetted_tool_name(
     anything. An intent is written only for a tool the harness found. With
     no intent, the harness looked the tool up before it answered when the
     result has no harness word, the word `arguments_invalid`, or one of the
-    four words of a decision or a question, and the name
+    five words of a decision or a question, and the name
     is taken from the reply only when exactly one call of it has the id.
     A message that sets a question aside answers every open call of the
     reply `superseded`, and the harness had looked up only the one that

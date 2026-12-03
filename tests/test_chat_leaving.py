@@ -10,14 +10,15 @@ import os
 import signal
 import subprocess
 import time
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 from pathlib import Path
 
 import pytest
 
 from lamplighter.adapters import CountingIds, FakeExecutor, TerminalChannel
-from lamplighter.app.chat import LEAVE_CODE, LEAVING, Connectors, leave_now
+from lamplighter.app.chat import LEAVE_CODE, LEAVING, leave_now
 from lamplighter.ports import ExecResult
+from tests.chat_child import KILLS
 from tests.contract.test_executor import is_alive_here as is_alive
 from tests.fake_clock import FakeClock
 from tests.group_kill import kill_group
@@ -27,7 +28,20 @@ from tests.pty_terminal import SECONDS, piped
 @pytest.fixture
 def chat(tmp_path: Path) -> Iterator[subprocess.Popen[bytes]]:
     """A chat running the long command, and nothing of it left after the test."""
-    child = piped(tmp_path / "store", "long_command", b"Run a long command.\n")
+    with _running(tmp_path, "long_command") as child:
+        yield child
+
+
+@pytest.fixture
+def promoted_chat(tmp_path: Path) -> Iterator[subprocess.Popen[bytes]]:
+    """The same, with the command run by a config made active before the start."""
+    with _running(tmp_path, "promoted_long_command") as child:
+        yield child
+
+
+@contextlib.contextmanager
+def _running(tmp_path: Path, behaviour: str) -> Generator[subprocess.Popen[bytes]]:
+    child = piped(tmp_path / "store", behaviour, b"Run a long command.\n")
     try:
         yield child
     finally:
@@ -69,6 +83,21 @@ def test_a_kill_or_a_closed_terminal_kills_the_running_command_first(
     assert not is_alive(child)
 
 
+def test_a_kill_kills_the_command_of_a_config_built_after_the_start(
+    tmp_path: Path, promoted_chat: subprocess.Popen[bytes]
+) -> None:
+    shell, child = _pids(tmp_path / "store-work")
+    os.kill(promoted_chat.pid, signal.SIGTERM)
+    _, errors = promoted_chat.communicate(timeout=SECONDS)
+    assert promoted_chat.returncode == 128 + signal.SIGTERM, errors
+    assert not is_alive(shell)
+    assert not is_alive(child)
+    # Each config's tools have an executor of their own: the one the chat
+    # started on, and the one its run took. Each was told to kill.
+    told = (tmp_path / "store" / KILLS).read_text().split()
+    assert len(set(told)) == 2
+
+
 def test_a_command_outlives_a_kill_the_chat_cannot_answer(
     tmp_path: Path, chat: subprocess.Popen[bytes]
 ) -> None:
@@ -94,12 +123,8 @@ def test_leaving_at_once_kills_every_command_then_leaves_with_its_code(
     screen = io.StringIO()
     terminal = TerminalChannel("sess-a", FakeClock(), CountingIds(), 0, screen)
     monkeypatch.setattr(os, "_exit", left)
-    killed: list[str] = []
-    connectors = Connectors(kill=lambda: killed.append("servers"))
     with pytest.raises(_Left) as leaving:
-        leave_now(terminal, executor, connectors)
+        leave_now(terminal, executor.kill_all)
     assert leaving.value.args == (LEAVE_CODE,)
     assert executor.killed_all == 1
-    # A local connector server is in a session of its own too.
-    assert killed == ["servers"]
     assert LEAVING in screen.getvalue()

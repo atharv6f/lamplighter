@@ -69,11 +69,11 @@ def undoing_tooling_for(
 
 
 def with_connectors(
-    build: Callable[[BlobStore], Tooling], connectors: Connectors
-) -> Callable[[BlobStore], Tooling]:
+    build: Callable[[Config, BlobStore], Tooling], connectors: Connectors
+) -> Callable[[Config, BlobStore], Tooling]:
     """Give the tools of `build`, holding `connectors` in place of their own."""
 
-    def built(blobs: BlobStore) -> Tooling:
-        return dataclasses.replace(build(blobs), connectors=connectors)
+    def built(config: Config, blobs: BlobStore) -> Tooling:
+        return dataclasses.replace(build(config, blobs), connectors=connectors)
 
     return built

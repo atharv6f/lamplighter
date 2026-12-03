@@ -103,25 +103,38 @@ class _Run:
 
 @dataclass(slots=True)
 class _Questions:
-    """The questions asked on the day, how each ended, and the day's refusals."""
+    """The questions asked on the day, how each ended, and the day's refusals.
+
+    A rehearsal's questions and the actions it skipped are counted apart:
+    neither was asked of you nor refused by a rule.
+    """
 
     endings: dict[str, str] = field(default_factory=dict[str, str])
-    rules: Counter[str] = field(default_factory=Counter[str])
+    rules: dict[str, str] = field(default_factory=dict[str, str])
     bench: int = 0
     refused: Counter[str] = field(default_factory=Counter[str])
+    rehearsal_no: set[str] = field(default_factory=set[str])
+    skipped: Counter[str] = field(default_factory=Counter[str])
 
     def asked(self, event: Event) -> None:
-        self.endings[str(event.payload.get("approval_id"))] = _STILL_OPEN
-        self.rules[str(event.payload.get("rule_id"))] += 1
+        approval_id = str(event.payload.get("approval_id"))
+        self.endings[approval_id] = _STILL_OPEN
+        self.rules[approval_id] = str(event.payload.get("rule_id"))
 
     def closed(self, event: Event) -> None:
         # A question asked on another day is counted on that day.
         approval_id = str(event.payload.get("approval_id"))
         if approval_id not in self.endings:
             return
-        if event.type == APPROVAL_ANSWERED:
+        by = event.payload.get("answered_by")
+        if event.type == APPROVAL_ANSWERED and by == "shadow":
+            # A rehearsal's question is answered no as it is saved, so it
+            # was never put to you.
+            del self.endings[approval_id], self.rules[approval_id]
+            self.rehearsal_no.add(approval_id)
+        elif event.type == APPROVAL_ANSWERED:
             self.endings[approval_id] = str(event.payload.get("answer"))
-            self.bench += event.payload.get("answered_by") == "bench"
+            self.bench += by == "bench"
         elif event.type == APPROVAL_EXPIRED:
             self.endings[approval_id] = "no answer"
         else:
@@ -133,11 +146,15 @@ class _Questions:
             ended = Counter(self.endings.values())
             split = ", ".join(f"{ending} {ended[ending]}" for ending in _ENDINGS)
             rows.append(f"Questions asked: {len(self.endings)} ({split})")
-            rows.append(f"Asked by rule: {_by_rule(self.rules)}")
+            rows.append(f"Asked by rule: {_by_rule(Counter(self.rules.values()))}")
         if self.bench:
             rows.append(f"Answered by the bench: {self.bench}")
         if self.refused:
             rows.append(f"Refused by rule: {_by_rule(self.refused)}")
+        if self.rehearsal_no:
+            rows.append(f"Answered no in rehearsals: {len(self.rehearsal_no)}")
+        if self.skipped:
+            rows.append(f"Skipped in rehearsals by rule: {_by_rule(self.skipped)}")
         return _section("Questions and refusals", rows)
 
 
@@ -366,10 +383,18 @@ class DayReport:
             return
         self._tool_calls += 1
         word = tool_error(result.payload)
-        if word is not None:
+        rule_id = str(result.payload.get("rule_id"))
+        rehearsed = result.payload.get("approval_id") in self._questions.rehearsal_no
+        if word == "shadow_skipped":
+            # A rehearsal's action not done, as it is meant to be: no error.
+            self._questions.skipped[rule_id] += 1
+        elif word == "declined" and rehearsed:
+            # The result of a rehearsal's question its run answered no.
+            pass
+        elif word is not None:
             self._errors[f"tool {word}"] += 1
         if result.payload.get("harness") == "denied":
-            self._questions.refused[str(result.payload.get("rule_id"))] += 1
+            self._questions.refused[rule_id] += 1
 
     def _run_end(self, ended: Event, today: bool) -> None:
         self._connectors.run_ended(ended)

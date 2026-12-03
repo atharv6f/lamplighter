@@ -14,6 +14,7 @@ from lamplighter.adapters.telegram import TelegramChannel
 from lamplighter.adapters.telegram.text import REPEAT_LINE
 from lamplighter.app import service as service_module
 from lamplighter.app.chat import Connectors, Tooling
+from lamplighter.app.config import Config
 from lamplighter.app.heartbeat_file import HEARTBEAT_FILE, write_heartbeat
 from lamplighter.app.owner import Owner
 from lamplighter.app.safe_mode import STARTS_FILE
@@ -341,9 +342,9 @@ def test_a_stop_past_its_bound_ends_the_commands_and_still_exits_0(
     killed: list[str] = []
     plain = made.parts.tooling
 
-    def tooling(blobs: BlobStore) -> Tooling:
+    def tooling(each: Config, blobs: BlobStore) -> Tooling:
         connectors = Connectors(kill=lambda: killed.append("killed"))
-        return dataclasses.replace(plain(blobs), connectors=connectors)
+        return dataclasses.replace(plain(each, blobs), connectors=connectors)
 
     made.parts = dataclasses.replace(made.parts, tooling=tooling)
     assert asyncio.run(scene(made)) == 0

@@ -17,6 +17,7 @@ from lamplighter.core.connector_grant import (
     loaded_sets,
 )
 from lamplighter.core.context_step import context_step
+from lamplighter.core.day_tally import CapsReached
 from lamplighter.core.effect_step import settle_effect
 from lamplighter.core.harness_texts import no_model_notice, private_no_model_notice
 from lamplighter.core.load_tools import WithLoadTools, run_entries
@@ -47,6 +48,7 @@ from lamplighter.core.next_move import (
     next_move,
 )
 from lamplighter.core.not_taken import drop_press, use_up
+from lamplighter.core.rehearsals import rehearsal_tools
 from lamplighter.core.route_step import is_private, route_step
 from lamplighter.core.routing import (
     finish_routing,
@@ -83,6 +85,9 @@ async def run_turn(
       answered it, once the question is in the outbox. The caller shows it
       and calls again when a message arrives or the question closes. A
       trial never waits: the bench answers each question as it is put.
+    - A rehearsal, a run whose spec's kind is `shadow`, never waits and
+      puts nothing in the outbox: its questions are answered no as they are
+      put, and its reply and notices stay in its log.
     - A `Failure` from a store ends the call and is returned as it is. What
       was saved stays saved, and the next call carries on from there.
     - After a kill at any moment, the next call carries on. A tool call that
@@ -107,13 +112,19 @@ async def run_turn(
         deps.running.end(session_id)
 
 
-async def _passes(
-    session_id: str, spec: RunSpec, deps: Deps
-) -> TurnEnd | Waiting | Failure | None:
+def _listed(spec: RunSpec, deps: Deps) -> tuple[ToolEntry, ...]:
+    # The tools a run's model is told of, which are the ones it can call.
     listed = described(
         with_memory(deps.tools.list_tools(), spec.memory),
         dict(spec.tool_descriptions),
     )
+    return rehearsal_tools(listed) if spec.kind == "shadow" else listed
+
+
+async def _passes(
+    session_id: str, spec: RunSpec, deps: Deps
+) -> TurnEnd | Waiting | Failure | None:
+    listed = _listed(spec, deps)
     events: list[Event] = []
     while True:
         # Cleared before the inbox is read: a stop saved before this finds
@@ -142,21 +153,35 @@ async def _passes(
         )
         # Read once for the pass, so every check of it sees one time.
         now = utc_text(deps.clock.now())
-        caps = await deps.daily_cap()
-        if isinstance(caps, Failure):
-            return caps
-        move = next_move(view, rows, spec, shown, now, caps)
+        limits = await _limits(deps)
+        if isinstance(limits, Failure):
+            return limits
+        move = next_move(view, rows, spec, shown, now, *limits)
         if isinstance(move, Idle):
             return None
         if isinstance(move, CloseRun):
-            return await close_run(session_id, view, move.ending, move.stops, deps)
+            return await close_run(
+                session_id, view, move.ending, move.stops, spec, deps
+            )
         if isinstance(move, Wait):
-            return await _wait(session_id, move, deps)
+            return await _wait(session_id, view, move, deps)
         failed = await _carry_out(
             session_id, view, move, tuple(events), listed, shown, entries, spec, deps
         )
         if failed is not None:
             return failed
+
+
+async def _limits(deps: Deps) -> tuple[CapsReached, frozenset[str]] | Failure:
+    # Read each pass, so a cap reached or a config taken out of use while
+    # the run waits is seen before its next step.
+    caps = await deps.daily_cap()
+    if isinstance(caps, Failure):
+        return caps
+    out_of_use = await deps.out_of_use()
+    if isinstance(out_of_use, Failure):
+        return out_of_use
+    return caps, out_of_use
 
 
 async def _carry_out(
@@ -309,7 +334,9 @@ async def _tool_move(
     return await decide_and_run(session_id, view, move, shown[name], spec, deps)
 
 
-async def _wait(session_id: str, move: Wait, deps: Deps) -> Waiting | Failure:
+async def _wait(
+    session_id: str, view: RunView, move: Wait, deps: Deps
+) -> Waiting | Failure:
     # The question may not be in the outbox yet: a kill can land between
     # saving it and putting it there. A second enqueue is a no-op.
     request = move.call.request
@@ -318,7 +345,7 @@ async def _wait(session_id: str, move: Wait, deps: Deps) -> Waiting | Failure:
     question = await enqueue_question(session_id, request, deps)
     if isinstance(question, Failure):
         return question
-    return Waiting(until=move.until, question=question)
+    return Waiting(move.until, question, view.portable_config_id)
 
 
 def _by_name(listed: tuple[ToolEntry, ...]) -> dict[str, ToolEntry]:

@@ -209,8 +209,8 @@ def test_the_chat_says_what_was_left_out_and_closes_the_servers(
 
     connectors = Connectors(left_out=("A made-up line.",), close=close)
 
-    def tooling(blobs: Any) -> Tooling:
-        return dataclasses.replace(parts.tooling(blobs), connectors=connectors)
+    def tooling(each: Config, blobs: Any) -> Tooling:
+        return dataclasses.replace(parts.tooling(each, blobs), connectors=connectors)
 
     try:
         code = chat(config, None, dataclasses.replace(parts, tooling=tooling))
@@ -236,9 +236,9 @@ def test_a_chat_refused_for_a_rule_still_closes_the_servers(tmp_path: Path) -> N
     async def close() -> None:
         closed.append("closed")
 
-    def tooling(blobs: Any) -> Tooling:
+    def tooling(each: Config, blobs: Any) -> Tooling:
         return dataclasses.replace(
-            parts.tooling(blobs), connectors=Connectors(close=close)
+            parts.tooling(each, blobs), connectors=Connectors(close=close)
         )
 
     try:
@@ -255,7 +255,6 @@ def test_a_private_chat_is_built_with_no_connector(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     given: list[tuple[Any, ...]] = []
-    wrapped: list[object] = []
     handed: list[object] = []
 
     def parts(*args: Any) -> ChatParts:
@@ -263,10 +262,8 @@ def test_a_private_chat_is_built_with_no_connector(
         return real(*args)
 
     def spy(*args: Any) -> object:
-        made = real_tooling(*args)
-        wrapped.append(made)
         handed.append(args[2])
-        return made
+        return real_tooling(*args)
 
     real, real_tooling = main_module.chat_parts, main_module.connector_tooling
     monkeypatch.setattr(main_module, "chat_parts", parts)
@@ -286,15 +283,18 @@ def test_a_private_chat_is_built_with_no_connector(
     finally:
         nothing.close()
     [args] = given
-    [made] = wrapped
-    # The tools of a chat that is not private carry the connectors, and the
-    # tools of a private one are built without them.
-    assert args[2] is made
-    assert args[3] is not made
+    # Each config's tools are built when a run needs them, here on folders
+    # of the test's own. A private chat's are built without the connectors,
+    # and the others' with them.
+    config, blobs = config_in(tmp_path), InMemoryBlobStore(10)
+    Path(config.tools.work_dir).mkdir()
+    args[4](config, blobs)
+    assert handed == []
+    args[3](config, blobs)
     # Each sign-in the broker reads is added to the chat's own scrub, the
     # one its stores, logs and tracebacks use.
     [on_new_secret] = handed
-    assert on_new_secret == args[10].add
+    assert on_new_secret == args[11].add
 
 
 def test_the_chat_never_offers_a_set_too_large_to_load(tmp_path: Path) -> None:
@@ -308,8 +308,8 @@ def test_the_chat_never_offers_a_set_too_large_to_load(tmp_path: Path) -> None:
 
     parts = parts_for(config, keyboard, screen, errors, choose)
 
-    def tooling(blobs: Any) -> Tooling:
-        plain = parts.tooling(blobs)
+    def tooling(each: Config, blobs: Any) -> Tooling:
+        plain = parts.tooling(each, blobs)
         return dataclasses.replace(
             plain,
             tools=JoinedTools(plain.tools, notes_tools("x" * 60_000)),
@@ -342,8 +342,8 @@ def test_a_kill_of_the_chat_kills_the_local_servers_before_it_leaves(
     killed: list[str] = []
     connectors = Connectors(kill=lambda: killed.append("servers"))
 
-    def tooling(blobs: Any) -> Tooling:
-        return dataclasses.replace(parts.tooling(blobs), connectors=connectors)
+    def tooling(each: Config, blobs: Any) -> Tooling:
+        return dataclasses.replace(parts.tooling(each, blobs), connectors=connectors)
 
     def left(code: int) -> None:
         raise SystemExit(code)
