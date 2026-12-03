@@ -23,6 +23,8 @@ from lamplighter.ports import (
     is_hash,
 )
 
+# How a person reads `pass_mark_met`.
+_PASS_MARK: dict[bool | None, str] = {True: "met", False: "not met", None: "not tested"}
 # The gate's outcomes, by their text in a decision row.
 _OUTCOMES: dict[str, GateOutcome] = {
     "keep": "keep",
@@ -36,9 +38,10 @@ class KeptAdapter:
     """One adapter folder: what its manifest says, its test and its decision.
 
     `base`, `job` and `dataset` are None when the manifest does not name
-    them. `pass_mark_met` is true only when a `test` row chose this
-    adapter and met the pass mark: an adapter no test chose has not met
-    it. `bench_decision` is the outcome of the newest decision on the
+    them. `pass_mark_met` says whether the adapter met the pass mark, for
+    the one fit of a job its `test` row chose, and is None for every
+    other: no test read those, so they neither met it nor missed it.
+    `bench_decision` is the outcome of the newest decision on the
     held-out set whose candidate's `[screen]` is on and names this
     adapter while the baseline's does not, or None when no decision does.
     """
@@ -48,7 +51,7 @@ class KeptAdapter:
     job: str | None
     dataset: str | None
     stale: bool
-    pass_mark_met: bool
+    pass_mark_met: bool | None
     bench_decision: GateOutcome | None
 
 
@@ -74,7 +77,7 @@ async def kept_adapters(
                 job=_text(manifest, "job"),
                 dataset=_text(manifest, "dataset"),
                 stale=manifest.get("stale") is True,
-                pass_mark_met=met.get(name, False),
+                pass_mark_met=met.get(name),
                 bench_decision=decided.get(name),
             )
         )
@@ -86,7 +89,7 @@ def print_adapters(adapters: Sequence[KeptAdapter], out: TextIO) -> None:
     if not adapters:
         print("No adapter is kept.", file=out)
     for kept in adapters:
-        met = "met" if kept.pass_mark_met else "not met"
+        met = _PASS_MARK[kept.pass_mark_met]
         print(
             f"{kept.adapter}  base {kept.base}  job {kept.job}"
             f"  dataset {kept.dataset}  {'stale' if kept.stale else 'fresh'}"
