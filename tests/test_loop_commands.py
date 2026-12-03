@@ -1,9 +1,10 @@
 """The `loop` commands about failure cases, on the fakes and a made-up bench."""
 
 import asyncio
+import dataclasses
 import io
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import pytest
@@ -14,22 +15,26 @@ from lamplighter.app.bench_cases import CHECK_OUTPUT
 from lamplighter.app.bench_commands import plan_experiment
 from lamplighter.app.bench_run import run_experiment, run_loose
 from lamplighter.app.capture_sources import EXPORTED_EVENTS
+from lamplighter.app.config import Config, read_place
 from lamplighter.app.loop_commands import (
-    LoopParts,
     brief_type,
     list_failures,
     record_source,
     show_case,
     tag_case,
 )
+from lamplighter.app.loop_parts import LoopParts, read_known
 from lamplighter.app.main import main
+from lamplighter.app.model_set import ModelSet
 from lamplighter.bench import HARNESS
 from lamplighter.core import case_id, trial_run
 from lamplighter.ports import (
+    ConfigStore,
     Event,
     Failure,
     HarnessAgentSpec,
     RolloutRow,
+    RunSetRow,
     SourceRow,
     TagRow,
     TextPart,
@@ -39,11 +44,18 @@ from lamplighter.ports import (
     to_plain,
 )
 from tests.bench_kit import Bench
-from tests.config_kit import settings_file
+from tests.config_kit import file_store, settings_file
+from tests.settings_text import GOOD
 from tests.test_transcript import END, event, replied, result, said
 
 RUN_SET = "made-up-loose"
 CANARY = "CANARY-5d1e"
+# The proposer asks for up to 4,000 tokens, more than the made-up model's 2,000.
+PROPOSER_SETTINGS = GOOD.replace("max_output = 2_000", "max_output = 8_000", 1)
+
+
+def no_models(config: Config) -> ModelSet | Failure:
+    raise AssertionError("a command that calls no model built the models")
 
 
 class Loop:
@@ -61,6 +73,12 @@ class Loop:
         loose = run_loose(parts, RUN_SET, HARNESS, (), self.bench.baseline, "")
         assert asyncio.run(loose) == 0
         self.rollout = InMemoryRolloutLedger()
+        store = tmp_path / "store"
+        text = PROPOSER_SETTINGS.replace('dir = "~/.lamplighter"', f'dir = "{store}"')
+        self.settings = settings_file(tmp_path / "loop", text)
+        self.place = read_place(self.settings)
+        self.configs: ConfigStore = file_store(tmp_path / "configs")
+        self.models: Callable[[Config], ModelSet | Failure] = no_models
         self.ids = CountingIds("loop")
         self.out = io.StringIO()
         self.errors = io.StringIO()
@@ -77,17 +95,17 @@ class Loop:
         line = next(line for line in text.splitlines() if line.startswith("held_out"))
         return json.loads(line.split("=", 1)[1])
 
-    def folder(self, attempt: int) -> Path:
+    def folder(self, attempt: int, run_set: str = RUN_SET) -> Path:
         # The fake job runner names a trial's folder by its attempt from 0.
-        return self.bench.trial_folders / RUN_SET / f"{self.failing}__{attempt - 1}"
+        return self.bench.trial_folders / run_set / f"{self.failing}__{attempt - 1}"
 
     def config_id(self) -> str:
         agent = self.bench.jobs.jobs[0].agent
         assert isinstance(agent, HarnessAgentSpec)
         return agent.portable_config_id
 
-    def case(self, attempt: int) -> str:
-        return case_id("bench", trial_run(RUN_SET, self.failing, attempt))
+    def case(self, attempt: int, run_set: str = RUN_SET) -> str:
+        return case_id("bench", trial_run(run_set, self.failing, attempt))
 
     def run_of(self, attempt: int) -> list[Event]:
         return [
@@ -102,8 +120,10 @@ class Loop:
             event(5, "run_end", {"reason": "done", "detail": ""}),
         ]
 
-    def write_trial(self, attempt: int, events: list[Event]) -> None:
-        folder = self.folder(attempt)
+    def write_trial(
+        self, attempt: int, events: list[Event], run_set: str = RUN_SET
+    ) -> None:
+        folder = self.folder(attempt, run_set)
         export = folder / EXPORTED_EVENTS
         export.parent.mkdir(parents=True, exist_ok=True)
         lines = (canonical_json(to_plain(one)) for one in events)
@@ -115,12 +135,18 @@ class Loop:
     def parts(self) -> LoopParts:
         return LoopParts(
             rollout=self.rollout,
-            bench_ledger=self.bench.ledger,
-            jobs=self.bench.jobs,
-            root=self.bench.root,
+            configs=self.configs,
+            settings_file=self.settings,
+            place=self.place,
+            models=self.models,
+            # The bench prints where the loop does, as on the command line.
+            bench=dataclasses.replace(
+                self.bench.parts(), out=self.out, errors=self.errors
+            ),
             clock=self.bench.clock,
             ids=self.ids,
             revision="5" * 40,
+            ask=None,
             out=self.out,
             errors=self.errors,
         )
@@ -340,6 +366,28 @@ def test_loop_failures_runs_from_the_command_line_and_makes_no_store(
     assert main(["--config", str(settings), "loop", "failures"]) == 0
     assert capsys.readouterr() == ("", "")
     assert [p.name for p in (tmp_path / "home").iterdir()] == ["lamplighter-bench"]
+
+
+def test_the_held_out_run_sets_are_named_and_only_they(loop: Loop) -> None:
+    bench = loop.bench
+    sides = (bench.baseline, bench.candidate)
+    plan = plan_experiment(
+        bench.parts(), "made-up", bench.baseline, sides, "held_out", ""
+    )
+    assert asyncio.run(plan) == 0
+    assert asyncio.run(run_experiment(bench.parts(), "made-up", bench.baseline)) == 0
+    ledger = asyncio.run(bench.ledger.rows())
+    assert not isinstance(ledger, Failure)
+    held_out = {
+        str(row.body.run_set["run_set"])
+        for row in ledger
+        if isinstance(row, RunSetRow) and row.body.run_set["split"] == "held_out"
+    }
+    known = asyncio.run(read_known(loop.parts()))
+    assert not isinstance(known, str)
+    assert len(held_out) == 2
+    assert known.held_out_run_sets == held_out
+    assert RUN_SET not in known.held_out_run_sets
 
 
 def test_a_held_out_run_set_is_never_opened(loop: Loop) -> None:

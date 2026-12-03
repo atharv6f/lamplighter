@@ -79,13 +79,23 @@ def job_session_id(key: str) -> str:
     return _hash(["job_session", key])
 
 
-def job_notice_out_id(session_id: str, key: str) -> str:
+def shadow_session_id(candidate: str, key: str) -> str:
+    """Give the session that rehearses one occurrence of a job on a candidate.
+
+    Each candidate gets its own, so a later rollout of another candidate
+    never carries on a rehearsal of this one.
+    """
+    return _hash(["shadow_session", candidate, key])
+
+
+def job_notice_out_id(session_id: str, key: str, reason: str) -> str:
     """Give the id of the notice that a job's occurrence was not run.
 
     A start that tries the occurrence again after a kill puts the same row,
-    which the outbox keeps once.
+    which the outbox keeps once. The reason is part of the id, so the next
+    start can tell from the outbox alone why a refusal it finds was made.
     """
-    return _hash(["job_notice", session_id, key])
+    return _hash(["job_notice", session_id, key, reason])
 
 
 def session_id_for(channel: str, native_id: str) -> str:
@@ -108,8 +118,13 @@ def sub_session_id(parent_session_id: str, intent_seq: int) -> str:
     return "c" + hashlib.sha256(data).hexdigest()[:24]
 
 
-def bench_answer_id(approval_id: str) -> str:
-    """Give the event id of the bench's answer to one question in a trial."""
+def automatic_answer_id(approval_id: str) -> str:
+    """Give the event id of the answer saved with a question nobody answers.
+
+    It is the bench's answer in a trial, and a rehearsal's no.
+    """
+    # The word was the bench's alone when trials first saved these ids, and
+    # it stays so that those ids stay the same.
     return _hash(["bench_answer", approval_id])
 
 
