@@ -214,6 +214,19 @@ class TelegramChannel:
         """Send a line straight to your chat, not through the outbox, best effort."""
         await self._best_effort("sendMessage", self._message_body(text))
 
+    async def tell_taken(self, text: str) -> Failure | None:
+        """Send a line straight to your chat, and give why if Telegram did not take it.
+
+        Telegram took it when it answered the send with ok. A send cut off
+        on the way may still have reached you, so a caller that tries again
+        may tell you twice.
+        """
+        await self._paced()
+        sent = await self._api.call(
+            "sendMessage", self._message_body(text), 10, "unknown"
+        )
+        return sent if isinstance(sent, Failure) else None
+
     async def _progress_once(self, run_id: str, text: str) -> None:
         message_id = self._progress.get(run_id)
         if message_id is not None:

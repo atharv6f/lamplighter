@@ -203,3 +203,12 @@ daily_runs = 100
 phoenix_url = "http://127.0.0.1:6006"
 # The Phoenix project the spans are filed under.
 project = "lamplighter"
+
+# What the self-improving loop may use. `lamplighter loop try` reads it,
+# and it is not part of a config.
+[loop]
+# The most the loop spends in one UTC month on bench runs and proposer
+# calls, in dollars.
+month_dollars = 40
+# Held-out experiments in one UTC month.
+held_out_uses_per_month = 4
