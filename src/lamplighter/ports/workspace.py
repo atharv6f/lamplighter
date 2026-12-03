@@ -80,9 +80,10 @@ class ChangedFile:
 class Snapshot:
     """One save of a copy: its commit, what changed, and the diff's text.
 
-    `problem` says why the save was refused, in words, and then there is
-    no commit, no tree and no change. The text names each changed file,
-    an empty one too. `diff_cut` says the text was cut.
+    `problem` says why the save was refused or failed, in words, and then
+    there is no commit, no tree and no change. A save with a changed file
+    has some text, even when the only change is an empty file or a mode.
+    `diff_cut` says the text was cut.
     """
 
     commit: str | None

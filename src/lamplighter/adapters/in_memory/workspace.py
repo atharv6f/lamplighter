@@ -400,7 +400,7 @@ def _lines(
     )
     if not lines:
         # An empty file added or removed, or only the mode changed: git
-        # still writes the file's header, so the text names every change.
+        # still writes the file's header, so every change has some text.
         return (0, 0), f"diff --git a/{path} b/{path}\n"
     added = sum(1 for line in lines[2:] if line.startswith("+"))
     removed = sum(1 for line in lines[2:] if line.startswith("-"))
