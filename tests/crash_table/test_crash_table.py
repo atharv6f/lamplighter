@@ -12,6 +12,7 @@ from collections.abc import Iterator, Sequence
 
 import pytest
 
+from lamplighter.core.undo_plan import NOT_KNOWN, UNDO_TOOL
 from lamplighter.ports import ActionClass
 from tests.crash_points import ALL_CLASSES, PATH_POINTS
 from tests.crash_table.scenarios import SCENARIOS
@@ -59,7 +60,38 @@ def cells_of(passed: Sequence[Passed], action_class: ActionClass) -> list[list[C
 def wrong_in(world: FolderWorld) -> list[str]:
     """Give each rule the world breaks, and say if it never went quiet."""
     quiet = [] if is_quiet(world) else ["went_quiet: work was left undone"]
-    return quiet + problems(world.saved(), world.seen(), Expected())
+    undo = undo_wrong(world) if world.scenario.undoes else []
+    return quiet + undo + problems(world.saved(), world.seen(), Expected())
+
+
+def undo_wrong(world: FolderWorld) -> list[str]:
+    """Say how an undo ended that this world never ends one.
+
+    Every process here has the compensator, and it always makes up for the
+    booking. So an undo's row is done, or a kill cut it off between its
+    begin and its end, and it is not known. A booking whose undo was saved
+    with it is undone, unless such a kill cut its undo off.
+    """
+    rows = world.saved().effects
+    undos = [row for row in rows if row.action.tool == UNDO_TOOL]
+    wrong = [
+        f"undo_ended: row {row.effect_id} ended {row.result.output.get('why')}"
+        for row in undos
+        if row.state == "failed"
+        and row.result is not None
+        and row.result.output.get("why") != NOT_KNOWN
+    ]
+    # A done undo marks its booking undone, which `undos_once` checks.
+    tried = {str(row.action.args.get("effect_id")) for row in undos}
+    return wrong + [
+        f"undo_ended: row {row.effect_id} of book is {row.state}, and its undo"
+        " was known"
+        for row in rows
+        if row.action.tool == "book"
+        and row.undo is not None
+        and row.state != "undone"
+        and str(row.effect_id) not in tried
+    ]
 
 
 _CALM: dict[str, FolderWorld] = {}
@@ -120,6 +152,15 @@ def test_with_no_kill_each_scenario_ends_clean(scenario: ClassScenario) -> None:
         assert changes == set()
     else:
         assert changes == {scenario.tool}
+
+
+def test_with_no_kill_the_booking_is_undone_by_one_call() -> None:
+    (scenario,) = [scenario for scenario in SCENARIOS if scenario.undoes]
+    world = calm(scenario)
+    assert world.made_up == [("world/unbook", '{"slot":"noon"}')]
+    assert world.made.booked == set()
+    states = {row.action.tool: row.state for row in world.saved().effects}
+    assert states == {"book": "undone", "undo": "done"}
 
 
 def test_every_class_has_a_scenario() -> None:
