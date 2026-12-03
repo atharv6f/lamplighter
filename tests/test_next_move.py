@@ -11,6 +11,7 @@ from lamplighter.core.harness_texts import (
     CONFIG_CHANGED_NOTICE,
     EMPTY_REPLY_NOTICE,
     REFUSED_NOTICE,
+    SHADOW_BUDGET_NOTICE,
     STOPPED_NOTICE,
     SUMMARY_CALLED_A_TOOL,
     SUMMARY_CUT_OFF,
@@ -41,6 +42,7 @@ from lamplighter.core.next_move import (
 )
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import RunView, view_of
+from lamplighter.core.shadow_report import SHADOW_BUDGET
 from lamplighter.ports import (
     Failure,
     InboxEntry,
@@ -82,7 +84,7 @@ def move(
     now: str = AT,
     caps: CapsReached = NONE_REACHED,
 ) -> Move:
-    return next_move(view(history), rows, spec, entries, now, caps)
+    return next_move(view(history), rows, spec, entries, now, caps, frozenset())
 
 
 def interrupted(answered: Move, call_id: str = "call_a") -> bool:
@@ -887,8 +889,8 @@ def test_a_stop_comes_before_a_forced_compaction() -> None:
 
 # The daily caps, read before every model call.
 
-SPENT = CapsReached(micro_dollars=3_000_000, runs=None)
-TOO_MANY = CapsReached(micro_dollars=None, runs=100)
+SPENT = CapsReached(micro_dollars=3_000_000, runs=None, half_spent=True)
+TOO_MANY = CapsReached(micro_dollars=None, runs=100, half_spent=False)
 SPEND_NOTICE = (
     "Today's spend has reached the cap of $3.00 set in lamplighter.toml, so the run"
     " stopped before its next model call. It resets at 00:00 UTC."
@@ -937,12 +939,68 @@ def test_the_runs_cap_leaves_a_run_that_has_called_the_model_going() -> None:
 
 
 def test_with_both_caps_reached_the_spend_is_named() -> None:
-    both = CapsReached(micro_dollars=3_000_000, runs=100)
+    both = CapsReached(micro_dollars=3_000_000, runs=100, half_spent=True)
     assert move(opened(), caps=both) == ended("limit", "daily_cap", SPEND_NOTICE)
 
 
 def test_the_spend_cap_keeps_a_run_from_moving_up() -> None:
     assert move(on_ladder(), spec=LADDER, caps=SPENT) == REFUSED_ENDING
     assert move(on_ladder(), spec=LADDER, caps=TOO_MANY) == Escalate(
+        "refused", REFUSED_ENDING
+    )
+
+
+# A rehearsal is held to half of the dollars cap, and to nothing else of the day.
+
+SHADOW = dataclasses.replace(SPEC, kind="shadow")
+HALF = CapsReached(micro_dollars=None, runs=None, half_spent=True)
+BUDGET_ENDING = ended("limit", SHADOW_BUDGET, SHADOW_BUDGET_NOTICE)
+
+
+def test_half_the_spend_ends_a_rehearsal_before_its_first_model_call() -> None:
+    assert move(opened(), spec=SHADOW, caps=HALF) == BUDGET_ENDING
+
+
+def test_half_the_spend_ends_a_rehearsal_part_way_before_its_next_model_call() -> None:
+    history = opened()
+    history.step_with(call("call_a"))
+    history.ran(call("call_a"))
+    assert move(history, spec=SHADOW, caps=HALF) == BUDGET_ENDING
+
+
+def test_half_the_spend_leaves_a_run_that_is_not_a_rehearsal_going() -> None:
+    assert move(opened(), caps=HALF) == CallModel()
+
+
+def test_a_rehearsal_below_half_the_spend_is_never_stopped_by_the_runs_cap() -> None:
+    assert move(opened(), spec=SHADOW, caps=TOO_MANY) == CallModel()
+
+
+def test_a_rehearsal_with_the_whole_cap_spent_ends_on_its_own_budget() -> None:
+    both = CapsReached(micro_dollars=3_000_000, runs=100, half_spent=True)
+    assert move(opened(), spec=SHADOW, caps=both) == BUDGET_ENDING
+
+
+SHADOW_LADDER = dataclasses.replace(LADDER, kind="shadow")
+
+
+def test_a_rehearsal_half_the_spend_keeps_from_moving_up_ends_on_the_budget() -> None:
+    # Not on the model's refusal, which the shadow report would hold against
+    # the candidate.
+    assert move(on_ladder(), spec=SHADOW_LADDER, caps=HALF) == BUDGET_ENDING
+    assert move(on_ladder(), spec=SHADOW_LADDER, caps=SPENT) == BUDGET_ENDING
+
+
+def test_a_rehearsal_at_the_top_keeps_its_own_ending_whatever_was_spent() -> None:
+    top = on_ladder(FRONTIER, 1)
+    assert move(top, spec=SHADOW_LADDER, caps=HALF) == REFUSED_ENDING
+
+
+def test_a_rehearsal_below_half_the_spend_moves_up() -> None:
+    assert move(on_ladder(), spec=SHADOW_LADDER) == Escalate("refused", REFUSED_ENDING)
+
+
+def test_half_the_spend_leaves_a_run_that_is_not_a_rehearsal_moving_up() -> None:
+    assert move(on_ladder(), spec=LADDER, caps=HALF) == Escalate(
         "refused", REFUSED_ENDING
     )
