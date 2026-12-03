@@ -210,6 +210,22 @@ def test_memory_that_cannot_be_read_gives_an_empty_index_and_one_notice() -> Non
     assert recorder.requests[0].system == SPEC.system_texts
 
 
+def test_a_rehearsal_whose_memory_cannot_be_read_sends_no_notice() -> None:
+    async def scene() -> tuple[tuple[Event, ...], int]:
+        loop = await loop_with(Recorder(answer()))
+        loop.memory = Unreadable()
+        shadow = dataclasses.replace(ON, kind="shadow")
+        events = await one_run(loop, "m1", shadow)
+        due = await loop.outbox.due()
+        assert not isinstance(due, Failure)
+        return events, len(due)
+
+    events, due = asyncio.run(scene())
+    (snapshot,) = snapshots(events)
+    assert snapshot.payload["failed"] == "unavailable"
+    assert due == 0
+
+
 def test_only_the_first_snapshot_is_read_and_an_empty_one_adds_nothing() -> None:
     async def scene() -> tuple[Event, ...]:
         return await one_run(await loop_with(Recorder(answer()), FISH), "m1")
