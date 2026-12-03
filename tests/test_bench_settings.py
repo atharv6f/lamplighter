@@ -70,6 +70,6 @@ def test_the_checked_in_bench_settings_are_the_specs(tmp_path: Path) -> None:
     assert found == BenchSettings(
         str(tmp_path / "lamplighter-bench"),
         "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
-        30_000_000,
+        8_000_000,
         4,
     )

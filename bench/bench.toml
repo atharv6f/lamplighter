@@ -2,7 +2,8 @@
 dir = "~/lamplighter-bench"
 # The PATH a command gets in a task's container.
 shell_path = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-# A run set stops starting model calls at this cost. 30 dollars.
-run_set_max_micro_dollars = 30_000_000
+# A run set stops starting model calls at this cost. 8 dollars: about twice
+# what the largest run set of the dev set costs.
+run_set_max_micro_dollars = 8_000_000
 # Trials at a time.
 concurrent_trials = 4
