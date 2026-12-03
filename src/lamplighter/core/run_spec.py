@@ -3,13 +3,14 @@
 from dataclasses import dataclass
 from typing import Literal
 
+from lamplighter.core.connector_grant import GrantedSet
 from lamplighter.core.context_settings import ContextSettings
 from lamplighter.core.memory_settings import MemorySettings
 from lamplighter.core.policy import Rule
 from lamplighter.core.route_table import NamedModel, Route
 from lamplighter.ports import JsonObject
 
-type RunKind = Literal["chat", "trial"]
+type RunKind = Literal["chat", "trial", "shadow"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,7 +67,8 @@ class RunSpec:
     `approval_ms` how long a question to you stays open. `protected` are
     the absolute paths no change may touch, and `work_dir` the folder a
     relative target is joined to. `kind` says whether you answer the
-    questions at a chat, or the bench answers them in a trial.
+    questions at a chat, or the bench answers them in a trial, or the run
+    is a shadow rehearsal of a candidate config, which changes nothing.
 
     `memory` is the memory settings when memory is on, and None when it is
     off. With it on, a session's first run saves the memory index it gets.
@@ -82,6 +84,12 @@ class RunSpec:
     run that is no child, and one more than its parent's for a child.
     `site_names` are the sites a reader may be started with, as the app
     read them; the core reads no browser settings of its own.
+
+    `connector_sets` are the sets of connector tools the run is granted,
+    each with its granted tools, by name. A run lists a set's tools only
+    once the set is loaded in its session: from the start when it is in
+    `preloaded_sets`, or after a `load_tools` call. A run with no sets
+    lists no connector tool.
     """
 
     config_id: str
@@ -114,6 +122,8 @@ class RunSpec:
     sub_run_kind: str | None = None
     depth: int = 0
     site_names: tuple[str, ...] = ()
+    connector_sets: tuple[GrantedSet, ...] = ()
+    preloaded_sets: tuple[str, ...] = ()
 
     def model(self, name: str) -> NamedModel:
         """Give the model entry of this name. The settings name each one once."""

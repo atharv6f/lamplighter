@@ -9,9 +9,12 @@ so a file name cannot add a line that is not in the plan.
 from lamplighter.core.claim_check import SHELL
 from lamplighter.core.question import escaped
 from lamplighter.core.undo_plan import UndoHeading, UndoItem, UndoPlan, UndoScope
-from lamplighter.ports import PathChange
+from lamplighter.ports import JsonObject, PathChange, saved_json
 
 NOTHING_TO_UNDO = "Nothing can be undone."
+EARLIER_UNDO = (
+    "An earlier undo of this may already have run, so this call may be its second."
+)
 _HEADINGS: tuple[tuple[UndoHeading, str], ...] = (
     ("will_undo", "Will undo"),
     ("changed_since", "Changed since"),
@@ -61,6 +64,8 @@ def _item_lines(item: UndoItem, most_paths: int | None) -> list[str]:
     name = _name(item)
     if item.heading != "will_undo":
         return [f"  {name}: {escaped(item.reason or '')}"]
+    if item.compensate is not None:
+        return _compensate_lines(name, item.compensate, item.unsure_before)
     if not item.paths:
         # A command that changed nothing undo looks at: it is only marked.
         return [f"  {name}: nothing to put back"]
@@ -73,6 +78,23 @@ def _item_lines(item: UndoItem, most_paths: int | None) -> list[str]:
     lines = [f"  {name}:", *(f"    {_path_words(change)}" for change in shown)]
     if len(ordered) > len(shown):
         lines.append(f"    and {len(ordered) - len(shown)} more")
+    return lines
+
+
+def _compensate_lines(name: str, recipe: JsonObject, unsure_before: bool) -> list[str]:
+    """Give the one call your yes allows, its note, and whether it may run twice.
+
+    The server's name and its tool's are checked names, but the arguments
+    and the note came from a server, so they are escaped.
+    """
+    arguments = escaped(saved_json(recipe["arguments"]))
+    call = f"make up for it: {recipe['server']} {recipe['tool']} {arguments}"
+    lines = [f"  {name}: {call}"]
+    note = recipe.get("note")
+    if isinstance(note, str):
+        lines.append(f"    {escaped(note)}")
+    if unsure_before:
+        lines.append(f"    {EARLIER_UNDO}")
     return lines
 
 
