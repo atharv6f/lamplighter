@@ -16,6 +16,7 @@ from lamplighter.core.coding_start import (
     CodingStarts,
     CodingTurn,
     CopyDeps,
+    CopyParts,
     HeldBack,
 )
 from lamplighter.core.event_types import READ_VERSION, SESSION_STARTED
@@ -134,16 +135,12 @@ class FailingWorkspace(InMemoryWorkspace):
         return await super().create(workspace_id, request, now)
 
 
-def parts_of(
-    workspace: InMemoryWorkspace, shown: CopyPorts, private: CopyPorts | None = None
-) -> CodingParts:
-    return CodingParts(
-        workspace=workspace,
-        rules={"shop": CODE_RULES},
-        limits=LIMITS,
-        deps=shown,
-        private_deps=private or shown,
-    )
+def parts_of(workspace: InMemoryWorkspace) -> CodingParts:
+    return CodingParts(workspace=workspace, rules={"shop": CODE_RULES}, limits=LIMITS)
+
+
+def copies_of(shown: CopyPorts, private: CopyPorts | None = None) -> CopyParts:
+    return CopyParts(shown=shown, private=private or shown)
 
 
 def coding_chat(native_id: str, session_id: str, at: str = AT_1) -> Inbound:
@@ -159,7 +156,7 @@ def coding_service(
     workspace = InMemoryWorkspace(tmp_path / "copies", REPOS, {"shop": CODE_RULES})
     shown = CopyPorts(loop.deps, IN_COPY)
     private = CopyPorts(loop.deps, PRIVATELY)
-    made = Service(loop, coding=parts_of(workspace, shown, private))
+    made = Service(loop, coding=parts_of(workspace), copies=copies_of(shown, private))
     return made, workspace, shown, private
 
 
@@ -242,8 +239,9 @@ def test_a_private_chat_runs_its_copy_on_the_private_ports(tmp_path: Path) -> No
     workspace = InMemoryWorkspace(tmp_path / "copies", REPOS, {"shop": CODE_RULES})
     shown = CopyPorts(loop.deps, IN_COPY)
     private = CopyPorts(loop.deps, PRIVATELY)
-    parts = parts_of(workspace, shown, private)
-    made = PrivateSpecs(loop, spec=on_this_mac(SPEC), coding=parts)
+    parts = parts_of(workspace)
+    copies = copies_of(shown, private)
+    made = PrivateSpecs(loop, spec=on_this_mac(SPEC), coding=parts, copies=copies)
 
     async def scenario() -> None:
         # The copy is not private, but the chat is.
@@ -278,7 +276,9 @@ def test_a_copy_an_open_run_holds_waits_until_that_run_ends(tmp_path: Path) -> N
     workspace = InMemoryWorkspace(tmp_path / "copies", REPOS, {"shop": CODE_RULES})
     # The copy's ports are the scene's own, whose model asks for a yes.
     ports = CopyPorts(scene.loop.deps)
-    made = Service(scene.loop, spec=ASKING, coding=parts_of(workspace, ports))
+    made = Service(
+        scene.loop, spec=ASKING, coding=parts_of(workspace), copies=copies_of(ports)
+    )
 
     async def scenario() -> None:
         await made.say(coding_chat("n1", "sess-a"))
@@ -412,7 +412,7 @@ def failing_service(
     loop = in_memory(ModelByRequest(in_order(*[DONE] * 10)), clock)
     workspace = FailingWorkspace(tmp_path / "copies", failures, clock)
     shown = CopyPorts(loop.deps, IN_COPY)
-    return Service(loop, coding=parts_of(workspace, shown)), workspace
+    return Service(loop, coding=parts_of(workspace), copies=copies_of(shown)), workspace
 
 
 def gaps(times: list[float]) -> list[float]:
@@ -535,7 +535,9 @@ def asking_service(
     scene = scene_of(asks(put("notes", "made-up")), clock=clock)
     workspace = FailingWorkspace(tmp_path / "copies", failures, clock)
     ports = CopyPorts(scene.loop.deps)
-    made = Service(scene.loop, spec=ASKING, coding=parts_of(workspace, ports))
+    made = Service(
+        scene.loop, spec=ASKING, coding=parts_of(workspace), copies=copies_of(ports)
+    )
     return made, workspace, scene
 
 
@@ -661,15 +663,16 @@ def test_a_run_whose_started_read_lost_its_copy_ends_with_the_read_cut_off(
     model = ModelByRequest(in_order(asks(call), DONE, DONE))
     loop = in_memory(model, JumpingClock(), ScriptedTools([slow]))
     workspace = InMemoryWorkspace(tmp_path / "copies", REPOS, {"shop": CODE_RULES})
-    parts = parts_of(workspace, CopyPorts(loop.deps))
+    parts = parts_of(workspace)
+    copies = copies_of(CopyPorts(loop.deps))
 
     async def scenario() -> Service:
-        before = Service(loop, coding=parts)
+        before = Service(loop, coding=parts, copies=copies)
         await before.say(coding_chat("n1", "sess-a"))
         # A kill while the call runs: the worker is cancelled mid-call.
         await before.work_until(started.is_set)
         assert await workspace.discard(ONE) is None
-        after = Service(loop, coding=parts)
+        after = Service(loop, coding=parts, copies=copies)
         assert await after.worker.mark_unfinished() is None
         await after.work_until(lambda: bool(after.phone.sent), most_s=60)
         return after
@@ -693,10 +696,11 @@ def test_a_run_whose_started_change_lost_its_copy_ends_with_it_unknown(
     clock = JumpingClock()
     scene = scene_of(asks(slow), clock=clock)
     workspace = InMemoryWorkspace(tmp_path / "copies", REPOS, {"shop": CODE_RULES})
-    parts = parts_of(workspace, CopyPorts(scene.loop.deps))
+    parts = parts_of(workspace)
+    copies = copies_of(CopyPorts(scene.loop.deps))
 
     async def scenario() -> None:
-        before = Service(scene.loop, coding=parts)
+        before = Service(scene.loop, coding=parts, copies=copies)
         await before.say(coding_chat("n1", "sess-a"))
         # A kill once the change started: its row says intended.
         await before.work_until(lambda: bool(scene.world.started))
@@ -709,8 +713,9 @@ def test_a_run_whose_started_change_lost_its_copy_ends_with_it_unknown(
         assert await workspace.discard(ONE) is None
         # The restart's tools are new, so a check of the change would answer.
         scene.loop.tools = WorldTools(scene.world, clock)
-        restarted = parts_of(workspace, CopyPorts(scene.loop.deps))
-        after = Service(scene.loop, coding=restarted)
+        restarted = parts_of(workspace)
+        again = copies_of(CopyPorts(scene.loop.deps))
+        after = Service(scene.loop, coding=restarted, copies=again)
         assert await after.worker.mark_unfinished() is None
         await after.work_until(lambda: bool(after.phone.sent), most_s=60)
 
@@ -744,10 +749,11 @@ def test_a_run_cut_off_in_a_sub_run_ends_with_its_child_stopped(
     children = Children(tools=ScriptedTools([ScriptedTool(OPEN_SPEC, hang)]))
     in_copy = dataclasses.replace(loop.deps, child_tools=children.map())
     workspace = FailingWorkspace(tmp_path / "copies", [], clock)
-    parts = parts_of(workspace, CopyPorts(in_copy))
+    parts = parts_of(workspace)
+    copies = copies_of(CopyPorts(in_copy))
 
     async def scenario() -> TurnEnd | HeldBack | CodingTurn | Failure | None:
-        before = Service(loop, spec=PARENT_SPEC, coding=parts)
+        before = Service(loop, spec=PARENT_SPEC, coding=parts, copies=copies)
         await before.say(coding_chat("n1", "sess-a"))
         # A kill while the child's call runs.
         await before.work_until(started.is_set)
@@ -756,7 +762,9 @@ def test_a_run_cut_off_in_a_sub_run_ends_with_its_child_stopped(
         # own before it.
         starts = CodingStarts(parts, ReadySessions())
         events = await loop.events("sess-a")
-        return await starts.turn_of("sess-a", events, (), PARENT_SPEC, loop.deps)
+        return await starts.turn_of(
+            "sess-a", events, (), PARENT_SPEC, loop.deps, copies
+        )
 
     turned = asyncio.run(scenario())
     assert isinstance(turned, TurnEnd)
@@ -778,7 +786,8 @@ def test_a_pending_undo_with_no_message_is_carried_in_the_copy(
 ) -> None:
     loop = in_memory(ModelByRequest(in_order(*[DONE] * 10)), JumpingClock())
     workspace = InMemoryWorkspace(tmp_path / "copies", REPOS, {"shop": CODE_RULES})
-    parts = parts_of(workspace, CopyPorts(loop.deps))
+    parts = parts_of(workspace)
+    copies = copies_of(CopyPorts(loop.deps))
     plan = {"sha256": "a" * 64, "size": 1, "media_type": "application/json"}
     shapes: list[tuple[str, JsonObject, str | None]] = [
         (SESSION_STARTED, {"channel": "telegram"}, None),
@@ -796,7 +805,7 @@ def test_a_pending_undo_with_no_message_is_carried_in_the_copy(
         assert not isinstance(await loop.log.append("sess-a", saved, 0), Failure)
         events = await loop.events("sess-a")
         starts = CodingStarts(parts, ReadySessions())
-        return await starts.turn_of("sess-a", events, (), SPEC, loop.deps)
+        return await starts.turn_of("sess-a", events, (), SPEC, loop.deps, copies)
 
     # The undo puts back the copy's files, so its turn is in the copy.
     assert isinstance(asyncio.run(scenario()), CodingTurn)
@@ -808,7 +817,9 @@ def test_a_stop_waits_while_a_whole_reply_needs_its_copy(tmp_path: Path) -> None
     workspace = FailingWorkspace(
         tmp_path / "copies", [unavailable(n) for n in range(3)], clock
     )
-    made = Service(loop, coding=parts_of(workspace, CopyPorts(loop.deps)))
+    made = Service(
+        loop, coding=parts_of(workspace), copies=copies_of(CopyPorts(loop.deps))
+    )
     whole = TextPart(text="Made-up answer.")
     shapes: list[tuple[str, JsonObject, int | None]] = [
         (SESSION_STARTED, {"channel": "telegram"}, None),
@@ -852,7 +863,12 @@ def test_a_run_shown_working_then_ended_with_no_copy_shows_its_end(
     played = in_order(asks(note), asks(put("notes", "made-up", "c2")), DONE, DONE)
     loop = in_memory(ModelByRequest(played), clock, tools)
     workspace = InMemoryWorkspace(tmp_path / "copies", REPOS, {"shop": CODE_RULES})
-    made = Service(loop, spec=ASKING, coding=parts_of(workspace, CopyPorts(loop.deps)))
+    made = Service(
+        loop,
+        spec=ASKING,
+        coding=parts_of(workspace),
+        copies=copies_of(CopyPorts(loop.deps)),
+    )
 
     async def scenario() -> list[str]:
         await waiting(made)
@@ -899,7 +915,9 @@ def test_a_message_saved_by_a_cut_off_run_is_routed_to_its_own_place(
     clock = JumpingClock()
     loop = in_memory(ModelByRequest(in_order(*[DONE] * 10)), clock)
     workspace = FailingWorkspace(tmp_path / "copies", [conflict("Made-up.")], clock)
-    made = Service(loop, coding=parts_of(workspace, CopyPorts(loop.deps)))
+    made = Service(
+        loop, coding=parts_of(workspace), copies=copies_of(CopyPorts(loop.deps))
+    )
     row = coding_chat("n1", "sess-a")
 
     async def scenario() -> tuple[int, int]:
@@ -1004,14 +1022,15 @@ def test_a_stop_waits_while_a_started_call_needs_its_copy(tmp_path: Path) -> Non
     loop = in_memory(ModelByRequest(in_order(asks(call), DONE, DONE)), clock)
     loop.tools = ScriptedTools([slow])
     workspace = FailingWorkspace(tmp_path / "copies", [], clock)
-    parts = parts_of(workspace, CopyPorts(loop.deps))
+    parts = parts_of(workspace)
+    copies = copies_of(CopyPorts(loop.deps))
 
     async def scenario() -> None:
-        before = Service(loop, coding=parts)
+        before = Service(loop, coding=parts, copies=copies)
         await before.say(coding_chat("n1", "sess-a"))
         await before.work_until(started.is_set)
         workspace.failures.extend(unavailable(n) for n in range(3))
-        after = Service(loop, coding=parts)
+        after = Service(loop, coding=parts, copies=copies)
         assert await after.worker.mark_unfinished() is None
         await after.work_until(lambda: len(workspace.tried_at) == 2, most_s=60)
         await after.say(stop_of("x1", "sess-a", utc_text(clock.now())))

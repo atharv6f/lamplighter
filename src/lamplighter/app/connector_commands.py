@@ -1,0 +1,340 @@
+"""The `connectors` commands of sign-ins and state: sign-in, sign-out, list, check.
+
+Sign-in is where you type a token or answer a browser, so it is a
+terminal command only. Every line a server, a service or a file gave is
+escaped before it is shown, so none can move the cursor.
+"""
+
+import asyncio
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import timedelta
+
+from lamplighter.adapters.broker import (
+    OAuthBroker,
+    ServerSignIn,
+    SignInParts,
+    last_day,
+    oauth_sign_in,
+    typed_item,
+)
+from lamplighter.adapters.mcp_wire import SessionFailure
+from lamplighter.app.connector_approval import copy_path, read_connector
+from lamplighter.app.connector_file import (
+    SERVER_NAME,
+    FileLimits,
+    MappingFile,
+    mapping_bytes,
+    read_mapping,
+    server_names,
+)
+from lamplighter.app.connector_review import LinkFor, listed_tools
+from lamplighter.core import escaped
+from lamplighter.ports import (
+    Clock,
+    ConnectorServer,
+    Failure,
+    HttpServer,
+    OAuthSignIn,
+    Secret,
+    StaticSignIn,
+)
+
+# `connectors check` asks each sign-in to hold this long, the day a job
+# set up now could run in.
+CHECK_AHEAD = timedelta(hours=24)
+
+
+@dataclass(frozen=True, slots=True)
+class ConnectorParts:
+    """What the commands need. `app/main.py` builds these.
+
+    `link_for` is as for a review. `read_hidden(prompt)` reads a line with
+    nothing shown, and `ask(prompt)` one that is shown. `on_new_secret` is
+    told of a token you type before it is first sent. `say` prints one
+    line.
+    """
+
+    own_dir: str
+    store_dir: str
+    limits: FileLimits
+    broker: OAuthBroker
+    sign_in: SignInParts
+    link_for: LinkFor
+    read_hidden: Callable[[str], str]
+    ask: Callable[[str], str]
+    on_new_secret: Callable[[Secret], None]
+    clock: Clock
+    say: Callable[[str], None]
+
+
+@dataclass(frozen=True, slots=True)
+class FolderServers:
+    """The servers of your connectors folder: how each whose file reads is reached.
+
+    `unread` names the servers whose files do not read now.
+    """
+
+    signed: dict[str, ServerSignIn]
+    unread: tuple[str, ...]
+
+
+def folder_servers(own_dir: str, limits: FileLimits) -> FolderServers:
+    """Read each file of your connectors folder for what the broker needs."""
+    signed: dict[str, ServerSignIn] = {}
+    unread: list[str] = []
+    for server in server_names(own_dir):
+        # A file not named as a server is never read, and no sign-in of it
+        # can be saved.
+        if SERVER_NAME.fullmatch(server) is None:
+            continue
+        mapping = _read(own_dir, server, limits)
+        if isinstance(mapping, str):
+            unread.append(server)
+        else:
+            signed[server] = ServerSignIn(mapping.transport, mapping.sign_in)
+    return FolderServers(signed, tuple(unread))
+
+
+async def sign_in_command(server: str, register: bool, parts: ConnectorParts) -> int:
+    """Sign in to a server, save the sign-in, and list its tools with it.
+
+    `register` asks a dynamic client to be registered anew. Only the file's
+    first three checks are needed, so a server whose tools need a token can
+    be signed in to before its first review.
+    """
+    mapping = _read(parts.own_dir, server, parts.limits)
+    if isinstance(mapping, str):
+        parts.say(mapping)
+        return 1
+    sign_in, transport = mapping.sign_in, mapping.transport
+    if isinstance(sign_in, OAuthSignIn):
+        # The file's check allows OAuth over HTTP only.
+        assert isinstance(transport, HttpServer), "an OAuth server is reached by HTTP"
+        return await _oauth_sign_in(mapping, (sign_in, transport), register, parts)
+    if isinstance(sign_in, StaticSignIn):
+        return await _typed_sign_in(mapping, sign_in, parts)
+    parts.say(f"{server} has no sign-in.")
+    return 1
+
+
+async def sign_out_command(server: str, parts: ConnectorParts) -> int:
+    """Remove a server's sign-in, and end its grant where no other server shares it.
+
+    A server whose file is gone or does not read is signed out too, so a
+    removed connector's sign-in can still leave the Keychain.
+    """
+    if SERVER_NAME.fullmatch(server) is None:
+        parts.say(f"{escaped(server)} is not a server's name.")
+        return 1
+    mapping = _read(parts.own_dir, server, parts.limits)
+    if isinstance(mapping, str):
+        parts.say(mapping)
+        written = await parts.broker.sign_out_unread(server)
+    else:
+        written = await parts.broker.sign_out(server)
+    if isinstance(written, Failure):
+        parts.say(escaped(written.message))
+        return 1
+    if written.note is not None:
+        parts.say(escaped(written.note))
+    parts.say(f"Signed out of {server}.")
+    return 0
+
+
+async def list_command(parts: ConnectorParts) -> int:
+    """Print one line for each server file: its state, its sets and its rows."""
+    servers = server_names(parts.own_dir)
+    if not servers:
+        parts.say("There are no files in your connectors folder.")
+        return 0
+    for server in servers:
+        parts.say(await _listed_line(server, parts))
+    return 0
+
+
+async def check_command(parts: ConnectorParts) -> int:
+    """Check each server's file, copy, sign-in and live tools, one line each.
+
+    Nothing is sent but a listing of the tools and a refresh.
+    """
+    servers = server_names(parts.own_dir)
+    if not servers:
+        parts.say("There are no files in your connectors folder.")
+        return 0
+    lines = [await _checked_line(server, parts) for server in servers]
+    for _, line in lines:
+        parts.say(line)
+    return 0 if all(ok for ok, _ in lines) else 1
+
+
+def _read(own_dir: str, server: str, limits: FileLimits) -> MappingFile | str:
+    text = mapping_bytes(own_dir, server)
+    if isinstance(text, str):
+        return text
+    return read_mapping(server, text, limits)
+
+
+async def _oauth_sign_in(
+    mapping: MappingFile,
+    record: tuple[OAuthSignIn, HttpServer],
+    register: bool,
+    parts: ConnectorParts,
+) -> int:
+    server = mapping.server
+    sign_in, transport = record
+    old = await parts.broker.reusable_item(server)
+    item = await oauth_sign_in(server, transport, sign_in, old, register, parts.sign_in)
+    if isinstance(item, Failure):
+        parts.say(escaped(item.message))
+        return 1
+    written = await parts.broker.save_sign_in(server, item)
+    if isinstance(written, Failure):
+        parts.say(f"The sign-in was not saved: {escaped(written.message)}")
+        return 1
+    if written.note is not None:
+        parts.say(escaped(written.note))
+    token = await parts.broker.token(server)
+    if isinstance(token, Failure):
+        parts.say(escaped(token.message))
+        return 1
+    refused = await _not_listed_with(mapping, token, parts)
+    if refused is not None:
+        parts.say(refused)
+        return 1
+    parts.say(f"Signed in to {server}.")
+    return 0
+
+
+async def _typed_sign_in(
+    mapping: MappingFile, sign_in: StaticSignIn, parts: ConnectorParts
+) -> int:
+    server = mapping.server
+    token = Secret(f"connector_{server}_token", parts.read_hidden("Token: ").strip())
+    parts.on_new_secret(token)
+    expires_on = (
+        parts.ask("Expiry date, YYYY-MM-DD: ").strip() if sign_in.expires else None
+    )
+    item = typed_item(
+        server, (sign_in, mapping.transport), token, expires_on, parts.clock.now()
+    )
+    if isinstance(item, str):
+        parts.say(item)
+        return 1
+    # A typed token is tried before it is saved, so one the server refuses
+    # never replaces the one that works.
+    refused = await _not_listed_with(mapping, token, parts)
+    if refused is not None:
+        parts.say(f"{refused} Nothing was saved.")
+        return 1
+    if not await _refused_without(mapping, parts):
+        parts.say(
+            f"{server} lists its tools with no token too, so this one could not"
+            " be tried. Its first call will show whether it works."
+        )
+    written = await parts.broker.save_sign_in(server, item)
+    if isinstance(written, Failure):
+        parts.say(f"The sign-in was not saved: {escaped(written.message)}")
+        return 1
+    if written.note is not None:
+        parts.say(escaped(written.note))
+    parts.say(f"Signed in to {server}.")
+    return 0
+
+
+async def _not_listed_with(
+    mapping: MappingFile, token: Secret, parts: ConnectorParts
+) -> str | None:
+    """List the server's tools with a new token, and say why not when they are not."""
+    server = mapping.server
+    link = parts.link_for(server, mapping.transport, mapping.sign_in, {})
+    live = await listed_tools(link, mapping, token)
+    if isinstance(live, SessionFailure) and live.kind == "sign_in_needed":
+        return f"{server} refused the new sign-in. Sign in again."
+    if isinstance(live, SessionFailure):
+        return f"{server} could not list its tools: {escaped(live.message)}"
+    if isinstance(live, str):
+        return live
+    return None
+
+
+async def _refused_without(mapping: MappingFile, parts: ConnectorParts) -> bool:
+    """Say whether the server refuses a listing with no token.
+
+    Only then does a listing with a token show the token works. A local
+    server is given its token in its environment and never refuses a
+    listing, so it is not asked.
+    """
+    if not isinstance(mapping.transport, HttpServer):
+        return False
+    link = parts.link_for(mapping.server, mapping.transport, mapping.sign_in, {})
+    live = await listed_tools(link, mapping, None)
+    return isinstance(live, SessionFailure) and live.kind == "sign_in_needed"
+
+
+async def _listed_line(server: str, parts: ConnectorParts) -> str:
+    if SERVER_NAME.fullmatch(server) is None:
+        return f"{escaped(server)}: not a server's name, so the file is never read"
+    mapping = _read(parts.own_dir, server, parts.limits)
+    if isinstance(mapping, str):
+        return f"{server}: held back: {mapping}"
+    counts = f"{len(mapping.sets)} sets, {len(mapping.rows)} rows"
+    record = read_connector(parts.own_dir, parts.store_dir, server, parts.limits)
+    if not copy_path(parts.store_dir, server).is_file():
+        state = "not reviewed"
+    elif isinstance(record, str):
+        state = f"held back: {record}"
+    else:
+        state = "ready"
+    if mapping.sign_in.kind == "none":
+        return f"{server}: {state}; {counts}"
+    ends = await parts.broker.saved_end(server)
+    if isinstance(ends, Failure) and ends.kind == "needs_user":
+        return f"{server}: {state}, no sign-in; {counts}"
+    if isinstance(ends, Failure):
+        return f"{server}: {state}, sign-in not read: {escaped(ends.message)}; {counts}"
+    if ends is None:
+        return f"{server}: {state}, signed in; {counts}"
+    return f"{server}: {state}, sign-in ends {last_day(ends)}; {counts}"
+
+
+async def _checked_line(server: str, parts: ConnectorParts) -> tuple[bool, str]:
+    if SERVER_NAME.fullmatch(server) is None:
+        return False, f"{escaped(server)}: not a server's name"
+    record = read_connector(parts.own_dir, parts.store_dir, server, parts.limits)
+    if isinstance(record, str):
+        return False, f"{server}: {record}"
+    token: Secret | None = None
+    said = "no sign-in"
+    if record.sign_in.kind != "none":
+        report = await parts.broker.ensure_fresh(
+            server, parts.clock.now() + CHECK_AHEAD
+        )
+        said = escaped(report.message)
+        if report.state in ("needs_user", "unavailable"):
+            return False, f"{server}: {said}"
+        got = await parts.broker.token(server)
+        if isinstance(got, Failure):
+            return False, f"{server}: {escaped(got.message)}"
+        token = got
+    live = await _live_matches(record, token, parts)
+    if live is not None:
+        return False, f"{server}: {live}"
+    return True, f"{server}: ready. {said}"
+
+
+async def _live_matches(
+    record: ConnectorServer, token: Secret | None, parts: ConnectorParts
+) -> str | None:
+    """Say why the server's live tools are not the ones you approved, if so."""
+    link = parts.link_for(record.name, record.transport, record.sign_in, record.hashes)
+    try:
+        async with asyncio.timeout(record.timeout_seconds):
+            ready = await link.ready(token, record.timeout_seconds)
+    except TimeoutError:
+        return f"it did not list its tools in time ({record.timeout_seconds} s)."
+    finally:
+        await link.close()
+    if isinstance(ready, SessionFailure | Failure):
+        return escaped(ready.message)
+    return None

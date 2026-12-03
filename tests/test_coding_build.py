@@ -12,7 +12,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from lamplighter.adapters import FakeExecutor, SystemClock
+from lamplighter.adapters import FakeExecutor, FakeSecrets, SystemClock
 from lamplighter.adapters.builtin_tools import WebAccess, write_file
 from lamplighter.adapters.builtin_tools.work_paths import WorkFolder
 from lamplighter.adapters.in_memory import InMemoryBlobStore
@@ -21,6 +21,8 @@ from lamplighter.app.chat import Tooling
 from lamplighter.app.code_settings import CodeRepo, CodeSettings, rules_of_repo
 from lamplighter.app.coding_parts import CodingBuild
 from lamplighter.app.config import Config, load_config
+from lamplighter.app.connector_approval import copy_path as reviewed_path
+from lamplighter.app.connector_file import mapping_path
 from lamplighter.core import NO_CODE_SETTINGS, CodingLimits, NoCoding
 from lamplighter.ports import (
     Clock,
@@ -32,7 +34,10 @@ from lamplighter.ports import (
     ToolResult,
     WorkspaceHandle,
 )
-from tests.tooling_kit import ENDED_WELL, with_tool_folders
+from tests.stub_tools import StubTools
+from tests.test_connector_approval import copy_text
+from tests.test_connector_file import HTTP_FILE
+from tests.tooling_kit import ENDED_WELL, tooling_for, with_tool_folders
 
 SETTINGS = Path(__file__).parents[1] / "lamplighter.toml"
 
@@ -79,6 +84,12 @@ def coded(folder: Path, version: str) -> Config:
     return dataclasses.replace(config, code=code)
 
 
+def built_from(config: Config) -> CodingBuild | NoCoding:
+    """Main's coding parts, with connectors of the process as the service has."""
+    connectors = main.ProcessConnectors(FakeSecrets({}), lambda secret: None)
+    return main.coding_build(config, SystemClock(), connectors)
+
+
 def handle_in(folder: Path) -> WorkspaceHandle:
     """A made-up copy, its folders made, with one file in it."""
     copy, scratch = folder / "copy", folder / "copy-scratch"
@@ -104,7 +115,7 @@ def handle_in(folder: Path) -> WorkspaceHandle:
 
 def test_with_no_code_table_there_are_no_coding_sessions(tmp_path: Path) -> None:
     config = dataclasses.replace(coded(tmp_path, "2.57.0"), code=None)
-    assert main.coding_build(config, SystemClock()) == NoCoding(NO_CODE_SETTINGS)
+    assert built_from(config) == NoCoding(NO_CODE_SETTINGS)
 
 
 async def asked(built: CodingBuild) -> str | None:
@@ -114,8 +125,8 @@ async def asked(built: CodingBuild) -> str | None:
 def test_the_git_the_settings_name_is_the_one_asked_for_its_version(
     tmp_path: Path,
 ) -> None:
-    old = main.coding_build(coded(tmp_path / "old", "2.51.2"), SystemClock())
-    fixed = main.coding_build(coded(tmp_path / "fixed", "2.57.0"), SystemClock())
+    old = built_from(coded(tmp_path / "old", "2.51.2"))
+    fixed = built_from(coded(tmp_path / "fixed", "2.57.0"))
     assert isinstance(old, CodingBuild)
     assert isinstance(fixed, CodingBuild)
     problem = asyncio.run(asked(old))
@@ -128,7 +139,7 @@ def test_a_git_with_the_fix_builds_each_repository_s_rules_and_the_limits(
     tmp_path: Path,
 ) -> None:
     config = coded(tmp_path, "2.57.0")
-    built = main.coding_build(config, SystemClock())
+    built = built_from(config)
     assert isinstance(built, CodingBuild)
     assert config.code is not None
     (repo,) = config.code.repos
@@ -170,11 +181,11 @@ def test_a_copy_s_tools_work_in_the_copy_behind_its_own_wall(
     monkeypatch.setattr(main, "system_web", lookups)
     config = coded(tmp_path, "2.57.0")
     Path(config.tools.work_dir).mkdir()
-    built = main.coding_build(config, SystemClock())
+    built = built_from(config)
     assert isinstance(built, CodingBuild)
     handle = handle_in(tmp_path)
-    shown = built.tooling(InMemoryBlobStore(1_000), handle).tooling
-    private = built.private_tooling(InMemoryBlobStore(1_000), handle).tooling
+    shown = built.tooling(config, InMemoryBlobStore(1_000), handle).tooling
+    private = built.private_tooling(config, InMemoryBlobStore(1_000), handle).tooling
     read = asyncio.run(shown.tools.call("read_file", {"path": "note.txt"}))
     assert not isinstance(read, Failure)
     assert "Made-up note in the copy." in read.text
@@ -199,6 +210,37 @@ def test_a_copy_s_tools_work_in_the_copy_behind_its_own_wall(
 OUTSIDE = "is outside the work folder"
 
 
+def with_notes(config: Config, folder: Path) -> Config:
+    """The settings with a reviewed notes server in your own folder."""
+    own = folder / "own"
+    mapping_path(str(own), "notes").parent.mkdir(parents=True)
+    mapping_path(str(own), "notes").write_text(HTTP_FILE)
+    reviewed = reviewed_path(config.store.dir, "notes")
+    reviewed.parent.mkdir(parents=True)
+    reviewed.write_bytes(copy_text())
+    context = dataclasses.replace(config.context, own_dir=str(own))
+    return dataclasses.replace(config, context=context)
+
+
+def test_the_shown_tools_in_a_copy_have_the_process_s_connectors(
+    tmp_path: Path,
+) -> None:
+    config = with_notes(coded(tmp_path, "2.57.0"), tmp_path)
+    connectors = main.ProcessConnectors(FakeSecrets({}), lambda secret: None)
+    plain = tooling_for(config, StubTools(SystemClock()))(InMemoryBlobStore(10))
+    first = connectors.joined(config, plain)
+    built = main.coding_build(config, SystemClock(), connectors)
+    assert isinstance(built, CodingBuild)
+    handle = handle_in(tmp_path)
+    shown = built.tooling(config, InMemoryBlobStore(1_000), handle).tooling
+    private = built.private_tooling(config, InMemoryBlobStore(1_000), handle).tooling
+    # A run in a copy can call each tool its config's spec lists.
+    assert "notes__find" in {entry.spec.name for entry in shown.tools.list_tools()}
+    assert not any("__" in entry.spec.name for entry in private.tools.list_tools())
+    # The same links as every config's, so one server never runs twice.
+    assert shown.connectors.compensator is first.connectors.compensator
+
+
 def ran_in(tooling: Tooling, cwd: str) -> Failure:
     """Run a command in `cwd`, which off macOS the wall never starts."""
     command = Command(("true",), cwd, {}, "read_only", 1_000, 100)
@@ -218,10 +260,10 @@ def test_a_command_s_undo_copies_the_copy(
     monkeypatch.setattr(main, "copy_executor", executor)
     config = coded(tmp_path, "2.57.0")
     Path(config.tools.work_dir).mkdir()
-    built = main.coding_build(config, SystemClock())
+    built = built_from(config)
     assert isinstance(built, CodingBuild)
     handle = handle_in(tmp_path)
-    tools = built.tooling(InMemoryBlobStore(100_000), handle).tooling.tools
+    tools = built.tooling(config, InMemoryBlobStore(100_000), handle).tooling.tools
     arguments: JsonObject = {"command": "ls"}
     plan = asyncio.run(tools.plan("shell", arguments))
     assert isinstance(plan, Plan), plan
@@ -240,11 +282,11 @@ def test_closing_a_copy_s_tools_closes_every_handle_they_opened(
 ) -> None:
     config = coded(tmp_path, "2.57.0")
     Path(config.tools.work_dir).mkdir()
-    built = main.coding_build(config, SystemClock())
+    built = built_from(config)
     assert isinstance(built, CodingBuild)
     handle = handle_in(tmp_path)
     before = open_handles()
-    made = built.tooling(InMemoryBlobStore(1_000), handle)
+    made = built.tooling(config, InMemoryBlobStore(1_000), handle)
     assert open_handles() == before + 3
     made.close()
     assert open_handles() == before
@@ -290,10 +332,10 @@ def test_a_copy_s_tools_are_busy_while_a_change_is_written(
     monkeypatch.setattr(write_file, "write_job", held_job)
     config = coded(tmp_path, "2.57.0")
     Path(config.tools.work_dir).mkdir()
-    built = main.coding_build(config, SystemClock())
+    built = built_from(config)
     assert isinstance(built, CodingBuild)
     handle = handle_in(tmp_path)
-    made = built.tooling(InMemoryBlobStore(100_000), handle)
+    made = built.tooling(config, InMemoryBlobStore(100_000), handle)
     tools = made.tooling.tools
     arguments: JsonObject = {"path": "new.txt", "content": "Made-up text.\n"}
 
@@ -306,7 +348,7 @@ def test_a_copy_s_tools_are_busy_while_a_change_is_written(
         during = made.busy()
         # The copy's private tools, made while the write runs, are busy too
         # and guard the file as the tools that started it do.
-        private = built.private_tooling(InMemoryBlobStore(100_000), handle)
+        private = built.private_tooling(config, InMemoryBlobStore(100_000), handle)
         assert private.busy()
         assert await private.tooling.tools.check(plan.probe or {}) is None
         again = await private.tooling.tools.plan("write_file", arguments)

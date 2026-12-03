@@ -17,14 +17,18 @@ class CapsReached:
     `micro_dollars` is the dollars cap, in millionths of a dollar, once
     today's spend is at or above it. `runs` is the runs cap once today's
     count of started runs is above it, so the run that is one too many
-    sees it.
+    sees it. A rehearsal's run is not counted, and is not held to it.
+    `half_spent` says today's spend is at or above half of the dollars
+    cap, which ends a rehearsal, so rehearsals never take the money of the
+    day's real runs.
     """
 
     micro_dollars: int | None
     runs: int | None
+    half_spent: bool
 
 
-NONE_REACHED = CapsReached(micro_dollars=None, runs=None)
+NONE_REACHED = CapsReached(micro_dollars=None, runs=None, half_spent=False)
 
 
 class DayTally:
@@ -55,7 +59,7 @@ class DayTally:
             if event.type in (MODEL_RESPONSE, COMPACTION):
                 cost = event.payload.get("cost_micro_dollars")
                 self._micro_dollars += cost if type(cost) is int else 0
-            elif event.type == RUN_STARTED:
+            elif event.type == RUN_STARTED and event.payload.get("trigger") != "shadow":
                 self._runs += 1
 
     def used(self, day: str) -> tuple[int, int]:
@@ -68,6 +72,8 @@ class DayTally:
         return CapsReached(
             micro_dollars=micro_dollars if spent >= micro_dollars else None,
             runs=runs if started > runs else None,
+            # Doubled rather than halved, so an odd cap is not rounded.
+            half_spent=2 * spent >= micro_dollars,
         )
 
 

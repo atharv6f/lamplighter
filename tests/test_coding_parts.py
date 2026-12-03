@@ -10,6 +10,7 @@ from lamplighter.adapters.in_memory import InMemoryWorkspace
 from lamplighter.adapters.sqlite import SqliteEventLog, open_database
 from lamplighter.app.chat import Tooling
 from lamplighter.app.coding_parts import CodingBuild, CopyTooling, CopyToolings
+from lamplighter.app.config import Config
 from lamplighter.app.service import ServiceStores, run_service
 from lamplighter.core import UPCASTERS, CodingLimits
 from lamplighter.ports import (
@@ -27,6 +28,7 @@ from lamplighter.ports import (
     WorkspaceHandle,
     WorkspaceRequest,
 )
+from tests.config_kit import loaded
 from tests.fake_clock import FakeClock
 from tests.service_kit import (
     Served,
@@ -47,6 +49,10 @@ AT = "2026-11-26T07:30:00.000Z"
 LIMITS = CodingLimits(
     max_steps=20, max_seconds=600, max_tokens=100_000, max_micro_dollars=500_000
 )
+
+
+CONFIG_ID = "made-up-config"
+OTHER_CONFIG_ID = "made-up-other-config"
 
 
 def handles(folder: Path) -> tuple[WorkspaceHandle, WorkspaceHandle]:
@@ -82,8 +88,10 @@ class Builds:
         self.made: list[Tooling] = []
         self.closed: list[Tooling] = []
         self.busy: set[str] = set()
+        self.configs: list[Config] = []
 
-    def __call__(self, handle: WorkspaceHandle) -> CopyTooling:
+    def __call__(self, config: Config, handle: WorkspaceHandle) -> CopyTooling:
+        self.configs.append(config)
         executor = CopyExecutor(Path(handle.folder))
         tooling = Tooling(StubTools(self.clock), executor)
         self.made.append(tooling)
@@ -103,48 +111,67 @@ def test_a_copy_s_tools_are_kept_until_another_copy_s_are_made(
 ) -> None:
     builds = Builds(FakeClock())
     copies = CopyToolings(builds)
+    config = loaded(tmp_path / "config")
     one, two = handles(tmp_path)
-    first = copies.of(one)
-    assert copies.of(one) is first
+    first = copies.of(CONFIG_ID, config, one)
+    assert copies.of(CONFIG_ID, config, one) is first
     assert builds.closed == []
-    other = copies.of(two)
+    other = copies.of(CONFIG_ID, config, two)
     assert builds.made == [first, other]
     assert builds.closed == [first]
     # Back to the first copy: its tools are made again, as the old ones are closed.
-    again = copies.of(one)
+    again = copies.of(CONFIG_ID, config, one)
     assert again is not first
     assert builds.closed == [first, other]
+
+
+def test_a_copy_s_tools_are_each_config_s_own(tmp_path: Path) -> None:
+    builds = Builds(FakeClock())
+    copies = CopyToolings(builds)
+    config = loaded(tmp_path / "config")
+    other_config = loaded(tmp_path / "other config")
+    assert other_config != config
+    one, _ = handles(tmp_path)
+    first = copies.of(CONFIG_ID, config, one)
+    # A run on another config in the same copy gets tools of that config.
+    other = copies.of(OTHER_CONFIG_ID, other_config, one)
+    assert other is not first
+    assert builds.configs == [config, other_config]
+    assert builds.closed == [first]
+    assert copies.of(OTHER_CONFIG_ID, other_config, one) is other
 
 
 def test_a_copy_s_busy_tools_are_kept_and_closed_once_idle(tmp_path: Path) -> None:
     builds = Builds(FakeClock())
     copies = CopyToolings(builds)
+    config = loaded(tmp_path / "config")
     one, two = handles(tmp_path)
-    first = copies.of(one)
+    first = copies.of(CONFIG_ID, config, one)
     builds.busy.add(ONE)
-    other = copies.of(two)
+    other = copies.of(CONFIG_ID, config, two)
     assert builds.closed == []
     # The copy's next run gets the same tools, still guarding the write.
-    assert copies.of(one) is first
+    assert copies.of(CONFIG_ID, config, one) is first
     assert builds.closed == [other]
     builds.busy.clear()
-    copies.of(two)
+    copies.of(CONFIG_ID, config, two)
     assert builds.closed == [other, first]
 
 
 def test_the_kill_reaches_every_kept_copy_s_tools(tmp_path: Path) -> None:
     builds = Builds(FakeClock())
     copies = CopyToolings(builds)
+    config = loaded(tmp_path / "config")
     copies.kill_all()
     one, two = handles(tmp_path)
-    first = copies.of(one)
+    first = copies.of(CONFIG_ID, config, one)
     builds.busy.add(ONE)
-    other = copies.of(two)
+    other = copies.of(CONFIG_ID, config, two)
     copies.kill_all()
     assert (killed(first), killed(other)) == (1, 1)
     # Once idle, the other copy's tools are closed and no longer killed.
     builds.busy.clear()
-    assert copies.of(one) is first
+    assert copies.of(CONFIG_ID, config, one) is first
     copies.kill_all()
     assert (killed(first), killed(other)) == (2, 1)
 
@@ -197,13 +224,17 @@ def coding_served(
     made = served(folder)
     shown, private = Builds(made.clock), Builds(made.clock)
 
-    def tooling(blobs: BlobStore, handle: WorkspaceHandle) -> CopyTooling:
+    def tooling(
+        config: Config, blobs: BlobStore, handle: WorkspaceHandle
+    ) -> CopyTooling:
         del blobs
-        return shown(handle)
+        return shown(config, handle)
 
-    def private_tooling(blobs: BlobStore, handle: WorkspaceHandle) -> CopyTooling:
+    def private_tooling(
+        config: Config, blobs: BlobStore, handle: WorkspaceHandle
+    ) -> CopyTooling:
         del blobs
-        return private(handle)
+        return private(config, handle)
 
     opened = made.parts.open_stores
 

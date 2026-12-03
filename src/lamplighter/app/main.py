@@ -4,6 +4,8 @@ import argparse
 import asyncio
 import dataclasses
 import functools
+import getpass
+import importlib.metadata
 import logging
 import os
 import re
@@ -12,7 +14,7 @@ import sqlite3
 import sys
 import tempfile
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import date
 from pathlib import Path
 from secrets import randbelow
@@ -34,6 +36,7 @@ from lamplighter.adapters import (
     local_address,
 )
 from lamplighter.adapters.anthropic import AnthropicModel
+from lamplighter.adapters.broker import OAuthBroker, ServerSignIn, SignInParts
 from lamplighter.adapters.builtin_tools import (
     BuiltinTools,
     BuiltinUndoer,
@@ -51,6 +54,16 @@ from lamplighter.adapters.git_workspace import GitRepo, GitWorkspace, git_proble
 from lamplighter.adapters.harbor_jobs import HarborJobs, HarborPaths
 from lamplighter.adapters.heartbeat_ping import PING_NAME, HeartbeatPing, has_ping_form
 from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryEventLog
+from lamplighter.adapters.mcp import (
+    Launcher,
+    McpCompensator,
+    McpToolProvider,
+    ServerLink,
+    WallPrefix,
+)
+from lamplighter.adapters.mcp_http import HttpTransport
+from lamplighter.adapters.mcp_stdio import StdioTransport
+from lamplighter.adapters.mcp_wire import SessionFailure
 from lamplighter.adapters.memory_files import FileMemoryStore, append_change
 from lamplighter.adapters.openai_chat import OpenAIChatModel, port_owner
 from lamplighter.adapters.phoenix import PhoenixHealth, PhoenixSink
@@ -65,7 +78,7 @@ from lamplighter.adapters.redacting import (
     scrubbing_excepthook,
 )
 from lamplighter.adapters.script_check import CheckWall, ScriptCheck
-from lamplighter.adapters.seatbelt import CodingWall, SeatbeltExecutor
+from lamplighter.adapters.seatbelt import CodingWall, SeatbeltExecutor, server_wall
 from lamplighter.adapters.socket_terminal import (
     MAX_LINE_BYTES,
     SOCKET_FILE,
@@ -100,6 +113,7 @@ from lamplighter.app.bench_settings import (
     BenchSettings,
     harbor_version,
     load_bench_settings,
+    read_rollout_rule,
 )
 from lamplighter.app.bench_trial import (
     TrialParts,
@@ -111,6 +125,7 @@ from lamplighter.app.capture_set import Rebuild
 from lamplighter.app.chat import (
     OFF_THIS_MAC,
     ChatParts,
+    Connectors,
     Stores,
     Tooling,
     chat,
@@ -128,19 +143,39 @@ from lamplighter.app.config_commands import (
     config_command,
 )
 from lamplighter.app.config_record import config_record, refused_config
+from lamplighter.app.connector_commands import (
+    ConnectorParts,
+    check_command,
+    folder_servers,
+    list_command,
+    sign_in_command,
+    sign_out_command,
+)
+from lamplighter.app.connector_file import SERVER_NAME, FileLimits, server_names
+from lamplighter.app.connector_review import LinkFor, ReviewParts, review_command
+from lamplighter.app.connector_servers import ReadyServers, ready_servers
+from lamplighter.app.connector_states import states_needing_you
+from lamplighter.app.folder_writes import writes_done_file
+from lamplighter.app.held_back import HeldBackNotices
 from lamplighter.app.job_ticker import run_limits
 from lamplighter.app.jobs_commands import jobs_check, jobs_list
+from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.keep_awake import keep_awake
 from lamplighter.app.launchd import AGENTS, run_program
-from lamplighter.app.loop_commands import LoopParts, add_loop_parts, loop_command
+from lamplighter.app.loop_commands import add_loop_parts, loop_command
+from lamplighter.app.loop_parts import LoopParts
+from lamplighter.app.loop_report import LoopReportParts, loop_not_read, loop_section
+from lamplighter.app.loop_settings import read_loop_settings
 from lamplighter.app.memory_command import add_memory_parts, run_memory
 from lamplighter.app.memory_parts import MemoryParts
 from lamplighter.app.memory_probe import ProbeParts, ProbeRequest, run_probes
 from lamplighter.app.memory_watch import pressure_level, server_footprint
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.models_command import entry_field, list_models
+from lamplighter.app.open_url import open_in_browser
 from lamplighter.app.owner import Owner, zone_of
 from lamplighter.app.probe_set import load_probe_set
+from lamplighter.app.prompt_stop import stops_at_ctrl_c
 from lamplighter.app.protected import env_notice
 from lamplighter.app.report import audit_line, audit_not_checked, day_lines
 from lamplighter.app.secrets import (
@@ -181,6 +216,7 @@ from lamplighter.core import (
     NoCoding,
     described,
     front_texts,
+    granted_sets,
     offered_sub_runs,
     run_tools,
     secret_shape,
@@ -194,9 +230,12 @@ from lamplighter.ports import (
     EventLog,
     Executor,
     Failure,
+    HttpServer,
     ModelClient,
     Secret,
     SecretStore,
+    ServerTransport,
+    SignIn,
     ToolEntry,
     ToolProvider,
     TraceCursor,
@@ -208,6 +247,9 @@ from lamplighter.ports import (
 )
 
 BENCH = REPO_ROOT / "bench"
+# A local connector server's own folder, its HOME and TMPDIR: a cache,
+# since nothing in it is kept for you.
+SERVER_HOMES = Path.home() / "Library" / "Caches" / "Lamplighter" / "connectors"
 # How long a write waits for another process that holds the store's lock.
 STORE_TIMEOUT_S = 5.0
 _DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
@@ -303,7 +345,7 @@ def main(argv: Sequence[str] | None = None, secrets: SecretStore | None = None) 
     if args.command in _NO_KEY_NO_STORE:
         return _NO_KEY_NO_STORE[args.command](args)
     config = load_config(args.config)
-    if args.command in ("secrets", "memory", "telegram", "service"):
+    if args.command in ("secrets", "memory", "telegram", "service", "connectors"):
         return _keyed(args, config, secrets, key_in_shell)
     done = _without_store(args, config)
     if done is not None:
@@ -315,12 +357,13 @@ def main(argv: Sequence[str] | None = None, secrets: SecretStore | None = None) 
         print(f"There is no store at {state}.", file=sys.stderr)
         return 1
     if args.command == "undo":
-        return undo_command(args, undo_parts(config))
+        store = KeychainSecrets() if secrets is None else secrets
+        return undo_command(args, undo_parts(config, store, guarded()))
     connection = open_database(state, STORE_TIMEOUT_S)
     if isinstance(connection, Failure):
         return _failed(connection)
     try:
-        return asyncio.run(_store_command(args, config, connection))
+        return asyncio.run(_store_command(args, config, connection, secrets))
     finally:
         connection.close()
 
@@ -330,7 +373,9 @@ def _without_store(args: argparse.Namespace, config: Config) -> int | None:
     if args.command == "jobs" and args.action == "check":
         # The file is read as the service reads it, with no store opened.
         folder, limits = Path(config.store.dir), run_limits(config)
-        return jobs_check(folder, limits, sys.stdout, sys.stderr)
+        return jobs_check(
+            folder, limits, connector_rows(config), sys.stdout, sys.stderr
+        )
     if args.command != "traces":
         return None
     # Refused before the cursor is touched, so none is ever kept for an
@@ -407,7 +452,9 @@ def _parser() -> argparse.ArgumentParser:
     service_steps.add_parser("update", help="pull the clone, sync it, and restart")
     service_steps.add_parser("resume", help="leave safe mode, and restart")
     add_bench_parts(commands.add_parser("bench", help="run the bench and the gate"))
-    add_loop_parts(commands.add_parser("loop", help="read and tag the failure cases"))
+    add_loop_parts(
+        commands.add_parser("loop", help="read the failure cases, and propose changes")
+    )
     add_config_parts(
         commands.add_parser("config", help="show the config in use, or use your draft")
     )
@@ -415,7 +462,25 @@ def _parser() -> argparse.ArgumentParser:
     add_audit_parts(commands.add_parser("audit", help="label runs that passed"))
     add_undo_parts(commands.add_parser("undo", help="put back what a run changed"))
     _add_models_parts(commands.add_parser("models", help="list the models, and more"))
+    _add_connectors_parts(
+        commands.add_parser("connectors", help="review, sign in to and check servers")
+    )
     return parser
+
+
+def _add_connectors_parts(connectors: argparse.ArgumentParser) -> None:
+    actions = connectors.add_subparsers(dest="action", required=True)
+    actions.add_parser("list", help="one line for each server file")
+    actions.add_parser("check", help="check each server as a job would use it")
+    review = actions.add_parser("review", help="show a server, and approve it")
+    review.add_argument("server")
+    sign_in = actions.add_parser("sign-in", help="sign in to a server")
+    sign_in.add_argument("server")
+    sign_in.add_argument(
+        "--register", action="store_true", help="register a new client first"
+    )
+    sign_out = actions.add_parser("sign-out", help="remove a server's sign-in")
+    sign_out.add_argument("server")
 
 
 def _add_models_parts(models: argparse.ArgumentParser) -> None:
@@ -436,6 +501,184 @@ def _add_models_parts(models: argparse.ArgumentParser) -> None:
     )
 
 
+async def _connectors(
+    args: argparse.Namespace, config: Config, secrets: SecretStore
+) -> int:
+    # Each secret the broker reads is added to the scrub as it is read.
+    redaction = guarded()
+    # One client for every request of the command, in one event loop. A
+    # proxy named in the environment would see each token, and a redirect
+    # could take one to another host.
+    async with httpx.AsyncClient(trust_env=False, follow_redirects=False) as http:
+        parts = connector_parts(config, http, secrets, redaction)
+        if args.action == "list":
+            return await list_command(parts)
+        if args.action == "check":
+            return await check_command(parts)
+        if args.action == "review":
+            return await review_command(args.server, review_parts(parts))
+        if args.action == "sign-in":
+            return await sign_in_command(args.server, args.register, parts)
+        return await sign_out_command(args.server, parts)
+
+
+def connector_parts(
+    config: Config,
+    http: httpx.AsyncClient,
+    secrets: SecretStore,
+    redaction: Redaction,
+) -> ConnectorParts:
+    """Build the connectors commands on your folder, the store and the Keychain."""
+    clock = SystemClock()
+    broker = connector_broker(config, http, secrets, redaction.add)
+    sign_in = SignInParts(
+        http=http,
+        entropy=os.urandom,
+        clock=clock,
+        say=print,
+        open_url=open_in_browser,
+        typed_client=functools.partial(typed_client, on_new_secret=redaction.add),
+    )
+    return ConnectorParts(
+        own_dir=config.context.own_dir,
+        store_dir=config.store.dir,
+        limits=connector_limits(config),
+        broker=broker,
+        sign_in=sign_in,
+        # A command prints a link's refusal itself, so a link says nothing.
+        link_for=connector_link_for(config, lambda server, text: None),
+        read_hidden=stops_at_ctrl_c(getpass.getpass),
+        ask=stops_at_ctrl_c(input),
+        on_new_secret=redaction.add,
+        clock=clock,
+        say=print,
+    )
+
+
+def connector_broker(
+    config: Config,
+    http: httpx.AsyncClient,
+    secrets: SecretStore,
+    on_secret: Callable[[Secret], None],
+) -> OAuthBroker:
+    """Build the broker of your folder's sign-ins, on the store and the Keychain.
+
+    `on_secret` is told of each secret the broker reads, as it reads it.
+    """
+    servers = folder_servers(config.context.own_dir, connector_limits(config))
+    return OAuthBroker(
+        servers.signed,
+        secrets,
+        SystemClock(),
+        http,
+        str(Path(config.store.dir) / "connectors"),
+        on_secret,
+        unread_files=servers.unread,
+    )
+
+
+def review_parts(parts: ConnectorParts) -> ReviewParts:
+    """Build the review command on the parts the other connectors commands use."""
+    return ReviewParts(
+        own_dir=parts.own_dir,
+        store_dir=parts.store_dir,
+        limits=parts.limits,
+        broker=parts.broker,
+        link_for=parts.link_for,
+        clock=parts.clock,
+        ask=stops_at_ctrl_c(input),
+        say=parts.say,
+    )
+
+
+def connector_limits(config: Config) -> FileLimits:
+    """Give the limits a mapping file is read under, from the settings."""
+    return FileLimits(
+        config.tools.output_cap_chars,
+        sys.executable,
+        str(BENCH / "connectors" / "fake_server.py"),
+    )
+
+
+def connector_rows(config: Config) -> frozenset[str]:
+    """Give the model name of every row of each server that passed its checks."""
+    ready = ready_servers(
+        config.context.own_dir, config.store.dir, connector_limits(config)
+    )
+    return frozenset(row.model_name for server in ready.servers for row in server.rows)
+
+
+def connector_link_for(
+    config: Config, on_held_back: Callable[[str, str], None]
+) -> LinkFor:
+    """Give the builder of a server's link: its HTTP address, or its program walled.
+
+    `on_held_back(server, text)` hears once of a server whose live tools
+    changed since its review.
+    """
+    version = importlib.metadata.version("lamplighter")
+
+    def link_for(
+        server: str,
+        transport: ServerTransport,
+        sign_in: SignIn,
+        hashes: Mapping[str, str],
+    ) -> ServerLink:
+        wall = connector_wall(config, sign_in)
+
+        async def open_transport(
+            token: Secret | None,
+        ) -> HttpTransport | StdioTransport | SessionFailure | Failure:
+            if isinstance(transport, HttpServer):
+                opened = HttpTransport(transport.url)
+                opened.use_token(token)
+                return opened
+            launcher = Launcher(server, transport, sign_in, str(SERVER_HOMES), wall)
+            return await launcher.start(token)
+
+        return ServerLink(
+            server,
+            hashes,
+            open_transport,
+            SystemClock(),
+            on_held_back,
+            version,
+        )
+
+    return link_for
+
+
+def connector_wall(config: Config, sign_in: SignIn) -> WallPrefix:
+    """Give the words before a local server's command: its wall, from the settings.
+
+    A server with no sign-in is only ever the bench's made-up one, which
+    runs unwalled, as the bench runs it.
+    """
+    if sign_in.kind == "none":
+        return lambda program, folder: ()
+    return lambda program, folder: server_wall(
+        program, folder, config.store.dir, config.protected
+    )
+
+
+def typed_client(
+    with_secret: bool, on_new_secret: Callable[[Secret], None]
+) -> tuple[str, Secret | None]:
+    """Read the id of a client you made at the service, and its secret unshown.
+
+    The scrub is told of the secret before it is first sent.
+    """
+    client_id = stops_at_ctrl_c(input)("Client id: ").strip()
+    if not with_secret:
+        return client_id, None
+    secret = Secret(
+        "connector_client_secret",
+        stops_at_ctrl_c(getpass.getpass)("Client secret: ").strip(),
+    )
+    on_new_secret(secret)
+    return client_id, secret
+
+
 def _day(text: str) -> str:
     try:
         if _DAY.fullmatch(text):
@@ -447,6 +690,7 @@ def _day(text: str) -> str:
 
 def _chat(
     config: Config,
+    place: Place,
     session_id: str | None,
     private: bool,
     secrets: SecretStore,
@@ -461,12 +705,17 @@ def _chat(
     _notices(config, key_in_shell)
     redaction = guarded(key)
     clock = SystemClock()
-    models = build_models(config, key, clock)
+    connectors = ProcessConnectors(secrets, redaction.add)
     parts = chat_parts(
         config,
-        models,
-        builtin_tooling(config, clock, system_web()),
-        builtin_tooling(config, clock, closed_web()),
+        place,
+        lambda each: build_models(each, key, clock),
+        # A private session is never given a connector: what it reads must
+        # not leave this Mac.
+        lambda each, blobs: connectors.joined(
+            each, builtin_tooling(each, clock, system_web())(blobs)
+        ),
+        lambda each, blobs: builtin_tooling(each, clock, closed_web())(blobs),
         trace_sink(config, clock),
         trace_cursor(config),
         sys.stdin.fileno(),
@@ -489,7 +738,7 @@ def _without_draft(
         parts = config_parts(args.config, read_place(args.config))
         return asyncio.run(config_command(args, parts))
     if args.command == "loop":
-        return _loop(args)
+        return _loop(args, KeychainSecrets() if secrets is None else secrets)
     active = _active(args.config)
     if isinstance(active, Failure):
         return _failed(active)
@@ -505,30 +754,50 @@ def _active(settings: Path) -> Config | Failure:
     )
 
 
-def _loop(args: argparse.Namespace) -> int:
+def _loop(args: argparse.Namespace, secrets: SecretStore) -> int:
     settings = load_bench_settings(BENCH / "bench.toml", Path.home())
     if isinstance(settings, Failure):
         return _failed(settings)
-    parts = loop_parts(read_place(args.config), settings)
+    version = harbor_version(BENCH / "harbor" / "uv.lock")
+    if isinstance(version, Failure):
+        return _failed(version)
+    parts = loop_parts(args.config, bench_parts(settings, version, secrets))
     return asyncio.run(loop_command(args, parts))
 
 
-def loop_parts(place: Place, bench: BenchSettings) -> LoopParts:
-    """Build the `loop` commands on the rollout ledger, bench files and terminal.
+def loop_parts(settings: Path, bench: BenchParts) -> LoopParts:
+    """Build the `loop` commands on the ledgers, the store, the bench and terminal.
 
-    The bench folder is made here, as `bench` makes it, since the bench
-    ledger's lock is a file in it. Nothing is made in the store.
+    `settings` is the settings file the command was given. Nothing is made
+    in the store. The key is read from the bench's store of secrets only
+    when a command builds a config's models, and only when one of them is
+    on Anthropic's API, or when `loop try` runs the bench, which reads it
+    as `bench run` does.
     """
-    folder = Path(bench.dir)
-    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    place = read_place(settings)
+    clock = bench.clock
+
+    def models(config: Config) -> ModelSet | Failure:
+        key: Secret | None = None
+        if needs_key(config):
+            found = bench.secrets.get(KEY_NAME)
+            if isinstance(found, Failure):
+                return dataclasses.replace(found, message=key_refusal(found))
+            key = found
+        guarded(key)
+        return build_models(config, key, clock)
+
     return LoopParts(
         rollout=rollout_ledger(place.store.dir),
-        bench_ledger=FileLedger(folder / "ledger.jsonl"),
-        jobs=harbor_jobs(folder),
-        root=REPO_ROOT,
-        clock=SystemClock(),
+        configs=config_store(place.store.dir),
+        settings_file=settings,
+        place=place,
+        models=models,
+        bench=bench,
+        clock=clock,
         ids=SystemIds(),
         revision=code_revision(REPO_ROOT),
+        ask=_terminal_question if sys.stdin.isatty() else None,
         out=sys.stdout,
         errors=sys.stderr,
     )
@@ -551,6 +820,8 @@ def config_parts(settings: Path, place: Place) -> ConfigParts:
     """
     return ConfigParts(
         settings=settings,
+        own_dir=Path(place.own_dir),
+        writes_done=writes_done_file(place.store.dir),
         configs=config_store(place.store.dir),
         rollout=rollout_ledger(place.store.dir),
         clock=SystemClock(),
@@ -562,7 +833,9 @@ def config_parts(settings: Path, place: Place) -> ConfigParts:
     )
 
 
-def _service(config: Config, secrets: SecretStore, key_in_shell: bool) -> int:
+def _service(
+    config: Config, place: Place, secrets: SecretStore, key_in_shell: bool
+) -> int:
     key: Secret | None = None
     if needs_key(config):
         key = _key(secrets)
@@ -580,10 +853,9 @@ def _service(config: Config, secrets: SecretStore, key_in_shell: bool) -> int:
         return EXIT_STORE
     _notices(config, key_in_shell)
     clock = SystemClock()
-    # The clients are not closed: the process ends as the service does,
-    # as a chat's does.
-    models = build_models(config, key, clock)
-    parts = service_parts(config, models, token, ping_url, redaction, clock)
+    parts = service_parts(
+        config, place, key, secrets, token, ping_url, redaction, clock
+    )
     return serve(config, parts)
 
 
@@ -649,13 +921,22 @@ def _read(secrets: SecretStore, name: str) -> Secret | None:
 
 def service_parts(
     config: Config,
-    models: ModelSet,
+    place: Place,
+    key: Secret | None,
+    secrets: SecretStore,
     token: Secret | None,
     ping_url: Secret | None,
     redaction: Redaction,
     clock: Clock,
 ) -> ServiceParts:
-    """Build the service on the SQLite store, Telegram and the built-in tools."""
+    """Build the service on the SQLite store, Telegram and the tools.
+
+    Each config's models are built with `key`, and with none their API
+    models are left out. The clients are not closed: the process ends as
+    the service does, as a chat's does. Its chats that are not private get
+    your reviewed connectors too, whose sign-ins the broker reads from
+    `secrets`.
+    """
 
     def open_stores(folder: Path) -> ServiceStores | Failure:
         connection = open_database(folder / "state.db", STORE_TIMEOUT_S)
@@ -673,15 +954,19 @@ def service_parts(
         return TelegramChannel(token, owner.telegram_user_id, zone, clock)
 
     ids = SystemIds()
+    connectors = ProcessConnectors(secrets, redaction.add)
 
     def terminals(folder: Path) -> SocketTerminals:
         return SocketTerminals(folder / SOCKET_FILE, clock, ids, os.getuid())
 
     return ServiceParts(
-        models=models.clients,
-        health=models.health,
-        tooling=builtin_tooling(config, clock, system_web()),
-        private_tooling=builtin_tooling(config, clock, closed_web()),
+        models=lambda each: build_models(each, key, clock),
+        tooling=lambda each, blobs: connectors.joined(
+            each, builtin_tooling(each, clock, system_web())(blobs)
+        ),
+        private_tooling=lambda each, blobs: builtin_tooling(each, clock, closed_web())(
+            blobs
+        ),
         job_tools=lambda ledger, zone: JobProposals(
             Path(config.store.dir), zone, run_limits(config), ledger
         ),
@@ -697,7 +982,11 @@ def service_parts(
         cursor=trace_cursor(config),
         code_revision=code_revision(REPO_ROOT),
         pid=os.getpid(),
-        coding=coding_build(config, clock),
+        coding=coding_build(config, clock, connectors),
+        rollout=rollout_ledger(config.store.dir),
+        rollout_rule=read_rollout_rule(REPO_ROOT / "bench" / "rollout_rule.toml"),
+        configs=config_store(config.store.dir),
+        place=place,
     )
 
 
@@ -737,14 +1026,18 @@ def _keyed(
     key_in_shell: bool,
 ) -> int:
     store = KeychainSecrets() if secrets is None else secrets
+    if args.command == "connectors":
+        # No key is read: the connectors' own sign-ins are their secrets.
+        return asyncio.run(_connectors(args, config, store))
     if args.command == "chat":
-        return _chat(config, args.session, args.private, store, key_in_shell)
+        place = read_place(args.config)
+        return _chat(config, place, args.session, args.private, store, key_in_shell)
     if args.command == "memory":
         return _memory(args, config, store, key_in_shell)
     if args.command == "telegram":
         return _telegram_pair(config, args.zone, store)
     if args.command == "service" and args.action == "run":
-        return _service(config, store, key_in_shell)
+        return _service(config, read_place(args.config), store, key_in_shell)
     if args.command == "service":
         # Only the running service reads the Keychain.
         return _service_command(args, config)
@@ -946,11 +1239,15 @@ def builtin_tooling(
     return build
 
 
-def coding_build(config: Config, clock: Clock) -> CodingBuild | NoCoding:
+def coding_build(
+    config: Config, clock: Clock, connectors: "ProcessConnectors"
+) -> CodingBuild | NoCoding:
     """Build the parts of coding sessions from `[code]`, or say why there are none.
 
     The git the settings name is asked for its version by the service, once,
-    at its start: a git without the fix refuses every coding session.
+    at its start: a git without the fix refuses every coding session. The
+    shown tools in a copy have your connectors, as a config's shown tools
+    do, and the private ones do not.
     """
     code = config.code
     if code is None:
@@ -968,12 +1265,18 @@ def coding_build(config: Config, clock: Clock) -> CodingBuild | NoCoding:
     limits = CodingLimits(
         code.max_steps, code.max_seconds, code.max_tokens, code.max_micro_dollars
     )
+    shown = copy_tooling(clock, system_web(), workspace)
+
+    def joined(each: Config, blobs: BlobStore, handle: WorkspaceHandle) -> CopyTooling:
+        copy = shown(each, blobs, handle)
+        return dataclasses.replace(copy, tooling=connectors.joined(each, copy.tooling))
+
     return CodingBuild(
         workspace,
         rules,
         limits,
-        copy_tooling(config, clock, system_web(), workspace),
-        copy_tooling(config, clock, closed_web(), workspace),
+        joined,
+        copy_tooling(clock, closed_web(), workspace),
         functools.partial(git_problem, code.git),
     )
 
@@ -1004,9 +1307,9 @@ def copy_executor(config: Config, clock: Clock, wall: CopyWall) -> SeatbeltExecu
 
 
 def copy_tooling(
-    config: Config, clock: Clock, web: WebAccess, workspace: GitWorkspace
-) -> Callable[[BlobStore, WorkspaceHandle], CopyTooling]:
-    """Build the built-in tools of a run in one copy, as `builtin_tooling` does.
+    clock: Clock, web: WebAccess, workspace: GitWorkspace
+) -> Callable[[Config, BlobStore, WorkspaceHandle], CopyTooling]:
+    """Build the built-in tools of a run in one copy, on the config it is given.
 
     They work in the copy and its scratch folder in place of the work
     folder's, behind the copy's wall, and undo puts back the copy's paths.
@@ -1014,7 +1317,7 @@ def copy_tooling(
     are busy while a change of theirs is still being written.
     """
 
-    def build(blobs: BlobStore, handle: WorkspaceHandle) -> CopyTooling:
+    def build(config: Config, blobs: BlobStore, handle: WorkspaceHandle) -> CopyTooling:
         tools = dataclasses.replace(
             config.tools, work_dir=handle.folder, scratch_dir=handle.scratch
         )
@@ -1035,18 +1338,135 @@ def copy_tooling(
     return build
 
 
-def undo_parts(config: Config) -> UndoParts:
+class ProcessConnectors:
+    """Your connectors, built once for the process and shared by every config's tools.
+
+    A chat or the service builds the tools of each config a run takes. The
+    first config built starts the links to your servers, and every later
+    one is given the same: one server never runs as two processes, a
+    server held back stays held back for every config, and an undo goes
+    over the sessions the runs used. Your servers come from your own
+    folder, which is this Mac's and not a config's, so the first config's
+    output cap is the one their files are read under.
+
+    The broker reads each sign-in from the Keychain when a call needs it,
+    and `on_new_secret` hears of each before it is sent.
+    """
+
+    def __init__(
+        self, secrets: SecretStore, on_new_secret: Callable[[Secret], None]
+    ) -> None:
+        self._secrets = secrets
+        self._on_new_secret = on_new_secret
+        self._made: tuple[McpToolProvider | None, Connectors] | None = None
+
+    def joined(self, config: Config, tooling: Tooling) -> Tooling:
+        """Give `tooling` with the rows of every server that passed its checks."""
+        if self._made is None:
+            self._made = self._first(config)
+            provider, connectors = self._made
+        else:
+            provider, owned = self._made
+            # Only the first config's tools end the shared sessions, once,
+            # when the chat or the service ends.
+            connectors = dataclasses.replace(owned, close=_closed_by_the_first)
+        if provider is None:
+            return dataclasses.replace(tooling, connectors=connectors)
+        return dataclasses.replace(
+            tooling, tools=JoinedTools(tooling.tools, provider), connectors=connectors
+        )
+
+    def _first(self, config: Config) -> tuple[McpToolProvider | None, Connectors]:
+        ready = ready_servers(
+            config.context.own_dir, config.store.dir, connector_limits(config)
+        )
+        if not ready.servers:
+            return None, Connectors(left_out=ready.left_out)
+        return _connectors_of(config, self._secrets, self._on_new_secret, ready)
+
+
+async def _closed_by_the_first() -> None:
+    return None
+
+
+def _connectors_of(
+    config: Config,
+    secrets: SecretStore,
+    on_new_secret: Callable[[Secret], None],
+    ready: ReadyServers,
+) -> tuple[McpToolProvider, Connectors]:
+    """Build the links of the ready servers, and the provider and compensator on them.
+
+    Both share the links, so one server never runs as two processes.
+    """
+    # One client for every call of the process, as for the commands: no
+    # proxy from the environment, and no redirect, sees a token.
+    http = httpx.AsyncClient(trust_env=False, follow_redirects=False)
+    clock = SystemClock()
+    broker = OAuthBroker(
+        {s.name: ServerSignIn(s.transport, s.sign_in) for s in ready.servers},
+        secrets,
+        clock,
+        http,
+        str(Path(config.store.dir) / "connectors"),
+        on_new_secret,
+    )
+    held_back = HeldBackNotices()
+    link_for = connector_link_for(config, held_back.say)
+    links = {
+        s.name: link_for(s.name, s.transport, s.sign_in, s.hashes)
+        for s in ready.servers
+    }
+
+    async def close() -> None:
+        # Together, since each local program may take seconds to end.
+        try:
+            async with asyncio.TaskGroup() as closing:
+                for link in links.values():
+                    closing.create_task(link.close())
+        finally:
+            await http.aclose()
+
+    def kill() -> None:
+        for link in links.values():
+            link.kill_now()
+
+    connectors = Connectors(
+        granted_sets(ready.servers),
+        ready.left_out,
+        close,
+        held_back,
+        kill=kill,
+        broker=broker,
+        signed_in=frozenset(s.name for s in ready.servers if s.sign_in.kind != "none"),
+        compensator=McpCompensator(ready.servers, links, broker, clock),
+    )
+    return McpToolProvider(ready.servers, links, broker, clock), connectors
+
+
+def undo_parts(config: Config, secrets: SecretStore, redaction: Redaction) -> UndoParts:
     """Build the undo command on the SQLite store and the work folder's undoer.
 
-    It reads no key: every value it writes is made of values that were
-    scrubbed when they were saved, and of the work folder's paths, which
-    the tools saved the same way.
+    It reads no model key: every value it writes is made of values that
+    were scrubbed when they were saved, and of the work folder's paths,
+    which the tools saved the same way. A connector's token is read from
+    `secrets` only when an undo calls its server, and `redaction` scrubs
+    it from the store, the log and any traceback from then on.
     """
     clock = SystemClock()
     work_dir = config.tools.work_dir
 
     def open_stores(folder: Path) -> Stores | Failure:
-        return sqlite_stores(folder, config, clock, Redaction((), reached))
+        return sqlite_stores(folder, config, clock, redaction)
+
+    def connectors() -> Connectors:
+        ready = ready_servers(
+            config.context.own_dir, config.store.dir, connector_limits(config)
+        )
+        if not ready.servers:
+            return Connectors(left_out=ready.left_out)
+        # The undo makes no tool call, so the provider is left unused.
+        return _connectors_of(config, secrets, redaction.add, ready)[1]
 
     def undoer(blobs: BlobStore) -> Undoer | Failure:
         try:
@@ -1063,6 +1483,7 @@ def undo_parts(config: Config) -> UndoParts:
         store_dir=Path(config.store.dir),
         open_stores=open_stores,
         undoer=undoer,
+        connectors=connectors,
         clock=clock,
         ask=sys.stdin.readline,
         out=sys.stdout,
@@ -1084,9 +1505,10 @@ def tool_entries(config: Config) -> tuple[ToolEntry, ...]:
 
 def chat_parts(
     config: Config,
-    models: ModelSet,
-    tooling: Callable[[BlobStore], Tooling],
-    private_tooling: Callable[[BlobStore], Tooling],
+    place: Place,
+    models: Callable[[Config], ModelSet],
+    tooling: Callable[[Config, BlobStore], Tooling],
+    private_tooling: Callable[[Config, BlobStore], Tooling],
     sink: TraceSink,
     cursor: TraceCursor,
     reader: int,
@@ -1100,7 +1522,9 @@ def chat_parts(
     The chat sends the spans of its log to `sink`, and keeps how far it got
     in `cursor`. Every run saves `revision` as the code that made it. A
     private session's tools are built by `private_tooling`. The stores
-    scrub the forms of `redaction` out of every value they save.
+    scrub the forms of `redaction` out of every value they save. A run on
+    a stored config builds that config's models and tools with `models`
+    and `tooling`, on this Mac's `place`.
     """
     clock = SystemClock()
     ids = SystemIds()
@@ -1112,19 +1536,21 @@ def chat_parts(
         return TerminalChannel(session_id, clock, ids, reader, writer)
 
     return ChatParts(
-        models.clients,
-        models.health,
-        tooling,
-        private_tooling,
-        clock,
-        ids,
-        open_stores,
-        terminal,
-        writer,
-        errors,
-        sink,
-        cursor,
-        revision,
+        models=models,
+        tooling=tooling,
+        private_tooling=private_tooling,
+        clock=clock,
+        ids=ids,
+        open_stores=open_stores,
+        terminal=terminal,
+        writer=writer,
+        errors=errors,
+        sink=sink,
+        cursor=cursor,
+        code_revision=revision,
+        rollout=rollout_ledger(config.store.dir),
+        configs=config_store(config.store.dir),
+        place=place,
     )
 
 
@@ -1315,7 +1741,7 @@ def measure_parts(settings: BenchSettings, version: str) -> MeasureParts:
         return stores if isinstance(stores, Failure) else (stores.log, stores.close)
 
     bakeoff = BakeoffParts(
-        bench=bench_parts(settings, version),
+        bench=bench_parts(settings, version, KeychainSecrets()),
         models=lambda config: build_models(config, None, clock),
         chat_ids=lambda config: chat_config_ids(config, clock),
         rebuild=rebuild_of,
@@ -1331,10 +1757,13 @@ def measure_parts(settings: BenchSettings, version: str) -> MeasureParts:
 
 
 def chat_config_ids(config: Config, clock: Clock) -> frozenset[str]:
-    """Give the config ids a chat on these settings saves, private and not.
+    """Give the config ids a chat with no connector sets saves, private and not.
 
     The tools are built as `chat` builds them, with blobs in memory, only
-    to be listed and hashed.
+    to be listed and hashed. A chat granted connector sets saves another
+    id, so the bake-off passes over its runs, counted in
+    `runs_passed_over`: `rebuild_of` lists none of their tools, and those
+    tools change with each review.
     """
     found: set[str] = set()
     for web, private in ((system_web(), False), (closed_web(), True)):
@@ -1383,7 +1812,8 @@ def _bench(args: argparse.Namespace) -> int:
     version = harbor_version(BENCH / "harbor" / "uv.lock")
     if isinstance(version, Failure):
         return _failed(version)
-    return asyncio.run(bench_command(bench_parts(settings, version), args, args.config))
+    parts = bench_parts(settings, version, KeychainSecrets())
+    return asyncio.run(bench_command(parts, args, args.config))
 
 
 def _checks(args: argparse.Namespace) -> int:
@@ -1496,11 +1926,13 @@ def check_wall(config: Config, clock: Clock) -> CheckWall:
     return wall
 
 
-def bench_parts(settings: BenchSettings, version: str) -> BenchParts:
+def bench_parts(
+    settings: BenchSettings, version: str, secrets: SecretStore
+) -> BenchParts:
     """Build the bench command on Harbor, the ledger file, this checkout and terminal.
 
     The bench folder is made here, so that the ledger and the job folders
-    have somewhere to go.
+    have somewhere to go. The harness's key is read from `secrets`.
     """
     folder = Path(settings.dir)
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -1516,7 +1948,7 @@ def bench_parts(settings: BenchSettings, version: str) -> BenchParts:
         portable_id=settings_portable_id,
         configs=config_store,
         environ=os.environ,
-        secrets=KeychainSecrets(),
+        secrets=secrets,
         user=(os.getuid(), os.getgid()),
         out=sys.stdout,
         errors=sys.stderr,
@@ -1567,7 +1999,10 @@ def _loaded_revision() -> str:
 
 
 async def _store_command(
-    args: argparse.Namespace, config: Config, connection: sqlite3.Connection
+    args: argparse.Namespace,
+    config: Config,
+    connection: sqlite3.Connection,
+    secrets: SecretStore | None,
 ) -> int:
     clock = SystemClock()
     log = SqliteEventLog(connection, UPCASTERS, config.store.max_record_bytes)
@@ -1576,7 +2011,9 @@ async def _store_command(
         return await export_spans(log, sink, cursor, clock, sys.stdout, sys.stderr)
     if args.command == "report":
         day = args.day or clock.now().date().isoformat()
-        return await _report(log, config, SqliteJobLedger(connection), day)
+        states = await _connector_states(config, secrets)
+        ledger = SqliteJobLedger(connection)
+        return await _report(log, config, ledger, day, states, args.config)
     if args.command == "jobs":
         ledger = SqliteJobLedger(connection)
         folder, limits = Path(config.store.dir), run_limits(config)
@@ -1717,17 +2154,50 @@ async def _sweep(connection: sqlite3.Connection, blobs: FileBlobStore) -> int | 
 
 
 async def _report(
-    log: SqliteEventLog, config: Config, ledger: SqliteJobLedger, day: str
+    log: SqliteEventLog,
+    config: Config,
+    ledger: SqliteJobLedger,
+    day: str,
+    connectors: list[str] | None,
+    settings: Path,
 ) -> int:
     # The report writes no item, so it needs no scan's wrapping. Reading the
     # store makes its memory folders if they are missing, and nothing else.
     memory = FileMemoryStore(Path(config.store.dir) / "memory")
-    lines = await day_lines(log, memory, ledger, day, await _audit_line(day))
+    audit = await _audit_line(day)
+    lines = await day_lines(log, memory, ledger, day, audit, connectors)
     if isinstance(lines, Failure):
         return _failed(lines)
-    for line in lines:
+    loop = await _loop_lines(log, config, ledger, day, settings)
+    for line in [*lines, *loop]:
         print(line)
     return 0
+
+
+async def _loop_lines(
+    log: SqliteEventLog,
+    config: Config,
+    ledger: SqliteJobLedger,
+    day: str,
+    settings: Path,
+) -> list[str]:
+    # The bench's ledger and trials hold the loop's experiments and cases.
+    # `_audit_line` has made the bench's folder by now, or said why not.
+    bench = load_bench_settings(BENCH / "bench.toml", Path.home())
+    if isinstance(bench, Failure):
+        return loop_not_read(bench.message)
+    folder = Path(bench.dir)
+    parts = LoopReportParts(
+        rollout=rollout_ledger(config.store.dir),
+        bench_ledger=FileLedger(folder / "ledger.jsonl"),
+        bench_jobs=harbor_jobs(folder),
+        root=REPO_ROOT,
+        settings=read_loop_settings(settings),
+        rule=read_rollout_rule(REPO_ROOT / "bench" / "rollout_rule.toml"),
+        jobs=ledger,
+        log=log,
+    )
+    return await loop_section(parts, day)
 
 
 async def _audit_line(day: str) -> str | None:
@@ -1744,6 +2214,28 @@ async def _audit_line(day: str) -> str | None:
     except OSError as error:
         return audit_not_checked(f"{folder} could not be made: {error.strerror}.")
     return await audit_line(FileLedger(folder / "ledger.jsonl"), day)
+
+
+async def _connector_states(
+    config: Config, secrets: SecretStore | None
+) -> list[str] | None:
+    # None when no server is set up, so the Keychain is not read for nothing.
+    # A file not named as a server is never read, so it sets none up.
+    names = server_names(config.context.own_dir)
+    if not any(SERVER_NAME.fullmatch(name) for name in names):
+        return None
+    store = KeychainSecrets() if secrets is None else secrets
+    # The report only reads each sign-in's end, and sends nothing, but the
+    # broker is built as the commands build it.
+    async with httpx.AsyncClient(trust_env=False, follow_redirects=False) as http:
+        broker = connector_broker(config, http, store, guarded().add)
+        return await states_needing_you(
+            config.context.own_dir,
+            config.store.dir,
+            connector_limits(config),
+            broker,
+            SystemClock().now(),
+        )
 
 
 def _failed(failure: Failure) -> int:

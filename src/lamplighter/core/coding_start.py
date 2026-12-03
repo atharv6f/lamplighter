@@ -51,20 +51,30 @@ class CopyDeps:
 
 
 @dataclass(frozen=True, slots=True)
-class CodingParts:
-    """What a coding session's runs are built with.
+class CopyParts:
+    """How the runs of one config get the ports of a run in a copy.
 
-    `rules` are each repository's test rules, by its name. `deps(handle)`
-    gives the ports of a run in that copy, its tools working there behind
-    the copy's wall, and `private_deps(handle)` the same with the web
-    closed, for a run that is private.
+    `shown(handle)` gives them for the copy a handle names, its tools
+    working there behind the copy's wall, and `private(handle)` the same
+    with the web closed, for a run that is private. Each is the config's
+    own, as its tools are, so a run in a copy behaves as the config says.
+    """
+
+    shown: Callable[[WorkspaceHandle], CopyDeps]
+    private: Callable[[WorkspaceHandle], CopyDeps]
+
+
+@dataclass(frozen=True, slots=True)
+class CodingParts:
+    """What a coding session's runs are built with, whatever their config.
+
+    `rules` are each repository's test rules, by its name, and `limits` a
+    coding run's.
     """
 
     workspace: Workspace
     rules: Mapping[str, TestRules]
     limits: CodingLimits
-    deps: Callable[[WorkspaceHandle], CopyDeps]
-    private_deps: Callable[[WorkspaceHandle], CopyDeps]
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,6 +108,7 @@ class _Asked:
     rows: Sequence[InboxEntry]
     spec: RunSpec
     deps: Deps
+    copies: CopyParts | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -188,6 +199,7 @@ class CodingStarts:
         rows: Sequence[InboxEntry],
         spec: RunSpec,
         deps: Deps,
+        copies: CopyParts | None,
     ) -> CodingTurn | HeldBack | TurnEnd | None | Failure:
         """Give a session's next turn in its copy, or None for a turn not changed.
 
@@ -195,11 +207,13 @@ class CodingStarts:
         open run, made with no turn in its copy. `spec` and `deps` are the
         turn's as it would run outside a copy: the coding spec is made from
         `spec`, and the stores of `deps` keep the notices and the routing.
+        `copies` are the ports of the turn's config in a copy, or None when
+        its config gives none, which a coding turn never has.
         """
         view = view_of(events)
         if isinstance(view, Failure):
             return view
-        asked = _Asked(session_id, events, view, rows, spec, deps)
+        asked = _Asked(session_id, events, view, rows, spec, deps, copies)
         is_asked = asked_workspace(events, rows) is not None
         # A session closed before its first run kept no record of its ask
         # but the notice, so one that never ran is looked up too.
@@ -276,7 +290,7 @@ class CodingStarts:
         )
         if isinstance(copy, WorkspaceHandle):
             self._failures.pop(asked.session_id, None)
-            return _turn_in(parts, copy, asked.spec)
+            return _turn_in(parts, copy, asked.spec, asked.copies)
         if isinstance(copy, Busy):
             self._waiting_for[asked.session_id] = copy.holder
             return self._dropped(asked.session_id)
@@ -326,9 +340,16 @@ class CodingStarts:
         return HeldBack()
 
 
-def _turn_in(parts: CodingParts, handle: WorkspaceHandle, spec: RunSpec) -> CodingTurn:
+def _turn_in(
+    parts: CodingParts,
+    handle: WorkspaceHandle,
+    spec: RunSpec,
+    copies: CopyParts | None,
+) -> CodingTurn:
+    if copies is None:
+        raise ValueError("a coding turn's config gives the ports of a copy")
     private = spec.private or handle.private
-    ports = parts.private_deps(handle) if private else parts.deps(handle)
+    ports = copies.private(handle) if private else copies.shown(handle)
     rules = parts.rules[handle.repo]
     coding = coding_spec(spec, handle, rules, parts.limits, ports.wall)
     return CodingTurn(handle, coding, ports.deps)

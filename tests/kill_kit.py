@@ -35,6 +35,7 @@ from lamplighter.core import (
     take,
 )
 from lamplighter.core.harness_texts import NO_EFFECT, TOOK_EFFECT
+from lamplighter.core.undo_plan import UNDO_TOOL
 from lamplighter.ports import (
     Action,
     Begun,
@@ -78,6 +79,7 @@ from tests.projection_checks import quick_wrong
 from tests.real_folder import RealFolder, new_folder
 from tests.run_history import MODEL_NAME, SESSION, SPEC
 from tests.span_checks import spans_wrong
+from tests.turn_parts_kit import same_parts
 from tests.waiting_clock import JumpingClock, JumpingPastThreadsClock, WaitingClock
 
 type Point = tuple[int, When]
@@ -321,7 +323,15 @@ async def _one_process(
         # the first drive must end well.
         for _ in range(1 if fail_at is None else 2):
             if (
-                await drive(SESSION, spec, deps, channel, wake, lambda: None, _no_line)
+                await drive(
+                    SESSION,
+                    deps,
+                    same_parts(spec, deps),
+                    channel,
+                    wake,
+                    lambda: None,
+                    _no_line,
+                )
                 is None
             ):
                 break
@@ -685,6 +695,15 @@ def changes_wrong(
 
     `changed` holds each change the world saw, as its tool and arguments.
     """
+    # The row of an undo's call to a connector has no intent: it is checked
+    # by `undos_once`, which every caller with such rows runs.
+    rows = {
+        key: row
+        for key, row in rows.items()
+        if not (
+            row.action.tool == UNDO_TOOL and row.action.action_class == "compensable"
+        )
+    }
     calls = _whole_calls(events)
     intents = {
         int(str(e.payload["effect_id"])): str(e.payload["call_id"])
