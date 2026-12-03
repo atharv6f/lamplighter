@@ -6,7 +6,10 @@ from collections.abc import Mapping
 from typing import cast
 
 from lamplighter.app.own_files import INSTRUCTIONS, SKILLS, TOOLS
-from lamplighter.ports import JsonObject
+from lamplighter.ports import JsonObject, Surface
+
+# The folder each behaviour table is given under, as a file of JSON.
+SETTINGS = "settings"
 
 
 def config_files(record: JsonObject) -> dict[str, str]:
@@ -21,7 +24,7 @@ def config_files(record: JsonObject) -> dict[str, str]:
     settings = cast(Mapping[str, object], record["settings"])
     for table, value in settings.items():
         text = json.dumps(value, indent=2, sort_keys=True, ensure_ascii=False)
-        files[f"settings/{table}.json"] = text + "\n"
+        files[f"{SETTINGS}/{table}.json"] = text + "\n"
     instructions = record["instructions"]
     if isinstance(instructions, str):
         files[INSTRUCTIONS] = instructions
@@ -40,13 +43,29 @@ def changed_files(old: Mapping[str, str], new: Mapping[str, str]) -> list[str]:
     return sorted(name for name in {*old, *new} if old.get(name) != new.get(name))
 
 
+def changed_surfaces(
+    old: Mapping[str, str], new: Mapping[str, str]
+) -> set[tuple[Surface, str]]:
+    """Give each surface and target whose files differ between two configs' files.
+
+    The files are as `config_files` names them. Every file of one skill
+    is that skill's.
+    """
+    return {_surface_of(name) for name in changed_files(old, new)}
+
+
 def files_diff(
-    old_name: str, old: Mapping[str, str], new_name: str, new: Mapping[str, str]
+    old_name: str,
+    old: Mapping[str, str],
+    new_name: str,
+    new: Mapping[str, str],
+    context: int = 3,
 ) -> str:
     """Give the unified diff of each changed file, each path after its side's name.
 
     A file that one side lacks is diffed against no lines, so its whole
-    text shows as taken out or put in.
+    text shows as taken out or put in. `context` is the lines kept on
+    each side of a change.
     """
     lines: list[str] = []
     for name in changed_files(old, new):
@@ -56,6 +75,7 @@ def files_diff(
                 _lines(new.get(name)),
                 fromfile=f"{old_name}/{name}",
                 tofile=f"{new_name}/{name}",
+                n=context,
             )
         )
     return "".join(lines)
@@ -69,3 +89,14 @@ def _lines(text: str | None) -> list[str]:
     if lines and not lines[-1].endswith("\n"):
         lines[-1] += "\n\\ No newline at end of file\n"
     return lines
+
+
+def _surface_of(name: str) -> tuple[Surface, str]:
+    if name == INSTRUCTIONS:
+        return "instructions", INSTRUCTIONS
+    folder, _, rest = name.partition("/")
+    if folder == SKILLS:
+        return "skill", rest.split("/", 1)[0]
+    if folder == TOOLS:
+        return "tool_description", rest.removesuffix(".md")
+    return "settings", rest.removesuffix(".json")
