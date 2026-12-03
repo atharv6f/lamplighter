@@ -233,6 +233,8 @@ def test_the_config_id_is_unchanged_while_the_screen_is_off(tmp_path: Path) -> N
             (),
             config.policy,
             config.memory,
+            (),
+            (),
             config.sub_runs,
             (),
             **more,
