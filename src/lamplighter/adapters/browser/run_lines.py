@@ -1,4 +1,4 @@
-"""The Docker command lines of a reader's guard and browser, and the browser's config.
+"""The Docker lines of a reader's network, guard and browser, and the browser's config.
 
 Each is built from the settings alone, with no shell, so every word of a
 line is one argument and nothing the page or the model wrote is in it.
@@ -102,11 +102,14 @@ def network_argv(names: ContainerNames, tied_to: list[str]) -> list[str]:
     address, which belongs to the machine Docker runs on, so a container
     on the network could reach any service that listens there on every
     address: on Docker Desktop, two services of its Linux VM did answer.
+    IPv6 is turned off by name, so a daemon that gives new networks IPv6
+    does not give this one a bridge address that way.
     """
     return [
         "network",
         "create",
         "--internal",
+        "--ipv6=false",
         "-o",
         "com.docker.network.bridge.inhibit_ipv4=true",
         *tied_to,
