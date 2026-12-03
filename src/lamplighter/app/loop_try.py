@@ -40,6 +40,7 @@ from lamplighter.core import (
     trials_not_run,
 )
 from lamplighter.ports import (
+    GATE_PASS_VERSION,
     Approval,
     CandidateRow,
     DecisionRow,
@@ -69,9 +70,6 @@ ROOM_NEEDED = 4
 SHOWN = 12
 # How much of the code revision an experiment's name holds.
 _REVISION_CHARS = 8
-# The version of the gate pass row this code writes: it may keep the
-# screen's facts.
-_GATE_PASS_VERSION = 2
 
 
 @dataclass(frozen=True, slots=True)
@@ -465,7 +463,7 @@ async def _passed(parts: LoopParts, chosen: _Try, body: GatePassedMove) -> int:
         by="command",
         code_revision=chosen.revision,
         body=body,
-        v=_GATE_PASS_VERSION,
+        v=GATE_PASS_VERSION,
     )
     failed = await parts.rollout.append(row)
     if failed is not None:
