@@ -134,7 +134,7 @@ from lamplighter.app.config_record import config_record, refused_config
 from lamplighter.app.job_ticker import run_limits
 from lamplighter.app.jobs_commands import jobs_check, jobs_list
 from lamplighter.app.keep_awake import keep_awake
-from lamplighter.app.launchd import AGENTS, run_program
+from lamplighter.app.launchd import AGENT_NAMES, run_program
 from lamplighter.app.loop_commands import LoopParts, add_loop_parts, loop_command
 from lamplighter.app.memory_command import add_memory_parts, run_memory
 from lamplighter.app.memory_parts import MemoryParts
@@ -446,7 +446,7 @@ def _parser() -> argparse.ArgumentParser:
     service_steps.add_parser("uninstall", help="stop the agents and remove them")
     for verb in ("stop", "start"):
         each = service_steps.add_parser(verb, help=f"{verb} one agent, or all")
-        each.add_argument("agent", nargs="?", choices=AGENTS)
+        each.add_argument("agent", nargs="?", choices=AGENT_NAMES)
     service_steps.add_parser("restart", help="kill the service and start it again")
     service_steps.add_parser("status", help="show the service's status")
     service_steps.add_parser("update", help="pull the clone, sync it, and restart")

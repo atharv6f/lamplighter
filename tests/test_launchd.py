@@ -24,6 +24,7 @@ from lamplighter.app.launchd import (
     phoenix_program,
     plist_path,
     run_program,
+    screen_program,
     service_program,
     state_in,
 )
@@ -179,12 +180,14 @@ def test_the_service_plist_holds_the_spec_values_for_a_made_up_home() -> None:
     }
 
 
-def test_phoenix_and_the_model_differ_only_in_label_program_and_log() -> None:
+def test_the_other_agents_differ_only_in_label_program_and_log() -> None:
     weights = YOU / "lamplighter-models" / "made-up.gguf"
     settings = CLONE / "lamplighter.toml"
     programs = {
         "phoenix": phoenix_program(CLONE),
         "model": model_program(CLONE, settings, "local", weights),
+        "screen": screen_program(CLONE, "active"),
+        "screen-candidate": screen_program(CLONE, "candidate"),
     }
     assert programs == {
         "phoenix": ["/bin/sh", f"{CLONE}/scripts/phoenix/start.sh"],
@@ -194,6 +197,12 @@ def test_phoenix_and_the_model_differ_only_in_label_program_and_log() -> None:
             str(settings),
             "local",
             str(weights),
+        ],
+        "screen": ["/bin/sh", f"{CLONE}/scripts/screen_agent.sh", "active"],
+        "screen-candidate": [
+            "/bin/sh",
+            f"{CLONE}/scripts/screen_agent.sh",
+            "candidate",
         ],
     }
     service = agent_plist("service", service_program(CLONE), CLONE, YOU)
@@ -222,20 +231,33 @@ def test_install_writes_each_plist_makes_the_logs_private_and_boots_each(
         f"launchctl bootstrap gui/{UID} {plist_path(scene.home, 'service')}",
         f"launchctl print {target('phoenix')}",
         f"launchctl bootstrap gui/{UID} {plist_path(scene.home, 'phoenix')}",
+        f"launchctl print {target('screen')}",
+        f"launchctl bootstrap gui/{UID} {plist_path(scene.home, 'screen')}",
+        f"launchctl print {target('screen-candidate')}",
+        f"launchctl bootstrap gui/{UID} {plist_path(scene.home, 'screen-candidate')}",
     ]
     clone = scene.clone.resolve()
     for agent, program in (
         ("service", service_program(clone)),
         ("phoenix", phoenix_program(clone)),
+        ("screen", screen_program(clone, "active")),
+        ("screen-candidate", screen_program(clone, "candidate")),
     ):
         assert plist_of(scene.home, agent) == agent_plist(
             agent, program, clone, scene.home
         )
     assert not plist_path(scene.home, "model").exists()
     assert stat.S_IMODE(logs.stat().st_mode) == 0o700
-    for name in ("service.out.log", "phoenix.out.log"):
+    for name in (
+        "service.out.log",
+        "phoenix.out.log",
+        "screen.out.log",
+        "screen-candidate.out.log",
+    ):
         assert stat.S_IMODE((logs / name).stat().st_mode) == 0o600
-    assert scene.out.getvalue().startswith("Installed and started: service, phoenix.")
+    assert scene.out.getvalue().startswith(
+        "Installed and started: service, phoenix, screen, screen-candidate."
+    )
 
 
 def test_install_with_a_model_writes_its_agent_too(scene: Scene) -> None:
@@ -244,7 +266,7 @@ def test_install_with_a_model_writes_its_agent_too(scene: Scene) -> None:
     clone = scene.clone.resolve()
     program = model_program(clone, model.settings, "local", Path("/w.gguf"))
     assert plist_of(scene.home, "model")["ProgramArguments"] == program
-    assert scene.lines()[-1] == (
+    assert scene.lines()[5] == (
         f"launchctl bootstrap gui/{UID} {plist_path(scene.home, 'model')}"
     )
 
@@ -294,10 +316,17 @@ def test_uninstall_waits_until_launchd_lets_go_then_deletes_each_plist(
         f"launchctl bootout {target('phoenix')}",
         f"launchctl print {target('phoenix')}",
         f"launchctl print {target('phoenix')}",
+        *(
+            f"launchctl {verb} {target(agent)}"
+            for agent in ("screen", "screen-candidate")
+            for verb in ("print", "bootout", "print")
+        ),
     ]
-    assert not plist_path(scene.home, "service").exists()
-    assert not plist_path(scene.home, "phoenix").exists()
-    assert scene.out.getvalue().endswith("Uninstalled: service, phoenix.\n")
+    for agent in ("service", "phoenix", "screen", "screen-candidate"):
+        assert not plist_path(scene.home, agent).exists()
+    assert scene.out.getvalue().endswith(
+        "Uninstalled: service, phoenix, screen, screen-candidate.\n"
+    )
 
 
 def test_an_agent_launchd_keeps_past_ten_seconds_keeps_its_plist(
@@ -325,13 +354,19 @@ def test_stop_and_start_act_on_one_agent_or_every_one_installed(
     assert stop(scene.mac(), None) == 0
     assert scene.launchd.loaded == set()
     assert start(scene.mac(), None) == 0
-    assert scene.launchd.loaded == {label("service"), label("phoenix")}
+    assert scene.launchd.loaded == {
+        label(agent) for agent in ("service", "phoenix", "screen", "screen-candidate")
+    }
     assert scene.out.getvalue().splitlines()[2:] == [
         "Stopped phoenix.",
         "Stopped service.",
         "phoenix was not running.",
+        "Stopped screen.",
+        "Stopped screen-candidate.",
         "Started service.",
         "Started phoenix.",
+        "Started screen.",
+        "Started screen-candidate.",
     ]
     # Started again: launchd would refuse a second bootstrap, so none runs.
     scene.launchd.lines.clear()
@@ -341,6 +376,28 @@ def test_stop_and_start_act_on_one_agent_or_every_one_installed(
     assert stop(scene.mac(), "model") == 1
     assert scene.err.getvalue() == (
         "model is not installed: lamplighter service install.\n"
+    )
+
+
+def test_screen_names_both_screen_agents_for_a_stop_and_a_start(
+    scene: Scene,
+) -> None:
+    assert install(scene.mac(), None) == 0
+    assert stop(scene.mac(), "screen") == 0
+    assert scene.launchd.loaded == {label("service"), label("phoenix")}
+    assert start(scene.mac(), "screen") == 0
+    assert scene.out.getvalue().splitlines()[2:] == [
+        "Stopped screen.",
+        "Stopped screen-candidate.",
+        "Started screen.",
+        "Started screen-candidate.",
+    ]
+    # Either one missing, and nothing is stopped.
+    plist_path(scene.home, "screen-candidate").unlink()
+    assert stop(scene.mac(), "screen") == 1
+    assert label("screen") in scene.launchd.loaded
+    assert scene.err.getvalue() == (
+        "screen is not installed: lamplighter service install.\n"
     )
 
 
@@ -419,6 +476,8 @@ def test_status_with_no_answer_shows_the_heartbeat_and_each_agent(
         "service: running\n"
         "phoenix: not loaded\n"
         "model: not installed\n"
+        "screen: running\n"
+        "screen-candidate: running\n"
     )
 
 
@@ -525,6 +584,8 @@ def test_the_commands_from_the_command_line(
         "service: not installed\n"
         "phoenix: not installed\n"
         "model: not installed\n"
+        "screen: not installed\n"
+        "screen-candidate: not installed\n"
     )
     assert main([*given, "install", "--model", "local"]) == 2
     assert capsys.readouterr().err == "--model and --weights go together.\n"
@@ -535,4 +596,11 @@ def test_the_commands_from_the_command_line(
     assert capsys.readouterr().err == (
         "phoenix is not installed: lamplighter service install.\n"
     )
+    assert main([*given, "start", "screen"]) == 1
+    assert capsys.readouterr().err == (
+        "screen is not installed: lamplighter service install.\n"
+    )
+    # Each screen agent is started and stopped only with the other.
+    with pytest.raises(SystemExit):
+        main([*given, "stop", "screen-candidate"])
     assert not (tmp_path / "Library").exists()

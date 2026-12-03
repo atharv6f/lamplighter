@@ -141,8 +141,10 @@ def screen_command(args: argparse.Namespace, parts: ScreenParts) -> int:
     for the whole command, so two commands never share
     the training server's port or remove each other's files. It is let go
     once the process and every script it started have ended, however they
-    end. `check-server` takes no lock: the start script runs it while the
-    command that started the script holds it. Nor does `mark`, which only
+    end. `check-server` takes no lock: it only reads, and a server the
+    service's agents start must not wait on a fit that holds the lock for
+    hours. A sweep that deletes under it renames first, so it reads a whole
+    folder or none. Nor does `mark`, which only
     reads the screen's folder and appends to the ledger, as the bench's
     own commands do. Nor does `field`, which a service agent's script
     runs and which changes nothing; it runs no sweep either, so a sweep

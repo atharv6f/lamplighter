@@ -99,11 +99,11 @@ uv run lamplighter telegram pair --zone ZONE   # for example Pacific/Auckland; s
 uv run lamplighter service install             # write the launchd agents and start them
 ```
 
-`install --model NAME --weights PATH` also starts the model on this Mac. The other commands:
+`install --model NAME --weights PATH` also starts the model on this Mac. `install` also writes the screen's two agents, which serve the screen of the active config and of the candidate in rollout, and stay down when there is none. The other commands:
 
 ```
 uv run lamplighter service status     # what it is doing, or when it was last alive
-uv run lamplighter service stop       # stop all three agents; or name one: service, phoenix or model
+uv run lamplighter service stop       # stop every agent; or name one: service, phoenix, model or screen
 uv run lamplighter service start      # start them again
 uv run lamplighter service restart    # kill the service and start it again
 uv run lamplighter service update     # pull the clone, sync it, and restart
