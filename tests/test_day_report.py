@@ -5,7 +5,7 @@ from typing import Any
 
 from lamplighter.core import DayReport
 from lamplighter.core.harness_texts import CHECK_NOT_RUN
-from lamplighter.ports import Event, Failure, TextPart
+from lamplighter.ports import Event, Failure, TextPart, ToolCallPart
 from tests.span_kit import START, MadeUpLog, MadeUpRun, tool_call
 
 DAY = "2026-11-26"
@@ -304,6 +304,56 @@ def section(lines: list[str]) -> list[str]:
     return lines[start:end]
 
 
+def skipped(run: MadeUpRun, call_id: str, rule_id: str) -> None:
+    payload = {"call_id": call_id, "text": "Skipped.", "is_error": True}
+    run.add(
+        "tool_result",
+        {
+            **payload,
+            "harness": "shadow_skipped",
+            "decision": "skipped",
+            "rule_id": rule_id,
+        },
+    )
+
+
+def declined(run: MadeUpRun, call_id: str, approval_id: str) -> None:
+    payload = {"call_id": call_id, "text": "Declined.", "is_error": True}
+    run.add(
+        "tool_result", {**payload, "harness": "declined", "approval_id": approval_id}
+    )
+
+
+def test_a_rehearsal_s_questions_and_skipped_actions_are_counted_apart() -> None:
+    log = questions_day()
+    run = log.run()
+    run.start()
+    run.request()
+    run.reply(TextPart(text="Rehearsing."))
+    asked(run, "ap-8", "no_rule")
+    closed(run, "approval_answered", "ap-8", answer="no", answered_by="shadow")
+    declined(run, "c7", "ap-8")
+    asked(run, "ap-9", "tainted_outward")
+    closed(run, "approval_answered", "ap-9", answer="no", answered_by="shadow")
+    declined(run, "c8", "ap-9")
+    skipped(run, "c4", "shadow_run")
+    skipped(run, "c5", "shadow_run")
+    skipped(run, "c6", "deny_put")
+    # Your own no to a question of the day before is still counted.
+    declined(run, "c9", "ap-2")
+    run.end()
+    lines = report(log.events)
+    # The questions put to you, the bench's and the refusals are as before.
+    assert section(lines) == [
+        *QUESTIONS,
+        "  Answered no in rehearsals: 2",
+        "  Skipped in rehearsals by rule: deny_put 1, shadow_run 2",
+    ]
+    assert not any("shadow_skipped" in line for line in lines)
+    assert "  tool declined: 1" in lines
+    assert "  tool denied: 3" in lines
+
+
 def test_the_questions_add_up_by_ending_and_rule_with_the_refusals() -> None:
     lines = report(questions_day().events)
     assert section(lines) == QUESTIONS
@@ -404,3 +454,157 @@ def test_the_audit_s_line_comes_last_under_checks() -> None:
         "  unknown 0 (not run 0, the check could not tell 0)",
         "  Made-up audit line.",
     ]
+
+
+def connector_calls(events: list[Event], day: str = DAY) -> list[str]:
+    counts = DayReport(day, None)
+    for event in events:
+        counts.count(event)
+    return counts.connector_calls()
+
+
+def answered_through(
+    run: MadeUpRun, reply: Event, call: ToolCallPart, **more: Any
+) -> None:
+    """Save a result of `call` with no intent, caused by its reply as the loop does."""
+    run.result(call, cause=reply.event_id, **more)
+
+
+def test_connector_calls_are_counted_by_server_and_how_each_ended() -> None:
+    log = MadeUpLog()
+    run = one_run(log)
+    listed = tool_call("c1", "notes__list_notes")
+    added = tool_call("c2", "notes__add_note", title="Made up.")
+    refused = tool_call("c3", "notes__add_note", title="Made up too.")
+    down = tool_call("c4", "calendar__list_events")
+    invented = tool_call("c5", "notes__made_up")
+    local = tool_call("c6", "note", n=1)
+    local_refused = tool_call("c7", "note", n=2)
+    run.request()
+    reply = run.reply(
+        listed,
+        added,
+        refused,
+        down,
+        invented,
+        local,
+        local_refused,
+        reason="tool_calls",
+    )
+    answered_through(run, reply, listed)
+    intent = run.intent(added, "compensable", cause=reply.event_id)
+    run.result(added, cause=intent.event_id)
+    answered_through(run, reply, refused, harness="denied", text="No.")
+    intent = run.intent(down, cause=reply.event_id)
+    run.result(down, failure_kind="unreachable", cause=intent.event_id)
+    # The model named a tool that is not there: no server was called.
+    answered_through(run, reply, invented, harness="unknown_tool", text="No such.")
+    intent = run.intent(local, cause=reply.event_id)
+    run.result(local, cause=intent.event_id)
+    # A refusal names its tool from the reply, and this one is no connector's.
+    answered_through(run, reply, local_refused, harness="denied", text="No.")
+    run.answered()
+    run.end()
+
+    assert connector_calls(log.events) == [
+        "calendar calls: unreachable 1",
+        "notes calls: denied 1, done 2",
+    ]
+
+
+def test_a_day_with_no_connector_call_has_no_connector_line() -> None:
+    assert connector_calls(made_up_day().events) == []
+
+
+def test_a_connector_call_counts_on_the_day_of_its_result() -> None:
+    log = MadeUpLog()
+    run = log.run()
+    run.start(at_ms=at("2026-11-26T23:59:58"))
+    call = tool_call("c1", "notes__list_notes")
+    run.request(at_ms=at("2026-11-26T23:59:59"))
+    reply = run.reply(call, reason="tool_calls", at_ms=at("2026-11-26T23:59:59"))
+    run.result(call, cause=reply.event_id, at_ms=at("2026-11-27T00:00:01"))
+    run.end(at_ms=at("2026-11-27T00:00:02"))
+    assert connector_calls(log.events) == []
+    assert connector_calls(log.events, "2026-11-27") == ["notes calls: done 1"]
+
+
+def test_a_result_is_named_only_through_its_own_reply_or_intent() -> None:
+    log = MadeUpLog()
+    run = one_run(log)
+    first = tool_call("c1", "notes__list_notes")
+    run.request()
+    run.reply(first, reason="tool_calls")
+    run.request()
+    newer = run.reply(tool_call("c1", "notes__add_note"), reason="tool_calls")
+    # A result whose cause is no kept reply and no kept intent names nothing.
+    run.result(first, cause="sess-a:made-up")
+    run.result(first, cause=newer.event_id)
+    assert connector_calls(log.events) == ["notes calls: done 1"]
+
+
+def test_a_made_up_name_set_aside_after_an_asked_call_counts_for_no_server() -> None:
+    log = MadeUpLog()
+    run = one_run(log)
+    asked = tool_call("c1", "notes__add_note", title="Made up.")
+    invented = tool_call("c2", "other__made_up")
+    run.request()
+    reply = run.reply(asked, invented, reason="tool_calls")
+    # A message set the question aside: every open call is answered, and
+    # only the one that asked holds its question's id.
+    for call, question in ((asked, "made-up-question"), (invented, None)):
+        payload = {"call_id": call.id, "text": "Set aside.", "is_error": True}
+        payload["harness"] = "superseded"
+        if question is not None:
+            payload["approval_id"] = question
+        run.add("tool_result", payload, cause=reply.event_id)
+    run.end()
+    assert connector_calls(log.events) == ["notes calls: superseded 1"]
+
+
+def test_two_sessions_at_once_name_each_call_through_its_own_reply() -> None:
+    log = MadeUpLog()
+    first, second = one_run(log), log.run("sess-b", "run-1")
+    second.start()
+    notes, calendar = (
+        tool_call("c1", "notes__list_notes"),
+        tool_call("c1", "calendar__list_events"),
+    )
+    first.request()
+    second.request()
+    notes_reply = first.reply(notes, reason="tool_calls")
+    calendar_reply = second.reply(calendar, reason="tool_calls")
+    first.result(notes, cause=notes_reply.event_id)
+    second.result(calendar, cause=calendar_reply.event_id, harness="denied")
+    assert connector_calls(log.events) == [
+        "calendar calls: denied 1",
+        "notes calls: done 1",
+    ]
+
+
+def test_a_call_cut_by_a_kill_counts_once_its_answer_is_saved() -> None:
+    log = MadeUpLog()
+    run = one_run(log)
+    call = tool_call("c1", "notes__add_note", title="Made up.")
+    run.request()
+    reply = run.reply(call, reason="tool_calls")
+    intent = run.intent(call, "compensable", cause=reply.event_id)
+    assert connector_calls(log.events) == []
+    # The next start answers the call that was running, through its intent.
+    run.result(call, harness="interrupted", cause=intent.event_id)
+    run.end()
+    assert connector_calls(log.events) == ["notes calls: interrupted 1"]
+
+
+def test_a_run_s_end_leaves_another_session_s_calls_named() -> None:
+    log = MadeUpLog()
+    first, second = one_run(log), log.run("sess-b", "run-1")
+    second.start()
+    call = tool_call("c1", "notes__add_note", title="Made up.")
+    first.request()
+    reply = first.reply(call, reason="tool_calls")
+    intent = first.intent(call, "compensable", cause=reply.event_id)
+    second.answered()
+    second.end()
+    first.result(call, cause=intent.event_id)
+    assert connector_calls(log.events) == ["notes calls: done 1"]

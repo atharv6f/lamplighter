@@ -12,6 +12,7 @@ from lamplighter.adapters.mcp.result_text import result_text
 from lamplighter.adapters.mcp.undo_recipe import recipe
 from lamplighter.adapters.mcp_wire import SessionFailure
 from lamplighter.ports import (
+    Compensated,
     ConnectorRow,
     Failure,
     FailureEffect,
@@ -77,6 +78,39 @@ def _arguments_refused(server: str, got: SessionFailure) -> ToolResult:
     said = f": {got.detail}" if got.detail else "."
     return ToolResult(
         f"{server} refused the call's arguments{said}", is_error=True, effect="none"
+    )
+
+
+def compensation(
+    server: str, got: Mapping[str, Any] | SessionFailure
+) -> Compensated | Failure:
+    """Give the compensator's answer to an undo call whose session gave this.
+
+    The undo is a change, so a failure after the call was sent has effect
+    "unknown". Arguments the server refused ran nothing.
+    """
+    if isinstance(got, SessionFailure):
+        if got.kind == "protocol_error" and got.code == _INVALID_PARAMS:
+            said = f": {got.detail}" if got.detail else "."
+            refused = f"{server} refused the undo's arguments{said}"
+            return _failure("invalid_input", "none", refused, _detail(got))
+        return _refused_before_running(server, got) or _change_failed(server, got)
+    if not _well_formed(got):
+        unreadable = SessionFailure("bad_reply", "The result had no known shape.")
+        return _change_failed(server, unreadable)
+    return Compensated(is_error=got.get("isError") is True, text=result_text(got))
+
+
+def sign_in_missing(server: str) -> Failure:
+    """Give the failure of a server that asks for a sign-in its mapping file lacks.
+
+    A refused call ran nothing, and no token can be given to it.
+    """
+    return Failure(
+        "denied",
+        "none",
+        f"{server} asks for a sign-in, and its mapping file has none.",
+        SOURCE,
     )
 
 

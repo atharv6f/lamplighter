@@ -5,7 +5,7 @@ import dataclasses
 import sqlite3
 from pathlib import Path
 
-from lamplighter.adapters import ScriptedReply
+from lamplighter.adapters import FakeSecrets, ScriptedReply
 from lamplighter.adapters.in_memory import InMemoryJobLedger
 from lamplighter.adapters.sqlite import SqliteEventLog, SqliteJobLedger, open_database
 from lamplighter.app.job_ticker import JOBS_FILE, LAST_GOOD_FILE, PROBLEM_NOTICE
@@ -27,13 +27,14 @@ from lamplighter.ports import (
 )
 from tests.fake_clock import FakeClock
 from tests.footer_kit import passed
-from tests.model_by_request import ModelByRequest, model_set
+from tests.no_reader import no_reader
 from tests.redaction_kit import NO_SECRETS
 from tests.service_kit import (
     ZONE,
     Served,
     answers,
     ended,
+    place_of,
     sent_starting,
     served,
     service_config,
@@ -190,8 +191,17 @@ def test_main_builds_the_job_tool_on_the_store_with_the_run_limits(
     short_tmp: Path,
 ) -> None:
     config = service_config(short_tmp)
-    models = model_set(config, ModelByRequest(answers, FakeClock()))
-    built = service_parts(config, models, None, None, NO_SECRETS, FakeClock(), None)
+    built = service_parts(
+        config,
+        place_of(config),
+        None,
+        FakeSecrets({}),
+        None,
+        None,
+        NO_SECRETS,
+        FakeClock(),
+        no_reader,
+    )
     jobs = built.job_tools(InMemoryJobLedger(), "Pacific/Auckland")
     store = Path(config.store.dir)
     store.mkdir(parents=True, exist_ok=True)

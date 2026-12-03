@@ -41,8 +41,11 @@ from lamplighter.ports import (
     to_plain,
 )
 from tests.model_by_request import ModelByRequest, assistant_turns, model_set
+from tests.no_reader import no_reader
+from tests.service_kit import place_of
 from tests.terminal_kit import Screen, typed
 from tests.test_chat_command import REVISION, USAGE, config_in, log_of
+from tests.turn_parts_kit import make_active, same_models, same_tooling
 
 _RNG = random.Random(9)
 MARKER = "made-up-marker-key-" + "".join(
@@ -114,18 +117,20 @@ def test_a_full_chat_leaves_no_form_of_the_key_anywhere(
     errors = io.StringIO()
     keyboard = typed(f"Keep this key: {MARKER}\n".encode())
     try:
+        make_active(config)
         parts = chat_parts(
             config,
-            model_set(config, model),
-            built_in(config.tools),
-            built_in(config.tools),
+            place_of(config),
+            same_models(model_set(config, model)),
+            same_tooling(built_in(config.tools)),
+            same_tooling(built_in(config.tools)),
             sink,
             InMemoryTraceCursor(),
             keyboard.reader,
             screen,
             errors,
             REVISION,
-            None,
+            no_reader,
             guarded(Secret("anthropic", MARKER)),
         )
         code = chat(config, None, parts)

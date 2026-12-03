@@ -24,6 +24,7 @@ type HarnessKind = Literal[
     "sub_run_cap",
     "sub_run_no_budget",
     "sub_run_cannot_ask",
+    "shadow_skipped",
 ]
 
 # Why a change's outcome was not known when its result was written.
@@ -142,6 +143,14 @@ def denied(name: str, reason: str) -> str:
         f"{name} was not run: a safety rule refuses it ({reason}). Do not try to do"
         " the same thing another way. Tell the person what you wanted to do and why."
     )
+
+
+# The result of a change or an outward call in a shadow run, which is a
+# rehearsal: the model is told to carry on without it.
+SHADOW_SKIPPED = (
+    "This is a rehearsal, so this action was recorded and not done. Go on with"
+    " the job as far as you can without its result."
+)
 
 
 def declined(name: str) -> str:
@@ -272,6 +281,14 @@ def daily_dollars_notice(micro_dollars: int) -> str:
     )
 
 
+# The end of a rehearsal the day's spend stopped. A rehearsal sends no
+# notice, so this is read only in its saved events.
+SHADOW_BUDGET_NOTICE = (
+    "The rehearsal stopped before its next model call: today's spend has reached"
+    " half of the cap set in lamplighter.toml, and the rest is kept for real runs."
+)
+
+
 def daily_runs_notice(runs: int) -> str:
     """Tell you the day's count of runs went over its cap, so the run never began."""
     return (
@@ -339,6 +356,10 @@ MEMORY_UNREAD_NOTICE = (
     " still work."
 )
 
+CONFIG_REVERTED_NOTICE = (
+    "This run's config was taken out of use, so the run was ended. Send your"
+    " message again to run it on the config in use."
+)
 CONFIG_CHANGED_NOTICE = (
     "The settings changed while this run was open, so it was ended. Send your"
     " message again."
