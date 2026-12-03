@@ -58,6 +58,18 @@ def test_each_row_is_one_line_of_canonical_json_in_a_private_file(
     assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
 
 
+def test_the_first_row_makes_each_missing_folder_above_it_private(
+    tmp_path: Path,
+) -> None:
+    # The store folder above the ledger holds your messages, and a first
+    # `config use` makes it.
+    store = tmp_path / "store"
+    path = store / "loop" / "rollout.jsonl"
+    _added(FileRolloutLedger(path), override(FIRST, None))
+    assert stat.S_IMODE(store.stat().st_mode) == 0o700
+    assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
+
+
 def test_a_ledger_not_yet_written_reads_as_no_rows(tmp_path: Path) -> None:
     ledger, path = _ledger(tmp_path)
     assert list(_rows(ledger)) == []
