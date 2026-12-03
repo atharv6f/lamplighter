@@ -5,6 +5,7 @@ import dataclasses
 import io
 import os
 import signal
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -36,7 +37,7 @@ from lamplighter.app.config import Config
 from lamplighter.app.connector_approval import copy_path
 from lamplighter.app.connector_file import MappingFile, mapping_path, read_mapping
 from lamplighter.app.joined_tools import JoinedTools
-from lamplighter.app.main import connector_tooling, main, undo_parts
+from lamplighter.app.main import ProcessConnectors, main, undo_parts
 from lamplighter.core import GrantedSet, Rule
 from lamplighter.ports import (
     Clock,
@@ -44,6 +45,7 @@ from lamplighter.ports import (
     JsonObject,
     ModelRequest,
     Secret,
+    SecretStore,
     ToolResult,
     ToolSpec,
 )
@@ -86,10 +88,8 @@ def with_folders(tmp_path: Path, copy: bytes | None) -> Config:
 
 
 def built(config: Config) -> Tooling:
-    plain = tooling_for(config, StubTools(SystemClock()))
-    return connector_tooling(config, FakeSecrets({}), lambda secret: None, plain)(
-        InMemoryBlobStore(10)
-    )
+    plain = tooling_for(config, StubTools(SystemClock()))(InMemoryBlobStore(10))
+    return ProcessConnectors(FakeSecrets({}), lambda secret: None).joined(config, plain)
 
 
 async def closed(tooling: Tooling) -> None:
@@ -137,6 +137,32 @@ def test_the_end_closes_each_link_and_the_client_and_a_kill_kills_each_link(
     asyncio.run(closed(tooling))
     # The client goes last, after every link that may still use it.
     assert done == ["killed", "link closed", "client closed"]
+
+
+def test_every_config_s_tools_share_one_set_of_links_closed_by_the_first(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    done: list[str] = []
+
+    async def link_closed(link: ServerLink) -> None:
+        done.append("link closed")
+
+    monkeypatch.setattr(ServerLink, "close", link_closed)
+    config = with_folders(tmp_path, copy_text())
+    plain = tooling_for(config, StubTools(SystemClock()))
+    connectors = ProcessConnectors(FakeSecrets({}), lambda secret: None)
+    first = connectors.joined(config, plain(InMemoryBlobStore(10)))
+    later = connectors.joined(config, plain(InMemoryBlobStore(10)))
+    # One server, one process: a later config is given the same links, so
+    # what is held back, and what an undo uses, is the same for both.
+    assert later.connectors.held_back is first.connectors.held_back
+    assert later.connectors.compensator is first.connectors.compensator
+    assert later.connectors.sets == first.connectors.sets
+    # Only the first config's tools end the shared sessions.
+    asyncio.run(closed(later))
+    assert done == []
+    asyncio.run(closed(first))
+    assert done == ["link closed"]
 
 
 def test_a_server_not_reviewed_is_left_out_and_said(tmp_path: Path) -> None:
@@ -256,18 +282,26 @@ def test_a_private_chat_is_built_with_no_connector(
 ) -> None:
     given: list[tuple[Any, ...]] = []
     handed: list[object] = []
+    joined: list[Config] = []
+    real, real_connectors = main_module.chat_parts, main_module.ProcessConnectors
 
     def parts(*args: Any) -> ChatParts:
         given.append(args)
         return real(*args)
 
-    def spy(*args: Any) -> object:
-        handed.append(args[2])
-        return real_tooling(*args)
+    class Spy:
+        def __init__(
+            self, secrets: SecretStore, on_new_secret: Callable[[Secret], None]
+        ) -> None:
+            handed.append(on_new_secret)
+            self._real = real_connectors(secrets, on_new_secret)
 
-    real, real_tooling = main_module.chat_parts, main_module.connector_tooling
+        def joined(self, config: Config, tooling: Tooling) -> Tooling:
+            joined.append(config)
+            return self._real.joined(config, tooling)
+
     monkeypatch.setattr(main_module, "chat_parts", parts)
-    monkeypatch.setattr(main_module, "connector_tooling", spy)
+    monkeypatch.setattr(main_module, "ProcessConnectors", Spy)
     monkeypatch.setattr(main_module, "chat", no_chat)
     nothing = (tmp_path / "typed").open("w+")
     monkeypatch.setattr("sys.stdin", nothing)
@@ -289,8 +323,9 @@ def test_a_private_chat_is_built_with_no_connector(
     config, blobs = config_in(tmp_path), InMemoryBlobStore(10)
     Path(config.tools.work_dir).mkdir()
     args[4](config, blobs)
-    assert handed == []
+    assert joined == []
     args[3](config, blobs)
+    assert joined == [config]
     # Each sign-in the broker reads is added to the chat's own scrub, the
     # one its stores, logs and tracebacks use.
     [on_new_secret] = handed

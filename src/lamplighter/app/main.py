@@ -696,15 +696,16 @@ def _chat(
     _notices(config, key_in_shell)
     redaction = guarded(key)
     clock = SystemClock()
+    connectors = ProcessConnectors(secrets, redaction.add)
     parts = chat_parts(
         config,
         place,
         lambda each: build_models(each, key, clock),
         # A private session is never given a connector: what it reads must
         # not leave this Mac.
-        lambda each, blobs: connector_tooling(
-            each, secrets, redaction.add, builtin_tooling(each, clock, system_web())
-        )(blobs),
+        lambda each, blobs: connectors.joined(
+            each, builtin_tooling(each, clock, system_web())(blobs)
+        ),
         lambda each, blobs: builtin_tooling(each, clock, closed_web())(blobs),
         trace_sink(config, clock),
         trace_cursor(config),
@@ -944,15 +945,16 @@ def service_parts(
         return TelegramChannel(token, owner.telegram_user_id, zone, clock)
 
     ids = SystemIds()
+    connectors = ProcessConnectors(secrets, redaction.add)
 
     def terminals(folder: Path) -> SocketTerminals:
         return SocketTerminals(folder / SOCKET_FILE, clock, ids, os.getuid())
 
     return ServiceParts(
         models=lambda each: build_models(each, key, clock),
-        tooling=lambda each, blobs: connector_tooling(
-            each, secrets, redaction.add, builtin_tooling(each, clock, system_web())
-        )(blobs),
+        tooling=lambda each, blobs: connectors.joined(
+            each, builtin_tooling(each, clock, system_web())(blobs)
+        ),
         private_tooling=lambda each, blobs: builtin_tooling(each, clock, closed_web())(
             blobs
         ),
@@ -1227,34 +1229,55 @@ def builtin_tooling(
     return build
 
 
-def connector_tooling(
-    config: Config,
-    secrets: SecretStore,
-    on_new_secret: Callable[[Secret], None],
-    build: Callable[[BlobStore], Tooling],
-) -> Callable[[BlobStore], Tooling]:
-    """Build the tools of `build` with the rows of every server that passed its checks.
+class ProcessConnectors:
+    """Your connectors, built once for the process and shared by every config's tools.
+
+    A chat or the service builds the tools of each config a run takes. The
+    first config built starts the links to your servers, and every later
+    one is given the same: one server never runs as two processes, a
+    server held back stays held back for every config, and an undo goes
+    over the sessions the runs used. Your servers come from your own
+    folder, which is this Mac's and not a config's, so the first config's
+    output cap is the one their files are read under.
 
     The broker reads each sign-in from the Keychain when a call needs it,
-    and `on_new_secret` hears of each before it is sent. A server held back
-    while the process runs is said through the tools' held-back notices.
+    and `on_new_secret` hears of each before it is sent.
     """
 
-    def built(blobs: BlobStore) -> Tooling:
-        tooling = build(blobs)
-        ready = ready_servers(
-            config.context.own_dir, config.store.dir, connector_limits(config)
-        )
-        if not ready.servers:
-            return dataclasses.replace(
-                tooling, connectors=Connectors(left_out=ready.left_out)
-            )
-        provider, connectors = _connectors_of(config, secrets, on_new_secret, ready)
+    def __init__(
+        self, secrets: SecretStore, on_new_secret: Callable[[Secret], None]
+    ) -> None:
+        self._secrets = secrets
+        self._on_new_secret = on_new_secret
+        self._made: tuple[McpToolProvider | None, Connectors] | None = None
+
+    def joined(self, config: Config, tooling: Tooling) -> Tooling:
+        """Give `tooling` with the rows of every server that passed its checks."""
+        if self._made is None:
+            self._made = self._first(config)
+            provider, connectors = self._made
+        else:
+            provider, owned = self._made
+            # Only the first config's tools end the shared sessions, once,
+            # when the chat or the service ends.
+            connectors = dataclasses.replace(owned, close=_closed_by_the_first)
+        if provider is None:
+            return dataclasses.replace(tooling, connectors=connectors)
         return dataclasses.replace(
             tooling, tools=JoinedTools(tooling.tools, provider), connectors=connectors
         )
 
-    return built
+    def _first(self, config: Config) -> tuple[McpToolProvider | None, Connectors]:
+        ready = ready_servers(
+            config.context.own_dir, config.store.dir, connector_limits(config)
+        )
+        if not ready.servers:
+            return None, Connectors(left_out=ready.left_out)
+        return _connectors_of(config, self._secrets, self._on_new_secret, ready)
+
+
+async def _closed_by_the_first() -> None:
+    return None
 
 
 def _connectors_of(

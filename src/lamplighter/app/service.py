@@ -538,7 +538,8 @@ class _Service:
         )
         self._worker = worker
         # Undo puts back the work folder, which is the place's and not a
-        # config's, so the first config's undoer serves every run.
+        # config's, and makes up for a connector change over the links that
+        # every config shares, so the first config's undoers serve every run.
         self._undo = undo_deps(first.deps)
         self._worker_made.set()
         return worker
@@ -576,8 +577,8 @@ class _Service:
             check_rules(config.policy.rules, listed(each.tools, config.memory))
         # A connector held back while the service runs is sent as a notice.
         tooling.connectors.held_back.send_to(self._held_back)
-        # Every config holds the same servers, read from your own folder, so
-        # the newest config's serve the job ticker's checks.
+        # Every config's tools share the process's connectors, so any
+        # config's serve the job ticker's checks.
         self._connectors = tooling.connectors
         for line in tooling.connectors.left_out:
             _log.warning("A connector is left out: %s", line)

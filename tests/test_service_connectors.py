@@ -147,6 +147,9 @@ def test_main_gives_the_service_s_chats_your_reviewed_servers(tmp_path: Path) ->
     # A private chat of the service is built without them.
     assert not any("__" in e.spec.name for e in private.tools.list_tools())
     assert private.connectors.sets == ()
+    # Each later config's tools share the first's servers.
+    later = built.tooling(config, blobs)
+    assert later.connectors.compensator is tooling.connectors.compensator
     asyncio.run(closed(tooling))
 
 

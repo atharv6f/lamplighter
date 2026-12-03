@@ -441,7 +441,10 @@ class ChatConfigs:
             tooling.connectors.kill()
 
     async def close(self) -> None:
-        """End the connector sessions of every config built after the first."""
+        """Close the tools of every config built after the first.
+
+        Their connectors are the first config's, whose own close ends them.
+        """
         for tooling in self._built_later:
             await tooling.connectors.close()
 
