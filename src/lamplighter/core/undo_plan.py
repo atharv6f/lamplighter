@@ -6,12 +6,19 @@ keeping the folder as it would be once each newer effect is undone. So an
 older effect is judged against the folder it would really meet.
 """
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence, Set
 from dataclasses import dataclass, replace
 from typing import Literal, cast
 
 from lamplighter.core.claim_check import SHELL
-from lamplighter.ports import ChangeSet, Effect, Entry, PathChange, entries_match
+from lamplighter.ports import (
+    ChangeSet,
+    Effect,
+    Entry,
+    JsonObject,
+    PathChange,
+    entries_match,
+)
 
 type UndoHeading = Literal["will_undo", "changed_since", "cannot_undo"]
 
@@ -21,6 +28,13 @@ UNDO_TOOL = "undo"
 NOT_KNOWN = "its outcome is not known"
 NOT_UNSENT = "a message to someone cannot be unsent"
 NO_MAKING_UP = "its tool gives no way to make up for it"
+RESULT_LACKS_UNDO = "its result did not say what to undo"
+# The mark on an undo's row whose call may have run though the row failed.
+MAY_HAVE_RUN = "may_have_run"
+# The kinds of a connector change's recipe: one call that makes up for
+# it, or the mark of a result that lacked what that call needs.
+COMPENSATE = "compensate"
+_LACKS_UNDO = "result_lacks_undo"
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,6 +68,11 @@ class UndoItem:
     writes in or removes from that is not one of them, with the mode that
     folder has once the newer items are done. The other headings have a
     reason and no paths.
+
+    A connector change's "will undo" item has no paths: `compensate` is
+    the recipe of the one call that makes up for it, so the plan's hash
+    covers the very call your yes allows. `unsure_before` says an earlier
+    undo of the effect was cut off, so its call may have run already.
     """
 
     effect_id: int
@@ -65,6 +84,8 @@ class UndoItem:
     reason: str | None
     paths: tuple[PathChange, ...] = ()
     folders: tuple[FolderMode, ...] = ()
+    compensate: JsonObject | None = None
+    unsure_before: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,30 +133,55 @@ def undo_plan(
     effects: Sequence[Effect],
     changes: Mapping[int, ChangeSet],
     now: Mapping[str, Entry],
+    unsure: Set[int],
 ) -> UndoPlan:
     """Give the plan of undoing the effects, each under its one heading.
 
     `effects` are the scope, `changes` the change set of each of them by
     effect id, and `now` every entry of the work folder now. An effect is
     undone whole or not at all, and only when every path it changed is
-    still what it made it.
+    still what it made it. `unsure` holds the effects an earlier undo of
+    may have made up for already, as `unsure_undos` gives them.
     """
     state = dict(now)
     items: list[UndoItem] = []
     for effect in sorted(effects, key=lambda effect: effect.effect_id, reverse=True):
-        items.append(_item(effect, changes[effect.effect_id], state))
+        item = _item(effect, changes[effect.effect_id], state)
+        if item.compensate is not None and effect.effect_id in unsure:
+            item = replace(item, unsure_before=True)
+        items.append(item)
     return UndoPlan(session_id=session_id, scope=scope, items=tuple(items))
+
+
+def unsure_undos(rows: Iterable[Effect]) -> frozenset[int]:
+    """Give each effect an undo's row of may have made up for already.
+
+    `rows` are the session's rows, the undos' own among them. Such a row
+    ended failed with `MAY_HAVE_RUN` set: it was cut off after it began,
+    or its call failed in a way that may have changed something.
+    """
+    return frozenset(
+        cast(int, row.action.args["effect_id"])
+        for row in rows
+        if row.action.tool == UNDO_TOOL
+        and row.state == "failed"
+        and row.result is not None
+        and row.result.output.get(MAY_HAVE_RUN) is True
+    )
 
 
 def _item(effect: Effect, change_set: ChangeSet, state: dict[str, Entry]) -> UndoItem:
     """Judge one effect against the folder as it would be, and update that folder.
 
-    The first rule that holds decides the heading. Only "will undo"
-    changes `state`, to each path's "before".
+    The first rule that holds decides the heading. Only "will undo" of a
+    file or a command changes `state`, to each path's "before". A
+    connector change touches no path of the folder.
     """
     reason = cannot_undo_reason(effect, change_set)
     if reason is not None:
         return _judged(effect, "cannot_undo", reason)
+    if effect.action.action_class == "compensable":
+        return replace(_judged(effect, "will_undo", None), compensate=effect.undo)
     paths = change_set.changes
     reason = _changed_since(paths, state) or _misfit(paths, state)
     if reason is not None:
@@ -167,8 +213,16 @@ def cannot_undo_reason(effect: Effect, change_set: ChangeSet) -> str | None:
     if effect.action.action_class == "external_message":
         return NOT_UNSENT
     if effect.action.action_class == "compensable":
-        return NO_MAKING_UP
+        return _no_compensation(effect.undo)
     return change_set.reason
+
+
+def _no_compensation(recipe: JsonObject | None) -> str | None:
+    """Say why a connector change has no call to make up for it, or None."""
+    kind = None if recipe is None else recipe.get("kind")
+    if kind == COMPENSATE:
+        return None
+    return RESULT_LACKS_UNDO if kind == _LACKS_UNDO else NO_MAKING_UP
 
 
 def _changed_since(
