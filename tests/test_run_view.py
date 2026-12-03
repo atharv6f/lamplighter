@@ -11,11 +11,24 @@ from lamplighter.core.run_view import (
     FailedCompaction,
     RouteFact,
     RunView,
+    SavedCopy,
     call_key,
     view_of,
 )
-from lamplighter.ports import Event, Failure, Stamp, TextPart, Usage
+from lamplighter.core.save_step import saved_payload
+from lamplighter.ports import (
+    ChangedFile,
+    Event,
+    Failure,
+    Snapshot,
+    Stamp,
+    TextPart,
+    Usage,
+)
 from tests.run_history import CONFIG, History, call, unparsed
+
+# A save of a copy that nothing changed.
+NOTHING = Snapshot("c" * 40, "t" * 40, (), 0, 0, "", False, None)
 
 
 def view(history: History) -> RunView:
@@ -616,7 +629,7 @@ def test_a_mark_this_code_does_not_know_is_a_broken_log() -> None:
 def test_the_copy_is_saved_until_a_call_s_result() -> None:
     history = History().start()
     assert view(history).copy_saved is False
-    history.add("workspace_saved", {"workspace_id": "w1"})
+    history.add("workspace_saved", saved_payload("w1", NOTHING, None))
     assert view(history).copy_saved is True
     history.request()
     history.reply(call(), reason="tool_calls")
@@ -626,7 +639,41 @@ def test_the_copy_is_saved_until_a_call_s_result() -> None:
 
 def test_a_save_of_an_earlier_run_does_not_count_for_the_open_one() -> None:
     history = History().start()
-    history.add("workspace_saved", {"workspace_id": "w1"})
+    history.add("workspace_saved", saved_payload("w1", NOTHING, None))
     history.answered()
     history.start(native_id="m2", run_id="run-2")
     assert view(history).copy_saved is False
+
+
+def test_the_open_run_s_newest_save_is_its_saved_copy() -> None:
+    history = History().start()
+    history.add("workspace_saved", saved_payload("w1", NOTHING, None))
+    added = ChangedFile(path="a.py", status="added", added=3, removed=0, size=9)
+    changed = Snapshot("d" * 40, "u" * 40, (added,), 3, 1, "", False, None)
+    history.add("workspace_saved", saved_payload("w1", changed, None))
+    assert view(history).saved_copy == SavedCopy("w1", 1, 3, 1, None, None)
+
+
+def test_a_failed_save_keeps_why() -> None:
+    history = History().start()
+    gone = Failure(kind="conflict", effect="none", message="Gone.", source="w")
+    history.add("workspace_saved", saved_payload("w1", gone, None))
+    assert view(history).saved_copy == SavedCopy("w1", 0, 0, 0, None, "Gone.")
+
+
+@pytest.mark.parametrize("name", ["problem", "failed"])
+def test_a_save_with_no_reason_field_is_a_broken_log(name: str) -> None:
+    history = History().start()
+    saved = saved_payload("w1", NOTHING, None)
+    payload = {key: value for key, value in saved.items() if key != name}
+    history.add("workspace_saved", payload)
+    made = view_of(history.events)
+    assert isinstance(made, Failure) and made.kind == "fatal"
+
+
+def test_a_save_whose_reason_is_not_text_is_a_broken_log() -> None:
+    history = History().start()
+    payload = {**saved_payload("w1", NOTHING, None), "problem": 7}
+    history.add("workspace_saved", payload)
+    made = view_of(history.events)
+    assert isinstance(made, Failure) and made.kind == "fatal"

@@ -6,6 +6,9 @@ import pytest
 
 from lamplighter.core.child_spec import child_spec
 from lamplighter.core.coding_spec import CodingLimits, coding_spec
+from lamplighter.core.coding_text import coding_text
+from lamplighter.core.harness_texts import AUTHORITY_ORDER
+from lamplighter.core.prompt_front import SkillEntry, front_texts
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.sub_run_brief import SubRunBrief
 from lamplighter.ports import FrozenPath, JsonObject, WorkspaceHandle
@@ -63,13 +66,23 @@ def test_a_coding_run_works_in_the_copy_behind_its_wall_with_its_rules() -> None
         spec.max_tokens,
         spec.max_micro_dollars,
     ) == (200, 7_200, 4_000_000, 8_000_000)
-    # The chat's front, models, rules and protected paths stay as they are.
-    assert (spec.system_texts, spec.models, spec.rules, spec.protected) == (
-        SPEC.system_texts,
+    # The chat's models, rules and protected paths stay as they are.
+    assert (spec.models, spec.rules, spec.protected) == (
         SPEC.models,
         SPEC.rules,
         SPEC.protected,
     )
+
+
+def test_the_coding_text_comes_right_after_the_order_of_authority() -> None:
+    # The front is built as a chat's is, so a change to its layout that
+    # moves the order of authority fails here.
+    skills = [SkillEntry("made-up", "A made-up skill.")]
+    front = front_texts("A made-up system prompt.", "Standing.", skills)
+    chat = dataclasses.replace(SPEC, system_texts=front)
+    spec = coding_spec(chat, HANDLE, CODE_RULES, LIMITS, WALL)
+    text = coding_text(HANDLE, CODE_RULES)
+    assert spec.system_texts == (front[0], AUTHORITY_ORDER, text, *front[2:])
 
 
 def test_a_coding_run_is_private_when_the_chat_or_the_copy_is() -> None:

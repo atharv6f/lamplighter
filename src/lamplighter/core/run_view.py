@@ -233,6 +233,23 @@ type ContextFailure = FailedCompaction | ContextTooLarge
 
 
 @dataclass(frozen=True, slots=True)
+class SavedCopy:
+    """The newest save of the open run's copy, as its footer line tells it.
+
+    `problem` says why the copy's tree was refused, and `failed` why no
+    save could be made. With either there is no snapshot, and the counts
+    are 0.
+    """
+
+    workspace_id: str
+    file_count: int
+    added: int
+    removed: int
+    problem: str | None
+    failed: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class RunView:
     """What the session's events say about its open run, and nothing else.
 
@@ -286,7 +303,8 @@ class RunView:
     tokens and money of each child whose report is saved count in the open
     run's `used_tokens` and `used_micro_dollars`, so a parent's limits hold
     over its children too. `copy_saved` says the open run has a
-    `workspace_saved` after its last result of a call that may have run.
+    `workspace_saved` after its last result of a call that may have run,
+    and `saved_copy` is the open run's newest save, or None.
     """
 
     last_seq: int
@@ -325,6 +343,7 @@ class RunView:
     stamp: Stamp | None = None
     sub_runs_started: int = 0
     copy_saved: bool = False
+    saved_copy: SavedCopy | None = None
 
 
 @dataclass
@@ -350,6 +369,7 @@ class _Tally:
     verdict: CheckVerdict | None = None
     sub_runs_started: int = 0
     copy_saved: bool = False
+    saved_copy: SavedCopy | None = None
 
 
 def view_of(events: Sequence[Event]) -> RunView | Failure:
@@ -475,6 +495,7 @@ def _run_view(
         stamp=_stamp_of(run),
         sub_runs_started=tally.sub_runs_started,
         copy_saved=tally.copy_saved,
+        saved_copy=tally.saved_copy,
     )
 
 
@@ -592,6 +613,7 @@ def _count_mark(tally: _Tally, event: Event) -> None:
         tally.memory_count += 1
     elif event.type == WORKSPACE_SAVED:
         tally.copy_saved = True
+        tally.saved_copy = _saved_copy(event)
 
 
 def _count_reply(
@@ -788,6 +810,27 @@ def _tokens(usage: Usage | None) -> int:
         return 0
     counts = (usage.input_uncached, usage.cache_read, usage.cache_write, usage.output)
     return sum(count or 0 for count in counts)
+
+
+def _saved_copy(event: Event) -> SavedCopy:
+    return SavedCopy(
+        workspace_id=_text(event, "workspace_id"),
+        file_count=_whole(event, "file_count"),
+        added=_whole(event, "added"),
+        removed=_whole(event, "removed"),
+        problem=_text_or_none(event, "problem"),
+        failed=_text_or_none(event, "failed"),
+    )
+
+
+def _text_or_none(event: Event, name: str) -> str | None:
+    # A missing field is a broken log: only null says there is none.
+    if name not in event.payload:
+        raise ValueError(f"{event.type} has no field {name}")
+    value = event.payload[name]
+    if value is not None and not isinstance(value, str):
+        raise ValueError(f"{event.type} has a field {name} that is not text")
+    return value
 
 
 def _text(event: Event, name: str) -> str:

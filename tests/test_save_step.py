@@ -155,6 +155,28 @@ def test_a_save_that_fails_is_kept_as_failed_and_the_run_still_ends(
     assert payload["failed"] == "The disk is gone."
     assert (payload["commit"], payload["diff"], payload["files"]) == (None, None, [])
     assert types_of(events)[-2:] == ["reply_ready", "run_end"]
+    # The reply's footer says the copy was not saved, and why.
+    text = one(events, "reply_ready").payload["text"]
+    assert isinstance(text, str)
+    assert text.endswith(f"\n[Workspace {ONE}: not saved: The disk is gone.]")
+
+
+def test_a_run_s_footer_names_what_its_save_holds(tmp_path: Path) -> None:
+    workspace = InMemoryWorkspace(tmp_path, REPOS, {"shop": CODE_RULES})
+    loop, spec = loop_in(workspace)
+    assert spec.workspace is not None
+    Path(spec.workspace.folder, "shop", "sale.py").write_text("RATE = 2\nCAP = 9\n")
+
+    async def scenario() -> tuple[Event, ...]:
+        await ask(loop)
+        deps = dataclasses.replace(loop.deps, workspace=workspace)
+        await run_turn(SESSION, spec, deps)
+        return await loop.events(SESSION)
+
+    text = one(asyncio.run(scenario()), "reply_ready").payload["text"]
+    assert isinstance(text, str)
+    line = f"[Workspace {ONE}: 1 file, +2 -0. Tests: not run on this snapshot.]"
+    assert text.endswith(f"\n{line}")
 
 
 def test_a_tainted_run_marks_its_copy_before_its_model_call(tmp_path: Path) -> None:

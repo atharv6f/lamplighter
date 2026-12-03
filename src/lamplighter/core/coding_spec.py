@@ -4,6 +4,7 @@ import dataclasses
 import hashlib
 from dataclasses import dataclass
 
+from lamplighter.core.coding_text import coding_text
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.ports import (
     JsonObject,
@@ -27,6 +28,10 @@ class CodingLimits:
     max_micro_dollars: int
 
 
+# The system prompt and the order of authority, as `front_texts` puts them.
+_FIRST_TEXTS = 2
+
+
 def coding_spec(
     spec: RunSpec,
     handle: WorkspaceHandle,
@@ -38,8 +43,9 @@ def coding_spec(
 
     The run works in the copy, behind `wall`, the copy's executor's record
     of its wall, with the copy's frozen set and the repository's test
-    rules. It is private when the chat's spec or the copy is, and keeps
-    `[code]`'s limits. Its config id is worked out from the chat's and
+    rules. It is private when the chat's spec or the copy is, keeps
+    `[code]`'s limits, and reads a text about its copy right after the
+    order of authority. Its config id is worked out from the chat's and
     from all of these, so a coding run found open after a restart is
     carried on only in the same copy under the same rules. Its portable
     config id stays the chat's: `[code]` is a setting of this Mac, as the
@@ -62,6 +68,7 @@ def coding_spec(
         spec,
         config_id=hashlib.sha256(hashed.encode("utf-8")).hexdigest(),
         private=private,
+        system_texts=_with_coding_text(spec.system_texts, coding_text(handle, rules)),
         work_dir=handle.folder,
         wall=wall,
         workspace=handle,
@@ -72,3 +79,10 @@ def coding_spec(
         max_tokens=limits.max_tokens,
         max_micro_dollars=limits.max_micro_dollars,
     )
+
+
+def _with_coding_text(texts: tuple[str, ...], text: str) -> tuple[str, ...]:
+    # The front's texts start with the system prompt and the order of
+    # authority, and the coding text comes right after them, before your
+    # standing instructions and the skills.
+    return (*texts[:_FIRST_TEXTS], text, *texts[_FIRST_TEXTS:])

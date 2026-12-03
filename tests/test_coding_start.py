@@ -56,7 +56,7 @@ from lamplighter.ports import (
     utc_text,
     workspace_notice_out_id,
 )
-from tests.footer_kit import passed
+from tests.footer_kit import passed, passed_in_copy
 from tests.loop_kit import Loop, in_memory, in_order, note_tools
 from tests.model_by_request import ModelByRequest
 from tests.question_kit import (
@@ -181,7 +181,9 @@ def test_a_coding_session_runs_in_its_copy_on_the_coding_spec(tmp_path: Path) ->
     assert started.payload["workspace"] == kept_handle(handle)
     assert started.payload["wall"] == wall_of(handle)
     # The copy's own ports ran it, and not the private ones.
-    assert [out.text for out in made.phone.sent] == [passed("Done in the copy.")]
+    assert [out.text for out in made.phone.sent] == [
+        passed_in_copy("Done in the copy.", ONE)
+    ]
     assert private.asked == []
     assert [info.workspace_id for info in _listed(workspace)] == [ONE]
     # The run saved its copy through the workspace that made it.
@@ -224,7 +226,9 @@ def test_a_private_copy_runs_on_the_private_ports(tmp_path: Path) -> None:
     assert handle.private is True
     (started,) = runs_started(events)
     assert started.payload["private"] is True
-    assert [out.text for out in made.screen.sent] == [passed("Done privately.")]
+    assert [out.text for out in made.screen.sent] == [
+        passed_in_copy("Done privately.", ONE)
+    ]
     assert shown.asked == []
 
 
@@ -256,7 +260,9 @@ def test_a_private_chat_runs_its_copy_on_the_private_ports(tmp_path: Path) -> No
     asyncio.run(scenario())
     (handle,) = private.asked
     assert handle.private is False
-    assert [out.text for out in made.screen.sent] == [passed("Done privately.")]
+    assert [out.text for out in made.screen.sent] == [
+        passed_in_copy("Done privately.", ONE)
+    ]
     assert shown.asked == []
 
 
@@ -483,7 +489,9 @@ def test_a_copy_s_tools_not_had_hold_the_session_back_then_it_runs(
     # Tried again once the first wait was over, and then the run went on.
     (gap,) = gaps(ports.tried_at)
     assert RETRY_AFTER[0].total_seconds() <= gap <= RETRY_AFTER[0].total_seconds() + 15
-    assert [out.text for out in made.phone.sent] == [passed("Done in the copy.")]
+    assert [out.text for out in made.phone.sent] == [
+        passed_in_copy("Done in the copy.", ONE)
+    ]
 
 
 def test_a_copy_s_tools_never_had_close_the_session_saying_why(tmp_path: Path) -> None:
@@ -512,7 +520,9 @@ def test_a_message_does_not_cut_a_retry_wait_short(tmp_path: Path) -> None:
     (first, second) = workspace.tried_at
     assert second - first >= RETRY_AFTER[0].total_seconds()
     # Once made, the copy ran the session's run, which took both messages.
-    assert [out.text for out in made.phone.sent] == [passed("Done in the copy.")]
+    assert [out.text for out in made.phone.sent] == [
+        passed_in_copy("Done in the copy.", ONE)
+    ]
     assert notices(made) == []
 
 
@@ -532,7 +542,9 @@ def test_a_create_that_works_again_starts_the_count_afresh(tmp_path: Path) -> No
     asyncio.run(scenario())
     assert len(workspace.tried_at) == 8
     assert notices(made) == []
-    assert [out.text for out in made.phone.sent] == [passed("Done in the copy.")] * 2
+    assert [out.text for out in made.phone.sent] == [
+        passed_in_copy("Done in the copy.", ONE)
+    ] * 2
 
 
 def conflict(message: str) -> Failure:

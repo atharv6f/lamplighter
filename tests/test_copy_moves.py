@@ -19,7 +19,8 @@ from lamplighter.core.next_move import (
 )
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import RunView, view_of
-from lamplighter.ports import InboxEntry, TextPart, WorkspaceHandle
+from lamplighter.core.save_step import saved_payload
+from lamplighter.ports import InboxEntry, Snapshot, TextPart, WorkspaceHandle
 from tests.run_history import (
     AT,
     SPEC,
@@ -47,6 +48,10 @@ HANDLE = WorkspaceHandle(
     frozen=(),
 )
 IN_COPY = dataclasses.replace(SPEC, workspace=HANDLE, work_dir=COPY)
+# A save of a copy that nothing changed.
+SAVED = saved_payload(
+    HANDLE.workspace_id, Snapshot("c" * 40, "t" * 40, (), 0, 0, "", False, None), None
+)
 
 
 def move(
@@ -73,7 +78,7 @@ def checked() -> History:
 
 
 def saved(history: History) -> None:
-    history.add("workspace_saved", {"workspace_id": HANDLE.workspace_id})
+    history.add("workspace_saved", SAVED)
 
 
 def marked(history: History, mark: str) -> None:

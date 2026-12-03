@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from lamplighter.core import harness_texts
 from lamplighter.core.check_step import not_run_verdict, verdict_payload
+from lamplighter.core.copy_footer import copy_line
 from lamplighter.core.effect_step import close_unstarted
 from lamplighter.core.event_types import (
     APPROVAL_SUPERSEDED,
@@ -120,7 +121,12 @@ async def _footed(
     if isinstance(effects, Failure):
         return effects
     undo = await undo_lines(session_id, view, effects, deps.undoer)
-    return with_footer(text, verdict, changes_of_run(view, effects), undo)
+    # A run in a copy ends with a save, so its newest save is the copy as
+    # the run leaves it.
+    under = list(undo)
+    if view.saved_copy is not None:
+        under.append(copy_line(view.saved_copy))
+    return with_footer(text, verdict, changes_of_run(view, effects), under)
 
 
 async def close_run(

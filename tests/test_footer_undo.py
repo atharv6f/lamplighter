@@ -8,6 +8,7 @@ from lamplighter.core.footer_undo import cannot_undo_phrases, undo_lines
 from lamplighter.core.next_move import EndRun
 from lamplighter.core.run_ending import end_run
 from lamplighter.core.run_view import RunView, view_of
+from lamplighter.core.save_step import saved_payload
 from lamplighter.core.undo_plan import NOT_KNOWN
 from lamplighter.ports import (
     Action,
@@ -18,6 +19,7 @@ from lamplighter.ports import (
     Failure,
     JsonObject,
     PutBack,
+    Snapshot,
     TextPart,
     Undoer,
     effect_key,
@@ -205,8 +207,13 @@ def test_a_change_set_that_fails_is_named_and_the_lines_still_come(
     ]
 
 
-def test_the_reply_s_footer_ends_with_the_undo_line(tmp_path: Path) -> None:
-    undo = undoing(tmp_path)
+def answered_run(undo: Undoing) -> tuple[int, int]:
+    """Add run 2, which ran a command and answered, and give where it starts.
+
+    It gives the index of the run's first event and the seq of the reply
+    that asked for the command. The caller may add events before
+    `ended_text` seeds them.
+    """
     history = undo.history
     earlier = len(history.events)
     history.start(native_id="m2", run_id="run-2")
@@ -216,17 +223,40 @@ def test_the_reply_s_footer_ends_with_the_undo_line(tmp_path: Path) -> None:
     history.request()
     history.reply(TextPart(text="Done."))
     history.checked()
-    seed(undo.loop, history.events[earlier:])
-    undo.command(lambda work: (work / "a.txt").write_bytes(NEW), reply_seq=reply.seq)
+    return earlier, reply.seq
+
+
+def ended_text(undo: Undoing, earlier: int, reply_seq: int) -> str:
+    """Seed run 2, let its command change the folder, end it, give its reply."""
+    seed(undo.loop, undo.history.events[earlier:])
+    undo.command(lambda work: (work / "a.txt").write_bytes(NEW), reply_seq=reply_seq)
     move = EndRun(reason="done", detail="", kind="reply", text="Done.")
-
     assert run(end_run(SESSION, open_view(undo), move, undo.deps)) is None
-
     [ready] = undo.of_type("reply_ready")[-1:]
     text = ready.payload["text"]
     assert isinstance(text, str)
+    return text
+
+
+def test_the_reply_s_footer_ends_with_the_undo_line(tmp_path: Path) -> None:
+    undo = undoing(tmp_path)
+    text = ended_text(undo, *answered_run(undo))
+
     assert text.endswith(
         f"\n[Changed: ran 1 command.]\n[Undo at the Mac: lamplighter undo {SESSION} 2]"
+    )
+
+
+def test_the_copy_s_line_comes_after_the_undo_line(tmp_path: Path) -> None:
+    undo = undoing(tmp_path)
+    earlier, reply_seq = answered_run(undo)
+    nothing = Snapshot("c" * 40, "t" * 40, (), 0, 0, "", False, None)
+    undo.history.add("workspace_saved", saved_payload("w1", nothing, None))
+    text = ended_text(undo, earlier, reply_seq)
+
+    assert text.endswith(
+        f"\n[Undo at the Mac: lamplighter undo {SESSION} 2]"
+        "\n[Workspace w1: 0 files, +0 -0. Tests: not run on this snapshot.]"
     )
 
 

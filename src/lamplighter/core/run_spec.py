@@ -52,9 +52,9 @@ class RunSpec:
     never carried on as one.
 
     `system_texts` are the system texts of the front, in their order: the
-    system prompt, the order of authority, your standing instructions and
-    the skills index. `context` is how each prompt is built and kept inside
-    its model's limit.
+    system prompt, the order of authority, a coding run's text about its
+    copy, your standing instructions and the skills index. `context` is how
+    each prompt is built and kept inside its model's limit.
 
     `portable_config_id` is the id of the stored config's record, which
     names the same behaviour on any machine, without the wall and the
