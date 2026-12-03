@@ -26,6 +26,7 @@ from tests.footer_kit import above_the_footer
 from tests.port_counter import Counter
 from tests.run_history import SESSION, SPEC, inbound
 from tests.test_run_turn import FailingLog
+from tests.turn_parts_kit import same_parts
 from tests.waiting_clock import JumpingClock
 
 
@@ -147,8 +148,8 @@ def test_a_driver_with_nothing_to_do_shows_the_prompt_and_waits() -> None:
         driving = asyncio.ensure_future(
             drive(
                 SESSION,
-                SPEC,
                 made.deps,
+                same_parts(SPEC, made.deps),
                 made.channel,
                 wake,
                 lambda: prompts.append(True),

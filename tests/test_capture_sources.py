@@ -189,7 +189,17 @@ def test_an_export_is_read_with_its_old_events_brought_up(tmp_path: Path) -> Non
     ]
     exported(tmp_path, old)
     read = exported_events(tmp_path / EXPORTED_EVENTS)
-    assert read == tuple(history.events)
+    # An old run saved no stored config, and bringing it up adds none.
+    brought_up = [
+        dataclasses.replace(
+            e,
+            payload={k: v for k, v in e.payload.items() if k != "portable_config_id"},
+        )
+        if e.type == "run_started"
+        else e
+        for e in history.events
+    ]
+    assert read == tuple(brought_up)
 
 
 def test_an_export_that_is_missing_or_broken_stops_the_build(tmp_path: Path) -> None:

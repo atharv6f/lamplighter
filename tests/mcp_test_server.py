@@ -71,6 +71,7 @@ def _options() -> argparse.Namespace:
     parser.add_argument("--ping-first", action="store_true")
     parser.add_argument("--input-required", type=int, default=0)
     parser.add_argument("--input-with-requests", action="store_true")
+    parser.add_argument("--input-without-state", action="store_true")
     parser.add_argument("--unknown-result-type", action="store_true")
     parser.add_argument("--stop-reading", action="store_true")
     parser.add_argument("--ignore-stdin-close", action="store_true")
@@ -212,6 +213,9 @@ class _Server:
             self.reply(
                 request_id, {"resultType": "input_required", "inputRequests": asked}
             )
+            return True
+        if self.options.input_without_state:
+            self.reply(request_id, {"resultType": "input_required"})
             return True
         if self.asked_input >= self.options.input_required:
             return False

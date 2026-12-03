@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
 from lamplighter.adapters.redacting import Redaction
+from lamplighter.core.undo_plan import MAY_HAVE_RUN, UNDO_TOOL
 from lamplighter.ports import (
     Effect,
     Event,
@@ -97,7 +98,9 @@ class Seen:
     leaving out any it dropped before the service took it. `shown` is each
     message a channel showed, in order, a second showing included.
     `starts` is each tool start and `changes` each change of the world, as
-    the tool's name and its arguments in canonical JSON. `texts` is every
+    the tool's name and its arguments in canonical JSON. `made_up` is each
+    undo call that reached a connector, as `server/tool` and its arguments
+    in canonical JSON. `texts` is every
     text a secret must never reach, by a name for it: each file of the
     store, each span, each request and each log line.
     """
@@ -106,6 +109,7 @@ class Seen:
     shown: tuple[Outbound, ...] = ()
     starts: tuple[tuple[str, str], ...] = ()
     changes: tuple[tuple[str, str], ...] = ()
+    made_up: tuple[tuple[str, str], ...] = ()
     requests: tuple[SeenRequest, ...] = ()
     texts: Mapping[str, bytes] = field(default_factory=dict[str, bytes])
     ticks: tuple[SeenTick, ...] = ()
@@ -156,6 +160,89 @@ def actions_once(saved: Saved, seen: Seen) -> list[str]:
         if count > may[key]:
             wrong.append(f"{key[0]} {key[1]} changed {count} times, {may[key]} allowed")
     return wrong
+
+
+def undos_once(saved: Saved, seen: Seen) -> list[str]:
+    """Each undo call reaches its connector at most once, and its row tells of it.
+
+    An undo's row is begun before its call goes, and ends done or failed.
+    The rows and the calls are matched by target, as `server/tool`: no
+    more calls reached a target than its rows say may have sent, and no
+    more rows say done than calls reached it. A change is undone exactly
+    when an undo of it is done, and every undo you said yes to ends.
+    """
+    rows = [
+        row
+        for row in saved.effects
+        if row.action.tool == UNDO_TOOL and row.action.action_class == "compensable"
+    ]
+    wrong = [
+        f"undo row {row.effect_id} is {row.state}"
+        for row in rows
+        if row.state not in ("done", "failed")
+    ]
+    wrong += _made_up_calls_wrong(rows, seen)
+    wrong += _undone_marks_wrong(rows, saved)
+    return wrong + _undos_ended(saved)
+
+
+def _made_up_calls_wrong(rows: Sequence[Effect], seen: Seen) -> list[str]:
+    calls = Tally(target for target, _ in seen.made_up)
+    done = Tally(row.action.target for row in rows if row.state == "done")
+    may_have = Tally(row.action.target for row in rows if _may_have_sent(row))
+    wrong: list[str] = []
+    for target in set(calls) | set(done):
+        if calls[target] > may_have[target]:
+            wrong.append(
+                f"{target} was called {calls[target]} times, and"
+                f" {may_have[target]} rows say it may have been"
+            )
+        if done[target] > calls[target]:
+            wrong.append(
+                f"{done[target]} rows say {target} was done,"
+                f" and it was called {calls[target]} times"
+            )
+    return wrong
+
+
+def _undone_marks_wrong(rows: Sequence[Effect], saved: Saved) -> list[str]:
+    # A connector's change is compensable. A file's undo marks other
+    # changes undone, and its rows are not among `rows`.
+    made_up_for = {
+        str(row.action.args.get("effect_id")) for row in rows if row.state == "done"
+    }
+    changes = [row for row in saved.effects if row.action.tool != UNDO_TOOL]
+    undone = {str(row.effect_id) for row in changes if row.state == "undone"}
+    wrong = [
+        f"row {row.effect_id} of {row.action.tool} is undone by no undo that is done"
+        for row in changes
+        if row.action.action_class == "compensable"
+        and str(row.effect_id) in undone - made_up_for
+    ]
+    wrong += [
+        f"row {row.effect_id} of {row.action.tool} was made up for and is not undone"
+        for row in changes
+        if str(row.effect_id) in made_up_for - undone
+    ]
+    return wrong
+
+
+def _undos_ended(saved: Saved) -> list[str]:
+    # Each undo you said yes to ends with one `effects_undone`.
+    wrong: list[str] = []
+    for session_id, events in saved.events.items():
+        planned = len(of(events, "undo_planned"))
+        ended = len(of(events, "effects_undone"))
+        if planned != ended:
+            wrong.append(f"{session_id} saved {planned} undos and ended {ended}")
+    return wrong
+
+
+def _may_have_sent(row: Effect) -> bool:
+    # A row that is done sent its call, and one that failed says if it may have.
+    if row.state == "done":
+        return True
+    return row.result is not None and row.result.output.get(MAY_HAVE_RUN) is True
 
 
 def _cleared(events: Sequence[Event]) -> list[tuple[str, str]]:
@@ -531,6 +618,7 @@ def problems(saved: Saved, seen: Seen, expected: Expected) -> list[str]:
     """
     rules: list[tuple[str, Callable[[], list[str]]]] = [
         ("actions_once", lambda: actions_once(saved, seen)),
+        ("undos_once", lambda: undos_once(saved, seen)),
         ("messages_once", lambda: messages_once(saved, seen)),
         ("calls_answered", lambda: calls_answered(saved, seen)),
         ("runs_end_once", lambda: runs_end_once(saved)),
