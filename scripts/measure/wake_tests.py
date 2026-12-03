@@ -7,7 +7,9 @@ every 5 minutes. One wakes on a change of https://example.com/, a page
 that does not change. The other has a wake test that always exits 1. The
 page job's first run has no page to compare with, so it runs; a chat
 attaches to its session to take the reply, as you would, so the row ends
-`ok` and its page is the one later runs compare with. It takes about 15
+`ok` and its page is the one later runs compare with. That must happen
+before the next occurrence 5 minutes on, or it has no page to compare
+with and runs; a first run takes well under a minute. It takes about 15
 minutes and one or two calls of the frontier model.
 
 Rule: the page job's first row is `ok`, and its next two are `skipped`,
@@ -106,7 +108,7 @@ def main() -> int:
             " skipped one"
         )
         held = page_seen == PAGE_WANTED and script_seen == SCRIPT_WANTED
-        return judged("7. Wake tests", saw, rule, held)
+        return judged("Wake tests", saw, rule, held)
     finally:
         shutil.rmtree(root)
 

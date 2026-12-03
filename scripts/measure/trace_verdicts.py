@@ -109,7 +109,7 @@ def judge(events: Sequence[Event], folder: Path) -> int:
     rule = (
         "each run span has the three attributes and one check span; one verdict a run"
     )
-    return judged("10. The verdict in Phoenix", saw, rule, spans_held and once)
+    return judged("The verdict in Phoenix", saw, rule, spans_held and once)
 
 
 def main() -> int:

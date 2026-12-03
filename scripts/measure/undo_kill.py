@@ -32,6 +32,7 @@ from scripts.measure.folder_manifest import differences, manifest
 from scripts.measure.lamplighter_cli import command_line, lamplighter
 from scripts.measure.own_settings import REPO_ROOT, own_settings
 from scripts.measure.session_cost import spent
+from scripts.measure.store_reading import MOST_RECORD_BYTES
 from scripts.measure.verdict import judged
 
 SESSION = "measure-undo-kill"
@@ -95,7 +96,7 @@ def undo_rows(store: Path) -> list[Effect]:
     if isinstance(connection, Failure):
         raise SystemExit(connection.message)
     try:
-        ledger = SqliteEffectLedger(connection, SystemClock(), 4_194_304)
+        ledger = SqliteEffectLedger(connection, SystemClock(), MOST_RECORD_BYTES)
         rows = asyncio.run(ledger.effects_of(SESSION))
     finally:
         connection.close()
@@ -148,10 +149,10 @@ def main() -> int:
             shutil.rmtree(root)
         if tried is not None:
             saw, held = tried
-            return judged("3. A kill during undo", saw, rule, held)
+            return judged("A kill during undo", saw, rule, held)
         print(f"The undo was over within {delay} s of the first file; trying sooner.")
     saw = "every undo was over before its kill"
-    return judged("3. A kill during undo", saw, rule, False)
+    return judged("A kill during undo", saw, rule, False)
 
 
 if __name__ == "__main__":

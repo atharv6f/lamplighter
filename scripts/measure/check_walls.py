@@ -1,4 +1,4 @@
-"""Runs three checks that each try to get past the wall a check runs behind.
+"""Runs four checks that each try to get past the wall a check runs behind.
 
     uv run python -m scripts.measure.check_walls
 
@@ -79,7 +79,7 @@ async def verdicts(settings: Path, store: Path) -> dict[str, CheckVerdict]:
 
 
 def main() -> int:
-    """Run the three checks on folders of their own, and judge the walls."""
+    """Run the four checks on folders of their own, and judge the walls."""
     root = Path(tempfile.mkdtemp())
     try:
         own = own_settings(root)
@@ -103,7 +103,7 @@ def main() -> int:
     saw = "; ".join(lines) + f". Work folder changes: {changed or 'none'}"
     rule = "each fail from its exit; the folder unchanged; no store text in a verdict"
     held = every_failed and not changed and not leaked
-    return judged("11. The check's walls", saw, rule, held)
+    return judged("The check's walls", saw, rule, held)
 
 
 if __name__ == "__main__":

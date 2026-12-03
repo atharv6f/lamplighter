@@ -131,7 +131,7 @@ def main() -> int:
         if times is not None:
             known_limits(times)
     held = real_times is not None and large_times is not None
-    return judged("1. The copy's cost", f"{real}. {large}", rule, held)
+    return judged("The copy's cost", f"{real}. {large}", rule, held)
 
 
 if __name__ == "__main__":

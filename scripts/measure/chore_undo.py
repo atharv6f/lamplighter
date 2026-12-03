@@ -117,7 +117,7 @@ def main() -> int:
         " under Changed since, its edit stays, and every other effect is put back"
     )
     saw = f"First: {first}. Second: {second}"
-    return judged("2. Undo of a chore", saw, rule, first_held and second_held)
+    return judged("Undo of a chore", saw, rule, first_held and second_held)
 
 
 if __name__ == "__main__":

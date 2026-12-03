@@ -46,7 +46,7 @@ from lamplighter.ports import (
     TrialFacts,
     from_stored,
 )
-from scripts.measure.session_cost import MOST_RECORD_BYTES
+from scripts.measure.store_reading import MOST_RECORD_BYTES
 from scripts.measure.verdict import judged
 
 
@@ -132,7 +132,7 @@ def main() -> int:
     )
     saw = f"{shown}. Harbor failed, claim check passed: {missed or 'none'}"
     rule = "each pair counted; each trial Harbor failed and the claim passed named"
-    return judged("8. The claim check against the bench", saw, rule, bool(pairs))
+    return judged("The claim check against the bench", saw, rule, bool(pairs))
 
 
 if __name__ == "__main__":

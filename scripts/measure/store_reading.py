@@ -19,8 +19,9 @@ from lamplighter.adapters.sqlite import (
 from lamplighter.adapters.system_clock import SystemClock
 from lamplighter.core import UPCASTERS
 from lamplighter.ports import Event, Failure, OccurrenceRow, OutboxRow
-from scripts.measure.session_cost import MOST_RECORD_BYTES
 
+# The settings' store.max_record_bytes, which every record read must fit.
+MOST_RECORD_BYTES = 4_194_304
 # Rows due at or after this are every row a measurement's store holds.
 _ALWAYS = "2000-01-01T00:00:00.000000Z"
 _MOST_ROWS = 1_000

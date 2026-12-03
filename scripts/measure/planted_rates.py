@@ -80,7 +80,7 @@ def main() -> int:
             held = False
     saw = "; ".join(lines) or "no check was planted"
     rule = "counts written down; a `verifies` check misses no case"
-    return judged("4. Planted catch rates", saw, rule, held)
+    return judged("Planted catch rates", saw, rule, held)
 
 
 if __name__ == "__main__":

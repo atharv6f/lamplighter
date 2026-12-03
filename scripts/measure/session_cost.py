@@ -1,12 +1,8 @@
 """Adds up what a session's model calls cost, from its saved replies."""
 
-import asyncio
 from pathlib import Path
 
-from lamplighter.adapters.sqlite import SqliteEventLog, open_database
-from lamplighter.ports import Failure
-
-MOST_RECORD_BYTES = 4_194_304
+from scripts.measure.store_reading import read_session
 
 
 def spent(store: Path, session: str) -> int:
@@ -14,18 +10,8 @@ def spent(store: Path, session: str) -> int:
 
     A reply with no known price counts as nothing, and is said.
     """
-    connection = open_database(store / "state.db", 5.0)
-    if isinstance(connection, Failure):
-        raise SystemExit(connection.message)
-    try:
-        log = SqliteEventLog(connection, {}, MOST_RECORD_BYTES)
-        events = asyncio.run(log.read(session, 0))
-    finally:
-        connection.close()
-    if isinstance(events, Failure):
-        raise SystemExit(events.message)
     total = 0
-    for event in events:
+    for event in read_session(store, session):
         if event.type != "model_response":
             continue
         cost = event.payload.get("cost_micro_dollars")

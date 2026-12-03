@@ -53,12 +53,12 @@ def replaced_once(text: str, line: str, new: str) -> str:
     return text.replace(line, new)
 
 
-def own_settings(root: Path, rules: str = ALLOW_COMMANDS) -> Own:
+def own_settings(root: Path) -> Own:
     """Write the settings in `root/settings`, make the folders, and give them.
 
-    `rules` is settings text added at the end, such as policy rules. The
-    settings sit in a folder of their own, since the policy refuses every
-    change to the settings' folder and the work folder must not lie in it.
+    The rule that allows every command is added at the end. The settings
+    sit in a folder of their own, since the policy refuses every change to
+    the settings' folder and the work folder must not lie in it.
     """
     # The settings refuse a folder reached through a symbolic link, and on
     # a Mac the temporary folder is one: /var is a link to /private/var.
@@ -72,5 +72,5 @@ def own_settings(root: Path, rules: str = ALLOW_COMMANDS) -> Own:
     text = replaced_once(text, *_PROJECT_LINE)
     (root / "settings").mkdir(mode=0o700)
     settings = root / "settings" / "lamplighter.toml"
-    settings.write_text(text + rules)
+    settings.write_text(text + ALLOW_COMMANDS)
     return Own(root, settings, root / "store", root / "work")

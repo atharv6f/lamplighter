@@ -9,12 +9,16 @@ route starts on Claude Haiku 5.5 and has the frontier model above it.
 Once the last reply waits, a chat attaches to the job's session, as you
 would, so the reply reaches you and the row settles. It takes up to about
 20 minutes and some ten model calls, most of them on the frontier model.
+The job's next occurrence may start before the service is stopped; it is
+stopped with the service, and is not judged.
 
 Rule: three runs in the job's session, the first started by `job` and two
 by `repair`. Each has one `check_verdict`, all of the check's one hash. One
 reply reaches you, with three verdicts. The row is `failed`,
 `check:<name>`. The first repair's `route_decided` has the reason
-`check_failed` and names the model above the first attempt's.
+`check_failed` and names the model above the first attempt's. A first
+attempt that already ended on the top model leaves no move to see, and
+fails, with a line saying to run it again.
 
 Then the job's session goes to a Phoenix of its own and is judged as
 `trace_verdicts` judges a chat's: the job run of the verdict in Phoenix.
@@ -53,6 +57,7 @@ check = "{CHECK}"
 """
 # The route's one model becomes the second of two, with a cheaper one below.
 ROUTE_LINE = ('models = ["frontier"]', 'models = ["small", "frontier"]')
+TOP_PLACE = 1
 # Claude Haiku 5.5, as the claude-api reference gives it on 3 December
 # 2026: a 1M window, 128K of output, and $0.10 and $0.50 a million tokens
 # in and out for a prompt of up to 100K tokens, which context.max_prompt_tokens
@@ -92,6 +97,12 @@ def two_model_settings(root: Path) -> Own:
 def routes_of(events: Sequence[Event], run: Event) -> list[Event]:
     """Give the `route_decided` events of the run that `run` started, in order."""
     return [e for e in events if e.type == ROUTE_DECIDED and e.run_id == run.run_id]
+
+
+def attempt_places(events: Sequence[Event]) -> list[int]:
+    """Give the place the first attempt ended on, or nothing if it chose none."""
+    starts = [e for e in events if e.type == RUN_STARTED]
+    return [place(r) for r in routes_of(events, starts[0])[-1:]] if starts else []
 
 
 def place(route: Event) -> int:
@@ -175,7 +186,9 @@ def main() -> int:
             " one reply with three verdicts; the row failed, check:<name>; the"
             " first repair moved up a model for check_failed"
         )
-        failing = judged("5. A failing job", saw, rule, held)
+        if not held and TOP_PLACE in attempt_places(events):
+            print("The first attempt ended on the top model: run it again.")
+        failing = judged("A failing job", saw, rule, held)
         print("The job's session in Phoenix:")
         return max(failing, judge(events, root))
     finally:
