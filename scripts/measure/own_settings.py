@@ -46,6 +46,9 @@ def own_settings(root: Path, rules: str = ALLOW_COMMANDS) -> Own:
     settings sit in a folder of their own, since the policy refuses every
     change to the settings' folder and the work folder must not lie in it.
     """
+    # The settings refuse a folder reached through a symbolic link, and on
+    # a Mac the temporary folder is one: /var is a link to /private/var.
+    root = root.resolve()
     text = SETTINGS.read_text()
     for line, name in _FOLDER_LINES:
         if text.count(line) != 1:

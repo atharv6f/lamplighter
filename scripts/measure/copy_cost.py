@@ -13,6 +13,8 @@ disk's number is known whatever your folder holds now.
 
 Rule: the entries, the size, the median and the longest time are written
 down. A median over 2 seconds is a known limit, written with its number.
+So is a first copy over 2 seconds, the cost of the first command on a
+folder no copy has seen, which the median leaves out.
 """
 
 import asyncio
@@ -86,8 +88,8 @@ def made_up(work: Path) -> None:
         )
 
 
-def timed(name: str, work: Path) -> tuple[str, float | None]:
-    """Time the copy of `work`, and say what was seen. The median, if any."""
+def timed(name: str, work: Path) -> tuple[str, list[float] | None]:
+    """Time the copy of `work`, and say what was seen. The times, if any."""
     entries, size = entries_and_bytes(work)
     folder = Path(tempfile.mkdtemp())
     try:
@@ -101,25 +103,34 @@ def timed(name: str, work: Path) -> tuple[str, float | None]:
         f"{name}: {entries} entries, {size:,} bytes. First copy {times[0]:.3f} s,"
         f" then median {median:.3f} s, longest {max(times):.3f} s of {TIMES}"
     )
-    return saw, median
+    return saw, times
+
+
+def known_limits(times: list[float]) -> None:
+    """Print each of the first copy and the median that is over the limit."""
+    if times[0] > LIMIT_S:
+        print(f"Known limit: the first copy took {times[0]:.3f} s.")
+    median = statistics.median(times)
+    if median > LIMIT_S:
+        print(f"Known limit: a copy's median is {median:.3f} s.")
 
 
 def main() -> int:
     """Time the copy of the real work folder and a made-up one, beside the rule."""
-    real, real_median = timed(
+    real, real_times = timed(
         "Your work folder", Path(load_config(SETTINGS).tools.work_dir)
     )
     root = Path(tempfile.mkdtemp())
     try:
         made_up(root)
-        large, large_median = timed("The made-up folder", root)
+        large, large_times = timed("The made-up folder", root)
     finally:
         shutil.rmtree(root)
-    rule = f"written down; a median over {LIMIT_S} s is a known limit"
-    for median in (real_median, large_median):
-        if median is not None and median > LIMIT_S:
-            print(f"Known limit: a copy's median is {median:.3f} s.")
-    held = real_median is not None and large_median is not None
+    rule = f"written down; a median or a first copy over {LIMIT_S} s is a known limit"
+    for times in (real_times, large_times):
+        if times is not None:
+            known_limits(times)
+    held = real_times is not None and large_times is not None
     return judged("1. The copy's cost", f"{real}. {large}", rule, held)
 
 
