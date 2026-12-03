@@ -15,6 +15,7 @@ import pytest
 from lamplighter.adapters import CountingIds
 from lamplighter.adapters.in_memory import InMemoryConfigStore, InMemoryRolloutLedger
 from lamplighter.app.active_config import NO_CONFIG
+from lamplighter.app.config import read_place
 from lamplighter.app.config_commands import (
     NEEDS_TERMINAL,
     QUESTION,
@@ -79,6 +80,8 @@ class Commands:
     def parts(self, ask: Callable[[str], str | None] | None = None) -> ConfigParts:
         return ConfigParts(
             settings=self.settings,
+            own_dir=Path(read_place(self.settings).own_dir),
+            writes_done=self.settings.parent / "folder_written",
             configs=self.configs,
             rollout=self.ledger,
             clock=self.clock,

@@ -11,7 +11,13 @@ from pathlib import Path
 from typing import cast
 
 from lamplighter.adapters import CountingIds, JobProposals, ScriptedReply
-from lamplighter.adapters.in_memory import InMemoryTraceCursor, InMemoryTraceSink
+from lamplighter.adapters.browser import BrowserSettings
+from lamplighter.adapters.in_memory import (
+    InMemoryConfigStore,
+    InMemoryRolloutLedger,
+    InMemoryTraceCursor,
+    InMemoryTraceSink,
+)
 from lamplighter.adapters.redacting import Redaction
 from lamplighter.adapters.socket_terminal import SOCKET_FILE, SocketTerminals
 from lamplighter.adapters.sqlite import (
@@ -20,7 +26,10 @@ from lamplighter.adapters.sqlite import (
     open_database,
 )
 from lamplighter.adapters.telegram import TelegramChannel
-from lamplighter.app.config import Config, load_config
+from lamplighter.app.bench_settings import read_rollout_rule
+from lamplighter.app.browser_settings import BrowserPlace
+from lamplighter.app.config import Config, Place, load_config
+from lamplighter.app.config_record import config_record, refused_config
 from lamplighter.app.job_ticker import run_limits
 from lamplighter.app.main import stores_on
 from lamplighter.app.owner import Owner, write_owner, zone_of
@@ -36,14 +45,18 @@ from lamplighter.ports import (
     Secret,
     TextPart,
     Usage,
+    config_record_id,
 )
 from tests.fake_bot_api import OWNER_ID, FakeBotApi, MadeUpToken
 from tests.fake_clock import FakeClock
 from tests.model_by_request import Choose, ModelByRequest, assistant_turns, model_set
 from tests.model_samples import PROFILE
+from tests.no_reader import no_reader
 from tests.redaction_kit import NO_SECRETS
+from tests.rollout_kit import override
 from tests.settings_text import with_profile
 from tests.stub_tools import StubTools
+from tests.test_rollout_rule import RULE_FILE
 from tests.tooling_kit import undoing_tooling_for, with_tool_folders
 from tests.waiting_clock import WaitingClock
 
@@ -137,6 +150,39 @@ class Served:
     inboxes: list[FailingInbox]
 
 
+def place_of(config: Config) -> Place:
+    """Give where the config's runs happen, as the settings file would say it."""
+    tools = config.tools
+    return Place(
+        store=config.store,
+        traces=config.traces,
+        servers={},
+        work_dir=tools.work_dir,
+        scratch_dir=tools.scratch_dir,
+        shell_path=tools.shell_path,
+        own_dir=config.context.own_dir,
+        checks=config.checks,
+        service=config.service,
+        settings_dir=config.settings_dir,
+        checkout=config.checkout,
+        browser=_browser_place(config.browser),
+    )
+
+
+def _browser_place(browser: BrowserSettings | None) -> BrowserPlace | None:
+    if browser is None:
+        return None
+    return BrowserPlace(browser.docker, browser.node, browser.refused_networks)
+
+
+def in_use(config: Config) -> InMemoryRolloutLedger:
+    """Give a rollout ledger whose one row makes `config` the active config."""
+    ledger = InMemoryRolloutLedger()
+    made = override(config_record_id(config_record(config)), None)
+    assert asyncio.run(ledger.append(made)) is None
+    return ledger
+
+
 def served(
     folder: Path,
     choose: Choose = answers,
@@ -163,7 +209,6 @@ def served(
     api.waits_when_empty = True
     model = HeldModel(choose, clock, held)
     inboxes: list[FailingInbox] = []
-    models = model_set(config, model)
 
     def open_stores(at: Path) -> ServiceStores | Failure:
         connection = open_database(at / "state.db", 5.0)
@@ -190,10 +235,11 @@ def served(
         return SocketTerminals(at / SOCKET_FILE, clock, ids, os.getuid())
 
     parts = ServiceParts(
-        models=models.clients,
-        health=models.health,
-        tooling=undoing_tooling_for(config, StubTools(clock)),
-        private_tooling=undoing_tooling_for(config, StubTools(clock)),
+        models=lambda each: model_set(each, model),
+        tooling=lambda each, blobs: undoing_tooling_for(each, StubTools(clock))(blobs),
+        private_tooling=lambda each, blobs: undoing_tooling_for(each, StubTools(clock))(
+            blobs
+        ),
         job_tools=lambda ledger, zone: JobProposals(
             folder, zone, run_limits(config), ledger
         ),
@@ -209,7 +255,11 @@ def served(
         cursor=InMemoryTraceCursor(),
         code_revision=REVISION,
         pid=PID,
-        reader=None,
+        rollout=in_use(config),
+        rollout_rule=read_rollout_rule(RULE_FILE),
+        configs=InMemoryConfigStore(refused_config),
+        place=place_of(config),
+        reader=no_reader,
     )
     return Served(config, folder, clock, api, model, parts, inboxes)
 

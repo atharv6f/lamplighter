@@ -4,6 +4,7 @@ from lamplighter.adapters.counting_ids import CountingIds
 from lamplighter.adapters.drive import flush_folder, replace_flushed, write_flushed
 from lamplighter.adapters.fake_broker import FakeBroker
 from lamplighter.adapters.fake_check import FakeCheck, HeldCheck
+from lamplighter.adapters.fake_compensator import FakeCompensator
 from lamplighter.adapters.fake_executor import FakeExecutor
 from lamplighter.adapters.fake_secrets import FakeSecrets
 from lamplighter.adapters.file_blob_store import BlobTotals, FileBlobStore
@@ -50,6 +51,7 @@ __all__ = [
     "ScriptedTool",
     "ScriptedTools",
     "FakeBroker",
+    "FakeCompensator",
     "FakeSecrets",
     "KeychainSecrets",
     "SystemIds",

@@ -43,7 +43,14 @@ from lamplighter.adapters.seatbelt import SeatbeltExecutor
 from lamplighter.adapters.sqlite import SqliteEventLog, SqliteInbox, open_database
 from lamplighter.app.chat import Tooling, chat
 from lamplighter.app.config import Config, load_config
-from lamplighter.app.main import chat_parts, guarded, trace_cursor
+from lamplighter.app.config_record import config_record
+from lamplighter.app.main import (
+    chat_parts,
+    config_store,
+    guarded,
+    rollout_ledger,
+    trace_cursor,
+)
 from lamplighter.ports import (
     BlobStore,
     Executor,
@@ -59,23 +66,31 @@ from lamplighter.ports import (
     ToolResult,
     Usage,
     canonical_json,
+    config_record_id,
 )
 from tests.builtin_kit import NO_WEB
 from tests.direct_executor import DirectExecutor
 from tests.kill_kit import Turn, answers, call, last_said
 from tests.model_by_request import Choose, ModelByRequest, model_set
 from tests.model_samples import PROFILE
+from tests.no_reader import no_reader
 from tests.own_folder_guard import guard
 from tests.redaction_kit import made_up_key
+from tests.rollout_kit import override
 from tests.run_history import ALLOW_ALL, inbound, stop
+from tests.service_kit import place_of
 from tests.settings_text import with_profile
 from tests.span_file import SPANS_SENT, SpanFileSink
 from tests.stub_tools import StubTools
+from tests.test_service_run_config import variant_of
 from tests.tooling_kit import tooling_for, with_tool_folders
+from tests.turn_parts_kit import make_active, same_models, same_tooling
 
 ROOT = Path(__file__).parents[1]
 SESSION = "sess-a"
 STARTED = "started.txt"
+# Each executor told to kill its commands writes one line here.
+KILLS = "kills.txt"
 SEEDED_ALL = "seeded-all"
 _USAGE = Usage(input_uncached=100, cache_read=0, cache_write=0, output=20)
 
@@ -222,7 +237,9 @@ class Behaviour:
     cancel bound, so a second Ctrl-C has time to land before the run ends.
     `groups` gives the messages a start sends in, for the kill tests.
     `tools` picks the stub tools or the built-in ones, and where the
-    built-in tools run their commands.
+    built-in tools run their commands. `promoted` makes a stored variant of
+    the chat's config active before it starts, so its runs take a config
+    built after the start, with tools of their own.
     """
 
     choose: Choose
@@ -231,6 +248,7 @@ class Behaviour:
     cancel_bound_ms: int = 800
     groups: Callable[[int], Groups] | None = None
     tools: Literal["stubs", "direct", "walled"] = "stubs"
+    promoted: bool = False
 
 
 BEHAVIOURS = {
@@ -243,6 +261,7 @@ BEHAVIOURS = {
         make_notes, model_seconds=0.15, groups=note_arrivals, tools="direct"
     ),
     "long_command": Behaviour(_long_command, tools="direct"),
+    "promoted_long_command": Behaviour(_long_command, tools="direct", promoted=True),
     "walled_notes": Behaviour(
         make_notes, model_seconds=0.15, groups=note_arrivals, tools="walled"
     ),
@@ -372,7 +391,7 @@ def builtin_tooling(
                 clock,
             )
             if walled
-            else DirectExecutor(Path(tools.work_dir), clock)
+            else DirectExecutor(Path(tools.work_dir), clock, record.parent / KILLS)
         )
         copies = FolderCopies(tools.work_dir, blobs)
         made = BuiltinTools(tools, blobs, executor, clock, NO_WEB, copies=copies)
@@ -426,14 +445,21 @@ def main() -> int:
         send_next_group(folder, acts.groups(groups))
     clock = SystemClock()
     config = config_for(folder, acts.cancel_bound_ms)
+    make_active(config)
+    if acts.promoted:
+        _promote_a_variant(config)
     parts = chat_parts(
         config,
-        model_set(
-            config, ModelByRequest(numbered(acts.choose), clock, acts.model_seconds)
+        place_of(config),
+        same_models(
+            model_set(
+                config,
+                ModelByRequest(numbered(acts.choose), clock, acts.model_seconds),
+            )
         ),
-        _tooling(config, acts, folder / STARTED),
+        same_tooling(_tooling(config, acts, folder / STARTED)),
         # No chat of these tests is private, and their tools reach no web.
-        _tooling(config, acts, folder / STARTED),
+        same_tooling(_tooling(config, acts, folder / STARTED)),
         SpanFileSink(folder / SPANS_SENT),
         trace_cursor(config),
         sys.stdin.fileno(),
@@ -441,10 +467,19 @@ def main() -> int:
         sys.stderr,
         "unknown",
         # The real chat's scrub, with a made-up key that no test types.
-        None,
+        no_reader,
         guarded(made_up_key()),
     )
     return chat(config, session, parts)
+
+
+def _promote_a_variant(config: Config) -> None:
+    variant = asyncio.run(
+        config_store(config.store.dir).put(config_record(variant_of(config)))
+    )
+    assert isinstance(variant, str), variant
+    row = override(variant, config_record_id(config_record(config)))
+    assert asyncio.run(rollout_ledger(config.store.dir).append(row)) is None
 
 
 def _tooling(

@@ -1,13 +1,15 @@
 """The rows of your mapping files as tools the model may call. A ToolProvider."""
 
-import asyncio
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
-from typing import Any
 
-from lamplighter.adapters.mcp.call_answer import SOURCE, answer, unsent
+from lamplighter.adapters.mcp.call_answer import (
+    SOURCE,
+    answer,
+    sign_in_missing,
+    unsent,
+)
 from lamplighter.adapters.mcp.server_link import ServerLink
-from lamplighter.adapters.mcp_wire import SessionFailure
+from lamplighter.adapters.mcp.server_send import Attempt, Sent, ServerSend, Unsent
 from lamplighter.ports import (
     Clock,
     ConnectorRow,
@@ -16,7 +18,6 @@ from lamplighter.ports import (
     Failure,
     JsonObject,
     Plan,
-    Secret,
     ToolEntry,
     ToolResult,
     ToolSpec,
@@ -44,9 +45,7 @@ class McpToolProvider:
     ) -> None:
         """Offer the rows of `servers`, each reached through its link."""
         self._servers = {server.name: server for server in servers}
-        self._links = links
-        self._broker = broker
-        self._clock = clock
+        self._sender = ServerSend(links, broker, clock)
         self._rows = {row.model_name: row for s in servers for row in s.rows}
         self._entries = tuple(
             _entry(row) for row in sorted(self._rows.values(), key=_name)
@@ -94,37 +93,29 @@ class McpToolProvider:
         self, row: ConnectorRow, arguments: JsonObject
     ) -> ToolResult | Failure:
         server = self._servers[row.model_name.split("__", 1)[0]]
+        send = self._sender
         # The model's schema has none of the fixed names, so nothing is
         # overwritten here after the core's check.
         sent: JsonObject = {**arguments, **row.fixed}
-        token = await self._first_token(server)
+        token = await send.first_token(server)
         if isinstance(token, Failure):
             return token
-        deadline = self._clock.monotonic() + server.timeout_seconds
+        deadline = send.deadline(server)
         renewed = retried = False
         while True:
-            got = await self._attempt(server, row, sent, token, deadline)
-            if (
-                isinstance(got, _Unsent | _Sent)
-                and got.failure.kind == "sign_in_needed"
-            ):
+            got = await send.attempt(server, row.server_tool, sent, token, deadline)
+            if isinstance(got, Unsent | Sent) and got.failure.kind == "sign_in_needed":
                 if token is None:
-                    return Failure(
-                        "denied",
-                        "none",
-                        f"{server.name} asks for a sign-in, and its mapping file"
-                        " has none.",
-                        SOURCE,
-                    )
+                    return sign_in_missing(server.name)
                 if renewed:
                     return _final(server, row, sent, got)
                 renewed = True
-                token = await self._broker.renew(server.name, token)
+                token = await send.renewed(server, token)
                 if isinstance(token, Failure):
                     return token
                 continue
             if (
-                isinstance(got, _Sent)
+                isinstance(got, Sent)
                 and got.failure.kind == "server_ended"
                 and row.action_class == "read"
                 and not retried
@@ -135,70 +126,15 @@ class McpToolProvider:
                 continue
             return _final(server, row, sent, got)
 
-    async def _first_token(self, server: ConnectorServer) -> Secret | Failure | None:
-        if server.sign_in.kind == "none":
-            return None
-        return await self._broker.token(server.name)
-
-    async def _attempt(
-        self,
-        server: ConnectorServer,
-        row: ConnectorRow,
-        sent: JsonObject,
-        token: Secret | None,
-        deadline: float,
-    ) -> "Failure | _Unsent | _Sent | Mapping[str, Any]":
-        link = self._links[server.name]
-        # Waiting for another caller's opening, starting a program and
-        # finding its revision all count against the server's time.
-        try:
-            async with asyncio.timeout(self._left(deadline)):
-                session = await link.ready(token, self._left(deadline))
-        except TimeoutError:
-            not_ready = SessionFailure("timed_out", "The server was not ready in time.")
-            return _Unsent(not_ready)
-        if isinstance(session, Failure):
-            return session
-        if isinstance(session, SessionFailure):
-            return _Unsent(session)
-        left = self._left(deadline)
-        if left <= 0:
-            # Opening the session used all of the server's time, so the
-            # call is not sent at all.
-            ran_out = SessionFailure("timed_out", "No time was left for the call.")
-            return _Unsent(ran_out)
-        got = await session.call_tool(row.server_tool, dict(sent), left)
-        return _Sent(got) if isinstance(got, SessionFailure) else got
-
-    def _left(self, deadline: float) -> float:
-        return max(deadline - self._clock.monotonic(), 0.0)
-
-
-@dataclass(frozen=True, slots=True)
-class _Unsent:
-    """A session failure before the call was sent: nothing reached the server."""
-
-    failure: SessionFailure
-
-
-@dataclass(frozen=True, slots=True)
-class _Sent:
-    """A session failure after the call was sent: the server may have run it."""
-
-    failure: SessionFailure
-
 
 def _final(
-    server: ConnectorServer,
-    row: ConnectorRow,
-    sent: JsonObject,
-    got: "Failure | _Unsent | _Sent | Mapping[str, Any]",
+    server: ConnectorServer, row: ConnectorRow, sent: JsonObject, got: Attempt
 ) -> ToolResult | Failure:
     if isinstance(got, Failure):
         return got
-    if isinstance(got, _Unsent):
+    if isinstance(got, Unsent):
         return unsent(server.name, got.failure)
-    if isinstance(got, _Sent):
+    if isinstance(got, Sent):
         return answer(row, server.name, sent, got.failure)
     return answer(row, server.name, sent, got)
 

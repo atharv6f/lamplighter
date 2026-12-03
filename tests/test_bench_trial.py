@@ -71,11 +71,14 @@ from tests.builtin_kit import Counted
 from tests.config_kit import SKILL, with_skill
 from tests.memory_kit import item
 from tests.model_by_request import ModelByRequest, assistant_turns, model_set
+from tests.no_reader import no_reader
 from tests.own_folder_guard import MADE_UP_OWN
 from tests.redaction_kit import MADE_UP_KEY, NO_SECRETS, made_up_key
 from tests.run_history import inbound
+from tests.service_kit import place_of
 from tests.terminal_kit import Screen, typed
 from tests.tooling_kit import with_tool_folders
+from tests.turn_parts_kit import make_active, same_models, same_tooling
 
 SETTINGS = Path(__file__).parents[1] / "lamplighter.toml"
 REVISION = "5" * 40
@@ -628,18 +631,20 @@ def test_the_prompt_front_is_that_of_a_chat_on_the_same_settings_file(
     config = with_tool_folders(load_config(trial.settings), tmp_path / "chat")
     in_chat = playing(DONE)
     screen, errors = Screen(), io.StringIO()
+    make_active(config)
     parts = chat_parts(
         config,
-        model_set(config, in_chat),
-        builtin_tooling(config, SystemClock(), closed_web()),
-        builtin_tooling(config, SystemClock(), closed_web()),
+        place_of(config),
+        same_models(model_set(config, in_chat)),
+        same_tooling(builtin_tooling(config, SystemClock(), closed_web())),
+        same_tooling(builtin_tooling(config, SystemClock(), closed_web())),
         InMemoryTraceSink(),
         InMemoryTraceCursor(),
         typed(b"Hello.\n").reader,
         screen,
         errors,
         REVISION,
-        None,
+        no_reader,
         NO_SECRETS,
     )
     assert chat(config, None, parts) == 0
