@@ -5,9 +5,11 @@ from dataclasses import replace
 import pytest
 
 from lamplighter.core.undo_plan import (
+    MAY_HAVE_RUN,
     NO_MAKING_UP,
     NOT_KNOWN,
     NOT_UNSENT,
+    RESULT_LACKS_UNDO,
     UNDO_TOOL,
     FolderMode,
     UndoItem,
@@ -15,15 +17,19 @@ from lamplighter.core.undo_plan import (
     UndoScope,
     undo_plan,
     undo_scope,
+    unsure_undos,
 )
+from lamplighter.core.undo_saved import plan_bytes, plan_hash, saved_plan
 from lamplighter.ports import (
     Action,
     ActionClass,
     BlobHandle,
     ChangeSet,
     Effect,
+    EffectResult,
     EffectState,
     Entry,
+    JsonObject,
     Outcome,
     PathChange,
     effect_key,
@@ -79,7 +85,7 @@ def plan(
     now: dict[str, Entry],
 ) -> UndoPlan:
     sets = {key: ChangeSet(changes=value) for key, value in changes.items()}
-    return undo_plan("sess-a", SCOPE, effects, sets, now)
+    return undo_plan("sess-a", SCOPE, effects, sets, now, frozenset())
 
 
 def headings(made: UndoPlan) -> list[tuple[int, str, str | None]]:
@@ -128,7 +134,7 @@ def test_a_message_and_a_change_made_up_for_cannot_be_undone() -> None:
 
 def test_a_change_set_s_reason_is_the_item_s_reason() -> None:
     sets = {1: ChangeSet(reason="it changed git's own files")}
-    made = undo_plan("sess-a", SCOPE, [effect(1)], sets, {})
+    made = undo_plan("sess-a", SCOPE, [effect(1)], sets, {}, frozenset())
     assert headings(made) == [(1, "cannot_undo", "it changed git's own files")]
     assert made.items[0].paths == ()
 
@@ -310,3 +316,98 @@ def test_a_path_a_newer_undo_removes_is_gone_for_the_older() -> None:
     changes = {1: (PathChange("g", OLD, None),), 2: (PathChange("g", None, NEW),)}
     made = plan(effects, changes, {"g": NEW})
     assert headings(made) == [(2, "will_undo", None), (1, "will_undo", None)]
+
+
+DELETE: JsonObject = {
+    "kind": "compensate",
+    "v": 1,
+    "server": "notes",
+    "tool": "delete_note",
+    "arguments": {"id": "n-7"},
+}
+
+
+def connector_change(
+    effect_id: int, recipe: JsonObject | None, state: EffectState = "done"
+) -> Effect:
+    made = effect(effect_id, "notes__add_note", "compensable", state, "notes")
+    return replace(made, undo=recipe)
+
+
+def test_a_connector_change_with_its_call_will_be_made_up_for() -> None:
+    made = plan([connector_change(1, DELETE)], {1: ()}, {})
+    assert headings(made) == [(1, "will_undo", None)]
+    item = made.items[0]
+    assert (item.compensate, item.paths, item.unsure_before) == (DELETE, (), False)
+
+
+@pytest.mark.parametrize(
+    ("recipe", "reason"),
+    [
+        ({"kind": "result_lacks_undo", "v": 1}, RESULT_LACKS_UNDO),
+        (None, NO_MAKING_UP),
+        ({"kind": "restore_file", "v": 1}, NO_MAKING_UP),
+    ],
+    ids=["result lacked it", "none", "another kind"],
+)
+def test_a_connector_change_with_no_call_cannot_be_undone(
+    recipe: JsonObject | None, reason: str
+) -> None:
+    made = plan([connector_change(1, recipe)], {1: ()}, {})
+    assert headings(made) == [(1, "cannot_undo", reason)]
+    assert made.items[0].compensate is None
+
+
+def test_a_connector_change_whose_outcome_is_not_known_cannot_be_undone() -> None:
+    made = plan([connector_change(1, DELETE, "unknown")], {1: ()}, {})
+    assert headings(made) == [(1, "cannot_undo", NOT_KNOWN)]
+
+
+def test_a_connector_change_leaves_the_folder_as_it_judges_an_older_one() -> None:
+    # The newer made up for nothing in the folder, so the older still fits.
+    effects = [effect(1), connector_change(2, DELETE)]
+    made = plan(effects, {1: (PathChange("a", None, NEW),), 2: ()}, {"a": NEW})
+    assert headings(made) == [(2, "will_undo", None), (1, "will_undo", None)]
+
+
+def test_a_call_an_earlier_undo_may_have_made_is_marked_unsure() -> None:
+    effects = [effect(1), connector_change(2, DELETE), connector_change(3, DELETE)]
+    changes = {
+        1: ChangeSet(changes=(PathChange("a", None, NEW),)),
+        2: ChangeSet(),
+        3: ChangeSet(),
+    }
+    made = undo_plan("sess-a", SCOPE, effects, changes, {"a": NEW}, {1, 2})
+    assert [(item.effect_id, item.unsure_before) for item in made.items] == [
+        (3, False),
+        (2, True),
+        (1, False),
+    ]
+
+
+def undo_row(effect_id: int, undid: int, end: EffectResult | None) -> Effect:
+    made = effect(effect_id, UNDO_TOOL, "reversible_write")
+    action = replace(made.action, args={"effect_id": undid})
+    state: EffectState = "intended" if end is None else end.outcome
+    return replace(made, action=action, state=state, result=end)
+
+
+def test_an_undo_whose_call_may_have_run_is_unsure() -> None:
+    maybe = {"why": NOT_KNOWN, MAY_HAVE_RUN: True}
+    rows = [
+        undo_row(10, 1, EffectResult("failed", maybe)),
+        undo_row(11, 2, EffectResult("failed", {"why": "notes was not reached."})),
+        undo_row(12, 3, EffectResult("done", {"said": "Made up."})),
+        undo_row(13, 4, None),
+        undo_row(15, 5, EffectResult("failed", {"why": NOT_KNOWN})),
+        replace(effect(14, state="failed"), result=EffectResult("failed", maybe)),
+    ]
+    assert unsure_undos(rows) == frozenset({1})
+
+
+def test_your_yes_is_bound_to_the_call_s_every_argument() -> None:
+    made = plan([connector_change(1, DELETE)], {1: ()}, {})
+    other = {**DELETE, "arguments": {"id": "n-8"}}
+    changed = plan([connector_change(1, other)], {1: ()}, {})
+    assert saved_plan(plan_bytes(made)) == made
+    assert plan_hash(made) != plan_hash(changed)

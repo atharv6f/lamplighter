@@ -9,9 +9,11 @@ import inspect
 import pkgutil
 import typing
 
+import pytest
+
 import lamplighter.ports
 from lamplighter.core import event_types
-from tests.crash_points import EVENT_TYPES, READS, WRITES
+from tests.crash_points import EVENT_TYPES, READS, WRITES, points_of
 
 
 def _protocols() -> dict[str, type]:
@@ -87,3 +89,19 @@ def test_the_event_types_are_those_the_code_writes() -> None:
     assert named <= written
     assert sorted(written - EVENT_TYPES) == [], "add these to EVENT_TYPES"
     assert sorted(EVENT_TYPES - written) == [], "no such event type"
+
+
+def test_a_counted_call_names_its_crash_points() -> None:
+    assert points_of("effects.mark_undone") == ("effects.mark_undone",)
+    assert points_of("tools.apply put") == ("tools.apply",)
+    assert points_of("log.append run_started,user_message") == (
+        "log.append:run_started",
+        "log.append:user_message",
+    )
+    assert points_of("effects.effects_of") == ()
+
+
+def test_a_counted_call_named_for_no_port_raises() -> None:
+    # A write under a wrong name would otherwise never be killed at.
+    with pytest.raises(ValueError, match="ledger.mark_undone"):
+        points_of("ledger.mark_undone")
