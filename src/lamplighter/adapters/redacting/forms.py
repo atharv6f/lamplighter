@@ -45,13 +45,23 @@ class Redaction:
 
     def __init__(self, secrets: Sequence[Secret], on_hit: OnHit) -> None:
         """Work out every form of each secret, longest first."""
-        forms: dict[str, _Form] = {}
+        self._forms: tuple[_Form, ...] = ()
+        self._on_hit = on_hit
         for secret in secrets:
-            for text in _forms_of(secret.reveal()):
-                forms.setdefault(text, _Form(secret.name, text))
+            self.add(secret)
+
+    def add(self, secret: Secret) -> None:
+        """Scan for `secret` too, from now on. A form already known keeps its name.
+
+        The broker calls this for each secret it reads or gets after the
+        start, so a token is scanned for the moment the harness holds it.
+        """
+        forms = {form.text: form for form in self._forms}
+        for text in _forms_of(secret.reveal()):
+            forms.setdefault(text, _Form(secret.name, text))
+        # Longest first, so a secret that holds another is replaced whole.
         ordered = sorted(forms.values(), key=lambda form: (-len(form.text), form.text))
         self._forms = tuple(ordered)
-        self._on_hit = on_hit
 
     def __repr__(self) -> str:
         names = sorted({form.name for form in self._forms})

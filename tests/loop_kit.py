@@ -1,5 +1,6 @@
 """Builds the loop's ports on fakes, so each test of the loop starts the same way."""
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 from lamplighter.adapters import (
@@ -18,6 +19,7 @@ from lamplighter.adapters.in_memory import (
     InMemoryOutbox,
 )
 from lamplighter.core import Deps, Observers, RunningSessions, secret_shape
+from lamplighter.core.out_of_use import none_out_of_use
 from lamplighter.ports import (
     Clock,
     Event,
@@ -59,6 +61,7 @@ class Loop:
     ids: CountingIds
     running: RunningSessions
     observers: Observers = Observers()
+    out_of_use: Callable[[], Awaitable[frozenset[str] | Failure]] = none_out_of_use
 
     @property
     def deps(self) -> Deps:
@@ -77,6 +80,7 @@ class Loop:
             observers=self.observers,
             running=self.running,
             looks_secret=secret_shape,
+            out_of_use=self.out_of_use,
         )
 
     async def events(self, session_id: str) -> tuple[Event, ...]:

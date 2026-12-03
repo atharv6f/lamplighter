@@ -51,7 +51,8 @@ async def chat_runs(
     """Rebuild every run in the store that started under one of these config ids.
 
     The ids are those of the settings file, private and not, so a private
-    session's runs are found too. Every other run is passed over.
+    session's runs are found too. Every other run is passed over, a run of
+    a chat granted connector sets included.
     """
     sessions = await log.sessions(None)
     if isinstance(sessions, Failure):

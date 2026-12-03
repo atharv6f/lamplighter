@@ -780,12 +780,12 @@ def test_a_pending_undo_comes_after_routing_and_before_any_run() -> None:
     assert not isinstance(view, Failure) and view.pending_undo is not None
     assert view.pending_undo.planned_seq == planned.seq
     waiting = (row(1, inbound("m9", "Next.")),)
-    move = next_move(view, waiting, SPEC, {}, AT, NONE_REACHED)
+    move = next_move(view, waiting, SPEC, {}, AT, NONE_REACHED, frozenset())
     assert move == FinishUndo(view.pending_undo)
     # The first run's message is in the log already, so its row is routed.
     routed = (row(2, inbound("m1")),)
     assert isinstance(
-        next_move(view, routed, SPEC, {}, AT, NONE_REACHED), FinishRouting
+        next_move(view, routed, SPEC, {}, AT, NONE_REACHED, frozenset()), FinishRouting
     )
 
 
