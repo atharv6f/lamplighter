@@ -53,6 +53,7 @@ from lamplighter.ports import (
     RunSetRow,
     SplitName,
     StartRow,
+    TagRow,
     from_plain,
     from_stored,
     rollout_state,
@@ -61,6 +62,10 @@ from lamplighter.ports import (
 
 # The fewest held-out tasks below full passes with which a keep can happen.
 ROOM_NEEDED = 4
+# An agent's skill is made with no type. The gate reads none, but it
+# takes a skill only once you have named the failures it is for, as every
+# other candidate was made for its type.
+UNTYPED = "Give it a type that has bench tasks first, or promote it with --unmeasured."
 # How much of an id a message shows, as `loop failures` shows it.
 SHOWN = 12
 # How much of the code revision an experiment's name holds.
@@ -145,6 +150,9 @@ async def _chosen(parts: LoopParts, named: str, revision: str) -> _Try | str:
     refused = _rollout_fault(read.rows, state, found, revision)
     if refused is not None:
         return refused
+    # After the refusals a type cannot cure, so a retype is never in vain.
+    if candidate_type(read.rows, found) is None:
+        return UNTYPED
     dev, held_out = experiment_names(candidate, revision)
     active = found.body.parent
     return _Try(candidate, active, revision, read.rule, read.groups, dev, held_out)
@@ -204,6 +212,19 @@ async def _read(parts: LoopParts) -> _Read | str:
         trials_per_task=gate.trials_per_task,
         month=month_of(utc_text(parts.clock.now())),
     )
+
+
+def candidate_type(rows: Sequence[RolloutRow], found: CandidateRow) -> str | None:
+    """Give a candidate's failure type: its latest tag's, or else its own.
+
+    None for an agent's skill that was never given one.
+    """
+    tags = [
+        row.body.failure_type
+        for row in rows
+        if isinstance(row, TagRow) and row.body.candidate == found.body.candidate
+    ]
+    return tags[-1] if tags else found.body.failure_type
 
 
 def named_candidate(rows: Sequence[RolloutRow], named: str) -> CandidateRow | str:

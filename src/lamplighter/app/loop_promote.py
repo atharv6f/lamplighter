@@ -5,7 +5,7 @@ from collections.abc import Callable, Sequence
 
 from lamplighter.app.candidate_screen import candidate_screen
 from lamplighter.app.loop_parts import LoopParts, folder_after_move
-from lamplighter.app.loop_try import SHOWN, named_candidate
+from lamplighter.app.loop_try import SHOWN, candidate_type, named_candidate
 from lamplighter.core import typed_answer
 from lamplighter.ports import (
     Approval,
@@ -40,7 +40,8 @@ async def promote(
     share with this rollout's share report within limits, and one
     `promoted` row is appended. `override` is your reason to promote it at
     any stage, or not in rollout at all, as an `override` row that names
-    it; `unmeasured` does the same for an agent's skill that has no type.
+    it; `unmeasured` does the same for an agent's skill that `loop retype`
+    has not given a type.
     Either needs the candidate made from the config in use, since the
     screen shows only its own change. The ledger's rules are checked
     before you are asked, and the row is stamped with the time of your
@@ -122,10 +123,13 @@ def _promotion(
             f"{shown} was made from another config. Propose it again from the"
             " one in use."
         )
-    if unmeasured != body.unmeasured:
+    # A retyped skill can go through the gate, so it is measured like any
+    # other candidate.
+    untyped = candidate_type(rows, found) is None
+    if unmeasured != untyped:
         return (
             f"{shown} has no bench tasks of its kind. Promote it with --unmeasured."
-            if body.unmeasured
+            if untyped
             else f"{shown} can be measured. Promote it with --override, or put it"
             " through the gate."
         )
