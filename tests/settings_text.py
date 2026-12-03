@@ -165,6 +165,22 @@ def with_browser(base: str = GOOD) -> str:
     return base + BROWSER
 
 
+def without_browser(text: str) -> str:
+    """Give settings text with its [browser] section and its sites taken out.
+
+    The repo's settings have a browser, and a test of what happens without
+    one, or that adds its own, starts from them with it taken out.
+    """
+    kept: list[str] = []
+    inside = False
+    for line in text.splitlines(keepends=True):
+        if line.startswith("["):
+            inside = line.startswith(("[browser]", "[browser."))
+        if not inside:
+            kept.append(line)
+    return "".join(kept)
+
+
 def with_local(base: str = GOOD) -> str:
     """Give the settings with the local model and a private route before the default."""
     at = base.index("[[routes]]")

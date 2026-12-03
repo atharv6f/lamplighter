@@ -79,7 +79,7 @@ from tests.model_by_request import ModelByRequest, assistant_turns, model_set
 from tests.own_folder_guard import MADE_UP_OWN
 from tests.redaction_kit import MADE_UP_KEY, NO_SECRETS, made_up_key
 from tests.run_history import inbound
-from tests.settings_text import BROWSER
+from tests.settings_text import BROWSER, without_browser
 from tests.stub_tools import StubTools
 from tests.terminal_kit import Screen, typed
 from tests.tooling_kit import with_tool_folders
@@ -303,12 +303,13 @@ class Trial:
 
 
 def quick_settings(**values: str) -> str:
-    """The repo's settings, fit to the scripted model's profile.
+    """The repo's settings, fit to the scripted model's profile, with no browser.
 
     No model retries, so that an outage ends at once, and a made-up own
     folder, since a child process that reads these settings has no guard.
+    A test that wants a reader adds its own browser.
     """
-    return fitted(SETTINGS.read_text(), **values)
+    return fitted(without_browser(SETTINGS.read_text()), **values)
 
 
 def fitted(text: str, **values: str) -> str:

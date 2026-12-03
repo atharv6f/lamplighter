@@ -30,7 +30,7 @@ from tests.config_kit import put_in_use
 from tests.fake_docker import calls, fake_docker
 from tests.fake_node import fake_node, pipe_folder, seen, signals
 from tests.made_up_keychain import MadeUpKeychain
-from tests.settings_text import BROWSER, with_browser
+from tests.settings_text import BROWSER, with_browser, without_browser
 
 SETTINGS = Path(__file__).parents[1] / "lamplighter.toml"
 MAIL_STATE: JsonObject = {
@@ -363,7 +363,8 @@ def settings_in(folder: Path, browser: str) -> Path:
     path = folder / "lamplighter.toml"
     store = f'dir = "{folder / "store"}"'
     path.write_text(
-        SETTINGS.read_text().replace('dir = "~/.lamplighter"', store) + browser
+        without_browser(SETTINGS.read_text()).replace('dir = "~/.lamplighter"', store)
+        + browser
     )
     put_in_use(path)
     return path

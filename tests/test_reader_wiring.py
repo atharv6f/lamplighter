@@ -40,7 +40,7 @@ from lamplighter.ports import ChildStart, Failure, Secret, ToolResult
 from tests.config_kit import put_in_use
 from tests.fake_docker import calls, fake_docker
 from tests.redaction_kit import keychain_with_key
-from tests.settings_text import BROWSER, GOOD, with_browser
+from tests.settings_text import BROWSER, GOOD, with_browser, without_browser
 from tests.stub_tools import StubTools
 from tests.tooling_kit import tooling_for
 
@@ -358,11 +358,13 @@ def test_a_bench_run_sweeps_for_a_config_with_a_browser(
 
 
 def settings_in(folder: Path, browser: str) -> Path:
-    # The repo's own settings, with the store in the test's folder.
+    # The repo's own settings, with the store in the test's folder and the
+    # browser the test gives, if any.
     path = folder / "lamplighter.toml"
     store = f'dir = "{folder / "store"}"'
     path.write_text(
-        SETTINGS.read_text().replace('dir = "~/.lamplighter"', store) + browser
+        without_browser(SETTINGS.read_text()).replace('dir = "~/.lamplighter"', store)
+        + browser
     )
     put_in_use(path)
     return path

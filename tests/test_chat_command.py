@@ -18,7 +18,7 @@ import time
 from collections.abc import Awaitable, Callable, Coroutine, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import httpx
 import pytest
@@ -101,6 +101,7 @@ from lamplighter.ports import (
     Usage,
     config_record_id,
     out_id_for,
+    to_plain,
 )
 from tests.config_kit import put_in_use
 from tests.footer_kit import not_run_footed, passed
@@ -795,6 +796,7 @@ def test_the_run_spec_carries_the_wall_and_its_id_covers_all_fourteen(
     tooling = tooling_for(config, StubTools(SystemClock()))(InMemoryBlobStore(10))
     spec = run_spec(config, tooling, REVISION, private=False)
     assert spec.wall == {"adapter": "fake"}
+    assert config.browser is not None
     assert spec.config_id == config_id(
         config.models,
         config.routes,
@@ -808,8 +810,8 @@ def test_the_run_spec_carries_the_wall_and_its_id_covers_all_fourteen(
         config.policy,
         config.memory,
         config.sub_runs,
-        ("explore",),
-        None,
+        ("explore", "read_pages"),
+        cast(JsonObject, to_plain(config.browser)),
     )
     assert spec.memory == config.memory
     moved = dataclasses.replace(
@@ -826,6 +828,9 @@ def test_the_run_spec_carries_the_wall_and_its_id_covers_all_fourteen(
     assert without_memory.memory is None
     assert without_memory.config_id != spec.config_id
     assert without_memory.portable_config_id != spec.portable_config_id
+    no_browser = dataclasses.replace(config, browser=None)
+    without_browser = run_spec(no_browser, tooling, REVISION, private=False)
+    assert without_browser.config_id != spec.config_id
 
 
 def test_a_run_is_offered_an_explorer_unless_no_sub_run_may_start(
@@ -834,7 +839,7 @@ def test_a_run_is_offered_an_explorer_unless_no_sub_run_may_start(
     config = config_in(tmp_path)
     tooling = tooling_for(config, StubTools(SystemClock()))(InMemoryBlobStore(10))
     spec = run_spec(config, tooling, REVISION, private=False)
-    assert spec.sub_runs == ("explore",)
+    assert spec.sub_runs == ("explore", "read_pages")
     assert spec.max_sub_runs == 4
     assert spec.sub_run_output_cap == config.tools.output_cap_chars
     none = dataclasses.replace(config, sub_runs=SubRunSettings(max_per_run=0))
