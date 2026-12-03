@@ -72,6 +72,7 @@ from lamplighter.core.loop_limits import (
     room,
     trials_not_run,
 )
+from lamplighter.core.loop_report import LoopFacts, LoopLimits, loop_lines
 from lamplighter.core.memory_day import MemoryDay
 from lamplighter.core.memory_gate import (
     Candidate,
@@ -326,6 +327,9 @@ __all__ = [
     "JobsReading",
     "first_reading",
     "jobs_lines",
+    "loop_lines",
+    "LoopFacts",
+    "LoopLimits",
     "next_reading",
     "next_after",
     "next_jobs",

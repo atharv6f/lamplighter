@@ -30,7 +30,9 @@ from lamplighter.core import (
 )
 from lamplighter.ports import (
     Approval,
+    EventLog,
     Failure,
+    JobLedger,
     NoticeBody,
     NoticeRow,
     PromotedMove,
@@ -85,17 +87,27 @@ async def share_step(
 
 
 async def _settled(parts: RolloutParts, rollout: Rollout) -> list[ShareRun] | Failure:
-    # Every occurrence settled since the share move, in the order of
-    # settling. One that ends at this very instant is read at the next tick.
+    # One that ends at this very instant is read at the next tick.
     now = utc_text(parts.clock.now())
-    rows = await parts.jobs.ended_between(rollout.stage_since, now)
+    return await settled_share_runs(parts.jobs, parts.log, rollout, now)
+
+
+async def settled_share_runs(
+    jobs: JobLedger, log: EventLog, rollout: Rollout, end: str
+) -> list[ShareRun] | Failure:
+    """Read each occurrence settled from the share move until before `end`.
+
+    They come in the order of settling, each as the share reads it.
+    `rollout` is the one in share.
+    """
+    rows = await jobs.ended_between(rollout.stage_since, end)
     if isinstance(rows, Failure):
         return rows
     found: list[ShareRun] = []
     for row in rows:
         if row.session_id is None:
             continue
-        events = await parts.log.read(row.session_id, 0)
+        events = await log.read(row.session_id, 0)
         if isinstance(events, Failure):
             return events
         run = share_run_of(row, events, rollout.candidate)

@@ -23,12 +23,11 @@ from lamplighter.ports import (
     MoveRow,
     OverrideBody,
     OverrideRow,
-    PromotedMove,
-    RevertedMove,
     RolloutLedger,
     RolloutRow,
     RolloutState,
     config_record_id,
+    last_made_active,
     rollout_state,
     utc_text,
 )
@@ -266,7 +265,7 @@ async def _active_record(
 def _print_active(
     parts: ConfigParts, rows: Sequence[RolloutRow], state: RolloutState
 ) -> None:
-    made_active = _last_made_active(rows)
+    made_active = last_made_active(rows)
     if state.active is None or made_active is None:
         parts.out.write(NO_CONFIG + "\n")
         return
@@ -276,18 +275,8 @@ def _print_active(
     )
 
 
-def _last_made_active(rows: Sequence[RolloutRow]) -> RolloutRow | None:
-    # Every override, promotion and revert the ledger let in made its
-    # config active, so the last of them made the active one.
-    return next((row for row in reversed(rows) if _move_name(row)), None)
-
-
-def _move_name(row: RolloutRow) -> str:
-    if isinstance(row, OverrideRow):
-        return "override"
-    if isinstance(row, MoveRow) and isinstance(row.body, PromotedMove | RevertedMove):
-        return row.body.stage
-    return ""
+def _move_name(row: OverrideRow | MoveRow) -> str:
+    return "override" if isinstance(row, OverrideRow) else row.body.stage
 
 
 def _print_draft(parts: ConfigParts, active: JsonObject | None) -> None:

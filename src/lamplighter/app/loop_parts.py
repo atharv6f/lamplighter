@@ -11,10 +11,12 @@ from lamplighter.app.config import Config, Place
 from lamplighter.app.folder_writes import draft_differs, write_owed, writes_done_file
 from lamplighter.app.model_set import ModelSet
 from lamplighter.ports import (
+    BenchJobs,
     Clock,
     ConfigStore,
     Failure,
     IdSource,
+    LedgerRow,
     RolloutLedger,
     RolloutRow,
     RunSetRow,
@@ -78,21 +80,39 @@ async def read_known(parts: LoopParts) -> Known | str:
     ledger = await parts.bench.ledger.rows()
     if isinstance(ledger, Failure):
         return ledger.message
-    view = task_view(parts.bench.root)
-    if isinstance(view, Failure):
-        return view.message
-    if view.split is None:
-        return view.faults[0]
-    held_out = [task for task in view.groups if view.side(task) == "held_out"]
-    cases = await bench_cases(ledger, parts.bench.jobs, rows, held_out)
-    if isinstance(cases, Failure):
-        return cases.message
+    read = await read_cases(parts.bench.root, parts.bench.jobs, ledger, rows)
+    if isinstance(read, str):
+        return read
+    cases, tasks = read
     held_out_run_sets = frozenset(
         str(row.body.run_set.get("run_set"))
         for row in ledger
         if isinstance(row, RunSetRow) and row.body.run_set.get("split") == "held_out"
     )
-    return Known(rows, cases, frozenset(view.groups), held_out_run_sets)
+    return Known(rows, cases, tasks, held_out_run_sets)
+
+
+async def read_cases(
+    root: Path,
+    jobs: BenchJobs,
+    ledger: Sequence[LedgerRow],
+    rows: Sequence[RolloutRow],
+) -> tuple[list[FoundCase], frozenset[str]] | str:
+    """Give every failure case, newest first, and the task set's task names.
+
+    `root` is the checkout, whose task set says which tasks are held out.
+    What cannot be read is said instead.
+    """
+    view = task_view(root)
+    if isinstance(view, Failure):
+        return view.message
+    if view.split is None:
+        return view.faults[0]
+    held_out = [task for task in view.groups if view.side(task) == "held_out"]
+    cases = await bench_cases(ledger, jobs, rows, held_out)
+    if isinstance(cases, Failure):
+        return cases.message
+    return cases, frozenset(view.groups)
 
 
 async def write_folder(parts: LoopParts) -> Failure | None:

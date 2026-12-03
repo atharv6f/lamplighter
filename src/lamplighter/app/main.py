@@ -133,6 +133,8 @@ from lamplighter.app.keep_awake import keep_awake
 from lamplighter.app.launchd import AGENTS, run_program
 from lamplighter.app.loop_commands import add_loop_parts, loop_command
 from lamplighter.app.loop_parts import LoopParts
+from lamplighter.app.loop_report import LoopReportParts, loop_not_read, loop_section
+from lamplighter.app.loop_settings import read_loop_settings
 from lamplighter.app.memory_command import add_memory_parts, run_memory
 from lamplighter.app.memory_parts import MemoryParts
 from lamplighter.app.memory_probe import ProbeParts, ProbeRequest, run_probes
@@ -1519,7 +1521,8 @@ async def _store_command(
         return await export_spans(log, sink, cursor, clock, sys.stdout, sys.stderr)
     if args.command == "report":
         day = args.day or clock.now().date().isoformat()
-        return await _report(log, config, SqliteJobLedger(connection), day)
+        ledger = SqliteJobLedger(connection)
+        return await _report(log, config, ledger, day, args.config)
     if args.command == "jobs":
         ledger = SqliteJobLedger(connection)
         folder, limits = Path(config.store.dir), run_limits(config)
@@ -1660,7 +1663,11 @@ async def _sweep(connection: sqlite3.Connection, blobs: FileBlobStore) -> int | 
 
 
 async def _report(
-    log: SqliteEventLog, config: Config, ledger: SqliteJobLedger, day: str
+    log: SqliteEventLog,
+    config: Config,
+    ledger: SqliteJobLedger,
+    day: str,
+    settings: Path,
 ) -> int:
     # The report writes no item, so it needs no scan's wrapping. Reading the
     # store makes its memory folders if they are missing, and nothing else.
@@ -1668,9 +1675,36 @@ async def _report(
     lines = await day_lines(log, memory, ledger, day, await _audit_line(day))
     if isinstance(lines, Failure):
         return _failed(lines)
-    for line in lines:
+    loop = await _loop_lines(log, config, ledger, day, settings)
+    for line in [*lines, *loop]:
         print(line)
     return 0
+
+
+async def _loop_lines(
+    log: SqliteEventLog,
+    config: Config,
+    ledger: SqliteJobLedger,
+    day: str,
+    settings: Path,
+) -> list[str]:
+    # The bench's ledger and trials hold the loop's experiments and cases.
+    # `_audit_line` has made the bench's folder by now, or said why not.
+    bench = load_bench_settings(BENCH / "bench.toml", Path.home())
+    if isinstance(bench, Failure):
+        return loop_not_read(bench.message)
+    folder = Path(bench.dir)
+    parts = LoopReportParts(
+        rollout=rollout_ledger(config.store.dir),
+        bench_ledger=FileLedger(folder / "ledger.jsonl"),
+        bench_jobs=harbor_jobs(folder),
+        root=REPO_ROOT,
+        settings=read_loop_settings(settings),
+        rule=read_rollout_rule(REPO_ROOT / "bench" / "rollout_rule.toml"),
+        jobs=ledger,
+        log=log,
+    )
+    return await loop_section(parts, day)
 
 
 async def _audit_line(day: str) -> str | None:

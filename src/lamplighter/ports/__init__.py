@@ -269,7 +269,13 @@ from lamplighter.ports.rollout_ledger import (
     WithdrawWhy,
 )
 from lamplighter.ports.rollout_shape import MOST_REASON
-from lamplighter.ports.rollout_state import Rollout, RolloutState, Stage, rollout_state
+from lamplighter.ports.rollout_state import (
+    Rollout,
+    RolloutState,
+    Stage,
+    last_made_active,
+    rollout_state,
+)
 from lamplighter.ports.secret_store import NAME_PATTERN, Secret, SecretStore
 from lamplighter.ports.tool_provider import (
     Plan,
@@ -391,6 +397,7 @@ __all__ = [
     "job_json",
     "job_notice_out_id",
     "job_session_id",
+    "last_made_active",
     "shadow_session_id",
     "not_taken_out_id",
     "session_id_for",
