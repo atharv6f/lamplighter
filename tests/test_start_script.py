@@ -69,6 +69,57 @@ def test_harbor_gets_the_named_variables_and_no_others(tmp_path: Path) -> None:
     assert "DOCKER_CONTEXT" not in env
 
 
+# Names the shell that starts uv sets itself. They hold nothing of the caller's.
+_SHELL_OWN = {"PWD", "OLDPWD", "SHLVL", "_"}
+
+
+def test_harbor_gets_nothing_else(tmp_path: Path) -> None:
+    done = _started(
+        tmp_path,
+        {
+            "HOME": "/made-up/home",
+            "ANTHROPIC_API_KEY": KEY,
+            "MADE_UP_PEM": "-----BEGIN-----\nmadeUpLine==\n-----END-----",
+        },
+    )
+    assert done.returncode == 0, done.stderr
+    names = set(_environment(done.stdout)) - _SHELL_OWN
+    assert names == {
+        "PATH",
+        "HOME",
+        "ANTHROPIC_API_KEY",
+        "HARBOR_TELEMETRY",
+        "LITELLM_LOCAL_MODEL_COST_MAP",
+        "PYTHONPATH",
+    }
+
+
+def test_no_value_of_the_caller_is_on_a_command_line(tmp_path: Path) -> None:
+    # `ps` shows a command line to every user of the machine, so the key and
+    # every other value must reach Harbor through anything but argv.
+    argv = tmp_path / "argv"
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    # `env` is the one program the script starts with the caller's values.
+    recorder = tools / "env"
+    recorder.write_text(f'#!/bin/sh\necho "$*" >> {argv}\nexec /usr/bin/env "$@"\n')
+    recorder.chmod(0o755)
+    done = _started(
+        tmp_path,
+        {
+            "HOME": "/made-up/home",
+            "ANTHROPIC_API_KEY": KEY,
+            "MADE_UP_PEM": "-----BEGIN-----\nmadeUpLine==\n-----END-----",
+        },
+    )
+    assert done.returncode == 0, done.stderr
+    assert _environment(done.stdout)["ANTHROPIC_API_KEY"] == KEY
+    started = argv.read_text()
+    assert "PYTHONPATH=" in started
+    assert KEY not in started
+    assert "madeUpLine" not in started
+
+
 def test_an_empty_key_is_not_passed(tmp_path: Path) -> None:
     done = _started(tmp_path, {"HOME": "/made-up/home", "ANTHROPIC_API_KEY": ""})
     assert done.returncode == 0, done.stderr

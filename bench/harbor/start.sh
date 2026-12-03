@@ -16,8 +16,6 @@ if [ -e .env.local ]; then
 fi
 awake=""
 if [ "$(uname -s)" = Darwin ]; then awake="caffeinate -i"; fi
-key=""
-if [ -n "${ANTHROPIC_API_KEY-}" ]; then key="ANTHROPIC_API_KEY=$ANTHROPIC_API_KEY"; fi
 docker_host=""
 if [ -n "${DOCKER_HOST-}" ]; then docker_host="DOCKER_HOST=$DOCKER_HOST"; fi
 docker_context=""
@@ -28,10 +26,18 @@ if [ -n "${UV_PYTHON-}" ]; then python="UV_PYTHON=$UV_PYTHON"; fi
 # environment on another Python on PATH, whose SQLite the harness cannot use.
 pythons=""
 if [ -n "${UV_PYTHON_INSTALL_DIR-}" ]; then pythons="UV_PYTHON_INSTALL_DIR=$UV_PYTHON_INSTALL_DIR"; fi
-exec $awake env -i \
+# The key reaches Harbor through a pipe and the environment, never on a
+# command line: `ps` shows a command line to every user of this machine.
+# `printf` is built into the shell, so it runs as no program of its own, and
+# the shell below reads the key with `cat`, which takes no argument.
+printf '%s' "${ANTHROPIC_API_KEY-}" | $awake env -i \
   PATH="$PATH" HOME="$HOME" \
-  ${key:+"$key"} ${docker_host:+"$docker_host"} ${docker_context:+"$docker_context"} ${python:+"$python"} ${pythons:+"$pythons"} \
+  ${docker_host:+"$docker_host"} ${docker_context:+"$docker_context"} ${python:+"$python"} ${pythons:+"$pythons"} \
   HARBOR_TELEMETRY=0 \
   LITELLM_LOCAL_MODEL_COST_MAP=True \
   PYTHONPATH="$here" \
-  uv run --frozen harbor "$@"
+  /bin/sh -c '
+    ANTHROPIC_API_KEY=$(cat)
+    if [ -n "$ANTHROPIC_API_KEY" ]; then export ANTHROPIC_API_KEY; fi
+    exec uv run --frozen harbor "$@" </dev/null
+  ' start.sh "$@"
