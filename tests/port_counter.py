@@ -17,6 +17,8 @@ from lamplighter.ports import (
     BlobStore,
     Capabilities,
     Channel,
+    Compensated,
+    Compensator,
     DeliveryReceipt,
     Effect,
     EffectLedger,
@@ -300,7 +302,7 @@ class CountedLedger:
 
     async def mark_undone(self, effect_id: int, by: int) -> None | Failure:
         return await self.counter.around(
-            "ledger.mark_undone", lambda: self.inner.mark_undone(effect_id, by)
+            "effects.mark_undone", lambda: self.inner.mark_undone(effect_id, by)
         )
 
     async def unresolved(self) -> tuple[Effect, ...] | Failure:
@@ -332,4 +334,15 @@ class CountedBlobs:
     async def renew(self, handle: BlobHandle) -> bool | Failure:
         return await self.counter.around(
             "blobs.renew", lambda: self.inner.renew(handle)
+        )
+
+
+class CountedCompensator:
+    def __init__(self, inner: Compensator, counter: Counter) -> None:
+        self.inner, self.counter = inner, counter
+
+    async def compensate(self, recipe: JsonObject) -> Compensated | Failure:
+        return await self.counter.around(
+            f"compensator.compensate {recipe.get('tool')}",
+            lambda: self.inner.compensate(recipe),
         )
