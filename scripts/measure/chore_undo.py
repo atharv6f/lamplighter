@@ -24,6 +24,7 @@ from scripts.measure.chat_session import chat
 from scripts.measure.folder_manifest import Manifest, differences, manifest
 from scripts.measure.lamplighter_cli import lamplighter
 from scripts.measure.own_settings import own_settings
+from scripts.measure.session_cost import spent
 from scripts.measure.verdict import judged
 
 SESSION = "measure-chore-undo"
@@ -108,6 +109,7 @@ def main() -> int:
         before = seeded(own.work)
         first, first_held = first_undo(own.settings, own.work, before)
         second, second_held = second_undo(own.settings, own.work, before)
+        spent(own.store, SESSION)
     finally:
         shutil.rmtree(root)
     rule = (

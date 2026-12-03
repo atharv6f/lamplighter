@@ -31,6 +31,7 @@ from scripts.measure.chat_session import chat
 from scripts.measure.folder_manifest import differences, manifest
 from scripts.measure.lamplighter_cli import command_line, lamplighter
 from scripts.measure.own_settings import REPO_ROOT, own_settings
+from scripts.measure.session_cost import spent
 from scripts.measure.verdict import judged
 
 SESSION = "measure-undo-kill"
@@ -112,6 +113,7 @@ def one_try(root: Path, delay: float) -> tuple[str, bool] | None:
     seeded(own.work)
     before = manifest(own.work)
     chat(own.settings, SESSION, [ASK])
+    spent(own.store, SESSION)
     changed = differences(before, manifest(own.work))
     if not killed_undo(own.settings, own.work, delay):
         return None
