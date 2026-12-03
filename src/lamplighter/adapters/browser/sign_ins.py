@@ -178,8 +178,8 @@ def delete_sign_in(secrets: SecretStore, site: Site) -> Failure | None:
     The head goes first, so a sign-in whose pieces could not all be
     deleted no longer reads. Every piece from 0 to the most is deleted,
     so pieces left by a lost head go too. The port's remove gives `None`
-    only when the value is gone, a locked Keychain failing, so a sign-out
-    is never said to have worked when it may not have.
+    only when the value is gone, so a sign-out is never said to have
+    worked when it may not have.
     """
     names = (head_name(site), *(piece_name(site, k) for k in range(MOST_PIECES)))
     for name in names:
