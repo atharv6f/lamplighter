@@ -104,7 +104,15 @@ class HoldersAsk:
     v: int
 
 
-type FirstFrame = Hello | StatusAsk | UndoAsk | CodeAsk | HoldersAsk
+@dataclass(frozen=True)
+class DiscardAsk:
+    """A first frame that asks the service to discard the copy `workspace` names."""
+
+    v: int
+    workspace: str
+
+
+type FirstFrame = Hello | StatusAsk | UndoAsk | CodeAsk | HoldersAsk | DiscardAsk
 
 _UNDO_KEYS = {"v", "type", "session", "run", "and_later", "effect", "all"}
 _CODE_KEYS = {"v", "type", "repo", "base", "private"}
@@ -276,11 +284,11 @@ class TerminalConnection:
             return StatusAsk(v)
         if frame.get("type") == "holders" and set(frame) == {"v", "type"}:
             return HoldersAsk(v)
-        if frame.get("type") == "undo_plan":
-            return _undo_ask(v, frame)
-        if frame.get("type") == "code":
-            return _code_ask(v, frame)
-        if frame.get("type") != "hello":
+        kind = frame.get("type")
+        ask = _ASKS.get(kind) if isinstance(kind, str) else None
+        if ask is not None:
+            return ask(v, frame)
+        if kind != "hello":
             return None
         if v != VERSION:
             # Another version's hello may hold other fields: it is refused
@@ -318,6 +326,11 @@ class TerminalConnection:
         """Give each copy an open run holds, by its id, with that run's session."""
         held: dict[str, JsonValue] = dict(holders)
         await self.write({"type": "holders", "holders": held})
+
+    async def answer_discard(self, text: str) -> None:
+        """Say the copy is discarded, and end the connection."""
+        await self.write({"type": "discarded", "text": text})
+        await self.close()
 
     async def show_undo(self, text: str, plan_hash: str) -> bool:
         """Show an undo's plan, with the hash its yes is bound to."""
@@ -509,6 +522,24 @@ def _code_ask(v: int, frame: dict[str, JsonValue]) -> CodeAsk | None:
     ):
         return None
     return CodeAsk(v, repo, base, private)
+
+
+def _discard_ask(v: int, frame: dict[str, JsonValue]) -> DiscardAsk | None:
+    if v != VERSION:
+        # As with a code ask: refused for its version alone.
+        return DiscardAsk(v, "")
+    workspace = frame.get("workspace")
+    if set(frame) != {"v", "type", "workspace"} or not isinstance(workspace, str):
+        return None
+    return DiscardAsk(v, workspace)
+
+
+# The first frames with fields of their own, each read by its own reader.
+_ASKS: dict[str, Callable[[int, dict[str, JsonValue]], FirstFrame | None]] = {
+    "undo_plan": _undo_ask,
+    "code": _code_ask,
+    "discard": _discard_ask,
+}
 
 
 async def _within(work: Awaitable[None], clock: Clock) -> bool:

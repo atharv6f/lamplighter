@@ -171,6 +171,41 @@ async def ask_holders(
     return holders if len(holders) == len(held) else Unanswered()
 
 
+async def ask_discard(
+    path: Path, workspace_id: str, frame_bytes: int
+) -> str | Refused | Unanswered | None:
+    """Ask the service to discard a copy, and give its answer's text once it is gone.
+
+    None means no service could be reached. A refusal, as of a copy an
+    open run holds, gives its text. A service that closes or gives an
+    answer that does not read gives `Unanswered`. There is no bound on the
+    wait, since the service discards between the coding lane's turns,
+    and one turn can take an hour.
+    """
+    try:
+        reader, sending = await asyncio.open_unix_connection(path, limit=frame_bytes)
+    except OSError:
+        return None
+    try:
+        ask: dict[str, JsonValue] = {
+            "v": VERSION,
+            "type": "discard",
+            "workspace": workspace_id,
+        }
+        if not await write_frame(sending, ask):
+            return Unanswered()
+        answer = await read_frame(reader)
+    finally:
+        sending.close()
+        with contextlib.suppress(OSError):
+            await sending.wait_closed()
+    if answer is not None and answer.get("type") == "refused":
+        return Refused(_text(answer))
+    if answer is None or answer.get("type") != "discarded":
+        return Unanswered()
+    return _text(answer)
+
+
 class _Chat:
     # One attached chat: your lines go to the service, its frames are shown.
 

@@ -196,7 +196,7 @@ def parts_on(
     def terminal(session_id: str) -> TerminalChannel:
         return TerminalChannel(session_id, clock, ids, keyboard.reader, screen)
 
-    return CodeParts(path, terminal, screen, errors, FRAME_BYTES)
+    return CodeParts(path, terminal, screen, errors, FRAME_BYTES, lambda question: None)
 
 
 def test_with_no_service_the_code_command_is_refused(short_tmp: Path) -> None:

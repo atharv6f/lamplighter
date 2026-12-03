@@ -31,6 +31,7 @@ from lamplighter.adapters.socket_terminal import (
     MAX_PATH_BYTES,
     SOCKET_FILE,
     WRITE_BOUND_S,
+    DiscardAsk,
     SocketTerminals,
     TerminalConnection,
     UndoAsk,
@@ -135,6 +136,8 @@ class Served:
     undo_asks: list[UndoAsk] = field(default_factory=lambda: list[UndoAsk]())
     # Each copy an open run holds, or None while that is not known.
     holders: dict[str, str] | None = None
+    # Each discard asked for, which the link hands on whole.
+    discard_asks: list[DiscardAsk] = field(default_factory=lambda: list[DiscardAsk]())
     worker_woken: int = 0
     sender_woken: int = 0
 
@@ -165,6 +168,7 @@ class Served:
                 zone=ZoneInfo("Pacific/Chatham"),
                 undo=self._undo,
                 holders=lambda: self.holders,
+                discard=self._discard,
             )
         )
         self.terminals = SocketTerminals(
@@ -181,6 +185,10 @@ class Served:
     async def _undo(self, connection: TerminalConnection, ask: UndoAsk) -> None:
         self.undo_asks.append(ask)
         await connection.end_undo(UNDO_TEXT)
+
+    async def _discard(self, connection: TerminalConnection, ask: DiscardAsk) -> None:
+        self.discard_asks.append(ask)
+        await connection.answer_discard(f"Made-up discard of {ask.workspace}.")
 
     def _wake_sender(self) -> None:
         self.sender_woken += 1

@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 from lamplighter.adapters.socket_terminal import (
     VERSION,
     CodeAsk,
+    DiscardAsk,
     Hello,
     HoldersAsk,
     SocketChannel,
@@ -66,13 +67,14 @@ class LinkParts:
 
     `is_working(session_id)` says whether a worker of either lane is
     carrying that session on now. `status()` gives the status text.
-    `refusing`, when set, is the text every hello, undo, code and holders
-    ask is refused with, as in safe mode. `jobs` tells a job's session, whose
+    `refusing`, when set, is the text every hello, undo, code, holders and
+    discard ask is refused with, as in safe mode. `jobs` tells a job's session, whose
     result waiting for a terminal is named to any chat that attaches, with
     its time in `zone`.
     `undo` answers a connection that asks for an undo, from its plan to its
     end. `holders()` gives each copy an open run holds, by its id, with that
-    run's session, or None while that is not known.
+    run's session, or None while that is not known. `discard` answers a
+    connection that asks for a copy to be discarded, to its end.
     """
 
     log: EventLog
@@ -91,6 +93,7 @@ class LinkParts:
     zone: ZoneInfo
     undo: Callable[[TerminalConnection, UndoAsk], Awaitable[None]]
     holders: Callable[[], dict[str, str] | None]
+    discard: Callable[[TerminalConnection, DiscardAsk], Awaitable[None]]
 
 
 class TerminalLink:
@@ -115,8 +118,9 @@ class TerminalLink:
         self._parts = parts
         self._attached: dict[str, _Attached] = {}
         self._failed: asyncio.Future[Failure] | None = None
-        # The tasks answering an undo, so a stop can end them.
-        self._undoing: set[asyncio.Task[object]] = set()
+        # The tasks answering an undo or a discard, each of which waits for
+        # the workers' turns to end, so a stop can end them.
+        self._between_turns: set[asyncio.Task[object]] = set()
 
     def channel_of(self, session_id: str) -> Channel | None:
         """Give the chat attached to the session, if one is, for the sender."""
@@ -128,18 +132,19 @@ class TerminalLink:
         if attached is not None:
             await attached.channel.show_line(text)
 
-    async def end_undos(self) -> None:
-        """End each undo being answered, as a kill would, and wait until it has ended.
+    async def end_asks_between_turns(self) -> None:
+        """End each undo and discard being answered, as a kill would, and wait for it.
 
-        A stop calls it before it ends the workers, so no undo begins once
-        the service is asked to stop. What an undo saved is carried on by
-        the next start.
+        A stop calls it before it ends the workers, so no undo or discard
+        begins once the service is asked to stop. What an undo saved is
+        carried on by the next start, and a discard cut off is finished by
+        the next discard of that copy.
         """
-        undoing = set(self._undoing)
-        for task in undoing:
+        waiting = set(self._between_turns)
+        for task in waiting:
             task.cancel()
-        if undoing:
-            await asyncio.wait(undoing)
+        if waiting:
+            await asyncio.wait(waiting)
 
     async def until_failed(self) -> Failure:
         """Wait until a chat's answer meets a store that fails, and give it."""
@@ -180,7 +185,11 @@ class TerminalLink:
             await self._holders(connection)
             return None
         if isinstance(first, UndoAsk):
-            return await self._undo(connection, first)
+            await self._between(self._parts.undo(connection, first))
+            return None
+        if isinstance(first, DiscardAsk):
+            await self._between(self._parts.discard(connection, first))
+            return None
         if isinstance(first, CodeAsk):
             return await self._code(connection, first)
         return await self._hello(connection, first)
@@ -192,15 +201,17 @@ class TerminalLink:
         else:
             await connection.answer_holders(holders)
 
-    async def _undo(self, connection: TerminalConnection, ask: UndoAsk) -> None:
+    async def _between(self, answer: Awaitable[None]) -> None:
+        # Gives an answer that waits for the workers' turns, kept where a
+        # stop can end it.
         task = asyncio.current_task()
         if task is None:
             raise ValueError("a connection is answered in a task")
-        self._undoing.add(task)
+        self._between_turns.add(task)
         try:
-            await self._parts.undo(connection, ask)
+            await answer
         finally:
-            self._undoing.discard(task)
+            self._between_turns.discard(task)
 
     async def _hello(
         self, connection: TerminalConnection, hello: Hello

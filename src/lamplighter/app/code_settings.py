@@ -31,7 +31,7 @@ _SYNCED = (
 )
 _REPO_NAME = re.compile(r"[a-z][a-z0-9-]{0,39}")
 # `lamplighter code <word>` reads these as its own commands, not repositories.
-_COMMAND_WORDS = ("list", "diff")
+_COMMAND_WORDS = ("list", "diff", "discard")
 _GITHUB = re.compile(r"[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}")
 _AUTHOR = re.compile(r"[^<>]*\S[^<>]* <[^<>\s]+@[^<>\s]+>")
 # Control and format characters, and the two Unicode line breaks.

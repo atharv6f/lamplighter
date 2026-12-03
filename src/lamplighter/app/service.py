@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 
 from lamplighter.adapters.heartbeat_ping import HeartbeatPing
 from lamplighter.adapters.socket_terminal import (
+    DiscardAsk,
     SocketTerminals,
     TerminalConnection,
     UndoAsk,
@@ -45,6 +46,7 @@ from lamplighter.app.read_child import read_only_child
 from lamplighter.app.rollout_parts import RolloutParts
 from lamplighter.app.rollout_ticker import RolloutTicker
 from lamplighter.app.safe_mode import SAFE_NOTICE, clear_starts, count_start
+from lamplighter.app.service_discard import RUNS_NOT_READ, answer_discard
 from lamplighter.app.service_status import StatusParts, status_of
 from lamplighter.app.service_undo import answer_undo
 from lamplighter.app.single_instance import lock_store
@@ -370,6 +372,9 @@ class _Service:
         self._running = RunningSessions()
         # Made only outside safe mode, where something may run.
         self._workers: WorkerLanes | None = None
+        # Coding as the workers were made with it, the git checked: a git
+        # that refuses coding sessions refuses a discard too.
+        self._coding: CodingBuild | NoCoding = parts.coding
         # The parts an undo uses, made with the workers when their tools have
         # an undoer. A connection can come before the workers are made, so an
         # undo waits for them.
@@ -468,6 +473,7 @@ class _Service:
             zone=self._zone,
             undo=self._answer_undo,
             holders=self._holders,
+            discard=self._answer_discard,
         )
 
     def _holders(self) -> dict[str, str] | None:
@@ -500,6 +506,22 @@ class _Service:
             await connection.refuse(NO_UNDOER)
             return
         await answer_undo(connection, ask, workers, undo)
+
+    async def _answer_discard(
+        self, connection: TerminalConnection, ask: DiscardAsk
+    ) -> None:
+        await self._workers_made.wait()
+        workers, coding = self._workers, self._coding
+        if workers is None:
+            raise ValueError("the workers are made before they are said to be")
+        if isinstance(coding, NoCoding):
+            await connection.refuse(coding.reason)
+            return
+        if not self._open_runs_noted:
+            # A run a kill left open may hold the copy, and is not known yet.
+            await connection.refuse(RUNS_NOT_READ)
+            return
+        await answer_discard(connection, ask, workers, coding.workspace)
 
     def _wake_worker(self) -> None:
         if self._workers is not None:
@@ -564,6 +586,7 @@ class _Service:
         if refused is not None:
             _log.error("The tools cannot start: %s", refused)
             return EXIT_CRASH
+        self._coding = coding
         if not isinstance(coding, NoCoding):
             self._copies = self._copy_toolings(coding)
         first = self._config_parts(self._config, self._models, link)
@@ -930,9 +953,10 @@ class _Service:
         # No line comes in after this, from Telegram or from a chat.
         await terminals.close()
         # Closing a connection does not end the task that answers it, so
-        # an undo waiting for a turn would begin once the workers end.
+        # an undo or a discard waiting for a turn would begin once the
+        # workers end.
         if self._link is not None:
-            await self._link.end_undos()
+            await self._link.end_asks_between_turns()
         await _cancel((tasks["chat worker"], tasks["coding worker"]), clock)
         _kill_all(self._toolings)
         self._sender.stop()
