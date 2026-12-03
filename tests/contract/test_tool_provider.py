@@ -29,6 +29,7 @@ from tests.builtin_kit import tools_on
 from tests.fake_playwright import FakeBrowsers, FakePage
 from tests.stub_tools import StubTools
 from tests.test_browser_run_lines import SETTINGS
+from tests.test_mcp_provider import SLOW_LIMIT, Built, NotesServer
 from tests.waiting_clock import WaitingClock, settle
 
 type Call = tuple[str, JsonObject]
@@ -256,6 +257,15 @@ def _browser(folder: Path, clock: WaitingClock) -> Made:
     )
 
 
+def _mcp(folder: Path, clock: WaitingClock) -> Made:
+    del folder
+    built = Built(NotesServer(), ["made-up-token-1"], clock)
+    # The server's notes are made up and never change, so there is nothing
+    # to look at. Its changes are not in this suite: its check makes no
+    # probes, and its own tests cover each change.
+    return Made(built.provider, lambda: None, clock)
+
+
 KINDS = {
     "scripted": ToolKind(
         make=_scripted,
@@ -340,6 +350,18 @@ KINDS["browser"] = ToolKind(
         "browser_press",
         "browser_type",
     ),
+)
+
+
+KINDS["mcp"] = ToolKind(
+    make=_mcp,
+    read=("notes__list_notes", {"limit": 2}),
+    bad=("notes__list_notes", {"limit": "two"}),
+    slow=("notes__list_notes", {"limit": SLOW_LIMIT}),
+    taints=("notes__add_note", "notes__list_notes"),
+    outward=("notes__add_note", "notes__list_notes"),
+    outside=("notes__add_note", "notes__list_notes"),
+    seen_by_others=("notes__add_note",),
 )
 WITH_CHANGES = {name: kind for name, kind in KINDS.items() if kind.change}
 WITH_PROBES = {

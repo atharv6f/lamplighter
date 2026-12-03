@@ -95,6 +95,9 @@ class JobLedger(Protocol):
       then by key, at most `limit` of them.
     - `due_between` gives every row with `due_at` at or after `start` and
       before `end`, oldest first, then by key.
+    - `ended_between` gives every row with `ended_at` at or after `start`
+      and before `end`, in the order they ended, then by key. A row not
+      ended is never in it.
     - `newest_due` gives the newest `due_at` of each job id the ledger has
       ever held a row for.
     - `of_session` gives the claimed row whose session is the one named, in
@@ -137,6 +140,12 @@ class JobLedger(Protocol):
         self, start: str, end: str
     ) -> tuple[OccurrenceRow, ...] | Failure:
         """Give every row due at or after `start` and before `end`, oldest first."""
+        ...
+
+    async def ended_between(
+        self, start: str, end: str
+    ) -> tuple[OccurrenceRow, ...] | Failure:
+        """Give every row that ended at or after `start` and before `end`, in order."""
         ...
 
     async def of_session(self, session_id: str) -> OccurrenceRow | None | Failure:

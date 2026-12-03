@@ -124,7 +124,8 @@ class McpSession:
         """Call a tool and give its result object, within `timeout_s` in all.
 
         A result asking for input that names none is asked again, at most
-        three times, with its `requestState` sent back as it came.
+        three times, with its `requestState` sent back as it came. One with
+        no `requestState` is not asked again.
         """
         try:
             async with asyncio.timeout(timeout_s):
@@ -239,10 +240,13 @@ class McpSession:
             state = result.get("requestState")
             if state is not None and not isinstance(state, str):
                 return _bad_reply("A result's requestState was not a text.")
-            # The spec: echo the state exactly, and send none when none came.
-            params = {"name": name, "arguments": arguments}
-            if state is not None:
-                params["requestState"] = state
+            # Only the state ties the next request to this one. Without it a
+            # second request would be a second call, and a change may have
+            # run already.
+            if state is None:
+                break
+            # The spec: echo the state exactly.
+            params = {"name": name, "arguments": arguments, "requestState": state}
         return SessionFailure(
             "input_required", f"The {self._name} server asked for input."
         )

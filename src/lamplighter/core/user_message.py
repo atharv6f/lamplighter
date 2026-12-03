@@ -3,22 +3,28 @@
 import json
 
 from lamplighter.core.harness_texts import FORWARDED_NOTE
-from lamplighter.ports import JOBS_CHANNEL, Inbound, JsonObject
+from lamplighter.ports import JOBS_CHANNEL, SHADOW_CHANNEL, Inbound, JsonObject
 
 
 def user_message_payload(inbound: Inbound) -> JsonObject:
     """Give the payload of the event that saves one arriving message.
 
-    A job's brief names its job: the part of its key before the `@`.
+    A job's brief names its job: the part of its key before the `@`. A
+    rehearsal's brief names it too, and the occurrence's key.
     """
-    from_job = inbound.channel == JOBS_CHANNEL
-    return {
+    from_job = inbound.channel in (JOBS_CHANNEL, SHADOW_CHANNEL)
+    payload: JsonObject = {
         "text": inbound.text,
         "outside": inbound.outside,
         "sent_at": inbound.sent_at,
         "received_at": inbound.received_at,
         "job_id": inbound.native_id.partition("@")[0] if from_job else None,
     }
+    if inbound.channel == SHADOW_CHANNEL:
+        # A shadow session is told apart, and its occurrence found again
+        # after a restart, by this alone.
+        payload["occurrence"] = inbound.native_id
+    return payload
 
 
 def shown_text(payload: JsonObject) -> str:

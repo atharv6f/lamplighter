@@ -85,3 +85,36 @@ def test_the_repr_of_a_secret_holds_no_part_of_the_value(store: SecretStore) -> 
     assert isinstance(found, Secret)
     for shown in (repr(found), str(found), f"{found}", f"{found:>40}"):
         assert shown.strip() == "<secret made_up>"
+
+
+def test_a_saved_value_is_given_back_in_place_of_the_one_before(
+    store: SecretStore,
+) -> None:
+    for value in ("made-up-first-value", "made-up-second-value"):
+        assert store.put("made_up_new", Secret("made_up_new", value)) is None
+        found = store.get("made_up_new")
+        assert isinstance(found, Secret) and found.reveal() == value
+    assert store.get("made_up") is not None
+    kept = store.get("made_up")
+    assert isinstance(kept, Secret) and kept.reveal() == MADE_UP
+
+
+def test_a_removed_value_is_gone_and_removing_it_again_is_fine(
+    store: SecretStore,
+) -> None:
+    assert store.remove("made_up") is None
+    gone = store.get("made_up")
+    assert isinstance(gone, Failure) and gone.kind == "needs_user"
+    assert store.remove("made_up") is None
+
+
+@pytest.mark.parametrize("name", ["", "Made_up", "made-up", "made_up\n", "m" * 65])
+def test_a_name_that_breaks_the_pattern_is_neither_saved_nor_removed(
+    store: SecretStore, name: str
+) -> None:
+    saved = store.put(name, Secret(name, MADE_UP))
+    assert isinstance(saved, Failure) and saved.kind == "invalid_input"
+    removed = store.remove(name)
+    assert isinstance(removed, Failure) and removed.kind == "invalid_input"
+    for piece in (MADE_UP, MADE_UP[:8], MADE_UP[-8:]):
+        assert piece not in repr(saved)
