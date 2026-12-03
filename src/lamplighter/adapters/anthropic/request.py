@@ -1,13 +1,21 @@
 """Writes a model request as the body of an Anthropic Messages API call."""
 
 import json
+from collections.abc import Sequence
 
 from lamplighter.adapters.anthropic.blocks import (
     Block,
     can_carry_cache_mark,
     to_block,
 )
-from lamplighter.ports import JsonValue, Message, ModelRequest, ToolSpec
+from lamplighter.ports import (
+    JsonValue,
+    Message,
+    ModelRequest,
+    Part,
+    TextPart,
+    ToolSpec,
+)
 
 
 def render_request(model: str, request: ModelRequest) -> bytes:
@@ -67,8 +75,25 @@ def _messages(request: ModelRequest) -> list[JsonValue]:
 
 
 def _content(message: Message) -> list[Block]:
-    blocks = [to_block(part) for part in message.parts]
+    parts = _texts_joined(message.parts) if message.role == "user" else message.parts
+    blocks = [to_block(part) for part in parts]
     return [block for block in blocks if block is not None]
+
+
+def _texts_joined(parts: Sequence[Part]) -> list[Part]:
+    # The API runs back-to-back text blocks together with nothing between,
+    # so two messages sent while a run was busy would read as one word.
+    # They are joined with a blank line, as the chat-completions adapter
+    # joins them. Only the user side is joined: the model's own text blocks
+    # go back as it wrote them.
+    joined: list[Part] = []
+    for part in parts:
+        last = joined[-1] if joined else None
+        if isinstance(part, TextPart) and isinstance(last, TextPart):
+            joined[-1] = TextPart(text=f"{last.text}\n\n{part.text}")
+        else:
+            joined.append(part)
+    return joined
 
 
 def _tool(tool: ToolSpec) -> Block:
