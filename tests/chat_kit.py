@@ -54,6 +54,7 @@ from tests.port_counter import (
     Counter,
 )
 from tests.run_history import MODEL_NAME, SESSION
+from tests.turn_parts_kit import same_parts
 from tests.waiting_clock import JumpingClock
 
 MAX_RECORD_BYTES = 200_000
@@ -166,8 +167,8 @@ async def chat(made: Process, spec: RunSpec) -> Failure | None:
         async with asyncio.timeout(CHAT_SECONDS):
             driven = await drive(
                 SESSION,
-                spec,
                 made.deps,
+                same_parts(spec, made.deps),
                 made.channel,
                 wake,
                 lambda: None,
