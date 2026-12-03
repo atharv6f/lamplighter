@@ -16,7 +16,7 @@ from lamplighter.app.screen_inputs import GatheredInputs, InputSources, gather_i
 from lamplighter.app.training_server import (
     AT_ONCE,
     Served,
-    TrainingServer,
+    ServerStart,
     on_training_port,
 )
 from lamplighter.core import (
@@ -53,7 +53,7 @@ class SurveyParts:
     sources: InputSources
     job_file: Path
     home: Path
-    server: TrainingServer
+    server: ServerStart
     clock: Clock
     out: TextIO
 

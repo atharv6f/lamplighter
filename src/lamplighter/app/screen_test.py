@@ -18,7 +18,7 @@ from typing import Any, TextIO, cast
 
 from lamplighter.app.dataset_folder import whole_manifest
 from lamplighter.app.screen_bases import kept_bases
-from lamplighter.app.training_server import Served, TrainingServer, on_training_port
+from lamplighter.app.training_server import Served, ServerStart, on_training_port
 from lamplighter.core import (
     FitOnValid,
     ResultRow,
@@ -68,7 +68,7 @@ class ScreenTestParts:
     """
 
     home: Path
-    server: TrainingServer
+    server: ServerStart
     ledger: ExperimentLedger
     revision: str
     clock: Clock

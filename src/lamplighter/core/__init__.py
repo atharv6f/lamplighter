@@ -198,6 +198,8 @@ from lamplighter.core.screen_outside import read_outside
 from lamplighter.core.screen_results import TaintedResult, tainted_results
 from lamplighter.core.screen_scoring import Unscored, scored_results
 from lamplighter.core.screen_settings import (
+    BASELINE_BENCH_PORT,
+    CANDIDATE_BENCH_PORT,
     DEFAULT_SCREEN,
     MOST_CONCURRENCY,
     RUN_PORTS,
@@ -260,6 +262,8 @@ __all__ = [
     "DEFAULT_SCREEN",
     "MOST_CONCURRENCY",
     "RUN_PORTS",
+    "BASELINE_BENCH_PORT",
+    "CANDIDATE_BENCH_PORT",
     "TRAINING_PORT",
     "SCREEN_HOME",
     "SCREEN_PORTS",

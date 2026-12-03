@@ -16,7 +16,7 @@ from lamplighter.app.screen_test import (
     ScreenTestParts,
     run_screen_test,
 )
-from lamplighter.app.training_server import Served, TrainingServer
+from lamplighter.app.training_server import Served, ServerStart
 from lamplighter.core import (
     Side,
     highest_negatives,
@@ -130,11 +130,13 @@ class JobUnderTest:
             (self.home / "bases" / BASES[name] / "weights").write_bytes(b"w" * size)
 
     @contextlib.asynccontextmanager
-    async def screen_on(self, served: Served) -> AsyncGenerator[Screen]:
+    async def screen_on(
+        self, served: Served, port: int, concurrency: int
+    ) -> AsyncGenerator[Screen]:
         yield MadeUpScreen(self, served)
 
     def parts(self) -> ScreenTestParts:
-        server = TrainingServer(
+        server = ServerStart(
             script=self.script,
             server_dir=str(self.home / "env"),
             log=self.home / "logs" / "training-server.log",

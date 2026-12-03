@@ -9,7 +9,7 @@ import dataclasses
 import io
 import shutil
 import subprocess
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import timedelta
 from pathlib import Path
 
@@ -20,6 +20,7 @@ from lamplighter.app.bench_settings import BenchSettings
 from lamplighter.app.code_revision import code_revision
 from lamplighter.app.main import config_store, settings_portable_id
 from lamplighter.bench import GROUPS, Split, TrialRecord, record_text, split
+from lamplighter.core import ScreenSettings
 from lamplighter.ports import (
     CheckEnd,
     Failure,
@@ -187,6 +188,14 @@ class Bench:
         self.user: tuple[int, int] = USER
         self.out = io.StringIO()
         self.errors = io.StringIO()
+        # Each screen served, by port and adapter, and the port served now.
+        self.served: list[tuple[int, str]] = []
+        self.serving: int | None = None
+        self.ports_at_run: list[int | None] = []
+        # The failure a screen server's start gives, or None to start, and
+        # why a screen could not be served, by port.
+        self.server_fails: Failure | None = None
+        self.screen_faults: dict[int, str] = {}
 
     def parts(self) -> BenchParts:
         settings = BenchSettings(str(self.folder), "/usr/bin:/bin", 30_000_000, 4)
@@ -204,6 +213,8 @@ class Bench:
             environ=self.environ,
             secrets=self.secrets,
             user=self.user,
+            screen_fault=lambda port, screen: self.screen_faults.get(port),
+            serve_screen=self._serve_screen,
             out=self.out,
             errors=self.errors,
         )
@@ -226,6 +237,18 @@ class Bench:
 
     def said(self) -> str:
         return self.errors.getvalue()
+
+    async def _serve_screen(
+        self, port: int, screen: ScreenSettings, run: Callable[[], Awaitable[int]]
+    ) -> int | Failure:
+        self.served.append((port, screen.adapter_sha256))
+        if self.server_fails is not None:
+            return self.server_fails
+        self.serving = port
+        try:
+            return await run()
+        finally:
+            self.serving = None
 
     def _trials(self, job: Job) -> list[TrialFacts]:
         def check(task: str, attempt: int) -> CheckEnd:

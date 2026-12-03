@@ -100,7 +100,8 @@ from lamplighter.app.bakeoff import BakeoffParts
 from lamplighter.app.bakeoff_command import add_bakeoff_parts, bakeoff_command
 from lamplighter.app.bakeoff_measure import MeasureParts
 from lamplighter.app.bench_commands import add_bench_parts, bench_command
-from lamplighter.app.bench_parts import BenchParts
+from lamplighter.app.bench_parts import BenchParts, ServeScreen
+from lamplighter.app.bench_screen import screen_fault, serve_side
 from lamplighter.app.bench_settings import (
     BenchSettings,
     harbor_version,
@@ -195,7 +196,7 @@ from lamplighter.app.socket_client import ask_status
 from lamplighter.app.stored_configs import configs_folder
 from lamplighter.app.telegram_pair import TOKEN_NAME, PairParts, pair
 from lamplighter.app.traces import export_spans, reset_cursor
-from lamplighter.app.training_server import AT_ONCE, Served, TrainingServer
+from lamplighter.app.training_server import Served, ServerStart
 from lamplighter.app.undo import UndoParts, add_undo_parts, undo_command
 from lamplighter.app.weights_hash import weights_hash
 from lamplighter.bench import TrialRecord
@@ -203,7 +204,6 @@ from lamplighter.core import (
     RUN_PORTS,
     SCREEN_HOME,
     SPAN_LAYOUT,
-    TRAINING_PORT,
     UPCASTERS,
     ScreenSettings,
     described,
@@ -1332,7 +1332,7 @@ def open_survey(
         sources=sources,
         job_file=BENCH / "screen" / "job.toml",
         home=home,
-        server=training_server(home, clock),
+        server=server_start(home, "training-server.log", clock),
         clock=clock,
         out=sys.stdout,
     )
@@ -1444,7 +1444,7 @@ def open_test(home: Path) -> ScreenTestParts | Failure:
     clock = SystemClock()
     return ScreenTestParts(
         home=home,
-        server=training_server(home, clock),
+        server=server_start(home, "training-server.log", clock),
         ledger=FileLedger(Path(settings.dir) / "ledger.jsonl"),
         revision=code_revision(REPO_ROOT),
         clock=clock,
@@ -1515,30 +1515,32 @@ def survey_log(config: Config) -> tuple[EventLog, Callable[[], None]] | Failure:
     return SqliteEventLog(connection, UPCASTERS, limit), connection.close
 
 
-def training_server(home: Path, clock: Clock) -> TrainingServer:
-    """Give how the screen's commands serve a base on the training port."""
-    return TrainingServer(
+def server_start(home: Path, log_name: str, clock: Clock) -> ServerStart:
+    """Give how a command serves a base for its work, with output to `log_name`."""
+    return ServerStart(
         script=REPO_ROOT / "scripts" / "screen_server.sh",
         server_dir=str(home / "env"),
-        log=home / "logs" / "training-server.log",
+        log=home / "logs" / log_name,
         listener=port_listener,
-        screen_on=lambda served: training_screen(home, served, clock),
+        screen_on=lambda served, port, concurrency: port_screen(
+            home, served, port, concurrency, clock
+        ),
     )
 
 
 @contextlib.asynccontextmanager
-async def training_screen(
-    home: Path, served: Served, clock: Clock
+async def port_screen(
+    home: Path, served: Served, port: int, concurrency: int, clock: Clock
 ) -> AsyncGenerator[Screen]:
-    """Give a screen that sends to the training port alone, for the base served."""
+    """Give a screen that sends to one port alone, for the base served."""
     spec = ScreenServerSpec(
         screen_home=str(home),
         server_dir=str(home / "env"),
         weights_sha256=served.weights_sha256,
         adapter_sha256=served.adapter_sha256,
         yes_token_id=served.yes_token_id,
-        concurrency=AT_ONCE,
-        ports=(TRAINING_PORT,),
+        concurrency=concurrency,
+        ports=(port,),
     )
     screen = MlxScreen(spec, port_owner, clock)
     try:
@@ -1781,9 +1783,20 @@ def bench_parts(settings: BenchSettings, version: str) -> BenchParts:
         environ=os.environ,
         secrets=KeychainSecrets(),
         user=(os.getuid(), os.getgid()),
+        screen_fault=lambda port, screen: screen_fault(
+            Path(os.path.expanduser(SCREEN_HOME)), port, screen
+        ),
+        serve_screen=bench_screen(SystemClock()),
         out=sys.stdout,
         errors=sys.stderr,
     )
+
+
+def bench_screen(clock: Clock) -> ServeScreen:
+    """Give how the bench serves a side's screen on its port while its run set runs."""
+    home = Path(os.path.expanduser(SCREEN_HOME))
+    server = server_start(home, "bench-server.log", clock)
+    return lambda port, screen, run: serve_side(home, server, clock, port, screen, run)
 
 
 def harbor_jobs(bench: Path) -> HarborJobs:

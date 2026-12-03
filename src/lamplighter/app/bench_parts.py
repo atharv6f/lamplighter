@@ -5,7 +5,7 @@ where to print, so a test runs it on the two fakes.
 """
 
 import hashlib
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TextIO
@@ -17,6 +17,7 @@ from lamplighter.app.config_record import config_from_record, record_of
 from lamplighter.app.task_files import ignored_task_files, task_files
 from lamplighter.app.task_set_view import TaskSetView, task_set_view
 from lamplighter.bench import GateRule
+from lamplighter.core import ScreenSettings
 from lamplighter.ports import (
     BenchJobs,
     Clock,
@@ -51,6 +52,13 @@ CHANGED_DURING = (
 )
 DIRTY = "+dirty."
 
+# Serves a `[screen]` on a port while a run set runs, and gives the run's
+# exit code, or a Failure when the server would not start and the run set
+# did not run.
+type ServeScreen = Callable[
+    [int, ScreenSettings, Callable[[], Awaitable[int]]], Awaitable[int | Failure]
+]
+
 
 @dataclass(frozen=True)
 class BenchParts:
@@ -63,7 +71,8 @@ class BenchParts:
     `environ` is where Harbor's own agents' key and the mark of a capped
     key are read, and `secrets` where the harness's key is. `user` is the
     process's user id and group id, which a command in a task's container
-    runs as.
+    runs as. `screen_fault` gives why a side's screen could not be served
+    on a port, and `serve_screen` serves it while its run set runs.
     """
 
     jobs: BenchJobs
@@ -79,6 +88,8 @@ class BenchParts:
     environ: Mapping[str, str]
     secrets: SecretStore
     user: tuple[int, int]
+    screen_fault: Callable[[int, ScreenSettings], str | None]
+    serve_screen: ServeScreen
     out: TextIO
     errors: TextIO
 

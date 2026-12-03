@@ -112,8 +112,9 @@ async def _free_port(port: int, parts: ServerParts) -> Failure | None:
     program = command_line.split()[0]
     if not runs_from(program, parts.server_dir):
         return _refused(f"Port {port} is held by {program}, which is no screen server.")
-    # Left by a kill of a command that held the screen's lock, which no
-    # live command holds now, so it serves no one.
+    # Left by a kill of a command that held the port's lock: the screen's
+    # lock for the training port, or a bench port's own. The caller holds
+    # that lock now, so the server serves no one.
     for sent in (signal.SIGTERM, signal.SIGKILL):
         _signal(pid, sent)
         if await _port_freed(port, parts, STOP_SECONDS):
