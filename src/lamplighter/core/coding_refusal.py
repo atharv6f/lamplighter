@@ -13,6 +13,8 @@ from lamplighter.core.run_ending import TurnEnd, close_run, end_run
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_turn import run_turn
 from lamplighter.core.run_view import OpenCall, RunView, view_of
+from lamplighter.core.save_step import save_with_no_workspace, save_workspace
+from lamplighter.core.session_copy import asked_workspace
 from lamplighter.core.sub_run_carry import carry_child
 from lamplighter.core.tool_step import answer_call
 from lamplighter.ports import (
@@ -118,7 +120,9 @@ async def end_without_copy(
     outside a copy: the child's spec is made from it with the run's own
     config id, so the child ends for its stop and not for new settings,
     and only its kind is read besides, to send the run's last reply, as no
-    new call is decided. The run
+    new call is decided. The copy is saved then, as at the end of every
+    run in one, through `deps.workspace`, or kept as not saved when coding
+    is off and `deps` has none. The run
     then ends through the same two writes as any run's end, so a kill
     between them is carried on by `close_ended`. Its pending stops are used up with it,
     and its other rows stay pending for the session's next turn.
@@ -133,6 +137,13 @@ async def end_without_copy(
         view = await _view_now(session_id, deps)
         if isinstance(view, Failure):
             return view
+    if not view.copy_saved:
+        saved = await _save_copy(session_id, events, view, deps)
+        if saved is not None:
+            return saved
+        view = await _view_now(session_id, deps)
+        if isinstance(view, Failure):
+            return view
     ended = await end_run(session_id, view, move, deps)
     if ended is not None:
         return ended
@@ -140,6 +151,17 @@ async def end_without_copy(
     if isinstance(view, Failure):
         return view
     return await close_ended(session_id, view, rows, spec, deps)
+
+
+async def _save_copy(
+    session_id: str, events: Sequence[Event], view: RunView, deps: Deps
+) -> Failure | None:
+    ask = asked_workspace(events, ())
+    if ask is None:
+        raise ValueError("only a run in a copy is ended with no turn in it")
+    if deps.workspace is None:
+        return await save_with_no_workspace(session_id, view, ask.workspace_id, deps)
+    return await save_workspace(session_id, view, ask.workspace_id, deps)
 
 
 async def close_ended(

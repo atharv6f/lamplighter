@@ -594,3 +594,39 @@ def test_tainted_from_is_a_message_from_outside_when_it_comes_first() -> None:
     )
     made = view(history)
     assert (made.tainted, made.tainted_from) == (True, outside.seq)
+
+
+def test_the_marks_of_the_session_s_copy_are_kept_across_its_runs() -> None:
+    history = History().start()
+    history.add("workspace_marked", {"workspace_id": "w1", "mark": "tainted"})
+    history.answered()
+    history.start(native_id="m2", run_id="run-2")
+    history.add("workspace_marked", {"workspace_id": "w1", "mark": "private"})
+    assert view(history).workspace_marks == {"tainted", "private"}
+
+
+def test_a_mark_this_code_does_not_know_is_a_broken_log() -> None:
+    history = History().start()
+    history.add("workspace_marked", {"workspace_id": "w1", "mark": "shared"})
+    made = view_of(history.events)
+    assert isinstance(made, Failure)
+    assert made.kind == "fatal"
+
+
+def test_the_copy_is_saved_until_a_call_s_result() -> None:
+    history = History().start()
+    assert view(history).copy_saved is False
+    history.add("workspace_saved", {"workspace_id": "w1"})
+    assert view(history).copy_saved is True
+    history.request()
+    history.reply(call(), reason="tool_calls")
+    history.ran(call())
+    assert view(history).copy_saved is False
+
+
+def test_a_save_of_an_earlier_run_does_not_count_for_the_open_one() -> None:
+    history = History().start()
+    history.add("workspace_saved", {"workspace_id": "w1"})
+    history.answered()
+    history.start(native_id="m2", run_id="run-2")
+    assert view(history).copy_saved is False

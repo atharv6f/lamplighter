@@ -25,6 +25,8 @@ from lamplighter.core.event_types import (
     SESSION_STARTED,
     TOOL_INTENT,
     TOOL_RESULT,
+    WORKSPACE_MARKED,
+    WORKSPACE_SAVED,
 )
 from lamplighter.core.harness_texts import without_repeat_warning
 from lamplighter.core.model_choice import Signal
@@ -60,9 +62,11 @@ type RunReason = Literal["done", "limit", "cancelled", "failed"]
 type MessageKind = Literal["reply", "notice"]
 
 type Answer = Literal["yes", "no"]
+type WorkspaceMark = Literal["tainted", "private"]
 
 _REASONS: tuple[RunReason, ...] = ("done", "limit", "cancelled", "failed")
 _KINDS: tuple[MessageKind, ...] = ("reply", "notice")
+_MARKS: tuple[WorkspaceMark, ...] = ("tainted", "private")
 _ANSWERS: tuple[Answer, ...] = ("yes", "no")
 _CLOSINGS = (APPROVAL_ANSWERED, APPROVAL_EXPIRED, APPROVAL_SUPERSEDED)
 _CODE_REASONS = ("cannot_undo", "outside_text", "standing_change")
@@ -259,8 +263,10 @@ class RunView:
     seq of the run's newest `compaction`, or 0.
 
     `tainted` says a tool result or a message of the session, in any run,
-    holds text you did not type, such as a forwarded message, and
-    `tainted_from` is the seq of the first such event, or None.
+    holds text you did not type, such as a forwarded message, or a run of
+    it started in a copy marked tainted, and `tainted_from` is the seq of
+    the first such event, or None. `workspace_marks` are the marks the
+    session's `workspace_marked` events put on its copy.
     `your_words` are the seq and the text of each of your messages in the
     session, oldest first. `stamp` is when the open run's first message was
     sent and seen, for its reply. `open_requests` is the number of the
@@ -279,7 +285,8 @@ class RunView:
     `sub_runs_started` is how many sub-runs the open run has started. The
     tokens and money of each child whose report is saved count in the open
     run's `used_tokens` and `used_micro_dollars`, so a parent's limits hold
-    over its children too.
+    over its children too. `copy_saved` says the open run has a
+    `workspace_saved` after its last result of a call that may have run.
     """
 
     last_seq: int
@@ -289,6 +296,7 @@ class RunView:
     session_private: bool = False
     tainted: bool = False
     tainted_from: int | None = None
+    workspace_marks: frozenset[WorkspaceMark] = frozenset()
     your_words: tuple[tuple[int, str], ...] = ()
     open_requests: int = 0
     memory_snapshot: str | None = None
@@ -316,6 +324,7 @@ class RunView:
     verdict: CheckVerdict | None = None
     stamp: Stamp | None = None
     sub_runs_started: int = 0
+    copy_saved: bool = False
 
 
 @dataclass
@@ -340,6 +349,7 @@ class _Tally:
     memory_count: int = 0
     verdict: CheckVerdict | None = None
     sub_runs_started: int = 0
+    copy_saved: bool = False
 
 
 def view_of(events: Sequence[Event]) -> RunView | Failure:
@@ -371,6 +381,7 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
             session_private=session_is_private(events),
             tainted=tainted_from is not None,
             tainted_from=tainted_from,
+            workspace_marks=_workspace_marks(events),
             your_words=_your_words(events),
             open_requests=sum(not request.closed for request in requests.values()),
             memory_snapshot=_memory_snapshot(events),
@@ -391,6 +402,14 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
             message="An event of the session does not fit its type.",
             source=_SOURCE,
         )
+
+
+def _workspace_marks(events: Sequence[Event]) -> frozenset[WorkspaceMark]:
+    return frozenset(
+        _one_of(_MARKS, event, "mark")
+        for event in events
+        if event.type == WORKSPACE_MARKED
+    )
 
 
 def _open_run_start(events: Sequence[Event]) -> int | None:
@@ -429,6 +448,7 @@ def _run_view(
         session_private=base.session_private,
         tainted=base.tainted,
         tainted_from=base.tainted_from,
+        workspace_marks=base.workspace_marks,
         your_words=base.your_words,
         open_requests=base.open_requests,
         memory_snapshot=base.memory_snapshot,
@@ -454,6 +474,7 @@ def _run_view(
         verdict=tally.verdict,
         stamp=_stamp_of(run),
         sub_runs_started=tally.sub_runs_started,
+        copy_saved=tally.copy_saved,
     )
 
 
@@ -506,15 +527,24 @@ def _count(
         if place is not None:
             intents.setdefault(place, []).append(_saved_intent(event))
     elif event.type == TOOL_RESULT:
-        tally.used_ms += event.duration_ms or 0
-        _count_child(tally, event)
-        place = _unanswered(tally, calls, _text(event, "call_id"))
-        if place is not None:
-            calls[place] = dataclasses.replace(
-                calls[place], result=without_repeat_warning(_text(event, "text"))
-            )
+        _count_result(tally, calls, event)
     else:
         _count_mark(tally, event)
+
+
+def _count_result(tally: _Tally, calls: list[CallRecord], event: Event) -> None:
+    tally.used_ms += event.duration_ms or 0
+    # A result of a call that was not run is only ever written for a call
+    # that never started, so it changed nothing. The end batch writes one
+    # for each open call, after the save, which needs no second save.
+    if event.payload.get("harness") != "not_run":
+        tally.copy_saved = False
+    _count_child(tally, event)
+    place = _unanswered(tally, calls, _text(event, "call_id"))
+    if place is not None:
+        calls[place] = dataclasses.replace(
+            calls[place], result=without_repeat_warning(_text(event, "text"))
+        )
 
 
 def _count_child(tally: _Tally, event: Event) -> None:
@@ -533,7 +563,7 @@ def _count_child(tally: _Tally, event: Event) -> None:
 
 def _count_mark(tally: _Tally, event: Event) -> None:
     # The events that mark where the run is: its choice, its verdict, its
-    # ending, and how many facts it has proposed for memory.
+    # ending, how many facts it has proposed for memory, and its copy's save.
     if event.type == ROUTE_DECIDED:
         tally.route = RouteFact(
             route_id=_text(event, "route_id"),
@@ -560,6 +590,8 @@ def _count_mark(tally: _Tally, event: Event) -> None:
         )
     elif event.type == MEMORY_CANDIDATE:
         tally.memory_count += 1
+    elif event.type == WORKSPACE_SAVED:
+        tally.copy_saved = True
 
 
 def _count_reply(

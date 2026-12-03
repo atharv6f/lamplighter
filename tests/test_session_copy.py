@@ -125,7 +125,12 @@ def first_run(loop: Loop, workspace: InMemoryWorkspace) -> tuple[Event, ...]:
         assert isinstance(found, WorkspaceHandle), found
         wall = {"system": "made-up", "work": found.folder}
         spec = coding_spec(SPEC, found, CODE_RULES, LIMITS, wall)
-        assert isinstance(await run_turn(SESSION, spec, loop.deps), TurnEnd)
+        assert isinstance(
+            await run_turn(
+                SESSION, spec, dataclasses.replace(loop.deps, workspace=workspace)
+            ),
+            TurnEnd,
+        )
         return await loop.events(SESSION)
 
     return asyncio.run(scenario())
@@ -169,7 +174,12 @@ def test_a_later_run_names_its_copy_and_asks_for_nothing_new(
         found = await session_copy(SESSION, events, pending, {}, workspace, NOW)
         assert found == handle
         spec = coding_spec(SPEC, handle, CODE_RULES, LIMITS, {"system": "made-up"})
-        assert isinstance(await run_turn(SESSION, spec, loop.deps), TurnEnd)
+        assert isinstance(
+            await run_turn(
+                SESSION, spec, dataclasses.replace(loop.deps, workspace=workspace)
+            ),
+            TurnEnd,
+        )
         return await loop.events(SESSION)
 
     both = asyncio.run(second())
@@ -199,7 +209,12 @@ def test_a_stop_before_the_first_message_leaves_the_copy_asked_for(
         found = await session_copy(SESSION, events, pending, {}, workspace, NOW)
         assert isinstance(found, WorkspaceHandle), found
         spec = coding_spec(SPEC, found, CODE_RULES, LIMITS, {"system": "made-up"})
-        assert isinstance(await run_turn(SESSION, spec, loop.deps), TurnEnd)
+        assert isinstance(
+            await run_turn(
+                SESSION, spec, dataclasses.replace(loop.deps, workspace=workspace)
+            ),
+            TurnEnd,
+        )
         return await loop.events(SESSION)
 
     events = asyncio.run(scenario())

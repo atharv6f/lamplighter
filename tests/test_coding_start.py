@@ -81,7 +81,7 @@ from tests.sub_run_kit import (
 from tests.test_run_turn import FailingOutbox
 from tests.test_service_worker import ASKING, AT_1, AT_2, Service, chat
 from tests.waiting_clock import JumpingClock
-from tests.workspace_kit import CODE_RULES, REPOS, code_request
+from tests.workspace_kit import CODE_RULES, REPOS, code_request, ends_with_a_save
 
 ONE = "w" + "1" * 16
 OBJECT: JsonObject = {"type": "object", "properties": {}}
@@ -184,6 +184,8 @@ def test_a_coding_session_runs_in_its_copy_on_the_coding_spec(tmp_path: Path) ->
     assert [out.text for out in made.phone.sent] == [passed("Done in the copy.")]
     assert private.asked == []
     assert [info.workspace_id for info in _listed(workspace)] == [ONE]
+    # The run saved its copy through the workspace that made it.
+    assert ends_with_a_save(events)
 
 
 def _listed(workspace: InMemoryWorkspace) -> tuple[WorkspaceInfo, ...]:
@@ -640,6 +642,11 @@ def test_a_waiting_run_whose_copy_is_gone_ends_and_frees_the_others(
     assert ends_of(first) == [("failed", "workspace")]
     gone = "Workspace w1111111111111111 has another request."
     assert said(made, closing(gone)) == 1
+    # A copy that is gone cannot be saved, and the save says why.
+    assert (
+        last_save(first).payload["failed"]
+        == "Workspace w1111111111111111 is not ready."
+    )
     # Its question is closed, the call never ran, and the press started nothing.
     assert made.questions.of("sess-a") is None
     assert scene.world.texts == {}
@@ -703,6 +710,39 @@ def test_a_stop_ends_a_run_whose_copy_is_retried_at_once(tmp_path: Path) -> None
     assert took < RETRY_AFTER[0].total_seconds()
     events = asyncio.run(made.events("sess-a"))
     assert ends_of(events) == [("cancelled", "")]
+    # The copy is still there, and the run that ends with no turn in it
+    # saves it first, as every run in a copy ends.
+    saved = last_save(events)
+    assert saved.payload["commit"] is not None
+    assert ends_with_a_save(events)
+
+
+def last_save(events: tuple[Event, ...]) -> Event:
+    return [event for event in events if event.type == "workspace_saved"][-1]
+
+
+def test_a_run_ended_while_coding_is_off_keeps_a_save_saying_why(
+    tmp_path: Path,
+) -> None:
+    made, _, scene = asking_service(tmp_path, [])
+
+    async def scenario() -> None:
+        await waiting(made)
+        # The service starts again with no [code] table, and a message
+        # comes for the waiting run.
+        after = Service(scene.loop, spec=ASKING)
+        assert await after.worker.mark_unfinished() is None
+        now = utc_text(scene.loop.clock.now())
+        await after.say(chat("n2", "sess-a", "telegram", now))
+        await after.work_until(lambda: False, most_s=60)
+
+    asyncio.run(scenario())
+    events = asyncio.run(scene.loop.events("sess-a"))
+    assert ends_of(events) == [("failed", "workspace")]
+    saved = last_save(events).payload
+    assert saved["failed"] == "Coding is off, so the copy could not be saved."
+    assert saved["commit"] is None
+    assert ends_with_a_save(events)
 
 
 def test_a_run_whose_started_read_lost_its_copy_ends_with_the_read_cut_off(
@@ -740,6 +780,8 @@ def test_a_run_whose_started_read_lost_its_copy_ends_with_the_read_cut_off(
     assert ends_of(events) == [("failed", "workspace")]
     (result,) = results(events)
     assert result["harness"] == "interrupted"
+    # The copy is saved after the call's answer, before the run's end.
+    assert ends_with_a_save(events)
     gone = "Workspace w1111111111111111 has another request."
     assert said(after, closing(gone)) == len(notices(after)) == 1
 
@@ -782,6 +824,8 @@ def test_a_run_whose_started_change_lost_its_copy_ends_with_it_unknown(
     assert ends_of(events) == [("failed", "workspace")]
     (result,) = results(events)
     assert result["harness"] == "interrupted"
+    # The copy is saved after the call's answer, before the run's end.
+    assert ends_with_a_save(events)
     assert str(result["text"]).endswith(
         "Its outcome is unknown: it may have finished, partly run, or not run at all."
     )

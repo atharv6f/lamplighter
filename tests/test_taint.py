@@ -53,6 +53,32 @@ def test_a_session_with_no_outside_read_is_not_tainted() -> None:
     assert view(history).tainted is False
 
 
+def started_in_copy(tainted: object) -> History:
+    """A session whose run starts in a copy whose record has `tainted` as given."""
+    history = History()
+    history.add("session_started", {"channel": "terminal", "conversation": "s"})
+    history.run_id = "run-1"
+    started = {
+        "config_id": SPEC.config_id,
+        "portable_config_id": SPEC.portable_config_id,
+        "trigger": "message",
+        "private": False,
+        "workspace": {"workspace_id": "w0123456789abcdef", "tainted": tainted},
+    }
+    history.add("run_started", started)
+    history.said("Hello.", "m1")
+    return history
+
+
+def test_a_run_started_in_a_tainted_copy_is_tainted_from_its_start() -> None:
+    made = view(started_in_copy(True))
+    assert (made.tainted, made.tainted_from) == (True, 2)
+
+
+def test_a_run_started_in_a_clean_copy_is_not_tainted() -> None:
+    assert view(started_in_copy(False)).tainted is False
+
+
 def test_an_outside_read_taints_the_run_that_made_it() -> None:
     history = History().start()
     outside_read(history)

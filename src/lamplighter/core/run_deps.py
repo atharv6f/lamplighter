@@ -24,6 +24,7 @@ from lamplighter.ports import (
     Outbox,
     ToolProvider,
     Undoer,
+    Workspace,
 )
 
 
@@ -48,7 +49,9 @@ class Deps:
     up for a connector's change in such an undo, and a process with no
     connectors leaves it out. `out_of_use` gives the stored configs taken
     out of use, read as often as the daily caps; a caller whose configs
-    never go out of use, such as a trial, leaves it out.
+    never go out of use, such as a trial, leaves it out. `workspace` saves
+    and marks the copy of a coding session's run, and a caller whose runs
+    work in no copy leaves it out.
     """
 
     log: EventLog
@@ -70,3 +73,4 @@ class Deps:
     child_tools: ChildTools = NO_CHILD_TOOLS
     compensator: Compensator | None = None
     out_of_use: Callable[[], Awaitable[frozenset[str] | Failure]] = none_out_of_use
+    workspace: Workspace | None = None

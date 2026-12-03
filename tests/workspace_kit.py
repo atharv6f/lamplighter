@@ -7,6 +7,7 @@ from typing import Any
 
 from lamplighter.adapters.in_memory import MadeUpRepo
 from lamplighter.ports import (
+    Event,
     Failure,
     Snapshot,
     TestRules,
@@ -123,3 +124,41 @@ def files_in(folder: Path) -> dict[str, bytes]:
         and not path.is_symlink()
         and path.relative_to(folder).parts[0] != ".git"
     }
+
+
+# What a run's end batch and its close may write after the run's last save.
+_END_TYPES = {
+    "limit_hit",
+    "cancelled",
+    "approval_superseded",
+    "check_verdict",
+    "reply_ready",
+    "run_end",
+}
+
+
+def ends_with_a_save(events: tuple[Event, ...]) -> bool:
+    """Say whether the log's newest run saves its copy just before its end.
+
+    After its last `workspace_saved` come only the end batch, whose
+    `reply_ready` it must come before, and `run_end`, with a result for
+    each call closed as not run.
+    """
+    kinds = [event.type for event in events]
+    if "workspace_saved" not in kinds:
+        return False
+    last = len(kinds) - 1 - kinds[::-1].index("workspace_saved")
+    after = events[last + 1 :]
+    ended_after = any(event.type == "reply_ready" for event in after)
+    return (
+        kinds[-1] == "run_end"
+        and ended_after
+        and all(
+            event.type in _END_TYPES
+            or (
+                event.type == "tool_result"
+                and event.payload.get("harness") == "not_run"
+            )
+            for event in after
+        )
+    )

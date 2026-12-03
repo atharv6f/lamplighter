@@ -10,10 +10,14 @@ def holds_outside_text(event: Event) -> bool:
 
     That is a tool result marked tainted, a message that is not your own
     words, such as one you forwarded, or the start of a run that lists
-    connector tools from its first request, as a job's does.
+    connector tools from its first request, as a job's does, or that works
+    in a copy marked tainted, which another session's outside text may
+    have changed.
     """
     if event.type == USER_MESSAGE:
         return is_outside(event.payload)
     if event.type == RUN_STARTED:
-        return bool(event.payload.get("preloaded_sets"))
+        copy = event.payload.get("workspace")
+        copy_tainted = isinstance(copy, dict) and copy.get("tainted") is True
+        return bool(event.payload.get("preloaded_sets")) or copy_tainted
     return event.type == TOOL_RESULT and event.payload.get("tainted") is True

@@ -66,6 +66,7 @@ from lamplighter.core.run_view import (
     Request,
     RunReason,
     RunView,
+    WorkspaceMark,
 )
 from lamplighter.core.shadow_report import SHADOW_BUDGET
 from lamplighter.core.typed_answer import typed_answer
@@ -212,6 +213,18 @@ class CarryChild:
 
 
 @dataclass(frozen=True, slots=True)
+class MarkWorkspace:
+    """Put `mark` on the copy's record, then save `workspace_marked`."""
+
+    mark: WorkspaceMark
+
+
+@dataclass(frozen=True, slots=True)
+class SaveWorkspace:
+    """Save the copy as a snapshot, then `workspace_saved`, before the run ends."""
+
+
+@dataclass(frozen=True, slots=True)
 class SaveAnswer:
     """Save the waiting message `row` as your answer to the call's question."""
 
@@ -277,6 +290,8 @@ type Move = (
     | SettleEffect
     | RunCall
     | CarryChild
+    | MarkWorkspace
+    | SaveWorkspace
     | SaveAnswer
     | UseUp
     | SetAside
@@ -330,7 +345,8 @@ def next_move(
     if view.ending is not None:
         stops = tuple(row for row in rows if is_stop(row.inbound))
         return CloseRun(view.ending, stops)
-    return _in_open_run(view, rows, spec, entries, now, caps, out_of_use)
+    move = _in_open_run(view, rows, spec, entries, now, caps, out_of_use)
+    return _in_copy(view, spec, move)
 
 
 def is_answer(row: InboxEntry, request: Request, open_requests: int) -> Answer | None:
@@ -432,6 +448,28 @@ def _in_open_run(
     if hit is not None:
         return _limit_end(hit)
     return _before_the_call(view, rows, spec, caps)
+
+
+def _in_copy(view: RunView, spec: RunSpec, move: Move) -> Move:
+    # Only the root of a coding session has a copy in its spec: a child
+    # works in its parent's copy and cannot write it. An effect begun and a
+    # child started are carried on first, as nothing may come before them.
+    handle = spec.workspace
+    if handle is None or isinstance(move, (SettleEffect, CarryChild)):
+        return move
+    # The record is marked before the next call can write the copy, so a
+    # session that starts on it later knows what may have written it.
+    if view.tainted and not handle.tainted and "tainted" not in view.workspace_marks:
+        return MarkWorkspace("tainted")
+    if spec.private and not handle.private and "private" not in view.workspace_marks:
+        return MarkWorkspace("private")
+    # Each run ends with a save of the copy as its last call left it, so a
+    # stop or a failure still leaves a snapshot to look at. An end the
+    # model step makes on its own saves first there, so every end batch
+    # comes after a save, and a run's close needs neither a save nor a mark.
+    if isinstance(move, EndRun) and not view.copy_saved:
+        return SaveWorkspace()
+    return move
 
 
 def _ending_move(

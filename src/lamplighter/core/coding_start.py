@@ -1,7 +1,7 @@
 """Starts each turn of a coding session in its copy, or holds the session back."""
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timedelta
 
 from lamplighter.core.approval_step import Waiting
@@ -333,8 +333,13 @@ class CodingStarts:
         return await self._end(asked, refusal_end(message))
 
     async def _end(self, asked: _Asked, move: EndRun) -> TurnEnd | Failure:
+        # The run's copy is saved as it ends, through the workspace when
+        # coding is on.
+        deps = asked.deps
+        if not isinstance(self._parts, NoCoding):
+            deps = replace(deps, workspace=self._parts.workspace)
         return await end_without_copy(
-            asked.session_id, asked.events, asked.rows, move, asked.spec, asked.deps
+            asked.session_id, asked.events, asked.rows, move, asked.spec, deps
         )
 
     async def _used_up(self, asked: _Asked) -> HeldBack | Failure:
@@ -360,7 +365,9 @@ def _turn_in(
         return ports
     rules = parts.rules[handle.repo]
     coding = coding_spec(spec, handle, rules, parts.limits, ports.wall)
-    return CodingTurn(handle, coding, ports.deps)
+    # The run saves and marks its copy through the workspace that made it.
+    deps = replace(ports.deps, workspace=parts.workspace)
+    return CodingTurn(handle, coding, deps)
 
 
 def _starts_nothing(view: RunView, rows: Sequence[InboxEntry]) -> bool:

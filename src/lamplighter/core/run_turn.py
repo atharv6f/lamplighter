@@ -36,10 +36,12 @@ from lamplighter.core.next_move import (
     FinishRouting,
     FinishUndo,
     Idle,
+    MarkWorkspace,
     Move,
     RunCall,
     RunCheck,
     SaveAnswer,
+    SaveWorkspace,
     SetAside,
     SettleEffect,
     StartRun,
@@ -62,6 +64,7 @@ from lamplighter.core.run_ending import TurnEnd, close_run, end_run
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_tools import run_tools
 from lamplighter.core.run_view import RunView, view_of
+from lamplighter.core.save_step import mark_workspace, save_workspace
 from lamplighter.core.sub_run_carry import carry_child
 from lamplighter.core.tool_descriptions import described
 from lamplighter.core.tool_step import answer_call
@@ -246,10 +249,8 @@ async def _carry_out(
             )
         case SaveAnswer() | SetAside() | Expire():
             return await _question_move(session_id, view, move, deps)
-        case UseUp():
-            return await use_up(session_id, view, move, events, deps)
-        case DropPress():
-            return await drop_press(session_id, view, move, events, deps)
+        case UseUp() | DropPress():
+            return await _row_move(session_id, view, move, events, deps)
         case AnswerCall():
             # An unknown tool's answer names the tools its reply could see.
             seen = tuple(entry.spec for entry in shown.values())
@@ -258,6 +259,8 @@ async def _carry_out(
             )
         case RunCheck() | FinishUndo() | EndRun():
             return await _closing_move(session_id, view, move, deps)
+        case MarkWorkspace() | SaveWorkspace():
+            return await _copy_move(session_id, view, move, spec, deps)
         case Idle() | CloseRun() | Wait() | CarryChild():
             raise ValueError("the loop itself handles this move")
 
@@ -273,6 +276,35 @@ async def _closing_move(
             return await finish_undo(session_id, view, move.pending, deps)
         case EndRun():
             return await end_run(session_id, view, move, deps)
+
+
+async def _row_move(
+    session_id: str,
+    view: RunView,
+    move: UseUp | DropPress,
+    events: tuple[Event, ...],
+    deps: Deps,
+) -> Failure | None:
+    # The moves that use up a waiting row that answers nothing.
+    if isinstance(move, UseUp):
+        return await use_up(session_id, view, move, events, deps)
+    return await drop_press(session_id, view, move, events, deps)
+
+
+async def _copy_move(
+    session_id: str,
+    view: RunView,
+    move: MarkWorkspace | SaveWorkspace,
+    spec: RunSpec,
+    deps: Deps,
+) -> Failure | None:
+    # Only a run in a copy is given these moves, so its spec has the copy.
+    handle = spec.workspace
+    if handle is None:
+        raise ValueError("only a run in a copy saves or marks it")
+    if isinstance(move, MarkWorkspace):
+        return await mark_workspace(session_id, view, handle, move, deps)
+    return await save_workspace(session_id, view, handle.workspace_id, deps)
 
 
 async def _model_move(
@@ -301,7 +333,7 @@ async def _model_move(
                 else no_model_notice(answer.ladder)
             )
             ending = EndRun("failed", "no_model", "notice", notice)
-            return await end_run(session_id, view, ending, deps)
+            return await _end_in_copy(session_id, view, ending, spec, deps)
         case Keep():
             return await context_step(session_id, view, events, tools, spec, deps)
 
@@ -316,7 +348,20 @@ async def _escalate(
         return answer
     if isinstance(answer, Choice):
         return None
-    return await end_run(session_id, view, move.end, deps)
+    return await _end_in_copy(session_id, view, move.end, spec, deps)
+
+
+async def _end_in_copy(
+    session_id: str, view: RunView, ending: EndRun, spec: RunSpec, deps: Deps
+) -> Failure | None:
+    # The model step ends a run within its own move, where `next_move`
+    # cannot put the save first. So a run in a copy saves it here, and the
+    # next pass asks for a model again: it ends the run with the copy
+    # saved, or goes on with a model that has come up since, for which the
+    # save still holds, as no call has run after it.
+    if spec.workspace is not None and not view.copy_saved:
+        return await save_workspace(session_id, view, spec.workspace.workspace_id, deps)
+    return await end_run(session_id, view, ending, deps)
 
 
 async def _routing_move(
