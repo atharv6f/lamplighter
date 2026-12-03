@@ -105,7 +105,7 @@ class CopyPorts:
         self.reply = reply
         self.asked: list[WorkspaceHandle] = []
 
-    def __call__(self, handle: WorkspaceHandle) -> CopyDeps:
+    def __call__(self, handle: WorkspaceHandle) -> CopyDeps | Failure:
         self.asked.append(handle)
         if self.reply is None:
             return CopyDeps(self.deps, wall_of(handle))
@@ -437,6 +437,64 @@ def test_a_failing_create_is_tried_after_1_5_and_30_minutes_then_refused(
     assert notices(made) == [refusal("Made-up fault 3.")]
     assert asyncio.run(made.loop.inbox.pending()) == ()
     assert types_of(asyncio.run(made.events("sess-a"))) == [SESSION_STARTED]
+
+
+class FailingPorts(CopyPorts):
+    """Ports in a copy whose tools cannot be had as given, then are."""
+
+    def __init__(
+        self, deps: Deps, failures: list[Failure], clock: JumpingClock
+    ) -> None:
+        super().__init__(deps, IN_COPY)
+        self.failures = failures
+        self.clock = clock
+        self.tried_at: list[float] = []
+
+    def __call__(self, handle: WorkspaceHandle) -> CopyDeps | Failure:
+        self.tried_at.append(self.clock.monotonic())
+        if self.failures:
+            return self.failures.pop(0)
+        return super().__call__(handle)
+
+
+def ports_failing(
+    tmp_path: Path, failures: list[Failure]
+) -> tuple[Service, FailingPorts]:
+    clock = JumpingClock()
+    loop = in_memory(ModelByRequest(in_order(*[DONE] * 10)), clock)
+    workspace = InMemoryWorkspace(tmp_path / "copies", REPOS, {"shop": CODE_RULES})
+    ports = FailingPorts(loop.deps, failures, clock)
+    made = Service(loop, coding=parts_of(workspace), copies=copies_of(ports))
+    return made, ports
+
+
+def test_a_copy_s_tools_not_had_hold_the_session_back_then_it_runs(
+    tmp_path: Path,
+) -> None:
+    made, ports = ports_failing(tmp_path, [unavailable(0)])
+
+    async def scenario() -> None:
+        await made.say(coding_chat("n1", "sess-a"))
+        await made.work_until(lambda: bool(made.phone.sent), most_s=3600)
+
+    asyncio.run(scenario())
+    # Tried again once the first wait was over, and then the run went on.
+    (gap,) = gaps(ports.tried_at)
+    assert RETRY_AFTER[0].total_seconds() <= gap <= RETRY_AFTER[0].total_seconds() + 15
+    assert [out.text for out in made.phone.sent] == [passed("Done in the copy.")]
+
+
+def test_a_copy_s_tools_never_had_close_the_session_saying_why(tmp_path: Path) -> None:
+    made, ports = ports_failing(tmp_path, [unavailable(n) for n in range(5)])
+
+    async def scenario() -> None:
+        await made.say(coding_chat("n1", "sess-a"))
+        await made.work_until(lambda: bool(made.phone.sent), most_s=3 * 3600)
+
+    asyncio.run(scenario())
+    assert len(ports.tried_at) == 4
+    assert notices(made) == [refusal("Made-up fault 3.")]
+    assert asyncio.run(made.loop.inbox.pending()) == ()
 
 
 def test_a_message_does_not_cut_a_retry_wait_short(tmp_path: Path) -> None:

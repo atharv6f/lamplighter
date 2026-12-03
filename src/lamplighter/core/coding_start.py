@@ -58,10 +58,12 @@ class CopyParts:
     working there behind the copy's wall, and `private(handle)` the same
     with the web closed, for a run that is private. Each is the config's
     own, as its tools are, so a run in a copy behaves as the config says.
+    Each gives `unavailable` when the copy's tools cannot be had, as when
+    its folder is gone.
     """
 
-    shown: Callable[[WorkspaceHandle], CopyDeps]
-    private: Callable[[WorkspaceHandle], CopyDeps]
+    shown: Callable[[WorkspaceHandle], CopyDeps | Failure]
+    private: Callable[[WorkspaceHandle], CopyDeps | Failure]
 
 
 @dataclass(frozen=True, slots=True)
@@ -145,7 +147,8 @@ class CodingStarts:
       that notice, and its pending stops with it; its other rows are used
       up at the next turn. Each call of it that had started is answered
       with nothing that looks at the copy, as `end_without_copy` says.
-    - Any other failed create holds the session back for 1, 5 and then 30
+    - Any other failed create, or tools in the copy that cannot be had,
+      as when its folder is gone, holds the session back for 1, 5 and then 30
       minutes, a new message does not cut the wait short, and the fourth
       in a row closes the session as above. The count is kept in memory,
       so a restart begins it again. A stop is not held back when the
@@ -289,8 +292,11 @@ class CodingStarts:
             now,
         )
         if isinstance(copy, WorkspaceHandle):
+            turn = _turn_in(parts, copy, asked.spec, asked.copies)
+            if isinstance(turn, Failure):
+                return await self._failed(asked, turn)
             self._failures.pop(asked.session_id, None)
-            return _turn_in(parts, copy, asked.spec, asked.copies)
+            return turn
         if isinstance(copy, Busy):
             self._waiting_for[asked.session_id] = copy.holder
             return self._dropped(asked.session_id)
@@ -345,11 +351,13 @@ def _turn_in(
     handle: WorkspaceHandle,
     spec: RunSpec,
     copies: CopyParts | None,
-) -> CodingTurn:
+) -> CodingTurn | Failure:
     if copies is None:
         raise ValueError("a coding turn's config gives the ports of a copy")
     private = spec.private or handle.private
     ports = copies.private(handle) if private else copies.shown(handle)
+    if isinstance(ports, Failure):
+        return ports
     rules = parts.rules[handle.repo]
     coding = coding_spec(spec, handle, rules, parts.limits, ports.wall)
     return CodingTurn(handle, coding, ports.deps)

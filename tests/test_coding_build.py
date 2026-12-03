@@ -2,7 +2,9 @@
 
 import asyncio
 import dataclasses
+import errno
 import os
+import shutil
 import socket
 import stat
 import threading
@@ -19,12 +21,13 @@ from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.app import main
 from lamplighter.app.chat import Tooling
 from lamplighter.app.code_settings import CodeRepo, CodeSettings, rules_of_repo
-from lamplighter.app.coding_parts import CodingBuild
+from lamplighter.app.coding_parts import CodingBuild, CopyTooling
 from lamplighter.app.config import Config, load_config
 from lamplighter.app.connector_approval import copy_path as reviewed_path
 from lamplighter.app.connector_file import mapping_path
 from lamplighter.core import NO_CODE_SETTINGS, CodingLimits, NoCoding
 from lamplighter.ports import (
+    BlobStore,
     Clock,
     Command,
     CopyWall,
@@ -88,6 +91,18 @@ def built_from(config: Config) -> CodingBuild | NoCoding:
     """Main's coding parts, with connectors of the process as the service has."""
     connectors = main.ProcessConnectors(FakeSecrets({}), lambda secret: None)
     return main.coding_build(config, SystemClock(), connectors)
+
+
+def made_in(
+    build: Callable[[Config, BlobStore, WorkspaceHandle], CopyTooling | Failure],
+    config: Config,
+    blobs: BlobStore,
+    handle: WorkspaceHandle,
+) -> CopyTooling:
+    """The tools `build` makes in a copy whose folder is there."""
+    made = build(config, blobs, handle)
+    assert not isinstance(made, Failure), made
+    return made
 
 
 def handle_in(folder: Path) -> WorkspaceHandle:
@@ -184,8 +199,10 @@ def test_a_copy_s_tools_work_in_the_copy_behind_its_own_wall(
     built = built_from(config)
     assert isinstance(built, CodingBuild)
     handle = handle_in(tmp_path)
-    shown = built.tooling(config, InMemoryBlobStore(1_000), handle).tooling
-    private = built.private_tooling(config, InMemoryBlobStore(1_000), handle).tooling
+    shown = made_in(built.tooling, config, InMemoryBlobStore(1_000), handle).tooling
+    private = made_in(
+        built.private_tooling, config, InMemoryBlobStore(1_000), handle
+    ).tooling
     read = asyncio.run(shown.tools.call("read_file", {"path": "note.txt"}))
     assert not isinstance(read, Failure)
     assert "Made-up note in the copy." in read.text
@@ -232,8 +249,10 @@ def test_the_shown_tools_in_a_copy_have_the_process_s_connectors(
     built = main.coding_build(config, SystemClock(), connectors)
     assert isinstance(built, CodingBuild)
     handle = handle_in(tmp_path)
-    shown = built.tooling(config, InMemoryBlobStore(1_000), handle).tooling
-    private = built.private_tooling(config, InMemoryBlobStore(1_000), handle).tooling
+    shown = made_in(built.tooling, config, InMemoryBlobStore(1_000), handle).tooling
+    private = made_in(
+        built.private_tooling, config, InMemoryBlobStore(1_000), handle
+    ).tooling
 
     # A run in a copy can call each tool its config's spec lists.
     def notes(tooling: Tooling) -> set[str]:
@@ -268,7 +287,9 @@ def test_a_command_s_undo_copies_the_copy(
     built = built_from(config)
     assert isinstance(built, CodingBuild)
     handle = handle_in(tmp_path)
-    tools = built.tooling(config, InMemoryBlobStore(100_000), handle).tooling.tools
+    tools = made_in(
+        built.tooling, config, InMemoryBlobStore(100_000), handle
+    ).tooling.tools
     arguments: JsonObject = {"command": "ls"}
     plan = asyncio.run(tools.plan("shell", arguments))
     assert isinstance(plan, Plan), plan
@@ -291,9 +312,40 @@ def test_closing_a_copy_s_tools_closes_every_handle_they_opened(
     assert isinstance(built, CodingBuild)
     handle = handle_in(tmp_path)
     before = open_handles()
-    made = built.tooling(config, InMemoryBlobStore(1_000), handle)
+    made = made_in(built.tooling, config, InMemoryBlobStore(1_000), handle)
     assert open_handles() == before + 3
     made.close()
+    assert open_handles() == before
+
+
+def test_a_copy_whose_folder_is_gone_has_no_tools(tmp_path: Path) -> None:
+    config = coded(tmp_path, "2.57.0")
+    built = built_from(config)
+    assert isinstance(built, CodingBuild)
+    handle = handle_in(tmp_path)
+    shutil.rmtree(handle.folder)
+    made = built.tooling(config, InMemoryBlobStore(1_000), handle)
+    assert isinstance(made, Failure)
+    assert made.kind == "unavailable"
+    assert "cannot be opened" in made.message
+
+
+def test_tools_that_fail_part_way_close_the_handles_already_opened(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = coded(tmp_path, "2.57.0")
+    built = built_from(config)
+    assert isinstance(built, CodingBuild)
+    handle = handle_in(tmp_path)
+
+    def out_of_handles(*args: object) -> None:
+        raise OSError(errno.EMFILE, os.strerror(errno.EMFILE))
+
+    # The last of the three opens fails, after the other two have opened.
+    monkeypatch.setattr(main, "BuiltinUndoer", out_of_handles)
+    before = open_handles()
+    made = built.private_tooling(config, InMemoryBlobStore(1_000), handle)
+    assert isinstance(made, Failure)
     assert open_handles() == before
 
 
@@ -340,7 +392,7 @@ def test_a_copy_s_tools_are_busy_while_a_change_is_written(
     built = built_from(config)
     assert isinstance(built, CodingBuild)
     handle = handle_in(tmp_path)
-    made = built.tooling(config, InMemoryBlobStore(100_000), handle)
+    made = made_in(built.tooling, config, InMemoryBlobStore(100_000), handle)
     tools = made.tooling.tools
     arguments: JsonObject = {"path": "new.txt", "content": "Made-up text.\n"}
 
@@ -353,7 +405,9 @@ def test_a_copy_s_tools_are_busy_while_a_change_is_written(
         during = made.busy()
         # The copy's private tools, made while the write runs, are busy too
         # and guard the file as the tools that started it do.
-        private = built.private_tooling(config, InMemoryBlobStore(100_000), handle)
+        private = made_in(
+            built.private_tooling, config, InMemoryBlobStore(100_000), handle
+        )
         assert private.busy()
         assert await private.tooling.tools.check(plan.probe or {}) is None
         again = await private.tooling.tools.plan("write_file", arguments)

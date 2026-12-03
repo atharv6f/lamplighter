@@ -514,7 +514,7 @@ class _Service:
         finally:
             # A failure, a crash or a stop that took too long leaves tasks
             # and commands running, which must not outlive the stores.
-            self._kill_all()
+            _kill_all(self._toolings)
             await _cancel(tasks.values(), self._parts.clock)
             await _close_connectors(self._toolings, self._parts.clock)
 
@@ -558,7 +558,9 @@ class _Service:
         self._worker = worker
         # Undo puts back the work folder, which is the place's and not a
         # config's, and makes up for a connector change over the links that
-        # every config shares, so the first config's undoers serve every run.
+        # every config shares, so the first config's undoers serve every run
+        # outside a copy. They refuse a change made in a coding session's
+        # copy, as one in another folder.
         self._undo = undo_deps(first.deps)
         self._worker_made.set()
         return worker
@@ -571,10 +573,14 @@ class _Service:
         jobs = self._parts.job_tools(self._opened.jobs, self._owner_zone)
 
         def with_jobs(
-            build: Callable[[Config, BlobStore, WorkspaceHandle], CopyTooling],
-        ) -> Callable[[Config, WorkspaceHandle], CopyTooling]:
-            def made(config: Config, handle: WorkspaceHandle) -> CopyTooling:
+            build: Callable[
+                [Config, BlobStore, WorkspaceHandle], CopyTooling | Failure
+            ],
+        ) -> Callable[[Config, WorkspaceHandle], CopyTooling | Failure]:
+            def made(config: Config, handle: WorkspaceHandle) -> CopyTooling | Failure:
                 copy = build(config, blobs, handle)
+                if isinstance(copy, Failure):
+                    return copy
                 return replace(copy, tooling=_with_job_tools(copy.tooling, jobs))
 
             return made
@@ -591,8 +597,10 @@ class _Service:
             return None
         shown, private = self._copies
 
-        def ports(copies: CopyToolings, handle: WorkspaceHandle) -> CopyDeps:
+        def ports(copies: CopyToolings, handle: WorkspaceHandle) -> CopyDeps | Failure:
             tooling = copies.of(config_id, config, handle)
+            if isinstance(tooling, Failure):
+                return tooling
             deps = self._deps(tooling, models, link)
             return CopyDeps(deps, tooling.executor.wall())
 
@@ -661,14 +669,6 @@ class _Service:
             shadow_spec=spec_of_rehearsal,
             copies=self._copy_parts(chats.portable_config_id, config, models, link),
         )
-
-    def _kill_all(self) -> None:
-        # The port promises only that an executor kills its own commands, so
-        # each set of tools is killed, the copies' kept ones as they are now.
-        for tooling in self._toolings:
-            tooling.executor.kill_all()
-        for copies in self._copies or ():
-            copies.kill_all()
 
     def _deps(self, tooling: Tooling, models: ModelSet, link: TerminalLink) -> Deps:
         parts = self._parts
@@ -860,7 +860,7 @@ class _Service:
             # ended now, and the caller leaves what is left.
             _log.warning("The stop took too long. Ending the commands and leaving.")
             stopped.cancel()
-            self._kill_all()
+            _kill_all(self._toolings)
             # The close that follows must not take long too.
             for tooling in self._toolings:
                 tooling.connectors.kill()
@@ -883,7 +883,7 @@ class _Service:
         if self._link is not None:
             await self._link.end_undos()
         await _cancel((tasks["worker"],), clock)
-        self._kill_all()
+        _kill_all(self._toolings)
         self._sender.stop()
         sender = tasks["sender"]
         bound = asyncio.ensure_future(clock.sleep(SENDER_BOUND_S))
@@ -940,6 +940,13 @@ async def _cancel(tasks: Iterable[asyncio.Task[Failure | None]], clock: Clock) -
     left = sum(1 for task in waiting if not task.done())
     if left:
         _log.warning("%d tasks did not end when cancelled, and are left.", left)
+
+
+def _kill_all(toolings: Iterable[Tooling]) -> None:
+    # An executor's kill ends every command any `run` in this process
+    # started, so this reaches the commands of each copy's tools too.
+    for tooling in toolings:
+        tooling.executor.kill_all()
 
 
 def _shared(coding: CodingBuild | NoCoding) -> CodingParts | NoCoding:

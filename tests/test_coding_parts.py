@@ -12,6 +12,7 @@ from lamplighter.app.chat import Tooling
 from lamplighter.app.coding_parts import CodingBuild, CopyTooling, CopyToolings
 from lamplighter.app.config import Config
 from lamplighter.app.config_record import config_record
+from lamplighter.app.model_set import ModelSet
 from lamplighter.app.service import ServiceStores, run_service
 from lamplighter.core import UPCASTERS, CodingLimits
 from lamplighter.core.event_types import TOOL_RESULT
@@ -27,6 +28,7 @@ from lamplighter.ports import (
     InboxEntry,
     JsonObject,
     ModelRequest,
+    TextPart,
     ToolCallPart,
     WorkspaceAsk,
     WorkspaceHandle,
@@ -35,10 +37,11 @@ from lamplighter.ports import (
 )
 from tests.config_kit import loaded
 from tests.fake_clock import FakeClock
-from tests.model_by_request import Choose, assistant_turns
+from tests.model_by_request import Choose, assistant_turns, model_set
 from tests.rollout_kit import override
 from tests.service_kit import (
     USAGE,
+    HeldModel,
     Served,
     answers,
     ended,
@@ -50,7 +53,6 @@ from tests.service_kit import (
 )
 from tests.stub_tools import StubTools
 from tests.test_service_run_config import (
-    append,
     every_event,
     own_id,
     started_on,
@@ -117,11 +119,6 @@ class Builds:
         )
 
 
-def killed(tooling: Tooling) -> int:
-    assert isinstance(tooling.executor, FakeExecutor)
-    return tooling.executor.killed_all
-
-
 def test_a_copy_s_tools_are_kept_until_another_copy_s_are_made(
     tmp_path: Path,
 ) -> None:
@@ -172,24 +169,6 @@ def test_a_copy_s_busy_tools_are_kept_and_closed_once_idle(tmp_path: Path) -> No
     builds.busy.clear()
     copies.of(CONFIG_ID, config, two)
     assert builds.closed == [other, first]
-
-
-def test_the_kill_reaches_every_kept_copy_s_tools(tmp_path: Path) -> None:
-    builds = Builds(FakeClock())
-    copies = CopyToolings(builds)
-    config = loaded(tmp_path / "config")
-    copies.kill_all()
-    one, two = handles(tmp_path)
-    first = copies.of(CONFIG_ID, config, one)
-    builds.busy.add(ONE)
-    other = copies.of(CONFIG_ID, config, two)
-    copies.kill_all()
-    assert (killed(first), killed(other)) == (1, 1)
-    # Once idle, the other copy's tools are closed and no longer killed.
-    builds.busy.clear()
-    assert copies.of(CONFIG_ID, config, one) is first
-    copies.kill_all()
-    assert (killed(first), killed(other)) == (2, 1)
 
 
 class AskingInbox:
@@ -276,7 +255,7 @@ def coding_served(
     return CodingServed(dataclasses.replace(made, parts=parts), shown, private)
 
 
-def test_the_service_runs_a_coding_session_on_its_copy_s_tools_and_kills_them(
+def test_the_service_runs_a_coding_session_on_its_copy_s_tools(
     short_tmp: Path, tmp_path: Path
 ) -> None:
     coded = coding_served(short_tmp, tmp_path / "copies", code_request())
@@ -297,32 +276,58 @@ def test_the_service_runs_a_coding_session_on_its_copy_s_tools_and_kills_them(
     # Both runs were in the one copy, on the tools made for it at the first.
     (tooling,) = coded.shown.made
     assert coded.shown.closed == coded.private.made == []
-    assert killed(tooling) >= 1
     # Each run's wall is the copy's, as its executor records it.
     walls = [event.payload["wall"] for event in runs_started(made.folder)]
     assert walls == [tooling.executor.wall()] * 2
 
 
-def test_a_coding_run_on_another_config_gets_that_config_s_copy_tools(
+def variant_answers(request: ModelRequest) -> ScriptedReply:
+    """The variant config's own model, told apart by its words."""
+    del request
+    return ScriptedReply((TextPart(text="Variant answer."),), "end", USAGE)
+
+
+def test_runs_on_two_configs_in_one_copy_get_each_config_s_tools_and_models(
     short_tmp: Path, tmp_path: Path
 ) -> None:
     coded = coding_served(short_tmp, tmp_path / "copies", code_request())
     made = coded.served
     variant = stored_variant(made)
-    append(made, override(variant, own_id(made)))
+    variant_model = HeldModel(variant_answers, made.clock, False)
+    own_models = made.parts.models
+
+    def models(config: Config) -> ModelSet:
+        if config_record_id(config_record(config)) == variant:
+            return model_set(config, variant_model)
+        return own_models(config)
+
+    made = dataclasses.replace(
+        made, parts=dataclasses.replace(made.parts, models=models)
+    )
+    rollout = made.parts.rollout
 
     async def scene() -> int:
         running = asyncio.ensure_future(run_service(made.config, made.parts))
         made.api.message("Hello.")
         await until(lambda: bool(sent_starting(made.api, "Answer 1.")), "answer")
+        # The next run of the same session, in the same copy, takes the variant.
+        assert await rollout.append(override(variant, own_id(made))) is None
+        made.api.message("Again.")
+        await until_in_time(
+            lambda: bool(sent_starting(made.api, "Variant answer.")),
+            made.clock,
+            "the variant's answer",
+        )
         stop_politely()
         return await ended(running)
 
     assert asyncio.run(scene()) == 0
-    assert started_on(made.folder) == [variant]
-    # The copy's tools were built on the run's config, not the service's own.
-    (config,) = coded.shown.configs
-    assert config_record_id(config_record(config)) == variant
+    assert started_on(made.folder) == [own_id(made), variant]
+    # One set of tools in the copy for each config, each built on its own.
+    built_on = [config_record_id(config_record(c)) for c in coded.shown.configs]
+    assert built_on == [own_id(made), variant]
+    first, _ = coded.shown.made
+    assert coded.shown.closed == [first]
 
 
 def proposes_a_job(request: ModelRequest) -> ScriptedReply:
@@ -389,8 +394,7 @@ def test_a_private_copy_runs_on_the_private_tools(
 
     assert asyncio.run(scene()) == 0
     assert coded.shown.made == []
-    (tooling,) = coded.private.made
-    assert killed(tooling) >= 1
+    assert len(coded.private.made) == 1
 
 
 def test_a_git_without_the_fix_refuses_every_coding_session(

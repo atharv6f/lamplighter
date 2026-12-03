@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+import contextlib
 import dataclasses
 import functools
 import getpass
@@ -1267,8 +1268,12 @@ def coding_build(
     )
     shown = copy_tooling(clock, system_web(), workspace)
 
-    def joined(each: Config, blobs: BlobStore, handle: WorkspaceHandle) -> CopyTooling:
+    def joined(
+        each: Config, blobs: BlobStore, handle: WorkspaceHandle
+    ) -> CopyTooling | Failure:
         copy = shown(each, blobs, handle)
+        if isinstance(copy, Failure):
+            return copy
         return dataclasses.replace(copy, tooling=connectors.joined(each, copy.tooling))
 
     return CodingBuild(
@@ -1308,30 +1313,44 @@ def copy_executor(config: Config, clock: Clock, wall: CopyWall) -> SeatbeltExecu
 
 def copy_tooling(
     clock: Clock, web: WebAccess, workspace: GitWorkspace
-) -> Callable[[Config, BlobStore, WorkspaceHandle], CopyTooling]:
+) -> Callable[[Config, BlobStore, WorkspaceHandle], CopyTooling | Failure]:
     """Build the built-in tools of a run in one copy, on the config it is given.
 
     They work in the copy and its scratch folder in place of the work
     folder's, behind the copy's wall, and undo puts back the copy's paths.
     Closing them closes the three handles they hold on the copy, and they
-    are busy while a change of theirs is still being written.
+    are busy while a change of theirs is still being written. When the
+    copy's folder cannot be opened, as when it is gone, they are
+    `unavailable`, with every handle already opened closed.
     """
 
-    def build(config: Config, blobs: BlobStore, handle: WorkspaceHandle) -> CopyTooling:
+    def build(
+        config: Config, blobs: BlobStore, handle: WorkspaceHandle
+    ) -> CopyTooling | Failure:
         tools = dataclasses.replace(
             config.tools, work_dir=handle.folder, scratch_dir=handle.scratch
         )
         executor = copy_executor(config, clock, workspace.wall_of(handle))
         skills = config.own.loadable()
-        copies = FolderCopies(handle.folder, blobs)
-        built = BuiltinTools(tools, blobs, executor, clock, web, skills, copies=copies)
-        undoer = BuiltinUndoer(handle.folder, blobs)
-
-        def close() -> None:
-            built.close()
-            copies.close()
-            undoer.close()
-
+        with contextlib.ExitStack() as opened:
+            try:
+                copies = FolderCopies(handle.folder, blobs)
+                opened.callback(copies.close)
+                built = BuiltinTools(
+                    tools, blobs, executor, clock, web, skills, copies=copies
+                )
+                opened.callback(built.close)
+                undoer = BuiltinUndoer(handle.folder, blobs)
+                opened.callback(undoer.close)
+            except OSError as error:
+                # Leaving the block closes what was opened before the error.
+                return Failure(
+                    kind="unavailable",
+                    effect="none",
+                    message=f"The copy's folder cannot be opened: {error.strerror}.",
+                    source="workspace",
+                )
+            close = opened.pop_all().close
         tooling = Tooling(built, executor, undoer)
         return CopyTooling(tooling, close, built.is_writing)
 

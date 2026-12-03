@@ -6,7 +6,13 @@ from dataclasses import dataclass
 from lamplighter.app.chat import Tooling
 from lamplighter.app.config import Config
 from lamplighter.core import CodingLimits
-from lamplighter.ports import BlobStore, TestRules, Workspace, WorkspaceHandle
+from lamplighter.ports import (
+    BlobStore,
+    Failure,
+    TestRules,
+    Workspace,
+    WorkspaceHandle,
+)
 
 
 @dataclass(frozen=True)
@@ -29,16 +35,19 @@ class CodingBuild:
     `rules` are each repository's test rules, by its name, and `limits` a
     coding run's. `tooling(config, blobs, handle)` gives the tools of a
     run on `config` in the copy a handle names, working there behind the
-    copy's wall, and `private_tooling` the same with the web closed.
-    `git_problem()` says what is wrong with the git `[code]` names, or None
+    copy's wall, or `unavailable` when the copy's folder cannot be opened.
+    `private_tooling` is the same with the web closed and none of your
+    connectors. `git_problem()` says what is wrong with the git `[code]` names, or None
     when it will do.
     """
 
     workspace: Workspace
     rules: Mapping[str, TestRules]
     limits: CodingLimits
-    tooling: Callable[[Config, BlobStore, WorkspaceHandle], CopyTooling]
-    private_tooling: Callable[[Config, BlobStore, WorkspaceHandle], CopyTooling]
+    tooling: Callable[[Config, BlobStore, WorkspaceHandle], CopyTooling | Failure]
+    private_tooling: Callable[
+        [Config, BlobStore, WorkspaceHandle], CopyTooling | Failure
+    ]
     git_problem: Callable[[], Awaitable[str | None]]
 
 
@@ -56,15 +65,20 @@ class CopyToolings:
     in the same copy wait for it too.
     """
 
-    def __init__(self, build: Callable[[Config, WorkspaceHandle], CopyTooling]) -> None:
+    def __init__(
+        self, build: Callable[[Config, WorkspaceHandle], CopyTooling | Failure]
+    ) -> None:
         """Make each copy's tools on a config with `build`."""
         self._build = build
         self._kept: dict[tuple[str, str], CopyTooling] = {}
 
-    def of(self, config_id: str, config: Config, handle: WorkspaceHandle) -> Tooling:
+    def of(
+        self, config_id: str, config: Config, handle: WorkspaceHandle
+    ) -> Tooling | Failure:
         """Give the tools on `config`, stored as `config_id`, of a handle's copy.
 
-        Every other kept set that is idle is closed first.
+        Every other kept set that is idle is closed first. Tools that could
+        not be built are not kept, so the next turn tries again.
         """
         key = (config_id, handle.workspace_id)
         for other, kept in list(self._kept.items()):
@@ -74,10 +88,7 @@ class CopyToolings:
         made = self._kept.get(key)
         if made is None:
             made = self._build(config, handle)
+            if isinstance(made, Failure):
+                return made
             self._kept[key] = made
         return made.tooling
-
-    def kill_all(self) -> None:
-        """Kill every command of the kept tools still running."""
-        for kept in self._kept.values():
-            kept.tooling.executor.kill_all()
