@@ -23,6 +23,7 @@ from lamplighter.adapters.browser.run_lines import (
     Live,
     browser_argv,
     guard_argv,
+    network_argv,
 )
 from lamplighter.adapters.browser.settings import BrowserSettings
 from lamplighter.adapters.mcp_session import McpSession
@@ -195,7 +196,7 @@ async def _images_here(
 async def _network(
     plan: StartPlan, docker: DockerRunner, clock: Clock, made: Made
 ) -> str | None:
-    words = ["network", "create", "--internal", *plan.tied_to, plan.names.network]
+    words = network_argv(plan.names, list(plan.tied_to))
     # Marked before the create, because a create that is killed by a cancel
     # or its time limit may still be carried out by the daemon. Removing a
     # network that was never made succeeds.
