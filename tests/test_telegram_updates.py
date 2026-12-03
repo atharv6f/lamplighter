@@ -104,6 +104,9 @@ def test_a_message_from_you_with_no_text_is_answered_by_the_adapter(
         ("/status@made_up_lamp_bot", "status"),
         ("/new", "new"),
         (" /new@made_up_lamp_bot ", "new"),
+        ("/code shop Add a discount.", "code"),
+        ("/code@made_up_lamp_bot shop\nAdd a discount.", "code"),
+        ("/code", "code"),
     ],
 )
 def test_a_command_word_is_a_command(api: FakeBotApi, text: str, command: str) -> None:
@@ -112,7 +115,9 @@ def test_a_command_word_is_a_command(api: FakeBotApi, text: str, command: str) -
     assert inbound.text == text
 
 
-@pytest.mark.parametrize("text", ["STOP", "stop now", "/stop now", "/start", "status"])
+@pytest.mark.parametrize(
+    "text", ["STOP", "stop now", "/stop now", "/start", "status", "/codes x y", ""]
+)
 def test_any_other_text_is_a_message(api: FakeBotApi, text: str) -> None:
     inbound = arrived(api.message(text)).inbound
     assert inbound.kind == "message" and inbound.command is None
@@ -129,10 +134,11 @@ def test_any_other_text_is_a_message(api: FakeBotApi, text: str) -> None:
 def test_text_that_is_not_your_own_words_is_outside_and_never_a_command(
     api: FakeBotApi, outside: dict[str, Any]
 ) -> None:
-    inbound = arrived(api.message("/stop", **outside)).inbound
-    assert inbound.outside
-    assert inbound.kind == "message" and inbound.command is None
-    assert inbound.text == "/stop"
+    for text in ("/stop", "/code shop Add a discount."):
+        inbound = arrived(api.message(text, **outside)).inbound
+        assert inbound.outside
+        assert inbound.kind == "message" and inbound.command is None
+        assert inbound.text == text
 
 
 def test_a_reply_names_the_message_it_answers(api: FakeBotApi) -> None:

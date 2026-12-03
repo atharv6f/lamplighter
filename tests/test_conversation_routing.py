@@ -12,6 +12,7 @@ import pytest
 from lamplighter.adapters.in_memory import InMemoryEventLog
 from lamplighter.core.conversation_routing import OpenQuestion, RouteDeps, route
 from lamplighter.core.intake import (
+    CODE_USAGE,
     NEW_SESSION,
     NOT_OPEN,
     ChatIntake,
@@ -27,9 +28,12 @@ from lamplighter.ports import (
     Inbound,
     Outbound,
     Sender,
+    WorkspaceAsk,
+    WorkspaceRequest,
     approval_code,
     out_id_for,
     session_id_for,
+    session_workspace_id,
 )
 from tests.contract.stores import KINDS, Stores
 from tests.fake_clock import FakeClock
@@ -434,6 +438,66 @@ def test_new_saves_a_new_current_session_then_confirms_then_says_so(
     assert pending_sessions(setting) == [] and woken == 0
     take_all(setting, [chat("m:5550123:6")])
     assert pending_sessions(setting) == [("m:5550123:6", fresh)]
+
+
+def coding(native_id: str, text: str) -> Inbound:
+    return chat(native_id, text, "command", command="code")
+
+
+def test_code_starts_a_new_current_session_whose_first_message_asks_for_a_copy(
+    setting: Setting,
+) -> None:
+    run(current_is(setting, "sess-current"))
+    asked = coding("m:5550123:5", "/code shop Add a discount\nto the cart.")
+    events, woken = take_all(setting, [asked])
+    assert events == ["ack m:5550123:5"] and woken == 1
+    fresh = session_id_for(CHANNEL, "m:5550123:5")
+    assert run(setting.conversations.current(CHANNEL, CHAT)) == fresh
+    (row,) = run(setting.inbox.pending())
+    assert (row.inbound.conversation, row.inbound.kind) == (fresh, "message")
+    assert (row.inbound.text, row.inbound.command) == (
+        "Add a discount\nto the cart.",
+        None,
+    )
+    assert row.inbound.workspace == WorkspaceAsk(
+        session_workspace_id(fresh),
+        WorkspaceRequest(
+            repo="shop",
+            base=None,
+            head=None,
+            mode="code",
+            pull=None,
+            private=False,
+            head_is_own=True,
+            job=None,
+        ),
+    )
+    # Given again, as after a kill: the same session, and the row kept once.
+    take_all(setting, [asked])
+    assert run(setting.conversations.current(CHANNEL, CHAT)) == fresh
+    assert len(run(setting.inbox.pending())) == 1
+
+
+def test_a_private_code_asks_for_a_private_copy(setting: Setting) -> None:
+    asked = dataclasses.replace(
+        coding("m:5550123:5", "/code shop Add a discount."), private=True
+    )
+    take_all(setting, [asked])
+    (row,) = run(setting.inbox.pending())
+    assert row.inbound.private
+    assert row.inbound.workspace is not None
+    assert row.inbound.workspace.request.private
+
+
+@pytest.mark.parametrize("text", ["/code", "/code shop", "/code  shop  "])
+def test_code_with_no_repository_or_task_says_how_to_write_it(
+    setting: Setting, text: str
+) -> None:
+    run(current_is(setting, "sess-current"))
+    events, woken = take_all(setting, [coding("m:5550123:5", text)])
+    assert events == ["ack m:5550123:5", f"tell {CODE_USAGE}"]
+    assert pending_sessions(setting) == [] and woken == 0
+    assert run(setting.conversations.current(CHANNEL, CHAT)) == "sess-current"
 
 
 def test_status_answers_then_confirms_and_saves_nothing(setting: Setting) -> None:

@@ -11,7 +11,7 @@ from lamplighter.core.coding_refusal import (
     is_closed,
     refusal_end,
     refuse_rows,
-    use_up_rows,
+    turn_away_rows,
 )
 from lamplighter.core.coding_spec import CodingLimits, coding_spec
 from lamplighter.core.next_move import STOPPED, EndRun, is_stop
@@ -160,7 +160,8 @@ class CodingStarts:
     - With no `[code]` table, or a git that will not do, every coding
       session is closed so, with the reason `NoCoding` gives.
     - A closed session takes no more messages: each is used up with no
-      run, so none starts a run outside the copy it asked for.
+      run, so none starts a run outside the copy it asked for, and you are
+      told of each, as it may be your chat's current session.
     - A failure of a store is returned as it is.
     """
 
@@ -343,7 +344,9 @@ class CodingStarts:
         )
 
     async def _used_up(self, asked: _Asked) -> HeldBack | Failure:
-        used = await use_up_rows(asked.session_id, asked.events, asked.rows, asked.deps)
+        used = await turn_away_rows(
+            asked.session_id, asked.events, asked.rows, asked.deps
+        )
         return used or self._dropped(asked.session_id)
 
     def _dropped(self, session_id: str) -> HeldBack:

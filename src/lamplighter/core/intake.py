@@ -1,5 +1,6 @@
 """Saves each arriving message in the inbox before the channel is told it arrived."""
 
+import dataclasses
 import logging
 from collections.abc import Awaitable, Callable
 from contextlib import aclosing
@@ -10,10 +11,24 @@ from lamplighter.core.conversation_routing import RouteDeps, route
 from lamplighter.core.next_move import is_stop
 from lamplighter.core.running_sessions import RunningSessions
 from lamplighter.core.session_roots import SessionRoots
-from lamplighter.ports import Channel, EventLog, Failure, Inbound, Inbox, session_id_for
+from lamplighter.ports import (
+    Channel,
+    EventLog,
+    Failure,
+    Inbound,
+    Inbox,
+    WorkspaceAsk,
+    WorkspaceRequest,
+    session_id_for,
+    session_workspace_id,
+)
 
 NEW_SESSION = "New session."
 NOT_OPEN = "That question is not open. This press changed nothing."
+CODE_USAGE = (
+    "Write /code, then a repository's name from your settings, then the task,"
+    " as in: /code notes-app Add a dark mode."
+)
 _TAKEN = ("message", "approval_answer")
 _log = logging.getLogger(__name__)
 
@@ -110,9 +125,13 @@ async def take_from_chat(inbound: Inbound, intake: ChatIntake) -> Failure | None
     """Handle one message from a chat: a command, or a message routed and saved.
 
     `/new` saves a new current session for the chat, then confirms it, then
-    says so. `/status` answers, then confirms it. Anything else is routed
-    to its session, then saved as `take` saves it. A press of a question
-    that is not open is confirmed, dropped and answered.
+    says so. `/code <repo> <task>` saves a new current session too, whose
+    first message is the task, asking for a copy of the repository, saved
+    as `take` saves it; with no repository or no task it is confirmed and
+    answered with how to write it. `/status` answers, then confirms it.
+    Anything else is routed to its session, then saved as `take` saves
+    it. A press of a question that is not open is confirmed, dropped and
+    answered.
     """
     channel = intake.channel
     if not inbound.sender.verified:
@@ -129,6 +148,8 @@ async def take_from_chat(inbound: Inbound, intake: ChatIntake) -> Failure | None
         await channel.ack(inbound.native_id)
         await intake.tell(NEW_SESSION)
         return None
+    if inbound.kind == "command" and inbound.command == "code":
+        return await _start_coding(inbound, intake)
     if inbound.kind == "command" and inbound.command == "status":
         await intake.tell(await intake.status())
         await channel.ack(inbound.native_id)
@@ -144,6 +165,44 @@ async def take_from_chat(inbound: Inbound, intake: ChatIntake) -> Failure | None
     if isinstance(steered, Failure):
         return steered
     return await take(steered, intake.inbox, channel, intake.running, intake.wake)
+
+
+async def _start_coding(inbound: Inbound, intake: ChatIntake) -> Failure | None:
+    # The session and its copy are worked out from the message, so the same
+    # command given again after a kill names the same ones, and the inbox
+    # keeps its row once. Whether the repository is in your settings is
+    # for the coding lane to say, as it is for every coding session.
+    words = inbound.text.split(None, 2)
+    if len(words) < 3:
+        await intake.channel.ack(inbound.native_id)
+        await intake.tell(CODE_USAGE)
+        return None
+    repo, task = words[1], words[2]
+    fresh = session_id_for(inbound.channel, inbound.native_id)
+    saved = await intake.routes.conversations.set_current(
+        inbound.channel, inbound.conversation, fresh
+    )
+    if isinstance(saved, Failure):
+        return saved
+    request = WorkspaceRequest(
+        repo=repo,
+        base=None,
+        head=None,
+        mode="code",
+        pull=None,
+        private=inbound.private,
+        head_is_own=True,
+        job=None,
+    )
+    first = dataclasses.replace(
+        inbound,
+        conversation=fresh,
+        kind="message",
+        text=task,
+        command=None,
+        workspace=WorkspaceAsk(session_workspace_id(fresh), request),
+    )
+    return await take(first, intake.inbox, intake.channel, intake.running, intake.wake)
 
 
 async def run_chat_intake(intake: ChatIntake) -> Failure | None:

@@ -63,10 +63,12 @@ from lamplighter.ports.derived_ids import (
     not_taken_out_id,
     out_id_for,
     session_id_for,
+    session_workspace_id,
     shadow_session_id,
     span_id_for,
     sub_session_id,
     trace_id_for,
+    turned_away_out_id,
     workspace_notice_out_id,
 )
 from lamplighter.ports.effect_check import (
@@ -512,6 +514,8 @@ __all__ = [
     "shadow_session_id",
     "not_taken_out_id",
     "session_id_for",
+    "session_workspace_id",
+    "turned_away_out_id",
     "sub_session_id",
     "approval_code",
     "read_jobs_file",

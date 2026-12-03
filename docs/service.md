@@ -28,6 +28,7 @@ Only the account in `owner.toml` is answered. Messages from anyone else are drop
 |---|---|
 | A message | It goes to your current session, or to the session of the message you reply to |
 | `/new` | A new session, from your next message on |
+| `/code <repo> <task>` | A new coding session, as `/new` makes one, whose first message is the task, in a copy of the repository named `<repo>` in your code settings. Your next messages go to it. With no code settings, or a name not in them, it is refused and takes no more messages: each message after is answered that it was not read, until `/new` or another `/code` |
 | `/status` | The status text |
 | `/stop` | Stops the run that is working |
 

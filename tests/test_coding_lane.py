@@ -5,18 +5,15 @@ import dataclasses
 from pathlib import Path
 
 from lamplighter.adapters.in_memory import InMemoryWorkspace
-from lamplighter.app.service import ServiceStores, run_service
+from lamplighter.app.service import run_service
 from lamplighter.app.worker_lanes import WorkerLanes, working_sessions
 from lamplighter.core import NO_CODE_SETTINGS
 from lamplighter.core.coding_start import CopyDeps, CopyParts
 from lamplighter.core.harness_texts import STOPPED_NOTICE
 from lamplighter.core.session_lanes import CHAT_LANE, CODE_LANE, Lane
 from lamplighter.ports import (
-    Accepted,
     Action,
     Failure,
-    Inbound,
-    Inbox,
     InboxEntry,
     SubRunOrigin,
     WorkspaceHandle,
@@ -239,55 +236,19 @@ def test_the_sessions_working_for_a_channel_come_chat_lane_first(
     assert both == ("sess-b", "sess-a")
 
 
-class CodingAsks:
-    """An inbox whose "Code this." messages ask for a copy. Satisfies Inbox."""
-
-    def __init__(self, inner: Inbox) -> None:
-        self._inner = inner
-
-    async def accept(self, inbound: Inbound) -> Accepted | Failure:
-        if inbound.kind == "message" and inbound.text == "Code this.":
-            inbound = dataclasses.replace(inbound, workspace=ASK)
-        return await self._inner.accept(inbound)
-
-    async def pending(self) -> tuple[InboxEntry, ...] | Failure:
-        return await self._inner.pending()
-
-    async def mark_routed(
-        self, inbox_id: int, session_id: str, seq: int
-    ) -> None | Failure:
-        return await self._inner.mark_routed(inbox_id, session_id, seq)
-
-    async def session_of(self, channel: str, native_id: str) -> str | None | Failure:
-        return await self._inner.session_of(channel, native_id)
-
-
 def test_the_service_answers_a_coding_session_while_a_chat_s_call_is_out(
     short_tmp: Path,
 ) -> None:
     made = served(short_tmp, held=True)
-    opened = made.parts.open_stores
-
-    def open_stores(at: Path) -> ServiceStores | Failure:
-        stores = opened(at)
-        if isinstance(stores, Failure):
-            return stores
-        inbox = CodingAsks(stores.stores.inbox)
-        return dataclasses.replace(
-            stores, stores=dataclasses.replace(stores.stores, inbox=inbox)
-        )
-
-    parts = dataclasses.replace(made.parts, open_stores=open_stores)
     refusal = f"This coding session cannot work in its copy: {NO_CODE_SETTINGS}"
 
     async def scene() -> int:
-        running = asyncio.ensure_future(run_service(made.config, parts))
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
         made.api.message("Hello.")
         await until(lambda: made.model.begun == 1, "call the model")
         # A new session, whose first message asks for a copy. With coding
         # off, the coding lane refuses it while the chat's call is still out.
-        made.api.message("/new")
-        made.api.message("Code this.")
+        made.api.message("/code shop Code this.")
         # Two sends to Telegram are a second apart on the clock.
         await until_in_time(
             lambda: bool(sent_starting(made.api, refusal)), made.clock, "refuse"

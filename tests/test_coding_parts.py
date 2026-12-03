@@ -14,7 +14,8 @@ from lamplighter.app.config import Config
 from lamplighter.app.config_record import config_record
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.service import ServiceStores, run_service
-from lamplighter.core import UPCASTERS, CodingLimits
+from lamplighter.core import NO_CODE_SETTINGS, UPCASTERS, CodingLimits
+from lamplighter.core.coding_refusal import TURNED_AWAY
 from lamplighter.core.event_types import TOOL_RESULT
 from lamplighter.ports import (
     RUN_STARTED,
@@ -34,6 +35,8 @@ from lamplighter.ports import (
     WorkspaceHandle,
     WorkspaceRequest,
     config_record_id,
+    from_stored,
+    session_workspace_id,
 )
 from tests.config_kit import loaded
 from tests.fake_clock import FakeClock
@@ -217,7 +220,25 @@ def coding_served(
     git_said: str | None = None,
     choose: Choose = answers,
 ) -> CodingServed:
-    made = served(folder, choose)
+    coded = coding_on(served(folder, choose), copies, git_said)
+    made = coded.served
+    opened = made.parts.open_stores
+
+    def open_stores(at: Path) -> ServiceStores | Failure:
+        stores = opened(at)
+        if isinstance(stores, Failure):
+            return stores
+        inbox = AskingInbox(stores.stores.inbox, request)
+        return dataclasses.replace(
+            stores, stores=dataclasses.replace(stores.stores, inbox=inbox)
+        )
+
+    parts = dataclasses.replace(made.parts, open_stores=open_stores)
+    return dataclasses.replace(coded, served=dataclasses.replace(made, parts=parts))
+
+
+def coding_on(made: Served, copies: Path, git_said: str | None = None) -> CodingServed:
+    """Give the service with coding on, its copies under `copies`."""
     shown, private = Builds(made.clock), Builds(made.clock)
 
     def tooling(
@@ -232,17 +253,6 @@ def coding_served(
         del blobs
         return private(config, handle)
 
-    opened = made.parts.open_stores
-
-    def open_stores(at: Path) -> ServiceStores | Failure:
-        stores = opened(at)
-        if isinstance(stores, Failure):
-            return stores
-        inbox = AskingInbox(stores.stores.inbox, request)
-        return dataclasses.replace(
-            stores, stores=dataclasses.replace(stores.stores, inbox=inbox)
-        )
-
     coding = CodingBuild(
         workspace=InMemoryWorkspace(copies, REPOS, {"shop": CODE_RULES}),
         rules={"shop": CODE_RULES},
@@ -251,7 +261,7 @@ def coding_served(
         private_tooling=private_tooling,
         git_problem=lambda: said(git_said),
     )
-    parts = dataclasses.replace(made.parts, coding=coding, open_stores=open_stores)
+    parts = dataclasses.replace(made.parts, coding=coding)
     return CodingServed(dataclasses.replace(made, parts=parts), shown, private)
 
 
@@ -279,6 +289,54 @@ def test_the_service_runs_a_coding_session_on_its_copy_s_tools(
     # Each run's wall is the copy's, as its executor records it.
     walls = [event.payload["wall"] for event in runs_started(made.folder)]
     assert walls == [tooling.executor.wall()] * 2
+
+
+def test_code_on_telegram_starts_a_session_in_a_copy_of_the_repository(
+    short_tmp: Path, tmp_path: Path
+) -> None:
+    coded = coding_on(served(short_tmp), tmp_path / "copies")
+    made = coded.served
+
+    async def scene() -> int:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        made.api.message("/code shop Add a discount.")
+        await until(lambda: bool(sent_starting(made.api, "Answer 1.")), "answer")
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scene()) == 0
+    (started,) = runs_started(made.folder)
+    asked = from_stored(WorkspaceAsk, started.payload["asked"])
+    assert asked.request.repo == "shop" and asked.request.mode == "code"
+    assert asked.workspace_id == session_workspace_id(started.session_id)
+    (tooling,) = coded.shown.made
+    assert started.payload["wall"] == tooling.executor.wall()
+
+
+def test_after_a_refused_code_a_message_is_told_it_was_not_read(
+    short_tmp: Path,
+) -> None:
+    made = served(short_tmp)
+    refusal = f"This coding session cannot work in its copy: {NO_CODE_SETTINGS}"
+
+    async def scene() -> int:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        made.api.message("/code shop Add a discount.")
+        await until(lambda: bool(sent_starting(made.api, refusal)), "refuse")
+        # The refused session is the chat's current one.
+        made.api.message("Hello again.")
+        await until_in_time(
+            lambda: bool(sent_starting(made.api, TURNED_AWAY)), made.clock, "tell"
+        )
+        made.api.message("/new")
+        made.api.message("Hello.")
+        await until_in_time(
+            lambda: bool(sent_starting(made.api, "Answer 1.")), made.clock, "answer"
+        )
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scene()) == 0
 
 
 def variant_answers(request: ModelRequest) -> ScriptedReply:

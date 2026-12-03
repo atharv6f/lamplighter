@@ -10,6 +10,7 @@ import pytest
 from lamplighter.adapters import ScriptedReply, ScriptedTool, ScriptedTools
 from lamplighter.adapters.in_memory import InMemoryWorkspace
 from lamplighter.adapters.made_up_world import MadeUpWorld, WorldTools
+from lamplighter.core.coding_refusal import TURNED_AWAY
 from lamplighter.core.coding_spec import CodingLimits, coding_spec
 from lamplighter.core.coding_start import (
     RETRY_AFTER,
@@ -55,6 +56,7 @@ from lamplighter.ports import (
     WorkspaceRequest,
     inbound_event_id,
     to_plain,
+    turned_away_out_id,
     utc_text,
     workspace_notice_out_id,
 )
@@ -81,7 +83,7 @@ from tests.sub_run_kit import (
     by_run,
 )
 from tests.test_run_turn import FailingOutbox
-from tests.test_service_worker import ASKING, AT_1, AT_2, chat
+from tests.test_service_worker import ASKING, AT_1, AT_2, AT_3, chat
 from tests.test_service_worker import Service as ChatService
 from tests.waiting_clock import JumpingClock
 from tests.workspace_kit import CODE_RULES, REPOS, code_request, ends_with_a_save
@@ -387,22 +389,67 @@ def test_a_copy_that_cannot_be_made_ends_the_rows_with_one_notice(
         row = dataclasses.replace(coding_chat("n1", "sess-a"), workspace=unknown)
         await made.say(row)
         await made.work_until(lambda: bool(made.phone.sent))
-        # A later message of the refused session starts no run elsewhere.
+        # A later message of the refused session starts no run elsewhere,
+        # and a stop after it is used up with no notice, as nothing runs.
         await made.say(chat("n2", "sess-a", "telegram", AT_2))
+        await made.work_until(lambda: False, most_s=60)
+        await made.say(stop_of("s1", "sess-a", AT_3))
         await made.work_until(lambda: False, most_s=60)
 
     asyncio.run(scenario())
-    (notice,) = made.phone.sent
+    notice, turned_away = made.phone.sent
     assert notice.out_id == workspace_notice_out_id("sess-a")
     assert notice.text == refusal(
         "The base or the head is not a commit of the repository."
     )
+    # You are told the later message was not read, as the session may be
+    # your chat's current one.
+    assert turned_away.out_id == turned_away_out_id("sess-a", "telegram", "n2")
+    assert turned_away.text == TURNED_AWAY
     # The session started with no run, so the notice had a channel to go
     # through. Nothing is left pending, and nothing waits.
     assert types_of(asyncio.run(made.events("sess-a"))) == [SESSION_STARTED]
     assert asyncio.run(made.loop.inbox.pending()) == ()
     assert not made.ready.is_ready("sess-a") and made.ready.parked == {}
     assert shown.asked == []
+
+
+def test_a_kill_before_a_turned_away_notice_is_put_loses_neither(
+    tmp_path: Path,
+) -> None:
+    made, _, _, _ = coding_service(tmp_path)
+    unknown = dataclasses.replace(ASK, request=code_request(base="no-such-branch"))
+    enqueue = made.loop.outbox.enqueue
+    failing = [
+        Failure(kind="unavailable", effect="none", message="Made-up.", source="t")
+    ]
+
+    async def failing_once(row: Outbound) -> Failure | None:
+        if failing and row.text == TURNED_AWAY:
+            return failing.pop()
+        return await enqueue(row)
+
+    async def scenario() -> object:
+        row = dataclasses.replace(coding_chat("n1", "sess-a"), workspace=unknown)
+        await made.say(row)
+        await made.work_until(lambda: bool(made.phone.sent))
+        # The store fails as the notice is put, as a kill there would leave
+        # it: the worker ends, and the message is still pending.
+        made.loop.outbox.enqueue = failing_once  # type: ignore[method-assign]  # see above
+        await made.say(chat("n2", "sess-a", "telegram", AT_2))
+        ended = await made.worker.run()
+        pending = await made.loop.inbox.pending()
+        assert not isinstance(pending, Failure) and len(pending) == 1
+        # Started again, the next worker tells you, once.
+        await made.work_until(lambda: len(made.phone.sent) == 2)
+        return ended
+
+    assert isinstance(asyncio.run(scenario()), Failure)
+    assert notices(made) == [
+        refusal("The base or the head is not a commit of the repository."),
+        TURNED_AWAY,
+    ]
+    assert asyncio.run(made.loop.inbox.pending()) == ()
 
 
 def test_with_no_code_settings_a_coding_session_is_refused(tmp_path: Path) -> None:
@@ -579,9 +626,9 @@ def test_a_session_whose_copy_is_gone_is_told_once_and_closed(tmp_path: Path) ->
 
     asyncio.run(scenario())
     # The closed session asks for its copy no more: the third message is
-    # used up with no create and no second notice.
+    # used up with no create, and you are told it was not read.
     assert len(workspace.tried_at) == 2
-    assert notices(made) == [refusal("Made-up gone.")]
+    assert notices(made) == [refusal("Made-up gone."), TURNED_AWAY]
     assert asyncio.run(made.loop.inbox.pending()) == ()
     assert len(runs_started(asyncio.run(made.events("sess-a")))) == 1
 
@@ -708,7 +755,10 @@ def test_four_failed_creates_end_an_open_run_and_close_its_session(
     assert ends_of(events) == [("failed", "workspace")]
     assert len(runs_started(events)) == 1
     assert said(made, closing("Made-up fault 3.")) == 1
-    assert not any(text.startswith("This coding session") for text in notices(made))
+    # No notice says the session cannot have its copy, as its run's end
+    # said so: only that the message after it was not read.
+    told = [text for text in notices(made) if text.startswith("This coding session")]
+    assert told == [TURNED_AWAY]
     assert asyncio.run(made.loop.inbox.pending()) == ()
 
 

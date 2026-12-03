@@ -23,6 +23,7 @@ from lamplighter.ports import (
     Failure,
     InboxEntry,
     Outbound,
+    turned_away_out_id,
     workspace_notice_out_id,
 )
 
@@ -30,6 +31,10 @@ from lamplighter.ports import (
 # closed by that end, as one with no run is closed by its notice.
 _CLOSED_DETAIL = "workspace"
 _TAKES_NO_MORE = "It takes no more messages: start a new session."
+TURNED_AWAY = (
+    "This coding session cannot work in its copy, so it did not read your"
+    f" message. {_TAKES_NO_MORE}"
+)
 
 
 def refusal_end(message: str) -> EndRun:
@@ -81,6 +86,33 @@ async def refuse_rows(
     queued = await deps.outbox.enqueue(notice)
     if queued is not None:
         return queued
+    return await use_up_rows(session_id, events, rows, deps)
+
+
+async def turn_away_rows(
+    session_id: str,
+    events: Sequence[Event],
+    rows: Sequence[InboxEntry],
+    deps: Deps,
+) -> Failure | None:
+    """Tell you of each message a closed session does not read, then use up its rows.
+
+    The notices go first, each with an id from its message: a kill before
+    the rows are used up puts the same notices again, which the outbox
+    keeps once. A stop or a press gets none, as there is no run for it.
+    """
+    for row in rows:
+        if row.inbound.kind != "message":
+            continue
+        out_id = turned_away_out_id(
+            session_id, row.inbound.channel, row.inbound.native_id
+        )
+        notice = Outbound(
+            out_id=out_id, session_id=session_id, kind="notice", text=TURNED_AWAY
+        )
+        queued = await deps.outbox.enqueue(notice)
+        if queued is not None:
+            return queued
     return await use_up_rows(session_id, events, rows, deps)
 
 
