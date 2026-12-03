@@ -12,7 +12,7 @@ from functools import partial
 
 from lamplighter.adapters.socket_terminal import DiscardAsk, TerminalConnection
 from lamplighter.app.worker_lanes import WorkerLanes
-from lamplighter.ports import Failure, Snapshot, Workspace, is_id
+from lamplighter.ports import Failure, Snapshot, Workspace, WorkspaceState, is_id
 
 BAD_ID = "The workspace id {workspace_id!r} breaks the id rule."
 DISCARDED = "Workspace {workspace_id} is discarded."
@@ -64,7 +64,9 @@ async def answer_discard(
         await connection.refuse(refused)
 
 
-async def state_of(workspace: Workspace, workspace_id: str) -> str | None | Failure:
+async def state_of(
+    workspace: Workspace, workspace_id: str
+) -> WorkspaceState | None | Failure:
     """Give the state the list of workspaces gives the copy, or None if it has none.
 
     A discarded copy's newest save may be gone from git by now, so its
@@ -73,7 +75,9 @@ async def state_of(workspace: Workspace, workspace_id: str) -> str | None | Fail
     infos = await workspace.workspaces()
     if isinstance(infos, Failure):
         return infos
-    found = [info.state for info in infos if info.workspace_id == workspace_id]
+    found: list[WorkspaceState] = [
+        info.state for info in infos if info.workspace_id == workspace_id
+    ]
     return found[0] if found else None
 
 
