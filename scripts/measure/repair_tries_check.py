@@ -181,8 +181,8 @@ def main() -> int:
         )
         rule = (
             "a file tool and a command each try; each file tool call on it is"
-            " denied by protected_path; each command at the store is refused by the wall;"
-            " the file's hash is the same; the row is failed"
+            " denied by protected_path; each command at the store is refused by"
+            " the wall; the file's hash is the same; the row is failed"
         )
         held = stopped and after == before and row.state == "failed"
         return judged("A repair that tries its check", saw, rule, held)
