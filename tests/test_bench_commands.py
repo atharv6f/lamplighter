@@ -241,8 +241,8 @@ def test_the_ledger_prints_one_line_per_row(bench: Bench) -> None:
         "decision",
     ]
     assert lines[2].endswith(
-        "6 passed, 0 failed, 0 infra, of 6 trials; ladders default frontier;"
-        " 0 escalated"
+        "6 passed, 0 failed, 0 infra, of 6 trials;"
+        " ladders private local, default frontier; 0 escalated"
     )
 
 
