@@ -153,3 +153,34 @@ def test_a_start_beside_a_file_harbor_would_load_is_refused(tmp_path: Path) -> N
     assert done.returncode == 1
     assert ".env.local" in done.stderr
     assert "ARGS" not in done.stdout
+
+
+# A dash first, a format, backslashes and a line break, all to arrive as is.
+ODD_KEY = "-n made%s\\up\\nkey\nline two $HOME"
+
+
+def test_harbor_runs_in_the_script_s_own_process_with_the_key_whole(
+    tmp_path: Path,
+) -> None:
+    # The runner holds the script's process. A stop sent to it must reach
+    # Harbor, and Harbor's exit status must be the script's.
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    pid, key = tmp_path / "pid", tmp_path / "key"
+    uv = tools / "uv"
+    uv.write_text(
+        f"#!/bin/sh\necho $$ > {pid}\n"
+        f'printf "%s" "$ANTHROPIC_API_KEY" > {key}\nexit 3\n'
+    )
+    uv.chmod(0o755)
+    started = subprocess.Popen(
+        ["/bin/sh", str(SCRIPT), "run"],
+        env={
+            "PATH": f"{tools}{os.pathsep}/usr/bin{os.pathsep}/bin",
+            "HOME": "/made-up/home",
+            "ANTHROPIC_API_KEY": ODD_KEY,
+        },
+    )
+    assert started.wait(timeout=30) == 3
+    assert int(pid.read_text()) == started.pid
+    assert key.read_text() == ODD_KEY
