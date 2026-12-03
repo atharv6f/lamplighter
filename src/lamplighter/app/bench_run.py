@@ -40,6 +40,7 @@ from lamplighter.bench import (
     rule_hash,
     run_set,
 )
+from lamplighter.core import route_for
 from lamplighter.ports import (
     DecisionBody,
     DecisionRow,
@@ -452,9 +453,13 @@ def _ladders(config: Config) -> tuple[ConfigLadder, ...]:
 def _pace(parts: BenchParts, config: Config) -> int:
     # A server on this Mac runs only its own number of requests at once and
     # queues the rest, and a trial waiting there spends its seconds idle.
-    # The settings refuse a model no route names, so each one is on a ladder.
+    # A trial is never private, so a model only a private route names is
+    # never asked and does not slow the trials.
+    ladder = route_for(config.routes, private=False).models
     local = [
-        e.profile.concurrent_requests for e in config.models if e.local is not None
+        e.profile.concurrent_requests
+        for e in config.models
+        if e.local is not None and e.name in ladder
     ]
     return min([parts.settings.concurrent_trials, *local])
 

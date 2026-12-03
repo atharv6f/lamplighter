@@ -34,10 +34,9 @@ cache_write = 5_000_000
 output = 20_000_000
 
 # The model on this Mac, served on 127.0.0.1 by scripts/local_model.sh.
-# TODO: the bake-off has not chosen it yet. Its choice row names the
-# server, the model and the weights' hash; copy them here, and into
-# lamplighter.toml with a private route, before a run set of this file
-# is worth running. Until then the start script refuses these weights.
+# The bake-off chose it on 3 December 2026: llama.cpp b12835 with
+# Qwen3.6-35B-A3B at Q4_K_M, from lmstudio-community's GGUF files. The
+# weights are the file whose hash is below; the start script refuses others.
 [[models]]
 name = "local"
 adapter = "openai_chat"
@@ -49,13 +48,20 @@ tool_calls = true
 cache_hints = 0
 count_error_permille = 0
 concurrent_requests = 2
-weights_sha256 = "0000000000000000000000000000000000000000000000000000000000000000"
-server = "llama.cpp b12826"
-server_dir = "~/lamplighter-models/server"
+weights_sha256 = "4ac6a06bce551257267f49ad2226f8671a22519ccc1a4dde9d5b433d1f2a410d"
+server = "llama.cpp b12835"
+server_dir = "~/lamplighter-models/llama.cpp-b12835"
 count = "llama_cpp"
 call_markers = ["<tool_call>", "<function="]
 
-# One route: the model on this Mac first, then the frontier model.
+# A private session's calls stay on this Mac. If no model here can take
+# one, the run stops and says so; it never moves to the frontier model.
+[[routes]]
+id = "private"
+when = "private"
+models = ["local"]
+
+# Every other run: the model on this Mac first, then the frontier model.
 [[routes]]
 id = "default"
 when = "always"
