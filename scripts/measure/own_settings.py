@@ -19,6 +19,9 @@ _FOLDER_LINES = (
     ('scratch_dir = "~/Library/Caches/Lamplighter-checks"', "check-scratch"),
     ('own_dir = "~/.config/lamplighter"', "own"),
 )
+# The spans of a measurement go under a project of their own, so they
+# never mix with your runs' if your Phoenix is up.
+_PROJECT_LINE = ('project = "lamplighter"', 'project = "lamplighter-measure"')
 # Every command runs without a question, so a measurement needs no one at
 # the keyboard. The wall still holds each command in the work folder.
 ALLOW_COMMANDS = """
@@ -39,6 +42,17 @@ class Own:
     work: Path
 
 
+def replaced_once(text: str, line: str, new: str) -> str:
+    """Put `new` in place of the one `line` of the repo's settings text.
+
+    Stops the measurement when the line is not there exactly once, so a
+    change to `lamplighter.toml` cannot leave a folder of yours in place.
+    """
+    if text.count(line) != 1:
+        raise SystemExit(f"lamplighter.toml no longer holds the line {line}")
+    return text.replace(line, new)
+
+
 def own_settings(root: Path, rules: str = ALLOW_COMMANDS) -> Own:
     """Write the settings in `root/settings`, make the folders, and give them.
 
@@ -51,12 +65,11 @@ def own_settings(root: Path, rules: str = ALLOW_COMMANDS) -> Own:
     root = root.resolve()
     text = SETTINGS.read_text()
     for line, name in _FOLDER_LINES:
-        if text.count(line) != 1:
-            raise SystemExit(f"lamplighter.toml no longer holds the line {line}")
         folder = root / name
         folder.mkdir(mode=0o700)
         key = line.split(" = ")[0]
-        text = text.replace(line, f'{key} = "{folder}"')
+        text = replaced_once(text, line, f'{key} = "{folder}"')
+    text = replaced_once(text, *_PROJECT_LINE)
     (root / "settings").mkdir(mode=0o700)
     settings = root / "settings" / "lamplighter.toml"
     settings.write_text(text + rules)

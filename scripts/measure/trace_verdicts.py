@@ -29,9 +29,8 @@ import httpx
 
 from lamplighter.adapters.in_memory import InMemoryTraceCursor
 from lamplighter.adapters.phoenix import PhoenixSink
-from lamplighter.adapters.sqlite import SqliteEventLog, open_database
 from lamplighter.adapters.system_clock import SystemClock
-from lamplighter.core import UPCASTERS, TraceProjector
+from lamplighter.core import TraceProjector
 from lamplighter.core.span_names import (
     CHECK_ID,
     CHECK_OUTCOME,
@@ -41,7 +40,8 @@ from lamplighter.core.span_names import (
 from lamplighter.ports import RUN_STARTED, Event, Failure
 from scripts.measure.chat_session import chat
 from scripts.measure.own_settings import own_settings
-from scripts.measure.session_cost import MOST_RECORD_BYTES, spent
+from scripts.measure.session_cost import spent
+from scripts.measure.store_reading import read_session
 from scripts.measure.verdict import judged
 from tests.phoenix_process import running_phoenix
 from tests.projector_kit import ListedLog
@@ -50,22 +50,6 @@ SESSION = "measure-trace-verdicts"
 ASK = "With write_file, write the file note.txt with the one line: Water the plants."
 CHECK_KEYS = (CHECK_OUTCOME, CHECK_STRENGTH, CHECK_ID)
 PROJECT = "lamplighter"
-
-
-def read_session(store: Path, session: str) -> tuple[Event, ...]:
-    """Give the session's events from the store's database, writing nothing."""
-    connection = open_database(store / "state.db", 5.0)
-    if isinstance(connection, Failure):
-        raise SystemExit(connection.message)
-    try:
-        events = asyncio.run(
-            SqliteEventLog(connection, UPCASTERS, MOST_RECORD_BYTES).read(session, 0)
-        )
-    finally:
-        connection.close()
-    if isinstance(events, Failure):
-        raise SystemExit(events.message)
-    return events
 
 
 def sent(url: str, events: Sequence[Event]) -> None:
