@@ -357,6 +357,17 @@ def test_the_records_numbers_are_the_runs_summary(tmp_path: Path) -> None:
     assert record.least_micro_dollars == record.micro_dollars
 
 
+def test_a_failed_call_keeps_what_the_run_spent_before_it(tmp_path: Path) -> None:
+    # The outage has no price, so the run's cost is not known, but the reply
+    # before it was billed: the record keeps that for the money stop.
+    trial = Trial(tmp_path)
+    record = trial.run(playing(SHELL, ScriptedBreak((), OUTAGE)))
+    summary = run_summary(saved_events(trial))
+    assert summary is not None and summary.least_micro_dollars > 0
+    assert record.micro_dollars is None
+    assert record.least_micro_dollars == summary.least_micro_dollars
+
+
 def test_the_one_message_comes_from_the_bench(tmp_path: Path) -> None:
     trial = Trial(tmp_path)
     trial.run(playing(DONE))
@@ -422,6 +433,7 @@ def test_a_run_set_at_its_budget_makes_no_model_call(tmp_path: Path) -> None:
     assert (record.gradable, record.infra_reason) == (False, "budget_reached")
     assert model.requests == [] and trial.happened == []
     assert record.portable_config_id is None and record.micro_dollars == 0
+    assert record.least_micro_dollars == 0
 
 
 def test_a_trial_whose_cost_is_unknown_still_counts_what_it_spent(

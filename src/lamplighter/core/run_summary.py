@@ -31,11 +31,13 @@ class RunSummary:
     costs never takes a part for the whole. `least_micro_dollars` is what
     the replies with a price cost: the least the run spent, which a money
     stop adds up. A reply with no price may be a call to a local model, or
-    one that failed before it was billed. `models_called` are
-    the names of the models it asked, in the order it first asked each.
-    `escalated` says it moved up its ladder on a signal and then asked the
-    model it moved to. `output_fault` is what the adapter's end checks
-    found in its last reply, such as `call_markup`, or None.
+    one that failed before it was billed.
+
+    `models_called` are the names of the models it asked, in the order it
+    first asked each. `escalated` says it moved up its ladder on a signal
+    and then asked the model it moved to. `output_fault` is what the
+    adapter's end checks found in its last reply, such as `call_markup`,
+    or None.
     """
 
     run_id: str
