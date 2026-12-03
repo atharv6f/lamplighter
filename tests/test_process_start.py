@@ -26,9 +26,18 @@ FIXED_PROGRAMS = {
     "app/keep_awake.py": {"/usr/bin/caffeinate"},
     "adapters/keychain.py": {"/usr/bin/security"},
     "app/launchd.py": {"/bin/launchctl", "git", "uv"},
+    "app/open_url.py": {"/usr/bin/open"},
     "app/screen_env.py": {"uv"},
     "app/screen_python.py": {"/usr/bin/env"},
 }
+# Files that start a connector server's own command, which your mapping
+# file names: the launcher puts the server's wall in front of it, and the
+# bench's made-up server, which signs in to nothing, runs as the bench runs.
+SERVER_STARTS = {"adapters/mcp_stdio.py"}
+# The file that starts the git your `[code]` table names, for a
+# copy's own steps outside its wall: each call's words are the adapter's,
+# so no command the model wrote reaches it.
+CODE_STARTS = {"adapters/git_workspace/stage_git.py"}
 # The starts whose first word can be read: a list written in the call.
 NAMED_STARTS = {"subprocess.run", "subprocess.Popen"}
 OS_STARTS = {"fork", "forkpty", "posix_spawn", "posix_spawnp", "system", "popen"}
@@ -54,6 +63,14 @@ def os_calls(tree: ast.AST) -> set[str]:
         and node.value.id == "os"
         and (node.attr in OS_STARTS or node.attr.startswith(("exec", "spawn")))
     }
+
+
+def async_starts(tree: ast.AST) -> bool:
+    """Say whether a file starts a process through asyncio."""
+    return any(
+        isinstance(node, ast.Attribute) and node.attr.startswith("create_subprocess")
+        for node in ast.walk(tree)
+    )
 
 
 def sources() -> dict[str, ast.AST]:
@@ -95,9 +112,16 @@ def test_only_the_runner_and_the_files_of_fixed_programs_start_a_process() -> No
     starters = {
         name
         for name, tree in sources().items()
-        if {m.split(".")[0] for m in modules_imported(tree)} & STARTS or os_calls(tree)
+        if {m.split(".")[0] for m in modules_imported(tree)} & STARTS
+        or os_calls(tree)
+        or async_starts(tree)
     }
-    assert starters == {"adapters/command_run.py", *FIXED_PROGRAMS}
+    assert starters == {
+        "adapters/command_run.py",
+        *FIXED_PROGRAMS,
+        *SERVER_STARTS,
+        *CODE_STARTS,
+    }
 
 
 def test_a_file_of_fixed_programs_starts_only_the_programs_it_names() -> None:
@@ -127,6 +151,9 @@ def test_the_checks_see_an_import_and_a_call_written_each_way() -> None:
     assert "subprocess" in modules_imported(seen)
     assert RUNNER in modules_imported(seen)
     assert os_calls(seen) == {"execv", "posix_spawn"}
+    assert async_starts(ast.parse("await asyncio.create_subprocess_exec('a')"))
+    assert async_starts(ast.parse("await asyncio.create_subprocess_shell('a')"))
+    assert not async_starts(ast.parse("asyncio.subprocess.PIPE"))
     starts = ast.parse(
         "subprocess.run(['git', 'status'])\n"
         "subprocess.run([program, 'x'])\n"

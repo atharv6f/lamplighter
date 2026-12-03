@@ -69,7 +69,7 @@ def apply_change(
     keeps, which takes in a skill's header and a description's length.
     """
     problem = (
-        _target_problem(parent, change, tools)
+        _target_problem(parent, change.surface, change.target, tools)
         or _parent_problem(parent, change)
         or _same_problem(parent, change)
         or _size_problem(parent, change)
@@ -81,21 +81,33 @@ def apply_change(
     return child if refused is None else refused
 
 
-def _target_problem(parent: JsonObject, change: Change, tools: Set[str]) -> str | None:
-    if change.surface != "skill":
-        known = change.target in tools
-        return None if known else f"the code has no tool named {change.target!r}"
-    bad_name = name_problem(change.target)
+def refused_target(
+    parent: JsonObject, surface: ChangedSurface, target: str, tools: Set[str]
+) -> Failure | None:
+    """Say why no change of this surface may go to this target, or None if one may.
+
+    It is the first rule `apply_change` checks. A command checks it before
+    it pays for a model to write a change that could only be refused.
+    """
+    problem = _target_problem(parent, surface, target, tools)
+    return None if problem is None else _refused(problem)
+
+
+def _target_problem(
+    parent: JsonObject, surface: ChangedSurface, target: str, tools: Set[str]
+) -> str | None:
+    if surface != "skill":
+        known = target in tools
+        return None if known else f"the code has no tool named {target!r}"
+    bad_name = name_problem(target)
     if bad_name is not None:
         return f"the skill target: {bad_name}"
     skills = cast(Mapping[str, Mapping[str, Mapping[str, str]]], parent["skills"])
-    files = skills.get(change.target, {}).get("files", {})
+    files = skills.get(target, {}).get("files", {})
     # The new skill is one SKILL.md, so a skill with references would lose
     # them: a change to more than one file, which only you may make.
     if set(files) - {SKILL_FILE}:
-        return (
-            f"the skill {change.target} has reference files, so only you may change it"
-        )
+        return f"the skill {target} has reference files, so only you may change it"
     return None
 
 
