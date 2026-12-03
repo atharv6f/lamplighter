@@ -43,7 +43,14 @@ from lamplighter.app.bench_trial import (
 from lamplighter.app.chat import Tooling, chat, run_spec
 from lamplighter.app.config import Config, load_config
 from lamplighter.app.config_record import config_record
-from lamplighter.app.main import builtin_tooling, chat_parts, trial_parts, trial_store
+from lamplighter.app.main import (
+    bench_fakes,
+    bench_links,
+    builtin_tooling,
+    chat_parts,
+    trial_parts,
+    trial_store,
+)
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.work_bounds import MOST_DEPTH, MOST_ENTRIES, MOST_STATED_BYTES
 from lamplighter.bench import Tokens, TrialRecord, read_record, record_text
@@ -181,6 +188,9 @@ class Trial:
             (self.folder / "box" / made).mkdir(parents=True)
         self.export_fails = False
         self.closed: list[str] = []
+        # The task's own folder, with no connectors unless a test adds them.
+        self.task = tmp_path / "task"
+        self.task.mkdir()
 
     @property
     def work(self) -> Path:
@@ -198,6 +208,7 @@ class Trial:
             budget_micro_dollars=BUDGET,
             planned_portable_id="",
             planned_revision=REVISION,
+            task_folder=self.task,
         )
         made = dataclasses.replace(made, **changes)  # type: ignore[arg-type]
         if not made.planned_portable_id:
@@ -250,6 +261,8 @@ class Trial:
                 {entry.name: model for entry in config.models}, {}, close
             ),
             protected=("/made-up/bench/ledger.jsonl", "/made-up/bench/run_sets"),
+            fakes=bench_fakes(),
+            links=bench_links,
         )
 
     def _noted(self, made: TrialStore):  # noqa: ANN202 - the export's own type

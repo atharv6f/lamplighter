@@ -14,15 +14,16 @@ import sqlite3
 import sys
 import tempfile
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from datetime import date
 from pathlib import Path
 from secrets import randbelow
-from typing import TextIO
+from typing import TextIO, cast
 
 import httpx
 
 from lamplighter.adapters import (
+    FakeBroker,
     FileBlobStore,
     FileConfigStore,
     FileLedger,
@@ -107,6 +108,7 @@ from lamplighter.app.bakeoff import BakeoffParts
 from lamplighter.app.bakeoff_command import add_bakeoff_parts, bakeoff_command
 from lamplighter.app.bakeoff_measure import MeasureParts
 from lamplighter.app.bench_commands import add_bench_parts, bench_command
+from lamplighter.app.bench_connectors import BenchFakes, TrialLinks
 from lamplighter.app.bench_parts import BenchParts
 from lamplighter.app.bench_settings import (
     BenchSettings,
@@ -218,6 +220,7 @@ from lamplighter.ports import (
     BlobStore,
     Check,
     Clock,
+    ConnectorServer,
     Event,
     EventLog,
     Executor,
@@ -228,6 +231,7 @@ from lamplighter.ports import (
     SecretStore,
     ServerTransport,
     SignIn,
+    StdioServer,
     ToolEntry,
     ToolProvider,
     TraceCursor,
@@ -1577,7 +1581,66 @@ def trial_parts(key: Secret, revision: str) -> TrialParts:
         tools=tools,
         models=models,
         protected=(str(folder / "ledger.jsonl"), str(folder / "run_sets")),
+        fakes=bench_fakes(),
+        links=bench_links,
     )
+
+
+def bench_fakes() -> BenchFakes:
+    """Give where the bench's made-up connector servers are, run by this Python."""
+    return BenchFakes(
+        sys.executable, BENCH / "connectors", REPO_ROOT / "examples" / "connectors"
+    )
+
+
+def bench_links(servers: tuple[ConnectorServer, ...], homes: Path) -> TrialLinks:
+    """Reach a trial's made-up servers, each run unwalled from its folder in `homes`.
+
+    The made-up server is this repo's own code, as the bench is, and every
+    one has no sign-in, so the broker is never asked for a token.
+    """
+    version = importlib.metadata.version("lamplighter")
+    clock = SystemClock()
+    links = {
+        server.name: ServerLink(
+            server.name,
+            server.hashes,
+            _bench_start(server, homes),
+            clock,
+            # Its live tools are read from the same file as the approved
+            # ones, so none is ever held back.
+            lambda name, text: None,
+            version,
+        )
+        for server in servers
+    }
+
+    async def ready() -> str | None:
+        for server in servers:
+            opened = await links[server.name].ready(None, server.timeout_seconds)
+            if isinstance(opened, SessionFailure | Failure):
+                return f"The made-up {server.name} server: {opened.message}"
+        return None
+
+    async def close() -> None:
+        for link in links.values():
+            await link.close()
+
+    provider = McpToolProvider(servers, links, FakeBroker({}), clock)
+    return TrialLinks(provider, ready, close)
+
+
+def _bench_start(
+    server: ConnectorServer, homes: Path
+) -> Callable[[Secret | None], Awaitable[StdioTransport | SessionFailure | Failure]]:
+    launcher = Launcher(
+        server.name,
+        cast(StdioServer, server.transport),
+        server.sign_in,
+        str(homes),
+        lambda program, folder: (),
+    )
+    return launcher.start
 
 
 def _models(args: argparse.Namespace) -> int:
