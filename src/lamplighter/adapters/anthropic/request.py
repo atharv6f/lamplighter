@@ -29,8 +29,24 @@ def render_count_request(model: str, request: ModelRequest) -> bytes:
     return _to_bytes(_prompt(model, request))
 
 
+# A thinking block is bound to the system texts, the tools and every message
+# before it. The harness changes the tools within a session: a `load_tools`
+# call adds a set, and each run may use another config. A block sent back
+# after such a change is refused, and the whole call with it, unless the API
+# is told to drop it. Dropped, the model works on without that reasoning,
+# which costs a little more thinking and loses nothing it was told.
+THINKING: dict[str, JsonValue] = {
+    "type": "adaptive",
+    "block_binding": {"prefix_mismatch_behavior": "drop_block"},
+}
+
+
 def _prompt(model: str, request: ModelRequest) -> dict[str, JsonValue]:
-    body: dict[str, JsonValue] = {"model": model, "messages": _messages(request)}
+    body: dict[str, JsonValue] = {
+        "model": model,
+        "messages": _messages(request),
+        "thinking": THINKING,
+    }
     if request.system:
         body["system"] = _system(request)
     if request.tools:

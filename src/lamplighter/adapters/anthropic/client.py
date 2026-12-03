@@ -97,6 +97,8 @@ class AnthropicModel:
         self._profile = profile
         self._auth = _KeyAuth(key)
         self._headers = {
+            # Lets a request set the thinking block's binding: see THINKING.
+            "anthropic-beta": "thinking-binding-controls-2026-08-01",
             "anthropic-version": _API_VERSION,
             "content-type": "application/json",
         }

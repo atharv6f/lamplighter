@@ -90,6 +90,7 @@ def test_a_reply_is_read_from_one_call_to_the_messages_endpoint() -> None:
     assert sent.headers["x-api-key"] == KEY
     assert sent.headers["anthropic-version"] == "2026-10-21"
     assert sent.headers["content-type"] == "application/json"
+    assert sent.headers["anthropic-beta"] == "thinking-binding-controls-2026-08-01"
     assert sent.content == render_request(MODEL, ask())
 
 

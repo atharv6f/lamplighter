@@ -48,7 +48,9 @@ def test_a_small_request_becomes_exactly_these_bytes() -> None:
         '"role":"user"}],'
         '"model":"made-up-1",'
         '"stream":true,'
-        '"system":[{"text":"Be brief.","type":"text"}]}'
+        '"system":[{"text":"Be brief.","type":"text"}],'
+        '"thinking":{"block_binding":{"prefix_mismatch_behavior":"drop_block"},'
+        '"type":"adaptive"}}'
     )
     assert render_request("made-up-1", SMALL) == expected.encode("utf-8")
 
@@ -95,14 +97,23 @@ def test_the_output_limit_and_the_model_are_sent_and_the_reply_is_streamed() -> 
     assert sent["stream"] is True
 
 
-def test_no_thinking_or_sampling_setting_is_sent() -> None:
-    assert set(body(REQUEST)) == {
+def test_no_sampling_setting_is_sent_and_thinking_is_the_model_s_own() -> None:
+    sent = body(REQUEST)
+    assert set(sent) == {
         "max_tokens",
         "messages",
         "model",
         "stream",
         "system",
+        "thinking",
         "tools",
+    }
+    # Adaptive is what the model runs with no setting. The binding drops a
+    # thinking block made before the tools changed, where the call would
+    # otherwise be refused.
+    assert sent["thinking"] == {
+        "type": "adaptive",
+        "block_binding": {"prefix_mismatch_behavior": "drop_block"},
     }
 
 
@@ -200,7 +211,9 @@ def test_a_small_counting_request_becomes_exactly_these_bytes() -> None:
         '{"messages":[{"content":[{"text":"Is the café open?","type":"text"}],'
         '"role":"user"}],'
         '"model":"made-up-1",'
-        '"system":[{"text":"Be brief.","type":"text"}]}'
+        '"system":[{"text":"Be brief.","type":"text"}],'
+        '"thinking":{"block_binding":{"prefix_mismatch_behavior":"drop_block"},'
+        '"type":"adaptive"}}'
     )
     assert render_count_request("made-up-1", SMALL) == expected.encode("utf-8")
 
