@@ -31,11 +31,13 @@ from tests.loop_kit import note_tools
 from tests.model_by_request import ModelByRequest
 from tests.redaction_kit import NO_SECRETS
 from tests.run_history import AT
+from tests.service_kit import place_of
 from tests.settings_text import with_local
 from tests.stub_tools import StubTools
 from tests.terminal_kit import Keyboard, Screen, typed
 from tests.test_chat_command import REVISION, Saved, fill
 from tests.tooling_kit import tooling_for, with_tool_folders
+from tests.turn_parts_kit import make_active, same_models, same_tooling
 
 USAGE = Usage(input_uncached=100, cache_read=0, cache_write=0, output=20)
 CHAT_SECONDS = 20.0
@@ -78,11 +80,13 @@ class Chat:
             {"local": self.health},
             close,
         )
+        make_active(self.config)
         return chat_parts(
             self.config,
-            models,
-            self.open_tools,
-            self.private_tools,
+            place_of(self.config),
+            same_models(models),
+            same_tooling(self.open_tools),
+            same_tooling(self.private_tools),
             InMemoryTraceSink(),
             InMemoryTraceCursor(),
             keyboard.reader,

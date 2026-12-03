@@ -64,3 +64,15 @@ def test_an_item_with_no_quote_or_no_call_says_so() -> None:
     no_quote = made_at(len(history.events) + 1, quote=None)
     assert source_lines(no_quote, history.events) == ("Said: no quote was given.",)
     assert source_lines(by_command("m-0000000000cc", "Sam."), history.events) == ()
+
+
+def test_a_run_that_started_with_sets_loaded_names_them_as_its_outside_text() -> None:
+    history = History("s-7c1e").start(f"By the way {QUOTE}.")
+    started = next(e for e in history.events if e.type == "run_started")
+    place = history.events.index(started)
+    history.events[place] = dataclasses.replace(
+        started, payload={**started.payload, "preloaded_sets": ["notes"]}
+    )
+    fact = made_at(len(history.events) + 1, tainted=True)
+    lines = source_lines(fact, history.events)
+    assert lines[1] == "Outside text before it: run_started: the sets notes"

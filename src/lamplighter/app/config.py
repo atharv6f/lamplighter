@@ -203,6 +203,9 @@ def load_config(path: Path) -> Config:
     if "policy" not in plain:
         raise ValueError("policy: the section is missing")
     policy = read_policy(plain.pop("policy"))
+    # The loop's limits are read by `loop try` alone, from this file, and
+    # are no part of how a run behaves.
+    plain.pop("loop", None)
     sections = from_plain(_Sections, plain)
     check_run(sections.run)
     check_table(models, routes, sections.run.model_max_output)
