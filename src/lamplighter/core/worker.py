@@ -2,7 +2,7 @@
 
 import asyncio
 import logging
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from zoneinfo import ZoneInfo
 
@@ -19,6 +19,9 @@ from lamplighter.core.job_sessions import JobSessions
 from lamplighter.core.open_questions import OpenQuestions
 from lamplighter.core.progress_text import finished_line, open_run_id, working_line
 from lamplighter.core.recovery import unfinished_work
+from lamplighter.core.rehearsals import rehearsed_key
+from lamplighter.core.routing import use_up_unstarted
+from lamplighter.core.run_configs import TurnParts
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_ending import TurnEnd
 from lamplighter.core.run_spec import RunSpec
@@ -27,15 +30,23 @@ from lamplighter.core.run_view import view_of
 from lamplighter.core.sender import Sender
 from lamplighter.core.session_channels import SessionChannels
 from lamplighter.core.session_privacy import session_is_private
-from lamplighter.core.worker_queue import UNDO, Place, ReadySessions, place_of
+from lamplighter.core.worker_queue import (
+    SHADOW,
+    UNDO,
+    Place,
+    ReadySessions,
+    place_of,
+)
 from lamplighter.ports import (
     JOBS_CHANNEL,
+    SHADOW_CHANNEL,
     Channel,
     Event,
     Failure,
     Inbound,
     InboxEntry,
     OccurrenceRow,
+    job_session_id,
     utc_text,
 )
 
@@ -52,21 +63,28 @@ _log = logging.getLogger(__name__)
 class WorkerParts:
     """What the worker runs sessions with.
 
-    `deps` and `spec(private)` are for an ordinary session. `private_deps`
-    has the web closed, for a session that is private. A job's session
-    runs on `job_spec(row, private)`, built from the job its row holds and
-    private when the session is, and
-    `settled(row)` is called after each of its turns. `pick` gives the
-    channel to show a session's progress through, as the sender's does.
-    `zone` is the one your times are shown in. `coding` is what a coding
-    session's runs are built with, or why no copy can be made.
+    `deps` holds the stores, the clock and the configs out of use, which
+    the worker reads between turns. `run_parts(events, job, private)` gives
+    the spec and the parts of a session's turn, from its log, the
+    occurrence a job's session runs or None, and whether it is private.
+    `rehearsal_parts(events, row)` gives those of a shadow session's turn,
+    which rehearses the occurrence of `row`, or None when it is not to
+    start. A job's session has `settled(row)` called after each of its
+    turns.
+    `pick` gives the channel to show a session's progress through, as the
+    sender's does. `zone` is the one your times are shown in. `coding` is
+    what a coding session's runs are built with, or why no copy can be
+    made.
     """
 
     deps: Deps
-    private_deps: Deps
-    spec: Callable[[bool], RunSpec]
+    run_parts: Callable[
+        [Sequence[Event], OccurrenceRow | None, bool], Awaitable[TurnParts | Failure]
+    ]
+    rehearsal_parts: Callable[
+        [Sequence[Event], OccurrenceRow], Awaitable[TurnParts | None | Failure]
+    ]
     jobs: JobSessions
-    job_spec: Callable[[OccurrenceRow, bool], RunSpec]
     settled: Callable[[OccurrenceRow], Awaitable[Failure | None]]
     ready: ReadySessions
     questions: OpenQuestions
@@ -90,14 +108,22 @@ class Worker:
       question closes or a message comes, and its question is put in the
       map of open questions. A question this process has not shown is
       shown again, once, marked as a repeat.
+    - A parked session whose run's config is taken out of use is ready at
+      the next pick, so its run ends then and not when its question closes.
     - A session whose undo a kill cut off is carried on before any other,
       so its undo is finished first.
     - A coding session's turn runs in its copy. One whose copy cannot be
       had now is held back, and one whose copy cannot be had at all is
       closed, as `CodingStarts` says.
+    - A shadow session is carried on after every other, and never before
+      its job's session has started. It shows no progress
+      and settles nothing, and your /stop on its job's channel reaches it.
+      One whose rollout left the shadow stage before it started has its
+      brief used up, with no run.
     - `between_turns` runs its work while no session is carried on.
     - The sender is woken after every turn.
-    - A `Failure` from a store ends `run` and is returned.
+    - A `Failure` from a store, or from choosing a turn's config, ends `run`
+      and is returned.
     """
 
     def __init__(self, parts: WorkerParts) -> None:
@@ -112,6 +138,10 @@ class Worker:
         self._due: dict[str, str] = {}
         # The sessions found at the start with an undo not finished.
         self._undoing: set[str] = set()
+        # The occurrence each shadow session seen rehearses, by session.
+        self._rehearsing: dict[str, str] = {}
+        # The stored config of each parked session's run, by session.
+        self._parked_configs: dict[str, str] = {}
         # Held for each turn, and by work that must not run during one.
         self._turn = asyncio.Lock()
         self._coding = CodingStarts(parts.coding, parts.ready)
@@ -140,6 +170,11 @@ class Worker:
             events = await self._parts.deps.log.read(session_id, 0)
             if isinstance(events, Failure):
                 return events
+            # A shadow session's first message names the occurrence it
+            # rehearses, so it is known again after a restart.
+            key = rehearsed_key(events)
+            if key is not None:
+                self._rehearsing[session_id] = key
             undoing = _undo_pending(events)
             if isinstance(undoing, Failure):
                 return undoing
@@ -177,6 +212,9 @@ class Worker:
         ready = self._parts.ready
         now = utc_text(self._parts.deps.clock.now())
         ready.wake_parked(now)
+        failed = await self._wake_out_of_use(now)
+        if failed is not None:
+            return failed
         pending = await self._parts.deps.inbox.pending()
         if isinstance(pending, Failure):
             return pending
@@ -187,11 +225,16 @@ class Worker:
             if entry.inbound.channel == JOBS_CHANNEL:
                 # A brief is sent at its occurrence's due time.
                 self._due[session_id] = entry.inbound.sent_at
+            elif entry.inbound.channel == SHADOW_CHANNEL:
+                self._rehearsing[session_id] = entry.inbound.native_id
         for session_id, waiting in rows.items():
             # A pending row is work for its session, even a parked one, but
             # for a coding session that cannot have its copy yet.
             if not self._coding.holds_back(session_id, waiting):
                 ready.mark_ready(session_id, now)
+        held = await self._hold_early_rehearsals(rows)
+        if held is not None:
+            return held
         found = ready.next_session(
             lambda session_id, ready_at: self._place(
                 session_id, [row.inbound for row in rows.get(session_id, ())], ready_at
@@ -199,9 +242,43 @@ class Worker:
         )
         return None if found is None else (found, rows.get(found, ()))
 
+    async def _hold_early_rehearsals(
+        self, rows: Mapping[str, Sequence[InboxEntry]]
+    ) -> Failure | None:
+        # The tick puts a rehearsal's brief just before its job's, and a
+        # kill can come between the two. A rehearsal waits until its job's
+        # session has started, so it never runs ahead of the job it
+        # rehearses. Its pending row makes it ready again at the next pick.
+        for session_id in rows:
+            key = self._rehearsing.get(session_id)
+            if key is None:
+                continue
+            events = await self._parts.deps.log.read(job_session_id(key), 0)
+            if isinstance(events, Failure):
+                return events
+            if not events:
+                self._parts.ready.drop(session_id)
+        return None
+
+    async def _wake_out_of_use(self, now: str) -> Failure | None:
+        # A revert or a withdrawal is written by a command in another
+        # process, so the rows are read at each pick while a parked run has
+        # a stored config.
+        if not self._parked_configs:
+            return None
+        out_of_use = await self._parts.deps.out_of_use()
+        if isinstance(out_of_use, Failure):
+            return out_of_use
+        for session_id, config_id in sorted(self._parked_configs.items()):
+            if config_id in out_of_use:
+                self._parts.ready.mark_ready(session_id, now)
+        return None
+
     def _place(self, session_id: str, rows: Sequence[Inbound], ready_at: str) -> Place:
         if session_id in self._undoing:
             return Place(UNDO, ready_at)
+        if session_id in self._rehearsing:
+            return Place(SHADOW, ready_at)
         return place_of(rows, self._due.get(session_id), ready_at)
 
     async def _carry_on(
@@ -211,14 +288,23 @@ class Worker:
         events = await parts.deps.log.read(session_id, 0)
         if isinstance(events, Failure):
             return events
+        # Kept once seen, so a later row of a shadow session, such as a
+        # stop while its run is open, is never taken as a chat's.
+        key = self._rehearsing.get(session_id) or rehearsed_key(events)
+        if key is not None:
+            self._rehearsing[session_id] = key
+            return await self._rehearse(session_id, events, key)
         job = await parts.jobs.row_of(session_id)
         if isinstance(job, Failure):
             return job
         rows = [entry.inbound for entry in entries]
         private = session_is_private(events) or any(row.private for row in rows)
-        spec = parts.spec(private) if job is None else parts.job_spec(job, private)
-        deps = parts.private_deps if private else parts.deps
-        coding = await self._coding.turn_of(session_id, events, entries, spec, deps)
+        turn = await parts.run_parts(events, job, private)
+        if isinstance(turn, Failure):
+            return turn
+        coding = await self._coding.turn_of(
+            session_id, events, entries, turn.spec, turn.deps
+        )
         if isinstance(coding, Failure):
             return coding
         if isinstance(coding, HeldBack):
@@ -233,7 +319,9 @@ class Worker:
             if failed is None:
                 failed = await self._after(session_id, coding)
         else:
-            failed = await self._take_turn(session_id, rows, spec, deps, coding)
+            failed = await self._take_turn(
+                session_id, rows, turn.spec, turn.deps, coding
+            )
         if failed is not None or job is None:
             return failed
         return await parts.settled(job)
@@ -262,6 +350,31 @@ class Worker:
         if isinstance(turned, TurnEnd):
             # Its run is over, so its due time places nothing any more.
             self._due.pop(session_id, None)
+        return await self._after(session_id, turned)
+
+    async def _rehearse(
+        self, session_id: str, events: Sequence[Event], key: str
+    ) -> Failure | None:
+        # A shadow session's turn: its job is the real session's, read from
+        # its row, which the tick wrote before it put the rehearsal's brief.
+        parts = self._parts
+        job = await parts.jobs.row_of(job_session_id(key))
+        if isinstance(job, Failure):
+            return job
+        if job is None:
+            raise ValueError(f"a rehearsal of {key} has no job's row")
+        turn = await parts.rehearsal_parts(events, job)
+        if isinstance(turn, Failure):
+            return turn
+        if turn is None:
+            used = await use_up_unstarted(session_id, parts.deps)
+            return await self._after(session_id, used)
+        # Your /stop on the job's channel reaches the rehearsal as it would
+        # the job, but no progress is shown there.
+        name = await parts.channels.channel_of(job_session_id(key))
+        if isinstance(name, Failure):
+            return name
+        turned = await self._turn_shown(session_id, turn.spec, turn.deps, name, None)
         return await self._after(session_id, turned)
 
     async def _turn_shown(
@@ -340,6 +453,7 @@ class Worker:
         if isinstance(turned, Waiting):
             return await self._park(session_id, turned)
         parts.questions.remove(session_id)
+        self._parked_configs.pop(session_id, None)
         # A message still waiting makes it ready again at the next pick.
         parts.ready.drop(session_id)
         return None
@@ -347,6 +461,8 @@ class Worker:
     async def _park(self, session_id: str, waiting: Waiting) -> Failure | None:
         parts = self._parts
         parts.ready.park(session_id, waiting.until)
+        if waiting.portable_config_id is not None:
+            self._parked_configs[session_id] = waiting.portable_config_id
         name = await parts.channels.channel_of(session_id)
         if isinstance(name, Failure):
             return name

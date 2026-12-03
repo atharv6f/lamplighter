@@ -4,7 +4,13 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import cast
 
-from lamplighter.core import RESERVED_IDS, PolicySettings, Rule, Verdict
+from lamplighter.core import (
+    RESERVED_IDS,
+    PolicySettings,
+    Rule,
+    Verdict,
+    is_connector_name,
+)
 from lamplighter.core.shell_words import RESERVED_WORDS
 from lamplighter.ports import ActionClass, ToolEntry
 
@@ -88,13 +94,18 @@ def check_rules(rules: Sequence[Rule], entries: Mapping[str, ToolEntry]) -> None
     """Raise ValueError for a rule that names no listed tool, or can never match.
 
     `entries` are the listed tools by name. A typo in a deny rule would
-    otherwise refuse nothing.
+    otherwise refuse nothing. A connector tool that is not listed passes:
+    its server's rows come and go with each review, and a private chat
+    lists none, so the same settings must start every chat. Its class is
+    checked whenever it is listed.
     """
     for place, rule in enumerate(rules, start=1):
         if rule.tool is None:
             continue
         where = f"policy.rules[{place}] ({rule.id})"
         entry = entries.get(rule.tool)
+        if entry is None and is_connector_name(rule.tool):
+            continue
         if entry is None:
             raise ValueError(f"{where}: {rule.tool} is not a listed tool")
         if rule.action_class is not None and rule.action_class != entry.action_class:
