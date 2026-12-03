@@ -10,12 +10,13 @@ from collections.abc import Sequence
 from lamplighter.core.claim_check import SHELL
 from lamplighter.core.reply_footer import one_line
 from lamplighter.core.run_view import RunView
-from lamplighter.core.undo_plan import cannot_undo_reason, undo_scope
+from lamplighter.core.undo_plan import COMPENSATE, cannot_undo_reason, undo_scope
 from lamplighter.ports import ChangeSet, Effect, Failure, Undoer
 
-# The recipes that hold all an undo needs: a file tool's, and a command's
-# copy of the folder. `no_copy` is a command's that was too large to copy.
-WHOLE_RECIPES = ("remove_file", "restore_file", "restore_tree")
+# The recipes that hold all an undo needs: a file tool's, a command's copy
+# of the folder, and a connector's call that makes up for its change.
+# `no_copy` is a command's that was too large to copy.
+WHOLE_RECIPES = ("remove_file", "restore_file", "restore_tree", COMPENSATE)
 NOT_WORKED_OUT = "its undo could not be worked out: {message}"
 
 
