@@ -189,6 +189,7 @@ from lamplighter.core.sender import Sender, SenderParts
 from lamplighter.core.session_channels import SessionChannels
 from lamplighter.core.session_front import session_front
 from lamplighter.core.session_privacy import session_is_private
+from lamplighter.core.session_roots import SessionRoots
 from lamplighter.core.shadow_report import (
     SHADOW_BUDGET,
     Rehearsal,
@@ -473,6 +474,7 @@ __all__ = [
     "Sender",
     "SenderParts",
     "SessionChannels",
+    "SessionRoots",
     "StatusFacts",
     "Worker",
     "WorkerParts",

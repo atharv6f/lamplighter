@@ -382,6 +382,7 @@ async def enqueue_question(
         summary=summary,
         code_reason=request.code_reason,
         expires_at=request.expires_at,
+        message_sets_aside=sub_run_kind is None,
     )
     question = Outbound(
         out_id=out_id_for(session_id, request.seq),

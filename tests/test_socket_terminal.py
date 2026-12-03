@@ -36,7 +36,7 @@ from lamplighter.adapters.socket_terminal import (
     UndoAsk,
     read_peer_uid,
 )
-from lamplighter.app.chat import PRIVATE_LINE
+from lamplighter.app.chat import NOT_A_ROOT, PRIVATE_LINE
 from lamplighter.app.safe_mode import SAFE_NOTICE
 from lamplighter.app.terminal_link import (
     ATTACHED_ELSEWHERE,
@@ -51,6 +51,7 @@ from lamplighter.core.event_types import SESSION_STARTED
 from lamplighter.core.job_sessions import JobSessions
 from lamplighter.ports import (
     RUN_STARTED,
+    SUB_RUN_CHANNEL,
     Accepted,
     ApprovalAsk,
     DeliveryReceipt,
@@ -417,6 +418,34 @@ def test_a_session_on_telegram_is_refused(short_tmp: Path) -> None:
     scene(served, play())
 
 
+def test_a_terminal_cannot_attach_to_a_sub_runs_child(short_tmp: Path) -> None:
+    # Nothing the child says is shown but in its root's chat.
+    served = Served(short_tmp)
+    child = "c" + "1" * 24
+    parent: JsonValue = {
+        "session_id": TERM,
+        "run_id": "r1",
+        "intent_seq": 3,
+        "kind": "read_pages",
+        "depth": 1,
+    }
+
+    async def play() -> None:
+        await served.started(TERM, "terminal", private=False)
+        at = utc_text(served.clock.now())
+        payload: dict[str, JsonValue] = {"channel": SUB_RUN_CHANNEL, "parent": parent}
+        started = NewEvent(SESSION_STARTED, 1, payload, at)
+        assert not isinstance(await served.log.append(child, [started], 0), Failure)
+        chat = await connect(served)
+        assert await chat.hello(child) == {
+            "type": "refused",
+            "text": NOT_A_ROOT.format(id=child, root=TERM),
+        }
+        assert served.link.channel_of(child) is None
+
+    scene(served, play())
+
+
 def test_a_private_session_gets_the_private_line_and_its_lines_are_private(
     short_tmp: Path,
 ) -> None:
@@ -590,6 +619,33 @@ def test_a_question_waiting_is_shown_again_to_a_chat_that_attaches(
             "maybe_duplicate": True,
         }
         assert await chat.read() == {"type": "prompt"}
+
+    scene(served, play())
+
+
+def test_a_childs_question_waiting_is_shown_again_to_its_roots_chat(
+    short_tmp: Path,
+) -> None:
+    # The root waits on its sub-run's child, whose question is in the
+    # child's rows of the outbox.
+    served = Served(short_tmp)
+    question = dataclasses.replace(QUESTION, session_id="c" + "1" * 24)
+
+    async def play() -> None:
+        await served.started(TERM, "terminal", private=False)
+        assert await served.outbox.enqueue(question) is None
+        assert await served.outbox.start_send(QUESTION_ID) is None
+        receipt = DeliveryReceipt(at=utc_text(served.clock.now()))
+        assert await served.outbox.mark_sent(QUESTION_ID, receipt) is None
+        served.questions.put(TERM, "terminal", question)
+        chat = await connect(served)
+        await chat.hello(TERM)
+        assert await chat.read() == {
+            "type": "show",
+            "kind": "approval_request",
+            "text": "Run it?",
+            "maybe_duplicate": True,
+        }
 
     scene(served, play())
 

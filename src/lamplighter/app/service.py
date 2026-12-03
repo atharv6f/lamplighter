@@ -73,6 +73,7 @@ from lamplighter.core import (
     Sender,
     SenderParts,
     SessionChannels,
+    SessionRoots,
     TraceProjector,
     UndoDeps,
     Worker,
@@ -728,11 +729,13 @@ class _Service:
         return ChatIntake(
             channel=telegram,
             inbox=stores.inbox,
+            log=stores.log,
             routes=routes,
             running=self._running,
             wake=(lambda: None) if worker is None else worker.wake.wake,
             tell=telegram.tell,
             status=lambda: self._status(safe, leaves_mac=True),
+            roots=SessionRoots(stores.log),
         )
 
     def _ticker_parts(self, safe: bool) -> TickerParts:

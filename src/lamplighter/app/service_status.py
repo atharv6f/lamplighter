@@ -68,7 +68,9 @@ async def status_of(parts: StatusParts, safe_mode: bool, leaves_mac: bool) -> st
         events = await parts.log.read(question.session_id, 0)
         if isinstance(events, Failure):
             return NOT_READ.format(message=events.message)
-        asked = asking_of(question.session_id, events)
+        # The question is read from the session that asked, and named by
+        # the session you talk to.
+        asked = asking_of(question.root, events)
         if asked is not None:
             asking.append(asked)
     cap_micro_dollars, cap_runs = parts.caps.caps

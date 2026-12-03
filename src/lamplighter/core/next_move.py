@@ -656,6 +656,9 @@ def _before_the_call(
     # saved, and the notice answers it. Only a run with no model call yet
     # is held to the runs cap: it is the one that is one too many. A
     # rehearsal is held to half of the dollars cap instead of either.
+    late = _late_answer(view, rows)
+    if late is not None:
+        return UseUp(late, None, "late")
     messages = tuple(row for row in rows if row.inbound.kind == "message")
     if messages:
         return TakeMessages(messages)
@@ -667,6 +670,17 @@ def _before_the_call(
     if caps.runs is not None and view.step == 0:
         return EndRun("limit", "daily_cap", "notice", daily_runs_notice(caps.runs))
     return CallModel()
+
+
+def _late_answer(view: RunView, rows: Sequence[InboxEntry]) -> InboxEntry | None:
+    # A child's run is opened by its parent's brief, and every other row
+    # from the parent is a stop, so a message in its open run is your
+    # answer. It was routed while the question was open, and once the
+    # question has closed, as a second yes or one after the deadline,
+    # it answers nothing and never reaches the child's model.
+    if view.parent_session is None:
+        return None
+    return next((row for row in rows if row.inbound.kind == "message"), None)
 
 
 _SHADOW_BUDGET_END = EndRun("limit", SHADOW_BUDGET, "notice", SHADOW_BUDGET_NOTICE)
