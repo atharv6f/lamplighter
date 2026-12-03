@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 
 from lamplighter.core.harness_texts import dollars
 from lamplighter.core.progress_text import open_run_id, steps_in
+from lamplighter.core.rehearsals import rehearsed_key
 from lamplighter.core.run_view import RunView, view_of
 from lamplighter.core.schedule import next_after
 from lamplighter.core.session_privacy import session_is_private
@@ -29,10 +30,15 @@ NEXT_SHOWN = 3
 
 @dataclass(frozen=True, slots=True)
 class JobName:
-    """The job a session runs, and whether it is private."""
+    """The job a session runs, whether it is private, and whether it rehearses it.
+
+    A rehearsal runs a job's brief on a candidate config, beside the job's
+    own run, and sends nothing.
+    """
 
     job_id: str
     private: bool
+    rehearsal: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -200,7 +206,10 @@ def _named(session_id: str, job: JobName | None, leaves_mac: bool) -> str:
 
 
 def _job_named(job: JobName, leaves_mac: bool) -> str:
-    return PRIVATE_JOB if job.private and leaves_mac else f"job {job.job_id}"
+    if job.private and leaves_mac:
+        return PRIVATE_JOB
+    # No private job is rehearsed, so a rehearsal is always named.
+    return f"a rehearsal of job {job.job_id}" if job.rehearsal else f"job {job.job_id}"
 
 
 def _telegram(facts: StatusFacts) -> list[str]:
@@ -252,7 +261,8 @@ def job_name_of(events: Sequence[Event]) -> JobName | None:
     job_id = None if first is None else first.payload.get("job_id")
     if not isinstance(job_id, str):
         return None
-    return JobName(job_id, session_is_private(events))
+    rehearsal = rehearsed_key(events) is not None
+    return JobName(job_id, session_is_private(events), rehearsal)
 
 
 def _duration(start: datetime, end: datetime) -> str:
