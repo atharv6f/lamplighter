@@ -134,7 +134,7 @@ from lamplighter.app.config_record import config_record, refused_config
 from lamplighter.app.job_ticker import run_limits
 from lamplighter.app.jobs_commands import jobs_check, jobs_list
 from lamplighter.app.keep_awake import keep_awake
-from lamplighter.app.launchd import AGENT_NAMES, run_program
+from lamplighter.app.launchd import AGENT_NAMES, Ran, kickstart_line, run_program
 from lamplighter.app.loop_commands import LoopParts, add_loop_parts, loop_command
 from lamplighter.app.memory_command import add_memory_parts, run_memory
 from lamplighter.app.memory_parts import MemoryParts
@@ -146,6 +146,7 @@ from lamplighter.app.owner import Owner, zone_of
 from lamplighter.app.probe_set import load_probe_set
 from lamplighter.app.protected import env_notice
 from lamplighter.app.report import audit_line, audit_not_checked, day_lines
+from lamplighter.app.screen_agents import ScreenAgents
 from lamplighter.app.screen_commands import (
     ScreenParts,
     add_screen_parts,
@@ -174,6 +175,7 @@ from lamplighter.app.secrets import (
 from lamplighter.app.served_screens import Screens, served_screens
 from lamplighter.app.service import EXIT_STORE, ServiceParts, ServiceStores, serve
 from lamplighter.app.service_commands import (
+    BOOTOUT_S,
     Mac,
     install,
     local_model,
@@ -610,7 +612,9 @@ def config_parts(settings: Path, place: Place) -> ConfigParts:
     )
 
 
-def _service(config: Config, secrets: SecretStore, key_in_shell: bool) -> int:
+def _service(
+    config: Config, settings: Path, secrets: SecretStore, key_in_shell: bool
+) -> int:
     key: Secret | None = None
     if needs_key(config):
         key = _key(secrets)
@@ -632,6 +636,7 @@ def _service(config: Config, secrets: SecretStore, key_in_shell: bool) -> int:
     # as a chat's does.
     models = build_models(config, key, clock)
     parts = service_parts(config, models, token, ping_url, redaction, clock)
+    parts = dataclasses.replace(parts, screen_agents=screen_agents(settings))
     return serve(config, parts)
 
 
@@ -793,7 +798,7 @@ def _keyed(
     if args.command == "telegram":
         return _telegram_pair(config, args.zone, store)
     if args.command == "service" and args.action == "run":
-        return _service(config, store, key_in_shell)
+        return _service(config, args.config, store, key_in_shell)
     if args.command == "service":
         # Only the running service reads the Keychain.
         return _service_command(args, config)
@@ -1382,6 +1387,22 @@ def open_forget(settings: Path, home: Path) -> ForgetParts | Failure:
         ledger=FileLedger(Path(bench.dir) / "ledger.jsonl"),
         out=sys.stdout,
     )
+
+
+def screen_agents(settings: Path) -> ScreenAgents:
+    """Build what keeps the screen's launchd agents serving the configs in use."""
+    place = read_place(settings)
+    rollout = rollout_ledger(place.store.dir)
+    configs = config_store(place.store.dir)
+    uid = os.getuid()
+
+    async def kickstart(agent: str) -> Ran:
+        # A kill waits for the server to stop, which may take launchd's
+        # exit time, so it runs off the loop.
+        line = kickstart_line(uid, agent)
+        return await asyncio.to_thread(run_program, line, None, BOOTOUT_S)
+
+    return ScreenAgents(lambda: served_screens(rollout, configs, place), kickstart)
 
 
 def read_screens(settings: Path) -> Screens | Failure:

@@ -122,6 +122,8 @@ class ServiceParts:
     check of the trace store, or None when traces go nowhere. `pid` is this
     process's id, for the count of starts. `screen` is the screen of the
     settings, or None when it is off, and `screen_health` its health check.
+    `screen_agents` keeps the screen's launchd agents serving the configs
+    in use, at each tick out of safe mode, or is None where there are none.
     """
 
     models: Mapping[str, ModelClient]
@@ -143,6 +145,7 @@ class ServiceParts:
     pid: int
     screen: Screen | None = None
     screen_health: HealthCheck | None = None
+    screen_agents: Callable[[float], Awaitable[None]] | None = None
 
 
 def serve(config: Config, parts: ServiceParts) -> int:
@@ -561,13 +564,15 @@ class _Service:
         # In safe mode nothing is called that could be down, so nothing
         # is watched: the ping alone says the service is unwell.
         pinging = () if self._heartbeat is None else (self._heartbeat,)
+        agents = self._parts.screen_agents
+        serving = () if agents is None else (agents,)
         return TickerParts(
             folder=self._folder,
             clock=self._parts.clock,
             up_at=self._up_at,
             safe_mode=safe,
             woken=self._woken,
-            watchers=pinging if safe else (*pinging, self._health),
+            watchers=pinging if safe else (*pinging, self._health, *serving),
             jobs=None if safe else self._jobs.tick,
         )
 
