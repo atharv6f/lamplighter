@@ -23,11 +23,15 @@ async def day_lines(
     ledger: JobLedger,
     day: str,
     audit: str | None,
+    connectors: list[str] | None,
 ) -> list[str] | Failure:
     """Give the report of `day`, written as YYYY-MM-DD, from the log and the ledger.
 
     `audit` is the line about the weekly audit shown under Checks, or None.
-    The memory section ends it, with one read of the memory store.
+    The memory section follows the jobs, with one read of the memory store.
+    `connectors` holds a line for each server that needs you now, or is
+    None when no server is set up: the Connectors section ends the report,
+    and is left out when no server is set up and none was called that day.
     """
     counted = await _count_log(log, day, audit)
     if isinstance(counted, Failure):
@@ -38,7 +42,18 @@ async def day_lines(
     if isinstance(rows, Failure):
         return rows
     memory_lines = remembered.lines(await memory.items())
-    return [*report.lines(), *jobs_lines(rows), *memory_lines]
+    connector_lines = _connectors(connectors, report.connector_calls())
+    return [*report.lines(), *jobs_lines(rows), *memory_lines, *connector_lines]
+
+
+def _connectors(states: list[str] | None, calls: list[str]) -> list[str]:
+    # A server removed since the day still shows that day's calls.
+    if states is None and not calls:
+        return []
+    rows = [*(states or []), *calls]
+    if not rows:
+        return ["Connectors: none"]
+    return ["Connectors:", *(f"  {row}" for row in rows)]
 
 
 async def _count_log(
