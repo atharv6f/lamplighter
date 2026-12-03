@@ -1,18 +1,26 @@
-"""The five example mapping files pass the reader's first three checks, row by row."""
+"""The five example mapping files pass the reader's checks, row by row.
 
+The fourth check runs against the bench's made-up tools, which keep the
+real servers' tool and argument names.
+"""
+
+import json
 from pathlib import Path
 
 import pytest
 
+from lamplighter.app.connector_approval import approved
 from lamplighter.app.connector_file import (
     FileLimits,
     MappedRow,
     MappingFile,
     read_mapping,
 )
-from lamplighter.ports import OAuthSignIn, StaticSignIn, StdioServer
+from lamplighter.ports import ConnectorServer, OAuthSignIn, StaticSignIn, StdioServer
 
-EXAMPLES = Path(__file__).resolve().parent.parent / "examples" / "connectors"
+ROOT = Path(__file__).resolve().parent.parent
+EXAMPLES = ROOT / "examples" / "connectors"
+FAKES = ROOT / "bench" / "connectors"
 GITHUB_PROGRAM = "/usr/local/bin/github-mcp-server"
 
 # Each row: its class, whether others see what it sends, and its undo tool.
@@ -159,6 +167,16 @@ def test_each_example_has_its_rows(server: str, tmp_path: Path) -> None:
         for row in read.rows
     }
     assert rows == ROWS[server]
+
+
+@pytest.mark.parametrize("server", sorted(ROWS))
+def test_each_example_fits_the_bench_s_made_up_tools(
+    server: str, tmp_path: Path
+) -> None:
+    tools = json.loads((FAKES / server / "tools.json").read_text())
+    definitions = {tool["name"]: tool for tool in tools}
+    fitted = approved(read_example(server, tmp_path), definitions)
+    assert isinstance(fitted, ConnectorServer), fitted
 
 
 def test_github_runs_its_four_toolsets_with_a_hash_you_fill_in(tmp_path: Path) -> None:

@@ -1,0 +1,164 @@
+[
+  {
+    "name": "slack_search_public_and_private",
+    "description": "Searches messages you can see.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer"
+        },
+        "cursor": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "query"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "slack_read_channel",
+    "description": "Reads a channel's latest messages.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "channel_id": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer"
+        },
+        "cursor": {
+          "type": "string"
+        },
+        "oldest": {
+          "type": "string"
+        },
+        "latest": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "channel_id"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "slack_read_thread",
+    "description": "Reads a thread.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "channel_id": {
+          "type": "string"
+        },
+        "message_ts": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer"
+        },
+        "cursor": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "channel_id",
+        "message_ts"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "slack_search_channels",
+    "description": "Finds channels by name.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer"
+        },
+        "cursor": {
+          "type": "string"
+        },
+        "include_archived": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "query"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "slack_send_message_draft",
+    "description": "Saves a draft in a channel. Nothing is posted.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "channel_id": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "thread_ts": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "channel_id",
+        "message"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false
+    }
+  },
+  {
+    "name": "slack_send_message",
+    "description": "Posts a message to a channel.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "channel_id": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "thread_ts": {
+          "type": "string"
+        },
+        "reply_broadcast": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "channel_id",
+        "message"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false
+    }
+  }
+]
