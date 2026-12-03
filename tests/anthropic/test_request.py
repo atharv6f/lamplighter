@@ -3,6 +3,7 @@ import json
 from typing import Any
 
 from lamplighter.adapters.anthropic.request import (
+    front_of,
     render_count_request,
     render_request,
 )
@@ -18,7 +19,6 @@ from lamplighter.ports import (
 from tests.model_samples import BROKEN_TOOL_CALL, REQUEST, TOOL, TOOL_CALL
 
 SEALED = {"type": "thinking", "thinking": "", "signature": "bWFkZS11cA=="}
-OWN_REASONING = ReasoningPart(text="", made_by="anthropic", opaque=SEALED)
 FOREIGN_REASONING = ReasoningPart(text="", made_by="scripted", opaque={"sealed": "x"})
 
 SMALL = ModelRequest(
@@ -30,6 +30,16 @@ SMALL = ModelRequest(
     deadline_ms=1_000,
     retries=0,
 )
+
+
+def own_reasoning(front: str, block: Any = SEALED) -> ReasoningPart:
+    return ReasoningPart(
+        text="", made_by="anthropic", opaque={"block": block, "front": front}
+    )
+
+
+# Reasoning made by a call with SMALL's model, system text and tools.
+OWN_REASONING = own_reasoning(front_of("made-up-1", SMALL))
 
 
 def body(request: ModelRequest) -> Any:
@@ -48,9 +58,7 @@ def test_a_small_request_becomes_exactly_these_bytes() -> None:
         '"role":"user"}],'
         '"model":"made-up-1",'
         '"stream":true,'
-        '"system":[{"text":"Be brief.","type":"text"}],'
-        '"thinking":{"block_binding":{"prefix_mismatch_behavior":"drop_block"},'
-        '"type":"adaptive"}}'
+        '"system":[{"text":"Be brief.","type":"text"}]}'
     )
     assert render_request("made-up-1", SMALL) == expected.encode("utf-8")
 
@@ -97,23 +105,14 @@ def test_the_output_limit_and_the_model_are_sent_and_the_reply_is_streamed() -> 
     assert sent["stream"] is True
 
 
-def test_no_sampling_setting_is_sent_and_thinking_is_the_model_s_own() -> None:
-    sent = body(REQUEST)
-    assert set(sent) == {
+def test_no_thinking_or_sampling_setting_is_sent() -> None:
+    assert set(body(REQUEST)) == {
         "max_tokens",
         "messages",
         "model",
         "stream",
         "system",
-        "thinking",
         "tools",
-    }
-    # Adaptive is what the model runs with no setting. The binding drops a
-    # thinking block made before the tools changed, where the call would
-    # otherwise be refused.
-    assert sent["thinking"] == {
-        "type": "adaptive",
-        "block_binding": {"prefix_mismatch_behavior": "drop_block"},
     }
 
 
@@ -211,9 +210,7 @@ def test_a_small_counting_request_becomes_exactly_these_bytes() -> None:
         '{"messages":[{"content":[{"text":"Is the café open?","type":"text"}],'
         '"role":"user"}],'
         '"model":"made-up-1",'
-        '"system":[{"text":"Be brief.","type":"text"}],'
-        '"thinking":{"block_binding":{"prefix_mismatch_behavior":"drop_block"},'
-        '"type":"adaptive"}}'
+        '"system":[{"text":"Be brief.","type":"text"}]}'
     )
     assert render_count_request("made-up-1", SMALL) == expected.encode("utf-8")
 
@@ -233,3 +230,84 @@ def test_a_message_left_with_no_content_is_not_sent() -> None:
         "And now?",
     ]
     assert "cache_control" not in json.dumps(messages)
+
+
+def test_the_front_changes_with_the_model_the_system_texts_or_the_tools() -> None:
+    front = front_of("made-up-1", SMALL)
+    assert front_of("made-up-1", SMALL) == front
+    assert front_of("made-up-2", SMALL) != front
+    assert front_of("made-up-1", dataclasses.replace(SMALL, system=("Hi.",))) != front
+    assert front_of("made-up-1", dataclasses.replace(SMALL, tools=(TOOL,))) != front
+
+
+def test_the_front_does_not_change_with_the_messages_or_the_settings() -> None:
+    front = front_of("made-up-1", SMALL)
+    assert front_of("made-up-1", with_parts(TextPart(text="Yes."))) == front
+    hinted = dataclasses.replace(SMALL, cache_hints=(CacheHint("system", 0),))
+    assert front_of("made-up-1", hinted) == front
+    longer = dataclasses.replace(SMALL, max_output=10, deadline_ms=9, retries=3)
+    assert front_of("made-up-1", longer) == front
+
+
+def test_reasoning_made_under_other_tools_is_left_out() -> None:
+    request = dataclasses.replace(
+        with_parts(OWN_REASONING, TextPart(text="Yes.")), tools=(TOOL,)
+    )
+    blocks = body(request)["messages"][1]["content"]
+    assert blocks == [{"type": "text", "text": "Yes."}]
+
+
+def test_reasoning_made_for_another_model_is_left_out() -> None:
+    request = with_parts(OWN_REASONING, TextPart(text="Yes."))
+    sent = json.loads(render_request("made-up-2", request))
+    assert sent["messages"][1]["content"] == [{"type": "text", "text": "Yes."}]
+
+
+def test_reasoning_saved_without_a_front_is_left_out() -> None:
+    unmarked = ReasoningPart(text="", made_by="anthropic", opaque=SEALED)
+    blocks = body(with_parts(unmarked, TextPart(text="Yes.")))["messages"][1]
+    assert blocks["content"] == [{"type": "text", "text": "Yes."}]
+
+
+def answer(reasoning: ReasoningPart, text: str) -> tuple[Message, Message]:
+    return (
+        Message(role="assistant", parts=(reasoning, TextPart(text=text))),
+        Message(role="user", parts=(TextPart(text="Go on."),)),
+    )
+
+
+def test_all_reasoning_up_to_the_last_left_out_goes_and_later_reasoning_stays() -> None:
+    # The API takes a block only when every block before it was sent too, so
+    # current reasoning before the last stale one cannot be kept either.
+    current = front_of("made-up-1", SMALL)
+    first = own_reasoning(current, {**SEALED, "signature": "Zmlyc3Q="})
+    stale = own_reasoning("made-up-other-front")
+    last = own_reasoning(current, {**SEALED, "signature": "bGFzdA=="})
+    messages = (
+        *SMALL.messages,
+        *answer(first, "One."),
+        *answer(stale, "Two."),
+        *answer(last, "Three."),
+    )
+    sent = body(dataclasses.replace(SMALL, messages=messages))["messages"]
+    assert [message["content"][0] for message in sent[1::2]] == [
+        {"type": "text", "text": "One."},
+        {"type": "text", "text": "Two."},
+        {**SEALED, "signature": "bGFzdA=="},
+    ]
+
+
+def test_a_counting_request_leaves_out_the_same_reasoning() -> None:
+    request = dataclasses.replace(
+        with_parts(OWN_REASONING, TextPart(text="Yes.")), tools=(TOOL,)
+    )
+    counting = json.loads(render_count_request("made-up-1", request))
+    assert counting["messages"] == body(request)["messages"]
+    assert b"signature" not in render_count_request("made-up-1", request)
+
+
+def test_a_message_that_held_only_stale_reasoning_is_not_sent() -> None:
+    request = dataclasses.replace(
+        with_parts(own_reasoning("made-up-other-front")), tools=(TOOL,)
+    )
+    assert [message["role"] for message in body(request)["messages"]] == ["user"]

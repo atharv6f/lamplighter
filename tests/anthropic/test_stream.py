@@ -18,6 +18,7 @@ from lamplighter.ports import (
     UsageEvent,
 )
 from tests.anthropic.wire_text import (
+    FRONT,
     MODEL,
     OWN_REASONING,
     PING,
@@ -135,11 +136,11 @@ def test_tool_arguments_that_are_not_an_object_are_kept_as_text() -> None:
     assert call.parse_error == "not a JSON object"
 
 
-def test_reasoning_is_given_whole_with_the_block_exactly_as_it_came() -> None:
+def test_reasoning_keeps_its_block_as_it_came_and_the_front_of_its_request() -> None:
     events = assemble(stream_body(REPLY))
     reasoning = [e for e in events if isinstance(e, ReasoningEvent)]
     assert reasoning == [ReasoningEvent(index=0, part=OWN_REASONING)]
-    assert reasoning[0].part.opaque == SIGNED
+    assert reasoning[0].part.opaque == {"block": SIGNED, "front": FRONT}
 
 
 def test_reasoning_text_is_kept_when_the_server_sends_it() -> None:
@@ -157,9 +158,12 @@ def test_reasoning_text_is_kept_when_the_server_sends_it() -> None:
         text="First, the list.",
         made_by="anthropic",
         opaque={
-            "type": "thinking",
-            "thinking": "First, the list.",
-            "signature": "c2ln",
+            "block": {
+                "type": "thinking",
+                "thinking": "First, the list.",
+                "signature": "c2ln",
+            },
+            "front": FRONT,
         },
     )
 
@@ -168,7 +172,10 @@ def test_hidden_reasoning_is_given_as_it_came() -> None:
     hidden = {"type": "redacted_thinking", "data": "aGlkZGVu"}
     events = assemble(message_start() + block_start(0, hidden) + block_stop(0))
     assert events[0] == ReasoningEvent(
-        index=0, part=ReasoningPart(text="", made_by="anthropic", opaque=hidden)
+        index=0,
+        part=ReasoningPart(
+            text="", made_by="anthropic", opaque={"block": hidden, "front": FRONT}
+        ),
     )
 
 

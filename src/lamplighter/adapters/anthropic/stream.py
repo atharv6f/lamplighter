@@ -70,9 +70,14 @@ class ReplyAssembler:
     nothing more whatever it is fed.
     """
 
-    def __init__(self) -> None:
-        """Start with nothing received."""
+    def __init__(self, front: str) -> None:
+        """Start with nothing received, for a call whose request has this front.
+
+        `front` is the request's fingerprint from `front_of`, kept on each
+        reasoning part the reply holds.
+        """
         self.finished = False
+        self._front = front
         self._model: str | None = None
         self._skipped = 0
         self._counts = _Counts()
@@ -176,7 +181,7 @@ class ReplyAssembler:
             )
             return [ToolCallEvent(index=self._next_part(), part=part)]
         if opened.kind in _REASONING_BLOCKS:
-            part = reasoning_part(opened.block)
+            part = reasoning_part(opened.block, self._front)
             return [ReasoningEvent(index=self._next_part(), part=part)]
         return []
 
