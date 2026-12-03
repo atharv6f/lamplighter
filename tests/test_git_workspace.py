@@ -8,6 +8,7 @@ running could.
 import json
 import os
 import shutil
+import stat
 import subprocess
 from collections.abc import Callable
 from dataclasses import replace
@@ -495,6 +496,22 @@ def test_the_wall_of_a_save_freezes_the_protected_paths(shop: Shop) -> None:
     assert ("folder", f"{handle.scratch}/.save-git") in frozen
     assert ("name", "conftest.py") in frozen
     assert save.marker == str(shop.root / "walls" / ONE)
+
+
+def test_a_runs_wall_is_the_copy_its_frozen_set_and_its_marker(shop: Shop) -> None:
+    handle = made(run(shop.workspace.create(ONE, code_request(), NOW)))
+    wall = shop.workspace.wall_of(handle)
+    assert (wall.work, wall.scratch) == (handle.folder, handle.scratch)
+    assert wall.frozen == handle.frozen
+    # The marker is the one the copy's own commands were walled with.
+    assert wall.marker == shop.walls[0].marker == str(shop.root / "walls" / ONE)
+
+
+def test_the_copies_folder_is_yours_alone(shop: Shop) -> None:
+    shop.root.mkdir(mode=0o755)
+    shop.root.chmod(0o755)
+    made(run(shop.workspace.create(ONE, code_request(), NOW)))
+    assert stat.S_IMODE(shop.root.stat().st_mode) == 0o700
 
 
 def test_an_unreadable_record_is_unavailable_and_keeps_the_folders(

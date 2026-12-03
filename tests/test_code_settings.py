@@ -15,9 +15,11 @@ from lamplighter.app.code_settings import (
     CodeSettings,
     is_branch_name,
     read_code,
+    rules_of_repo,
 )
 from lamplighter.app.config import read_place
 from lamplighter.app.config_record import config_from_record, config_record
+from lamplighter.ports import TestRules
 from tests.config_kit import loaded, settings_file
 from tests.settings_text import GOOD
 
@@ -580,3 +582,47 @@ name = "notes-app"
 path = "~/code/notes-app"
 test_command = ["uv", "run", "--frozen", "pytest", "-q"]
 """
+
+
+def test_a_repositorys_test_rules_take_its_entry_and_the_caps(home: Home) -> None:
+    table = home.repo(
+        test_command=["python", "-m", "pytest", "-q"],
+        protected=["tests"],
+        record=["shop"],
+        loopback=True,
+    )
+    settings = home.read({**table, "max_lines": 200, "max_files": 7})
+    assert settings is not None
+    (repo,) = settings.repos
+    assert rules_of_repo(repo, settings) == TestRules(
+        repo="notes-app",
+        command=("python", "-m", "pytest", "-q"),
+        seconds=900,
+        protected=("tests",),
+        runner_files=("conftest.py", "sitecustomize.py", "usercustomize.py"),
+        modules=("pytest",),
+        env="none",
+        loopback=True,
+        record=("shop",),
+        max_lines=200,
+        max_files=7,
+    )
+
+
+@pytest.mark.parametrize(
+    ("command", "modules"),
+    [
+        (["uv", "run", "--frozen", "pytest", "-q"], ()),
+        (["python", "-m", "unittest", "discover"], ("unittest",)),
+        (["python3", "-mpytest"], ("pytest",)),
+        (["python", "-m", "tools.run_tests"], ("tools",)),
+        (["python", "-m", "pytest", "-m", "pytest"], ("pytest",)),
+        (["python", "-m"], ()),
+    ],
+)
+def test_the_modules_are_the_names_the_command_runs_with_m(
+    home: Home, command: list[str], modules: tuple[str, ...]
+) -> None:
+    settings = home.read(home.repo(test_command=command))
+    assert settings is not None
+    assert rules_of_repo(settings.repos[0], settings).modules == modules

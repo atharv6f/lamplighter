@@ -1,0 +1,309 @@
+"""Each copy's tools in the service: kept for its next run, closed for another's."""
+
+import asyncio
+import dataclasses
+import sqlite3
+from pathlib import Path
+
+from lamplighter.adapters import FakeExecutor
+from lamplighter.adapters.in_memory import InMemoryWorkspace
+from lamplighter.adapters.sqlite import SqliteEventLog, open_database
+from lamplighter.app.chat import Tooling
+from lamplighter.app.coding_parts import CodingBuild, CopyTooling, CopyToolings
+from lamplighter.app.service import ServiceStores, run_service
+from lamplighter.core import UPCASTERS, CodingLimits
+from lamplighter.ports import (
+    RUN_STARTED,
+    Accepted,
+    BlobStore,
+    Clock,
+    Event,
+    Failure,
+    Inbound,
+    Inbox,
+    InboxEntry,
+    JsonObject,
+    WorkspaceAsk,
+    WorkspaceHandle,
+    WorkspaceRequest,
+)
+from tests.fake_clock import FakeClock
+from tests.service_kit import (
+    Served,
+    ended,
+    sent_starting,
+    served,
+    stop_politely,
+    until,
+    until_in_time,
+)
+from tests.stub_tools import StubTools
+from tests.tooling_kit import ENDED_WELL
+from tests.workspace_kit import CODE_RULES, REPOS, code_request
+
+ONE = "w" + "1" * 16
+TWO = "w" + "2" * 16
+AT = "2026-11-26T07:30:00.000Z"
+LIMITS = CodingLimits(
+    max_steps=20, max_seconds=600, max_tokens=100_000, max_micro_dollars=500_000
+)
+
+
+def handles(folder: Path) -> tuple[WorkspaceHandle, WorkspaceHandle]:
+    """Two copies of the made-up repository."""
+    workspace = InMemoryWorkspace(folder, REPOS, {"shop": CODE_RULES})
+
+    async def made() -> tuple[WorkspaceHandle, WorkspaceHandle]:
+        first = await workspace.create(ONE, code_request(), AT)
+        second = await workspace.create(TWO, code_request(), AT)
+        assert isinstance(first, WorkspaceHandle), first
+        assert isinstance(second, WorkspaceHandle), second
+        return first, second
+
+    return asyncio.run(made())
+
+
+class CopyExecutor(FakeExecutor):
+    """A fake executor whose record of its wall names its copy's folder."""
+
+    def __init__(self, work: Path) -> None:
+        super().__init__(work, lambda command: ENDED_WELL)
+        self.copy = str(work)
+
+    def wall(self) -> JsonObject:
+        return {"adapter": "fake", "copy": self.copy}
+
+
+class Builds:
+    """A builder of each copy's tools that notes each one it made and closed."""
+
+    def __init__(self, clock: Clock) -> None:
+        self.clock = clock
+        self.made: list[Tooling] = []
+        self.closed: list[Tooling] = []
+        self.busy: set[str] = set()
+
+    def __call__(self, handle: WorkspaceHandle) -> CopyTooling:
+        executor = CopyExecutor(Path(handle.folder))
+        tooling = Tooling(StubTools(self.clock), executor)
+        self.made.append(tooling)
+        copy = handle.workspace_id
+        return CopyTooling(
+            tooling, lambda: self.closed.append(tooling), lambda: copy in self.busy
+        )
+
+
+def killed(tooling: Tooling) -> int:
+    assert isinstance(tooling.executor, FakeExecutor)
+    return tooling.executor.killed_all
+
+
+def test_a_copy_s_tools_are_kept_until_another_copy_s_are_made(
+    tmp_path: Path,
+) -> None:
+    builds = Builds(FakeClock())
+    copies = CopyToolings(builds)
+    one, two = handles(tmp_path)
+    first = copies.of(one)
+    assert copies.of(one) is first
+    assert builds.closed == []
+    other = copies.of(two)
+    assert builds.made == [first, other]
+    assert builds.closed == [first]
+    # Back to the first copy: its tools are made again, as the old ones are closed.
+    again = copies.of(one)
+    assert again is not first
+    assert builds.closed == [first, other]
+
+
+def test_a_copy_s_busy_tools_are_kept_and_closed_once_idle(tmp_path: Path) -> None:
+    builds = Builds(FakeClock())
+    copies = CopyToolings(builds)
+    one, two = handles(tmp_path)
+    first = copies.of(one)
+    builds.busy.add(ONE)
+    other = copies.of(two)
+    assert builds.closed == []
+    # The copy's next run gets the same tools, still guarding the write.
+    assert copies.of(one) is first
+    assert builds.closed == [other]
+    builds.busy.clear()
+    copies.of(two)
+    assert builds.closed == [other, first]
+
+
+def test_the_kill_reaches_every_kept_copy_s_tools(tmp_path: Path) -> None:
+    builds = Builds(FakeClock())
+    copies = CopyToolings(builds)
+    copies.kill_all()
+    one, two = handles(tmp_path)
+    first = copies.of(one)
+    builds.busy.add(ONE)
+    other = copies.of(two)
+    copies.kill_all()
+    assert (killed(first), killed(other)) == (1, 1)
+    # Once idle, the other copy's tools are closed and no longer killed.
+    builds.busy.clear()
+    assert copies.of(one) is first
+    copies.kill_all()
+    assert (killed(first), killed(other)) == (2, 1)
+
+
+class AskingInbox:
+    """An inbox that puts the copy's ask on every message, as `code` will."""
+
+    def __init__(self, inner: Inbox, request: WorkspaceRequest) -> None:
+        self._inner = inner
+        self._request = request
+
+    async def accept(self, inbound: Inbound) -> Accepted | Failure:
+        if inbound.kind != "message":
+            return await self._inner.accept(inbound)
+        asked = WorkspaceAsk(ONE, self._request)
+        return await self._inner.accept(dataclasses.replace(inbound, workspace=asked))
+
+    async def pending(self) -> tuple[InboxEntry, ...] | Failure:
+        return await self._inner.pending()
+
+    async def mark_routed(
+        self, inbox_id: int, session_id: str, seq: int
+    ) -> None | Failure:
+        return await self._inner.mark_routed(inbox_id, session_id, seq)
+
+    async def session_of(self, channel: str, native_id: str) -> str | None | Failure:
+        return await self._inner.session_of(channel, native_id)
+
+
+@dataclasses.dataclass(frozen=True)
+class CodingServed:
+    """A service whose sessions ask for one copy, and the copy tools it made."""
+
+    served: Served
+    shown: Builds
+    private: Builds
+
+
+async def said(problem: str | None) -> str | None:
+    """The answer of a made-up git asked for its version."""
+    return problem
+
+
+def coding_served(
+    folder: Path,
+    copies: Path,
+    request: WorkspaceRequest,
+    git_said: str | None = None,
+) -> CodingServed:
+    made = served(folder)
+    shown, private = Builds(made.clock), Builds(made.clock)
+
+    def tooling(blobs: BlobStore, handle: WorkspaceHandle) -> CopyTooling:
+        del blobs
+        return shown(handle)
+
+    def private_tooling(blobs: BlobStore, handle: WorkspaceHandle) -> CopyTooling:
+        del blobs
+        return private(handle)
+
+    opened = made.parts.open_stores
+
+    def open_stores(at: Path) -> ServiceStores | Failure:
+        stores = opened(at)
+        if isinstance(stores, Failure):
+            return stores
+        inbox = AskingInbox(stores.stores.inbox, request)
+        return dataclasses.replace(
+            stores, stores=dataclasses.replace(stores.stores, inbox=inbox)
+        )
+
+    coding = CodingBuild(
+        workspace=InMemoryWorkspace(copies, REPOS, {"shop": CODE_RULES}),
+        rules={"shop": CODE_RULES},
+        limits=LIMITS,
+        tooling=tooling,
+        private_tooling=private_tooling,
+        git_problem=lambda: said(git_said),
+    )
+    parts = dataclasses.replace(made.parts, coding=coding, open_stores=open_stores)
+    return CodingServed(dataclasses.replace(made, parts=parts), shown, private)
+
+
+def test_the_service_runs_a_coding_session_on_its_copy_s_tools_and_kills_them(
+    short_tmp: Path, tmp_path: Path
+) -> None:
+    coded = coding_served(short_tmp, tmp_path / "copies", code_request())
+    made = coded.served
+
+    async def scene() -> int:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        made.api.message("Hello.")
+        await until(lambda: bool(sent_starting(made.api, "Answer 1.")), "answer")
+        made.api.message("Again.")
+        await until_in_time(
+            lambda: bool(sent_starting(made.api, "Answer 2.")), made.clock, "answer"
+        )
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scene()) == 0
+    # Both runs were in the one copy, on the tools made for it at the first.
+    (tooling,) = coded.shown.made
+    assert coded.shown.closed == coded.private.made == []
+    assert killed(tooling) >= 1
+    # Each run's wall is the copy's, as its executor records it.
+    walls = [event.payload["wall"] for event in runs_started(made.folder)]
+    assert walls == [tooling.executor.wall()] * 2
+
+
+def runs_started(folder: Path) -> list[Event]:
+    """Every run_started event in the service's store."""
+    connection = open_database(folder / "state.db", 5.0)
+    assert isinstance(connection, sqlite3.Connection)
+    try:
+        log = SqliteEventLog(connection, UPCASTERS, 4_194_304)
+        found = asyncio.run(log.tail(0, 1_000))
+    finally:
+        connection.close()
+    assert not isinstance(found, Failure), found
+    return [event for event in found if event.type == RUN_STARTED]
+
+
+def test_a_private_copy_runs_on_the_private_tools(
+    short_tmp: Path, tmp_path: Path
+) -> None:
+    request = dataclasses.replace(code_request(), private=True)
+    coded = coding_served(short_tmp, tmp_path / "copies", request)
+    made = coded.served
+
+    async def scene() -> int:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        made.api.message("Hello.")
+        # A private session's replies are held from Telegram, so its run is
+        # seen by the tools it was given.
+        await until(lambda: bool(coded.private.made), "make the private tools")
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scene()) == 0
+    assert coded.shown.made == []
+    (tooling,) = coded.private.made
+    assert killed(tooling) >= 1
+
+
+def test_a_git_without_the_fix_refuses_every_coding_session(
+    short_tmp: Path, tmp_path: Path
+) -> None:
+    problem = "code.git is git 2.51.2, which lacks the fix."
+    coded = coding_served(short_tmp, tmp_path / "copies", code_request(), problem)
+    made = coded.served
+    refusal = f"This coding session cannot work in its copy: {problem}"
+
+    async def scene() -> int:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        made.api.message("Hello.")
+        await until(lambda: bool(sent_starting(made.api, refusal)), "refuse")
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scene()) == 0
+    assert coded.shown.made == coded.private.made == []

@@ -56,7 +56,7 @@ def read_work_file(work_dir: str, path: str, most: int) -> bytes | str:
     try:
         opened = open_existing(work, parts, shown(path))
     finally:
-        os.close(work.fd)
+        work.close()
     if opened is None:
         return f"There is no file {shown(path)} in the work folder."
     if isinstance(opened, Refused):
@@ -78,7 +78,7 @@ def read_work_folder(work_dir: str, path: str) -> Tree | str:
     try:
         opened = open_folder(work, parts, shown(path))
     finally:
-        os.close(work.fd)
+        work.close()
     if opened is None:
         return f"There is no folder {shown(path)} in the work folder."
     if isinstance(opened, Refused):

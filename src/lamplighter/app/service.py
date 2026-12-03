@@ -4,9 +4,10 @@ import asyncio
 import logging
 import os
 import signal
-from collections.abc import Awaitable, Callable, Iterable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import timedelta
+from functools import partial
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -19,6 +20,7 @@ from lamplighter.adapters.socket_terminal import (
 from lamplighter.adapters.telegram import TelegramChannel, has_token_form
 from lamplighter.app.chat import Stores, Tooling, check_schemas, listed, run_spec
 from lamplighter.app.child_tools import ChildToolsMap
+from lamplighter.app.coding_parts import CodingBuild, CopyToolings
 from lamplighter.app.config import Config
 from lamplighter.app.health_watch import HealthWatch
 from lamplighter.app.heartbeat_file import last_alive
@@ -37,8 +39,9 @@ from lamplighter.app.terminal_link import LinkParts, TerminalLink
 from lamplighter.app.ticker import TickerParts, run_ticker
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.core import (
-    NO_CODE_SETTINGS,
     ChatIntake,
+    CodingParts,
+    CopyDeps,
     DailyCaps,
     Deps,
     JobSessions,
@@ -75,6 +78,7 @@ from lamplighter.ports import (
     ToolProvider,
     TraceCursor,
     TraceSink,
+    WorkspaceHandle,
 )
 
 EXIT_CRASH = 70
@@ -121,7 +125,8 @@ class ServiceParts:
     makes the socket in the store that a chat attaches to. `ping` is the
     heartbeat ping, or None with no ping URL, and `phoenix` the health
     check of the trace store, or None when traces go nowhere. `pid` is this
-    process's id, for the count of starts.
+    process's id, for the count of starts. `coding` is what coding
+    sessions are built from, or why there are none.
     """
 
     models: Mapping[str, ModelClient]
@@ -141,6 +146,7 @@ class ServiceParts:
     cursor: TraceCursor
     code_revision: str
     pid: int
+    coding: CodingBuild | NoCoding
 
 
 def serve(config: Config, parts: ServiceParts) -> int:
@@ -417,10 +423,11 @@ class _Service:
             await _cancel(tasks.values(), self._parts.clock)
 
     async def _serving(self, link: TerminalLink, terminals: SocketTerminals) -> int:
-        built = self._built(link)
+        coding = await _checked(self._parts.coding)
+        built = self._built(link, coding)
         if isinstance(built, int):
             return built
-        worker, executors = built
+        worker, kills = built
         # The sender's own first round sends again what a kill cut off: the
         # outbox gives the oldest rows first, so they still go before any new.
         marked = await worker.mark_unfinished()
@@ -433,19 +440,20 @@ class _Service:
             ended = await self._until_stopped(tasks)
             if ended != 0:
                 return ended
-            await self._stop_politely(tasks, executors, terminals)
+            await self._stop_politely(tasks, kills, terminals)
             return 0
         finally:
             # A failure, a crash or a stop that took too long leaves tasks
             # and commands running, which must not outlive the stores.
-            _kill_all(executors)
+            _kill_all(kills)
             await _cancel(tasks.values(), self._parts.clock)
 
     def _built(
-        self, link: TerminalLink
-    ) -> tuple[Worker, tuple[Tooling, Tooling]] | int:
-        # The tools and the worker, or the exit code when the settings
-        # name tool folders the service cannot use.
+        self, link: TerminalLink, coding: CodingBuild | NoCoding
+    ) -> tuple[Worker, list[Callable[[], None]]] | int:
+        # The worker and the kill of each set of tools it works with, a
+        # copy's too, or the exit code when the settings name tool folders
+        # the service cannot use.
         refused = make_tool_folders(self._config.tools)
         if refused is not None:
             _log.error("The tools cannot start: %s", refused)
@@ -470,6 +478,7 @@ class _Service:
             )
 
         deps = self._deps(tooling, link)
+        kills = [tooling.executor.kill_all, private.executor.kill_all]
         worker = Worker(
             WorkerParts(
                 deps=deps,
@@ -484,13 +493,40 @@ class _Service:
                 sender=self._sender,
                 pick=self._pick,
                 zone=self._zone,
-                coding=NoCoding(NO_CODE_SETTINGS),
+                coding=self._coding_parts(link, coding, kills),
             )
         )
         self._worker = worker
         self._undo = undo_deps(deps)
         self._worker_made.set()
-        return worker, (tooling, private)
+        return worker, kills
+
+    def _coding_parts(
+        self,
+        link: TerminalLink,
+        built: CodingBuild | NoCoding,
+        kills: list[Callable[[], None]],
+    ) -> CodingParts | NoCoding:
+        # The kept copies' commands are killed with the others at the stop.
+        if isinstance(built, NoCoding):
+            return built
+        blobs = self._opened.stores.blobs
+        shown = CopyToolings(partial(built.tooling, blobs))
+        private = CopyToolings(partial(built.private_tooling, blobs))
+        kills += [shown.kill_all, private.kill_all]
+        return CodingParts(
+            workspace=built.workspace,
+            rules=built.rules,
+            limits=built.limits,
+            deps=partial(self._copy_deps, shown, link),
+            private_deps=partial(self._copy_deps, private, link),
+        )
+
+    def _copy_deps(
+        self, copies: CopyToolings, link: TerminalLink, handle: WorkspaceHandle
+    ) -> CopyDeps:
+        tooling = copies.of(handle)
+        return CopyDeps(self._deps(tooling, link), tooling.executor.wall())
 
     def _deps(self, tooling: Tooling, link: TerminalLink) -> Deps:
         parts = self._parts
@@ -630,11 +666,11 @@ class _Service:
     async def _stop_politely(
         self,
         tasks: dict[str, asyncio.Task[Failure | None]],
-        executors: tuple[Tooling, Tooling],
+        kills: Sequence[Callable[[], None]],
         terminals: SocketTerminals,
     ) -> None:
         clock = self._parts.clock
-        stopped = asyncio.ensure_future(self._in_order(tasks, executors, terminals))
+        stopped = asyncio.ensure_future(self._in_order(tasks, kills, terminals))
         bound = asyncio.ensure_future(clock.sleep(STOP_BOUND_S))
         await asyncio.wait({stopped, bound}, return_when=asyncio.FIRST_COMPLETED)
         bound.cancel()
@@ -645,7 +681,7 @@ class _Service:
             # ended now, and the caller leaves what is left.
             _log.warning("The stop took too long. Ending the commands and leaving.")
             stopped.cancel()
-            _kill_all(executors)
+            _kill_all(kills)
         cleared = clear_starts(self._folder)
         if cleared is not None:
             _log.error("The count of starts could not be emptied: %s", cleared.message)
@@ -653,7 +689,7 @@ class _Service:
     async def _in_order(
         self,
         tasks: dict[str, asyncio.Task[Failure | None]],
-        executors: tuple[Tooling, Tooling],
+        kills: Sequence[Callable[[], None]],
         terminals: SocketTerminals,
     ) -> None:
         intake = tasks.get("intake")
@@ -666,7 +702,7 @@ class _Service:
         if self._link is not None:
             await self._link.end_undos()
         await _cancel((tasks["worker"],), clock)
-        _kill_all(executors)
+        _kill_all(kills)
         self._sender.stop()
         sender = tasks["sender"]
         bound = asyncio.ensure_future(clock.sleep(SENDER_BOUND_S))
@@ -723,6 +759,20 @@ async def _cancel(tasks: Iterable[asyncio.Task[Failure | None]], clock: Clock) -
         _log.warning("%d tasks did not end when cancelled, and are left.", left)
 
 
-def _kill_all(executors: tuple[Tooling, Tooling]) -> None:
-    for tooling in executors:
-        tooling.executor.kill_all()
+async def _checked(coding: CodingBuild | NoCoding) -> CodingBuild | NoCoding:
+    # The git is asked once, at the start: one without the fix refuses
+    # every coding session, saying what is wrong with it.
+    if isinstance(coding, NoCoding):
+        return coding
+    problem = await coding.git_problem()
+    if problem is None:
+        return coding
+    _log.error("Coding sessions are refused: %s", problem)
+    return NoCoding(problem)
+
+
+def _kill_all(kills: Sequence[Callable[[], None]]) -> None:
+    # The port promises only that an executor kills its own commands, so
+    # each set of tools is killed, the copies' kept ones as they are now.
+    for kill in kills:
+        kill()

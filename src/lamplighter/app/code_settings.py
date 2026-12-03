@@ -18,7 +18,7 @@ from typing import Any, Literal, cast
 from urllib.parse import urlsplit
 
 from lamplighter.core import in_protected
-from lamplighter.ports import from_plain
+from lamplighter.ports import TestRules, from_plain
 
 # The folders a sync tool may copy, which would copy the copies too. The
 # last holds Dropbox's, Google Drive's and OneDrive's folders.
@@ -158,6 +158,37 @@ def read_code(
     _check_repos(repos, folder, taken)
     _check_programs(settings, repos)
     return dataclasses.replace(settings, dir=str(folder), repos=repos)
+
+
+def rules_of_repo(repo: CodeRepo, settings: CodeSettings) -> TestRules:
+    """Give how a repository's tests are run, from its entry and `[code]`'s caps."""
+    return TestRules(
+        repo=repo.name,
+        command=repo.test_command,
+        seconds=repo.test_seconds,
+        protected=repo.protected,
+        runner_files=repo.runner_files,
+        modules=_modules(repo.test_command),
+        env=repo.env,
+        loopback=repo.loopback,
+        record=repo.record,
+        max_lines=settings.max_lines,
+        max_files=settings.max_files,
+    )
+
+
+def _modules(command: tuple[str, ...]) -> tuple[str, ...]:
+    # Python looks in the current folder first for the module `-m` names,
+    # so a top-level file or folder of that name would run in its place.
+    # A `-m` meant for another program, such as pytest's marks, protects a
+    # name for nothing, which costs nothing.
+    found: list[str] = []
+    for place, part in enumerate(command):
+        if part == "-m" and place + 1 < len(command):
+            found.append(command[place + 1])
+        elif part.startswith("-m") and len(part) > 2:
+            found.append(part[2:])
+    return tuple(dict.fromkeys(name.split(".")[0] for name in found if name))
 
 
 def is_branch_name(name: str) -> bool:

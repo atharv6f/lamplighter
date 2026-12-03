@@ -177,6 +177,19 @@ class GitWorkspace:
             )
         return _with_marks(record)
 
+    def wall_of(self, handle: WorkspaceHandle) -> CopyWall:
+        """Give the wall of a run in the copy a handle names, with its marker.
+
+        Not part of the port: the app builds a run's executor from it, as
+        this adapter builds the executors of its own commands.
+        """
+        return CopyWall(
+            handle.folder,
+            handle.scratch,
+            handle.frozen,
+            self._marker(handle.workspace_id),
+        )
+
     async def diff(self, workspace_id: str, now: str) -> Snapshot | Failure:
         """Save the copy as a snapshot, and give its change from the base."""
         if self._read(workspace_id) is None:
@@ -876,9 +889,12 @@ class GitWorkspace:
     # Places, records and git.
 
     def _make_folders(self) -> None:
+        # Yours alone: a copy may hold what your repositories keep private.
+        self._root.mkdir(mode=0o700, parents=True, exist_ok=True)
+        self._root.chmod(0o700)
         folders = ("records", "repos", "copies", "scratch", "walls", "cache")
         for name in (*folders, "home-git"):
-            (self._root / name).mkdir(parents=True, exist_ok=True)
+            (self._root / name).mkdir(exist_ok=True)
 
     def _folders(self, workspace_id: str) -> tuple[str, str]:
         return (

@@ -1,0 +1,322 @@
+"""Main builds coding sessions' parts from `[code]`, or says why there are none."""
+
+import asyncio
+import dataclasses
+import os
+import socket
+import stat
+import threading
+from collections.abc import Callable
+from pathlib import Path
+
+import httpx
+import pytest
+
+from lamplighter.adapters import FakeExecutor, SystemClock
+from lamplighter.adapters.builtin_tools import WebAccess, write_file
+from lamplighter.adapters.builtin_tools.work_paths import WorkFolder
+from lamplighter.adapters.in_memory import InMemoryBlobStore
+from lamplighter.app import main
+from lamplighter.app.chat import Tooling
+from lamplighter.app.code_settings import CodeRepo, CodeSettings, rules_of_repo
+from lamplighter.app.coding_parts import CodingBuild
+from lamplighter.app.config import Config, load_config
+from lamplighter.core import NO_CODE_SETTINGS, CodingLimits, NoCoding
+from lamplighter.ports import (
+    Clock,
+    Command,
+    CopyWall,
+    Failure,
+    JsonObject,
+    Plan,
+    ToolResult,
+    WorkspaceHandle,
+)
+from tests.tooling_kit import ENDED_WELL, with_tool_folders
+
+SETTINGS = Path(__file__).parents[1] / "lamplighter.toml"
+
+
+def git_saying(folder: Path, version: str) -> str:
+    """A made-up git that only tells its version."""
+    program = folder / "bin" / "git"
+    program.parent.mkdir(parents=True, exist_ok=True)
+    program.write_text(f"#!/bin/sh\necho 'git version {version}'\n")
+    program.chmod(stat.S_IRWXU)
+    return str(program)
+
+
+def coded(folder: Path, version: str) -> Config:
+    """Settings with a `[code]` table of one repository, run with a made-up git."""
+    config = with_tool_folders(load_config(SETTINGS), folder / "store")
+    repo = CodeRepo(
+        name="shop",
+        path=str(folder / "shop"),
+        default_branch="main",
+        remote=None,
+        github=None,
+        protected=("tests",),
+        runner_files=("conftest.py",),
+        test_command=("uv", "run", "--frozen", "python", "-m", "pytest", "-q"),
+        test_seconds=600,
+        env="none",
+        loopback=False,
+        record=(),
+    )
+    code = CodeSettings(
+        dir=str(folder / "copies"),
+        git=git_saying(folder, version),
+        uv="/usr/bin/true",
+        author=None,
+        max_lines=400,
+        max_files=20,
+        max_steps=30,
+        max_seconds=900,
+        max_tokens=200_000,
+        max_micro_dollars=700_000,
+        repos=(repo,),
+    )
+    return dataclasses.replace(config, code=code)
+
+
+def handle_in(folder: Path) -> WorkspaceHandle:
+    """A made-up copy, its folders made, with one file in it."""
+    copy, scratch = folder / "copy", folder / "copy-scratch"
+    copy.mkdir()
+    scratch.mkdir()
+    (copy / "note.txt").write_text("Made-up note in the copy.\n")
+    return WorkspaceHandle(
+        workspace_id="w" + "3" * 16,
+        repo="shop",
+        folder=str(copy),
+        scratch=str(scratch),
+        branch="lamplighter/w" + "3" * 16,
+        base="a" * 40,
+        head="a" * 40,
+        mode="code",
+        pull=None,
+        tainted=False,
+        private=False,
+        head_is_own=True,
+        frozen=(),
+    )
+
+
+def test_with_no_code_table_there_are_no_coding_sessions(tmp_path: Path) -> None:
+    config = dataclasses.replace(coded(tmp_path, "2.57.0"), code=None)
+    assert main.coding_build(config, SystemClock()) == NoCoding(NO_CODE_SETTINGS)
+
+
+async def asked(built: CodingBuild) -> str | None:
+    return await built.git_problem()
+
+
+def test_the_git_the_settings_name_is_the_one_asked_for_its_version(
+    tmp_path: Path,
+) -> None:
+    old = main.coding_build(coded(tmp_path / "old", "2.51.2"), SystemClock())
+    fixed = main.coding_build(coded(tmp_path / "fixed", "2.57.0"), SystemClock())
+    assert isinstance(old, CodingBuild)
+    assert isinstance(fixed, CodingBuild)
+    problem = asyncio.run(asked(old))
+    assert problem is not None
+    assert "code.git is git 2.51.2, which lacks the fix" in problem
+    assert asyncio.run(asked(fixed)) is None
+
+
+def test_a_git_with_the_fix_builds_each_repository_s_rules_and_the_limits(
+    tmp_path: Path,
+) -> None:
+    config = coded(tmp_path, "2.57.0")
+    built = main.coding_build(config, SystemClock())
+    assert isinstance(built, CodingBuild)
+    assert config.code is not None
+    (repo,) = config.code.repos
+    assert built.rules == {"shop": rules_of_repo(repo, config.code)}
+    assert built.rules["shop"].modules == ("pytest",)
+    assert built.limits == CodingLimits(30, 900, 200_000, 700_000)
+
+
+class Lookups:
+    """A web whose lookups are noted and never answered."""
+
+    def __init__(self) -> None:
+        self.asked: list[str] = []
+
+    def __call__(self) -> WebAccess:
+        async def resolve(host: str, port: int) -> tuple[str, ...]:
+            del port
+            self.asked.append(host)
+            raise socket.gaierror(socket.EAI_NONAME, "Made-up: no such name.")
+
+        def transport() -> httpx.AsyncBaseTransport:
+            raise AssertionError("no fetch gets past the lookup")
+
+        return WebAccess(resolve=resolve, transport=transport)
+
+
+def fetch(tooling: Tooling) -> None:
+    fetched = asyncio.run(
+        tooling.tools.call("web_fetch", {"url": "https://made-up.example/"})
+    )
+    assert not isinstance(fetched, Failure)
+    assert fetched.is_error
+
+
+def test_a_copy_s_tools_work_in_the_copy_behind_its_own_wall(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lookups = Lookups()
+    monkeypatch.setattr(main, "system_web", lookups)
+    config = coded(tmp_path, "2.57.0")
+    Path(config.tools.work_dir).mkdir()
+    built = main.coding_build(config, SystemClock())
+    assert isinstance(built, CodingBuild)
+    handle = handle_in(tmp_path)
+    shown = built.tooling(InMemoryBlobStore(1_000), handle).tooling
+    private = built.private_tooling(InMemoryBlobStore(1_000), handle).tooling
+    read = asyncio.run(shown.tools.call("read_file", {"path": "note.txt"}))
+    assert not isinstance(read, Failure)
+    assert "Made-up note in the copy." in read.text
+    assert shown.undoer is not None
+    entries = asyncio.run(shown.undoer.now())
+    assert not isinstance(entries, Failure)
+    assert "note.txt" in entries
+    # The copy's wall is not the work folder's: it has its own profiles,
+    # and it takes a command in the copy and refuses one in the work folder.
+    plain = main.builtin_tooling(config, SystemClock(), lookups())
+    work_wall = plain(InMemoryBlobStore(1_000)).executor.wall()
+    assert shown.executor.wall()["profile_sha256"] != work_wall["profile_sha256"]
+    assert OUTSIDE not in ran_in(shown, handle.folder).message
+    assert OUTSIDE in ran_in(shown, config.tools.work_dir).message
+    # Only the shown copy's tools reach the web; the private ones look up nothing.
+    fetch(private)
+    assert lookups.asked == []
+    fetch(shown)
+    assert lookups.asked == ["made-up.example"]
+
+
+OUTSIDE = "is outside the work folder"
+
+
+def ran_in(tooling: Tooling, cwd: str) -> Failure:
+    """Run a command in `cwd`, which off macOS the wall never starts."""
+    command = Command(("true",), cwd, {}, "read_only", 1_000, 100)
+    ran = asyncio.run(tooling.executor.run(command))
+    assert isinstance(ran, Failure), ran
+    return ran
+
+
+def test_a_command_s_undo_copies_the_copy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A fake executor in place of the wall, so the command runs off macOS.
+    def executor(config: Config, clock: Clock, wall: CopyWall) -> FakeExecutor:
+        del config, clock
+        return FakeExecutor(Path(wall.work), lambda command: ENDED_WELL)
+
+    monkeypatch.setattr(main, "copy_executor", executor)
+    config = coded(tmp_path, "2.57.0")
+    Path(config.tools.work_dir).mkdir()
+    built = main.coding_build(config, SystemClock())
+    assert isinstance(built, CodingBuild)
+    handle = handle_in(tmp_path)
+    tools = built.tooling(InMemoryBlobStore(100_000), handle).tooling.tools
+    arguments: JsonObject = {"command": "ls"}
+    plan = asyncio.run(tools.plan("shell", arguments))
+    assert isinstance(plan, Plan), plan
+    ran = asyncio.run(tools.apply("shell", arguments, plan))
+    assert not isinstance(ran, Failure), ran
+    assert ran.undo is not None
+    assert ran.undo["root"] == os.path.realpath(handle.folder)
+
+
+def open_handles() -> int:
+    return len(os.listdir("/dev/fd"))
+
+
+def test_closing_a_copy_s_tools_closes_every_handle_they_opened(
+    tmp_path: Path,
+) -> None:
+    config = coded(tmp_path, "2.57.0")
+    Path(config.tools.work_dir).mkdir()
+    built = main.coding_build(config, SystemClock())
+    assert isinstance(built, CodingBuild)
+    handle = handle_in(tmp_path)
+    before = open_handles()
+    made = built.tooling(InMemoryBlobStore(1_000), handle)
+    assert open_handles() == before + 3
+    made.close()
+    assert open_handles() == before
+
+
+def test_uv_s_folder_is_on_the_copy_s_path_only_when_a_repository_asks_for_uv(
+    tmp_path: Path,
+) -> None:
+    config = coded(tmp_path, "2.57.0")
+    assert config.code is not None
+    git_folder = str(Path(config.code.git).parent)
+    # Unchecked, a relative uv would put a folder of the copy on the PATH.
+    unchecked = dataclasses.replace(config.code, uv="uv")
+    assert main.copy_path(unchecked) == f"{git_folder}:/usr/bin:/bin"
+    (repo,) = config.code.repos
+    asked = dataclasses.replace(
+        config.code,
+        uv="/opt/made-up/bin/uv",
+        repos=(dataclasses.replace(repo, env="uv"),),
+    )
+    assert main.copy_path(asked) == f"{git_folder}:/opt/made-up/bin:/usr/bin:/bin"
+
+
+def test_a_copy_s_tools_are_busy_while_a_change_is_written(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gate = threading.Event()
+    job_of = write_file.write_job
+
+    def held_job(
+        work: WorkFolder, arguments: JsonObject, probe: JsonObject
+    ) -> Callable[[], ToolResult | Failure] | ToolResult:
+        job = job_of(work, arguments, probe)
+        if isinstance(job, ToolResult):
+            return job
+
+        def held() -> ToolResult | Failure:
+            gate.wait(5.0)
+            return job()
+
+        return held
+
+    monkeypatch.setattr(write_file, "write_job", held_job)
+    config = coded(tmp_path, "2.57.0")
+    Path(config.tools.work_dir).mkdir()
+    built = main.coding_build(config, SystemClock())
+    assert isinstance(built, CodingBuild)
+    handle = handle_in(tmp_path)
+    made = built.tooling(InMemoryBlobStore(100_000), handle)
+    tools = made.tooling.tools
+    arguments: JsonObject = {"path": "new.txt", "content": "Made-up text.\n"}
+
+    async def scene() -> tuple[bool, bool, bool]:
+        plan = await tools.plan("write_file", arguments)
+        assert isinstance(plan, Plan), plan
+        before = made.busy()
+        writing = asyncio.ensure_future(tools.apply("write_file", arguments, plan))
+        await asyncio.sleep(0.05)
+        during = made.busy()
+        # The copy's private tools, made while the write runs, are busy too
+        # and guard the file as the tools that started it do.
+        private = built.private_tooling(InMemoryBlobStore(100_000), handle)
+        assert private.busy()
+        assert await private.tooling.tools.check(plan.probe or {}) is None
+        again = await private.tooling.tools.plan("write_file", arguments)
+        assert isinstance(again, Plan), again
+        refused = await private.tooling.tools.apply("write_file", arguments, again)
+        assert not isinstance(refused, Failure)
+        assert refused.is_error
+        assert "is still being written" in refused.text
+        gate.set()
+        await writing
+        return before, during, made.busy() or private.busy()
+
+    assert asyncio.run(scene()) == (False, True, False)

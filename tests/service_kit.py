@@ -25,6 +25,7 @@ from lamplighter.app.job_ticker import run_limits
 from lamplighter.app.main import stores_on
 from lamplighter.app.owner import Owner, write_owner, zone_of
 from lamplighter.app.service import ServiceParts, ServiceStores
+from lamplighter.core import NO_CODE_SETTINGS, NoCoding
 from lamplighter.ports import (
     Accepted,
     Failure,
@@ -209,6 +210,7 @@ def served(
         cursor=InMemoryTraceCursor(),
         code_revision=REVISION,
         pid=PID,
+        coding=NoCoding(NO_CODE_SETTINGS),
     )
     return Served(config, folder, clock, api, model, parts, inboxes)
 

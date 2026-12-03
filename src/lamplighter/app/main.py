@@ -47,6 +47,7 @@ from lamplighter.adapters.builtin_tools import (
     system_web,
 )
 from lamplighter.adapters.container import AsRoot, ContainerExecutor
+from lamplighter.adapters.git_workspace import GitRepo, GitWorkspace, git_problem
 from lamplighter.adapters.harbor_jobs import HarborJobs, HarborPaths
 from lamplighter.adapters.heartbeat_ping import PING_NAME, HeartbeatPing, has_ping_form
 from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryEventLog
@@ -64,7 +65,7 @@ from lamplighter.adapters.redacting import (
     scrubbing_excepthook,
 )
 from lamplighter.adapters.script_check import CheckWall, ScriptCheck
-from lamplighter.adapters.seatbelt import SeatbeltExecutor
+from lamplighter.adapters.seatbelt import CodingWall, SeatbeltExecutor
 from lamplighter.adapters.socket_terminal import (
     MAX_LINE_BYTES,
     SOCKET_FILE,
@@ -118,6 +119,8 @@ from lamplighter.app.chat import (
 from lamplighter.app.check_parts import CheckParts
 from lamplighter.app.checks import add_checks_parts, checks_command
 from lamplighter.app.code_revision import REPO_ROOT, code_revision
+from lamplighter.app.code_settings import CodeSettings, rules_of_repo
+from lamplighter.app.coding_parts import CodingBuild, CopyTooling
 from lamplighter.app.config import Config, Place, load_config, read_place
 from lamplighter.app.config_commands import (
     ConfigParts,
@@ -171,8 +174,11 @@ from lamplighter.app.undo import UndoParts, add_undo_parts, undo_command
 from lamplighter.app.weights_hash import weights_hash
 from lamplighter.bench import TrialRecord
 from lamplighter.core import (
+    NO_CODE_SETTINGS,
     SPAN_LAYOUT,
     UPCASTERS,
+    CodingLimits,
+    NoCoding,
     described,
     front_texts,
     offered_sub_runs,
@@ -183,6 +189,7 @@ from lamplighter.ports import (
     BlobStore,
     Check,
     Clock,
+    CopyWall,
     Event,
     EventLog,
     Executor,
@@ -195,6 +202,7 @@ from lamplighter.ports import (
     TraceCursor,
     TraceSink,
     Undoer,
+    WorkspaceHandle,
     canonical_json,
     config_record_id,
 )
@@ -689,6 +697,7 @@ def service_parts(
         cursor=trace_cursor(config),
         code_revision=code_revision(REPO_ROOT),
         pid=os.getpid(),
+        coding=coding_build(config, clock),
     )
 
 
@@ -933,6 +942,95 @@ def builtin_tooling(
         copies = FolderCopies(tools.work_dir, blobs)
         built = BuiltinTools(tools, blobs, executor, clock, web, skills, copies=copies)
         return Tooling(built, executor, BuiltinUndoer(tools.work_dir, blobs))
+
+    return build
+
+
+def coding_build(config: Config, clock: Clock) -> CodingBuild | NoCoding:
+    """Build the parts of coding sessions from `[code]`, or say why there are none.
+
+    The git the settings name is asked for its version by the service, once,
+    at its start: a git without the fix refuses every coding session.
+    """
+    code = config.code
+    if code is None:
+        return NoCoding(NO_CODE_SETTINGS)
+    rules = {repo.name: rules_of_repo(repo, code) for repo in code.repos}
+    repos = {
+        repo.name: GitRepo(repo.name, repo.path, repo.default_branch, rules[repo.name])
+        for repo in code.repos
+    }
+
+    def walls(wall: CopyWall) -> Executor:
+        return copy_executor(config, clock, wall)
+
+    workspace = GitWorkspace(code.dir, repos, code.git, code.uv, copy_path(code), walls)
+    limits = CodingLimits(
+        code.max_steps, code.max_seconds, code.max_tokens, code.max_micro_dollars
+    )
+    return CodingBuild(
+        workspace,
+        rules,
+        limits,
+        copy_tooling(config, clock, system_web(), workspace),
+        copy_tooling(config, clock, closed_web(), workspace),
+        functools.partial(git_problem, code.git),
+    )
+
+
+def copy_path(code: CodeSettings) -> str:
+    """Give the PATH of the commands the workspace runs in a copy.
+
+    git and uv find their own helpers beside them, and the rest is the
+    system's. uv's folder is added only when a repository asks for uv, as
+    only then is `code.uv` checked to be an absolute path: a relative one
+    would put a folder of the copy on the PATH, ahead of the system's tools.
+    """
+    folders = [str(Path(code.git).parent)]
+    if any(repo.env == "uv" for repo in code.repos):
+        folders.append(str(Path(code.uv).parent))
+    return ":".join(dict.fromkeys((*folders, "/usr/bin", "/bin")))
+
+
+def copy_executor(config: Config, clock: Clock, wall: CopyWall) -> SeatbeltExecutor:
+    """Build the executor behind one copy's wall: its folders, frozen set and marker.
+
+    It reaches no network, not even this Mac's own.
+    """
+    coding = CodingWall(wall.frozen, None, wall.marker)
+    return SeatbeltExecutor(
+        wall.work, wall.scratch, config.store.dir, config.protected, clock, coding
+    )
+
+
+def copy_tooling(
+    config: Config, clock: Clock, web: WebAccess, workspace: GitWorkspace
+) -> Callable[[BlobStore, WorkspaceHandle], CopyTooling]:
+    """Build the built-in tools of a run in one copy, as `builtin_tooling` does.
+
+    They work in the copy and its scratch folder in place of the work
+    folder's, behind the copy's wall, and undo puts back the copy's paths.
+    Closing them closes the three handles they hold on the copy, and they
+    are busy while a change of theirs is still being written.
+    """
+
+    def build(blobs: BlobStore, handle: WorkspaceHandle) -> CopyTooling:
+        tools = dataclasses.replace(
+            config.tools, work_dir=handle.folder, scratch_dir=handle.scratch
+        )
+        executor = copy_executor(config, clock, workspace.wall_of(handle))
+        skills = config.own.loadable()
+        copies = FolderCopies(handle.folder, blobs)
+        built = BuiltinTools(tools, blobs, executor, clock, web, skills, copies=copies)
+        undoer = BuiltinUndoer(handle.folder, blobs)
+
+        def close() -> None:
+            built.close()
+            copies.close()
+            undoer.close()
+
+        tooling = Tooling(built, executor, undoer)
+        return CopyTooling(tooling, close, built.is_writing)
 
     return build
 
