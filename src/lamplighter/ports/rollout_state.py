@@ -91,6 +91,22 @@ def rollout_state(rows: Sequence[RolloutRow]) -> RolloutState:
     )
 
 
+def last_made_active(rows: Sequence[RolloutRow]) -> OverrideRow | MoveRow | None:
+    """Give the row that made the active config active, or None when none has.
+
+    Every override, promotion and revert the ledger let in made its config
+    active, so the last of them made the active one.
+    """
+    for row in reversed(rows):
+        if isinstance(row, OverrideRow):
+            return row
+        if isinstance(row, MoveRow) and isinstance(
+            row.body, PromotedMove | RevertedMove
+        ):
+            return row
+    return None
+
+
 def _after(tally: _Tally, row: RolloutRow) -> _Tally:
     if isinstance(row, OverrideRow):
         return _made_active(_cut_short(tally), row.body.config, streak=0)

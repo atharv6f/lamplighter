@@ -8,9 +8,9 @@ from pathlib import Path
 from typing import TextIO
 
 from lamplighter.app.active_config import NO_CONFIG
-from lamplighter.app.config import load_config
 from lamplighter.app.config_files import changed_files, config_files, files_diff
-from lamplighter.app.config_record import config_record, refused_config
+from lamplighter.app.config_record import read_draft, refused_config
+from lamplighter.app.folder_writes import write_owed
 from lamplighter.app.stored_configs import LEAST_PREFIX, stored_id
 from lamplighter.core import typed_answer
 from lamplighter.ports import (
@@ -23,12 +23,11 @@ from lamplighter.ports import (
     MoveRow,
     OverrideBody,
     OverrideRow,
-    PromotedMove,
-    RevertedMove,
     RolloutLedger,
     RolloutRow,
     RolloutState,
     config_record_id,
+    last_made_active,
     rollout_state,
     utc_text,
 )
@@ -45,12 +44,15 @@ class ConfigParts:
     """What the `config` commands use.
 
     `settings` is the settings file, whose behaviour tables and your own
-    folder are your draft. `revision` is the code's revision, saved on
-    each row. `ask` prints a question and gives the line typed, or None
+    folder, `own_dir`, are your draft. `writes_done` names the row whose
+    writes into your folder are done. `revision` is the code's revision,
+    saved on each row. `ask` prints a question and gives the line typed, or None
     when the input ends. It is None when there is no terminal.
     """
 
     settings: Path
+    own_dir: Path
+    writes_done: Path
     configs: ConfigStore
     rollout: RolloutLedger
     clock: Clock
@@ -78,7 +80,20 @@ async def config_command(args: argparse.Namespace, parts: ConfigParts) -> int:
     """Run the part of `config` the command line names, and give its exit code.
 
     0 when the command did its job, 1 when it refused or a store failed.
+    Each first does the writes into your folder that the last row making
+    a config active still owes, so your draft is read after them.
     """
+    failed = await write_owed(
+        parts.rollout,
+        parts.configs,
+        parts.own_dir,
+        parts.writes_done,
+        parts.ids,
+        parts.out,
+        parts.errors,
+    )
+    if failed is not None:
+        return _failed(parts, failed)
     match args.action:
         case "status":
             return await config_status(parts)
@@ -230,15 +245,13 @@ async def _put_in_use(
 
 
 def _draft(parts: ConfigParts) -> JsonObject | str:
-    # The record of the settings file and your own folder, or why they do
-    # not load. What reading left out is said, since it is not in the draft.
-    try:
-        config = load_config(parts.settings)
-    except ValueError as error:
-        return str(error)
-    for line in config.own.refused:
+    # What reading left out is said, since it is not in the draft.
+    draft = read_draft(parts.settings)
+    if isinstance(draft, str):
+        return draft
+    for line in draft.left_out:
         parts.errors.write(line + "\n")
-    return config_record(config)
+    return draft.record
 
 
 async def _active_record(
@@ -252,7 +265,7 @@ async def _active_record(
 def _print_active(
     parts: ConfigParts, rows: Sequence[RolloutRow], state: RolloutState
 ) -> None:
-    made_active = _last_made_active(rows)
+    made_active = last_made_active(rows)
     if state.active is None or made_active is None:
         parts.out.write(NO_CONFIG + "\n")
         return
@@ -262,18 +275,8 @@ def _print_active(
     )
 
 
-def _last_made_active(rows: Sequence[RolloutRow]) -> RolloutRow | None:
-    # Every override, promotion and revert the ledger let in made its
-    # config active, so the last of them made the active one.
-    return next((row for row in reversed(rows) if _move_name(row)), None)
-
-
-def _move_name(row: RolloutRow) -> str:
-    if isinstance(row, OverrideRow):
-        return "override"
-    if isinstance(row, MoveRow) and isinstance(row.body, PromotedMove | RevertedMove):
-        return row.body.stage
-    return ""
+def _move_name(row: OverrideRow | MoveRow) -> str:
+    return "override" if isinstance(row, OverrideRow) else row.body.stage
 
 
 def _print_draft(parts: ConfigParts, active: JsonObject | None) -> None:

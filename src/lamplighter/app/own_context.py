@@ -48,8 +48,8 @@ from lamplighter.ports import ModelProfile, ToolEntry, ToolSpec
 # A model's limit must hold the front this many times over, so the history
 # always has most of the room.
 _FRONTS_PER_LIMIT = 4
-# The fewest tokens one tool result may take: layer 4's note alone, which a
-# cut result ends with, is about 60.
+# The fewest tokens one tool result may take: the note a cut result ends
+# with is about 60 alone.
 _LEAST_RESULT_TOKENS = 1_000
 # A result the model asks for again and again ends in the repeat warning.
 _WARNING = "\n\n" + harness_texts.REPEAT_WARNING
