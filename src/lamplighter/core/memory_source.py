@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from lamplighter.core.event_types import TOOL_INTENT, USER_MESSAGE
 from lamplighter.core.memory_text import normal
 from lamplighter.core.taint import holds_outside_text
-from lamplighter.ports import Event, MemoryItem
+from lamplighter.ports import RUN_STARTED, Event, MemoryItem
 
 # How much of the outside text before a tainted fact is shown.
 MOST_OUTSIDE_CHARS = 300
@@ -45,6 +45,10 @@ def _outside_line(before: Sequence[Event]) -> str:
         return "Outside text before it: none found in the log."
     last = tainting[-1]
     text = last.payload.get("text")
+    if last.type == RUN_STARTED:
+        # A run that starts with sets loaded holds their servers' words.
+        sets = last.payload.get("preloaded_sets")
+        text = f"the sets {', '.join(map(str, sets))}" if isinstance(sets, list) else ""
     shown = text[:MOST_OUTSIDE_CHARS] if isinstance(text, str) else ""
     return f"Outside text before it: {_kind(last, before)}: {shown}"
 
