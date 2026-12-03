@@ -240,6 +240,16 @@ def test_the_front_changes_with_the_model_the_system_texts_or_the_tools() -> Non
     assert front_of("made-up-1", dataclasses.replace(SMALL, tools=(TOOL,))) != front
 
 
+def test_the_front_changes_with_a_tool_s_description_schema_or_place() -> None:
+    other = dataclasses.replace(TOOL, name="other_tool")
+    both = dataclasses.replace(SMALL, tools=(TOOL, other))
+    front = front_of("made-up-1", both)
+    reworded = dataclasses.replace(TOOL, description="Something else.")
+    reshaped = dataclasses.replace(TOOL, arguments_schema={"type": "object"})
+    for changed in ((reworded, other), (reshaped, other), (other, TOOL)):
+        assert front_of("made-up-1", dataclasses.replace(SMALL, tools=changed)) != front
+
+
 def test_the_front_does_not_change_with_the_messages_or_the_settings() -> None:
     front = front_of("made-up-1", SMALL)
     assert front_of("made-up-1", with_parts(TextPart(text="Yes."))) == front
