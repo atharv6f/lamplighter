@@ -19,8 +19,10 @@ from lamplighter.app.screen_mark import MarkParts, MarkRequest, mark_job
 from lamplighter.app.screen_python import RunPython
 from lamplighter.app.screen_survey import SurveyParts, survey
 from lamplighter.app.screen_test import ScreenTestParts, run_screen_test
+from lamplighter.app.served_screens import Screens, agent_line
 from lamplighter.app.server_check import check_server
 from lamplighter.app.single_instance import lock_store
+from lamplighter.core import Serving
 from lamplighter.ports import Clock, Failure
 
 BUSY = "Another screen command is running."
@@ -35,6 +37,8 @@ type OpenDataset = Callable[[], tuple[DatasetParts, Callable[[], None]] | Failur
 type OpenFit = Callable[[], FitParts | Failure]
 # Opens the bench's ledger and the rest a test takes.
 type OpenTest = Callable[[], ScreenTestParts | Failure]
+# Gives the active config's screen and the candidate's in rollout.
+type ReadScreens = Callable[[], Screens | Failure]
 # Sweeps the screen's datasets against your store.
 type Sweep = Callable[[], Failure | None]
 
@@ -50,7 +54,9 @@ class ScreenParts:
     Keychain's secrets for the scan, and `open_dataset` only by `screen
     dataset`, for the same reason. `open_mark`, `open_fit` and
     `open_test` are called only by `screen mark`, `screen fit` and
-    `screen test`, since they read the bench's settings.
+    `screen test`, since they read the bench's settings, and
+    `read_screens` only by `screen field`, since it reads your store's
+    configs.
     """
 
     home: Path
@@ -64,6 +70,7 @@ class ScreenParts:
     open_dataset: OpenDataset
     open_fit: OpenFit
     open_test: OpenTest
+    read_screens: ReadScreens
     sweep: Sweep
     clock: Clock
     out: TextIO
@@ -104,6 +111,12 @@ def add_screen_parts(screen: argparse.ArgumentParser) -> None:
     base_add.add_argument("name")
     base_add.add_argument("--repo", required=True)
     base_add.add_argument("--revision", required=True)
+    field = actions.add_parser(
+        "field", help="print the line a service's screen server starts with, or off"
+    )
+    field.add_argument(
+        "--for", dest="serving", choices=("active", "candidate"), required=True
+    )
     check = actions.add_parser(
         "check-server", help="check a screen server's base and adapter, for its script"
     )
@@ -123,10 +136,14 @@ def screen_command(args: argparse.Namespace, parts: ScreenParts) -> int:
     end. `check-server` takes no lock: the start script runs it while the
     command that started the script holds it. Nor does `mark`, which only
     reads the screen's folder and appends to the ledger, as the bench's
-    own commands do.
+    own commands do. Nor does `field`, which a service agent's script
+    runs and which changes nothing; it runs no sweep either, so a sweep
+    that fails never keeps a screen server down.
     """
     if args.action == "mark":
         return _marked(args, parts)
+    if args.action == "field":
+        return _fielded(args.serving, parts)
     if args.action == "check-server":
         return _printed_failure(
             check_server(
@@ -176,6 +193,15 @@ def _locked_command(args: argparse.Namespace, parts: ScreenParts) -> int:
     if isinstance(added, Failure):
         return _printed_failure(added, parts.errors)
     print(added, file=parts.out)
+    return 0
+
+
+def _fielded(serving: Serving, parts: ScreenParts) -> int:
+    screens = parts.read_screens()
+    line = screens if isinstance(screens, Failure) else agent_line(serving, screens)
+    if isinstance(line, Failure):
+        return _printed_failure(line, parts.errors)
+    print(line, file=parts.out)
     return 0
 
 

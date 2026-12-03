@@ -160,6 +160,7 @@ from lamplighter.core.screen_dataset import (
 )
 from lamplighter.core.screen_family import ScreenFamily, read_family
 from lamplighter.core.screen_family_split import TooFewFamilies
+from lamplighter.core.screen_field import OFF, Serving, field_line
 from lamplighter.core.screen_fit_record import (
     FitCounts,
     FitLosses,
@@ -272,6 +273,9 @@ __all__ = [
     "RunSpan",
     "ScreenJob",
     "ScoredResult",
+    "OFF",
+    "Serving",
+    "field_line",
     "FitOnValid",
     "chosen_fit",
     "Side",

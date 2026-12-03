@@ -170,6 +170,7 @@ from lamplighter.app.secrets import (
     key_refusal,
     scan_store,
 )
+from lamplighter.app.served_screens import Screens, served_screens
 from lamplighter.app.service import EXIT_STORE, ServiceParts, ServiceStores, serve
 from lamplighter.app.service_commands import (
     Mac,
@@ -1261,6 +1262,7 @@ def _screen(args: argparse.Namespace) -> int:
         open_dataset=lambda: open_dataset(args.config, home),
         open_fit=lambda: open_fit(home),
         open_test=lambda: open_test(home),
+        read_screens=lambda: read_screens(args.config),
         sweep=lambda: asyncio.run(
             sweep_datasets(lambda: sweep_store(args.config), home)
         ),
@@ -1363,6 +1365,13 @@ def open_fit(home: Path) -> FitParts | Failure:
         ids=SystemIds(),
         out=sys.stdout,
     )
+
+
+def read_screens(settings: Path) -> Screens | Failure:
+    """Give the screens of the active config and the candidate in rollout."""
+    place = read_place(settings)
+    rollout = rollout_ledger(place.store.dir)
+    return asyncio.run(served_screens(rollout, config_store(place.store.dir), place))
 
 
 def open_test(home: Path) -> ScreenTestParts | Failure:

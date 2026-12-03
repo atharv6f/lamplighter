@@ -29,6 +29,7 @@ from lamplighter.app.screen_mark import MarkParts
 from lamplighter.app.screen_python import run_python
 from lamplighter.app.screen_survey import SurveyParts
 from lamplighter.app.screen_test import ScreenTestParts
+from lamplighter.app.served_screens import Screens
 from lamplighter.app.single_instance import lock_store
 from lamplighter.ports import Failure
 from scripts.made_up_fit_data import write_folder
@@ -92,6 +93,10 @@ def no_test() -> ScreenTestParts | Failure:
     raise AssertionError("no test here tests a job but through its own parts")
 
 
+def no_screens() -> Screens | Failure:
+    raise AssertionError("no test here reads the store's configs but its own")
+
+
 def made_up_parts(
     tmp_path: Path, uv: Recorded | None = None
 ) -> tuple[ScreenParts, io.StringIO, io.StringIO]:
@@ -108,6 +113,7 @@ def made_up_parts(
         open_dataset=no_dataset,
         open_fit=no_fit,
         open_test=no_test,
+        read_screens=no_screens,
         sweep=lambda: None,
         clock=FakeClock(),
         out=out,
