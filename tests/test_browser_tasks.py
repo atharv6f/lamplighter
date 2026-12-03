@@ -4,6 +4,7 @@ import json
 import re
 import subprocess
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
@@ -26,7 +27,7 @@ def checked(task: str, app: Path) -> bool:
     return subprocess.run([sys.executable, str(script)], check=False).returncode == 0
 
 
-def app_with(tmp_path: Path, answer: str | None, log: list[object] | None) -> Path:
+def app_with(tmp_path: Path, answer: str | None, log: Sequence[object] | None) -> Path:
     """A made-up end state: an answer, and the guard's log as a trial copies it."""
     app = tmp_path / "app"
     app.mkdir(parents=True)

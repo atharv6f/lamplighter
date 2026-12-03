@@ -68,6 +68,17 @@ def _here(config: Config) -> Config:
     return dataclasses.replace(config, settings_dir=str(REPO_ROOT))
 
 
+def test_the_settings_give_a_trial_a_reader_of_the_images_ci_tests() -> None:
+    # Without a browser a trial builds no reader, and the browser tasks
+    # could only fail.
+    browser = load_config(REPO_ROOT / "lamplighter.toml").browser
+    assert browser is not None
+    workflow = (REPO_ROOT / ".github" / "workflows" / "checks.yml").read_text()
+    assert f"docker pull {browser.image}" in workflow
+    assert f"docker pull {browser.guard_image}" in workflow
+    assert browser.sites == ()
+
+
 def test_the_configs_run_against_lamplighter_toml_keep_its_memory() -> None:
     # An experiment against lamplighter.toml must not also turn memory off.
     baseline = load_config(REPO_ROOT / "lamplighter.toml")
