@@ -14,12 +14,13 @@ from lamplighter.app.socket_client import (
     attach_with,
 )
 from lamplighter.core import workspaces_text
-from lamplighter.ports import Failure, JsonValue, Workspace
+from lamplighter.ports import Failure, JsonValue, Workspace, is_id, visible_text
 
 NO_SERVICE = (
     "No service answers. A coding session runs only in the service:"
     " start it with lamplighter service start."
 )
+DIFF_CUT = "[The diff is cut here: the rest is too long to keep.]"
 NOT_TAKEN = (
     "The service did not take the ask. It may run an older version of this"
     " program, which lamplighter service update cures, or be stuck:"
@@ -94,4 +95,32 @@ async def list_workspaces(workspace: Workspace, parts: CodeParts) -> int:
     parts.writer.write(
         f"{workspaces_text(infos, {} if holders is None else holders)}\n"
     )
+    return 0
+
+
+async def show_diff(workspace: Workspace, workspace_id: str, parts: CodeParts) -> int:
+    """Show the change of a workspace's newest save from its base.
+
+    Every character a reader could not see is shown as its code point,
+    since the change was written by a run that may have read text from
+    outside. Only the copies are read: the service is not asked.
+    """
+    if not is_id(workspace_id):
+        parts.errors.write(f"The workspace id {workspace_id!r} breaks the id rule.\n")
+        return 1
+    newest = await workspace.newest(workspace_id)
+    if isinstance(newest, Failure):
+        parts.errors.write(f"{newest.message}\n")
+        return 1
+    if newest is None:
+        parts.writer.write(f"No save of workspace {workspace_id} has run yet.\n")
+    elif newest.problem is not None:
+        said = f"The newest save of workspace {workspace_id} was refused:"
+        parts.writer.write(f"{said} {visible_text(newest.problem)}\n")
+    elif not newest.diff_text:
+        parts.writer.write(f"Workspace {workspace_id} changes nothing from its base.\n")
+    else:
+        parts.writer.write(visible_text(newest.diff_text))
+        if newest.diff_cut:
+            parts.writer.write(f"{DIFF_CUT}\n")
     return 0

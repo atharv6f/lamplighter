@@ -135,7 +135,12 @@ from lamplighter.app.chat import (
 )
 from lamplighter.app.check_parts import CheckParts
 from lamplighter.app.checks import add_checks_parts, checks_command
-from lamplighter.app.code_commands import CodeParts, list_workspaces, start_coding
+from lamplighter.app.code_commands import (
+    CodeParts,
+    list_workspaces,
+    show_diff,
+    start_coding,
+)
 from lamplighter.app.code_revision import REPO_ROOT, code_revision
 from lamplighter.app.code_settings import CodeSettings, rules_of_repo
 from lamplighter.app.coding_parts import CodingBuild, CopyTooling
@@ -410,8 +415,12 @@ def _parser() -> argparse.ArgumentParser:
     )
     coding.add_argument(
         "repo",
-        help="the repository's name in your settings, or list to list the workspaces",
+        help=(
+            "the repository's name in your settings; or list, to list the"
+            " workspaces; or diff, to show one's newest change"
+        ),
     )
+    coding.add_argument("workspace", nargs="?", help="the workspace's id, for diff")
     coding.add_argument(
         "--base", help="a branch, or a full commit id on one of your branches"
     )
@@ -767,17 +776,37 @@ def _without_draft(
 
 
 def _code(args: argparse.Namespace, config: Config) -> int:
+    # `repo` is a repository's name, or one of the command's own words.
     parts = code_parts(config)
-    if args.repo != "list":
+    if args.repo not in ("list", "diff"):
+        if args.workspace is not None:
+            print(
+                f"lamplighter code {args.repo} takes no workspace id.", file=sys.stderr
+            )
+            return 2
         return asyncio.run(start_coding(args.repo, args.base, args.private, parts))
-    if args.base is not None or args.private:
-        print("lamplighter code list takes no --base or --private.", file=sys.stderr)
+    refused = _refused_words(args)
+    if refused is not None:
+        print(refused, file=sys.stderr)
         return 2
     if config.code is None:
         print(NO_CODE_SETTINGS, file=sys.stderr)
         return 1
     workspace = code_workspace(config, config.code, SystemClock())
-    return asyncio.run(list_workspaces(workspace, parts))
+    if args.repo == "list":
+        return asyncio.run(list_workspaces(workspace, parts))
+    return asyncio.run(show_diff(workspace, args.workspace, parts))
+
+
+def _refused_words(args: argparse.Namespace) -> str | None:
+    # Why the words given do not fit `code list` or `code diff`, or None.
+    if args.base is not None or args.private:
+        return f"lamplighter code {args.repo} takes no --base or --private."
+    if args.repo == "list" and args.workspace is not None:
+        return "lamplighter code list takes no workspace id."
+    if args.repo == "diff" and args.workspace is None:
+        return "lamplighter code diff needs a workspace id."
+    return None
 
 
 def code_parts(config: Config) -> CodeParts:
