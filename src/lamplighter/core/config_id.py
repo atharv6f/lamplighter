@@ -3,6 +3,7 @@
 import hashlib
 from collections.abc import Sequence
 
+from lamplighter.core.connector_grant import GrantedSet
 from lamplighter.core.context_settings import ContextSettings
 from lamplighter.core.memory_settings import MemorySettings
 from lamplighter.core.policy import PolicySettings
@@ -29,8 +30,10 @@ def config_id(
     sub_runs: SubRunSettings,
     offered: Sequence[str],
     browser: JsonObject | None,
+    connector_sets: Sequence[GrantedSet],
+    preloaded_sets: Sequence[str],
 ) -> str:
-    """Give the SHA-256 of the saved JSON of the fourteen, as 64 hex characters.
+    """Give the SHA-256 of the saved JSON of the sixteen, as 64 hex characters.
 
     `models` are the settings' model entries, each a record with all its
     fields and its prices, and `routes` the rule table, both in the order of
@@ -56,6 +59,12 @@ def config_id(
     tools' settings include their folders. It is left out when there is
     none, so a config with no browser keeps the id it had before there
     was one.
+    `connector_sets` are the sets a run may load, each with
+    its about and its tools, so a new review that moves a row to another
+    set gives a new id; each tool's entry is in `tools`. `preloaded_sets`
+    names those a run starts with loaded. With no sets the two parts are
+    left out, so the settings of a run with none keep the id they had
+    before there were sets.
 
     A run saves it when it starts, so a run found open under other settings
     after a restart is ended and not carried on. The saved form is hashed,
@@ -79,5 +88,9 @@ def config_id(
     }
     if browser is not None:
         hashed["browser"] = browser
+    if connector_sets:
+        hashed["connector_sets"] = connector_sets
+    if preloaded_sets:
+        hashed["preloaded_sets"] = preloaded_sets
     text = saved_json(hashed)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()

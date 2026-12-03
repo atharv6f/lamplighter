@@ -168,6 +168,17 @@ def mapping_path(own_dir: str, server: str) -> Path:
     return Path(own_dir) / "connectors" / f"{server}.toml"
 
 
+def server_names(own_dir: str) -> list[str]:
+    """Give the name of each file in your connectors folder, without `.toml`, sorted.
+
+    A name may not be a server's: each caller checks it before reading.
+    """
+    folder = Path(own_dir) / "connectors"
+    if not folder.is_dir():
+        return []
+    return sorted(path.stem for path in folder.glob("*.toml"))
+
+
 def mapping_bytes(own_dir: str, server: str) -> bytes | str:
     """Give the bytes of a server's mapping file, or the line that says there are none.
 

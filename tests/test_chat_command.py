@@ -57,6 +57,7 @@ from lamplighter.app.chat import (
     UNSETTLED,
     WAITING,
     ChatParts,
+    Connectors,
     Stores,
     chat,
     listed,
@@ -111,9 +112,11 @@ from tests.model_by_request import (
     model_set,
 )
 from tests.model_samples import PROFILE
+from tests.no_reader import no_reader, only_reader
 from tests.projector_kit import DOWN
 from tests.redaction_kit import MADE_UP_KEY, NO_SECRETS, keychain_with_key
 from tests.run_history import AT, inbound
+from tests.service_kit import place_of
 from tests.settings_text import with_browser, with_profile
 from tests.span_checks import log_spans
 from tests.span_count import promised_spans
@@ -125,8 +128,10 @@ from tests.tooling_kit import (
     Answer,
     tooling_for,
     undoing_tooling_for,
+    with_connectors,
     with_tool_folders,
 )
+from tests.turn_parts_kit import make_active, same_models, same_tooling
 
 # A made-up revision: a commit with a mark for uncommitted changes.
 REVISION = "5" * 40 + "+dirty.0123456789ab"
@@ -166,18 +171,20 @@ def parts_for(
     sink: TraceSink | None = None,
     cursor: TraceCursor | None = None,
 ) -> ChatParts:
+    make_active(config)
     return chat_parts(
         config,
-        model_set(config, ModelByRequest(choose)),
-        undoing_tooling_for(config, StubTools(SystemClock()), answer),
-        undoing_tooling_for(config, StubTools(SystemClock()), answer),
+        place_of(config),
+        same_models(model_set(config, ModelByRequest(choose))),
+        same_tooling(undoing_tooling_for(config, StubTools(SystemClock()), answer)),
+        same_tooling(undoing_tooling_for(config, StubTools(SystemClock()), answer)),
         sink or InMemoryTraceSink(),
         cursor or InMemoryTraceCursor(),
         keyboard.reader,
         screen,
         errors,
         REVISION,
-        None,
+        no_reader,
         NO_SECRETS,
     )
 
@@ -194,8 +201,14 @@ def chat_with(
     cursor: TraceCursor | None = None,
     opened: list[Stores] | None = None,
     reader: OpenChild | None = None,
+    connectors: Connectors | None = None,
+    changed: Callable[[ChatParts], ChatParts] = lambda parts: parts,
 ) -> tuple[int, str, str]:
-    """Run one chat, with the person playing beside it, and give what it did."""
+    """Run one chat, with the person playing beside it, and give what it did.
+
+    `connectors`, when given, are the chat's connectors in place of none.
+    `changed` gives the parts the chat runs on, from those the kit made.
+    """
     screen, errors = Screen(), io.StringIO()
     playing = threading.Thread(target=person, args=(screen,)) if person else None
     if playing:
@@ -217,8 +230,11 @@ def chat_with(
         )
         if opened is not None:
             parts = dataclasses.replace(parts, open_stores=_noted(parts, opened))
-        parts = dataclasses.replace(parts, reader=reader)
-        code = chat(config, session, parts)
+        parts = dataclasses.replace(parts, reader=only_reader(reader))
+        if connectors is not None:
+            tooling = with_connectors(parts.tooling, connectors)
+            parts = dataclasses.replace(parts, tooling=tooling)
+        code = chat(config, session, changed(parts))
     finally:
         watchdog.cancel()
         keyboard.close()
@@ -243,15 +259,17 @@ def _noted(
     return open_stores
 
 
-def test_a_first_start_makes_the_folder_and_answers_each_line(
+def test_a_first_chat_keeps_its_store_private_and_answers_each_line(
     tmp_path: Path,
 ) -> None:
     keyboard = Keyboard()
 
     def person(screen: Screen) -> None:
-        # Each line is typed once the answer before it is shown. A line typed
-        # during a run joins that run, and gets no answer of its own.
-        keyboard.type(b"Hello.\n")
+        # Each line is typed once the prompt or the answer before it is
+        # shown. A line typed during a run joins that run, and gets no
+        # answer of its own.
+        if screen.wait_for("> "):
+            keyboard.type(b"Hello.\n")
         if screen.wait_for(f"{passed('Answer 1.')}\n> "):
             keyboard.type(b"Again.\n")
             screen.wait_for(f"{passed('Answer 2.')}\n> ")
@@ -348,7 +366,8 @@ def test_a_session_id_that_breaks_the_id_rule_is_refused(tmp_path: Path) -> None
     code, screen, errors = chat_with(tmp_path, typed(b""), session="-rm")
     assert (code, screen) == (1, "")
     assert "breaks the id rule" in errors
-    assert not (tmp_path / "store").exists()
+    # Only the ledger that made the config active is in the store.
+    assert [path.name for path in (tmp_path / "store").iterdir()] == ["loop"]
 
 
 def test_a_second_process_on_the_store_is_refused(tmp_path: Path) -> None:
@@ -361,6 +380,18 @@ def test_a_second_process_on_the_store_is_refused(tmp_path: Path) -> None:
     assert (code, screen, errors) == (1, "", LOCK_HELD + "\n")
     assert not (tmp_path / "store" / "state.db").exists()
     assert LOCK_HELD == "Another lamplighter process is using this store."
+
+
+def test_the_lock_makes_a_missing_store_folder_open_to_you_alone(
+    tmp_path: Path,
+) -> None:
+    # The chat's first start may find no store folder, and it holds your
+    # messages.
+    folder = tmp_path / "store"
+    held = lock_store(folder)
+    assert held is not None
+    os.close(held)
+    assert stat.S_IMODE(folder.stat().st_mode) == 0o700
 
 
 def test_the_lock_is_free_again_once_the_chat_has_ended(tmp_path: Path) -> None:
@@ -788,7 +819,7 @@ def test_the_end_of_input_during_a_run_still_shows_the_reply(tmp_path: Path) -> 
     assert "Answer 1." in screen
 
 
-def test_the_run_spec_carries_the_wall_and_its_id_covers_all_fourteen(
+def test_the_run_spec_carries_the_wall_and_its_id_covers_every_part(
     tmp_path: Path,
 ) -> None:
     config = config_in(tmp_path)
@@ -810,6 +841,8 @@ def test_the_run_spec_carries_the_wall_and_its_id_covers_all_fourteen(
         config.sub_runs,
         ("explore",),
         None,
+        (),
+        (),
     )
     assert spec.memory == config.memory
     moved = dataclasses.replace(
@@ -907,18 +940,20 @@ def test_the_chat_starts_on_the_real_tools_before_their_folders_exist(
     # folders must be made first. Off macOS the wall is down, and says so.
     config = config_in(tmp_path)
     screen, errors, keyboard = Screen(), io.StringIO(), typed(b"Hello.\n")
+    make_active(config)
     parts = chat_parts(
         config,
-        model_set(config, ModelByRequest(answers)),
-        builtin_tooling(config, SystemClock(), closed_web()),
-        builtin_tooling(config, SystemClock(), closed_web()),
+        place_of(config),
+        same_models(model_set(config, ModelByRequest(answers))),
+        same_tooling(builtin_tooling(config, SystemClock(), closed_web())),
+        same_tooling(builtin_tooling(config, SystemClock(), closed_web())),
         InMemoryTraceSink(),
         InMemoryTraceCursor(),
         keyboard.reader,
         screen,
         errors,
         REVISION,
-        None,
+        no_reader,
         NO_SECRETS,
     )
     try:
@@ -950,18 +985,20 @@ def test_a_tool_whose_schema_the_check_cannot_read_stops_the_start(
     keyboard = typed(b"Hello.\n")
     screen = Screen()
     try:
+        make_active(config)
         parts = chat_parts(
             config,
-            model_set(config, ModelByRequest(answers)),
-            tooling_for(config, tools),
-            tooling_for(config, tools),
+            place_of(config),
+            same_models(model_set(config, ModelByRequest(answers))),
+            same_tooling(tooling_for(config, tools)),
+            same_tooling(tooling_for(config, tools)),
             InMemoryTraceSink(),
             InMemoryTraceCursor(),
             keyboard.reader,
             screen,
             io.StringIO(),
             REVISION,
-            None,
+            no_reader,
             NO_SECRETS,
         )
         with pytest.raises(ValueError, match="the schema of listed: names.pattern$"):
@@ -1235,7 +1272,10 @@ def test_the_chat_keeps_the_count_of_the_day_s_runs(tmp_path: Path) -> None:
     keyboard = Keyboard()
 
     def person(screen: Screen) -> None:
-        keyboard.type(b"Hello.\n")
+        # Typed once the first prompt shows, so the screen has it whatever
+        # the load on the machine.
+        if screen.wait_for("> "):
+            keyboard.type(b"Hello.\n")
         if screen.wait_for(f"{passed('Answer 1.')}\n> "):
             keyboard.type(b"Again.\n")
             screen.wait_for("daily_cap.]\n> ")

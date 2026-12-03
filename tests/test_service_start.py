@@ -14,8 +14,9 @@ from lamplighter.adapters import ScriptedReply
 from lamplighter.adapters.telegram import TelegramChannel
 from lamplighter.adapters.telegram.text import REPEAT_LINE
 from lamplighter.app import service as service_module
+from lamplighter.app.chat import Connectors, Tooling
 from lamplighter.app.child_tools import OpenedChild
-from lamplighter.app.config import load_config
+from lamplighter.app.config import Config, load_config
 from lamplighter.app.heartbeat_file import HEARTBEAT_FILE, write_heartbeat
 from lamplighter.app.owner import Owner
 from lamplighter.app.safe_mode import STARTS_FILE
@@ -34,6 +35,7 @@ from lamplighter.app.single_instance import lock_store
 from lamplighter.app.ticker import SETTLED_S, TICK_S
 from lamplighter.core.harness_texts import EXPLORE_SYSTEM, READER_SYSTEM
 from lamplighter.ports import (
+    BlobStore,
     ChildStart,
     Failure,
     JsonObject,
@@ -44,10 +46,13 @@ from lamplighter.ports import (
 )
 from tests.fake_bot_api import MadeUpToken
 from tests.model_by_request import assistant_turns
+from tests.no_reader import only_reader
 from tests.service_kit import (
     PID,
     Served,
     ended,
+    in_use,
+    place_of,
     sent_starting,
     served,
     stop_politely,
@@ -352,9 +357,19 @@ def test_a_stop_past_its_bound_ends_the_commands_and_still_exits_0(
     made = served(short_tmp)
     inner = made.api.transport
     made.api.transport = httpx.MockTransport(stubborn)
+    killed: list[str] = []
+    plain = made.parts.tooling
+
+    def tooling(each: Config, blobs: BlobStore) -> Tooling:
+        connectors = Connectors(kill=lambda: killed.append("killed"))
+        return dataclasses.replace(plain(each, blobs), connectors=connectors)
+
+    made.parts = dataclasses.replace(made.parts, tooling=tooling)
     assert asyncio.run(scene(made)) == 0
     # A stop past its bound is still polite: the count of starts is emptied.
     assert starts_in(made.folder) == []
+    # Its local connector programs are killed too, so their close is quick.
+    assert killed == ["killed"]
 
 
 def _explores(request: ModelRequest) -> ScriptedReply:
@@ -407,7 +422,12 @@ def test_a_run_of_the_service_can_start_a_reader_of_a_site(short_tmp: Path) -> N
     made.config = dataclasses.replace(
         made.config, browser=load_config(settings).browser
     )
-    made.parts = dataclasses.replace(made.parts, reader=reader)
+    made.parts = dataclasses.replace(
+        made.parts,
+        reader=only_reader(reader),
+        rollout=in_use(made.config),
+        place=place_of(made.config),
+    )
     assert asyncio.run(answered_then_stopped(made)) == 0
     # The reader was built for the site its parent named, and its report
     # reached the parent.

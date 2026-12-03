@@ -130,8 +130,9 @@ class OverrideBody:
 class GateSide:
     """One decision of the gate, copied from its row of the book of experiments.
 
-    `split` is read from its plan; `guard_down` is the count of guarded
-    tasks that went down, worked out by the loop.
+    `split` is read from its plan; `guard_down` is the passes the
+    candidate lost, in all, on the guard groups' tasks, never below 0,
+    worked out by the loop.
     """
 
     row_id: str

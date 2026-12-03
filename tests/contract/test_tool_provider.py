@@ -351,6 +351,8 @@ KINDS["browser"] = ToolKind(
         "browser_type",
     ),
 )
+
+
 KINDS["mcp"] = ToolKind(
     make=_mcp,
     read=("notes__list_notes", {"limit": 2}),

@@ -9,13 +9,13 @@ SOURCE = Path(__file__).parents[1] / "src" / "lamplighter"
 # its forms, the MCP client over HTTP sets the bearer header, a local
 # connector server is given its token in a variable, the Keychain adapter
 # writes a value to `security` and compares what it reads back, the
-# broker's item is encoded with each secret's fingerprint, and a refresh
+# broker's item is encoded with each secret's fingerprint, a refresh
 # sends its refresh token and client secret in the request's body, and
 # the browser reads a site's sign-in from its pieces.
 REVEALS = {
     "adapters/anthropic/client.py",
-    "adapters/broker/item.py",
     "adapters/browser/sign_ins.py",
+    "adapters/broker/item.py",
     "adapters/broker/token_requests.py",
     "adapters/heartbeat_ping.py",
     "adapters/keychain.py",
