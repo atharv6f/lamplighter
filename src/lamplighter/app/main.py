@@ -131,6 +131,7 @@ from lamplighter.app.config_commands import (
     config_command,
 )
 from lamplighter.app.config_record import config_record, refused_config
+from lamplighter.app.daily_sweep import DailySweep
 from lamplighter.app.job_ticker import run_limits
 from lamplighter.app.jobs_commands import jobs_check, jobs_list
 from lamplighter.app.keep_awake import keep_awake
@@ -636,7 +637,11 @@ def _service(
     # as a chat's does.
     models = build_models(config, key, clock)
     parts = service_parts(config, models, token, ping_url, redaction, clock)
-    parts = dataclasses.replace(parts, screen_agents=screen_agents(settings))
+    parts = dataclasses.replace(
+        parts,
+        screen_agents=screen_agents(settings),
+        screen_sweep=screen_sweep(settings, clock),
+    )
     return serve(config, parts)
 
 
@@ -1403,6 +1408,14 @@ def screen_agents(settings: Path) -> ScreenAgents:
         return await asyncio.to_thread(run_program, line, None, BOOTOUT_S)
 
     return ScreenAgents(lambda: served_screens(rollout, configs, place), kickstart)
+
+
+def screen_sweep(settings: Path, clock: Clock) -> DailySweep:
+    """Build the service's daily sweep of the screen's datasets."""
+    home = Path(os.path.expanduser(SCREEN_HOME))
+    return DailySweep(
+        home, lambda: sweep_datasets(lambda: sweep_store(settings), home), clock
+    )
 
 
 def read_screens(settings: Path) -> Screens | Failure:

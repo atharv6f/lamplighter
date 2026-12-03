@@ -124,6 +124,8 @@ class ServiceParts:
     settings, or None when it is off, and `screen_health` its health check.
     `screen_agents` keeps the screen's launchd agents serving the configs
     in use, at each tick out of safe mode, or is None where there are none.
+    `screen_sweep` sweeps the screen's datasets once a day, at a tick out
+    of safe mode, or is None in a service built without it.
     """
 
     models: Mapping[str, ModelClient]
@@ -146,6 +148,7 @@ class ServiceParts:
     screen: Screen | None = None
     screen_health: HealthCheck | None = None
     screen_agents: Callable[[float], Awaitable[None]] | None = None
+    screen_sweep: Callable[[float], Awaitable[None]] | None = None
 
 
 def serve(config: Config, parts: ServiceParts) -> int:
@@ -564,8 +567,8 @@ class _Service:
         # In safe mode nothing is called that could be down, so nothing
         # is watched: the ping alone says the service is unwell.
         pinging = () if self._heartbeat is None else (self._heartbeat,)
-        agents = self._parts.screen_agents
-        serving = () if agents is None else (agents,)
+        screen = (self._parts.screen_agents, self._parts.screen_sweep)
+        serving = tuple(watch for watch in screen if watch is not None)
         return TickerParts(
             folder=self._folder,
             clock=self._parts.clock,
