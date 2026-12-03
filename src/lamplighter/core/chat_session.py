@@ -2,7 +2,7 @@
 
 import asyncio
 import dataclasses
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal
@@ -10,10 +10,11 @@ from typing import Literal
 from lamplighter.core.approval_step import Waiting
 from lamplighter.core.delivery import deliver_due
 from lamplighter.core.question import stays_open_text
+from lamplighter.core.run_configs import TurnParts
 from lamplighter.core.run_deps import Deps
-from lamplighter.core.run_spec import RunSpec
+from lamplighter.core.run_ending import TurnEnd
 from lamplighter.core.run_turn import run_turn
-from lamplighter.ports import Channel, Clock, Failure
+from lamplighter.ports import Channel, Clock, Event, Failure
 
 # The longest one wait for an answer lasts before the clock is read again:
 # a Mac that sleeps does not count its sleep on the clock a timer uses.
@@ -68,8 +69,8 @@ class Wake:
 
 async def drive(
     session_id: str,
-    spec: RunSpec,
     deps: Deps,
+    turn_parts: Callable[[Sequence[Event]], Awaitable[TurnParts | Failure]],
     channel: Channel,
     wake: Wake,
     show_prompt: Callable[[], None],
@@ -90,6 +91,12 @@ async def drive(
     call, again if it was sent before a restart, and the driver waits for
     the flag or for the question to close. When input ends, the question
     stays open, and `show_line` says until when.
+
+    Each trip asks `turn_parts` for the spec and parts of its turn, given
+    the session's log as it is then, even a trip that finds nothing to do,
+    so a run that starts takes the config in use then and an open run keeps
+    its own. A failure it gives ends the drive. `deps` gives the stores and
+    the clock, which every config shares.
     """
     screen = _Screen(channel, show_prompt, show_line)
     while True:
@@ -98,7 +105,7 @@ async def drive(
         if isinstance(delivered, Failure):
             return delivered
         screen.shown.update(delivered)
-        turned = await run_turn(session_id, spec, deps)
+        turned = await _turn(session_id, deps, turn_parts)
         if isinstance(turned, Failure):
             return turned
         if isinstance(turned, Waiting):
@@ -112,6 +119,20 @@ async def drive(
             return None
         show_prompt()
         await wake.wait()
+
+
+async def _turn(
+    session_id: str,
+    deps: Deps,
+    turn_parts: Callable[[Sequence[Event]], Awaitable[TurnParts | Failure]],
+) -> TurnEnd | Waiting | Failure | None:
+    events = await deps.log.read(session_id, 0)
+    if isinstance(events, Failure):
+        return events
+    parts = await turn_parts(events)
+    if isinstance(parts, Failure):
+        return parts
+    return await run_turn(session_id, parts.spec, parts.deps)
 
 
 @dataclass

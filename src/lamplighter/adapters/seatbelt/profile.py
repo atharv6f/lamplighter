@@ -1,12 +1,14 @@
-"""The three profile texts of the wall, and the hash that names them.
+"""The profile texts of the wall and of a connector server, and the wall's hash.
 
 The language is Apple's sandbox profile language, which Apple does not
 document. In it the last rule that matches decides, so the order below is
 the meaning: reads are allowed, closed under the home folders and the temp
 folders, opened again for the two folders, and the store and then the
 protected paths are closed last.
-There is no rule about the network, so under `(deny default)` every
-connection is refused.
+The wall's three profiles have no rule about the network, so under
+`(deny default)` every connection is refused. The connector server's
+profile is not one of the wall's, so it is not in the wall's hash: a
+command's wall, and the config id it is part of, stay the same.
 """
 
 import hashlib
@@ -95,11 +97,14 @@ CLOSED_TO_READS = (
     "/private/var/folders",
 )
 _CLOSED = "\n".join(f'  (subpath "{folder}")' for folder in CLOSED_TO_READS)
-_READ = f"""
+_READ_CLOSED = f"""
 (allow file-read*)
 (deny file-read*
 {_CLOSED})
 (allow file-read-metadata (vnode-type DIRECTORY))
+"""
+
+_READ_FOLDERS = """
 (allow file-read* (subpath (param "WORK")) (subpath (param "SCRATCH")))
 """
 
@@ -133,16 +138,56 @@ _STATE = """
 (deny file-read* file-write* (subpath (param "STATE")))
 """
 
+_READ = (_READ_CLOSED, _READ_FOLDERS)
+
 PROFILES: dict[Profile, str] = {
-    "read_only": "\n".join(rules.strip() for rules in (_BASE_RULES, _READ, _STATE)),
+    "read_only": "\n".join(rules.strip() for rules in (_BASE_RULES, *_READ, _STATE)),
     "workspace_write": "\n".join(
-        rules.strip() for rules in (_BASE_RULES, _READ, _WRITE, _STATE)
+        rules.strip() for rules in (_BASE_RULES, *_READ, _WRITE, _STATE)
     ),
     "check": "\n".join(
         rules.strip()
-        for rules in (_BASE_RULES, _READ, _CHECK_WRITE, _CHECK_START, _STATE)
+        for rules in (_BASE_RULES, *_READ, _CHECK_WRITE, _CHECK_START, _STATE)
     ),
 }
+
+# A connector server is a program of its own, not a command in a work
+# folder. It reads its program file, which may be under `/Users`, and keeps
+# whatever it writes in its own folder, which is its `HOME` and `TMPDIR`.
+# A program is started without being read, so no other program in the
+# places closed to reads may start: not one beside its own, and not one it
+# wrote in its folder.
+# It reaches other hosts by IP, never this Mac itself, where the trace store
+# and the local models listen with no sign-in. The sandbox's `localhost`
+# covers this Mac's own addresses as well as loopback, so a service that
+# listens on every address is closed too. Of the Unix sockets it reaches
+# only name lookup's: an open `network-outbound` would let it reach the
+# service's own socket and answer a question in your place. `trustd`, the
+# trust agent and `configd` are what a TLS client asks to trust a
+# certificate and to find the system's proxies.
+_SERVER = """
+(allow file-read* (literal (param "PROGRAM")))
+(deny process-exec
+  (subpath "/Users")
+  (subpath "/Volumes")
+  (subpath "/private/var/folders"))
+(allow process-exec (literal (param "PROGRAM")))
+(allow file-read* file-write* (subpath (param "SERVER")))
+(deny file-write-unlink
+  (require-all (literal (param "SERVER")) (vnode-type DIRECTORY)))
+(allow network-outbound (remote ip))
+(deny network-outbound (remote ip "localhost:*"))
+(allow network-outbound
+  (remote unix-socket (path-literal "/private/var/run/mDNSResponder")))
+(allow mach-lookup
+  (global-name "com.apple.trustd.agent")
+  (global-name "com.apple.TrustEvaluationAgent")
+  (global-name "com.apple.SystemConfiguration.configd"))
+"""
+
+CONNECTOR_SERVER = "\n".join(
+    rules.strip() for rules in (_BASE_RULES, _READ_CLOSED, _SERVER, _STATE)
+)
 
 
 def protected_param(place: int) -> str:
@@ -156,12 +201,12 @@ def profile_text(profile: Profile, protected: int) -> str:
     Each protected path is closed to reads and writes, as the store is. The
     rule comes last, so no folder opened above opens one again.
     """
-    if protected == 0:
-        return PROFILES[profile]
-    paths = "\n  ".join(
-        f'(subpath (param "{protected_param(place)}"))' for place in range(protected)
-    )
-    return f"{PROFILES[profile]}\n(deny file-read* file-write*\n  {paths})"
+    return _closed(PROFILES[profile], protected)
+
+
+def connector_server_text(protected: int) -> str:
+    """Give the text of the connector server's profile for this many protected paths."""
+    return _closed(CONNECTOR_SERVER, protected)
 
 
 def coding_profile_text(profile: Profile, protected: int, added: str) -> str:
@@ -186,3 +231,12 @@ def texts_sha256(texts: Sequence[str]) -> str:
     """Give the SHA-256 that names a wall's three texts, in the order of PROFILES."""
     named = ["profiles", *texts]
     return hashlib.sha256(canonical_json(named).encode("utf-8")).hexdigest()
+
+
+def _closed(text: str, protected: int) -> str:
+    if protected == 0:
+        return text
+    paths = "\n  ".join(
+        f'(subpath (param "{protected_param(place)}"))' for place in range(protected)
+    )
+    return f"{text}\n(deny file-read* file-write*\n  {paths})"

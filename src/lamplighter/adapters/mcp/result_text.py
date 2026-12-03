@@ -1,0 +1,62 @@
+"""The text the model reads from a connector tool's result."""
+
+from collections.abc import Mapping
+from typing import Any, cast
+
+from lamplighter.ports import saved_json
+
+NO_TEXT = "[No text.]"
+# The most bytes of text one call gives, the same as a built-in tool's. The
+# store's smallest blob is sized to hold that much once saved, in
+# `app/config.py`, and the port's own cap is larger.
+MOST_TEXT_BYTES = 8_388_608
+
+
+def result_text(result: Mapping[str, Any]) -> str:
+    """Give the text of a result whose shape `call_answer` has checked.
+
+    Each text block gives its text, and each other block one line that
+    names its type and size, in the result's order, with a blank line
+    between. A result with no text block shows its `structuredContent`
+    first, as saved JSON, so a server that answers only in structure is
+    still read. An empty result gives `[No text.]`. A text longer than
+    `MOST_TEXT_BYTES` is cut, at a whole character, with a line that says so.
+    """
+    blocks = cast(list[dict[str, Any]], result.get("content", []))
+    parts = [_block_text(block) for block in blocks]
+    has_text = any(block["type"] == "text" for block in blocks)
+    if not has_text and "structuredContent" in result:
+        parts.insert(0, saved_json(result["structuredContent"]))
+    return _within_cap("\n\n".join(parts) or NO_TEXT)
+
+
+def _within_cap(text: str) -> str:
+    encoded = text.encode("utf-8")
+    if len(encoded) <= MOST_TEXT_BYTES:
+        return text
+    note = (
+        f"\n\n[The text was cut at {MOST_TEXT_BYTES:,} bytes. The server sent"
+        f" {len(encoded):,}.]"
+    )
+    kept = encoded[: MOST_TEXT_BYTES - len(note.encode("utf-8"))]
+    # Only the last character can be cut part way, and it is left out.
+    return kept.decode("utf-8", errors="ignore") + note
+
+
+def _block_text(block: Mapping[str, Any]) -> str:
+    if block["type"] == "text":
+        return cast(str, block["text"])
+    # An image or a file's bytes mean nothing to the model as text, and
+    # base64 of them would only fill its context.
+    return f"[{block['type']} block, {_size(block)} bytes, not shown]"
+
+
+def _size(block: Mapping[str, Any]) -> int:
+    # An image or audio block holds `data`; an embedded resource holds its
+    # `text` or `blob` one level down. A link to a resource holds neither.
+    held: object = block.get("data")
+    resource = block.get("resource")
+    if held is None and isinstance(resource, dict):
+        inner = cast(dict[str, object], resource)
+        held = inner.get("text", inner.get("blob"))
+    return len(held.encode("utf-8")) if isinstance(held, str) else 0

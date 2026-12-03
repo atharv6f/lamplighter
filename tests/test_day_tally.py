@@ -24,6 +24,8 @@ DAY_AFTER = "2026-11-27"
 # A cap of three cents and one of two runs.
 CAP = 30_000
 RUNS = 2
+HALF = CapsReached(micro_dollars=None, runs=None, half_spent=True)
+SPENT = CapsReached(micro_dollars=CAP, runs=None, half_spent=True)
 
 
 def event(kind: str, at: str, payload: JsonObject | None = None, pos: int = 1) -> Event:
@@ -58,9 +60,33 @@ def test_nothing_counted_reaches_nothing() -> None:
 def test_the_spend_reaches_the_cap_at_the_cap_and_not_below() -> None:
     tally = DayTally()
     tally.add([reply(DAY, 10_000), reply(DAY, 19_999)])
+    assert tally.reached(DAY, CAP, RUNS) == HALF
+    tally.add([reply(DAY, 1)])
+    assert tally.reached(DAY, CAP, RUNS) == SPENT
+
+
+def test_half_the_spend_is_reached_at_half_and_not_below() -> None:
+    tally = DayTally()
+    tally.add([reply(DAY, CAP // 2 - 1)])
     assert tally.reached(DAY, CAP, RUNS) == NONE_REACHED
     tally.add([reply(DAY, 1)])
-    assert tally.reached(DAY, CAP, RUNS) == CapsReached(micro_dollars=CAP, runs=None)
+    assert tally.reached(DAY, CAP, RUNS) == HALF
+
+
+def test_half_of_an_odd_cap_is_not_rounded_down() -> None:
+    tally = DayTally()
+    tally.add([reply(DAY, 2)])
+    assert not tally.reached(DAY, 5, RUNS).half_spent
+    tally.add([reply(DAY, 1)])
+    assert tally.reached(DAY, 5, RUNS).half_spent
+
+
+def test_a_rehearsal_s_run_is_not_counted_but_its_spend_is() -> None:
+    tally = DayTally()
+    shadow = event(RUN_STARTED, f"{DAY}T07:00:00.000Z", {"trigger": "shadow"})
+    tally.add([started(DAY), started(DAY), shadow, shadow, reply(DAY, 7)])
+    assert tally.used(DAY) == (7, RUNS)
+    assert tally.reached(DAY, CAP, RUNS) == NONE_REACHED
 
 
 def test_a_compaction_summary_is_paid_for_like_a_reply() -> None:
@@ -69,7 +95,7 @@ def test_a_compaction_summary_is_paid_for_like_a_reply() -> None:
     summary = event(COMPACTION, f"{DAY}T07:00:00.000Z", {"cost_micro_dollars": 1})
     tally.add([summary])
     assert tally.used(DAY) == (CAP, 0)
-    assert tally.reached(DAY, CAP, RUNS) == CapsReached(micro_dollars=CAP, runs=None)
+    assert tally.reached(DAY, CAP, RUNS) == SPENT
 
 
 def test_the_runs_cap_is_reached_by_the_run_that_is_one_too_many() -> None:
@@ -77,7 +103,9 @@ def test_the_runs_cap_is_reached_by_the_run_that_is_one_too_many() -> None:
     tally.add([started(DAY), started(DAY)])
     assert tally.reached(DAY, CAP, RUNS) == NONE_REACHED
     tally.add([started(DAY)])
-    assert tally.reached(DAY, CAP, RUNS) == CapsReached(micro_dollars=None, runs=RUNS)
+    assert tally.reached(DAY, CAP, RUNS) == CapsReached(
+        micro_dollars=None, runs=RUNS, half_spent=False
+    )
 
 
 def test_a_reply_with_no_whole_cost_adds_nothing() -> None:
@@ -85,7 +113,7 @@ def test_a_reply_with_no_whole_cost_adds_nothing() -> None:
     # A model with no prices saves no cost. A bool is not a count of money.
     tally.add([reply(DAY, None), reply(DAY, True), reply(DAY, 1.5)])
     tally.add([event(MODEL_RESPONSE, f"{DAY}T07:00:00.000Z")])
-    tally.add([reply(DAY, CAP - 1)])
+    tally.add([reply(DAY, CAP // 2 - 1)])
     assert tally.reached(DAY, CAP, RUNS) == NONE_REACHED
 
 
@@ -132,9 +160,9 @@ def test_the_caps_count_every_event_saved_since_the_last_call() -> None:
         assert await caps() == NONE_REACHED
         # More than one page of the log's tail, so the tally reads on.
         await save(log, clock, 2_999, 10)
-        assert await caps() == NONE_REACHED
+        assert await caps() == HALF
         await save(log, clock, 1, 10)
-        assert await caps() == CapsReached(micro_dollars=CAP, runs=None)
+        assert await caps() == SPENT
         assert await caps.used() == (CAP, 0)
         assert caps.caps == (CAP, RUNS)
         # The UTC day turns over with nothing new saved.
