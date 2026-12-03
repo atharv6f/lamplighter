@@ -31,7 +31,7 @@ from lamplighter.adapters.in_memory import InMemoryTraceCursor
 from lamplighter.adapters.phoenix import PhoenixSink
 from lamplighter.adapters.sqlite import SqliteEventLog, open_database
 from lamplighter.adapters.system_clock import SystemClock
-from lamplighter.core import TraceProjector
+from lamplighter.core import UPCASTERS, TraceProjector
 from lamplighter.core.span_names import (
     CHECK_ID,
     CHECK_OUTCOME,
@@ -59,7 +59,7 @@ def read_session(store: Path, session: str) -> tuple[Event, ...]:
         raise SystemExit(connection.message)
     try:
         events = asyncio.run(
-            SqliteEventLog(connection, {}, MOST_RECORD_BYTES).read(session, 0)
+            SqliteEventLog(connection, UPCASTERS, MOST_RECORD_BYTES).read(session, 0)
         )
     finally:
         connection.close()
