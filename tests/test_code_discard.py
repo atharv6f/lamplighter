@@ -58,6 +58,7 @@ from lamplighter.ports import (
     JsonValue,
     Snapshot,
     WorkspaceHandle,
+    WorkspaceInfo,
     session_workspace_id,
 )
 from tests.config_kit import put_in_use
@@ -521,6 +522,70 @@ def test_the_service_refuses_a_copy_saved_since_you_were_shown_it(
     assert answered(workspace, ONE, {}, (saved.commit, None)) == (said, 1)
 
 
+class ForgottenSaves(InMemoryWorkspace):
+    """A workspace whose saves git no longer has, as after a discard's clean-up."""
+
+    async def newest(self, workspace_id: str) -> Snapshot | None | Failure:
+        return Failure(
+            kind="unavailable", effect="none", message="Made-up bad object.", source="t"
+        )
+
+
+def test_a_copy_discarded_is_discarded_again_with_no_save_read(
+    short_tmp: Path, tmp_path: Path
+) -> None:
+    workspace = ForgottenSaves(tmp_path, REPOS, {"shop": CODE_RULES})
+    assert isinstance(
+        asyncio.run(workspace.create(ONE, code_request(), AT)), WorkspaceHandle
+    )
+    # While the copy is ready its save is needed, and the failure is said.
+    said = [("refused", "Made-up bad object.")]
+    assert answered(workspace, ONE, {}) == (said, 1)
+    assert asyncio.run(workspace.discard(ONE)) is None
+    done = [("discarded", DISCARDED.format(workspace_id=ONE))]
+    assert answered(workspace, ONE, {}) == (done, 1)
+    served_link = Served(short_tmp)
+    served_link.holders = {}
+    code, out, err = discarded(
+        served_link.path, workspace, Typed(ONE), on_link(served_link)
+    )
+    assert (code, err) == (0, "")
+    assert out.startswith(ALREADY_DISCARDED.format(workspace_id=ONE))
+    assert served_link.discard_asks == [DiscardAsk(1, ONE, None, None)]
+
+
+def test_only_the_copy_named_being_discarded_skips_the_save_check(
+    tmp_path: Path,
+) -> None:
+    workspace = made_copy(tmp_path)
+    assert asyncio.run(workspace.discard(ONE)) is None
+    assert isinstance(
+        asyncio.run(workspace.create(TWO, code_request(), AT)), WorkspaceHandle
+    )
+    assert not isinstance(asyncio.run(workspace.diff(TWO, AT)), Failure)
+    since = SAVED_SINCE.format(workspace_id=TWO)
+    assert answered(workspace, TWO, {}) == ([("refused", since)], 1)
+
+
+class UnlistedWorkspace(InMemoryWorkspace):
+    """A workspace whose list cannot be read."""
+
+    async def workspaces(self) -> tuple[WorkspaceInfo, ...] | Failure:
+        return Failure(
+            kind="unavailable", effect="none", message="Made-up list.", source="t"
+        )
+
+
+def test_the_service_says_why_the_copy_s_state_could_not_be_read(
+    tmp_path: Path,
+) -> None:
+    workspace = UnlistedWorkspace(tmp_path, REPOS, {"shop": CODE_RULES})
+    assert isinstance(
+        asyncio.run(workspace.create(ONE, code_request(), AT)), WorkspaceHandle
+    )
+    assert answered(workspace, ONE, {}) == ([("refused", "Made-up list.")], 1)
+
+
 class UndiscardableWorkspace(InMemoryWorkspace):
     """A workspace whose discard fails."""
 
@@ -618,7 +683,10 @@ def test_a_stop_ends_a_discard_waiting_for_a_turn_with_nothing_discarded(
 
     assert asyncio.run(scene_()) == Unanswered()
     assert state_of(workspace, ONE) == "ready"
-    assert f"A discard of workspace {ONE} was cut off." in caplog.messages
+    ended_early = (
+        f"A discard of workspace {ONE} was ended, before it began or part way."
+    )
+    assert ended_early in caplog.messages
 
 
 def asked_of_service(made: ServedService) -> object:

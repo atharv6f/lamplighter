@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import TextIO
 
 from lamplighter.adapters import TerminalChannel
-from lamplighter.app.service_discard import HELD, save_seen
+from lamplighter.app.service_discard import HELD, save_seen, state_of
 from lamplighter.app.socket_client import (
     VERSION,
     Refused,
@@ -207,18 +207,17 @@ async def _shown(
     workspace: Workspace, workspace_id: str, parts: CodeParts
 ) -> Snapshot | None | Failure:
     # Shows what a discard of the copy would remove, and gives its newest
-    # save as shown.
+    # save as shown: none for a copy already discarded.
+    state = await state_of(workspace, workspace_id)
+    if isinstance(state, Failure):
+        return state
+    if state == "discarded":
+        parts.writer.write(f"{ALREADY_DISCARDED.format(workspace_id=workspace_id)}\n")
+        return None
     newest = await workspace.newest(workspace_id)
     if isinstance(newest, Failure):
         return newest
-    infos = await workspace.workspaces()
-    if isinstance(infos, Failure):
-        return infos
-    if any(i.workspace_id == workspace_id and i.state == "discarded" for i in infos):
-        said = ALREADY_DISCARDED.format(workspace_id=workspace_id)
-    else:
-        said = f"{_newest_save(workspace_id, newest)}\n{DISCARD_GOES}"
-    parts.writer.write(f"{said}\n")
+    parts.writer.write(f"{_newest_save(workspace_id, newest)}\n{DISCARD_GOES}\n")
     return newest
 
 

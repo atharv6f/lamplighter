@@ -53,12 +53,28 @@ async def answer_discard(
             partial(_discarded, ask, workers, workspace)
         )
     except asyncio.CancelledError:
-        _log.warning("A discard of workspace %s was cut off.", workspace_id)
+        _log.warning(
+            "A discard of workspace %s was ended, before it began or part way.",
+            workspace_id,
+        )
         raise
     if refused is None:
         await connection.answer_discard(DISCARDED.format(workspace_id=workspace_id))
     else:
         await connection.refuse(refused)
+
+
+async def state_of(workspace: Workspace, workspace_id: str) -> str | None | Failure:
+    """Give the state the list of workspaces gives the copy, or None if it has none.
+
+    A discarded copy's newest save may be gone from git by now, so its
+    state is read first, and its save is never asked for.
+    """
+    infos = await workspace.workspaces()
+    if isinstance(infos, Failure):
+        return infos
+    found = [info.state for info in infos if info.workspace_id == workspace_id]
+    return found[0] if found else None
 
 
 def save_seen(newest: Snapshot | None) -> tuple[str | None, str | None]:
@@ -78,11 +94,17 @@ async def _discarded(
     holder = workers.holders().get(workspace_id)
     if holder is not None:
         return HELD.format(workspace_id=workspace_id, session_id=holder)
-    newest = await workspace.newest(workspace_id)
-    if isinstance(newest, Failure):
-        return _failed(workspace_id, newest)
-    if save_seen(newest) != (ask.commit, ask.problem):
-        return SAVED_SINCE.format(workspace_id=workspace_id)
+    state = await state_of(workspace, workspace_id)
+    if isinstance(state, Failure):
+        return _failed(workspace_id, state)
+    # A copy already discarded has nothing left a run could have saved:
+    # discarding it again finishes what a cut-off discard left.
+    if state != "discarded":
+        newest = await workspace.newest(workspace_id)
+        if isinstance(newest, Failure):
+            return _failed(workspace_id, newest)
+        if save_seen(newest) != (ask.commit, ask.problem):
+            return SAVED_SINCE.format(workspace_id=workspace_id)
     failed = await workspace.discard(workspace_id)
     return None if failed is None else _failed(workspace_id, failed)
 
