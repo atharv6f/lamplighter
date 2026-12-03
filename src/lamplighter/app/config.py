@@ -5,7 +5,7 @@ import re
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal, cast
+from typing import Any, Literal
 
 from lamplighter.adapters.builtin_tools import ToolSettings
 from lamplighter.app.code_revision import REPO_ROOT
@@ -25,7 +25,7 @@ from lamplighter.core import (
     RunSettings,
     in_protected,
 )
-from lamplighter.ports import from_plain
+from lamplighter.ports import JsonValue, from_plain
 
 # Folders a sync tool may copy while SQLite has the file open, which can
 # damage it. The first two are the folders iCloud's "Desktop and Documents"
@@ -254,7 +254,7 @@ def check_service(service: ServiceSettings) -> None:
         )
 
 
-def with_instance(service: object) -> object:
+def with_instance(service: JsonValue) -> JsonValue:
     """Give the `[service]` table with its instance, `main` when it is not given.
 
     Raises ValueError for an instance that is neither `main` nor `trial`.
@@ -262,11 +262,10 @@ def with_instance(service: object) -> object:
     """
     if not isinstance(service, dict):
         return service
-    table = cast(dict[str, object], service)
-    instance = table.get("instance", "main")
+    instance = service.get("instance", "main")
     if instance not in INSTANCES:
         raise ValueError("[service] instance must be main or trial.")
-    return {**table, "instance": instance}
+    return {**service, "instance": instance}
 
 
 def command_of(instance: Instance) -> str:
