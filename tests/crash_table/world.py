@@ -4,13 +4,16 @@ Each process opens the SQLite store anew, drives the chat on it through
 counted ports, and closes it when it ends or is killed, as the operating
 system would close a dead process's files. The terminal types your answer
 into the inbox when it shows a question, through the process's own counted
-inbox, so the answer's writes are crash points too.
+inbox, so the answer's writes are crash points too. When the scenario
+undoes its change after, the undo command runs once the chat is quiet,
+and the chat carries on any undo a kill cut off.
 """
 
 import asyncio
 import contextlib
 import dataclasses
 import shutil
+import sqlite3
 import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -24,6 +27,7 @@ from lamplighter.adapters import (
     ScriptedReply,
     WorldTools,
 )
+from lamplighter.adapters.builtin_tools import BuiltinUndoer
 from lamplighter.adapters.file_blob_store import FileBlobStore
 from lamplighter.adapters.memory_files import FileMemoryStore
 from lamplighter.adapters.sqlite import (
@@ -45,9 +49,14 @@ from lamplighter.core import (
     secret_shape,
 )
 from lamplighter.core.policy import Rule
+from lamplighter.core.undo_offer import undo_offered, undone_at_yes
+from lamplighter.core.undo_plan import UndoScope
+from lamplighter.core.undo_step import UndoDeps
 from lamplighter.ports import (
     ActionClass,
+    Compensated,
     DeliveryReceipt,
+    Event,
     Failure,
     Inbox,
     JsonObject,
@@ -56,7 +65,9 @@ from lamplighter.ports import (
     Plan,
     ToolCallPart,
     ToolEntry,
+    ToolProvider,
     ToolResult,
+    canonical_json,
     utc_text,
 )
 from tests.faults.hook import FaultHook, Passed, Point
@@ -68,6 +79,7 @@ from tests.model_samples import PROFILE
 from tests.port_counter import (
     CountedBlobs,
     CountedChannel,
+    CountedCompensator,
     CountedInbox,
     CountedLedger,
     CountedLog,
@@ -96,6 +108,8 @@ WITH_MEMORY = dataclasses.replace(
 # after these is stuck.
 MOST_PROCESSES = 6
 ASKED_TEXT = "asks for your yes"
+# The undo command's scope: the session's first run and every one after.
+FIRST_RUN = UndoScope(run=1, and_later=True, effect_id=None)
 
 type Variant = str
 
@@ -105,7 +119,9 @@ class ClassScenario:
     """One tool call of one class, under one variant of the policy and your answer.
 
     `variant` is `allowed`, `asked, yes`, `asked, no answer`, `asked, late
-    yes` or `lies`. A late yes is typed after the question has closed.
+    yes`, `lies` or `undone after`. A late yes is typed after the question
+    has closed. `undone after` is allowed, and once the chat is quiet you
+    undo the session and say yes.
     """
 
     action_class: ActionClass
@@ -122,6 +138,11 @@ class ClassScenario:
     def asks(self) -> bool:
         """Say whether the policy asks for your yes."""
         return self.variant.startswith("asked")
+
+    @property
+    def undoes(self) -> bool:
+        """Say whether you undo the session once the chat is quiet."""
+        return self.variant == "undone after"
 
     @property
     def answer(self) -> str | None:
@@ -170,6 +191,7 @@ class FolderWorld:
     shown: list[Outbound] = field(default_factory=list[Outbound])
     given: list[tuple[str, str]] = field(default_factory=list[tuple[str, str]])
     requests: list[ModelRequest] = field(default_factory=list[ModelRequest])
+    made_up: list[tuple[str, str]] = field(default_factory=list[tuple[str, str]])
     passed: list[Passed] = field(default_factory=list[Passed])
     lied: bool = False
     processes: int = 0
@@ -182,6 +204,7 @@ class FolderWorld:
             shown=tuple(self.shown),
             starts=tuple(self.made.started),
             changes=tuple(self.made.changed),
+            made_up=tuple(self.made_up),
             requests=tuple(SeenRequest(SESSION, stays, r) for r in self.requests),
         )
 
@@ -263,12 +286,78 @@ class _Lying:
         return await self._inner.check(probe)
 
 
+class _Cancelling:
+    """The world's tools, but a booking's result names the call that cancels it.
+
+    A connector's change gives its undo this way, after the call, so the
+    undo command can make up for it.
+    """
+
+    def __init__(self, inner: WorldTools) -> None:
+        self._inner = inner
+
+    def list_tools(self) -> tuple[ToolEntry, ...]:
+        return self._inner.list_tools()
+
+    def target(self, name: str, arguments: JsonObject) -> str:
+        return self._inner.target(name, arguments)
+
+    async def call(self, name: str, arguments: JsonObject) -> ToolResult | Failure:
+        return await self._inner.call(name, arguments)
+
+    async def plan(
+        self, name: str, arguments: JsonObject
+    ) -> Plan | ToolResult | Failure:
+        return await self._inner.plan(name, arguments)
+
+    async def apply(
+        self, name: str, arguments: JsonObject, plan: Plan
+    ) -> ToolResult | Failure:
+        applied = await self._inner.apply(name, arguments, plan)
+        if name != "book" or not isinstance(applied, ToolResult):
+            return applied
+        if applied.is_error:
+            return applied
+        recipe: JsonObject = {
+            "kind": "compensate",
+            "v": 1,
+            "server": "world",
+            "tool": "unbook",
+            "arguments": {"slot": plan.target},
+        }
+        return dataclasses.replace(applied, undo=recipe)
+
+    async def check(self, probe: JsonObject) -> bool | None:
+        return await self._inner.check(probe)
+
+
+class _Unbooking:
+    """Makes up for a booking by freeing its slot. Satisfies Compensator.
+
+    Each call is noted as it reaches the world, so a test can see that an
+    undo's call never went twice.
+    """
+
+    def __init__(self, world: FolderWorld) -> None:
+        self._world = world
+
+    async def compensate(self, recipe: JsonObject) -> Compensated | Failure:
+        arguments = recipe.get("arguments")
+        assert isinstance(arguments, dict), recipe
+        target = f"{recipe.get('server')}/{recipe.get('tool')}"
+        self._world.made_up.append((target, canonical_json(arguments)))
+        slot = str(arguments.get("slot"))
+        self._world.made.booked.discard(slot)
+        return Compensated(is_error=False, text=f"Unbooked {slot}.")
+
+
 def new_world(scenario: ClassScenario) -> FolderWorld:
     """Give a world with an empty store and the scenario's message waiting in it."""
     folder = Path(tempfile.mkdtemp(prefix="crash-table-"))
     world = FolderWorld(folder=folder, scenario=scenario)
     made = inbound("m1", scenario.message)
     world.given.append((made.channel, made.native_id))
+    (folder / "work").mkdir()
 
     async def fill() -> None:
         connection = open_database(folder / "state.db", STORE_TIMEOUT_S)
@@ -308,35 +397,35 @@ async def _one_process(world: FolderWorld, hook: FaultHook) -> None:
     counter = Counter(hook=hook)
     try:
         inbox = CountedInbox(SqliteInbox(connection, MOST_RECORD_BYTES), counter)
-        tools = _Lying(made, world) if world.scenario.variant == "lies" else made
         choose = answers(world.scenario.script())
 
         def recorded(request: ModelRequest) -> ScriptedReply | ScriptedBreak:
             world.requests.append(request)
             return choose(request)
 
-        blobs = FileBlobStore(world.folder / "blobs", world.clock, MOST_BLOB_BYTES)
+        undo = _undo_deps(world, connection, counter)
+        undoes = world.scenario.undoes
         deps = Deps(
-            log=CountedLog(
-                SqliteEventLog(connection, UPCASTERS, MOST_RECORD_BYTES), counter
-            ),
+            log=undo.log,
             inbox=inbox,
             outbox=CountedOutbox(
                 SqliteOutbox(connection, world.clock, MOST_RECORD_BYTES), counter
             ),
             models={MODEL_NAME: CountedModel(ModelByRequest(recorded), counter)},
             health={},
-            tools=CountedTools(tools, counter),
-            ledger=CountedLedger(
-                SqliteEffectLedger(connection, world.clock, MOST_RECORD_BYTES), counter
-            ),
-            blobs=CountedBlobs(blobs, counter),
+            tools=CountedTools(_tools(world, made), counter),
+            ledger=undo.ledger,
+            blobs=undo.blobs,
             memory=FileMemoryStore(world.folder / "memory"),
             clock=world.clock,
             ids=world.ids,
             observers=Observers(),
             running=RunningSessions(),
             looks_secret=secret_shape,
+            # Only a run you undo after carries an undo on, so only its
+            # chat can, and the other runs end as they always have.
+            undoer=undo.undoer if undoes else None,
+            compensator=undo.compensator if undoes else None,
         )
         wake = Wake()
         wake.end_input()
@@ -352,13 +441,76 @@ async def _one_process(world: FolderWorld, hook: FaultHook) -> None:
         connection.close()
 
 
+def _tools(world: FolderWorld, made: WorldTools) -> ToolProvider:
+    if world.scenario.variant == "lies":
+        return _Lying(made, world)
+    if world.scenario.undoes:
+        return _Cancelling(made)
+    return made
+
+
+def _undo_deps(
+    world: FolderWorld, connection: sqlite3.Connection, counter: Counter
+) -> UndoDeps:
+    """Give the counted stores an undo writes, and the world's undoer and compensator.
+
+    The chat takes its stores from here too.
+    """
+    blobs = CountedBlobs(
+        FileBlobStore(world.folder / "blobs", world.clock, MOST_BLOB_BYTES), counter
+    )
+    return UndoDeps(
+        log=CountedLog(
+            SqliteEventLog(connection, UPCASTERS, MOST_RECORD_BYTES), counter
+        ),
+        ledger=CountedLedger(
+            SqliteEffectLedger(connection, world.clock, MOST_RECORD_BYTES), counter
+        ),
+        blobs=blobs,
+        clock=world.clock,
+        undoer=BuiltinUndoer(str((world.folder / "work").resolve()), blobs),
+        compensator=CountedCompensator(_Unbooking(world), counter),
+    )
+
+
+def run_undo(world: FolderWorld, kills: Sequence[Point] = ()) -> bool:
+    """Run the undo command once, as you would, and say if it reached its end.
+
+    It shows the plan of the session's every run, and you say yes. It ends
+    early at the first kill.
+    """
+    world.processes += 1
+    try:
+        asyncio.run(_undo_process(world, FaultHook(world.passed, kills)))
+    except Killed:
+        return False
+    return True
+
+
+async def _undo_process(world: FolderWorld, hook: FaultHook) -> None:
+    connection = open_database(world.folder / "state.db", STORE_TIMEOUT_S)
+    assert not isinstance(connection, Failure), connection
+    try:
+        deps = _undo_deps(world, connection, Counter(hook=hook))
+        shown = await undo_offered(SESSION, FIRST_RUN, deps)
+        if isinstance(shown, Failure):
+            # A kill can leave the booking with no undo: its result, and
+            # the call it named, were lost with the process.
+            assert shown.kind == "invalid_input", shown
+            return
+        ended = await undone_at_yes(SESSION, shown, deps)
+        assert isinstance(ended, str), ended
+    finally:
+        connection.close()
+
+
 def _no_line(line: str) -> None:
     # The checker reads the store and the world, not the lines shown.
     del line
 
 
 def is_quiet(world: FolderWorld) -> bool:
-    """Say whether no message is left to take, no reply to send and no run open."""
+    """Say whether no message, reply, run or undo you said yes to is left open."""
     saved = world.saved()
     pending = [row for row in saved.inbox if row.routed is None]
     due = [row for row in saved.outbox if row.state in ("pending", "sending")]
@@ -368,14 +520,51 @@ def is_quiet(world: FolderWorld) -> bool:
         for e in events
         if e.type in ("run_started", "run_end")
     )
-    return not pending and not due and open_runs == 0
+    # Each undo you said yes to ends with one `effects_undone`.
+    open_undos = sum(
+        1 if e.type == "undo_planned" else -1
+        for events in saved.events.values()
+        for e in events
+        if e.type in ("undo_planned", "effects_undone")
+    )
+    return not pending and not due and open_runs == 0 and open_undos == 0
 
 
 def played(scenario: ClassScenario, kills: Sequence[Point] = ()) -> FolderWorld:
-    """Run processes until the world is quiet, killing at each point of `kills`."""
+    """Run processes until the world is quiet, killing at each point of `kills`.
+
+    A scenario you undo after runs the undo command once the world is
+    quiet, again while a kill takes your yes before it is saved, then the
+    chat until it is quiet once more.
+    """
     world = new_world(scenario)
-    for _ in range(MOST_PROCESSES):
-        run_process(world, kills)
-        if is_quiet(world):
-            break
+    _until_quiet(world, kills)
+    if scenario.undoes and is_quiet(world):
+        _undone(world, kills)
+        _until_quiet(world, kills)
     return world
+
+
+def _undone(world: FolderWorld, kills: Sequence[Point]) -> None:
+    # While a kill takes your yes before it is saved, you undo again. Once
+    # it is saved, the chat carries the undo on.
+    for _ in range(MOST_PROCESSES):
+        ended = run_undo(world, kills)
+        if ended or _of_type(world, "undo_planned"):
+            return
+
+
+def _of_type(world: FolderWorld, kind: str) -> list[Event]:
+    return [
+        event
+        for events in world.saved().events.values()
+        for event in events
+        if event.type == kind
+    ]
+
+
+def _until_quiet(world: FolderWorld, kills: Sequence[Point]) -> None:
+    for _ in range(MOST_PROCESSES):
+        if world.processes and is_quiet(world):
+            return
+        run_process(world, kills)
