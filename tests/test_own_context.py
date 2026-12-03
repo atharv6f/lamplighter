@@ -1,0 +1,170 @@
+"""Your own folder as the settings read it: kept, left out, or stopping all."""
+
+import re
+from pathlib import Path
+
+import pytest
+
+from lamplighter.adapters.builtin_tools import LoadableSkill, body_text
+from lamplighter.app.config import Config, load_config
+from lamplighter.app.main import tool_entries
+from lamplighter.core import harness_texts
+from tests.settings_text import GOOD, with_local
+from tests.test_own_files import write_skill
+
+
+def settings(tmp_path: Path, own: Path, *changes: tuple[str, str]) -> Path:
+    text = GOOD.replace('own_dir = "~/made-up-own"', f'own_dir = "{own}"')
+    for old, new in changes:
+        assert old in text
+        text = text.replace(old, new)
+    path = tmp_path / "settings.toml"
+    path.write_text(text)
+    return path
+
+
+def loaded(tmp_path: Path, *changes: tuple[str, str]) -> Config:
+    return load_config(settings(tmp_path, tmp_path / "own", *changes))
+
+
+def test_instructions_and_skills_are_read_and_their_files_hashed(
+    tmp_path: Path,
+) -> None:
+    own = tmp_path / "own"
+    write_skill(own, "pdf-forms", references={"fields.md": "Field list."})
+    (own / "AGENTS.md").write_text("Answer in metric units.\n")
+    config = loaded(tmp_path)
+    assert config.own.instructions == "Answer in metric units.\n"
+    assert [skill.name for skill in config.own.skills] == ["pdf-forms"]
+    assert config.own.refused == ()
+    assert [path for path, _ in config.own.files] == [
+        "AGENTS.md",
+        "skills/pdf-forms/SKILL.md",
+        "skills/pdf-forms/references/fields.md",
+    ]
+
+
+def test_load_skill_is_listed_only_when_there_is_a_skill(tmp_path: Path) -> None:
+    names = [entry.spec.name for entry in tool_entries(loaded(tmp_path))]
+    assert "load_skill" not in names
+    write_skill(tmp_path / "own", "pdf-forms")
+    entries = {entry.spec.name: entry for entry in tool_entries(loaded(tmp_path))}
+    assert entries["load_skill"].action_class == "read"
+    assert not entries["load_skill"].taints
+
+
+def test_a_skill_over_its_share_of_the_room_is_left_out_with_its_line(
+    tmp_path: Path,
+) -> None:
+    # A limit of 100,000 and a front of about 2,100 tokens leave a room of
+    # about 97,900, and 50 permille of it is about 4,890 tokens: 9,800 bytes
+    # at 2 bytes a token. The body is under the 30,000 characters of a result.
+    own = tmp_path / "own"
+    write_skill(own, "kept")
+    write_skill(own, "long", body="x" * 12_000)
+    config = loaded(tmp_path, ("result_permille = 250", "result_permille = 50"))
+    assert [skill.name for skill in config.own.skills] == ["kept"]
+    (line,) = config.own.refused
+    assert line.startswith("The skill in skills/long is left out: its body would be")
+    assert "over the 48" in line and "context.result_permille" in line
+    assert all("long" not in path for path, _ in config.own.files)
+
+
+def test_a_skill_that_fits_only_without_the_repeat_warning_is_left_out(
+    tmp_path: Path,
+) -> None:
+    # The share is read from the line of a skill far over it. A loaded body
+    # may end in the repeat warning, so a body whose result is exactly the
+    # share without the warning is over it, and one shorter by the warning
+    # is kept. At 2 bytes a token the share is twice its tokens in bytes.
+    fifty = ("result_permille = 250", "result_permille = 50")
+    write_skill(tmp_path / "over" / "own", "long", body="x" * 12_000)
+    (line,) = loaded(tmp_path / "over", fifty).own.refused
+    found = re.search(r"over the (\d+) that", line)
+    assert found is not None
+    most = int(found.group(1))
+    wrapper = len(body_text(LoadableSkill("long", "", ())).encode("utf-8"))
+    warning = len(("\n\n" + harness_texts.REPEAT_WARNING).encode("utf-8"))
+    write_skill(tmp_path / "exact" / "own", "long", body="x" * (2 * most - wrapper))
+    exact = loaded(tmp_path / "exact", fifty).own
+    assert exact.skills == ()
+    assert f"over the {most} that" in exact.refused[0]
+    kept_body = "x" * (2 * most - wrapper - warning)
+    write_skill(tmp_path / "kept" / "own", "long", body=kept_body)
+    assert [skill.name for skill in loaded(tmp_path / "kept", fifty).own.skills] == [
+        "long"
+    ]
+
+
+def test_a_skill_must_fit_the_share_of_the_smallest_room_of_any_ladder(
+    tmp_path: Path,
+) -> None:
+    # The local model's limit is 64,536 and the frontier model's 99,000.
+    # At 50 permille a body of 8,000 bytes, about 4,000 tokens, is under
+    # the frontier model's share of about 4,840 and over the local one's of
+    # about 3,120.
+    write_skill(tmp_path / "own", "long", body="x" * 8_000)
+    fifty = ("result_permille = 250", "result_permille = 50")
+    assert [skill.name for skill in loaded(tmp_path, fifty).own.skills] == ["long"]
+    text = with_local(GOOD).replace(
+        'own_dir = "~/made-up-own"', f'own_dir = "{tmp_path / "own"}"'
+    )
+    path = tmp_path / "both.toml"
+    path.write_text(text.replace(*fifty))
+    both = load_config(path).own
+    assert both.skills == ()
+    assert "over the 31" in both.refused[0]
+
+
+def test_a_reference_over_the_characters_of_a_result_is_left_out(
+    tmp_path: Path,
+) -> None:
+    own = tmp_path / "own"
+    write_skill(own, "kept")
+    write_skill(own, "wide", references={"big.md": "y" * 30_000})
+    config = loaded(tmp_path)
+    assert [skill.name for skill in config.own.skills] == ["kept"]
+    (line,) = config.own.refused
+    assert "its reference big.md would be a tool result of 30" in line
+    assert "over tools.output_cap_chars of 30000" in line
+
+
+def test_a_front_over_a_quarter_of_the_limit_stops_everything(tmp_path: Path) -> None:
+    # 8,000 bytes of instructions are 4,000 tokens, and the front of about
+    # 6,100 is over a quarter of a limit of 20,000.
+    own = tmp_path / "own"
+    own.mkdir()
+    (own / "AGENTS.md").write_text("a" * 8_000)
+    smaller = ("max_prompt_tokens = 100_000", "max_prompt_tokens = 20_000")
+    with pytest.raises(
+        ValueError, match="^model frontier has a limit of 20000 tokens, under four"
+    ):
+        loaded(tmp_path, smaller)
+    (own / "AGENTS.md").write_text("a" * 4_000)
+    assert loaded(tmp_path, smaller).own.instructions == "a" * 4_000
+
+
+def test_a_skills_index_over_its_cap_stops_everything(tmp_path: Path) -> None:
+    write_skill(tmp_path / "own", "pdf-forms")
+    capped = ("max_skills_index_tokens = 2_000", "max_skills_index_tokens = 10")
+    with pytest.raises(ValueError, match="skills index is about .* tokens, over"):
+        loaded(tmp_path, capped)
+
+
+def test_a_result_share_under_a_thousand_tokens_stops_everything(
+    tmp_path: Path,
+) -> None:
+    # A room of about 17,950 at 50 permille is about 897 tokens.
+    with pytest.raises(ValueError, match="one result 8.. tokens .* under the least"):
+        loaded(
+            tmp_path,
+            ("max_prompt_tokens = 100_000", "max_prompt_tokens = 20_000"),
+            ("result_permille = 250", "result_permille = 50"),
+        )
+
+
+def test_an_own_folder_that_is_a_link_stops_everything(tmp_path: Path) -> None:
+    (tmp_path / "real").mkdir()
+    (tmp_path / "own").symlink_to(tmp_path / "real")
+    with pytest.raises(ValueError, match="^context.own_dir .* symbolic link"):
+        loaded(tmp_path)

@@ -1,13 +1,20 @@
-"""The tool list a settings file gives, without a trial, names the trial's config."""
+"""The tools and front a settings file gives, outside a run, match what a run sends."""
 
 import dataclasses
 from pathlib import Path
 
+from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.app.bench_trial import trial_config
+from lamplighter.app.chat import run_spec
 from lamplighter.app.config import load_config
-from lamplighter.app.main import tool_entries
+from lamplighter.app.main import rebuild_of, tool_entries
+from lamplighter.app.own_context import OwnContext
+from lamplighter.app.own_files import ReadSkill
 from lamplighter.core import portable_config_id
+from tests.fake_clock import FakeClock
+from tests.stub_tools import StubTools
 from tests.test_bench_trial import Trial
+from tests.tooling_kit import tooling_for
 
 
 def test_the_listed_tools_give_the_portable_id_a_trial_works_out(
@@ -22,6 +29,8 @@ def test_the_listed_tools_give_the_portable_id_a_trial_works_out(
         config.run,
         tool_entries(config),
         dataclasses.asdict(config.tools),
+        config.context,
+        config.own.files,
     )
     assert listed == trial.portable(request)
     assert trial_config(request).tools.work_dir != config.tools.work_dir
@@ -38,3 +47,20 @@ def test_the_list_holds_every_built_in_tool(tmp_path: Path) -> None:
         "web_fetch",
         "write_file",
     ]
+
+
+def test_the_capture_rebuild_holds_the_front_a_run_sends(tmp_path: Path) -> None:
+    skill = ReadSkill("pdf-forms", "Made-up skill.", "Do it.\n", (), ())
+    own = OwnContext("Answer in metric units.\n", (skill,), (), ())
+    config = dataclasses.replace(load_config(Trial(tmp_path).settings), own=own)
+    tools = StubTools(FakeClock())
+    spec = run_spec(
+        config, tooling_for(config, tools)(InMemoryBlobStore(1_000)), "", False
+    )
+    rebuild = rebuild_of(config)
+    assert rebuild.system_texts == spec.system_texts
+    assert len(rebuild.system_texts) == 4
+    assert [tool.name for tool in rebuild.tools] == [
+        entry.spec.name for entry in tool_entries(config)
+    ]
+    assert "load_skill" in [tool.name for tool in rebuild.tools]

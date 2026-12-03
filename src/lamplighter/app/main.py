@@ -8,7 +8,6 @@ import os
 import re
 import sqlite3
 import sys
-import tempfile
 from collections.abc import Callable, Sequence
 from datetime import date
 from pathlib import Path
@@ -17,7 +16,6 @@ from typing import TextIO
 import httpx
 
 from lamplighter.adapters import (
-    FakeExecutor,
     FileBlobStore,
     FileLedger,
     FileTraceCursor,
@@ -29,8 +27,10 @@ from lamplighter.adapters import (
 from lamplighter.adapters.anthropic import AnthropicModel
 from lamplighter.adapters.builtin_tools import (
     BuiltinTools,
+    LoadableSkill,
     ToolSettings,
     WebAccess,
+    builtin_entries,
     closed_web,
     system_web,
 )
@@ -87,11 +87,10 @@ from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.app.traces import export_spans, reset_cursor
 from lamplighter.app.weights_hash import weights_hash
 from lamplighter.bench import TrialRecord
-from lamplighter.core import SPAN_LAYOUT, UPCASTERS, portable_config_id
+from lamplighter.core import SPAN_LAYOUT, UPCASTERS, front_texts, portable_config_id
 from lamplighter.ports import (
     BlobStore,
     Clock,
-    Command,
     EventLog,
     Executor,
     Failure,
@@ -309,28 +308,20 @@ def builtin_tooling(
         executor = SeatbeltExecutor(
             tools.work_dir, tools.scratch_dir, config.store.dir, clock
         )
-        built = BuiltinTools(tools, blobs, executor, clock, web)
+        skills = config.own.loadable()
+        built = BuiltinTools(tools, blobs, executor, clock, web, skills)
         return Tooling(built, executor)
 
     return build
 
 
 def tool_entries(config: Config) -> tuple[ToolEntry, ...]:
-    """List the built-in tools the settings give, without a wall or a store.
+    """List the built-in tools the settings and your own folder give.
 
-    The tools are built on a fake executor, an empty folder and blobs in
-    memory, only to be listed: the list does not depend on any of them.
+    It is the list the tools give, without a wall or a store: the list
+    does not depend on either.
     """
-    with tempfile.TemporaryDirectory() as folder:
-        settings = dataclasses.replace(config.tools, work_dir=folder)
-        blobs = InMemoryBlobStore(config.store.max_blob_bytes)
-        executor = FakeExecutor(Path(folder), _no_command)
-        built = BuiltinTools(settings, blobs, executor, SystemClock(), closed_web())
-        return built.list_tools()
-
-
-def _no_command(command: Command) -> Failure:
-    return Failure("fatal", "none", "Only listed, never run.", "tool_entries")
+    return builtin_entries(config.tools, config.own.loadable())
 
 
 def chat_parts(
@@ -434,8 +425,13 @@ def trial_parts(api_key: str, revision: str) -> TrialParts:
     ) -> ContainerExecutor:
         return ContainerExecutor(as_root, user[0], user[1], work, SystemIds())
 
-    def tools(settings: ToolSettings, blobs: BlobStore, wall: Executor) -> ToolProvider:
-        return BuiltinTools(settings, blobs, wall, clock, closed_web())
+    def tools(
+        settings: ToolSettings,
+        blobs: BlobStore,
+        wall: Executor,
+        skills: tuple[LoadableSkill, ...],
+    ) -> ToolProvider:
+        return BuiltinTools(settings, blobs, wall, clock, closed_web(), skills)
 
     def models(config: Config) -> ModelSet:
         return build_models(config, api_key, clock)
@@ -541,7 +537,9 @@ def rebuild_of(config: Config) -> Rebuild:
     """Give what a request takes from the settings beside its messages."""
     run = config.run
     return Rebuild(
-        system=run.system,
+        system_texts=front_texts(
+            run.system, config.own.instructions, config.own.index()
+        ),
         tools=tuple(entry.spec for entry in tool_entries(config)),
         max_output=run.model_max_output,
         deadline_ms=run.model_deadline_ms,
@@ -615,6 +613,8 @@ def settings_portable_id(config: Config) -> str:
         config.run,
         tool_entries(config),
         dataclasses.asdict(config.tools),
+        config.context,
+        config.own.files,
     )
 
 

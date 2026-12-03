@@ -2,7 +2,7 @@
 
 from typing import Any, cast
 
-from lamplighter.core import NamedModel, Prices, Reply, Route
+from lamplighter.core import ContextSettings, NamedModel, Prices, Reply, Route
 from lamplighter.core.event_types import READ_VERSION
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.ports import (
@@ -41,6 +41,19 @@ PRICES = Prices(
     cache_write=5_000_000,
     output=20_000_000,
 )
+# The context settings of lamplighter.toml, with a made-up own folder.
+CONTEXT = ContextSettings(
+    own_dir="/made-up/own",
+    max_prompt_tokens=100_000,
+    keep_recent_permille=250,
+    after_reduction_permille=500,
+    result_permille=250,
+    pinned_user_permille=125,
+    summary_max_output=8_000,
+    estimate_bytes_per_token=2,
+    max_instructions_tokens=4_000,
+    max_skills_index_tokens=2_000,
+)
 # The one model entry of the made-up settings, and its route.
 MODEL_NAME = "made-up"
 SPEC = RunSpec(
@@ -50,7 +63,8 @@ SPEC = RunSpec(
     models=(NamedModel(MODEL_NAME, PROFILE, PRICES),),
     routes=(Route("default", "always", (MODEL_NAME,)),),
     private=False,
-    system="You are a made-up helper.",
+    system_texts=("You are a made-up helper.",),
+    context=CONTEXT,
     max_steps=40,
     max_seconds=1_200,
     max_tokens=1_000_000,

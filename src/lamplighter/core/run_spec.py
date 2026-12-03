@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 
+from lamplighter.core.context_settings import ContextSettings
 from lamplighter.core.route_table import NamedModel, Route
 from lamplighter.ports import JsonObject
 
@@ -44,6 +45,11 @@ class RunSpec:
     Mac; it is in the full config id, so a run that was not private is
     never carried on as one.
 
+    `system_texts` are the system texts of the front, in their order: the
+    system prompt, the order of authority, your standing instructions and
+    the skills index. `context` is how each prompt is built and kept inside
+    its model's limit.
+
     `portable_config_id` names the same settings on any machine, without
     the wall and the folders, and `code_revision` names the code that runs:
     a commit, a commit with a mark for uncommitted changes, or `unknown`.
@@ -57,7 +63,8 @@ class RunSpec:
     models: tuple[NamedModel, ...]
     routes: tuple[Route, ...]
     private: bool
-    system: str
+    system_texts: tuple[str, ...]
+    context: ContextSettings
     max_steps: int
     max_seconds: int
     max_tokens: int

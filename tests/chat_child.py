@@ -65,6 +65,7 @@ from tests.direct_executor import DirectExecutor
 from tests.kill_kit import Turn, answers, call, last_said
 from tests.model_by_request import Choose, ModelByRequest, model_set
 from tests.model_samples import PROFILE
+from tests.own_folder_guard import guard
 from tests.run_history import inbound, stop
 from tests.settings_text import with_profile
 from tests.span_file import SPANS_SENT, SpanFileSink
@@ -394,6 +395,7 @@ async def _send_next_group(
 
 def main() -> int:
     """Run the chat with the behaviour named on the command line."""
+    guard()
     folder, behaviour = Path(sys.argv[1]), sys.argv[2]
     session = sys.argv[3] if len(sys.argv) > 3 else None
     groups = int(sys.argv[4]) if len(sys.argv) > 4 else 0

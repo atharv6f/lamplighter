@@ -4,6 +4,7 @@ from lamplighter.core import harness_texts
 from lamplighter.core.arguments_check import problems, unsupported
 from lamplighter.core.chat_session import Wake, drive
 from lamplighter.core.config_id import config_id, portable_config_id
+from lamplighter.core.context_settings import ContextSettings
 from lamplighter.core.cost import Prices, cost_micro_dollars
 from lamplighter.core.day_report import DayReport
 from lamplighter.core.delivery import deliver_due
@@ -28,6 +29,8 @@ from lamplighter.core.observers import (
     ToolCallStarted,
 )
 from lamplighter.core.projector_loop import pass_to_the_end, project_while_open
+from lamplighter.core.prompt_front import SkillEntry, front_texts, skills_index
+from lamplighter.core.prompt_limit import prompt_limit
 from lamplighter.core.recovery import UnfinishedSession, UnfinishedWork, unfinished_work
 from lamplighter.core.reply import Reply, fold_reply
 from lamplighter.core.route_step import ask_health
@@ -41,6 +44,7 @@ from lamplighter.core.run_turn import run_turn
 from lamplighter.core.running_sessions import RunningSessions
 from lamplighter.core.saved_facts import TokenCounts
 from lamplighter.core.session_privacy import session_is_private
+from lamplighter.core.token_estimate import Rate, fixed_rate, front_bytes, tokens_at
 from lamplighter.core.trace_projector import PassDone, TraceProjector
 from lamplighter.core.transcript import rebuild_messages
 from lamplighter.core.upcasters import UPCASTERS
@@ -104,4 +108,13 @@ __all__ = [
     "ReplyReason",
     "ReplyVerdict",
     "judge_reply",
+    "ContextSettings",
+    "Rate",
+    "SkillEntry",
+    "fixed_rate",
+    "front_bytes",
+    "front_texts",
+    "prompt_limit",
+    "skills_index",
+    "tokens_at",
 ]

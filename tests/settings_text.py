@@ -56,6 +56,18 @@ fetch_seconds = 30
 [traces]
 phoenix_url = "http://127.0.0.1:6006"
 project = "made-up-project"
+
+[context]
+own_dir = "~/made-up-own"
+max_prompt_tokens = 100_000
+keep_recent_permille = 250
+after_reduction_permille = 500
+result_permille = 250
+pinned_user_permille = 125
+summary_max_output = 8_000
+estimate_bytes_per_token = 2
+max_instructions_tokens = 4_000
+max_skills_index_tokens = 2_000
 """
 
 # A model on this Mac, with made-up weights, and a private route to it.

@@ -1,0 +1,219 @@
+"""What your own folder gives every prompt, checked against every model's limit.
+
+It is read once, when the settings are read. A skill whose result would
+not fit whole in one tool result, for every model, is left out, so a
+skill is never cut. A front too large for a model stops anything from
+starting, with one line that says why.
+"""
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+from lamplighter.adapters.builtin_tools import (
+    LoadableSkill,
+    ToolSettings,
+    body_text,
+    builtin_entries,
+    reference_text,
+)
+from lamplighter.app.own_files import FileHash, ReadSkill, read_own_folder, refused_line
+from lamplighter.core import (
+    ContextSettings,
+    Rate,
+    RunSettings,
+    SkillEntry,
+    fixed_rate,
+    front_bytes,
+    front_texts,
+    harness_texts,
+    prompt_limit,
+    skills_index,
+    tokens_at,
+)
+from lamplighter.ports import ModelProfile, ToolSpec
+
+# A model's limit must hold the front this many times over, so the history
+# always has most of the room.
+_FRONTS_PER_LIMIT = 4
+# The fewest tokens one tool result may take: layer 4's note alone, which a
+# cut result ends with, is about 60.
+_LEAST_RESULT_TOKENS = 1_000
+# A result the model asks for again and again ends in the repeat warning.
+_WARNING = "\n\n" + harness_texts.REPEAT_WARNING
+
+
+@dataclass(frozen=True, slots=True)
+class OwnContext:
+    """Your standing instructions and your skills, as every run of the config uses them.
+
+    `refused` holds one line for each skill left out. `files` are pairs of
+    a path relative to your own folder and the SHA-256 of that file, for
+    each file read and kept, sorted by path, for the config id.
+    """
+
+    instructions: str | None
+    skills: tuple[ReadSkill, ...]
+    refused: tuple[str, ...]
+    files: tuple[FileHash, ...]
+
+    def loadable(self) -> tuple[LoadableSkill, ...]:
+        """Give the skills as the load_skill tool serves them."""
+        return loadable(self.skills)
+
+    def index(self) -> tuple[SkillEntry, ...]:
+        """Give the skills as the index in the front lists them."""
+        return tuple(SkillEntry(skill.name, skill.description) for skill in self.skills)
+
+
+def own_context(
+    profiles: Mapping[str, ModelProfile],
+    run: RunSettings,
+    tools: ToolSettings,
+    context: ContextSettings,
+) -> OwnContext:
+    """Read your own folder, leave out each skill too long to load, and check the front.
+
+    `profiles` are the models of every ladder, by name. Raises ValueError
+    for AGENTS.md as `read_own_folder` does, and when the front breaks a
+    check across the settings: each model's limit at least four times the
+    front, the skills index under its cap, and a share of each model's room
+    for one result of at least 1,000 tokens.
+    """
+    fixed = fixed_rate(context.estimate_bytes_per_token)
+    folder = read_own_folder(
+        Path(context.own_dir),
+        context.max_instructions_tokens,
+        context.estimate_bytes_per_token,
+    )
+    # The room is worked out with every skill that passed the other checks
+    # in the front. Leaving one out only makes the front smaller and every
+    # room larger, so each skill kept still fits.
+    candidates = folder.skills
+    rooms = _rooms(profiles, run, tools, context, folder.instructions, candidates)
+    most_tokens = min(rooms.values()) * context.result_permille // 1_000
+    kept: list[ReadSkill] = []
+    refused = list(folder.refused)
+    for skill in candidates:
+        problem = _too_long(skill, tools.output_cap_chars, most_tokens, fixed)
+        if problem is None:
+            kept.append(skill)
+        else:
+            refused.append(refused_line(skill.name, problem))
+    own = OwnContext(
+        instructions=folder.instructions,
+        skills=tuple(kept),
+        refused=tuple(refused),
+        files=_files(folder.instructions_file, kept),
+    )
+    _check_front(profiles, run, tools, context, own)
+    return own
+
+
+def loadable(skills: Sequence[ReadSkill]) -> tuple[LoadableSkill, ...]:
+    """Give each skill as the load_skill tool serves it."""
+    return tuple(
+        LoadableSkill(skill.name, skill.body, skill.references) for skill in skills
+    )
+
+
+def _rooms(
+    profiles: Mapping[str, ModelProfile],
+    run: RunSettings,
+    tools: ToolSettings,
+    context: ContextSettings,
+    instructions: str | None,
+    skills: Sequence[ReadSkill],
+) -> dict[str, int]:
+    specs, texts = _front(run, tools, instructions, skills)
+    front = tokens_at(
+        fixed_rate(context.estimate_bytes_per_token), front_bytes(specs, texts)
+    )
+    return {
+        name: _limit(profile, run, context) - front
+        for name, profile in profiles.items()
+    }
+
+
+def _front(
+    run: RunSettings,
+    tools: ToolSettings,
+    instructions: str | None,
+    skills: Sequence[ReadSkill],
+) -> tuple[tuple[ToolSpec, ...], tuple[str, ...]]:
+    entries = builtin_entries(tools, loadable(skills))
+    index = tuple(SkillEntry(skill.name, skill.description) for skill in skills)
+    return tuple(entry.spec for entry in entries), front_texts(
+        run.system, instructions, index
+    )
+
+
+def _limit(profile: ModelProfile, run: RunSettings, context: ContextSettings) -> int:
+    return prompt_limit(profile.window, run.model_max_output, context.max_prompt_tokens)
+
+
+def _too_long(
+    skill: ReadSkill, most_chars: int, most_tokens: int, fixed: Rate
+) -> str | None:
+    results = [("its body", body_text(loadable((skill,))[0]))]
+    results += [
+        (f"its reference {file}", reference_text(skill.name, file, text))
+        for file, text in skill.references
+    ]
+    for what, text in results:
+        if len(text) > most_chars:
+            return (
+                f"{what} would be a tool result of {len(text)} characters, over"
+                f" tools.output_cap_chars of {most_chars}"
+            )
+        tokens = tokens_at(fixed, len((text + _WARNING).encode("utf-8")))
+        if tokens > most_tokens:
+            return (
+                f"{what} would be a tool result of about {tokens} tokens, over the"
+                f" {most_tokens} that context.result_permille gives one result"
+            )
+    return None
+
+
+def _files(
+    instructions: FileHash | None, skills: Sequence[ReadSkill]
+) -> tuple[FileHash, ...]:
+    found = [instructions] if instructions is not None else []
+    for skill in skills:
+        found.extend(skill.files)
+    return tuple(sorted(found))
+
+
+def _check_front(
+    profiles: Mapping[str, ModelProfile],
+    run: RunSettings,
+    tools: ToolSettings,
+    context: ContextSettings,
+    own: OwnContext,
+) -> None:
+    fixed = fixed_rate(context.estimate_bytes_per_token)
+    specs, texts = _front(run, tools, own.instructions, own.skills)
+    front = tokens_at(fixed, front_bytes(specs, texts))
+    for name, profile in profiles.items():
+        limit = _limit(profile, run, context)
+        if limit < _FRONTS_PER_LIMIT * front:
+            raise ValueError(
+                f"model {name} has a limit of {limit} tokens, under four times the"
+                f" front's estimate of {front}: shorten AGENTS.md or the skills, or"
+                " raise the limit"
+            )
+    if own.skills:
+        index = tokens_at(fixed, len(skills_index(own.index()).encode("utf-8")))
+        if index > context.max_skills_index_tokens:
+            raise ValueError(
+                f"the skills index is about {index} tokens, over"
+                f" context.max_skills_index_tokens of {context.max_skills_index_tokens}"
+            )
+    for name, profile in profiles.items():
+        room = _limit(profile, run, context) - front
+        share = room * context.result_permille // 1_000
+        if share < _LEAST_RESULT_TOKENS:
+            raise ValueError(
+                f"context.result_permille gives one result {share} tokens of model"
+                f" {name}'s room of {room}, under the least of 1,000"
+            )

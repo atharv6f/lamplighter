@@ -33,9 +33,12 @@ type Source = Literal["chat", "trial"]
 
 @dataclass(frozen=True, slots=True)
 class Rebuild:
-    """What a request takes from the settings it ran under, beside its messages."""
+    """What a request takes from the settings it ran under, beside its messages.
 
-    system: str
+    `system_texts` are the front's system texts, as the run spec holds them.
+    """
+
+    system_texts: tuple[str, ...]
     tools: tuple[ToolSpec, ...]
     max_output: int
     deadline_ms: int
@@ -98,7 +101,7 @@ def run_requests(
         if isinstance(messages, Failure):
             return messages
         request = ModelRequest(
-            system=(rebuild.system,),
+            system=rebuild.system_texts,
             messages=messages,
             tools=rebuild.tools,
             max_output=rebuild.max_output,
