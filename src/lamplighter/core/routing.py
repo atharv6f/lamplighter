@@ -46,10 +46,11 @@ async def use_up_with_no_run(
     new_session: bool,
     deps: Deps,
 ) -> Failure | None:
-    """Use up rows that came with no run open: stops, or a press.
+    """Use up rows that came with no run open: stops, a press, or messages refused.
 
     A new session gets its `session_started` first, so each row has a seq
-    to be routed to.
+    to be routed to. A message already saved in the log, by a run that a
+    kill cut off before its rows were marked, is routed to its own seq.
     """
     seq = view.last_seq
     if new_session:
@@ -58,7 +59,13 @@ async def use_up_with_no_run(
         if isinstance(saved, Failure):
             return saved
         seq = saved
-    return await finish_routing(session_id, [(row.inbox_id, seq) for row in rows], deps)
+    routes = [(row.inbox_id, _saved_at(view, row.inbound, seq)) for row in rows]
+    return await finish_routing(session_id, routes, deps)
+
+
+def _saved_at(view: RunView, inbound: Inbound, otherwise: int) -> int:
+    saved = inbound_event_id(inbound.channel, inbound.native_id)
+    return view.event_ids.get(saved, otherwise)
 
 
 async def start_run(

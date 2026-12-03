@@ -1,0 +1,1024 @@
+"""A coding session's turns in the worker: in its copy, held back, or refused."""
+
+import asyncio
+import dataclasses
+from pathlib import Path
+
+import pytest
+
+from lamplighter.adapters import ScriptedReply, ScriptedTool, ScriptedTools
+from lamplighter.adapters.in_memory import InMemoryWorkspace
+from lamplighter.adapters.made_up_world import MadeUpWorld, WorldTools
+from lamplighter.core.coding_spec import CodingLimits, coding_spec
+from lamplighter.core.coding_start import (
+    RETRY_AFTER,
+    CodingParts,
+    CodingStarts,
+    CodingTurn,
+    CopyDeps,
+    HeldBack,
+)
+from lamplighter.core.event_types import READ_VERSION, SESSION_STARTED
+from lamplighter.core.harness_texts import SUB_RUN_TOOLS_GONE
+from lamplighter.core.next_move import EndRun
+from lamplighter.core.run_deps import Deps
+from lamplighter.core.run_ending import TurnEnd, end_run
+from lamplighter.core.run_spec import RunSpec
+from lamplighter.core.run_view import view_of
+from lamplighter.core.session_copy import kept_handle
+from lamplighter.core.user_message import user_message_payload
+from lamplighter.core.worker_queue import ReadySessions
+from lamplighter.ports import (
+    RUN_END,
+    RUN_STARTED,
+    UNDO_PLANNED,
+    USER_MESSAGE,
+    EffectResult,
+    Event,
+    Failure,
+    Inbound,
+    JsonObject,
+    JsonValue,
+    NewEvent,
+    Outbound,
+    Outbox,
+    TextPart,
+    ToolCallPart,
+    ToolResult,
+    ToolSpec,
+    WorkspaceAsk,
+    WorkspaceHandle,
+    WorkspaceInfo,
+    WorkspaceRequest,
+    inbound_event_id,
+    to_plain,
+    utc_text,
+    workspace_notice_out_id,
+)
+from tests.footer_kit import passed
+from tests.loop_kit import Loop, in_memory, in_order, note_tools
+from tests.model_by_request import ModelByRequest
+from tests.question_kit import (
+    DONE,
+    USAGE,
+    Joined,
+    Scene,
+    asks,
+    put,
+    results,
+    scene_of,
+)
+from tests.run_history import MODEL_NAME, SPEC, reply_payload
+from tests.sub_run_kit import (
+    CHILD_TURNS,
+    OPEN_SPEC,
+    PARENT_SPEC,
+    PARENT_TURNS,
+    Children,
+    by_run,
+)
+from tests.test_run_turn import FailingOutbox
+from tests.test_service_worker import ASKING, AT_1, AT_2, Service, chat
+from tests.waiting_clock import JumpingClock
+from tests.workspace_kit import CODE_RULES, REPOS, code_request
+
+ONE = "w" + "1" * 16
+OBJECT: JsonObject = {"type": "object", "properties": {}}
+ASK = WorkspaceAsk(ONE, code_request())
+LIMITS = CodingLimits(
+    max_steps=20, max_seconds=600, max_tokens=100_000, max_micro_dollars=500_000
+)
+IN_COPY = ScriptedReply((TextPart(text="Done in the copy."),), "end", USAGE)
+PRIVATELY = ScriptedReply((TextPart(text="Done privately."),), "end", USAGE)
+
+
+def wall_of(handle: WorkspaceHandle) -> dict[str, str]:
+    return {"system": "made-up", "copy": handle.folder}
+
+
+class CopyPorts:
+    """The ports of a run in a copy, here the loop's with a model of its own words."""
+
+    def __init__(self, deps: Deps, reply: ScriptedReply | None = None) -> None:
+        self.deps = deps
+        self.reply = reply
+        self.asked: list[WorkspaceHandle] = []
+
+    def __call__(self, handle: WorkspaceHandle) -> CopyDeps:
+        self.asked.append(handle)
+        if self.reply is None:
+            return CopyDeps(self.deps, wall_of(handle))
+        model = ModelByRequest(in_order(*[self.reply] * 10))
+        return CopyDeps(
+            dataclasses.replace(self.deps, models={MODEL_NAME: model}), wall_of(handle)
+        )
+
+
+class FailingWorkspace(InMemoryWorkspace):
+    """A workspace whose creates fail as given, then make the copy."""
+
+    def __init__(
+        self, root: Path, failures: list[Failure], clock: JumpingClock
+    ) -> None:
+        super().__init__(root, REPOS, {"shop": CODE_RULES})
+        self.failures = failures
+        self.clock = clock
+        self.tried_at: list[float] = []
+
+    async def create(
+        self, workspace_id: str, request: WorkspaceRequest, now: str
+    ) -> WorkspaceHandle | Failure:
+        self.tried_at.append(self.clock.monotonic())
+        if self.failures:
+            return self.failures.pop(0)
+        return await super().create(workspace_id, request, now)
+
+
+def parts_of(
+    workspace: InMemoryWorkspace, shown: CopyPorts, private: CopyPorts | None = None
+) -> CodingParts:
+    return CodingParts(
+        workspace=workspace,
+        rules={"shop": CODE_RULES},
+        limits=LIMITS,
+        deps=shown,
+        private_deps=private or shown,
+    )
+
+
+def coding_chat(native_id: str, session_id: str, at: str = AT_1) -> Inbound:
+    return dataclasses.replace(
+        chat(native_id, session_id, "telegram", at), workspace=ASK
+    )
+
+
+def coding_service(
+    tmp_path: Path, loop: Loop | None = None
+) -> tuple[Service, InMemoryWorkspace, CopyPorts, CopyPorts]:
+    loop = loop or in_memory(ModelByRequest(in_order(*[DONE] * 10)), JumpingClock())
+    workspace = InMemoryWorkspace(tmp_path / "copies", REPOS, {"shop": CODE_RULES})
+    shown = CopyPorts(loop.deps, IN_COPY)
+    private = CopyPorts(loop.deps, PRIVATELY)
+    made = Service(loop, coding=parts_of(workspace, shown, private))
+    return made, workspace, shown, private
+
+
+def runs_started(events: tuple[Event, ...]) -> list[Event]:
+    return [event for event in events if event.type == RUN_STARTED]
+
+
+def test_a_coding_session_runs_in_its_copy_on_the_coding_spec(tmp_path: Path) -> None:
+    made, workspace, shown, private = coding_service(tmp_path)
+
+    async def scenario() -> tuple[Event, ...]:
+        await made.say(coding_chat("n1", "sess-a"))
+        await made.work_until(lambda: bool(made.phone.sent))
+        return await made.events("sess-a")
+
+    events = asyncio.run(scenario())
+    handle = shown.asked[0]
+    assert handle.workspace_id == ONE
+    (started,) = runs_started(events)
+    expected = coding_spec(SPEC, handle, CODE_RULES, LIMITS, wall_of(handle))
+    assert started.payload["config_id"] == expected.config_id
+    assert started.payload["workspace"] == kept_handle(handle)
+    assert started.payload["wall"] == wall_of(handle)
+    # The copy's own ports ran it, and not the private ones.
+    assert [out.text for out in made.phone.sent] == [passed("Done in the copy.")]
+    assert private.asked == []
+    assert [info.workspace_id for info in _listed(workspace)] == [ONE]
+
+
+def _listed(workspace: InMemoryWorkspace) -> tuple[WorkspaceInfo, ...]:
+    listed = asyncio.run(workspace.workspaces())
+    assert not isinstance(listed, Failure), listed
+    return tuple(listed)
+
+
+def on_this_mac(spec: RunSpec) -> RunSpec:
+    """The spec with its one model kept on this Mac, so a private run may use it."""
+    (model,) = spec.models
+    local = dataclasses.replace(
+        model, profile=dataclasses.replace(model.profile, stays_on_mac=True)
+    )
+    return dataclasses.replace(spec, models=(local,))
+
+
+def test_a_private_copy_runs_on_the_private_ports(tmp_path: Path) -> None:
+    made, _, shown, private = coding_service(tmp_path)
+    made.spec = on_this_mac(SPEC)
+    secret = dataclasses.replace(
+        ASK, request=dataclasses.replace(code_request(), private=True)
+    )
+
+    async def scenario() -> tuple[Event, ...]:
+        # A private session's messages stay on this Mac, so it is a terminal's.
+        row = dataclasses.replace(
+            chat("n1", "sess-a", "terminal", AT_1), workspace=secret
+        )
+        await made.say(row)
+        await made.work_until(lambda: bool(made.screen.sent))
+        return await made.events("sess-a")
+
+    events = asyncio.run(scenario())
+    (handle,) = private.asked
+    assert handle.private is True
+    (started,) = runs_started(events)
+    assert started.payload["private"] is True
+    assert [out.text for out in made.screen.sent] == [passed("Done privately.")]
+    assert shown.asked == []
+
+
+class PrivateSpecs(Service):
+    """A service whose spec is private when the worker asks for a private one."""
+
+    def spec_for(self, private: bool) -> RunSpec:
+        self.specs.append(private)
+        return dataclasses.replace(self.spec, private=private)
+
+
+def test_a_private_chat_runs_its_copy_on_the_private_ports(tmp_path: Path) -> None:
+    loop = in_memory(ModelByRequest(in_order(*[DONE] * 10)), JumpingClock())
+    workspace = InMemoryWorkspace(tmp_path / "copies", REPOS, {"shop": CODE_RULES})
+    shown = CopyPorts(loop.deps, IN_COPY)
+    private = CopyPorts(loop.deps, PRIVATELY)
+    parts = parts_of(workspace, shown, private)
+    made = PrivateSpecs(loop, spec=on_this_mac(SPEC), coding=parts)
+
+    async def scenario() -> None:
+        # The copy is not private, but the chat is.
+        row = dataclasses.replace(
+            chat("n1", "sess-a", "terminal", AT_1), workspace=ASK, private=True
+        )
+        await made.say(row)
+        await made.work_until(lambda: bool(made.screen.sent))
+
+    asyncio.run(scenario())
+    (handle,) = private.asked
+    assert handle.private is False
+    assert [out.text for out in made.screen.sent] == [passed("Done privately.")]
+    assert shown.asked == []
+
+
+def test_a_session_that_asks_for_no_copy_runs_as_before(tmp_path: Path) -> None:
+    made, workspace, shown, _ = coding_service(tmp_path)
+
+    async def scenario() -> None:
+        await made.say(chat("n1", "sess-a", "telegram", AT_1))
+        await made.work_until(lambda: bool(made.phone.sent))
+
+    asyncio.run(scenario())
+    assert [out.text for out in made.phone.sent] == [passed("Done.")]
+    assert shown.asked == []
+    assert _listed(workspace) == ()
+
+
+def test_a_copy_an_open_run_holds_waits_until_that_run_ends(tmp_path: Path) -> None:
+    scene = scene_of(asks(put("notes", "made-up")))
+    workspace = InMemoryWorkspace(tmp_path / "copies", REPOS, {"shop": CODE_RULES})
+    # The copy's ports are the scene's own, whose model asks for a yes.
+    ports = CopyPorts(scene.loop.deps)
+    made = Service(scene.loop, spec=ASKING, coding=parts_of(workspace, ports))
+
+    async def scenario() -> None:
+        await made.say(coding_chat("n1", "sess-a"))
+        await made.work_until(lambda: bool(made.ready.parked) and bool(made.phone.sent))
+        # The other session asks for the copy the waiting run holds.
+        await made.say(coding_chat("n2", "sess-b", AT_2))
+        await made.work_until(lambda: False, most_s=60)
+        assert runs_started(await made.events("sess-b")) == []
+        assert not made.ready.is_ready("sess-b")
+        pending = await made.loop.inbox.pending()
+        assert not isinstance(pending, Failure)
+        assert [row.inbound.native_id for row in pending] == ["n2"]
+        question = made.questions.of("sess-a")
+        assert question is not None and question.approval is not None
+        pressed = dataclasses.replace(
+            chat("p1", "sess-a", "telegram", utc_text(made.loop.clock.now())),
+            kind="approval_answer",
+            approval_id=question.approval.approval_id,
+            answer="yes",
+        )
+        await made.say(pressed)
+        await made.work_until(
+            lambda: len(made.phone.sent) >= 3 and not made.ready.is_ready("sess-b")
+        )
+
+    asyncio.run(scenario())
+    first = asyncio.run(made.events("sess-a"))
+    second = asyncio.run(made.events("sess-b"))
+    (ended,) = [event for event in first if event.type == RUN_END]
+    (started,) = runs_started(second)
+    # One process, one log order: the second run began after the first ended.
+    assert started.pos > ended.pos
+
+
+def test_a_run_open_at_the_start_holds_its_copy(tmp_path: Path) -> None:
+    made, workspace, _, _ = coding_service(tmp_path)
+
+    async def scenario() -> None:
+        at = utc_text(made.loop.clock.now())
+        started = NewEvent(SESSION_STARTED, 1, {"channel": "telegram"}, at)
+        payload = {"private": False, "asked": to_plain(ASK)}
+        cut_off = NewEvent(RUN_STARTED, 2, payload, at, run_id="r1")
+        saved = await made.loop.log.append("sess-a", (started, cut_off), 0)
+        assert not isinstance(saved, Failure), saved
+        assert await made.worker.mark_unfinished() is None
+        # The open run is made ready, and its own session may use its copy.
+        assert made.ready.is_ready("sess-a")
+        made.ready.drop("sess-a")
+        await made.say(coding_chat("n2", "sess-b", AT_2))
+        await made.work_until(lambda: False, most_s=60)
+
+    asyncio.run(scenario())
+    assert runs_started(asyncio.run(made.events("sess-b"))) == []
+    assert _listed(workspace) == ()
+
+
+def refusal(message: str) -> str:
+    return (
+        f"This coding session cannot work in its copy: {message} It takes no"
+        " more messages: start a new session."
+    )
+
+
+def types_of(events: tuple[Event, ...]) -> list[str]:
+    return [event.type for event in events]
+
+
+def notices(made: Service) -> list[str]:
+    return [out.text for out in made.phone.sent if out.kind == "notice"]
+
+
+def said(made: Service, text: str) -> int:
+    """How many notices begin with `text`: a run's end has its footer under it."""
+    return sum(notice.startswith(text) for notice in notices(made))
+
+
+def test_a_copy_that_cannot_be_made_ends_the_rows_with_one_notice(
+    tmp_path: Path,
+) -> None:
+    made, _, shown, _ = coding_service(tmp_path)
+    unknown = dataclasses.replace(ASK, request=code_request(base="no-such-branch"))
+
+    async def scenario() -> None:
+        row = dataclasses.replace(coding_chat("n1", "sess-a"), workspace=unknown)
+        await made.say(row)
+        await made.work_until(lambda: bool(made.phone.sent))
+        # A later message of the refused session starts no run elsewhere.
+        await made.say(chat("n2", "sess-a", "telegram", AT_2))
+        await made.work_until(lambda: False, most_s=60)
+
+    asyncio.run(scenario())
+    (notice,) = made.phone.sent
+    assert notice.out_id == workspace_notice_out_id("sess-a")
+    assert notice.text == refusal(
+        "The base or the head is not a commit of the repository."
+    )
+    # The session started with no run, so the notice had a channel to go
+    # through. Nothing is left pending, and nothing waits.
+    assert types_of(asyncio.run(made.events("sess-a"))) == [SESSION_STARTED]
+    assert asyncio.run(made.loop.inbox.pending()) == ()
+    assert not made.ready.is_ready("sess-a") and made.ready.parked == {}
+    assert shown.asked == []
+
+
+def test_with_no_code_settings_a_coding_session_is_refused(tmp_path: Path) -> None:
+    del tmp_path
+    loop = in_memory(ModelByRequest(in_order(*[DONE] * 10)), JumpingClock())
+    made = Service(loop)
+
+    async def scenario() -> None:
+        await made.say(coding_chat("n1", "sess-a"))
+        await made.work_until(lambda: bool(made.phone.sent))
+
+    asyncio.run(scenario())
+    assert notices(made) == [
+        refusal("The settings have no [code] table, so no copy can be made.")
+    ]
+    assert asyncio.run(made.loop.inbox.pending()) == ()
+
+
+def unavailable(n: int) -> Failure:
+    return Failure(
+        kind="unavailable", effect="none", message=f"Made-up fault {n}.", source="t"
+    )
+
+
+def failing_service(
+    tmp_path: Path, failures: list[Failure]
+) -> tuple[Service, FailingWorkspace]:
+    clock = JumpingClock()
+    loop = in_memory(ModelByRequest(in_order(*[DONE] * 10)), clock)
+    workspace = FailingWorkspace(tmp_path / "copies", failures, clock)
+    shown = CopyPorts(loop.deps, IN_COPY)
+    return Service(loop, coding=parts_of(workspace, shown)), workspace
+
+
+def gaps(times: list[float]) -> list[float]:
+    return [later - earlier for earlier, later in zip(times, times[1:], strict=False)]
+
+
+def test_a_failing_create_is_tried_after_1_5_and_30_minutes_then_refused(
+    tmp_path: Path,
+) -> None:
+    made, workspace = failing_service(tmp_path, [unavailable(n) for n in range(5)])
+
+    async def scenario() -> None:
+        await made.say(coding_chat("n1", "sess-a"))
+        await made.work_until(lambda: bool(made.phone.sent), most_s=3 * 3600)
+
+    asyncio.run(scenario())
+    assert len(workspace.tried_at) == 4
+    waits = [delay.total_seconds() for delay in RETRY_AFTER]
+    # Each try comes once its wait is over, within one look of the worker.
+    for gap, wait in zip(gaps(workspace.tried_at), waits, strict=True):
+        assert wait <= gap <= wait + 15
+    assert notices(made) == [refusal("Made-up fault 3.")]
+    assert asyncio.run(made.loop.inbox.pending()) == ()
+    assert types_of(asyncio.run(made.events("sess-a"))) == [SESSION_STARTED]
+
+
+def test_a_message_does_not_cut_a_retry_wait_short(tmp_path: Path) -> None:
+    made, workspace = failing_service(tmp_path, [unavailable(0)])
+
+    async def scenario() -> None:
+        await made.say(coding_chat("n1", "sess-a"))
+        await made.work_until(lambda: bool(workspace.tried_at), most_s=60)
+        await made.say(chat("n2", "sess-a", "telegram", AT_2))
+        await made.work_until(lambda: bool(made.phone.sent), most_s=3600)
+
+    asyncio.run(scenario())
+    (first, second) = workspace.tried_at
+    assert second - first >= RETRY_AFTER[0].total_seconds()
+    # Once made, the copy ran the session's run, which took both messages.
+    assert [out.text for out in made.phone.sent] == [passed("Done in the copy.")]
+    assert notices(made) == []
+
+
+def test_a_create_that_works_again_starts_the_count_afresh(tmp_path: Path) -> None:
+    faults = [unavailable(0), unavailable(1), unavailable(2)]
+    made, workspace = failing_service(tmp_path, faults)
+
+    async def scenario() -> None:
+        await made.say(coding_chat("n1", "sess-a"))
+        await made.work_until(lambda: bool(made.phone.sent), most_s=3 * 3600)
+        # Three faults more, one at each try of the next message.
+        workspace.failures.extend([unavailable(3), unavailable(4), unavailable(5)])
+        at = utc_text(made.loop.clock.now())
+        await made.say(chat("n2", "sess-a", "telegram", at))
+        await made.work_until(lambda: len(made.phone.sent) >= 2, most_s=3 * 3600)
+
+    asyncio.run(scenario())
+    assert len(workspace.tried_at) == 8
+    assert notices(made) == []
+    assert [out.text for out in made.phone.sent] == [passed("Done in the copy.")] * 2
+
+
+def conflict(message: str) -> Failure:
+    return Failure(kind="conflict", effect="none", message=message, source="t")
+
+
+def test_a_session_whose_copy_is_gone_is_told_once_and_closed(tmp_path: Path) -> None:
+    made, workspace = failing_service(tmp_path, [])
+
+    async def scenario() -> None:
+        await made.say(coding_chat("n1", "sess-a"))
+        await made.work_until(lambda: bool(made.phone.sent))
+        workspace.failures.append(conflict("Made-up gone."))
+        for native_id in ("n2", "n3"):
+            at = utc_text(made.loop.clock.now())
+            await made.say(chat(native_id, "sess-a", "telegram", at))
+            await made.work_until(lambda: False, most_s=60)
+
+    asyncio.run(scenario())
+    # The closed session asks for its copy no more: the third message is
+    # used up with no create and no second notice.
+    assert len(workspace.tried_at) == 2
+    assert notices(made) == [refusal("Made-up gone.")]
+    assert asyncio.run(made.loop.inbox.pending()) == ()
+    assert len(runs_started(asyncio.run(made.events("sess-a")))) == 1
+
+
+def closing(message: str) -> str:
+    return (
+        f"This coding run ended, as its session cannot work in its copy: {message}"
+        " It takes no more messages: start a new session."
+    )
+
+
+def yes_to(made: Service, session_id: str, native_id: str = "p1") -> Inbound:
+    question = made.questions.of(session_id)
+    assert question is not None and question.approval is not None
+    return dataclasses.replace(
+        chat(native_id, session_id, "telegram", utc_text(made.loop.clock.now())),
+        kind="approval_answer",
+        approval_id=question.approval.approval_id,
+        answer="yes",
+    )
+
+
+def stop_of(native_id: str, session_id: str, at: str) -> Inbound:
+    return dataclasses.replace(
+        chat(native_id, session_id, "telegram", at),
+        kind="command",
+        text="stop",
+        command="stop",
+    )
+
+
+def asking_service(
+    tmp_path: Path, failures: list[Failure]
+) -> tuple[Service, FailingWorkspace, Scene]:
+    """A service whose copy's run asks for a yes before its put."""
+    clock = JumpingClock()
+    scene = scene_of(asks(put("notes", "made-up")), clock=clock)
+    workspace = FailingWorkspace(tmp_path / "copies", failures, clock)
+    ports = CopyPorts(scene.loop.deps)
+    made = Service(scene.loop, spec=ASKING, coding=parts_of(workspace, ports))
+    return made, workspace, scene
+
+
+async def waiting(made: Service, session_id: str = "sess-a") -> None:
+    """Start a coding run in the copy and work until it waits for its yes."""
+    await made.say(coding_chat("n1", session_id))
+    await made.work_until(lambda: bool(made.ready.parked) and bool(made.phone.sent))
+
+
+def ends_of(events: tuple[Event, ...]) -> list[tuple[JsonValue, JsonValue]]:
+    return [
+        (event.payload["reason"], event.payload["detail"])
+        for event in events
+        if event.type == RUN_END
+    ]
+
+
+def test_a_waiting_run_whose_copy_is_gone_ends_and_frees_the_others(
+    tmp_path: Path,
+) -> None:
+    made, workspace, scene = asking_service(tmp_path, [])
+
+    async def scenario() -> None:
+        await waiting(made)
+        await made.say(coding_chat("n2", "sess-b", AT_2))
+        await made.work_until(lambda: False, most_s=60)
+        # The copy goes while its run waits, and the yes comes after.
+        assert await workspace.discard(ONE) is None
+        await made.say(yes_to(made, "sess-a"))
+        await made.work_until(lambda: False, most_s=120)
+        # The run's end closed its session: a later message is used up
+        # with no create, and you are not told twice.
+        tried = len(workspace.tried_at)
+        await made.say(
+            chat("n3", "sess-a", "telegram", utc_text(made.loop.clock.now()))
+        )
+        await made.work_until(lambda: False, most_s=60)
+        assert len(workspace.tried_at) == tried
+
+    asyncio.run(scenario())
+    first = asyncio.run(made.events("sess-a"))
+    assert ends_of(first) == [("failed", "workspace")]
+    gone = "Workspace w1111111111111111 has another request."
+    assert said(made, closing(gone)) == 1
+    # Its question is closed, the call never ran, and the press started nothing.
+    assert made.questions.of("sess-a") is None
+    assert scene.world.texts == {}
+    assert len(runs_started(first)) == 1
+    # The other session no longer waits: it is told, and nothing is left.
+    assert asyncio.run(made.loop.inbox.pending()) == ()
+    assert runs_started(asyncio.run(made.events("sess-b"))) == []
+    assert notices(made).count(refusal(gone)) == 1
+    assert made.ready.parked == {}
+
+
+def test_four_failed_creates_end_an_open_run_and_close_its_session(
+    tmp_path: Path,
+) -> None:
+    made, workspace, _ = asking_service(tmp_path, [])
+
+    async def scenario() -> None:
+        await waiting(made)
+        workspace.failures.extend(unavailable(n) for n in range(4))
+        await made.say(yes_to(made, "sess-a"))
+        ended = closing("Made-up fault 3.")
+        await made.work_until(lambda: said(made, ended) > 0, most_s=3600)
+        await made.say(
+            chat("n2", "sess-a", "telegram", utc_text(made.loop.clock.now()))
+        )
+        await made.work_until(lambda: False, most_s=60)
+
+    asyncio.run(scenario())
+    # One create made the copy, and four failed: the message after them
+    # asked for none, and started no second run.
+    assert len(workspace.tried_at) == 5
+    events = asyncio.run(made.events("sess-a"))
+    assert ends_of(events) == [("failed", "workspace")]
+    assert len(runs_started(events)) == 1
+    assert said(made, closing("Made-up fault 3.")) == 1
+    assert not any(text.startswith("This coding session") for text in notices(made))
+    assert asyncio.run(made.loop.inbox.pending()) == ()
+
+
+def test_a_stop_ends_a_run_whose_copy_is_retried_at_once(tmp_path: Path) -> None:
+    made, workspace, _ = asking_service(tmp_path, [])
+
+    async def scenario() -> float:
+        await waiting(made)
+        # A create for the stop would fail too, and hold it back.
+        workspace.failures.extend([unavailable(0), unavailable(1)])
+        await made.say(yes_to(made, "sess-a"))
+        await made.work_until(lambda: len(workspace.tried_at) == 2, most_s=60)
+        sent_at = made.loop.clock.monotonic()
+        await made.say(stop_of("s1", "sess-a", utc_text(made.loop.clock.now())))
+        await made.work_until(lambda: said(made, "Stopped.") > 0, most_s=600)
+        # The stop was used up with the run's end.
+        pending = await made.loop.inbox.pending()
+        assert not isinstance(pending, Failure)
+        assert "s1" not in [row.inbound.native_id for row in pending]
+        return made.loop.clock.monotonic() - sent_at
+
+    took = asyncio.run(scenario())
+    # The stop was not held back by the wait for the next try, and asked
+    # for no copy.
+    assert took < RETRY_AFTER[0].total_seconds()
+    events = asyncio.run(made.events("sess-a"))
+    assert ends_of(events) == [("cancelled", "")]
+
+
+def test_a_run_whose_started_read_lost_its_copy_ends_with_the_read_cut_off(
+    tmp_path: Path,
+) -> None:
+    started = asyncio.Event()
+
+    async def hang(arguments: JsonObject) -> ToolResult:
+        del arguments
+        started.set()
+        await asyncio.Event().wait()
+        raise AssertionError("never reached")
+
+    slow = ScriptedTool(ToolSpec("slow", "Take a long time.", OBJECT), hang)
+    call = ToolCallPart(id="s1", name="slow", arguments={})
+    model = ModelByRequest(in_order(asks(call), DONE, DONE))
+    loop = in_memory(model, JumpingClock(), ScriptedTools([slow]))
+    workspace = InMemoryWorkspace(tmp_path / "copies", REPOS, {"shop": CODE_RULES})
+    parts = parts_of(workspace, CopyPorts(loop.deps))
+
+    async def scenario() -> Service:
+        before = Service(loop, coding=parts)
+        await before.say(coding_chat("n1", "sess-a"))
+        # A kill while the call runs: the worker is cancelled mid-call.
+        await before.work_until(started.is_set)
+        assert await workspace.discard(ONE) is None
+        after = Service(loop, coding=parts)
+        assert await after.worker.mark_unfinished() is None
+        await after.work_until(lambda: bool(after.phone.sent), most_s=60)
+        return after
+
+    after = asyncio.run(scenario())
+    events = asyncio.run(loop.events("sess-a"))
+    assert ends_of(events) == [("failed", "workspace")]
+    (result,) = results(events)
+    assert result["harness"] == "interrupted"
+    gone = "Workspace w1111111111111111 has another request."
+    assert said(after, closing(gone)) == len(notices(after)) == 1
+
+
+@pytest.mark.parametrize("marked", [False, True])
+def test_a_run_whose_started_change_lost_its_copy_ends_with_it_unknown(
+    tmp_path: Path, marked: bool
+) -> None:
+    slow = ToolCallPart(
+        id="c1", name="slow_put", arguments={"name": "notes", "text": "made-up"}
+    )
+    clock = JumpingClock()
+    scene = scene_of(asks(slow), clock=clock)
+    workspace = InMemoryWorkspace(tmp_path / "copies", REPOS, {"shop": CODE_RULES})
+    parts = parts_of(workspace, CopyPorts(scene.loop.deps))
+
+    async def scenario() -> None:
+        before = Service(scene.loop, coding=parts)
+        await before.say(coding_chat("n1", "sess-a"))
+        # A kill once the change started: its row says intended.
+        await before.work_until(lambda: bool(scene.world.started))
+        if marked:
+            # A kill after its row was marked unknown, before its result.
+            (cut,) = scene.rows.values()
+            output: JsonObject = {"reason": "interrupted", "still_running": False}
+            unknown = EffectResult("unknown", output)
+            assert await scene.loop.ledger.finish(cut.effect_id, unknown) is None
+        assert await workspace.discard(ONE) is None
+        # The restart's tools are new, so a check of the change would answer.
+        scene.loop.tools = WorldTools(scene.world, clock)
+        restarted = parts_of(workspace, CopyPorts(scene.loop.deps))
+        after = Service(scene.loop, coding=restarted)
+        assert await after.worker.mark_unfinished() is None
+        await after.work_until(lambda: bool(after.phone.sent), most_s=60)
+
+    asyncio.run(scenario())
+    events = asyncio.run(scene.loop.events("sess-a"))
+    assert ends_of(events) == [("failed", "workspace")]
+    (result,) = results(events)
+    assert result["harness"] == "interrupted"
+    assert str(result["text"]).endswith(
+        "Its outcome is unknown: it may have finished, partly run, or not run at all."
+    )
+    # No check looked at the work folder for it, and it was not made again.
+    (row,) = scene.rows.values()
+    assert row.state == "unknown"
+    assert scene.world.changed == []
+
+
+def test_a_run_cut_off_in_a_sub_run_ends_with_its_child_stopped(
+    tmp_path: Path,
+) -> None:
+    started = asyncio.Event()
+
+    async def hang(arguments: JsonObject) -> ToolResult:
+        del arguments
+        started.set()
+        await asyncio.Event().wait()
+        raise AssertionError("never reached")
+
+    clock = JumpingClock()
+    loop = in_memory(ModelByRequest(by_run(PARENT_TURNS, CHILD_TURNS)), clock)
+    children = Children(tools=ScriptedTools([ScriptedTool(OPEN_SPEC, hang)]))
+    in_copy = dataclasses.replace(loop.deps, child_tools=children.map())
+    workspace = FailingWorkspace(tmp_path / "copies", [], clock)
+    parts = parts_of(workspace, CopyPorts(in_copy))
+
+    async def scenario() -> TurnEnd | HeldBack | CodingTurn | Failure | None:
+        before = Service(loop, spec=PARENT_SPEC, coding=parts)
+        await before.say(coding_chat("n1", "sess-a"))
+        # A kill while the child's call runs.
+        await before.work_until(started.is_set)
+        workspace.failures.append(conflict("Made-up gone."))
+        # The parent's turn after the restart, with no turn of the child's
+        # own before it.
+        starts = CodingStarts(parts, ReadySessions())
+        events = await loop.events("sess-a")
+        return await starts.turn_of("sess-a", events, (), PARENT_SPEC, loop.deps)
+
+    turned = asyncio.run(scenario())
+    assert isinstance(turned, TurnEnd)
+    events = asyncio.run(loop.events("sess-a"))
+    assert ends_of(events) == [("failed", "workspace")]
+    # The child was stopped on tools that are gone, and its report answered
+    # the parent's call, so no call is left open in either.
+    (result,) = results(events)
+    sub_run = result["sub_run"]
+    assert isinstance(sub_run, dict)
+    assert (sub_run["reason"], sub_run["detail"]) == ("cancelled", "tools_gone")
+    assert SUB_RUN_TOOLS_GONE in str(result["text"])
+    child = asyncio.run(loop.events(str(sub_run["child"])))
+    assert ends_of(child) == [("cancelled", "")]
+
+
+def test_a_pending_undo_with_no_message_is_carried_in_the_copy(
+    tmp_path: Path,
+) -> None:
+    loop = in_memory(ModelByRequest(in_order(*[DONE] * 10)), JumpingClock())
+    workspace = InMemoryWorkspace(tmp_path / "copies", REPOS, {"shop": CODE_RULES})
+    parts = parts_of(workspace, CopyPorts(loop.deps))
+    plan = {"sha256": "a" * 64, "size": 1, "media_type": "application/json"}
+    shapes: list[tuple[str, JsonObject, str | None]] = [
+        (SESSION_STARTED, {"channel": "telegram"}, None),
+        (RUN_STARTED, {"private": False, "asked": to_plain(ASK)}, "r1"),
+        (RUN_END, {"reason": "done", "detail": ""}, "r1"),
+        (UNDO_PLANNED, {"plan": plan, "plan_hash": "b" * 64}, None),
+    ]
+    at = utc_text(loop.clock.now())
+    saved = tuple(
+        NewEvent(kind, READ_VERSION.get(kind, 1), payload, at, run_id=run_id)
+        for kind, payload, run_id in shapes
+    )
+
+    async def scenario() -> TurnEnd | HeldBack | CodingTurn | Failure | None:
+        assert not isinstance(await loop.log.append("sess-a", saved, 0), Failure)
+        events = await loop.events("sess-a")
+        starts = CodingStarts(parts, ReadySessions())
+        return await starts.turn_of("sess-a", events, (), SPEC, loop.deps)
+
+    # The undo puts back the copy's files, so its turn is in the copy.
+    assert isinstance(asyncio.run(scenario()), CodingTurn)
+
+
+def test_a_stop_waits_while_a_whole_reply_needs_its_copy(tmp_path: Path) -> None:
+    clock = JumpingClock()
+    loop = in_memory(ModelByRequest(in_order(*[DONE] * 10)), clock)
+    workspace = FailingWorkspace(
+        tmp_path / "copies", [unavailable(n) for n in range(3)], clock
+    )
+    made = Service(loop, coding=parts_of(workspace, CopyPorts(loop.deps)))
+    whole = TextPart(text="Made-up answer.")
+    shapes: list[tuple[str, JsonObject, int | None]] = [
+        (SESSION_STARTED, {"channel": "telegram"}, None),
+        (RUN_STARTED, {"private": False, "asked": to_plain(ASK)}, None),
+        ("model_request", {"deadline_ms": 600_000}, 1),
+        ("model_response", reply_payload((whole,), "end", USAGE, None, None), 1),
+    ]
+
+    async def scenario() -> None:
+        # A kill after the reply was whole, before its check.
+        at = utc_text(clock.now())
+        saved = tuple(
+            NewEvent(
+                kind,
+                READ_VERSION.get(kind, 1),
+                payload,
+                at,
+                run_id=None if kind == SESSION_STARTED else "r1",
+                step=step,
+            )
+            for kind, payload, step in shapes
+        )
+        assert not isinstance(await loop.log.append("sess-a", saved, 0), Failure)
+        assert await made.worker.mark_unfinished() is None
+        await made.work_until(lambda: len(workspace.tried_at) == 1, most_s=60)
+        await made.say(stop_of("x1", "sess-a", utc_text(clock.now())))
+        await made.work_until(lambda: False, most_s=40)
+
+    asyncio.run(scenario())
+    # The reply is carried to its end in the copy, so the stop waits.
+    assert ends_of(asyncio.run(loop.events("sess-a"))) == []
+    assert len(workspace.tried_at) == 1
+
+
+def test_a_run_shown_working_then_ended_with_no_copy_shows_its_end(
+    tmp_path: Path,
+) -> None:
+    clock = JumpingClock()
+    note = ToolCallPart(id="c1", name="note", arguments={"n": 1})
+    tools = Joined(WorldTools(MadeUpWorld(texts={}), clock), note_tools(clock, 30))
+    played = in_order(asks(note), asks(put("notes", "made-up", "c2")), DONE, DONE)
+    loop = in_memory(ModelByRequest(played), clock, tools)
+    workspace = InMemoryWorkspace(tmp_path / "copies", REPOS, {"shop": CODE_RULES})
+    made = Service(loop, spec=ASKING, coding=parts_of(workspace, CopyPorts(loop.deps)))
+
+    async def scenario() -> list[str]:
+        await waiting(made)
+        before = [text for _, text in made.phone.progress]
+        assert await workspace.discard(ONE) is None
+        await made.say(yes_to(made, "sess-a"))
+        await made.work_until(lambda: made.ready.parked == {}, most_s=60)
+        return before
+
+    before = asyncio.run(scenario())
+    assert before and all(line.startswith("Working: ") for line in before)
+    lines = [text for _, text in made.phone.progress]
+    assert lines[-1].startswith("Finished at ")
+    assert len({run_id for run_id, _ in made.phone.progress}) == 1
+
+
+def test_a_kill_between_the_two_writes_of_the_end_ends_the_run_once(
+    tmp_path: Path,
+) -> None:
+    made, workspace, _ = asking_service(tmp_path, [])
+
+    async def scenario() -> None:
+        await waiting(made)
+        assert await workspace.discard(ONE) is None
+        # The end batch was saved, and a kill came before the run's end.
+        view = view_of(await made.events("sess-a"))
+        assert not isinstance(view, Failure)
+        move = EndRun("failed", "workspace", "notice", "This coding run ended: x.")
+        assert await end_run("sess-a", view, move, made.loop.deps) is None
+        await made.say(chat("n2", "sess-a", "telegram", AT_2))
+        await made.work_until(lambda: False, most_s=60)
+
+    asyncio.run(scenario())
+    events = asyncio.run(made.events("sess-a"))
+    assert types_of(events).count("reply_ready") == 1
+    assert types_of(events).count(RUN_END) == 1
+    # Its end needed no copy, so none was asked for.
+    assert len(workspace.tried_at) == 1
+
+
+def test_a_message_saved_by_a_cut_off_run_is_routed_to_its_own_place(
+    tmp_path: Path,
+) -> None:
+    clock = JumpingClock()
+    loop = in_memory(ModelByRequest(in_order(*[DONE] * 10)), clock)
+    workspace = FailingWorkspace(tmp_path / "copies", [conflict("Made-up.")], clock)
+    made = Service(loop, coding=parts_of(workspace, CopyPorts(loop.deps)))
+    row = coding_chat("n1", "sess-a")
+
+    async def scenario() -> tuple[int, int]:
+        accepted = await loop.inbox.accept(row)
+        assert not isinstance(accepted, Failure)
+        # A kill after the run's first batch, before its row was marked.
+        at = utc_text(clock.now())
+        message = NewEvent(
+            USER_MESSAGE,
+            READ_VERSION.get(USER_MESSAGE, 1),
+            user_message_payload(row),
+            at,
+            run_id="r1",
+            event_id=inbound_event_id(row.channel, row.native_id),
+        )
+        payload = {"private": False, "asked": to_plain(ASK)}
+        batch = (
+            NewEvent(SESSION_STARTED, 1, {"channel": "telegram"}, at),
+            NewEvent(
+                RUN_STARTED, READ_VERSION.get(RUN_STARTED, 1), payload, at, run_id="r1"
+            ),
+            message,
+        )
+        saved = await loop.log.append("sess-a", batch, 0)
+        assert not isinstance(saved, Failure)
+        assert await made.worker.mark_unfinished() is None
+        await made.work_until(lambda: False, most_s=60)
+        return accepted.inbox_id, saved
+
+    inbox_id, saved_at = asyncio.run(scenario())
+    assert asyncio.run(loop.inbox.pending()) == ()
+    # Routed where its message is, and not to the run's end.
+    assert asyncio.run(loop.inbox.mark_routed(inbox_id, "sess-a", saved_at)) is None
+
+
+class EnqueueFailsOnce(FailingOutbox):
+    """An outbox whose first enqueue fails, as a kill there would leave it."""
+
+    def __init__(self, inner: Outbox) -> None:
+        super().__init__(inner)
+        self.failed = False
+
+    async def enqueue(self, out: Outbound) -> None | Failure:
+        if self.failed:
+            return await self.inner.enqueue(out)
+        self.failed = True
+        return self.failure
+
+
+def test_a_notice_that_fails_leaves_the_rows_for_the_next_try() -> None:
+    loop = in_memory(ModelByRequest(in_order(*[DONE] * 10)), JumpingClock())
+    loop.outbox = EnqueueFailsOnce(loop.outbox)  # type: ignore[assignment]
+
+    async def scenario() -> Service:
+        before = Service(loop)
+        await before.say(coding_chat("n1", "sess-a"))
+        failed = await asyncio.wait_for(before.worker.run(), 5)
+        assert isinstance(failed, Failure)
+        after = Service(loop)
+        await after.work_until(lambda: bool(after.phone.sent), most_s=60)
+        return after
+
+    after = asyncio.run(scenario())
+    assert notices(after) == [
+        refusal("The settings have no [code] table, so no copy can be made.")
+    ]
+    assert asyncio.run(loop.inbox.pending()) == ()
+
+
+def test_a_press_left_after_a_stop_asks_for_no_copy(tmp_path: Path) -> None:
+    made, workspace, _ = asking_service(tmp_path, [])
+
+    async def scenario() -> None:
+        await waiting(made)
+        workspace.failures.extend(unavailable(n) for n in range(20))
+        await made.say(yes_to(made, "sess-a"))
+        await made.work_until(lambda: len(workspace.tried_at) == 2, most_s=60)
+        await made.say(stop_of("s1", "sess-a", utc_text(made.loop.clock.now())))
+        await made.work_until(lambda: said(made, "Stopped.") > 0, most_s=600)
+        await made.work_until(lambda: False, most_s=2400)
+
+    asyncio.run(scenario())
+    # The yes that was left starts no run, so it was used up with no create,
+    # and the session the stop ended was not closed by the outage.
+    assert len(workspace.tried_at) == 2
+    assert asyncio.run(made.loop.inbox.pending()) == ()
+    assert not any("takes no more messages" in text for text in notices(made))
+
+
+def test_a_stop_waits_while_a_started_call_needs_its_copy(tmp_path: Path) -> None:
+    started = asyncio.Event()
+
+    async def hang(arguments: JsonObject) -> ToolResult:
+        del arguments
+        started.set()
+        await asyncio.Event().wait()
+        raise AssertionError("never reached")
+
+    slow = ScriptedTool(ToolSpec("slow", "Take a long time.", OBJECT), hang)
+    call = ToolCallPart(id="s1", name="slow", arguments={})
+    clock = JumpingClock()
+    loop = in_memory(ModelByRequest(in_order(asks(call), DONE, DONE)), clock)
+    loop.tools = ScriptedTools([slow])
+    workspace = FailingWorkspace(tmp_path / "copies", [], clock)
+    parts = parts_of(workspace, CopyPorts(loop.deps))
+
+    async def scenario() -> None:
+        before = Service(loop, coding=parts)
+        await before.say(coding_chat("n1", "sess-a"))
+        await before.work_until(started.is_set)
+        workspace.failures.extend(unavailable(n) for n in range(3))
+        after = Service(loop, coding=parts)
+        assert await after.worker.mark_unfinished() is None
+        await after.work_until(lambda: len(workspace.tried_at) == 2, most_s=60)
+        await after.say(stop_of("x1", "sess-a", utc_text(clock.now())))
+        await after.work_until(lambda: False, most_s=40)
+
+    asyncio.run(scenario())
+    # The read is settled in its copy once the copy can be had, so the
+    # stop waits for the next try.
+    assert ends_of(asyncio.run(loop.events("sess-a"))) == []
+    assert len(workspace.tried_at) == 2

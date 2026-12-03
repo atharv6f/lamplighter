@@ -46,6 +46,7 @@ from lamplighter.ports.derived_ids import (
     span_id_for,
     sub_session_id,
     trace_id_for,
+    workspace_notice_out_id,
 )
 from lamplighter.ports.effect_check import (
     check_begin,
@@ -596,6 +597,7 @@ __all__ = [
     "Sender",
     "SubRunOrigin",
     "WorkspaceAsk",
+    "workspace_notice_out_id",
     "SessionInfo",
     "SessionState",
     "StopEvent",

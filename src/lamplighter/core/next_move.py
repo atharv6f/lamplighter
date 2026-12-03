@@ -161,6 +161,10 @@ class EndRun:
     limit: LimitHit | None = None
 
 
+# The end of a run you stopped.
+STOPPED = EndRun("cancelled", "", "notice", STOPPED_NOTICE)
+
+
 @dataclass(frozen=True, slots=True)
 class RunCheck:
     """Check the run whose whole reply would end it as `end`, and save the verdict."""
@@ -393,7 +397,7 @@ def _in_open_run(
     if view.config_id != spec.config_id:
         return EndRun("failed", "config_changed", "notice", CONFIG_CHANGED_NOTICE)
     if stop_pending:
-        return EndRun("cancelled", "", "notice", STOPPED_NOTICE)
+        return STOPPED
     if rows and _is_press(rows[0]) and (first is None or first.request is None):
         # No question is open, so the press answers nothing.
         return UseUp(rows[0], None, "closed")

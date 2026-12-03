@@ -120,3 +120,7 @@ class ReadySessions:
     def is_ready(self, session_id: str) -> bool:
         """Say whether the session is ready."""
         return session_id in self._ready
+
+    def is_parked(self, session_id: str) -> bool:
+        """Say whether the session is parked."""
+        return session_id in self._parked

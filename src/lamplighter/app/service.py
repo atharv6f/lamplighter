@@ -37,10 +37,12 @@ from lamplighter.app.terminal_link import LinkParts, TerminalLink
 from lamplighter.app.ticker import TickerParts, run_ticker
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.core import (
+    NO_CODE_SETTINGS,
     ChatIntake,
     DailyCaps,
     Deps,
     JobSessions,
+    NoCoding,
     OpenQuestions,
     ReadySessions,
     RouteDeps,
@@ -482,6 +484,7 @@ class _Service:
                 sender=self._sender,
                 pick=self._pick,
                 zone=self._zone,
+                coding=NoCoding(NO_CODE_SETTINGS),
             )
         )
         self._worker = worker

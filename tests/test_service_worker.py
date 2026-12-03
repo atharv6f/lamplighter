@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 from lamplighter.adapters import ScriptedReply
 from lamplighter.adapters.in_memory import InMemoryJobLedger
 from lamplighter.adapters.made_up_world import MadeUpWorld, WorldTools
+from lamplighter.core.coding_start import NO_CODE_SETTINGS, CodingParts, NoCoding
 from lamplighter.core.event_types import SESSION_STARTED
 from lamplighter.core.job_runs import job_inbound
 from lamplighter.core.job_sessions import JobSessions
@@ -103,6 +104,7 @@ class Service:
     screen: Screen = field(default_factory=lambda: Screen(SCREEN))
     specs: list[bool] = field(default_factory=lambda: [])
     spec: RunSpec = SPEC
+    coding: CodingParts | NoCoding = NoCoding(NO_CODE_SETTINGS)
 
     def __post_init__(self) -> None:
         self.ready = ReadySessions()
@@ -137,6 +139,7 @@ class Service:
                 sender=self.sender,
                 pick=self.pick,
                 zone=UTC,
+                coding=self.coding,
             )
         )
 
@@ -591,6 +594,39 @@ def test_a_private_line_in_a_job_s_session_makes_its_run_private() -> None:
 
     asyncio.run(scenario())
     assert made.job_specs[0] == (row, True)
+
+
+class PrivateJobs(Service):
+    """A service whose jobs are private, as a job marked private is."""
+
+    def job_spec(self, row: OccurrenceRow, private: bool) -> RunSpec:
+        self.job_specs.append((row, private))
+        return dataclasses.replace(self.spec, private=True)
+
+
+def test_a_private_job_s_long_run_shows_no_progress() -> None:
+    clock = JumpingClock()
+    note = ToolCallPart(id="c1", name="note", arguments={"n": 1})
+    model = ModelByRequest(in_order(asks(note), DONE))
+    loop = in_memory(model, clock, note_tools(clock, 30))
+    (entry,) = SPEC.models
+    # A private run may use only a model kept on this Mac.
+    local = dataclasses.replace(
+        entry, profile=dataclasses.replace(entry.profile, stays_on_mac=True)
+    )
+    made = PrivateJobs(loop, spec=dataclasses.replace(SPEC, models=(local,)))
+    row = job_row()
+
+    async def scenario() -> None:
+        assert await made.ledger.record_tick((row,), {}, ()) is None
+        await made.say(job_inbound(row))
+        await made.work_until(lambda: bool(made.phone.sent))
+
+    asyncio.run(scenario())
+    # The session is not private, but its job's run is, so nothing of it
+    # is shown while it works.
+    assert made.job_specs == [(row, False)]
+    assert made.phone.progress == []
 
 
 def test_a_job_s_session_left_open_by_a_kill_still_goes_after_other_work() -> None:

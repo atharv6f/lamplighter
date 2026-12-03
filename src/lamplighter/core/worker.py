@@ -8,6 +8,13 @@ from zoneinfo import ZoneInfo
 
 from lamplighter.core.approval_step import Waiting
 from lamplighter.core.chat_session import Wake
+from lamplighter.core.coding_start import (
+    CodingParts,
+    CodingStarts,
+    CodingTurn,
+    HeldBack,
+    NoCoding,
+)
 from lamplighter.core.job_sessions import JobSessions
 from lamplighter.core.open_questions import OpenQuestions
 from lamplighter.core.progress_text import finished_line, open_run_id, working_line
@@ -24,8 +31,10 @@ from lamplighter.core.worker_queue import UNDO, Place, ReadySessions, place_of
 from lamplighter.ports import (
     JOBS_CHANNEL,
     Channel,
+    Event,
     Failure,
     Inbound,
+    InboxEntry,
     OccurrenceRow,
     utc_text,
 )
@@ -49,7 +58,8 @@ class WorkerParts:
     private when the session is, and
     `settled(row)` is called after each of its turns. `pick` gives the
     channel to show a session's progress through, as the sender's does.
-    `zone` is the one your times are shown in.
+    `zone` is the one your times are shown in. `coding` is what a coding
+    session's runs are built with, or why no copy can be made.
     """
 
     deps: Deps
@@ -64,6 +74,7 @@ class WorkerParts:
     sender: Sender
     pick: Callable[[str, str], Channel | None]
     zone: ZoneInfo
+    coding: CodingParts | NoCoding
 
 
 class Worker:
@@ -73,13 +84,17 @@ class Worker:
 
     - One session is carried on at a time, and the next is picked by the
       queue's rules each time, from the inbox as it is then.
-    - A session with a message waiting is ready, even a parked one.
+    - A session with a message waiting is ready, even a parked one, but
+      for a coding session held back as below.
     - A run that waits for your answer parks its session until the
       question closes or a message comes, and its question is put in the
       map of open questions. A question this process has not shown is
       shown again, once, marked as a repeat.
     - A session whose undo a kill cut off is carried on before any other,
       so its undo is finished first.
+    - A coding session's turn runs in its copy. One whose copy cannot be
+      had now is held back, and one whose copy cannot be had at all is
+      closed, as `CodingStarts` says.
     - `between_turns` runs its work while no session is carried on.
     - The sender is woken after every turn.
     - A `Failure` from a store ends `run` and is returned.
@@ -99,6 +114,7 @@ class Worker:
         self._undoing: set[str] = set()
         # Held for each turn, and by work that must not run during one.
         self._turn = asyncio.Lock()
+        self._coding = CodingStarts(parts.coding, parts.ready)
         self.wake = Wake()
 
     def working_session(self, channel: str) -> str | None:
@@ -121,11 +137,15 @@ class Worker:
                 return job
             if job is not None:
                 self._due[session_id] = job.due_at
-            undoing = await self._undo_pending(session_id)
+            events = await self._parts.deps.log.read(session_id, 0)
+            if isinstance(events, Failure):
+                return events
+            undoing = _undo_pending(events)
             if isinstance(undoing, Failure):
                 return undoing
             if undoing:
                 self._undoing.add(session_id)
+            self._coding.note_open(session_id, events)
             self._parts.ready.mark_ready(session_id, now)
         for effect in work.other_effects:
             self._parts.ready.mark_ready(effect.action.session_id, now)
@@ -135,15 +155,6 @@ class Worker:
         """Do `work` once the turn going on, if any, ends, with no turn begun in it."""
         async with self._turn:
             return await work()
-
-    async def _undo_pending(self, session_id: str) -> bool | Failure:
-        events = await self._parts.deps.log.read(session_id, 0)
-        if isinstance(events, Failure):
-            return events
-        view = view_of(events)
-        if isinstance(view, Failure):
-            return view
-        return view.pending_undo is not None
 
     async def run(self) -> Failure:
         """Carry sessions on, one at a time, until a store fails."""
@@ -162,25 +173,28 @@ class Worker:
             if failed is not None:
                 return failed
 
-    async def _pick(self) -> tuple[str, Sequence[Inbound]] | None | Failure:
+    async def _pick(self) -> tuple[str, Sequence[InboxEntry]] | None | Failure:
         ready = self._parts.ready
         now = utc_text(self._parts.deps.clock.now())
         ready.wake_parked(now)
         pending = await self._parts.deps.inbox.pending()
         if isinstance(pending, Failure):
             return pending
-        rows: dict[str, list[Inbound]] = {}
+        rows: dict[str, list[InboxEntry]] = {}
         for entry in pending:
             session_id = entry.inbound.conversation
-            rows.setdefault(session_id, []).append(entry.inbound)
+            rows.setdefault(session_id, []).append(entry)
             if entry.inbound.channel == JOBS_CHANNEL:
                 # A brief is sent at its occurrence's due time.
                 self._due[session_id] = entry.inbound.sent_at
-            # A pending row is work for its session, even a parked one.
-            ready.mark_ready(session_id, now)
+        for session_id, waiting in rows.items():
+            # A pending row is work for its session, even a parked one, but
+            # for a coding session that cannot have its copy yet.
+            if not self._coding.holds_back(session_id, waiting):
+                ready.mark_ready(session_id, now)
         found = ready.next_session(
             lambda session_id, ready_at: self._place(
-                session_id, rows.get(session_id, ()), ready_at
+                session_id, [row.inbound for row in rows.get(session_id, ())], ready_at
             )
         )
         return None if found is None else (found, rows.get(found, ()))
@@ -191,7 +205,7 @@ class Worker:
         return place_of(rows, self._due.get(session_id), ready_at)
 
     async def _carry_on(
-        self, session_id: str, rows: Sequence[Inbound]
+        self, session_id: str, entries: Sequence[InboxEntry]
     ) -> Failure | None:
         parts = self._parts
         events = await parts.deps.log.read(session_id, 0)
@@ -200,24 +214,55 @@ class Worker:
         job = await parts.jobs.row_of(session_id)
         if isinstance(job, Failure):
             return job
+        rows = [entry.inbound for entry in entries]
         private = session_is_private(events) or any(row.private for row in rows)
         spec = parts.spec(private) if job is None else parts.job_spec(job, private)
         deps = parts.private_deps if private else parts.deps
+        coding = await self._coding.turn_of(session_id, events, entries, spec, deps)
+        if isinstance(coding, Failure):
+            return coding
+        if isinstance(coding, HeldBack):
+            # A notice that the session cannot have its copy may be due.
+            parts.sender.wake.wake()
+            failed = None
+        elif isinstance(coding, TurnEnd):
+            # Its open run was ended with no turn in its copy.
+            self._coding.after_turn(session_id, None, coding)
+            self._due.pop(session_id, None)
+            failed = await self._finish_shown(session_id, rows)
+            if failed is None:
+                failed = await self._after(session_id, coding)
+        else:
+            failed = await self._take_turn(session_id, rows, spec, deps, coding)
+        if failed is not None or job is None:
+            return failed
+        return await parts.settled(job)
+
+    async def _take_turn(
+        self,
+        session_id: str,
+        rows: Sequence[Inbound],
+        spec: RunSpec,
+        deps: Deps,
+        coding: CodingTurn | None,
+    ) -> Failure | None:
+        # One turn of the session, in its copy when `coding` names one.
+        handle = None
+        if coding is not None:
+            handle, spec, deps = coding.handle, coding.spec, coding.deps
         name = await self._channel_name(session_id, rows)
         if isinstance(name, Failure):
             return name
-        progress = None if private else self._progress_channel(session_id, name)
+        progress = None if spec.private else self._progress_channel(session_id, name)
         turned = await self._turn_shown(session_id, spec, deps, name, progress)
         if not isinstance(turned, Failure):
             # A turn finishes a pending undo before anything else.
             self._undoing.discard(session_id)
+            self._coding.after_turn(session_id, handle, turned)
         if isinstance(turned, TurnEnd):
             # Its run is over, so its due time places nothing any more.
             self._due.pop(session_id, None)
-        failed = await self._after(session_id, turned)
-        if failed is not None or job is None:
-            return failed
-        return await parts.settled(job)
+        return await self._after(session_id, turned)
 
     async def _turn_shown(
         self,
@@ -249,6 +294,22 @@ class Worker:
             if showing.shown is not None:
                 self._shown_runs[session_id] = showing.shown
         return turned
+
+    async def _finish_shown(
+        self, session_id: str, rows: Sequence[Inbound]
+    ) -> Failure | None:
+        # A run whose progress was shown, ended with no turn, shows its end
+        # as a turn that ends it would.
+        shown = self._shown_runs.pop(session_id, None)
+        if shown is None:
+            return None
+        name = await self._channel_name(session_id, rows)
+        if isinstance(name, Failure):
+            return name
+        progress = self._progress_channel(session_id, name)
+        if progress is not None:
+            await _Progress(session_id, progress, self._parts, shown).finish()
+        return None
 
     async def _channel_name(
         self, session_id: str, rows: Sequence[Inbound]
@@ -302,6 +363,13 @@ class Worker:
             # has not got to yet would still be due.
             return await parts.sender.show_again(waiting.question)
         return None
+
+
+def _undo_pending(events: Sequence[Event]) -> bool | Failure:
+    view = view_of(events)
+    if isinstance(view, Failure):
+        return view
+    return view.pending_undo is not None
 
 
 class _Progress:

@@ -88,6 +88,16 @@ def job_notice_out_id(session_id: str, key: str) -> str:
     return _hash(["job_notice", session_id, key])
 
 
+def workspace_notice_out_id(session_id: str) -> str:
+    """Give the id of the notice that a coding session could not start in its copy.
+
+    There is one for each session: a step that runs again after a kill puts
+    the same row, which the outbox keeps once, and a later message that
+    meets the same refusal finds the notice already said.
+    """
+    return _hash(["workspace_notice", session_id])
+
+
 def session_id_for(channel: str, native_id: str) -> str:
     """Give the session a chat's message starts when it has no current session.
 

@@ -1,0 +1,346 @@
+"""Starts each turn of a coding session in its copy, or holds the session back."""
+
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import timedelta
+
+from lamplighter.core.approval_step import Waiting
+from lamplighter.core.coding_refusal import (
+    close_ended,
+    end_without_copy,
+    is_closed,
+    refusal_end,
+    refuse_rows,
+    use_up_rows,
+)
+from lamplighter.core.coding_spec import CodingLimits, coding_spec
+from lamplighter.core.next_move import STOPPED, EndRun, is_stop
+from lamplighter.core.progress_text import open_run_id
+from lamplighter.core.run_deps import Deps
+from lamplighter.core.run_ending import TurnEnd
+from lamplighter.core.run_spec import RunSpec
+from lamplighter.core.run_view import RunView, view_of
+from lamplighter.core.session_copy import Busy, asked_workspace, session_copy
+from lamplighter.core.worker_queue import ReadySessions
+from lamplighter.ports import (
+    RUN_STARTED,
+    Event,
+    Failure,
+    InboxEntry,
+    JsonObject,
+    TestRules,
+    Workspace,
+    WorkspaceHandle,
+    utc_text,
+)
+
+# How long a session waits after each failed create in a row, as a chat
+# waits after a failed send. The failure after the last ends its rows.
+RETRY_AFTER = (timedelta(minutes=1), timedelta(minutes=5), timedelta(minutes=30))
+# A create that fails so will fail the same way however often it is tried.
+_FINAL_KINDS = ("invalid_input", "conflict")
+NO_CODE_SETTINGS = "The settings have no [code] table, so no copy can be made."
+
+
+@dataclass(frozen=True, slots=True)
+class CopyDeps:
+    """What a run in one copy calls, and its executor's record of the copy's wall."""
+
+    deps: Deps
+    wall: JsonObject
+
+
+@dataclass(frozen=True, slots=True)
+class CodingParts:
+    """What a coding session's runs are built with.
+
+    `rules` are each repository's test rules, by its name. `deps(handle)`
+    gives the ports of a run in that copy, its tools working there behind
+    the copy's wall, and `private_deps(handle)` the same with the web
+    closed, for a run that is private.
+    """
+
+    workspace: Workspace
+    rules: Mapping[str, TestRules]
+    limits: CodingLimits
+    deps: Callable[[WorkspaceHandle], CopyDeps]
+    private_deps: Callable[[WorkspaceHandle], CopyDeps]
+
+
+@dataclass(frozen=True, slots=True)
+class NoCoding:
+    """No copy can be made for any coding session, and why, in a sentence."""
+
+    reason: str
+
+
+@dataclass(frozen=True, slots=True)
+class CodingTurn:
+    """A coding session's next turn: its copy, and the spec and ports it runs on."""
+
+    handle: WorkspaceHandle
+    spec: RunSpec
+    deps: Deps
+
+
+@dataclass(frozen=True, slots=True)
+class HeldBack:
+    """The session takes no turn now: its copy is busy, or it could not be made."""
+
+
+@dataclass(frozen=True, slots=True)
+class _Asked:
+    """One coding session's turn as it was asked for: its log, rows and ports."""
+
+    session_id: str
+    events: Sequence[Event]
+    view: RunView
+    rows: Sequence[InboxEntry]
+    spec: RunSpec
+    deps: Deps
+
+
+@dataclass(frozen=True, slots=True)
+class _Retrying:
+    """A session held back by failed creates in a row.
+
+    `stoppable` says its open run has a call open and none started, so
+    a stop can end it with no copy.
+    """
+
+    count: int
+    stoppable: bool
+
+
+class CodingStarts:
+    """Finds each coding session's copy before its turn, as the worker carries it on.
+
+    Callers can rely on this:
+
+    - A session that asks for no copy is no coding session, and its turn
+      is not changed.
+    - A coding session's turn runs in its copy, on the coding spec, with
+      the ports `CodingParts` gives for that copy: the private ones when
+      the chat or the copy is private.
+    - A turn with no run open whose rows start none, only stops and
+      presses or none at all, asks for no copy and is not changed: it
+      starts nothing.
+    - Two open runs never hold one copy. A session whose copy another
+      session's open run holds is held back, with its rows pending, until
+      that run ends.
+    - A create that fails with `invalid_input` or `conflict` closes the
+      session, and you are told once. With no run open, its pending rows
+      are used up. An open run is ended as `failed`, `workspace`, with
+      that notice, and its pending stops with it; its other rows are used
+      up at the next turn. Each call of it that had started is answered
+      with nothing that looks at the copy, as `end_without_copy` says.
+    - Any other failed create holds the session back for 1, 5 and then 30
+      minutes, a new message does not cut the wait short, and the fourth
+      in a row closes the session as above. The count is kept in memory,
+      so a restart begins it again. A stop is not held back when the
+      open run has a call open and none started, as while it waits for
+      your answer: it ends the run as `cancelled` with no copy, and the
+      session is not closed. Any other stop waits for the copy, which
+      settles a started call, or carries a whole reply to its end.
+    - An open run with its end batch saved is closed with no copy.
+    - With no `[code]` table, or a git that will not do, every coding
+      session is closed so, with the reason `NoCoding` gives.
+    - A closed session takes no more messages: each is used up with no
+      run, so none starts a run outside the copy it asked for.
+    - A failure of a store is returned as it is.
+    """
+
+    def __init__(self, parts: CodingParts | NoCoding, ready: ReadySessions) -> None:
+        """Start with no copy held and no session held back."""
+        self._parts = parts
+        self._ready = ready
+        # Each copy's id, and the session whose open run holds it.
+        self._holders: dict[str, str] = {}
+        # Each session held back by a busy copy, and the session holding it.
+        self._waiting_for: dict[str, str] = {}
+        # Each session held back by failed creates.
+        self._failures: dict[str, _Retrying] = {}
+
+    def note_open(self, session_id: str, events: Sequence[Event]) -> None:
+        """Note the copy of a session found with a run open at the start."""
+        ask = asked_workspace(events, ())
+        if ask is not None and open_run_id(events) is not None:
+            self._holders[ask.workspace_id] = session_id
+
+    def holds_back(self, session_id: str, rows: Sequence[InboxEntry]) -> bool:
+        """Say whether the session's pending rows must leave it where it is.
+
+        A session parked after a failed create waits out its time, unless
+        a stop can end its run with no copy, and one whose copy is busy
+        waits for the run that holds it.
+        """
+        if session_id in self._waiting_for:
+            return True
+        retrying = self._failures.get(session_id)
+        if retrying is None or not self._ready.is_parked(session_id):
+            return False
+        return not (retrying.stoppable and _stop_in(rows))
+
+    async def turn_of(
+        self,
+        session_id: str,
+        events: Sequence[Event],
+        rows: Sequence[InboxEntry],
+        spec: RunSpec,
+        deps: Deps,
+    ) -> CodingTurn | HeldBack | TurnEnd | None | Failure:
+        """Give a session's next turn in its copy, or None for a turn not changed.
+
+        HeldBack means no turn now. A TurnEnd is the end of the session's
+        open run, made with no turn in its copy. `spec` and `deps` are the
+        turn's as it would run outside a copy: the coding spec is made from
+        `spec`, and the stores of `deps` keep the notices and the routing.
+        """
+        view = view_of(events)
+        if isinstance(view, Failure):
+            return view
+        asked = _Asked(session_id, events, view, rows, spec, deps)
+        is_asked = asked_workspace(events, rows) is not None
+        # A session closed before its first run kept no record of its ask
+        # but the notice, so one that never ran is looked up too.
+        never_ran = not any(event.type == RUN_STARTED for event in events)
+        if (is_asked or never_ran) and view.run_id is None:
+            closed = await is_closed(session_id, events, deps)
+            if isinstance(closed, Failure):
+                return closed
+            if closed:
+                return await self._used_up(asked)
+        if not is_asked or _starts_nothing(view, rows):
+            return None
+        if view.run_id is not None:
+            ended = await self._end_with_no_copy(asked)
+            if ended is not None:
+                return ended
+        return await self._in_copy(asked)
+
+    def after_turn(
+        self,
+        session_id: str,
+        handle: WorkspaceHandle | None,
+        turned: TurnEnd | Waiting | None,
+    ) -> None:
+        """Note whether the session's run holds its copy, and free what waited on it.
+
+        A run that waits for your answer is still open and holds its copy.
+        One that ended holds nothing, and each session that waited for it
+        is no longer held back: its pending row makes it ready at the next
+        pick. A turn with nothing to do changes neither.
+        """
+        if isinstance(turned, Waiting) and handle is not None:
+            self._holders[handle.workspace_id] = session_id
+        elif isinstance(turned, TurnEnd):
+            self._holders = {
+                held: holder
+                for held, holder in self._holders.items()
+                if holder != session_id
+            }
+        holding = set(self._holders.values())
+        self._waiting_for = {
+            waiting: holder
+            for waiting, holder in self._waiting_for.items()
+            if holder in holding
+        }
+
+    async def _end_with_no_copy(self, asked: _Asked) -> TurnEnd | Failure | None:
+        # An open run's end that needs no copy, or None when it needs one.
+        if asked.view.ending is not None:
+            return await close_ended(
+                asked.session_id, asked.view, asked.rows, asked.deps
+            )
+        retrying = self._failures.get(asked.session_id)
+        if retrying is None or not retrying.stoppable or not _stop_in(asked.rows):
+            return None
+        self._failures.pop(asked.session_id)
+        return await self._end(asked, STOPPED)
+
+    async def _in_copy(
+        self, asked: _Asked
+    ) -> CodingTurn | HeldBack | TurnEnd | Failure:
+        # The turn in the session's copy, or what stands in for it.
+        parts = self._parts
+        if isinstance(parts, NoCoding):
+            return await self._refuse(asked, parts.reason)
+        now = utc_text(asked.deps.clock.now())
+        copy = await session_copy(
+            asked.session_id,
+            asked.events,
+            asked.rows,
+            self._holders,
+            parts.workspace,
+            now,
+        )
+        if isinstance(copy, WorkspaceHandle):
+            self._failures.pop(asked.session_id, None)
+            return _turn_in(parts, copy, asked.spec)
+        if isinstance(copy, Busy):
+            self._waiting_for[asked.session_id] = copy.holder
+            return self._dropped(asked.session_id)
+        if copy is None:
+            raise ValueError("a session that asks for a copy is given one or refused")
+        return await self._failed(asked, copy)
+
+    async def _failed(
+        self, asked: _Asked, failure: Failure
+    ) -> HeldBack | TurnEnd | Failure:
+        retrying = self._failures.get(asked.session_id)
+        count = 1 if retrying is None else retrying.count + 1
+        if failure.kind in _FINAL_KINDS or count > len(RETRY_AFTER):
+            return await self._refuse(asked, failure.message)
+        # A stop ends the run at once, as the loop would, only when a call
+        # is open and none started: with none open, a whole reply or a
+        # context step comes before the stop, and they need the copy.
+        calls = asked.view.open_calls
+        stoppable = bool(calls) and not any(call.intents for call in calls)
+        self._failures[asked.session_id] = _Retrying(count, stoppable)
+        until = asked.deps.clock.now() + RETRY_AFTER[count - 1]
+        self._ready.park(asked.session_id, utc_text(until))
+        return HeldBack()
+
+    async def _refuse(
+        self, asked: _Asked, message: str
+    ) -> HeldBack | TurnEnd | Failure:
+        self._failures.pop(asked.session_id, None)
+        if asked.view.run_id is None:
+            refused = await refuse_rows(
+                asked.session_id, asked.events, asked.rows, message, asked.deps
+            )
+            return refused or self._dropped(asked.session_id)
+        return await self._end(asked, refusal_end(message))
+
+    async def _end(self, asked: _Asked, move: EndRun) -> TurnEnd | Failure:
+        return await end_without_copy(
+            asked.session_id, asked.events, asked.rows, move, asked.spec, asked.deps
+        )
+
+    async def _used_up(self, asked: _Asked) -> HeldBack | Failure:
+        used = await use_up_rows(asked.session_id, asked.events, asked.rows, asked.deps)
+        return used or self._dropped(asked.session_id)
+
+    def _dropped(self, session_id: str) -> HeldBack:
+        self._ready.drop(session_id)
+        return HeldBack()
+
+
+def _turn_in(parts: CodingParts, handle: WorkspaceHandle, spec: RunSpec) -> CodingTurn:
+    private = spec.private or handle.private
+    ports = parts.private_deps(handle) if private else parts.deps(handle)
+    rules = parts.rules[handle.repo]
+    coding = coding_spec(spec, handle, rules, parts.limits, ports.wall)
+    return CodingTurn(handle, coding, ports.deps)
+
+
+def _starts_nothing(view: RunView, rows: Sequence[InboxEntry]) -> bool:
+    # With no run open, rows that are only stops and presses start no run,
+    # and the turn that uses them up, or finds nothing to do, needs no
+    # copy. An undo still pending works in the copy.
+    no_run = view.run_id is None and view.pending_undo is None
+    return no_run and all(row.inbound.kind != "message" for row in rows)
+
+
+def _stop_in(rows: Sequence[InboxEntry]) -> bool:
+    return any(is_stop(row.inbound) for row in rows)
