@@ -13,7 +13,13 @@ from lamplighter.core.event_types import EFFECTS_UNDONE
 from lamplighter.core.question import escaped
 from lamplighter.core.run_view import RunView, view_of
 from lamplighter.core.undo_pending import PendingUndo
-from lamplighter.core.undo_plan import UndoPlan, UndoScope, undo_plan, undo_scope
+from lamplighter.core.undo_plan import (
+    UndoPlan,
+    UndoScope,
+    undo_plan,
+    undo_scope,
+    unsure_undos,
+)
 from lamplighter.core.undo_saved import plan_hash
 from lamplighter.core.undo_step import UndoDeps, carry_out, save_undo, undo_refusal
 from lamplighter.ports import (
@@ -92,7 +98,7 @@ async def undo_offered(
         if scope.effect_id is not None:
             return _refused(NOTHING_IN_EFFECT.format(effect_id=scope.effect_id))
         return _refused(NOTHING_IN_SCOPE)
-    return await _planned(session_id, scope, effects, deps)
+    return await _planned(session_id, scope, effects, unsure_undos(rows), deps)
 
 
 async def undone_at_yes(
@@ -147,7 +153,11 @@ def named_effects(
 
 
 async def _planned(
-    session_id: str, scope: UndoScope, effects: Sequence[Effect], deps: UndoDeps
+    session_id: str,
+    scope: UndoScope,
+    effects: Sequence[Effect],
+    unsure: frozenset[int],
+    deps: UndoDeps,
 ) -> UndoPlan | Failure:
     changes: dict[int, ChangeSet] = {}
     for effect in effects:
@@ -158,7 +168,7 @@ async def _planned(
     now = await deps.undoer.now()
     if isinstance(now, Failure):
         return now
-    return undo_plan(session_id, scope, effects, changes, now)
+    return undo_plan(session_id, scope, effects, changes, now, unsure)
 
 
 async def _finished_after_save(

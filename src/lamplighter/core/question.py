@@ -24,7 +24,8 @@ from lamplighter.ports import ActionClass, JsonObject, JsonValue, saved_json
 # character is one of Telegram's 4,096 UTF-16 units, and the lines around
 # the summary stay well within the rest.
 MOST_SUMMARY_CHARS = 3_500
-_CLASS_WORDS: dict[ActionClass, str] = {
+# How a question, and a review of a connector, name each class.
+CLASS_WORDS: dict[ActionClass, str] = {
     "read": "a read",
     "reversible_write": "a change that can be undone",
     "compensable": "a change that can be made up for",
@@ -66,7 +67,7 @@ def summary_of(
 ) -> str:
     """Give the summary of a call that asks: what it is, why, and every argument."""
     words = _OUTWARD_READ if action_class == "read" and outward else None
-    first = f"{tool} asks for your yes: {words or _CLASS_WORDS[action_class]}."
+    first = f"{tool} asks for your yes: {words or CLASS_WORDS[action_class]}."
     lines = [f"{first} {_why(decision)}"]
     for name in sorted(arguments):
         lines.append(f"  {escaped(name)}: {value_text(arguments[name])}")

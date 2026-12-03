@@ -70,6 +70,7 @@ from tests.builtin_kit import NO_WEB, PAGE_URL, served_page
 from tests.run_history import ALLOW_ALL
 from tests.stub_tools import StubTools
 from tests.tooling_kit import with_tool_folders
+from tests.turn_parts_kit import same_parts
 
 pytestmark = pytest.mark.live
 
@@ -279,7 +280,16 @@ def chat(
             config, Tooling(given, executor), code_revision(REPO_ROOT), False
         )
         assert (
-            await drive(SESSION, spec, deps, channel, wake, lambda: None, print) is None
+            await drive(
+                SESSION,
+                deps,
+                same_parts(spec, deps),
+                channel,
+                wake,
+                lambda: None,
+                print,
+            )
+            is None
         )
 
     async def run_all() -> tuple[Event, ...]:
