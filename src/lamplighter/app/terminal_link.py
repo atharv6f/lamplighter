@@ -15,6 +15,7 @@ from lamplighter.adapters.socket_terminal import (
     TerminalConnection,
 )
 from lamplighter.app.chat import PRIVATE_LINE
+from lamplighter.app.config import Instance, command_of
 from lamplighter.core import (
     JobSessions,
     OpenQuestions,
@@ -38,10 +39,21 @@ from lamplighter.ports import (
     is_id,
 )
 
-OTHER_VERSION = (
-    "The service runs a different version of this program."
-    " Run lamplighter service update, or stop the service."
-)
+
+def other_version(instance: Instance) -> str:
+    """Give the refusal of a chat whose program is not the service's version.
+
+    The trial shares your clone, so it is updated with your settings and
+    then restarted with its own.
+    """
+    said = "The service runs a different version of this program."
+    if instance == "main":
+        return f"{said} Run lamplighter service update, or stop the service."
+    restart = f"{command_of(instance)} service restart"
+    return f"{said} Run lamplighter service update, then {restart}."
+
+
+OTHER_VERSION = other_version("main")
 BAD_ID = "The session id {session_id!r} breaks the id rule."
 ON_TELEGRAM = "This session is on Telegram. Carry it on there."
 ATTACHED_ELSEWHERE = "Another terminal is attached to this session."
@@ -56,7 +68,8 @@ class LinkParts:
     session on now. `status()` gives the status text. `refusing`, when
     set, is the text every hello is refused with, as in safe mode. `jobs`
     tells a job's session, whose result waiting for a terminal is named
-    to any chat that attaches, with its time in `zone`.
+    to any chat that attaches, with its time in `zone`. `instance` is the
+    service's, which the lines that say what to type name.
     """
 
     log: EventLog
@@ -73,6 +86,7 @@ class LinkParts:
     refusing: str | None
     jobs: JobSessions
     zone: ZoneInfo
+    instance: Instance = "main"
 
 
 class TerminalLink:
@@ -132,7 +146,7 @@ class TerminalLink:
         if first is None:
             return None
         if first.v != VERSION:
-            await connection.refuse(OTHER_VERSION)
+            await connection.refuse(other_version(self._parts.instance))
             return None
         if isinstance(first, StatusAsk):
             await connection.answer_status(await self._parts.status())

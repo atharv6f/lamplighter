@@ -5,7 +5,7 @@ import re
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal, cast
 
 from lamplighter.adapters.builtin_tools import ToolSettings
 from lamplighter.app.code_revision import REPO_ROOT
@@ -43,6 +43,14 @@ _RECORD_ROOM = 65_536
 # Small letters only: Phoenix reads some words with capitals in an address
 # as one of its own ids, and then never finds the project.
 _PROJECT = re.compile(r"[a-z][a-z0-9_-]{0,63}")
+# The service's instances: yours, and the trial that tests run on. A free
+# name would need rules against the names of the other launchd agents, for
+# a use nobody has.
+type Instance = Literal["main", "trial"]
+INSTANCES: tuple[Instance, ...] = ("main", "trial")
+# How you call the trial's commands, from any folder: its settings are in
+# the service clone it shares with yours.
+_TRIAL_COMMAND = "lamplighter --config ~/lamplighter-service/trial.toml"
 _RANGES = {
     "shell_max_seconds": (1, 3_600),
     "output_cap_chars": (26_000, 200_000),
@@ -90,13 +98,17 @@ class TraceSettings:
 
 @dataclass(frozen=True, slots=True)
 class ServiceSettings:
-    """What bounds the service in one UTC day: dollars on model calls, and runs.
+    """What bounds the service in one UTC day, and which instance it is.
 
-    Neither is part of the config id: they bound the service, not a run.
+    The caps are dollars on model calls, and runs. `instance` is `main`,
+    yours, or `trial`, a second service with its own store, bot and launchd
+    agent, for tests on this Mac. None of the three is part of the config
+    id: they bound where and how much the service runs, not what a run does.
     """
 
     daily_dollars: float
     daily_runs: int
+    instance: Instance = "main"
 
 
 @dataclass(frozen=True, slots=True)
@@ -172,6 +184,8 @@ def load_config(path: Path) -> Config:
     if "policy" not in plain:
         raise ValueError("policy: the section is missing")
     policy = read_policy(plain.pop("policy"))
+    if "service" in plain:
+        plain["service"] = with_instance(plain["service"])
     sections = from_plain(_Sections, plain)
     check_run(sections.run)
     check_table(models, routes, sections.run.model_max_output)
@@ -238,6 +252,30 @@ def check_service(service: ServiceSettings) -> None:
         raise ValueError(
             f"service.daily_runs must be from 1 to 10,000, not {service.daily_runs}"
         )
+
+
+def with_instance(service: object) -> object:
+    """Give the `[service]` table with its instance, `main` when it is not given.
+
+    Raises ValueError for an instance that is neither `main` nor `trial`.
+    Anything else in the table is left for `from_plain` to judge.
+    """
+    if not isinstance(service, dict):
+        return service
+    table = cast(dict[str, object], service)
+    instance = table.get("instance", "main")
+    if instance not in INSTANCES:
+        raise ValueError("[service] instance must be main or trial.")
+    return {**table, "instance": instance}
+
+
+def command_of(instance: Instance) -> str:
+    """Give how you call an instance's commands, for a line that says what to type.
+
+    A line that named only `lamplighter` would act on your instance, so
+    the trial's lines name its settings.
+    """
+    return "lamplighter" if instance == "main" else _TRIAL_COMMAND
 
 
 def check_traces(traces: TraceSettings) -> None:

@@ -124,6 +124,7 @@ from lamplighter.app.service import EXIT_STORE, ServiceParts, ServiceStores, ser
 from lamplighter.app.service_commands import (
     Mac,
     install,
+    install_trial,
     local_model,
     restart,
     resume,
@@ -133,10 +134,11 @@ from lamplighter.app.service_commands import (
     uninstall,
     update,
 )
-from lamplighter.app.service_log import LOG_FOLDER, log_to_file
+from lamplighter.app.service_log import log_folder, log_to_file
 from lamplighter.app.socket_client import ask_status
 from lamplighter.app.telegram_pair import TOKEN_NAME, PairParts, pair
 from lamplighter.app.traces import export_spans, reset_cursor
+from lamplighter.app.trial_secrets import TrialSecrets, keychain_service
 from lamplighter.app.weights_hash import weights_hash
 from lamplighter.bench import TrialRecord
 from lamplighter.core import SPAN_LAYOUT, UPCASTERS, front_texts, portable_config_id
@@ -425,7 +427,7 @@ def _service(config: Config, secrets: SecretStore, key_in_shell: bool) -> int:
     os.umask(0o077)
     # From here on, every log line and traceback is scrubbed of all three.
     redaction = guarded(key, token, ping_url)
-    unlogged = log_to_file(Path.home() / LOG_FOLDER, redaction)
+    unlogged = log_to_file(Path.home() / log_folder(config.service.instance), redaction)
     if unlogged is not None:
         print(unlogged, file=sys.stderr)
         return EXIT_STORE
@@ -447,8 +449,11 @@ def _service_command(args: argparse.Namespace, config: Config) -> int:
         time.sleep,
         sys.stdout,
         sys.stderr,
+        config.service.instance,
     )
     store = Path(config.store.dir)
+    if args.action == "install" and mac.instance == "trial":
+        return _install_trial(mac, store, args)
     if args.action == "install":
         return _install(mac, config, args)
     if args.action == "status":
@@ -479,6 +484,15 @@ def _install(mac: Mac, config: Config, args: argparse.Namespace) -> int:
         print(model, file=sys.stderr)
         return 1
     return install(mac, model)
+
+
+def _install_trial(mac: Mac, store: Path, args: argparse.Namespace) -> int:
+    if args.model is not None or args.weights is not None:
+        print(
+            "The trial shares your instance's model: install it there.", file=sys.stderr
+        )
+        return 2
+    return install_trial(mac, args.config, store)
 
 
 def _phoenix(config: Config) -> PhoenixHealth | None:
@@ -570,6 +584,7 @@ def _telegram_pair(config: Config, zone: str, secrets: SecretStore) -> int:
         ask=lambda question: input(f"{question} "),
         out=sys.stdout,
         errors=sys.stderr,
+        instance=config.service.instance,
     )
     return asyncio.run(pair(Path(config.store.dir), zone, parts))
 
@@ -586,7 +601,7 @@ def _keyed(
     secrets: SecretStore | None,
     key_in_shell: bool,
 ) -> int:
-    store = KeychainSecrets() if secrets is None else secrets
+    store = _keychain(config) if secrets is None else secrets
     if args.command == "chat":
         return _chat(config, args.session, args.private, store, key_in_shell)
     if args.command == "telegram":
@@ -597,6 +612,14 @@ def _keyed(
         # Only the running service reads the Keychain.
         return _service_command(args, config)
     return _secrets(args.action, config, store, key_in_shell)
+
+
+def _keychain(config: Config) -> SecretStore:
+    # The trial's bot and ping are under a Keychain service of its own.
+    if config.service.instance == "main":
+        return KeychainSecrets()
+    own = KeychainSecrets(keychain_service(config.service.instance))
+    return TrialSecrets(KeychainSecrets(), own)
 
 
 def _secrets(

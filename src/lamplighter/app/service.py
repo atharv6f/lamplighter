@@ -23,7 +23,7 @@ from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.owner import Owner, read_owner, zone_of
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.progress import session_progress_lines
-from lamplighter.app.safe_mode import SAFE_NOTICE, clear_starts, count_start
+from lamplighter.app.safe_mode import clear_starts, count_start, safe_notice
 from lamplighter.app.service_status import StatusParts, status_of
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.terminal_link import LinkParts, TerminalLink
@@ -355,10 +355,14 @@ class _Service:
             wake_sender=self._sender.wake.wake,
             is_working=lambda session_id: self._ready.working == session_id,
             status=lambda: self._status(safe, leaves_mac=False),
-            refusing=SAFE_NOTICE if safe else None,
+            refusing=self._safe_notice() if safe else None,
             jobs=self._job_sessions,
             zone=self._zone,
+            instance=self._config.service.instance,
         )
+
+    def _safe_notice(self) -> str:
+        return safe_notice(self._config.service.instance)
 
     def _wake_worker(self) -> None:
         if self._worker is not None:
@@ -377,10 +381,10 @@ class _Service:
             "socket": asyncio.ensure_future(_failure_of(link.until_failed())),
         }
         if self._telegram is not None:
-            await _notice(self._telegram, SAFE_NOTICE)
+            await _notice(self._telegram, self._safe_notice())
             intake = self._intake(self._telegram, True)
             tasks["intake"] = asyncio.ensure_future(
-                run_safe_intake(intake, SAFE_NOTICE)
+                run_safe_intake(intake, self._safe_notice())
             )
         try:
             return await self._until_stopped(tasks)
