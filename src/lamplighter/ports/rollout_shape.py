@@ -3,6 +3,7 @@
 import re
 
 from lamplighter.ports.rollout_ledger import (
+    GATE_PASS_VERSION,
     Approval,
     CandidateBody,
     CandidateRow,
@@ -47,7 +48,8 @@ _MOST_MODEL = 128
 
 def shape_fault(row: RolloutRow) -> str | None:
     """Say what in the row does not have its shape, or None."""
-    if row.v not in (1, 2) or (row.v == 2 and not _is_gate_pass(row)):
+    newest = GATE_PASS_VERSION if _is_gate_pass(row) else 1
+    if row.v not in range(1, newest + 1):
         return f"version {row.v}"
     if row.v == 1 and _screen_of(row) is not None:
         return "a gate pass of the first version, which kept no screen"
@@ -174,7 +176,6 @@ def _side_fault(side: GateSide) -> str | None:
 
 
 def _is_gate_pass(row: RolloutRow) -> bool:
-    # Only a gate pass has a second version: the first kept no screen.
     return isinstance(row, MoveRow) and isinstance(row.body, GatePassedMove)
 
 

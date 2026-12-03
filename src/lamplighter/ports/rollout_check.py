@@ -12,6 +12,7 @@ from lamplighter.ports.json_text import canonical_json, read_saved_json
 from lamplighter.ports.json_value import JsonValue
 from lamplighter.ports.plain import from_plain
 from lamplighter.ports.rollout_ledger import (
+    GATE_PASS_VERSION,
     CandidateRow,
     GatePassedMove,
     MoveRow,
@@ -33,8 +34,6 @@ from lamplighter.ports.rollout_state import Rollout, RolloutState, rollout_state
 from lamplighter.ports.screen_gate import screen_gate_fault
 
 SOURCE = "rollout_ledger"
-# The newest version of a row: a gate pass that may keep the screen's facts.
-VERSION = 2
 _ROWS: dict[str, type[RolloutRow]] = {
     "candidate": CandidateRow,
     "proposal_refused": ProposalRefusedRow,
@@ -94,7 +93,7 @@ def unreadable_rollout_line(text: str) -> str:
     except ValueError:
         plain = None
     v = plain.get("v") if isinstance(plain, dict) else None
-    if type(v) is int and v > VERSION:
+    if type(v) is int and v > GATE_PASS_VERSION:
         return "was written by a newer build. Run the newer build"
     return "is not a row of this ledger"
 
@@ -285,7 +284,7 @@ def _gate_baseline_fault(
         # nothing.
         return _refused(
             "conflict",
-            f"The held-out keep is not of candidate {_short(body.candidate)}"
+            f"The held-out decision is not of candidate {_short(body.candidate)}"
             f" against {_active(state)}, the active config.",
         )
     if {body.dev.code_revision, body.held_out.code_revision} != {row.code_revision}:

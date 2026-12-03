@@ -197,6 +197,13 @@ def test_a_gate_pass_of_the_first_version_reads_with_no_screen() -> None:
     assert read_rollout_row(json.dumps(plain)) == first
 
 
+def test_a_gate_pass_of_the_second_version_must_say_its_screen() -> None:
+    plain = json.loads(rollout_row_text(screen_pass(None)))
+    del plain["body"]["screen"]
+    with pytest.raises(ValueError):
+        read_rollout_row(json.dumps(plain))
+
+
 def test_only_a_gate_pass_of_the_second_version_keeps_a_screen() -> None:
     row = screen_pass()
     assert read_rollout_row(rollout_row_text(row)) == row
