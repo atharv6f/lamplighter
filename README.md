@@ -132,7 +132,7 @@ Start an entry's server in the foreground with its weights:
 scripts/local_model.sh SETTINGS NAME WEIGHTS   # for example: lamplighter.toml local ~/lamplighter-models/weights/FILE
 ```
 
-`lamplighter.toml` has no entry on this Mac until the bake-off chooses one, so until then give the settings file that has the candidate's entry.
+`lamplighter.toml` has the bake-off's choice as `local`, with its weights in `~/lamplighter-models/weights/Qwen3.6-35B-A3B-Q4_K_M.gguf`. Its `private` route sends a private session's calls only to that entry, so a private chat needs the server up.
 
 It refuses weights whose hash is not the entry's, starts the server with none of your shell's variables, downloads and usage reports off, and only on 127.0.0.1. Each server's program is installed under the entry's `server_dir`, in `~/lamplighter-models/`.
 
