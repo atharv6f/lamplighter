@@ -24,6 +24,7 @@ import httpx
 import pytest
 
 from lamplighter.adapters import (
+    FakeSecrets,
     ScriptedReply,
     ScriptedTool,
     ScriptedTools,
@@ -35,6 +36,7 @@ from lamplighter.adapters.in_memory import (
     InMemoryTraceCursor,
     InMemoryTraceSink,
 )
+from lamplighter.adapters.redacting import Redaction
 from lamplighter.adapters.sqlite import (
     SqliteEffectLedger,
     SqliteEventLog,
@@ -42,6 +44,7 @@ from lamplighter.adapters.sqlite import (
     SqliteOutbox,
     open_database,
 )
+from lamplighter.app import main as main_module
 from lamplighter.app.chat import (
     LOCK_HELD,
     NO_WALL,
@@ -56,9 +59,10 @@ from lamplighter.app.chat import (
     run_spec,
 )
 from lamplighter.app.config import Config, load_config
-from lamplighter.app.main import NO_KEY, builtin_tooling, chat_parts, main
+from lamplighter.app.main import builtin_tooling, chat_parts, main
 from lamplighter.app.own_context import OwnContext
 from lamplighter.app.own_files import ReadSkill
+from lamplighter.app.secrets import KEY_IN_SHELL
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.tool_folders import THROUGH_A_LINK
 from lamplighter.core import Rule, SkillEntry, config_id, front_texts
@@ -93,6 +97,7 @@ from tests.model_by_request import (
 )
 from tests.model_samples import PROFILE
 from tests.projector_kit import DOWN
+from tests.redaction_kit import MADE_UP_KEY, NO_SECRETS, keychain_with_key
 from tests.run_history import AT, inbound
 from tests.settings_text import with_profile
 from tests.span_checks import log_spans
@@ -151,6 +156,7 @@ def parts_for(
         screen,
         errors,
         REVISION,
+        NO_SECRETS,
     )
 
 
@@ -509,19 +515,76 @@ def test_other_sessions_with_work_waiting_are_listed(tmp_path: Path) -> None:
 
 
 def test_a_missing_key_is_said_and_nothing_is_made(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     settings = tmp_path / "lamplighter.toml"
     settings.write_text(
         SETTINGS.read_text().replace(
             'dir = "~/.lamplighter"', f'dir = "{tmp_path / "store"}"'
         )
     )
-    assert main(["--config", str(settings), "chat"]) == 1
-    assert capsys.readouterr().err == NO_KEY + "\n"
-    assert NO_KEY == "ANTHROPIC_API_KEY is not set."
+    assert main(["--config", str(settings), "chat"], FakeSecrets({})) == 1
+    assert capsys.readouterr().err == (
+        "There is no secret named anthropic.\n"
+        "security add-generic-password -U -s lamplighter -a anthropic -w\n"
+    )
     assert not (tmp_path / "store").exists()
+
+
+def test_the_key_read_at_start_is_the_one_the_stores_scrub(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    given: list[Redaction] = []
+    real = main_module.chat_parts
+
+    def parts(*args: Any) -> ChatParts:
+        given.append(args[-1])
+        return real(*args)
+
+    def no_chat(*args: object) -> int:
+        return 0
+
+    monkeypatch.setattr(main_module, "chat_parts", parts)
+    monkeypatch.setattr(main_module, "chat", no_chat)
+    # pytest's own standard input has no file number to read from.
+    nothing = (tmp_path / "typed").open("w+")
+    monkeypatch.setattr(sys, "stdin", nothing)
+    settings = tmp_path / "lamplighter.toml"
+    settings.write_text(
+        SETTINGS.read_text().replace(
+            'dir = "~/.lamplighter"', f'dir = "{tmp_path / "store"}"'
+        )
+    )
+    try:
+        assert main(["--config", str(settings), "chat"], keychain_with_key()) == 0
+    finally:
+        nothing.close()
+    [redaction] = given
+    assert redaction.has_hit(f"the key is {MADE_UP_KEY}".encode())
+
+
+def test_a_key_in_the_shell_is_taken_out_and_said(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "made-up-shell-key")
+    settings = tmp_path / "lamplighter.toml"
+    settings.write_text(
+        SETTINGS.read_text().replace(
+            'dir = "~/.lamplighter"', f'dir = "{tmp_path / "store"}"'
+        )
+    )
+    assert main(["--config", str(settings), "chat"], FakeSecrets({})) == 1
+    assert "ANTHROPIC_API_KEY" not in os.environ
+    # The key is read first, so its refusal is all that is said.
+    assert "made-up-shell-key" not in capsys.readouterr().err
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "made-up-shell-key")
+    assert (
+        main(["--config", str(settings), "secrets", "check"], keychain_with_key()) == 0
+    )
+    said = capsys.readouterr()
+    assert said.out.startswith("anthropic: found, read in ")
+    assert KEY_IN_SHELL + "\n" in said.err
+    assert "ANTHROPIC_API_KEY" not in os.environ
 
 
 def press_ctrl_c() -> None:
@@ -667,6 +730,7 @@ def test_the_chat_starts_on_the_real_tools_before_their_folders_exist(
         screen,
         errors,
         REVISION,
+        NO_SECRETS,
     )
     try:
         code = chat(config, None, parts)
@@ -708,6 +772,7 @@ def test_a_tool_whose_schema_the_check_cannot_read_stops_the_start(
             screen,
             io.StringIO(),
             REVISION,
+            NO_SECRETS,
         )
         with pytest.raises(ValueError, match="the schema of listed: names.items$"):
             chat(config, None, parts)

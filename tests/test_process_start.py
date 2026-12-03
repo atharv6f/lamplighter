@@ -24,6 +24,7 @@ FIXED_PROGRAMS = {
     "adapters/openai_chat/port_owner.py": {"/usr/sbin/lsof", "/bin/ps"},
     "app/memory_watch.py": {"/usr/sbin/lsof"},
     "app/keep_awake.py": {"/usr/bin/caffeinate"},
+    "adapters/keychain.py": {"/usr/bin/security"},
 }
 # The starts whose first word can be read: a list written in the call.
 NAMED_STARTS = {"subprocess.run", "subprocess.Popen"}

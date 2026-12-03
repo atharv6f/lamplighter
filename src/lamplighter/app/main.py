@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import dataclasses
 import functools
+import logging
 import os
 import re
 import sqlite3
@@ -19,6 +20,7 @@ from lamplighter.adapters import (
     FileBlobStore,
     FileLedger,
     FileTraceCursor,
+    KeychainSecrets,
     SystemClock,
     SystemIds,
     TerminalChannel,
@@ -39,6 +41,15 @@ from lamplighter.adapters.harbor_jobs import HarborJobs, HarborPaths
 from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryEventLog
 from lamplighter.adapters.openai_chat import OpenAIChatModel, port_owner
 from lamplighter.adapters.phoenix import PhoenixSink
+from lamplighter.adapters.redacting import (
+    RedactingBlobStore,
+    RedactingEffectLedger,
+    RedactingEventLog,
+    RedactingInbox,
+    Redaction,
+    ScrubbingFormatter,
+    scrubbing_excepthook,
+)
 from lamplighter.adapters.seatbelt import SeatbeltExecutor
 from lamplighter.adapters.sqlite import (
     SqliteEffectLedger,
@@ -84,6 +95,15 @@ from lamplighter.app.model_set import ModelSet
 from lamplighter.app.models_command import entry_field, list_models
 from lamplighter.app.protected import env_notice
 from lamplighter.app.report import day_lines
+from lamplighter.app.secrets import (
+    ENV_KEY,
+    KEY_IN_SHELL,
+    KEY_NAME,
+    check_key,
+    hit_line,
+    key_refusal,
+    scan_store,
+)
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.app.traces import export_spans, reset_cursor
 from lamplighter.app.weights_hash import weights_hash
@@ -96,6 +116,8 @@ from lamplighter.ports import (
     Executor,
     Failure,
     ModelClient,
+    Secret,
+    SecretStore,
     ToolEntry,
     ToolProvider,
     TraceCursor,
@@ -103,25 +125,29 @@ from lamplighter.ports import (
     canonical_json,
 )
 
-NO_KEY = "ANTHROPIC_API_KEY is not set."
 BENCH = REPO_ROOT / "bench"
 # How long a write waits for another process that holds the store's lock.
 STORE_TIMEOUT_S = 5.0
 _DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+_log = logging.getLogger(__name__)
 
 
-def build_models(config: Config, api_key: str, clock: Clock) -> ModelSet:
+def build_models(config: Config, key: Secret | None, clock: Clock) -> ModelSet:
     """Build a client for each model entry of the settings, by its name.
 
-    The Anthropic models share one HTTP client. Each model on this Mac
-    builds its own, which reads no proxy, and is also its health check.
+    The Anthropic models share one HTTP client, which reads no proxy, no
+    `.netrc` and no key-log setting from the environment. With no key they
+    are left out: a command that calls none of them needs none. Each model
+    on this Mac builds its own client, which reads no proxy either, and is
+    also its health check.
     """
-    http = httpx.AsyncClient()
+    http = httpx.AsyncClient(trust_env=False)
     clients: dict[str, ModelClient] = {}
     local: dict[str, OpenAIChatModel] = {}
     for entry in config.models:
         if entry.local is None:
-            clients[entry.name] = AnthropicModel(entry.profile, api_key, http, clock)
+            if key is not None:
+                clients[entry.name] = AnthropicModel(entry.profile, key, http, clock)
             continue
         server = entry.local
         local[entry.name] = OpenAIChatModel(
@@ -173,21 +199,28 @@ def trace_cursor(config: Config) -> FileTraceCursor:
     return FileTraceCursor(Path(config.store.dir), target)
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    """Run the command on the command line, and give the exit code."""
+def main(argv: Sequence[str] | None = None, secrets: SecretStore | None = None) -> int:
+    """Run the command on the command line, and give the exit code.
+
+    The key is read from `secrets`, or from the Keychain when it is None.
+    """
     args = _parser().parse_args(argv)
     if args.command is None:
         print("lamplighter: nothing to run yet")
         return 0
     if args.command == "bench":
         # The settings file is the bench's to load: a plan refuses one that
-        # does not load, with its own line.
+        # does not load, with its own line. The key stays in the bench's
+        # environment, because Harbor's own agents read it there.
         return _bench(args)
+    # Taken out before anything is built, so nothing this process starts
+    # can be given it.
+    key_in_shell = os.environ.pop(ENV_KEY, None) is not None
     if args.command == "models":
         return _models(args)
     config = load_config(args.config)
-    if args.command == "chat":
-        return _chat(config, args.session, args.private)
+    if args.command in ("chat", "secrets"):
+        return _keyed(args, config, secrets, key_in_shell)
     if args.command == "traces":
         # Refused before the cursor is touched, so none is ever kept for an
         # address off this Mac.
@@ -241,6 +274,10 @@ def _parser() -> argparse.ArgumentParser:
     steps.add_parser("reset", help="send every span again at the next export")
     report = commands.add_parser("report", help="report one day from the log")
     report.add_argument("--day", type=_day, help="the day in UTC, as YYYY-MM-DD")
+    keys = commands.add_parser("secrets", help="check the key, or scan the store")
+    reads = keys.add_subparsers(dest="action", required=True)
+    reads.add_parser("check", help="read the key from the Keychain")
+    reads.add_parser("scan", help="look for the key in the log, inbox, ledger, blobs")
     add_bench_parts(commands.add_parser("bench", help="run the bench and the gate"))
     _add_models_parts(commands.add_parser("models", help="list the models, and more"))
     return parser
@@ -273,14 +310,21 @@ def _day(text: str) -> str:
     raise argparse.ArgumentTypeError(f"not a day as YYYY-MM-DD: {text!r}")
 
 
-def _chat(config: Config, session_id: str | None, private: bool) -> int:
-    notice = env_notice(Path(config.checkout))
-    if notice is not None:
-        print(notice, file=sys.stderr)
-    key = os.environ.get("ANTHROPIC_API_KEY", "")
-    if not key and needs_key(config):
-        print(NO_KEY, file=sys.stderr)
-        return 1
+def _chat(
+    config: Config,
+    session_id: str | None,
+    private: bool,
+    secrets: SecretStore,
+    key_in_shell: bool,
+) -> int:
+    key: Secret | None = None
+    if needs_key(config):
+        found = _key(secrets)
+        if found is None:
+            return 1
+        key = found
+    _notices(config, key_in_shell)
+    redaction = guarded(key)
     clock = SystemClock()
     models = build_models(config, key, clock)
     parts = chat_parts(
@@ -294,8 +338,74 @@ def _chat(config: Config, session_id: str | None, private: bool) -> int:
         sys.stdout,
         sys.stderr,
         code_revision(REPO_ROOT),
+        redaction,
     )
     return chat(config, session_id, parts, private)
+
+
+def _keyed(
+    args: argparse.Namespace,
+    config: Config,
+    secrets: SecretStore | None,
+    key_in_shell: bool,
+) -> int:
+    store = KeychainSecrets() if secrets is None else secrets
+    if args.command == "chat":
+        return _chat(config, args.session, args.private, store, key_in_shell)
+    return _secrets(args.action, config, store, key_in_shell)
+
+
+def _secrets(
+    action: str, config: Config, secrets: SecretStore, key_in_shell: bool
+) -> int:
+    if action == "check":
+        code = check_key(secrets, SystemClock(), sys.stdout, sys.stderr)
+        if code == 0:
+            _notices(config, key_in_shell)
+        return code
+    key = _key(secrets)
+    if key is None:
+        return 1
+    _notices(config, key_in_shell)
+    redaction = guarded(key)
+    return scan_store(redaction.has_hit, Path(config.store.dir), sys.stdout, sys.stderr)
+
+
+def _key(secrets: SecretStore) -> Secret | None:
+    found = secrets.get(KEY_NAME)
+    if isinstance(found, Failure):
+        print(key_refusal(found), file=sys.stderr)
+        return None
+    return found
+
+
+def _notices(config: Config, key_in_shell: bool) -> None:
+    if key_in_shell:
+        print(KEY_IN_SHELL, file=sys.stderr)
+    notice = env_notice(Path(config.checkout))
+    if notice is not None:
+        print(notice, file=sys.stderr)
+
+
+def guarded(key: Secret | None) -> Redaction:
+    """Build the scrub of the key, and scrub every log line and traceback with it.
+
+    One handler goes on the root logger, so records that child loggers pass
+    up are scrubbed too, and Python's last-resort handler, which has no
+    formatter, is never used. Its formatter writes a line as that one did.
+    """
+    redaction = Redaction(() if key is None else (key,), reached)
+    handler = logging.StreamHandler()
+    handler.setFormatter(ScrubbingFormatter(logging.Formatter(), redaction, "log"))
+    logging.getLogger().addHandler(handler)
+    sys.excepthook = scrubbing_excepthook(redaction, "traceback")
+    return redaction
+
+
+def reached(store: str, name: str) -> None:
+    """Say that a secret's value reached a store and was replaced: a bug to find."""
+    _log.warning("A secret's value (%s) reached the %s and was replaced.", name, store)
+    print(hit_line(store, name), file=sys.stderr)
 
 
 def builtin_tooling(
@@ -339,18 +449,20 @@ def chat_parts(
     writer: TextIO,
     errors: TextIO,
     revision: str,
+    redaction: Redaction,
 ) -> ChatParts:
     """Build a chat on the SQLite store and a terminal that reads `reader`.
 
     The chat sends the spans of its log to `sink`, and keeps how far it got
     in `cursor`. Every run saves `revision` as the code that made it. A
-    private session's tools are built by `private_tooling`.
+    private session's tools are built by `private_tooling`. The stores
+    scrub the forms of `redaction` out of every value they save.
     """
     clock = SystemClock()
     ids = SystemIds()
 
     def open_stores(folder: Path) -> Stores | Failure:
-        return sqlite_stores(folder, config, clock)
+        return sqlite_stores(folder, config, clock, redaction)
 
     def terminal(session_id: str) -> TerminalChannel:
         return TerminalChannel(session_id, clock, ids, reader, writer)
@@ -372,33 +484,49 @@ def chat_parts(
     )
 
 
-def sqlite_stores(folder: Path, config: Config, clock: Clock) -> Stores | Failure:
+def sqlite_stores(
+    folder: Path, config: Config, clock: Clock, redaction: Redaction
+) -> Stores | Failure:
     """Open the store file and the blob folder in `folder`, and build the stores."""
     connection = open_database(folder / "state.db", STORE_TIMEOUT_S)
     if isinstance(connection, Failure):
         return connection
-    return stores_on(connection, folder, config, clock)
+    return stores_on(connection, folder, config, clock, redaction)
 
 
 def stores_on(
-    connection: sqlite3.Connection, folder: Path, config: Config, clock: Clock
+    connection: sqlite3.Connection,
+    folder: Path,
+    config: Config,
+    clock: Clock,
+    redaction: Redaction,
 ) -> Stores:
     """Build the stores on an open store file, with the blob folder in `folder`.
 
-    Closing the stores closes the connection.
+    The event log, inbox, ledger and blob store scrub the forms of
+    `redaction` out of every value they save. A chat and a trial both build
+    their stores here. The outbox holds only what the log or harness code
+    gave it. Closing the stores closes the connection.
     """
     max_record_bytes = config.store.max_record_bytes
+    blobs = FileBlobStore(folder / "blobs", clock, config.store.max_blob_bytes)
     return Stores(
-        log=SqliteEventLog(connection, UPCASTERS, max_record_bytes),
-        inbox=SqliteInbox(connection, max_record_bytes),
+        log=RedactingEventLog(
+            SqliteEventLog(connection, UPCASTERS, max_record_bytes), redaction
+        ),
+        inbox=RedactingInbox(SqliteInbox(connection, max_record_bytes), redaction),
         outbox=SqliteOutbox(connection, clock, max_record_bytes),
-        ledger=SqliteEffectLedger(connection, clock, max_record_bytes),
-        blobs=FileBlobStore(folder / "blobs", clock, config.store.max_blob_bytes),
+        ledger=RedactingEffectLedger(
+            SqliteEffectLedger(connection, clock, max_record_bytes), redaction
+        ),
+        blobs=RedactingBlobStore(blobs, redaction),
         close=connection.close,
     )
 
 
-def trial_store(folder: Path, config: Config, clock: Clock) -> TrialStore | Failure:
+def trial_store(
+    folder: Path, config: Config, clock: Clock, redaction: Redaction
+) -> TrialStore | Failure:
     """Open a new store for one trial in `folder`, and say how to export its session.
 
     The trial holds the connection, because the export reads it.
@@ -407,7 +535,7 @@ def trial_store(folder: Path, config: Config, clock: Clock) -> TrialStore | Fail
     connection = open_database(folder / "state.db", STORE_TIMEOUT_S)
     if isinstance(connection, Failure):
         return connection
-    stores = stores_on(connection, folder, config, clock)
+    stores = stores_on(connection, folder, config, clock, redaction)
 
     async def export(session_id: str, into: Path) -> int | Failure:
         made = await export_session(connection, stores.blobs, session_id, into, clock)
@@ -416,20 +544,21 @@ def trial_store(folder: Path, config: Config, clock: Clock) -> TrialStore | Fail
     return TrialStore(stores, export)
 
 
-def trial_parts(api_key: str, revision: str) -> TrialParts:
+def trial_parts(key: Secret, revision: str) -> TrialParts:
     """Build the parts of a trial on the real stores, the container and the model.
 
     Web access is closed in a trial: every fetch gets the tool's own result
-    for a name that cannot be found. The bench's ledger file and run sets
-    folder are protected in it, so the settings are read here too, and a
-    file that cannot be read raises ValueError, as the trial's own copy
-    does.
+    for a name that cannot be found. The stores scrub the key out of every
+    value, as a chat's do. The bench's ledger file and run sets folder are
+    protected in it, so the settings are read here too, and a file that
+    cannot be read raises ValueError, as the trial's own copy does.
     """
     bench = load_bench_settings(BENCH / "bench.toml", Path.home())
     if isinstance(bench, Failure):
         raise ValueError(bench.message)
     folder = Path(bench.dir)
     clock = SystemClock()
+    redaction = Redaction((key,), reached)
 
     def executor(
         as_root: AsRoot, user: tuple[int, int], work: Path
@@ -445,13 +574,13 @@ def trial_parts(api_key: str, revision: str) -> TrialParts:
         return BuiltinTools(settings, blobs, wall, clock, closed_web(), skills)
 
     def models(config: Config) -> ModelSet:
-        return build_models(config, api_key, clock)
+        return build_models(config, key, clock)
 
     return TrialParts(
         clock=clock,
         ids=SystemIds(),
         code_revision=revision,
-        open_store=lambda folder, config: trial_store(folder, config, clock),
+        open_store=lambda folder, config: trial_store(folder, config, clock, redaction),
         executor=executor,
         tools=tools,
         models=models,
@@ -469,7 +598,7 @@ def _models(args: argparse.Namespace) -> int:
         return _printed(entry_field(config.models, args.name, args.field))
     config = load_config(args.list_settings or args.config)
     # Listing calls no model, so the Anthropic clients need no key.
-    models = build_models(config, "", SystemClock())
+    models = build_models(config, None, SystemClock())
 
     async def listed() -> None:
         try:
@@ -506,12 +635,13 @@ def measure_parts(settings: BenchSettings, version: str) -> MeasureParts:
         if not (folder / "state.db").is_file():
             empty = InMemoryEventLog(UPCASTERS, config.store.max_record_bytes)
             return empty, lambda: None
-        stores = sqlite_stores(folder, config, clock)
+        # It only reads the log, and no key is in this process to scrub.
+        stores = sqlite_stores(folder, config, clock, Redaction((), reached))
         return stores if isinstance(stores, Failure) else (stores.log, stores.close)
 
     bakeoff = BakeoffParts(
         bench=bench_parts(settings, version),
-        models=lambda config: build_models(config, "", clock),
+        models=lambda config: build_models(config, None, clock),
         chat_ids=lambda config: chat_config_ids(config, clock),
         rebuild=rebuild_of,
         open_log=open_log,
@@ -595,6 +725,7 @@ def bench_parts(settings: BenchSettings, version: str) -> BenchParts:
         harbor_version=version,
         portable_id=settings_portable_id,
         environ=os.environ,
+        secrets=KeychainSecrets(),
         user=(os.getuid(), os.getgid()),
         out=sys.stdout,
         errors=sys.stderr,
@@ -634,9 +765,15 @@ def settings_portable_id(config: Config) -> str:
 async def bench_trial(request: TrialRequest) -> TrialRecord:
     """Run one trial of the bench on the real parts. Harbor's agent class calls it.
 
-    The key is read from `ANTHROPIC_API_KEY`, as `chat` reads it.
+    The key is read from the Keychain, as `chat` reads it. One that cannot
+    be read raises ValueError, as a settings file that cannot be read does.
+    The read runs in a thread, since Harbor runs other trials on this loop
+    and the Keychain may take seconds to answer.
     """
-    parts = trial_parts(os.environ.get("ANTHROPIC_API_KEY", ""), _loaded_revision())
+    key = await asyncio.to_thread(KeychainSecrets().get, KEY_NAME)
+    if isinstance(key, Failure):
+        raise ValueError(key_refusal(key))
+    parts = trial_parts(key, _loaded_revision())
     return await run_trial(parts, request)
 
 

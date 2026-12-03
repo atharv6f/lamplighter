@@ -2,15 +2,14 @@
 
 The default test run leaves these out. Run them by hand:
 
-    uv run --env-file .env pytest -m live -s
+    uv run pytest -m live -s
 
-The file `.env` holds one line, ANTHROPIC_API_KEY=..., and git ignores it.
+The key is read from the Keychain, as `chat` reads it.
 Every prompt here is made up.
 """
 
 import asyncio
 import dataclasses
-import os
 from pathlib import Path
 from typing import cast
 
@@ -39,6 +38,7 @@ from lamplighter.ports import (
     ModelRequest,
     NewEvent,
     ReasoningPart,
+    Secret,
     StopEvent,
     TextPart,
     ToolCallPart,
@@ -92,8 +92,8 @@ def config() -> Config:
 
 
 @pytest.fixture
-def client(config: Config) -> ModelClient:
-    models = build_models(config, os.environ["ANTHROPIC_API_KEY"], SystemClock())
+def client(config: Config, anthropic_key: Secret) -> ModelClient:
+    models = build_models(config, anthropic_key, SystemClock())
     return models.clients[config.default_model().name]
 
 

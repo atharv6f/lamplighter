@@ -2,8 +2,7 @@
 
 Run it on your Mac, from the repo's root, where the store and the key are:
 
-    uv run --env-file .env python -m scripts.estimate_check \
-        --sessions 1000 --requests 200
+    uv run python -m scripts.estimate_check --sessions 1000 --requests 200
 
 It reads the newest sessions of the store named in the settings, and
 rebuilds each step's request as the builder builds it now, from the events
@@ -28,15 +27,16 @@ proves nothing.
 
 import argparse
 import asyncio
-import os
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from lamplighter.adapters import SystemClock
+from lamplighter.adapters import KeychainSecrets, SystemClock
+from lamplighter.adapters.redacting import Redaction
 from lamplighter.app.config import Config, load_config
-from lamplighter.app.main import build_models, rebuild_of, sqlite_stores
+from lamplighter.app.main import build_models, reached, rebuild_of, sqlite_stores
+from lamplighter.app.secrets import KEY_NAME, key_refusal
 from lamplighter.core import MODEL_REQUEST, NamedModel
 from lamplighter.core.context_build import Built, build_request
 from lamplighter.core.prompt_front import Front
@@ -215,7 +215,13 @@ async def check(config: Config, sessions: int, most: int) -> int:
     entry = config.default_model()
     rebuild = rebuild_of(config)
     front = Front(rebuild.tools, rebuild.system_texts)
-    stores = sqlite_stores(Path(config.store.dir), config, clock)
+    key = KeychainSecrets().get(KEY_NAME)
+    if isinstance(key, Failure):
+        print(key_refusal(key), file=sys.stderr)
+        return 1
+    # It only reads the log, and the scrub is the one a chat uses.
+    redaction = Redaction((key,), reached)
+    stores = sqlite_stores(Path(config.store.dir), config, clock, redaction)
     if isinstance(stores, Failure):
         print(f"The store cannot be opened: {stores.message}", file=sys.stderr)
         return 1
@@ -229,7 +235,7 @@ async def check(config: Config, sessions: int, most: int) -> int:
         print(f"The log cannot be read: {found.message}", file=sys.stderr)
         return 1
     built, refused = found
-    models = build_models(config, os.environ["ANTHROPIC_API_KEY"], clock)
+    models = build_models(config, key, clock)
     try:
         counts = await counted(models.clients[entry.name], built[:most], config)
     finally:

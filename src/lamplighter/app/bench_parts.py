@@ -23,8 +23,11 @@ from lamplighter.ports import (
     Failure,
     IdSource,
     LedgerRow,
+    SecretStore,
 )
 
+# Harbor's own agents read the key from the environment; the harness's
+# trials read it from the Keychain.
 NO_KEY = "ANTHROPIC_API_KEY is not set."
 AS_ROOT = (
     "The bench does not run as root: a command in a task's container would"
@@ -53,9 +56,10 @@ class BenchParts:
     `root` is the checkout, which holds `bench/`. `check_jobs` keeps its
     job folders apart from the run sets', under `checks/` in the bench
     folder. `portable_id` gives the portable config id of loaded settings.
-    `environ` is where the key and the mark of a capped key are read, and
-    `user` is the process's user id and group id, which a command in a
-    task's container runs as.
+    `environ` is where Harbor's own agents' key and the mark of a capped
+    key are read, and `secrets` where the harness's key is. `user` is the
+    process's user id and group id, which a command in a task's container
+    runs as.
     """
 
     jobs: BenchJobs
@@ -68,6 +72,7 @@ class BenchParts:
     harbor_version: str
     portable_id: Callable[[Config], str]
     environ: Mapping[str, str]
+    secrets: SecretStore
     user: tuple[int, int]
     out: TextIO
     errors: TextIO

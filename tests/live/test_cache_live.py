@@ -45,7 +45,6 @@ in some of the API's own wrapping, which the cache does not count.
 
 import asyncio
 import dataclasses
-import os
 import random
 import re
 from collections.abc import AsyncGenerator, Callable, Sequence
@@ -85,6 +84,7 @@ from lamplighter.ports import (
     ModelProfile,
     ModelRequest,
     ReasoningPart,
+    Secret,
     StopEvent,
     TextPart,
     ToolCallPart,
@@ -423,9 +423,9 @@ def reasoning_lost(reply: Reply) -> int:
     return lost
 
 
-def test_three_steps(config: Config) -> None:
+def test_three_steps(config: Config, anthropic_key: Secret) -> None:
     async def measured() -> tuple[tuple[Event, ...], Played]:
-        models = build_models(config, os.environ["ANTHROPIC_API_KEY"], SystemClock())
+        models = build_models(config, anthropic_key, SystemClock())
         try:
             live = models.clients[config.default_model().name]
             played = Played(live, (), 100, COMPACTION)
@@ -448,10 +448,10 @@ def test_three_steps(config: Config) -> None:
 
 
 def at_twelve_thousand[P: Played](
-    config: Config, session: Callable[[ModelClient], P]
+    config: Config, anthropic_key: Secret, session: Callable[[ModelClient], P]
 ) -> tuple[tuple[Event, ...], P]:
     async def measured() -> tuple[tuple[Event, ...], P]:
-        models = build_models(config, os.environ["ANTHROPIC_API_KEY"], SystemClock())
+        models = build_models(config, anthropic_key, SystemClock())
         try:
             played = session(models.clients[config.default_model().name])
             await played.run(spec_for(config, 12_000, 40, 1_000_000), ASK, "m1")
@@ -465,22 +465,24 @@ def at_twelve_thousand[P: Played](
     return events, played
 
 
-def test_after_a_trim(config: Config) -> None:
+def test_after_a_trim(config: Config, anthropic_key: Secret) -> None:
     # Large results, which a trim stubs.
     events, _ = at_twelve_thousand(
-        config, lambda live: Played(live, seed_steps(2, 200), 4_000, CONTEXT_TRIMMED)
+        config,
+        anthropic_key,
+        lambda live: Played(live, seed_steps(2, 200), 4_000, CONTEXT_TRIMMED),
     )
     before, after = around(events, CONTEXT_TRIMMED)
     assert reasoning_lost(before), "inconclusive: the reply before had no reasoning"
     check_accepted(after)
 
 
-def test_after_a_compaction(config: Config) -> None:
+def test_after_a_compaction(config: Config, anthropic_key: Secret) -> None:
     # The test, not the history's growth, picks the reply whose reasoning
     # the summary drops: a model asked for no long text reasons on its
     # first live steps, and long text of any kind was refused by the API's
     # check for reasoning written out.
-    events, played = at_twelve_thousand(config, RefusedOnce)
+    events, played = at_twelve_thousand(config, anthropic_key, RefusedOnce)
     reasoned = played.reasoned
     assert reasoned is not None, "inconclusive: no live tool call had reasoning"
     check_summary(events, played, 12_000)
@@ -497,13 +499,13 @@ def test_after_a_compaction(config: Config) -> None:
     check_accepted(after[0])
 
 
-def test_compaction(config: Config) -> None:
+def test_compaction(config: Config, anthropic_key: Secret) -> None:
     # About 200,000 characters of notes, all scripted, so the summary call
     # is the first live call and the step after it the second.
     limit = config.context.max_prompt_tokens
 
     async def measured() -> tuple[tuple[Event, ...], Played]:
-        models = build_models(config, os.environ["ANTHROPIC_API_KEY"], SystemClock())
+        models = build_models(config, anthropic_key, SystemClock())
         try:
             live = models.clients[config.default_model().name]
             played = Played(live, seed_steps(80, 3_000), 300, COMPACTION)

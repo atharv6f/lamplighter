@@ -27,11 +27,13 @@ from lamplighter.ports import (
     Job,
     LedgerRow,
     ReferenceAgentSpec,
+    SecretStore,
     TrialFacts,
     canonical_json,
 )
 from tests.bench.test_trial_record import RECORD
 from tests.fake_clock import START, FakeClock
+from tests.redaction_kit import keychain_with_key
 from tests.test_bench_trial import quick_settings
 
 TASK = Path(__file__).parent / "harbor_tasks" / "change-one-port"
@@ -180,6 +182,7 @@ class Bench:
         self.clock = FakeClock()
         self.ids = CountingIds("row")
         self.environ = dict(ENVIRON)
+        self.secrets: SecretStore = keychain_with_key()
         self.user: tuple[int, int] = USER
         self.out = io.StringIO()
         self.errors = io.StringIO()
@@ -197,6 +200,7 @@ class Bench:
             harbor_version=HARBOR_VERSION,
             portable_id=settings_portable_id,
             environ=self.environ,
+            secrets=self.secrets,
             user=self.user,
             out=self.out,
             errors=self.errors,

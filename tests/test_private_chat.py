@@ -32,6 +32,7 @@ from lamplighter.ports import Event, Failure, ModelRequest, NewEvent, TextPart, 
 from tests.ladder_kit import DOWN, SteeredHealth
 from tests.loop_kit import note_tools
 from tests.model_by_request import ModelByRequest
+from tests.redaction_kit import NO_SECRETS, made_up_key
 from tests.run_history import AT
 from tests.settings_text import with_local
 from tests.stub_tools import StubTools
@@ -96,6 +97,7 @@ class Chat:
             screen,
             errors,
             REVISION,
+            NO_SECRETS,
         )
 
     def run(self, session: str | None, private: bool) -> tuple[int, str, str]:
@@ -235,7 +237,7 @@ def test_the_repos_settings_keep_a_private_chat_on_this_mac_with_its_server_stop
     port = int(local.local.base_url.rsplit(":", 1)[1])
     # The check is of a stopped server: a running one would answer the call.
     assert port_owner(port, 5.0) is None, f"stop the server on port {port} first"
-    built = build_models(made.config, "made-up-key-0000", SystemClock())
+    built = build_models(made.config, made_up_key(), SystemClock())
     made.models = ModelSet(
         {**built.clients, "frontier": made.frontier}, built.health, built.close
     )
