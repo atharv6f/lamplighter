@@ -234,9 +234,14 @@ def test_the_shown_tools_in_a_copy_have_the_process_s_connectors(
     handle = handle_in(tmp_path)
     shown = built.tooling(config, InMemoryBlobStore(1_000), handle).tooling
     private = built.private_tooling(config, InMemoryBlobStore(1_000), handle).tooling
+
     # A run in a copy can call each tool its config's spec lists.
-    assert "notes__find" in {entry.spec.name for entry in shown.tools.list_tools()}
-    assert not any("__" in entry.spec.name for entry in private.tools.list_tools())
+    def notes(tooling: Tooling) -> set[str]:
+        names = {entry.spec.name for entry in tooling.tools.list_tools()}
+        return {name for name in names if name.startswith("notes__")}
+
+    assert notes(shown) == notes(first) != set()
+    assert notes(private) == set()
     # The same links as every config's, so one server never runs twice.
     assert shown.connectors.compensator is first.connectors.compensator
 

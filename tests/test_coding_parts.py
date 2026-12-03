@@ -5,14 +5,16 @@ import dataclasses
 import sqlite3
 from pathlib import Path
 
-from lamplighter.adapters import FakeExecutor
+from lamplighter.adapters import FakeExecutor, ScriptedReply
 from lamplighter.adapters.in_memory import InMemoryWorkspace
 from lamplighter.adapters.sqlite import SqliteEventLog, open_database
 from lamplighter.app.chat import Tooling
 from lamplighter.app.coding_parts import CodingBuild, CopyTooling, CopyToolings
 from lamplighter.app.config import Config
+from lamplighter.app.config_record import config_record
 from lamplighter.app.service import ServiceStores, run_service
 from lamplighter.core import UPCASTERS, CodingLimits
+from lamplighter.core.event_types import TOOL_RESULT
 from lamplighter.ports import (
     RUN_STARTED,
     Accepted,
@@ -24,14 +26,21 @@ from lamplighter.ports import (
     Inbox,
     InboxEntry,
     JsonObject,
+    ModelRequest,
+    ToolCallPart,
     WorkspaceAsk,
     WorkspaceHandle,
     WorkspaceRequest,
+    config_record_id,
 )
 from tests.config_kit import loaded
 from tests.fake_clock import FakeClock
+from tests.model_by_request import Choose, assistant_turns
+from tests.rollout_kit import override
 from tests.service_kit import (
+    USAGE,
     Served,
+    answers,
     ended,
     sent_starting,
     served,
@@ -40,6 +49,13 @@ from tests.service_kit import (
     until_in_time,
 )
 from tests.stub_tools import StubTools
+from tests.test_service_run_config import (
+    append,
+    every_event,
+    own_id,
+    started_on,
+    stored_variant,
+)
 from tests.tooling_kit import ENDED_WELL
 from tests.workspace_kit import CODE_RULES, REPOS, code_request
 
@@ -220,8 +236,9 @@ def coding_served(
     copies: Path,
     request: WorkspaceRequest,
     git_said: str | None = None,
+    choose: Choose = answers,
 ) -> CodingServed:
-    made = served(folder)
+    made = served(folder, choose)
     shown, private = Builds(made.clock), Builds(made.clock)
 
     def tooling(
@@ -284,6 +301,61 @@ def test_the_service_runs_a_coding_session_on_its_copy_s_tools_and_kills_them(
     # Each run's wall is the copy's, as its executor records it.
     walls = [event.payload["wall"] for event in runs_started(made.folder)]
     assert walls == [tooling.executor.wall()] * 2
+
+
+def test_a_coding_run_on_another_config_gets_that_config_s_copy_tools(
+    short_tmp: Path, tmp_path: Path
+) -> None:
+    coded = coding_served(short_tmp, tmp_path / "copies", code_request())
+    made = coded.served
+    variant = stored_variant(made)
+    append(made, override(variant, own_id(made)))
+
+    async def scene() -> int:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        made.api.message("Hello.")
+        await until(lambda: bool(sent_starting(made.api, "Answer 1.")), "answer")
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scene()) == 0
+    assert started_on(made.folder) == [variant]
+    # The copy's tools were built on the run's config, not the service's own.
+    (config,) = coded.shown.configs
+    assert config_record_id(config_record(config)) == variant
+
+
+def proposes_a_job(request: ModelRequest) -> ScriptedReply:
+    """Call the job tool at the first step, then answer."""
+    if assistant_turns(request) == 0:
+        call = ToolCallPart(id="c1", name="propose_job", arguments={})
+        return ScriptedReply((call,), "tool_calls", USAGE)
+    return answers(request)
+
+
+def test_a_run_in_a_copy_can_call_the_job_tool_its_spec_lists(
+    short_tmp: Path, tmp_path: Path
+) -> None:
+    coded = coding_served(
+        short_tmp, tmp_path / "copies", code_request(), choose=proposes_a_job
+    )
+    made = coded.served
+
+    async def scene() -> int:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        made.api.message("Hello.")
+        await until(lambda: bool(sent_starting(made.api, "Answer ")), "answer")
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scene()) == 0
+    (result,) = [
+        event
+        for event in every_event(made.folder)
+        if event.type == TOOL_RESULT and event.payload["call_id"] == "c1"
+    ]
+    # The job tool itself refused the empty proposal: the call reached it.
+    assert "unknown" not in str(result.payload).lower()
 
 
 def runs_started(folder: Path) -> list[Event]:
