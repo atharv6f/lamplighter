@@ -8,7 +8,6 @@ import os
 import re
 import shutil
 import signal
-import socket
 import subprocess
 import uuid
 from pathlib import Path
@@ -60,6 +59,19 @@ SETTINGS = BrowserSettings(
     sites=(),
 )
 TOKEN = uuid.uuid4().hex[:12]
+NETWORK_FACTS = "{{.EnableIPv6}} {{range .IPAM.Config}}{{.Subnet}}{{end}}"
+# Prints each interface's IPv4 address, one a line, with no tool the
+# guard's image lacks. 0x8915 is Linux's SIOCGIFADDR.
+OWN_ADDRESSES = """
+import fcntl, socket, struct
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+for _, name in socket.if_nameindex():
+    asked = struct.pack("256s", name[:15].encode())
+    try:
+        print(socket.inet_ntoa(fcntl.ioctl(s.fileno(), 0x8915, asked)[20:24]))
+    except OSError:
+        pass
+"""
 # A made-up order form whose fields Chromium's autofill would describe to
 # Google, if it were let.
 INDEX = """<title>Made-up shop</title><h1>Made-up lamps</h1>
@@ -323,47 +335,35 @@ def test_a_close_removes_containers_that_no_longer_answer(
     assert asyncio.run(run()) == []
 
 
-def test_a_readers_network_reaches_no_service_of_the_machine_docker_runs_on() -> None:
-    # A server on every address of this machine, which counts what reaches it.
-    server = socket.create_server(("0.0.0.0", 0))
-    server.settimeout(0.5)
-    port = server.getsockname()[1]
+def test_the_machine_docker_runs_on_has_no_address_on_a_readers_network() -> None:
     names = names_for(uuid.uuid4().hex[:12])
-    docker = [DOCKER, "network"]
+    network = [DOCKER, "network"]
     subprocess.run(
         [DOCKER, *network_argv(names, labels(os.getpid(), TOKEN))], check=True
     )
     try:
-        subnet = subprocess.run(
-            [*docker, "inspect", names.network, "--format", NETWORK_SUBNET],
+        found = subprocess.run(
+            [*network, "inspect", names.network, "--format", NETWORK_FACTS],
             capture_output=True,
             text=True,
             check=True,
-        ).stdout.strip()
-        # The address Docker would give the network's bridge, and so the
-        # machine it runs on, were it given one.
-        bridge = str(next(ipaddress.ip_network(subnet).hosts()))
-        tried = subprocess.run(
-            [DOCKER, "run", "--rm", "--network", names.network, SETTINGS.guard_image]
-            + ["python", "-c", CONNECT, bridge, str(port)],
+        ).stdout.split()
+        # A container on the host's network is in the namespace of the
+        # machine Docker runs on: this one, or Docker Desktop's VM.
+        listed = subprocess.run(
+            [DOCKER, "run", "--rm", "--network", "host", SETTINGS.guard_image]
+            + ["python", "-c", OWN_ADDRESSES],
             capture_output=True,
             text=True,
             timeout=60,
-        )
+            check=True,
+        ).stdout.split()
     finally:
-        subprocess.run([*docker, "rm", "-f", names.network], capture_output=True)
-    with pytest.raises(TimeoutError):
-        server.accept()
-    server.close()
-    assert tried.stdout.strip() == "not reached", tried.stdout + tried.stderr
-
-
-NETWORK_SUBNET = "{{range .IPAM.Config}}{{.Subnet}}{{end}}"
-CONNECT = """
-import socket, sys
-try:
-    socket.create_connection((sys.argv[1], int(sys.argv[2])), timeout=5).close()
-    print("reached")
-except OSError:
-    print("not reached")
-"""
+        subprocess.run([*network, "rm", "-f", names.network], capture_output=True)
+    ipv6, subnet = found
+    assert ipv6 == "false"
+    assert listed, "the machine's addresses could not be read"
+    inside = [
+        a for a in listed if ipaddress.ip_address(a) in ipaddress.ip_network(subnet)
+    ]
+    assert inside == []
