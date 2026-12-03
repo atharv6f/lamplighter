@@ -21,6 +21,7 @@ from lamplighter.ports import (
     read_row,
     refused_row,
     row_text,
+    screen_test_refused,
 )
 
 JOB = "screen-made-up"
@@ -416,7 +417,7 @@ def test_a_test_needs_every_fit_of_the_mark() -> None:
 def test_a_test_with_no_mark_is_refused() -> None:
     assert why_refused([], screen_test()) == (
         "invalid_input",
-        "Every fit of the mark needs its fit row.",
+        f"The job {JOB} has no mark.",
     )
 
 
@@ -425,6 +426,25 @@ def test_a_second_test_of_a_job_is_a_conflict() -> None:
         "conflict",
         f"The job {JOB} has its test.",
     )
+
+
+def test_a_test_is_asked_about_before_its_row_is_made() -> None:
+    # The test asks by the job's name alone, before it has a row to show.
+    def asked(rows: list[LedgerRow]) -> tuple[str, str] | None:
+        failure = screen_test_refused(rows, JOB)
+        return None if failure is None else (failure.kind, failure.message)
+
+    assert asked(fitted()) is None
+    assert asked(whole_job()) == ("conflict", f"The job {JOB} has its test.")
+    assert asked([mark(), dataset(), fit(FITS[0])]) == (
+        "invalid_input",
+        "Every fit of the mark needs its fit row.",
+    )
+    assert asked([*fitted(OTHER), *fitted(), screen_test(OTHER)]) == (
+        "invalid_input",
+        "Its test data is not newer than a test's.",
+    )
+    assert asked([]) == ("invalid_input", f"The job {JOB} has no mark.")
 
 
 def test_another_job_s_rows_never_count_as_a_job_s_own() -> None:

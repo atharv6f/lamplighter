@@ -18,6 +18,7 @@ from lamplighter.app.screen_fit_run import RunParts
 from lamplighter.app.screen_mark import MarkParts, MarkRequest, mark_job
 from lamplighter.app.screen_python import RunPython
 from lamplighter.app.screen_survey import SurveyParts, survey
+from lamplighter.app.screen_test import ScreenTestParts, run_screen_test
 from lamplighter.app.server_check import check_server
 from lamplighter.app.single_instance import lock_store
 from lamplighter.ports import Clock, Failure
@@ -32,6 +33,8 @@ type OpenMark = Callable[[], MarkParts | Failure]
 type OpenDataset = Callable[[], tuple[DatasetParts, Callable[[], None]] | Failure]
 # Opens the bench's ledger and the rest a fit takes.
 type OpenFit = Callable[[], FitParts | Failure]
+# Opens the bench's ledger and the rest a test takes.
+type OpenTest = Callable[[], ScreenTestParts | Failure]
 # Sweeps the screen's datasets against your store.
 type Sweep = Callable[[], Failure | None]
 
@@ -45,9 +48,9 @@ class ScreenParts:
     `path` is the search path uv is run with. `open_survey` is called
     only by `screen survey`, since it opens your store and reads the
     Keychain's secrets for the scan, and `open_dataset` only by `screen
-    dataset`, for the same reason. `open_mark` and `open_fit` are called
-    only by `screen mark` and `screen fit`, since they read the bench's
-    settings.
+    dataset`, for the same reason. `open_mark`, `open_fit` and
+    `open_test` are called only by `screen mark`, `screen fit` and
+    `screen test`, since they read the bench's settings.
     """
 
     home: Path
@@ -60,6 +63,7 @@ class ScreenParts:
     open_mark: OpenMark
     open_dataset: OpenDataset
     open_fit: OpenFit
+    open_test: OpenTest
     sweep: Sweep
     clock: Clock
     out: TextIO
@@ -81,6 +85,10 @@ def add_screen_parts(screen: argparse.ArgumentParser) -> None:
     dataset.add_argument("job")
     fit = actions.add_parser("fit", help="train each fit of a job with a dataset")
     fit.add_argument("job")
+    tested = actions.add_parser(
+        "test", help="choose a job's fit on valid, and read its test data once"
+    )
+    tested.add_argument("job")
     fit_check = actions.add_parser(
         "fit-check", help="train the job file's first fit on a made-up dataset"
     )
@@ -162,6 +170,8 @@ def _locked_command(args: argparse.Namespace, parts: ScreenParts) -> int:
         return _fitted(args.job, parts)
     if args.action == "fit-check":
         return _fit_checked(args.dataset, parts)
+    if args.action == "test":
+        return _tested(args.job, parts)
     added = add_outside(args.file, parts.home / "outside")
     if isinstance(added, Failure):
         return _printed_failure(added, parts.errors)
@@ -196,6 +206,13 @@ def _fitted(job: str, parts: ScreenParts) -> int:
     if isinstance(opened, Failure):
         return _printed_failure(opened, parts.errors)
     return _printed_failure(asyncio.run(fit_job(job, opened)), parts.errors)
+
+
+def _tested(job: str, parts: ScreenParts) -> int:
+    opened = parts.open_test()
+    if isinstance(opened, Failure):
+        return _printed_failure(opened, parts.errors)
+    return _printed_failure(asyncio.run(run_screen_test(job, opened)), parts.errors)
 
 
 def _fit_checked(dataset: Path, parts: ScreenParts) -> int:

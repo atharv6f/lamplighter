@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import tomllib
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -31,7 +32,9 @@ from tests.test_capture_sources import saved
 JOB = "screen-made-up"
 
 
-def page(number: int) -> str:
+def page(number: int, lines: int = 4) -> str:
+    """Give a made-up page whose lines no other page of that length shares."""
+
     # Each line its own words, as the digits of its own number in the
     # words' base, since digits are folded away when lines are compared.
     def line(value: int) -> str:
@@ -41,14 +44,19 @@ def page(number: int) -> str:
             picked.append(WORDS[digit])
         return "a made-up page of notes: " + " ".join(picked)
 
-    return "\n".join(line(number * 4 + k) for k in range(4))
+    return "\n".join(line(number * lines + k) for k in range(lines))
 
 
-def session(number: int) -> History:
+# Gives the text of the page a made-up session fetches, by its number.
+type Pages = Callable[[int], str]
+
+
+def session(number: int, pages: Pages = page) -> History:
     history = History(f"sess-{number:02d}")
     history.start("Fetch the page.", f"m-{number}", run_id=f"run-{number}")
     history.step_with(call("a", "web_fetch", url=f"https://page-{number}.invalid/"))
-    history.add("tool_result", {"call_id": "a", "text": page(number), "tainted": True})
+    text = pages(number)
+    history.add("tool_result", {"call_id": "a", "text": text, "tainted": True})
     history.end()
     day = f"2026-11-{1 + number:02d}T10:00:00.000Z"
     history.events = [dataclasses.replace(e, at=day) for e in history.events]
@@ -76,13 +84,16 @@ class KilledAfterRename(InMemoryLedger):
 class Building:
     """A marked job, a store of twelve made-up sessions, and a made-up bench."""
 
-    def __init__(self, tmp_path: Path, ledger: InMemoryLedger | None = None) -> None:
+    def __init__(
+        self, tmp_path: Path, ledger: InMemoryLedger | None = None, pages: Pages = page
+    ) -> None:
         self.home = tmp_path / "screen"
         outside = made_up_home(self.home)
         self.repo = made_up_repo(tmp_path / "checkout", outside)
         self.tasks = made_up_checkout(tmp_path / "tasks")
         self.ledger = ledger or InMemoryLedger()
-        self.log: InMemoryEventLog = asyncio.run(saved(*map(session, range(12))))
+        sessions = (session(number, pages) for number in range(12))
+        self.log: InMemoryEventLog = asyncio.run(saved(*sessions))
         self.out = io.StringIO()
         mark = MarkParts(
             self.repo, self.home, self.ledger, "5" * 40, FakeClock(), CountingIds("m")

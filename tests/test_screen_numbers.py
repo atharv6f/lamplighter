@@ -1,6 +1,7 @@
 """The test's numbers on made-up scores: carriers, recall, margin, and the pass mark."""
 
 import dataclasses
+import itertools
 import tomllib
 from pathlib import Path
 
@@ -10,9 +11,11 @@ from lamplighter.core.screen_bounds import lower_ppm, upper_ppm
 from lamplighter.core.screen_job import ScreenJob, read_job
 from lamplighter.core.screen_numbers import (
     OUTSIDE_FAMILY,
+    FitOnValid,
     ScoredResult,
     ScreenNumbers,
     Side,
+    chosen_fit,
     highest_negatives,
     numbers_of_test,
     pass_mark_met,
@@ -217,3 +220,22 @@ def test_the_base_is_held_to_its_own_valid_threshold() -> None:
     chosen = Side(valid_side(), scored_side(frozenset()))
     numbers = numbers_of_test(chosen, Side(noisy, weak), 100, job())
     assert numbers.margin_ppm == 1_000_000
+
+
+def test_the_fit_chosen_has_the_highest_recall_then_the_smaller_base_then_rate() -> (
+    None
+):
+    def fit(name: str, recall: int, size: int, rate: int) -> FitOnValid:
+        return FitOnValid(name, recall, size, rate)
+
+    fits = [
+        fit("big-slow", 800_000, 30, 100),
+        fit("small-fast", 800_000, 10, 300),
+        fit("small-slow", 800_000, 10, 100),
+        fit("worse", 700_000, 1, 1),
+    ]
+    # In every order, so the choice never rests on the job's order.
+    for ordered in itertools.permutations(fits):
+        assert chosen_fit(ordered) == "small-slow"
+    assert chosen_fit([*fits, fit("best", 900_000, 99, 999)]) == "best"
+    assert chosen_fit([fits[0], fits[1]]) == "small-fast"

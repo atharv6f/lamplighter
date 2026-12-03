@@ -28,6 +28,7 @@ from lamplighter.app.screen_fit import FitParts
 from lamplighter.app.screen_mark import MarkParts
 from lamplighter.app.screen_python import run_python
 from lamplighter.app.screen_survey import SurveyParts
+from lamplighter.app.screen_test import ScreenTestParts
 from lamplighter.app.single_instance import lock_store
 from lamplighter.ports import Failure
 from scripts.made_up_fit_data import write_folder
@@ -42,6 +43,7 @@ from tests.test_screen_inputs import World
 from tests.test_screen_mark import JOB, Marking
 from tests.test_screen_survey import Survey
 from tests.test_screen_sweep import dataset
+from tests.test_screen_test import JobUnderTest
 from tests.test_store_commands import make_store, settings_for
 
 OUTSIDE = (
@@ -86,6 +88,10 @@ def no_fit() -> FitParts | Failure:
     raise AssertionError("no test here fits a job but through its own parts")
 
 
+def no_test() -> ScreenTestParts | Failure:
+    raise AssertionError("no test here tests a job but through its own parts")
+
+
 def made_up_parts(
     tmp_path: Path, uv: Recorded | None = None
 ) -> tuple[ScreenParts, io.StringIO, io.StringIO]:
@@ -101,6 +107,7 @@ def made_up_parts(
         open_mark=no_mark,
         open_dataset=no_dataset,
         open_fit=no_fit,
+        open_test=no_test,
         sweep=lambda: None,
         clock=FakeClock(),
         out=out,
@@ -488,3 +495,38 @@ def test_a_screen_command_from_the_command_line_sweeps_against_your_store(
     assert main(["--config", str(settings_for(tmp_path)), *words]) == 1
     assert kept.is_dir()
     assert not gone.exists()
+
+
+def test_a_test_runs_holding_the_lock_and_lets_go_of_it(tmp_path: Path) -> None:
+    job = JobUnderTest(tmp_path)
+    parts, _, errors = made_up_parts(tmp_path)
+    parts = dataclasses.replace(parts, home=job.home, open_test=job.parts)
+    parser = argparse.ArgumentParser()
+    add_screen_parts(parser)
+    words = parser.parse_args(["test", JOB])
+    # Each look at the lock while the servers score finds it taken.
+    looks: list[int | None] = []
+    job.during = lambda: looks.append(lock_store(job.home))
+    assert screen_command(words, parts) == 0
+    assert errors.getvalue() == ""
+    assert len(job.test_rows()) == 1
+    assert looks and set(looks) == {None}
+    assert lock_store(job.home) is not None
+
+
+def test_a_test_waits_for_no_other_screen_command(tmp_path: Path) -> None:
+    job = JobUnderTest(tmp_path)
+    parts, _, errors = made_up_parts(tmp_path)
+    parts = dataclasses.replace(parts, home=job.home, open_test=job.parts)
+    assert lock_store(job.home) is not None
+    assert screen_command(argparse.Namespace(action="test", job=JOB), parts) == 1
+    assert errors.getvalue() == BUSY + "\n"
+    assert job.sent == []
+
+
+def test_a_test_whose_parts_cannot_open_prints_why(tmp_path: Path) -> None:
+    refused = Failure("invalid_input", "none", "No bench settings here.", "test")
+    parts, _, errors = made_up_parts(tmp_path)
+    parts = dataclasses.replace(parts, open_test=lambda: refused)
+    assert screen_command(argparse.Namespace(action="test", job=JOB), parts) == 1
+    assert errors.getvalue() == "No bench settings here.\n"

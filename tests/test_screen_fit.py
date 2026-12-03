@@ -18,7 +18,7 @@ from lamplighter.ports import Failure, LedgerRow, ScreenDatasetRow, ScreenFitRow
 from tests.fake_clock import FakeClock
 from tests.made_up_fit import MadeUpFit
 from tests.screen_kit import BASES
-from tests.test_screen_dataset_job import JOB, Building
+from tests.test_screen_dataset_job import JOB, Building, Pages, page
 
 FITS = [
     "qwen3-0.6b-base-lr100",
@@ -31,8 +31,10 @@ FITS = [
 class Fitting:
     """A marked job with its dataset, and the made-up training script."""
 
-    def __init__(self, tmp_path: Path, ledger: InMemoryLedger | None = None) -> None:
-        self.building = Building(tmp_path, ledger)
+    def __init__(
+        self, tmp_path: Path, ledger: InMemoryLedger | None = None, pages: Pages = page
+    ) -> None:
+        self.building = Building(tmp_path, ledger, pages)
         assert self.building.build() is None
         self.home = self.building.home
         self.script = MadeUpFit()

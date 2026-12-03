@@ -160,6 +160,7 @@ from lamplighter.app.screen_mark import MarkParts
 from lamplighter.app.screen_python import run_python
 from lamplighter.app.screen_survey import SurveyParts
 from lamplighter.app.screen_sweep import SweptStore, sweep_datasets
+from lamplighter.app.screen_test import ScreenTestParts
 from lamplighter.app.secrets import (
     ENV_KEY,
     KEY_IN_SHELL,
@@ -1259,6 +1260,7 @@ def _screen(args: argparse.Namespace) -> int:
         open_mark=lambda: open_mark(home),
         open_dataset=lambda: open_dataset(args.config, home),
         open_fit=lambda: open_fit(home),
+        open_test=lambda: open_test(home),
         sweep=lambda: asyncio.run(
             sweep_datasets(lambda: sweep_store(args.config), home)
         ),
@@ -1358,6 +1360,23 @@ def open_fit(home: Path) -> FitParts | Failure:
         run=run,
         ledger=FileLedger(Path(settings.dir) / "ledger.jsonl"),
         revision=code_revision(REPO_ROOT),
+        ids=SystemIds(),
+        out=sys.stdout,
+    )
+
+
+def open_test(home: Path) -> ScreenTestParts | Failure:
+    """Open what a test scores with, and the bench's ledger its row goes to."""
+    settings = load_bench_settings(BENCH / "bench.toml", Path.home())
+    if isinstance(settings, Failure):
+        return settings
+    clock = SystemClock()
+    return ScreenTestParts(
+        home=home,
+        server=training_server(home, clock),
+        ledger=FileLedger(Path(settings.dir) / "ledger.jsonl"),
+        revision=code_revision(REPO_ROOT),
+        clock=clock,
         ids=SystemIds(),
         out=sys.stdout,
     )

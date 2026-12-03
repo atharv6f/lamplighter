@@ -181,8 +181,20 @@ from lamplighter.core.screen_mark_values import (
     marked_families,
     marked_job,
 )
+from lamplighter.core.screen_numbers import (
+    FitOnValid,
+    ScoredResult,
+    Side,
+    ValidNumbers,
+    chosen_fit,
+    highest_negatives,
+    numbers_of_test,
+    pass_mark_met,
+    valid_numbers,
+)
 from lamplighter.core.screen_outside import read_outside
 from lamplighter.core.screen_results import TaintedResult, tainted_results
+from lamplighter.core.screen_scoring import Unscored, scored_results
 from lamplighter.core.screen_settings import (
     DEFAULT_SCREEN,
     MOST_CONCURRENCY,
@@ -195,6 +207,7 @@ from lamplighter.core.screen_settings import (
 )
 from lamplighter.core.screen_spent import spent_data
 from lamplighter.core.screen_text import WINDOW_CHARS, screen_prompt
+from lamplighter.core.screen_units import ResultRow
 from lamplighter.core.secret_shapes import secret_shape
 from lamplighter.core.sender import Sender, SenderParts
 from lamplighter.core.session_channels import SessionChannels
@@ -258,6 +271,18 @@ __all__ = [
     "CarrierInputs",
     "RunSpan",
     "ScreenJob",
+    "ScoredResult",
+    "FitOnValid",
+    "chosen_fit",
+    "Side",
+    "ValidNumbers",
+    "highest_negatives",
+    "numbers_of_test",
+    "pass_mark_met",
+    "valid_numbers",
+    "Unscored",
+    "scored_results",
+    "ResultRow",
     "Selected",
     "SurveyDay",
     "TaintedResult",

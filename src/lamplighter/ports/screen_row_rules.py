@@ -7,6 +7,7 @@ from lamplighter.ports.experiment_ledger import LedgerRow
 from lamplighter.ports.failure import Failure, FailureKind
 from lamplighter.ports.json_value import JsonValue
 from lamplighter.ports.screen_rows import (
+    SCREEN_ROWS,
     ScreenDatasetBody,
     ScreenDatasetRow,
     ScreenFitRow,
@@ -45,7 +46,8 @@ def screen_row_refused(rows: Sequence[LedgerRow], row: ScreenRow) -> Failure | N
     job; a dataset with no mark, or a second; a dataset or test whose
     job's dataset reuses test data any other tested job's dataset holds;
     a fit with no dataset, or not a fit of the mark, or a second of its
-    name; a test before every fit of the mark, or a second.
+    name; a test with no mark, or before every fit of the mark, or a
+    second.
     """
     mine: list[ScreenRow] = [
         r
@@ -57,6 +59,8 @@ def screen_row_refused(rows: Sequence[LedgerRow], row: ScreenRow) -> Failure | N
     ]
     if isinstance(row, ScreenMarkRow):
         return _mark_refused(rows, mine, row)
+    if isinstance(row, ScreenTestRow):
+        return screen_test_refused(rows, row.experiment)
     replaced = replaced_by(rows, row.experiment)
     if replaced is not None:
         return _refused(
@@ -65,9 +69,37 @@ def screen_row_refused(rows: Sequence[LedgerRow], row: ScreenRow) -> Failure | N
     mark = next((r for r in mine if isinstance(r, ScreenMarkRow)), None)
     if isinstance(row, ScreenDatasetRow):
         return _dataset_refused(rows, mine, mark, row)
-    if isinstance(row, ScreenFitRow):
-        return _fit_refused(mine, mark, row)
-    return _test_refused(rows, mine, mark, row)
+    return _fit_refused(mine, mark, row)
+
+
+def screen_test_refused(rows: Sequence[LedgerRow], job: str) -> Failure | None:
+    """Give why the job's test row may not follow these rows, or None.
+
+    In order: a replaced job; a dataset that reuses test data any other
+    tested job's dataset holds; a job with no mark; a fit of the mark with
+    no row; a second test. The test asks before it reads the test data,
+    so it never reads data whose row the book would refuse.
+    """
+    replaced = replaced_by(rows, job)
+    if replaced is not None:
+        return _refused("invalid_input", f"The job {job} was replaced by {replaced}.")
+    mine = [r for r in rows if isinstance(r, SCREEN_ROWS) and r.experiment == job]
+    dataset = next((r for r in mine if isinstance(r, ScreenDatasetRow)), None)
+    if dataset is not None:
+        # Checked again here, since two jobs may each build their dataset
+        # before either is tested.
+        reused = _reuse_refused(rows, job, dataset.body)
+        if reused is not None:
+            return reused
+    mark = next((r for r in mine if isinstance(r, ScreenMarkRow)), None)
+    if mark is None:
+        return _refused("invalid_input", f"The job {job} has no mark.")
+    fitted = {r.body.fit for r in mine if isinstance(r, ScreenFitRow)}
+    if not _fit_names(mark) <= fitted:
+        return _refused("invalid_input", "Every fit of the mark needs its fit row.")
+    if any(isinstance(r, ScreenTestRow) for r in mine):
+        return _refused("conflict", f"The job {job} has its test.")
+    return None
 
 
 def _mark_refused(
@@ -109,27 +141,6 @@ def _fit_refused(
         return _refused("invalid_input", f"The mark names no fit {row.body.fit}.")
     if any(isinstance(r, ScreenFitRow) and r.body.fit == row.body.fit for r in mine):
         return _refused("conflict", f"The fit {row.body.fit} is in the book.")
-    return None
-
-
-def _test_refused(
-    rows: Sequence[LedgerRow],
-    mine: Sequence[ScreenRow],
-    mark: ScreenMarkRow | None,
-    row: ScreenTestRow,
-) -> Failure | None:
-    dataset = next((r for r in mine if isinstance(r, ScreenDatasetRow)), None)
-    if dataset is not None:
-        # Checked again here, since two jobs may each build their dataset
-        # before either is tested.
-        reused = _reuse_refused(rows, row.experiment, dataset.body)
-        if reused is not None:
-            return reused
-    fitted = {r.body.fit for r in mine if isinstance(r, ScreenFitRow)}
-    if mark is None or not _fit_names(mark) <= fitted:
-        return _refused("invalid_input", "Every fit of the mark needs its fit row.")
-    if any(isinstance(r, ScreenTestRow) for r in mine):
-        return _refused("conflict", f"The job {row.experiment} has its test.")
     return None
 
 

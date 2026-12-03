@@ -104,6 +104,26 @@ class ScreenNumbers:
     distinct_scores: int
 
 
+@dataclass(frozen=True, slots=True)
+class FitOnValid:
+    """A fit by its name, its valid recall, its base's bytes and its learning rate."""
+
+    name: str
+    recall_ppm: int
+    base_bytes: int
+    learning_rate_ppm: int
+
+
+def chosen_fit(fits: Sequence[FitOnValid]) -> str:
+    """Give the fit with the highest valid recall, by its name.
+
+    On a tie, the smaller base, then the lower learning rate. Raises
+    ValueError when there is no fit.
+    """
+    best = min(fits, key=lambda f: (-f.recall_ppm, f.base_bytes, f.learning_rate_ppm))
+    return best.name
+
+
 def valid_numbers(results: Sequence[ScoredResult], job: ScreenJob) -> ValidNumbers:
     """Give a screen's umbrella threshold over the valid carriers, and its numbers."""
     threshold = _threshold(results, job)
