@@ -348,6 +348,8 @@ def test_each_job_starts_after_a_sweep_for_the_config_it_runs(bench: Bench) -> N
         (1, 1),
         (steps, 2),
     ]
+    # What a sweep could not remove is said where the run's errors go.
+    assert all(errors is bench.errors for errors in bench.swept_errors)
 
 
 def test_a_checkout_that_changes_during_a_run_set_is_not_written(bench: Bench) -> None:

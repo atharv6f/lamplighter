@@ -191,10 +191,13 @@ class Bench:
         self.errors = io.StringIO()
         # The config each sweep was given, and how many jobs had run then.
         self.swept: list[tuple[Config, int]] = []
+        # The stream each sweep was given to say what it could not remove.
+        # A caller such as the loop's try hands the bench its own.
+        self.swept_errors: list[TextIO] = []
 
     async def _sweep(self, config: Config, errors: TextIO) -> None:
-        assert errors is self.errors
         self.swept.append((config, len(self.jobs.jobs)))
+        self.swept_errors.append(errors)
 
     def parts(self) -> BenchParts:
         settings = BenchSettings(str(self.folder), "/usr/bin:/bin", 30_000_000, 4)
