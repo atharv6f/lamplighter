@@ -10,13 +10,14 @@ import argparse
 import asyncio
 import contextlib
 import os
-from collections.abc import Callable
+import signal
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TextIO
 
 from lamplighter.adapters.socket_terminal import SOCKET_FILE
-from lamplighter.app.chat import LOCK_HELD, Stores
+from lamplighter.app.chat import LOCK_HELD, Connectors, Stores
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.socket_client import VERSION, read_frame, write_frame
 from lamplighter.core import (
@@ -30,6 +31,8 @@ from lamplighter.core import (
 )
 from lamplighter.ports import BlobStore, Clock, Failure, JsonValue, Undoer, is_id
 
+# The signals that end the command at once: the terminal closed, or a `kill`.
+_ENDINGS = (signal.SIGHUP, signal.SIGTERM)
 YES = "yes"
 NOTHING_UNDONE = "Nothing was undone."
 # Every path of an item is listed up to this many, unless you ask for all.
@@ -47,13 +50,16 @@ class UndoParts:
     The store and the undoer are given as functions, because the store is
     opened only once its folder is locked, and the undoer reads its copies
     from the store's blobs. The undoer is refused when the work folder
-    cannot be opened. `ask` reads the line you type. `frame_bytes` is the
-    longest frame the service may send.
+    cannot be opened. `connectors` builds the sessions to your connectors
+    that an undo of a connector change calls, only when the command runs
+    alone. `ask` reads the line you type. `frame_bytes` is the longest
+    frame the service may send.
     """
 
     store_dir: Path
     open_stores: Callable[[Path], Stores | Failure]
     undoer: Callable[[BlobStore], Undoer | Failure]
+    connectors: Callable[[], Connectors]
     clock: Clock
     ask: Callable[[], str]
     out: TextIO
@@ -98,11 +104,18 @@ def undo_command(args: argparse.Namespace, parts: UndoParts) -> int:
             undoer = parts.undoer(stores.blobs)
             if isinstance(undoer, Failure):
                 return _refused(undoer.message, parts)
+            connectors = parts.connectors()
             deps = UndoDeps(
-                stores.log, stores.ledger, stores.blobs, parts.clock, undoer
+                stores.log,
+                stores.ledger,
+                stores.blobs,
+                parts.clock,
+                undoer,
+                connectors.compensator,
             )
             most = None if args.all else MOST_PATHS_SHOWN
-            return asyncio.run(_undo(args.session, scope, most, deps, parts))
+            undo = _undo(args.session, scope, most, deps, parts)
+            return asyncio.run(_closing(undo, connectors))
         finally:
             stores.close()
     finally:
@@ -193,6 +206,34 @@ def scope_of(run: int | None, and_later: bool, effect: int | None) -> UndoScope 
     if run is None:
         return "Name the run to undo, as the footer of its reply does."
     return UndoScope(run=run, and_later=and_later, effect_id=None)
+
+
+async def _closing(undo: Awaitable[int], connectors: Connectors) -> int:
+    """Run the undo, then end its connector sessions, in the loop they ran in.
+
+    A local server's program is in a session of its own, with its token in
+    its environment, so nothing else would end it. The terminal closing, a
+    `kill`, or a second Ctrl-C that cuts the clean end short kills it.
+    """
+    # The loop's end takes these handlers off again.
+    loop = asyncio.get_running_loop()
+    for ending in _ENDINGS:
+        loop.add_signal_handler(ending, _ended_by, ending, connectors)
+    try:
+        return await undo
+    finally:
+        try:
+            await connectors.close()
+        except BaseException:
+            connectors.kill()
+            raise
+
+
+def _ended_by(ending: signal.Signals, connectors: Connectors) -> None:
+    # Leaving here is the same as a kill: the next undo carries on from
+    # what is saved.
+    connectors.kill()
+    os._exit(128 + ending)
 
 
 async def _undo(

@@ -275,7 +275,8 @@ class RunView:
     `unscreened` are the session's tainting results that no model has seen
     and the screen has not read, oldest first.
     `run_number` is the open run's place among the session's runs, counted
-    from 1, as the footer and `undo` name it.
+    from 1, as the footer and `undo` name it. `portable_config_id` is the
+    stored config the open run started on, as its `run_started` saved it.
 
     `parent_session` is the session of the run whose call started this
     session, when it is a sub-run's child, and None otherwise.
@@ -301,6 +302,7 @@ class RunView:
     run_id: str | None = None
     run_number: int = 0
     config_id: str | None = None
+    portable_config_id: str | None = None
     step: int = 0
     used_ms: int = 0
     used_tokens: int = 0
@@ -414,6 +416,7 @@ def _run_view(
 ) -> RunView:
     first = run[0]
     config_id = first.payload.get("config_id")
+    portable = first.payload.get("portable_config_id")
     tally = _Tally(
         run_id=first.run_id or "",
         config_id=config_id if isinstance(config_id, str) else None,
@@ -439,6 +442,7 @@ def _run_view(
         unscreened=base.unscreened,
         run_id=tally.run_id,
         config_id=tally.config_id,
+        portable_config_id=portable if isinstance(portable, str) else None,
         step=tally.step,
         used_ms=tally.used_ms,
         used_tokens=tally.used_tokens,
