@@ -11,7 +11,12 @@ import httpx
 import pytest
 
 from lamplighter.adapters import FakeBroker
-from lamplighter.adapters.mcp import LiveTools, McpToolProvider, ServerLink
+from lamplighter.adapters.mcp import (
+    LiveTools,
+    McpCompensator,
+    McpToolProvider,
+    ServerLink,
+)
 from lamplighter.adapters.mcp.server_link import CHECK_EVERY_SECONDS
 from lamplighter.adapters.mcp_http import HttpTransport
 from lamplighter.adapters.mcp_wire import MODERN, SessionFailure
@@ -130,6 +135,9 @@ class Built:
             "0",
         )
         self.provider = McpToolProvider(
+            [record], {"notes": self.link}, self.broker, self.clock
+        )
+        self.compensator = McpCompensator(
             [record], {"notes": self.link}, self.broker, self.clock
         )
 

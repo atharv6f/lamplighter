@@ -9,7 +9,6 @@ import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
-from pathlib import Path
 
 from lamplighter.adapters.broker import (
     OAuthBroker,
@@ -27,6 +26,7 @@ from lamplighter.app.connector_file import (
     MappingFile,
     mapping_bytes,
     read_mapping,
+    server_names,
 )
 from lamplighter.app.connector_review import LinkFor, listed_tools
 from lamplighter.core import escaped
@@ -83,7 +83,7 @@ def folder_servers(own_dir: str, limits: FileLimits) -> FolderServers:
     """Read each file of your connectors folder for what the broker needs."""
     signed: dict[str, ServerSignIn] = {}
     unread: list[str] = []
-    for server in _servers(own_dir):
+    for server in server_names(own_dir):
         # A file not named as a server is never read, and no sign-in of it
         # can be saved.
         if SERVER_NAME.fullmatch(server) is None:
@@ -144,7 +144,7 @@ async def sign_out_command(server: str, parts: ConnectorParts) -> int:
 
 async def list_command(parts: ConnectorParts) -> int:
     """Print one line for each server file: its state, its sets and its rows."""
-    servers = _servers(parts.own_dir)
+    servers = server_names(parts.own_dir)
     if not servers:
         parts.say("There are no files in your connectors folder.")
         return 0
@@ -158,7 +158,7 @@ async def check_command(parts: ConnectorParts) -> int:
 
     Nothing is sent but a listing of the tools and a refresh.
     """
-    servers = _servers(parts.own_dir)
+    servers = server_names(parts.own_dir)
     if not servers:
         parts.say("There are no files in your connectors folder.")
         return 0
@@ -270,14 +270,6 @@ async def _refused_without(mapping: MappingFile, parts: ConnectorParts) -> bool:
     link = parts.link_for(mapping.server, mapping.transport, mapping.sign_in, {})
     live = await listed_tools(link, mapping, None)
     return isinstance(live, SessionFailure) and live.kind == "sign_in_needed"
-
-
-def _servers(own_dir: str) -> list[str]:
-    """Give the server of each file in your connectors folder, by name."""
-    folder = Path(own_dir) / "connectors"
-    if not folder.is_dir():
-        return []
-    return sorted(path.stem for path in folder.glob("*.toml"))
 
 
 async def _listed_line(server: str, parts: ConnectorParts) -> str:

@@ -4,7 +4,9 @@ import asyncio
 import dataclasses
 import io
 import sys
+from collections.abc import Callable
 from pathlib import Path
+from typing import cast
 
 import pytest
 
@@ -25,7 +27,13 @@ from lamplighter.app.chat import ChatParts, listed, run_spec
 from lamplighter.app.child_tools import OpenChild, OpenedChild, by_kind
 from lamplighter.app.children import session_children
 from lamplighter.app.config import Config, load_config
-from lamplighter.app.main import main, reader_place, reader_tools, sweep_leftovers
+from lamplighter.app.main import (
+    config_readers,
+    main,
+    reader_place,
+    reader_tools,
+    sweep_leftovers,
+)
 from lamplighter.app.run_offers import Offers, offers_of
 from lamplighter.core import SubRunSettings
 from lamplighter.ports import ChildStart, Failure, ToolResult
@@ -193,6 +201,25 @@ def test_a_reader_is_built_for_the_site_its_start_names(tmp_path: Path) -> None:
     assert said.message == "The settings have no site named bank."
 
 
+def test_each_config_gets_a_reader_of_its_own_sites(tmp_path: Path) -> None:
+    place = reader_place(
+        browser_of(tmp_path), FakeSecrets({}), tmp_path / "store", SystemClock()
+    )
+    readers = config_readers(place)
+    # A stored config with another browser section is read by its own sites.
+    other = BROWSER.replace("[browser.sites.docs]", "[browser.sites.wiki]")
+    config = read(tmp_path / "other", GOOD + other)
+    reader = readers(config)
+    assert reader is not None
+    assert tool_names(opened_by(reader, start("wiki"))) != []
+    said = opened_by(reader, start("docs"))
+    assert isinstance(said, Failure)
+    assert said.message == "The settings have no site named docs."
+    # A config with no browser gets none, and so does any with no place.
+    assert readers(read(tmp_path / "none", GOOD)) is None
+    assert config_readers(None)(config) is None
+
+
 def test_a_readers_site_limits_what_its_open_may_reach(tmp_path: Path) -> None:
     place = reader_place(
         browser_of(tmp_path), FakeSecrets({}), tmp_path / "store", SystemClock()
@@ -288,7 +315,7 @@ def test_a_chat_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, browser: str, moves: list[str]
 ) -> None:
     made: list[str] = []
-    given: list[ChatParts] = []
+    given: list[tuple[Config, ChatParts]] = []
 
     async def sweep(*args: object) -> Swept:
         made.append("sweep")
@@ -298,7 +325,7 @@ def test_a_chat_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
         config: Config, session: object, parts: ChatParts, *rest: object
     ) -> int:
         made.append("chat")
-        given.append(parts)
+        given.append((config, parts))
         return 0
 
     monkeypatch.setattr(main_module, "sweep_browsers", sweep)
@@ -311,8 +338,9 @@ def test_a_chat_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
     finally:
         nothing.close()
     assert made == moves
-    [parts] = given
-    assert (parts.reader is not None) == bool(browser)
+    # The config the chat runs is given a reader only when it has a browser.
+    [(config, parts)] = given
+    assert (parts.reader(config) is not None) == bool(browser)
 
 
 @pytest.mark.parametrize(
@@ -323,7 +351,7 @@ def test_a_service_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, browser: str, moves: list[str]
 ) -> None:
     made: list[str] = []
-    readers: list[object] = []
+    readers: list[tuple[Config, Callable[[Config], object]]] = []
 
     async def sweep(*args: object) -> Swept:
         made.append("sweep")
@@ -331,7 +359,9 @@ def test_a_service_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
 
     def no_parts(*args: object) -> object:
         made.append("parts")
-        readers.append(args[-1])
+        readers.append(
+            cast(tuple[Config, Callable[[Config], object]], (args[0], args[-1]))
+        )
         return None
 
     def no_serve(*args: object) -> int:
@@ -354,5 +384,5 @@ def test_a_service_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
     command = ["--config", str(settings), "service", "run"]
     assert main(command, keychain_with_key()) == 0
     assert made == moves
-    [reader] = readers
-    assert (reader is not None) == bool(browser)
+    [(config, reader)] = readers
+    assert (reader(config) is not None) == bool(browser)

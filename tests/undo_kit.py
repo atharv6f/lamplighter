@@ -17,12 +17,19 @@ from lamplighter.adapters.builtin_tools import BuiltinUndoer, FolderCopies
 from lamplighter.core import Deps
 from lamplighter.core.run_view import view_of
 from lamplighter.core.undo_pending import PendingUndo
-from lamplighter.core.undo_plan import UndoPlan, UndoScope, undo_plan, undo_scope
+from lamplighter.core.undo_plan import (
+    UndoPlan,
+    UndoScope,
+    undo_plan,
+    undo_scope,
+    unsure_undos,
+)
 from lamplighter.core.undo_step import UndoDeps, finish_undo, save_undo, undo_deps
 from lamplighter.ports import (
     Action,
     BlobHandle,
     ChangeSet,
+    Compensator,
     Effect,
     EffectResult,
     Entry,
@@ -60,10 +67,11 @@ class Undoing:
     undoer: Undoer
     history: History = field(default_factory=History)
     commands: int = 0
+    compensator: Compensator | None = None
 
     @property
     def deps(self) -> Deps:
-        return replace(self.loop.deps, undoer=self.undoer)
+        return replace(self.loop.deps, undoer=self.undoer, compensator=self.compensator)
 
     @property
     def undo_deps(self) -> UndoDeps:
@@ -126,7 +134,8 @@ class Undoing:
             changes[effect.effect_id] = change_set
         now = run(self.undoer.now())
         assert isinstance(now, dict), now
-        return undo_plan(SESSION, scope, effects, changes, now)
+        unsure = unsure_undos(self.rows())
+        return undo_plan(SESSION, scope, effects, changes, now, unsure)
 
     def events(self) -> tuple[Event, ...]:
         return run(self.loop.events(SESSION))
