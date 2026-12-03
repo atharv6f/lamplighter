@@ -62,20 +62,24 @@ class Saved:
         assert not isinstance(read, Failure), read
         return read
 
-    def deps(self, health: Mapping[str, HealthCheck]) -> Deps:
+    def deps(
+        self,
+        health: Mapping[str, HealthCheck],
+        clients: tuple[str, ...] = (LOCAL, FRONTIER),
+    ) -> Deps:
         model = ModelByRequest(lambda request: pytest.fail("no model is called"))
         made = in_memory(model).deps
-        return dataclasses.replace(
-            made, log=self.log, models={LOCAL: model, FRONTIER: model}, health=health
-        )
+        models = {name: model for name in clients}
+        return dataclasses.replace(made, log=self.log, models=models, health=health)
 
     def step(
         self,
         spec: RunSpec = LADDER,
         health: Mapping[str, HealthCheck] | None = None,
         given: Signal | None = None,
+        clients: tuple[str, ...] = (LOCAL, FRONTIER),
     ) -> Choice | Keep | NoModel | Failure:
-        deps = self.deps(health or {})
+        deps = self.deps(health or {}, clients)
         return asyncio.run(route_step(SESSION, self.view(), spec, deps, given))
 
     def choices(self) -> list[dict[str, Any]]:
@@ -118,6 +122,24 @@ def test_a_model_that_is_down_is_skipped_and_its_answer_saved() -> None:
     answer = saved.step(health={LOCAL: SteeredHealth(HELD)})
     assert answer == Choice("default", FRONTIER, 1, "skipped")
     assert saved.choices()[-1]["health"] == {LOCAL: "fatal", FRONTIER: "not_asked"}
+
+
+def test_a_model_with_no_client_is_skipped_as_down_and_saved_so() -> None:
+    saved = Saved(started())
+    answer = saved.step(health={LOCAL: SteeredHealth()}, clients=(FRONTIER,))
+    assert answer == Choice("default", FRONTIER, 1, "skipped")
+    assert saved.choices()[-1]["health"] == {LOCAL: "no_client", FRONTIER: "not_asked"}
+    assert isinstance(Saved(started()).step(clients=()), NoModel)
+
+
+def test_a_run_kept_on_a_model_with_no_client_is_given_no_model() -> None:
+    # As when a process started with no key carries on a run on the API.
+    history = started()
+    history.chose(FRONTIER, 1)
+    saved = Saved(history)
+    before = saved.events()
+    assert saved.step(clients=(LOCAL,)) == NoModel("default", (FRONTIER,))
+    assert saved.events() == before
 
 
 def test_a_session_too_large_for_the_local_window_starts_above_it() -> None:

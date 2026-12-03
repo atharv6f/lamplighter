@@ -14,6 +14,7 @@ import dataclasses
 import hashlib
 from collections.abc import Mapping
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, cast
 
 from lamplighter.adapters.builtin_tools import ToolSettings, builtin_entries
@@ -26,6 +27,7 @@ from lamplighter.app.config import (
     check_run,
     check_sub_runs,
     check_tool_ranges,
+    load_config,
 )
 from lamplighter.app.hidden_text import hidden_in
 from lamplighter.app.model_settings import (
@@ -120,6 +122,28 @@ def config_record(config: Config) -> JsonObject:
         "skills": {skill.name: _skill_files(skill) for skill in own.skills},
         "tool_descriptions": dict(own.tool_descriptions),
     }
+
+
+@dataclass(frozen=True, slots=True)
+class Draft:
+    """Your draft's record, and each line of what reading your own folder left out."""
+
+    record: JsonObject
+    left_out: tuple[str, ...]
+
+
+def read_draft(settings: Path) -> Draft | str:
+    """Read your draft: the settings file and your own folder.
+
+    It gives why they do not load, in words, when they do not. A skill or
+    tool description that the reading left out is not in the record, and
+    `left_out` says why each was.
+    """
+    try:
+        config = load_config(settings)
+    except ValueError as error:
+        return str(error)
+    return Draft(config_record(config), tuple(config.own.refused))
 
 
 def refused_config(record: JsonObject) -> Failure | None:

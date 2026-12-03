@@ -8,6 +8,7 @@ from dataclasses import dataclass
 
 from lamplighter.core import (
     ContextSettings,
+    GrantedSet,
     MemorySettings,
     NamedModel,
     PolicySettings,
@@ -131,9 +132,9 @@ MEMORY = MemorySettings(
 )
 SUB_RUNS = SubRunSettings(max_per_run=4)
 OFFERED = ("explore",)
-# Worked out once from the saved JSON text of the thirteen, checked by running
-# sha256sum on that text, and pinned here, so a change to how the id is
-# made shows up as a change to this value.
+# Worked out once from the saved JSON text of the thirteen, with no connector
+# sets, checked by running sha256sum on that text, and pinned here, so a
+# change to how the id is made shows up as a change to this value.
 PINNED = "2237049e93c3c2e9e57085f0bba69fa8472d948d5feff01965e4ed75ff642790"
 
 
@@ -149,6 +150,8 @@ def made(
     own_files: tuple[tuple[str, str], ...] = OWN_FILES,
     policy: PolicySettings = POLICY,
     memory: MemorySettings = MEMORY,
+    connector_sets: tuple[GrantedSet, ...] = (),
+    preloaded_sets: tuple[str, ...] = (),
     sub_runs: SubRunSettings = SUB_RUNS,
     offered: tuple[str, ...] = OFFERED,
 ) -> str:
@@ -164,6 +167,8 @@ def made(
         own_files,
         policy,
         memory,
+        connector_sets,
+        preloaded_sets,
         sub_runs,
         offered,
     )
@@ -266,6 +271,23 @@ def memories_changed() -> list[MemorySettings]:
     ]
 
 
+NOTES = GrantedSet("notes", "Tools of notes.", ("notes__add", "notes__find"))
+
+
+def sets_changed() -> list[tuple[GrantedSet, ...]]:
+    """Give made-up connector sets, each a change from the one before or from none.
+
+    No sets gives the pinned id, since a run with none leaves the part out.
+    """
+    find = GrantedSet("notes.find", "Find notes.", ("notes__find",))
+    return [
+        (NOTES,),
+        (dataclasses.replace(NOTES, about="Made-up notes."),),
+        (dataclasses.replace(NOTES, tools=("notes__find",)),),
+        (dataclasses.replace(NOTES, tools=("notes__add",)), find),
+    ]
+
+
 def test_a_change_to_any_of_the_thirteen_gives_another_id() -> None:
     changed = [
         *(made(models=models) for models in models_changed()),
@@ -298,6 +320,8 @@ def test_a_change_to_any_of_the_thirteen_gives_another_id() -> None:
         made(sub_runs=SubRunSettings(max_per_run=3)),
         made(offered=()),
         made(offered=("explore", "read_pages")),
+        *(made(connector_sets=sets) for sets in sets_changed()),
+        made(connector_sets=(NOTES,), preloaded_sets=("notes",)),
     ]
     assert made() not in changed
     assert len(set(changed)) == len(changed)
