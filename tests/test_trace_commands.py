@@ -343,7 +343,7 @@ def test_the_report_ends_with_each_connector_server_that_needs_you(
     (folder / "notes.toml").write_text(HTTP_FILE)
     argv = ["--config", settings(tmp_path), "report", "--day", "2026-11-26"]
     assert main(argv, secrets=FakeSecrets({})) == 0
-    assert capsys.readouterr().out.splitlines()[-3:] == [
+    assert before_the_loop(capsys.readouterr().out)[-3:] == [
         "Memory: none",
         "Connectors:",
         "  notes is held back until you review it: lamplighter connectors review notes",
@@ -359,10 +359,10 @@ def test_the_report_reads_each_sign_in_through_the_secrets_it_is_given(
     saved(tmp_path, made_up_day().events)
     argv = ["--config", settings(tmp_path), "report", "--day", "2026-11-26"]
     assert main(argv, secrets=commands.secrets) == 0
-    assert capsys.readouterr().out.splitlines()[-1] == "Connectors: none"
+    assert before_the_loop(capsys.readouterr().out)[-1] == "Connectors: none"
     # The same store with no sign-in in the secrets given.
     assert main(argv, secrets=FakeSecrets({})) == 0
-    assert capsys.readouterr().out.splitlines()[-2:] == [
+    assert before_the_loop(capsys.readouterr().out)[-2:] == [
         "Connectors:",
         "  notes needs a sign-in: lamplighter connectors sign-in notes",
     ]
@@ -378,8 +378,14 @@ def test_a_folder_with_no_file_named_as_a_server_sets_none_up(
     (folder / "Bad Name.toml").write_text(HTTP_FILE)
     argv = ["--config", settings(tmp_path), "report", "--day", "2026-11-26"]
     assert main(argv, secrets=FakeSecrets({})) == 0
-    assert capsys.readouterr().out.splitlines()[-1] == "Memory: none"
+    assert before_the_loop(capsys.readouterr().out)[-1] == "Memory: none"
     assert bench.is_dir()
+
+
+def before_the_loop(out: str) -> list[str]:
+    """Give the report's lines before the loop's section, which always ends it."""
+    lines = out.splitlines()
+    return lines[: lines.index("Loop:")]
 
 
 def connector_report(
