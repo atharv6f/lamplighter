@@ -25,6 +25,7 @@ from lamplighter.app.screen_commands import (
 )
 from lamplighter.app.screen_dataset_job import DatasetParts
 from lamplighter.app.screen_fit import FitParts
+from lamplighter.app.screen_forget import ForgetParts
 from lamplighter.app.screen_mark import MarkParts
 from lamplighter.app.screen_python import run_python
 from lamplighter.app.screen_survey import SurveyParts
@@ -97,6 +98,10 @@ def no_screens() -> Screens | Failure:
     raise AssertionError("no test here reads the store's configs but its own")
 
 
+def no_forget() -> ForgetParts | Failure:
+    raise AssertionError("no test here forgets an adapter but through its own parts")
+
+
 def made_up_parts(
     tmp_path: Path, uv: Recorded | None = None
 ) -> tuple[ScreenParts, io.StringIO, io.StringIO]:
@@ -114,6 +119,7 @@ def made_up_parts(
         open_fit=no_fit,
         open_test=no_test,
         read_screens=no_screens,
+        open_forget=no_forget,
         sweep=lambda: None,
         clock=FakeClock(),
         out=out,

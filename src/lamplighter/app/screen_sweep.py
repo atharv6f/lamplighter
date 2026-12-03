@@ -42,16 +42,17 @@ async def sweep_datasets(open_store: OpenStore, home: Path) -> Failure | None:
 
     Call it only while holding the screen's lock. `tmp/` is emptied too,
     since only a kill leaves anything there, and it may hold copies of a
-    dataset's rows. The store is opened only when there is a dataset to
-    check. A store failure, or a dataset read from another store than the
-    one opened, deletes nothing. A dataset's bench trials are not read:
-    they are no sessions of yours.
+    dataset's rows, and so is an adapter a forget was killed deleting.
+    The store is opened only when there is a dataset to check. A store
+    failure, or a dataset read from another store than the one opened,
+    deletes nothing. A dataset's bench trials are not read: they are no
+    sessions of yours.
     """
     remove_leftovers(home / "tmp", ())
     datasets = home / "datasets"
-    for left in datasets.glob("*.tmp"):
-        # Left by a kill after a dataset was renamed to be deleted, or
-        # while one was written.
+    # Left by a kill after a dataset or an adapter was renamed to be
+    # deleted, or while a dataset was written.
+    for left in (*datasets.glob("*.tmp"), *(home / "adapters").glob("*.tmp")):
         remove_entry(left)
     folders = _folders(datasets)
     if not folders:

@@ -155,6 +155,7 @@ from lamplighter.app.screen_dataset_job import DatasetParts
 from lamplighter.app.screen_env import run_uv
 from lamplighter.app.screen_fit import FitParts
 from lamplighter.app.screen_fit_run import RunParts
+from lamplighter.app.screen_forget import ForgetParts
 from lamplighter.app.screen_inputs import InputSources
 from lamplighter.app.screen_mark import MarkParts
 from lamplighter.app.screen_python import run_python
@@ -1263,6 +1264,7 @@ def _screen(args: argparse.Namespace) -> int:
         open_fit=lambda: open_fit(home),
         open_test=lambda: open_test(home),
         read_screens=lambda: read_screens(args.config),
+        open_forget=lambda: open_forget(args.config, home),
         sweep=lambda: asyncio.run(
             sweep_datasets(lambda: sweep_store(args.config), home)
         ),
@@ -1363,6 +1365,21 @@ def open_fit(home: Path) -> FitParts | Failure:
         ledger=FileLedger(Path(settings.dir) / "ledger.jsonl"),
         revision=code_revision(REPO_ROOT),
         ids=SystemIds(),
+        out=sys.stdout,
+    )
+
+
+def open_forget(settings: Path, home: Path) -> ForgetParts | Failure:
+    """Open what a forget reads: the rollout, its configs and the bench's ledger."""
+    bench = load_bench_settings(BENCH / "bench.toml", Path.home())
+    if isinstance(bench, Failure):
+        return bench
+    place = read_place(settings)
+    return ForgetParts(
+        home=home,
+        rollout=rollout_ledger(place.store.dir),
+        configs=config_store(place.store.dir),
+        ledger=FileLedger(Path(bench.dir) / "ledger.jsonl"),
         out=sys.stdout,
     )
 

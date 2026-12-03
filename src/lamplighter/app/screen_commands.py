@@ -15,6 +15,7 @@ from lamplighter.app.screen_env import RunUv, make_env
 from lamplighter.app.screen_fit import FitParts, fit_job
 from lamplighter.app.screen_fit_check import CheckParts, fit_check
 from lamplighter.app.screen_fit_run import RunParts
+from lamplighter.app.screen_forget import ForgetParts, forget_adapter
 from lamplighter.app.screen_mark import MarkParts, MarkRequest, mark_job
 from lamplighter.app.screen_python import RunPython
 from lamplighter.app.screen_survey import SurveyParts, survey
@@ -37,6 +38,8 @@ type OpenDataset = Callable[[], tuple[DatasetParts, Callable[[], None]] | Failur
 type OpenFit = Callable[[], FitParts | Failure]
 # Opens the bench's ledger and the rest a test takes.
 type OpenTest = Callable[[], ScreenTestParts | Failure]
+# Opens the rollout, the configs and the bench's ledger a forget reads.
+type OpenForget = Callable[[], ForgetParts | Failure]
 # Gives the active config's screen and the candidate's in rollout.
 type ReadScreens = Callable[[], Screens | Failure]
 # Sweeps the screen's datasets against your store.
@@ -55,8 +58,8 @@ class ScreenParts:
     dataset`, for the same reason. `open_mark`, `open_fit` and
     `open_test` are called only by `screen mark`, `screen fit` and
     `screen test`, since they read the bench's settings, and
-    `read_screens` only by `screen field`, since it reads your store's
-    configs.
+    `read_screens` and `open_forget` only by `screen field` and `screen
+    forget`, since they read your store's configs.
     """
 
     home: Path
@@ -71,6 +74,7 @@ class ScreenParts:
     open_fit: OpenFit
     open_test: OpenTest
     read_screens: ReadScreens
+    open_forget: OpenForget
     sweep: Sweep
     clock: Clock
     out: TextIO
@@ -111,6 +115,10 @@ def add_screen_parts(screen: argparse.ArgumentParser) -> None:
     base_add.add_argument("name")
     base_add.add_argument("--repo", required=True)
     base_add.add_argument("--revision", required=True)
+    forget = actions.add_parser(
+        "forget", help="remove an adapter no config in use and no untested job needs"
+    )
+    forget.add_argument("adapter")
     field = actions.add_parser(
         "field", help="print the line a service's screen server starts with, or off"
     )
@@ -189,11 +197,20 @@ def _locked_command(args: argparse.Namespace, parts: ScreenParts) -> int:
         return _fit_checked(args.dataset, parts)
     if args.action == "test":
         return _tested(args.job, parts)
+    if args.action == "forget":
+        return _forgotten(args.adapter, parts)
     added = add_outside(args.file, parts.home / "outside")
     if isinstance(added, Failure):
         return _printed_failure(added, parts.errors)
     print(added, file=parts.out)
     return 0
+
+
+def _forgotten(adapter: str, parts: ScreenParts) -> int:
+    opened = parts.open_forget()
+    if isinstance(opened, Failure):
+        return _printed_failure(opened, parts.errors)
+    return _printed_failure(asyncio.run(forget_adapter(adapter, opened)), parts.errors)
 
 
 def _fielded(serving: Serving, parts: ScreenParts) -> int:
