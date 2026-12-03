@@ -20,6 +20,7 @@ from lamplighter.app.bench_commands import plan_experiment
 from lamplighter.app.bench_parts import task_view
 from lamplighter.app.bench_run import run_experiment
 from lamplighter.app.bench_settings import read_rollout_rule
+from lamplighter.app.gate_screen import decision_facts, gate_screen
 from lamplighter.app.loop_parts import LoopParts
 from lamplighter.app.loop_settings import (
     MICRO_DOLLARS,
@@ -44,6 +45,7 @@ from lamplighter.ports import (
     DecisionRow,
     Failure,
     GatePassedMove,
+    GateScreen,
     GateSide,
     LedgerRow,
     MoveRow,
@@ -56,6 +58,8 @@ from lamplighter.ports import (
     from_plain,
     from_stored,
     rollout_state,
+    screen_decision_fault,
+    screen_gate_fault,
     utc_text,
 )
 
@@ -65,6 +69,9 @@ ROOM_NEEDED = 4
 SHOWN = 12
 # How much of the code revision an experiment's name holds.
 _REVISION_CHARS = 8
+# The version of the gate pass row this code writes: it may keep the
+# screen's facts.
+_GATE_PASS_VERSION = 2
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,8 +91,9 @@ class _Read:
 
 @dataclass(frozen=True, slots=True)
 class _Try:
-    # The candidate on its way, the config it is measured against, and the
-    # names of its two experiments.
+    # The candidate on its way, the config it is measured against, the
+    # names of its two experiments, and whether it changes the screen,
+    # whose pass is judged by the screen's own rule.
     candidate: str
     active: str
     revision: str
@@ -93,6 +101,7 @@ class _Try:
     groups: Mapping[str, str]
     dev: str
     held_out: str
+    changes_screen: bool
 
 
 async def try_candidate(parts: LoopParts, named: str) -> int:
@@ -105,7 +114,8 @@ async def try_candidate(parts: LoopParts, named: str) -> int:
     that the guard lets through on both sets, it appends the
     `gate_passed` move, and the rollout starts. A reject, an inconclusive
     held-out set, or the guard stops it with the outcome said: the command
-    did its job, so the exit code is 0.
+    did its job, so the exit code is 0. A change to `[screen]` is judged
+    by the screen's rule instead, which needs no keep.
     """
     revision = parts.bench.revision()
     chosen = await _chosen(parts, named, revision)
@@ -114,6 +124,8 @@ async def try_candidate(parts: LoopParts, named: str) -> int:
     dev = await _step(parts, chosen, chosen.dev, "dev")
     if isinstance(dev, int):
         return dev
+    if chosen.changes_screen:
+        return await _screen_try(parts, chosen, dev)
     if dev.outcome == "reject" or dev.guard_down >= chosen.rule.guard_margin:
         # The guard is read on both sets, so a dev set that lost guarded
         # passes stops before the held-out set is used up on it.
@@ -123,7 +135,40 @@ async def try_candidate(parts: LoopParts, named: str) -> int:
         return held_out
     if held_out.outcome != "keep" or held_out.guard_down >= chosen.rule.guard_margin:
         return _stopped(parts, chosen, held_out)
-    return await _passed(parts, chosen, dev, held_out)
+    return await _passed(parts, chosen, _gate_body(chosen, dev, held_out, None))
+
+
+async def _screen_try(parts: LoopParts, chosen: _Try, dev: GateSide) -> int:
+    # The dev decision is judged first, so a dev set that did not finish,
+    # or came out worse, does not use up the held-out set.
+    ledger = await parts.bench.ledger.rows()
+    if isinstance(ledger, Failure):
+        return parts.refuse(ledger.message)
+    facts = decision_facts(ledger, chosen.dev)
+    fault = screen_decision_fault("dev", dev, facts, chosen.rule.guard_margin)
+    if fault is not None:
+        return _not_passed(parts, chosen, fault)
+    held_out = await _step(parts, chosen, chosen.held_out, "held_out")
+    if isinstance(held_out, int):
+        return held_out
+    ledger = await parts.bench.ledger.rows()
+    if isinstance(ledger, Failure):
+        return parts.refuse(ledger.message)
+    screen = await gate_screen(
+        parts.configs,
+        parts.place,
+        parts.bench.jobs,
+        ledger,
+        chosen.candidate,
+        (chosen.dev, chosen.held_out),
+    )
+    if isinstance(screen, Failure):
+        return parts.refuse(screen.message)
+    body = _gate_body(chosen, dev, held_out, screen)
+    fault = screen_gate_fault(body, screen)
+    if fault is not None:
+        return _not_passed(parts, chosen, fault)
+    return await _passed(parts, chosen, body)
 
 
 def experiment_names(candidate: str, revision: str) -> tuple[str, str]:
@@ -147,7 +192,17 @@ async def _chosen(parts: LoopParts, named: str, revision: str) -> _Try | str:
         return refused
     dev, held_out = experiment_names(candidate, revision)
     active = found.body.parent
-    return _Try(candidate, active, revision, read.rule, read.groups, dev, held_out)
+    changes_screen = found.body.surface == "settings" and found.body.target == "screen"
+    return _Try(
+        candidate,
+        active,
+        revision,
+        read.rule,
+        read.groups,
+        dev,
+        held_out,
+        changes_screen,
+    )
 
 
 async def _step(
@@ -164,7 +219,7 @@ async def _step(
         isinstance(r, DecisionRow) and r.experiment == name for r in read.ledger
     ):
         refused = _spend_fault(read, chosen.dev, chosen.held_out) or _held_out_fault(
-            read, chosen.held_out, chosen.active
+            read, chosen
         )
         if refused is not None:
             return parts.refuse(refused)
@@ -279,7 +334,8 @@ def _spend_fault(read: _Read, dev: str, held_out: str) -> str | None:
     )
 
 
-def _held_out_fault(read: _Read, held_out: str, active: str) -> str | None:
+def _held_out_fault(read: _Read, chosen: _Try) -> str | None:
+    held_out = chosen.held_out
     if any(isinstance(r, StartRow) and r.experiment == held_out for r in read.ledger):
         # This try's held-out experiment has started, so its use is
         # counted already, and carrying it on uses the set no more.
@@ -292,7 +348,10 @@ def _held_out_fault(read: _Read, held_out: str, active: str) -> str | None:
             f"The held-out set needs at least {read.rule.refresh_new_tasks}"
             " new tasks first."
         )
-    left = room(read.ledger, active, read.task_set_hash)
+    if chosen.changes_screen:
+        # The screen's rule needs no keep, so no room to improve either.
+        return None
+    left = room(read.ledger, chosen.active, read.task_set_hash)
     if left is not None and left < ROOM_NEEDED:
         return (
             f"Only {left} held-out tasks have room to improve, so the gate"
@@ -374,24 +433,39 @@ def _stopped(parts: LoopParts, chosen: _Try, side: GateSide) -> int:
     return 0
 
 
-async def _passed(
-    parts: LoopParts, chosen: _Try, dev: GateSide, held_out: GateSide
-) -> int:
+def _not_passed(parts: LoopParts, chosen: _Try, fault: str) -> int:
+    print(
+        f"The gate did not pass candidate {chosen.candidate[:SHOWN]}: {fault}"
+        " It goes no further.",
+        file=parts.out,
+    )
+    return 0
+
+
+def _gate_body(
+    chosen: _Try, dev: GateSide, held_out: GateSide, screen: GateScreen | None
+) -> GatePassedMove:
+    return GatePassedMove(
+        stage="gate_passed",
+        candidate=chosen.candidate,
+        # You typed the command, so you approve the move it writes.
+        approved_by=Approval(kind="you", rule=None),
+        dev=dev,
+        held_out=held_out,
+        guard_margin=chosen.rule.guard_margin,
+        screen=screen,
+    )
+
+
+async def _passed(parts: LoopParts, chosen: _Try, body: GatePassedMove) -> int:
     row = MoveRow(
         kind="move",
         row_id=parts.ids.new_id(),
         at=utc_text(parts.clock.now()),
         by="command",
         code_revision=chosen.revision,
-        body=GatePassedMove(
-            stage="gate_passed",
-            candidate=chosen.candidate,
-            # You typed the command, so you approve the move it writes.
-            approved_by=Approval(kind="you", rule=None),
-            dev=dev,
-            held_out=held_out,
-            guard_margin=chosen.rule.guard_margin,
-        ),
+        body=body,
+        v=_GATE_PASS_VERSION,
     )
     failed = await parts.rollout.append(row)
     if failed is not None:

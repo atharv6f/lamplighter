@@ -318,7 +318,11 @@ from lamplighter.ports.screen import (
     Screen,
     WindowScore,
 )
-from lamplighter.ports.screen_gate import MOST_UNSCREENED_PERMILLE, screen_gate_fault
+from lamplighter.ports.screen_gate import (
+    MOST_UNSCREENED_PERMILLE,
+    screen_decision_fault,
+    screen_gate_fault,
+)
 from lamplighter.ports.screen_row_rules import replaced_by, screen_test_refused
 from lamplighter.ports.screen_rows import (
     FamilyRead,
@@ -413,6 +417,7 @@ __all__ = [
     "ScreenValues",
     "MOST_UNSCREENED_PERMILLE",
     "screen_gate_fault",
+    "screen_decision_fault",
     "RepoEnv",
     "TestRules",
     "visible_text",

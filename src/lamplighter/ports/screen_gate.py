@@ -37,15 +37,19 @@ def screen_gate_fault(body: GatePassedMove, screen: GateScreen) -> str | None:
         ("held-out", body.held_out, screen.held_out),
     )
     for where, side, facts in sides:
-        fault = _decision_fault(where, side, facts, body.guard_margin)
+        fault = screen_decision_fault(where, side, facts, body.guard_margin)
         if fault is not None:
             return fault
     return _screen_on_fault(screen) if screen.enabled else None
 
 
-def _decision_fault(
+def screen_decision_fault(
     where: str, side: GateSide, facts: DecisionFacts, margin: int
 ) -> str | None:
+    """Say why one decision does not let a change to the screen pass, or None.
+
+    `where` names its set for the message, as `dev` or `held-out`.
+    """
     no_worse = side.outcome == "keep" or (
         side.outcome == "inconclusive" and facts.why == "no_clear_difference"
     )
