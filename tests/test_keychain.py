@@ -28,6 +28,7 @@ def swapped(monkeypatch: pytest.MonkeyPatch, path: Path) -> None:
     def run(
         command: Sequence[str],
         *,
+        input: bytes | None = None,
         capture_output: bool,
         timeout: float,
         env: dict[str, str],
@@ -36,6 +37,7 @@ def swapped(monkeypatch: pytest.MonkeyPatch, path: Path) -> None:
         assert command[0] == "/usr/bin/security", command
         return real(
             [str(path), *command[1:]],
+            input=input,
             capture_output=capture_output,
             timeout=timeout,
             env=env,
@@ -186,3 +188,193 @@ def test_a_name_that_breaks_the_pattern_runs_nothing(
     found = KeychainSecrets().get("Not A Name")
     assert isinstance(found, Failure) and found.kind == "invalid_input"
     assert not ran.exists()
+
+
+class Written:
+    """A made-up `security` whose `-i` keeps its line, and whose read gives `back`."""
+
+    def __init__(
+        self, folder: Path, monkeypatch: pytest.MonkeyPatch, code: int = 0
+    ) -> None:
+        self.arguments = folder / "arguments"
+        self.line = folder / "line"
+        self.back = folder / "back"
+        self.back.write_text(VALUE + "\n")
+        program(
+            monkeypatch,
+            folder,
+            f'if [ "$1" = "-i" ]; then printf "%s|" "$@" > {self.arguments};'
+            f" cat > {self.line}; exit {code}; fi; cat {self.back}",
+        )
+
+
+def put_logged(
+    caplog: pytest.LogCaptureFixture, value: str, keychain: str | None = None
+) -> None | Failure:
+    with caplog.at_level(logging.DEBUG):
+        saved = KeychainSecrets(keychain=keychain).put(
+            "anthropic", Secret("anthropic", value)
+        )
+    for piece in PIECES:
+        assert piece not in caplog.text
+        assert piece not in repr(saved)
+    return saved
+
+
+def test_a_put_writes_one_line_on_standard_input_and_reads_it_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    written = Written(tmp_path, monkeypatch)
+    assert put_logged(caplog, VALUE) is None
+    assert written.arguments.read_text() == "-i|"
+    assert written.line.read_text() == (
+        f"add-generic-password -U -s lamplighter -a anthropic -w {VALUE}\n"
+    )
+
+
+def test_a_throwaway_keychain_ends_the_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    written = Written(tmp_path, monkeypatch)
+    assert put_logged(caplog, VALUE, keychain="made.db") is None
+    assert written.line.read_text().endswith(f" -w {VALUE} made.db\n")
+    assert KeychainSecrets(keychain="made.db").remove("anthropic") is None
+    assert written.line.read_text() == (
+        "delete-generic-password -s lamplighter -a anthropic made.db\n"
+    )
+
+
+def test_a_value_read_back_as_another_is_unavailable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    written = Written(tmp_path, monkeypatch)
+    written.back.write_text(VALUE[:-1] + "\n")
+    saved = put_logged(caplog, VALUE)
+    assert isinstance(saved, Failure)
+    assert (saved.kind, saved.effect) == ("unavailable", "unknown")
+    assert saved.message == (
+        "The Keychain item lamplighter/anthropic did not read back as it was written."
+    )
+
+
+def test_a_value_that_cannot_be_read_back_is_unavailable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    written = Written(tmp_path, monkeypatch)
+    written.back.unlink()
+    saved = put_logged(caplog, VALUE)
+    assert isinstance(saved, Failure)
+    assert (saved.kind, saved.effect) == ("unavailable", "unknown")
+
+
+@pytest.mark.parametrize("code", [36, 51, 128])
+def test_a_remove_from_a_locked_keychain_needs_you(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, code: int
+) -> None:
+    Written(tmp_path, monkeypatch, code)
+    gone = KeychainSecrets().remove("anthropic")
+    assert isinstance(gone, Failure) and gone.kind == "needs_user"
+    assert gone.effect == "none"
+
+
+@pytest.mark.parametrize(
+    ("code", "kind", "says"),
+    [
+        (36, "needs_user", "The Keychain is locked, or refused to change"),
+        (128, "needs_user", "The Keychain is locked, or refused to change"),
+        (44, "unavailable", "could not change lamplighter/anthropic (exit 44)."),
+        (1, "unavailable", "could not change lamplighter/anthropic (exit 1)."),
+    ],
+)
+def test_each_exit_of_a_put_gives_its_failure(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    code: int,
+    kind: str,
+    says: str,
+) -> None:
+    Written(tmp_path, monkeypatch, code)
+    saved = put_logged(caplog, VALUE)
+    assert isinstance(saved, Failure) and saved.kind == kind
+    assert says in saved.message and saved.effect == "none"
+
+
+@pytest.mark.parametrize(("code", "removed"), [(0, True), (44, True), (1, False)])
+def test_a_remove_of_an_item_not_there_is_fine(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, code: int, removed: bool
+) -> None:
+    written = Written(tmp_path, monkeypatch, code)
+    gone = KeychainSecrets().remove("anthropic")
+    assert (gone is None) == removed
+    assert written.line.read_text() == (
+        "delete-generic-password -s lamplighter -a anthropic\n"
+    )
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "made up",
+        'made"up',
+        "made'up",
+        "made\\up",
+        "caf\u00e9",
+        "6d6164652d7570",
+        "",
+        "m" * 4_097,
+        "m" * 4_040,
+    ],
+    ids=[
+        "space",
+        "double quote",
+        "single quote",
+        "backslash",
+        "not ascii",
+        "hex",
+        "empty",
+        "longer than get reads",
+        "line too long",
+    ],
+)
+def test_a_value_the_line_cannot_carry_runs_nothing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    value: str,
+) -> None:
+    written = Written(tmp_path, monkeypatch)
+    saved = put_logged(caplog, value)
+    assert isinstance(saved, Failure) and saved.kind == "invalid_input"
+    assert not written.line.exists()
+
+
+def test_the_longest_line_security_reads_is_written(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    written = Written(tmp_path, monkeypatch)
+    value = "m" * 4_039
+    written.back.write_text(value + "\n")
+    assert put_logged(caplog, value) is None
+    assert len(written.line.read_bytes()) == 4_095
+
+
+def test_a_put_with_no_answer_in_time_may_have_saved(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    program(monkeypatch, tmp_path, "exec sleep 30")
+    saved = put_logged(caplog, VALUE)
+    assert isinstance(saved, Failure)
+    assert (saved.kind, saved.effect) == ("needs_user", "unknown")
+
+
+def test_a_put_or_remove_of_a_name_that_breaks_the_pattern_runs_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    written = Written(tmp_path, monkeypatch)
+    store = KeychainSecrets()
+    saved = store.put("Made_up", Secret("Made_up", VALUE))
+    removed = store.remove("Made_up")
+    for refused in (saved, removed):
+        assert isinstance(refused, Failure) and refused.kind == "invalid_input"
+    assert not written.line.exists()

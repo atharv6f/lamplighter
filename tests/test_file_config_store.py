@@ -55,6 +55,18 @@ def test_each_config_is_its_canonical_text_in_a_file_named_by_its_id(
     assert sorted(os.listdir(folder)) == [f"{config_id}.json"]
 
 
+def test_the_first_put_makes_each_missing_folder_above_it_private(
+    tmp_path: Path,
+) -> None:
+    store = tmp_path / "store"
+    folder = store / "loop" / "configs"
+    put(folder, made_up_record(tmp_path))
+    assert [stat.S_IMODE(each.stat().st_mode) for each in (store, folder.parent)] == [
+        0o700,
+        0o700,
+    ]
+
+
 def test_a_file_changed_by_one_byte_is_unavailable_and_a_put_mends_it(
     tmp_path: Path,
 ) -> None:
