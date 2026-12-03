@@ -56,7 +56,7 @@ class Secret:
 
 
 class SecretStore(Protocol):
-    """Gives a secret by its name, from a store that keeps it outside this repo.
+    """Keeps a secret by its name, in a store outside this repo.
 
     Callers can rely on this:
 
@@ -64,14 +64,26 @@ class SecretStore(Protocol):
     - A missing secret, a locked store, a refusal to give it, no answer in
       time, and a value that is not text are each `needs_user`. Any other
       failure is `unavailable`.
+    - `put` saves the value under the name, in place of any value there,
+      and gives `None` only when a `get` read it back as written.
+    - `remove` deletes the value under the name. A name with no value is
+      not a failure.
     - No `Failure`, log line or exception holds any part of the value, or
       any output of the store's program.
     - A name matches `NAME_PATTERN`. Any other name is `invalid_input`.
 
-    `get` is not async: it blocks on the store, so a caller inside the
-    loop runs it in a thread.
+    Each call blocks until the store answers, so a caller in the loop runs
+    it in a worker thread.
     """
 
     def get(self, name: str) -> Secret | Failure:
         """Give the secret saved under `name`."""
+        ...
+
+    def put(self, name: str, value: Secret) -> None | Failure:
+        """Save `value` under `name`, and read it back."""
+        ...
+
+    def remove(self, name: str) -> None | Failure:
+        """Delete the value saved under `name`, if there is one."""
         ...

@@ -38,6 +38,20 @@ class MadeUpKeychain:
             return Failure("unavailable", "none", "Not one line of text.", "made-up")
         return Secret(name, value)
 
+    def put(self, name: str, value: Secret) -> None | Failure:
+        # The store's own writes, which the browser's sign-ins do not use
+        # yet: they write through `run`, as `security -i` would.
+        if self.locked:
+            return Failure("needs_user", "none", "The Keychain is locked.", "made-up")
+        self.items[name] = value.reveal()
+        return None
+
+    def remove(self, name: str) -> None | Failure:
+        if self.locked:
+            return Failure("needs_user", "none", "The Keychain is locked.", "made-up")
+        self.items.pop(name, None)
+        return None
+
     def run(self, commands: str) -> int | None:
         self.runs.append(commands)
         if self.locked:
