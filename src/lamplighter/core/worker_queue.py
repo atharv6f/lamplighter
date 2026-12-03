@@ -12,16 +12,19 @@ UNDO = 0
 CHAT = 1
 OTHER = 2
 JOB = 3
+SHADOW = 4
 
 
 @dataclass(frozen=True, slots=True, order=True)
 class Place:
     """Where a ready session stands in the queue: its group, then a time.
 
-    The groups are `UNDO`, `CHAT`, `OTHER` and `JOB`, in that order. A
-    session whose undo a kill cut off is in `UNDO`, so the folder is put
-    back as you said yes to before any run writes in it. The time is in
-    the saved time form, which sorts as text in time order.
+    The groups are `UNDO`, `CHAT`, `OTHER`, `JOB` and `SHADOW`, in that
+    order. A session whose undo a kill cut off is in `UNDO`, so the folder
+    is put back as you said yes to before any run writes in it. A shadow
+    session is in `SHADOW`, so a rehearsal is picked after every other
+    ready session. The time is in the saved time form, which sorts as text
+    in time order.
     """
 
     group: int

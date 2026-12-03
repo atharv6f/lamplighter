@@ -20,6 +20,7 @@ from lamplighter.core.reply_footer import with_footer
 from lamplighter.core.run_changes import changes_of_run
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import in_run, open_run_id
+from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import Ending, RunReason, RunView
 from lamplighter.core.tool_step import harness_result
 from lamplighter.ports import (
@@ -127,6 +128,7 @@ async def close_run(
     view: RunView,
     ending: Ending,
     stops: Sequence[InboxEntry],
+    spec: RunSpec,
     deps: Deps,
 ) -> TurnEnd | Failure:
     """Use up the pending stops, enqueue the reply, then save `run_end`.
@@ -135,13 +137,15 @@ async def close_run(
     open run that the next pass closes, and never a closed run whose reply
     is in no outbox. Each write is a no-op when it is made a second time.
     A sub-run's child enqueues nothing: its reply is its parent's report.
+    A rehearsal's reply goes to no outbox: it is in its log, as every
+    reply is, and nobody is sent it.
     """
     run_id = open_run_id(view)
     for stop in stops:
         marked = await deps.inbox.mark_routed(stop.inbox_id, session_id, ending.seq)
         if isinstance(marked, Failure):
             return marked
-    if view.parent_session is None:
+    if view.parent_session is None and spec.kind != "shadow":
         queued = await _enqueue_ending(session_id, view, ending, deps)
         if queued is not None:
             return queued

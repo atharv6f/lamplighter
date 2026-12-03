@@ -116,7 +116,7 @@ def _candidate_rules(
     if not isinstance(row, CandidateRow):
         return None
     body = row.body
-    if _candidate_row(rows, body.candidate) is not None:
+    if candidate_row(rows, body.candidate) is not None:
         return _refused("conflict", f"Candidate {_short(body.candidate)} is stored.")
     if body.parent != state.active:
         return _refused(
@@ -179,7 +179,7 @@ def _candidate_of_move_rule(
         if candidate is not None:
             return _refused("invalid_input", "A revert names no candidate.")
         return None
-    if candidate is None or _candidate_row(rows, candidate) is None:
+    if candidate is None or candidate_row(rows, candidate) is None:
         return _refused(
             "invalid_input", f"No candidate {_short(candidate)} is in the ledger."
         )
@@ -226,7 +226,7 @@ def _gate_baseline_fault(
     body: GatePassedMove,
 ) -> Failure | None:
     # The rule of a move's candidate ran first, so it is named.
-    found = _candidate_row(rows, body.candidate or "")
+    found = candidate_row(rows, body.candidate or "")
     parent = None if found is None else found.body.parent
     if parent != state.active or body.held_out.config_ids != (
         state.active,
@@ -311,7 +311,7 @@ def _wait_fault(
     rollout = state.rollout
     report = None if rollout is None else rollout.share_report
     notice = None if rollout is None else rollout.notice
-    candidate = _candidate_row(rows, row.body.candidate or "")
+    candidate = candidate_row(rows, row.body.candidate or "")
     if (
         report is None
         or not report.body.wait
@@ -414,7 +414,8 @@ _RULES: tuple[_Rule, ...] = (
 )
 
 
-def _candidate_row(rows: Sequence[RolloutRow], candidate: str) -> CandidateRow | None:
+def candidate_row(rows: Sequence[RolloutRow], candidate: str) -> CandidateRow | None:
+    """Give the row that made `candidate`, or None. The rules allow one at most."""
     return next(
         (
             r
