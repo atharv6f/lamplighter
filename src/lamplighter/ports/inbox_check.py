@@ -3,7 +3,7 @@
 from lamplighter.ports.blob_check import check_handle
 from lamplighter.ports.event_check import invalid
 from lamplighter.ports.failure import Failure
-from lamplighter.ports.inbound import Inbound
+from lamplighter.ports.inbound import JOBS_CHANNEL, Inbound
 from lamplighter.ports.json_text import saved_size
 from lamplighter.ports.value_rules import (
     is_channel,
@@ -62,6 +62,12 @@ def _inbound_problem(inbound: Inbound) -> str | None:
         return "sent_at and received_at must be times in the saved form."
     if inbound.reply_to is not None and not is_native_text(inbound.reply_to):
         return "reply_to must be 1 to 256 long."
+    if inbound.repair is not None and (
+        inbound.channel != JOBS_CHANNEL
+        or inbound.repair.attempt < 1
+        or inbound.repair.verdict_seq < 1
+    ):
+        return "Only a job's brief repairs, and its attempt and seq are 1 or more."
     if inbound.v < 1:
         return "v must be 1 or more."
     return None

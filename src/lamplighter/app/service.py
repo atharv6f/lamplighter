@@ -5,13 +5,17 @@ import logging
 import os
 import signal
 from collections.abc import Awaitable, Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from lamplighter.adapters.heartbeat_ping import HeartbeatPing
-from lamplighter.adapters.socket_terminal import SocketTerminals
+from lamplighter.adapters.socket_terminal import (
+    SocketTerminals,
+    TerminalConnection,
+    UndoAsk,
+)
 from lamplighter.adapters.telegram import TelegramChannel, has_token_form
 from lamplighter.app.chat import Stores, Tooling, check_schemas, listed, run_spec
 from lamplighter.app.config import Config
@@ -25,6 +29,7 @@ from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.progress import session_progress_lines
 from lamplighter.app.safe_mode import clear_starts, count_start, safe_notice
 from lamplighter.app.service_status import StatusParts, status_of
+from lamplighter.app.service_undo import answer_undo
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.terminal_link import LinkParts, TerminalLink
 from lamplighter.app.ticker import TickerParts, run_ticker
@@ -43,11 +48,13 @@ from lamplighter.core import (
     SenderParts,
     SessionChannels,
     TraceProjector,
+    UndoDeps,
     Worker,
     WorkerParts,
     project_while_open,
     run_chat_intake,
     run_safe_intake,
+    undo_deps,
 )
 from lamplighter.ports import (
     BlobStore,
@@ -70,6 +77,7 @@ EXIT_CRASH = 70
 EXIT_STORE = 74
 EXIT_LOCK_HELD = 75
 LOCK_HELD = "Another process holds the store."
+NO_UNDOER = "This service's tools cannot put files back, so it cannot undo."
 OFF_A_DAY = (
     "The service was off for more than a day. Telegram keeps messages for a day,"
     " so older ones may be lost."
@@ -234,8 +242,9 @@ def _telegram(owner: Owner | None, parts: ServiceParts) -> TelegramChannel | Non
 
 
 def _with_job_tools(tooling: Tooling, jobs: ToolProvider) -> Tooling:
-    # The job tool writes only the store's jobs file, so it needs no wall.
-    return Tooling(JoinedTools(tooling.tools, jobs), tooling.executor)
+    # The job tool writes only the store's jobs file, so it needs no wall,
+    # and undo never puts that file back. The undoer stays the tools' own.
+    return replace(tooling, tools=JoinedTools(tooling.tools, jobs))
 
 
 def _zone(owner: Owner) -> ZoneInfo:
@@ -295,6 +304,11 @@ class _Service:
         self._running = RunningSessions()
         # Made only outside safe mode, where something may run.
         self._worker: Worker | None = None
+        # The parts an undo uses, made with the worker when its tools have
+        # an undoer. A connection can come before the worker is made, so an
+        # undo waits for it.
+        self._undo: UndoDeps | None = None
+        self._worker_made = asyncio.Event()
         # Made at the start, when it is known whether it is in safe mode.
         self._link: TerminalLink | None = None
         self._safe = False
@@ -358,11 +372,22 @@ class _Service:
             refusing=self._safe_notice() if safe else None,
             jobs=self._job_sessions,
             zone=self._zone,
+            undo=self._answer_undo,
             instance=self._config.service.instance,
         )
 
     def _safe_notice(self) -> str:
         return safe_notice(self._config.service.instance)
+
+    async def _answer_undo(self, connection: TerminalConnection, ask: UndoAsk) -> None:
+        await self._worker_made.wait()
+        worker, undo = self._worker, self._undo
+        if worker is None:
+            raise ValueError("the worker is made before it is said to be")
+        if undo is None:
+            await connection.refuse(NO_UNDOER)
+            return
+        await answer_undo(connection, ask, worker, undo)
 
     def _wake_worker(self) -> None:
         if self._worker is not None:
@@ -444,9 +469,10 @@ class _Service:
                 self._config, row, tooling, private, revision, session_private
             )
 
+        deps = self._deps(tooling, link)
         worker = Worker(
             WorkerParts(
-                deps=self._deps(tooling, link),
+                deps=deps,
                 private_deps=self._deps(private, link),
                 spec=specs.__getitem__,
                 jobs=self._job_sessions,
@@ -461,6 +487,8 @@ class _Service:
             )
         )
         self._worker = worker
+        self._undo = undo_deps(deps)
+        self._worker_made.set()
         return worker, (tooling, private)
 
     def _deps(self, tooling: Tooling, link: TerminalLink) -> Deps:
@@ -481,6 +509,9 @@ class _Service:
             observers=session_progress_lines(link.show_line),
             running=self._running,
             daily_cap=self._caps,
+            undoer=tooling.undoer,
+            check=tooling.check,
+            jobs=self._opened.jobs,
         )
 
     def _tasks(
@@ -628,6 +659,10 @@ class _Service:
         await _cancel(() if intake is None else (intake,), clock)
         # No line comes in after this, from Telegram or from a chat.
         await terminals.close()
+        # Closing a connection does not end the task that answers it, so
+        # an undo waiting for a turn would begin once the worker ends.
+        if self._link is not None:
+            await self._link.end_undos()
         await _cancel((tasks["worker"],), clock)
         _kill_all(executors)
         self._sender.stop()

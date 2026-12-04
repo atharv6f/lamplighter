@@ -8,6 +8,9 @@ from datetime import datetime
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 _EVENT_TYPE = re.compile(r"[a-z][a-z0-9_]{0,63}")
 _CHANNEL = re.compile(r"[a-z][a-z0-9_]{0,31}")
+# Small letters, digits and -, a letter first: a job's id, which is also
+# the rule of a check's name, since that name is a file's name.
+_JOB_ID = re.compile(r"[a-z][a-z0-9-]{0,39}")
 _HASH = re.compile(r"[0-9a-f]{64}")
 _TIME = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z")
 
@@ -17,6 +20,11 @@ LONGEST_NATIVE_TEXT = 256
 def is_id(text: str) -> bool:
     """Say whether the text is a valid session id or run id."""
     return _ID.fullmatch(text) is not None
+
+
+def is_job_id(text: str) -> bool:
+    """Say whether the text is a valid job id: 1 to 40 of a-z, 0-9 and -."""
+    return _JOB_ID.fullmatch(text) is not None
 
 
 def is_event_type(text: str) -> bool:

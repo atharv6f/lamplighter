@@ -19,6 +19,7 @@ from lamplighter.core import harness_texts
 from lamplighter.core.cache_hints import hints_for
 from lamplighter.core.context_settings import ContextSettings
 from lamplighter.core.event_types import (
+    EFFECTS_UNDONE,
     MODEL_REQUEST,
     MODEL_RESPONSE,
     READ_VERSION,
@@ -27,6 +28,7 @@ from lamplighter.core.event_types import (
 from lamplighter.core.pinned import pinned_text
 from lamplighter.core.prompt_front import Front
 from lamplighter.core.reductions import Reductions, reductions_in_force
+from lamplighter.core.repair_context import RepairShown
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import as_sent_back, is_empty, is_whole, tool_calls
 from lamplighter.core.result_fit import fit
@@ -41,6 +43,7 @@ from lamplighter.core.token_estimate import (
     tokens_at,
 )
 from lamplighter.core.tool_step import SAVED_TEXT
+from lamplighter.core.undo_note import undone_note
 from lamplighter.core.user_message import is_outside, shown_text
 from lamplighter.ports import (
     RUN_END,
@@ -120,13 +123,15 @@ class HistoryRules:
     than `stub_over` characters, is not an unknown outcome and does not
     answer `load_skill`; with `stub_over` None every such result is stubbed.
     With `cut_yours` a message of yours over a result's share is cut as a
-    result is.
+    result is. `repair` is what a repair run is shown of the attempt it
+    repairs, or None for any other run.
     """
 
     reductions: Reductions
     start: int
     stub_over: int | None = STUB_OVER_CHARS
     cut_yours: bool = False
+    repair: RepairShown | None = None
 
 
 def rules_in_force(events: Sequence[Event]) -> HistoryRules:
@@ -377,6 +382,11 @@ class _Walk:
             )
         most = self.room * self.context.pinned_user_permille // 1_000
         pinned = pinned_text(self.whole, found.cut, most, self.fixed)
+        repair = self.rules.repair
+        if repair is not None:
+            # The evidence stays in every request of the repair, after any
+            # compaction, so the model never loses what it must fix.
+            pinned = f"{pinned}\n{repair.evidence}" if pinned else repair.evidence
         text = f"{harness_texts.SUMMARY_NOTE}\n<summary>\n{summary}\n</summary>"
         return f"{text}\n{pinned}" if pinned else text
 
@@ -387,7 +397,7 @@ class _Walk:
         added: list[Part] = []
         place = False
         if event.type == USER_MESSAGE:
-            added.append(TextPart(self._yours(event)))
+            added.extend(self._message(event))
             place = self.after_start and not self.open
         elif event.type == TOOL_RESULT:
             added.append(self._result(event))
@@ -395,6 +405,8 @@ class _Walk:
             added, place = self._reply(event)
         elif event.type == RUN_END:
             added.extend(_run_end_note(event))
+        elif event.type == EFFECTS_UNDONE:
+            added.append(TextPart(undone_note(event.payload)))
         if place:
             self.places.append(event.seq)
         self.after_start = event.type == RUN_STARTED
@@ -458,6 +470,15 @@ class _Walk:
             return True
         unsettled = event.payload.get("harness") in harness_texts.UNSETTLED_REASONS
         return len(text) > over and not unsettled and name != _LOAD_SKILL
+
+    def _message(self, event: Event) -> list[Part]:
+        # A repair's first message is followed by what it is told of the
+        # attempt it repairs, on the same side, before the model's turn.
+        parts: list[Part] = [TextPart(self._yours(event))]
+        repair = self.rules.repair
+        if repair is not None and event.seq == repair.first_message:
+            parts.append(TextPart(repair.check_message))
+        return parts
 
     def _yours(self, event: Event) -> str:
         text = shown_text(event.payload)

@@ -40,3 +40,7 @@ class RedactingBlobStore:
     async def exists(self, handle: BlobHandle) -> bool | Failure:
         """Give what `inner` gives."""
         return await self._inner.exists(handle)
+
+    async def renew(self, handle: BlobHandle) -> bool | Failure:
+        """Give what `inner` gives."""
+        return await self._inner.renew(handle)

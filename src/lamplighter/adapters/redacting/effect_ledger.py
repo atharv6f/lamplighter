@@ -78,9 +78,17 @@ class RedactingEffectLedger:
             outcome = dataclasses.replace(outcome, evidence=evidence)
         return await self._inner.resolve(effect_id, outcome)
 
+    async def mark_undone(self, effect_id: int, by: int) -> None | Failure:
+        """Pass the mark on to `inner`: it holds two ids and no text."""
+        return await self._inner.mark_undone(effect_id, by)
+
     async def unresolved(self) -> tuple[Effect, ...] | Failure:
         """Give what `inner` gives."""
         return await self._inner.unresolved()
+
+    async def effects_of(self, session_id: str) -> tuple[Effect, ...] | Failure:
+        """Give what `inner` gives: what it holds was scrubbed when saved."""
+        return await self._inner.effects_of(session_id)
 
     def _optional(self, value: JsonObject | None) -> JsonObject | None | Failure:
         return None if value is None else self._redaction.json(_STORE, value)

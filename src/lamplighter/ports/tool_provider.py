@@ -58,12 +58,14 @@ class ToolResult:
     whether the call changed anything.
 
     `effect` is "none" when the call changed nothing, and "done" when it
-    changed something or may have.
+    changed something or may have. `undo` is the undo recipe when it is
+    known only after the call, as a command's is, and None keeps the plan's.
     """
 
     text: str
     is_error: bool
     effect: ToolEffect
+    undo: JsonObject | None = None
 
 
 class ToolProvider(Protocol):

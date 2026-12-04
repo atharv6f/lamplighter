@@ -2,15 +2,22 @@
 
 import asyncio
 import socket
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import httpx
 
 from lamplighter.adapters import SystemClock
-from lamplighter.adapters.builtin_tools import BuiltinTools, ToolSettings, WebAccess
+from lamplighter.adapters.builtin_tools import (
+    BuiltinTools,
+    FolderCopies,
+    ToolSettings,
+    WebAccess,
+)
 from lamplighter.adapters.in_memory import InMemoryBlobStore
 from lamplighter.ports import (
+    BlobHandle,
     BlobStore,
     Clock,
     Executor,
@@ -22,6 +29,24 @@ from lamplighter.ports import (
 from tests.direct_executor import DirectExecutor
 
 CAP = 30_000
+
+
+class Counted(InMemoryBlobStore):
+    """Blobs in memory, with each put noted, and a hook that runs at `exists`."""
+
+    def __init__(self, limit: int = 16_000_000) -> None:
+        super().__init__(limit)
+        self.puts: list[bytes] = []
+        self.on_exists: Callable[[], None] | None = None
+
+    async def put(self, data: bytes, media_type: str) -> BlobHandle | Failure:
+        self.puts.append(data)
+        return await super().put(data, media_type)
+
+    async def exists(self, handle: BlobHandle) -> bool | Failure:
+        if self.on_exists is not None:
+            self.on_exists()
+        return await super().exists(handle)
 
 
 def settings_for(work: Path, cap: int = CAP) -> ToolSettings:
@@ -85,18 +110,23 @@ def tools_on(
     clock: Clock | None = None,
     web: WebAccess = NO_WEB,
     blobs: BlobStore | None = None,
+    copies: bool = False,
 ) -> BuiltinTools:
     """The built-in tools on `work`, with blobs kept in memory.
 
     Commands run on the direct executor and time is the system's, unless
-    others are given.
+    others are given. With `copies`, the folder is copied before each
+    command, as a chat's is.
     """
+    settings = settings_for(work, cap)
+    kept = blobs or InMemoryBlobStore(16_000_000)
     return BuiltinTools(
-        settings_for(work, cap),
-        blobs or InMemoryBlobStore(16_000_000),
+        settings,
+        kept,
         executor or DirectExecutor(work, SystemClock()),
         clock or SystemClock(),
         web,
+        copies=FolderCopies(settings.work_dir, kept) if copies else None,
     )
 
 

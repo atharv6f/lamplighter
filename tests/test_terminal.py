@@ -176,6 +176,13 @@ def test_a_notice_is_printed_in_square_brackets() -> None:
     assert shown(out("Stopped.", "notice")) == "[Stopped.]\n"
 
 
+def test_each_line_of_a_notice_is_in_brackets_once_and_a_blank_line_stays() -> None:
+    footed = "Stopped.\nSend a message.\n\n[Check: unknown, claims, necessary only.]"
+    assert shown(out(footed, "notice")) == (
+        "[Stopped.]\n[Send a message.]\n\n[Check: unknown, claims, necessary only.]\n"
+    )
+
+
 def test_a_question_is_printed_in_square_brackets_with_no_buttons() -> None:
     ask = ApprovalAsk(
         approval_id="0123456789abcdef",

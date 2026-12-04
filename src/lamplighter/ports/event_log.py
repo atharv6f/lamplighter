@@ -12,6 +12,9 @@ APPROVAL_ANSWERED = "approval_answered"
 ANSWER_NOT_TAKEN = "answer_not_taken"
 RUN_STARTED = "run_started"
 RUN_END = "run_end"
+UNDO_PLANNED = "undo_planned"
+EFFECTS_UNDONE = "effects_undone"
+WAKE_CHECKED = "wake_checked"
 
 
 @dataclass(frozen=True, slots=True)
@@ -23,7 +26,9 @@ class NewEvent:
     from its channel and the channel's own id, on an approval answer,
     which carries the id of the message it came from or the bench's id for
     it, and on an answer not taken, which carries the id of the message it
-    used up. The log works out every other id from the event's place.
+    used up. A wake check may carry the id of the job's message whose run
+    it found nothing new for, which uses that message up. The log works
+    out every other id from the event's place.
     """
 
     type: str
@@ -67,7 +72,9 @@ class SessionInfo:
     """One session in short.
 
     `state` is "unfinished" when the session has a run_started event with no
-    run_end after it, and "idle" otherwise.
+    run_end after it, or an undo_planned with no effects_undone after it,
+    and "idle" otherwise. So a start carries on an undo a kill cut off
+    before it wrote anything, as it carries on a run.
     """
 
     session_id: str

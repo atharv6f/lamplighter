@@ -9,6 +9,7 @@ from lamplighter.core.approval_step import (
     enqueue_question,
     save_answer,
 )
+from lamplighter.core.check_step import run_check
 from lamplighter.core.context_step import context_step
 from lamplighter.core.effect_step import settle_effect
 from lamplighter.core.harness_texts import no_model_notice, private_no_model_notice
@@ -23,9 +24,11 @@ from lamplighter.core.next_move import (
     Escalate,
     Expire,
     FinishRouting,
+    FinishUndo,
     Idle,
     Move,
     RunCall,
+    RunCheck,
     SaveAnswer,
     SetAside,
     SettleEffect,
@@ -33,6 +36,7 @@ from lamplighter.core.next_move import (
     TakeMessages,
     UseUp,
     Wait,
+    WakeTest,
     next_move,
 )
 from lamplighter.core.not_taken import drop_press, use_up
@@ -48,6 +52,8 @@ from lamplighter.core.run_ending import TurnEnd, close_run, end_run
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import RunView, view_of
 from lamplighter.core.tool_step import answer_call
+from lamplighter.core.undo_step import finish_undo
+from lamplighter.core.wake_step import wake_test
 from lamplighter.ports import Event, Failure, ToolEntry, ToolSpec, utc_text
 
 _SOURCE = "run_turn"
@@ -60,8 +66,10 @@ async def run_turn(
 
     Callers can rely on this:
 
-    - With no open run and no pending inbox row for the session, it returns
-      None and appends nothing.
+    - With no open run, no pending undo and no pending inbox row for the
+      session, it returns None and appends nothing.
+    - A pending undo is carried out to its end before anything else, so
+      no run starts while one is pending.
     - It ends at most one run, and returns that run's `TurnEnd` as soon as
       its `run_end` is saved. If more messages wait, the caller calls again.
     - It returns `Waiting` when a question to you is open and nothing has
@@ -143,7 +151,7 @@ async def _carry_out(
 ) -> Failure | None:
     tools = tuple(entry.spec for entry in entries.values())
     match move:
-        case FinishRouting() | DropStops() | StartRun() | TakeMessages():
+        case FinishRouting() | DropStops() | WakeTest() | StartRun() | TakeMessages():
             return await _routing_move(session_id, view, move, spec, deps)
         case CallModel() | Escalate():
             return await _model_move(session_id, view, move, events, tools, spec, deps)
@@ -159,10 +167,23 @@ async def _carry_out(
             return await answer_call(
                 session_id, view, move.call, move.harness, tools, deps
             )
-        case EndRun():
-            return await end_run(session_id, view, move, deps)
+        case RunCheck() | FinishUndo() | EndRun():
+            return await _closing_move(session_id, view, move, deps)
         case Idle() | CloseRun() | Wait():
             raise ValueError("the loop itself handles this move")
+
+
+async def _closing_move(
+    session_id: str, view: RunView, move: RunCheck | FinishUndo | EndRun, deps: Deps
+) -> Failure | None:
+    # The moves that close a piece of work: a run's check and end, or an undo.
+    match move:
+        case RunCheck():
+            return await run_check(session_id, view, move, deps)
+        case FinishUndo():
+            return await finish_undo(session_id, view, move.pending, deps)
+        case EndRun():
+            return await end_run(session_id, view, move, deps)
 
 
 async def _model_move(
@@ -212,10 +233,12 @@ async def _escalate(
 async def _routing_move(
     session_id: str,
     view: RunView,
-    move: FinishRouting | DropStops | StartRun | TakeMessages,
+    move: FinishRouting | DropStops | WakeTest | StartRun | TakeMessages,
     spec: RunSpec,
     deps: Deps,
 ) -> Failure | None:
+    # The moves that bring the inbox's rows into the log, or, for a wake
+    # test, decide whether one starts a run.
     match move:
         case FinishRouting():
             return await finish_routing(session_id, move.routes, deps)
@@ -223,6 +246,8 @@ async def _routing_move(
             return await use_up_with_no_run(
                 session_id, view, move.stops, move.new_session, deps
             )
+        case WakeTest():
+            return await wake_test(session_id, view, move, spec, deps)
         case StartRun():
             return await start_run(
                 session_id, view, move.messages, move.new_session, spec, deps

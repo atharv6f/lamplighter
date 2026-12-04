@@ -2,20 +2,26 @@
 
 import asyncio
 import dataclasses
+import fcntl
+import os
+import threading
 from collections.abc import Mapping
 from pathlib import Path
 
 from lamplighter.adapters import JobProposals, ScriptedReply
 from lamplighter.adapters.in_memory import InMemoryJobLedger
 from lamplighter.adapters.job_proposal import (
+    ADDED_SINCE,
     NO_ZONE,
     NOT_WRITABLE,
     OLD_FILE_PROBLEM,
     PROPOSE_JOB,
+    SAME_NAME,
     added_as_written,
 )
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.core import TurnEnd, Waiting, run_turn
+from lamplighter.core.question import value_text
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.ports import (
     Event,
@@ -70,7 +76,9 @@ def tool(
 def propose(made: JobProposals, arguments: JsonObject) -> ToolResult | Failure:
     async def both() -> ToolResult | Failure:
         plan = await made.plan(PROPOSE_JOB, arguments)
-        assert isinstance(plan, Plan)
+        if not isinstance(plan, Plan):
+            # A plan that gives a result changes nothing, as the loop has it.
+            return plan
         return await made.apply(PROPOSE_JOB, arguments, plan)
 
     return asyncio.run(both())
@@ -339,3 +347,200 @@ def test_a_trial_answers_no_to_a_job_and_writes_nothing(tmp_path: Path) -> None:
     assert answered.payload["answered_by"] == "bench"
     assert answered.payload["answer"] == "no"
     assert not (tmp_path / "jobs.toml").exists()
+
+
+SCRIPT = "#!/bin/bash\n# Made up: passes when notes.txt is there.\ntest -f notes.txt\n"
+TIDY: JsonObject = {"name": "notes-tidy", "script": SCRIPT}
+PAGES: JsonValue = ["https://example.com/made-up-feed"]
+
+
+def check_file(store: Path, name: str = "notes-tidy") -> Path:
+    return store / "checks" / f"{name}.sh"
+
+
+def test_a_job_s_check_and_wake_test_are_saved_as_scripts_it_names(
+    tmp_path: Path,
+) -> None:
+    woken: JsonObject = {"name": "is-new", "script": "#!/bin/bash\nexit 0\n"}
+    found = propose(tool(tmp_path), proposed(check=TIDY, wake_test=woken))
+    assert found == saved("evening-walk")
+    assert check_file(tmp_path).read_text() == SCRIPT
+    assert check_file(tmp_path, "is-new").read_text() == "#!/bin/bash\nexit 0\n"
+    # Nothing is left beside them.
+    assert sorted(p.name for p in (tmp_path / "checks").iterdir()) == [
+        "is-new.sh",
+        "notes-tidy.sh",
+    ]
+    (job,) = jobs_in(tmp_path).jobs
+    assert (job.check, job.wake_test) == ("notes-tidy", "is-new")
+
+
+def test_a_job_that_wakes_on_a_page_change_names_its_pages(tmp_path: Path) -> None:
+    assert propose(tool(tmp_path), proposed(wake_on_change=PAGES)) == saved(
+        "evening-walk"
+    )
+    (job,) = jobs_in(tmp_path).jobs
+    assert job.wake_on_change == ("https://example.com/made-up-feed",)
+    assert not (tmp_path / "checks").exists()
+
+
+def test_a_script_that_would_not_show_as_itself_or_cannot_run_is_refused(
+    tmp_path: Path,
+) -> None:
+    for script, problem in (
+        ("exit 0 ‮1", "The check's script holds the character U+202E at place 8,"),
+        ("exit 0\x1b", "The check's script holds the character U+001B at place 7,"),
+        ("", "The check's script must be 1 to 65,536 bytes."),
+        ("#" * 65_537, "The check's script must be 1 to 65,536 bytes."),
+    ):
+        check: JsonObject = {"name": "notes-tidy", "script": script}
+        found = refused(propose(tool(tmp_path), proposed(check=check)))
+        assert found.startswith(problem), found
+    for name in ("claims", "Notes Tidy"):
+        check = {"name": name, "script": SCRIPT}
+        found = refused(propose(tool(tmp_path), proposed(check=check)))
+        assert found == "The check's name must be named as an id is, and not claims."
+    assert not (tmp_path / "checks").exists()
+    assert not (tmp_path / "jobs.toml").exists()
+
+
+def test_a_check_name_another_script_has_is_refused_and_the_same_one_kept(
+    tmp_path: Path,
+) -> None:
+    check_file(tmp_path).parent.mkdir()
+    check_file(tmp_path).write_text("#!/bin/bash\nexit 1\n")
+    found = refused(propose(tool(tmp_path), proposed(check=TIDY)))
+    assert found == "A check named notes-tidy is there already. Pick a new name."
+    assert not (tmp_path / "jobs.toml").exists()
+    # The same bytes are the same check, as a killed proposal leaves it.
+    check_file(tmp_path).write_text(SCRIPT)
+    assert propose(tool(tmp_path), proposed(check=TIDY)) == saved("evening-walk")
+    assert check_file(tmp_path).read_text() == SCRIPT
+
+
+def test_a_check_added_after_the_proposal_is_never_written_over(
+    tmp_path: Path,
+) -> None:
+    made = tool(tmp_path)
+    arguments = proposed(check=TIDY)
+
+    async def scene() -> ToolResult | Failure:
+        plan = await made.plan(PROPOSE_JOB, arguments)
+        assert isinstance(plan, Plan)
+        # Another proposal took the name between the plan and the write.
+        check_file(tmp_path).parent.mkdir()
+        check_file(tmp_path).write_text("#!/bin/bash\nexit 1\n")
+        return await made.apply(PROPOSE_JOB, arguments, plan)
+
+    found = refused(asyncio.run(scene()))
+    assert found == ADDED_SINCE.format(name="notes-tidy")
+    assert check_file(tmp_path).read_text() == "#!/bin/bash\nexit 1\n"
+    assert not (tmp_path / "jobs.toml").exists()
+    assert sorted(p.name for p in (tmp_path / "checks").iterdir()) == ["notes-tidy.sh"]
+
+
+def test_a_check_and_wake_test_of_one_name_are_refused(tmp_path: Path) -> None:
+    woken: JsonObject = {"name": "notes-tidy", "script": "#!/bin/bash\nexit 0\n"}
+    for wake_test in (woken, TIDY):
+        found = refused(
+            propose(tool(tmp_path), proposed(check=TIDY, wake_test=wake_test))
+        )
+        assert found == SAME_NAME
+    assert not (tmp_path / "checks").exists()
+    assert not (tmp_path / "jobs.toml").exists()
+
+
+def test_a_wake_test_s_name_taken_after_the_proposal_takes_back_its_check(
+    tmp_path: Path,
+) -> None:
+    made = tool(tmp_path)
+    woken: JsonObject = {"name": "is-new", "script": "#!/bin/bash\nexit 0\n"}
+    arguments = proposed(check=TIDY, wake_test=woken)
+
+    async def scene() -> ToolResult | Failure:
+        plan = await made.plan(PROPOSE_JOB, arguments)
+        assert isinstance(plan, Plan)
+        # Another process took the wake test's name after the plan.
+        check_file(tmp_path).parent.mkdir()
+        check_file(tmp_path, "is-new").write_text("#!/bin/bash\nexit 1\n")
+        return await made.apply(PROPOSE_JOB, arguments, plan)
+
+    found = refused(asyncio.run(scene()))
+    assert found == ADDED_SINCE.format(name="is-new")
+    # The check this call linked is taken back: nothing was saved.
+    assert sorted(p.name for p in (tmp_path / "checks").iterdir()) == ["is-new.sh"]
+    assert check_file(tmp_path, "is-new").read_text() == "#!/bin/bash\nexit 1\n"
+    assert not (tmp_path / "jobs.toml").exists()
+
+
+def test_a_copy_a_kill_left_linked_to_a_check_is_never_written_through(
+    tmp_path: Path,
+) -> None:
+    made = tool(tmp_path)
+    arguments = proposed(check=TIDY)
+
+    async def scene() -> ToolResult | Failure:
+        plan = await made.plan(PROPOSE_JOB, arguments)
+        assert isinstance(plan, Plan)
+        # Another proposal linked its own script, and was killed before it
+        # removed its copy, which is the same file under another name.
+        check_file(tmp_path).parent.mkdir()
+        check_file(tmp_path).write_text("#!/bin/bash\nexit 1\n")
+        os.link(check_file(tmp_path), tmp_path / "checks" / ".notes-tidy.sh.proposed")
+        return await made.apply(PROPOSE_JOB, arguments, plan)
+
+    found = refused(asyncio.run(scene()))
+    assert found == ADDED_SINCE.format(name="notes-tidy")
+    assert check_file(tmp_path).read_text() == "#!/bin/bash\nexit 1\n"
+    assert sorted(p.name for p in (tmp_path / "checks").iterdir()) == ["notes-tidy.sh"]
+    assert not (tmp_path / "jobs.toml").exists()
+
+
+def test_a_proposal_waits_while_another_process_holds_the_jobs_lock(
+    tmp_path: Path,
+) -> None:
+    # A lock taken on its own open file is held apart from the tool's, as
+    # another process's would be.
+    held = os.open(tmp_path / "jobs.toml.lock", os.O_RDWR | os.O_CREAT, 0o600)
+    fcntl.flock(held, fcntl.LOCK_EX)
+    found: list[ToolResult | Failure] = []
+    waiting = threading.Thread(
+        target=lambda: found.append(propose(tool(tmp_path), proposed(check=TIDY)))
+    )
+    waiting.start()
+    waiting.join(timeout=0.5)
+    try:
+        assert waiting.is_alive()
+        assert not (tmp_path / "jobs.toml").exists()
+        assert not check_file(tmp_path).exists()
+    finally:
+        os.close(held)
+    waiting.join()
+    assert found == [saved("evening-walk")]
+
+
+def test_a_job_the_reader_refuses_writes_no_script(tmp_path: Path) -> None:
+    for fields in (
+        {"wake_test": TIDY, "wake_on_change": PAGES},
+        {"check": TIDY, "times": ["7:30"]},
+    ):
+        assert refused(propose(tool(tmp_path), proposed(**fields)))
+    assert not (tmp_path / "checks").exists()
+    assert not (tmp_path / "jobs.toml").exists()
+
+
+def test_the_question_shows_a_job_s_script_whole_and_one_too_long_is_not_asked(
+    tmp_path: Path,
+) -> None:
+    ended, events = run_with_job_tool(tmp_path, SPEC, proposed(check=TIDY))
+    assert isinstance(ended, Waiting)
+    (asked,) = of_type(events, "approval_asked")
+    # Shown as the saved JSON the yes is bound to, every character escaped
+    # that would not show as itself.
+    assert f"  check: {value_text(TIDY)}\n" in str(asked.payload["summary"])
+    # A script too long to read on a phone is refused, not asked.
+    long: JsonObject = {"name": "notes-tidy", "script": "# " + "x" * 3_500 + "\n"}
+    ended, events = run_with_job_tool(tmp_path, SPEC, proposed(check=long))
+    assert of_type(events, "approval_asked") == []
+    assert results(events)[-1]["rule_id"] == "too_long_to_show"
+    assert not (tmp_path / "checks").exists()

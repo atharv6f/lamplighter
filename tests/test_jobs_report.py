@@ -63,7 +63,7 @@ def test_each_state_is_counted_and_each_row_to_look_at_has_a_line() -> None:
 
 
 def report(ledger: InMemoryJobLedger) -> list[str] | Failure:
-    return asyncio.run(day_lines(ListedLog([]), ledger, "2026-11-26"))
+    return asyncio.run(day_lines(ListedLog([]), ledger, "2026-11-26", None))
 
 
 def test_the_report_takes_the_rows_due_that_day_in_utc() -> None:

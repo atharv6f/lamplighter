@@ -6,14 +6,19 @@ was let in can make the book unreadable.
 
 import re
 from collections.abc import Sequence
+from datetime import date
 
 from lamplighter.ports.experiment_ledger import (
+    AuditBody,
+    AuditRow,
     BakeoffBody,
     BakeoffRow,
     CorrectionRow,
     DecisionRow,
     LedgerRow,
     PlanRow,
+    PlantedBody,
+    PlantedRow,
     RunSetRow,
     StartRow,
 )
@@ -21,7 +26,8 @@ from lamplighter.ports.failure import Failure, FailureKind
 from lamplighter.ports.json_text import canonical_json, read_saved_json
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.plain import from_plain
-from lamplighter.ports.value_rules import is_hash
+from lamplighter.ports.value_rules import is_hash, is_id, is_job_id
+from lamplighter.ports.verdict import CLAIMS, CLAIMS_CHECK_HASH, is_check_name
 
 SOURCE = "experiment_ledger"
 _NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
@@ -33,6 +39,8 @@ _ROWS: dict[str, type[LedgerRow]] = {
     "decision": DecisionRow,
     "correction": CorrectionRow,
     "bakeoff": BakeoffRow,
+    "planted": PlantedRow,
+    "audit": AuditRow,
 }
 # How many config ids a row of each kind names. A run set of a baseline
 # harness names none.
@@ -43,7 +51,12 @@ _CONFIG_IDS: dict[str, tuple[int, ...]] = {
     "decision": (2,),
     "correction": (0,),
     "bakeoff": (0,),
+    "planted": (0,),
+    "audit": (0,),
 }
+# The fewest planted cases of each kind whose counts say anything.
+LEAST_WRONG_CASES = 5
+LEAST_RIGHT_CASES = 2
 
 
 def read_row(text: str) -> LedgerRow:
@@ -73,6 +86,13 @@ def refused_row(rows: Sequence[LedgerRow], row: LedgerRow) -> Failure | None:
     decision without its plan and run sets, a decision with the wrong
     count of held-out uses, and a correction of a row that is not there.
 
+    A planted row is refused when its counts are not those of its cases,
+    its case names repeat or break the rule of a job id, or it has fewer
+    than 5 wrong cases or 2 right ones.
+
+    An audit row is refused, as `conflict`, when a row already there labels
+    the same session and run, in any week.
+
     A bake-off row is refused when it is a second rule row that does not
     name the latest as the one it replaces and say why, or a first one
     that names one; a candidate or soak row whose rule hash or capture
@@ -85,6 +105,10 @@ def refused_row(rows: Sequence[LedgerRow], row: LedgerRow) -> Failure | None:
         return _refused("invalid_input", f"The row is not one of the book's: {error}")
     if any(r.row_id == row.row_id for r in rows):
         return _refused("conflict", f"The row id {row.row_id} is already used.")
+    if isinstance(row, AuditRow) and _labelled(
+        rows, row.body.session_id, row.body.run_id
+    ):
+        return _refused("conflict", "That run is labelled already.")
     if _taken(rows, row):
         return _refused("conflict", f"The {row.kind} row of {_who(row)} is there.")
     disagrees = _disagrees(rows, row)
@@ -99,6 +123,15 @@ def refused_row(rows: Sequence[LedgerRow], row: LedgerRow) -> Failure | None:
     ):
         return _refused("invalid_input", "The row to correct is not in the book.")
     return None
+
+
+def _labelled(rows: Sequence[LedgerRow], session_id: str, run_id: str) -> bool:
+    """Say whether an audit row labels the run, known by its session and run id."""
+    return any(
+        isinstance(r, AuditRow)
+        and (r.body.session_id, r.body.run_id) == (session_id, run_id)
+        for r in rows
+    )
 
 
 def held_out_uses(rows: Sequence[LedgerRow]) -> int:
@@ -119,6 +152,10 @@ def _shape_fault(row: LedgerRow) -> str | None:
         return f"a {row.kind} row with {len(row.config_ids)} config ids"
     if isinstance(row, BakeoffRow):
         return _bakeoff_fault(row)
+    if isinstance(row, PlantedRow):
+        return _planted_fault(row)
+    if isinstance(row, AuditRow):
+        return _audit_fault(row)
     loose = isinstance(row, RunSetRow) and not row.experiment
     # A correction of a loose run set has the run set's empty experiment.
     unnamed = loose or (isinstance(row, CorrectionRow) and not row.experiment)
@@ -166,6 +203,80 @@ def _bakeoff_fault(row: BakeoffRow) -> str | None:
     return None
 
 
+def _planted_fault(row: PlantedRow) -> str | None:
+    body = row.body
+    if row.experiment:
+        return f"a planted row of the experiment {row.experiment!r}"
+    if not is_check_name(body.check) or not is_hash(body.check_hash):
+        return "a planted row with no check name or hash"
+    names = [case.case for case in body.cases]
+    if len(set(names)) != len(names) or not all(is_job_id(name) for name in names):
+        return "a planted row whose case names repeat or break the rule"
+    if _planted_counts(body) != (body.wrong, body.caught, body.right, body.passed):
+        return "a planted row whose counts are not those of its cases"
+    if body.wrong < LEAST_WRONG_CASES or body.right < LEAST_RIGHT_CASES:
+        return "a planted row with fewer than 5 wrong cases or 2 right ones"
+    return None
+
+
+def _audit_fault(row: AuditRow) -> str | None:
+    body = row.body
+    if row.experiment:
+        return f"an audit row of the experiment {row.experiment!r}"
+    if body.week != _iso_week_of(row.at):
+        return f"an audit row of the week {body.week!r}, given at {row.at!r}"
+    if not is_id(body.session_id) or not is_id(body.run_id):
+        return "an audit row whose session or run id breaks the rule of an id"
+    if not is_hash(body.packet_hash):
+        return "an audit row whose packet hash is not a hash"
+    if body.packet != audit_packet(body.session_id, body.run_id):
+        return "an audit row whose packet is not that of its run"
+    return _audit_check_fault(body)
+
+
+def _iso_week_of(at: str) -> str | None:
+    # The week a label was given in is the ISO week of its time's day in
+    # UTC, so no label can be counted in a week it was not given in.
+    try:
+        year, week, _ = date.fromisoformat(at[:10]).isocalendar()
+    except ValueError:
+        return None
+    return f"{year}-W{week:02d}"
+
+
+def _audit_check_fault(body: AuditBody) -> str | None:
+    # The same rules as a verdict's, so a label names a verdict that could
+    # have passed the run.
+    if body.check_id != CLAIMS and not is_check_name(body.check_id):
+        return "an audit row whose check id is not claims or a name"
+    if not is_hash(body.check_hash):
+        return "an audit row whose check hash is not a hash"
+    claims_hash = body.check_hash == CLAIMS_CHECK_HASH
+    if body.check_id == CLAIMS and (
+        not claims_hash or body.strength != "necessary_only"
+    ):
+        return "an audit row of the claim check with another hash or strength"
+    if body.check_id != CLAIMS and claims_hash:
+        return "an audit row of a check with the claim check's hash"
+    return None
+
+
+def audit_packet(session_id: str, run_id: str) -> str:
+    """Give the path, below the store, of the text shown for a run's label."""
+    return f"audit/{session_id}/{run_id}.txt"
+
+
+def _planted_counts(body: PlantedBody) -> tuple[int, int, int, int]:
+    wrong = [case for case in body.cases if case.expect == "wrong"]
+    right = [case for case in body.cases if case.expect == "right"]
+    return (
+        len(wrong),
+        sum(case.outcome == "fail" for case in wrong),
+        len(right),
+        sum(case.outcome == "pass" for case in right),
+    )
+
+
 def _soak_passed(body: BakeoffBody) -> bool | None:
     found = body.criteria.get("stays_up")
     passed = found.get("passed") if isinstance(found, dict) else None
@@ -176,7 +287,7 @@ def _taken(rows: Sequence[LedgerRow], row: LedgerRow) -> bool:
     # One plan, one start and one run set for each side, and one decision.
     if isinstance(row, RunSetRow) and not row.experiment:
         return False
-    if isinstance(row, CorrectionRow | BakeoffRow):
+    if isinstance(row, CorrectionRow | BakeoffRow | PlantedRow | AuditRow):
         return False
     return any(
         r.kind == row.kind and r.experiment == row.experiment and _side(r) == _side(row)

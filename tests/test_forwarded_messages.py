@@ -50,6 +50,7 @@ def test_a_message_is_saved_with_its_marks_and_both_times() -> None:
         "sent_at": "2026-11-26T07:30:00.000Z",
         "received_at": "2026-11-26T07:30:02.000Z",
         "job_id": None,
+        "repair": None,
     }
 
 
@@ -62,7 +63,7 @@ def test_the_run_saves_each_message_with_the_fields_of_its_row() -> None:
         assert not isinstance(await loop.inbox.accept(arrived), Failure)
         await run_turn(SESSION, SPEC, loop.deps)
         (saved,) = [e for e in await loop.events(SESSION) if e.type == USER_MESSAGE]
-        assert saved.v == 2
+        assert saved.v == 3
         assert saved.payload == user_message_payload(arrived)
 
     asyncio.run(scenario())
@@ -149,13 +150,14 @@ def test_a_message_saved_by_older_code_reads_as_your_words_seen_when_saved() -> 
         assert not isinstance(read, Failure)
         (event,) = read
         assert (event.v, event.payload) == (
-            2,
+            3,
             {
                 "text": "Hello.",
                 "outside": False,
                 "sent_at": AT,
                 "received_at": AT,
                 "job_id": None,
+                "repair": None,
             },
         )
 

@@ -223,7 +223,7 @@ async def close_unstarted(
     for call, payload in unstarted:
         row = intended.get(effect_key(session_id, call.reply_seq, call.place, 0))
         if row is not None:
-            closed = await _finished(row, "failed", payload, deps)
+            closed = await _finished(row, "failed", payload, deps, None)
             if isinstance(closed, Failure):
                 return closed
     return None
@@ -264,7 +264,7 @@ async def _ended(
     match raced:
         case NotStarted():
             payload = harness_result(call, "not_run", harness_texts.not_run(name))
-            return await _finished(row, "failed", payload, deps)
+            return await _finished(row, "failed", payload, deps, None)
         case CutShort():
             reason = "stopped" if raced.reason == "stop" else "out_of_time"
             still = raced.still_running
@@ -278,13 +278,20 @@ async def _ended(
                 )
             payload = await tool_payload(view, call, entry, outcome, deps)
             state = "done" if outcome.effect == "done" else "failed"
-            return await _finished(row, state, payload, deps)
+            undo = outcome.undo if isinstance(outcome, ToolResult) else None
+            return await _finished(row, state, payload, deps, undo)
 
 
 async def _finished(
-    row: Effect, outcome: Literal["done", "failed"], payload: JsonObject, deps: Deps
+    row: Effect,
+    outcome: Literal["done", "failed"],
+    payload: JsonObject,
+    deps: Deps,
+    undo: JsonObject | None,
 ) -> JsonObject | Failure:
-    finished = await deps.ledger.finish(row.effect_id, EffectResult(outcome, payload))
+    # A recipe known only after the call, as a command's is, is saved here.
+    result = EffectResult(outcome, payload, undo=undo)
+    finished = await deps.ledger.finish(row.effect_id, result)
     return finished if isinstance(finished, Failure) else payload
 
 

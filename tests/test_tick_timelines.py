@@ -40,7 +40,14 @@ TICK = timedelta(seconds=15)
 DAYS = 21
 
 type Planner = Callable[
-    [JobsFile | None, Mapping[str, str], Mapping[str, str], datetime, Set[str]],
+    [
+        JobsFile | None,
+        Mapping[str, str],
+        Mapping[str, str],
+        datetime,
+        Set[str],
+        Mapping[str, str | None],
+    ],
     TickPlan,
 ]
 
@@ -189,7 +196,8 @@ async def one_tick(world: World, jobs: JobsFile, planner: Planner) -> None:
     open_ = {row.job_id for row in left}
     horizons = await ok(await world.ledger.horizons(), world, "horizons")
     newest = await ok(await world.ledger.newest_due(), world, "newest_due")
-    plan = planner(jobs, horizons, newest, world.now, open_)
+    # The timeline's jobs have the claim check and no wake test.
+    plan = planner(jobs, horizons, newest, world.now, open_, {})
     world.maybe_kill()
     await ok(
         await world.ledger.record_tick(plan.rows, plan.horizons, plan.removed),
@@ -303,8 +311,9 @@ def horizon_set_to_now(
     newest: Mapping[str, str],
     now: datetime,
     open_: Set[str],
+    check_hashes: Mapping[str, str | None],
 ) -> TickPlan:
-    found = tick(jobs, horizons, newest, now, open_)
+    found = tick(jobs, horizons, newest, now, open_, check_hashes)
     return dataclasses.replace(
         found, horizons=dict.fromkeys(found.horizons, utc_text(now))
     )
@@ -316,8 +325,9 @@ def collapsed_rows_dropped(
     newest: Mapping[str, str],
     now: datetime,
     open_: Set[str],
+    check_hashes: Mapping[str, str | None],
 ) -> TickPlan:
-    found = tick(jobs, horizons, newest, now, open_)
+    found = tick(jobs, horizons, newest, now, open_, check_hashes)
     kept = tuple(row for row in found.rows if row.reason != "collapsed")
     return dataclasses.replace(found, rows=kept)
 

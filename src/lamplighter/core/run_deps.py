@@ -8,6 +8,7 @@ from lamplighter.core.observers import Observers
 from lamplighter.core.running_sessions import RunningSessions
 from lamplighter.ports import (
     BlobStore,
+    Check,
     Clock,
     EffectLedger,
     EventLog,
@@ -15,9 +16,11 @@ from lamplighter.ports import (
     HealthCheck,
     IdSource,
     Inbox,
+    JobLedger,
     ModelClient,
     Outbox,
     ToolProvider,
+    Undoer,
 )
 
 
@@ -32,7 +35,12 @@ class Deps:
     `running` are not ports. They touch nothing outside the process, and
     `running` is shared by the whole of it. `daily_cap` gives the daily
     caps reached so far, read before every model call. A caller with no
-    daily caps leaves it out.
+    daily caps leaves it out. `undoer` puts the work folder's paths back
+    for an undo you said yes to. A caller that never undoes, such as a
+    trial of the bench, leaves it out. `check` runs a job's own check. A
+    caller that never carries on a job's run, such as a trial, leaves it
+    out. `jobs` is the job ledger, which a test of a job's pages reads its
+    last good run from. Only the service, which runs jobs, gives it.
     """
 
     log: EventLog
@@ -48,3 +56,6 @@ class Deps:
     observers: Observers
     running: RunningSessions
     daily_cap: Callable[[], Awaitable[CapsReached | Failure]] = never_reached
+    undoer: Undoer | None = None
+    check: Check | None = None
+    jobs: JobLedger | None = None

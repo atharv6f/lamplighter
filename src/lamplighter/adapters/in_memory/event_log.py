@@ -5,8 +5,10 @@ from collections.abc import Sequence
 from typing import cast
 
 from lamplighter.ports import (
+    EFFECTS_UNDONE,
     RUN_END,
     RUN_STARTED,
+    UNDO_PLANNED,
     Event,
     Failure,
     JsonObject,
@@ -24,6 +26,9 @@ from lamplighter.ports import (
 )
 
 _SOURCE = "EventLog/in_memory"
+# The last of these in a session says whether it has work a kill cut off.
+_MARKS = (RUN_STARTED, RUN_END, UNDO_PLANNED, EFFECTS_UNDONE)
+_OPEN_MARKS = (RUN_STARTED, UNDO_PLANNED)
 
 
 class InMemoryEventLog:
@@ -121,13 +126,13 @@ def _saved(session_id: str, seq: int, pos: int, new: NewEvent) -> Event:
 
 
 def _info(saved: list[Event]) -> SessionInfo:
-    marks = [event.type for event in saved if event.type in (RUN_STARTED, RUN_END)]
+    marks = [event.type for event in saved if event.type in _MARKS]
     last = saved[-1]
     return SessionInfo(
         session_id=last.session_id,
         last_seq=last.seq,
         last_at=last.at,
-        state="unfinished" if marks and marks[-1] == RUN_STARTED else "idle",
+        state="unfinished" if marks and marks[-1] in _OPEN_MARKS else "idle",
     )
 
 

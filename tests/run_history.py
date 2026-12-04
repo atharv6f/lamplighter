@@ -2,7 +2,16 @@
 
 from typing import Any, cast
 
-from lamplighter.core import ContextSettings, NamedModel, Prices, Reply, Route
+from lamplighter.core import (
+    CLAIMS_REF,
+    ContextSettings,
+    NamedModel,
+    Prices,
+    Reply,
+    Route,
+)
+from lamplighter.core.check_step import verdict_payload
+from lamplighter.core.claim_check import claim_check
 from lamplighter.core.event_types import READ_VERSION
 from lamplighter.core.policy import Rule
 from lamplighter.core.run_spec import RunSpec
@@ -12,6 +21,7 @@ from lamplighter.ports import (
     Failure,
     Inbound,
     InboxEntry,
+    JobResult,
     JsonObject,
     Message,
     Part,
@@ -33,6 +43,8 @@ from tests.stub_tools import StubTools
 AT = "2026-11-26T07:35:12.345Z"
 SESSION = "sess-a"
 CONFIG = "c" * 64
+# How a run saves the claim check that judges it.
+CLAIMS_CHECK = {"name": CLAIMS_REF.name, "hash": CLAIMS_REF.hash}
 PORTABLE = "p" * 64
 REVISION = "unknown"
 WALL = {"adapter": "fake"}
@@ -95,6 +107,9 @@ SPEC = RunSpec(
     protected=PROTECTED,
     work_dir=WORK_DIR,
     kind="chat",
+    check=CLAIMS_REF,
+    max_repairs=0,
+    wake=None,
 )
 TOOLS: dict[str, ToolEntry] = {
     entry.spec.name: entry for entry in StubTools(FakeClock()).list_tools()
@@ -208,11 +223,19 @@ class History:
         run_id: str = "run-1",
         config_id: str = CONFIG,
         private: bool = False,
+        trigger: str = "message",
+        attempt: int = 0,
     ) -> "History":
         if not self.events:
             self.add("session_started", {"channel": "terminal", "conversation": "s"})
         self.run_id, self.step = run_id, None
-        started = {"config_id": config_id, "trigger": "message", "private": private}
+        started = {
+            "config_id": config_id,
+            "trigger": trigger,
+            "attempt": attempt,
+            "private": private,
+            "check": CLAIMS_CHECK,
+        }
         self.add("run_started", started)
         self.said(text, native_id)
         return self
@@ -226,6 +249,7 @@ class History:
                 "sent_at": AT,
                 "received_at": AT,
                 "job_id": None,
+                "repair": None,
             },
             event_id=inbound_event_id("terminal", native_id),
         )
@@ -341,13 +365,33 @@ class History:
         self.intent(made)
         self.result(made, text)
 
+    def checked(self, attempt: int = 0) -> Event:
+        """Save the verdict of the claim check on a run that changed nothing."""
+        verdict = claim_check(
+            JobResult(self.session, self.run_id or "", "", (), None, attempt)
+        )
+        return self.add("check_verdict", verdict_payload(verdict, attempt))
+
     def ready(
-        self, text: str = "Done.", reason: str = "done", detail: str = ""
+        self,
+        text: str = "Done.",
+        reason: str = "done",
+        detail: str = "",
+        held: bool = False,
+        repair: bool = False,
     ) -> Event:
         kind = "reply" if reason == "done" else "notice"
         return self.add(
             "reply_ready",
-            {"text": text, "kind": kind, "run_reason": reason, "run_detail": detail},
+            {
+                "text": text,
+                "kind": kind,
+                "run_reason": reason,
+                "run_detail": detail,
+                "held": held,
+                "repair": repair,
+                "own_text": text if repair else None,
+            },
         )
 
     def end(self, reason: str = "done", detail: str = "") -> Event:
@@ -359,5 +403,6 @@ class History:
         """A whole run that ends with a final text."""
         self.request()
         self.reply(TextPart(text=text))
+        self.checked()
         self.ready(text)
         self.end()

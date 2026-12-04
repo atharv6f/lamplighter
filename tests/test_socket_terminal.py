@@ -32,6 +32,8 @@ from lamplighter.adapters.socket_terminal import (
     SOCKET_FILE,
     WRITE_BOUND_S,
     SocketTerminals,
+    TerminalConnection,
+    UndoAsk,
     read_peer_uid,
 )
 from lamplighter.app.chat import PRIVATE_LINE
@@ -70,6 +72,7 @@ from tests.test_job_runs import row_of as job_row
 from tests.waiting_clock import WaitingClock
 
 STATUS = "Up since made-up time."
+UNDO_TEXT = "Made-up undo answer."
 TERM = "sess-terminal"
 QUESTION_ID = hashlib.sha256(b"made-up question").hexdigest()
 QUESTION = Outbound(
@@ -130,6 +133,8 @@ class Served:
     # Its sleeps wait until a test moves it, as the bounds of a write do.
     clock: WaitingClock = field(default_factory=WaitingClock)
     working: set[str] = field(default_factory=lambda: set[str]())
+    # Each undo asked for, which the link hands on whole.
+    undo_asks: list[UndoAsk] = field(default_factory=lambda: list[UndoAsk]())
     worker_woken: int = 0
     sender_woken: int = 0
 
@@ -158,6 +163,7 @@ class Served:
                 refusing=self.refusing,
                 jobs=JobSessions(self.jobs),
                 zone=ZoneInfo("Pacific/Chatham"),
+                undo=self._undo,
                 instance=self.instance,
             )
         )
@@ -171,6 +177,10 @@ class Served:
 
     def _wake_worker(self) -> None:
         self.worker_woken += 1
+
+    async def _undo(self, connection: TerminalConnection, ask: UndoAsk) -> None:
+        self.undo_asks.append(ask)
+        await connection.end_undo(UNDO_TEXT)
 
     def _wake_sender(self) -> None:
         self.sender_woken += 1
@@ -809,3 +819,98 @@ def test_a_chat_of_another_version_is_told_how_to_update_the_trial(
         assert await chat.read() == {"type": "refused", "text": told}
 
     scene(served, play())
+
+
+def undo_plan(**changed: JsonValue) -> Frame:
+    """Give an `undo_plan` frame of run 2 of the session, with `changed` in it."""
+    frame: Frame = {
+        "v": 1,
+        "type": "undo_plan",
+        "session": TERM,
+        "run": 2,
+        "and_later": True,
+        "effect": None,
+        "all": False,
+    }
+    frame.update(changed)
+    return frame
+
+
+def test_an_undo_ask_is_handed_on_whole_and_answered(short_tmp: Path) -> None:
+    served = Served(short_tmp)
+
+    async def play() -> None:
+        chat = await connect(served)
+        await chat.write(undo_plan())
+        assert await chat.read() == {"type": "undo_done", "text": UNDO_TEXT}
+        assert await chat.read() is None
+        asking = await connect(served)
+        await asking.write(undo_plan(run=None, and_later=False, effect=7, all=True))
+        assert await asking.read() == {"type": "undo_done", "text": UNDO_TEXT}
+
+    scene(served, play())
+    assert served.undo_asks == [
+        UndoAsk(1, TERM, 2, True, None, False),
+        UndoAsk(1, TERM, None, False, 7, True),
+    ]
+    # An undo attaches no chat and saves nothing.
+    assert served.link.channel_of(TERM) is None
+
+
+@pytest.mark.parametrize(
+    "ask",
+    [
+        undo_plan(run=True),
+        undo_plan(effect=False),
+        undo_plan(run="2"),
+        undo_plan(session=None),
+        undo_plan(and_later=1),
+        undo_plan(all=None),
+        undo_plan(made_up=1),
+        {key: value for key, value in undo_plan().items() if key != "all"},
+    ],
+)
+def test_an_undo_ask_that_does_not_read_is_closed_with_no_answer(
+    short_tmp: Path, ask: Frame
+) -> None:
+    served = Served(short_tmp)
+
+    async def play() -> None:
+        chat = await connect(served)
+        await chat.write(ask)
+        assert await chat.read() is None
+
+    scene(served, play())
+    assert served.undo_asks == []
+
+
+@pytest.mark.parametrize(
+    "ask",
+    [
+        undo_plan(v=2),
+        # Another version's ask may carry other fields.
+        {"v": 2, "type": "undo_plan", "token": "made-up"},
+    ],
+)
+def test_an_undo_ask_of_another_version_is_refused(short_tmp: Path, ask: Frame) -> None:
+    served = Served(short_tmp)
+
+    async def play() -> None:
+        chat = await connect(served)
+        await chat.write(ask)
+        assert await chat.read() == {"type": "refused", "text": OTHER_VERSION}
+
+    scene(served, play())
+    assert served.undo_asks == []
+
+
+def test_in_safe_mode_an_undo_is_refused(short_tmp: Path) -> None:
+    served = Served(short_tmp, refusing=SAFE_NOTICE)
+
+    async def play() -> None:
+        chat = await connect(served)
+        await chat.write(undo_plan())
+        assert await chat.read() == {"type": "refused", "text": SAFE_NOTICE}
+
+    scene(served, play())
+    assert served.undo_asks == []

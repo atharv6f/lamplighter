@@ -66,7 +66,25 @@ class StatusAsk:
     v: int
 
 
-type FirstFrame = Hello | StatusAsk
+@dataclass(frozen=True)
+class UndoAsk:
+    """A first frame that asks for the plan of an undo, as `lamplighter undo` names it.
+
+    `run` and `effect` are None when not named. `all` asks for every path
+    of each item, not only the first ones.
+    """
+
+    v: int
+    session: str
+    run: int | None
+    and_later: bool
+    effect: int | None
+    all: bool
+
+
+type FirstFrame = Hello | StatusAsk | UndoAsk
+
+_UNDO_KEYS = {"v", "type", "session", "run", "and_later", "effect", "all"}
 
 
 def read_peer_uid(connected: socket.socket) -> int | None:
@@ -224,7 +242,7 @@ class TerminalConnection:
         return self._writer.is_closing()
 
     async def first(self) -> FirstFrame | None:
-        """Give the first frame, or None when it is not a `hello` or a `status`."""
+        """Give the first frame: a hello, a status or an undo_plan, else None."""
         frame = await self.read_frame()
         if frame is None:
             return None
@@ -233,6 +251,8 @@ class TerminalConnection:
             return None
         if frame.get("type") == "status" and set(frame) == {"v", "type"}:
             return StatusAsk(v)
+        if frame.get("type") == "undo_plan":
+            return _undo_ask(v, frame)
         if frame.get("type") != "hello":
             return None
         if v != VERSION:
@@ -265,6 +285,27 @@ class TerminalConnection:
     async def answer_status(self, text: str) -> None:
         """Give the status text, and end the connection."""
         await self.write({"type": "status", "text": text})
+        await self.close()
+
+    async def show_undo(self, text: str, plan_hash: str) -> bool:
+        """Show an undo's plan, with the hash its yes is bound to."""
+        return await self.write(
+            {"type": "undo_shown", "text": text, "plan_hash": plan_hash}
+        )
+
+    async def read_undo_go(self) -> str | None:
+        """Give the plan hash of the chat's `undo_go`, or None at anything else."""
+        frame = await self.read_frame()
+        if frame is None:
+            return None
+        plan_hash = frame.get("plan_hash")
+        if set(frame) != {"type", "plan_hash"} or frame.get("type") != "undo_go":
+            return None
+        return plan_hash if isinstance(plan_hash, str) else None
+
+    async def end_undo(self, text: str) -> None:
+        """Say how the undo ended, and end the connection."""
+        await self.write({"type": "undo_done", "text": text})
         await self.close()
 
     async def read_frame(self) -> dict[str, JsonValue] | None:
@@ -397,6 +438,29 @@ class SocketTerminals:
         return Failure(
             kind="unavailable", effect="none", message=message, source=_SOURCE
         )
+
+
+def _undo_ask(v: int, frame: dict[str, JsonValue]) -> UndoAsk | None:
+    if v != VERSION:
+        # Another version's ask may hold other fields: it is refused for
+        # its version alone.
+        return UndoAsk(v, "", None, False, None, False)
+    session, run, effect = frame.get("session"), frame.get("run"), frame.get("effect")
+    and_later, every = frame.get("and_later"), frame.get("all")
+    # JSON's true and false are Python's bool, which is an int: neither
+    # names a run or an effect.
+    if (
+        set(frame) != _UNDO_KEYS
+        or not isinstance(session, str)
+        or not (run is None or (isinstance(run, int) and not isinstance(run, bool)))
+        or not (
+            effect is None or (isinstance(effect, int) and not isinstance(effect, bool))
+        )
+        or not isinstance(and_later, bool)
+        or not isinstance(every, bool)
+    ):
+        return None
+    return UndoAsk(v, session, run, and_later, effect, every)
 
 
 async def _within(work: Awaitable[None], clock: Clock) -> bool:
