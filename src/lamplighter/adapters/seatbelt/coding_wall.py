@@ -1,0 +1,139 @@
+"""What a coding session's wall adds to a profile: frozen paths, loopback, a marker.
+
+A copy's protected files can be read and not changed, the tests may use
+the Mac's own addresses but for the ports the harness serves on, and a
+marker file and its twin path, which only this wall may read, let the
+harness find its processes.
+"""
+
+import os
+import re
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+from lamplighter.ports import FrozenPath
+
+# Characters a path may hold as they are in the name rule's pattern. Any
+# other is matched by `.`, which matches more paths, never fewer: the rule
+# refuses, so a looser pattern only refuses more.
+_PLAIN = re.compile(r"[A-Za-z0-9/_-]")
+
+
+@dataclass(frozen=True, slots=True)
+class CodingWall:
+    """The parts a coding session's wall adds to the wall every command has.
+
+    `frozen` are the paths kept as they are, absolute. `loopback` is None
+    for no network, or the ports of the Mac's own addresses that stay
+    shut. `marker` is the file only this wall may read. The profile is
+    written next to it, since a profile of thousands of frozen paths would
+    pass the length a command line may have.
+    """
+
+    frozen: tuple[FrozenPath, ...]
+    loopback: tuple[int, ...] | None
+    marker: str
+
+
+def coding_rules(wall: CodingWall, roots: Sequence[str]) -> str:
+    """Give the rules the wall adds, for a profile whose folders are `roots`.
+
+    `roots` are the work folder and the scratch folder, resolved. The
+    folders above each frozen file and folder, up to them, can be neither
+    made, renamed nor removed. So no rename of a folder above moves a
+    frozen path away, and a frozen file whose folder the copy lacks cannot
+    be made by moving in a folder that holds it, or a link to one.
+    """
+    marker, twin = _string(wall.marker), _string(marker_twin(wall.marker))
+    lines = [f"(allow file-read* (literal {marker}) (literal {twin}))"]
+    lines.extend(_frozen_rule(rule, roots[0]) for rule in wall.frozen)
+    lines.extend(
+        f"(deny file-write-create file-write-unlink (literal {_string(folder)}))"
+        for folder in _parents(wall.frozen, roots)
+    )
+    if wall.loopback is not None:
+        lines.extend(_loopback_rules(wall.loopback))
+    return "\n".join(lines)
+
+
+def marker_twin(marker: str) -> str:
+    """Give a second path beside the marker that only its wall may read.
+
+    The executor makes it, empty, before each command, since the sandbox's
+    check denies every process a path where no file is. An app given the
+    marker file alone, as through an Open panel, may read the marker but
+    not this file, so a process that may read both is behind the wall.
+    """
+    return f"{marker}.twin"
+
+
+def _frozen_rule(rule: FrozenPath, work: str) -> str:
+    match rule.how:
+        case "file":
+            return f"(deny file-write* (literal {_string(rule.path)}))"
+        case "folder":
+            return f"(deny file-write* (subpath {_string(rule.path)}))"
+        case "kept":
+            return f"(deny file-write-unlink (literal {_string(rule.path)}))"
+        case "name":
+            pattern = f"^{_pattern(work)}(/.*)?/{_any_case(rule.path)}$"
+            return f'(deny file-write* (regex #"{pattern}"))'
+
+
+def _parents(frozen: Sequence[FrozenPath], roots: Sequence[str]) -> list[str]:
+    found: set[str] = set()
+    for rule in frozen:
+        if rule.how not in ("file", "folder"):
+            continue
+        folder = os.path.dirname(rule.path)
+        while any(folder.startswith(root + "/") for root in roots):
+            found.add(folder)
+            folder = os.path.dirname(folder)
+    return sorted(found)
+
+
+def _loopback_rules(shut: Sequence[int]) -> list[str]:
+    # Each rule names IPv4 and IPv6 apart. On a hosted Mac a deny of one
+    # port after an allow written with `ip` let the port through in some
+    # tries and not in others; with `ip4` and `ip6` it held in every try.
+    lines = [
+        _both("allow network-outbound", "remote", "localhost:*"),
+        _both("allow network-bind", "local", "localhost:*"),
+        _both("allow network-inbound", "local", "localhost:*"),
+    ]
+    for port in sorted(set(shut)):
+        lines.extend(
+            [
+                _both("deny network-outbound", "remote", f"*:{port}"),
+                _both("deny network-bind", "local", f"*:{port}"),
+                _both("deny network-inbound", "local", f"*:{port}"),
+            ]
+        )
+    return lines
+
+
+def _both(rule: str, side: str, address: str) -> str:
+    return f'({rule} ({side} ip4 "{address}") ({side} ip6 "{address}"))'
+
+
+def _string(text: str) -> str:
+    # The profile language reads a string as Scheme does.
+    escaped = text.replace("\\", "\\\\").replace('"', '\\"')
+    return f'"{escaped}"'
+
+
+def _pattern(path: str) -> str:
+    return "".join(
+        "\\." if c == "." else c if _PLAIN.fullmatch(c) else "." for c in path
+    )
+
+
+def _any_case(name: str) -> str:
+    """Give a pattern of the name with each letter in either case.
+
+    The disk folds case, so `Conftest.py` is the file `conftest.py`. The
+    names are ASCII, which the settings check, so each letter has two.
+    """
+    return "".join(
+        f"[{c.lower()}{c.upper()}]" if c.isalpha() else _pattern(c) for c in name
+    )

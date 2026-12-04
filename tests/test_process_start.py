@@ -40,6 +40,10 @@ SET_PROGRAMS = {
 # file names: the launcher puts the server's wall in front of it, and the
 # bench's made-up server, which signs in to nothing, runs as the bench runs.
 SERVER_STARTS = {"adapters/mcp_stdio.py"}
+# The file that starts the git and uv your `[code]` table names, for a
+# copy's own steps outside its wall: each call's words are the adapter's,
+# so no command the model wrote reaches it.
+CODE_STARTS = {"adapters/own_process.py"}
 # The starts whose first word can be read: a list written in the call.
 NAMED_STARTS = {"subprocess.run", "subprocess.Popen"}
 OS_STARTS = {"fork", "forkpty", "posix_spawn", "posix_spawnp", "system", "popen"}
@@ -123,6 +127,7 @@ def test_only_the_runner_and_the_files_of_fixed_programs_start_a_process() -> No
         *FIXED_PROGRAMS,
         *SET_PROGRAMS,
         *SERVER_STARTS,
+        *CODE_STARTS,
     }
 
 

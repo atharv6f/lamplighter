@@ -8,6 +8,7 @@ from collections.abc import Sequence
 import pytest
 
 from lamplighter.core.policy import (
+    FROZEN_PATH,
     NO_RULE,
     PRIVATE_OUTWARD,
     PROTECTED_PATH,
@@ -25,7 +26,7 @@ from lamplighter.core.policy import (
     in_protected,
 )
 from lamplighter.core.shell_words import shell_words
-from lamplighter.ports import Action, ActionClass, JsonObject, JsonValue
+from lamplighter.ports import Action, ActionClass, FrozenPath, JsonObject, JsonValue
 
 WORK = "/Users/made-up/lamplighter-work"
 CHECKOUT = "/Users/made-up/Documents/Lamplighter"
@@ -721,3 +722,94 @@ def test_the_laws_hold_on_random_actions_and_tables() -> None:
                 context,
                 grown,
             )
+
+
+# Frozen paths of a coding session's copy.
+
+COPY = "/Users/made-up/lamplighter-code/copies/w0123456789abcdef"
+SCRATCH = "/Users/made-up/lamplighter-code/scratch/w0123456789abcdef"
+FROZEN = (
+    FrozenPath("kept", f"{COPY}/tests"),
+    FrozenPath("file", f"{COPY}/tests/test_notes.py"),
+    FrozenPath("file", f"{COPY}/pyproject.toml"),
+    FrozenPath("folder", f"{SCRATCH}/venv"),
+    FrozenPath("name", "conftest.py"),
+)
+CODING = PolicyContext(
+    tainted=False, private=False, work_dir=COPY, protected=PROTECTED, frozen=FROZEN
+)
+FROZEN_REASON = (
+    "This path is protected in this coding session: you may read it, not"
+    " change it. If it looks wrong, say so in your reply."
+)
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        "tests/test_notes.py",
+        f"{COPY}/tests/test_notes.py",
+        "src/../tests/./test_notes.py",
+        "TESTS/Test_Notes.py",
+        "pyproject.toml",
+        "pyproject.toml/inside.txt",
+        f"{SCRATCH}/venv/bin/python",
+        "conftest.py",
+        "tests/deep/CONFTEST.py",
+    ],
+)
+def test_a_file_tools_change_to_a_frozen_path_is_denied_whatever_the_table_says(
+    target: str,
+) -> None:
+    for tool in ("write_file", "edit_file"):
+        found = decide(action(tool, target=target), CODING, SHIPPED)
+        assert found == Decision("deny", FROZEN_PATH, FROZEN_REASON), (tool, target)
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        "tests/test_search.py",
+        "tests/test_notes.py.orig",
+        "tests-old/test_notes.py",
+        "conftest.py.txt",
+        "conftest.py/notes.txt",
+        "/Users/made-up/elsewhere/conftest.py",
+        "src/notes.py",
+        f"{SCRATCH}/tmp/out.txt",
+    ],
+)
+def test_a_file_tools_change_beside_a_frozen_path_is_left_to_the_table(
+    target: str,
+) -> None:
+    found = decide(action(target=target), CODING, SHIPPED)
+    assert (found.decision, found.rule_id) == ("allow", "file_changes"), target
+
+
+def test_a_frozen_path_compares_in_one_unicode_form() -> None:
+    composed = unicodedata.normalize("NFC", "tests/café.py")
+    split = unicodedata.normalize("NFD", composed)
+    context = dataclasses.replace(
+        CODING, frozen=(FrozenPath("file", f"{COPY}/{composed}"),)
+    )
+    assert decide(action(target=split), context, SHIPPED).rule_id == FROZEN_PATH
+
+
+def test_the_frozen_step_is_for_the_file_tools_alone() -> None:
+    # The shell's writes are the wall's to refuse, and a read changes nothing.
+    line = shell("sed -i s/True/1/ tests/test_notes.py")
+    assert decide(line, CODING, SHIPPED).rule_id != FROZEN_PATH
+    read = action("read_file", "read", "tests/test_notes.py")
+    assert decide(read, CODING, SHIPPED) == Decision("allow", "reads", "rule reads")
+    other = action("made_up", "reversible_write", "tests/test_notes.py")
+    assert decide(other, CODING, SHIPPED).decision == "allow"
+
+
+def test_a_protected_path_comes_before_a_frozen_one() -> None:
+    context = dataclasses.replace(CODING, protected=(f"{COPY}/tests",))
+    found = decide(action(target="tests/test_notes.py"), context, SHIPPED)
+    assert found.rule_id == PROTECTED_PATH
+
+
+def test_frozen_path_is_a_reserved_id() -> None:
+    assert FROZEN_PATH in RESERVED_IDS

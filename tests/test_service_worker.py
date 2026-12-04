@@ -9,6 +9,12 @@ from zoneinfo import ZoneInfo
 from lamplighter.adapters import ScriptedReply
 from lamplighter.adapters.in_memory import InMemoryJobLedger
 from lamplighter.adapters.made_up_world import MadeUpWorld, WorldTools
+from lamplighter.core.coding_start import (
+    NO_CODE_SETTINGS,
+    CodingParts,
+    CopyParts,
+    NoCoding,
+)
 from lamplighter.core.event_types import READ_VERSION, SESSION_STARTED, USER_MESSAGE
 from lamplighter.core.job_runs import job_inbound
 from lamplighter.core.job_sessions import JobSessions
@@ -18,6 +24,7 @@ from lamplighter.core.run_configs import TurnParts
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.sender import Sender, SenderParts
 from lamplighter.core.session_channels import SessionChannels
+from lamplighter.core.session_lanes import CHAT_LANE, Lane, SessionLanes
 from lamplighter.core.user_message import user_message_payload
 from lamplighter.core.worker import Worker, WorkerParts
 from lamplighter.core.worker_queue import ReadySessions
@@ -104,16 +111,22 @@ async def _nothing() -> AsyncGenerator[Inbound]:
 
 @dataclass
 class Service:
-    """A worker and a sender on one loop's ports, with one channel of each kind."""
+    """Workers and a sender on one loop's ports, with one channel of each kind."""
 
     loop: Loop
     phone: Screen = field(default_factory=lambda: Screen(PHONE))
     screen: Screen = field(default_factory=lambda: Screen(SCREEN))
     specs: list[bool] = field(default_factory=lambda: [])
     spec: RunSpec = SPEC
+    coding: CodingParts | NoCoding = NoCoding(NO_CODE_SETTINGS)
+    copies: CopyParts | None = None
+    # One worker for each lane, each with its own queue. The first is
+    # `worker`, with `ready`: the coding tests ask for the coding lane's.
+    lanes: tuple[Lane, ...] = (CHAT_LANE,)
 
     def __post_init__(self) -> None:
-        self.ready = ReadySessions()
+        self.readies = [ReadySessions() for _ in self.lanes]
+        self.ready = self.readies[0]
         self.questions = OpenQuestions()
         self.ledger = InMemoryJobLedger()
         self.settled: list[OccurrenceRow] = []
@@ -135,21 +148,29 @@ class Service:
         )
         self._yielding_inbox()
         self.deps = self.loop.deps
-        self.worker = Worker(
-            WorkerParts(
-                deps=self.deps,
-                run_parts=self.run_parts,
-                rehearsal_parts=self.rehearsal_parts,
-                jobs=JobSessions(self.ledger),
-                settled=self.settle,
-                ready=self.ready,
-                questions=self.questions,
-                channels=channels,
-                sender=self.sender,
-                pick=self.pick,
-                zone=UTC,
+        self.session_lanes = SessionLanes(self.loop.log)
+        self.workers = [
+            Worker(
+                WorkerParts(
+                    deps=self.deps,
+                    run_parts=self.run_parts,
+                    rehearsal_parts=self.rehearsal_parts,
+                    jobs=JobSessions(self.ledger),
+                    settled=self.settle,
+                    ready=ready,
+                    questions=self.questions,
+                    channels=channels,
+                    sender=self.sender,
+                    pick=self.pick,
+                    zone=UTC,
+                    coding=self.coding,
+                    lane=lane,
+                    lanes=self.session_lanes,
+                )
             )
-        )
+            for lane, ready in zip(self.lanes, self.readies, strict=True)
+        ]
+        self.worker = self.workers[0]
 
     async def run_parts(
         self, events: Sequence[Event], job: OccurrenceRow | None, private: bool
@@ -157,7 +178,8 @@ class Service:
         # One config only: the spec and parts the worker's own tests need.
         del events
         spec = self.spec_for(private) if job is None else self.job_spec(job, private)
-        return TurnParts(spec, self.private_deps if private else self.deps)
+        deps = self.private_deps if private else self.deps
+        return TurnParts(spec, deps, self.copies)
 
     async def rehearsal_parts(
         self, events: Sequence[Event], row: OccurrenceRow
@@ -166,7 +188,7 @@ class Service:
         self.rehearsed.append(row)
         if not self.in_shadow:
             return None
-        return TurnParts(dataclasses.replace(self.spec, kind="shadow"), self.deps)
+        return TurnParts(dataclasses.replace(self.spec, kind="shadow"), self.deps, None)
 
     def job_spec(self, row: OccurrenceRow, private: bool) -> RunSpec:
         self.job_specs.append((row, private))
@@ -203,13 +225,13 @@ class Service:
             assert not isinstance(accepted, Failure), accepted
 
     async def work_until(self, done: Callable[[], bool], most_s: float = 600) -> None:
-        """Run the worker and the sender until `done`, or for `most_s` on the clock.
+        """Run the workers and the sender until `done`, or for `most_s` on the clock.
 
         A worker that loops without letting the clock move is stopped after
         a bound on turns of the event loop, and the test then fails.
         """
         tasks = [
-            asyncio.ensure_future(self.worker.run()),
+            *(asyncio.ensure_future(worker.run()) for worker in self.workers),
             asyncio.ensure_future(self.sender.run()),
         ]
         clock = self.loop.clock
@@ -619,6 +641,39 @@ def test_a_private_line_in_a_job_s_session_makes_its_run_private() -> None:
 
     asyncio.run(scenario())
     assert made.job_specs[0] == (row, True)
+
+
+class PrivateJobs(Service):
+    """A service whose jobs are private, as a job marked private is."""
+
+    def job_spec(self, row: OccurrenceRow, private: bool) -> RunSpec:
+        self.job_specs.append((row, private))
+        return dataclasses.replace(self.spec, private=True)
+
+
+def test_a_private_job_s_long_run_shows_no_progress() -> None:
+    clock = JumpingClock()
+    note = ToolCallPart(id="c1", name="note", arguments={"n": 1})
+    model = ModelByRequest(in_order(asks(note), DONE))
+    loop = in_memory(model, clock, note_tools(clock, 30))
+    (entry,) = SPEC.models
+    # A private run may use only a model kept on this Mac.
+    local = dataclasses.replace(
+        entry, profile=dataclasses.replace(entry.profile, stays_on_mac=True)
+    )
+    made = PrivateJobs(loop, spec=dataclasses.replace(SPEC, models=(local,)))
+    row = job_row()
+
+    async def scenario() -> None:
+        assert await made.ledger.record_tick((row,), {}, ()) is None
+        await made.say(job_inbound(row))
+        await made.work_until(lambda: bool(made.phone.sent))
+
+    asyncio.run(scenario())
+    # The session is not private, but its job's run is, so nothing of it
+    # is shown while it works.
+    assert made.job_specs == [(row, False)]
+    assert made.phone.progress == []
 
 
 def test_a_job_s_session_left_open_by_a_kill_still_goes_after_other_work() -> None:

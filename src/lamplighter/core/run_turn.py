@@ -35,10 +35,12 @@ from lamplighter.core.next_move import (
     FinishRouting,
     FinishUndo,
     Idle,
+    MarkWorkspace,
     Move,
     RunCall,
     RunCheck,
     SaveAnswer,
+    SaveWorkspace,
     SetAside,
     SettleEffect,
     StartRun,
@@ -62,6 +64,7 @@ from lamplighter.core.run_ending import TurnEnd, close_run, end_run
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_tools import run_tools
 from lamplighter.core.run_view import RunView, view_of
+from lamplighter.core.save_step import mark_workspace, save_workspace
 from lamplighter.core.sub_run_carry import carry_child
 from lamplighter.core.tool_descriptions import described
 from lamplighter.core.tool_step import answer_call
@@ -74,9 +77,14 @@ from lamplighter.ports import (
     ToolEntry,
     ToolSpec,
     utc_text,
+    visible_within,
 )
 
 _SOURCE = "run_turn"
+# Room in a record for what `reply_ready` holds besides the reply: the
+# footer and the run's detail. The same room a tool's result is given.
+_REPLY_ROOM = 65_536
+CUT_REPLY = "\n[Cut here: the reply grew as its hidden characters were shown.]"
 
 
 async def run_turn(
@@ -87,7 +95,10 @@ async def run_turn(
     Callers can rely on this:
 
     - With no open run, no pending undo and no pending inbox row for the
-      session, it returns None and appends nothing.
+      session, it returns None and appends nothing. It also returns None,
+      once the stops and presses ahead are used up, when the session has
+      had no run and its first message asks for a copy that `spec` has
+      not got: that message is left for a turn with one.
     - A pending undo is carried out to its end before anything else, so
       no run starts while one is pending.
     - It ends at most one run, and returns that run's `TurnEnd` as soon as
@@ -108,6 +119,9 @@ async def run_turn(
     - A second call for a session this process is already running returns
       `conflict` and writes nothing.
     - A run uses one config id from its start to its end.
+    - A review's reply, a run in a copy of mode `review`, is sent with each
+      hidden character shown as its code point. It is cut, with a note, only
+      when the shown reply could outgrow a record of the store.
     - An exception out of it is a bug.
     """
     if not deps.running.begin(session_id):
@@ -249,10 +263,8 @@ async def _carry_out(
             )
         case SaveAnswer() | SetAside() | Expire():
             return await _question_move(session_id, view, move, deps)
-        case UseUp():
-            return await use_up(session_id, view, move, events, deps)
-        case DropPress():
-            return await drop_press(session_id, view, move, events, deps)
+        case UseUp() | DropPress():
+            return await _row_move(session_id, view, move, events, deps)
         case AnswerCall():
             # An unknown tool's answer names the tools its reply could see.
             seen = tuple(entry.spec for entry in shown.values())
@@ -260,13 +272,19 @@ async def _carry_out(
                 session_id, view, move.call, move.harness, seen, deps
             )
         case RunCheck() | FinishUndo() | EndRun():
-            return await _closing_move(session_id, view, move, deps)
+            return await _closing_move(session_id, view, move, spec, deps)
+        case MarkWorkspace() | SaveWorkspace():
+            return await _copy_move(session_id, view, move, spec, deps)
         case Idle() | CloseRun() | Wait() | CarryChild():
             raise ValueError("the loop itself handles this move")
 
 
 async def _closing_move(
-    session_id: str, view: RunView, move: RunCheck | FinishUndo | EndRun, deps: Deps
+    session_id: str,
+    view: RunView,
+    move: RunCheck | FinishUndo | EndRun,
+    spec: RunSpec,
+    deps: Deps,
 ) -> Failure | None:
     # The moves that close a piece of work: a run's check and end, or an undo.
     match move:
@@ -275,7 +293,36 @@ async def _closing_move(
         case FinishUndo():
             return await finish_undo(session_id, view, move.pending, deps)
         case EndRun():
-            return await end_run(session_id, view, move, deps)
+            return await _end_in_copy(session_id, view, move, spec, deps)
+
+
+async def _row_move(
+    session_id: str,
+    view: RunView,
+    move: UseUp | DropPress,
+    events: tuple[Event, ...],
+    deps: Deps,
+) -> Failure | None:
+    # The moves that use up a waiting row that answers nothing.
+    if isinstance(move, UseUp):
+        return await use_up(session_id, view, move, events, deps)
+    return await drop_press(session_id, view, move, events, deps)
+
+
+async def _copy_move(
+    session_id: str,
+    view: RunView,
+    move: MarkWorkspace | SaveWorkspace,
+    spec: RunSpec,
+    deps: Deps,
+) -> Failure | None:
+    # Only a run in a copy is given these moves, so its spec has the copy.
+    handle = spec.workspace
+    if handle is None:
+        raise ValueError("only a run in a copy saves or marks it")
+    if isinstance(move, MarkWorkspace):
+        return await mark_workspace(session_id, view, handle, move, deps)
+    return await save_workspace(session_id, view, handle.workspace_id, deps)
 
 
 async def _model_move(
@@ -305,7 +352,7 @@ async def _model_move(
                 else no_model_notice(answer.ladder)
             )
             ending = EndRun("failed", "no_model", "notice", notice)
-            return await end_run(session_id, view, ending, deps)
+            return await _end_in_copy(session_id, view, ending, spec, deps)
         case Keep():
             return await context_step(session_id, view, events, tools, spec, deps)
 
@@ -320,7 +367,35 @@ async def _escalate(
         return answer
     if isinstance(answer, Choice):
         return None
-    return await end_run(session_id, view, move.end, deps)
+    return await _end_in_copy(session_id, view, move.end, spec, deps)
+
+
+async def _end_in_copy(
+    session_id: str, view: RunView, ending: EndRun, spec: RunSpec, deps: Deps
+) -> Failure | None:
+    # Every end of a run in this file goes through here. `next_move` puts a copy's save
+    # before an end it gives, but the model step ends a run within its own
+    # move, where it cannot. So a run in a copy saves it here, and the next
+    # pass asks for a model again: it ends the run with the copy saved, or
+    # goes on with a model that has come up since, for which the save
+    # still holds, as no call has run after it.
+    if spec.workspace is not None and not view.copy_saved:
+        return await save_workspace(session_id, view, spec.workspace.workspace_id, deps)
+    return await end_run(session_id, view, _shown(ending, spec), spec.tests, deps)
+
+
+def _shown(ending: EndRun, spec: RunSpec) -> EndRun:
+    # A review's reply may quote the pull request, which is someone else's,
+    # so each hidden character in it is shown, as in what the review read.
+    if spec.workspace is None or spec.workspace.mode != "review":
+        return ending
+    # A shown text saves as JSON to at most twice its bytes, as it keeps no
+    # control character but a newline and a tab. So a reply within half the
+    # record's room still fits. One larger than that is kept to its own
+    # size, at which it saves no larger than the model's reply did.
+    half = (spec.max_record_bytes - _REPLY_ROOM) // 2
+    most = max(half, len(ending.text.encode("utf-8")))
+    return replace(ending, text=visible_within(ending.text, most, CUT_REPLY))
 
 
 async def _routing_move(

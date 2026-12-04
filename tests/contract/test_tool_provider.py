@@ -2,10 +2,11 @@
 
 import asyncio
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -16,11 +17,19 @@ from lamplighter.adapters import (
     WorldTools,
 )
 from lamplighter.adapters.browser.provider import BrowserTools
+from lamplighter.adapters.coding_tools import CodingTools, Pushing, PushPlace
+from lamplighter.adapters.in_memory import (
+    InMemoryRepoRemote,
+    InMemoryTestRunner,
+    InMemoryWorkspace,
+    MadeUpStage,
+)
 from lamplighter.core.arguments_check import unsupported
 from lamplighter.ports import (
     Failure,
     JsonObject,
     Plan,
+    TestReport,
     ToolProvider,
     ToolResult,
     ToolSpec,
@@ -31,6 +40,8 @@ from tests.stub_tools import StubTools
 from tests.test_browser_run_lines import SETTINGS
 from tests.test_mcp_provider import SLOW_LIMIT, Built, NotesServer
 from tests.waiting_clock import WaitingClock, settle
+from tests.workspace_kit import CODE_RULES, NOW, REPOS, code_request, run, saved
+from tests.workspace_kit import made as made_copy
 
 type Call = tuple[str, JsonObject]
 
@@ -81,6 +92,7 @@ class ToolKind:
     outward: tuple[str, ...] = field(default=())
     outside: tuple[str, ...] = field(default=())
     seen_by_others: tuple[str, ...] = field(default=())
+    saves_first: tuple[str, ...] = field(default=())
     # False for a provider whose changes have no probe, cannot be held by
     # the clock, and give no value when cancelled, as the browser's do.
     probes_and_holds: bool = True
@@ -145,6 +157,9 @@ def _world(folder: Path, clock: WaitingClock) -> Made:
 
 
 HOLD_S = 5
+# Made up: the fake remote reaches nothing.
+PUSH_REMOTE = "https://github.com/example/shop.git"
+PUSH_AUTHOR = "A Made-up Coder <coder@example.com>"
 
 
 def _builtin(folder: Path, clock: WaitingClock) -> Made:
@@ -188,6 +203,98 @@ def _builtin(folder: Path, clock: WaitingClock) -> Made:
         disturb=disturb,
         hold=hold,
     )
+
+
+def _coding(folder: Path, clock: WaitingClock) -> Made:
+    workspace = InMemoryWorkspace(folder, REPOS, {"shop": CODE_RULES})
+    handle = made_copy(run(workspace.create("w1", code_request(), NOW)))
+    Path(handle.folder, "shop/prices.py").write_text(
+        "def total(items):\n    return 0\n"
+    )
+    saved(run(workspace.diff("w1", NOW)))
+    runner = InMemoryTestRunner(
+        lambda job: TestReport("exited", 0, "1 passed", None, 5)
+    )
+    tools = CodingTools(workspace, runner, "w1", CODE_RULES, 30_000, None)
+    return Made(tools, lambda: sorted(handle_files(handle.folder)), clock)
+
+
+class HeldRemote(InMemoryRepoRemote):
+    """The fake remote, keeping each push, whose push can wait on the clock."""
+
+    def __init__(self, clock: WaitingClock, stage: MadeUpStage) -> None:
+        super().__init__(REPOS, {"shop": {}}, True, stage)
+        self.clock = clock
+        self.held = False
+        self.pushes: list[tuple[str, str]] = []
+
+    async def push(self, repo: str, commit: str, workspace_id: str) -> str | Failure:
+        if self.held:
+            await self.clock.sleep(HOLD_S)
+        pushed = await super().push(repo, commit, workspace_id)
+        if not isinstance(pushed, Failure):
+            self.pushes.append((workspace_id, pushed))
+        return pushed
+
+
+def _off_loop[T](work: Coroutine[Any, Any, T]) -> T:
+    # Some tests make the provider, or disturb it, while their own loop
+    # runs. The fake workspace never waits, so its work runs to its end
+    # on a loop of its own, in a thread.
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(asyncio.run, work).result()
+
+
+def _pushing_copy(
+    workspace: InMemoryWorkspace, remote: HeldRemote, workspace_id: str
+) -> CodingTools:
+    handle = made_copy(_off_loop(workspace.create(workspace_id, code_request(), NOW)))
+    Path(handle.folder, "shop/prices.py").write_text(
+        "def total(items):\n    return 0\n"
+    )
+    saved(_off_loop(workspace.diff(workspace_id, NOW)))
+    place = PushPlace("shop", PUSH_REMOTE, workspace_id, handle.base, PUSH_AUTHOR)
+    pushing = Pushing(workspace, remote, CODE_RULES, place)
+    runner = InMemoryTestRunner(
+        lambda job: TestReport("exited", 0, "1 passed", None, 5)
+    )
+    return CodingTools(workspace, runner, workspace_id, CODE_RULES, 30_000, pushing)
+
+
+def _coding_push(folder: Path, clock: WaitingClock) -> Made:
+    stage = MadeUpStage()
+    workspace = InMemoryWorkspace(folder, REPOS, {"shop": CODE_RULES}, stage)
+    remote = HeldRemote(clock, stage)
+    tools = _pushing_copy(workspace, remote, "w1")
+    elsewhere = _pushing_copy(workspace, remote, "w2")
+
+    def disturb() -> None:
+        # The copy is saved again, with another change.
+        copy = folder / "copies" / "w1" / "shop" / "prices.py"
+        copy.write_text("def total(items):\n    return 1\n")
+        saved(_off_loop(workspace.diff("w1", NOW)))
+
+    def hold() -> None:
+        remote.held = True
+
+    return Made(
+        tools,
+        lambda: list(remote.pushes),
+        clock,
+        elsewhere=elsewhere,
+        disturb=disturb,
+        hold=hold,
+    )
+
+
+def handle_files(folder: str) -> list[tuple[str, bytes]]:
+    """Give each file under `folder` with its bytes, to see that nothing changed."""
+    root = Path(folder)
+    return [
+        (path.relative_to(root).as_posix(), path.read_bytes())
+        for path in root.rglob("*")
+        if path.is_file()
+    ]
 
 
 # The browser's presses have no probe, so its changes are held to their
@@ -363,6 +470,22 @@ KINDS["mcp"] = ToolKind(
     outside=("notes__add_note", "notes__list_notes"),
     seen_by_others=("notes__add_note",),
 )
+KINDS["coding"] = ToolKind(
+    make=_coding,
+    read=("run_tests", {}),
+    bad=("run_tests", {"only": "tests/test_prices.py"}),
+    saves_first=("run_tests",),
+)
+PUSH: Call = ("push_branch", {"message": "Round the total"})
+KINDS["coding_push"] = ToolKind(
+    make=_coding_push,
+    read=("run_tests", {}),
+    bad=("run_tests", {"only": "tests/test_prices.py"}),
+    change=Change(call=PUSH, held=PUSH, hold_s=HOLD_S, stubborn=PUSH),
+    outward=("push_branch",),
+    seen_by_others=("push_branch",),
+    saves_first=("push_branch", "run_tests"),
+)
 WITH_CHANGES = {name: kind for name, kind in KINDS.items() if kind.change}
 WITH_PROBES = {
     name: kind for name, kind in WITH_CHANGES.items() if kind.probes_and_holds
@@ -424,6 +547,8 @@ def test_exactly_the_listed_tools_have_each_flag(
     assert {entry.spec.name for entry in entries if entry.outside} == set(kind.outside)
     seen = {entry.spec.name for entry in entries if entry.seen_by_others}
     assert seen == set(kind.seen_by_others)
+    saved = {entry.spec.name for entry in entries if entry.saves_first}
+    assert saved == set(kind.saves_first)
     # Only what leaves this Mac can be seen by someone else.
     assert seen <= set(kind.outward)
 

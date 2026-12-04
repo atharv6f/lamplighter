@@ -21,3 +21,11 @@ def not_run_footed(text: str, why: str) -> str:
 def passed(text: str) -> str:
     """Give a reply as it is shown when its run changed nothing and passed."""
     return f"{text}{PASSED_NOTHING}"
+
+
+def passed_in_copy(text: str, workspace_id: str) -> str:
+    """Give a reply as it is shown when its run passed and left its copy as it was."""
+    line = (
+        f"[Workspace {workspace_id}: 0 files, +0 -0. Tests: not run on this snapshot.]"
+    )
+    return f"{passed(text)}\n{line}"

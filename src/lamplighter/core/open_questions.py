@@ -5,7 +5,7 @@ from lamplighter.ports import Outbound
 
 
 class OpenQuestions:
-    """What the worker knows to be open, for the routing and for showing again.
+    """What the workers know to be open, for the routing and for showing again.
 
     A session waits on one question at a time, so putting one replaces the
     one before. A session that waits on its child's question has it kept

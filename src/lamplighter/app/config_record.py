@@ -262,6 +262,7 @@ def config_from_record(record: JsonObject, place: Place) -> Config:
         stored_as=config_record_id(record),
         browser=browser,
         sub_runs=behaviour.sub_runs,
+        code=place.code,
     )
 
 

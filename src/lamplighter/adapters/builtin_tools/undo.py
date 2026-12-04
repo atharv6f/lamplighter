@@ -67,6 +67,10 @@ class BuiltinUndoer:
         self._work = open_work_folder(root)
         self._blobs = blobs
 
+    def close(self) -> None:
+        """Close the handle on the work folder. Nothing is undone after."""
+        self._work.close()
+
     async def changes(self, effect: Effect) -> ChangeSet | Failure:
         """Give the paths undoing the effect would put back, or why it cannot."""
         recipe = effect.undo
@@ -425,7 +429,7 @@ def _set_mode(folder: int, name: str, mode: int, kind: Literal["dir", "file"]) -
 
 
 def _open_parent(work: WorkFolder, parts: list[str]) -> int:
-    fd = os.open(".", _FOLDER_FLAGS, dir_fd=work.fd)
+    fd = work.open_root()
     for part in parts[:-1]:
         try:
             inner = os.open(part, _FOLDER_FLAGS, dir_fd=fd)

@@ -1,4 +1,4 @@
-"""Which ready session the service's one worker carries on next."""
+"""Which ready session a worker of the service carries on next, in its lane."""
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -53,7 +53,7 @@ class ReadySessions:
     - A session is ready, parked or neither, never two of them.
     - `next_session` gives the ready session with the least place, and a
       tie goes to the lesser session id, so the same calls give the same
-      order every time.
+      order every time. One it is told to pass over stays ready.
     - Marking a parked session ready unparks it. Marking a ready session
       ready again keeps the time it first became ready.
     - Nothing here reads a clock or a store: the times are given.
@@ -90,29 +90,33 @@ class ReadySessions:
             self.mark_ready(session_id, now)
         return tuple(woken)
 
-    def next_session(self, place: Callable[[str, str], Place]) -> str | None:
+    def next_session(
+        self,
+        place: Callable[[str, str], Place],
+        passed_over: Callable[[str], bool] = lambda _session_id: False,
+    ) -> str | None:
         """Give the ready session to carry on next, or None when none is ready.
 
         `place(session_id, ready_at)` gives a session's place. It is asked
-        at each pick, since a session's pending rows change.
+        at each pick, since a session's pending rows change. A session that
+        `passed_over` names is not given, and stays ready.
         """
-        if not self._ready:
+        open_ = [found for found in self._ready if not passed_over(found)]
+        if not open_:
             return None
-        return min(
-            self._ready, key=lambda found: (place(found, self._ready[found]), found)
-        )
+        return min(open_, key=lambda found: (place(found, self._ready[found]), found))
 
     def begin(self, session_id: str) -> None:
-        """Note the session the worker is carrying on."""
+        """Note the session this lane's worker is carrying on."""
         self._working = session_id
 
     def end(self) -> None:
-        """Note that the worker carries no session on."""
+        """Note that this lane's worker carries no session on."""
         self._working = None
 
     @property
     def working(self) -> str | None:
-        """The session the worker is carrying on, if any."""
+        """The session this lane's worker is carrying on, if any."""
         return self._working
 
     @property
@@ -123,3 +127,7 @@ class ReadySessions:
     def is_ready(self, session_id: str) -> bool:
         """Say whether the session is ready."""
         return session_id in self._ready
+
+    def is_parked(self, session_id: str) -> bool:
+        """Say whether the session is parked."""
+        return session_id in self._parked

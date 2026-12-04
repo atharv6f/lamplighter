@@ -1,7 +1,9 @@
 """Saves each arriving message in the inbox before the channel is told it arrived."""
 
+import dataclasses
 import logging
-from collections.abc import Awaitable, Callable
+import re
+from collections.abc import Awaitable, Callable, Mapping
 from contextlib import aclosing
 from dataclasses import dataclass
 
@@ -10,11 +12,34 @@ from lamplighter.core.conversation_routing import RouteDeps, route
 from lamplighter.core.next_move import is_stop
 from lamplighter.core.running_sessions import RunningSessions
 from lamplighter.core.session_roots import SessionRoots
-from lamplighter.ports import Channel, EventLog, Failure, Inbound, Inbox, session_id_for
+from lamplighter.ports import (
+    Channel,
+    EventLog,
+    Failure,
+    Inbound,
+    Inbox,
+    PullAsk,
+    WorkspaceAsk,
+    WorkspaceRequest,
+    session_id_for,
+    session_workspace_id,
+)
 
 NEW_SESSION = "New session."
 NOT_OPEN = "That question is not open. This press changed nothing."
+CODE_USAGE = (
+    "Write /code, then a repository's name from your settings, then the task,"
+    " as in: /code notes-app Add a dark mode."
+)
+REVIEW_USAGE = (
+    "Write /review, then a repository's name from your settings, then the"
+    " pull request's number, as in: /review notes-app 42."
+)
+NO_REPOSITORY = "No repository named {repo} is in your code settings."
 _TAKEN = ("message", "approval_answer")
+# A pull request's number as GitHub gives it: a whole number from 1, in
+# plain digits, as `int` would also read other scripts' digits.
+_PULL_NUMBER = re.compile(r"[1-9][0-9]*")
 _log = logging.getLogger(__name__)
 
 
@@ -22,8 +47,11 @@ _log = logging.getLogger(__name__)
 class ChatIntake:
     """What the intake of a channel whose chats are not sessions uses.
 
-    `tell` sends a line straight to the chat, not through the outbox, and
-    `status` gives the status text. `roots` reads from `log`.
+    `tell` sends a line straight to the chat, not through the outbox,
+    `status` gives the status text and `workspaces` the list of
+    workspaces. `roots` reads from `log`. `default_branches` gives the
+    default branch of each repository of your code settings, by its name,
+    which a review is made against.
     """
 
     channel: Channel
@@ -34,7 +62,9 @@ class ChatIntake:
     wake: Callable[[], None]
     tell: Callable[[str], Awaitable[None]]
     status: Callable[[], Awaitable[str]]
+    workspaces: Callable[[], Awaitable[str]]
     roots: SessionRoots
+    default_branches: Mapping[str, str]
 
 
 async def take(
@@ -110,9 +140,18 @@ async def take_from_chat(inbound: Inbound, intake: ChatIntake) -> Failure | None
     """Handle one message from a chat: a command, or a message routed and saved.
 
     `/new` saves a new current session for the chat, then confirms it, then
-    says so. `/status` answers, then confirms it. Anything else is routed
-    to its session, then saved as `take` saves it. A press of a question
-    that is not open is confirmed, dropped and answered.
+    says so. `/code <repo> <task>` saves a new current session too, whose
+    first message is the task, asking for a copy of the repository, saved
+    as `take` saves it; with no repository or no task it is confirmed and
+    answered with how to write it. `/review <repo> <number>` saves a new
+    current session as well, whose first message asks for a review of that
+    pull request against the repository's default branch; with words of
+    another shape, or a repository not in your code settings, it is
+    confirmed and answered with why. `/status` and `/workspaces` answer with
+    their text, then confirm it.
+    Anything else is routed to its session, then saved as `take` saves
+    it. A press of a question that is not open is confirmed, dropped and
+    answered.
     """
     channel = intake.channel
     if not inbound.sender.verified:
@@ -129,8 +168,13 @@ async def take_from_chat(inbound: Inbound, intake: ChatIntake) -> Failure | None
         await channel.ack(inbound.native_id)
         await intake.tell(NEW_SESSION)
         return None
-    if inbound.kind == "command" and inbound.command == "status":
-        await intake.tell(await intake.status())
+    if inbound.kind == "command" and inbound.command == "code":
+        return await _start_coding(inbound, intake)
+    if inbound.kind == "command" and inbound.command == "review":
+        return await _start_review(inbound, intake)
+    answer = _answer_of(inbound, intake)
+    if answer is not None:
+        await intake.tell(await answer())
         await channel.ack(inbound.native_id)
         return None
     routed = await route(inbound, intake.routes)
@@ -144,6 +188,90 @@ async def take_from_chat(inbound: Inbound, intake: ChatIntake) -> Failure | None
     if isinstance(steered, Failure):
         return steered
     return await take(steered, intake.inbox, channel, intake.running, intake.wake)
+
+
+def _answer_of(
+    inbound: Inbound, intake: ChatIntake
+) -> Callable[[], Awaitable[str]] | None:
+    # The command answered with a text and nothing else, if it is one.
+    if inbound.kind != "command":
+        return None
+    if inbound.command == "status":
+        return intake.status
+    if inbound.command == "workspaces":
+        return intake.workspaces
+    return None
+
+
+async def _start_coding(inbound: Inbound, intake: ChatIntake) -> Failure | None:
+    # The session and its copy are worked out from the message, so the same
+    # command given again after a kill names the same ones, and the inbox
+    # keeps its row once. Whether the repository is in your settings is
+    # for the coding lane to say, as it is for every coding session.
+    words = inbound.text.split(None, 2)
+    if len(words) < 3:
+        return await _refuse(inbound, intake, CODE_USAGE)
+    repo, task = words[1], words[2]
+    fresh = session_id_for(inbound.channel, inbound.native_id)
+    saved = await intake.routes.conversations.set_current(
+        inbound.channel, inbound.conversation, fresh
+    )
+    if isinstance(saved, Failure):
+        return saved
+    request = WorkspaceRequest(
+        repo=repo,
+        base=None,
+        head=None,
+        mode="code",
+        pull=None,
+        private=inbound.private,
+        head_is_own=True,
+        job=None,
+    )
+    first = dataclasses.replace(
+        inbound,
+        conversation=fresh,
+        kind="message",
+        text=task,
+        command=None,
+        workspace=WorkspaceAsk(session_workspace_id(fresh), request),
+    )
+    return await take(first, intake.inbox, intake.channel, intake.running, intake.wake)
+
+
+async def _start_review(inbound: Inbound, intake: ChatIntake) -> Failure | None:
+    # As with /code, the session and its copy are worked out from the
+    # message. The repository is checked here, as its default branch is
+    # part of the ask; whether it has a remote and a GitHub name is for
+    # the coding lane to say, as it is for every review.
+    words = inbound.text.split()
+    if len(words) != 3 or _PULL_NUMBER.fullmatch(words[2]) is None:
+        return await _refuse(inbound, intake, REVIEW_USAGE)
+    repo, pull = words[1], int(words[2])
+    base_branch = intake.default_branches.get(repo)
+    if base_branch is None:
+        return await _refuse(inbound, intake, NO_REPOSITORY.format(repo=repo))
+    fresh = session_id_for(inbound.channel, inbound.native_id)
+    saved = await intake.routes.conversations.set_current(
+        inbound.channel, inbound.conversation, fresh
+    )
+    if isinstance(saved, Failure):
+        return saved
+    review = PullAsk(repo, pull, base_branch)
+    first = dataclasses.replace(
+        inbound,
+        conversation=fresh,
+        kind="message",
+        text=f"[Review pull request #{pull} of {repo}.]",
+        command=None,
+        workspace=WorkspaceAsk(session_workspace_id(fresh), None, review),
+    )
+    return await take(first, intake.inbox, intake.channel, intake.running, intake.wake)
+
+
+async def _refuse(inbound: Inbound, intake: ChatIntake, why: str) -> None:
+    await intake.channel.ack(inbound.native_id)
+    await intake.tell(why)
 
 
 async def run_chat_intake(intake: ChatIntake) -> Failure | None:
@@ -161,14 +289,15 @@ async def run_safe_intake(intake: ChatIntake, notice: str) -> Failure | None:
 
     In safe mode nothing runs, so each message from you is saved for later
     and told why nothing answers it. `/status` gets only the status, which
-    says safe mode in its first line.
+    says safe mode in its first line, and `/workspaces` only its answer,
+    which says why it lists none.
     """
     async with aclosing(intake.channel.receive()) as arriving:
         async for inbound in arriving:
             failed = await take_from_chat(inbound, intake)
             if failed is not None:
                 return failed
-            is_status = inbound.kind == "command" and inbound.command == "status"
-            if inbound.sender.verified and not is_status:
+            answered = _answer_of(inbound, intake) is not None
+            if inbound.sender.verified and not answered:
                 await intake.tell(notice)
     return None

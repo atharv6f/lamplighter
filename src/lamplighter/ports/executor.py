@@ -67,8 +67,22 @@ class Executor(Protocol):
       harness runs on. It runs as a user that is not root where the harness
       itself is not root. A write outside the work folder lands in the
       container and is deleted with it. `read_only` and `check` are not
-      enforced there. Behind both: a command has no
-      network, and the store's folder cannot be read or written from inside.
+      enforced there. Behind both: a command has no network, but for a
+      coding wall's loopback below, and the store's folder cannot be read
+      or written from inside.
+    - A coding session's wall behind the macOS sandbox adds three things. A
+      frozen file can be read and not written, made, renamed or removed. A
+      frozen folder can be read and nothing under it written. A kept
+      folder, and each folder that holds a frozen file, cannot be renamed
+      or removed, and new files may be made in it; such a folder that is
+      missing cannot be made. A file of a frozen name can be made or
+      written nowhere in the work folder, in any case, but inside a folder
+      that is moved in whole: no rule looks inside a folder that moves, so
+      a check of what the copy holds must take such files from elsewhere.
+      With loopback, a
+      command can reach and serve the Mac's own addresses but for the shut
+      ports, and nothing else. Its marker file can be read from inside
+      this wall and no other.
     - If the wall cannot be put up, nothing runs and `run` gives
       `unavailable`. No path runs a command without the wall.
     - Output is counted while the command runs, and at `capture_bytes` the

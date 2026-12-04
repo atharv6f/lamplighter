@@ -98,6 +98,16 @@ def job_notice_out_id(session_id: str, key: str, reason: str) -> str:
     return _hash(["job_notice", session_id, key, reason])
 
 
+def workspace_notice_out_id(session_id: str) -> str:
+    """Give the id of the notice that a coding session could not start in its copy.
+
+    There is one for each session: a step that runs again after a kill puts
+    the same row, which the outbox keeps once, and a later message that
+    meets the same refusal finds the notice already said.
+    """
+    return _hash(["workspace_notice", session_id])
+
+
 def session_id_for(channel: str, native_id: str) -> str:
     """Give the session a chat's message starts when it has no current session.
 
@@ -105,6 +115,26 @@ def session_id_for(channel: str, native_id: str) -> str:
     session saved as current before the kill is the one it names.
     """
     return _hash(["session", channel, native_id])
+
+
+def session_workspace_id(session_id: str) -> str:
+    """Give the id of the copy a coding session asks for when it starts.
+
+    It is `w` and 16 hex characters, which every workspace adapter can use
+    as a folder's and a branch's name. It is worked out from the session,
+    so a command given again after a kill asks for the same copy and never
+    makes a second.
+    """
+    return "w" + _hash(["workspace", "session", session_id])[:16]
+
+
+def turned_away_out_id(session_id: str, channel: str, native_id: str) -> str:
+    """Give the id of the notice that a closed session did not read a message.
+
+    It is worked out from the message, so a turn that runs again after a
+    kill puts the same row, which the outbox keeps once.
+    """
+    return _hash(["turned_away", session_id, channel, native_id])
 
 
 def sub_session_id(parent_session_id: str, intent_seq: int) -> str:

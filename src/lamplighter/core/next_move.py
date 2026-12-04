@@ -69,6 +69,7 @@ from lamplighter.core.run_view import (
     Request,
     RunReason,
     RunView,
+    WorkspaceMark,
 )
 from lamplighter.core.shadow_report import SHADOW_BUDGET
 from lamplighter.core.typed_answer import typed_answer
@@ -108,7 +109,11 @@ class FinishUndo:
 
 @dataclass(frozen=True, slots=True)
 class Idle:
-    """Nothing to do: no open run and no waiting row."""
+    """Nothing to do: no open run, and no waiting row this turn can take.
+
+    A session's first message that asks for a copy is taken only by a
+    turn with one, so it waits when the turn has none.
+    """
 
 
 @dataclass(frozen=True, slots=True)
@@ -192,6 +197,10 @@ class EndRun:
     held: bool = False
 
 
+# The end of a run you stopped.
+STOPPED = EndRun("cancelled", "", "notice", STOPPED_NOTICE)
+
+
 @dataclass(frozen=True, slots=True)
 class RunCheck:
     """Check the run whose whole reply would end it as `end`, and save the verdict."""
@@ -230,6 +239,21 @@ class CarryChild:
 
     call: OpenCall
     stop_pending: bool
+
+
+@dataclass(frozen=True, slots=True)
+class MarkWorkspace:
+    """Put `mark` on the copy's record, then save `workspace_marked`."""
+
+    mark: WorkspaceMark
+
+
+@dataclass(frozen=True, slots=True)
+class SaveWorkspace:
+    """Save the copy as a snapshot, then `workspace_saved`.
+
+    Before the run ends, and before a call of a tool that saves first.
+    """
 
 
 @dataclass(frozen=True, slots=True)
@@ -305,6 +329,8 @@ type Move = (
     | SettleEffect
     | RunCall
     | CarryChild
+    | MarkWorkspace
+    | SaveWorkspace
     | SaveAnswer
     | UseUp
     | SetAside
@@ -363,7 +389,8 @@ def next_move(
     # A job's brief, or a repair's, waits for a run of its own, so the open
     # run sees it as no message waiting: it sets no question aside.
     yours = [row for row in rows if not _is_job_brief(row)]
-    return _in_open_run(view, yours, spec, entries, now, caps, out_of_use)
+    move = _in_open_run(view, yours, spec, entries, now, caps, out_of_use)
+    return _in_copy(view, spec, entries, move)
 
 
 def is_answer(row: InboxEntry, request: Request, open_requests: int) -> Answer | None:
@@ -423,6 +450,12 @@ def _with_no_run(view: RunView, rows: Sequence[InboxEntry], spec: RunSpec) -> Mo
         front.append(row)
     if leading_stop:
         return DropStops(tuple(front), new_session=not view.session_exists)
+    asks_a_copy = front[0].inbound.workspace is not None
+    if asks_a_copy and not view.had_run and spec.workspace is None:
+        # A coding session's first message came in while a chat's turn,
+        # which has no copy, used up the session's earlier stop. It waits
+        # for the coding lane's turn.
+        return Idle()
     return StartRun(tuple(front), new_session=not view.session_exists)
 
 
@@ -485,7 +518,7 @@ def _in_open_run(
     if config_end is not None:
         return config_end
     if stop_pending:
-        return EndRun("cancelled", "", "notice", STOPPED_NOTICE)
+        return STOPPED
     if rows and _is_press(rows[0]) and (first is None or first.request is None):
         # No question is open, so the press answers nothing.
         return UseUp(rows[0], None, "closed")
@@ -496,6 +529,43 @@ def _in_open_run(
     if hit is not None:
         return _limit_end(hit)
     return _before_the_call(view, rows, spec, caps)
+
+
+def _in_copy(
+    view: RunView, spec: RunSpec, entries: Mapping[str, ToolEntry], move: Move
+) -> Move:
+    # Only the root of a coding session has a copy in its spec: a child
+    # works in its parent's copy and cannot write it. An effect begun and a
+    # child started are carried on first, as nothing may come before them.
+    handle = spec.workspace
+    if handle is None or isinstance(move, (SettleEffect, CarryChild)):
+        return move
+    # The record is marked before the next call can write the copy, so a
+    # session that starts on it later knows what may have written it.
+    if view.tainted and not handle.tainted and "tainted" not in view.workspace_marks:
+        return MarkWorkspace("tainted")
+    if spec.private and not handle.private and "private" not in view.workspace_marks:
+        return MarkWorkspace("private")
+    # Each run ends with a save of the copy as its last call left it, so a
+    # stop or a failure still leaves a snapshot to look at. An end the
+    # model step makes on its own saves first there, so every end batch
+    # comes after a save, and a run's close needs neither a save nor a mark.
+    if isinstance(move, EndRun) and not view.copy_saved:
+        return SaveWorkspace()
+    # A tool that works on the copy as it is, such as the tests, is given
+    # a save made after the last call that may have written it.
+    if (
+        isinstance(move, RunCall)
+        and _saves_first(move, entries)
+        and not view.copy_saved
+    ):
+        return SaveWorkspace()
+    return move
+
+
+def _saves_first(move: RunCall, entries: Mapping[str, ToolEntry]) -> bool:
+    entry = entries.get(move.call.call.name)
+    return entry is not None and entry.saves_first
 
 
 def _ending_move(

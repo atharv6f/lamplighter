@@ -15,6 +15,9 @@ from lamplighter.ports import RUN_STARTED, USER_MESSAGE, Event, JobsFile
 
 SAFE_LINE = "Safe mode: the service crashed again and again."
 IDLE_LINE = "Nothing is running."
+NOT_COUNTED_LINE = (
+    "The workspaces no open run is working in have not been counted since the start."
+)
 NO_TELEGRAM_LINE = "Telegram: not set up."
 NO_HEARTBEAT_LINE = "Heartbeat: not set up."
 # Set up, but no ping got through, as with a wrong key: Healthchecks.io
@@ -43,7 +46,7 @@ class JobName:
 
 @dataclass(frozen=True, slots=True)
 class Working:
-    """The session the worker carries on: its run's step and when the run began."""
+    """A session a lane's worker carries on: its run's step and when it began."""
 
     session_id: str
     step: int
@@ -91,14 +94,17 @@ class StatusFacts:
     `heartbeat_set_up` is False when there is no ping URL. `next_jobs` are
     the next occurrences, soonest first, and `jobs_problem` the jobs file's
     line while a version of it fails. `leaves_mac` says the status goes to
-    a channel off this Mac, which names no private job.
+    a channel off this Mac, which names no private job. `working` has the
+    run each lane is carrying on, the chat lane's first. `unused_copies`
+    counts the ready copies no open run held when the service started,
+    or is None until they are counted.
     """
 
     now: datetime
     zone: ZoneInfo
     safe_mode: bool
     up_since: datetime
-    working: Working | None
+    working: tuple[Working, ...]
     asking: tuple[Asking, ...]
     spent_micro_dollars: int
     cap_micro_dollars: int
@@ -114,6 +120,7 @@ class StatusFacts:
     next_jobs: tuple[NextJob, ...] = ()
     jobs_problem: str | None = None
     leaves_mac: bool = False
+    unused_copies: int | None = 0
 
 
 def status_text(facts: StatusFacts) -> str:
@@ -121,10 +128,9 @@ def status_text(facts: StatusFacts) -> str:
     lines = [SAFE_LINE] if facts.safe_mode else []
     up = facts.up_since.astimezone(facts.zone).strftime("%Y-%m-%d %H:%M")
     lines.append(f"Up since {up} ({_duration(facts.up_since, facts.now)}).")
-    working = facts.working
-    if working is None:
+    if not facts.working:
         lines.append(IDLE_LINE)
-    else:
+    for working in facts.working:
         since = datetime.fromisoformat(working.since)
         name = _named(working.session_id, working.job, facts.leaves_mac)
         lines.append(
@@ -137,6 +143,10 @@ def status_text(facts: StatusFacts) -> str:
             f"Waiting for your answer: {asked.tool} in {name}, closes {closes}."
         )
     lines.extend(_jobs(facts))
+    if facts.unused_copies is None:
+        lines.append(NOT_COUNTED_LINE)
+    elif facts.unused_copies:
+        lines.append(_unused(facts.unused_copies))
     lines.append(
         f"Today (UTC): ${dollars(facts.spent_micro_dollars)}"
         f" of ${dollars(facts.cap_micro_dollars)},"
@@ -145,6 +155,19 @@ def status_text(facts: StatusFacts) -> str:
     lines.extend(_watched(facts))
     lines.extend(_telegram(facts))
     return "\n".join(lines)
+
+
+def _unused(count: int) -> str:
+    # Counted once, at the start, so the line says so. A copy waits there
+    # between its session's messages, so the line names no problem.
+    if count == 1:
+        copies, them = "1 workspace", "it"
+    else:
+        copies, them = f"{count} workspaces", "them"
+    return (
+        f"At the start, no open run was working in {copies}."
+        f" lamplighter code list shows {them}."
+    )
 
 
 def _watched(facts: StatusFacts) -> list[str]:
