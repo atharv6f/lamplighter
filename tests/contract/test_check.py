@@ -1,4 +1,4 @@
-"""The promises of the check port, run on the fake and on the script check."""
+"""The check port's promises, on the fake, the script check and the seeded one."""
 
 import asyncio
 from collections.abc import Callable
@@ -17,6 +17,7 @@ from lamplighter.ports import (
     verdict_problems,
 )
 from tests.script_check_kit import folders_in, ref_of, result_of
+from tests.sim.seeded_check import SeededCheck
 
 # Passes a reply of "right", fails any other, and says why either way.
 SCRIPT = b"""# reads: reply
@@ -61,7 +62,18 @@ def _script(root: Path) -> Held:
     return Held(folders.check(), ref, folders.put(WAKE_NAME, WAKE_SCRIPT))
 
 
-KINDS: dict[str, Callable[[Path], Held]] = {"fake": _fake, "script": _script}
+def _seeded(root: Path) -> Held:
+    del root
+    ref, wake_ref = ref_of(NAME, SCRIPT), ref_of(WAKE_NAME, WAKE_SCRIPT)
+    hashes = {NAME: ref.hash, WAKE_NAME: wake_ref.hash}
+    check = SeededCheck(7, hashes, lambda result: result.session_id)
+    return Held(check, ref, wake_ref)
+
+
+# The checks that judge what they are given. The seeded check draws its
+# verdicts instead, so the two tests of a script's own answers leave it out.
+JUDGING: dict[str, Callable[[Path], Held]] = {"fake": _fake, "script": _script}
+KINDS: dict[str, Callable[[Path], Held]] = {**JUDGING, "seeded": _seeded}
 
 
 @pytest.fixture(params=list(KINDS.values()), ids=list(KINDS))
@@ -69,13 +81,18 @@ def held(request: pytest.FixtureRequest, tmp_path: Path) -> Held:
     return request.param(tmp_path)
 
 
+@pytest.fixture(params=list(JUDGING.values()), ids=list(JUDGING))
+def judging(request: pytest.FixtureRequest, tmp_path: Path) -> Held:
+    return request.param(tmp_path)
+
+
 def judge(held: Held, reply: str, ref: CheckRef | None = None) -> CheckVerdict:
     return asyncio.run(held.check.run(ref or held.ref, result_of(reply)))
 
 
-def test_the_reply_decides_pass_or_fail(held: Held) -> None:
-    assert judge(held, "right").outcome == "pass"
-    assert judge(held, "wrong").outcome == "fail"
+def test_the_reply_decides_pass_or_fail(judging: Held) -> None:
+    assert judge(judging, "right").outcome == "pass"
+    assert judge(judging, "wrong").outcome == "fail"
 
 
 def test_the_same_result_twice_gives_the_same_verdict(held: Held) -> None:
@@ -130,10 +147,14 @@ def woken(held: Held, due_at: str, ref: CheckRef | None = None) -> WakeAnswer:
     return asyncio.run(held.check.wake(ref or held.wake_ref, "notes", due_at))
 
 
-def test_a_wake_test_s_exit_decides_whether_the_job_runs(held: Held) -> None:
-    assert woken(held, NEW).result == "wake"
-    assert woken(held, OLD).result == "nothing_new"
+def test_a_wake_test_s_exit_decides_whether_the_job_runs(judging: Held) -> None:
+    assert woken(judging, NEW).result == "wake"
+    assert woken(judging, OLD).result == "nothing_new"
+
+
+def test_the_same_occurrence_twice_wakes_the_same(held: Held) -> None:
     assert woken(held, NEW) == woken(held, NEW)
+    assert woken(held, OLD) == woken(held, OLD)
 
 
 def test_a_wake_test_that_is_not_there_or_changed_is_unclear(held: Held) -> None:
