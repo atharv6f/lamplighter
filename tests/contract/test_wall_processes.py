@@ -115,6 +115,8 @@ class SeatbeltKind:
     def marker(self, name: str) -> str:
         path = self.root / "walls" / name
         path.touch()
+        # A command behind the wall makes the marker's twin, as at a create.
+        self.run_in(self.wall(CodingWall((), None, str(path))), "/usr/bin/true")
         return str(path)
 
     def leave(self, marker: str) -> str:
@@ -136,8 +138,15 @@ class SeatbeltKind:
     def leave_in(self, wall: SeatbeltExecutor) -> int:
         """Run the leaving child behind `wall`, and give its process id."""
         written = self.root / "work" / f"left-{len(self.started)}"
+        self.run_in(wall, "/usr/bin/perl", "-e", LEAVES_THE_GROUP, written.name)
+        pid = int(_written(written))
+        self.started.append(pid)
+        return pid
+
+    def run_in(self, wall: SeatbeltExecutor, *argv: str) -> None:
+        """Run a command behind `wall`, in the work folder, and see it end well."""
         command = Command(
-            argv=("/usr/bin/perl", "-e", LEAVES_THE_GROUP, written.name),
+            argv=argv,
             cwd=str(self.root / "work"),
             env={"PATH": "/usr/bin:/bin"},
             profile="workspace_write",
@@ -147,9 +156,6 @@ class SeatbeltKind:
         ended = asyncio.run(wall.run(command))
         assert isinstance(ended, ExecResult), ended
         assert ended.exit_code == 0, ended
-        pid = int(_written(written))
-        self.started.append(pid)
-        return pid
 
     def end_all(self) -> None:
         for pid in self.started:
@@ -236,8 +242,23 @@ def test_the_fake_gives_unavailable_for_a_process_no_kill_ends() -> None:
 
 
 @pytest.mark.sandbox
+def test_a_wall_whose_twin_was_never_made_gives_unavailable(
+    seatbelt: SeatbeltKind,
+) -> None:
+    # No command ran behind it, so the check denies everyone the twin and
+    # could find no process by it.
+    marker = seatbelt.root / "walls" / "w1"
+    marker.touch()
+    ended = end(seatbelt, str(marker))
+    assert isinstance(ended, Failure)
+    assert (ended.kind, ended.effect) == ("unavailable", "unknown")
+    assert "w1.twin" in ended.message
+
+
+@pytest.mark.sandbox
 def test_a_marker_named_through_a_link_finds_the_wall(seatbelt: SeatbeltKind) -> None:
-    # The wall's rule names the marker's real path, as the executor writes it.
+    # The wall's rule names the marker's real path, as the executor writes
+    # it, and the sandbox's check follows the link to it.
     marker = seatbelt.marker("w1")
     left = int(seatbelt.leave(marker))
     linked = seatbelt.root / "linked"
@@ -386,7 +407,8 @@ class StandInLibrary:
     """Answers the process list and the sandbox's check from tables.
 
     `answers` maps a process and a path to the check's return value and
-    error. A pair not in it is allowed, as for a process in no sandbox.
+    error. A pair not in it is allowed, as for a process in no sandbox
+    and a path where a file is.
     """
 
     def __init__(
@@ -405,6 +427,8 @@ class StandInLibrary:
     ) -> int:
         if buffer is None:
             return len(self.pids)
+        # libproc takes the room in bytes and gives the count of ids.
+        assert size == ctypes.sizeof(buffer)
         for at, pid in enumerate(self.pids):
             buffer[at] = pid
         if self.count is not None:
@@ -467,14 +491,17 @@ def test_the_stand_in_finds_a_process_that_reads_the_marker_and_twin_alone(
     assert stand_in_end(monkeypatch, library) == (None, [LEFT])
 
 
-def test_a_check_that_denies_this_process_the_folder_gives_unavailable(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize("path", [MARKER, TWIN, WALLS])
+def test_a_path_denied_to_this_process_gives_unavailable(
+    monkeypatch: pytest.MonkeyPatch, path: bytes
 ) -> None:
-    library = StandInLibrary([OWN, LEFT], {**BEHIND, (OWN, WALLS): (1, 0)})
+    # As for a marker or twin that is missing: the check denies every
+    # process a path where no file is, so none could be found by it.
+    library = StandInLibrary([OWN, LEFT], {**BEHIND, (OWN, path): (1, 0)})
     ended, killed = stand_in_end(monkeypatch, library)
     assert isinstance(ended, Failure)
     assert (ended.kind, ended.effect) == ("unavailable", "unknown")
-    assert "denies this process" in ended.message
+    assert f"this process is denied {path.decode()}" in ended.message
     assert killed == []
 
 

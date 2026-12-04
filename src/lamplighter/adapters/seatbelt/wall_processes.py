@@ -46,15 +46,15 @@ class SeatbeltWallProcesses:
             return _unavailable(
                 "The processes behind a wall can be found only on macOS.", "none"
             )
-        # The wall's rule names the marker's real path, so the check must.
-        real = os.path.realpath(marker)
-        folder = os.path.dirname(real).encode()
+        # The wall's rule names the marker's real path. The check follows
+        # links in the path it is given, so any path to the marker will do.
+        folder = os.path.dirname(marker).encode()
         asks = (
-            (real.encode(), True),
-            (marker_twin(real).encode(), True),
+            (marker.encode(), True),
+            (marker_twin(marker).encode(), True),
             (folder, False),
         )
-        unanswered = checks.unanswered(folder)
+        unanswered = checks.unanswered([path for path, _ in asks])
         if unanswered is not None:
             return unanswered
         deadline = self._clock.monotonic() + END_WITHIN_S
@@ -101,18 +101,24 @@ class _Checks:
         library.sandbox_check.restype = ctypes.c_int
         return cls(library, no_report.value)
 
-    def unanswered(self, folder: bytes) -> Failure | None:
-        """Give a failure when the check is wrong about this process.
+    def unanswered(self, paths: list[bytes]) -> Failure | None:
+        """Give a failure when this process is denied one of `paths`.
 
-        The harness is outside every sandbox, so it may read the folder. A
-        check that says otherwise, as one with a wrong flag would, tells
-        nothing, and its silence must not look like a wall with none left.
+        The harness is outside every sandbox, so it may read each path that
+        is there. One it is denied is missing, as the check denies every
+        process a path where no file is, or the check is wrong, as one with
+        a wrong flag would be. Either way no process could be found by it,
+        and that silence must not look like a wall with none left.
         """
-        answer = self._may_read(os.getpid(), folder)
-        if isinstance(answer, Failure):
-            return answer
-        if answer is not True:
-            return _unknown("the sandbox's check denies this process its reads")
+        for path in paths:
+            answer = self._may_read(os.getpid(), path)
+            if isinstance(answer, Failure):
+                return answer
+            if answer is not True:
+                return _unknown(
+                    f"this process is denied {path.decode(errors='replace')},"
+                    " so it is missing or the check is wrong"
+                )
         return None
 
     def behind(self, asks: _Asks) -> list[int] | Failure:
