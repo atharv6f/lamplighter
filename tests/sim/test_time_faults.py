@@ -1,6 +1,7 @@
 """The faults of time: a sleep of the Mac and a step of its wall, in a stretch."""
 
 import asyncio
+import dataclasses
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -160,6 +161,20 @@ def test_a_late_yes_is_late_on_the_mac_s_clock_set_back(root: Path) -> None:
     assert outside.made.changed == []
     closed = [e.type for e in outside.saved().every_event() if "approval_" in e.type]
     assert closed == ["approval_asked", "approval_expired"]
+
+
+def test_your_question_after_the_end_on_the_mac_s_clock_keeps_its_answer(
+    root: Path,
+) -> None:
+    # Your message comes a minute before your last word, and the Mac's
+    # clock is two minutes ahead, so its question is asked after the end
+    # on the Mac's wall. It is yours, not a job's, so you still say yes.
+    stretch = asking([("telegram", "book", "yes")])
+    [message] = stretch.messages
+    late = dataclasses.replace(message, at_s=stretch.barrier[0].at_s - 60.0)
+    step = Fault("step", 30.0, size=120.0)
+    outside = _run(root, dataclasses.replace(stretch, messages=(late,)), (step,))
+    assert [change for change, _ in outside.made.changed] == ["book"]
 
 
 def test_a_sleep_past_an_outage_s_end_holds_the_start_to_the_wake(

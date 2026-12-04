@@ -29,6 +29,7 @@ from lamplighter.app.safe_mode import SAFE_NOTICE
 from lamplighter.ports import (
     END_STATES,
     ApprovalAsk,
+    Event,
     Failure,
     JobResult,
     JsonObject,
@@ -469,21 +470,35 @@ def _ask_of(payload: JsonObject) -> ApprovalAsk:
 
 def _answer_of(saved: Saved, stretch: Stretch, approval_id: str) -> Answer:
     # The stretch's answer for the call the question is about. A job's run
-    # makes its call ids its own by a suffix on the stretch's. A question
-    # asked after the stretch's end, by a job's run, you say no to at once:
-    # a job that asks on every run, with an answer you never give, would
-    # leave a question open at every moment, and the world never quiet.
+    # makes its call ids its own by a suffix on the stretch's.
     asked = [
         e
         for e in of(saved.every_event(), "approval_asked")
         if e.payload["approval_id"] == approval_id
     ]
     assert len(asked) == 1, f"{approval_id} is asked {len(asked)} times"
-    if datetime.fromisoformat(asked[0].at) > stretch_end(stretch):
+    if _a_job_s_after_the_end(asked[0], stretch):
         return "no"
     call_id = str(asked[0].payload["call_id"])
     stretch_id = "-".join(call_id.split("-")[:2])
     return _calls(stretch)[stretch_id].answer
+
+
+def _a_job_s_after_the_end(asked: Event, stretch: Stretch) -> bool:
+    # A job's question asked after the stretch's end you say no to at once:
+    # jobs that ask on every run, with an answer you never give, can hold a
+    # question open at every moment, and the world would never go quiet.
+    # Your own questions keep their answers, whenever a restart has them
+    # asked. The time asked is on the Mac's wall, which the plan's steps
+    # keep within minutes of the true time: a job's question near the end
+    # may fall on either side, and the deadline judges it the same way.
+    stretch_id = "-".join(str(asked.payload["call_id"]).split("-")[:2])
+    by_jobs = {job.job_id for job in stretch.jobs}
+    return datetime.fromisoformat(asked.at) > stretch_end(stretch) and any(
+        turn.tag in by_jobs
+        and any(c.call_id == stretch_id for s in turn.steps for c in s)
+        for turn in stretch.turns
+    )
 
 
 def _calls(stretch: Stretch) -> dict[str, Call]:
@@ -566,20 +581,20 @@ def stretch_end(stretch: Stretch) -> datetime:
 def deadline(outside: Outside) -> datetime:
     """Give the true time past which a run still working is stuck.
 
-    It is six hours after the stretch's end and the closes of the questions
-    asked by then, so it moves on while those are open, and later by every
-    time the service was down. A question asked after the end is answered
-    at once, so it does not move the deadline, which a job asking on each
-    of its runs would move for ever.
+    It is six hours after the stretch's end and the closes of the questions,
+    so it moves on while questions are open, and later by every time the
+    service was down. A job's question asked after the end is answered at
+    once, so it does not move the deadline, which a job asking on each of
+    its runs would move for ever.
     """
-    end = stretch_end(outside.stretch)
-    last = end
-    if outside.true_clock.now() < end:
+    stretch = outside.stretch
+    last = stretch_end(stretch)
+    if outside.true_clock.now() < last:
         # The deadline is at least six hours away whatever the questions
         # say, so the store is not read.
         return last + timedelta(seconds=WORK_S + outside.down_s)
     for event in of(outside.saved().every_event(), "approval_asked"):
-        if datetime.fromisoformat(event.at) <= end:
+        if not _a_job_s_after_the_end(event, stretch):
             closes = datetime.fromisoformat(str(event.payload["expires_at"]))
             last = max(last, closes)
     return last + timedelta(seconds=WORK_S + outside.down_s)
