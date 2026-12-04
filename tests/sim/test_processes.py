@@ -193,6 +193,10 @@ MET: tuple[FaultKind, ...] = (
     "twice",
     "break",
     "check",
+    "telegram",
+    "offline",
+    "model_down",
+    "long_outage",
 )
 
 

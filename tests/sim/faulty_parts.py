@@ -1,8 +1,9 @@
 """The simulated service's parts that meet the faults of a plan at a call.
 
-A tool that lies, a stream that breaks and a check that fails. Each
-wraps the part it stands for and asks the run's `CallFaults` at each
-call whether a fault hits it. A call no fault hits is the inner part's.
+A tool that lies, a stream that breaks, a model out of reach and a check
+that fails. Each wraps the part it stands for and asks the run's
+`CallFaults` at each call whether a fault hits it. A call no fault hits
+is the inner part's.
 """
 
 import math
@@ -20,6 +21,7 @@ from lamplighter.ports import (
     JobResult,
     JsonObject,
     ModelEvent,
+    ModelRequest,
     Plan,
     ToolEntry,
     ToolProvider,
@@ -43,6 +45,22 @@ BROKEN = Failure(
     kind="transient",
     effect="none",
     message="The made-up stream broke.",
+    source="sim",
+)
+# What a model call gives when it cannot reach its server: the network
+# refuses it, or the server on the Mac is down.
+UNREACHED = Failure(
+    kind="unavailable",
+    effect="none",
+    message="The made-up model could not be reached.",
+    source="sim",
+)
+# What a hosted model's call gives on a network that is silent, once the
+# request's own time is out.
+TIMED_OUT = Failure(
+    kind="timeout",
+    effect="none",
+    message="The made-up model's request ran out of time.",
     source="sim",
 )
 # The script check's time limit, which a check that runs out of time takes.
@@ -118,6 +136,44 @@ async def broken(
     for event in pieces[: math.floor(share * (len(pieces) + 1))]:
         yield event
     yield ErrorEvent(BROKEN, model_reported=None, skipped=0)
+
+
+def local_cut_off(faults: CallFaults, clock: Clock) -> Failure | None:
+    """Give how a call to the model on the Mac fails while it is down, or None.
+
+    The Mac's network being down does not reach it.
+    """
+    # The monotonic clock counts the true seconds the faults are timed on.
+    return UNREACHED if faults.local_model_down(clock.monotonic()) else None
+
+
+async def hosted_cut_off(
+    faults: CallFaults, clock: Clock, request: ModelRequest
+) -> Failure | None:
+    """Give how a call to a hosted model fails while the network is down, or None.
+
+    A refused network fails it at once. A silent one gives no answer
+    until the request's own time is out.
+    """
+    down = faults.network_down(clock.monotonic())
+    if down == "silent":
+        await clock.sleep(request.deadline_ms / 1000)
+        return TIMED_OUT
+    return UNREACHED if down == "refused" else None
+
+
+class LocalHealth:
+    """The Mac's model's health, down while a fault says so. Satisfies HealthCheck."""
+
+    def __init__(self, faults: CallFaults, clock: Clock) -> None:
+        """Answer as `faults` says, at the time on `clock`."""
+        self._faults = faults
+        self._clock = clock
+
+    async def health(self) -> Failure | None:
+        """Give the failure of a server that is down, or None when it is up."""
+        down = self._faults.local_model_down(self._clock.monotonic())
+        return UNREACHED if down else None
 
 
 class FailingCheck:

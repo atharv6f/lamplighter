@@ -41,6 +41,7 @@ from lamplighter.ports import (
 from tests.crash_table.world import nothing_left
 from tests.fake_bot_api import OWNER_ID
 from tests.faults.hook import Passed
+from tests.faults.plan import Fault
 from tests.hex_ids import HexIds
 from tests.invariants import Expected, Jobs, Saved, Seen, SeenRequest, SeenTick, of
 from tests.job_oracle import due_times
@@ -64,7 +65,7 @@ from tests.sim.stretch import (
 )
 from tests.sim.stretch_model import choose_for
 from tests.sim.you_at_terminal import Typed, YouAtTerminal
-from tests.sim_bot_api import SimBotApi, Update
+from tests.sim_bot_api import Offline, Refusal, SimBotApi, Update
 from tests.store_reading import read_saved
 
 # How long each model call takes on the clock, so a run takes time.
@@ -76,6 +77,8 @@ LATE_S = 60.0
 WORK_S = 6 * 3600.0
 type Ending = Literal["killed", "stopped", "exited", "resumed", "quiet", "deadline"]
 _CLOSING = ("approval_answered", "approval_expired", "approval_superseded")
+# Telegram's error codes, by the plan's name for each.
+_CODES: dict[str, Literal[409, 429, 500]] = {"409": 409, "429": 429, "500": 500}
 
 
 @dataclass
@@ -198,14 +201,75 @@ def new_outside(stretch: Stretch, root: Path) -> Outside:
     return outside
 
 
-def give_twice(outside: Outside, text: str) -> None:
-    """Make Telegram give your message of `text` once more after it is confirmed."""
+def put_outside_faults(outside: Outside, faults: Sequence[Fault]) -> None:
+    """Set the plan's faults of Telegram and of the Mac's network in the world.
+
+    A message given twice, an error Telegram answers a call with, and a
+    while the network is down. The faults a call of the service meets,
+    the hosted model's side of the network down among them, are played
+    through the run's `CallFaults` instead.
+    """
     api = outside.api
+    for fault in faults:
+        at = START + timedelta(seconds=fault.at)
+        if fault.kind == "twice":
+            _give_twice(api, str(fault.target))
+        elif fault.kind == "telegram":
+            wait = None if fault.size is None else int(fault.size)
+            api.refusals.append(Refusal(at, _CODES[str(fault.target)], wait))
+        elif fault.kind == "offline":
+            assert fault.size is not None and fault.target in ("refused", "silent")
+            api.offline.append(Offline(at, fault.size, fault.target))
+
+
+def _give_twice(api: SimBotApi, text: str) -> None:
+    # Telegram gives your message of `text` once more after it is confirmed.
     found = [u for u in api.updates if u.body.get("message", {}).get("text") == text]
     assert len(found) == 1, f"{len(found)} messages say {text!r}"
     api.updates = [
         dataclasses.replace(u, twice=True) if u is found[0] else u for u in api.updates
     ]
+
+
+def barrier_from(outside: Outside, at_s: float) -> None:
+    """Send your last word at each place no sooner than `at_s` true seconds.
+
+    The barrier proves every message before it was handled, so it comes
+    once every fault of the world is past, which may be after the
+    stretch's end.
+    """
+    stretch = outside.stretch
+    moved = tuple(
+        dataclasses.replace(m, at_s=max(m.at_s, at_s)) for m in stretch.barrier
+    )
+    outside.stretch = dataclasses.replace(stretch, barrier=moved)
+    at = START + timedelta(seconds=at_s)
+    for message in stretch.barrier:
+        if message.place == "telegram":
+            outside.api.updates = [
+                _sent_at(u, at) if _says(u, message.text) else u
+                for u in outside.api.updates
+            ]
+        else:
+            outside.you.to_type = [
+                dataclasses.replace(t, at=max(t.at, at))
+                if t.frame.get("text") == message.text
+                else t
+                for t in outside.you.to_type
+            ]
+
+
+def _says(update: Update, text: str) -> bool:
+    return update.body.get("message", {}).get("text") == text
+
+
+def _sent_at(update: Update, at: datetime) -> Update:
+    # Your message, sent no sooner than `at`. The barrier is your last
+    # message, so it keeps its place among the updates.
+    if update.available_at >= at:
+        return update
+    update.body["message"]["date"] = int(at.timestamp())
+    return dataclasses.replace(update, available_at=at)
 
 
 def _with_checks(store: Path, stretch: Stretch) -> dict[str, str]:
