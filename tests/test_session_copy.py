@@ -12,8 +12,10 @@ from lamplighter.core import TurnEnd, run_turn
 from lamplighter.core.coding_spec import CodingLimits, coding_spec
 from lamplighter.core.session_copy import (
     Busy,
+    PrepareReview,
     asked_workspace,
     kept_handle,
+    review_stopped,
     session_copy,
 )
 from lamplighter.ports import (
@@ -22,6 +24,7 @@ from lamplighter.ports import (
     FrozenPath,
     Inbound,
     InboxEntry,
+    PullAsk,
     TextPart,
     Usage,
     WorkspaceAsk,
@@ -125,6 +128,7 @@ def first_run(loop: Loop, workspace: InMemoryWorkspace) -> tuple[Event, ...]:
         assert isinstance(found, WorkspaceHandle), found
         wall = {"system": "made-up", "work": found.folder}
         spec = coding_spec(SPEC, found, CODE_RULES, LIMITS, wall)
+        spec = dataclasses.replace(spec, asked=ASK)
         assert isinstance(
             await run_turn(
                 SESSION, spec, dataclasses.replace(loop.deps, workspace=workspace)
@@ -209,6 +213,7 @@ def test_a_stop_before_the_first_message_leaves_the_copy_asked_for(
         found = await session_copy(SESSION, events, pending, {}, workspace, NOW)
         assert isinstance(found, WorkspaceHandle), found
         spec = coding_spec(SPEC, found, CODE_RULES, LIMITS, {"system": "made-up"})
+        spec = dataclasses.replace(spec, asked=ASK)
         assert isinstance(
             await run_turn(
                 SESSION, spec, dataclasses.replace(loop.deps, workspace=workspace)
@@ -297,3 +302,74 @@ def test_a_session_that_began_with_no_copy_never_gets_one(tmp_path: Path) -> Non
     assert "workspace" not in run_started.payload
     assert "asked" not in run_started.payload
     assert copy_of(workspace, events, rows=(row(2, coding_row("m2")),)) is None
+
+
+UNPREPARED = WorkspaceAsk(ONE, None, PullAsk("shop", 4, "main"))
+PREPARED = WorkspaceAsk(
+    ONE, dataclasses.replace(code_request(), mode="review", pull=4), UNPREPARED.review
+)
+
+
+def test_a_review_not_yet_fetched_is_to_be_prepared(tmp_path: Path) -> None:
+    workspace = workspace_on(tmp_path)
+    first = row(2, coding_row("m1", UNPREPARED))
+    prepare = copy_of(workspace, rows=(row(1, stop("s1")), first))
+    assert prepare == PrepareReview(first)
+    assert run(workspace.workspaces()) == ()
+
+
+def test_a_review_s_fetched_row_names_its_copy(tmp_path: Path) -> None:
+    rows = (row(1, coding_row("m1", UNPREPARED)), row(2, coding_row("m2", PREPARED)))
+    assert asked_workspace((), rows) == PREPARED
+    # Only a fetched row for the same copy counts.
+    other = dataclasses.replace(PREPARED, workspace_id="w" + "2" * 16)
+    rows = (row(1, coding_row("m1", UNPREPARED)), row(2, coding_row("m2", other)))
+    assert asked_workspace((), rows) == UNPREPARED
+
+
+def test_a_stop_after_a_review_s_first_message_stops_it() -> None:
+    first = row(2, coding_row("m1", UNPREPARED))
+    fetched = row(4, coding_row("m1#prepared", PREPARED))
+    assert review_stopped((first, row(3, stop("s1")), fetched))
+    # A stop before the review's first message is not one for the review.
+    assert not review_stopped((row(1, stop("s1")), first, fetched))
+    # Nor is a stop in a session whose first message asked for a copy.
+    assert not review_stopped((row(1, coding_row("m1")), row(2, stop("s1"))))
+    # Nor one with no message to start a run.
+    assert not review_stopped((row(5, stop("s2")),))
+
+
+def test_a_review_asked_for_with_no_request_after_a_run_is_a_bug(
+    tmp_path: Path,
+) -> None:
+    workspace = workspace_on(tmp_path)
+    # A first run that kept a review's ask with no request, which routing
+    # never saves.
+    events = tuple(
+        dataclasses.replace(
+            event, payload={**event.payload, "asked": to_plain(UNPREPARED)}
+        )
+        if event.type == "run_started"
+        else event
+        for event in first_run(done_loop(), workspace)
+    )
+    rows = (row(1, inbound("m2")),)
+    with pytest.raises(ValueError, match="run started before"):
+        copy_of(workspace, events, rows)
+
+
+def test_a_copy_s_first_run_with_no_ask_on_its_spec_is_a_bug(tmp_path: Path) -> None:
+    workspace = workspace_on(tmp_path)
+    loop = done_loop()
+
+    async def scenario() -> None:
+        accepted = await loop.inbox.accept(coding_row("m1"))
+        assert not isinstance(accepted, Failure), accepted
+        handle = made(await workspace.create(ONE, code_request(), NOW))
+        spec = coding_spec(SPEC, handle, CODE_RULES, LIMITS, {"system": "made-up"})
+        await run_turn(
+            SESSION, spec, dataclasses.replace(loop.deps, workspace=workspace)
+        )
+
+    with pytest.raises(ValueError, match="keeps the request"):
+        asyncio.run(scenario())

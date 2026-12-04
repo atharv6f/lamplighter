@@ -162,6 +162,7 @@ from lamplighter.core.question import CLASS_WORDS, escaped
 from lamplighter.core.recovery import UnfinishedSession, UnfinishedWork, unfinished_work
 from lamplighter.core.rehearsals import rehearsal_of, shadow_inbound
 from lamplighter.core.reply import Reply, fold_reply
+from lamplighter.core.review_start import ReviewStartParts
 from lamplighter.core.rollout_rule import RolloutRule, rollout_rule, rollout_rule_hash
 from lamplighter.core.route_step import ask_health
 from lamplighter.core.route_table import NamedModel, Route, RouteWhen
@@ -250,6 +251,7 @@ __all__ = [
     "NO_CODE_SETTINGS",
     "CodingLimits",
     "CodingParts",
+    "ReviewStartParts",
     "CopyDeps",
     "CopyParts",
     "NoCoding",

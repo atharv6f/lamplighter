@@ -43,15 +43,31 @@ class SubRunOrigin:
 
 
 @dataclass(frozen=True, slots=True)
+class PullAsk:
+    """The pull request a review session is for, by its repository and number.
+
+    `base_branch` is the branch of the remote the review is made against.
+    """
+
+    repo: str
+    pull: int
+    base_branch: str
+
+
+@dataclass(frozen=True, slots=True)
 class WorkspaceAsk:
     """The copy a coding session works in: its workspace's id and request.
 
     The id is worked out from what the copy is for, a session or a job, so
     a row put again after a kill asks for the same copy, never a second.
+    A review's first row names its pull request in `review` and has no
+    request, since its commits are known only once the pull request is
+    fetched. The row the harness puts after the fetch has both.
     """
 
     workspace_id: str
-    request: WorkspaceRequest
+    request: WorkspaceRequest | None
+    review: PullAsk | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,7 +85,8 @@ class Inbound:
     the message this one answers. `private` is set for a line typed into a
     private chat at the terminal. `sub_run` is set on the rows a parent
     run puts for its child: the call that started the child. `workspace`
-    is set on the first row of a coding session: the copy it works in. A
+    is set on the first row of a coding session, and on the row a review's
+    start puts: the copy it works in. A
     row saved before these existed reads as your own words, answering
     nothing, not private, no child's and no coding session's.
     """

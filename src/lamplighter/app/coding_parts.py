@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 from lamplighter.app.chat import Tooling
 from lamplighter.app.config import Config
-from lamplighter.core import CodingLimits
+from lamplighter.core import CodingLimits, ReviewStartParts
 from lamplighter.ports import (
     BlobStore,
     Failure,
@@ -39,7 +39,8 @@ class CodingBuild:
     `private_tooling` is the same with the web closed and none of your
     connectors. `git_problem()` says what is wrong with the git `[code]` names, or None
     when it will do. `clear_test_runs()` clears the tests' runs a stopped
-    service left, and gives what could not be cleared.
+    service left, and gives what could not be cleared. `review` is what a
+    review's start fetches and tests with.
     """
 
     workspace: Workspace
@@ -51,6 +52,7 @@ class CodingBuild:
     ]
     git_problem: Callable[[], Awaitable[str | None]]
     clear_test_runs: Callable[[], Awaitable[tuple[str, ...]]]
+    review: ReviewStartParts
 
 
 class CopyToolings:

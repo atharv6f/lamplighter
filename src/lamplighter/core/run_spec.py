@@ -8,7 +8,13 @@ from lamplighter.core.context_settings import ContextSettings
 from lamplighter.core.memory_settings import MemorySettings
 from lamplighter.core.policy import Rule
 from lamplighter.core.route_table import NamedModel, Route
-from lamplighter.ports import FrozenPath, JsonObject, TestRules, WorkspaceHandle
+from lamplighter.ports import (
+    FrozenPath,
+    JsonObject,
+    TestRules,
+    WorkspaceAsk,
+    WorkspaceHandle,
+)
 
 type RunKind = Literal["chat", "trial", "shadow"]
 
@@ -71,9 +77,10 @@ class RunSpec:
     is a shadow rehearsal of a candidate config, which changes nothing.
 
     In a coding session, `workspace` is the handle of the copy the run
-    works in, `frozen` the paths of the copy that the file tools may read
-    and not change, and `tests` the repository's test rules. Outside one
-    they are None, empty and None. A child of a coding run works in the
+    works in, `asked` the ask it was made from, `frozen` the paths of the
+    copy that the file tools may read and not change, and `tests` the
+    repository's test rules. Outside one they are None, None, empty and
+    None. A child of a coding run works in the
     same copy with the same `frozen` and `tests`, and its `workspace` is
     None, since only the root saves the copy.
 
@@ -127,6 +134,7 @@ class RunSpec:
     sub_run_kind: str | None = None
     depth: int = 0
     workspace: WorkspaceHandle | None = None
+    asked: WorkspaceAsk | None = None
     frozen: tuple[FrozenPath, ...] = ()
     tests: TestRules | None = None
     connector_sets: tuple[GrantedSet, ...] = ()

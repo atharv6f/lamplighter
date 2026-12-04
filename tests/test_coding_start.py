@@ -10,7 +10,11 @@ import pytest
 
 from lamplighter.adapters import ScriptedReply, ScriptedTool, ScriptedTools
 from lamplighter.adapters.coding_tools import CodingTools
-from lamplighter.adapters.in_memory import InMemoryTestRunner, InMemoryWorkspace
+from lamplighter.adapters.in_memory import (
+    InMemoryRepoRemote,
+    InMemoryTestRunner,
+    InMemoryWorkspace,
+)
 from lamplighter.adapters.made_up_world import MadeUpWorld, WorldTools
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.core.coding_refusal import TURNED_AWAY
@@ -27,6 +31,7 @@ from lamplighter.core.coding_start import (
 from lamplighter.core.event_types import READ_VERSION, SESSION_STARTED
 from lamplighter.core.harness_texts import SUB_RUN_TOOLS_GONE
 from lamplighter.core.next_move import EndRun
+from lamplighter.core.review_start import ReviewStartParts
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_ending import TurnEnd, end_run
 from lamplighter.core.run_spec import RunSpec
@@ -152,8 +157,19 @@ class FailingWorkspace(InMemoryWorkspace):
         return await super().create(workspace_id, request, now)
 
 
-def parts_of(workspace: InMemoryWorkspace) -> CodingParts:
-    return CodingParts(workspace=workspace, rules={"shop": CODE_RULES}, limits=LIMITS)
+PASSED = TestReport("exited", 0, "1 passed in 0.10s", None, 100)
+
+
+def parts_of(
+    workspace: InMemoryWorkspace, review: ReviewStartParts | None = None
+) -> CodingParts:
+    """Give the coding parts on `workspace`, with a remote of no pulls by default."""
+    if review is None:
+        remote = InMemoryRepoRemote(REPOS, {})
+        review = ReviewStartParts(remote, InMemoryTestRunner(lambda _: PASSED))
+    return CodingParts(
+        workspace=workspace, rules={"shop": CODE_RULES}, limits=LIMITS, review=review
+    )
 
 
 def copies_of(shown: CopyPorts, private: CopyPorts | None = None) -> CopyParts:
@@ -1300,7 +1316,7 @@ def test_a_run_its_copy_turned_away_names_the_tests_on_its_last_save(
 ) -> None:
     clock = JumpingClock()
     workspace = FailingWorkspace(tmp_path / "copies", [], clock)
-    report = TestReport("exited", 0, "1 passed in 0.10s", None, 100)
+    report = PASSED
     coding = CodingTools(
         workspace, InMemoryTestRunner(lambda job: report), ONE, CODE_RULES, 30_000
     )

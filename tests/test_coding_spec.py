@@ -11,7 +11,7 @@ from lamplighter.core.harness_texts import AUTHORITY_ORDER
 from lamplighter.core.prompt_front import SkillEntry, front_texts
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.sub_run_brief import SubRunBrief
-from lamplighter.ports import FrozenPath, JsonObject, WorkspaceHandle
+from lamplighter.ports import FrozenPath, JsonObject, WorkspaceAsk, WorkspaceHandle
 from tests.run_history import SPEC
 from tests.workspace_kit import CODE_RULES
 
@@ -162,7 +162,10 @@ def test_a_copy_marked_tainted_since_the_run_began_keeps_its_config_id() -> None
 
 
 def test_a_child_of_a_coding_run_keeps_the_copy_and_holds_no_workspace() -> None:
-    parent = coding_spec(SPEC, HANDLE, CODE_RULES, LIMITS, WALL)
+    asked = WorkspaceAsk(HANDLE.workspace_id, None)
+    parent = dataclasses.replace(
+        coding_spec(SPEC, HANDLE, CODE_RULES, LIMITS, WALL), asked=asked
+    )
     brief = SubRunBrief(
         child="sub-made-up",
         kind="explore",
@@ -175,4 +178,4 @@ def test_a_child_of_a_coding_run_keeps_the_copy_and_holds_no_workspace() -> None
     )
     child = child_spec(parent, brief)
     assert (child.work_dir, child.wall, child.frozen) == (COPY, WALL, HANDLE.frozen)
-    assert child.workspace is None
+    assert (child.workspace, child.asked) == (None, None)

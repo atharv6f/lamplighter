@@ -239,8 +239,10 @@ def _session_started(inbound: Inbound, at: str) -> NewEvent:
 
 def _run_workspace(first: Inbound, spec: RunSpec) -> dict[str, JsonValue]:
     # Each run of a coding session names its copy, with the marks the copy
-    # had when the run began. The first run also keeps the copy its first
-    # message asked for, so each later run asks for the same one.
+    # had when the run began. The first run also keeps the ask its copy was
+    # made from, so each later run asks for the same one: for a review, the
+    # ask with its fetched request, which may be a row this run does not
+    # start with, as when a stop came between.
     # A first message that asks for a copy waits for a turn with one, so
     # only a later message can ask with none, which no channel sends.
     if first.workspace is not None and spec.workspace is None:
@@ -249,7 +251,9 @@ def _run_workspace(first: Inbound, spec: RunSpec) -> dict[str, JsonValue]:
         return {}
     kept: dict[str, JsonValue] = {"workspace": kept_handle(spec.workspace)}
     if first.workspace is not None:
-        kept["asked"] = to_plain(first.workspace)
+        if spec.asked is None or spec.asked.request is None:
+            raise ValueError("a copy's first run keeps the request it was made from")
+        kept["asked"] = to_plain(spec.asked)
     return kept
 
 

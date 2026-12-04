@@ -48,4 +48,5 @@ def child_spec(parent: RunSpec, brief: SubRunBrief) -> RunSpec:
         sub_run_kind=kind.name,
         depth=brief.depth,
         workspace=None,
+        asked=None,
     )

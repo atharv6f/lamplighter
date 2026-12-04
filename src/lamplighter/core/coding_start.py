@@ -17,11 +17,18 @@ from lamplighter.core.coding_refusal import (
 from lamplighter.core.coding_spec import CodingLimits, coding_spec
 from lamplighter.core.next_move import STOPPED, EndRun, is_stop
 from lamplighter.core.progress_text import open_run_id
+from lamplighter.core.review_start import ReviewStartParts, prepare_review
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_ending import TurnEnd
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import RunView, view_of
-from lamplighter.core.session_copy import Busy, asked_workspace, session_copy
+from lamplighter.core.session_copy import (
+    Busy,
+    PrepareReview,
+    asked_workspace,
+    review_stopped,
+    session_copy,
+)
 from lamplighter.core.worker_queue import ReadySessions
 from lamplighter.ports import (
     RUN_STARTED,
@@ -42,6 +49,7 @@ _log = logging.getLogger(__name__)
 # A create that fails so will fail the same way however often it is tried.
 _FINAL_KINDS = ("invalid_input", "conflict")
 NO_CODE_SETTINGS = "The settings have no [code] table, so no copy can be made."
+REVIEW_STOPPED = "You stopped the review before it began."
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,13 +80,14 @@ class CopyParts:
 class CodingParts:
     """What a coding session's runs are built with, whatever their config.
 
-    `rules` are each repository's test rules, by its name, and `limits` a
-    coding run's.
+    `rules` are each repository's test rules, by its name, `limits` a
+    coding run's, and `review` what a review's start fetches and tests with.
     """
 
     workspace: Workspace
     rules: Mapping[str, TestRules]
     limits: CodingLimits
+    review: ReviewStartParts
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,11 +129,14 @@ class _Retrying:
     """A session held back by failed creates in a row.
 
     `stoppable` says its open run has a call open and none started, so
-    a stop can end it with no copy.
+    a stop can end it with no copy. `review_start` says the failure was
+    a review's start, so no run has started and only a stop after the
+    review's first message ends it.
     """
 
     count: int
     stoppable: bool
+    review_start: bool = False
 
 
 class CodingStarts:
@@ -158,6 +170,14 @@ class CodingStarts:
       your answer: it ends the run as `cancelled` with no copy, and the
       session is not closed. Any other stop waits for the copy, which
       settles a started call, or carries a whole reply to its end.
+    - A review with no run yet is started first, as `prepare_review`
+      does: its pull request fetched, its copy made, and the row with its
+      change put. The session is then left ready, and its next pick starts
+      the run in that copy. A fetch that needs your sign-in closes the
+      session as a refused create does, and any other failure of the start
+      is taken as a failed create. A stop sent after the review's first
+      message, before its first run, closes the session as a refused
+      create does, with the copy, if made, kept.
     - An open run with its end batch saved is closed with no copy.
     - With no `[code]` table, or a git that will not do, every coding
       session is closed so, with the reason `NoCoding` gives.
@@ -194,14 +214,16 @@ class CodingStarts:
         """Say whether the session's pending rows must leave it where it is.
 
         A session parked after a failed create waits out its time, unless
-        a stop can end its run with no copy, and one whose copy is busy
-        waits for the run that holds it.
+        a stop can end its run with no copy, or ends its review before the
+        review began. One whose copy is busy waits for the run that holds it.
         """
         if session_id in self._waiting_for:
             return True
         retrying = self._failures.get(session_id)
         if retrying is None or not self._ready.is_parked(session_id):
             return False
+        if retrying.review_start:
+            return not review_stopped(rows)
         return not (retrying.stoppable and _stop_in(rows))
 
     async def turn_of(
@@ -302,6 +324,13 @@ class CodingStarts:
         parts = self._parts
         if isinstance(parts, NoCoding):
             return await self._refuse(asked, parts.reason)
+        ran = any(event.type == RUN_STARTED for event in asked.events)
+        if not ran and review_stopped(asked.rows):
+            # The review never starts: its session is closed, and its copy,
+            # if made, stays for `code discard`. Once its first run started,
+            # as when a kill came before its rows were marked, a stop is
+            # that run's to take.
+            return await self._refuse(asked, REVIEW_STOPPED)
         now = utc_text(asked.deps.clock.now())
         copy = await session_copy(
             asked.session_id,
@@ -312,7 +341,10 @@ class CodingStarts:
             now,
         )
         if isinstance(copy, WorkspaceHandle):
-            turn = _turn_in(parts, copy, asked.spec, asked.copies)
+            # The copy was made from this ask, which its first run keeps.
+            ask = asked_workspace(asked.events, asked.rows)
+            spec = replace(asked.spec, asked=ask)
+            turn = _turn_in(parts, copy, spec, asked.copies)
             if isinstance(turn, Failure):
                 return await self._failed(asked, turn)
             self._failures.pop(asked.session_id, None)
@@ -324,9 +356,35 @@ class CodingStarts:
         if isinstance(copy, Busy):
             self._waiting_for[asked.session_id] = copy.holder
             return self._dropped(asked.session_id)
+        if isinstance(copy, PrepareReview):
+            return await self._prepare(asked, parts, copy, now)
         if copy is None:
             raise ValueError("a session that asks for a copy is given one or refused")
         return await self._failed(asked, copy)
+
+    async def _prepare(
+        self, asked: _Asked, parts: CodingParts, prepare: PrepareReview, now: str
+    ) -> HeldBack | TurnEnd | Failure:
+        # A review's start, before its first run. Once its row is put the
+        # session is left ready, so the next pick reads that row and starts
+        # the run in the copy.
+        prepared = await prepare_review(
+            prepare, parts.workspace, parts.review, parts.rules, asked.deps.inbox, now
+        )
+        if prepared is None:
+            # A start that worked ends the failures in a row, as a create does.
+            self._failures.pop(asked.session_id, None)
+            return HeldBack()
+        # A fetch that needs your sign-in is not mended by waiting.
+        if prepared.kind == "needs_user":
+            return await self._refuse(asked, prepared.message)
+        held = await self._failed(asked, prepared)
+        retrying = self._failures.get(asked.session_id)
+        if retrying is not None:
+            # No run has started, so a stop after your row waits for
+            # nothing: it ends the review.
+            self._failures[asked.session_id] = replace(retrying, review_start=True)
+        return held
 
     async def _failed(
         self, asked: _Asked, failure: Failure
@@ -364,7 +422,8 @@ class CodingStarts:
         if not isinstance(self._parts, NoCoding):
             deps = replace(deps, workspace=self._parts.workspace)
             ask = asked_workspace(asked.events, asked.rows)
-            if ask is not None:
+            # A run starts only once its copy's request is known.
+            if ask is not None and ask.request is not None:
                 rules = self._parts.rules.get(ask.request.repo)
         return await end_without_copy(
             asked.session_id, asked.events, asked.rows, move, asked.spec, rules, deps

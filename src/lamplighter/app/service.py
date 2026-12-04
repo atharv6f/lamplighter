@@ -1086,7 +1086,7 @@ def _shared(coding: CodingBuild | NoCoding) -> CodingParts | NoCoding:
     # config's own, and come with the config's parts.
     if isinstance(coding, NoCoding):
         return coding
-    return CodingParts(coding.workspace, coding.rules, coding.limits)
+    return CodingParts(coding.workspace, coding.rules, coding.limits, coding.review)
 
 
 async def _checked(coding: CodingBuild | NoCoding) -> CodingBuild | NoCoding:

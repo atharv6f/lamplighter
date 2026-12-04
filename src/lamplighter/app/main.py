@@ -52,6 +52,7 @@ from lamplighter.adapters.builtin_tools import (
 )
 from lamplighter.adapters.coding_tools import CodingTools
 from lamplighter.adapters.container import AsRoot, ContainerExecutor
+from lamplighter.adapters.git_remote import GitRemote
 from lamplighter.adapters.git_workspace import GitRepo, GitWorkspace, git_problem
 from lamplighter.adapters.harbor_jobs import HarborJobs, HarborPaths
 from lamplighter.adapters.heartbeat_ping import PING_NAME, HeartbeatPing, has_ping_form
@@ -231,6 +232,7 @@ from lamplighter.core import (
     UPCASTERS,
     CodingLimits,
     NoCoding,
+    ReviewStartParts,
     described,
     front_texts,
     granted_sets,
@@ -1104,7 +1106,7 @@ def service_parts(
         cursor=trace_cursor(config),
         code_revision=code_revision(REPO_ROOT),
         pid=os.getpid(),
-        coding=coding_build(config, clock, connectors),
+        coding=coding_build(config, clock, connectors, secrets, redaction.add),
         rollout=rollout_ledger(config.store.dir),
         rollout_rule=read_rollout_rule(REPO_ROOT / "bench" / "rollout_rule.toml"),
         configs=config_store(config.store.dir),
@@ -1362,14 +1364,20 @@ def builtin_tooling(
 
 
 def coding_build(
-    config: Config, clock: Clock, connectors: "ProcessConnectors"
+    config: Config,
+    clock: Clock,
+    connectors: "ProcessConnectors",
+    secrets: SecretStore,
+    on_new_secret: Callable[[Secret], None],
 ) -> CodingBuild | NoCoding:
     """Build the parts of coding sessions from `[code]`, or say why there are none.
 
     The git the settings name is asked for its version by the service, once,
     at its start: a git without the fix refuses every coding session. The
     shown tools in a copy have your connectors, as a config's shown tools
-    do, and the private ones do not.
+    do, and the private ones do not. A review's start fetches from each
+    repository's remote with the token `secrets` hold, which
+    `on_new_secret` hears of first.
     """
     code = config.code
     if code is None:
@@ -1398,6 +1406,27 @@ def coding_build(
         copy_tooling(clock, closed_web(), workspace, runner, rules),
         functools.partial(git_problem, code.git),
         runner.clear_left,
+        ReviewStartParts(code_remote(code, secrets, on_new_secret), runner),
+    )
+
+
+def code_remote(
+    code: CodeSettings, secrets: SecretStore, on_new_secret: Callable[[Secret], None]
+) -> GitRemote:
+    """Build the remote of each repository in `code` that names one.
+
+    It fetches into the stages under the copies' folder, which the
+    workspace makes its copies from, running git as a copy's commands do.
+    """
+    remotes = {repo.name: repo.remote for repo in code.repos if repo.remote}
+    return GitRemote(
+        code.dir,
+        remotes,
+        code.git,
+        copy_path(code),
+        sys.executable,
+        secrets,
+        on_new_secret,
     )
 
 

@@ -94,8 +94,11 @@ def coded(folder: Path, version: str) -> Config:
 
 def built_from(config: Config) -> CodingBuild | NoCoding:
     """Main's coding parts, with connectors of the process as the service has."""
-    connectors = main.ProcessConnectors(FakeSecrets({}), lambda secret: None)
-    return main.coding_build(config, SystemClock(), connectors)
+    secrets = FakeSecrets({})
+    connectors = main.ProcessConnectors(secrets, lambda secret: None)
+    return main.coding_build(
+        config, SystemClock(), connectors, secrets, lambda secret: None
+    )
 
 
 def made_in(
@@ -166,6 +169,17 @@ def test_a_git_with_the_fix_builds_each_repository_s_rules_and_the_limits(
     assert built.rules == {"shop": rules_of_repo(repo, config.code)}
     assert built.rules["shop"].modules == ("pytest",)
     assert built.limits == CodingLimits(30, 900, 200_000, 700_000)
+
+
+def test_a_review_fetches_only_from_a_repository_s_own_remote(tmp_path: Path) -> None:
+    built = built_from(coded(tmp_path, "2.57.0"))
+    assert isinstance(built, CodingBuild)
+    # The made-up shop names no remote, so its pull requests cannot be had.
+    fetched = asyncio.run(
+        built.review.remote.fetch_pull("shop", 4, "main", "w" + "1" * 16)
+    )
+    assert isinstance(fetched, Failure) and fetched.kind == "invalid_input"
+    assert "remote" in fetched.message
 
 
 class Lookups:
@@ -251,7 +265,9 @@ def test_the_shown_tools_in_a_copy_have_the_process_s_connectors(
     connectors = main.ProcessConnectors(FakeSecrets({}), lambda secret: None)
     plain = tooling_for(config, StubTools(SystemClock()))(InMemoryBlobStore(10))
     first = connectors.joined(config, plain)
-    built = main.coding_build(config, SystemClock(), connectors)
+    built = main.coding_build(
+        config, SystemClock(), connectors, FakeSecrets({}), lambda secret: None
+    )
     assert isinstance(built, CodingBuild)
     handle = handle_in(tmp_path)
     shown = made_in(built.tooling, config, InMemoryBlobStore(1_000), handle).tooling

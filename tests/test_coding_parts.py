@@ -6,7 +6,11 @@ import sqlite3
 from pathlib import Path
 
 from lamplighter.adapters import FakeExecutor, ScriptedReply
-from lamplighter.adapters.in_memory import InMemoryWorkspace
+from lamplighter.adapters.in_memory import (
+    InMemoryRepoRemote,
+    InMemoryTestRunner,
+    InMemoryWorkspace,
+)
 from lamplighter.adapters.sqlite import SqliteEventLog, open_database
 from lamplighter.app.chat import Tooling
 from lamplighter.app.coding_parts import CodingBuild, CopyTooling, CopyToolings
@@ -14,7 +18,12 @@ from lamplighter.app.config import Config
 from lamplighter.app.config_record import config_record
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.service import ServiceStores, run_service
-from lamplighter.core import NO_CODE_SETTINGS, UPCASTERS, CodingLimits
+from lamplighter.core import (
+    NO_CODE_SETTINGS,
+    UPCASTERS,
+    CodingLimits,
+    ReviewStartParts,
+)
 from lamplighter.core.coding_refusal import TURNED_AWAY
 from lamplighter.core.event_types import TOOL_RESULT
 from lamplighter.ports import (
@@ -266,6 +275,10 @@ def coding_on(made: Served, copies: Path, git_said: str | None = None) -> Coding
         private_tooling=private_tooling,
         git_problem=lambda: said(git_said),
         clear_test_runs=no_runs_left,
+        # No review starts here: the remote has no pull request to fetch.
+        review=ReviewStartParts(
+            InMemoryRepoRemote(REPOS, {}), InMemoryTestRunner(lambda _: None)
+        ),
     )
     parts = dataclasses.replace(made.parts, coding=coding)
     return CodingServed(dataclasses.replace(made, parts=parts), shown, private)
@@ -313,6 +326,7 @@ def test_code_on_telegram_starts_a_session_in_a_copy_of_the_repository(
     assert asyncio.run(scene()) == 0
     (started,) = runs_started(made.folder)
     asked = from_stored(WorkspaceAsk, started.payload["asked"])
+    assert asked.request is not None
     assert asked.request.repo == "shop" and asked.request.mode == "code"
     assert asked.workspace_id == session_workspace_id(started.session_id)
     (tooling,) = coded.shown.made
