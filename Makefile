@@ -3,7 +3,7 @@ check: lint
 	uv run pytest -q
 
 # Apart from the tests, because GitHub runs these once and splits the tests
-# over four machines.
+# over several machines.
 lint:
 	uv run ruff format --check .
 	uv run ruff check .
