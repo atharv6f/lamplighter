@@ -21,7 +21,8 @@ class WallProcesses(Protocol):
       `marker` belongs to, and looks again until none is left, for at most
       `END_WITHIN_S` seconds. A process outside every sandbox, behind
       another wall, or in another program's sandbox is never touched.
-    - It gives None once none is left. It gives `unavailable` when some are
+    - It gives None once none is left, and at once for a wall behind which
+      no command has started. It gives `unavailable` when some are
       still there at the end, or when this machine cannot tell which
       processes are behind the wall.
     """

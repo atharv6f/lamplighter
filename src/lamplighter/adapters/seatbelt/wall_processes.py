@@ -46,14 +46,15 @@ class SeatbeltWallProcesses:
             return _unavailable(
                 "The processes behind a wall can be found only on macOS.", "none"
             )
+        twin = marker_twin(marker)
+        # The executor makes the twin before each command behind the wall,
+        # so with no twin no command has started there, and none is left.
+        if not os.path.lexists(twin):
+            return None
         # The wall's rule names the marker's real path. The check follows
         # links in the path it is given, so any path to the marker will do.
         folder = os.path.dirname(marker).encode()
-        asks = (
-            (marker.encode(), True),
-            (marker_twin(marker).encode(), True),
-            (folder, False),
-        )
+        asks = ((marker.encode(), True), (twin.encode(), True), (folder, False))
         unanswered = checks.unanswered([path for path, _ in asks])
         if unanswered is not None:
             return unanswered

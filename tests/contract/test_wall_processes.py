@@ -13,6 +13,7 @@ import os
 import shutil
 import signal
 import subprocess
+import tempfile
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -242,17 +243,14 @@ def test_the_fake_gives_unavailable_for_a_process_no_kill_ends() -> None:
 
 
 @pytest.mark.sandbox
-def test_a_wall_whose_twin_was_never_made_gives_unavailable(
+def test_a_wall_whose_twin_was_never_made_has_none_left(
     seatbelt: SeatbeltKind,
 ) -> None:
-    # No command ran behind it, so the check denies everyone the twin and
-    # could find no process by it.
+    # The executor makes the twin before each command, so no command ran
+    # behind this wall.
     marker = seatbelt.root / "walls" / "w1"
     marker.touch()
-    ended = end(seatbelt, str(marker))
-    assert isinstance(ended, Failure)
-    assert (ended.kind, ended.effect) == ("unavailable", "unknown")
-    assert "w1.twin" in ended.message
+    assert end(seatbelt, str(marker)) is None
 
 
 @pytest.mark.sandbox
@@ -421,6 +419,8 @@ class StandInLibrary:
         self.answers = answers
         self.count = count
         self.undying: set[int] = set()
+        # The real folder the made-up paths stand for.
+        self.root = b""
 
     def proc_listallpids(
         self, buffer: ctypes.Array[ctypes.c_int] | None, size: int
@@ -439,7 +439,8 @@ class StandInLibrary:
     def sandbox_check(
         self, pid: int, operation: bytes, flags: int, path: ctypes.c_char_p
     ) -> int:
-        answer, error = self.answers.get((pid, path.value or b""), (0, 0))
+        asked = (path.value or b"").removeprefix(self.root)
+        answer, error = self.answers.get((pid, asked), (0, 0))
         ctypes.set_errno(error)
         return answer
 
@@ -448,13 +449,23 @@ BEHIND = {(LEFT, WALLS): (1, 0)}
 
 
 def stand_in_end(
-    monkeypatch: pytest.MonkeyPatch, library: StandInLibrary
+    monkeypatch: pytest.MonkeyPatch,
+    library: StandInLibrary,
+    made: tuple[bytes, ...] = (MARKER, TWIN),
 ) -> tuple[None | Failure, list[int]]:
     """Run `end` on the stand-in, and give its outcome and the ids it killed.
 
-    A kill takes the process off the stand-in's list, but an undying one.
+    The paths in `made` are made as files under a new folder, for which
+    the stand-in answers. A kill takes the process off the stand-in's
+    list, but an undying one.
     """
     import lamplighter.adapters.seatbelt.wall_processes as module
+
+    root = Path(tempfile.mkdtemp())
+    library.root = bytes(root)
+    (root / WALLS.decode().lstrip("/")).mkdir()
+    for path in made:
+        (root / path.decode().lstrip("/")).touch()
 
     killed: list[int] = []
 
@@ -472,8 +483,21 @@ def stand_in_end(
     checks = module._Checks  # pyright: ignore[reportPrivateUsage]
     monkeypatch.setattr(checks, "opened", classmethod(opened))
     monkeypatch.setattr(module, "_kill", kill)
-    ended = asyncio.run(SeatbeltWallProcesses(FakeClock()).end(MARKER.decode()))
+    marker = bytes(root) + MARKER
+    try:
+        ended = asyncio.run(SeatbeltWallProcesses(FakeClock()).end(marker.decode()))
+    finally:
+        shutil.rmtree(root)
     return ended, killed
+
+
+def test_the_stand_in_ends_none_where_no_command_made_the_twin(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The check would deny every process the missing twin, which would
+    # look like a broken check: none is asked.
+    library = StandInLibrary([OWN, LEFT], {**BEHIND, (OWN, TWIN): (1, 0)})
+    assert stand_in_end(monkeypatch, library, made=(MARKER,)) == (None, [])
 
 
 def test_the_stand_in_finds_a_process_that_reads_the_marker_and_twin_alone(
@@ -495,13 +519,13 @@ def test_the_stand_in_finds_a_process_that_reads_the_marker_and_twin_alone(
 def test_a_path_denied_to_this_process_gives_unavailable(
     monkeypatch: pytest.MonkeyPatch, path: bytes
 ) -> None:
-    # As for a marker or twin that is missing: the check denies every
+    # As for a missing marker, or a wrong check: the check denies every
     # process a path where no file is, so none could be found by it.
     library = StandInLibrary([OWN, LEFT], {**BEHIND, (OWN, path): (1, 0)})
     ended, killed = stand_in_end(monkeypatch, library)
     assert isinstance(ended, Failure)
     assert (ended.kind, ended.effect) == ("unavailable", "unknown")
-    assert f"this process is denied {path.decode()}" in ended.message
+    assert f"{path.decode()}, so it is missing or the check is wrong" in ended.message
     assert killed == []
 
 
