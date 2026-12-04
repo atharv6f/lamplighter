@@ -200,6 +200,15 @@ estimate_bytes_per_token = 2
 max_instructions_tokens = 4_000
 max_skills_index_tokens = 2_000
 
+# Memory is off, as in small_window.toml, whose small limit cannot hold
+# the memory index. The two are run against each other, so each holds
+# memory fixed at off and they differ only in the limit.
+[memory]
+enabled = false
+max_index_tokens = 2_000
+recall_max = 10
+max_per_run = 10
+
 # Where spans go. Phoenix runs on this Mac: start it with scripts/phoenix/start.sh.
 [service]
 daily_dollars = 3.0

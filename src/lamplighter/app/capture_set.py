@@ -10,7 +10,14 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
-from lamplighter.core import MODEL_REQUEST, MODEL_RESPONSE, Reply, rebuild_messages
+from lamplighter.core import (
+    MODEL_REQUEST,
+    MODEL_RESPONSE,
+    Front,
+    Reply,
+    rebuild_messages,
+    session_front,
+)
 from lamplighter.ports import (
     Event,
     Failure,
@@ -102,8 +109,10 @@ def run_requests(
         messages = rebuild_messages(events[:place])
         if isinstance(messages, Failure):
             return messages
+        # A session's memory index was sent in every request of it.
+        front = session_front(Front(rebuild.tools, rebuild.system_texts), events)
         request = ModelRequest(
-            system=rebuild.system_texts,
+            system=front.system,
             messages=messages,
             tools=rebuild.tools,
             max_output=rebuild.max_output,

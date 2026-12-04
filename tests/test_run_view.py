@@ -472,6 +472,44 @@ def test_the_session_size_is_an_estimate_too_large_in_the_open_run_only() -> Non
     assert view(history).session_size == 5_000
 
 
+def test_your_words_leave_out_a_message_from_outside_this_mac() -> None:
+    history = History().start("My dentist is Dr Ahn.")
+    outside = history.add(
+        "user_message", {"text": "Your dentist is Dr Kay.", "outside": True}
+    )
+    history.said("And I like jazz.", "m2")
+    made = view(history)
+    assert outside.seq not in [seq for seq, _ in made.your_words]
+    assert [text for _, text in made.your_words] == [
+        "My dentist is Dr Ahn.",
+        "And I like jazz.",
+    ]
+
+
+def test_tainted_from_is_the_first_tainted_result_and_candidates_count_per_run() -> (
+    None
+):
+    history = History().start()
+    made_call = call("call_a")
+    history.step_with(made_call)
+    history.intent(made_call)
+    history.result(made_call)
+    first = history.add(
+        "tool_result", {"call_id": "x", "text": "t", "is_error": False, "tainted": True}
+    )
+    history.add("memory_candidate", {"outcome": "accepted"})
+    history.add(
+        "tool_result", {"call_id": "y", "text": "t", "is_error": False, "tainted": True}
+    )
+    history.ready()
+    history.end()
+    history.start(native_id="m2", run_id="run-2")
+    history.add("memory_candidate", {"outcome": "accepted"})
+    made = view(history)
+    assert (made.tainted, made.tainted_from) == (True, first.seq)
+    assert made.memory_count == 1
+
+
 # The verdict of the open run.
 
 

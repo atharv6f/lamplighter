@@ -13,7 +13,7 @@ from pathlib import Path
 from lamplighter.adapters.builtin_tools import ToolSettings
 from lamplighter.app import config
 from lamplighter.app.own_context import OwnContext, own_context
-from lamplighter.core import ContextSettings, RunSettings
+from lamplighter.core import ContextSettings, MemorySettings, RunSettings
 from lamplighter.ports import ModelProfile
 
 MADE_UP_OWN = "/made-up/lamplighter-own-folder-for-tests"
@@ -24,12 +24,13 @@ def guarded_own_context(
     run: RunSettings,
     tools: ToolSettings,
     context: ContextSettings,
+    memory: MemorySettings,
 ) -> OwnContext:
     """Read the own folder as `own_context` does, never the real one at home."""
     real = Path.home() / ".config" / "lamplighter"
     if Path(context.own_dir) == real:
         context = dataclasses.replace(context, own_dir=MADE_UP_OWN)
-    return own_context(profiles, run, tools, context)
+    return own_context(profiles, run, tools, context, memory)
 
 
 def guard() -> None:

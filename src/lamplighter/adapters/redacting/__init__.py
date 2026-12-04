@@ -9,12 +9,14 @@ from lamplighter.adapters.redacting.forms import (
     scrubbing_excepthook,
 )
 from lamplighter.adapters.redacting.inbox import RedactingInbox
+from lamplighter.adapters.redacting.memory_store import RedactingMemoryStore
 
 __all__ = [
     "RedactingBlobStore",
     "RedactingEffectLedger",
     "RedactingEventLog",
     "RedactingInbox",
+    "RedactingMemoryStore",
     "Redaction",
     "ScrubbingFormatter",
     "scrubbing_excepthook",

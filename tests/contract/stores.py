@@ -17,13 +17,16 @@ from lamplighter.adapters.in_memory import (
     InMemoryEventLog,
     InMemoryInbox,
     InMemoryJobLedger,
+    InMemoryMemoryStore,
     InMemoryOutbox,
 )
+from lamplighter.adapters.memory_files import FileMemoryStore
 from lamplighter.adapters.redacting import (
     RedactingBlobStore,
     RedactingEffectLedger,
     RedactingEventLog,
     RedactingInbox,
+    RedactingMemoryStore,
     Redaction,
 )
 from lamplighter.adapters.sqlite import (
@@ -43,6 +46,7 @@ from lamplighter.ports import (
     Failure,
     Inbox,
     JobLedger,
+    MemoryStore,
     Outbox,
     Secret,
     Upcasters,
@@ -77,6 +81,9 @@ class InMemoryStores:
 
     def job_ledger(self) -> JobLedger:
         return InMemoryJobLedger()
+
+    def memory(self) -> MemoryStore:
+        return InMemoryMemoryStore()
 
     def conversations(self) -> Conversations:
         return InMemoryConversations()
@@ -113,6 +120,11 @@ class SqliteStores:
     def job_ledger(self) -> JobLedger:
         return SqliteJobLedger(self.connection)
 
+    def memory(self) -> MemoryStore:
+        # The memory store is files, not SQLite, but it lives in the same
+        # store folder, so this kind is the one on a real disk.
+        return FileMemoryStore(self.folder / "memory")
+
     def conversations(self) -> Conversations:
         return SqliteConversations(self.connection)
 
@@ -143,6 +155,9 @@ class RedactingStores(InMemoryStores):
 
     def inbox(self) -> Inbox:
         return RedactingInbox(super().inbox(), self.redaction)
+
+    def memory(self) -> MemoryStore:
+        return RedactingMemoryStore(super().memory(), self.redaction)
 
 
 def _no_hit(store: str, name: str) -> None:

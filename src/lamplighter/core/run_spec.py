@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from lamplighter.core.context_settings import ContextSettings
+from lamplighter.core.memory_settings import MemorySettings
 from lamplighter.core.policy import Rule
 from lamplighter.core.route_table import NamedModel, Route
 from lamplighter.ports import CLAIMS, CLAIMS_CHECK_HASH, CheckRef, JsonObject
@@ -83,6 +84,9 @@ class RunSpec:
     relative target is joined to. `kind` says whether you answer the
     questions at a chat, or the bench answers them in a trial.
 
+    `memory` is the memory settings when memory is on, and None when it is
+    off. With it on, a session's first run saves the memory index it gets.
+
     `check` judges a job's run: the job's own check, with the hash its
     file had at the claim, or `CLAIMS_REF`. Every other run, a chat's, a
     trial's and your reply in a job's session, is judged by the claim
@@ -122,6 +126,7 @@ class RunSpec:
     protected: tuple[str, ...]
     work_dir: str
     kind: RunKind
+    memory: MemorySettings | None
     check: CheckRef
     max_repairs: int
     wake: CheckRef | WakePages | None

@@ -1,0 +1,314 @@
+"""The write gate: what happens to a fact proposed for memory. Pure.
+
+The first check whose condition holds gives the answer, in this order. An
+agent's candidate with no source is rejected. One whose id is saved
+already answers as saved, so a call run again after a kill gives its first
+answer and finishes its writes. Then a run past its most proposals, an
+empty or long text, a hidden character, an unknown type, or the look of a
+secret is rejected. A correction must name an item in use. A twin, an
+item with the same normal text, makes a duplicate, and a fact you said no
+to before is not held again. Last, your command is accepted, a tainted
+call is held, a quote found in your words is accepted as yours, and
+anything else is held as inferred.
+
+A private item reaches only private sessions. So an item never takes the
+place of one that reaches further: a private correction cannot name a
+shared item, a private twin is no duplicate of a shared candidate, and a
+private item never retires a shared twin. Each would leave ordinary
+sessions without the fact.
+"""
+
+import hashlib
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from typing import Literal, cast
+
+from lamplighter.core.memory_text import folded, hidden_character, normal
+from lamplighter.core.your_words import quote_found
+from lamplighter.ports import (
+    MEMORY_TYPES,
+    MOST_TEXT_CHARS,
+    MemoryItem,
+    MemorySource,
+    MemoryType,
+    canonical_json,
+    in_use,
+    visible,
+)
+
+type Proposer = Literal["agent", "you"]
+type GateOutcome = Literal["accepted", "quarantined", "rejected"]
+type LooksSecret = Callable[[str], str | None]
+
+_ID_DIGITS = 12
+
+
+@dataclass(frozen=True, slots=True)
+class Candidate:
+    """A fact proposed for memory, with all the gate needs to decide it.
+
+    `type` is the model's word, checked by the gate. `private` is the new
+    item's flag, and `sees_private` whether private items are visible to the
+    caller: the session's flag for `remember`, true for a command.
+    `your_words` are the seq and text of each of your messages in the
+    session, and only those before `reply_seq` count. `run_count` is how
+    many candidates the run proposed before this one. `at` is the time the
+    item is saved with: the reply's, so a rerun after a kill is the same.
+    """
+
+    text: str
+    type: str
+    quote: str | None
+    replaces: str | None
+    proposed_by: Proposer
+    session_id: str | None
+    reply_seq: int | None
+    call_index: int | None
+    tainted: bool
+    private: bool
+    sees_private: bool
+    your_words: tuple[tuple[int, str], ...]
+    run_count: int
+    max_per_run: int
+    at: str
+
+
+@dataclass(frozen=True, slots=True)
+class Decision:
+    """What the gate decided, and the writes that carry it out.
+
+    `item` is the item to put when accepted or quarantined, the saved one
+    for `already_saved`, or the twin for `duplicate`. `replace` are the ids
+    to move to `replaced` now, in order. `confirm` is an active item to mark
+    confirmed. `detail` is the character or the rule a refusal names.
+    """
+
+    outcome: GateOutcome
+    reason: str
+    item: MemoryItem | None = None
+    replace: tuple[str, ...] = ()
+    confirm: str | None = None
+    detail: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class _Verdict:
+    outcome: GateOutcome
+    reason: str
+    source: MemorySource
+
+
+def gate(
+    candidate: Candidate, stored: Sequence[MemoryItem], looks_secret: LooksSecret
+) -> Decision:
+    """Decide a candidate against the items saved now.
+
+    `looks_secret` names the secret rule a text breaks, or gives None.
+    """
+    if candidate.proposed_by == "agent" and _no_source(candidate):
+        return Decision("rejected", "no_source")
+    own_id = item_id(candidate)
+    saved = next((item for item in stored if item.id == own_id), None)
+    if saved is not None:
+        return _as_saved(saved, stored, candidate.sees_private)
+    text = candidate.text.strip()
+    quote = folded(candidate.quote or "") or None
+    refused = _refused(candidate, text, quote, looks_secret)
+    if refused is not None:
+        return refused
+    if candidate.replaces is not None and not _names_one_in_use(candidate, stored):
+        return Decision("rejected", "bad_replaces")
+    verdict = _verdict(candidate, quote)
+    twin = _twin_decision(candidate, text, stored, own_id, verdict)
+    if twin is not None:
+        return twin
+    item = _item(candidate, own_id, text, quote, verdict)
+    if verdict.outcome == "quarantined":
+        return Decision("quarantined", verdict.reason, item)
+    retired = retirements(item, (*stored, item), candidate.sees_private)
+    return Decision("accepted", verdict.reason, item, retired)
+
+
+def item_id(candidate: Candidate) -> str:
+    """Give the id of the item a candidate makes: the same call and text, the same id.
+
+    A call's id hashes the session, the reply and the call's place in it; a
+    command's hashes its time. Both hash the normal form of the text.
+    """
+    if candidate.proposed_by == "you":
+        parts: list[str | int | None] = ["memory", "command", candidate.at]
+    else:
+        parts = [
+            "memory",
+            candidate.session_id,
+            candidate.reply_seq,
+            candidate.call_index,
+        ]
+    body = canonical_json([*parts, normal(candidate.text)])
+    return "m-" + hashlib.sha256(body.encode("utf-8")).hexdigest()[:_ID_DIGITS]
+
+
+def twins(
+    text: str, items: Sequence[MemoryItem], private: bool, own_id: str
+) -> tuple[MemoryItem, ...]:
+    """Give the visible items, other than `own_id`, with the same normal text."""
+    wanted = normal(text)
+    found = [
+        item
+        for item in items
+        if item.id != own_id and visible(item, private) and normal(item.text) == wanted
+    ]
+    return tuple(sorted(found, key=lambda item: item.id))
+
+
+def retirements(
+    item: MemoryItem, items: Sequence[MemoryItem], private: bool
+) -> tuple[str, ...]:
+    """Give the ids an untainted active item retires, in order and each once.
+
+    First the item its `replaces` names, while that one is still active.
+    Then each held twin, since your words said what the held copy says.
+    Then each tainted active twin, since your own copy now takes its place.
+    A held or tainted item retires nothing.
+    """
+    if item.status != "active" or item.tainted:
+        return ()
+    found: list[str] = []
+    named = next((other for other in items if other.id == item.replaces), None)
+    if named is not None and named.status == "active":
+        found.append(named.id)
+    found_twins = twins(item.text, items, private, item.id)
+    same = [twin for twin in found_twins if reaches_as_far(item.private, twin.private)]
+    found += [twin.id for twin in same if twin.status == "quarantined"]
+    found += [twin.id for twin in same if twin.status == "active" and twin.tainted]
+    return tuple(dict.fromkeys(found))
+
+
+def reaches_as_far(private: bool, other_private: bool) -> bool:
+    """Say whether an item of `private` reaches all that one of `other_private` does.
+
+    A shared item reaches every session, and a private one only private
+    sessions.
+    """
+    return other_private or not private
+
+
+def _no_source(candidate: Candidate) -> bool:
+    return None in (candidate.session_id, candidate.reply_seq, candidate.call_index)
+
+
+def _as_saved(
+    saved: MemoryItem, stored: Sequence[MemoryItem], sees_private: bool
+) -> Decision:
+    # The retirements are worked out again from the items as they are now,
+    # so those a kill left undone are finished and none is written twice.
+    if saved.status == "active":
+        retired = retirements(saved, stored, sees_private)
+        return Decision("accepted", "already_saved", saved, retired)
+    if saved.status == "quarantined":
+        return Decision("quarantined", "already_saved", saved)
+    return Decision("rejected", "already_saved", saved)
+
+
+def _refused(
+    candidate: Candidate, text: str, quote: str | None, looks_secret: LooksSecret
+) -> Decision | None:
+    if candidate.run_count >= candidate.max_per_run:
+        return Decision("rejected", "too_many")
+    if not text:
+        return Decision("rejected", "empty")
+    if len(text) > MOST_TEXT_CHARS:
+        return Decision("rejected", "too_long")
+    hidden = hidden_character(text) or (quote and hidden_character(quote))
+    if hidden:
+        return Decision("rejected", "hidden_character", detail=hidden)
+    if candidate.type not in MEMORY_TYPES:
+        return Decision("rejected", "bad_type")
+    rule = looks_secret(text) or (quote and looks_secret(quote))
+    if rule:
+        return Decision("rejected", "looks_secret", detail=rule)
+    return None
+
+
+def _names_one_in_use(candidate: Candidate, stored: Sequence[MemoryItem]) -> bool:
+    return any(
+        item.id == candidate.replaces
+        and reaches_as_far(candidate.private, item.private)
+        and in_use(item, stored, candidate.sees_private)
+        for item in stored
+    )
+
+
+def _verdict(candidate: Candidate, quote: str | None) -> _Verdict:
+    if candidate.proposed_by == "you":
+        return _Verdict("accepted", "command", "you")
+    if candidate.tainted:
+        return _Verdict("quarantined", "tainted", "agent")
+    reply_seq = candidate.reply_seq or 0
+    if quote_found(quote, candidate.your_words, reply_seq):
+        return _Verdict("accepted", "your_words", "you")
+    return _Verdict("quarantined", "inferred", "agent")
+
+
+def _twin_decision(
+    candidate: Candidate,
+    text: str,
+    stored: Sequence[MemoryItem],
+    own_id: str,
+    verdict: _Verdict,
+) -> Decision | None:
+    # Only a twin that reaches every session the candidate would reach
+    # makes it a duplicate.
+    found = twins(text, stored, candidate.sees_private, own_id)
+    same = [twin for twin in found if reaches_as_far(twin.private, candidate.private)]
+    used = [twin for twin in same if in_use(twin, stored, candidate.sees_private)]
+    accepted = verdict.outcome == "accepted"
+    clean = [twin for twin in used if not twin.tainted]
+    if clean:
+        twin = clean[0]
+        # A rerun after the confirm was written finds the same time, so it
+        # names the same confirm, and its write changes nothing.
+        confirm = twin.id if accepted and twin.confirmed_at <= candidate.at else None
+        return Decision("rejected", "duplicate", twin, confirm=confirm)
+    if accepted:
+        return None
+    held = [twin for twin in same if twin in used or twin.status == "quarantined"]
+    if held:
+        return Decision("rejected", "duplicate", held[0])
+    if any(twin.status == "rejected" for twin in same):
+        return Decision("rejected", "refused_before")
+    return None
+
+
+def _item(
+    candidate: Candidate,
+    own_id: str,
+    text: str,
+    quote: str | None,
+    verdict: _Verdict,
+) -> MemoryItem:
+    from_call = candidate.proposed_by == "agent"
+    status = "active" if verdict.outcome == "accepted" else "quarantined"
+    # The type check in _refused stopped a type outside MEMORY_TYPES.
+    kind = cast(MemoryType, candidate.type)
+    return MemoryItem(
+        v=1,
+        id=own_id,
+        type=kind,
+        status=status,
+        text=text,
+        source=verdict.source,
+        via="remember" if from_call else "command",
+        tainted=candidate.tainted,
+        private=candidate.private,
+        session_id=candidate.session_id if from_call else None,
+        reply_seq=candidate.reply_seq if from_call else None,
+        call_index=candidate.call_index if from_call else None,
+        quote=quote,
+        replaces=candidate.replaces,
+        replaced_by=None,
+        created_at=candidate.at,
+        confirmed_at=candidate.at,
+        changed_at=candidate.at,
+        reason=verdict.reason,
+    )

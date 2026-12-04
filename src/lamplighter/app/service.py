@@ -457,7 +457,9 @@ class _Service:
         private = _with_job_tools(parts.private_tooling(stores.blobs), jobs)
         for each in (tooling, private):
             check_schemas(each.tools)
-            check_rules(self._config.policy.rules, listed(each.tools))
+            check_rules(
+                self._config.policy.rules, listed(each.tools, self._config.memory)
+            )
         specs = {
             False: run_spec(self._config, tooling, parts.code_revision, False),
             True: run_spec(self._config, private, parts.code_revision, True),
@@ -503,11 +505,13 @@ class _Service:
             tools=tooling.tools,
             ledger=stores.ledger,
             blobs=stores.blobs,
+            memory=stores.memory,
             clock=parts.clock,
             ids=parts.ids,
             # A run's lines go to the chat attached to its session, if any.
             observers=session_progress_lines(link.show_line),
             running=self._running,
+            looks_secret=stores.looks_secret,
             daily_cap=self._caps,
             undoer=tooling.undoer,
             check=tooling.check,

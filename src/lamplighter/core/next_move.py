@@ -65,6 +65,7 @@ from lamplighter.core.run_view import (
     RunReason,
     RunView,
 )
+from lamplighter.core.typed_answer import typed_answer
 from lamplighter.core.undo_pending import PendingUndo
 from lamplighter.ports import (
     JOBS_CHANNEL,
@@ -338,17 +339,14 @@ def is_answer(row: InboxEntry, request: Request, open_requests: int) -> Answer |
     `yes` or `no` in ASCII in any case with spaces and tabs around it.
     """
     inbound = row.inbound
-    text = inbound.text.strip(" \t")
     if (
         inbound.kind != "message"
         or not inbound.sender.verified
         or open_requests != 1
         or not request.at <= inbound.received_at < request.expires_at
-        or not text.isascii()
     ):
         return None
-    word = text.lower()
-    return "yes" if word == "yes" else "no" if word == "no" else None
+    return typed_answer(inbound.text)
 
 
 def _already_saved(

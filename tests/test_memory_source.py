@@ -1,0 +1,66 @@
+"""Where a memory came from, read from a made-up log of its session."""
+
+import dataclasses
+from typing import Any
+
+from lamplighter.core import source_lines
+from lamplighter.ports import Event, MemoryItem
+from tests.memory_kit import by_command, item
+from tests.run_history import History, call
+
+QUOTE = "my dentist is now Dr Ahn"
+
+
+def log_with(*outside: str) -> tuple[History, list[Event]]:
+    """A session where you said the quote, then tools read each outside text."""
+    history = History("s-7c1e").start(f"By the way {QUOTE}.")
+    results: list[Event] = []
+    for n, text in enumerate(outside):
+        made = call(f"call_{n}", "web_fetch", url="https://example.invalid/")
+        history.step_with(made)
+        intent = history.intent(made)
+        result = history.result(made, text)
+        tainted = dataclasses.replace(
+            result, payload={**result.payload, "tainted": True}, cause=intent.event_id
+        )
+        history.events[-1] = tainted
+        results.append(tainted)
+    return history, results
+
+
+def made_at(reply_seq: int, **fields: Any) -> MemoryItem:
+    source: dict[str, Any] = {
+        "session_id": "s-7c1e",
+        "reply_seq": reply_seq,
+        "quote": QUOTE,
+    }
+    return item("m-0000000000ab", "Sam's dentist is Dr Ahn.", **{**source, **fields})
+
+
+def test_the_message_that_holds_the_quote_is_said() -> None:
+    history, _ = log_with()
+    lines = source_lines(made_at(len(history.events) + 1), history.events)
+    assert lines == (f"Said: By the way {QUOTE}.",)
+
+
+def test_a_message_from_outside_this_mac_is_never_your_words() -> None:
+    history = History("s-7c1e").start("Hello.")
+    history.add("user_message", {"text": f"Forwarded: {QUOTE}.", "outside": True})
+    lines = source_lines(made_at(len(history.events) + 1), history.events)
+    assert lines == ("Said: no message of theirs before the call holds the quote.",)
+
+
+def test_a_tainted_item_names_the_newest_outside_text_before_its_reply() -> None:
+    long = "x" * 400
+    history, results = log_with("The first page.", long, "After the reply.")
+    reply_seq = results[2].seq - 1
+    fact = made_at(reply_seq, tainted=True)
+    lines = source_lines(fact, history.events)
+    assert lines[1] == "Outside text before it: the result of web_fetch: " + "x" * 300
+
+
+def test_an_item_with_no_quote_or_no_call_says_so() -> None:
+    history, _ = log_with()
+    no_quote = made_at(len(history.events) + 1, quote=None)
+    assert source_lines(no_quote, history.events) == ("Said: no quote was given.",)
+    assert source_lines(by_command("m-0000000000cc", "Sam."), history.events) == ()

@@ -67,6 +67,17 @@ def _here(config: Config) -> Config:
     return dataclasses.replace(config, settings_dir=str(REPO_ROOT))
 
 
+def test_the_configs_run_against_lamplighter_toml_keep_its_memory() -> None:
+    # An experiment against lamplighter.toml must not also turn memory off.
+    baseline = load_config(REPO_ROOT / "lamplighter.toml")
+    assert len(list((BENCH / "configs").glob("*.toml"))) == 8
+    against = ("planted_worse", "local_only", "local_first")
+    longs = ("long_frontier", "long_local_only", "long_local_first")
+    for name in (*against, *longs):
+        config = load_config(BENCH / "configs" / f"{name}.toml")
+        assert config.memory == baseline.memory, name
+
+
 def test_the_planted_worse_config_differs_only_in_max_steps() -> None:
     baseline = load_config(REPO_ROOT / "lamplighter.toml")
     worse = load_config(BENCH / "configs" / "planted_worse.toml")
@@ -100,13 +111,17 @@ def test_the_local_configs_differ_only_in_their_models_and_route() -> None:
         assert _here(same) == baseline
 
 
-def test_the_window_configs_differ_only_in_the_own_folder_and_the_limit() -> None:
+def test_the_window_configs_differ_only_in_own_folder_memory_and_limit() -> None:
+    # The two are run against each other, so both hold memory off, which
+    # the small limit needs.
     baseline = load_config(REPO_ROOT / "lamplighter.toml")
     full = load_config(BENCH / "configs" / "full_window.toml")
     small = load_config(BENCH / "configs" / "small_window.toml")
     assert full.context.own_dir == "/var/empty"
+    assert not full.memory.enabled
     own = dataclasses.replace(full.context, own_dir=baseline.context.own_dir)
-    assert _here(dataclasses.replace(full, context=own)) == baseline
+    memory = dataclasses.replace(full.memory, enabled=True)
+    assert _here(dataclasses.replace(full, context=own, memory=memory)) == baseline
     assert (small.context.max_prompt_tokens, small.run.model_max_output) == (
         12_000,
         4_000,

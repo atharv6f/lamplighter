@@ -196,6 +196,20 @@ estimate_bytes_per_token = 2
 max_instructions_tokens = 4_000
 max_skills_index_tokens = 2_000
 
+# Memory: short facts kept across sessions. Each fact is a file in the
+# store's memory folder. The agent proposes facts with its remember tool,
+# and a fact from a session that read text from outside this Mac, or one
+# with no quote of your words, waits for `lamplighter memory review`.
+[memory]
+enabled = true
+# The most the memory index in the prompt may take, in tokens by the fixed
+# rate of [context]. Facts past it are found by the recall tool.
+max_index_tokens = 2_000
+# The most facts one recall gives.
+recall_max = 10
+# The most facts one run may propose. The rest are refused.
+max_per_run = 10
+
 # Where spans go. Phoenix runs on this Mac: start it with scripts/phoenix/start.sh.
 [service]
 # The most the service spends on model calls in one UTC day, in dollars,

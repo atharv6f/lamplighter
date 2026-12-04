@@ -63,6 +63,7 @@ from lamplighter.ports import (
     canonical_json,
 )
 from tests.builtin_kit import Counted
+from tests.memory_kit import item
 from tests.model_by_request import ModelByRequest, assistant_turns, model_set
 from tests.own_folder_guard import MADE_UP_OWN
 from tests.redaction_kit import MADE_UP_KEY, NO_SECRETS, made_up_key
@@ -560,12 +561,17 @@ def test_the_stores_of_a_real_trial_scrub_the_key(tmp_path: Path) -> None:
         said = inbound("m1", f"the key is {MADE_UP_KEY}")
         assert not isinstance(asyncio.run(opened.stores.inbox.accept(said)), Failure)
         pending = asyncio.run(opened.stores.inbox.pending())
+        fact = item(text=f"The key is {MADE_UP_KEY}.")
+        refused = asyncio.run(opened.stores.memory.put(fact))
     finally:
         opened.stores.close()
     assert not isinstance(pending, Failure)
     assert [entry.inbound.text for entry in pending] == [
         "the key is <secret anthropic>"
     ]
+    # A memory is refused, not scrubbed, since a placeholder would be a
+    # wrong fact.
+    assert isinstance(refused, Failure) and refused.kind == "invalid_input"
 
 
 # The tools of a trial, as the model sees them.

@@ -18,6 +18,7 @@ from lamplighter.core.day_tally import DailyCaps
 from lamplighter.core.delivery import deliver_due
 from lamplighter.core.event_types import (
     CANCELLED,
+    COMPACTION,
     LIMIT_HIT,
     MODEL_REQUEST,
     MODEL_RESPONSE,
@@ -53,6 +54,33 @@ from lamplighter.core.jobs_reading import (
     next_reading,
 )
 from lamplighter.core.jobs_report import jobs_lines
+from lamplighter.core.memory_day import MemoryDay
+from lamplighter.core.memory_gate import (
+    Candidate,
+    Decision,
+    gate,
+    reaches_as_far,
+    twins,
+)
+from lamplighter.core.memory_index import index_order
+from lamplighter.core.memory_moves import (
+    approved,
+    confirmed,
+    expired,
+    forgotten,
+    refused,
+    retired,
+    unfinished_moves,
+)
+from lamplighter.core.memory_replies import (
+    forget_reason_problem,
+    not_in_use_text,
+    remember_text,
+)
+from lamplighter.core.memory_settings import MemorySettings
+from lamplighter.core.memory_source import source_lines
+from lamplighter.core.memory_text import normal
+from lamplighter.core.memory_tools import memory_specs, with_memory
 from lamplighter.core.model_choice import route_for
 from lamplighter.core.observers import (
     ModelCallEnded,
@@ -69,9 +97,18 @@ from lamplighter.core.policy import (
     Verdict,
     in_protected,
 )
+from lamplighter.core.probe_answer import ProbeAnswer, probe_answer
+from lamplighter.core.probe_grade import (
+    PROBE_KINDS,
+    Probe,
+    ProbeKind,
+    probe_message,
+    probe_passes,
+)
 from lamplighter.core.projector_loop import pass_to_the_end, project_while_open
-from lamplighter.core.prompt_front import SkillEntry, front_texts, skills_index
+from lamplighter.core.prompt_front import Front, SkillEntry, front_texts, skills_index
 from lamplighter.core.prompt_limit import prompt_limit
+from lamplighter.core.question import escaped
 from lamplighter.core.recovery import UnfinishedSession, UnfinishedWork, unfinished_work
 from lamplighter.core.reply import Reply, fold_reply
 from lamplighter.core.route_step import ask_health
@@ -84,10 +121,12 @@ from lamplighter.core.run_spec import CLAIMS_REF, RunSettings, RunSpec, WakePage
 from lamplighter.core.run_summary import RunSummary, run_summary
 from lamplighter.core.run_turn import run_turn
 from lamplighter.core.running_sessions import RunningSessions
-from lamplighter.core.saved_facts import TokenCounts
+from lamplighter.core.saved_facts import TokenCounts, saved_cost
 from lamplighter.core.schedule import next_after
+from lamplighter.core.secret_shapes import secret_shape
 from lamplighter.core.sender import Sender, SenderParts
 from lamplighter.core.session_channels import SessionChannels
+from lamplighter.core.session_front import session_front
 from lamplighter.core.session_privacy import session_is_private
 from lamplighter.core.status_text import (
     SAFE_LINE,
@@ -103,6 +142,7 @@ from lamplighter.core.tick import TickPlan, tick
 from lamplighter.core.token_estimate import Rate, fixed_rate, front_bytes, tokens_at
 from lamplighter.core.trace_projector import PassDone, TraceProjector
 from lamplighter.core.transcript import rebuild_messages
+from lamplighter.core.typed_answer import typed_answer
 from lamplighter.core.undo_offer import cut_off_finished, undo_offered, undone_at_yes
 from lamplighter.core.undo_plan import UndoPlan, UndoScope
 from lamplighter.core.undo_saved import plan_hash
@@ -115,6 +155,34 @@ from lamplighter.core.worker import Worker, WorkerParts
 from lamplighter.core.worker_queue import ReadySessions
 
 __all__ = [
+    "MemoryDay",
+    "index_order",
+    "Candidate",
+    "Decision",
+    "gate",
+    "reaches_as_far",
+    "twins",
+    "approved",
+    "confirmed",
+    "expired",
+    "forgotten",
+    "refused",
+    "retired",
+    "unfinished_moves",
+    "forget_reason_problem",
+    "not_in_use_text",
+    "remember_text",
+    "source_lines",
+    "normal",
+    "escaped",
+    "typed_answer",
+    "PROBE_KINDS",
+    "Probe",
+    "ProbeAnswer",
+    "ProbeKind",
+    "probe_answer",
+    "probe_message",
+    "probe_passes",
     "PassedRun",
     "PassedRuns",
     "audit_due",
@@ -153,6 +221,7 @@ __all__ = [
     "SESSION_STARTED",
     "SPAN_LAYOUT",
     "TOOL_INTENT",
+    "COMPACTION",
     "MODEL_RESPONSE",
     "TOOL_RESULT",
     "DailyCaps",
@@ -200,6 +269,7 @@ __all__ = [
     "run_summary",
     "RunSummary",
     "TokenCounts",
+    "saved_cost",
     "ask_health",
     "project_while_open",
     "rebuild_messages",
@@ -229,6 +299,12 @@ __all__ = [
     "RESERVED_IDS",
     "Rule",
     "Verdict",
+    "Front",
+    "MemorySettings",
+    "session_front",
+    "memory_specs",
+    "secret_shape",
+    "with_memory",
     "Asking",
     "Health",
     "ChatIntake",

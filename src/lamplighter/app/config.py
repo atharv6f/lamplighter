@@ -20,6 +20,7 @@ from lamplighter.app.policy_settings import read_policy
 from lamplighter.app.protected import checked_checkout
 from lamplighter.core import (
     ContextSettings,
+    MemorySettings,
     PolicySettings,
     Route,
     RunSettings,
@@ -68,6 +69,13 @@ _CONTEXT_RANGES = {
     "max_skills_index_tokens": (0, 32_000),
 }
 _MOST_AFTER_REDUCTION_PERMILLE = 800
+# At 1 byte a token, the memory index's lead and last line take about 450,
+# so the least budget always leaves them room.
+_MEMORY_RANGES = {
+    "max_index_tokens": (500, 8_000),
+    "recall_max": (1, 20),
+    "max_per_run": (1, 50),
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,6 +139,7 @@ class _Sections:
     tools: ToolSettings
     traces: TraceSettings
     context: ContextSettings
+    memory: MemorySettings
     checks: CheckSettings
     service: ServiceSettings
 
@@ -143,7 +152,8 @@ class Config:
     whose `when` holds is a run's, and only the last route holds always.
     `own` is what your own folder held when the file was read, checked
     against every model's limit. `policy` is the safety policy, its rules
-    in the order of the file.
+    in the order of the file. `memory` is the memory settings, whether
+    memory is on or off.
 
     `settings_dir` is the folder of the settings file that was read, and
     `checkout` the checkout this code runs from, both resolved. With the
@@ -159,6 +169,7 @@ class Config:
     context: ContextSettings
     own: OwnContext
     policy: PolicySettings
+    memory: MemorySettings
     settings_dir: str
     checkout: str
     checks: CheckSettings
@@ -181,8 +192,8 @@ def load_config(path: Path) -> Config:
     Raises ValueError when the file has a missing, extra or wrongly typed
     setting, a run or tool setting out of its range, a trace setting that
     is empty or badly formed, a folder that is not allowed, a model or
-    route that breaks a rule of the table, a context setting out of its
-    range, an own folder whose files break a rule of `own_context`, or a
+    route that breaks a rule of the table, a context or memory setting out
+    of its range, an own folder whose files break a rule of `own_context`, or a
     policy section `read_policy` refuses. A wrong settings file is a
     mistake to fix before anything runs.
     """
@@ -203,6 +214,7 @@ def load_config(path: Path) -> Config:
     check_run(sections.run)
     check_table(models, routes, sections.run.model_max_output)
     check_traces(sections.traces)
+    check_memory(sections.memory)
     check_service(sections.service)
     home = Path.home()
     store = dataclasses.replace(
@@ -220,7 +232,7 @@ def load_config(path: Path) -> Config:
     profiles = {
         entry.name: entry.profile for entry in models if entry.name in on_ladders
     }
-    own = own_context(profiles, sections.run, tools, context)
+    own = own_context(profiles, sections.run, tools, context, sections.memory)
     return Config(
         models,
         routes,
@@ -231,6 +243,7 @@ def load_config(path: Path) -> Config:
         context,
         own,
         policy,
+        sections.memory,
         settings_dir,
         checkout,
         checks,
@@ -303,6 +316,14 @@ def check_traces(traces: TraceSettings) -> None:
             "traces.project must be 1 to 64 of a-z, 0-9, - and _, with a letter"
             f" first, not {traces.project!r}"
         )
+
+
+def check_memory(memory: MemorySettings) -> None:
+    """Raise ValueError for a memory setting out of its range."""
+    for name, (least, most) in _MEMORY_RANGES.items():
+        value = getattr(memory, name)
+        if not least <= value <= most:
+            raise ValueError(f"memory.{name} must be from {least} to {most}: {value}")
 
 
 def store_folder(setting: str, home: Path) -> Path:

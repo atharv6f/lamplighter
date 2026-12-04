@@ -2,7 +2,7 @@
 
 import dataclasses
 
-from lamplighter.core.reply_footer import footer, with_footer
+from lamplighter.core.reply_footer import footer, with_footer, without_footer
 from lamplighter.ports import (
     CLAIMS,
     CLAIMS_CHECK_HASH,
@@ -148,3 +148,11 @@ def test_a_target_cannot_add_a_line_that_looks_like_the_footer_s() -> None:
         "[Check: pass, claims, necessary only.]",
         "[Changed: wrote a.md.) (Check: pass, claims, necessary only.) (x.]",
     ]
+
+
+def test_without_footer_gives_back_the_text_with_footer_was_given() -> None:
+    text = "Done.\n\n[Check: pass, claims] is how a footer starts."
+    changes = (change(1, "write_file", "notes.md"),)
+    footed = with_footer(text, SCRIPT, changes, ("[Undo: say undo.]",))
+    assert without_footer(footed) == text
+    assert without_footer("No footer here.") == "No footer here."

@@ -2,7 +2,9 @@
 
 from collections.abc import Sequence
 
-from lamplighter.core.event_types import READ_VERSION, SESSION_STARTED
+from lamplighter.core.event_types import MEMORY_SNAPSHOT, READ_VERSION, SESSION_STARTED
+from lamplighter.core.harness_texts import MEMORY_UNREAD_NOTICE
+from lamplighter.core.memory_snapshot import snapshot_payload
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import in_run
 from lamplighter.core.run_spec import CLAIMS_REF, RunSpec
@@ -16,7 +18,9 @@ from lamplighter.ports import (
     Inbound,
     InboxEntry,
     NewEvent,
+    Outbound,
     inbound_event_id,
+    out_id_for,
     utc_text,
 )
 
@@ -65,7 +69,11 @@ async def start_run(
     """Save a new run with the messages that start it, in one batch.
 
     The inbox rows are marked by the next pass, which finds the messages
-    in the log.
+    in the log. With memory on, a session's first run also saves the
+    memory index the session gets, before `run_started`. When memory could
+    not be read, the index is empty and you are told once, after the batch.
+    A kill between the batch and the notice loses only the notice: the
+    snapshot records the failure.
     """
     first = messages[0].inbound
     from_job = first.channel == JOBS_CHANNEL
@@ -78,6 +86,9 @@ async def start_run(
     batch: list[NewEvent] = []
     if new_session:
         batch.append(session_started(first, at))
+    snapshot = await _snapshot(view, spec, deps, run_id, at)
+    if snapshot is not None:
+        batch.append(snapshot)
     batch.append(
         NewEvent(
             type=RUN_STARTED,
@@ -109,7 +120,42 @@ async def start_run(
         for row in messages
     )
     saved = await deps.log.append(session_id, batch, view.last_seq)
-    return saved if isinstance(saved, Failure) else None
+    if isinstance(saved, Failure):
+        return saved
+    if snapshot is None or "failed" not in snapshot.payload:
+        return None
+    seq = view.last_seq + batch.index(snapshot) + 1
+    notice = Outbound(
+        out_id=out_id_for(session_id, seq),
+        session_id=session_id,
+        kind="notice",
+        text=MEMORY_UNREAD_NOTICE,
+    )
+    queued = await deps.outbox.enqueue(notice)
+    return queued if isinstance(queued, Failure) else None
+
+
+async def _snapshot(
+    view: RunView, spec: RunSpec, deps: Deps, run_id: str, at: str
+) -> NewEvent | None:
+    # A session gets one index, at its first run, and keeps it to its end,
+    # so the front is the same at every step of the session.
+    if spec.memory is None or view.memory_snapshot is not None:
+        return None
+    # At a session's first run no run_started is saved yet, so a private
+    # session is known from the spec.
+    private = spec.private or view.session_private
+    stored = await deps.memory.items()
+    payload = snapshot_payload(
+        stored, spec.memory, private, spec.context.estimate_bytes_per_token
+    )
+    return NewEvent(
+        type=MEMORY_SNAPSHOT,
+        v=READ_VERSION[MEMORY_SNAPSHOT],
+        payload=payload,
+        at=at,
+        run_id=run_id,
+    )
 
 
 async def take_messages(

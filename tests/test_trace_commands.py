@@ -13,6 +13,7 @@ import pytest
 from lamplighter.adapters import FileLedger
 from lamplighter.adapters.in_memory import (
     InMemoryJobLedger,
+    InMemoryMemoryStore,
     InMemoryTraceCursor,
     InMemoryTraceSink,
 )
@@ -308,8 +309,10 @@ def test_the_report_prints_the_day_from_the_store(
         "Runs ended: 3 (1 done, 1 failed, 1 limit)",
         "Steps: 5",
     ]
-    assert len(lines) == 26
+    assert len(lines) == 27
     assert "Questions and refusals: none" in lines
+    # No memory was proposed that day, and the store holds nothing.
+    assert lines[-1] == "Memory: none"
     # No label was ever kept, so the audit is due.
     start = lines.index("Checks:")
     assert lines[start + 1] == "  The weekly audit is due: lamplighter audit"
@@ -370,7 +373,7 @@ def test_a_bench_ledger_that_cannot_be_read_is_said_in_the_report(
     lines = capsys.readouterr().out.splitlines()
     (said,) = [line for line in lines if "audit" in line]
     assert said.startswith("  The weekly audit could not be checked: ")
-    assert len(lines) == 26
+    assert len(lines) == 27
 
 
 @pytest.mark.parametrize(
@@ -397,7 +400,9 @@ def test_a_report_with_no_store_gives_the_store_commands_line(
 def test_the_report_reads_the_whole_log_however_long() -> None:
     events = runs_log(300)
     log = ListedLog(events)
-    lines = asyncio.run(day_lines(log, InMemoryJobLedger(), "2026-11-26", None))
+    lines = asyncio.run(
+        day_lines(log, InMemoryMemoryStore(), InMemoryJobLedger(), "2026-11-26", None)
+    )
 
     assert len(events) > 1_000
     assert not isinstance(lines, Failure)

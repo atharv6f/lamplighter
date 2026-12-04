@@ -17,17 +17,19 @@ from lamplighter.adapters.in_memory import (
     InMemoryBlobStore,
     InMemoryEffectLedger,
     InMemoryEventLog,
+    InMemoryMemoryStore,
 )
 from lamplighter.adapters.redacting import (
     RedactingBlobStore,
     RedactingEffectLedger,
     RedactingEventLog,
+    RedactingMemoryStore,
     Redaction,
     ScrubbingFormatter,
     scrubbing_excepthook,
 )
-from lamplighter.app.main import guarded
-from lamplighter.core import UPCASTERS
+from lamplighter.app.main import guarded, secret_rule
+from lamplighter.core import UPCASTERS, secret_shape
 from lamplighter.ports import (
     Action,
     Begun,
@@ -39,6 +41,7 @@ from lamplighter.ports import (
     Secret,
 )
 from tests.fake_clock import FakeClock
+from tests.memory_kit import item
 from tests.run_history import AT
 from tests.store_samples import action
 
@@ -171,6 +174,47 @@ def test_an_undo_copy_with_a_hit_is_refused_and_nothing_is_saved() -> None:
     assert not isinstance(saved, Failure)
     got = asyncio.run(inner.get(saved))
     assert got == b"line one\n" + PLACEHOLDER.encode() + b"\n"
+
+
+def test_a_memory_whose_text_or_quote_holds_a_secret_is_refused() -> None:
+    scrub, _ = redaction()
+    inner = InMemoryMemoryStore()
+    memory = RedactingMemoryStore(inner, scrub)
+    for words in (item(text=f"The key is {MARKER}."), item(quote=f"it is {MARKER}")):
+        refused = asyncio.run(memory.put(words))
+        assert isinstance(refused, Failure) and refused.kind == "invalid_input"
+        assert refused.message == (
+            "This memory holds a secret's value, so it is not saved."
+        )
+    assert inner.by_id == {}
+
+
+def test_a_memory_change_is_scanned_only_when_its_words_change() -> None:
+    scrub, _ = redaction()
+    inner = InMemoryMemoryStore()
+    memory = RedactingMemoryStore(inner, scrub)
+    # A secret added to the store after the fact was saved.
+    held = item(text=f"The key is {MARKER}.")
+    assert asyncio.run(inner.put(held)) is None
+    gone = item(text=held.text, status="forgotten", reason="forgotten: wrong")
+    assert asyncio.run(memory.change(held, gone)) is None
+    plain = item("m-0000000000aa")
+    assert asyncio.run(memory.put(plain)) is None
+    worse = dataclasses.replace(plain, quote=f"it is {MARKER}")
+    refused = asyncio.run(memory.change(plain, worse))
+    assert isinstance(refused, Failure) and refused.kind == "invalid_input"
+    assert asyncio.run(inner.get(plain.id)) == plain
+
+
+def test_the_memory_secret_rule_names_a_secret_in_use_before_a_shape() -> None:
+    scrub, hits = redaction()
+    looks_secret = secret_rule(scrub)
+    shaped = "The wifi password is hunter22"
+    assert secret_shape(shaped) is not None
+    assert looks_secret(f"{shaped} and {MARKER}") == "known_secret"
+    assert looks_secret(shaped) == secret_shape(shaped)
+    assert looks_secret("Sam likes jazz.") is None
+    assert hits.calls == []
 
 
 def test_the_repr_names_the_secrets_only() -> None:

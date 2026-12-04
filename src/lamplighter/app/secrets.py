@@ -21,6 +21,8 @@ EVENTS = "events"
 INBOX = "inbox"
 EFFECTS = "effects"
 _BLOBS = "blobs"
+# The memory store's item files, one per item, named by the item's id.
+_MEMORY_ITEMS = Path("memory") / "items"
 
 type HasHit = Callable[[bytes], bool]
 
@@ -51,9 +53,12 @@ def check_key(secrets: SecretStore, clock: Clock, out: TextIO, errors: TextIO) -
 
 
 def scan_store(has_hit: HasHit, folder: Path, out: TextIO, errors: TextIO) -> int:
-    """Scan the event log, inbox, ledger and blobs in `folder` for a secret's forms.
+    """Scan the event log, inbox, ledger, blobs and memory in `folder` for a secret.
 
-    Every row of the three tables and every blob is read. The outbox is
+    Every row of the three tables, every blob and every memory item's
+    file is read. A memory is listed by its id: the store refuses to save
+    a secret in use, so a hit there is a secret added after the fact was
+    saved, and `lamplighter memory forget` is the fix. The outbox is
     not: each of its texts is a copy of one the event log holds. It opens
     the file read only and changes nothing. It prints the count of
     items with a hit in each store, and their places, never a value, and
@@ -74,6 +79,7 @@ def scan_store(has_hit: HasHit, folder: Path, out: TextIO, errors: TextIO) -> in
     finally:
         connection.close()
     found["blobs"] = _blobs(folder / _BLOBS, has_hit)
+    found["memory"] = _memories(folder / _MEMORY_ITEMS, has_hit)
     for store, places in found.items():
         listed = f" ({', '.join(places)})" if places else ""
         print(f"{store}: {len(places)}{listed}", file=out)
@@ -118,5 +124,15 @@ def _blobs(folder: Path, has_hit: HasHit) -> list[str]:
     return sorted(
         path.name
         for path in folder.iterdir()
+        if path.is_file() and not path.is_symlink() and has_hit(path.read_bytes())
+    )
+
+
+def _memories(folder: Path, has_hit: HasHit) -> list[str]:
+    if not folder.is_dir():
+        return []
+    return sorted(
+        path.stem
+        for path in folder.glob("m-*.md")
         if path.is_file() and not path.is_symlink() and has_hit(path.read_bytes())
     )

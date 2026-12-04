@@ -27,6 +27,8 @@ CONTEXT_TOO_LARGE = "context_too_large"
 APPROVAL_ASKED = "approval_asked"
 APPROVAL_EXPIRED = "approval_expired"
 APPROVAL_SUPERSEDED = "approval_superseded"
+MEMORY_SNAPSHOT = "memory_snapshot"
+MEMORY_CANDIDATE = "memory_candidate"
 CHECK_VERDICT = "check_verdict"
 
 # The payload version of each type this code reads. A newer version was
@@ -52,6 +54,8 @@ READ_VERSION = {
     APPROVAL_ANSWERED: 1,
     APPROVAL_EXPIRED: 1,
     APPROVAL_SUPERSEDED: 1,
+    MEMORY_SNAPSHOT: 1,
+    MEMORY_CANDIDATE: 1,
     CHECK_VERDICT: 1,
     UNDO_PLANNED: 1,
     EFFECTS_UNDONE: 1,

@@ -16,6 +16,7 @@ from lamplighter.adapters.builtin_tools import closed_web
 from lamplighter.adapters.in_memory import (
     InMemoryBlobStore,
     InMemoryInbox,
+    InMemoryMemoryStore,
     InMemoryOutbox,
 )
 from lamplighter.adapters.socket_terminal import MAX_LINE_BYTES
@@ -30,6 +31,7 @@ from lamplighter.app.undo import (
     add_undo_parts,
     undo_command,
 )
+from lamplighter.core import secret_shape
 from lamplighter.core.undo_offer import (
     CUT_OFF,
     SAVED_NOT_FINISHED,
@@ -87,6 +89,8 @@ class Command:
             outbox=InMemoryOutbox(loop.clock, 100_000),
             ledger=loop.ledger,
             blobs=loop.blobs,
+            memory=InMemoryMemoryStore(),
+            looks_secret=secret_shape,
             close=self.close,
         )
 

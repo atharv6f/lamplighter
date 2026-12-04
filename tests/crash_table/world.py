@@ -25,6 +25,7 @@ from lamplighter.adapters import (
     WorldTools,
 )
 from lamplighter.adapters.file_blob_store import FileBlobStore
+from lamplighter.adapters.memory_files import FileMemoryStore
 from lamplighter.adapters.sqlite import (
     SqliteEffectLedger,
     SqliteEventLog,
@@ -35,11 +36,13 @@ from lamplighter.adapters.sqlite import (
 from lamplighter.core import (
     UPCASTERS,
     Deps,
+    MemorySettings,
     Observers,
     RunningSessions,
     RunSpec,
     Wake,
     drive,
+    secret_shape,
 )
 from lamplighter.core.policy import Rule
 from lamplighter.ports import (
@@ -81,6 +84,12 @@ MOST_BLOB_BYTES = 64 * 1024 * 1024
 STORE_TIMEOUT_S = 1.0
 # Past the time a question stays open.
 LATER_S = SPEC.approval_ms // 1000 + 1
+WITH_MEMORY = dataclasses.replace(
+    SPEC,
+    memory=MemorySettings(
+        enabled=True, max_index_tokens=2_000, recall_max=10, max_per_run=10
+    ),
+)
 # More processes than any run needs after its kills: a run still not quiet
 # after these is stuck.
 MOST_PROCESSES = 6
@@ -119,10 +128,16 @@ class ClassScenario:
 
     @property
     def spec(self) -> RunSpec:
-        """Give the run's settings, with a rule that asks when the variant does."""
+        """Give the run's settings, with a rule that asks when the variant does.
+
+        Memory is on, so each kill also falls around the first run's
+        memory snapshot.
+        """
         if not self.asks:
-            return SPEC
-        return with_rules(Rule(f"ask_{self.tool}", "ask", tool=self.tool))
+            return WITH_MEMORY
+        return with_rules(
+            Rule(f"ask_{self.tool}", "ask", tool=self.tool), spec=WITH_MEMORY
+        )
 
     @property
     def message(self) -> str:
@@ -274,10 +289,12 @@ async def _one_process(world: FolderWorld, hook: FaultHook) -> None:
                 SqliteEffectLedger(connection, world.clock, MOST_RECORD_BYTES), counter
             ),
             blobs=CountedBlobs(blobs, counter),
+            memory=FileMemoryStore(world.folder / "memory"),
             clock=world.clock,
             ids=world.ids,
             observers=Observers(),
             running=RunningSessions(),
+            looks_secret=secret_shape,
         )
         wake = Wake()
         wake.end_input()

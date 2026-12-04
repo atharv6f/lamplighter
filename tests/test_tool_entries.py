@@ -10,7 +10,7 @@ from lamplighter.app.config import load_config
 from lamplighter.app.main import rebuild_of, tool_entries
 from lamplighter.app.own_context import OwnContext
 from lamplighter.app.own_files import ReadSkill
-from lamplighter.core import portable_config_id
+from lamplighter.core import portable_config_id, with_memory
 from tests.fake_clock import FakeClock
 from tests.stub_tools import StubTools
 from tests.test_bench_trial import Trial
@@ -32,6 +32,7 @@ def test_the_listed_tools_give_the_portable_id_a_trial_works_out(
         config.context,
         config.own.files,
         config.policy,
+        config.memory,
     )
     assert listed == trial.portable(request)
     assert trial_config(request).tools.work_dir != config.tools.work_dir
@@ -62,7 +63,9 @@ def test_the_capture_rebuild_holds_the_front_a_run_sends(tmp_path: Path) -> None
     rebuild = rebuild_of(config)
     assert rebuild.system_texts == spec.system_texts
     assert len(rebuild.system_texts) == 4
+    # A run with memory on lists memory's tools beside the built-in ones.
     assert [tool.name for tool in rebuild.tools] == [
-        entry.spec.name for entry in tool_entries(config)
+        entry.spec.name for entry in with_memory(tool_entries(config), config.memory)
     ]
-    assert "load_skill" in [tool.name for tool in rebuild.tools]
+    names = [tool.name for tool in rebuild.tools]
+    assert "load_skill" in names and "remember" in names

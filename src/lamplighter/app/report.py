@@ -2,8 +2,15 @@
 
 from datetime import UTC, date, datetime, time, timedelta
 
-from lamplighter.core import DayReport, audit_due, jobs_lines
-from lamplighter.ports import AuditRow, EventLog, ExperimentLedger, Failure, JobLedger
+from lamplighter.core import DayReport, MemoryDay, audit_due, jobs_lines
+from lamplighter.ports import (
+    AuditRow,
+    EventLog,
+    ExperimentLedger,
+    Failure,
+    JobLedger,
+    MemoryStore,
+)
 
 # Events read at a time. None is kept once it is counted.
 _BATCH = 1_000
@@ -11,33 +18,45 @@ AUDIT_DUE = "The weekly audit is due: lamplighter audit"
 
 
 async def day_lines(
-    log: EventLog, ledger: JobLedger, day: str, audit: str | None
+    log: EventLog,
+    memory: MemoryStore,
+    ledger: JobLedger,
+    day: str,
+    audit: str | None,
 ) -> list[str] | Failure:
     """Give the report of `day`, written as YYYY-MM-DD, from the log and the ledger.
 
     `audit` is the line about the weekly audit shown under Checks, or None.
+    The memory section ends it, with one read of the memory store.
     """
-    lines = await _log_lines(log, day, audit)
-    if isinstance(lines, Failure):
-        return lines
+    counted = await _counted(log, day, audit)
+    if isinstance(counted, Failure):
+        return counted
+    report, remembered = counted
     next_day = (date.fromisoformat(day) + timedelta(days=1)).isoformat()
     rows = await ledger.due_between(f"{day}T00:00:00.000Z", f"{next_day}T00:00:00.000Z")
     if isinstance(rows, Failure):
         return rows
-    return [*lines, *jobs_lines(rows)]
+    items = await memory.items()
+    return [*report.lines(), *jobs_lines(rows), *remembered.lines(items)]
 
 
-async def _log_lines(log: EventLog, day: str, audit: str | None) -> list[str] | Failure:
+async def _counted(
+    log: EventLog, day: str, audit: str | None
+) -> tuple[DayReport, MemoryDay] | Failure:
+    # The whole log is read once, in batches, and counted for both sections.
     report = DayReport(day, audit)
+    remembered = MemoryDay(day)
     after = 0
     while True:
         events = await log.tail(after, _BATCH)
         if isinstance(events, Failure):
             return events
         if not events:
-            return report.lines()
+            return report, remembered
         for event in events:
             report.count(event)
+            remembered.count(event)
         after = events[-1].pos
 
 

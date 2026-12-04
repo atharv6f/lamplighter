@@ -7,8 +7,10 @@ import functools
 import logging
 import os
 import re
+import shutil
 import sqlite3
 import sys
+import tempfile
 import time
 from collections.abc import Callable, Sequence
 from datetime import date
@@ -46,6 +48,7 @@ from lamplighter.adapters.container import AsRoot, ContainerExecutor
 from lamplighter.adapters.harbor_jobs import HarborJobs, HarborPaths
 from lamplighter.adapters.heartbeat_ping import PING_NAME, HeartbeatPing, has_ping_form
 from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryEventLog
+from lamplighter.adapters.memory_files import FileMemoryStore, append_change
 from lamplighter.adapters.openai_chat import OpenAIChatModel, port_owner
 from lamplighter.adapters.phoenix import PhoenixHealth, PhoenixSink
 from lamplighter.adapters.redacting import (
@@ -53,6 +56,7 @@ from lamplighter.adapters.redacting import (
     RedactingEffectLedger,
     RedactingEventLog,
     RedactingInbox,
+    RedactingMemoryStore,
     Redaction,
     ScrubbingFormatter,
     scrubbing_excepthook,
@@ -116,10 +120,14 @@ from lamplighter.app.job_ticker import run_limits
 from lamplighter.app.jobs_commands import jobs_check, jobs_list
 from lamplighter.app.keep_awake import keep_awake
 from lamplighter.app.launchd import AGENTS, run_program
+from lamplighter.app.memory_command import add_memory_parts, run_memory
+from lamplighter.app.memory_parts import MemoryParts
+from lamplighter.app.memory_probe import ProbeParts, ProbeRequest, run_probes
 from lamplighter.app.memory_watch import pressure_level, server_footprint
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.models_command import entry_field, list_models
 from lamplighter.app.owner import Owner, zone_of
+from lamplighter.app.probe_set import load_probe_set
 from lamplighter.app.protected import env_notice
 from lamplighter.app.report import audit_line, audit_not_checked, day_lines
 from lamplighter.app.secrets import (
@@ -154,11 +162,19 @@ from lamplighter.app.trial_secrets import TrialSecrets, keychain_service
 from lamplighter.app.undo import UndoParts, add_undo_parts, undo_command
 from lamplighter.app.weights_hash import weights_hash
 from lamplighter.bench import TrialRecord
-from lamplighter.core import SPAN_LAYOUT, UPCASTERS, front_texts, portable_config_id
+from lamplighter.core import (
+    SPAN_LAYOUT,
+    UPCASTERS,
+    front_texts,
+    portable_config_id,
+    secret_shape,
+    with_memory,
+)
 from lamplighter.ports import (
     BlobStore,
     Check,
     Clock,
+    Event,
     EventLog,
     Executor,
     Failure,
@@ -267,7 +283,7 @@ def main(argv: Sequence[str] | None = None, secrets: SecretStore | None = None) 
     if args.command in _NO_KEY_NO_STORE:
         return _NO_KEY_NO_STORE[args.command](args)
     config = load_config(args.config)
-    if args.command in ("chat", "secrets", "telegram", "service"):
+    if args.command in ("chat", "secrets", "memory", "telegram", "service"):
         return _keyed(args, config, secrets, key_in_shell)
     done = _without_store(args, config)
     if done is not None:
@@ -367,6 +383,9 @@ def _parser() -> argparse.ArgumentParser:
     service_steps.add_parser("status", help="show the service's status")
     service_steps.add_parser("update", help="pull the clone, sync it, and restart")
     service_steps.add_parser("resume", help="leave safe mode, and restart")
+    add_memory_parts(
+        commands.add_parser("memory", help="look at and look after what is kept")
+    )
     add_bench_parts(commands.add_parser("bench", help="run the bench and the gate"))
     add_checks_parts(commands.add_parser("checks", help="list, show and plant checks"))
     add_audit_parts(commands.add_parser("audit", help="label runs that passed"))
@@ -624,6 +643,8 @@ def _keyed(
     store = _keychain(config) if secrets is None else secrets
     if args.command == "chat":
         return _chat(config, args.session, args.private, store, key_in_shell)
+    if args.command == "memory":
+        return _memory(args, config, store, key_in_shell)
     if args.command == "telegram":
         return _telegram_pair(config, args.zone, store)
     if args.command == "service" and args.action == "run":
@@ -640,6 +661,125 @@ def _keychain(config: Config) -> SecretStore:
         return KeychainSecrets()
     own = KeychainSecrets(keychain_service(config.service.instance))
     return TrialSecrets(KeychainSecrets(), own)
+
+
+def _memory(
+    args: argparse.Namespace,
+    config: Config,
+    secrets: SecretStore,
+    key_in_shell: bool,
+) -> int:
+    # The key is read for the scan's wrapping, so a command never saves a
+    # secret in use, as the service never does.
+    key = _key(secrets)
+    if key is None:
+        return 1
+    _notices(config, key_in_shell)
+    if args.action == "probe":
+        return _probe(args, config, key)
+    # As a store command, a memory command never makes a store, so a
+    # mistyped path cannot leave a new empty one behind.
+    folder = Path(config.store.dir)
+    if not folder.is_dir():
+        print(f"There is no store at {folder}.", file=sys.stderr)
+        return 1
+    ask = _terminal_question if sys.stdin.isatty() else None
+    parts = memory_parts(config, guarded(key), SystemClock(), ask)
+    return asyncio.run(run_memory(args, parts))
+
+
+def memory_parts(
+    config: Config,
+    redaction: Redaction,
+    clock: Clock,
+    ask: Callable[[str], str | None] | None,
+) -> MemoryParts:
+    """Build what the memory commands work on: the store in the scan's wrapping.
+
+    The log is read in SQLite's read-only mode and without the store's
+    lock, so a command works while the service runs.
+    """
+    folder = Path(config.store.dir)
+    memory = folder / "memory"
+    most = config.store.max_record_bytes
+
+    async def read_session(session_id: str) -> tuple[Event, ...] | Failure:
+        state = folder / "state.db"
+        if not state.is_file():
+            return Failure(
+                "unavailable", "none", f"There is no log at {state}.", "memory"
+            )
+        connection = sqlite3.connect(f"{state.as_uri()}?mode=ro", uri=True)
+        try:
+            return await SqliteEventLog(connection, UPCASTERS, most).read(session_id, 0)
+        finally:
+            connection.close()
+
+    return MemoryParts(
+        store=RedactingMemoryStore(FileMemoryStore(memory), redaction),
+        record=lambda line: append_change(memory, line),
+        read_session=read_session,
+        looks_secret=secret_rule(redaction),
+        clock=clock,
+        ask=ask,
+        out=sys.stdout,
+        errors=sys.stderr,
+    )
+
+
+def _probe(args: argparse.Namespace, config: Config, key: Secret) -> int:
+    probe_set = load_probe_set(args.set)
+    if isinstance(probe_set, Failure):
+        print(probe_set.message, file=sys.stderr)
+        return 1
+    args.out.mkdir(parents=True, exist_ok=True)
+    # Made by the system, private to you, and removed whatever happens, so
+    # no probe's store outlives the command.
+    folder = Path(tempfile.mkdtemp(prefix="lamplighter-probe-"))
+    try:
+        request = ProbeRequest(
+            probe_set=probe_set,
+            config=config,
+            arm=args.memory,
+            attempts=args.attempts,
+            folder=folder,
+            results=args.out,
+            budget_micro_dollars=round(args.budget_dollars * 1_000_000),
+        )
+        return asyncio.run(run_probes(probe_parts(key, SystemClock()), request))
+    finally:
+        shutil.rmtree(folder)
+
+
+def probe_parts(key: Secret, clock: Clock) -> ProbeParts:
+    """Build what a probe run is built from: new stores, the wall, the models.
+
+    Each attempt's stores are a chat's, with the key scrubbed from every
+    value, and its web access is closed: a fetch reaches nothing.
+    """
+    redaction = guarded(key)
+
+    def open_store(folder: Path, config: Config) -> Stores | Failure:
+        return sqlite_stores(folder, config, clock, redaction)
+
+    return ProbeParts(
+        clock=clock,
+        ids=SystemIds(),
+        code_revision=code_revision(REPO_ROOT),
+        open_store=open_store,
+        tooling=lambda config: builtin_tooling(config, clock, closed_web()),
+        models=lambda config: build_models(config, key, clock),
+        memory_at=FileMemoryStore,
+        out=sys.stdout,
+        errors=sys.stderr,
+    )
+
+
+def _terminal_question(question: str) -> str | None:
+    try:
+        return input(question)
+    except EOFError:
+        return None
 
 
 def _secrets(
@@ -853,8 +993,25 @@ def stores_on(
             SqliteEffectLedger(connection, clock, max_record_bytes), redaction
         ),
         blobs=RedactingBlobStore(blobs, redaction),
+        memory=RedactingMemoryStore(FileMemoryStore(folder / "memory"), redaction),
+        looks_secret=secret_rule(redaction),
         close=connection.close,
     )
+
+
+def secret_rule(redaction: Redaction) -> Callable[[str], str | None]:
+    """Give the rule that keeps a secret out of memory: one in use, or its shape.
+
+    The secret in use is the scan's to know, and core never holds a secret,
+    so the two are joined here.
+    """
+
+    def looks_secret(text: str) -> str | None:
+        if redaction.has_hit(text.encode("utf-8")):
+            return "known_secret"
+        return secret_shape(text)
+
+    return looks_secret
 
 
 def trial_store(
@@ -862,13 +1019,23 @@ def trial_store(
 ) -> TrialStore | Failure:
     """Open a new store for one trial in `folder`, and say how to export its session.
 
-    The trial holds the connection, because the export reads it.
+    The trial holds the connection, because the export reads it. Its memory
+    store is new and empty, and closing the stores removes it, so a trial
+    never reads the person's memory and keeps none of its own.
     """
     folder.mkdir(mode=0o700)
     connection = open_database(folder / "state.db", STORE_TIMEOUT_S)
     if isinstance(connection, Failure):
         return connection
-    stores = stores_on(connection, folder, config, clock, redaction)
+    opened = stores_on(connection, folder, config, clock, redaction)
+    memory_folder = folder / "memory"
+    memory_folder.mkdir(mode=0o700)
+
+    def close() -> None:
+        opened.close()
+        shutil.rmtree(memory_folder)
+
+    stores = dataclasses.replace(opened, close=close)
 
     async def export(session_id: str, into: Path) -> int | Failure:
         made = await export_session(connection, stores.blobs, session_id, into, clock)
@@ -1019,7 +1186,9 @@ def rebuild_of(config: Config) -> Rebuild:
         system_texts=front_texts(
             run.system, config.own.instructions, config.own.index()
         ),
-        tools=tuple(entry.spec for entry in tool_entries(config)),
+        tools=tuple(
+            entry.spec for entry in with_memory(tool_entries(config), config.memory)
+        ),
         max_output=run.model_max_output,
         deadline_ms=run.model_deadline_ms,
         retries=run.model_retries,
@@ -1206,6 +1375,7 @@ def settings_portable_id(config: Config) -> str:
         config.context,
         config.own.files,
         config.policy,
+        config.memory,
     )
 
 
@@ -1241,7 +1411,7 @@ async def _store_command(
         return await export_spans(log, sink, cursor, clock, sys.stdout, sys.stderr)
     if args.command == "report":
         day = args.day or clock.now().date().isoformat()
-        return await _report(log, SqliteJobLedger(connection), day)
+        return await _report(log, config, SqliteJobLedger(connection), day)
     if args.command == "jobs":
         ledger = SqliteJobLedger(connection)
         folder, limits = Path(config.store.dir), run_limits(config)
@@ -1381,8 +1551,13 @@ async def _sweep(connection: sqlite3.Connection, blobs: FileBlobStore) -> int | 
     return blobs.remove_unused(in_use | in_copies)
 
 
-async def _report(log: SqliteEventLog, ledger: SqliteJobLedger, day: str) -> int:
-    lines = await day_lines(log, ledger, day, await _audit_line(day))
+async def _report(
+    log: SqliteEventLog, config: Config, ledger: SqliteJobLedger, day: str
+) -> int:
+    # The report writes no item, so it needs no scan's wrapping. Reading the
+    # store makes its folders if they are missing, and nothing else.
+    memory = FileMemoryStore(Path(config.store.dir) / "memory")
+    lines = await day_lines(log, memory, ledger, day, await _audit_line(day))
     if isinstance(lines, Failure):
         return _failed(lines)
     for line in lines:

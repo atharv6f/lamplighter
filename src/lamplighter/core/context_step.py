@@ -28,6 +28,7 @@ from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import in_run
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import RunView
+from lamplighter.core.session_front import session_front
 from lamplighter.ports import (
     BlobHandle,
     Event,
@@ -53,7 +54,8 @@ async def context_step(
     trim saves the blobs its stubs name, then `context_trimmed`. A
     compaction saves the blobs its request names, then makes the summary
     call. Too large saves `context_too_large`. Gives a store's failure, or
-    the builder's, as it is.
+    the builder's, as it is. With memory on, the front holds the session's
+    memory index, so every plan counts the front that is sent.
     """
     if view.route is None:
         raise ValueError("the context is planned only after the run chose a model")
@@ -61,12 +63,13 @@ async def context_step(
     limit = prompt_limit(
         named.profile.window, spec.model_max_output, spec.context.max_prompt_tokens
     )
+    front = _front(tools, spec, events)
     try:
         repair = repair_shown(events)
     except ValueError:
         return _repair_unreadable()
     given = PlanInput(
-        Front(tools, spec.system_texts),
+        front,
         spec.context,
         named,
         limit,
@@ -91,6 +94,15 @@ async def context_step(
             return await call_for_summary(session_id, view, plan, blobs, spec, deps)
         case TooLarge():
             return await _too_large(session_id, view, named.name, plan, deps)
+
+
+def _front(
+    tools: tuple[ToolSpec, ...], spec: RunSpec, events: Sequence[Event]
+) -> Front:
+    # With memory on, the front holds the session's memory index, the same
+    # one for every run of the session.
+    front = Front(tools, spec.system_texts)
+    return front if spec.memory is None else session_front(front, events)
 
 
 async def _trim(

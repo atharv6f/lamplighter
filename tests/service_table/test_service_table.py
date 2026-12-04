@@ -352,6 +352,9 @@ NOT_YET: dict[str, str] = {
     "log.append:context_too_large": "no scenario's prompt is past its model's limit",
     "log.append:approval_superseded": "no scenario writes while a question is open",
     "blobs.renew": "no scenario copies a folder",
+    "log.append:memory_candidate": "no scenario's model calls a memory tool",
+    "memory.put": "no scenario's model calls a memory tool",
+    "memory.change": "no scenario's model calls a memory tool",
 }
 
 

@@ -3,7 +3,7 @@
 import asyncio
 import dataclasses
 
-from lamplighter.adapters.in_memory import InMemoryJobLedger
+from lamplighter.adapters.in_memory import InMemoryJobLedger, InMemoryMemoryStore
 from lamplighter.app.report import day_lines
 from lamplighter.core import jobs_lines
 from lamplighter.ports import (
@@ -63,7 +63,8 @@ def test_each_state_is_counted_and_each_row_to_look_at_has_a_line() -> None:
 
 
 def report(ledger: InMemoryJobLedger) -> list[str] | Failure:
-    return asyncio.run(day_lines(ListedLog([]), ledger, "2026-11-26", None))
+    lines = day_lines(ListedLog([]), InMemoryMemoryStore(), ledger, "2026-11-26", None)
+    return asyncio.run(lines)
 
 
 def test_the_report_takes_the_rows_due_that_day_in_utc() -> None:
@@ -77,7 +78,8 @@ def test_the_report_takes_the_rows_due_that_day_in_utc() -> None:
     assert asyncio.run(ledger.record_tick(rows, {}, ())) is None
     lines = report(ledger)
     assert not isinstance(lines, Failure)
-    assert lines[-2:] == ["Jobs:", "  running: 2"]
+    # The memory section comes last, after the jobs.
+    assert lines[-3:] == ["Jobs:", "  running: 2", "Memory: none"]
     # The log's part comes first, whole.
     assert lines[0] == "Day 2026-11-26, 00:00 to 24:00 UTC"
 

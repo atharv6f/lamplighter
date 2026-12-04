@@ -17,6 +17,7 @@ from lamplighter.ports import (
     IdSource,
     Inbox,
     JobLedger,
+    MemoryStore,
     ModelClient,
     Outbox,
     ToolProvider,
@@ -31,9 +32,12 @@ class Deps:
     `models` holds a client for each model entry of the settings, by its
     name, and `health` the health check of each that runs in a separate
     process on this Mac. `ledger` records every change before and after its
-    tool runs. `blobs` holds the whole text of a result that was cut. `observers` and
-    `running` are not ports. They touch nothing outside the process, and
-    `running` is shared by the whole of it. `daily_cap` gives the daily
+    tool runs. `blobs` holds the whole text of a result that was cut, and
+    `memory` the facts kept across sessions. `looks_secret` names the rule
+    a text breaks that keeps it out of memory, a secret in use or the shape
+    of one, or gives None. `observers`, `running` and `looks_secret` are not
+    ports. They touch nothing outside the process, and `running` is shared
+    by the whole of it. `daily_cap` gives the daily
     caps reached so far, read before every model call. A caller with no
     daily caps leaves it out. `undoer` puts the work folder's paths back
     for an undo you said yes to. A caller that never undoes, such as a
@@ -51,10 +55,12 @@ class Deps:
     tools: ToolProvider
     ledger: EffectLedger
     blobs: BlobStore
+    memory: MemoryStore
     clock: Clock
     ids: IdSource
     observers: Observers
     running: RunningSessions
+    looks_secret: Callable[[str], str | None]
     daily_cap: Callable[[], Awaitable[CapsReached | Failure]] = never_reached
     undoer: Undoer | None = None
     check: Check | None = None

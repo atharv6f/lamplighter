@@ -107,6 +107,7 @@ SPEC = RunSpec(
     protected=PROTECTED,
     work_dir=WORK_DIR,
     kind="chat",
+    memory=None,
     check=CLAIMS_REF,
     max_repairs=0,
     wake=None,

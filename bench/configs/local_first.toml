@@ -197,6 +197,15 @@ estimate_bytes_per_token = 2
 max_instructions_tokens = 4_000
 max_skills_index_tokens = 2_000
 
+# Memory is on, as in lamplighter.toml, so an experiment against it
+# changes only what this file is for. A trial with memory on gets a new,
+# empty store of its own, so no trial reads or keeps your facts.
+[memory]
+enabled = true
+max_index_tokens = 2_000
+recall_max = 10
+max_per_run = 10
+
 # Where spans go. Phoenix runs on this Mac: start it with scripts/phoenix/start.sh.
 [service]
 daily_dollars = 3.0

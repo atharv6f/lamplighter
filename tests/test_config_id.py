@@ -1,4 +1,7 @@
-"""The config ids: one hash over the ten parts of a run, and one without its place."""
+"""The config ids: one hash over the thirteen parts of a run, and one without its place.
+
+Each pinned value was checked by running sha256sum on the saved JSON text.
+"""
 
 import dataclasses
 from dataclasses import dataclass
@@ -6,6 +9,7 @@ from dataclasses import dataclass
 from lamplighter.core import (
     CLAIMS_REF,
     ContextSettings,
+    MemorySettings,
     NamedModel,
     PolicySettings,
     Prices,
@@ -122,14 +126,17 @@ POLICY = PolicySettings(
         Rule(id="tests", decision="allow", tool="shell", command=("uv", "run", "*")),
     ),
 )
-# Worked out once from the saved JSON text of the twelve, checked by running
+MEMORY = MemorySettings(
+    enabled=True, max_index_tokens=2_000, recall_max=10, max_per_run=10
+)
+# Worked out once from the saved JSON text of the thirteen, checked by running
 # sha256sum on that text, and pinned here, so a change to how the id is
 # made shows up as a change to this value.
-PINNED = "df3ce68059d873fb8249c63e2dcffd9a1c526a81f1387a04d29521059a3f0da1"
-# The portable id of the same eight, without the wall, the three settings
+PINNED = "7f1f2bc5d8c8e17ff3a37e1ac7a23ef017645bf69f8166273ab3f22513df9f40"
+# The portable id of the same nine, without the wall, the three settings
 # of where it runs and the path of your own folder, worked out and checked
 # the same way.
-PORTABLE_PINNED = "e93eae29da99c3149be141967ce7e27cde5783cc54953b21f65bdeb970e7606f"
+PORTABLE_PINNED = "05b4a57b3c148ae73fa94545babd53db933962cf463071acbedfdc74bb6031b1"
 
 
 def made(
@@ -143,6 +150,7 @@ def made(
     context: ContextSettings = CONTEXT,
     own_files: tuple[tuple[str, str], ...] = OWN_FILES,
     policy: PolicySettings = POLICY,
+    memory: MemorySettings = MEMORY,
     check: CheckRef = CLAIMS_REF,
     max_repairs: int = 0,
 ) -> str:
@@ -157,6 +165,7 @@ def made(
         context,
         own_files,
         policy,
+        memory,
         check,
         max_repairs,
     )
@@ -249,7 +258,17 @@ def test_the_id_of_known_settings_is_the_pinned_value() -> None:
     assert made() == PINNED
 
 
-def test_a_change_to_any_of_the_eleven_gives_another_id() -> None:
+def memories_changed() -> list[MemorySettings]:
+    """Give the made-up memory settings with one thing changed in each."""
+    return [
+        dataclasses.replace(MEMORY, enabled=False),
+        dataclasses.replace(MEMORY, max_index_tokens=2_001),
+        dataclasses.replace(MEMORY, recall_max=11),
+        dataclasses.replace(MEMORY, max_per_run=9),
+    ]
+
+
+def test_a_change_to_any_of_the_thirteen_gives_another_id() -> None:
     changed = [
         *(made(models=models) for models in models_changed()),
         *(made(routes=routes) for routes in routes_changed()),
@@ -277,6 +296,7 @@ def test_a_change_to_any_of_the_eleven_gives_another_id() -> None:
         made(context=dataclasses.replace(CONTEXT, own_dir="/made-up/other")),
         *(made(own_files=files) for files in own_files_changed()),
         *(made(policy=policy) for policy in policies_changed()),
+        *(made(memory=memory) for memory in memories_changed()),
         made(check=CheckRef("notes-tidy", "a" * 64)),
         made(check=CheckRef("notes-tidy", "b" * 64)),
         made(check=CheckRef("csv-total", "a" * 64)),
@@ -300,9 +320,10 @@ def portable(
     context: ContextSettings = CONTEXT,
     own_files: tuple[tuple[str, str], ...] = OWN_FILES,
     policy: PolicySettings = POLICY,
+    memory: MemorySettings = MEMORY,
 ) -> str:
     return portable_config_id(
-        models, routes, run, tools, tool_settings, context, own_files, policy
+        models, routes, run, tools, tool_settings, context, own_files, policy, memory
     )
 
 
@@ -335,7 +356,7 @@ def test_the_folders_the_path_and_the_wall_are_not_in_the_portable_id() -> None:
     assert portable(context=moved) == portable()
 
 
-def test_a_change_to_any_of_the_eight_gives_another_portable_id() -> None:
+def test_a_change_to_any_of_the_nine_gives_another_portable_id() -> None:
     changed = [
         *(portable(models=models) for models in models_changed()),
         *(portable(routes=routes) for routes in routes_changed()),
@@ -351,6 +372,7 @@ def test_a_change_to_any_of_the_eight_gives_another_portable_id() -> None:
         portable(context=dataclasses.replace(CONTEXT, max_prompt_tokens=12_000)),
         *(portable(own_files=files) for files in own_files_changed()),
         *(portable(policy=policy) for policy in policies_changed()),
+        *(portable(memory=memory) for memory in memories_changed()),
     ]
     assert portable() not in changed
     assert len(set(changed)) == len(changed)
