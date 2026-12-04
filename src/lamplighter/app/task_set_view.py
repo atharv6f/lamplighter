@@ -8,7 +8,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import cast
 
-from lamplighter.app.task_files import SPLIT, TASKS
+from lamplighter.app.task_files import TaskSet
 from lamplighter.bench import (
     GROUPS,
     Split,
@@ -29,10 +29,12 @@ MOST_HELD_OUT = 40
 class TaskSetView:
     """The tasks by name with their group, the split, the hash and every fault.
 
-    A task whose group cannot be read has the group "". `split` is what
-    `split.toml` holds, and is None when the file cannot be read. With no
-    fault, it is also what the split rules give: the first thirty by the
-    split function, each added group by its own, less the retired tasks.
+    A task whose group cannot be read has the group "". For the gate's
+    set, `split` is what its split file holds, and is None when the file
+    cannot be read. With no fault, it is also what the split rules give:
+    the first thirty by the split function, each added group by its own,
+    less the retired tasks. A tier has no split file, and every one of its
+    tasks is on the dev side.
     """
 
     groups: dict[str, str]
@@ -49,7 +51,9 @@ class TaskSetView:
         return "held_out" if task in self.split.held_out else ""
 
 
-def task_set_view(files: Iterable[TaskFile], ignored: Sequence[str]) -> TaskSetView:
+def task_set_view(
+    files: Iterable[TaskFile], ignored: Sequence[str], task_set: TaskSet
+) -> TaskSetView:
     """Check the task set's files and give what they hold.
 
     `ignored` names the task files git leaves out, each of which is a
@@ -63,25 +67,28 @@ def task_set_view(files: Iterable[TaskFile], ignored: Sequence[str]) -> TaskSetV
     ]
     split_text: bytes | None = None
     for file in files:
-        if file.path == SPLIT:
+        if file.path == task_set.split:
             split_text = file.data
             continue
-        name, _, inner = file.path.removeprefix(f"{TASKS}/").partition("/")
+        name, _, inner = file.path.removeprefix(f"{task_set.folder}/").partition("/")
         if not inner:
             faults.append(f"{file.path} is not inside a task's folder.")
             continue
         by_task.setdefault(name, []).append(
             TaskFile(inner, file.data, file.executable, file.link)
         )
-    read = _split_file(split_text)
-    added = () if isinstance(read, str) else read.added
+    read = None if task_set.split is None else _split_file(task_set.split, split_text)
+    added = read.added if isinstance(read, _SplitFile) else ()
     allowed = GROUPS | {group for group, _ in added}
     groups: dict[str, str] = {}
     for name, inner_files in sorted(by_task.items()):
-        found_faults = task_faults(name, inner_files, allowed)
+        found_faults = task_faults(name, inner_files, task_set.form, allowed)
         faults.extend(f"{name}: {fault}" for fault in found_faults)
         groups[name] = _group(inner_files)
-    found, split_faults = _split(read, groups)
+    if task_set.split is None or read is None:
+        found, split_faults = _all_dev(groups)
+    else:
+        found, split_faults = _split(task_set.split, read, groups)
     return TaskSetView(groups, found, task_set_hash(files), (*faults, *split_faults))
 
 
@@ -105,8 +112,15 @@ def _group(files: list[TaskFile]) -> str:
     return group if isinstance(group, str) else ""
 
 
+def _all_dev(groups: dict[str, str]) -> tuple[Split | None, list[str]]:
+    # With no split, a set with no task would make a run set of nothing.
+    if not groups:
+        return None, ["There is no task."]
+    return Split(tuple(sorted(groups)), ()), []
+
+
 def _split(
-    read: _SplitFile | str, groups: dict[str, str]
+    path: str, read: _SplitFile | str, groups: dict[str, str]
 ) -> tuple[Split | None, list[str]]:
     if isinstance(read, str):
         return None, [read]
@@ -118,7 +132,9 @@ def _split(
     by_group: dict[str, list[str]] = {}
     for name, group in groups.items():
         by_group.setdefault(group, []).append(name)
-    problem = _added_fault(read, by_group) or _retired_fault(read, groups, by_group)
+    problem = _added_fault(path, read, by_group) or _retired_fault(
+        path, read, groups, by_group
+    )
     if problem is not None:
         return found, [problem]
     worked_out = _worked_out(read, by_group)
@@ -129,7 +145,7 @@ def _split(
         list(worked_out.held_out),
     ):
         return found, [
-            f"{SPLIT} is not what the split function gives:"
+            f"{path} is not what the split function gives:"
             f" dev is {', '.join(worked_out.dev)}."
         ]
     if len(worked_out.held_out) > MOST_HELD_OUT:
@@ -140,38 +156,40 @@ def _split(
     return worked_out, []
 
 
-def _added_fault(read: _SplitFile, by_group: dict[str, list[str]]) -> str | None:
+def _added_fault(
+    path: str, read: _SplitFile, by_group: dict[str, list[str]]
+) -> str | None:
     # Each added group is new, named once, and lists exactly its tasks, and
     # no task is in a group the split does not know, which would put it on
     # neither side.
     names = [group for group, _ in read.added]
     for group, tasks in by_group.items():
         if group not in GROUPS and group not in names:
-            return f"{SPLIT} does not add the group {group} of {tasks[0]}."
+            return f"{path} does not add the group {group} of {tasks[0]}."
     for group, tasks in read.added:
         if not tasks:
-            return f"{SPLIT} adds the group {group} with no tasks."
+            return f"{path} adds the group {group} with no tasks."
         if group in GROUPS or names.count(group) > 1:
-            return f"{SPLIT} adds the group {group}, which it already has."
+            return f"{path} adds the group {group}, which it already has."
         if sorted(tasks) != sorted(by_group.get(group, [])):
             return (
-                f"{SPLIT} lists other tasks for the group {group} than the tasks"
+                f"{path} lists other tasks for the group {group} than the tasks"
                 " whose task.toml names it."
             )
     return None
 
 
 def _retired_fault(
-    read: _SplitFile, groups: dict[str, str], by_group: dict[str, list[str]]
+    path: str, read: _SplitFile, groups: dict[str, str], by_group: dict[str, list[str]]
 ) -> str | None:
     # A group leaves whole, or not at all.
     retired = set(read.retired)
     for task in read.retired:
         if task not in groups:
-            return f"{SPLIT} retires {task}, which is not a task."
+            return f"{path} retires {task}, which is not a task."
         if not retired.issuperset(by_group[groups[task]]):
             return (
-                f"{SPLIT} retires part of the group {groups[task]}: retire all of"
+                f"{path} retires part of the group {groups[task]}: retire all of"
                 " its tasks or none."
             )
     return None
@@ -192,13 +210,13 @@ def _worked_out(read: _SplitFile, by_group: dict[str, list[str]]) -> Split | Fai
     )
 
 
-def _split_file(text: bytes | None) -> _SplitFile | str:
+def _split_file(path: str, text: bytes | None) -> _SplitFile | str:
     if text is None:
-        return f"There is no {SPLIT}."
+        return f"There is no {path}."
     try:
         parsed = tomllib.loads(text.decode("utf-8"))
     except (UnicodeDecodeError, tomllib.TOMLDecodeError):
-        return f"{SPLIT} is not TOML."
+        return f"{path} is not TOML."
     seed = parsed.get("seed")
     dev, held_out = _names(parsed.get("dev")), _names(parsed.get("held_out"))
     added, retired = _added(parsed.get("added")), _names(parsed.get("retired"))
@@ -211,7 +229,7 @@ def _split_file(text: bytes | None) -> _SplitFile | str:
         or retired is None
     ):
         return (
-            f"{SPLIT} needs a seed, a dev list, a held_out list, an added list"
+            f"{path} needs a seed, a dev list, a held_out list, an added list"
             " and a retired list, only."
         )
     return _SplitFile(seed, Split(dev, held_out), added, retired)

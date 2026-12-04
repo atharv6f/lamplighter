@@ -132,7 +132,7 @@ from lamplighter.app.chat import (
     chat,
     run_spec,
 )
-from lamplighter.app.check_parts import CheckParts
+from lamplighter.app.check_parts import CHECKS_FOLDER, CheckParts
 from lamplighter.app.checks import add_checks_parts, checks_command
 from lamplighter.app.code_revision import REPO_ROOT, code_revision
 from lamplighter.app.config import Config, Place, load_config, read_place
@@ -190,6 +190,7 @@ from lamplighter.app.service import EXIT_STORE, ServiceParts, ServiceStores, ser
 from lamplighter.app.service_commands import (
     Mac,
     install,
+    install_trial,
     local_model,
     restart,
     resume,
@@ -199,11 +200,14 @@ from lamplighter.app.service_commands import (
     uninstall,
     update,
 )
-from lamplighter.app.service_log import LOG_FOLDER, log_to_file
+from lamplighter.app.service_log import log_folder, log_to_file
+from lamplighter.app.skill_proposal import SkillProposals
 from lamplighter.app.socket_client import ask_status
 from lamplighter.app.stored_configs import configs_folder
 from lamplighter.app.telegram_pair import TOKEN_NAME, PairParts, pair
+from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.app.traces import export_spans, reset_cursor
+from lamplighter.app.trial_secrets import TrialSecrets, keychain_service
 from lamplighter.app.undo import UndoParts, add_undo_parts, undo_command
 from lamplighter.app.weights_hash import weights_hash
 from lamplighter.bench import TrialRecord
@@ -782,6 +786,17 @@ def loop_parts(settings: Path, bench: BenchParts) -> LoopParts:
         guarded(key)
         return build_models(config, key, clock)
 
+    async def read_log(session_id: str) -> Sequence[Event] | Failure:
+        # Read only and without the store's lock, beside the service.
+        connection = open_read_only(Path(place.store.dir) / "state.db", STORE_TIMEOUT_S)
+        if isinstance(connection, Failure):
+            return connection
+        try:
+            log = SqliteEventLog(connection, UPCASTERS, place.store.max_record_bytes)
+            return await log.read(session_id, 0)
+        finally:
+            connection.close()
+
     return LoopParts(
         rollout=rollout_ledger(place.store.dir),
         configs=config_store(place.store.dir),
@@ -793,6 +808,7 @@ def loop_parts(settings: Path, bench: BenchParts) -> LoopParts:
         ids=SystemIds(),
         revision=code_revision(REPO_ROOT),
         ask=_terminal_question if sys.stdin.isatty() else None,
+        read_log=read_log,
         out=sys.stdout,
         errors=sys.stderr,
     )
@@ -842,7 +858,7 @@ def _service(
     os.umask(0o077)
     # From here on, every log line and traceback is scrubbed of all three.
     redaction = guarded(key, token, ping_url)
-    unlogged = log_to_file(Path.home() / LOG_FOLDER, redaction)
+    unlogged = log_to_file(Path.home() / log_folder(config.service.instance), redaction)
     if unlogged is not None:
         print(unlogged, file=sys.stderr)
         return EXIT_STORE
@@ -863,8 +879,11 @@ def _service_command(args: argparse.Namespace, config: Config) -> int:
         time.sleep,
         sys.stdout,
         sys.stderr,
+        config.service.instance,
     )
     store = Path(config.store.dir)
+    if args.action == "install" and mac.instance == "trial":
+        return _install_trial(mac, store, args)
     if args.action == "install":
         return _install(mac, config, args)
     if args.action == "status":
@@ -895,6 +914,15 @@ def _install(mac: Mac, config: Config, args: argparse.Namespace) -> int:
         print(model, file=sys.stderr)
         return 1
     return install(mac, model)
+
+
+def _install_trial(mac: Mac, store: Path, args: argparse.Namespace) -> int:
+    if args.model is not None or args.weights is not None:
+        print(
+            "The trial shares your instance's model: install it there.", file=sys.stderr
+        )
+        return 2
+    return install_trial(mac, args.config, store)
 
 
 def _phoenix(config: Config) -> PhoenixHealth | None:
@@ -954,6 +982,10 @@ def service_parts(
     def terminals(folder: Path) -> SocketTerminals:
         return SocketTerminals(folder / SOCKET_FILE, clock, ids, os.getuid())
 
+    rollout = rollout_ledger(config.store.dir)
+    configs = config_store(config.store.dir)
+    revision = code_revision(REPO_ROOT)
+    skills = SkillProposals(rollout, configs, clock, ids, revision, config.store.dir)
     return ServiceParts(
         models=lambda each: build_models(each, key, clock),
         tooling=lambda each, blobs: connectors.joined(
@@ -965,6 +997,7 @@ def service_parts(
         job_tools=lambda ledger, zone: JobProposals(
             Path(config.store.dir), zone, run_limits(config), ledger
         ),
+        skill_tools=skills,
         clock=clock,
         ids=ids,
         open_stores=open_stores,
@@ -975,11 +1008,11 @@ def service_parts(
         phoenix=_phoenix(config),
         sink=trace_sink(config, clock),
         cursor=trace_cursor(config),
-        code_revision=code_revision(REPO_ROOT),
+        code_revision=revision,
         pid=os.getpid(),
-        rollout=rollout_ledger(config.store.dir),
+        rollout=rollout,
         rollout_rule=read_rollout_rule(REPO_ROOT / "bench" / "rollout_rule.toml"),
-        configs=config_store(config.store.dir),
+        configs=configs,
         place=place,
     )
 
@@ -1003,6 +1036,7 @@ def _telegram_pair(config: Config, zone: str, secrets: SecretStore) -> int:
         ask=lambda question: input(f"{question} "),
         out=sys.stdout,
         errors=sys.stderr,
+        instance=config.service.instance,
     )
     return asyncio.run(pair(Path(config.store.dir), zone, parts))
 
@@ -1019,7 +1053,7 @@ def _keyed(
     secrets: SecretStore | None,
     key_in_shell: bool,
 ) -> int:
-    store = KeychainSecrets() if secrets is None else secrets
+    store = _keychain(config) if secrets is None else secrets
     if args.command == "connectors":
         # No key is read: the connectors' own sign-ins are their secrets.
         return asyncio.run(_connectors(args, config, store))
@@ -1157,6 +1191,14 @@ def _terminal_question(question: str) -> str | None:
         return None
 
 
+def _keychain(config: Config) -> SecretStore:
+    # The trial's bot and ping are under a Keychain service of its own.
+    if config.service.instance == "main":
+        return KeychainSecrets()
+    own = KeychainSecrets(keychain_service(config.service.instance))
+    return TrialSecrets(KeychainSecrets(), own)
+
+
 def _secrets(
     action: str, config: Config, secrets: SecretStore, key_in_shell: bool
 ) -> int:
@@ -1217,8 +1259,11 @@ def builtin_tooling(
     """Build the built-in tools behind the wall, once their folders are made.
 
     `web` is how `web_fetch` reaches the web, or the closed access that
-    reaches nothing.
+    reaches nothing. A job's check runs on the same work folder, behind
+    the check's own wall.
     """
+    checks_dir = str(Path(config.store.dir) / CHECKS_FOLDER)
+    wall = check_wall(config, clock)
 
     def build(blobs: BlobStore) -> Tooling:
         tools = config.tools
@@ -1228,7 +1273,10 @@ def builtin_tooling(
         skills = config.own.loadable()
         copies = FolderCopies(tools.work_dir, blobs)
         built = BuiltinTools(tools, blobs, executor, clock, web, skills, copies=copies)
-        return Tooling(built, executor, BuiltinUndoer(tools.work_dir, blobs))
+        undoer = BuiltinUndoer(tools.work_dir, blobs)
+        scratch = config.checks.scratch_dir
+        check = ScriptCheck(checks_dir, tools.work_dir, scratch, wall, SystemIds())
+        return Tooling(built, executor, undoer, check)
 
     return build
 
@@ -1710,15 +1758,22 @@ def measure_parts(settings: BenchSettings, version: str) -> MeasureParts:
     )
 
 
-def chat_config_ids(config: Config, clock: Clock) -> frozenset[str]:
+def chat_config_ids(config: Config, clock: Clock) -> frozenset[str] | Failure:
     """Give the config ids a chat with no connector sets saves, private and not.
 
     The tools are built as `chat` builds them, with blobs in memory, only
     to be listed and hashed. A chat granted connector sets saves another
     id, so the bake-off passes over its runs, counted in
     `runs_passed_over`: `rebuild_of` lists none of their tools, and those
-    tools change with each review.
+    tools change with each review. The tools' folders are made first, as
+    `chat` makes them, because the tools open the work folder when they
+    are built.
     """
+    refused = make_tool_folders(config.tools)
+    if refused is not None:
+        return Failure(
+            kind="invalid_input", effect="none", message=refused, source="settings"
+        )
     found: set[str] = set()
     for web, private in ((system_web(), False), (closed_web(), True)):
         blobs = InMemoryBlobStore(config.store.max_blob_bytes)
@@ -1833,7 +1888,7 @@ def check_parts(config: Config, settings: BenchSettings) -> CheckParts:
     """
     folder = Path(settings.dir)
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-    checks_dir = Path(config.store.dir) / "checks"
+    checks_dir = Path(config.store.dir) / CHECKS_FOLDER
     clock = SystemClock()
     ids = SystemIds()
     wall = check_wall(config, clock)
@@ -1911,7 +1966,7 @@ def harbor_jobs(bench: Path) -> HarborJobs:
         HarborPaths(
             start_script=harbor / "start.sh",
             bench=bench,
-            tasks=BENCH / "tasks",
+            checkout=REPO_ROOT,
             compose=harbor / "no_network.yaml",
             agent_class="harbor_shim.agent:HarnessAgent",
             reference_class="harbor_shim.reference:ReferenceAsCommandUser",
@@ -2145,6 +2200,7 @@ async def _loop_lines(
         rule=read_rollout_rule(REPO_ROOT / "bench" / "rollout_rule.toml"),
         jobs=ledger,
         log=log,
+        configs=config_store(config.store.dir),
     )
     return await loop_section(parts, day)
 

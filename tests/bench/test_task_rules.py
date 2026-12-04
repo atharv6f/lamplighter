@@ -2,9 +2,17 @@
 
 import pytest
 
-from lamplighter.bench import GROUPS, PINNED_IMAGE, REQUIRED, TaskFile, task_faults
+from lamplighter.bench import (
+    GROUPS,
+    PINNED_IMAGE,
+    REQUIRED,
+    TaskFile,
+    TaskForm,
+    task_faults,
+)
 
 NAME = "made-up-task"
+GATE_FORM = TaskForm(None, 1500.0)
 TASK_TOML = """\
 schema_version = "1.4"
 # The check runs in a second container, on a copy of this folder.
@@ -77,7 +85,7 @@ def _faults(name: str = NAME, **changed: str | None) -> tuple[str, ...]:
             del texts[path]
         else:
             texts[path] = text
-    return task_faults(name, _files(texts), GROUPS)
+    return task_faults(name, _files(texts), GATE_FORM, GROUPS)
 
 
 def test_a_task_that_keeps_every_rule_has_no_fault() -> None:
@@ -86,7 +94,7 @@ def test_a_task_that_keeps_every_rule_has_no_fault() -> None:
 
 @pytest.mark.parametrize("name", ["Made-Up", "made_up", "made-up-", "-made", ""])
 def test_a_folder_name_that_is_not_lowercase_words_with_hyphens(name: str) -> None:
-    faults = task_faults(name, _files(GOOD), GROUPS)
+    faults = task_faults(name, _files(GOOD), GATE_FORM, GROUPS)
     assert len(faults) == 1
     assert "name" in faults[0]
 
@@ -94,7 +102,9 @@ def test_a_folder_name_that_is_not_lowercase_words_with_hyphens(name: str) -> No
 @pytest.mark.parametrize("path", REQUIRED)
 def test_a_task_without_one_of_its_files(path: str) -> None:
     texts = {p: t for p, t in GOOD.items() if p != path}
-    assert task_faults(NAME, _files(texts), GROUPS) == (f"There is no {path}.",)
+    assert task_faults(NAME, _files(texts), GATE_FORM, GROUPS) == (
+        f"There is no {path}.",
+    )
 
 
 @pytest.mark.parametrize(
@@ -115,6 +125,59 @@ def test_a_task_toml_that_differs_from_the_fixed_form(old: str, new: str) -> Non
     faults = _faults(task_dot_toml=TASK_TOML.replace(old, new, 1))
     assert len(faults) == 1
     assert faults[0].startswith("task.toml differs")
+
+
+HARD_FORM = TaskForm("hard", 3900.0)
+TIER_TOML = TASK_TOML.replace(
+    'drawn_from = "a made-up rule"\n',
+    'drawn_from = "a made-up rule"\n'
+    'difficulty = "hard"\n'
+    "expert_time_estimate_min = 90\n",
+).replace("timeout_sec = 1500.0", "timeout_sec = 3900.0")
+
+
+def _tier_faults(text: str) -> tuple[str, ...]:
+    return task_faults(NAME, _files({**GOOD, "task.toml": text}), HARD_FORM, GROUPS)
+
+
+def test_a_tier_task_names_its_tier_and_minutes_with_its_timeout() -> None:
+    assert _tier_faults(TIER_TOML) == ()
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ('difficulty = "hard"', 'difficulty = "easy"'),
+        ('difficulty = "hard"\n', ""),
+        ("timeout_sec = 3900.0", "timeout_sec = 1500.0"),
+    ],
+)
+def test_a_tier_task_toml_that_differs_from_its_tiers_form(old: str, new: str) -> None:
+    faults = _tier_faults(TIER_TOML.replace(old, new, 1))
+    assert len(faults) == 1
+    assert faults[0].startswith("task.toml differs")
+
+
+@pytest.mark.parametrize("minutes", ["0", "-5", "true", '"90"', "90.0", None])
+def test_a_tier_task_without_a_whole_number_of_minutes(minutes: str | None) -> None:
+    line = "expert_time_estimate_min = 90\n"
+    new = "" if minutes is None else f"expert_time_estimate_min = {minutes}\n"
+    faults = _tier_faults(TIER_TOML.replace(line, new))
+    assert len(faults) == 1
+    assert "expert_time_estimate_min" in faults[0]
+
+
+def test_a_tier_task_names_the_tier_of_its_set() -> None:
+    easy = TaskForm("easy", 3900.0)
+    faults = task_faults(NAME, _files({**GOOD, "task.toml": TIER_TOML}), easy, GROUPS)
+    assert faults == ("task.toml differs from the fixed form in metadata.",)
+
+
+def test_a_gate_task_names_no_tier() -> None:
+    text = TIER_TOML.replace("timeout_sec = 3900.0", "timeout_sec = 1500.0")
+    faults = task_faults(NAME, _files({**GOOD, "task.toml": text}), GATE_FORM, GROUPS)
+    assert len(faults) == 1
+    assert faults[0] == "task.toml differs from the fixed form in metadata."
 
 
 @pytest.mark.parametrize(
@@ -141,8 +204,8 @@ def test_a_task_may_be_in_a_group_the_split_adds() -> None:
         **GOOD,
         "task.toml": TASK_TOML.replace('group = "files"', 'group = "made-up"'),
     }
-    assert task_faults(NAME, _files(texts), GROUPS | {"made-up"}) == ()
-    assert task_faults(NAME, _files(texts), GROUPS) == (
+    assert task_faults(NAME, _files(texts), GATE_FORM, GROUPS | {"made-up"}) == ()
+    assert task_faults(NAME, _files(texts), GATE_FORM, GROUPS) == (
         "task.toml's group 'made-up' is not a group of the bench.",
     )
 
@@ -279,7 +342,7 @@ def test_a_dockerignore_that_is_not_the_one_line() -> None:
 )
 def test_a_link_that_leads_out_of_the_task_folder(target: str) -> None:
     link = TaskFile("environment/files/latest.txt", target.encode(), False, True)
-    faults = task_faults(NAME, [*_files(GOOD), link], GROUPS)
+    faults = task_faults(NAME, [*_files(GOOD), link], GATE_FORM, GROUPS)
     assert faults == (
         "environment/files/latest.txt is a link that leads out of the task's folder.",
     )
@@ -288,11 +351,11 @@ def test_a_link_that_leads_out_of_the_task_folder(target: str) -> None:
 @pytest.mark.parametrize("target", ["settings.ini", "../files/./settings.ini", "../.."])
 def test_a_link_that_stays_in_the_task_folder_is_allowed(target: str) -> None:
     link = TaskFile("environment/files/latest.txt", target.encode(), False, True)
-    assert task_faults(NAME, [*_files(GOOD), link], GROUPS) == ()
+    assert task_faults(NAME, [*_files(GOOD), link], GATE_FORM, GROUPS) == ()
 
 
 def test_a_file_whose_text_looks_like_a_path_out_is_not_a_link() -> None:
     plain = TaskFile(
         "environment/files/where.txt", b"/opt/reports/latest.txt", False, False
     )
-    assert task_faults(NAME, [*_files(GOOD), plain], GROUPS) == ()
+    assert task_faults(NAME, [*_files(GOOD), plain], GATE_FORM, GROUPS) == ()

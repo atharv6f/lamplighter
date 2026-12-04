@@ -6,6 +6,7 @@ from datetime import date, timedelta
 from itertools import takewhile
 from pathlib import Path
 
+from lamplighter.app.config_change import current_text
 from lamplighter.app.loop_parts import read_cases
 from lamplighter.app.loop_settings import LoopSettings
 from lamplighter.app.share_stage import settled_share_runs
@@ -18,13 +19,16 @@ from lamplighter.core import (
 )
 from lamplighter.ports import (
     BenchJobs,
+    ConfigStore,
     EventLog,
     ExperimentLedger,
     Failure,
     JobLedger,
     LedgerRow,
+    OverrideRow,
     RolloutLedger,
     RolloutRow,
+    candidate_row,
     rollout_state,
 )
 
@@ -36,7 +40,8 @@ class LoopReportParts:
     `settings` is the settings file's `[loop]` table, and `rule` the
     rollout's rule, or why each could not be read. `bench_jobs` holds the
     bench's trials, whose failures are the cases, and `root` is the
-    checkout, whose task set says which tasks are held out.
+    checkout, whose task set says which tasks are held out. `configs` holds
+    the stored configs, whose skills say which unmeasured ones are in use.
     """
 
     rollout: RolloutLedger
@@ -47,6 +52,7 @@ class LoopReportParts:
     rule: RolloutRule | Failure
     jobs: JobLedger
     log: EventLog
+    configs: ConfigStore
 
 
 async def loop_section(parts: LoopReportParts, day: str) -> list[str]:
@@ -84,6 +90,7 @@ async def _facts(parts: LoopReportParts, day: str) -> LoopFacts | str:
         return ledger.message
     ledger = list(takewhile(lambda row: row.at < end, ledger))
     untagged = await _untagged(parts, ledger, rows)
+    unmeasured = await _unmeasured(parts.configs, rows)
     settled = await _settled(parts, rows, end)
     if isinstance(settled, Failure):
         return settled.message
@@ -92,6 +99,7 @@ async def _facts(parts: LoopReportParts, day: str) -> LoopFacts | str:
         ledger=ledger,
         settled=settled,
         untagged=untagged,
+        unmeasured=unmeasured,
         month=day[:7],
         rule=parts.rule,
         limits=LoopLimits(
@@ -111,6 +119,42 @@ async def _untagged(
         return read
     cases, _ = read
     return sum(found.case.failure_type is None for found in cases)
+
+
+async def _unmeasured(
+    configs: ConfigStore, rows: Sequence[RolloutRow]
+) -> list[str] | str:
+    # The skills an unmeasured override put in use that the config in use
+    # still has as it put them. A later change to one, or a revert to a
+    # config with other text of it, takes it off. Why they cannot be read
+    # is said on their line alone, as the cases' is.
+    active = rollout_state(rows).active
+    unmeasured = [
+        row for row in rows if isinstance(row, OverrideRow) and row.body.unmeasured
+    ]
+    if active is None or not unmeasured:
+        return []
+    in_use = await configs.get(active)
+    if isinstance(in_use, Failure):
+        return in_use.message
+    names: set[str] = set()
+    for row in unmeasured:
+        made = candidate_row(rows, row.body.config)
+        if made is None or not made.body.unmeasured:
+            # The ledger's rules let such a row in, though `loop promote`
+            # makes one only of a stored candidate that is an unmeasured
+            # skill, whose row names the skill.
+            return (
+                f"the override of {row.body.config[:8]} names no unmeasured"
+                " skill's candidate"
+            )
+        promoted = await configs.get(row.body.config)
+        if isinstance(promoted, Failure):
+            return promoted.message
+        name = made.body.target
+        if current_text(promoted, "skill", name) == current_text(in_use, "skill", name):
+            names.add(name)
+    return sorted(names)
 
 
 async def _settled(

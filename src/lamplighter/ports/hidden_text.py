@@ -21,7 +21,7 @@ _IGNORABLE = (
 _UNSEEN_CATEGORIES = {"Cc", "Cf", "Zl", "Zp", "Co", "Cn"}
 
 
-def unseen_character(text: str, allowed: str = "\t\n") -> str | None:
+def hidden_character(text: str, allowed: str = "\t\n") -> str | None:
     """Name the first character of the text that would not show as itself, if any.
 
     Each character of `allowed` shows as itself where the text is shown.

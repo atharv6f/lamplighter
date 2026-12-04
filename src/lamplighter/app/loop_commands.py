@@ -17,7 +17,12 @@ from lamplighter.app.loop_parts import Known, LoopParts, read_known, write_folde
 from lamplighter.app.loop_promote import promote
 from lamplighter.app.loop_propose import propose
 from lamplighter.app.loop_revert import revert
-from lamplighter.app.loop_try import SHOWN, named_candidate, try_candidate
+from lamplighter.app.loop_try import (
+    SHOWN,
+    candidate_type,
+    named_candidate,
+    try_candidate,
+)
 from lamplighter.core import PROPOSED_SURFACES, kept_from_proposer, packet
 from lamplighter.ports import (
     Approval,
@@ -75,6 +80,9 @@ def add_loop_parts(loop: argparse.ArgumentParser) -> None:
         "revert", help="make the config in use before this one active again"
     )
     back.add_argument("--to", dest="config_id", metavar="ID")
+    retype = parts.add_parser("retype", help="give an agent's skill a failure type")
+    retype.add_argument("candidate")
+    retype.add_argument("type")
     parts.add_parser("list", help="list every candidate and how far it got")
     shown = parts.add_parser("show", help="print a candidate's change and how it did")
     shown.add_argument("candidate")
@@ -119,6 +127,7 @@ async def loop_command(args: argparse.Namespace, parts: LoopParts) -> int:
 # The parts that make or move a candidate, or the config in use.
 _CANDIDATE_ACTIONS = (
     "propose",
+    "retype",
     "try",
     "list",
     "show",
@@ -132,6 +141,8 @@ async def _candidate_action(args: argparse.Namespace, parts: LoopParts) -> int:
     match args.action:
         case "propose":
             return await propose(parts, args.type, args.surface, args.target)
+        case "retype":
+            return await retype_candidate(parts, args.candidate, args.type)
         case "try":
             return await _try(parts, args)
         case "list":
@@ -229,6 +240,41 @@ async def tag_case(parts: LoopParts, case_id: str, failure_type: str) -> int:
     if failed is not None:
         return parts.refuse(failed.message)
     print(f"Case {case_id} is of the type {failure_type}.", file=parts.out)
+    return 0
+
+
+async def retype_candidate(parts: LoopParts, named: str, failure_type: str) -> int:
+    """Give an agent's skill a failure type, in one `tag` row that names it.
+
+    The type lets `loop try` put it through the gate. A later tag takes its
+    place. Any other candidate was made for its type, and keeps it.
+    """
+    rows = await parts.rollout.rows()
+    if isinstance(rows, Failure):
+        return parts.refuse(rows.message)
+    found = named_candidate(rows, named)
+    if isinstance(found, str):
+        return parts.refuse(found)
+    shown = found.body.candidate[:SHOWN]
+    if found.body.proposer.kind != "agent":
+        return parts.refuse(
+            f"{shown} was made for the type {found.body.failure_type}. Only an"
+            " agent's skill is given a type."
+        )
+    row = TagRow(
+        kind="tag",
+        row_id=parts.ids.new_id(),
+        at=utc_text(parts.clock.now()),
+        by="command",
+        code_revision=parts.revision,
+        body=TagBody(
+            case=None, candidate=found.body.candidate, failure_type=failure_type
+        ),
+    )
+    failed = await parts.rollout.append(row)
+    if failed is not None:
+        return parts.refuse(failed.message)
+    print(f"Candidate {shown} is of the type {failure_type}.", file=parts.out)
     return 0
 
 
@@ -341,12 +387,7 @@ async def list_candidates(parts: LoopParts) -> int:
         if not isinstance(row, CandidateRow):
             continue
         body = row.body
-        tags = [
-            r.body.failure_type
-            for r in rows
-            if isinstance(r, TagRow) and r.body.candidate == body.candidate
-        ]
-        failure_type = tags[-1] if tags else body.failure_type or "untyped"
+        failure_type = candidate_type(rows, row) or "untyped"
         print(
             "  ".join(
                 [

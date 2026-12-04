@@ -20,6 +20,7 @@ from lamplighter.app.bakeoff_soak import (
     soak_counts,
     soak_folder,
 )
+from lamplighter.app.code_revision import code_revision
 from lamplighter.app.single_instance import lock_store
 from lamplighter.bench import SoakCounts, SoakMeasures, stays_up
 from lamplighter.ports import (
@@ -29,10 +30,18 @@ from lamplighter.ports import (
     LedgerRow,
     TextPart,
     from_plain,
+    read_saved_json,
     saved_json,
     to_plain,
 )
-from tests.bakeoff_kit import ANSWER_SECONDS, ASKED, GB, Bakeoff, Readings
+from tests.bakeoff_kit import (
+    ANSWER_SECONDS,
+    ASKED,
+    GB,
+    Bakeoff,
+    MovingCheckout,
+    Readings,
+)
 from tests.ladder_kit import DOWN
 
 MINUTE_MS = 60_000
@@ -216,6 +225,54 @@ def test_a_soak_killed_part_way_is_written_by_the_next_as_not_whole(
     assert whole.passed
     assert cut.server == "llama.cpp"
     assert "cut short after 10 minutes" in bakeoff.out()
+
+
+def soak_rows(bakeoff: Bakeoff) -> list[BakeoffRow]:
+    return [
+        r
+        for r in bakeoff.bench.rows()
+        if isinstance(r, BakeoffRow) and r.body.stage == "soak"
+    ]
+
+
+def test_the_soak_s_row_names_the_code_it_started_on(tmp_path: Path) -> None:
+    bakeoff = measured_bakeoff(tmp_path)
+    started_on = code_revision(bakeoff.bench.root)
+    bakeoff.footprint = MovingCheckout(bakeoff.bench.root)
+    assert soaked(bakeoff) == 0, bakeoff.said()
+    assert code_revision(bakeoff.bench.root) != started_on
+    [row] = soak_rows(bakeoff)
+    assert row.code_revision == started_on
+
+
+def test_a_soak_cut_short_names_the_code_it_ran_on(tmp_path: Path) -> None:
+    bakeoff = measured_bakeoff(tmp_path)
+    started_on = code_revision(bakeoff.bench.root)
+    killed(bakeoff, 3)
+    MovingCheckout(bakeoff.bench.root)()
+    assert soaked(bakeoff) == 0, bakeoff.said()
+    [cut, whole] = soak_rows(bakeoff)
+    assert cut.code_revision == started_on
+    assert whole.code_revision == code_revision(bakeoff.bench.root) != started_on
+
+
+def test_a_soak_file_from_before_the_revision_was_kept_is_still_read(
+    tmp_path: Path,
+) -> None:
+    bakeoff = measured_bakeoff(tmp_path)
+    killed(bakeoff, 3)
+    path = progress_path(bakeoff.parts())
+    first, *rest = path.read_text().splitlines()
+    older = read_saved_json(first)
+    assert isinstance(older, dict)
+    del older["code_revision"]
+    path.write_text("".join(f"{line}\n" for line in [saved_json(older), *rest]))
+    MovingCheckout(bakeoff.bench.root)()
+    assert soaked(bakeoff) == 0, bakeoff.said()
+    [cut, _] = soak_rows(bakeoff)
+    # It kept no revision, so it is written with the checkout's own.
+    assert cut.code_revision == code_revision(bakeoff.bench.root)
+    assert cut.body.criteria["stays_up"]
 
 
 def test_a_line_cut_by_the_kill_is_left_out(tmp_path: Path) -> None:

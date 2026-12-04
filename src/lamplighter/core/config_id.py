@@ -9,7 +9,7 @@ from lamplighter.core.memory_settings import MemorySettings
 from lamplighter.core.policy import PolicySettings
 from lamplighter.core.route_table import Route
 from lamplighter.core.run_spec import RunSettings
-from lamplighter.ports import JsonObject, ToolEntry, saved_json
+from lamplighter.ports import CheckRef, JsonObject, ToolEntry, saved_json
 
 type OwnFiles = Sequence[tuple[str, str]]
 
@@ -28,8 +28,10 @@ def config_id(
     memory: MemorySettings,
     connector_sets: Sequence[GrantedSet],
     preloaded_sets: Sequence[str],
+    check: CheckRef,
+    max_repairs: int,
 ) -> str:
-    """Give the SHA-256 of the saved JSON of the thirteen, as 64 hex characters.
+    """Give the SHA-256 of the saved JSON of the parts, as 64 hex characters.
 
     `models` are the settings' model entries, each a record with all its
     fields and its prices, and `routes` the rule table, both in the order of
@@ -52,7 +54,11 @@ def config_id(
     set gives a new id; each tool's entry is in `tools`. `preloaded_sets`
     names those a run starts with loaded. With no sets the two parts are
     left out, so the settings of a run with none keep the id they had
-    before there were sets.
+    before there were sets. `check` is the check that judges the run, with
+    its hash, so a job's run is never carried on under another check, nor
+    another version of it. `max_repairs` is how many repairs a failed check
+    may start, so a run never carries on one that would hold its reply
+    under another rule.
 
     A run saves it when it starts, so a run found open under other settings
     after a restart is ended and not carried on. The saved form is hashed,
@@ -71,6 +77,8 @@ def config_id(
         "own_files": own_files,
         "policy": policy,
         "memory": memory,
+        "check": check,
+        "max_repairs": max_repairs,
     }
     if connector_sets:
         parts["connector_sets"] = connector_sets

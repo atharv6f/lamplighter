@@ -29,6 +29,11 @@ from lamplighter.app.service import (
     run_service,
     serve,
 )
+from lamplighter.app.service_revision import (
+    SERVICE_REVISION_FILE,
+    service_revision,
+    write_service_revision,
+)
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.ticker import SETTLED_S, TICK_S
 from lamplighter.ports import BlobStore, Failure, Secret
@@ -69,6 +74,24 @@ def test_a_message_on_telegram_is_answered_and_a_polite_stop_exits_0(
     assert len(made.model.requests) == 1
     # A polite stop outside safe mode empties the count of starts.
     assert starts_in(made.folder) == []
+    # The revision it ran is left for `loop try` to read.
+    assert service_revision(made.folder) == made.parts.code_revision
+
+
+def test_a_revision_that_cannot_be_saved_exits_74_before_the_stores_open(
+    short_tmp: Path,
+) -> None:
+    made = served(short_tmp)
+    (made.folder / SERVICE_REVISION_FILE).mkdir()
+
+    def never_opened(folder: Path) -> Failure:
+        raise AssertionError("the stores were opened")
+
+    parts = dataclasses.replace(made.parts, open_stores=never_opened)
+    assert serve(made.config, parts) == EXIT_STORE
+    # The start was counted first, so a start that keeps failing here
+    # still brings safe mode.
+    assert [line.split(" ")[1] for line in starts_in(made.folder)] == [str(PID)]
 
 
 def test_a_store_another_process_holds_exits_75_and_is_not_counted(
@@ -77,11 +100,14 @@ def test_a_store_another_process_holds_exits_75_and_is_not_counted(
     made = served(short_tmp)
     held = lock_store(made.folder)
     assert held is not None
+    # The service that holds the store started on its own revision.
+    assert write_service_revision(made.folder, "9" * 40) is None
     try:
         assert asyncio.run(run_service(made.config, made.parts)) == EXIT_LOCK_HELD
     finally:
         os.close(held)
     assert starts_in(made.folder) == []
+    assert service_revision(made.folder) == "9" * 40
     assert made.api.calls == []
 
 

@@ -1,0 +1,521 @@
+"""The service table's scenarios: the class scenarios over Telegram, and the service's.
+
+A class scenario is one tool call under one variant, as on the chat path.
+The service's own scenarios each reach points, or an end state, that no
+class scenario reaches: an update Telegram gives twice and a reply too
+long for one message, `/new`, a long run with a compaction, a stop, and
+a polite stop of the service in the run after it, a job at its time, a
+job's repair after its check failed, and one that meets the day's cap, a
+job's wake test that skips one time and lets the next run, a job woken
+by its page that runs one time and skips the next, a private job
+refused and its notice read at a terminal, a run undone at the terminal,
+a yes typed to a question with buttons, and a run past the day's cap or
+its own limit.
+"""
+
+import dataclasses
+import re
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+
+from lamplighter.adapters import ScriptedBreak, ScriptedReply
+from lamplighter.app.config import Config
+from lamplighter.core.harness_texts import SUMMARY_INSTRUCTION
+from lamplighter.core.policy import Rule
+from lamplighter.ports import (
+    ActionClass,
+    CheckOutcome,
+    Failure,
+    ModelRequest,
+    TextPart,
+    ToolCallPart,
+    Usage,
+    WakeResult,
+)
+from tests.crash_table.scenarios import SCENARIOS as CLASS_SCENARIOS
+from tests.crash_table.world import ClassScenario
+from tests.folder_scenarios import write
+from tests.kill_kit import HARNESS_NOTE, answers, last_said
+from tests.kill_scenarios import calls, text
+from tests.model_by_request import Choose, check_request
+
+type Asked = Callable[[ModelRequest], bool]
+
+# A question's code: four ASCII digits.
+_CODE = re.compile(r"[0-9]{4}")
+# How a compaction's note quotes your messages from the part it replaced.
+_QUOTED = re.compile(r"<user_message>(.*?)</user_message>", re.DOTALL)
+
+
+def your_texts(request: ModelRequest) -> list[str]:
+    """Give each text you wrote that the request holds, in order.
+
+    A compaction replaces the start of a run with its note, which quotes
+    your messages from that part word for word, so those count too.
+    """
+    found: list[str] = []
+    for message in request.messages:
+        for part in message.parts:
+            if not isinstance(part, TextPart) or message.role != "user":
+                continue
+            if part.text.startswith(HARNESS_NOTE):
+                found += _QUOTED.findall(part.text)
+            else:
+                found.append(part.text)
+    return found
+
+
+@dataclass(frozen=True, slots=True)
+class Said:
+    """One message you send, when after the start, and if Telegram gives it twice."""
+
+    text: str
+    after_s: float = 0.0
+    twice: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class CheckFile:
+    """A job's check or wake test in the store's checks folder, and its answers.
+
+    `outcomes` gives its verdict on each reply, as a check. `wakes` gives
+    what it finds for each time the job was due, as the occurrence's
+    message gives that time, as a wake test.
+    """
+
+    name: str
+    outcomes: Mapping[str, CheckOutcome] = dataclasses.field(
+        default_factory=dict[str, CheckOutcome]
+    )
+    wakes: Mapping[str, WakeResult] = dataclasses.field(
+        default_factory=dict[str, WakeResult]
+    )
+
+
+def _as_given(config: Config) -> Config:
+    return config
+
+
+def _never(request: ModelRequest) -> bool:
+    del request
+    return False
+
+
+@dataclass(frozen=True, slots=True)
+class ServiceScenario:
+    """What you send, what the model and the policy answer, and what the run must reach.
+
+    `action_class` is the class of the scenario's first tool call, whose
+    path its cells follow, or None for a scenario with no call. You press
+    the button named `answer` when a question shows, `answer_after_s`
+    later, or type the code for a yes that only the code may give, or type
+    `typed_answer` instead when it is set. You type `/stop` the first time
+    the model is asked a request that `stop_typed` holds for, and the
+    service is stopped politely, as launchd stops it, the first time it is
+    asked one that `stopped` holds for. `changes` are the tools whose
+    change a run with no kill makes, and `reaches` the crash points it must
+    pass that no class scenario passes. `jobs` is the text of the jobs file
+    in the store before the first process, or empty for none, and
+    `settings` changes the settings the service is given. You are at a
+    terminal chat on the service's socket too when `at_terminal` is set.
+    The tools are the built-in ones on a real work folder when
+    `in_a_folder` is set, and you undo the run whose reply you were shown,
+    at the terminal, when `undoes` is set. `check_file` is the file of the
+    check or the wake test the jobs file names, if any, and `pages` the made-up pages
+    `web_fetch` gives, by address, beside the other tools.
+    """
+
+    name: str
+    action_class: ActionClass | None
+    said: tuple[Said, ...]
+    choose: Choose
+    rules: tuple[Rule, ...] = ()
+    answer: str | None = None
+    typed_answer: str | None = None
+    answer_after_s: float = 0.0
+    lies: bool = False
+    model_seconds: float = 0.0
+    stop_typed: Asked = _never
+    stopped: Asked = _never
+    changes: frozenset[str] = frozenset()
+    reaches: frozenset[str] = frozenset()
+    jobs: str = ""
+    settings: Callable[[Config], Config] = _as_given
+    at_terminal: bool = False
+    in_a_folder: bool = False
+    undoes: bool = False
+    check_file: CheckFile | None = None
+    pages: Mapping[str, str] = dataclasses.field(default_factory=dict[str, str])
+
+    @property
+    def stops(self) -> int:
+        """Give how many polite stops a run with no kill has before its last."""
+        return 0 if self.stopped is _never else 1
+
+
+# Past the time a question stays open, as the policy below sets it.
+APPROVAL_MINUTES = 30
+LATER_S = APPROVAL_MINUTES * 60 + 1
+
+
+def _code_as_yes(script: dict[str, tuple[ScriptedReply, ...]]) -> Choose:
+    # Over Telegram, a yes to a question that only its code may answer is
+    # its code. Typed after the question closed, it is a message of its
+    # own, which gets the reply a late typed yes gets on the chat path.
+    chosen = answers(script)
+
+    def choose(request: ModelRequest) -> ScriptedReply | ScriptedBreak:
+        check_request(request)
+        said, _ = last_said(request)
+        if _CODE.fullmatch(said):
+            return script["yes"][0]
+        return chosen(request)
+
+    return choose
+
+
+def of_class(scenario: ClassScenario) -> ServiceScenario:
+    """Give the class scenario as the service plays it, with one rule for its tool."""
+    verdict = "ask" if scenario.asks else "allow"
+    unanswered = scenario.variant == "asked, no answer"
+    changes_nothing = unanswered or scenario.variant == "asked, late yes"
+    return ServiceScenario(
+        name=scenario.name,
+        action_class=scenario.action_class,
+        said=(Said(scenario.message),),
+        choose=_code_as_yes(scenario.script()),
+        rules=(Rule(f"{verdict}_{scenario.tool}", verdict, tool=scenario.tool),),
+        answer=scenario.answer,
+        answer_after_s=LATER_S if scenario.variant == "asked, late yes" else 0.0,
+        lies=scenario.variant == "lies",
+        changes=frozenset()
+        if changes_nothing or scenario.action_class == "read"
+        else frozenset({scenario.tool}),
+    )
+
+
+# Longer than one Telegram message, so it goes as a first part and a file.
+LONG_REPLY = "A made-up line of a long reply. " * 160
+# Longer than the wait before a run's first progress line.
+SLOW_MODEL_S = 12.0
+
+TWICE_AND_LONG = ServiceScenario(
+    name="an update given twice, and a reply too long for one message",
+    action_class=None,
+    said=(Said("Write a long one.", twice=True),),
+    choose=answers({"Write a long one.": (text(LONG_REPLY),)}),
+    model_seconds=SLOW_MODEL_S,
+    reaches=frozenset({"channel.show_progress"}),
+)
+
+NEW_SESSION = ServiceScenario(
+    name="a message, then /new, then a message in the new session",
+    action_class=None,
+    said=(Said("Hi."), Said("/new"), Said("Hi again.")),
+    choose=answers({"Hi.": (text("Hello."),), "Hi again.": (text("Hello again."),)}),
+)
+
+# The long run reads this many big texts, unless it is stopped first.
+READS = 6
+# The read whose next step the model refuses as too large, once, so the
+# run compacts, and the read after which you type `/stop`.
+REFUSED_AFTER = 2
+STOP_AFTER = 3
+SUMMARY = "Read some big texts. Next: the one after the newest."
+TOO_LARGE = Failure(
+    kind="too_large", effect="none", message="The prompt is too long.", source="t"
+)
+FIRST = "Read the big texts."
+NEXT = "Say hi."
+# Long after the first run has ended, even with a kill or two before.
+NEXT_AFTER_S = 3600.0
+# Each model call takes this long, so a stop typed during one is taken
+# before the run goes on.
+STEP_MODEL_S = 5.0
+
+
+def _reads_done(request: ModelRequest) -> int:
+    # Each read's call carries its count in its id, and the newest is kept
+    # word for word by a compaction.
+    found = [
+        int(part.id.removeprefix("read-"))
+        for message in request.messages
+        for part in message.parts
+        if isinstance(part, ToolCallPart) and part.id.startswith("read-")
+    ]
+    return max(found, default=0)
+
+
+def _is_summary(request: ModelRequest) -> bool:
+    return request.messages[-1].parts[-1] == TextPart(SUMMARY_INSTRUCTION)
+
+
+def _compacted(request: ModelRequest) -> bool:
+    return any(
+        isinstance(part, TextPart) and SUMMARY in part.text
+        for message in request.messages
+        for part in message.parts
+    )
+
+
+def _reader(request: ModelRequest) -> ScriptedReply | ScriptedBreak:
+    # Reads the big texts one call at a time, sums up when asked, and says
+    # hi to the next message. It depends only on the request, so a request
+    # made again after a kill gets the same reply.
+    check_request(request)
+    if _is_summary(request):
+        return text(SUMMARY)
+    if your_texts(request)[-1] == NEXT:
+        return text("Hi.")
+    done = _reads_done(request)
+    if done == REFUSED_AFTER and not _compacted(request):
+        return ScriptedBreak((), TOO_LARGE)
+    if done == READS:
+        return text("Read them all.")
+    n = done + 1
+    return calls(ToolCallPart(id=f"read-{n}", name="big", arguments={"size": 900 + n}))
+
+
+def _asked_after_stop_read(request: ModelRequest) -> bool:
+    return your_texts(request)[-1] == FIRST and _reads_done(request) == STOP_AFTER
+
+
+def _asked_next(request: ModelRequest) -> bool:
+    return your_texts(request)[-1] == NEXT
+
+
+LONG_RUN = ServiceScenario(
+    name="a long run with a compaction and a stop, and a polite stop in the next",
+    action_class="read",
+    said=(Said(FIRST), Said(NEXT, after_s=NEXT_AFTER_S)),
+    choose=_reader,
+    rules=(Rule("allow_big", "allow", tool="big"),),
+    model_seconds=STEP_MODEL_S,
+    stop_typed=_asked_after_stop_read,
+    stopped=_asked_next,
+    reaches=frozenset(
+        {
+            "log.append:compaction_request",
+            "log.append:compaction",
+            "log.append:cancelled",
+        }
+    ),
+)
+
+BRIEF = "Read my made-up notes."
+# Once a day, a few minutes after the world's clock starts, so the run
+# sees one time of the job.
+ONE_JOB = (
+    'v = 1\nzone = "UTC"\n[[jobs]]\nid = "notes"\ntimes = ["07:40"]\n'
+    f'brief = "{BRIEF}"\n'
+)
+# After the job's time, so the run is quiet only once its run has ended.
+BARRIER = Said("Hi.", after_s=600.0)
+
+
+def _job_or_hi(request: ModelRequest) -> ScriptedReply | ScriptedBreak:
+    # A job's text starts with a line that names its time and how it was
+    # run, which a kill changes, so it is told by its brief.
+    check_request(request)
+    said, _ = last_said(request)
+    return text("Read them." if said.endswith(f"\n{BRIEF}") else "Hello.")
+
+
+JOB_ON_TIME = ServiceScenario(
+    name="a job at its time, with a check that passes, on the jobs channel",
+    action_class=None,
+    said=(BARRIER,),
+    choose=_job_or_hi,
+    jobs=ONE_JOB,
+    reaches=frozenset({"jobs.record_tick", "jobs.move", "log.append:check_verdict"}),
+)
+
+# A private job goes only to a terminal, and runs only on a model of this
+# Mac: the table's model set has no health check for one, so none answers
+# and the job is refused.
+PRIVATE_JOB = ONE_JOB + 'private = true\nchannel = "terminal"\n'
+
+PRIVATE_JOB_REFUSED = ServiceScenario(
+    name="a private job with no local model, refused, its notice read at a terminal",
+    action_class=None,
+    said=(BARRIER,),
+    choose=_job_or_hi,
+    jobs=PRIVATE_JOB,
+    at_terminal=True,
+)
+
+# Twice, and you write once after both times, so the run is quiet only
+# once the second occurrence's run has ended.
+TWICE_TESTED = (
+    'v = 1\nzone = "UTC"\n[[jobs]]\nid = "notes"\ntimes = ["07:40", "07:50"]\n'
+    f'brief = "{BRIEF}"\nwake_test = "notes-new"\n'
+)
+# The first time finds nothing new, and the second something.
+NOTES_NEW = CheckFile(
+    "notes-new",
+    wakes={
+        "2026-11-26T07:40:00.000Z": "nothing_new",
+        "2026-11-26T07:50:00.000Z": "wake",
+    },
+)
+
+WAKE_TESTED = ServiceScenario(
+    name="a job's wake test, which skips its first time and lets its second run",
+    action_class=None,
+    said=(Said("Hi.", after_s=1200.0),),
+    choose=_job_or_hi,
+    jobs=TWICE_TESTED,
+    check_file=NOTES_NEW,
+    reaches=frozenset({"log.append:wake_checked"}),
+)
+
+# A job with a check of its own, which fails the first attempt's reply and
+# passes the repair's.
+CHECKED_JOB = ONE_JOB + 'check = "notes-tidy"\n'
+FIRST_TRY = "Read them."
+SECOND_TRY = "Read them again."
+NOTES_TIDY = CheckFile("notes-tidy", outcomes={FIRST_TRY: "fail", SECOND_TRY: "pass"})
+
+
+def _attempt_or_hi(first: ScriptedReply) -> Choose:
+    # A repair's brief starts with its own line, and the attempt before it
+    # with the job's, so each attempt is told by its first words. A repair
+    # starts fresh from its brief, which the check's message then follows,
+    # so its brief is not the last text it is shown.
+    def choose(request: ModelRequest) -> ScriptedReply | ScriptedBreak:
+        check_request(request)
+        briefs = [t for t in your_texts(request) if t.endswith(f"\n{BRIEF}")]
+        if any(brief.startswith("[Repair ") for brief in briefs):
+            return text(SECOND_TRY)
+        said, _ = last_said(request)
+        return first if said.endswith(f"\n{BRIEF}") else text("Hello.")
+
+    return choose
+
+
+REPAIRED = ServiceScenario(
+    name="a job whose check fails its first attempt, then passes its repair",
+    action_class=None,
+    said=(BARRIER,),
+    choose=_attempt_or_hi(text(FIRST_TRY)),
+    jobs=CHECKED_JOB,
+    check_file=NOTES_TIDY,
+)
+
+PAGE = "https://example.com/made-up-notes"
+TWICE_ON_A_PAGE = (
+    'v = 1\nzone = "UTC"\n[[jobs]]\nid = "notes"\ntimes = ["07:40", "07:50"]\n'
+    f'brief = "{BRIEF}"\nwake_on_change = ["{PAGE}"]\n'
+)
+
+# The first time has no good run to compare its page with, so it runs.
+# The second finds the page as the first run's test saved it.
+WOKEN_BY_A_PAGE = ServiceScenario(
+    name="a job woken by its page, which runs its first time and skips its second",
+    action_class=None,
+    said=(Said("Hi.", after_s=1200.0),),
+    choose=_job_or_hi,
+    jobs=TWICE_ON_A_PAGE,
+    pages={PAGE: "Two made-up notes."},
+    reaches=frozenset({"log.append:wake_checked"}),
+)
+
+COOL = "Cool the pot."
+
+UNDONE_AT_THE_TERMINAL = ServiceScenario(
+    name="a file written, then the run undone at the terminal",
+    action_class=None,
+    said=(Said(COOL),),
+    choose=answers({COOL: (calls(write("c1", "pot.txt", "cold\n")), text("Done."))}),
+    rules=(Rule("allow_write_file", "allow", tool="write_file"),),
+    at_terminal=True,
+    in_a_folder=True,
+    undoes=True,
+    reaches=frozenset(
+        {
+            "blobs.put",
+            "log.append:undo_planned",
+            "undo.put_back",
+            "effects.mark_undone",
+            "log.append:effects_undone",
+        }
+    ),
+)
+
+NOTE = next(s for s in CLASS_SCENARIOS if s.name == "note, asked, no answer")
+
+TYPED_YES = ServiceScenario(
+    name="a yes typed to a question with buttons, which is not taken",
+    action_class=None,
+    said=(Said(NOTE.message),),
+    choose=answers(NOTE.script()),
+    rules=(Rule(f"ask_{NOTE.tool}", "ask", tool=NOTE.tool),),
+    typed_answer="yes",
+    reaches=frozenset({"log.append:answer_not_taken"}),
+)
+
+# 100 input tokens at $4 and 500 output tokens at $20 per million: $0.0104
+# a call, past a cap of a cent, so a run under one stops before its next.
+COSTLY = Usage(input_uncached=100, cache_read=0, cache_write=0, output=500)
+CENT = 0.01
+NOTE_CALL = ToolCallPart(id="c1", name=NOTE.tool, arguments=dict(NOTE.arguments))
+COSTLY_NOTE = ScriptedReply((NOTE_CALL,), "tool_calls", COSTLY)
+
+
+def _day_capped(config: Config) -> Config:
+    service = dataclasses.replace(config.service, daily_dollars=CENT)
+    return dataclasses.replace(config, service=service)
+
+
+# The first attempt's one call spends past the day's cap, so its repair
+# stops before its first call, and so does your run after it.
+REPAIR_CAPPED = ServiceScenario(
+    name="a job whose check fails its first attempt, and its repair meets the cap",
+    action_class=None,
+    said=(BARRIER,),
+    choose=_attempt_or_hi(ScriptedReply((TextPart(text=FIRST_TRY),), "end", COSTLY)),
+    jobs=CHECKED_JOB,
+    check_file=NOTES_TIDY,
+    settings=_day_capped,
+)
+
+
+def _run_capped(config: Config) -> Config:
+    run = dataclasses.replace(config.run, max_micro_dollars=int(CENT * 1_000_000))
+    return dataclasses.replace(config, run=run)
+
+
+# A daily cap ends the run as a limit, but it is the day's limit, not the
+# run's, so no `limit_hit` is saved: the end state is what is new here.
+SPENT_FOR_THE_DAY = ServiceScenario(
+    name="a run that reaches the day's spend cap part way",
+    action_class=None,
+    said=(Said(NOTE.message),),
+    choose=answers({NOTE.message: (COSTLY_NOTE, text("Used note."))}),
+    rules=(Rule(f"allow_{NOTE.tool}", "allow", tool=NOTE.tool),),
+    settings=_day_capped,
+)
+
+SPENT_FOR_THE_RUN = dataclasses.replace(
+    SPENT_FOR_THE_DAY,
+    name="a run that reaches its own spend limit part way",
+    settings=_run_capped,
+    reaches=frozenset({"log.append:limit_hit"}),
+)
+
+SCENARIOS: tuple[ServiceScenario, ...] = (
+    *(of_class(scenario) for scenario in CLASS_SCENARIOS),
+    TWICE_AND_LONG,
+    NEW_SESSION,
+    LONG_RUN,
+    JOB_ON_TIME,
+    REPAIRED,
+    REPAIR_CAPPED,
+    WAKE_TESTED,
+    WOKEN_BY_A_PAGE,
+    PRIVATE_JOB_REFUSED,
+    UNDONE_AT_THE_TERMINAL,
+    TYPED_YES,
+    SPENT_FOR_THE_DAY,
+    SPENT_FOR_THE_RUN,
+)

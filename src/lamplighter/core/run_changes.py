@@ -16,6 +16,22 @@ def changes_of_run(view: RunView, effects: Sequence[Effect]) -> tuple[Change, ..
     return changes_of_replies({call.reply_seq for call in view.calls}, effects)
 
 
+def changes_of_chain(view: RunView, effects: Sequence[Effect]) -> tuple[Change, ...]:
+    """Give the changes of the open run and of every earlier attempt it repairs.
+
+    For a run that is no repair, these are the run's own.
+    """
+    return changes_of_replies(chain_replies(view), effects)
+
+
+def chain_replies(view: RunView) -> frozenset[int]:
+    """Give the seqs of the open run's replies and of every earlier attempt's."""
+    replies = {call.reply_seq for call in view.calls}
+    for attempt in view.earlier:
+        replies |= attempt.replies
+    return frozenset(replies)
+
+
 def changes_of_replies(
     replies: Set[int], effects: Sequence[Effect]
 ) -> tuple[Change, ...]:

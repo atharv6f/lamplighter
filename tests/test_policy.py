@@ -263,7 +263,7 @@ ALLOW_JOBS = (Rule(id="jobs", decision="allow", tool="propose_job"),)
 FLAGS = Decision(
     "deny",
     STANDING_FLAGS,
-    "a proposed job must carry this session's private and outside marks",
+    "a proposed job or skill must carry this session's private and outside marks",
 )
 
 
@@ -284,7 +284,9 @@ def test_a_job_whose_marks_are_not_the_session_s_is_denied() -> None:
 
 def test_a_job_the_table_allows_or_asks_about_always_asks() -> None:
     asking = Decision(
-        "ask", STANDING_CHANGE, "a job runs on its own, so it always asks"
+        "ask",
+        STANDING_CHANGE,
+        "a job or a skill outlasts this session, so it always asks",
     )
     ask_jobs = (Rule(id="jobs", decision="ask", tool="propose_job"),)
     for rules in (ALLOW_JOBS, ask_jobs, ()):
@@ -297,7 +299,8 @@ def test_a_job_from_a_tainted_session_asks_and_says_why() -> None:
     assert found == Decision(
         "ask",
         TAINTED_STANDING,
-        "this session has read text from outside, and this call sets up a job",
+        "this session has read text from outside, and this call sets up a job"
+        " or a skill",
     )
 
 

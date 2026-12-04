@@ -107,7 +107,8 @@ class Job:
     """What one run set asks the job runner to run.
 
     `network` says whether the task's container has a network: only a
-    baseline harness that installs itself needs one.
+    baseline harness that installs itself needs one. `task_folder` is the
+    folder that holds the tasks, from the checkout's root.
     """
 
     run_set: str
@@ -116,6 +117,7 @@ class Job:
     concurrent_trials: int
     network: bool
     agent: AgentSpec
+    task_folder: str
 
 
 class BenchJobs(Protocol):

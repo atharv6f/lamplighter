@@ -13,6 +13,7 @@ import pytest
 
 from lamplighter.app.bakeoff import write_rule
 from lamplighter.app.bakeoff_measure import read_notes, run
+from lamplighter.app.code_revision import code_revision
 from lamplighter.bench import (
     HARD,
     BakeoffChoice,
@@ -20,8 +21,16 @@ from lamplighter.bench import (
     CandidateMeasures,
     bakeoff_choice,
 )
-from lamplighter.ports import BakeoffBody, Failure, from_plain
-from tests.bakeoff_kit import ASKED, GB, NOTES, Bakeoff, Readings, made_up_server
+from lamplighter.ports import BakeoffBody, BakeoffRow, Failure, from_plain
+from tests.bakeoff_kit import (
+    ASKED,
+    GB,
+    NOTES,
+    Bakeoff,
+    MovingCheckout,
+    Readings,
+    made_up_server,
+)
 from tests.ladder_kit import DOWN
 from tests.settings_text import with_local
 
@@ -113,6 +122,25 @@ def test_the_server_s_own_timings_are_kept_and_the_speeds_are_measured(
     [row] = candidate_rows(bakeoff)
     speeds = from_plain(CandidateMeasures, row.criteria).tokens_per_second
     assert set(speeds.server_timings) == {"8k", "32k"}
+    # The server's fraction is in the row as whole thousandths.
+    kept = speeds.server_timings["8k"]
+    assert isinstance(kept, list) and isinstance(first := kept[0], dict)
+    assert (first["prompt_ms_milli"], "prompt_ms" in first) == (27_688, False)
+
+
+def test_the_row_names_the_code_the_run_started_on(tmp_path: Path) -> None:
+    bakeoff = Bakeoff(tmp_path)
+    bakeoff.start()
+    started_on = code_revision(bakeoff.bench.root)
+    bakeoff.footprint = MovingCheckout(bakeoff.bench.root)
+    assert measured(bakeoff) == 0, bakeoff.said()
+    assert code_revision(bakeoff.bench.root) != started_on
+    [row] = [
+        r
+        for r in bakeoff.bench.rows()
+        if isinstance(r, BakeoffRow) and r.body.stage == "candidate"
+    ]
+    assert row.code_revision == started_on
 
 
 def nothing_written(bakeoff: Bakeoff) -> None:

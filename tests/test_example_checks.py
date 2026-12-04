@@ -8,7 +8,7 @@ import pytest
 
 from lamplighter.adapters.script_check.input import check_input
 from lamplighter.app.planted_cases import read_cases
-from lamplighter.app.unseen_character import unseen_character
+from lamplighter.ports import hidden_character
 from tests.planted_kit import planting
 from tests.test_checks_command import run
 
@@ -94,7 +94,7 @@ def test_no_example_holds_a_character_that_does_not_show_where_it_is_shown() -> 
     # them hold Windows line ends on purpose.
     for path in sorted(EXAMPLES.rglob("*")):
         if path.is_file() and "work" not in path.relative_to(EXAMPLES).parts:
-            assert unseen_character(path.read_text("utf-8")) is None, path
+            assert hidden_character(path.read_text("utf-8")) is None, path
 
 
 def test_no_example_check_uses_a_here_document() -> None:

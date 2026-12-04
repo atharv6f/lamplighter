@@ -16,7 +16,9 @@ from lamplighter.adapters.sqlite import (
     SqliteOutbox,
     open_database,
 )
-from lamplighter.core import Reply, RunSpec, TurnEnd, run_turn
+from lamplighter.core import Reply, RunSpec, TurnEnd, prompt_limit, run_turn
+from lamplighter.core.context_build import built_under
+from lamplighter.core.prompt_front import Front
 from lamplighter.ports import (
     CLAIMS_CHECK_HASH,
     DeliveryReceipt,
@@ -50,6 +52,7 @@ from tests.loop_kit import MAX_RECORD_BYTES, Loop, in_memory
 from tests.model_by_request import ModelByRequest, assistant_turns
 from tests.model_samples import PROFILE
 from tests.run_history import (
+    CLAIMS_CHECK,
     CONFIG,
     MODEL_NAME,
     PORTABLE,
@@ -60,6 +63,7 @@ from tests.run_history import (
     inbound,
     stop,
 )
+from tests.stub_tools import StubTools
 from tests.waiting_clock import JumpingClock
 
 QUESTION = "What time is it, and can you wait two seconds?"
@@ -79,6 +83,7 @@ SAID = {
     "sent_at": FIRST_AT,
     "received_at": FIRST_AT,
     "job_id": None,
+    "repair": None,
 }
 AFTER_WAIT = "2026-11-26T07:35:14.345Z"
 
@@ -132,13 +137,30 @@ MESSAGE_ID = inbound_event_id("terminal", "n1")
 UNKNOWN_TEXT = "There is no tool named weather. The tools are: current_time, wait."
 
 
+# What the plain run's history is shown under: the stub tools, the
+# made-up system texts, the settings and the one model's limit.
+PLAIN_UNDER = built_under(
+    Front(
+        tuple(entry.spec for entry in StubTools(JumpingClock()).list_tools()),
+        SPEC.system_texts,
+    ),
+    SPEC.context,
+    prompt_limit(
+        SPEC.models[0].profile.window,
+        SPEC.model_max_output,
+        SPEC.context.max_prompt_tokens,
+    ),
+)
+
+
 def asked(size_bytes: int, estimate: int) -> dict[str, object]:
-    """A request as the model step saves it, with its size and estimate."""
+    """A request as the model step saves it, with its hash, size and estimate."""
     return {
         "deadline_ms": 600_000,
         "model_name": MODEL_NAME,
         "model": PROFILE.model,
         "provider": PROFILE.adapter,
+        "built_under": PLAIN_UNDER,
         "size_bytes": size_bytes,
         "estimate": estimate,
         "blobs": [],
@@ -167,7 +189,7 @@ EXPECTED: list[tuple[object, ...]] = [
     (2, "run_started",
      {"config_id": CONFIG, "portable_config_id": PORTABLE,
       "code_revision": REVISION, "trigger": "message", "wall": WALL,
-      "private": False},
+      "private": False, "check": CLAIMS_CHECK, "attempt": 0},
      RUN, None, MESSAGE_ID, None, FIRST_AT),
     (3, "user_message", SAID, RUN, None, None, None, FIRST_AT),
     (4, "route_decided", CHOSEN, RUN, None, None, None, FIRST_AT),
@@ -198,7 +220,9 @@ EXPECTED: list[tuple[object, ...]] = [
       "harness": "unknown_tool"},
      RUN, 2, eid(12), None, AFTER_WAIT),
     (14, "model_request", ASKED_3, RUN, 3, None, None, AFTER_WAIT),
-    (15, "model_response", reply_payload(TextPart(text=ANSWER), reason="end"),
+    # The scripted model takes no time, so its text comes at once.
+    (15, "model_response",
+     {**reply_payload(TextPart(text=ANSWER), reason="end"), "first_text_ms": 0},
      RUN, 3, eid(14), 0, AFTER_WAIT),
     # The two tools only read, so the claim check finds no change.
     (16, "check_verdict",
@@ -210,7 +234,8 @@ EXPECTED: list[tuple[object, ...]] = [
      RUN, 3, eid(15), None, AFTER_WAIT),
     (17, "reply_ready",
      {"text": passed(ANSWER),
-      "kind": "reply", "run_reason": "done", "run_detail": ""},
+      "kind": "reply", "run_reason": "done", "run_detail": "", "held": False,
+      "repair": False, "own_text": None},
      RUN, 3, None, None, AFTER_WAIT),
     (18, "run_end", {"reason": "done", "detail": ""},
      RUN, 3, None, None, AFTER_WAIT),
@@ -507,6 +532,9 @@ def test_a_stop_behind_a_message_waits_for_the_run_the_message_starts() -> None:
             "kind": "notice",
             "run_reason": "cancelled",
             "run_detail": "",
+            "held": False,
+            "repair": False,
+            "own_text": None,
         }
         assert await loop.inbox.pending() == ()
 

@@ -39,7 +39,8 @@ type WithdrawWhy = Literal[
 class Proposer:
     """Who made a change, and what its model call cost.
 
-    `model` is None, and the counts 0, for a change you made by hand.
+    `model` is None, and the counts 0, for a change you made by hand and
+    for the agent's skill, whose model and cost are its run's.
     """
 
     kind: ProposerKind
@@ -226,7 +227,8 @@ class ReportBody:
     """What one stage of a rollout showed.
 
     `why` is None exactly when it is within limits. `runs` are the session
-    ids it read and `numbers` what it counted. `wait` and `streak_needed`
+    ids it read, for a shadow report each rehearsal's session and then its
+    real run's, and `numbers` what it counted. `wait` and `streak_needed`
     are for a share report: `wait` is whether a promotion by the wait
     applies, and `streak_needed` the promotions it needed first. A shadow
     report has them False and 0.

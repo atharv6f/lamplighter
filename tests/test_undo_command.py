@@ -33,6 +33,7 @@ from lamplighter.app.undo import (
     add_undo_parts,
     undo_command,
 )
+from lamplighter.core import secret_shape
 from lamplighter.core.undo_offer import (
     CUT_OFF,
     SAVED_NOT_FINISHED,
@@ -101,7 +102,7 @@ class Command:
             ledger=loop.ledger,
             blobs=loop.blobs,
             memory=InMemoryMemoryStore(),
-            looks_secret=lambda _: None,
+            looks_secret=secret_shape,
             close=self.close,
         )
 

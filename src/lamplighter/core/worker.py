@@ -306,8 +306,9 @@ class Worker:
         if not isinstance(turned, Failure):
             # A turn finishes a pending undo before anything else.
             self._undoing.discard(session_id)
-        if isinstance(turned, TurnEnd):
-            # Its run is over, so its due time places nothing any more.
+        if isinstance(turned, TurnEnd) or turned is None:
+            # Its run is over, or none was left to run, as when a wake test
+            # found nothing new: its due time places nothing any more.
             self._due.pop(session_id, None)
         failed = await self._after(session_id, turned)
         if failed is not None or job is None:

@@ -67,6 +67,22 @@ def test_the_wait_s_notice_goes_to_telegram_and_its_row_follows(
     assert len(notice_rows(made)) == 1
 
 
+def test_the_trial_s_wait_names_the_trial_s_command(short_tmp: Path) -> None:
+    made = served(short_tmp)
+    service = dataclasses.replace(made.config.service, instance="trial")
+    made = dataclasses.replace(
+        made, config=dataclasses.replace(made.config, service=service)
+    )
+    variant = waiting(made)
+    told = f"Candidate {variant[:8]} will be promoted at"
+    assert asyncio.run(until_told(made, told)) == 0
+    (sent,) = sent_starting(made.api, told)
+    assert sent.endswith(
+        " unless you type lamplighter --config ~/lamplighter-service/trial.toml"
+        " loop withdraw at the Mac."
+    )
+
+
 def test_a_notice_telegram_refused_starts_no_wait(short_tmp: Path) -> None:
     made = served(short_tmp)
     variant = waiting(made)

@@ -200,6 +200,28 @@ def test_stop_reasons_become_five_words_and_the_own_word_is_kept(
     assert (end.reason, end.provider_reason) == (reason, wire_reason)
 
 
+def test_a_refusal_keeps_its_category_beside_the_own_word() -> None:
+    details = {"type": "refusal", "category": "made_up_category"}
+    delta = {"stop_reason": "refusal", "stop_sequence": None, "stop_details": details}
+    data = {"type": "message_delta", "delta": delta, "usage": {"output_tokens": 0}}
+    ending = sse("message_delta", data) + sse("message_stop", {"type": "message_stop"})
+    end = assemble(message_start() + ending)[-1]
+    assert isinstance(end, StopEvent)
+    assert (end.reason, end.provider_reason) == (
+        "refused",
+        "refusal (made_up_category)",
+    )
+
+
+def test_a_refusal_with_no_category_keeps_the_own_word_alone() -> None:
+    details = {"type": "refusal", "category": None}
+    delta = {"stop_reason": "refusal", "stop_sequence": None, "stop_details": details}
+    data = {"type": "message_delta", "delta": delta, "usage": {"output_tokens": 0}}
+    ending = sse("message_delta", data) + sse("message_stop", {"type": "message_stop"})
+    end = assemble(message_start() + ending)[-1]
+    assert isinstance(end, StopEvent) and end.provider_reason == "refusal"
+
+
 def test_input_counts_come_from_the_first_event_and_output_from_the_last() -> None:
     events = assemble(stream_body(REPLY))
     assert events[-2] == UsageEvent(usage=USAGE)

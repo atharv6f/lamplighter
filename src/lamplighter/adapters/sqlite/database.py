@@ -15,7 +15,7 @@ from lamplighter.ports import Failure
 # The letters LAMP read as one number, so a file of another program is never
 # mistaken for a store.
 APPLICATION_ID = 1279348048
-LAYOUT_VERSION = 5
+LAYOUT_VERSION = 6
 
 # SQLite's WAL page describes a bug, fixed in 3.51.3, that can damage a file
 # when two connections write or checkpoint at the same instant. A retention
@@ -158,6 +158,13 @@ LOOKUPS_LAYOUT = (
 UNDONE_LAYOUT = (
     "ALTER TABLE effects ADD COLUMN undone_by INTEGER",
     "ALTER TABLE effects ADD COLUMN undone_at TEXT",
+)
+
+# What layout version 6 added to version 5: the hashes of an occurrence's
+# check and wake test at its claim, so a restart judges with the same ones.
+CHECKED_JOBS_LAYOUT = (
+    "ALTER TABLE occurrences ADD COLUMN check_hash TEXT",
+    "ALTER TABLE occurrences ADD COLUMN wake_hash TEXT",
 )
 
 # Each setting, the value it is set to, and what reading it back must give.
@@ -396,7 +403,13 @@ def _step(connection: sqlite3.Connection, start: int) -> bool:
 
 
 # What each step adds, by the version it starts at.
-_STEPS = (OUTBOX_LAYOUT, JOBS_LAYOUT, LOOKUPS_LAYOUT, UNDONE_LAYOUT)
+_STEPS = (
+    OUTBOX_LAYOUT,
+    JOBS_LAYOUT,
+    LOOKUPS_LAYOUT,
+    UNDONE_LAYOUT,
+    CHECKED_JOBS_LAYOUT,
+)
 _EVERY_STATEMENT = (*LAYOUT, *(statement for step in _STEPS for statement in step))
 
 

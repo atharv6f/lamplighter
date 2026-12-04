@@ -28,12 +28,14 @@ from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import RunView
 from lamplighter.ports import (
     BlobHandle,
+    Clock,
     ErrorEvent,
     Failure,
     JsonObject,
     ModelClient,
     ModelEvent,
     ModelRequest,
+    TextEvent,
     event_id_for,
     to_plain,
     utc_text,
@@ -71,8 +73,9 @@ async def call_model(
 ) -> Failure | None:
     """Save `model_request`, call the run's model with `built`, and save its reply.
 
-    The request is saved with its size, its estimate and `blobs`, the
-    handles of the blobs it brings into a prompt, which are saved already.
+    The request is saved with the hash of what its history is shown under,
+    its size, its estimate and `blobs`, the handles of the blobs it brings
+    into a prompt, which are saved already.
     It is saved first, so a call lost to a kill still counts as a step. Its
     deadline is the smaller of the setting and the time the run has left,
     which is at least 1 ms because the time limit is checked before this
@@ -136,6 +139,7 @@ async def _exchange(
         "model_name": named.name,
         "model": named.profile.model,
         "provider": named.profile.adapter,
+        "built_under": built.built_under,
         "size_bytes": built.size_bytes,
         "estimate": built.estimate,
         "blobs": [to_plain(handle) for handle in blobs],
@@ -149,16 +153,23 @@ async def _exchange(
     started = ModelCallStarted(session_id, run_id, step, request)
     await notify(deps.observers.before_model, started, deps.clock)
     start = deps.clock.monotonic()
-    reply = await _ask(session_id, deps.models[named.name], request, spec, deps)
+    first_text: list[float] = []
+    reply = await _ask(
+        session_id, deps.models[named.name], request, first_text, spec, deps
+    )
     duration_ms = elapsed_ms(start, deps.clock.monotonic())
     if reply is None:
         # Nothing more is saved. The request stays, and counts as a step.
         return None
+    # A reply with no text, such as one of only tool calls, has no time.
+    first: JsonObject = (
+        {"first_text_ms": elapsed_ms(start, first_text[0])} if first_text else {}
+    )
     response = in_run(
         asked,
         utc_text(deps.clock.now()),
         kinds.answered,
-        {**_reply_payload(reply, named.prices), **extra},
+        {**_reply_payload(reply, named.prices), **first, **extra},
         cause=event_id_for(session_id, request_seq),
         duration_ms=duration_ms,
     )
@@ -174,13 +185,14 @@ async def _ask(
     session_id: str,
     model: ModelClient,
     request: ModelRequest,
+    first_text: list[float],
     spec: RunSpec,
     deps: Deps,
 ) -> Reply | None:
     # None when a stop kept the call from starting or cut it short.
     got: list[ModelEvent] = []
     raced = await interruptible(
-        _read_stream(model, request, got),
+        _read_stream(model, request, got, first_text, deps.clock),
         deps.running.signal_for(session_id),
         deps.clock,
         # The adapter keeps the deadline itself. This is the backstop behind
@@ -198,13 +210,20 @@ async def _ask(
 
 
 async def _read_stream(
-    model: ModelClient, request: ModelRequest, got: list[ModelEvent]
+    model: ModelClient,
+    request: ModelRequest,
+    got: list[ModelEvent],
+    first_text: list[float],
+    clock: Clock,
 ) -> None:
     # The events are kept outside the task, so the part of a reply that
     # arrived before a cut is not lost. Closing the stream, which a cancel
-    # does here, ends the call.
+    # does here, ends the call. The time of the first piece of text is kept
+    # the same way, so the time to a first reply can be read from the log.
     async with aclosing(model.stream(request)) as stream:
         async for event in stream:
+            if isinstance(event, TextEvent) and not first_text:
+                first_text.append(clock.monotonic())
             got.append(event)
 
 

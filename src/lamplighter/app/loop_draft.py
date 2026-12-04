@@ -8,7 +8,13 @@ from lamplighter.app.active_config import NO_CONFIG
 from lamplighter.app.config_files import SETTINGS, changed_surfaces, config_files
 from lamplighter.app.config_record import read_draft
 from lamplighter.app.loop_parts import LoopParts
-from lamplighter.app.loop_try import SHOWN, try_candidate
+from lamplighter.app.loop_try import (
+    SHOWN,
+    UNTYPED,
+    candidate_type,
+    service_revision_fault,
+    try_candidate,
+)
 from lamplighter.app.own_files import INSTRUCTIONS, SKILL_FILE, SKILLS, TOOLS
 from lamplighter.ports import (
     CandidateBody,
@@ -75,6 +81,11 @@ async def try_draft(parts: LoopParts, failure_type: str, reason: str) -> int:
             f"Your draft was candidate {shown} of another config, and a config"
             " is a candidate once. Change it, or use lamplighter config use."
         )
+    if earlier is not None and candidate_type(drafted.rows, earlier) is None:
+        # Your --type is not taken as a retype: that is a row of its own.
+        return parts.refuse(
+            f"Your draft is candidate {shown}, an agent's skill with no type. {UNTYPED}"
+        )
     if earlier is not None:
         print(
             f"Your draft is candidate {shown}: its type and reason stand.",
@@ -86,6 +97,10 @@ async def try_draft(parts: LoopParts, failure_type: str, reason: str) -> int:
         return parts.refuse(
             f"Candidate {rollout.candidate[:SHOWN]} is in rollout. Withdraw it first."
         )
+    # Before anything is stored, so a try that cannot run leaves no row.
+    refused = service_revision_fault(parts, parts.bench.revision())
+    if refused is not None:
+        return parts.refuse(refused)
     return await _stored_and_tried(parts, drafted, failure_type, reason)
 
 

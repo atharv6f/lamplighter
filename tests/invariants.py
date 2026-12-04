@@ -12,8 +12,10 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
 from lamplighter.adapters.redacting import Redaction
+from lamplighter.core import MAX_REPAIRS
 from lamplighter.core.undo_plan import MAY_HAVE_RUN, UNDO_TOOL
 from lamplighter.ports import (
+    CLAIMS_CHECK_HASH,
     Effect,
     Event,
     Inbound,
@@ -83,11 +85,17 @@ class SeenRequest:
 class SeenTick:
     """One scheduler write that returned: the horizons it saved, and the wall time.
 
-    `wall` is the wall clock at the call, in the saved time form.
+    `wall` is the wall clock at the call, in the saved time form. `rows`
+    are the rows it wrote, and `open_at_read` and `open_at_write` the jobs
+    whose run was open by the store when the ticker read its unsettled
+    rows before the write, and at the write, as `open_jobs` gives them.
     """
 
     horizons: Mapping[str, str]
     wall: str
+    rows: tuple[OccurrenceRow, ...] = ()
+    open_at_read: frozenset[str] = frozenset()
+    open_at_write: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)
@@ -153,8 +161,9 @@ def actions_once(saved: Saved, seen: Seen) -> list[str]:
         for key in _cleared(events):
             may[key] += 1
     # Effect ids are unique across sessions, and the world's changes are
-    # not told apart by session, so this runs once over all.
-    rows = {row.effect_id: row for row in saved.effects}
+    # not told apart by session, so this runs once over all. An undo's own
+    # row is no call the model made, so `undos_end` judges it instead.
+    rows = {row.effect_id: row for row in saved.effects if row.action.tool != UNDO_TOOL}
     wrong += changes_wrong(saved.every_event(), rows, seen.changes)
     for key, count in Tally(seen.changes).items():
         if count > may[key]:
@@ -165,25 +174,18 @@ def actions_once(saved: Saved, seen: Seen) -> list[str]:
 def undos_once(saved: Saved, seen: Seen) -> list[str]:
     """Each undo call reaches its connector at most once, and its row tells of it.
 
-    An undo's row is begun before its call goes, and ends done or failed.
-    The rows and the calls are matched by target, as `server/tool`: no
-    more calls reached a target than its rows say may have sent, and no
-    more rows say done than calls reached it. A change is undone exactly
-    when an undo of it is done, and every undo you said yes to ends.
+    An undo's row is begun before its call goes. The rows and the calls are
+    matched by target, as `server/tool`: no more calls reached a target
+    than its rows say may have sent, and no more rows say done than calls
+    reached it. How each undo ends, and what it marks undone, `undos_end`
+    judges.
     """
     rows = [
         row
         for row in saved.effects
         if row.action.tool == UNDO_TOOL and row.action.action_class == "compensable"
     ]
-    wrong = [
-        f"undo row {row.effect_id} is {row.state}"
-        for row in rows
-        if row.state not in ("done", "failed")
-    ]
-    wrong += _made_up_calls_wrong(rows, seen)
-    wrong += _undone_marks_wrong(rows, saved)
-    return wrong + _undos_ended(saved)
+    return _made_up_calls_wrong(rows, seen)
 
 
 def _made_up_calls_wrong(rows: Sequence[Effect], seen: Seen) -> list[str]:
@@ -202,39 +204,6 @@ def _made_up_calls_wrong(rows: Sequence[Effect], seen: Seen) -> list[str]:
                 f"{done[target]} rows say {target} was done,"
                 f" and it was called {calls[target]} times"
             )
-    return wrong
-
-
-def _undone_marks_wrong(rows: Sequence[Effect], saved: Saved) -> list[str]:
-    # A connector's change is compensable. A file's undo marks other
-    # changes undone, and its rows are not among `rows`.
-    made_up_for = {
-        str(row.action.args.get("effect_id")) for row in rows if row.state == "done"
-    }
-    changes = [row for row in saved.effects if row.action.tool != UNDO_TOOL]
-    undone = {str(row.effect_id) for row in changes if row.state == "undone"}
-    wrong = [
-        f"row {row.effect_id} of {row.action.tool} is undone by no undo that is done"
-        for row in changes
-        if row.action.action_class == "compensable"
-        and str(row.effect_id) in undone - made_up_for
-    ]
-    wrong += [
-        f"row {row.effect_id} of {row.action.tool} was made up for and is not undone"
-        for row in changes
-        if str(row.effect_id) in made_up_for - undone
-    ]
-    return wrong
-
-
-def _undos_ended(saved: Saved) -> list[str]:
-    # Each undo you said yes to ends with one `effects_undone`.
-    wrong: list[str] = []
-    for session_id, events in saved.events.items():
-        planned = len(of(events, "undo_planned"))
-        ended = len(of(events, "effects_undone"))
-        if planned != ended:
-            wrong.append(f"{session_id} saved {planned} undos and ended {ended}")
     return wrong
 
 
@@ -289,38 +258,107 @@ def _called(events: Sequence[Event]) -> dict[str, tuple[str, str]]:
 
 
 def messages_once(saved: Saved, seen: Seen) -> list[str]:
-    """Every message given is saved, taken into a session once, and starts one run.
+    """Every message given is saved once, taken into a session once, and starts one run.
 
-    A message or a stop the service has not taken by the end is lost.
+    A message or a stop the service has not taken by the end is lost, and
+    so is a press that came while its question was open and was never
+    saved as its answer.
     """
     wrong: list[str] = []
     rows = {(row.inbound.channel, row.inbound.native_id): row for row in saved.inbox}
+    copies = Tally((row.inbound.channel, row.inbound.native_id) for row in saved.inbox)
+    wrong += [
+        f"message {key[1]} on {key[0]} is in the inbox {count} times"
+        for key, count in sorted(copies.items())
+        if count > 1
+    ]
     every = saved.every_event()
-    # A message you type is saved as what you said, or, when it answers a
-    # question, as the answer.
-    said = Tally(e.event_id for e in of(every, "user_message", "approval_answered"))
-    started = Tally(e.cause for e in of(every, "run_started"))
+    # A message you type is saved as what you said or, when it answers a
+    # question, as the answer. A typed yes, no or code that a question with
+    # buttons does not take is saved as an answer not taken.
+    saves = _Saves(
+        said=Tally(e.event_id for e in of(every, "user_message", "approval_answered")),
+        not_taken=Tally(e.event_id for e in of(every, "answer_not_taken")),
+        started=Tally(e.cause for e in of(every, "run_started")),
+        expired=_expired(every),
+    )
     for key in dict.fromkeys(seen.given):
         row = rows.get(key)
         if row is None:
             wrong.append(f"message {key[1]} on {key[0]} is not in the inbox")
-            continue
-        if row.routed is None:
+        elif row.routed is None:
             wrong.append(f"message {key[1]} on {key[0]} was never taken")
-            continue
+        elif row.inbound.kind == "message":
+            wrong += _message_wrong(row, saves)
+        elif row.inbound.kind == "approval_answer":
+            wrong += _press_wrong(row, saves)
         # A stop is taken by marking its row, and is never saved as an event.
-        if row.inbound.kind != "message":
-            continue
-        event_id = inbound_event_id(*key)
-        if said[event_id] != 1:
-            wrong.append(
-                f"message {key[1]} on {key[0]} is in the log {said[event_id]} times"
-            )
-        if started[event_id] > 1:
-            wrong.append(
-                f"message {key[1]} on {key[0]} started {started[event_id]} runs"
-            )
     return wrong
+
+
+@dataclass(frozen=True, slots=True)
+class _Saves:
+    """How often each message id is in the log, by how it was saved.
+
+    `expired` gives the time each question that expired closed at.
+    """
+
+    said: Tally[str | None]
+    not_taken: Tally[str | None]
+    started: Tally[str | None]
+    expired: Mapping[str, str]
+
+
+def _expired(events: Sequence[Event]) -> dict[str, str]:
+    closes = {
+        str(e.payload["approval_id"]): str(e.payload["expires_at"])
+        for e in of(events, "approval_asked")
+    }
+    return {
+        str(e.payload["approval_id"]): closes[str(e.payload["approval_id"])]
+        for e in of(events, "approval_expired")
+        if str(e.payload["approval_id"]) in closes
+    }
+
+
+def _message_wrong(row: InboxRow, saves: _Saves) -> list[str]:
+    name = f"message {row.inbound.native_id} on {row.inbound.channel}"
+    event_id = inbound_event_id(row.inbound.channel, row.inbound.native_id)
+    not_taken = saves.not_taken[event_id]
+    wrong: list[str] = []
+    if not_taken and not _typed_answer(row.inbound.text):
+        # Only an answer may be not taken: anything else would be lost.
+        wrong.append(f"{name} is not a typed answer, but was used up as one")
+        not_taken = 0
+    count = saves.said[event_id] + not_taken
+    if count != 1:
+        wrong.append(f"{name} is in the log {count} times")
+    if saves.started[event_id] > 1:
+        wrong.append(f"{name} started {saves.started[event_id]} runs")
+    return wrong
+
+
+def _typed_answer(text: str) -> bool:
+    # A typed yes or no, or four ASCII digits, as a question's code is.
+    typed = text.strip(" \t")
+    is_code = len(typed) == 4 and typed.isascii() and typed.isdigit()
+    return is_code or typed.lower() in ("yes", "no")
+
+
+def _press_wrong(row: InboxRow, saves: _Saves) -> list[str]:
+    # A press is saved as its question's answer, or as an answer not taken,
+    # or used up with no event when its question is not open. So a press
+    # with no event whose question expired after it came was lost. A
+    # question set aside by a later message is not judged here.
+    name = f"press {row.inbound.native_id} on {row.inbound.channel}"
+    event_id = inbound_event_id(row.inbound.channel, row.inbound.native_id)
+    count = saves.said[event_id] + saves.not_taken[event_id]
+    if count > 1:
+        return [f"{name} is in the log {count} times"]
+    closed_at = saves.expired.get(row.inbound.approval_id or "")
+    if count == 0 and closed_at is not None and row.inbound.received_at < closed_at:
+        return [f"{name} came while its question was open, and was never taken"]
+    return []
 
 
 def calls_answered(saved: Saved, seen: Seen) -> list[str]:
@@ -420,6 +458,59 @@ def _ticks_wrong(seen: Seen) -> list[str]:
     return wrong
 
 
+def claims_true(seen: Seen) -> list[str]:
+    """A job's time is skipped as `overlap` only while a run of the job is open.
+
+    And it is claimed, or skipped as too late, only while none is. Each
+    tick's rows are judged by the jobs open when the ticker read its
+    unsettled rows and when it wrote the tick: a run that ended between
+    the two may be either. A time collapsed into a later one is judged
+    with that one.
+    """
+    wrong: list[str] = []
+    for tick in seen.ticks:
+        for row in tick.rows:
+            if row.reason == "collapsed":
+                continue
+            open_then = row.job_id in tick.open_at_read | tick.open_at_write
+            open_throughout = row.job_id in tick.open_at_read & tick.open_at_write
+            if row.reason == "overlap" and not open_then:
+                wrong.append(f"{row.key} was skipped as overlap, with no run open")
+            if row.reason != "overlap" and open_throughout:
+                wrong.append(f"{row.key} was {_ended(row)}, beside an open run")
+    return wrong
+
+
+def _ended(row: OccurrenceRow) -> str:
+    return "claimed" if row.reason is None else f"skipped as {row.reason}"
+
+
+def open_jobs(saved: Saved) -> frozenset[str]:
+    """Give each job with a time not yet settled whose session has a run open.
+
+    A session that has not started its run counts as open, since its run
+    is still to come. One whose wake test found nothing new will start
+    none, so it is not.
+    """
+    return frozenset(
+        row.job_id
+        for row in saved.occurrences
+        if row.state not in END_STATES
+        and run_open(saved.events.get(row.session_id or "", ()))
+    )
+
+
+def run_open(events: Sequence[Event]) -> bool:
+    """Say whether a job's session has its run still to come, or one not ended."""
+    if any(
+        e.type == "wake_checked" and e.payload.get("result") == "nothing_new"
+        for e in events
+    ):
+        return False
+    kinds = [e.type for e in events if e.type in ("run_started", "run_end")]
+    return not kinds or kinds[-1] == "run_started"
+
+
 def _instant(text: str) -> datetime:
     return datetime.fromisoformat(text).astimezone(UTC)
 
@@ -512,7 +603,7 @@ def private_stays_local(saved: Saved, seen: Seen) -> list[str]:
 
 
 def shown(saved: Saved, seen: Seen) -> list[str]:
-    """Every reply has one outbox row and was shown. A second showing says so."""
+    """Every reply not held has an outbox row and was shown. A second says it may be."""
     wrong: list[str] = []
     rows = {row.out.out_id: row for row in saved.outbox}
     times = Tally(out.out_id for out in seen.shown)
@@ -527,12 +618,242 @@ def shown(saved: Saved, seen: Seen) -> list[str]:
     for session_id, events in sorted(saved.events.items()):
         for ready in of(events, "reply_ready"):
             out_id = out_id_for(session_id, ready.seq)
+            if ready.payload.get("held") is True:
+                continue
             if out_id not in rows:
                 wrong.append(
                     f"{session_id}: the reply at {ready.seq} has no outbox row"
                 )
             elif times[out_id] == 0:
                 wrong.append(f"{session_id}: the reply at {ready.seq} was never shown")
+    return wrong
+
+
+def held(saved: Saved, seen: Seen) -> list[str]:
+    """A reply marked held has no outbox row, and its text was never shown."""
+    rows = {row.out.out_id for row in saved.outbox}
+    # A held text shown under any row is as shown: the repair's reply has
+    # a footer of its own, so it is never the held text.
+    shown_texts = {(out.session_id, out.text) for out in seen.shown}
+    wrong: list[str] = []
+    for session_id, events in sorted(saved.events.items()):
+        for ready in of(events, "reply_ready"):
+            if ready.payload.get("held") is not True:
+                continue
+            if out_id_for(session_id, ready.seq) in rows:
+                wrong.append(f"{session_id}: the held reply at {ready.seq} is queued")
+            if (session_id, ready.payload.get("text")) in shown_texts:
+                wrong.append(f"{session_id}: the held reply at {ready.seq} was shown")
+    return wrong
+
+
+# A job's brief and its repairs.
+MOST_ATTEMPTS = MAX_REPAIRS + 1
+
+
+def chains_whole(saved: Saved) -> list[str]:
+    """Each job's time has a chain of at most three attempts, each from the one before.
+
+    An attempt is a run its brief or a repair's brief started: the brief's
+    is attempt 0, and each repair's is one more than the one before, and
+    answers the verdict of the one before. Only an attempt that ended done
+    with a failed check may ask for a repair, each that asked is followed
+    by one, and only those are. A reply is held only when a repair follows
+    and the attempt took no message of yours. Each attempt that ended has
+    one verdict, of its own attempt, on the check the row named at its
+    claim: the claim check when the row names no hash.
+    """
+    wrong: list[str] = []
+    for row in saved.occurrences:
+        chain = _attempts(saved.events.get(row.session_id or "", ()))
+        expected = row.check_hash or CLAIMS_CHECK_HASH
+        wrong += [f"{row.key}: {line}" for line in _chain_wrong(chain, expected)]
+    return wrong
+
+
+def _attempts(events: Sequence[Event]) -> list[list[Event]]:
+    # Each run a brief started, from its `run_started` to its `run_end` or
+    # the end of the log. A run of yours in the session is no attempt.
+    chain: list[list[Event]] = []
+    current: list[Event] | None = None
+    for event in events:
+        if event.type == "run_started":
+            trigger = event.payload.get("trigger")
+            current = [event] if trigger in ("job", "repair") else None
+            if current is not None:
+                chain.append(current)
+        elif current is not None:
+            current.append(event)
+            if event.type == "run_end":
+                current = None
+    return chain
+
+
+def _chain_wrong(chain: Sequence[Sequence[Event]], check_hash: str) -> list[str]:
+    wrong: list[str] = []
+    if len(chain) > MOST_ATTEMPTS:
+        wrong.append(f"has {len(chain)} attempts")
+    attempts = [run[0].payload.get("attempt") for run in chain]
+    if attempts != list(range(len(chain))):
+        wrong.append(f"has the attempts {attempts}")
+    answered: int | None = None
+    for place, run in enumerate(chain):
+        last = place == len(chain) - 1
+        lines = _asking_wrong(run, last) + _verdicts_wrong(run, check_hash)
+        if place > 0:
+            lines += _answer_wrong(run, answered)
+        wrong += [f"attempt {place} {line}" for line in lines]
+        answered = next((v.seq for v in of(run, "check_verdict")), None)
+    return wrong
+
+
+def _asking_wrong(run: Sequence[Event], last: bool) -> list[str]:
+    # Whether the attempt asked for a repair, and held its reply, as it may.
+    readies = of(run, "reply_ready")
+    asked = any(ready.payload.get("repair") is True for ready in readies)
+    held = any(ready.payload.get("held") is True for ready in readies)
+    yours = any(e.payload.get("job_id") is None for e in of(run, "user_message"))
+    failed = any(v.payload.get("outcome") == "fail" for v in of(run, "check_verdict"))
+    done = any(ready.payload.get("run_reason") == "done" for ready in readies)
+    wrong: list[str] = []
+    if asked and last:
+        wrong.append("asked for a repair, and none came")
+    if not asked and not last:
+        wrong.append("asked for no repair, and one came")
+    if asked and not (done and failed):
+        wrong.append("asked for a repair with no failed check of a done run")
+    if held and not asked:
+        wrong.append("held its reply, with no repair after it")
+    if held and yours:
+        wrong.append("held its reply, which answers you")
+    return wrong
+
+
+def _verdicts_wrong(run: Sequence[Event], check_hash: str) -> list[str]:
+    own = run[0].payload.get("attempt")
+    verdicts = of(run, "check_verdict")
+    ended = run[-1].type == "run_end"
+    if len(verdicts) > 1 or (ended and not verdicts):
+        return [f"has {len(verdicts)} verdicts"]
+    found = [(v.payload.get("attempt"), v.payload.get("check_hash")) for v in verdicts]
+    return [
+        f"has a verdict of attempt {attempt} on {on}"
+        for attempt, on in found
+        if (attempt, on) != (own, check_hash)
+    ]
+
+
+def _answer_wrong(run: Sequence[Event], answered: int | None) -> list[str]:
+    # A repair's brief names the verdict it answers: the one before's.
+    briefs = [e.payload.get("repair") for e in of(run, "user_message")]
+    named = [brief.get("verdict_seq") for brief in briefs if isinstance(brief, dict)]
+    if named != [answered]:
+        return [f"answers the verdicts {named}, not the one at {answered}"]
+    return []
+
+
+def undos_end(saved: Saved) -> list[str]:
+    """Each undo you said yes to ends once, with one finished row for each item.
+
+    An `undo_planned` saves the plan you said yes to. Once all is quiet,
+    one `effects_undone` names it. Each item of the plan has a ledger row
+    of its own, keyed by that seq, finished done when it put its effect's
+    paths back and failed when it stopped. So the plan has a row for each
+    item `effects_undone` lists as undone or stopped. A done row's effect
+    is marked undone by it, a failed row's is not, and no effect is marked
+    undone by anything but an undo's done row.
+    """
+    wrong: list[str] = []
+    undos = [row for row in saved.effects if row.action.tool == UNDO_TOOL]
+    for session_id, events in sorted(saved.events.items()):
+        for planned in of(events, "undo_planned"):
+            rows = [
+                row
+                for row in undos
+                if (row.action.session_id, row.action.reply_seq)
+                == (session_id, planned.seq)
+            ]
+            at = f"{session_id}: the undo planned at {planned.seq}"
+            wrong += [f"{at} {line}" for line in _plan_wrong(planned, events, rows)]
+    by_id = {row.effect_id: row for row in saved.effects}
+    for row in undos:
+        wrong += _undo_row_wrong(row, by_id)
+    done = {row.effect_id for row in undos if row.state == "done"}
+    wrong += [
+        f"row {row.effect_id} is undone by {row.undone_by}, no undo's done row"
+        for row in saved.effects
+        if row.state == "undone" and row.undone_by not in done
+    ]
+    return wrong
+
+
+def _plan_wrong(
+    planned: Event, events: Sequence[Event], rows: Sequence[Effect]
+) -> list[str]:
+    # Whether the plan ended once, with a row for each item its end lists.
+    ends = [
+        e
+        for e in of(events, "effects_undone")
+        if e.payload.get("planned_seq") == planned.seq
+    ]
+    if len(ends) != 1:
+        return [f"ended {len(ends)} times"]
+    undone, stopped = ends[0].payload.get("undone"), ends[0].payload.get("stopped")
+    items = len(undone) if isinstance(undone, list) else 0
+    items += len(stopped) if isinstance(stopped, list) else 0
+    if len(rows) != items:
+        return [f"has {len(rows)} ledger rows for {items} items"]
+    return []
+
+
+def _undo_row_wrong(row: Effect, by_id: Mapping[int, Effect]) -> list[str]:
+    # Whether an undo's row ended, and its effect is marked as its end says.
+    effect_id = row.action.args.get("effect_id")
+    target = by_id.get(effect_id) if isinstance(effect_id, int) else None
+    marked = target is not None and target.undone_by == row.effect_id
+    undone = marked and target is not None and target.state == "undone"
+    named = f"undo row {row.effect_id}"
+    if row.state == "done" and not undone:
+        return [f"{named} is done, and effect {effect_id} is not undone by it"]
+    if row.state == "failed" and marked:
+        return [f"{named} failed, and effect {effect_id} is marked undone by it"]
+    if row.state not in ("done", "failed"):
+        return [f"{named} is {row.state}"]
+    return []
+
+
+def wakes_once(saved: Saved) -> list[str]:
+    """A job's message has its wake test's answer saved once at most, and it is kept.
+
+    An answer of nothing new uses the message up: it starts no run, and
+    the occurrence is skipped as `nothing_new`. Any other answer lets the
+    message start its run.
+    """
+    checks = [e for e in saved.every_event() if e.type == "wake_checked"]
+    wrong = [
+        f"the wake test of {message} has {count} answers saved"
+        for message, count in sorted(
+            Tally(str(e.payload.get("row_event")) for e in checks).items()
+        )
+        if count > 1
+    ]
+    started = {e.cause for e in of(saved.every_event(), "run_started")}
+    for check in checks:
+        message = str(check.payload.get("row_event"))
+        nothing_new = check.payload.get("result") == "nothing_new"
+        if nothing_new and message in started:
+            wrong.append(f"{message} found nothing new, and started a run")
+        if not nothing_new and message not in started:
+            wrong.append(f"{message} found {check.payload.get('result')}, and no run")
+    for row in saved.occurrences:
+        events = saved.events.get(row.session_id or "", ())
+        skipped = any(
+            e.type == "wake_checked" and e.payload.get("result") == "nothing_new"
+            for e in events
+        )
+        if skipped and (row.state, row.reason) != ("skipped", "nothing_new"):
+            ended = row.state if row.reason is None else f"{row.state} as {row.reason}"
+            wrong.append(f"{row.key} found nothing new, and is {ended}")
     return wrong
 
 
@@ -629,6 +950,11 @@ def problems(saved: Saved, seen: Seen, expected: Expected) -> list[str]:
         ("private_stays_local", lambda: private_stays_local(saved, seen)),
         ("shown", lambda: shown(saved, seen)),
         ("questions_close", lambda: questions_close(saved)),
+        ("held", lambda: held(saved, seen)),
+        ("chains_whole", lambda: chains_whole(saved)),
+        ("undos_end", lambda: undos_end(saved)),
+        ("wakes_once", lambda: wakes_once(saved)),
+        ("claims_true", lambda: claims_true(seen)),
     ]
     jobs, secret = expected.jobs, expected.secret
     if jobs is not None:

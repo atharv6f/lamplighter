@@ -39,12 +39,14 @@ def facts(
     ledger: Sequence[LedgerRow] = (),
     settled: Sequence[ShareRun] = (),
     untagged: int = 0,
+    unmeasured: Sequence[str] | str = (),
 ) -> LoopFacts:
     return LoopFacts(
         rows=rows,
         ledger=ledger,
         settled=settled,
         untagged=untagged,
+        unmeasured=unmeasured,
         month="2026-11",
         rule=the_rule(),
         limits=LIMITS,
@@ -76,7 +78,7 @@ def test_a_loop_that_did_nothing_yet_says_so_in_every_line() -> None:
         "  Candidate: none.",
         "  Held-out uses: 0 in all, 0 this month of 3, 0 since the last refresh of 10.",
         "  Loop spend this month: $0.00 of $45.",
-        "  Failure cases not tagged: 0.",
+        "  Failure cases not tagged: 0. Unmeasured skills in use: none.",
     ]
 
 
@@ -167,4 +169,20 @@ def test_the_limits_count_the_month_s_uses_and_spend() -> None:
         "2 in all, 1 this month of 3, 2 since the last refresh of 10."
     )
     assert line([], "Loop spend this month", ledger=ledger) == "$13.40 of $45."
-    assert line([], "Failure cases not tagged", untagged=4) == "4."
+    assert line([], "Failure cases not tagged", untagged=4) == (
+        "4. Unmeasured skills in use: none."
+    )
+
+
+def test_the_unmeasured_skills_in_use_are_named_or_why_not_is_said() -> None:
+    def last(unmeasured: Sequence[str] | str) -> str:
+        return loop_lines(facts([], unmeasured=unmeasured))[-1]
+
+    assert last(["read-first", "whole-log"]) == (
+        "  Failure cases not tagged: 0. Unmeasured skills in use: read-first,"
+        " whole-log."
+    )
+    assert last("Made-up store: gone.") == (
+        "  Failure cases not tagged: 0. Unmeasured skills in use: could not be"
+        " read: Made-up store: gone."
+    )

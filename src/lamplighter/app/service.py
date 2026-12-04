@@ -40,7 +40,8 @@ from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.progress import session_progress_lines
 from lamplighter.app.rollout_parts import RolloutParts
 from lamplighter.app.rollout_ticker import RolloutTicker
-from lamplighter.app.safe_mode import SAFE_NOTICE, clear_starts, count_start
+from lamplighter.app.safe_mode import clear_starts, count_start, safe_notice
+from lamplighter.app.service_revision import write_service_revision
 from lamplighter.app.service_status import StatusParts, status_of
 from lamplighter.app.service_undo import answer_undo
 from lamplighter.app.single_instance import lock_store
@@ -137,7 +138,8 @@ class ServiceParts:
     config's models and tools, once for each config a run takes. `configs`
     holds the stored configs, each built to run where `place` says.
     `job_tools(ledger, zone)` gives the tool that proposes a job, on the
-    store's ledger and your zone, or None when none is set. `open_stores`
+    store's ledger and your zone, or None when none is set. `skill_tools`
+    is the tool that proposes a skill. `open_stores`
     opens the stores once the folder is locked. `telegram_token` is the bot's token
     from the Keychain, or None when it could not be read, and
     `telegram(token, owner)` makes the Telegram channel. `terminals(folder)`
@@ -155,6 +157,7 @@ class ServiceParts:
     tooling: Callable[[Config, BlobStore], Tooling]
     private_tooling: Callable[[Config, BlobStore], Tooling]
     job_tools: Callable[[JobLedger, str | None], ToolProvider]
+    skill_tools: ToolProvider
     clock: Clock
     ids: IdSource
     open_stores: Callable[[Path], ServiceStores | Failure]
@@ -216,6 +219,9 @@ async def run_service(config: Config, parts: ServiceParts) -> int:
         safe = count_start(folder, parts.clock.now(), parts.pid)
         if isinstance(safe, Failure):
             return _store_failed(safe)
+        written = write_service_revision(folder, parts.code_revision)
+        if written is not None:
+            return _store_failed(written)
         opened = parts.open_stores(folder)
         if isinstance(opened, Failure):
             return _store_failed(opened)
@@ -275,10 +281,24 @@ def _telegram(owner: Owner | None, parts: ServiceParts) -> TelegramChannel | Non
     return parts.telegram(token, owner)
 
 
-def _with_job_tools(tooling: Tooling, jobs: ToolProvider) -> Tooling:
-    # The job tool writes only the store's jobs file, so it needs no wall,
-    # and undo never puts that file back. The undoer stays the tools' own.
-    return replace(tooling, tools=JoinedTools(tooling.tools, jobs))
+def session_toolings(
+    parts: ServiceParts, config: Config, blobs: BlobStore, jobs: ToolProvider
+) -> tuple[Tooling, Tooling]:
+    """Give the tools of an ordinary session and of a private one, on `config`.
+
+    Both may propose a job, with `jobs`. Only an ordinary one may propose a
+    skill, since a candidate's text goes to the bench's hosted model and to
+    the proposer.
+    """
+    ordinary = _with_store_tools(parts.tooling(config, blobs), jobs)
+    private = _with_store_tools(parts.private_tooling(config, blobs), jobs)
+    return _with_store_tools(ordinary, parts.skill_tools), private
+
+
+def _with_store_tools(tooling: Tooling, tools: ToolProvider) -> Tooling:
+    # These tools write only the store, so they need no wall, and undo
+    # never puts back what they wrote. The undoer stays the tools' own.
+    return replace(tooling, tools=JoinedTools(tooling.tools, tools))
 
 
 def _zone(owner: Owner) -> ZoneInfo:
@@ -378,6 +398,7 @@ class _Service:
                 rule=parts.rollout_rule,
                 tell=self._told_taken,
                 zone=self._zone,
+                instance=self._config.service.instance,
             )
         )
         self._jobs = JobTicker(self._job_parts())
@@ -435,11 +456,15 @@ class _Service:
             wake_sender=self._sender.wake.wake,
             is_working=lambda session_id: self._ready.working == session_id,
             status=lambda: self._status(safe, leaves_mac=False),
-            refusing=SAFE_NOTICE if safe else None,
+            refusing=self._safe_notice() if safe else None,
             jobs=self._job_sessions,
             zone=self._zone,
             undo=self._answer_undo,
+            instance=self._config.service.instance,
         )
+
+    def _safe_notice(self) -> str:
+        return safe_notice(self._config.service.instance)
 
     async def _answer_undo(self, connection: TerminalConnection, ask: UndoAsk) -> None:
         await self._worker_made.wait()
@@ -468,10 +493,10 @@ class _Service:
             "socket": asyncio.ensure_future(_failure_of(link.until_failed())),
         }
         if self._telegram is not None:
-            await _notice(self._telegram, SAFE_NOTICE)
+            await _notice(self._telegram, self._safe_notice())
             intake = self._intake(self._telegram, True)
             tasks["intake"] = asyncio.ensure_future(
-                run_safe_intake(intake, SAFE_NOTICE)
+                run_safe_intake(intake, self._safe_notice())
             )
         try:
             return await self._until_stopped(tasks)
@@ -569,8 +594,7 @@ class _Service:
         parts = self._parts
         stores = self._opened.stores
         jobs = parts.job_tools(self._opened.jobs, self._owner_zone)
-        tooling = _with_job_tools(parts.tooling(config, stores.blobs), jobs)
-        private = _with_job_tools(parts.private_tooling(config, stores.blobs), jobs)
+        tooling, private = session_toolings(parts, config, stores.blobs, jobs)
         self._toolings.extend((tooling, private))
         for each in (tooling, private):
             check_schemas(each.tools)
@@ -630,6 +654,8 @@ class _Service:
             undoer=tooling.undoer,
             compensator=tooling.connectors.compensator,
             out_of_use=OutOfUse(parts.rollout),
+            check=tooling.check,
+            jobs=self._opened.jobs,
         )
 
     def _tasks(

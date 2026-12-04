@@ -6,6 +6,7 @@ keeps once, and settling reads only what is saved.
 """
 
 import dataclasses
+import hashlib
 import logging
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
@@ -15,24 +16,33 @@ from zoneinfo import ZoneInfo
 
 from lamplighter.adapters.drive import replace_flushed
 from lamplighter.app.chat import Connectors, Tooling, run_spec
+from lamplighter.app.check_parts import CHECKS_FOLDER
 from lamplighter.app.config import Config
 from lamplighter.app.config_record import config_record
 from lamplighter.core import (
+    CLAIMS_REF,
+    MAX_REPAIRS,
     NO_JOBS,
     JobsReading,
+    Repair,
     RunSpec,
+    WakePages,
     first_reading,
     job_inbound,
     job_of,
     narrowed_sets,
     next_reading,
+    repair_inbound,
     run_is_open,
     server_of,
     settle,
     tick,
 )
 from lamplighter.ports import (
+    CLAIMS,
     JOBS_CHANNEL,
+    MISSING_CHECK,
+    CheckRef,
     Clock,
     EventLog,
     Failure,
@@ -60,8 +70,10 @@ LOCAL_MODEL_DOWN = "the local model is not answering"
 NOT_OFFERED = "which no reviewed server offers now: lamplighter connectors list"
 NEEDS_SIGN_IN = "needs you to sign in again"
 HELD_BACK = "is held back until you review it"
+CHECK_MISSING = "its check {check} is not in the checks folder, or cannot be read"
 # Every reason a job is refused before it starts, each told by its own notice.
 REFUSAL_REASONS = (
+    "check_missing",
     "local_model_down",
     "connector_missing",
     "connector_held_back",
@@ -115,7 +127,8 @@ class JobTicker:
         """Start with no jobs in force, until `begin`."""
         self._parts = parts
         self.reading: JobsReading = NO_JOBS
-        self._unreadable: str | None = None
+        # Why each file that cannot be read could not be, until it can.
+        self._unreadable: dict[Path, str | None] = {}
 
     async def begin(self) -> Failure | None:
         """Read the jobs in force at start: the file, or else its last good copy."""
@@ -188,9 +201,34 @@ class JobTicker:
         if isinstance(open_jobs, Failure):
             return open_jobs
         plan = tick(
-            self.reading.in_force, horizons, newest, self._parts.clock.now(), open_jobs
+            self.reading.in_force,
+            horizons,
+            newest,
+            self._parts.clock.now(),
+            open_jobs,
+            self._check_hashes(),
         )
         return await ledger.record_tick(plan.rows, plan.horizons, plan.removed)
+
+    def _check_hashes(self) -> dict[str, str | None]:
+        """Give the hash of the file of each check and wake test the jobs in force name.
+
+        None is for a file that is not there. One that cannot be read is
+        logged and counted as not there, since no run could use it.
+        """
+        in_force = self.reading.in_force
+        jobs = in_force.jobs if in_force is not None else ()
+        # The same names `tick` asks for: the claims check has no file.
+        names = {job.check for job in jobs if job.check != CLAIMS} | {
+            job.wake_test for job in jobs if job.wake_test is not None
+        }
+        found: dict[str, str | None] = {}
+        for name in sorted(names):
+            data = self._read(self._parts.folder / CHECKS_FOLDER / f"{name}.sh")
+            found[name] = (
+                hashlib.sha256(data).hexdigest() if isinstance(data, bytes) else None
+            )
+        return found
 
     async def _open_jobs(self) -> set[str] | Failure:
         unsettled = await self._parts.ledger.unsettled()
@@ -234,8 +272,15 @@ class JobTicker:
             return told
         if told is not None:
             # A kill came between the notice and the move: finish the
-            # refusal it told, even if the model has come up since.
+            # refusal it told, even if the model has come up or the check
+            # come back since.
             return await self._move_refused(row, told)
+        # A missing check is said first: it stays missing however long
+        # you wait, while the local model or a connector may come back.
+        missing = _missing_check(row, job)
+        if missing is not None:
+            why = CHECK_MISSING.format(check=missing)
+            return await self._refuse(row, "check_missing", why)
         refusal = await self._refusal(job)
         if isinstance(refusal, Failure):
             return refusal
@@ -359,6 +404,11 @@ class JobTicker:
         found = settle(row, events, rows)
         if found is None:
             return None
+        if isinstance(found, Repair):
+            # The row stays as it is. A kill before the put settles the
+            # same again at the next tick, and the inbox keeps one row.
+            accepted = await parts.inbox.accept(repair_inbound(row, found))
+            return accepted if isinstance(accepted, Failure) else None
         at = utc_text(parts.clock.now())
         return await parts.ledger.move(row.key, found.state, found.reason, at)
 
@@ -370,12 +420,23 @@ class JobTicker:
         except FileNotFoundError:
             return None
         except OSError as error:
-            if self._unreadable != error.strerror:
+            known = path in self._unreadable
+            if not known or self._unreadable[path] != error.strerror:
                 _log.warning("%s could not be read: %s.", path.name, error.strerror)
-                self._unreadable = error.strerror
+                self._unreadable[path] = error.strerror
             return error
-        self._unreadable = None
+        self._unreadable.pop(path, None)
         return data
+
+
+def _missing_check(row: OccurrenceRow, job: ScheduledJob) -> str | None:
+    # The name of the job's check or wake test whose file was not there at
+    # the claim, or None.
+    if row.check_hash == MISSING_CHECK:
+        return job.check
+    if row.wake_hash == MISSING_CHECK:
+        return job.wake_test
+    return None
 
 
 def _local_minute(at: str, zone: str) -> str:
@@ -421,10 +482,12 @@ def job_spec(
     code_revision: str,
     session_private: bool,
 ) -> RunSpec:
-    """Give a job's run spec: its settings, and the private tools if it is private.
+    """Give a job's run spec: its settings, its check, and the private tools if private.
 
     It is private when the job is, or when the session has become private,
-    as when you attach to it with --private.
+    as when you attach to it with --private. The hashes of the check and
+    the wake test are the ones its row kept at the claim, never the files'
+    now, so every run of the occurrence is judged by the same scripts.
     """
     job = job_of(row)[0]
     private = job.private or session_private
@@ -435,4 +498,28 @@ def job_spec(
     sets = narrowed_sets(each.connectors.sets, job.connector_tools)
     granted = Connectors(sets=sets, preloaded=tuple(one.name for one in sets))
     each = dataclasses.replace(each, connectors=granted)
-    return run_spec(job_settings(config, row), each, code_revision, private)
+    settings = job_settings(config, row)
+    check = _check_of(row, job)
+    spec = run_spec(settings, each, code_revision, private, check, MAX_REPAIRS)
+    return dataclasses.replace(spec, wake=_wake_of(row, job))
+
+
+def _wake_of(row: OccurrenceRow, job: ScheduledJob) -> CheckRef | WakePages | None:
+    # A job has a wake test or pages, never both. A row whose wake test was
+    # missing is refused before its run starts, as one whose check was
+    # missing is.
+    if job.wake_on_change is not None:
+        return WakePages(job.wake_on_change, row.job_hash)
+    if job.wake_test is None or row.wake_hash in (None, MISSING_CHECK):
+        return None
+    return CheckRef(job.wake_test, row.wake_hash)
+
+
+def _check_of(row: OccurrenceRow, job: ScheduledJob) -> CheckRef:
+    # A row whose check was missing is refused before the job's run starts,
+    # so only your replies to its notice run in its session, and they are
+    # judged by the claim check whatever the spec says. A row from before
+    # checks names the claim check.
+    if job.check == CLAIMS or row.check_hash is None or row.check_hash == MISSING_CHECK:
+        return CLAIMS_REF
+    return CheckRef(job.check, row.check_hash)
