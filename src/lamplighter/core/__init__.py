@@ -44,6 +44,7 @@ from lamplighter.core.jobs_reading import (
     first_reading,
     next_reading,
 )
+from lamplighter.core.jobs_report import jobs_lines
 from lamplighter.core.model_choice import route_for
 from lamplighter.core.observers import (
     ModelCallEnded,
@@ -75,6 +76,7 @@ from lamplighter.core.run_summary import RunSummary, run_summary
 from lamplighter.core.run_turn import run_turn
 from lamplighter.core.running_sessions import RunningSessions
 from lamplighter.core.saved_facts import TokenCounts
+from lamplighter.core.schedule import next_after
 from lamplighter.core.sender import Sender, SenderParts
 from lamplighter.core.session_channels import SessionChannels
 from lamplighter.core.session_privacy import session_is_private
@@ -108,7 +110,9 @@ __all__ = [
     "NO_JOBS",
     "JobsReading",
     "first_reading",
+    "jobs_lines",
     "next_reading",
+    "next_after",
     "next_jobs",
     "JobSessions",
     "job_of",

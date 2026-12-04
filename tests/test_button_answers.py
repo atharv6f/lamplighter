@@ -236,13 +236,20 @@ def test_the_code_s_test_vector_and_its_notice() -> None:
 
 
 def test_only_what_cannot_be_undone_or_sends_outside_text_needs_the_code() -> None:
-    assert code_reason_of("irreversible", False) == "cannot_undo"
-    assert code_reason_of("external_message", False) == "cannot_undo"
-    assert code_reason_of("read", True) == "outside_text"
+    assert code_reason_of("irreversible", "ask_put", False) == "cannot_undo"
+    assert code_reason_of("external_message", "ask_put", False) == "cannot_undo"
+    assert code_reason_of("read", "ask_put", True) == "outside_text"
     # Outside text is the graver reason, so it is the one named.
-    assert code_reason_of("external_message", True) == "outside_text"
-    assert code_reason_of("reversible_write", False) is None
-    assert code_reason_of("compensable", False) is None
+    assert code_reason_of("external_message", "ask_put", True) == "outside_text"
+    assert code_reason_of("reversible_write", "ask_put", False) is None
+    assert code_reason_of("compensable", "ask_put", False) is None
+
+
+def test_every_job_needs_the_code_and_names_its_rule_s_reason() -> None:
+    assert code_reason_of("irreversible", "standing_change", False) == (
+        "standing_change"
+    )
+    assert code_reason_of("irreversible", "tainted_standing", False) == ("outside_text")
 
 
 def test_a_question_saved_before_buttons_takes_a_press() -> None:

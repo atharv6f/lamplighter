@@ -27,6 +27,7 @@ from lamplighter.core.next_move import Expire, RunCall, SaveAnswer, SetAside
 from lamplighter.core.policy import (
     APPROVAL_MISMATCH,
     POLICY_ERROR,
+    STANDING_RULES,
     TOO_LONG_TO_SHOW,
     Decision,
     PolicyContext,
@@ -110,7 +111,7 @@ async def decide_and_run(
             "approval_id": request.approval_id,
         }
         return await _run(session_id, view, call, entry, spec, deps, fields)
-    decision = _decided(action, view, spec)
+    decision = _decided(action, entry, view, spec)
     match decision.decision:
         case "allow":
             fields = {"decision": "allow", "rule_id": decision.rule_id}
@@ -133,12 +134,15 @@ def _action(session_id: str, call: OpenCall, entry: ToolEntry, deps: Deps) -> Ac
     return action_for(session_id, call, entry.action_class, target, entry.outward)
 
 
-def _decided(action: Action, view: RunView, spec: RunSpec) -> Decision:
+def _decided(
+    action: Action, entry: ToolEntry, view: RunView, spec: RunSpec
+) -> Decision:
     context = PolicyContext(
         tainted=view.tainted,
         private=spec.private or view.session_private,
         work_dir=spec.work_dir,
         protected=spec.protected,
+        standing=entry.standing,
     )
     try:
         return decide(action, context, spec.rules)
@@ -212,14 +216,15 @@ async def ask(
         "expires_at": utc_text(now + timedelta(milliseconds=spec.approval_ms)),
         "rule_id": decision.rule_id,
         "reason": decision.reason,
-        "code_reason": code_reason_of(action.action_class, steered),
+        "code_reason": code_reason_of(action.action_class, decision.rule_id, steered),
     }
     batch = [in_run(view, at, APPROVAL_ASKED, asked, cause=call.reply_id)]
     if spec.kind == "trial":
         # Code is not a person: a yes from it to a call a page may have
         # steered would send the page's choice of data off this Mac, whatever
-        # rule asked.
-        answer = "no" if steered else "yes"
+        # rule asked, and one to a job would leave the trial's choice running.
+        # A job's call is asked by a standing rule, or as steered.
+        answer = "no" if steered or decision.rule_id in STANDING_RULES else "yes"
         answered: JsonObject = {
             "approval_id": approval_id,
             "answer": answer,
