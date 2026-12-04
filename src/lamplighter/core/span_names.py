@@ -12,6 +12,7 @@ STEP_SPAN = "step"
 MODEL_SPAN = "chat"
 TOOL_SPAN = "execute_tool"
 CHECK_SPAN = "check"
+SCREEN_SPAN = "screen"
 
 # On every span.
 CONVERSATION_ID = "gen_ai.conversation.id"
@@ -42,6 +43,13 @@ RUN_CALLS_WITHOUT_REPLY = "lamp.run.calls_without_reply"
 CHECK_OUTCOME = "lamp.check.outcome"
 CHECK_STRENGTH = "lamp.check.strength"
 CHECK_ID = "lamp.check.id"
+
+# On a screening move's span.
+SCREEN_RESULTS = "lamp.screen.results"
+SCREEN_WINDOWS = "lamp.screen.windows"
+SCREEN_HITS = "lamp.screen.hits"
+SCREEN_UNSCREENED = "lamp.screen.unscreened"
+SCREEN_DURATION_MS = "lamp.screen.duration_ms"
 
 # On a step's span.
 OPENINFERENCE_KIND = "openinference.span.kind"

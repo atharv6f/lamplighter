@@ -66,7 +66,7 @@ async def bench_cases(
     """
     marks = _Marks(case_types(rollout), source_cases(rollout, held_out))
     found: list[FoundCase] = []
-    for run_set in _dev_run_sets(ledger):
+    for run_set in harness_dev_run_sets(ledger):
         trials = await jobs.trials(run_set.run_set)
         if isinstance(trials, Failure):
             return trials
@@ -83,7 +83,12 @@ async def bench_cases(
     return sorted(found, key=lambda one: one.started_at, reverse=True)
 
 
-def _dev_run_sets(rows: Sequence[LedgerRow]) -> list[RunSet]:
+def harness_dev_run_sets(rows: Sequence[LedgerRow]) -> list[RunSet]:
+    """Give every run set of the harness on the dev split, in the ledger's order.
+
+    A held-out run set is never given, and nor is a run of the reference
+    solution, which saves no events.
+    """
     return [
         from_stored(RunSet, row.body.run_set)
         for row in rows

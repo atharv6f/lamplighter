@@ -24,6 +24,7 @@ from lamplighter.ports import (
     MemoryStore,
     ModelClient,
     Outbox,
+    Screen,
     TestRunner,
     ToolProvider,
     Undoer,
@@ -60,6 +61,9 @@ class Deps:
     caller that never carries on a job's run, such as a trial, leaves it
     out. `jobs` is the job ledger, which a test of a job's pages reads its
     last good run from. Only the service, which runs jobs, gives it.
+    `screen` scores tainting results for text aimed at an agent. A caller
+    whose settings keep the screen off leaves it out, and with the screen
+    on and none given, each result is saved as not screened.
     """
 
     log: EventLog
@@ -85,3 +89,4 @@ class Deps:
     tests: TestRunner | None = None
     check: Check | None = None
     jobs: JobLedger | None = None
+    screen: Screen | None = None

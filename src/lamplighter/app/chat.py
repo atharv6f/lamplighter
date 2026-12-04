@@ -543,6 +543,7 @@ class ChatConfigs:
             # A chat on a job's session may carry on the job's run, which is
             # judged by the job's own check.
             check=tooling.check,
+            screen=models.screen,
         )
         spec, too_large = fitted_spec(
             run_spec(config, tooling, parts.code_revision, self._private),
@@ -836,6 +837,7 @@ def run_spec(
             tooling.connectors.preloaded,
             check,
             max_repairs,
+            config.screen,
         ),
         portable_config_id=(
             config_record_id(config_record(config))
@@ -870,6 +872,7 @@ def run_spec(
         max_sub_runs=config.sub_runs.max_per_run,
         site_names=offers.site_names,
         sub_run_output_cap=config.tools.output_cap_chars,
+        screen=config.screen if config.screen.enabled else None,
         connector_sets=tooling.connectors.sets,
         preloaded_sets=tooling.connectors.preloaded,
         check=check,

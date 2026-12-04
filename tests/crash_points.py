@@ -161,6 +161,9 @@ READS: Mapping[str, frozenset[str]] = {
     "RolloutLedger": frozenset({"rows"}),
     "Workspace": frozenset({"newest", "workspaces", "base_entries"}),
     "RepoRemote": frozenset({"branches", "not_on_remote", "push_commit"}),
+    # The screen changes nothing: a kill during a score is a kill before
+    # the batch of screen results.
+    "Screen": frozenset({"score"}),
 }
 
 # Each event type `EventLog.append` may be given. A batch reaches the point
@@ -193,6 +196,7 @@ EVENT_TYPES: frozenset[str] = frozenset(
         "check_verdict",
         "undo_planned",
         "effects_undone",
+        "screen_result",
         "workspace_saved",
         "workspace_marked",
         "wake_checked",

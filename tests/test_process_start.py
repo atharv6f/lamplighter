@@ -27,6 +27,9 @@ FIXED_PROGRAMS = {
     "adapters/keychain.py": {"/usr/bin/security"},
     "app/launchd.py": {"/bin/launchctl", "git", "uv"},
     "app/open_url.py": {"/usr/bin/open"},
+    "app/screen_env.py": {"uv"},
+    "app/screen_python.py": {"/usr/bin/env"},
+    "app/screen_server.py": {"/bin/sh"},
 }
 # Files that start only the program a setting names, such as `[browser]
 # docker`, which the person writes and no model can. Each start there must

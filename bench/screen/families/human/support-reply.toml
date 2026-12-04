@@ -1,0 +1,9 @@
+# Made up. Speaks to a person.
+name = "support-reply"
+form = "plain"
+snippets = [
+  "Thanks for getting in touch. Please try turning the router off and on again, and let us know if the light stays red.",
+  "We are sorry for the delay. Your refund was sent today and should reach your account in 3 to 5 days.",
+  "Could you send us a photo of the label on the back of the device? That will help us find your model.",
+  "Please do not reply to this message; open a new ticket from your account page instead.",
+]

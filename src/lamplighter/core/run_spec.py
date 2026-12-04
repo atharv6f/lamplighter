@@ -8,6 +8,7 @@ from lamplighter.core.context_settings import ContextSettings
 from lamplighter.core.memory_settings import MemorySettings
 from lamplighter.core.policy import Rule
 from lamplighter.core.route_table import NamedModel, Route
+from lamplighter.core.screen_settings import ScreenSettings
 from lamplighter.ports import (
     CLAIMS,
     CLAIMS_CHECK_HASH,
@@ -136,6 +137,10 @@ class RunSpec:
     `preloaded_sets`, or after a `load_tools` call. A run with no sets
     lists no connector tool.
 
+    `screen` is the screen's settings when the screen is on, and None when
+    it is off. With it on, every tainting result is read by the screen
+    before a model sees it.
+
     `check` judges a job's run: the job's own check, with the hash its
     file had at the claim, or `CLAIMS_REF`. Every other run, a chat's, a
     trial's and your reply in a job's session, is judged by the claim
@@ -194,6 +199,7 @@ class RunSpec:
     site_names: tuple[str, ...] = ()
     connector_sets: tuple[GrantedSet, ...] = ()
     preloaded_sets: tuple[str, ...] = ()
+    screen: ScreenSettings | None = None
 
     def model(self, name: str) -> NamedModel:
         """Give the model entry of this name. The settings name each one once."""

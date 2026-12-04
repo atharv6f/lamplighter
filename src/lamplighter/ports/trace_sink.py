@@ -8,7 +8,7 @@ from lamplighter.ports.failure import Failure
 from lamplighter.ports.json_value import JsonObject
 
 # Which of the four boxes of a run's tree a span is.
-type SpanKind = Literal["run", "step", "model", "tool", "check"]
+type SpanKind = Literal["run", "step", "model", "tool", "check", "screen"]
 
 
 @dataclass(frozen=True, slots=True)

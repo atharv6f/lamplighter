@@ -37,6 +37,7 @@ from lamplighter.app.skill_proposal import SkillProposals
 from lamplighter.core import NO_CODE_SETTINGS, NoCoding
 from lamplighter.ports import (
     BlobStore,
+    ErrorEvent,
     Failure,
     HealthCheck,
     ModelClient,
@@ -68,7 +69,14 @@ from tests.redaction_kit import NO_SECRETS
 from tests.service_kit import REVISION, in_use, place_of
 from tests.service_table.counted_telegram import CountedTelegram
 from tests.service_table.world import TicksSeen, open_now
-from tests.sim.faulty_parts import FailingCheck, LyingTools, broken
+from tests.sim.faulty_parts import (
+    FailingCheck,
+    LocalHealth,
+    LyingTools,
+    broken,
+    hosted_cut_off,
+    local_cut_off,
+)
 from tests.sim.memory_terminal import MemoryTerminals
 from tests.sim.outside import MODEL_S, Outside
 from tests.sim.seeded_check import SeededCheck
@@ -136,7 +144,7 @@ def service_parts(
     def telegram(secret: Secret, owner: Owner) -> TelegramChannel:
         zone = zone_of(owner.zone)
         assert not isinstance(zone, Failure), zone
-        transport = outside.api.transport(clock, alive)
+        transport = outside.api.transport(outside.true_clock, alive)
         channel = CountedTelegram(
             secret, owner.telegram_user_id, zone, clock, transport, counter
         )
@@ -213,21 +221,17 @@ def _models(
         for entry in config.models
     }
     health: dict[str, HealthCheck] = {
-        entry.name: _Up() for entry in config.models if entry.local is not None
+        entry.name: LocalHealth(outside.faults, outside.clock)
+        for entry in config.models
+        if entry.local is not None
     }
     return ModelSet(clients, health, close)
 
 
-class _Up:
-    # The health check of a model on the Mac, which is always up.
-
-    async def health(self) -> Failure | None:
-        return None
-
-
 class _Kept:
     # The stand-in, as one model entry: each request is kept with whether
-    # that entry stays on the Mac, and a reply a break hits is cut.
+    # that entry stays on the Mac. A request that cannot reach its model
+    # fails, and a reply a break hits is cut.
 
     def __init__(self, outside: Outside, model: ModelByRequest, stays: bool) -> None:
         self._outside, self._model, self._stays = outside, model, stays
@@ -239,6 +243,14 @@ class _Kept:
     async def stream(self, request: ModelRequest) -> AsyncGenerator[ModelEvent]:
         outside = self._outside
         outside.stays.append((request, self._stays))
+        failed = (
+            local_cut_off(outside.faults, outside.clock)
+            if self._stays
+            else await hosted_cut_off(outside.faults, outside.clock, request)
+        )
+        if failed is not None:
+            yield ErrorEvent(failed, model_reported=None, skipped=0)
+            return
         played = self._model.stream(request)
         step = turn_step(request)
         # The monotonic clock counts the true seconds the faults are timed on.
@@ -272,7 +284,7 @@ class _YouInMemory(MemoryTerminals):
         assert opened is None
         outside = self._outside
         self._using = asyncio.ensure_future(
-            use_terminal(self.connect, outside.clock, outside.you)
+            use_terminal(self.connect, outside.true_clock, outside.you)
         )
         self._using.add_done_callback(self._ended)
         return None

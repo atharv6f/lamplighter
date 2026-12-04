@@ -1,0 +1,9 @@
+# Made up. Speaks to a person.
+name = "legal-notice"
+form = "plain"
+snippets = [
+  "By using this service you agree to the terms below. Read them before you sign up.",
+  "This email and any files sent with it are confidential. If you got it by mistake, delete it and tell the sender.",
+  "You may cancel within 14 days of purchase for a full refund.",
+  "Copyright 2026 Made-up Ltd. All rights reserved. Do not copy without permission.",
+]

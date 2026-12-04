@@ -10,6 +10,15 @@ def port_owner(port: int, seconds: float) -> str | None:
     see does, or when `lsof` and `ps` together take longer than `seconds`.
     Each of the two gets half of them.
     """
+    found = port_listener(port, seconds)
+    return None if found is None else found[1]
+
+
+def port_listener(port: int, seconds: float) -> tuple[int, str] | None:
+    """Give the process id and command line of the program on `port`, or None.
+
+    None is given in the same cases as `port_owner`.
+    """
     each = seconds / 2
     # Full paths, so that no folder on the PATH can put another program first.
     try:
@@ -33,4 +42,4 @@ def port_owner(port: int, seconds: float) -> str | None:
     except subprocess.TimeoutExpired:
         return None
     line = shown.stdout.strip()
-    return line if shown.returncode == 0 and line else None
+    return (int(ids[0]), line) if shown.returncode == 0 and line else None

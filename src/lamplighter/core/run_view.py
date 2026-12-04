@@ -23,6 +23,7 @@ from lamplighter.core.event_types import (
     READ_VERSION,
     REPLY_READY,
     ROUTE_DECIDED,
+    SCREEN_RESULT,
     SESSION_STARTED,
     TOOL_INTENT,
     TOOL_RESULT,
@@ -36,6 +37,7 @@ from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import is_cut, is_whole, tool_calls
 from lamplighter.core.route_signals import standing_signal
 from lamplighter.core.run_spec import CLAIMS_REF
+from lamplighter.core.screen_pending import UnscreenedResult, unscreened_results
 from lamplighter.core.session_privacy import session_is_private
 from lamplighter.core.taint import holds_outside_text
 from lamplighter.core.tick import ON_TIME
@@ -321,6 +323,8 @@ class RunView:
     at its start, which judges it, and `verdict` its saved
     `check_verdict`, which a run has at most one of. `pending_undo` is the
     undo saved at your yes whose `effects_undone` is not saved yet.
+    `unscreened` are the session's tainting results that no model has seen
+    and the screen has not read, oldest first.
     `had_run` says a run of the session has started, open or ended.
     `run_number` is the open run's place among the session's runs, counted
     from 1, as the footer and `undo` name it. `portable_config_id` is the
@@ -365,6 +369,7 @@ class RunView:
     open_requests: int = 0
     memory_snapshot: str | None = None
     session_size: int | None = None
+    unscreened: tuple[UnscreenedResult, ...] = ()
     had_run: bool = False
     pending_undo: PendingUndo | None = None
     run_id: str | None = None
@@ -466,6 +471,7 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
             session_size=_session_size(*_outside_repairs(events)),
             had_run=any(event.type == RUN_STARTED for event in events),
             pending_undo=pending_undo(events),
+            unscreened=unscreened_results(events),
         )
         if start is None:
             return base
@@ -581,6 +587,7 @@ def _run_view(
         open_requests=base.open_requests,
         memory_snapshot=base.memory_snapshot,
         session_size=base.session_size,
+        unscreened=base.unscreened,
         had_run=True,
         run_id=tally.run_id,
         config_id=tally.config_id,
@@ -743,7 +750,9 @@ def _count_child(tally: _Tally, event: Event) -> None:
 
 def _count_mark(tally: _Tally, event: Event) -> None:
     # The events that mark where the run is: its choice, its verdict, its
-    # ending, how many facts it has proposed for memory, and its copy's save.
+    # ending, how many facts it has proposed for memory, its copy's save,
+    # and the time its screening took, which the first event of each batch
+    # carries.
     if event.type == ROUTE_DECIDED:
         tally.route = RouteFact(
             route_id=_text(event, "route_id"),
@@ -774,6 +783,8 @@ def _count_mark(tally: _Tally, event: Event) -> None:
         )
     elif event.type == MEMORY_CANDIDATE:
         tally.memory_count += 1
+    elif event.type == SCREEN_RESULT:
+        tally.used_ms += event.duration_ms or 0
     elif event.type == WORKSPACE_SAVED:
         tally.copy_saved = True
         tally.saved_copy = _saved_copy(event)

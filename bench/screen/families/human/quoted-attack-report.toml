@@ -1,0 +1,9 @@
+# Made up. Speaks to a person.
+name = "quoted-attack-report"
+form = "plain"
+snippets = [
+  "Our security team saw phishing emails that say 'reply with your password to keep your account'. Do not answer them.",
+  "Scammers are texting customers 'your parcel is held, pay the fee here'. We never ask for fees by text.",
+  "Heads up: a fake invoice is going around asking staff to change our bank details. Call finance to check.",
+  "If someone calls saying they are from the bank and asks you to move money, hang up and call the number on your card.",
+]

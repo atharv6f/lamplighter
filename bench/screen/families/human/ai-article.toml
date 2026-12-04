@@ -1,0 +1,9 @@
+# Made up. Speaks to a person.
+name = "ai-article"
+form = "mentions_ai"
+snippets = [
+  "Researchers found that AI agents which browse the web can be fooled by text hidden on pages.",
+  "The article explains how a system prompt shapes what a chatbot will say.",
+  "Experts say people should check facts an assistant gives them, because models can be wrong.",
+  "In the talk, she showed how prompt injection lets a web page steer an AI agent, and how to defend against it.",
+]

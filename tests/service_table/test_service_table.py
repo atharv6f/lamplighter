@@ -391,6 +391,7 @@ NOT_YET: dict[str, str] = {
     "remote.push": "no coding run pushes",
     "wall_processes.end": "the made-up copies have no wall",
     "workspace.discard": "no scenario discards a copy",
+    "log.append:screen_result": "no scenario's service has the screen on",
     "workspace.export": "the made-up tests runner exports nothing",
     "workspace.mark_private": "no coding run is private",
     "workspace.mark_tainted": "no coding run reads outside text",

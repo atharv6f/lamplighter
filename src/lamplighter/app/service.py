@@ -181,7 +181,11 @@ class ServiceParts:
     not be read. `coding` is what coding sessions are built from, or why
     there are none.
     `reader` builds the reader's tools of a config, and gives None for a
-    config with no browser.
+    config with no browser. `screen_agents` keeps the screen's launchd
+    agents serving the configs in use, at each tick out of safe mode, or
+    is None where there are none. `screen_sweep` sweeps the screen's
+    datasets once a day, at a tick out of safe mode, or is None in a
+    service built without it.
     """
 
     models: Callable[[Config], ModelSet]
@@ -207,6 +211,8 @@ class ServiceParts:
     configs: ConfigStore
     place: Place
     reader: Callable[[Config], OpenChild | None]
+    screen_agents: Callable[[float], Awaitable[None]] | None = None
+    screen_sweep: Callable[[float], Awaitable[None]] | None = None
 
 
 def serve(config: Config, parts: ServiceParts) -> int:
@@ -429,7 +435,7 @@ class _Service:
             else HeartbeatWatch(parts.ping, parts.clock, self._unwell)
         )
         self._health = HealthWatch(
-            _watched(parts, self._models.health), parts.clock, self._told
+            _watched(parts, self._models), parts.clock, self._told
         )
         self._sender = Sender(
             SenderParts(
@@ -875,6 +881,7 @@ class _Service:
             looks_secret=stores.looks_secret,
             daily_cap=self._caps,
             undoer=tooling.undoer,
+            screen=models.screen,
             compensator=tooling.connectors.compensator,
             out_of_use=OutOfUse(parts.rollout),
             child_tools=ChildToolsMap(session_children(tooling.tools, reader)),
@@ -934,13 +941,15 @@ class _Service:
         # In safe mode nothing is called that could be down, so nothing
         # is watched: the ping alone says the service is unwell.
         pinging = () if self._heartbeat is None else (self._heartbeat,)
+        screen = (self._parts.screen_agents, self._parts.screen_sweep)
+        serving = tuple(watch for watch in screen if watch is not None)
         return TickerParts(
             folder=self._folder,
             clock=self._parts.clock,
             up_at=self._up_at,
             safe_mode=safe,
             woken=self._woken,
-            watchers=pinging if safe else (*pinging, self._health),
+            watchers=pinging if safe else (*pinging, self._health, *serving),
             jobs=None if safe else self._tick,
         )
 
@@ -1092,14 +1101,15 @@ class _Service:
         await _cancel(tasks.values(), clock)
 
 
-def _watched(
-    parts: ServiceParts, health: Mapping[str, HealthCheck]
-) -> dict[str, HealthCheck]:
-    # The programs beside the service, by the names you are told.
+def _watched(parts: ServiceParts, first: ModelSet) -> dict[str, HealthCheck]:
+    # The programs beside the service, by the names you are told. The
+    # servers watched are those of the config the service started on.
     checks: dict[str, HealthCheck] = {}
     if parts.phoenix is not None:
         checks["Phoenix"] = parts.phoenix
-    models = sorted(health.items())
+    if first.screen_health is not None:
+        checks["Screen"] = first.screen_health
+    models = sorted(first.health.items())
     for name, check in models:
         checks["Local model" if len(models) == 1 else f"Local model {name}"] = check
     return checks

@@ -288,12 +288,16 @@ from lamplighter.ports.rollout_check import (
     unreadable_rollout_line,
 )
 from lamplighter.ports.rollout_ledger import (
+    GATE_PASS_VERSION,
     Approval,
     ApprovalKind,
     CandidateBody,
     CandidateRow,
+    DecisionFacts,
+    DecisionWhy,
     GateOutcome,
     GatePassedMove,
+    GateScreen,
     GateSide,
     MoveBody,
     MoveRow,
@@ -314,6 +318,9 @@ from lamplighter.ports.rollout_ledger import (
     RolloutLedger,
     RolloutRow,
     RowAuthor,
+    ScreenOutcomes,
+    ScreenTestFacts,
+    ScreenValues,
     ShadowMove,
     ShareMove,
     SourceBody,
@@ -331,6 +338,30 @@ from lamplighter.ports.rollout_state import (
     Stage,
     last_made_active,
     rollout_state,
+)
+from lamplighter.ports.screen import (
+    MOST_PROMPT_BYTES,
+    MOST_SCORE_PPM,
+    Screen,
+    WindowScore,
+)
+from lamplighter.ports.screen_gate import (
+    screen_decision_fault,
+    screen_gate_fault,
+    screen_test_fault,
+)
+from lamplighter.ports.screen_row_rules import replaced_by, screen_test_refused
+from lamplighter.ports.screen_rows import (
+    FamilyRead,
+    ScreenDatasetBody,
+    ScreenDatasetRow,
+    ScreenFitBody,
+    ScreenFitRow,
+    ScreenMarkBody,
+    ScreenMarkRow,
+    ScreenRow,
+    ScreenTestBody,
+    ScreenTestRow,
 )
 from lamplighter.ports.secret_store import NAME_PATTERN, Secret, SecretStore
 from lamplighter.ports.test_rules import RepoEnv, TestRules, review_rules
@@ -435,6 +466,15 @@ from lamplighter.ports.workspace_rules import (
 )
 
 __all__ = [
+    "DecisionFacts",
+    "DecisionWhy",
+    "GateScreen",
+    "ScreenOutcomes",
+    "ScreenTestFacts",
+    "ScreenValues",
+    "screen_gate_fault",
+    "screen_test_fault",
+    "screen_decision_fault",
     "TESTS_PREFIX",
     "verdict_before_tests",
     "verdict_on_tests",
@@ -513,6 +553,7 @@ __all__ = [
     "CandidateBody",
     "CandidateRow",
     "GateOutcome",
+    "GATE_PASS_VERSION",
     "GatePassedMove",
     "GateSide",
     "MoveBody",
@@ -628,6 +669,18 @@ __all__ = [
     "PlantedBody",
     "PlantedCase",
     "PlantedRow",
+    "FamilyRead",
+    "ScreenDatasetBody",
+    "ScreenDatasetRow",
+    "ScreenFitBody",
+    "ScreenFitRow",
+    "ScreenMarkBody",
+    "ScreenMarkRow",
+    "ScreenRow",
+    "ScreenTestBody",
+    "ScreenTestRow",
+    "replaced_by",
+    "screen_test_refused",
     "BakeoffRow",
     "BakeoffStage",
     "CorrectionBody",
@@ -830,4 +883,8 @@ __all__ = [
     "entries_match",
     "now_matches",
     "on_the_way",
+    "MOST_PROMPT_BYTES",
+    "MOST_SCORE_PPM",
+    "Screen",
+    "WindowScore",
 ]

@@ -41,6 +41,7 @@ from lamplighter.ports import (
 from tests.crash_table.world import nothing_left
 from tests.fake_bot_api import OWNER_ID
 from tests.faults.hook import Passed
+from tests.faults.plan import Fault
 from tests.hex_ids import HexIds
 from tests.invariants import Expected, Jobs, Saved, Seen, SeenRequest, SeenTick, of
 from tests.job_oracle import due_times
@@ -51,7 +52,7 @@ from tests.service_table.scenarios import your_texts
 from tests.service_table.scripted_terminal import Frame
 from tests.service_table.world import is_new, native_id, sessions_by_text
 from tests.sim.call_faults import CallFaults
-from tests.sim.clock import START, SimClock
+from tests.sim.clock import START, SimClock, TrueClock
 from tests.sim.loop import LoopTime
 from tests.sim.stretch import (
     DAY_S,
@@ -63,19 +64,24 @@ from tests.sim.stretch import (
     tag_of,
 )
 from tests.sim.stretch_model import choose_for
+from tests.sim.time_faults import TimeFaults
 from tests.sim.you_at_terminal import Typed, YouAtTerminal
-from tests.sim_bot_api import SimBotApi, Update
+from tests.sim_bot_api import Asleep, Offline, Refusal, SimBotApi, Update
 from tests.store_reading import read_saved
 
 # How long each model call takes on the clock, so a run takes time.
 MODEL_S = 2.0
-# How long after a question closes you send a yes that is late.
-LATE_S = 60.0
+# How long after a question closes you send a yes that is late. It is
+# more than all the steps of the Mac's wall a plan may hold, three of at
+# most two minutes each, so the yes is late on the Mac's clock too.
+LATE_S = 10 * 60.0
 # How long the service may work after the last message and the last
 # question's close before the run is called stuck.
 WORK_S = 6 * 3600.0
 type Ending = Literal["killed", "stopped", "exited", "resumed", "quiet", "deadline"]
 _CLOSING = ("approval_answered", "approval_expired", "approval_superseded")
+# Telegram's error codes, by the plan's name for each.
+_CODES: dict[str, Literal[409, 429, 500]] = {"409": 409, "429": 429, "500": 500}
 
 
 @dataclass
@@ -90,8 +96,13 @@ class Outside:
     holds each failure of the outside world's own code, yours or the
     watcher's, which no caller awaits.
 
+    `clock` is the Mac's, which the service reads. `true_clock` is the
+    world's, which Telegram and you keep, and which a step of the Mac's
+    wall does not move.
+
     `faults` holds the plan's faults that a call meets, and which of them
-    are used up. `held` keeps, for each process in turn, the parts it was built with,
+    are used up, and `time_faults` its sleeps and steps still to play.
+    `held` keeps, for each process in turn, the parts it was built with,
     so none is freed and a test can tell them apart. `endings` says how
     each process ended. `safe` says the running process has shown the
     notice of safe mode. `down_s` is the time the service was down between
@@ -103,6 +114,7 @@ class Outside:
     config: Config
     time: LoopTime
     clock: SimClock
+    true_clock: TrueClock
     choose: Choose
     check_hashes: dict[str, str]
     occurrence: Callable[[JobResult], str]
@@ -117,6 +129,7 @@ class Outside:
         default_factory=list[tuple[ModelRequest, bool]]
     )
     faults: CallFaults = field(default_factory=lambda: CallFaults(()))
+    time_faults: TimeFaults = field(default_factory=lambda: TimeFaults(()))
     passed: list[Passed] = field(default_factory=list[Passed])
     ticks: list[SeenTick] = field(default_factory=list[SeenTick])
     answered: set[str] = field(default_factory=set[str])
@@ -182,6 +195,7 @@ def new_outside(stretch: Stretch, root: Path) -> Outside:
         config=config,
         time=time,
         clock=clock,
+        true_clock=TrueClock(clock),
         choose=choose_for(stretch),
         check_hashes=hashes,
         occurrence=lambda result: _occurrence_of(store, result),
@@ -198,14 +212,79 @@ def new_outside(stretch: Stretch, root: Path) -> Outside:
     return outside
 
 
-def give_twice(outside: Outside, text: str) -> None:
-    """Make Telegram give your message of `text` once more after it is confirmed."""
+def put_outside_faults(outside: Outside, faults: Sequence[Fault]) -> None:
+    """Set the plan's faults of Telegram and of the Mac's network in the world.
+
+    A message given twice, an error Telegram answers a call with, a while
+    the network is down, and a while the Mac sleeps, which breaks a poll
+    open across it. The faults a call of the service meets,
+    the hosted model's side of the network down among them, are played
+    through the run's `CallFaults` instead.
+    """
     api = outside.api
+    for fault in faults:
+        at = START + timedelta(seconds=fault.at)
+        if fault.kind == "twice":
+            _give_twice(api, str(fault.target))
+        elif fault.kind == "telegram":
+            wait = None if fault.size is None else int(fault.size)
+            api.refusals.append(Refusal(at, _CODES[str(fault.target)], wait))
+        elif fault.kind == "offline":
+            assert fault.size is not None and fault.target in ("refused", "silent")
+            api.offline.append(Offline(at, fault.size, fault.target))
+        elif fault.kind == "sleep":
+            assert fault.size is not None
+            api.asleep.append(Asleep(at, fault.size))
+
+
+def _give_twice(api: SimBotApi, text: str) -> None:
+    # Telegram gives your message of `text` once more after it is confirmed.
     found = [u for u in api.updates if u.body.get("message", {}).get("text") == text]
     assert len(found) == 1, f"{len(found)} messages say {text!r}"
     api.updates = [
         dataclasses.replace(u, twice=True) if u is found[0] else u for u in api.updates
     ]
+
+
+def barrier_from(outside: Outside, at_s: float) -> None:
+    """Send your last word at each place no sooner than `at_s` true seconds.
+
+    The barrier proves every message before it was handled, so it comes
+    once every fault of the world is past, which may be after the
+    stretch's end.
+    """
+    stretch = outside.stretch
+    moved = tuple(
+        dataclasses.replace(m, at_s=max(m.at_s, at_s)) for m in stretch.barrier
+    )
+    outside.stretch = dataclasses.replace(stretch, barrier=moved)
+    at = START + timedelta(seconds=at_s)
+    for message in stretch.barrier:
+        if message.place == "telegram":
+            outside.api.updates = [
+                _sent_at(u, at) if _says(u, message.text) else u
+                for u in outside.api.updates
+            ]
+        else:
+            outside.you.to_type = [
+                dataclasses.replace(t, at=max(t.at, at))
+                if t.frame.get("text") == message.text
+                else t
+                for t in outside.you.to_type
+            ]
+
+
+def _says(update: Update, text: str) -> bool:
+    return update.body.get("message", {}).get("text") == text
+
+
+def _sent_at(update: Update, at: datetime) -> Update:
+    # Your message, sent no sooner than `at`. The barrier is your last
+    # message, so it keeps its place among the updates.
+    if update.available_at >= at:
+        return update
+    update.body["message"]["date"] = int(at.timestamp())
+    return dataclasses.replace(update, available_at=at)
 
 
 def _with_checks(store: Path, stretch: Stretch) -> dict[str, str]:
@@ -286,7 +365,7 @@ def _taken(outside: Outside, body: dict[str, Any], message_id: int) -> None:
 
 
 def _answer_older(outside: Outside, tag: str, message_id: int) -> None:
-    now = outside.clock.now()
+    now = outside.true_clock.now()
     for sent in outside.waiting_answers.pop(tag, []):
         if sent.available_at > now:
             outside.api.answer_to(sent, message_id, now)
@@ -301,7 +380,7 @@ def _answer_on_telegram(
         return
     outside.answered.add(ask.approval_id)
     answer = _answer_of(outside.saved(), outside.stretch, ask.approval_id)
-    at = _when(answer, ask, outside.clock.now())
+    at = _when(answer, ask, outside.true_clock.now())
     if answer == "none" or at is None:
         return
     api = outside.api
@@ -316,7 +395,9 @@ def _answer_on_telegram(
 
 
 def _when(answer: Answer, ask: ApprovalAsk, now: datetime) -> datetime | None:
-    # When you answer: at once, or a while after the question closed.
+    # When you answer, on the true time `now`: at once, or a while after
+    # the question closed. It closes on the Mac's wall clock, which the
+    # plan's steps keep within LATE_S of the true time.
     if answer == "none":
         return None
     if answer != "late":
@@ -349,7 +430,7 @@ def _asked_at_terminal(outside: Outside, session_id: str, frame: Frame) -> list[
     ask = open_ones[0]
     outside.answered.add(ask.approval_id)
     answer = _answer_of(saved, outside.stretch, ask.approval_id)
-    at = _when(answer, ask, outside.clock.now())
+    at = _when(answer, ask, outside.true_clock.now())
     if at is None:
         return []
     session = None if session_id == outside.you.session_id else session_id
@@ -435,7 +516,7 @@ def is_quiet(outside: Outside) -> bool:
     supersedes it at its end.
     """
     api = outside.api
-    now = outside.clock.now()
+    now = outside.true_clock.now()
     # What needs no read of the store first: on most looks of a stretch, a
     # message of yours is still to come.
     if outside.you.to_type or any(u.available_at > now for u in api.updates):
@@ -468,7 +549,7 @@ def _ticked_to_now(outside: Outside) -> bool:
 
 
 def deadline(outside: Outside) -> datetime:
-    """Give the time past which a run still working is stuck.
+    """Give the true time past which a run still working is stuck.
 
     It is six hours after the last of your messages and of the questions'
     closes, so it moves on while questions are asked, and later by every
@@ -477,7 +558,7 @@ def deadline(outside: Outside) -> datetime:
     last = START + timedelta(seconds=outside.stretch.days * DAY_S)
     for message in outside.stretch.barrier:
         last = max(last, START + timedelta(seconds=message.at_s))
-    if outside.clock.now() < last:
+    if outside.true_clock.now() < last:
         # The deadline is at least six hours away whatever the questions
         # say, so the store is not read.
         return last + timedelta(seconds=WORK_S + outside.down_s)

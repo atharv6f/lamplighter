@@ -8,10 +8,13 @@ starts the job. So no trial of a side exists without its `start` row.
 A side is a settings file, or a stored config that runs where the settings
 file of `bench run` says. A plan names a stored config by its file, which
 ends `.json`, and a settings file never does: `bench plan` refuses one.
+
+A side whose `[screen]` is on runs while its screen is served on that
+side's own port, and a loose run set of the harness on the baseline's.
 """
 
 import dataclasses
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -47,7 +50,12 @@ from lamplighter.bench import (
     rule_hash,
     run_set,
 )
-from lamplighter.core import route_for
+from lamplighter.core import (
+    BASELINE_BENCH_PORT,
+    CANDIDATE_BENCH_PORT,
+    ScreenSettings,
+    route_for,
+)
 from lamplighter.ports import (
     DecisionBody,
     DecisionRow,
@@ -90,6 +98,12 @@ BASELINES: dict[str, JsonObject] = {
     },
 }
 _SIDES: tuple[Side, ...] = ("baseline", "candidate")
+# Each side's screen has a port of its own, so a side's trials find its
+# adapter there whatever the service serves.
+_SCREEN_PORTS: dict[Side, int] = {
+    "baseline": BASELINE_BENCH_PORT,
+    "candidate": CANDIDATE_BENCH_PORT,
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -172,13 +186,35 @@ async def run_loose(
     if isinstance(made, str):
         return parts.refuse(made)
     job, planned = made
-    found = await _whole(parts, job, planned, settings.config)
+    if harness != HARNESS:
+        # Harbor's own agents never read the settings, so never the screen.
+        return await _loose_run(parts, job, planned, settings.config, tasks, note)
+    fault = _screen_fault(parts, BASELINE_BENCH_PORT, settings.config.screen)
+    if fault is not None:
+        return parts.refuse(fault)
+    return await _screened(
+        parts,
+        BASELINE_BENCH_PORT,
+        settings.config.screen,
+        lambda: _loose_run(parts, job, planned, settings.config, tasks, note),
+    )
+
+
+async def _loose_run(
+    parts: BenchParts,
+    job: Job,
+    planned: RunSetPlan,
+    config: Config,
+    tasks: Sequence[str],
+    note: str,
+) -> int:
+    found = await _whole(parts, job, planned, config)
     if isinstance(found, int):
         return found
     if tasks:
         print("It ran on chosen tasks, so no row is written.", file=parts.out)
         return 0
-    ids = (planned.portable_config_id,) if harness == HARNESS else ()
+    ids = (planned.portable_config_id,) if planned.harness == HARNESS else ()
     return await _written(parts, job, *found, _Owner("", "", ids), note)
 
 
@@ -288,6 +324,10 @@ async def _side(
     copy = _checked_copy(parts, plan, side, settings_file, started)
     if isinstance(copy, str):
         return parts.refuse(copy)
+    port = _SCREEN_PORTS[side]
+    fault = _screen_fault(parts, port, copy.config.screen)
+    if fault is not None:
+        return parts.refuse(fault)
     if not started:
         start = StartRow(
             kind="start",
@@ -320,11 +360,36 @@ async def _side(
         GATE, body.tasks, body.task_set_hash, body.trials_per_task, body.split
     )
     job = _harness_job(parts, name, gate, copy, revision)
-    found = await _whole(parts, job, planned, copy.config)
-    if isinstance(found, int):
-        return found
-    owner = _Owner(plan.experiment, side, (planned_id,))
-    return await _written(parts, job, *found, owner, "")
+
+    async def run() -> int:
+        found = await _whole(parts, job, planned, copy.config)
+        if isinstance(found, int):
+            return found
+        owner = _Owner(plan.experiment, side, (planned_id,))
+        return await _written(parts, job, *found, owner, "")
+
+    return await _screened(parts, port, copy.config.screen, run)
+
+
+def _screen_fault(parts: BenchParts, port: int, screen: ScreenSettings) -> str | None:
+    # Checked before the run set starts, and for a side before its start
+    # row, so a screen that could not be served costs no trial.
+    return parts.screen_fault(port, screen) if screen.enabled else None
+
+
+async def _screened(
+    parts: BenchParts,
+    port: int,
+    screen: ScreenSettings,
+    run: Callable[[], Awaitable[int]],
+) -> int:
+    # A screen that is on is served for this run set alone, and stopped
+    # after it. One that cannot be served stops the run set before its
+    # first trial, since every trial would save its results unscreened.
+    if not screen.enabled:
+        return await run()
+    found = await parts.serve_screen(port, screen, run)
+    return parts.refuse(found.message) if isinstance(found, Failure) else found
 
 
 async def _whole(

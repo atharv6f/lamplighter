@@ -3,7 +3,9 @@
 A run gives one span for itself, one for each step, and under each step
 one for the model call and one for each tool call. A summary call is a
 step with its model call and no tool call. A run whose check ran gives a
-span for the check, under the run's. Each span becomes whole at the
+span for the check, under the run's. Each screening move gives one under
+the run's too, since it reads the results of one step before the next
+step's request, so it is part of neither. Each span becomes whole at the
 log position of the one event that ends what it describes, and it never
 changes after that. So a span may be sent as soon as it is whole.
 """
@@ -23,6 +25,7 @@ from lamplighter.core.event_types import (
     CONTEXT_TRIMMED,
     MODEL_REQUEST,
     MODEL_RESPONSE,
+    SCREEN_RESULT,
     TOOL_INTENT,
     TOOL_RESULT,
 )
@@ -49,7 +52,7 @@ from lamplighter.ports import (
 # The number of the rules in this file: which spans a run gives and what
 # each holds. A change to them needs a new number, so that new spans never
 # meet old ones in a store that keeps the first copy of an id.
-SPAN_LAYOUT = 3
+SPAN_LAYOUT = 4
 
 # A model name as a provider writes one. It keeps out a sentence, a line
 # break and the control characters a terminal acts on.
@@ -95,6 +98,7 @@ def spans_of_run(events: Sequence[Event]) -> tuple[WholeSpan, ...]:
     check = _check_span(run, events)
     if check is not None:
         step_spans.append(check)
+    step_spans.extend(_screen_spans(run, events))
     whole.extend(step_spans)
     ended = _run_span(run, events, steps, step_spans, marks)
     if ended is not None:
@@ -439,6 +443,52 @@ def _check_span(run: _RunFacts, events: Sequence[Event]) -> WholeSpan | None:
         attributes=attributes,
     )
     return WholeSpan(span, verdict.pos)
+
+
+def _screen_spans(run: _RunFacts, events: Sequence[Event]) -> list[WholeSpan]:
+    """Give a span for each screening move whose batch is followed by another event.
+
+    A move saves its results in one batch, and nothing else comes between
+    them. A reader of the log by position may get part of a batch, so the
+    span is whole only at the next event, when every result is in.
+    """
+    made: list[WholeSpan] = []
+    batch: list[Event] = []
+    for event in events:
+        if event.type == SCREEN_RESULT:
+            batch.append(event)
+            continue
+        if batch:
+            made.append(_screen_span(run, batch, event.pos))
+            batch = []
+    return made
+
+
+def _screen_span(run: _RunFacts, batch: Sequence[Event], pos: int) -> WholeSpan:
+    first = batch[0]
+    start, end = _timed(_ms(first.at), first.duration_ms, None)
+    outcomes = [_text(event.payload, "outcome") for event in batch]
+    attributes: dict[str, JsonValue] = {
+        **run.common,
+        names.SEQ: first.seq,
+        names.SCREEN_RESULTS: len(batch),
+        names.SCREEN_WINDOWS: sum(_whole(e.payload, "windows") or 0 for e in batch),
+        names.SCREEN_HITS: outcomes.count("hit"),
+        names.SCREEN_UNSCREENED: outcomes.count("unscreened"),
+        names.SCREEN_DURATION_MS: end - start,
+    }
+    span = Span(
+        trace_id=run.trace_id,
+        span_id=run.span_for("screen", first),
+        parent_id=run.span_id,
+        name=names.SCREEN_SPAN,
+        kind="screen",
+        start_ms=start,
+        duration_ms=end - start,
+        error=None,
+        attributes=attributes,
+    )
+    return WholeSpan(span, pos)
 
 
 def _check_attributes(verdict: Event) -> dict[str, JsonValue]:

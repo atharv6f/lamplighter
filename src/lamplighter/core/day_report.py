@@ -28,6 +28,7 @@ from lamplighter.core.event_types import (
     CONTEXT_TRIMMED,
     MODEL_REQUEST,
     MODEL_RESPONSE,
+    SCREEN_RESULT,
     TOOL_INTENT,
     TOOL_RESULT,
 )
@@ -39,6 +40,7 @@ from lamplighter.core.saved_facts import (
     token_counts,
     tool_error,
 )
+from lamplighter.core.screen_report import ScreenDay
 from lamplighter.core.vetted_name import reply_tool_calls, vetted_tool_name
 from lamplighter.ports import RUN_END, RUN_STARTED, Event, JsonObject
 
@@ -276,6 +278,7 @@ class DayReport:
         self._context: Counter[str] = Counter()
         self._questions = _Questions()
         self._checks = _Checks(audit)
+        self._screen = ScreenDay()
         self._connectors = _ConnectorCalls()
 
     def count(self, event: Event) -> None:
@@ -292,14 +295,21 @@ class DayReport:
             self._connectors.intended(event)
         elif event.type == RUN_END:
             self._run_end(event, today)
-        elif event.type == APPROVAL_ASKED and today:
-            self._questions.asked(event)
         elif event.type in (APPROVAL_ANSWERED, APPROVAL_EXPIRED, APPROVAL_SUPERSEDED):
             self._questions.closed(event)
-        elif event.type == CHECK_VERDICT and today:
-            self._checks.judged(event)
+        elif today:
+            self._count_today(event)
         if today and event.type in (CONTEXT_TRIMMED, COMPACTION, CONTEXT_TOO_LARGE):
             self._context[event.type] += 1
+
+    def _count_today(self, event: Event) -> None:
+        # These count only on the day they happen.
+        if event.type == APPROVAL_ASKED:
+            self._questions.asked(event)
+        elif event.type == CHECK_VERDICT:
+            self._checks.judged(event)
+        elif event.type == SCREEN_RESULT:
+            self._screen.count(event)
 
     def lines(self) -> list[str]:
         """Give the report of the day, as counted so far, one line each."""
@@ -329,6 +339,7 @@ class DayReport:
         lines += _section("Errors by kind", errors)
         lines += self._questions.lines()
         lines += self._checks.lines()
+        lines += self._screen.lines()
         lines += _section("Runs", self._run_lines)
         return lines
 

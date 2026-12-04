@@ -2,14 +2,18 @@
 
 import asyncio
 import hashlib
+import json
 import os
+import sqlite3
 from pathlib import Path
 
 import pytest
 
 from lamplighter.adapters import FileBlobStore, SystemClock
 from lamplighter.adapters.sqlite import SqliteEffectLedger, SqliteEventLog
+from lamplighter.app import main as main_module
 from lamplighter.app.main import main
+from lamplighter.app.single_instance import lock_store
 from lamplighter.ports import (
     Begun,
     BlobHandle,
@@ -24,6 +28,7 @@ from lamplighter.ports import (
 from tests.builtin_kit import tools_on
 from tests.sqlite.helpers import AT, note, opened
 from tests.store_samples import TIMED_OUT, action
+from tests.test_screen_sweep import adapter, dataset
 
 SETTINGS = Path(__file__).parents[1] / "lamplighter.toml"
 
@@ -259,3 +264,79 @@ def test_export_says_which_copied_files_the_store_lost(
         "1 files a command's copy listed were no longer in the store, so they"
         " are not in the export" in capsys.readouterr().out
     )
+
+
+def screen_with_dataset(tmp_path: Path, screen: Path) -> Path:
+    """The made-up screen, with one dataset that holds sess-a, read from the store."""
+    dataset(screen, "1" * 64, ["sess-a"], store=str((tmp_path / "store").resolve()))
+    adapter(screen, "a" * 64, "1" * 64)
+    return screen
+
+
+def test_delete_sweeps_the_screen_s_datasets_that_held_the_session(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], screen_home: Path
+) -> None:
+    make_store(tmp_path)
+    screen = screen_with_dataset(tmp_path, screen_home)
+    out = tmp_path / "copy"
+    assert store_command(tmp_path, "delete", "sess-a", "--export-to", str(out)) == 0
+    assert list((screen / "datasets").iterdir()) == []
+    stale = json.loads((screen / "adapters" / ("a" * 64) / "manifest.json").read_text())
+    assert stale["stale_why"] == "The session sess-a is no longer in your store."
+
+
+def test_delete_with_no_screen_makes_no_screen_folder(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], screen_home: Path
+) -> None:
+    make_store(tmp_path)
+    out = tmp_path / "copy"
+    assert store_command(tmp_path, "delete", "sess-a", "--export-to", str(out)) == 0
+    assert not screen_home.exists()
+
+
+def test_delete_leaves_the_screen_to_a_screen_command_that_holds_its_lock(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], screen_home: Path
+) -> None:
+    make_store(tmp_path)
+    screen = screen_with_dataset(tmp_path, screen_home)
+    held = lock_store(screen)
+    assert held is not None
+    out = tmp_path / "copy"
+    assert store_command(tmp_path, "delete", "sess-a", "--export-to", str(out)) == 0
+    assert "swept at the start of the next one" in capsys.readouterr().out
+    assert [p.name for p in (screen / "datasets").iterdir()] == ["1" * 64]
+    os.close(held)
+
+
+def test_a_sweep_that_fails_after_a_delete_says_so(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], screen_home: Path
+) -> None:
+    make_store(tmp_path)
+    other = dataset(screen_home, "2" * 64, ["sess-a"], store="/made-up/other-store")
+    out = tmp_path / "copy"
+    assert store_command(tmp_path, "delete", "sess-a", "--export-to", str(out)) == 1
+    said = capsys.readouterr()
+    assert "Deleted session sess-a" in said.out
+    assert said.err.startswith(
+        f"The screen's datasets were not swept: The dataset {other.name} was read"
+    )
+
+
+def test_delete_sweeps_even_when_a_step_after_its_commit_fails(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    screen_home: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    make_store(tmp_path)
+    screen = screen_with_dataset(tmp_path, screen_home)
+    refused = Failure("unavailable", "none", "A made-up failure after the commit.", "t")
+
+    def running(connection: sqlite3.Connection) -> Failure:
+        return refused
+
+    monkeypatch.setattr(main_module, "sessions_running", running)
+    out = tmp_path / "copy"
+    assert store_command(tmp_path, "delete", "sess-a", "--export-to", str(out)) == 1
+    assert "A made-up failure after the commit." in capsys.readouterr().err
+    assert list((screen / "datasets").iterdir()) == []

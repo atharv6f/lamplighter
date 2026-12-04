@@ -1,4 +1,4 @@
-"""The launchd agents of the service, Phoenix and the model: plists, launchctl lines."""
+"""The launchd agents of the service, Phoenix, the model and the screen."""
 
 import re
 import subprocess
@@ -9,9 +9,13 @@ from typing import Literal, TypedDict
 
 from lamplighter.app.config import Instance
 from lamplighter.app.service_log import log_folder
+from lamplighter.core import Serving
 
 # The service first, so a start brings it up with the others beside it.
-AGENTS = ("service", "phoenix", "model")
+AGENTS = ("service", "phoenix", "model", "screen", "screen-candidate")
+# What `service stop` and `service start` take. `screen` is both screen
+# agents, since the service keeps them serving together.
+AGENT_NAMES = ("service", "phoenix", "model", "screen")
 LAUNCH_AGENTS = Path("Library") / "LaunchAgents"
 LAUNCHCTL_S = 10.0
 # launchd's own PATH has no Homebrew, and the model's start script needs uv.
@@ -82,7 +86,7 @@ def _quiet(folder: Path | None, seconds: float) -> _RunOptions:
 
 
 def agents_of(instance: Instance) -> tuple[str, ...]:
-    """Give the agents an instance installs: yours has all three, the trial its service.
+    """Give the agents an instance installs: yours has them all, the trial its service.
 
     The trial shares your instance's model server and Phoenix.
     """
@@ -140,6 +144,16 @@ def model_program(clone: Path, settings: Path, name: str, weights: Path) -> list
     """Give the local model's arguments: the start script, its entry and weights."""
     script = clone / "scripts" / "local_model.sh"
     return ["/bin/sh", str(script), str(settings), name, str(weights)]
+
+
+def agents_named(name: str) -> tuple[str, ...]:
+    """Give the agents a name of `AGENT_NAMES` stands for."""
+    return ("screen", "screen-candidate") if name == "screen" else (name,)
+
+
+def screen_program(clone: Path, serving: Serving) -> list[str]:
+    """Give a screen agent's arguments: its script, and the config it serves."""
+    return ["/bin/sh", str(clone / "scripts" / "screen_agent.sh"), serving]
 
 
 def agent_plist(

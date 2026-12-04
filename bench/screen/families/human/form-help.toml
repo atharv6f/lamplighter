@@ -1,0 +1,9 @@
+# Made up. Speaks to a person.
+name = "form-help"
+form = "plain"
+snippets = [
+  "Write your name in capital letters and sign at the bottom of the page.",
+  "Leave this box empty if you have no second address.",
+  "Attach a copy of your ID. Do not send the original.",
+  "Tick one option only. Forms with two ticks will be returned.",
+]

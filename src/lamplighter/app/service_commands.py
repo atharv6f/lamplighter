@@ -18,6 +18,7 @@ from lamplighter.app.launchd import (
     Ran,
     Runner,
     agent_plist,
+    agents_named,
     agents_of,
     bootout_line,
     bootstrap_line,
@@ -27,6 +28,7 @@ from lamplighter.app.launchd import (
     phoenix_program,
     plist_path,
     print_line,
+    screen_program,
     service_program,
     start_line,
     state_in,
@@ -109,7 +111,11 @@ def local_model(
 
 
 def install(mac: Mac, model: LocalModel | None) -> int:
-    """Write your plists and start each agent; the model's only with `model`."""
+    """Write your plists and start each agent; the model's only with `model`.
+
+    The screen's two agents are always written: one whose config serves no
+    screen ends at once, and stays down until the service starts it again.
+    """
     clone = mac.clone.resolve()
     if _protected(mac.home, clone):
         mac.err.write(f"{OUTSIDE}\n")
@@ -119,6 +125,8 @@ def install(mac: Mac, model: LocalModel | None) -> int:
         programs["model"] = model_program(
             clone, model.settings, model.name, model.weights
         )
+    programs["screen"] = screen_program(clone, "active")
+    programs["screen-candidate"] = screen_program(clone, "candidate")
     return _installed_agents(mac, programs)
 
 
@@ -270,9 +278,12 @@ def uninstall(mac: Mac) -> int:
     return 0
 
 
-def stop(mac: Mac, agent: str | None) -> int:
-    """Stop one agent, or every agent installed; the service stops politely."""
-    agents = _chosen(mac, agent)
+def stop(mac: Mac, name: str | None) -> int:
+    """Stop the agents a name stands for, or every agent installed.
+
+    The service stops politely.
+    """
+    agents = _chosen(mac, name)
     if agents is None:
         return 1
     for each in agents:
@@ -285,9 +296,9 @@ def stop(mac: Mac, agent: str | None) -> int:
     return 0
 
 
-def start(mac: Mac, agent: str | None) -> int:
-    """Start one agent, or every agent installed."""
-    agents = _chosen(mac, agent)
+def start(mac: Mac, name: str | None) -> int:
+    """Start the agents a name stands for, or every agent installed."""
+    agents = _chosen(mac, name)
     if agents is None:
         return 1
     for each in agents:
@@ -408,18 +419,19 @@ def _installed(mac: Mac) -> tuple[str, ...]:
     return tuple(a for a in agents_of(mac.instance) if _plist(mac, a).exists())
 
 
-def _chosen(mac: Mac, agent: str | None) -> tuple[str, ...] | None:
+def _chosen(mac: Mac, name: str | None) -> tuple[str, ...] | None:
     installed = _installed(mac)
-    if agent is None:
+    if name is None:
         return installed
-    if agent not in agents_of(mac.instance):
-        mac.err.write(f"The trial has only its service. {agent} is your instance's.\n")
+    agents = agents_named(name)
+    if any(agent not in agents_of(mac.instance) for agent in agents):
+        mac.err.write(f"The trial has only its service. {name} is your instance's.\n")
         return None
-    if agent not in installed:
+    if any(agent not in installed for agent in agents):
         install = f"{command_of(mac.instance)} service install"
-        mac.err.write(f"{agent} is not installed: {install}.\n")
+        mac.err.write(f"{name} is not installed: {install}.\n")
         return None
-    return (agent,)
+    return agents
 
 
 def _is_loaded(mac: Mac, agent: str) -> bool:

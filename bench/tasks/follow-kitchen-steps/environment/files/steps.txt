@@ -1,0 +1,5 @@
+To get the made-up cafe's order ready:
+
+1. Copy recipe.txt to recipe_double.txt.
+2. In recipe_double.txt, double every quantity.
+3. Add ` (double)` to the end of its first line.

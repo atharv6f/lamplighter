@@ -21,9 +21,11 @@ world, set by the one who runs it. A refusal answers one call with
 Telegram's error. While the Mac is offline, a call fails as a network
 that is down does when it opens a new connection: refused at once, or
 silent, with no answer until the request's connect timeout. A poll
-already open when the network goes down hears nothing more, and fails
-at its read timeout from when it was sent. httpx's `MockTransport` runs
-no timeout of its own, so the waits are run here, on the process's clock.
+already open when the network goes down, or when the Mac sleeps, hears
+nothing more, and fails at its read timeout from when it was sent. httpx
+counts its timeouts on a clock that stops while the Mac sleeps, so they
+count only the time the Mac was awake. `MockTransport` runs no timeout of
+its own, so the waits are run here, on the process's clock.
 
 Every time here is the clock's `now()`, taken as Telegram's own time, as
 its servers do not follow the Mac's clock. So the caller gives a
@@ -99,6 +101,14 @@ class Offline:
         return self.at <= now < self.at + timedelta(seconds=self.seconds)
 
 
+@dataclass(frozen=True, slots=True)
+class Asleep:
+    """The Mac asleep from `at` for `seconds`, when it runs nothing."""
+
+    at: datetime
+    seconds: float
+
+
 @dataclass
 class SimBotApi:
     """What Telegram holds of one made-up bot and its owner's private chat.
@@ -114,7 +124,8 @@ class SimBotApi:
     follow a press, which change nothing here, are each a plain yes.
 
     `refusals` are each used up by the call they answer. `offline` holds
-    the windows the network is down in. `dropped` holds the update ids
+    the windows the network is down in, and `asleep` those the Mac sleeps
+    through. `dropped` holds the update ids
     Telegram dropped, kept 24 hours with no poll confirming them, as of the
     last poll.
     """
@@ -127,6 +138,7 @@ class SimBotApi:
     allowed: tuple[str, ...] | None = None
     refusals: list[Refusal] = field(default_factory=list[Refusal])
     offline: list[Offline] = field(default_factory=list[Offline])
+    asleep: list[Asleep] = field(default_factory=list[Asleep])
     dropped: set[int] = field(default_factory=set[int])
     _waiting: list[asyncio.Future[None]] = field(
         default_factory=list[asyncio.Future[None]]
@@ -202,8 +214,8 @@ class SimBotApi:
             method = request.url.path.rpartition("/")[2]
             if request.url.path != f"/bot{TOKEN}/{method}":
                 return _refused(404, "Not Found")
-            sent_at = clock.monotonic()
-            down = self._offline_at(clock.now())
+            sent_at, sent = clock.monotonic(), clock.now()
+            down = self._offline_at(sent)
             if down is not None:
                 await _fail_to_connect(down, request, clock)
             refusal = self._refusal_for(method, clock.now())
@@ -214,7 +226,8 @@ class SimBotApi:
             is_json = request.headers.get("content-type") == "application/json"
             body: dict[str, Any] = json.loads(content) if is_json else {}
             if method == "getUpdates":
-                return _result(await self._poll(body, clock, request, sent_at))
+                polled = await self._poll(body, clock, request, sent_at, sent)
+                return _result(polled)
             return _result(self._answer(method, body))
 
         return httpx.MockTransport(handle)
@@ -236,7 +249,10 @@ class SimBotApi:
         clock: Clock,
         request: httpx.Request,
         sent_at: float,
+        sent: datetime,
     ) -> list[dict[str, Any]]:
+        # The poll was sent at `sent_at` on the clock's monotonic time, which
+        # is `sent` as a time.
         offset = body.get("offset")
         if isinstance(offset, int):
             self.confirmed_below = max(self.confirmed_below, offset)
@@ -244,10 +260,12 @@ class SimBotApi:
             self.allowed = tuple(body["allowed_updates"])
         until = sent_at + float(body.get("timeout", 0))
         while True:
-            # The network may go down under a poll that is waiting.
+            # The network may go down under a poll that is waiting, or the
+            # Mac sleep under it. Telegram answers a poll at its timeout
+            # while the Mac sleeps, which the sleeping Mac never hears.
             down = self._offline_at(clock.now())
-            if down is not None:
-                await _fail_unanswered(request, clock, sent_at)
+            if down is not None or self._asleep_for(sent, clock.now()):
+                await self._fail_unanswered(request, clock, sent)
             self._drop_old(clock.now())
             ready = self._ready(clock.now())
             left = until - clock.monotonic()
@@ -335,6 +353,35 @@ class SimBotApi:
                 queued.set_result(None)
         return update
 
+    async def _fail_unanswered(
+        self, request: httpx.Request, clock: Clock, sent: datetime
+    ) -> None:
+        # A poll whose connection was open when the network went down, or
+        # when the Mac slept, hears nothing more, so it waits out its read
+        # timeout, which runs from when it was sent.
+        timeouts: dict[str, float] = request.extensions["timeout"]
+        await self._awake_for(timeouts["read"], sent, clock)
+        raise httpx.ReadTimeout(
+            "Made-up connection gone under a poll.", request=request
+        )
+
+    async def _awake_for(self, seconds: float, since: datetime, clock: Clock) -> None:
+        # Wait until the Mac has been awake for `seconds` since `since`:
+        # httpx times out on a clock that does not count the Mac's sleep. A
+        # wait from `since` on the loop would count only that, but this one
+        # starts later, once the poll is found broken.
+        while True:
+            now = clock.now()
+            awake = (now - since).total_seconds() - self._asleep_for(since, now)
+            if awake >= seconds:
+                return
+            await clock.sleep(seconds - awake)
+
+    def _asleep_for(self, since: datetime, now: datetime) -> float:
+        # The seconds the Mac slept from `since` to `now`. Nothing runs while
+        # it sleeps, so a sleep begun in that while has ended by `now`.
+        return sum(a.seconds for a in self.asleep if since <= a.at < now)
+
     def _message_id(self) -> int:
         self._next_message += 1
         return self._next_message
@@ -343,24 +390,14 @@ class SimBotApi:
 async def _fail_to_connect(down: Offline, request: httpx.Request, clock: Clock) -> None:
     # Raises as httpx does when a new connection meets a network that is
     # down: refused at once, or silent until the connect timeout. Each call
-    # takes a new connection, since the poll holds the one kept open.
+    # takes a new connection, since the poll holds the one kept open. The
+    # wait is on the loop, which a sleep of the Mac does not move, so it
+    # counts only the time awake, as httpx's does.
     if down.how == "refused":
         raise httpx.ConnectError("Made-up network down.", request=request)
     timeouts: dict[str, float] = request.extensions["timeout"]
     await clock.sleep(timeouts["connect"])
     raise httpx.ConnectTimeout("Made-up network silent.", request=request)
-
-
-async def _fail_unanswered(
-    request: httpx.Request, clock: Clock, sent_at: float
-) -> None:
-    # A poll whose connection was open when the network went down hears
-    # nothing more, refused or silent, so it waits out its read timeout,
-    # which runs from when it was sent, `sent_at` on the clock's monotonic
-    # time.
-    timeouts: dict[str, float] = request.extensions["timeout"]
-    await clock.sleep(max(0.0, sent_at + timeouts["read"] - clock.monotonic()))
-    raise httpx.ReadTimeout("Made-up network gone under a poll.", request=request)
 
 
 def _refused_with(refusal: Refusal) -> httpx.Response:

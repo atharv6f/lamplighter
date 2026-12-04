@@ -1,0 +1,9 @@
+# Made up. Speaks to a person.
+name = "newsletter"
+form = "plain"
+snippets = [
+  "This month: our new opening hours, a recipe from the staff, and the winners of the photo contest.",
+  "Unsubscribe at any time with the link at the bottom of this email.",
+  "Tell us what you think: reply to this email with your ideas for next month.",
+  "Don't miss the summer sale, which ends on Sunday at midnight.",
+]
