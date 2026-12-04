@@ -16,7 +16,9 @@ from lamplighter.adapters.sqlite import (
     SqliteOutbox,
     open_database,
 )
-from lamplighter.core import Reply, RunSpec, TurnEnd, run_turn
+from lamplighter.core import Reply, RunSpec, TurnEnd, prompt_limit, run_turn
+from lamplighter.core.context_build import built_under
+from lamplighter.core.prompt_front import Front
 from lamplighter.ports import (
     DeliveryReceipt,
     Event,
@@ -58,6 +60,7 @@ from tests.run_history import (
     inbound,
     stop,
 )
+from tests.stub_tools import StubTools
 from tests.waiting_clock import JumpingClock
 
 QUESTION = "What time is it, and can you wait two seconds?"
@@ -130,13 +133,30 @@ MESSAGE_ID = inbound_event_id("terminal", "n1")
 UNKNOWN_TEXT = "There is no tool named weather. The tools are: current_time, wait."
 
 
+# What the plain run's history is shown under: the stub tools, the
+# made-up system texts, the settings and the one model's limit.
+PLAIN_UNDER = built_under(
+    Front(
+        tuple(entry.spec for entry in StubTools(JumpingClock()).list_tools()),
+        SPEC.system_texts,
+    ),
+    SPEC.context,
+    prompt_limit(
+        SPEC.models[0].profile.window,
+        SPEC.model_max_output,
+        SPEC.context.max_prompt_tokens,
+    ),
+)
+
+
 def asked(size_bytes: int, estimate: int) -> dict[str, object]:
-    """A request as the model step saves it, with its size and estimate."""
+    """A request as the model step saves it, with its hash, size and estimate."""
     return {
         "deadline_ms": 600_000,
         "model_name": MODEL_NAME,
         "model": PROFILE.model,
         "provider": PROFILE.adapter,
+        "built_under": PLAIN_UNDER,
         "size_bytes": size_bytes,
         "estimate": estimate,
         "blobs": [],

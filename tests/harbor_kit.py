@@ -25,7 +25,8 @@ from tests.container_kit import command_user
 from tests.test_bench_trial import quick_settings
 
 HARBOR = REPO_ROOT / "bench" / "harbor"
-TASKS = REPO_ROOT / "tests" / "harbor_tasks"
+TASK_FOLDER = "tests/harbor_tasks"
+TASKS = REPO_ROOT / TASK_FOLDER
 SHARED_FOLDER = "harbor_shim.environment:SharedFolderDocker"
 HARNESS_AGENT = "harbor_shim.agent:HarnessAgent"
 REFERENCE_AGENT = "harbor_shim.reference:ReferenceAsCommandUser"
@@ -39,7 +40,7 @@ def harbor_paths(bench: Path, agent_class: str = HARNESS_AGENT) -> HarborPaths:
     return HarborPaths(
         start_script=HARBOR / "start.sh",
         bench=bench,
-        tasks=TASKS,
+        checkout=REPO_ROOT,
         compose=HARBOR / "no_network.yaml",
         agent_class=agent_class,
         reference_class=REFERENCE_AGENT,
@@ -67,7 +68,7 @@ def harness_job(bench: Path, run_set: str, task: str, attempts: int = 1) -> Job:
         code_revision=code_revision(REPO_ROOT),
         run_as=command_user(),
     )
-    return Job(run_set, (task,), attempts, 2, False, agent)
+    return Job(run_set, (task,), attempts, 2, False, agent, TASK_FOLDER)
 
 
 def child_run(paths: HarborPaths, job: Job) -> subprocess.Popen[bytes]:
