@@ -28,6 +28,7 @@ from lamplighter.core import (
     RunSpec,
     WakePages,
     first_reading,
+    job_ask,
     job_inbound,
     job_of,
     narrowed_sets,
@@ -44,9 +45,11 @@ from lamplighter.ports import (
     MISSING_CHECK,
     CheckRef,
     Clock,
+    CodingJobLimits,
     EventLog,
     Failure,
     HealthCheck,
+    Inbound,
     Inbox,
     JobLedger,
     JobLimits,
@@ -54,6 +57,7 @@ from lamplighter.ports import (
     Outbound,
     Outbox,
     ScheduledJob,
+    WorkspaceInfo,
     config_record_id,
     job_notice_out_id,
     utc_text,
@@ -82,6 +86,11 @@ REFUSAL_REASONS = (
 _log = logging.getLogger(__name__)
 
 
+async def _no_workspaces() -> tuple[WorkspaceInfo, ...]:
+    # With coding off no copy was ever made.
+    return ()
+
+
 @dataclass(frozen=True)
 class JobParts:
     """What the jobs are read from, written to and started through.
@@ -93,7 +102,8 @@ class JobParts:
     the sender once a tick has put work in. `rehearse(row)` puts the rehearsal
     of an occurrence whose run starts, when one is wanted. `connectors`
     gives the connectors the service's chats hold now, none until its
-    tools are built.
+    tools are built. `workspaces()` lists every copy, discarded ones too,
+    none while coding is off, for the copy a coding job asks for.
     """
 
     folder: Path
@@ -108,6 +118,9 @@ class JobParts:
     wake: Callable[[], None]
     rehearse: Callable[[OccurrenceRow], Awaitable[Failure | None]]
     connectors: Callable[[], Connectors] = Connectors
+    workspaces: Callable[[], Awaitable[tuple[WorkspaceInfo, ...] | Failure]] = (
+        _no_workspaces
+    )
 
 
 class JobTicker:
@@ -291,8 +304,21 @@ class JobTicker:
         rehearsed = await parts.rehearse(row)
         if rehearsed is not None:
             return rehearsed
-        accepted = await parts.inbox.accept(job_inbound(row))
+        brief = await self._brief(row, job)
+        if isinstance(brief, Failure):
+            return brief
+        accepted = await parts.inbox.accept(brief)
         return accepted if isinstance(accepted, Failure) else None
+
+    async def _brief(self, row: OccurrenceRow, job: ScheduledJob) -> Inbound | Failure:
+        # A coding job's brief asks for the job's copy, which the list of
+        # copies gives the generation of.
+        if job.code is None:
+            return job_inbound(row, None)
+        workspaces = await self._parts.workspaces()
+        if isinstance(workspaces, Failure):
+            return workspaces
+        return job_inbound(row, job_ask(job, workspaces))
 
     async def _refusal(self, job: ScheduledJob) -> tuple[str, str] | Failure | None:
         # The reason a job may not start now, and the words that say why.
@@ -322,16 +348,19 @@ class JobTicker:
         self, job: ScheduledJob, connectors: Connectors
     ) -> tuple[str, str] | None:
         # Each sign-in must hold through the run: its own seconds from now,
-        # as the run settings cap them, and one wait for your yes, which
-        # its seconds do not count. A run that waits on several questions
-        # may outlast that, and a call then that finds the sign-in ended
-        # says so in its result. One the service could not reach now may
-        # answer by the call, so the job starts; only one that needs you
-        # stops it.
+        # as the run settings cap them, or `[code]`'s for a coding job as
+        # in `job_settings`, and one wait for your yes, which its seconds
+        # do not count. A run that waits on several questions may outlast
+        # that, and a call then that finds the sign-in ended says so in its
+        # result. One the service could not reach now may answer by the
+        # call, so the job starts; only one that needs you stops it.
         broker = connectors.broker
         if broker is None:
             return None
-        seconds = min(job.max_seconds, self._parts.limits.max_seconds)
+        limits = self._parts.limits
+        coding = None if job.code is None else limits.coding
+        bound = limits.max_seconds if coding is None else coding.max_seconds
+        seconds = min(job.max_seconds, bound)
         wait = timedelta(seconds=seconds, hours=job.wait_hours)
         until = self._parts.clock.now() + wait
         servers = sorted({server_of(tool) for tool in job.connector_tools})
@@ -444,9 +473,20 @@ def _local_minute(at: str, zone: str) -> str:
 
 
 def run_limits(config: Config) -> JobLimits:
-    """Give the run settings' limits, which a job's own budgets may not pass."""
+    """Give the limits a job's own budgets may not pass, and what it may code in.
+
+    A job that codes is bounded by `[code]`'s limits, one that does not by
+    the run settings'.
+    """
     run = config.run
-    return JobLimits(run.max_steps, run.max_seconds, run.max_micro_dollars)
+    code = config.code
+    coding = None
+    if code is not None:
+        repos = tuple(repo.name for repo in code.repos)
+        coding = CodingJobLimits(
+            repos, code.max_steps, code.max_seconds, code.max_micro_dollars
+        )
+    return JobLimits(run.max_steps, run.max_seconds, run.max_micro_dollars, coding)
 
 
 def job_settings(config: Config, row: OccurrenceRow) -> Config:
@@ -454,8 +494,9 @@ def job_settings(config: Config, row: OccurrenceRow) -> Config:
 
     The job is the one its row holds, as it was when the row was written,
     so a change to the jobs file never changes a run already claimed. A
-    budget is never above the run setting in force: the row holds the
-    setting of when it was written, which may since have been lowered.
+    budget is never above the run setting in force, or `[code]`'s for a
+    coding job: the row holds the setting of when it was written, which
+    may since have been lowered.
     The wait is in the config id, as every run setting is. The portable id
     stays the given config's. A job's run starts no sub-run: its check
     and its repairs see only the changes of the job's own session, so a
@@ -463,11 +504,15 @@ def job_settings(config: Config, row: OccurrenceRow) -> Config:
     """
     job, _ = job_of(row)
     limits = config.run
+    # A coding job's budgets are bounded by `[code]`'s, which its run in
+    # the copy keeps in place of the run settings'.
+    code = config.code
+    bound = limits if job.code is None or code is None else code
     run = dataclasses.replace(
         limits,
-        max_steps=min(job.max_steps, limits.max_steps),
-        max_seconds=min(job.max_seconds, limits.max_seconds),
-        max_micro_dollars=min(job.max_micro_dollars, limits.max_micro_dollars),
+        max_steps=min(job.max_steps, bound.max_steps),
+        max_seconds=min(job.max_seconds, bound.max_seconds),
+        max_micro_dollars=min(job.max_micro_dollars, bound.max_micro_dollars),
     )
     policy = dataclasses.replace(config.policy, approval_minutes=job.wait_hours * 60)
     sub_runs = dataclasses.replace(config.sub_runs, max_per_run=0)

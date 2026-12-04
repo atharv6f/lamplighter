@@ -11,10 +11,13 @@ from lamplighter.core.review_text import PULL_REQUEST_READ, review_text
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.sub_run_kinds import EXPLORE
 from lamplighter.ports import (
+    CheckRef,
     JsonObject,
     PullAsk,
     TestRules,
     WorkspaceHandle,
+    check_id_of_tests,
+    rules_hash,
     saved_json,
 )
 
@@ -87,6 +90,30 @@ def coding_spec(
     Mac, as the work folder is, so it is in the full id alone.
     """
     return _in_copy(spec, handle, rules, limits, wall, coding_text(handle, rules))
+
+
+def job_coding_spec(
+    spec: RunSpec,
+    handle: WorkspaceHandle,
+    rules: TestRules,
+    limits: CodingLimits,
+    wall: JsonObject,
+) -> RunSpec:
+    """Give the spec of a coding job's run in its copy. Pure.
+
+    It is a coding run's, as `coding_spec` gives it, with the job's own
+    budgets where they are lower than `[code]`'s, and it is judged by the
+    repository's tests, under the rules' hash of now. `spec` is the job's,
+    which keeps the job's repairs.
+    """
+    own = CodingLimits(
+        max_steps=min(spec.max_steps, limits.max_steps),
+        max_seconds=min(spec.max_seconds, limits.max_seconds),
+        max_tokens=limits.max_tokens,
+        max_micro_dollars=min(spec.max_micro_dollars, limits.max_micro_dollars),
+    )
+    check = CheckRef(check_id_of_tests(rules.repo), rules_hash(rules))
+    return dataclasses.replace(coding_spec(spec, handle, rules, own, wall), check=check)
 
 
 def review_spec(

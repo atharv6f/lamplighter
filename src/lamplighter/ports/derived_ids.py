@@ -128,6 +128,23 @@ def session_workspace_id(session_id: str) -> str:
     return "w" + _hash(["workspace", "session", session_id])[:16]
 
 
+def job_workspace_id(
+    job_id: str, repo: str, base: str | None, private: bool, generation: int
+) -> str:
+    """Give the id of the copy a coding job's occurrences work in.
+
+    It is in the form `session_workspace_id` gives. It is worked out from
+    the job, its repository, its base as the jobs file writes it, its
+    privacy and its generation, the number of the job's copies discarded
+    so far. So every occurrence of one job shares a copy, a private job
+    and a cloud one never do, and a discard or a change of repository,
+    base or privacy gives the next occurrence a new one.
+    """
+    place = "private" if private else "cloud"
+    key = ["workspace", "job", job_id, repo, base or "", place, generation]
+    return "w" + _hash(key)[:16]
+
+
 def turned_away_out_id(session_id: str, channel: str, native_id: str) -> str:
     """Give the id of the notice that a closed session did not read a message.
 

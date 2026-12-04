@@ -9,15 +9,13 @@ import asyncio
 from lamplighter.ports import (
     CheckVerdict,
     Failure,
-    Snapshot,
-    TestJob,
     TestRules,
     TestRunner,
     TestsOnTree,
     ToolResult,
     Workspace,
     footer_result,
-    is_python_path,
+    test_job_of,
     verdict_before_tests,
     verdict_on_tests,
 )
@@ -45,23 +43,11 @@ async def run_tests(
     before = verdict_before_tests(snapshot, rules, base)
     if before is not None:
         return _result(before, footer_result(snapshot, before, None))
-    report = await runner.run(_job(workspace_id, snapshot, rules))
+    report = await runner.run(test_job_of(workspace_id, snapshot, rules))
     if report.ended == "stopped":
         raise asyncio.CancelledError
     verdict = verdict_on_tests(snapshot, report, rules, base)
     return _result(verdict, footer_result(snapshot, verdict, report))
-
-
-def _job(workspace_id: str, snapshot: Snapshot, rules: TestRules) -> TestJob:
-    # A save with no problem always has a commit, as the workspace port says.
-    if snapshot.commit is None:
-        raise ValueError("a snapshot without a problem has no commit")
-    changed = tuple(
-        changed.path
-        for changed in snapshot.files
-        if changed.status != "deleted" and is_python_path(changed.path)
-    )
-    return TestJob(workspace_id, snapshot.commit, rules, changed)
 
 
 def _result(verdict: CheckVerdict, tests: TestsOnTree | None) -> ToolResult:

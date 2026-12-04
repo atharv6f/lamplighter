@@ -67,6 +67,7 @@ from lamplighter.ports.derived_ids import (
     inbound_event_id,
     job_notice_out_id,
     job_session_id,
+    job_workspace_id,
     not_taken_out_id,
     out_id_for,
     session_id_for,
@@ -185,6 +186,7 @@ from lamplighter.ports.job_ledger import (
 from lamplighter.ports.job_result import Change, JobResult, group_of
 from lamplighter.ports.jobs_file import (
     WEEKDAYS,
+    CodingJobLimits,
     DeliverTo,
     JobLimits,
     JobsFile,
@@ -378,6 +380,7 @@ from lamplighter.ports.tests_verdict import (
     lines_not_run,
     rules_hash,
     summary_counts_failures,
+    test_job_of,
     verdict_before_tests,
     verdict_on_tests,
 )
@@ -405,7 +408,13 @@ from lamplighter.ports.undoer import (
     on_the_way,
 )
 from lamplighter.ports.upcast import upcast
-from lamplighter.ports.value_rules import is_hash, is_id, is_job_id, is_time_text
+from lamplighter.ports.value_rules import (
+    is_branch_name,
+    is_hash,
+    is_id,
+    is_job_id,
+    is_time_text,
+)
 from lamplighter.ports.verdict import (
     CLAIMS,
     CLAIMS_CHECK_HASH,
@@ -471,6 +480,7 @@ __all__ = [
     "verdict_on_tests",
     "check_id_of_tests",
     "summary_counts_failures",
+    "test_job_of",
     "review_rules",
     "rules_hash",
     "lines_not_run",
@@ -609,8 +619,10 @@ __all__ = [
     "Strength",
     "is_check_name",
     "is_job_id",
+    "is_branch_name",
     "verdict_problems",
     "JobLedger",
+    "CodingJobLimits",
     "JobLimits",
     "JobsFile",
     "OccurrenceMode",
@@ -623,6 +635,7 @@ __all__ = [
     "job_json",
     "job_notice_out_id",
     "job_session_id",
+    "job_workspace_id",
     "last_made_active",
     "shadow_session_id",
     "not_taken_out_id",

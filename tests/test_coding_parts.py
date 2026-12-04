@@ -44,6 +44,7 @@ from lamplighter.ports import (
     ModelRequest,
     PullAsk,
     PullHeads,
+    TestReport,
     TextPart,
     ToolCallPart,
     ToolResult,
@@ -88,6 +89,7 @@ AT = "2026-11-26T07:30:00.000Z"
 LIMITS = CodingLimits(
     max_steps=20, max_seconds=600, max_tokens=100_000, max_micro_dollars=500_000
 )
+PASSED_TESTS = TestReport("exited", 0, "1 passed in 0.10s", None, 100)
 
 
 CONFIG_ID = "made-up-config"
@@ -293,6 +295,7 @@ def coding_on(made: Served, copies: Path, git_said: str | None = None) -> Coding
             InMemoryRepoRemote(REPOS, {}), InMemoryTestRunner(lambda _: None), {}
         ),
         default_branches={"shop": "main"},
+        tests=InMemoryTestRunner(lambda _: PASSED_TESTS),
     )
     parts = dataclasses.replace(made.parts, coding=coding)
     return CodingServed(dataclasses.replace(made, parts=parts), shown, private)

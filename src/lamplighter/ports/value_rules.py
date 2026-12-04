@@ -56,3 +56,21 @@ def is_time_text(text: str) -> bool:
     except ValueError:
         return False
     return True
+
+
+def is_branch_name(name: str) -> bool:
+    """Say whether git takes `name` as a branch, by `check-ref-format --branch`.
+
+    `@` alone is refused too, though git takes it, since in a revision `@`
+    means HEAD and so names no branch of its own.
+    """
+    if name in ("", "@", "HEAD") or name.startswith("-") or name.endswith((".", "/")):
+        return False
+    if any(text in name for text in ("..", "@{", "//")):
+        return False
+    if any(ord(c) < 0x20 or ord(c) == 0x7F or c in " ~^:?*[\\" for c in name):
+        return False
+    return all(
+        part and not part.startswith(".") and not part.endswith(".lock")
+        for part in name.split("/")
+    )

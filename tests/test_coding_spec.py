@@ -10,6 +10,7 @@ from lamplighter.core.coding_spec import (
     CodingLimits,
     ReviewOf,
     coding_spec,
+    job_coding_spec,
     review_spec,
 )
 from lamplighter.core.coding_text import coding_text
@@ -22,12 +23,14 @@ from lamplighter.core.review_text import review_text
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.sub_run_brief import SubRunBrief
 from lamplighter.ports import (
+    CheckRef,
     FrozenPath,
     JsonObject,
     PullAsk,
     WorkspaceAsk,
     WorkspaceHandle,
     review_rules,
+    rules_hash,
 )
 from tests.run_history import SPEC
 from tests.workspace_kit import CODE_RULES
@@ -339,3 +342,22 @@ def test_a_review_s_config_id_changes_with_its_github_name() -> None:
     first = review_spec(spec, REVIEW_HANDLE, REVIEW, LIMITS, WALL)
     second = review_spec(spec, REVIEW_HANDLE, other, LIMITS, WALL)
     assert first.config_id != second.config_id
+
+
+def test_a_coding_job_s_run_is_judged_by_its_tests_within_its_own_budgets() -> None:
+    # The job's spec has its own budgets: two lower than `[code]`'s, and
+    # one higher, as a row written before `[code]` was lowered would.
+    job = dataclasses.replace(
+        SPEC, max_steps=40, max_seconds=9_000, max_micro_dollars=1_000_000
+    )
+    spec = job_coding_spec(job, HANDLE, CODE_RULES, LIMITS, WALL)
+    assert spec.check == CheckRef("tests:shop", rules_hash(CODE_RULES))
+    assert (
+        spec.max_steps,
+        spec.max_seconds,
+        spec.max_tokens,
+        spec.max_micro_dollars,
+    ) == (40, 7_200, 4_000_000, 1_000_000)
+    assert spec.max_repairs == job.max_repairs
+    # Otherwise it is a coding run in the copy, as any is.
+    assert (spec.work_dir, spec.workspace, spec.tests) == (COPY, HANDLE, CODE_RULES)

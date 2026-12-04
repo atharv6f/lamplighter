@@ -18,6 +18,7 @@ from lamplighter.core.coding_spec import (
     CodingLimits,
     ReviewOf,
     coding_spec,
+    job_coding_spec,
     review_spec,
 )
 from lamplighter.core.next_move import STOPPED, EndRun, is_stop
@@ -158,10 +159,12 @@ class CodingStarts:
       is not changed.
     - A coding session's turn runs in its copy, on the coding spec, with
       the ports `CodingParts` gives for that copy: the private ones when
-      the chat or the copy is private. A review's turn runs on the review
-      spec, under the review's test rules, and its repository must still
-      name its GitHub repository: one that no longer does closes the
-      session as a refused create does.
+      the chat or the copy is private. A coding job's turn, whose brief
+      asked for the copy, runs on the job's coding spec, judged by the
+      repository's tests. A review's turn runs on the review spec, under
+      the review's test rules, and its repository must still name its
+      GitHub repository: one that no longer does closes the session as a
+      refused create does.
     - A turn with no run open whose rows start none, only stops and
       presses or none at all, asks for no copy and is not changed: it
       starts nothing.
@@ -302,10 +305,12 @@ class CodingStarts:
 
         A run holds its copy from the start of its turn in it. One that
         waits for your answer is still open and keeps holding it. One that
-        ended holds nothing, and each session that waited for it is no
-        longer held back: its pending row makes it ready at the next pick.
+        ended holds nothing, nor does a turn that found nothing to run, as
+        when a job's wake test found nothing new, and each session that
+        waited for it is no longer held back: its pending row makes it
+        ready at the next pick.
         """
-        if isinstance(turned, TurnEnd):
+        if not isinstance(turned, Waiting):
             self._holders = {
                 held: holder
                 for held, holder in self._holders.items()
@@ -479,6 +484,8 @@ def _spec_in(
     # The run's spec in the copy, by the copy's mode.
     rules = parts.rules[handle.repo]
     if handle.mode == "code":
+        if _asked_by_a_job(spec):
+            return job_coding_spec(spec, handle, rules, parts.limits, wall)
         return coding_spec(spec, handle, rules, parts.limits, wall)
     if spec.asked is None or spec.asked.review is None:
         raise ValueError("a review's run keeps the ask its copy was made from")
@@ -493,6 +500,16 @@ def _spec_in(
         )
     review = ReviewOf(spec.asked.review, github, review_rules(rules))
     return review_spec(spec, handle, review, parts.limits, wall)
+
+
+def _asked_by_a_job(spec: RunSpec) -> bool:
+    # A job's copy is asked for by its brief, which names the job.
+    asked = spec.asked
+    return (
+        asked is not None
+        and asked.request is not None
+        and asked.request.job is not None
+    )
 
 
 def _has_a_run(view: RunView, rows: Sequence[InboxEntry]) -> bool:

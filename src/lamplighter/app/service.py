@@ -118,6 +118,7 @@ from lamplighter.ports import (
     TraceSink,
     WorkspaceAsk,
     WorkspaceHandle,
+    WorkspaceInfo,
     rollout_state,
 )
 
@@ -480,6 +481,7 @@ class _Service:
             wake=self._woken,
             connectors=self._chat_connectors,
             rehearse=self._rollout.rehearse,
+            workspaces=self._all_workspaces,
         )
 
     async def run(self, safe: bool) -> int:
@@ -760,7 +762,8 @@ class _Service:
         self, config_id: str, config: Config, models: ModelSet, link: TerminalLink
     ) -> CopyParts | None:
         # The ports of a run on `config` in a copy, or None with no coding.
-        if self._copies is None:
+        coding = self._coding
+        if self._copies is None or isinstance(coding, NoCoding):
             return None
         shown, private = self._copies
         # A child of a coding run explores its copy, and reads pages as any
@@ -771,10 +774,21 @@ class _Service:
             tooling = copies.of(config_id, config, handle)
             if isinstance(tooling, Failure):
                 return tooling
+            # Every run in a copy is given the runner, but only a coding
+            # job's check uses it: other runs are judged by their claims.
             deps = self._deps(tooling, models, link, reader)
+            deps = dataclasses.replace(deps, tests=coding.tests)
             return CopyDeps(deps, tooling.executor.wall())
 
         return CopyParts(partial(ports, shown), partial(ports, private))
+
+    async def _all_workspaces(self) -> tuple[WorkspaceInfo, ...] | Failure:
+        # Every copy, for the copy a coding job asks for. With coding off
+        # none is made, and the job's session is refused at its turn.
+        coding = self._coding
+        if isinstance(coding, NoCoding):
+            return ()
+        return await coding.workspace.workspaces()
 
     async def _active_local_models(self) -> Mapping[str, HealthCheck] | Failure:
         # A private job's first run takes the active config, so that

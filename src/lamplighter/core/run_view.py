@@ -511,8 +511,11 @@ def _workspace_marks(events: Sequence[Event]) -> frozenset[WorkspaceMark]:
 def _newest_tests(events: Sequence[Event]) -> TestsOnTree | None:
     # Read with no rule on its texts' lengths: the log's scrub of secrets
     # can make a saved text longer, and the footer makes each one line.
+    # `run_tests` keeps its result, and a job's tests check its verdict's.
     for event in reversed(events):
         if event.type == TOOL_RESULT and "tests" in event.payload:
+            return from_stored(TestsOnTree, event.payload["tests"])
+        if event.type == CHECK_VERDICT and event.payload["tests"] is not None:
             return from_stored(TestsOnTree, event.payload["tests"])
     return None
 

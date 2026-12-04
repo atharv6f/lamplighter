@@ -1373,3 +1373,21 @@ def test_a_run_its_copy_turned_away_names_the_tests_on_its_last_save(
     assert text.endswith(
         f"[Workspace {ONE}: 0 files, +0 -0. Tests: pass on this snapshot.]"
     )
+
+
+def test_a_turn_that_found_nothing_to_run_frees_its_copy(tmp_path: Path) -> None:
+    # A job's wake test that finds nothing new uses its brief up, and the
+    # turn that took the copy for it ends with no run and no end.
+    loop = in_memory(ModelByRequest(in_order(DONE)), JumpingClock())
+    workspace = InMemoryWorkspace(tmp_path / "copies", REPOS, {"shop": CODE_RULES})
+    starts = CodingStarts(parts_of(workspace), ReadySessions())
+    at = utc_text(loop.clock.now())
+    saved = (
+        NewEvent(SESSION_STARTED, 1, {"channel": "telegram"}, at),
+        NewEvent(RUN_STARTED, READ_VERSION[RUN_STARTED], STARTED, at, run_id="r1"),
+    )
+    assert not isinstance(asyncio.run(loop.log.append("sess-a", saved, 0)), Failure)
+    starts.note_open("sess-a", asyncio.run(loop.events("sess-a")))
+    assert starts.holders() == {ASK.workspace_id: "sess-a"}
+    starts.after_turn("sess-a", None)
+    assert starts.holders() == {}

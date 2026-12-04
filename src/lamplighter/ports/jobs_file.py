@@ -20,7 +20,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from lamplighter.ports.failure import Failure
 from lamplighter.ports.json_text import canonical_json
-from lamplighter.ports.value_rules import is_job_id
+from lamplighter.ports.value_rules import is_branch_name, is_job_id
 from lamplighter.ports.verdict import CLAIMS, is_check_name
 
 type Weekday = Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
@@ -43,12 +43,31 @@ _CONNECTOR_TOOL = re.compile(r"(?=.{1,64}$)[a-z][a-z0-9]{0,15}__[a-z](?:_?[a-z0-
 
 
 @dataclass(frozen=True, slots=True)
+class CodingJobLimits:
+    """What a coding job may name, and the limits its own budgets may not pass.
+
+    `repos` are the names of `[[code.repos]]`. The limits are `[code]`'s,
+    which take the place of the run settings' for a job with `code`.
+    """
+
+    repos: tuple[str, ...]
+    max_steps: int
+    max_seconds: int
+    max_micro_dollars: int
+
+
+@dataclass(frozen=True, slots=True)
 class JobLimits:
-    """The run settings' limits, which a job's own budgets may not pass."""
+    """The run settings' limits, which a job's own budgets may not pass.
+
+    `coding` is None when the settings have no `[code]`, and then no job
+    may name a repository.
+    """
 
     max_steps: int
     max_seconds: int
     max_micro_dollars: int
+    coding: CodingJobLimits | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,7 +82,9 @@ class ScheduledJob:
     folder. At most one of `wake_test`, a check's name, and
     `wake_on_change`, the pages whose change wakes it, is set.
     `connector_tools` are the model names of the connector tools its runs
-    may call, sorted.
+    may call, sorted. `code` is the repository of `[[code.repos]]` a coding
+    job works in, and `base` the branch its copy starts from, None for the
+    repository's default branch. Both are None for a job that does not code.
     """
 
     id: str
@@ -85,6 +106,8 @@ class ScheduledJob:
     wake_test: str | None
     wake_on_change: tuple[str, ...] | None
     connector_tools: tuple[str, ...] = ()
+    code: str | None = None
+    base: str | None = None
 
 
 # The keys a job's JSON text gained with checks. A text written before
@@ -94,6 +117,8 @@ _CHECK_DEFAULTS: dict[str, Any] = {
     "wake_test": None,
     "wake_on_change": None,
 }
+# The keys `job_json` leaves out of a job that has none of them.
+_LEFT_OUT_WHEN_EMPTY = frozenset({"connector_tools", "code", "base"})
 # The keys of a job's JSON text: its fields, and the zone of its times.
 _JSON_KEYS = frozenset(field.name for field in dataclasses.fields(ScheduledJob)) | {
     "zone"
@@ -123,8 +148,8 @@ def job_json(job: ScheduledJob, zone: str) -> str:
     Every field is present, with each default filled in, and the zone the
     job's times are read in, so a row of the run ledger holds the whole job
     as it was when it was written. `connector_tools` is left out when there
-    are none, so a job with none has the text and hash it had before jobs
-    could name any.
+    are none, and `code` and `base` when the job does not code, so such a
+    job has the text and hash it had before jobs could name them.
     """
     fields: dict[str, object] = {
         "id": job.id,
@@ -151,6 +176,9 @@ def job_json(job: ScheduledJob, zone: str) -> str:
     }
     if job.connector_tools:
         fields["connector_tools"] = list(job.connector_tools)
+    if job.code is not None:
+        fields["code"] = job.code
+        fields["base"] = job.base
     return canonical_json(fields)
 
 
@@ -164,7 +192,7 @@ def job_from_json(text: str) -> tuple[ScheduledJob, str]:
     if not isinstance(item, dict):
         raise ValueError("a job's JSON is an object")
     fields = {**_CHECK_DEFAULTS, **cast(dict[str, Any], item)}
-    if frozenset(fields) | {"connector_tools"} != _JSON_KEYS:
+    if frozenset(fields) | _LEFT_OUT_WHEN_EMPTY != _JSON_KEYS:
         raise ValueError("a job's JSON has every field of the job and its zone")
     zone = fields.pop("zone")
     for key in ("times", "days", "wake_on_change"):
@@ -253,6 +281,7 @@ def _job(
     raw_id = item.get("id")
     valid_id = isinstance(raw_id, str) and is_job_id(raw_id)
     where = f'job "{raw_id}"' if valid_id else f"job {number}"
+    limits = _bounds_of(item, limits)
     for key, check in _CHECKS:
         if key in item:
             wrong = check(item[key], limits)
@@ -267,6 +296,17 @@ def _job(
     if wrong is not None:
         return _problem(where, wrong)
     return _filled(item, limits)
+
+
+def _bounds_of(item: Mapping[str, object], limits: JobLimits) -> JobLimits:
+    # A coding job's budgets are bounded by `[code]`'s limits, which take
+    # the place of the run settings' in its runs.
+    coding = limits.coding
+    if "code" not in item or coding is None:
+        return limits
+    return JobLimits(
+        coding.max_steps, coding.max_seconds, coding.max_micro_dollars, coding
+    )
 
 
 def _between_fields(item: Mapping[str, object]) -> str | None:
@@ -284,6 +324,11 @@ def _between_fields(item: Mapping[str, object]) -> str | None:
     if item.get("private") is True and "wake_on_change" in item:
         # A private job sends nothing off this Mac, and a page is fetched.
         return "wake_on_change is not allowed with private = true"
+    if "base" in item and "code" not in item:
+        return "base is only allowed with code"
+    if "code" in item and "check" in item:
+        # A coding job's check is its repository's tests.
+        return "a job with code may not have check"
     return None
 
 
@@ -314,6 +359,8 @@ def _filled(item: Mapping[str, object], limits: JobLimits) -> ScheduledJob:
         check=cast(str, item.get("check", CLAIMS)),
         wake_test=cast(str | None, item.get("wake_test")),
         wake_on_change=_urls(item.get("wake_on_change")),
+        code=cast(str | None, item.get("code")),
+        base=cast(str | None, item.get("base")),
     )
 
 
@@ -505,6 +552,21 @@ def _check_wake_urls(value: object, limits: JobLimits) -> str | None:
     return None if ok else wrong
 
 
+def _check_code(value: object, limits: JobLimits) -> str | None:
+    if limits.coding is None:
+        return "code needs a [code] table in the settings"
+    if isinstance(value, str) and value in limits.coding.repos:
+        return None
+    return "code must be the name of a repository in [[code.repos]]"
+
+
+def _check_base(value: object, limits: JobLimits) -> str | None:
+    del limits
+    if isinstance(value, str) and is_branch_name(value):
+        return None
+    return "base must be a branch name git takes"
+
+
 _CHECKS: tuple[tuple[str, _Check], ...] = (
     ("id", _check_id),
     ("times", _check_times),
@@ -515,6 +577,9 @@ _CHECKS: tuple[tuple[str, _Check], ...] = (
     ("channel", _check_channel),
     ("private", _flag("private")),
     ("outside", _flag("outside")),
+    # Before the budgets, which a repository's name changes the bounds of.
+    ("code", _check_code),
+    ("base", _check_base),
     ("catch_up_hours", _whole("catch_up_hours", 0, 168)),
     ("wait_hours", _whole("wait_hours", 1, 24)),
     ("max_steps", _budget("max_steps")),

@@ -22,7 +22,6 @@ from lamplighter.adapters.socket_terminal import (
     UndoAsk,
 )
 from lamplighter.app.chat import NOT_A_ROOT, PRIVATE_LINE
-from lamplighter.app.code_settings import is_branch_name
 from lamplighter.app.config import Instance, command_of
 from lamplighter.app.session_kind import session_kind
 from lamplighter.core import (
@@ -48,6 +47,7 @@ from lamplighter.ports import (
     PullAsk,
     WorkspaceAsk,
     WorkspaceRequest,
+    is_branch_name,
     is_id,
     session_workspace_id,
 )

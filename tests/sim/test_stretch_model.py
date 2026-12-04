@@ -37,7 +37,7 @@ STRETCH = Stretch(
 # made-up brief swapped for a tagged one.
 _ROW = row_of('check = "made-up-check"')
 _BRIEF = "Read my made-up notes."
-JOB_RUN = job_inbound(_ROW).text.replace(_BRIEF, "[job-1] Do the made-up job.")
+JOB_RUN = job_inbound(_ROW, None).text.replace(_BRIEF, "[job-1] Do the made-up job.")
 REPAIR = repair_inbound(_ROW, Repair(1, 9)).text.replace(
     _BRIEF, "[job-1] Do the made-up job."
 )

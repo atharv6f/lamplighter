@@ -30,9 +30,15 @@ from lamplighter.ports import (
     RepairOf,
     ScheduledJob,
     Sender,
+    WorkspaceAsk,
+    WorkspaceInfo,
+    WorkspaceRequest,
+    check_id_of_tests,
     closed_out_id,
     job_from_json,
+    job_workspace_id,
     out_id_for,
+    workspace_notice_out_id,
 )
 
 # How many repairs a job's failed check may start, so an occurrence has
@@ -69,11 +75,38 @@ def job_of(row: OccurrenceRow) -> tuple[ScheduledJob, ZoneInfo]:
     return job, ZoneInfo(zone)
 
 
-def job_inbound(row: OccurrenceRow) -> Inbound:
+def job_ask(job: ScheduledJob, workspaces: Sequence[WorkspaceInfo]) -> WorkspaceAsk:
+    """Give the copy a coding job's occurrence asks for, in code mode.
+
+    `workspaces` are every copy's, discarded ones included: the job's
+    generation is the number of its copies discarded so far, so the next
+    occurrence after a discard asks for a new copy and never revives one.
+    """
+    if job.code is None:
+        raise ValueError("only a coding job asks for a copy")
+    generation = sum(
+        1 for info in workspaces if info.state == "discarded" and info.job == job.id
+    )
+    request = WorkspaceRequest(
+        repo=job.code,
+        base=job.base,
+        head=None,
+        mode="code",
+        pull=None,
+        private=job.private,
+        head_is_own=True,
+        job=job.id,
+    )
+    workspace_id = job_workspace_id(job.id, job.code, job.base, job.private, generation)
+    return WorkspaceAsk(workspace_id, request)
+
+
+def job_inbound(row: OccurrenceRow, ask: WorkspaceAsk | None) -> Inbound:
     """Give the inbox row that starts a claimed occurrence's run.
 
     Its native id is the occurrence's key, so a start that puts it again
-    after a kill puts the same row, which the inbox keeps once.
+    after a kill puts the same row, which the inbox keeps once. `ask` is
+    the copy a coding job works in, which the row carries, or None.
     """
     if row.session_id is None or row.mode is None:
         raise ValueError("only a claimed occurrence starts a run")
@@ -84,11 +117,12 @@ def job_inbound(row: OccurrenceRow) -> Inbound:
         conversation=row.session_id,
         sender=JOB_SENDER,
         kind="message",
-        text=f"{first_line(row, job, zone)}\n{job.brief}",
+        text=f"{first_line(row, job, zone, ask)}\n{job.brief}",
         sent_at=row.due_at,
         received_at=row.claimed_at,
         outside=job.outside,
         private=job.private,
+        workspace=ask,
     )
 
 
@@ -100,12 +134,17 @@ def repair_inbound(row: OccurrenceRow, repair: Repair) -> Inbound:
     once. It is seen when the occurrence was claimed, as its first
     attempt's row is, so the reply's stamp says on time or catch-up alike.
     """
-    first = job_inbound(row)
+    # A repair is a run in the job's session, which keeps the copy its
+    # first run asked for, so its row asks for none.
+    first = job_inbound(row, None)
     job, zone = job_of(row)
     due = _local(row.due_at, zone)
+    # A coding job is judged by its repository's tests, never by a check
+    # of its own.
+    check = job.check if job.code is None else check_id_of_tests(job.code)
     line = (
         f"[Repair {repair.attempt} of {MAX_REPAIRS} for scheduled job {job.id},"
-        f" due {due:%Y-%m-%d %H:%M} {zone.key}. The check {job.check} failed on"
+        f" due {due:%Y-%m-%d %H:%M} {zone.key}. The check {check} failed on"
         " the last attempt. Its evidence and the last reply follow this message."
         " Do the task again from the brief. The same check"
         " will judge the new result.]"
@@ -118,15 +157,23 @@ def repair_inbound(row: OccurrenceRow, repair: Repair) -> Inbound:
     )
 
 
-def first_line(row: OccurrenceRow, job: ScheduledJob, zone: ZoneInfo) -> str:
-    """Give the line before a job's brief: what runs, when, and that nobody watches."""
+def first_line(
+    row: OccurrenceRow, job: ScheduledJob, zone: ZoneInfo, ask: WorkspaceAsk | None
+) -> str:
+    """Give the line before a job's brief: what runs, when, and that nobody watches.
+
+    A coding job's line also names its repository and copy, from `ask`.
+    """
     due = _local(row.due_at, zone)
     run_at = _local(row.claimed_at, zone)
     mode = _MODE_WORDS[row.mode or "on_time"]
+    coding = ""
+    if ask is not None and ask.request is not None:
+        coding = f" Coding in {ask.request.repo}, workspace {ask.workspace_id}."
     return (
         f"[Scheduled job {job.id}, due {due:%Y-%m-%d %H:%M} {zone.key}, run at"
-        f" {run_at:%H:%M} {mode}. Nobody is watching. A question for a yes waits"
-        f" up to {counted(job.wait_hours, 'hour')}.]"
+        f" {run_at:%H:%M} {mode}. Nobody is watching.{coding} A question for a"
+        f" yes waits up to {counted(job.wait_hours, 'hour')}.]"
     )
 
 
@@ -170,14 +217,16 @@ def settle(
     after it in the session. Otherwise the run read is the chain's last
     attempt: the job's own run, then its repairs. Runs of yours in the
     session are no attempt, and change nothing. An attempt whose end said
-    a repair follows gives `Repair`, and the row stays as it is. None is
-    for no change.
+    a repair follows gives `Repair`, and the row stays as it is. A coding
+    job whose run never started, as its copy could not be made, is refused
+    once the session's workspace notice is in the outbox. None is for no
+    change.
     """
     if _found_nothing_new(events):
         return Settled("skipped", NOTHING_NEW)
     chain = _chain(events)
     if not chain:
-        return None
+        return _before_its_run(row, outbox_rows)
     run = chain[-1]
     ended = run[-1] if run[-1].type == RUN_END else None
     if ended is None:
@@ -188,6 +237,18 @@ def settle(
     if any(event.type == APPROVAL_EXPIRED for event in run):
         return Settled("expired", None)
     return _after_end(row, run, ended, outbox_rows)
+
+
+def _before_its_run(
+    row: OccurrenceRow, outbox_rows: Sequence[OutboxRow]
+) -> Settled | None:
+    # A coding job whose copy could not be made is told so once, by the
+    # session's workspace notice, and its run never starts: the
+    # occurrence is refused, and the next one starts as usual.
+    notice = workspace_notice_out_id(row.session_id or "")
+    if any(out.out_id == notice for out in outbox_rows):
+        return Settled("refused", "workspace")
+    return None
 
 
 def _found_nothing_new(events: Sequence[Event]) -> bool:

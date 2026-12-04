@@ -57,14 +57,24 @@ from lamplighter.ports import (
     PutBack,
     SessionInfo,
     SessionState,
+    Snapshot,
     Span,
+    TestJob,
+    TestReport,
+    TestRules,
+    TestRunner,
     ToolEntry,
     ToolProvider,
     ToolResult,
     TraceCursor,
     TraceSink,
+    TreeEntry,
     Undoer,
     WakeAnswer,
+    Workspace,
+    WorkspaceHandle,
+    WorkspaceInfo,
+    WorkspaceRequest,
 )
 
 type When = Literal["before", "after"]
@@ -556,3 +566,71 @@ class CountedCheck:
         return await self.counter.around(
             "check.wake", lambda: self.inner.wake(ref, job_id, due_at)
         )
+
+
+class CountedWorkspace:
+    # The reads are counted too, so a process that has died dies at one
+    # before what follows it.
+    def __init__(self, inner: Workspace, counter: Counter) -> None:
+        self.inner, self.counter = inner, counter
+
+    async def create(
+        self, workspace_id: str, request: WorkspaceRequest, now: str
+    ) -> WorkspaceHandle | Failure:
+        return await self.counter.around(
+            "workspace.create", lambda: self.inner.create(workspace_id, request, now)
+        )
+
+    async def diff(self, workspace_id: str, now: str) -> Snapshot | Failure:
+        return await self.counter.around(
+            "workspace.diff", lambda: self.inner.diff(workspace_id, now)
+        )
+
+    async def newest(self, workspace_id: str) -> Snapshot | None | Failure:
+        return await self.counter.around(
+            "workspace.newest", lambda: self.inner.newest(workspace_id)
+        )
+
+    async def base_entries(self, workspace_id: str) -> tuple[TreeEntry, ...] | Failure:
+        return await self.counter.around(
+            "workspace.base_entries", lambda: self.inner.base_entries(workspace_id)
+        )
+
+    async def export(
+        self, workspace_id: str, commit: str, dest: str, rules: TestRules
+    ) -> None | Failure:
+        return await self.counter.around(
+            "workspace.export",
+            lambda: self.inner.export(workspace_id, commit, dest, rules),
+        )
+
+    async def discard(self, workspace_id: str) -> None | Failure:
+        return await self.counter.around(
+            "workspace.discard", lambda: self.inner.discard(workspace_id)
+        )
+
+    async def mark_tainted(self, workspace_id: str) -> None | Failure:
+        return await self.counter.around(
+            "workspace.mark_tainted", lambda: self.inner.mark_tainted(workspace_id)
+        )
+
+    async def mark_private(self, workspace_id: str) -> None | Failure:
+        return await self.counter.around(
+            "workspace.mark_private", lambda: self.inner.mark_private(workspace_id)
+        )
+
+    async def workspaces(self) -> tuple[WorkspaceInfo, ...] | Failure:
+        return await self.counter.around("workspace.workspaces", self.inner.workspaces)
+
+    async def end_processes(self, workspace_id: str) -> None | Failure:
+        return await self.counter.around(
+            "workspace.end_processes", lambda: self.inner.end_processes(workspace_id)
+        )
+
+
+class CountedTestRunner:
+    def __init__(self, inner: TestRunner, counter: Counter) -> None:
+        self.inner, self.counter = inner, counter
+
+    async def run(self, job: TestJob) -> TestReport:
+        return await self.counter.around("test_runner.run", lambda: self.inner.run(job))

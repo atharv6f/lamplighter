@@ -47,7 +47,7 @@ from lamplighter.adapters.sqlite import (
     SqliteOutbox,
 )
 from lamplighter.core import MODEL_REQUEST, ROUTE_DECIDED, UPCASTERS
-from lamplighter.core.event_types import READ_VERSION, REPLY_READY
+from lamplighter.core.event_types import CHECK_VERDICT, READ_VERSION, REPLY_READY
 from lamplighter.ports import (
     CLAIMS,
     CLAIMS_CHECK_HASH,
@@ -99,6 +99,7 @@ ADDED: dict[tuple[str, int], dict[str, object]] = {
     (USER_MESSAGE, 1): {"outside": False, "job_id": None},
     (USER_MESSAGE, 2): {"repair": None},
     (REPLY_READY, 1): {"held": False, "repair": False, "own_text": None},
+    (CHECK_VERDICT, 1): {"tests": None},
 }
 # The fields an upcaster takes from the event's own time, by the same key.
 FROM_AT = {(USER_MESSAGE, 1): ("sent_at", "received_at")}
@@ -258,15 +259,17 @@ def test_the_frozen_tool_store_with_routes_reads_back_what_its_rows_hold(
         (WITH_DECISIONS, 5 + 8 + 5 + 4),
         (WITH_HASH, 5 + 5 + 4),
         (WITH_DECISIONS_AND_HASH, 5 + 5 + 4),
-        (WITH_VERDICTS, 5 + 8 + 5 + 4),
+        # A store with verdicts has its four check_verdict raised too.
+        (WITH_VERDICTS, 5 + 8 + 5 + 4 + 4),
         (WITH_STAMPS, 5 + 8 + 5 + 4),
         (WITH_STAMPS_AND_HASH, 5 + 5 + 4),
-        (WITH_VERDICTS_AND_STAMPS, 5 + 8 + 5 + 4),
+        (WITH_VERDICTS_AND_STAMPS, 5 + 8 + 5 + 4 + 4),
         (WITH_FIRST_TEXT, 5 + 8 + 5 + 4),
-        (WITH_FIRST_TEXT_VERDICTS_AND_STAMPS, 5 + 8 + 5 + 4),
-        (WITH_SEEN, 5 + 8 + 5 + 4),
-        # Each of its events is at today's version already, so none is raised.
-        (WITH_VERDICTS_STAMPS_AND_HASH, 0),
+        (WITH_FIRST_TEXT_VERDICTS_AND_STAMPS, 5 + 8 + 5 + 4 + 4),
+        (WITH_SEEN, 5 + 8 + 5 + 4 + 4),
+        # Its events are at today's versions but for its four verdicts,
+        # saved before a verdict said what a repository's tests found.
+        (WITH_VERDICTS_STAMPS_AND_HASH, 4),
     ],
     ids=[
         "first",
@@ -297,8 +300,9 @@ def test_an_older_store_reads_up_with_only_the_fields_each_upcaster_adds(
     # nothing its history was shown under. Before the times of a message
     # were kept, each of its five messages was your own words, sent and seen
     # when saved. Before repairs, each run was a first attempt, no message
-    # started a repair, and every reply was sent. Nothing else of an event
-    # changes.
+    # started a repair, and every reply was sent. Before a job's check ran
+    # its repository's tests, no verdict said what they found. Nothing else
+    # of an event changes.
     connection = frozen(tmp_path, text)
     found = 0
     for session in SESSIONS:
