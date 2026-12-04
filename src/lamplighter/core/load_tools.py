@@ -16,7 +16,7 @@ from lamplighter.core.connector_grant import (
     offered_entries,
 )
 from lamplighter.core.prompt_front import Front
-from lamplighter.core.prompt_limit import prompt_limit
+from lamplighter.core.prompt_limit import own_output, prompt_limit
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.session_front import session_front
 from lamplighter.core.token_estimate import fixed_rate, front_bytes, tokens_at
@@ -229,11 +229,9 @@ def _too_small(spec: RunSpec, front_tokens: int) -> tuple[str, int] | None:
     """Give the first model of any ladder, by name, whose limit is under four fronts."""
     on_ladders = sorted({name for route in spec.routes for name in route.models})
     for name in on_ladders:
-        limit = prompt_limit(
-            spec.model(name).profile.window,
-            spec.model_max_output,
-            spec.context.max_prompt_tokens,
-        )
+        profile = spec.model(name).profile
+        output = own_output(profile, spec.model_max_output)
+        limit = prompt_limit(profile.window, output, spec.context.max_prompt_tokens)
         if limit < FRONTS_PER_LIMIT * front_tokens:
             return name, limit
     return None

@@ -37,6 +37,7 @@ from lamplighter.core import (
     front_bytes,
     front_texts,
     harness_texts,
+    own_output,
     prompt_limit,
     run_tools,
     skills_index,
@@ -269,7 +270,8 @@ def _memory_note(memory: MemorySettings) -> str:
 
 
 def _limit(profile: ModelProfile, run: RunSettings, context: ContextSettings) -> int:
-    return prompt_limit(profile.window, run.model_max_output, context.max_prompt_tokens)
+    output = own_output(profile, run.model_max_output)
+    return prompt_limit(profile.window, output, context.max_prompt_tokens)
 
 
 def _too_long(
