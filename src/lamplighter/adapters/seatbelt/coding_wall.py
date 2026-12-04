@@ -59,9 +59,10 @@ def coding_rules(wall: CodingWall, roots: Sequence[str]) -> str:
 def marker_twin(marker: str) -> str:
     """Give a second path beside the marker that only its wall may read.
 
-    No file is ever made there. An app given the marker file alone, as
-    through an Open panel, may read the marker but not this path, so a
-    process that may read both is behind the wall.
+    The executor makes it, empty, before each command, since the sandbox's
+    check denies every process a path where no file is. An app given the
+    marker file alone, as through an Open panel, may read the marker but
+    not this file, so a process that may read both is behind the wall.
     """
     return f"{marker}.twin"
 

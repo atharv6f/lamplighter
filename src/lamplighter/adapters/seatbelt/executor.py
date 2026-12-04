@@ -10,7 +10,11 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from lamplighter.adapters.command_run import kill_every_command, run_command
-from lamplighter.adapters.seatbelt.coding_wall import CodingWall, coding_rules
+from lamplighter.adapters.seatbelt.coding_wall import (
+    CodingWall,
+    coding_rules,
+    marker_twin,
+)
 from lamplighter.adapters.seatbelt.profile import (
     CLOSED_TO_READS,
     PROFILES,
@@ -53,7 +57,8 @@ class SeatbeltExecutor:
     frozen paths may pass the length of a command line. Each file is named
     by the hash of its text, so two walls that share a marker never share
     a file, and each command first checks that its file still holds that
-    text.
+    text. Each command also makes sure the marker's twin, an empty file,
+    is there beside it.
     """
 
     def __init__(
@@ -171,6 +176,16 @@ class SeatbeltExecutor:
             if problem is not None:
                 return _unavailable(
                     f"The wall's profile could not be written to {path}: {problem}"
+                )
+        if self._coding is not None:
+            # The sandbox's check denies any process a path where no file
+            # is, so the twin must be there for the wall's processes to be
+            # found by it.
+            twin = marker_twin(self._coding.marker)
+            problem = _write_profile(twin, "")
+            if problem is not None:
+                return _unavailable(
+                    f"The wall's twin {twin} could not be made: {problem}"
                 )
         return None
 

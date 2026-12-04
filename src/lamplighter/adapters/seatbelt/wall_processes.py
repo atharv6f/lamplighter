@@ -8,7 +8,7 @@ sandbox may read anything, and Apple's own sandboxed helpers, such as
 Spotlight's, may read the whole home folder. So a process counts as
 behind the wall only when it may read the marker and its twin and may not
 read the folder they are in. An app given the marker file alone, as
-through an Open panel, may not read the twin, where no file is.
+through an Open panel, may not read the twin.
 """
 
 import ctypes

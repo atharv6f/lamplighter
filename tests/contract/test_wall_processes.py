@@ -41,7 +41,12 @@ from tests.fake_clock import FakeClock
 # out, and then waits as a server a test started would.
 LEAVES_THE_GROUP = """
 use POSIX;
-exit 0 if fork();
+if (fork()) {
+    # The executor kills the group as the command ends, so the command
+    # waits until the child is out of it.
+    select(undef, undef, undef, 0.01) until -e $ARGV[0];
+    exit 0;
+}
 POSIX::setsid();
 open(STDIN, "<", "/dev/null");
 open(STDOUT, ">", "/dev/null");
