@@ -26,11 +26,17 @@ from lamplighter.ports import (
 
 @dataclass(frozen=True, slots=True)
 class OpenQuestion:
-    """A question that is open now, in a session whose messages go to `channel`."""
+    """A question that is open now, in a session whose messages go to `channel`.
+
+    `session_id` is the session that asked, which a code is sent to, and
+    `root` the session you talk to: the same one, or the parent of the
+    sub-run's child that asked.
+    """
 
     channel: str
     session_id: str
     ask: ApprovalAsk
+    root: str
 
 
 @dataclass(frozen=True, slots=True)

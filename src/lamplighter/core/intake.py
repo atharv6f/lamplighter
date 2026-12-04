@@ -5,10 +5,12 @@ from collections.abc import Awaitable, Callable
 from contextlib import aclosing
 from dataclasses import dataclass
 
+from lamplighter.core.child_answers import to_open_child
 from lamplighter.core.conversation_routing import RouteDeps, route
 from lamplighter.core.next_move import is_stop
 from lamplighter.core.running_sessions import RunningSessions
-from lamplighter.ports import Channel, Failure, Inbound, Inbox, session_id_for
+from lamplighter.core.session_roots import SessionRoots
+from lamplighter.ports import Channel, EventLog, Failure, Inbound, Inbox, session_id_for
 
 NEW_SESSION = "New session."
 NOT_OPEN = "That question is not open. This press changed nothing."
@@ -21,16 +23,18 @@ class ChatIntake:
     """What the intake of a channel whose chats are not sessions uses.
 
     `tell` sends a line straight to the chat, not through the outbox, and
-    `status` gives the status text.
+    `status` gives the status text. `roots` reads from `log`.
     """
 
     channel: Channel
     inbox: Inbox
+    log: EventLog
     routes: RouteDeps
     running: RunningSessions
     wake: Callable[[], None]
     tell: Callable[[str], Awaitable[None]]
     status: Callable[[], Awaitable[str]]
+    roots: SessionRoots
 
 
 async def take(
@@ -76,18 +80,24 @@ async def take(
 async def run_intake(
     channel: Channel,
     inbox: Inbox,
+    log: EventLog,
     running: RunningSessions,
     wake: Callable[[], None],
     input_ended: Callable[[], None],
 ) -> Failure | None:
-    """Take every message the channel gives, until its input ends or the inbox fails.
+    """Take every message the channel gives, until its input ends or a store fails.
 
+    An answer to the question a sub-run's child waits on goes to the child.
     `input_ended` is called either way, so the driver finishes what is
     waiting and leaves.
     """
+    roots = SessionRoots(log)
     try:
         async with aclosing(channel.receive()) as arriving:
-            async for inbound in arriving:
+            async for arrived in arriving:
+                inbound = await to_open_child(arrived, roots, log)
+                if isinstance(inbound, Failure):
+                    return inbound
                 failed = await take(inbound, inbox, channel, running, wake)
                 if failed is not None:
                     return failed
@@ -130,7 +140,10 @@ async def take_from_chat(inbound: Inbound, intake: ChatIntake) -> Failure | None
         await channel.ack(inbound.native_id)
         await intake.tell(NOT_OPEN)
         return None
-    return await take(routed, intake.inbox, channel, intake.running, intake.wake)
+    steered = await to_open_child(routed, intake.roots, intake.log)
+    if isinstance(steered, Failure):
+        return steered
+    return await take(steered, intake.inbox, channel, intake.running, intake.wake)
 
 
 async def run_chat_intake(intake: ChatIntake) -> Failure | None:

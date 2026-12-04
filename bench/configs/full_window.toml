@@ -1,7 +1,7 @@
 # The settings of lamplighter.toml with your own folder at /var/empty, the
 # folder macOS keeps empty, so a trial reads none of your instructions or
-# skills and its front is the same on any Mac. A test fails if anything
-# else differs.
+# skills and its front is the same on any Mac, and with memory and the
+# browser off. A test fails if anything else differs.
 # Settings for Lamplighter. No secret goes in this file.
 
 # Every model the routes may use, one [[models]] table each. A run picks
@@ -183,8 +183,10 @@ max_prompt_tokens = 100_000
 keep_recent_permille = 250
 # After a reduction the estimate must be at most this share of the room.
 after_reduction_permille = 500
-# The most one tool result may take of the room, in thousandths. A longer
-# one is cut in the prompt, and the whole stays readable.
+# The most one tool result may take of the room, in thousandths. The results
+# of one reply share it, so many calls at once bring in no more than one: the
+# small ones whole, and the rest each cut to an even part of what they leave.
+# The whole of a cut result stays readable.
 result_permille = 250
 # The most your older messages may take of the room in the pinned part.
 pinned_user_permille = 125
@@ -209,10 +211,17 @@ max_index_tokens = 2_000
 recall_max = 10
 max_per_run = 10
 
+# No [browser], as with memory: the reader's offer makes the front too
+# large for small_window.toml's limit, and the two are run against each
+# other, so neither has a browser.
+
 # Where spans go. Phoenix runs on this Mac: start it with scripts/phoenix/start.sh.
 [service]
 daily_dollars = 3.0
 daily_runs = 100
+
+[sub_runs]
+max_per_run = 4
 
 [traces]
 # Phoenix's address: http://127.0.0.1: and its port. No other form is taken.

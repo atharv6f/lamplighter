@@ -257,7 +257,15 @@ def test_a_tool_the_harness_looked_up_is_named_from_the_reply_or_its_intent() ->
 
 
 @pytest.mark.parametrize(
-    "word", ["denied", "declined", "expired", "superseded", "shadow_skipped"]
+    "word",
+    [
+        "denied",
+        "declined",
+        "expired",
+        "superseded",
+        "shadow_skipped",
+        "sub_run_cannot_ask",
+    ],
 )
 def test_a_call_the_policy_or_your_answer_stopped_is_named_from_the_reply(
     word: str,

@@ -32,6 +32,7 @@ from lamplighter.ports import Event, Failure, ModelRequest, NewEvent, TextPart, 
 from tests.ladder_kit import DOWN, SteeredHealth
 from tests.loop_kit import note_tools
 from tests.model_by_request import ModelByRequest
+from tests.no_reader import no_reader
 from tests.redaction_kit import NO_SECRETS, made_up_key
 from tests.run_history import AT
 from tests.service_kit import place_of
@@ -101,6 +102,7 @@ class Chat:
             screen,
             errors,
             REVISION,
+            no_reader,
             NO_SECRETS,
         )
 
@@ -156,7 +158,7 @@ def test_a_private_chat_says_so_and_uses_only_this_mac(tmp_path: Path) -> None:
     assert PRIVATE_LINE in screen.splitlines()
     assert "From this Mac." in screen
     assert (len(made.local.requests), len(made.frontier.requests)) == (1, 0)
-    assert tool_names(made.local) == {"note", "tick"}
+    assert tool_names(made.local) == {"note", "tick", "explore"}
     assert started(made.events()) == [True]
     assert PRIVATE_LINE == (
         "This session is private: only models on this Mac are used, and web"
@@ -171,7 +173,7 @@ def test_a_private_session_stays_private_without_the_flag(tmp_path: Path) -> Non
     assert code == 0
     assert PRIVATE_LINE in screen.splitlines()
     assert (len(made.local.requests), len(made.frontier.requests)) == (2, 0)
-    assert tool_names(made.local) == {"note", "tick"}
+    assert tool_names(made.local) == {"note", "tick", "explore"}
     assert started(made.events()) == [True, True]
 
 
@@ -181,7 +183,7 @@ def test_an_ordinary_chat_says_nothing_and_has_the_open_tools(tmp_path: Path) ->
     assert code == 0
     assert PRIVATE_LINE not in screen
     assert (len(made.local.requests), len(made.frontier.requests)) == (0, 1)
-    assert tool_names(made.frontier) == {"current_time", "wait"}
+    assert tool_names(made.frontier) == {"current_time", "wait", "explore"}
     assert started(made.events()) == [False]
 
 

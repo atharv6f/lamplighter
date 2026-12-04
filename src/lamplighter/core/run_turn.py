@@ -21,11 +21,11 @@ from lamplighter.core.day_tally import CapsReached
 from lamplighter.core.effect_step import settle_effect
 from lamplighter.core.harness_texts import no_model_notice, private_no_model_notice
 from lamplighter.core.load_tools import WithLoadTools, run_entries
-from lamplighter.core.memory_tools import with_memory
 from lamplighter.core.model_choice import Choice, Keep, NoModel
 from lamplighter.core.next_move import (
     AnswerCall,
     CallModel,
+    CarryChild,
     CloseRun,
     DropPress,
     DropStops,
@@ -60,12 +60,21 @@ from lamplighter.core.routing import (
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_ending import TurnEnd, close_run, end_run
 from lamplighter.core.run_spec import RunSpec
+from lamplighter.core.run_tools import run_tools
 from lamplighter.core.run_view import RunView, view_of
+from lamplighter.core.sub_run_carry import carry_child
 from lamplighter.core.tool_descriptions import described
 from lamplighter.core.tool_step import answer_call
 from lamplighter.core.undo_step import finish_undo
 from lamplighter.core.wake_step import wake_test
-from lamplighter.ports import Event, Failure, ToolEntry, ToolSpec, utc_text
+from lamplighter.ports import (
+    Event,
+    Failure,
+    InboxEntry,
+    ToolEntry,
+    ToolSpec,
+    utc_text,
+)
 
 _SOURCE = "run_turn"
 
@@ -116,11 +125,18 @@ async def run_turn(
 
 def _listed(spec: RunSpec, deps: Deps) -> tuple[ToolEntry, ...]:
     # The tools a run's model is told of, which are the ones it can call.
-    listed = described(
-        with_memory(deps.tools.list_tools(), spec.memory),
-        dict(spec.tool_descriptions),
+    # A rehearsal lists no sub-run's tool: a child is a run of its own,
+    # which writes your store and whose changes no rehearsal skips.
+    shadow = spec.kind == "shadow"
+    provided = run_tools(
+        deps.tools.list_tools(),
+        spec.memory,
+        () if shadow else spec.sub_runs,
+        spec.sub_run_output_cap,
+        spec.site_names,
     )
-    return rehearsal_tools(listed) if spec.kind == "shadow" else listed
+    listed = described(provided, dict(spec.tool_descriptions))
+    return rehearsal_tools(listed) if shadow else listed
 
 
 async def _passes(
@@ -129,21 +145,10 @@ async def _passes(
     listed = _listed(spec, deps)
     events: list[Event] = []
     while True:
-        # Cleared before the inbox is read: a stop saved before this finds
-        # its row in the read, and one saved after sets the flag again.
-        deps.running.clear_stop(session_id)
-        known = events[-1].seq if events else 0
-        new = await deps.log.read(session_id, known)
-        if isinstance(new, Failure):
-            return new
-        events.extend(new)
-        pending = await deps.inbox.pending()
-        if isinstance(pending, Failure):
-            return pending
-        rows = [row for row in pending if row.inbound.conversation == session_id]
-        view = view_of(events)
-        if isinstance(view, Failure):
-            return view
+        read = await _read_pass(session_id, events, deps)
+        if isinstance(read, Failure):
+            return read
+        view, rows, now, limits = read
         # A load changes the list, so it is worked out again each pass. The
         # newest reply's calls are checked against the list its request
         # had, and the next request gets the list as it is now.
@@ -153,11 +158,6 @@ async def _passes(
         entries = _by_name(
             run_entries(listed, spec, loaded_sets(spec.preloaded_sets, events))
         )
-        # Read once for the pass, so every check of it sees one time.
-        now = utc_text(deps.clock.now())
-        limits = await _limits(deps)
-        if isinstance(limits, Failure):
-            return limits
         move = next_move(view, rows, spec, shown, now, *limits)
         if isinstance(move, Idle):
             return None
@@ -166,12 +166,50 @@ async def _passes(
                 session_id, view, move.ending, move.stops, spec, deps
             )
         if isinstance(move, Wait):
-            return await _wait(session_id, view, move, deps)
+            return await _wait(session_id, view, move, spec, deps)
+        if isinstance(move, CarryChild):
+            # The child's question is this run's: its wait is given back.
+            carried = await carry_child(session_id, view, move, spec, deps, run_turn)
+            if carried is not None:
+                return carried
+            continue
         failed = await _carry_out(
             session_id, view, move, tuple(events), listed, shown, entries, spec, deps
         )
         if failed is not None:
             return failed
+
+
+async def _read_pass(
+    session_id: str, events: list[Event], deps: Deps
+) -> (
+    tuple[RunView, list[InboxEntry], str, tuple[CapsReached, frozenset[str]]] | Failure
+):
+    """Read what one pass decides on: the view, the rows, the time and the limits.
+
+    New events are added to `events`, which the loop keeps across passes.
+    """
+    # Cleared before the inbox is read: a stop saved before this finds
+    # its row in the read, and one saved after sets the flag again.
+    deps.running.clear_stop(session_id)
+    known = events[-1].seq if events else 0
+    new = await deps.log.read(session_id, known)
+    if isinstance(new, Failure):
+        return new
+    events.extend(new)
+    pending = await deps.inbox.pending()
+    if isinstance(pending, Failure):
+        return pending
+    rows = [row for row in pending if row.inbound.conversation == session_id]
+    view = view_of(events)
+    if isinstance(view, Failure):
+        return view
+    # Read once for the pass, so every check of it sees one time.
+    now = utc_text(deps.clock.now())
+    limits = await _limits(deps)
+    if isinstance(limits, Failure):
+        return limits
+    return view, rows, now, limits
 
 
 async def _limits(deps: Deps) -> tuple[CapsReached, frozenset[str]] | Failure:
@@ -223,7 +261,7 @@ async def _carry_out(
             )
         case RunCheck() | FinishUndo() | EndRun():
             return await _closing_move(session_id, view, move, deps)
-        case Idle() | CloseRun() | Wait():
+        case Idle() | CloseRun() | Wait() | CarryChild():
             raise ValueError("the loop itself handles this move")
 
 
@@ -341,14 +379,14 @@ async def _tool_move(
 
 
 async def _wait(
-    session_id: str, view: RunView, move: Wait, deps: Deps
+    session_id: str, view: RunView, move: Wait, spec: RunSpec, deps: Deps
 ) -> Waiting | Failure:
     # The question may not be in the outbox yet: a kill can land between
     # saving it and putting it there. A second enqueue is a no-op.
     request = move.call.request
     if request is None:
         raise ValueError("a call waits only for its own question")
-    question = await enqueue_question(session_id, request, deps)
+    question = await enqueue_question(session_id, request, deps, spec.sub_run_kind)
     if isinstance(question, Failure):
         return question
     return Waiting(move.until, question, view.portable_config_id)

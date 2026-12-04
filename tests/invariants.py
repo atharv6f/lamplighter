@@ -553,10 +553,12 @@ def outward_asked(saved: Saved) -> list[str]:
     """No call whose sending others can see runs, once tainted, without a yes.
 
     An intent saved before `seen_by_others` existed is read as its `outward`.
+    A read in a page reader's child is spared: the reader's relief.
     """
     wrong: list[str] = []
     for session_id, events in sorted(saved.events.items()):
         yes = _yes_for(events)
+        reader = _reader_child(events)
         tainted_at = next(
             (
                 e.seq
@@ -569,11 +571,19 @@ def outward_asked(saved: Saved) -> list[str]:
             seen = intent.payload.get("seen_by_others", intent.payload.get("outward"))
             if seen is not True or tainted_at is None or intent.seq < tainted_at:
                 continue
+            if reader and intent.payload.get("action_class") == "read":
+                continue
             if str(intent.payload.get("approval_id")) not in yes:
                 wrong.append(
                     f"{session_id}: {intent.payload['name']} at {intent.seq} had no yes"
                 )
     return wrong
+
+
+def _reader_child(events: Sequence[Event]) -> bool:
+    # A child's first event names its parent's call, with the kind.
+    parent = events[0].payload.get("parent") if events else None
+    return isinstance(parent, dict) and parent.get("kind") == "read_pages"
 
 
 def config_named(saved: Saved) -> list[str]:

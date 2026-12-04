@@ -94,6 +94,14 @@ class RunSpec:
     name and its text, each put in place of the code's description in the
     list of tools the model reads.
 
+    `sub_runs` are the kinds of sub-run this run may start, each through
+    its tool, at most `max_sub_runs` times, and a sub-run's report is cut
+    to `sub_run_output_cap` characters. `sub_run_kind` is the kind of a
+    child's run, and None for a run that is no child. `depth` is 0 for a
+    run that is no child, and one more than its parent's for a child.
+    `site_names` are the sites a reader may be started with, as the app
+    read them; the core reads no browser settings of its own.
+
     `connector_sets` are the sets of connector tools the run is granted,
     each with its granted tools, by name. A run lists a set's tools only
     once the set is loaded in its session: from the start when it is in
@@ -144,6 +152,12 @@ class RunSpec:
     check: CheckRef
     max_repairs: int
     wake: CheckRef | WakePages | None
+    sub_runs: tuple[str, ...] = ()
+    max_sub_runs: int = 0
+    sub_run_output_cap: int = 0
+    sub_run_kind: str | None = None
+    depth: int = 0
+    site_names: tuple[str, ...] = ()
     connector_sets: tuple[GrantedSet, ...] = ()
     preloaded_sets: tuple[str, ...] = ()
 

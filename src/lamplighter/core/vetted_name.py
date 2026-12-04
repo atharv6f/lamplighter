@@ -15,6 +15,7 @@ _FOUND_FIRST = (
     "expired",
     "superseded",
     "shadow_skipped",
+    "sub_run_cannot_ask",
 )
 
 
@@ -26,9 +27,10 @@ def vetted_tool_name(
     The model writes a call's name, and a model can be made to write
     anything. An intent is written only for a tool the harness found. With
     no intent, the harness looked the tool up before it answered when the
-    result has no harness word, the word `arguments_invalid`, or one of the
-    five words of a decision or a question, and the name
-    is taken from the reply only when exactly one call of it has the id.
+    result has no harness word, the word `arguments_invalid`, one of the
+    five words of a decision or a question, or `sub_run_cannot_ask`, which
+    follows a decision. The name is taken from the reply only when exactly
+    one call of it has the id.
     A message that sets a question aside answers every open call of the
     reply `superseded`, and the harness had looked up only the one that
     asked, so a `superseded` result names its call only when it holds its

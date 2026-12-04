@@ -115,6 +115,7 @@ from tests.kill_kit import Killed
 from tests.lying_tools import Lie, LyingTools
 from tests.model_by_request import ModelByRequest, model_set
 from tests.model_samples import PROFILE
+from tests.no_reader import no_reader
 from tests.port_counter import (
     CountedBlobs,
     CountedCheck,
@@ -843,6 +844,7 @@ def _parts(
         rollout_rule=read_rollout_rule(RULE_FILE),
         configs=configs,
         place=place_of(config),
+        reader=no_reader,
     )
 
 

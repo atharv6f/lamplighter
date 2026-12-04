@@ -27,6 +27,7 @@ from lamplighter.ports.check import (
     WakeAnswer,
     WakeResult,
 )
+from lamplighter.ports.child_tools import ChildStart, ChildTools
 from lamplighter.ports.clock import Clock, utc_text
 from lamplighter.ports.compensator import Compensated, Compensator
 from lamplighter.ports.config_store import (
@@ -70,6 +71,7 @@ from lamplighter.ports.derived_ids import (
     session_id_for,
     shadow_session_id,
     span_id_for,
+    sub_session_id,
     trace_id_for,
 )
 from lamplighter.ports.effect_check import (
@@ -150,9 +152,11 @@ from lamplighter.ports.id_source import IdSource
 from lamplighter.ports.inbound import (
     JOBS_CHANNEL,
     SHADOW_CHANNEL,
+    SUB_RUN_CHANNEL,
     Inbound,
     RepairOf,
     Sender,
+    SubRunOrigin,
 )
 from lamplighter.ports.inbox import Accepted, Inbox, InboxEntry
 from lamplighter.ports.inbox_check import (
@@ -460,6 +464,7 @@ __all__ = [
     "shadow_session_id",
     "not_taken_out_id",
     "session_id_for",
+    "sub_session_id",
     "approval_code",
     "read_jobs_file",
     "file_hash",
@@ -556,6 +561,8 @@ __all__ = [
     "Secret",
     "SecretStore",
     "CacheHint",
+    "ChildStart",
+    "ChildTools",
     "Clock",
     "Effect",
     "EffectLedger",
@@ -574,6 +581,7 @@ __all__ = [
     "Inbound",
     "JOBS_CHANNEL",
     "SHADOW_CHANNEL",
+    "SUB_RUN_CHANNEL",
     "Inbox",
     "InboxEntry",
     "JsonObject",
@@ -596,6 +604,7 @@ __all__ = [
     "ReasoningPart",
     "RepairOf",
     "Sender",
+    "SubRunOrigin",
     "SessionInfo",
     "SessionState",
     "StopEvent",

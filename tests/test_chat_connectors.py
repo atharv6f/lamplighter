@@ -329,7 +329,7 @@ def test_a_private_chat_is_built_with_no_connector(
     # Each sign-in the broker reads is added to the chat's own scrub, the
     # one its stores, logs and tracebacks use.
     [on_new_secret] = handed
-    assert on_new_secret == args[11].add
+    assert on_new_secret == args[-1].add
 
 
 def test_the_chat_never_offers_a_set_too_large_to_load(tmp_path: Path) -> None:

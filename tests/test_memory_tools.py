@@ -5,8 +5,7 @@ import dataclasses
 import pytest
 
 from lamplighter.adapters import ScriptedTool, ScriptedTools
-from lamplighter.app.chat import listed
-from lamplighter.core import MemorySettings, memory_specs, with_memory
+from lamplighter.core import MemorySettings, memory_specs, run_tools, with_memory
 from lamplighter.core.memory_tools import memory_entries
 from lamplighter.ports import (
     MEMORY_TYPES,
@@ -100,9 +99,10 @@ def test_a_provider_tool_with_a_memory_tool_name_stops_the_start() -> None:
     clash = dataclasses.replace(NOTE_SPEC, name="recall")
     tools = provider(clash, TICK_SPEC)
     with pytest.raises(ValueError) as raised:
-        listed(tools, MEMORY)
+        run_tools(tools.list_tools(), MEMORY, (), 0, ())
     assert str(raised.value) == (
         "a tool is named recall, which memory's tools use: rename it or set"
         " memory.enabled to false"
     )
-    assert sorted(listed(tools, OFF)) == ["recall", "tick"]
+    names = [e.spec.name for e in run_tools(tools.list_tools(), OFF, (), 0, ())]
+    assert names == ["recall", "tick"]

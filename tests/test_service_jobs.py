@@ -46,6 +46,7 @@ from lamplighter.ports import (
 )
 from tests.fake_clock import FakeClock
 from tests.footer_kit import passed
+from tests.no_reader import no_reader
 from tests.redaction_kit import NO_SECRETS
 from tests.service_kit import (
     USAGE,
@@ -421,6 +422,7 @@ def test_main_builds_the_job_tool_on_the_store_with_the_run_limits(
         None,
         NO_SECRETS,
         FakeClock(),
+        no_reader,
     )
     jobs = built.job_tools(InMemoryJobLedger(), "Pacific/Auckland")
     store = Path(config.store.dir)

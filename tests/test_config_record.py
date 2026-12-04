@@ -5,16 +5,24 @@ from typing import Any, cast
 
 import pytest
 
-from lamplighter.app.config_record import config_record, refused_config
+from lamplighter.app.config import read_place
+from lamplighter.app.config_record import (
+    BEHAVIOUR_TABLES,
+    config_from_record,
+    config_record,
+    refused_config,
+)
+from lamplighter.core import DEFAULT_SUB_RUNS, SubRunSettings
 from lamplighter.ports import Failure, JsonObject, config_record_id
 from tests.config_kit import (
     SKILL,
     changed,
     loaded,
     made_up_record,
+    settings_file,
     with_skill,
 )
-from tests.settings_text import GOOD, with_local
+from tests.settings_text import GOOD, with_browser, with_local
 from tests.test_own_files import write_skill, write_tool_description
 
 
@@ -344,6 +352,16 @@ def test_a_rule_a_run_would_refuse_at_its_start_is_refused(
     assert reason in refusal(record)
 
 
+def test_a_rule_for_the_explorer_is_taken_unless_no_sub_run_may_start(
+    tmp_path: Path,
+) -> None:
+    rule = {"id": "x", "decision": "deny", "tool": "explore"}
+    record = changed(made_up_record(tmp_path), "settings", "policy", "rules", to=[rule])
+    assert refused_config(record) is None
+    none = changed(record, "settings", "sub_runs", to={"max_per_run": 0})
+    assert "explore is not a listed tool" in refusal(none)
+
+
 def test_a_tool_name_longer_than_a_file_of_tools_takes_is_refused(
     tmp_path: Path,
 ) -> None:
@@ -378,3 +396,96 @@ def test_a_table_in_another_form_than_the_record_writes_is_refused(
     # would give it a second id.
     record = changed(made_up_record(tmp_path), *path, to=to)
     assert "is not in the form a record holds it" in refusal(record)
+
+
+def test_a_record_with_no_browser_holds_no_browser_table(tmp_path: Path) -> None:
+    # So a record made before there was a browser keeps its id.
+    settings = cast(dict[str, Any], made_up_record(tmp_path)["settings"])
+    assert frozenset(settings) == BEHAVIOUR_TABLES
+
+
+def test_a_browser_is_in_the_record_without_where_its_programs_are(
+    tmp_path: Path,
+) -> None:
+    record = made_up_record(tmp_path, with_browser())
+    assert refused_config(record) is None
+    browser = cast(dict[str, Any], record["settings"])["browser"]
+    assert not {"docker", "node", "refused_networks"} & set(browser)
+    assert browser["image"] == "made-up/browser@sha256:" + "a" * 64
+    assert config_record_id(record) != config_record_id(made_up_record(tmp_path))
+    moved = with_browser().replace("/usr/local/bin/docker", "/opt/bin/docker")
+    there = made_up_record(tmp_path / "there", moved)
+    assert config_record_id(there) == config_record_id(record)
+
+
+@pytest.mark.parametrize(
+    ("path", "to", "reason"),
+    [
+        (("settings", "browser", "docker"), "/bin/docker", "browser.docker says"),
+        (("settings", "browser", "restarts"), 9, "browser.restarts must be"),
+        (("settings", "browser", "result_cap_chars"), 30_000, "at most tools."),
+        (("settings", "browser", "made_up"), 1, "made_up is not a setting"),
+    ],
+)
+def test_a_browser_table_its_reader_refuses_is_refused(
+    tmp_path: Path, path: tuple[str, ...], to: Any, reason: str
+) -> None:
+    capped = with_browser().replace(
+        "output_cap_chars = 30_000", "output_cap_chars = 26_000"
+    )
+    record = changed(made_up_record(tmp_path, capped), *path, to=to)
+    assert reason in refusal(record)
+
+
+def test_a_browser_site_written_another_way_is_refused(tmp_path: Path) -> None:
+    # A site with no `signed_in` reads as one that is not signed in, so it
+    # would give the same behaviour a second id.
+    record = made_up_record(tmp_path, with_browser())
+    other = changed(
+        record,
+        "settings",
+        "browser",
+        "sites",
+        "docs",
+        to={"origins": ["https://docs.example.com"]},
+    )
+    assert "settings.browser is not in the form a record holds it" in refusal(other)
+
+
+def test_the_default_sub_runs_are_left_out_and_others_are_kept(
+    tmp_path: Path,
+) -> None:
+    default = made_up_record(tmp_path / "default")
+    assert "sub_runs" not in cast(dict[str, Any], default["settings"])
+    fewer = GOOD.replace(
+        "[sub_runs]\nmax_per_run = 4\n", "[sub_runs]\nmax_per_run = 1\n"
+    )
+    record = made_up_record(tmp_path / "fewer", fewer)
+    settings = cast(dict[str, Any], record["settings"])
+    assert settings["sub_runs"] == {"max_per_run": 1}
+    assert config_record_id(record) != config_record_id(default)
+    place = read_place(settings_file(tmp_path / "fewer", fewer))
+    assert config_from_record(record, place).sub_runs == SubRunSettings(max_per_run=1)
+    stored = config_from_record(default, read_place(settings_file(tmp_path / "d")))
+    assert stored.sub_runs == DEFAULT_SUB_RUNS
+
+
+def test_a_record_that_writes_the_default_sub_runs_is_refused(tmp_path: Path) -> None:
+    record = changed(
+        made_up_record(tmp_path), "settings", "sub_runs", to={"max_per_run": 4}
+    )
+    assert "settings.sub_runs holds the default" in refusal(record)
+
+
+@pytest.mark.parametrize(
+    ("table", "reason"),
+    [
+        ({"max_per_run": 21}, "sub_runs.max_per_run must be from 0 to 20"),
+        ({"max_per_run": 1, "max_depth": 1}, "needs exactly the fields"),
+    ],
+)
+def test_sub_runs_its_reader_refuses_are_refused(
+    tmp_path: Path, table: JsonObject, reason: str
+) -> None:
+    record = changed(made_up_record(tmp_path), "settings", "sub_runs", to=table)
+    assert reason in refusal(record)

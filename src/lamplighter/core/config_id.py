@@ -9,6 +9,7 @@ from lamplighter.core.memory_settings import MemorySettings
 from lamplighter.core.policy import PolicySettings
 from lamplighter.core.route_table import Route
 from lamplighter.core.run_spec import RunSettings
+from lamplighter.core.sub_run_settings import SubRunSettings
 from lamplighter.ports import CheckRef, JsonObject, ToolEntry, saved_json
 
 type OwnFiles = Sequence[tuple[str, str]]
@@ -26,6 +27,9 @@ def config_id(
     own_files: OwnFiles,
     policy: PolicySettings,
     memory: MemorySettings,
+    sub_runs: SubRunSettings,
+    offered: Sequence[str],
+    browser: JsonObject | None,
     connector_sets: Sequence[GrantedSet],
     preloaded_sets: Sequence[str],
     check: CheckRef,
@@ -49,7 +53,15 @@ def config_id(
     every field in the order of the file, so a changed rule gives a new id.
     `memory` is the whole `[memory]` table. What memory holds is not in
     it, since it changes many times a day: each session records the index
-    it got instead. `connector_sets` are the sets a run may load, each with
+    it got instead. `sub_runs` is the `[sub_runs]` table, and `offered`
+    the kinds of sub-run a run may start, since each gives the model a
+    tool. A kind's own row is hashed into its child's id, not this one.
+    `browser` is the whole `[browser]` section with its sites, where its
+    programs are and the networks its guard refuses included, as the
+    tools' settings include their folders. It is left out when there is
+    none, so a config with no browser keeps the id it had before there
+    was one.
+    `connector_sets` are the sets a run may load, each with
     its about and its tools, so a new review that moves a row to another
     set gives a new id; each tool's entry is in `tools`. `preloaded_sets`
     names those a run starts with loaded. With no sets the two parts are
@@ -65,7 +77,7 @@ def config_id(
     and not the canonical one, because a tool's schema may hold a number
     with a decimal point, which the canonical form refuses.
     """
-    parts: dict[str, object] = {
+    hashed: dict[str, object] = {
         "models": models,
         "routes": routes,
         "run": run,
@@ -77,12 +89,16 @@ def config_id(
         "own_files": own_files,
         "policy": policy,
         "memory": memory,
+        "sub_runs": sub_runs,
+        "offered": offered,
         "check": check,
         "max_repairs": max_repairs,
     }
+    if browser is not None:
+        hashed["browser"] = browser
     if connector_sets:
-        parts["connector_sets"] = connector_sets
+        hashed["connector_sets"] = connector_sets
     if preloaded_sets:
-        parts["preloaded_sets"] = preloaded_sets
-    text = saved_json(parts)
+        hashed["preloaded_sets"] = preloaded_sets
+    text = saved_json(hashed)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()

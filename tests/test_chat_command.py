@@ -18,7 +18,7 @@ import time
 from collections.abc import Awaitable, Callable, Coroutine, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import httpx
 import pytest
@@ -51,6 +51,7 @@ from lamplighter.app.chat import (
     JOB_RUN_WAITS,
     LOCK_HELD,
     NO_WALL,
+    NOT_A_ROOT,
     NOT_SENT,
     PROJECTOR_RAISED,
     SENDING_STOPPED,
@@ -60,20 +61,33 @@ from lamplighter.app.chat import (
     Connectors,
     Stores,
     chat,
+    listed,
     run_spec,
 )
+from lamplighter.app.child_tools import OpenChild, OpenedChild
 from lamplighter.app.config import Config, load_config
 from lamplighter.app.config_record import config_record
 from lamplighter.app.main import builtin_tooling, chat_parts, main
 from lamplighter.app.own_context import OwnContext
 from lamplighter.app.own_files import ReadSkill
+from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.secrets import KEY_IN_SHELL
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.tool_folders import THROUGH_A_LINK
-from lamplighter.core import CLAIMS_REF, Rule, SkillEntry, config_id, front_texts
+from lamplighter.core import (
+    CLAIMS_REF,
+    Rule,
+    SkillEntry,
+    SubRunSettings,
+    config_id,
+    front_texts,
+)
+from lamplighter.core.harness_texts import EXPLORE_SYSTEM, READER_SYSTEM
 from lamplighter.ports import (
     JOBS_CHANNEL,
+    SUB_RUN_CHANNEL,
     CheckRef,
+    ChildStart,
     Command,
     EffectLedger,
     Event,
@@ -84,12 +98,14 @@ from lamplighter.ports import (
     Inbox,
     JobResult,
     JsonObject,
+    JsonValue,
     ModelRequest,
     NewEvent,
     Outbound,
     Outbox,
     Sender,
     Span,
+    SubRunOrigin,
     TextPart,
     ToolCallPart,
     ToolResult,
@@ -99,6 +115,7 @@ from lamplighter.ports import (
     Usage,
     config_record_id,
     out_id_for,
+    to_plain,
 )
 from tests.config_kit import put_in_use
 from tests.footer_kit import not_run_footed, passed
@@ -109,11 +126,12 @@ from tests.model_by_request import (
     model_set,
 )
 from tests.model_samples import PROFILE
+from tests.no_reader import no_reader, only_reader
 from tests.projector_kit import DOWN
 from tests.redaction_kit import MADE_UP_KEY, NO_SECRETS, keychain_with_key
 from tests.run_history import AT, inbound
 from tests.service_kit import place_of
-from tests.settings_text import with_profile
+from tests.settings_text import with_browser, with_profile
 from tests.span_checks import log_spans
 from tests.span_count import promised_spans
 from tests.store_samples import action
@@ -180,6 +198,7 @@ def parts_for(
         screen,
         errors,
         REVISION,
+        no_reader,
         NO_SECRETS,
     )
 
@@ -195,6 +214,7 @@ def chat_with(
     sink: TraceSink | None = None,
     cursor: TraceCursor | None = None,
     opened: list[Stores] | None = None,
+    reader: OpenChild | None = None,
     connectors: Connectors | None = None,
     changed: Callable[[ChatParts], ChatParts] = lambda parts: parts,
 ) -> tuple[int, str, str]:
@@ -224,6 +244,7 @@ def chat_with(
         )
         if opened is not None:
             parts = dataclasses.replace(parts, open_stores=_noted(parts, opened))
+        parts = dataclasses.replace(parts, reader=only_reader(reader))
         if connectors is not None:
             tooling = with_connectors(parts.tooling, connectors)
             parts = dataclasses.replace(parts, tooling=tooling)
@@ -547,6 +568,18 @@ def test_a_rule_for_a_tool_that_is_not_listed_stops_the_start(tmp_path: Path) ->
     assert errors == "policy.rules[3] (no_fetch): web_fech is not a listed tool\n"
 
 
+def test_a_rule_for_the_explorer_is_checked_against_the_listed_tools(
+    tmp_path: Path,
+) -> None:
+    config = config_in(tmp_path)
+    tooling = tooling_for(config, StubTools(SystemClock()))(InMemoryBlobStore(10))
+    explore = Rule(id="no_explore", decision="deny", tool="explore")
+    assert "explore" in listed(tooling.tools, config)
+    check_rules((*config.policy.rules, explore), listed(tooling.tools, config))
+    none = dataclasses.replace(config, sub_runs=SubRunSettings(max_per_run=0))
+    assert "explore" not in listed(tooling.tools, none)
+
+
 async def waiting_work(saved: Saved) -> None:
     await an_open_run(saved, "sess-d")
     await saved.inbox.accept(inbound("b1", session="sess-b"))
@@ -571,6 +604,71 @@ def test_other_sessions_with_work_waiting_are_listed(tmp_path: Path) -> None:
         " Carry it on with: lamplighter chat --session sess-b"
     )
     assert "Answer 1." in screen
+
+
+CHILD = "c" + "1" * 24
+
+
+async def a_childs_open_run(saved: Saved) -> None:
+    # A sub-run's child of sess-b, with a run open and a notice left.
+    parent: JsonValue = {
+        "session_id": "sess-b",
+        "run_id": "r-1",
+        "intent_seq": 3,
+        "kind": "read_pages",
+        "depth": 1,
+    }
+    payload: JsonObject = {"channel": SUB_RUN_CHANNEL, "parent": parent}
+    batch = [
+        NewEvent(type="session_started", v=1, payload=payload, at=AT),
+        NewEvent(type="run_started", v=1, payload={}, at=AT, run_id="r-2"),
+    ]
+    assert await saved.log.append(CHILD, batch, 0) == 2
+    left = Outbound(
+        out_id=out_id_for(CHILD, 4), session_id=CHILD, kind="notice", text="Hi."
+    )
+    assert await saved.outbox.enqueue(left) is None
+
+
+def test_a_childs_work_is_listed_under_the_session_that_carries_it_on(
+    tmp_path: Path,
+) -> None:
+    fill(tmp_path, a_childs_open_run)
+    code, screen, _ = chat_with(tmp_path, typed(b""), session="sess-a")
+    assert code == 0
+    listed = [line for line in screen.splitlines() if "unfinished work" in line]
+    assert listed == [WAITING.format(id="sess-b")]
+
+
+async def a_stop_for_a_child_not_started(saved: Saved) -> None:
+    # A kill left the parent's stop before the child's session began, so
+    # only the row's origin names sess-e.
+    origin = SubRunOrigin("sess-e", "r-1", 3, "read_pages", 1)
+    stop = dataclasses.replace(
+        inbound("p1", session=CHILD),
+        channel=SUB_RUN_CHANNEL,
+        kind="command",
+        command="stop",
+        sub_run=origin,
+    )
+    assert not isinstance(await saved.inbox.accept(stop), Failure)
+
+
+def test_a_row_for_a_child_not_started_is_listed_under_its_parent(
+    tmp_path: Path,
+) -> None:
+    fill(tmp_path, a_stop_for_a_child_not_started)
+    code, screen, _ = chat_with(tmp_path, typed(b""), session="sess-a")
+    assert code == 0
+    listed = [line for line in screen.splitlines() if "unfinished work" in line]
+    assert listed == [WAITING.format(id="sess-e")]
+
+
+def test_a_chat_will_not_carry_on_a_sub_runs_child(tmp_path: Path) -> None:
+    fill(tmp_path, a_childs_open_run)
+    code, screen, errors = chat_with(tmp_path, typed(b"Hello.\n"), session=CHILD)
+    assert (code, screen) == (1, "")
+    assert errors == NOT_A_ROOT.format(id=CHILD, root="sess-b") + "\n"
 
 
 def test_a_missing_key_is_said_and_nothing_is_made(
@@ -742,6 +840,7 @@ def test_the_run_spec_carries_the_wall_and_its_id_covers_every_part(
     tooling = tooling_for(config, StubTools(SystemClock()))(InMemoryBlobStore(10))
     spec = run_spec(config, tooling, REVISION, private=False)
     assert spec.wall == {"adapter": "fake"}
+    assert config.browser is not None
     assert spec.config_id == config_id(
         config.models,
         config.routes,
@@ -754,6 +853,9 @@ def test_the_run_spec_carries_the_wall_and_its_id_covers_every_part(
         config.own.files,
         config.policy,
         config.memory,
+        config.sub_runs,
+        ("explore", "read_pages"),
+        cast(JsonObject, to_plain(config.browser)),
         (),
         (),
         CLAIMS_REF,
@@ -774,6 +876,26 @@ def test_the_run_spec_carries_the_wall_and_its_id_covers_every_part(
     assert without_memory.memory is None
     assert without_memory.config_id != spec.config_id
     assert without_memory.portable_config_id != spec.portable_config_id
+    no_browser = dataclasses.replace(config, browser=None)
+    without_browser = run_spec(no_browser, tooling, REVISION, private=False)
+    assert without_browser.config_id != spec.config_id
+
+
+def test_a_run_is_offered_an_explorer_unless_no_sub_run_may_start(
+    tmp_path: Path,
+) -> None:
+    config = config_in(tmp_path)
+    tooling = tooling_for(config, StubTools(SystemClock()))(InMemoryBlobStore(10))
+    spec = run_spec(config, tooling, REVISION, private=False)
+    assert spec.sub_runs == ("explore", "read_pages")
+    assert spec.max_sub_runs == 4
+    assert spec.sub_run_output_cap == config.tools.output_cap_chars
+    none = dataclasses.replace(config, sub_runs=SubRunSettings(max_per_run=0))
+    without = run_spec(none, tooling, REVISION, private=False)
+    assert without.sub_runs == ()
+    assert without.max_sub_runs == 0
+    assert without.config_id != spec.config_id
+    assert without.portable_config_id != spec.portable_config_id
 
 
 def test_the_run_spec_holds_the_models_and_the_routes_of_the_settings(
@@ -851,6 +973,7 @@ def test_the_chat_starts_on_the_real_tools_before_their_folders_exist(
         screen,
         errors,
         REVISION,
+        no_reader,
         NO_SECRETS,
     )
     try:
@@ -895,6 +1018,7 @@ def test_a_tool_whose_schema_the_check_cannot_read_stops_the_start(
             screen,
             io.StringIO(),
             REVISION,
+            no_reader,
             NO_SECRETS,
         )
         with pytest.raises(ValueError, match="the schema of listed: names.pattern$"):
@@ -1228,6 +1352,71 @@ def test_a_chat_goes_to_the_service_when_one_answers_on_the_socket(
     assert (code, screen, errors) == (1, "", "Made-up refusal.\n")
     # The chat never opened the store itself.
     assert not (folder / "state.db").exists()
+
+
+def _explores(request: ModelRequest) -> ScriptedReply:
+    turn = assistant_turns(request)
+    if EXPLORE_SYSTEM in request.system:
+        return ScriptedReply((TextPart(text="Found it."),), "end", USAGE)
+    if turn == 0:
+        call = ToolCallPart(id="c1", name="explore", arguments={"task": "Look."})
+        return ScriptedReply((call,), "tool_calls", USAGE)
+    return ScriptedReply((TextPart(text="Answer 1."),), "end", USAGE)
+
+
+def test_a_chat_run_can_start_an_explorer(tmp_path: Path) -> None:
+    seen: list[ModelRequest] = []
+
+    def noted(request: ModelRequest) -> ScriptedReply:
+        seen.append(request)
+        return _explores(request)
+
+    code, _, errors = chat_with(tmp_path, typed(b"Hello.\n"), choose=noted)
+    assert (code, errors) == (0, "")
+    assert len([r for r in seen if EXPLORE_SYSTEM in r.system]) == 1
+    assert "Found it." in str(seen[-1].messages[-1])
+
+
+def _reads_a_site(request: ModelRequest) -> ScriptedReply:
+    if READER_SYSTEM in request.system:
+        return ScriptedReply((TextPart(text="Read it."),), "end", USAGE)
+    if assistant_turns(request) == 0:
+        arguments: JsonObject = {"task": "Look.", "site": "docs"}
+        call = ToolCallPart(id="c1", name="read_pages", arguments=arguments)
+        return ScriptedReply((call,), "tool_calls", USAGE)
+    return ScriptedReply((TextPart(text="Answer 1."),), "end", USAGE)
+
+
+def test_a_chat_run_can_start_a_reader_of_a_site(tmp_path: Path) -> None:
+    seen: list[ModelRequest] = []
+    starts: list[ChildStart] = []
+    closed: list[str] = []
+
+    def noted(request: ModelRequest) -> ScriptedReply:
+        seen.append(request)
+        return _reads_a_site(request)
+
+    async def close() -> None:
+        closed.append("reader")
+
+    async def reader(start: ChildStart) -> OpenedChild | Failure:
+        starts.append(start)
+        return OpenedChild(StubTools(SystemClock()), close)
+
+    settings = tmp_path / "settings" / "browser.toml"
+    settings.parent.mkdir()
+    settings.write_text(with_browser())
+    browser = load_config(settings).browser
+    config = dataclasses.replace(config_in(tmp_path), browser=browser)
+    code, _, errors = chat_with(
+        tmp_path, typed(b"Hello.\n"), choose=noted, config=config, reader=reader
+    )
+    assert (code, errors) == (0, "")
+    # The reader was built for the site its parent named, let go of at its
+    # end, and its report reached the parent.
+    assert [start.settings["site"] for start in starts] == ["docs"]
+    assert closed == ["reader"]
+    assert "Read it." in str(seen[-1].messages[-1])
 
 
 def test_main_builds_a_job_s_check_on_the_store_s_checks_folder(

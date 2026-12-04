@@ -772,6 +772,15 @@ def test_a_job_s_budgets_never_pass_the_run_settings_now_in_force(
     assert (settings.run.max_seconds, settings.run.max_micro_dollars) == (30, 200_000)
 
 
+def test_a_job_s_run_is_offered_no_sub_run(tmp_path: Path) -> None:
+    # Its check sees only its own session's changes, never a child's.
+    config = service_config(tmp_path)
+    tooling = tooling_for(config, StubTools(FakeClock()))(InMemoryBlobStore(MOST))
+    assert run_spec(config, tooling, "rev", False).sub_runs != ()
+    spec = job_spec(config, job_row(), tooling, tooling, "rev", False)
+    assert (spec.sub_runs, spec.max_sub_runs, spec.site_names) == ((), 0, ())
+
+
 class OneTool(StubTools):
     """The stub tools with only their first entry listed, so a spec tells them apart."""
 

@@ -17,6 +17,7 @@ from lamplighter.adapters.phoenix import PhoenixHealth
 from lamplighter.app.main import service_parts
 from lamplighter.ports import Failure, Secret
 from tests.fake_clock import FakeClock
+from tests.no_reader import no_reader
 from tests.redaction_kit import NO_SECRETS
 from tests.service_kit import place_of, service_config
 
@@ -184,6 +185,7 @@ def test_the_service_watches_phoenix_only_at_an_address_on_this_mac(
         None,
         NO_SECRETS,
         FakeClock(),
+        no_reader,
     )
     assert isinstance(built.phoenix, PhoenixHealth)
     traces = dataclasses.replace(config.traces, phoenix_url="https://example.com")
@@ -197,6 +199,7 @@ def test_the_service_watches_phoenix_only_at_an_address_on_this_mac(
         None,
         NO_SECRETS,
         FakeClock(),
+        no_reader,
     )
     assert built.phoenix is None
 

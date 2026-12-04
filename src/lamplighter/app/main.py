@@ -38,6 +38,19 @@ from lamplighter.adapters import (
 )
 from lamplighter.adapters.anthropic import AnthropicModel
 from lamplighter.adapters.broker import OAuthBroker, ServerSignIn, SignInParts
+from lamplighter.adapters.browser import (
+    BrowserSettings,
+    BrowserTools,
+    DockerRunner,
+    Fixture,
+    Leftovers,
+    Live,
+    ReaderPlace,
+    Swept,
+    browser_opener,
+    site_hosts,
+    sweep_browsers,
+)
 from lamplighter.adapters.builtin_tools import (
     BuiltinTools,
     BuiltinUndoer,
@@ -122,6 +135,14 @@ from lamplighter.app.bench_trial import (
     TrialStore,
     run_trial,
 )
+from lamplighter.app.browser_cmd import (
+    BrowserParts,
+    browser_pull,
+    browser_sign_in,
+    browser_sign_out,
+    browser_sites,
+    browser_sweep,
+)
 from lamplighter.app.capture_set import Rebuild
 from lamplighter.app.chat import (
     OFF_THIS_MAC,
@@ -134,6 +155,7 @@ from lamplighter.app.chat import (
 )
 from lamplighter.app.check_parts import CHECKS_FOLDER, CheckParts
 from lamplighter.app.checks import add_checks_parts, checks_command
+from lamplighter.app.child_tools import OpenChild, OpenedChild
 from lamplighter.app.code_revision import REPO_ROOT, code_revision
 from lamplighter.app.config import Config, Place, load_config, read_place
 from lamplighter.app.config_commands import (
@@ -177,6 +199,7 @@ from lamplighter.app.probe_set import load_probe_set
 from lamplighter.app.prompt_stop import stops_at_ctrl_c
 from lamplighter.app.protected import env_notice
 from lamplighter.app.report import audit_line, audit_not_checked, day_lines
+from lamplighter.app.run_offers import offers_of
 from lamplighter.app.secrets import (
     ENV_KEY,
     KEY_IN_SHELL,
@@ -201,6 +224,7 @@ from lamplighter.app.service_commands import (
     update,
 )
 from lamplighter.app.service_log import log_folder, log_to_file
+from lamplighter.app.sign_in_window import Window
 from lamplighter.app.skill_proposal import SkillProposals
 from lamplighter.app.socket_client import ask_status
 from lamplighter.app.stored_configs import configs_folder
@@ -217,12 +241,13 @@ from lamplighter.core import (
     described,
     front_texts,
     granted_sets,
+    run_tools,
     secret_shape,
-    with_memory,
 )
 from lamplighter.ports import (
     BlobStore,
     Check,
+    ChildStart,
     Clock,
     ConnectorServer,
     Event,
@@ -344,7 +369,8 @@ def main(argv: Sequence[str] | None = None, secrets: SecretStore | None = None) 
     if args.command in _NO_KEY_NO_STORE:
         return _NO_KEY_NO_STORE[args.command](args)
     config = load_config(args.config)
-    if args.command in ("secrets", "memory", "telegram", "service", "connectors"):
+    keyed = ("secrets", "memory", "telegram", "service", "connectors", "browser")
+    if args.command in keyed:
         return _keyed(args, config, secrets, key_in_shell)
     done = _without_store(args, config)
     if done is not None:
@@ -464,7 +490,21 @@ def _parser() -> argparse.ArgumentParser:
     _add_connectors_parts(
         commands.add_parser("connectors", help="review, sign in to and check servers")
     )
+    _add_browser_parts(
+        commands.add_parser("browser", help="pull, list and sign in to the sites")
+    )
     return parser
+
+
+def _add_browser_parts(browser: argparse.ArgumentParser) -> None:
+    actions = browser.add_subparsers(dest="action", required=True)
+    actions.add_parser("pull", help="fetch the browser's and the guard's images")
+    actions.add_parser("sites", help="list the sites, and which have a sign-in")
+    sign_in = actions.add_parser("sign-in", help="sign in to a site in a window")
+    sign_in.add_argument("site")
+    sign_out = actions.add_parser("sign-out", help="remove a site's sign-in")
+    sign_out.add_argument("site")
+    actions.add_parser("sweep", help="remove what browsers of ended processes left")
 
 
 def _add_connectors_parts(connectors: argparse.ArgumentParser) -> None:
@@ -705,6 +745,9 @@ def _chat(
     redaction = guarded(key)
     clock = SystemClock()
     connectors = ProcessConnectors(secrets, redaction.add)
+    browsers = _reader_place(config, secrets, clock)
+    if browsers is not None:
+        sweep_leftovers(browsers, sys.stderr)
     parts = chat_parts(
         config,
         place,
@@ -721,6 +764,7 @@ def _chat(
         sys.stdout,
         sys.stderr,
         code_revision(REPO_ROOT),
+        config_readers(browsers),
         redaction,
     )
     return chat(config, session_id, parts, private)
@@ -864,8 +908,19 @@ def _service(
         return EXIT_STORE
     _notices(config, key_in_shell)
     clock = SystemClock()
+    browsers = _reader_place(config, secrets, clock)
+    if browsers is not None:
+        sweep_leftovers(browsers, sys.stderr)
     parts = service_parts(
-        config, place, key, secrets, token, ping_url, redaction, clock
+        config,
+        place,
+        key,
+        secrets,
+        token,
+        ping_url,
+        redaction,
+        clock,
+        config_readers(browsers),
     )
     return serve(config, parts)
 
@@ -951,6 +1006,7 @@ def service_parts(
     ping_url: Secret | None,
     redaction: Redaction,
     clock: Clock,
+    readers: Callable[[Config], OpenChild | None],
 ) -> ServiceParts:
     """Build the service on the SQLite store, Telegram and the tools.
 
@@ -958,7 +1014,8 @@ def service_parts(
     models are left out. The clients are not closed: the process ends as
     the service does, as a chat's does. Its chats that are not private get
     your reviewed connectors too, whose sign-ins the broker reads from
-    `secrets`.
+    `secrets`. `readers` builds each config's reader tools, and gives
+    None for a config with no browser.
     """
 
     def open_stores(folder: Path) -> ServiceStores | Failure:
@@ -1014,6 +1071,7 @@ def service_parts(
         rollout_rule=read_rollout_rule(REPO_ROOT / "bench" / "rollout_rule.toml"),
         configs=configs,
         place=place,
+        reader=readers,
     )
 
 
@@ -1057,6 +1115,9 @@ def _keyed(
     if args.command == "connectors":
         # No key is read: the connectors' own sign-ins are their secrets.
         return asyncio.run(_connectors(args, config, store))
+    if args.command == "browser":
+        # No key is read either: a site's sign-in is the browser's secret.
+        return _browser(args, config, store)
     if args.command == "chat":
         place = read_place(args.config)
         return _chat(config, place, args.session, args.private, store, key_in_shell)
@@ -1164,7 +1225,8 @@ def probe_parts(key: Secret, clock: Clock) -> ProbeParts:
     """Build what a probe run is built from: new stores, the wall, the models.
 
     Each attempt's stores are a chat's, with the key scrubbed from every
-    value, and its web access is closed: a fetch reaches nothing.
+    value, and its web access is closed: a fetch reaches nothing, and no
+    reader is built, so a reader's start fails as a fetch does.
     """
     redaction = guarded(key)
 
@@ -1458,6 +1520,7 @@ def chat_parts(
     writer: TextIO,
     errors: TextIO,
     revision: str,
+    readers: Callable[[Config], OpenChild | None],
     redaction: Redaction,
 ) -> ChatParts:
     """Build a chat on the SQLite store and a terminal that reads `reader`.
@@ -1468,6 +1531,8 @@ def chat_parts(
     scrub the forms of `redaction` out of every value they save. A run on
     a stored config builds that config's models and tools with `models`
     and `tooling`, on this Mac's `place`.
+    `readers` builds each config's reader tools, and gives None for a
+    config with no browser.
     """
     clock = SystemClock()
     ids = SystemIds()
@@ -1494,7 +1559,190 @@ def chat_parts(
         rollout=rollout_ledger(config.store.dir),
         configs=config_store(config.store.dir),
         place=place,
+        reader=readers,
     )
+
+
+# Each Docker command of a reader's start and close waits at most this long.
+_DOCKER_SECONDS = 20
+# An image is fetched once, and may be some hundreds of megabytes.
+_PULL_SECONDS = 1_800
+# The most a sign-in window stays open.
+_SIGN_IN_SECONDS = 30 * 60
+
+
+def _reader_place(
+    config: Config, secrets: SecretStore, clock: Clock
+) -> ReaderPlace | None:
+    # The one place every browser of this process is started from, with
+    # one Docker runner, one list of leftovers and one run token.
+    if config.browser is None:
+        return None
+    return reader_place(config.browser, secrets, Path(config.store.dir), clock)
+
+
+def reader_place(
+    browser: BrowserSettings, secrets: SecretStore, store_dir: Path, clock: Clock
+) -> ReaderPlace:
+    """Give what every browser of this process starts with.
+
+    The run token is new for each process, so the sweep of a later
+    process with the same id knows these containers are not its own. The
+    guard's lines of each browser go to `browser/<name>.jsonl` in the
+    store's folder.
+    """
+    ids = SystemIds()
+    logs = store_dir / "browser"
+    return ReaderPlace(
+        settings=browser,
+        mode=Live(None, browser.refused_networks),
+        docker=DockerRunner(browser.docker, str(Path.home()), clock, _DOCKER_SECONDS),
+        leftovers=Leftovers(),
+        clock=clock,
+        ids=ids,
+        owner=os.getpid(),
+        token=ids.new_id(),
+        client_version=importlib.metadata.version("lamplighter"),
+        log_path=lambda unique: logs / f"{unique}.jsonl",
+        secrets=secrets,
+    )
+
+
+def reader_tools(place: ReaderPlace) -> OpenChild:
+    """Give the builder of a reader's tools, for the site its start names.
+
+    A reader of a site reaches only that site's hosts, and an open reader
+    the public web. A site the settings no longer have, as when a child
+    is carried on after the settings changed, gives a failure, which ends
+    the child or answers its parent's call.
+    """
+
+    async def open_reader(start: ChildStart) -> OpenedChild | Failure:
+        name = start.settings.get("site")
+        site = next((s for s in place.settings.sites if s.name == name), None)
+        if name is not None and site is None:
+            return Failure(
+                kind="invalid_input",
+                effect="none",
+                message=f"The settings have no site named {name}.",
+                source="main",
+            )
+        hosts = None if site is None else site_hosts(site)
+        mode = Live(hosts, place.settings.refused_networks)
+        opener = browser_opener(dataclasses.replace(place, mode=mode), site)
+        tools = BrowserTools(place.settings, site, opener, place.clock)
+        return OpenedChild(tools, tools.close)
+
+    return open_reader
+
+
+def fixture_reader(place: ReaderPlace) -> OpenChild:
+    """Give the builder of a trial's reader, which reads only the place's pages.
+
+    A trial's reader names no site, since the trial offers none, so it
+    loads no sign-in and the Keychain in the place is never read.
+    """
+
+    async def open_reader(start: ChildStart) -> OpenedChild:
+        opener = browser_opener(place, None)
+        tools = BrowserTools(place.settings, None, opener, place.clock)
+        return OpenedChild(tools, tools.close)
+
+    return open_reader
+
+
+def _browser(args: argparse.Namespace, config: Config, secrets: SecretStore) -> int:
+    if config.browser is None:
+        print("The settings have no [browser] section.", file=sys.stderr)
+        return 1
+    parts = browser_parts(config.browser, secrets, SystemClock())
+    if args.action == "pull":
+        return browser_pull(parts)
+    if args.action == "sites":
+        return browser_sites(parts)
+    if args.action == "sign-in":
+        return browser_sign_in(args.site, parts)
+    if args.action == "sign-out":
+        return browser_sign_out(args.site, parts)
+    return browser_sweep(parts)
+
+
+def browser_parts(
+    browser: BrowserSettings, secrets: SecretStore, clock: Clock
+) -> BrowserParts:
+    """Build what the browser commands need, for the browser of these settings.
+
+    The sign-in window runs the Playwright pinned in this checkout's
+    `browser/sign_in`, which `npm ci` installs there.
+    """
+    home = str(Path.home())
+    cli = REPO_ROOT / "browser" / "sign_in" / "node_modules" / "playwright" / "cli.js"
+    return BrowserParts(
+        settings=browser,
+        secrets=secrets,
+        pulling=DockerRunner(browser.docker, home, clock, _PULL_SECONDS),
+        docker=DockerRunner(browser.docker, home, clock, _DOCKER_SECONDS),
+        window=Window(browser.node, cli, home, _SIGN_IN_SECONDS),
+        owner=os.getpid(),
+        token=SystemIds().new_id(),
+        out=sys.stdout,
+        errors=sys.stderr,
+    )
+
+
+def config_readers(
+    place: ReaderPlace | None,
+) -> Callable[[Config], OpenChild | None]:
+    """Give the builder of each config's reader tools, None for one with no browser.
+
+    Every config's browsers start from the one place of this process, with
+    its one Docker runner, list of leftovers and run token, and each with
+    that config's own browser settings. A config has a browser only when
+    these settings have one, so `place` is None only when no config has.
+    """
+
+    def readers(config: Config) -> OpenChild | None:
+        if place is None or config.browser is None:
+            return None
+        return reader_tools(dataclasses.replace(place, settings=config.browser))
+
+    return readers
+
+
+def sweep_leftovers(place: ReaderPlace, errors: TextIO) -> None:
+    """Remove what earlier processes' browsers left, and say what stays.
+
+    It runs before any run starts, so nothing of this process exists yet.
+    A leftover that stays does not stop the start: it is a stopped
+    container or an empty network, and the next start tries again.
+    """
+    swept = asyncio.run(sweep_browsers(place.docker, place.owner, place.token))
+    _say_leftovers(swept, errors)
+
+
+async def sweep_before_trials(config: Config, errors: TextIO) -> None:
+    """Remove what readers of ended trials left, for a config with a browser.
+
+    A bench run runs it before each job: a trial's process killed with a
+    reader open leaves the reader's network, and Docker has room for only
+    some dozens. This process has no browser, so nothing of its own is
+    removed.
+    """
+    if config.browser is None:
+        return
+    home = str(Path.home())
+    docker = DockerRunner(config.browser.docker, home, SystemClock(), _DOCKER_SECONDS)
+    swept = await sweep_browsers(docker, os.getpid(), SystemIds().new_id())
+    _say_leftovers(swept, errors)
+
+
+def _say_leftovers(swept: Swept, errors: TextIO) -> None:
+    if swept.failed:
+        errors.write(
+            "The browser's leftovers could not all be removed:"
+            f" {', '.join(swept.failed)}. The next start of chat, the service"
+            " or a bench run tries again.\n"
+        )
 
 
 def sqlite_stores(
@@ -1588,10 +1836,12 @@ def trial_parts(key: Secret, revision: str) -> TrialParts:
     """Build the parts of a trial on the real stores, the container and the model.
 
     Web access is closed in a trial: every fetch gets the tool's own result
-    for a name that cannot be found. The stores scrub the key out of every
-    value, as a chat's do. The bench's ledger file and run sets folder are
-    protected in it, so the settings are read here too, and a file that
-    cannot be read raises ValueError, as the trial's own copy does.
+    for a name that cannot be found, and a reader reaches only the pages
+    the trial gives it, through a guard that opens no connection. The
+    stores scrub the key out of every value, as a chat's do. The bench's
+    ledger file and run sets folder are protected in it, so the settings
+    are read here too, and a file that cannot be read raises ValueError,
+    as the trial's own copy does.
     """
     bench = load_bench_settings(BENCH / "bench.toml", Path.home())
     if isinstance(bench, Failure):
@@ -1620,6 +1870,20 @@ def trial_parts(key: Secret, revision: str) -> TrialParts:
     def models(config: Config) -> ModelSet:
         return build_models(config, key, clock)
 
+    def reader(browser: BrowserSettings, pages: Path, log: Path) -> OpenChild:
+        # Every browser of the trial logs to its one file. Each line is
+        # written whole and flushed at once to a file opened to append, so
+        # two readers' lines do not mix.
+        def log_path(unique: str) -> Path:
+            return log
+
+        place = dataclasses.replace(
+            reader_place(browser, KeychainSecrets(), log.parent, clock),
+            mode=Fixture(pages),
+            log_path=log_path,
+        )
+        return fixture_reader(place)
+
     return TrialParts(
         clock=clock,
         ids=SystemIds(),
@@ -1629,6 +1893,7 @@ def trial_parts(key: Secret, revision: str) -> TrialParts:
         tools=tools,
         models=models,
         protected=(str(folder / "ledger.jsonl"), str(folder / "run_sets")),
+        reader=reader,
         fakes=bench_fakes(),
         links=bench_links,
     )
@@ -1785,6 +2050,7 @@ def chat_config_ids(config: Config, clock: Clock) -> frozenset[str] | Failure:
 def rebuild_of(config: Config) -> Rebuild:
     """Give what a request takes from the settings beside its messages."""
     run = config.run
+    offers = offers_of(config.sub_runs, config.browser)
     return Rebuild(
         system_texts=front_texts(
             run.system, config.own.instructions, config.own.index()
@@ -1792,7 +2058,13 @@ def rebuild_of(config: Config) -> Rebuild:
         tools=tuple(
             entry.spec
             for entry in described(
-                with_memory(tool_entries(config), config.memory),
+                run_tools(
+                    tool_entries(config),
+                    config.memory,
+                    offers.kinds,
+                    config.tools.output_cap_chars,
+                    offers.site_names,
+                ),
                 dict(config.own.tool_descriptions),
             )
         ),
@@ -1954,6 +2226,7 @@ def bench_parts(
         environ=os.environ,
         secrets=secrets,
         user=(os.getuid(), os.getgid()),
+        sweep=sweep_before_trials,
         out=sys.stdout,
         errors=sys.stderr,
     )

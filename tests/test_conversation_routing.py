@@ -9,6 +9,7 @@ from typing import Any, Literal
 
 import pytest
 
+from lamplighter.adapters.in_memory import InMemoryEventLog
 from lamplighter.core.conversation_routing import OpenQuestion, RouteDeps, route
 from lamplighter.core.intake import (
     NEW_SESSION,
@@ -18,6 +19,7 @@ from lamplighter.core.intake import (
     take_from_chat,
 )
 from lamplighter.core.running_sessions import RunningSessions
+from lamplighter.core.session_roots import SessionRoots
 from lamplighter.ports import (
     ApprovalAsk,
     DeliveryReceipt,
@@ -193,7 +195,7 @@ def test_a_press_of_a_question_never_asked_is_dropped(setting: Setting) -> None:
 def test_a_typed_code_goes_to_its_questions_session_even_a_jobs(
     setting: Setting,
 ) -> None:
-    setting.questions.append(OpenQuestion(CHANNEL, JOB_SESSION, ask()))
+    setting.questions.append(OpenQuestion(CHANNEL, JOB_SESSION, ask(), JOB_SESSION))
     run(current_is(setting, "sess-current"))
     code = approval_code(APPROVAL)
     assert routed_to(setting, chat("m:5550123:1", f" \t{code}\t ")) == JOB_SESSION
@@ -211,7 +213,7 @@ def test_a_typed_code_goes_to_its_questions_session_even_a_jobs(
 def test_text_that_is_not_exactly_the_code_is_not_the_code(
     setting: Setting, text: str
 ) -> None:
-    setting.questions.append(OpenQuestion(CHANNEL, JOB_SESSION, ask()))
+    setting.questions.append(OpenQuestion(CHANNEL, JOB_SESSION, ask(), JOB_SESSION))
     run(current_is(setting, "sess-current"))
     typed = text.format(code=approval_code(APPROVAL))
     assert routed_to(setting, chat("m:5550123:1", typed)) == "sess-current"
@@ -222,8 +224,8 @@ def test_a_code_reaches_only_a_question_that_needs_one_on_this_channel(
 ) -> None:
     setting.questions.extend(
         [
-            OpenQuestion(CHANNEL, JOB_SESSION, ask(needs_code=False)),
-            OpenQuestion("terminal", "sess-terminal", ask()),
+            OpenQuestion(CHANNEL, JOB_SESSION, ask(needs_code=False), JOB_SESSION),
+            OpenQuestion("terminal", "sess-terminal", ask(), "sess-terminal"),
         ]
     )
     run(current_is(setting, "sess-current"))
@@ -234,7 +236,7 @@ def test_a_code_reaches_only_a_question_that_needs_one_on_this_channel(
 def test_a_code_forwarded_or_given_as_a_command_is_not_the_code(
     setting: Setting,
 ) -> None:
-    setting.questions.append(OpenQuestion(CHANNEL, JOB_SESSION, ask()))
+    setting.questions.append(OpenQuestion(CHANNEL, JOB_SESSION, ask(), JOB_SESSION))
     run(current_is(setting, "sess-current"))
     code = approval_code(APPROVAL)
     forwarded = chat("m:5550123:1", code, outside=True)
@@ -247,8 +249,8 @@ def test_two_open_questions_with_one_code_match_neither(setting: Setting) -> Non
     first, second = _two_ids_with_one_code()
     setting.questions.extend(
         [
-            OpenQuestion(CHANNEL, JOB_SESSION, ask(first)),
-            OpenQuestion(CHANNEL, "sess-job-two", ask(second)),
+            OpenQuestion(CHANNEL, JOB_SESSION, ask(first), JOB_SESSION),
+            OpenQuestion(CHANNEL, "sess-job-two", ask(second), "sess-job-two"),
         ]
     )
     run(current_is(setting, "sess-current"))
@@ -376,15 +378,18 @@ def intake_of(setting: Setting, told: Told, woken: list[int]) -> ChatIntake:
     async def status() -> str:
         return "Made-up status."
 
+    log = InMemoryEventLog({}, 20_000)
     return ChatIntake(
         # The intake of a chat calls only ack on its channel.
         channel=AckingChannel(told),  # pyright: ignore[reportArgumentType]
         inbox=setting.inbox,
+        log=log,
         routes=setting.deps(),
         running=RunningSessions(),
         wake=lambda: woken.append(1),
         tell=told.tell,
         status=status,
+        roots=SessionRoots(log),
     )
 
 

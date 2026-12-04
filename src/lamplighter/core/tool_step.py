@@ -264,9 +264,20 @@ def _harness_text(
             | "declined"
         ):
             return _NAMED_TEXTS[harness](name)
-        case "unconfirmed" | "denied" | "expired" | "superseded" | "shadow_skipped":
+        case (
+            "unconfirmed"
+            | "denied"
+            | "expired"
+            | "superseded"
+            | "sub_run_cap"
+            | "sub_run_no_budget"
+            | "sub_run_cannot_ask"
+            | "shadow_skipped"
+        ):
             # The effect step writes the first, with the tool's own failure,
-            # and the approval step the others, with the rule or the question.
+            # the approval step the next three and the last, with the rule
+            # or the question, and a sub-run's start the two between, with
+            # its count.
             raise ValueError(f"a call is never answered {harness} by the loop")
 
 

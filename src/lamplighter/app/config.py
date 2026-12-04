@@ -8,7 +8,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, cast
 
+from lamplighter.adapters.browser import BrowserSettings
 from lamplighter.adapters.builtin_tools import ToolSettings
+from lamplighter.app.browser_settings import (
+    BrowserPlace,
+    check_browser_cap,
+    read_browser,
+    read_browser_place,
+)
 from lamplighter.app.code_revision import REPO_ROOT
 from lamplighter.app.hidden_text import hidden_in
 from lamplighter.app.model_settings import (
@@ -22,12 +29,14 @@ from lamplighter.app.model_settings import (
 from lamplighter.app.own_context import OwnContext, own_context
 from lamplighter.app.policy_settings import read_policy
 from lamplighter.app.protected import checked_checkout
+from lamplighter.app.run_offers import offers_of
 from lamplighter.core import (
     ContextSettings,
     MemorySettings,
     PolicySettings,
     Route,
     RunSettings,
+    SubRunSettings,
     in_protected,
 )
 from lamplighter.ports import JsonValue, from_plain
@@ -73,6 +82,8 @@ _CONTEXT_RANGES = {
     "max_skills_index_tokens": (0, 32_000),
 }
 _MOST_AFTER_REDUCTION_PERMILLE = 800
+# A run that starts more children than this spends its money on reports.
+_MOST_SUB_RUNS_PER_RUN = 20
 # At 1 byte a token, the memory index's lead and last line take about 450,
 # so the least budget always leaves them room.
 _MEMORY_RANGES = {
@@ -146,6 +157,7 @@ class _Sections:
     memory: MemorySettings
     checks: CheckSettings
     service: ServiceSettings
+    sub_runs: SubRunSettings
 
 
 @dataclass(frozen=True, slots=True)
@@ -157,7 +169,7 @@ class Config:
     `own` is what your own folder held when the file was read, checked
     against every model's limit. `policy` is the safety policy, its rules
     in the order of the file. `memory` is the memory settings, whether
-    memory is on or off.
+    memory is on or off. `sub_runs` says how many sub-runs a run may start.
 
     `settings_dir` is the folder of the settings file that was read, and
     `checkout` the checkout this code runs from, both resolved. With the
@@ -165,6 +177,8 @@ class Config:
 
     `stored_as` is the id of the stored config this was built from, and
     None for one read from the settings file and your own folder.
+    `browser` is the browser's section, or None for a settings file with
+    none, which offers no page reader.
     """
 
     models: tuple[ModelEntry, ...]
@@ -182,6 +196,8 @@ class Config:
     checks: CheckSettings
     service: ServiceSettings
     stored_as: str | None
+    browser: BrowserSettings | None
+    sub_runs: SubRunSettings
 
     @property
     def protected(self) -> tuple[str, ...]:
@@ -201,9 +217,10 @@ def load_config(path: Path) -> Config:
     setting, a run or tool setting out of its range, a trace setting that
     is empty or badly formed, a folder that is not allowed, a model or
     route that breaks a rule of the table, a context or memory setting out
-    of its range, an own folder whose files break a rule of `own_context`, or a
-    policy section `read_policy` refuses. A wrong settings file is a
-    mistake to fix before anything runs.
+    of its range, an own folder whose files break a rule of `own_context`, a
+    policy section `read_policy` refuses, or a browser section that
+    `read_browser` refuses or whose result cap is over the tools' cap. A
+    wrong settings file is a mistake to fix before anything runs.
     """
     plain = _settings_plain(path)
     if "model" in plain or "prices" in plain:
@@ -215,6 +232,7 @@ def load_config(path: Path) -> Config:
     if "policy" not in plain:
         raise ValueError("policy: the section is missing")
     policy = read_policy(plain.pop("policy"))
+    browser = _browser_of(plain.pop("browser", None))
     # The loop's limits are read by `loop try` alone, from this file, and
     # are no part of how a run behaves.
     plain.pop("loop", None)
@@ -225,12 +243,15 @@ def load_config(path: Path) -> Config:
     check_table(models, routes, sections.run.model_max_output)
     check_traces(sections.traces)
     check_memory(sections.memory)
+    check_sub_runs(sections.sub_runs)
     check_service(sections.service)
     home = Path.home()
     store = dataclasses.replace(
         sections.store, dir=str(store_folder(sections.store.dir, home))
     )
     tools = tool_settings(sections.tools, home)
+    if browser is not None:
+        check_browser_cap(browser, tools.output_cap_chars)
     context = context_settings(sections.context, home)
     checks = CheckSettings(
         str(_tool_folder("checks.scratch_dir", sections.checks.scratch_dir, home))
@@ -242,7 +263,14 @@ def load_config(path: Path) -> Config:
     profiles = {
         entry.name: entry.profile for entry in models if entry.name in on_ladders
     }
-    own = own_context(profiles, sections.run, tools, context, sections.memory)
+    own = own_context(
+        profiles,
+        sections.run,
+        tools,
+        context,
+        sections.memory,
+        offers_of(sections.sub_runs, browser),
+    )
     return Config(
         models,
         routes,
@@ -259,7 +287,13 @@ def load_config(path: Path) -> Config:
         checks,
         sections.service,
         None,
+        browser,
+        sections.sub_runs,
     )
+
+
+def _browser_of(table: object) -> BrowserSettings | None:
+    return None if table is None else read_browser(table)
 
 
 @dataclass(frozen=True, slots=True)
@@ -271,6 +305,8 @@ class Place:
     and `own_dir` your own folder, each filled in as `load_config` fills
     it. `checks` and `service` are as in `Config`: neither is part of a
     stored config. `settings_dir` and `checkout` are as in `Config`.
+    `browser` is where the browser's programs are, or None for a settings
+    file with no browser.
     """
 
     store: StoreSettings
@@ -284,6 +320,7 @@ class Place:
     service: ServiceSettings
     settings_dir: str
     checkout: str
+    browser: BrowserPlace | None
 
 
 def read_place(path: Path) -> Place:
@@ -291,7 +328,8 @@ def read_place(path: Path) -> Place:
 
     Raises ValueError as `load_config` does for the store, the traces, the
     local servers, the tool folders, the command PATH, your own folder's
-    path, the checks' scratch folder and the service's daily caps.
+    path, the checks' scratch folder, the service's daily caps and where
+    the browser's programs are.
     The tables that say how a run behaves are your draft and are not
     read, so a draft whose behaviour does not load stops no run of the
     config in use. A hidden character anywhere in the file still stops
@@ -332,7 +370,12 @@ def read_place(path: Path) -> Place:
         service=service,
         settings_dir=str(path.resolve().parent),
         checkout=str(checked_checkout(REPO_ROOT)),
+        browser=_browser_place_of(plain.get("browser")),
     )
+
+
+def _browser_place_of(table: object) -> BrowserPlace | None:
+    return None if table is None else read_browser_place(table)
 
 
 def _settings_plain(path: Path) -> dict[str, Any]:
@@ -425,6 +468,14 @@ def check_memory(memory: MemorySettings) -> None:
         value = getattr(memory, name)
         if not least <= value <= most:
             raise ValueError(f"memory.{name} must be from {least} to {most}: {value}")
+
+
+def check_sub_runs(sub_runs: SubRunSettings) -> None:
+    """Raise ValueError when the most sub-runs of one run is out of its range."""
+    if not 0 <= sub_runs.max_per_run <= _MOST_SUB_RUNS_PER_RUN:
+        raise ValueError(
+            f"sub_runs.max_per_run must be from 0 to {_MOST_SUB_RUNS_PER_RUN}"
+        )
 
 
 def store_folder(setting: str, home: Path) -> Path:
