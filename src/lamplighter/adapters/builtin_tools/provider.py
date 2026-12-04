@@ -210,11 +210,12 @@ class BuiltinTools:
                 except asyncio.CancelledError:
                     continue
         finally:
-            # Only the thread's end, or the loop's own end, leaves the loop
-            # above. The change leaves the list before the caller goes on,
-            # so a check right after it can answer. A done callback could
-            # run later than that, or never, if the loop stops first, and
-            # the change would then stay listed for as long as the process.
+            # The wait above ends only with the thread, since a cancel is
+            # the one thing ever thrown into it, so the change leaves the
+            # list before the caller goes on and a check right after can
+            # answer. A done callback is only queued: it could run after
+            # the caller, or never if the loop stops first, and the change
+            # would then stay listed, as when a test stops a process's loop.
             _ended(root, at_work)
 
 
