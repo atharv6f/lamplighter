@@ -83,6 +83,29 @@ WRITES: tuple[Write, ...] = (
     # when its model starts a sub-run.
     Write("ChildTools", "open", "children"),
     Write("ChildTools", "close", "children"),
+    # A copy of a repository and its saves, which the service's coding lane
+    # makes, saves, marks and discards, and whose saves a tests run exports.
+    Write("Workspace", "create", "workspace"),
+    Write("Workspace", "diff", "workspace"),
+    Write("Workspace", "export", "workspace"),
+    Write("Workspace", "discard", "workspace"),
+    Write("Workspace", "mark_tainted", "workspace"),
+    Write("Workspace", "mark_private", "workspace"),
+    Write("Workspace", "end_processes", "workspace"),
+    # Each fetch moves refs in the stage, and a push moves a branch of the
+    # remote; a kill part way leaves the refs some fetch or push would.
+    Write("RepoRemote", "fetch_pull", "remote"),
+    Write("RepoRemote", "fetch_branches", "remote"),
+    Write("RepoRemote", "push", "remote"),
+    # It writes the commit and points the workspace's push ref at it; a kill
+    # part way leaves an object or a ref that the same call makes again.
+    Write("RepoRemote", "commit_for_push", "remote"),
+    # It kills processes, so a kill part way leaves some of them running.
+    # The service ends them after each coding turn and at each start.
+    Write("WallProcesses", "end", "wall_processes"),
+    # It makes and removes a folder for the run, and the tests in it may
+    # write anywhere that folder's wall allows. A copy's run_tests runs it.
+    Write("TestRunner", "run", "test_runner"),
     # Each may refresh a sign-in and save the new tokens. The service asks
     # for a token at each connector call, and a job's start for a fresh one.
     Write("CredentialBroker", "token", "broker"),
@@ -136,6 +159,11 @@ READS: Mapping[str, frozenset[str]] = {
     "MemoryStore": frozenset({"get", "items", "recall"}),
     "ConfigStore": frozenset({"get", "ids"}),
     "RolloutLedger": frozenset({"rows"}),
+    "Workspace": frozenset({"newest", "workspaces", "base_entries"}),
+    "RepoRemote": frozenset({"branches", "not_on_remote", "push_commit"}),
+    # The screen changes nothing: a kill during a score is a kill before
+    # the batch of screen results.
+    "Screen": frozenset({"score"}),
 }
 
 # Each event type `EventLog.append` may be given. A batch reaches the point
@@ -168,6 +196,9 @@ EVENT_TYPES: frozenset[str] = frozenset(
         "check_verdict",
         "undo_planned",
         "effects_undone",
+        "screen_result",
+        "workspace_saved",
+        "workspace_marked",
         "wake_checked",
     }
 )

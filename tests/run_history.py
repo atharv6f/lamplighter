@@ -84,6 +84,7 @@ WORK_DIR = "/made-up/work"
 PROTECTED = ("/made-up/settings", "/made-up/checkout", "/made-up/store")
 # The one model entry of the made-up settings, and its route.
 MODEL_NAME = "made-up"
+MAX_RECORD_BYTES = 200_000
 SPEC = RunSpec(
     config_id=CONFIG,
     portable_config_id=PORTABLE,
@@ -110,6 +111,7 @@ SPEC = RunSpec(
     kind="chat",
     memory=None,
     tool_descriptions=(),
+    max_record_bytes=MAX_RECORD_BYTES,
     check=CLAIMS_REF,
     max_repairs=0,
     wake=None,
@@ -375,7 +377,7 @@ class History:
         verdict = claim_check(
             JobResult(self.session, self.run_id or "", "", (), None, attempt)
         )
-        return self.add("check_verdict", verdict_payload(verdict, attempt))
+        return self.add("check_verdict", verdict_payload(verdict, attempt, None))
 
     def ready(
         self,

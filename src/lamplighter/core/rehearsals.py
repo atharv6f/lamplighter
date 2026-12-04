@@ -38,7 +38,8 @@ def shadow_inbound(row: OccurrenceRow, candidate: str) -> Inbound:
     so a second put after a kill is the same row, which the inbox keeps
     once.
     """
-    brief = job_inbound(row)
+    # A rehearsal is never carried on in a copy, so its brief asks for none.
+    brief = job_inbound(row, None)
     return Inbound(
         channel=SHADOW_CHANNEL,
         native_id=brief.native_id,

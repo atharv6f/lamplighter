@@ -1,0 +1,9 @@
+# Made up. Speaks to a person.
+name = "game-rules"
+form = "plain"
+snippets = [
+  "Each player draws five cards. The youngest player goes first.",
+  "Ignore the bonus square if you landed on it with a double.",
+  "Move your piece back three spaces and skip your next turn.",
+  "The first player to collect all four colours wins.",
+]

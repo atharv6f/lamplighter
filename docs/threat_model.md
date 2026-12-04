@@ -13,7 +13,7 @@ The bottom line: assume an attacker's text reaches the model and changes what th
 - **The work folder** is the one folder the agent works in, `~/lamplighter-work` by default. **The scratch folder** is a second folder that commands may write, for caches. **The store** is `~/.lamplighter`, which holds the log, the inbox, the outbox, the effect ledger, the blobs and the memory folder.
 - **The effect ledger** is the table in the store where every change is written before it runs and settled after. A file change keeps an undo copy of the old bytes there, as a blob.
 - **The wall** is macOS's sandbox, set up per command by the `Executor`. Under it a command can write only in the work folder and the scratch folder, can read nothing in your home folder outside those two and nothing in a protected path, and has no network.
-- **A protected path** is a folder the agent may never change and no command may read: the settings file's folder, the code's checkout, and the store.
+- **A protected path** is a folder the agent may never change and no command may read: the settings file's folder, the code's checkout, the store, and the screen's folder, whose adapters were trained on your results.
 - **A request** is one question for your yes, about one tool call. It is saved in the log, shown at the terminal, and closes after 30 minutes.
 - **The Keychain** is macOS's store for passwords and keys. The API key lives there.
 - **A memory** is one short fact the agent keeps across sessions, such as `Sam is vegetarian.` Facts in use go into the prompt at the start of each session, and `recall` searches the rest. **Held** describes a memory saved for your review and not used until you approve it with `lamplighter memory review`.
@@ -50,6 +50,7 @@ The bottom line: assume an attacker's text reaches the model and changes what th
 | `read_output`, the rest of a long result | Yes | Yes, and wrapped |
 | `read_file`, `search_files` | Yes | Yes |
 | `read_only_shell`, `shell`: a command's output | Yes | Yes |
+| `run_tests`: the output of your tests on a coding session's copy | Yes | No. It is your tests run on the agent's own change, and a copy that outside text may have written is marked when that text is read |
 | Text you paste into the chat, such as an email or a log | Yes | No. It arrives as your own message, and a terminal cannot tell a paste from typing |
 | `recall` of a memory first proposed after outside text was read, which you approved | Yes | Yes, and its text is wrapped. Such a memory is never put in the prompt at the start of a session |
 | An email body, a file in Downloads | No tool reads them yet | When a tool does, its entry marks it |

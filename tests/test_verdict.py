@@ -127,6 +127,20 @@ def test_a_check_id_is_claims_or_a_name_by_the_job_id_rule() -> None:
     assert not is_check_name("9-lives")
 
 
+def test_a_tests_check_is_named_by_its_repository_and_only_necessary() -> None:
+    assert verdict_problems(script(check_id="tests:shop")) == []
+    for wrong in ("tests:", "tests:Shop", "tests:shop/x", "test:shop"):
+        assert verdict_problems(script(check_id=wrong)), wrong
+    clean = script(check_id="tests:shop", strength="verifies", measured="clean")
+    assert verdict_problems(clean) == [
+        "a tests check is necessary only and not measured"
+    ]
+    missed = script(check_id="tests:shop", measured="missed")
+    assert verdict_problems(missed) == [
+        "a tests check is necessary only and not measured"
+    ]
+
+
 def test_an_outcome_that_is_not_one_of_three_is_refused() -> None:
     assert verdict_problems(script(outcome="maybe"))
 

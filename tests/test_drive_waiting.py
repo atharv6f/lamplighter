@@ -175,7 +175,7 @@ def test_each_turn_takes_its_parts_for_the_sessions_log_as_it_is() -> None:
 
     async def noted(events: Sequence[Event]) -> TurnParts | Failure:
         given.append(tuple(event.type for event in events))
-        return TurnParts(ASKING, scene.loop.deps)
+        return TurnParts(ASKING, scene.loop.deps, None)
 
     async def body() -> None:
         await scene.say(inbound("m1", "Write it."))

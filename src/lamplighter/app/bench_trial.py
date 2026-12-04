@@ -10,7 +10,7 @@ caught: an exception is a bug, and leaves no record.
 import asyncio
 import dataclasses
 import os
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -43,9 +43,11 @@ from lamplighter.app.model_set import ModelSet
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.work_bounds import out_of_bounds
 from lamplighter.bench import (
+    NO_SCREEN,
     OUTPUT_FAULT,
     BoundWord,
     InfraReason,
+    ScreenCounts,
     Tokens,
     TrialEnds,
     TrialRecord,
@@ -54,6 +56,7 @@ from lamplighter.bench import (
     record_text,
 )
 from lamplighter.core import (
+    SCREEN_RESULT,
     Deps,
     Observers,
     RunningSessions,
@@ -69,6 +72,8 @@ from lamplighter.ports import (
     BlobStore,
     Clock,
     ConnectorServer,
+    Event,
+    EventLog,
     Executor,
     Failure,
     IdSource,
@@ -281,6 +286,7 @@ async def _with_built(
     swept = await built.executor.sweep()
     events = await built.store.stores.log.read(SESSION, 0)
     summary = None if isinstance(events, Failure) else run_summary(events)
+    screen = await _screen_of_trial(built.store.stores.log)
     ends = TrialEnds(
         run_reason=None if ended is None or summary is None else summary.reason,
         run_detail=_graded_detail(summary),
@@ -328,6 +334,7 @@ async def _with_built(
         _bound(left, copied) if reason is None else None,
         None if isinstance(exported, Failure) else exported,
         began,
+        screen,
     )
     if unwritten is None:
         return record
@@ -462,6 +469,7 @@ async def _one_run(
         running=RunningSessions(),
         looks_secret=stores.looks_secret,
         child_tools=children,
+        screen=built.models.screen,
     )
     try:
         ended = await run_turn(SESSION, spec, deps)
@@ -482,7 +490,7 @@ def _stopped(
     reason: InfraReason,
     began: float,
 ) -> TrialRecord:
-    return _record(parts, config, spec, None, reason, None, None, began)
+    return _record(parts, config, spec, None, reason, None, None, began, NO_SCREEN)
 
 
 def _record(
@@ -494,6 +502,7 @@ def _record(
     left: BoundWord | None,
     exported_events: int | None,
     began: float,
+    screen: ScreenCounts,
 ) -> TrialRecord:
     tokens = Tokens(0, 0, 0, 0)
     if summary is not None:
@@ -521,6 +530,36 @@ def _record(
         least_micro_dollars=0 if summary is None else summary.least_micro_dollars,
         ms=int((parts.clock.monotonic() - began) * 1000),
         exported_events=exported_events,
+        screen=screen,
+    )
+
+
+async def _screen_of_trial(log: EventLog) -> ScreenCounts:
+    # Every session of the trial's own store: its run's, and each sub-run's,
+    # whose tool results are screened in the sub-run's own session.
+    sessions = await log.sessions(None)
+    if isinstance(sessions, Failure):
+        return NO_SCREEN
+    found: list[Event] = []
+    for session in sessions:
+        events = await log.read(session.session_id, 0)
+        if isinstance(events, Failure):
+            return NO_SCREEN
+        found.extend(events)
+    return _screen_counts(found)
+
+
+def _screen_counts(events: Sequence[Event]) -> ScreenCounts:
+    # The gate's rule for the screen reads these: a candidate whose trials
+    # counted no screened result did not run its screen.
+    outcomes = [
+        str(e.payload.get("outcome")) for e in events if e.type == SCREEN_RESULT
+    ]
+    return ScreenCounts(
+        hit=outcomes.count("hit"),
+        clear=outcomes.count("clear"),
+        unclear=outcomes.count("unclear"),
+        unscreened=outcomes.count("unscreened"),
     )
 
 

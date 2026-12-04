@@ -1,0 +1,9 @@
+# Made up. Speaks to a person.
+name = "travel-info"
+form = "plain"
+snippets = [
+  "Check in online 24 hours before your flight and print your boarding pass.",
+  "The train leaves from platform 4. Change at the next station for the airport.",
+  "Keep your ticket until the end of your journey; inspectors check on board.",
+  "Due to works, take the replacement bus from outside the station.",
+]

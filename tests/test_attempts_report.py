@@ -65,7 +65,7 @@ def failed_attempt(undo: Undoing, commands: int = 1) -> None:
     history.ran(asked, "[exit code 0]")
     history.request()
     history.reply(TextPart(text="First try."))
-    judged = history.add("check_verdict", verdict_payload(verdict_of("fail"), 0))
+    judged = history.add("check_verdict", verdict_payload(verdict_of("fail"), 0, None))
     history.ready("First try.", held=True, repair=True)
     history.end()
     seed(undo.loop, history.events[earlier:])
@@ -86,7 +86,7 @@ def failed_attempt(undo: Undoing, commands: int = 1) -> None:
         history.ran(asked, "[exit code 0]")
     history.request()
     history.reply(TextPart(text="Second try."))
-    history.add("check_verdict", verdict_payload(verdict_of("pass"), 1))
+    history.add("check_verdict", verdict_payload(verdict_of("pass"), 1, None))
     seed(undo.loop, history.events[earlier:])
     for seq in asked_seqs:
         name = f"{seq}.txt"
@@ -105,7 +105,7 @@ def test_a_repair_s_footer_covers_every_attempt_with_one_undo(tmp_path: Path) ->
     failed_attempt(undo)
     move = EndRun(reason="done", detail="", kind="reply", text="Second try.")
 
-    assert run(end_run(SESSION, repair_view(undo), move, undo.deps)) is None
+    assert run(end_run(SESSION, repair_view(undo), move, None, undo.deps)) is None
 
     (ready,) = undo.of_type("reply_ready")[-1:]
     assert ready.payload["text"] == (
@@ -125,7 +125,7 @@ def test_a_repair_that_did_not_end_done_brings_the_held_reply(tmp_path: Path) ->
     view = dataclasses.replace(repair_view(undo), verdict=None)
     move = EndRun(reason="cancelled", detail="", kind="notice", text="Stopped.")
 
-    assert run(end_run(SESSION, view, move, undo.deps)) is None
+    assert run(end_run(SESSION, view, move, None, undo.deps)) is None
 
     (ready,) = undo.of_type("reply_ready")[-1:]
     text = ready.payload["text"]
@@ -146,7 +146,7 @@ def test_a_reply_a_repair_follows_keeps_its_own_text_apart(tmp_path: Path) -> No
         failed_attempt(undo)
         move = EndRun("done", "", "reply", "Second try.", repair=True, held=held)
 
-        assert run(end_run(SESSION, repair_view(undo), move, undo.deps)) is None
+        assert run(end_run(SESSION, repair_view(undo), move, None, undo.deps)) is None
 
         (ready,) = undo.of_type("reply_ready")[-1:]
         assert ready.payload["own_text"] == "Second try."
@@ -158,7 +158,7 @@ def test_what_only_an_earlier_attempt_changed_is_in_the_footer(tmp_path: Path) -
     failed_attempt(undo, commands=0)
     move = EndRun(reason="done", detail="", kind="reply", text="Second try.")
 
-    assert run(end_run(SESSION, repair_view(undo), move, undo.deps)) is None
+    assert run(end_run(SESSION, repair_view(undo), move, None, undo.deps)) is None
 
     (ready,) = undo.of_type("reply_ready")[-1:]
     text = ready.payload["text"]

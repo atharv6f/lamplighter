@@ -5,7 +5,14 @@ import dataclasses
 from collections.abc import Sequence
 
 from lamplighter.adapters.in_memory import InMemoryRolloutLedger
-from lamplighter.core import NO_CONFIG, ConfigRunParts, RunConfigs, TurnParts
+from lamplighter.core import (
+    NO_CONFIG,
+    ConfigRunParts,
+    CopyDeps,
+    CopyParts,
+    RunConfigs,
+    TurnParts,
+)
 from lamplighter.core.observers import ModelCallStarted, Observers
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_spec import RunSpec
@@ -16,6 +23,7 @@ from lamplighter.ports import (
     JsonObject,
     OccurrenceRow,
     RolloutRow,
+    WorkspaceHandle,
 )
 from tests.loop_kit import in_memory
 from tests.model_by_request import ModelByRequest
@@ -37,6 +45,8 @@ class Built:
         self.asked: list[str] = []
         self._failure = failure
         self._deps = deps
+        # Each config's own ports in a copy, made once.
+        self.copies: dict[str, CopyParts] = {}
 
     async def __call__(self, config_id: str) -> ConfigRunParts | Failure:
         self.asked.append(config_id)
@@ -58,7 +68,14 @@ class Built:
                 spec(False), portable_config_id=f"{config_id} rehearsing {row.key}"
             )
 
-        return ConfigRunParts(self._deps, PRIVATE_DEPS, spec, job_spec, shadow_spec)
+        copies = self.copies.setdefault(config_id, CopyParts(no_copy, no_copy))
+        return ConfigRunParts(
+            self._deps, PRIVATE_DEPS, spec, job_spec, shadow_spec, copies
+        )
+
+
+def no_copy(handle: WorkspaceHandle) -> CopyDeps:
+    raise AssertionError(f"no turn here runs in {handle.folder}")
 
 
 class Unreadable(InMemoryRolloutLedger):
@@ -163,6 +180,14 @@ def test_a_private_session_takes_the_private_parts() -> None:
     assert (found.deps, found.spec.private) == (DEPS, False)
 
 
+def test_a_turn_gets_the_ports_in_a_copy_of_its_own_config() -> None:
+    built = Built()
+    found = turn(ledger(override(FIRST, None), override(SECOND, FIRST)), built=built)
+    assert isinstance(found, TurnParts)
+    assert found.copies is built.copies[SECOND]
+    assert set(built.copies) == {SECOND}
+
+
 def test_with_no_active_config_no_run_starts() -> None:
     found = turn(InMemoryRolloutLedger())
     assert isinstance(found, Failure)
@@ -199,6 +224,8 @@ def test_a_rehearsal_takes_the_candidate_in_shadow_with_nobody_watching() -> Non
     assert isinstance(found, TurnParts), found
     assert found.spec.portable_config_id == f"{SECOND} rehearsing {row_of().key}"
     assert found.deps == dataclasses.replace(WATCHED, observers=Observers())
+    # A rehearsal is never carried on in a copy.
+    assert found.copies is None
 
 
 def test_a_rehearsal_that_has_not_started_once_the_shadow_is_over_never_starts() -> (

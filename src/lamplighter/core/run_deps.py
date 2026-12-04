@@ -24,8 +24,11 @@ from lamplighter.ports import (
     MemoryStore,
     ModelClient,
     Outbox,
+    Screen,
+    TestRunner,
     ToolProvider,
     Undoer,
+    Workspace,
 )
 
 
@@ -50,11 +53,17 @@ class Deps:
     up for a connector's change in such an undo, and a process with no
     connectors leaves it out. `out_of_use` gives the stored configs taken
     out of use, read as often as the daily caps; a caller whose configs
-    never go out of use, such as a trial, leaves it out. `check` runs a
-    job's own check. A caller that never carries on a job's run, such as
-    a trial, leaves it out. `jobs` is the job ledger, which a test of a
-    job's pages reads its last good run from. Only the service, which
-    runs jobs, gives it.
+    never go out of use, such as a trial, leaves it out. `workspace` saves
+    and marks the copy of a coding session's run, and a caller whose runs
+    work in no copy leaves it out. `tests` runs a repository's tests on a
+    save of the copy, for the check of a coding job's run, and a caller
+    that runs no coding job leaves it out. `check` runs a job's own check. A
+    caller that never carries on a job's run, such as a trial, leaves it
+    out. `jobs` is the job ledger, which a test of a job's pages reads its
+    last good run from. Only the service, which runs jobs, gives it.
+    `screen` scores tainting results for text aimed at an agent. A caller
+    whose settings keep the screen off leaves it out, and with the screen
+    on and none given, each result is saved as not screened.
     """
 
     log: EventLog
@@ -76,5 +85,8 @@ class Deps:
     child_tools: ChildTools = NO_CHILD_TOOLS
     compensator: Compensator | None = None
     out_of_use: Callable[[], Awaitable[frozenset[str] | Failure]] = none_out_of_use
+    workspace: Workspace | None = None
+    tests: TestRunner | None = None
     check: Check | None = None
     jobs: JobLedger | None = None
+    screen: Screen | None = None

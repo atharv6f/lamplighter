@@ -21,6 +21,7 @@ dev = [
     "import-linter>=2.17",
     "pyright>=1.1.414",
     "pytest>=9.2.0",
+    "pytest-xdist>=3.8.0",
     "ruff>=0.17.6",
     "trustme>=1.2.1",
 ]
@@ -91,10 +92,13 @@ modules = [
     "lamplighter.adapters.anthropic",
     "lamplighter.adapters.broker",
     "lamplighter.adapters.builtin_tools",
+    "lamplighter.adapters.coding_tools",
     "lamplighter.adapters.container",
+    "lamplighter.adapters.git_workspace",
     "lamplighter.adapters.harbor_jobs",
     "lamplighter.adapters.in_memory",
     "lamplighter.adapters.mcp",
+    "lamplighter.adapters.mlx_screen",
     "lamplighter.adapters.openai_chat",
     "lamplighter.adapters.phoenix",
     "lamplighter.adapters.redacting",
@@ -102,6 +106,7 @@ modules = [
     "lamplighter.adapters.seatbelt",
     "lamplighter.adapters.sqlite",
     "lamplighter.adapters.telegram",
+    "lamplighter.adapters.test_runner",
 ]
 
 [[tool.importlinter.contracts]]

@@ -1,0 +1,26 @@
+# The Python the screen trains and serves with, on this Mac only. It is
+# its own project, apart from the harness's, so the harness never imports
+# MLX and the screen's versions change only with this lock.
+#
+#   lamplighter screen env
+#
+# makes ~/lamplighter-models/screen/env from the lock, and nothing else.
+[project]
+name = "lamplighter-screen-env"
+version = "0"
+description = "The screen's trainer and server, MLX-LM on Apple silicon"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  # The one server version whose reading of log-probabilities the harness
+  # knows, and the MLX it was read with.
+  "mlx-lm==0.32.2",
+  "mlx==0.32.5",
+  # MLX-LM's trainer imports rich, and its wheel does not declare it.
+  "rich==15.0.0",
+]
+
+[tool.uv]
+# Nothing here is a package: the env holds only what the lock names.
+package = false
+# MLX runs on Apple silicon only.
+environments = ["sys_platform == 'darwin' and platform_machine == 'arm64'"]

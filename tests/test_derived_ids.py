@@ -16,8 +16,10 @@ from lamplighter.ports import (
     not_taken_out_id,
     out_id_for,
     saved_json,
+    session_workspace_id,
     span_id_for,
     trace_id_for,
+    turned_away_out_id,
 )
 
 
@@ -189,4 +191,19 @@ def test_a_not_taken_notice_id_is_worked_out_from_the_used_up_message() -> None:
 def test_a_closed_answer_notice_id_is_worked_out_from_the_press() -> None:
     assert closed_answer_out_id("telegram", "p:42") == (
         "8a9c673cc19d68e5bff0afc426688f1ac89983e029168bec0bddbd6b87c707d2"
+    )
+
+
+def test_a_session_s_copy_is_named_from_the_session_as_a_workspace_id() -> None:
+    assert session_workspace_id("sess_a") == "wc91cf96a0fd7c857"
+    assert re.fullmatch(r"w[0-9a-f]{16}", session_workspace_id("sess_b"))
+    assert session_workspace_id("sess_b") != session_workspace_id("sess_a")
+
+
+def test_a_turned_away_notice_is_named_from_its_session_and_message() -> None:
+    assert turned_away_out_id("sess_a", "telegram", "m:1:2") == (
+        "9af64c944e8df5228c0ac4d78ec262eaafc996449aedc6b652c15b3ad3f930af"
+    )
+    assert turned_away_out_id("sess_a", "telegram", "m:1:3") != (
+        turned_away_out_id("sess_a", "telegram", "m:1:2")
     )

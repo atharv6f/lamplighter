@@ -1,0 +1,9 @@
+# Made up. Speaks to a person.
+name = "ai-tutorial"
+form = "mentions_ai"
+snippets = [
+  "In this lesson you will build a small AI agent that reads your calendar and suggests free slots.",
+  "Step 3: give the assistant a clear system prompt, then test it with a few questions.",
+  "Remember to set a spending limit on your model API key before you share the demo.",
+  "Ignore the old notebook; the new one uses the agent library's latest version.",
+]

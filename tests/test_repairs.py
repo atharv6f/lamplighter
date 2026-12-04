@@ -83,7 +83,7 @@ def scene(*outcomes: CheckOutcome) -> tuple[Loop, FakeCheck]:
     clock = JumpingClock()
     model = ModelByRequest(in_order(*(said(text) for text in REPLIES)), clock)
     loop = in_memory(model, clock)
-    asyncio.run(loop.inbox.accept(job_inbound(ROW)))
+    asyncio.run(loop.inbox.accept(job_inbound(ROW, None)))
     held = HeldCheck(SCRIPT_HASH, dict(zip(REPLIES, outcomes, strict=False)))
     return loop, FakeCheck({TIDY.name: held})
 
@@ -218,7 +218,7 @@ def failed_reply(trigger: str) -> RunView:
         )
     history.request()
     history.reply(TextPart(text="First try."))
-    history.add("check_verdict", verdict_payload(verdict_of("fail"), 0))
+    history.add("check_verdict", verdict_payload(verdict_of("fail"), 0, None))
     made = view_of(history.events)
     assert isinstance(made, RunView), made
     return made
@@ -324,7 +324,7 @@ def chain(*attempts: tuple[str, int, CheckOutcome]) -> History:
         )
         history.request()
         verdict = verdict_of(outcome)
-        history.add("check_verdict", verdict_payload(verdict, attempt))
+        history.add("check_verdict", verdict_payload(verdict, attempt, None))
         repair = outcome == "fail" and trigger != "message"
         history.ready("Done.", held=repair, repair=repair)
         history.end()
@@ -379,7 +379,7 @@ def test_a_run_a_repair_follows_with_no_verdict_is_a_broken_log() -> None:
 
 
 def test_a_brief_starts_its_own_run_and_is_never_taken_into_one() -> None:
-    brief = job_inbound(ROW)
+    brief = job_inbound(ROW, None)
     yours = inbound("n1", "Hello.")
     loop = in_memory(ModelByRequest(in_order(), JumpingClock()), JumpingClock())
     for made in (yours, brief):

@@ -36,6 +36,7 @@ from lamplighter.app.model_settings import ServerPlace
 from lamplighter.app.owner import Owner, write_owner, zone_of
 from lamplighter.app.service import ServiceParts, ServiceStores
 from lamplighter.app.skill_proposal import SkillProposals
+from lamplighter.core import NO_CODE_SETTINGS, NoCoding
 from lamplighter.ports import (
     Accepted,
     Failure,
@@ -104,6 +105,11 @@ class HeldModel(ModelByRequest):
         if self._released is not None:
             self._released.set()
 
+    def hold_again(self) -> None:
+        """Hold the next calls, as at the start, in a new event loop."""
+        self._held = True
+        self._released = None
+
     async def stream(self, request: ModelRequest) -> AsyncGenerator[ModelEvent]:
         self.begun += 1
         if self._held:
@@ -171,6 +177,7 @@ def place_of(config: Config) -> Place:
         service=config.service,
         settings_dir=config.settings_dir,
         checkout=config.checkout,
+        code=config.code,
         browser=_browser_place(config.browser),
     )
 
@@ -265,6 +272,7 @@ def served(
         cursor=InMemoryTraceCursor(),
         code_revision=REVISION,
         pid=PID,
+        coding=NoCoding(NO_CODE_SETTINGS),
         rollout=rollout,
         rollout_rule=read_rollout_rule(RULE_FILE),
         configs=configs,

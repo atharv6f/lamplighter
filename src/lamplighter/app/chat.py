@@ -23,6 +23,7 @@ from lamplighter.app.model_set import ModelSet
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.progress import progress_lines
 from lamplighter.app.run_offers import offers_of
+from lamplighter.app.session_kind import SessionKind, session_kind
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.socket_client import attach
 from lamplighter.app.tool_folders import make_tool_folders
@@ -48,7 +49,6 @@ from lamplighter.core import (
     run_config_id,
     run_intake,
     run_tools,
-    session_is_private,
     sets_too_large,
     take,
     unfinished_work,
@@ -105,6 +105,11 @@ WAITING = (
     "Session {id} has unfinished work."
     " Carry it on with: lamplighter chat --session {id}"
 )
+CODING_NEEDS_SERVICE = (
+    "Session {id} is a coding session, and only the running service carries"
+    " one on, in its copy. Start it with lamplighter service start, then"
+    " carry the session on with: lamplighter chat --session {id}"
+)
 NOT_A_ROOT = (
     "Session {id} is a sub-run of session {root}, which carries it on."
     " Carry that one on with: lamplighter chat --session {root}"
@@ -138,6 +143,11 @@ _FIRST_COMMAND_MS = 5_000
 # A frame from the service holds a saved record, and a byte of it takes at
 # most six in JSON, as a control character's escape.
 _ESCAPED_BYTES = 8
+
+
+def service_frame_bytes(config: Config) -> int:
+    """Give the longest frame the service may send a chat attached to it."""
+    return _ESCAPED_BYTES * config.store.max_record_bytes
 
 
 @dataclass(frozen=True)
@@ -275,7 +285,7 @@ def chat(
             parts.terminal,
             parts.writer,
             parts.errors,
-            _ESCAPED_BYTES * config.store.max_record_bytes,
+            service_frame_bytes(config),
         )
     )
     if attached is not None:
@@ -312,10 +322,14 @@ def _open_and_serve(
             return _refused(not_a_root, parts)
         # Read before the tools are built, so a private session never gets
         # the web, even for a moment.
-        was_private = asyncio.run(_was_private(stores, session_id))
-        if isinstance(was_private, Failure):
-            return _refused(was_private.message, parts)
-        private = private or was_private
+        kind = asyncio.run(_kind_of(stores, session_id))
+        if isinstance(kind, Failure):
+            return _refused(kind.message, parts)
+        if kind.coding:
+            # A chat of its own has no coding lane, so it would carry the
+            # session on outside its copy.
+            return _refused(CODING_NEEDS_SERVICE.format(id=session_id), parts)
+        private = private or kind.private
         build = parts.private_tooling if private else parts.tooling
         tooling = build(config, stores.blobs)
         served = _serve(config, stores, tooling, session_id, private, parts)
@@ -352,11 +366,10 @@ def _checked_tooling(config: Config, tooling: Tooling) -> Tooling | Failure:
     return tooling
 
 
-async def _was_private(stores: Stores, session_id: str | None) -> bool | Failure:
+async def _kind_of(stores: Stores, session_id: str | None) -> SessionKind | Failure:
     if session_id is None:
-        return False
-    events = await stores.log.read(session_id, 0)
-    return events if isinstance(events, Failure) else session_is_private(events)
+        return SessionKind(coding=False, private=False)
+    return await session_kind(stores.log, stores.inbox, session_id)
 
 
 async def _serve(
@@ -530,6 +543,7 @@ class ChatConfigs:
             # A chat on a job's session may carry on the job's run, which is
             # judged by the job's own check.
             check=tooling.check,
+            screen=models.screen,
         )
         spec, too_large = fitted_spec(
             run_spec(config, tooling, parts.code_revision, self._private),
@@ -537,7 +551,8 @@ class ChatConfigs:
         )
         for line in too_large:
             self._say(line)
-        return TurnParts(spec, deps)
+        # A chat carries on no coding session, so it makes no copy.
+        return TurnParts(spec, deps, None)
 
 
 async def _talk(
@@ -822,6 +837,7 @@ def run_spec(
             tooling.connectors.preloaded,
             check,
             max_repairs,
+            config.screen,
         ),
         portable_config_id=(
             config_record_id(config_record(config))
@@ -851,10 +867,12 @@ def run_spec(
         kind="chat",
         memory=config.memory if config.memory.enabled else None,
         tool_descriptions=own.tool_descriptions,
+        max_record_bytes=config.store.max_record_bytes,
         sub_runs=offers.kinds,
         max_sub_runs=config.sub_runs.max_per_run,
         site_names=offers.site_names,
         sub_run_output_cap=config.tools.output_cap_chars,
+        screen=config.screen if config.screen.enabled else None,
         connector_sets=tooling.connectors.sets,
         preloaded_sets=tooling.connectors.preloaded,
         check=check,

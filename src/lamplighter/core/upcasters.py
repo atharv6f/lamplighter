@@ -1,6 +1,11 @@
 """The upcasters that bring events saved by older code up to the versions read now."""
 
-from lamplighter.core.event_types import APPROVAL_ASKED, MODEL_REQUEST, REPLY_READY
+from lamplighter.core.event_types import (
+    APPROVAL_ASKED,
+    CHECK_VERDICT,
+    MODEL_REQUEST,
+    REPLY_READY,
+)
 from lamplighter.ports import (
     CLAIMS,
     CLAIMS_CHECK_HASH,
@@ -83,6 +88,13 @@ def _approval_asked_from_1(payload: JsonObject, at: str) -> JsonObject:
     return {**payload, "code_reason": None}
 
 
+def _check_verdict_from_1(payload: JsonObject, at: str) -> JsonObject:
+    # Before a job's check ran its repository's tests, no verdict said
+    # what it found of a copy's saved tree.
+    del at
+    return {**payload, "tests": None}
+
+
 UPCASTERS: Upcasters = {
     (RUN_STARTED, 1): _run_started_from_1,
     (RUN_STARTED, 2): _run_started_from_2,
@@ -94,4 +106,5 @@ UPCASTERS: Upcasters = {
     (MODEL_REQUEST, 2): _model_request_from_2,
     (MODEL_REQUEST, 3): _model_request_from_3,
     (APPROVAL_ASKED, 1): _approval_asked_from_1,
+    (CHECK_VERDICT, 1): _check_verdict_from_1,
 }

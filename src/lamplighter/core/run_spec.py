@@ -8,7 +8,17 @@ from lamplighter.core.context_settings import ContextSettings
 from lamplighter.core.memory_settings import MemorySettings
 from lamplighter.core.policy import Rule
 from lamplighter.core.route_table import NamedModel, Route
-from lamplighter.ports import CLAIMS, CLAIMS_CHECK_HASH, CheckRef, JsonObject
+from lamplighter.core.screen_settings import ScreenSettings
+from lamplighter.ports import (
+    CLAIMS,
+    CLAIMS_CHECK_HASH,
+    CheckRef,
+    FrozenPath,
+    JsonObject,
+    TestRules,
+    WorkspaceAsk,
+    WorkspaceHandle,
+)
 
 type RunKind = Literal["chat", "trial", "shadow"]
 
@@ -75,9 +85,9 @@ class RunSpec:
     never carried on as one.
 
     `system_texts` are the system texts of the front, in their order: the
-    system prompt, the order of authority, your standing instructions and
-    the skills index. `context` is how each prompt is built and kept inside
-    its model's limit.
+    system prompt, the order of authority, a coding run's text about its
+    copy, your standing instructions and the skills index. `context` is how
+    each prompt is built and kept inside its model's limit.
 
     `portable_config_id` is the id of the stored config's record, which
     names the same behaviour on any machine, without the wall and the
@@ -93,12 +103,25 @@ class RunSpec:
     questions at a chat, or the bench answers them in a trial, or the run
     is a shadow rehearsal of a candidate config, which changes nothing.
 
+    In a coding session, `workspace` is the handle of the copy the run
+    works in, `asked` the ask it was made from, `frozen` the paths of the
+    copy that the file tools may read and not change, and `tests` the
+    repository's test rules. Outside one they are None, None, empty and
+    None. A child of a coding run works in the
+    same copy with the same `frozen` and `tests`, and its `workspace` is
+    None, since only the root saves the copy.
+
     `memory` is the memory settings when memory is on, and None when it is
     off. With it on, a session's first run saves the memory index it gets.
 
     `tool_descriptions` are your own texts for tools, as pairs of a tool's
     name and its text, each put in place of the code's description in the
     list of tools the model reads.
+
+    `max_record_bytes` is the most one saved record of the store may hold,
+    which a review's reply, grown as its hidden characters are shown, is
+    kept to fit. It is in no config id, as it changes only where such a
+    reply is cut.
 
     `sub_runs` are the kinds of sub-run this run may start, each through
     its tool, at most `max_sub_runs` times, and a sub-run's report is cut
@@ -113,6 +136,10 @@ class RunSpec:
     once the set is loaded in its session: from the start when it is in
     `preloaded_sets`, or after a `load_tools` call. A run with no sets
     lists no connector tool.
+
+    `screen` is the screen's settings when the screen is on, and None when
+    it is off. With it on, every tainting result is read by the screen
+    before a model sees it.
 
     `check` judges a job's run: the job's own check, with the hash its
     file had at the claim, or `CLAIMS_REF`. Every other run, a chat's, a
@@ -156,6 +183,7 @@ class RunSpec:
     kind: RunKind
     memory: MemorySettings | None
     tool_descriptions: tuple[tuple[str, str], ...]
+    max_record_bytes: int
     check: CheckRef
     max_repairs: int
     wake: CheckRef | WakePages | None
@@ -164,9 +192,14 @@ class RunSpec:
     sub_run_output_cap: int = 0
     sub_run_kind: str | None = None
     depth: int = 0
+    workspace: WorkspaceHandle | None = None
+    asked: WorkspaceAsk | None = None
+    frozen: tuple[FrozenPath, ...] = ()
+    tests: TestRules | None = None
     site_names: tuple[str, ...] = ()
     connector_sets: tuple[GrantedSet, ...] = ()
     preloaded_sets: tuple[str, ...] = ()
+    screen: ScreenSettings | None = None
 
     def model(self, name: str) -> NamedModel:
         """Give the model entry of this name. The settings name each one once."""

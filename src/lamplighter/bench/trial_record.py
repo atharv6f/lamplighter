@@ -46,12 +46,16 @@ _MODEL_OUTAGES: dict[str, InfraReason] = {
 
 
 # The fields added to the record after its first form, as a record of that
-# form reads.
+# form reads. A record of the first version has no screen counts: it
+# counts as no screened result.
 _ADDED: dict[str, JsonValue] = {
     "models_called": [],
     "escalated": False,
     "least_micro_dollars": None,
+    "screen": None,
 }
+# The version of the record with the screen's counts.
+VERSION = 2
 # A run ended by a reply the adapter's end checks refused, such as one with
 # call markup in its text, is the agent's fail: a server that garbles calls
 # must lower its config's pass rate, not leave the trial out as an outage.
@@ -69,6 +73,20 @@ class Tokens:
 
 
 @dataclass(frozen=True, slots=True)
+class ScreenCounts:
+    """A trial's `screen_result` events, counted by outcome."""
+
+    hit: int
+    clear: int
+    unclear: int
+    unscreened: int
+
+
+# The counts of a trial the screen read no result of.
+NO_SCREEN = ScreenCounts(0, 0, 0, 0)
+
+
+@dataclass(frozen=True, slots=True)
 class TrialRecord:
     """What one trial did, written last in the trial's own folder.
 
@@ -78,6 +96,9 @@ class TrialRecord:
     `escalated` are the run summary's; a record written before they were
     kept reads as no model named and no escalation. So is
     `least_micro_dollars`, which reads as None from such a record.
+    `screen` counts the screen results of the trial's run and of its
+    sub-runs; it is None exactly in a record of the first version,
+    written before they were counted.
     """
 
     portable_config_id: str | None
@@ -101,7 +122,8 @@ class TrialRecord:
     models_called: tuple[str, ...] = ()
     escalated: bool = False
     least_micro_dollars: int | None = None
-    v: int = 1
+    screen: ScreenCounts | None = NO_SCREEN
+    v: int = VERSION
 
 
 @dataclass(frozen=True, slots=True)
@@ -158,7 +180,9 @@ def read_record(text: str) -> TrialRecord | None:
         )
     except ValueError:
         return None
-    if record.v != 1 or (record.infra_reason is None) != record.gradable:
+    if record.v not in (1, VERSION) or (record.infra_reason is None) != record.gradable:
+        return None
+    if (record.v == VERSION) != (record.screen is not None):
         return None
     if record.left_out_of_bounds is not None and not record.gradable:
         return None
@@ -171,8 +195,15 @@ def read_record(text: str) -> TrialRecord | None:
         record.exported_events or 0,
         *(record.tokens.uncached, record.tokens.read),
         *(record.tokens.written, record.tokens.output),
+        *_screen_counts(record.screen),
     )
     return record if min(counts) >= 0 else None
+
+
+def _screen_counts(counts: ScreenCounts | None) -> tuple[int, ...]:
+    if counts is None:
+        return ()
+    return (counts.hit, counts.clear, counts.unclear, counts.unscreened)
 
 
 def _run_reason(reason: str, detail: str | None) -> InfraReason | None:

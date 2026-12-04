@@ -21,6 +21,7 @@ from lamplighter.ports import (
     Failure,
     JobResult,
     JsonObject,
+    TestsOnTree,
     to_plain,
     utc_text,
     verdict_problems,
@@ -55,7 +56,7 @@ async def run_check(
         view,
         utc_text(deps.clock.now()),
         CHECK_VERDICT,
-        verdict_payload(verdict, view.attempt),
+        verdict_payload(verdict, view.attempt, None),
         cause=cause,
     )
     appended = await deps.log.append(session_id, (event,), view.last_seq)
@@ -91,9 +92,13 @@ def not_run_verdict(check: CheckRef, reason: RunReason, detail: str) -> CheckVer
     )
 
 
-def verdict_payload(verdict: CheckVerdict, attempt: int) -> JsonObject:
-    """Give the payload of `check_verdict`: the verdict's fields and the run's attempt.
+def verdict_payload(
+    verdict: CheckVerdict, attempt: int, tests: TestsOnTree | None
+) -> JsonObject:
+    """Give the payload of `check_verdict`: the verdict, the run's attempt, the tests.
 
+    `tests` is what a check of a repository's tests found of the copy's
+    saved tree, for the reply's footer, and None for any other check.
     Raises ValueError for a verdict that breaks a rule of the port, which
     only a bug can make.
     """
@@ -103,4 +108,8 @@ def verdict_payload(verdict: CheckVerdict, attempt: int) -> JsonObject:
     plain = to_plain(verdict)
     if not isinstance(plain, dict):
         raise ValueError("a verdict is a record")
-    return {**plain, "attempt": attempt}
+    return {
+        **plain,
+        "attempt": attempt,
+        "tests": None if tests is None else to_plain(tests),
+    }

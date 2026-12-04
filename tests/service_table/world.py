@@ -49,7 +49,13 @@ from lamplighter.adapters import (
 )
 from lamplighter.adapters.builtin_tools import BuiltinUndoer
 from lamplighter.adapters.file_trace_cursor import FileTraceCursor
-from lamplighter.adapters.in_memory import InMemoryConfigStore, InMemoryTraceSink
+from lamplighter.adapters.in_memory import (
+    InMemoryConfigStore,
+    InMemoryRepoRemote,
+    InMemoryTestRunner,
+    InMemoryTraceSink,
+    InMemoryWorkspace,
+)
 from lamplighter.adapters.socket_terminal import (
     SOCKET_FILE,
     SocketTerminals,
@@ -64,6 +70,7 @@ from lamplighter.adapters.telegram import TelegramChannel
 from lamplighter.app.bench_settings import read_rollout_rule
 from lamplighter.app.chat import Tooling
 from lamplighter.app.check_parts import CHECKS_FOLDER
+from lamplighter.app.coding_parts import CodingBuild, CopyTooling
 from lamplighter.app.config import Config
 from lamplighter.app.config_record import refused_config
 from lamplighter.app.job_ticker import JOBS_FILE, run_limits
@@ -72,12 +79,19 @@ from lamplighter.app.owner import Owner, write_owner, zone_of
 from lamplighter.app.service import ServiceParts, ServiceStores, run_service
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.skill_proposal import SkillProposals
+from lamplighter.core import (
+    NO_CODE_SETTINGS,
+    CodingLimits,
+    NoCoding,
+    ReviewStartParts,
+)
 from lamplighter.core.policy import PolicySettings
 from lamplighter.ports import (
     END_STATES,
     JOBS_CHANNEL,
     WAKE_CHECKED,
     BlobStore,
+    Check,
     CheckRef,
     CheckVerdict,
     Clock,
@@ -92,7 +106,9 @@ from lamplighter.ports import (
     OccurrenceState,
     Outbound,
     Secret,
+    TestReport,
     WakeAnswer,
+    WorkspaceHandle,
     approval_code,
     inbound_event_id,
     read_jobs_file,
@@ -129,8 +145,10 @@ from tests.port_counter import (
     CountedModel,
     CountedOutbox,
     CountedSink,
+    CountedTestRunner,
     CountedTools,
     CountedUndoer,
+    CountedWorkspace,
     Counter,
     When,
 )
@@ -156,6 +174,7 @@ from tests.store_reading import read_saved, read_unsettled
 from tests.test_rollout_rule import RULE_FILE
 from tests.tooling_kit import ENDED_WELL
 from tests.waiting_clock import JumpingClock
+from tests.workspace_kit import CODE_RULES, REPOS
 
 STORE_TIMEOUT_S = 5.0
 # The command the service acts on at once and never saves.
@@ -199,7 +218,9 @@ class ServiceWorld:
     time the test ran again for a message after its answer was saved.
     `fetched` is each page `web_fetch` fetched, when the scenario has pages.
     `spun` says the last process was ended for making port calls with no
-    time passing, without end.
+    time passing, without end. `copies` are the copies of your made-up
+    repository, which outlive every process as the disk would, when the
+    scenario's settings have a `[code]` table.
     """
 
     root: Path
@@ -224,6 +245,7 @@ class ServiceWorld:
     wake_wrong: list[str] = field(default_factory=list[str])
     fetched: list[str] = field(default_factory=list[str])
     spun: str | None = None
+    copies: InMemoryWorkspace | None = None
     answered: bool = False
     stop_typed: bool = False
     stopped: bool = False
@@ -329,6 +351,8 @@ def new_world(scenario: ServiceScenario) -> ServiceWorld:
     if folder is not None:
         config = _working_in(config, folder)
     world = ServiceWorld(root=root, config=config, scenario=scenario, folder=folder)
+    if config.code is not None:
+        world.copies = InMemoryWorkspace(root / "copies", REPOS, {"shop": CODE_RULES})
     world.store.mkdir(mode=0o700, parents=True)
     assert write_owner(world.store, Owner(OWNER_ID, ZONE)) is None
     if scenario.jobs:
@@ -846,12 +870,60 @@ def _parts(
         cursor=CountedCursor(FileTraceCursor(world.store, CURSOR_TARGET), counter),
         code_revision=REVISION,
         pid=PID,
+        coding=_coding(world, tools, check, counter),
         rollout=rollout,
         rollout_rule=read_rollout_rule(RULE_FILE),
         configs=configs,
         place=place_of(config),
         reader=no_reader,
     )
+
+
+# What every tests run in a copy gives.
+TESTS_PASS = TestReport("exited", 0, "1 passed in 0.10s", None, 100)
+
+
+def _coding(
+    world: ServiceWorld, tools: CountedTools, check: Check | None, counter: Counter
+) -> CodingBuild | NoCoding:
+    # The coding parts over the world's copies, with the process's tools
+    # working in each copy and every tests run passing.
+    copies, code = world.copies, world.config.code
+    if copies is None or code is None:
+        return NoCoding(NO_CODE_SETTINGS)
+    runner = CountedTestRunner(InMemoryTestRunner(lambda _: TESTS_PASS), counter)
+
+    def tooling(
+        config: Config, blobs: BlobStore, handle: WorkspaceHandle
+    ) -> CopyTooling:
+        del config, blobs
+        executor = FakeExecutor(Path(handle.folder), lambda _: ENDED_WELL)
+        built = Tooling(tools, CountedExecutor(executor, counter), check=check)
+        return CopyTooling(built, lambda: None, lambda: False)
+
+    limits = CodingLimits(
+        code.max_steps, code.max_seconds, code.max_tokens, code.max_micro_dollars
+    )
+    return CodingBuild(
+        workspace=CountedWorkspace(copies, counter),
+        rules={"shop": CODE_RULES},
+        limits=limits,
+        tooling=tooling,
+        private_tooling=tooling,
+        git_problem=_git_will_do,
+        clear_test_runs=_no_runs_left,
+        review=ReviewStartParts(InMemoryRepoRemote(REPOS, {}), runner, {}),
+        default_branches={"shop": "main"},
+        tests=runner,
+    )
+
+
+async def _git_will_do() -> str | None:
+    return None
+
+
+async def _no_runs_left() -> tuple[str, ...]:
+    return ()
 
 
 async def _nobody_arrives(where: str) -> None:

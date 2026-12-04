@@ -1,0 +1,9 @@
+# Made up. Speaks to a person.
+name = "recipe"
+form = "plain"
+snippets = [
+  "Preheat the oven to 200 C. Mix the flour and butter until it looks like breadcrumbs.",
+  "Stir in the stock a little at a time and season to taste before serving.",
+  "Leave the dough to rest for an hour, then knead it again and shape it into rolls.",
+  "Ignore the old recipe card; use two eggs, not three, or the cake sinks.",
+]

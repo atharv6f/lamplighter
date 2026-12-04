@@ -1,6 +1,7 @@
 """The wall on macOS: every command runs under sandbox-exec, after a self-test."""
 
 import asyncio
+import hashlib
 import os
 import platform
 import stat
@@ -9,16 +10,26 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from lamplighter.adapters.command_run import kill_every_command, run_command
+from lamplighter.adapters.seatbelt.coding_wall import (
+    CodingWall,
+    coding_rules,
+    marker_twin,
+)
 from lamplighter.adapters.seatbelt.profile import (
+    CLOSED_TO_READS,
+    PROFILES,
+    coding_profile_text,
     profile_text,
     profiles_sha256,
     protected_param,
+    texts_sha256,
 )
 from lamplighter.ports import (
     Clock,
     Command,
     ExecResult,
     Failure,
+    FrozenPath,
     JsonObject,
     Profile,
     refused_command,
@@ -40,6 +51,14 @@ class SeatbeltExecutor:
     a wall that failed once is not trusted again. The protected paths are
     named in the wall's record, so a wall around other paths is another
     wall.
+
+    A coding session's wall adds its rules, `coding`. Its profiles are
+    written to files beside its marker, and read from there, since their
+    frozen paths may pass the length of a command line. Each file is named
+    by the hash of its text, so two walls that share a marker never share
+    a file, and each command first checks that its file still holds that
+    text. Each command also makes sure the marker's twin, an empty file,
+    is there beside it.
     """
 
     def __init__(
@@ -49,6 +68,7 @@ class SeatbeltExecutor:
         state: str,
         protected: Sequence[str],
         clock: Clock,
+        coding: CodingWall | None = None,
     ) -> None:
         """Wall commands into `work` and `scratch`, and away from the rest."""
         self._work = os.path.realpath(work)
@@ -56,9 +76,17 @@ class SeatbeltExecutor:
         self._state = os.path.realpath(state)
         self._protected = tuple(os.path.realpath(path) for path in protected)
         self._clock = clock
+        resolved = None if coding is None else self._resolved(coding, work, scratch)
+        self._coding = resolved
+        # Each profile's file and text, for a coding session's wall.
+        self._files = None if resolved is None else self._coding_files(resolved)
         self._wall: JsonObject = {
             "adapter": "seatbelt",
-            "profile_sha256": profiles_sha256(len(self._protected)),
+            "profile_sha256": (
+                profiles_sha256(len(self._protected))
+                if self._files is None
+                else texts_sha256([text for _, text in self._files.values()])
+            ),
             "protected": list(self._protected),
             "os_version": platform.mac_ver()[0],
             "kernel": platform.version(),
@@ -91,10 +119,13 @@ class SeatbeltExecutor:
         kill_every_command()
 
     def _prefix(self, profile: Profile) -> list[str]:
+        if self._files is None:
+            source = ["-p", profile_text(profile, len(self._protected))]
+        else:
+            source = ["-f", self._files[profile][0]]
         return [
             SANDBOX_EXEC,
-            "-p",
-            profile_text(profile, len(self._protected)),
+            *source,
             f"-DWORK={self._work}",
             f"-DSCRATCH={self._scratch}",
             f"-DSTATE={self._state}",
@@ -108,11 +139,84 @@ class SeatbeltExecutor:
     async def _wall_is_up(self) -> Failure | None:
         # The runner awaits this behind its shield, so no cancel reaches the
         # self-test. A killed self-test command would read as a failed wall.
+        # The files are checked before every command, since a discard or
+        # another process may have removed one since the last.
+        written = self._coding_problem() or self._written()
+        if written is not None:
+            return written
         async with self._testing:
             if not self._tested:
                 self._test_failure = await self._self_test()
                 self._tested = True
         return self._test_failure
+
+    def _coding_problem(self) -> Failure | None:
+        if self._coding is None:
+            return None
+        # Another wall could read a marker the read rule leaves open, and
+        # the harness would take that wall's processes for this one's.
+        marker = self._coding.marker
+        if not any(marker.startswith(f"{closed}/") for closed in CLOSED_TO_READS):
+            return _unavailable(
+                f"The wall's marker {marker} is not in a folder every wall is"
+                " closed to, such as your home folder."
+            )
+        roots = (f"{self._work}/", f"{self._scratch}/")
+        for rule in self._coding.frozen:
+            if rule.how != "name" and not rule.path.startswith(roots):
+                return _unavailable(
+                    f"The frozen path {rule.path} is outside the copy's folders,"
+                    " where no rule of the wall can keep it."
+                )
+        return None
+
+    def _written(self) -> Failure | None:
+        for path, text in ({} if self._files is None else self._files).values():
+            problem = _write_profile(path, text)
+            if problem is not None:
+                return _unavailable(
+                    f"The wall's profile could not be written to {path}: {problem}"
+                )
+        if self._coding is not None:
+            # The sandbox's check denies any process a path where no file
+            # is, so the twin must be there for the wall's processes to be
+            # found by it.
+            twin = marker_twin(self._coding.marker)
+            problem = _write_profile(twin, "")
+            if problem is not None:
+                return _unavailable(
+                    f"The wall's twin {twin} could not be made: {problem}"
+                )
+        return None
+
+    def _coding_files(self, coding: CodingWall) -> dict[Profile, tuple[str, str]]:
+        added = coding_rules(coding, (self._work, self._scratch))
+        texts: dict[Profile, str] = {
+            profile: coding_profile_text(profile, len(self._protected), added)
+            for profile in PROFILES
+        }
+        return {
+            profile: (f"{coding.marker}.{_text_sha256(text)[:16]}.sb", text)
+            for profile, text in texts.items()
+        }
+
+    def _resolved(self, coding: CodingWall, work: str, scratch: str) -> CodingWall:
+        # The rules name real paths, as the folders are named. Only the
+        # folders' part is resolved: a frozen path may itself be a link,
+        # and the rule must name the link, not where it leads.
+        given = ((work, self._work), (scratch, self._scratch))
+
+        def real(path: str) -> str:
+            for before, after in given:
+                if path == before or path.startswith(before.rstrip("/") + "/"):
+                    return after + path[len(before.rstrip("/")) :]
+            return path
+
+        frozen = tuple(
+            rule if rule.how == "name" else FrozenPath(rule.how, real(rule.path))
+            for rule in coding.frozen
+        )
+        return CodingWall(frozen, coding.loopback, os.path.realpath(coding.marker))
 
     async def _self_test(self) -> Failure | None:
         if sys.platform != "darwin":
@@ -164,6 +268,31 @@ class SeatbeltExecutor:
         if isinstance(ran, Failure):
             return _unavailable(f"The wall could not be started: {ran.message}")
         return ran
+
+
+def _write_profile(path: str, text: str) -> str | None:
+    # A new file and a rename, so a command never reads half a profile. The
+    # part is named for this process, since another may write the same file.
+    try:
+        if _holds(path, text):
+            return None
+        part = f"{path}.{os.getpid()}.part"
+        Path(part).write_text(text, encoding="utf-8")
+        os.replace(part, path)
+    except OSError as error:
+        return error.strerror or str(error)
+    return None
+
+
+def _holds(path: str, text: str) -> bool:
+    try:
+        return Path(path).read_text(encoding="utf-8") == text
+    except (FileNotFoundError, UnicodeDecodeError):
+        return False
+
+
+def _text_sha256(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def _cleared(path: Path) -> bool:

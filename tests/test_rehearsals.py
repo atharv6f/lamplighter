@@ -42,7 +42,7 @@ SHADOW = dataclasses.replace(ON, kind="shadow")
 def test_a_rehearsal_s_brief_is_the_job_s_own_on_the_shadow_channel() -> None:
     row = row_of()
     brief = shadow_inbound(row, CANDIDATE)
-    job = job_inbound(row)
+    job = job_inbound(row, None)
     assert (brief.channel, brief.native_id) == (SHADOW_CHANNEL, row.key)
     assert brief.conversation == shadow_session_id(CANDIDATE, row.key)
     assert brief.conversation != job.conversation
@@ -64,7 +64,7 @@ def test_a_rehearsal_s_brief_saves_its_occurrence_and_job_and_a_job_s_does_not()
     row = row_of()
     rehearsal = user_message_payload(shadow_inbound(row, CANDIDATE))
     assert (rehearsal["occurrence"], rehearsal["job_id"]) == (row.key, "morning-notes")
-    job = user_message_payload(job_inbound(row))
+    job = user_message_payload(job_inbound(row, None))
     assert "occurrence" not in job
     assert job["job_id"] == "morning-notes"
 
@@ -83,7 +83,7 @@ def test_the_occurrence_a_session_rehearses_is_read_from_its_first_message() -> 
     row = row_of()
     rehearsal = user_message_payload(shadow_inbound(row, CANDIDATE))
     assert rehearsed_key(said(rehearsal)) == row.key
-    assert rehearsed_key(said(user_message_payload(job_inbound(row)))) is None
+    assert rehearsed_key(said(user_message_payload(job_inbound(row, None)))) is None
     assert rehearsed_key(()) is None
 
 

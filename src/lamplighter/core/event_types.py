@@ -30,6 +30,9 @@ APPROVAL_SUPERSEDED = "approval_superseded"
 MEMORY_SNAPSHOT = "memory_snapshot"
 MEMORY_CANDIDATE = "memory_candidate"
 CHECK_VERDICT = "check_verdict"
+SCREEN_RESULT = "screen_result"
+WORKSPACE_SAVED = "workspace_saved"
+WORKSPACE_MARKED = "workspace_marked"
 
 # The payload version of each type this code reads. A newer version was
 # written by newer code, and old code never guesses at its meaning.
@@ -56,9 +59,12 @@ READ_VERSION = {
     APPROVAL_SUPERSEDED: 1,
     MEMORY_SNAPSHOT: 1,
     MEMORY_CANDIDATE: 1,
-    CHECK_VERDICT: 1,
+    CHECK_VERDICT: 2,
+    SCREEN_RESULT: 1,
     UNDO_PLANNED: 1,
     EFFECTS_UNDONE: 1,
     ANSWER_NOT_TAKEN: 1,
+    WORKSPACE_SAVED: 1,
+    WORKSPACE_MARKED: 1,
     WAKE_CHECKED: 1,
 }

@@ -16,7 +16,13 @@ from tests.span_count import promised_spans
 
 _TRACE_ID = re.compile(r"[0-9a-f]{32}")
 _SPAN_ID = re.compile(r"[0-9a-f]{16}")
-_PARENT_KIND = {"step": "run", "model": "step", "tool": "step", "check": "run"}
+_PARENT_KIND = {
+    "step": "run",
+    "model": "step",
+    "tool": "step",
+    "check": "run",
+    "screen": "run",
+}
 # A shorter text could be a word a span holds for its own reasons, such as
 # a tool's name or an end reason.
 _SHORTEST_TEXT = 6

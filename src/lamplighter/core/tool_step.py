@@ -161,7 +161,8 @@ async def tool_payload(
     gone. Outside text is wrapped as one JSON object after the cut, and
     marked `outside`. A result from a tool that taints is marked `tainted`,
     whatever it says, failures included. A `Failure` saves its kind as
-    `failure_kind`, and this is the one place that writes the field.
+    `failure_kind`, and this is the one place that writes the field. What
+    a tool found of the tests is saved as `tests`, for the footer.
     """
     name = call.call.name
     if isinstance(outcome, Failure):
@@ -191,6 +192,8 @@ async def tool_payload(
         shown = f"{shown}\n\n{note}"
     if entry.taints:
         payload["tainted"] = True
+    if isinstance(outcome, ToolResult) and outcome.tests is not None:
+        payload["tests"] = to_plain(outcome.tests)
     payload["text"] = warned_if_repeated(view, call, shown)
     return payload
 

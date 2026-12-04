@@ -9,6 +9,7 @@ from lamplighter.core.memory_settings import MemorySettings
 from lamplighter.core.policy import PolicySettings
 from lamplighter.core.route_table import Route
 from lamplighter.core.run_spec import RunSettings
+from lamplighter.core.screen_settings import DEFAULT_SCREEN, ScreenSettings
 from lamplighter.core.sub_run_settings import SubRunSettings
 from lamplighter.ports import CheckRef, JsonObject, ToolEntry, saved_json
 
@@ -34,6 +35,7 @@ def config_id(
     preloaded_sets: Sequence[str],
     check: CheckRef,
     max_repairs: int,
+    screen: ScreenSettings = DEFAULT_SCREEN,
 ) -> str:
     """Give the SHA-256 of the saved JSON of the parts, as 64 hex characters.
 
@@ -41,7 +43,8 @@ def config_id(
     fields and its prices, and `routes` the rule table, both in the order of
     the file. So a new weights hash, server version, window, ladder or
     route id each give a new id. `tools` are the entries, each with its
-    spec, class, cap and three flags. `tool_settings` is the settings file's
+    spec, class, cap and every flag, so a tool that now saves the copy
+    first gives a new id. `tool_settings` is the settings file's
     section for the tools, and `wall` the executor's record of its wall, so
     a new version of the system or a moved work folder each give a new id.
     `private` is the run's own flag, so a private run never carries on a run
@@ -70,7 +73,9 @@ def config_id(
     its hash, so a job's run is never carried on under another check, nor
     another version of it. `max_repairs` is how many repairs a failed check
     may start, so a run never carries on one that would hold its reply
-    under another rule.
+    under another rule. `screen` is the `[screen]` table, hashed only when
+    it is not the default, so every id from before the screen existed
+    stays as it was.
 
     A run saves it when it starts, so a run found open under other settings
     after a restart is ended and not carried on. The saved form is hashed,
@@ -100,5 +105,7 @@ def config_id(
         hashed["connector_sets"] = connector_sets
     if preloaded_sets:
         hashed["preloaded_sets"] = preloaded_sets
+    if screen != DEFAULT_SCREEN:
+        hashed["screen"] = screen
     text = saved_json(hashed)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()

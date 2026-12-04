@@ -6,6 +6,7 @@ from typing import Literal, Protocol
 
 from lamplighter.ports.failure import Failure
 from lamplighter.ports.json_value import JsonObject
+from lamplighter.ports.screen_rows import ScreenRow
 from lamplighter.ports.verdict import CheckOutcome, Strength
 
 type SplitName = Literal["dev", "held_out"]
@@ -310,6 +311,7 @@ type LedgerRow = (
     | BakeoffRow
     | PlantedRow
     | AuditRow
+    | ScreenRow
 )
 
 
@@ -337,6 +339,13 @@ class ExperimentLedger(Protocol):
     For the audit, `refused_row` refuses a row whose session and run are
     labelled by a row already there, in any week, with `conflict`: a run
     is labelled once, ever.
+
+    For a screen job, `refused_row` keeps its rows in order: one mark,
+    then one dataset, then one fit of each name the mark gives, then one
+    test once every fit is in. A mark may replace a job only before that
+    job's first fit, and a replaced job takes no more rows. A dataset, and
+    the test after it, is refused when its test data reuses that of a
+    dataset whose job was tested.
     """
 
     async def append(self, row: LedgerRow) -> Failure | None:

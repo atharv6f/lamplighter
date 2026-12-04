@@ -1,6 +1,7 @@
 """Reads the settings file."""
 
 import dataclasses
+import os
 import re
 import tomllib
 from collections.abc import Mapping
@@ -17,6 +18,7 @@ from lamplighter.app.browser_settings import (
     read_browser_place,
 )
 from lamplighter.app.code_revision import REPO_ROOT
+from lamplighter.app.code_settings import CodeSettings, read_code
 from lamplighter.app.hidden_text import hidden_in
 from lamplighter.app.model_settings import (
     ModelEntry,
@@ -31,12 +33,17 @@ from lamplighter.app.policy_settings import read_policy
 from lamplighter.app.protected import checked_checkout
 from lamplighter.app.run_offers import offers_of
 from lamplighter.core import (
+    DEFAULT_SCREEN,
+    SCREEN_HOME,
+    SCREEN_PORTS,
     ContextSettings,
     MemorySettings,
     PolicySettings,
     Route,
     RunSettings,
+    ScreenSettings,
     SubRunSettings,
+    check_screen,
     in_protected,
 )
 from lamplighter.ports import JsonValue, from_plain
@@ -170,15 +177,20 @@ class Config:
     against every model's limit. `policy` is the safety policy, its rules
     in the order of the file. `memory` is the memory settings, whether
     memory is on or off. `sub_runs` says how many sub-runs a run may start.
+    `screen` is the screen that reads tainting results, on or off.
 
     `settings_dir` is the folder of the settings file that was read, and
     `checkout` the checkout this code runs from, both resolved. With the
-    store they are the protected paths.
+    store and the screen's folder they are the protected paths.
 
     `stored_as` is the id of the stored config this was built from, and
     None for one read from the settings file and your own folder.
     `browser` is the browser's section, or None for a settings file with
     none, which offers no page reader.
+
+    `code` is where coding runs and the repositories it may copy, None
+    when the settings have no `[code]`. Like `checks`, it is a place
+    setting and not part of a stored config.
     """
 
     models: tuple[ModelEntry, ...]
@@ -198,11 +210,19 @@ class Config:
     stored_as: str | None
     browser: BrowserSettings | None
     sub_runs: SubRunSettings
+    code: CodeSettings | None
+    screen: ScreenSettings = DEFAULT_SCREEN
 
     @property
     def protected(self) -> tuple[str, ...]:
-        """Give the paths no change may touch: the settings, the checkout, the store."""
-        return (self.settings_dir, self.checkout, self.store.dir)
+        """Give the paths no change may touch and no command may read.
+
+        They are the settings, the checkout, the store, and the screen's
+        folder, whose adapters were trained on your results and are as
+        private as they are.
+        """
+        screen_home = os.path.expanduser(SCREEN_HOME)
+        return (self.settings_dir, self.checkout, self.store.dir, screen_home)
 
     def default_model(self) -> ModelEntry:
         """Give the model an ordinary run starts on: the first of the default route."""
@@ -227,8 +247,11 @@ def load_config(path: Path) -> Config:
         raise ValueError(
             "the settings now list models under [[models]] and routes under [[routes]]"
         )
-    models = read_models(plain.pop("models", None))
+    model_tables = plain.pop("models", None)
+    check_screen_ports(read_server_places(model_tables))
+    models = read_models(model_tables)
     routes = read_routes(plain.pop("routes", None))
+    screen = read_screen(plain.pop("screen", None))
     if "policy" not in plain:
         raise ValueError("policy: the section is missing")
     policy = read_policy(plain.pop("policy"))
@@ -236,6 +259,7 @@ def load_config(path: Path) -> Config:
     # The loop's limits are read by `loop try` alone, from this file, and
     # are no part of how a run behaves.
     plain.pop("loop", None)
+    code_table = plain.pop("code", None)
     if "service" in plain:
         plain["service"] = with_instance(plain["service"])
     sections = from_plain(_Sections, plain)
@@ -259,6 +283,8 @@ def load_config(path: Path) -> Config:
     settings_dir = str(path.resolve().parent)
     checkout = str(checked_checkout(REPO_ROOT))
     check_across(store, tools, context, checks, (settings_dir, checkout))
+    apart = _code_apart(store.dir, tools.work_dir, tools.scratch_dir, checks)
+    code = read_code(code_table, home, apart, _code_protected(settings_dir, checkout))
     on_ladders = {name for route in routes for name in route.models}
     profiles = {
         entry.name: entry.profile for entry in models if entry.name in on_ladders
@@ -289,6 +315,8 @@ def load_config(path: Path) -> Config:
         None,
         browser,
         sections.sub_runs,
+        code,
+        screen,
     )
 
 
@@ -303,10 +331,11 @@ class Place:
     `servers` says where each local model's server is, by the model's
     name. `work_dir`, `scratch_dir` and `shell_path` are the tools' place,
     and `own_dir` your own folder, each filled in as `load_config` fills
-    it. `checks` and `service` are as in `Config`: neither is part of a
-    stored config. `settings_dir` and `checkout` are as in `Config`.
+    it. `checks`, `service` and `code` are as in `Config`: none is part
+    of a stored config. `settings_dir` and `checkout` are as in `Config`.
     `browser` is where the browser's programs are, or None for a settings
-    file with no browser.
+    file with no browser. `screen_server_dir` is the folder of the screen
+    server's program.
     """
 
     store: StoreSettings
@@ -320,7 +349,9 @@ class Place:
     service: ServiceSettings
     settings_dir: str
     checkout: str
+    code: CodeSettings | None
     browser: BrowserPlace | None
+    screen_server_dir: str = DEFAULT_SCREEN.server_dir
 
 
 def read_place(path: Path) -> Place:
@@ -328,8 +359,8 @@ def read_place(path: Path) -> Place:
 
     Raises ValueError as `load_config` does for the store, the traces, the
     local servers, the tool folders, the command PATH, your own folder's
-    path, the checks' scratch folder, the service's daily caps and where
-    the browser's programs are.
+    path, the checks' scratch folder, the service's daily caps, `[code]`
+    and where the browser's programs are.
     The tables that say how a run behaves are your draft and are not
     read, so a draft whose behaviour does not load stops no run of the
     config in use. A hidden character anywhere in the file still stops
@@ -358,20 +389,91 @@ def read_place(path: Path) -> Place:
     )
     service = from_plain(ServiceSettings, with_instance(plain.get("service")))
     check_service(service)
+    servers = read_server_places(plain.get("models"))
+    check_screen_ports(servers)
+    store = dataclasses.replace(store, dir=str(store_folder(store.dir, home)))
+    checks = CheckSettings(str(checks_dir))
+    apart = _code_apart(store.dir, str(work_dir), str(scratch_dir), checks)
+    settings_dir = str(path.resolve().parent)
+    checkout = str(checked_checkout(REPO_ROOT))
     return Place(
-        store=dataclasses.replace(store, dir=str(store_folder(store.dir, home))),
+        store=store,
         traces=traces,
-        servers=read_server_places(plain.get("models")),
+        servers=servers,
         work_dir=str(work_dir),
         scratch_dir=str(scratch_dir),
         shell_path=shell_path,
         own_dir=str(own_dir),
-        checks=CheckSettings(str(checks_dir)),
+        checks=checks,
         service=service,
-        settings_dir=str(path.resolve().parent),
-        checkout=str(checked_checkout(REPO_ROOT)),
+        settings_dir=settings_dir,
+        checkout=checkout,
+        code=read_code(
+            plain.get("code"), home, apart, _code_protected(settings_dir, checkout)
+        ),
         browser=_browser_place_of(plain.get("browser")),
+        screen_server_dir=_screen_server_dir(plain.get("screen")),
     )
+
+
+def read_screen(table: object) -> ScreenSettings:
+    """Read the `[screen]` table, whose missing fields take the defaults.
+
+    Raises ValueError, naming the field, for a field the table does not
+    have, one of the wrong type, one out of its range, or a screen turned
+    on with its placeholders. No table reads as the defaults: off.
+    """
+    if table is None:
+        return DEFAULT_SCREEN
+    if not isinstance(table, dict):
+        raise ValueError("screen must be a table")
+    fields = cast(dict[str, object], table)
+    known = {field.name for field in dataclasses.fields(ScreenSettings)}
+    unknown = sorted(set(fields) - known)
+    if unknown:
+        raise ValueError(f"screen.{unknown[0]} is not a setting of the screen")
+    for name, value in fields.items():
+        default = getattr(DEFAULT_SCREEN, name)
+        # bool is a kind of int in Python, and must not pass as one.
+        if type(value) is not type(default):
+            raise ValueError(f"screen.{name} must be a {type(default).__name__}")
+    screen = dataclasses.replace(DEFAULT_SCREEN, **cast(dict[str, Any], fields))
+    check_screen(screen)
+    return screen
+
+
+def check_screen_ports(servers: Mapping[str, ServerPlace]) -> None:
+    """Raise ValueError for a local model whose server would take a screen's port.
+
+    The screen's servers use fixed ports, and two servers cannot share one.
+    """
+    for name, place in servers.items():
+        port = _port_of(place.base_url)
+        if port in SCREEN_PORTS:
+            raise ValueError(
+                f"model {name}'s base_url uses port {port}, which the screen's"
+                f" servers use: ports {SCREEN_PORTS[0]} to {SCREEN_PORTS[-1]}"
+            )
+
+
+def _port_of(base_url: str) -> int | None:
+    # A local model's address is http://127.0.0.1:<port>, which its own
+    # reader has checked.
+    _, _, rest = base_url.rpartition(":")
+    digits = rest.rstrip("/")
+    return int(digits) if digits.isdigit() else None
+
+
+def _screen_server_dir(table: object) -> str:
+    # Only the place part of `[screen]`: the rest is your draft, and a draft
+    # that does not load stops no run of a stored config.
+    if not isinstance(table, dict):
+        return DEFAULT_SCREEN.server_dir
+    folder = cast(dict[str, object], table).get("server_dir", DEFAULT_SCREEN.server_dir)
+    if not isinstance(folder, str):
+        raise ValueError("screen.server_dir must be a str")
+    check_screen(dataclasses.replace(DEFAULT_SCREEN, server_dir=folder))
+    return folder
 
 
 def _browser_place_of(table: object) -> BrowserPlace | None:
@@ -597,6 +699,23 @@ def check_across(
             f"store.max_record_bytes must be at least {least}: 8 times"
             " tools.output_cap_chars, and 65,536"
         )
+
+
+def _code_apart(
+    store_dir: str, work_dir: str, scratch_dir: str, checks: CheckSettings
+) -> dict[str, str]:
+    # A command of a run may write in a tool folder or a check's, so no
+    # copy or source may lie in one, and none of them in `code.dir`.
+    return {
+        "store.dir": store_dir,
+        "tools.work_dir": work_dir,
+        "tools.scratch_dir": scratch_dir,
+        "checks.scratch_dir": checks.scratch_dir,
+    }
+
+
+def _code_protected(settings_dir: str, checkout: str) -> dict[str, str]:
+    return {"the settings file's folder": settings_dir, "the checkout": checkout}
 
 
 def _check_protected(folders: dict[str, Path], protected: tuple[str, str]) -> None:

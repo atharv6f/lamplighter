@@ -286,7 +286,7 @@ def test_a_whole_text_reply_ends_the_run_done_with_its_visible_text() -> None:
     history.reply(
         TextPart(text="One."), REASONING, TextPart(text=" "), TextPart(text="Two.")
     )
-    assert move(history) == RunCheck(ended("done", "", "One.\n\nTwo."))
+    assert move(history) == RunCheck(ended("done", "", "One.\n\nTwo."), False)
     history.checked()
     assert move(history) == ended("done", "", "One.\n\nTwo.")
 
@@ -620,7 +620,7 @@ def test_a_saved_final_reply_wins_over_a_stop_and_changed_settings() -> None:
     history.reply(TextPart(text="Here it is."))
     # The check runs first: the reply is whole, so the stop waits for it.
     stopped = (row(2, stop("s2")),)
-    assert move(history, stopped) == RunCheck(ended("done", "", "Here it is."))
+    assert move(history, stopped) == RunCheck(ended("done", "", "Here it is."), True)
     history.checked()
     assert move(history, stopped) == ended("done", "", "Here it is.")
 

@@ -6,6 +6,7 @@ calm one. Each rule is a function that gives one line per break, and
 `problems` gives them all, each line led by its rule's name.
 """
 
+import json
 from collections import Counter as Tally
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -25,6 +26,7 @@ from lamplighter.ports import (
     ScheduledJob,
     Secret,
     canonical_json,
+    check_id_of_tests,
     inbound_event_id,
     out_id_for,
     to_plain,
@@ -387,6 +389,23 @@ def log_whole(saved: Saved) -> list[str]:
     return wrong
 
 
+def saves_once(saved: Saved) -> list[str]:
+    """No save of a copy follows another at once: each is of new work.
+
+    A check's save is kept in one batch with its verdict, so a kill before
+    the batch leaves neither, and the next pass saves only once.
+    """
+    wrong: list[str] = []
+    for session_id, events in sorted(saved.events.items()):
+        kinds = [event.type for event in events]
+        wrong.extend(
+            f"{session_id}: seq {event.seq} saves the copy again"
+            for before, event in zip(kinds, events[1:], strict=False)
+            if before == event.type == "workspace_saved"
+        )
+    return wrong
+
+
 def _short(seqs: Sequence[int]) -> str:
     return ", ".join(str(seq) for seq in seqs[:12]) + (" ..." if len(seqs) > 12 else "")
 
@@ -673,14 +692,26 @@ def chains_whole(saved: Saved) -> list[str]:
     by one, and only those are. A reply is held only when a repair follows
     and the attempt took no message of yours. Each attempt that ended has
     one verdict, of its own attempt, on the check the row named at its
-    claim: the claim check when the row names no hash.
+    claim: the claim check when the row names no hash. A coding job's
+    check is its repository's tests, under the hash its attempt saved.
     """
     wrong: list[str] = []
     for row in saved.occurrences:
         chain = _attempts(saved.events.get(row.session_id or "", ()))
-        expected = row.check_hash or CLAIMS_CHECK_HASH
+        expected = _check_of(row)
         wrong += [f"{row.key}: {line}" for line in _chain_wrong(chain, expected)]
     return wrong
+
+
+def _check_of(row: OccurrenceRow) -> tuple[str | None, str | None]:
+    # The name and hash of the check that judges the row's attempts, None
+    # where the row does not say: a script's name, and the tests' hash.
+    # Read from the row's JSON as it stands, as a made-up row may hold
+    # only some of a job's fields.
+    code = json.loads(row.job_json).get("code")
+    if isinstance(code, str):
+        return check_id_of_tests(code), None
+    return None, row.check_hash or CLAIMS_CHECK_HASH
 
 
 def _attempts(events: Sequence[Event]) -> list[list[Event]]:
@@ -701,7 +732,9 @@ def _attempts(events: Sequence[Event]) -> list[list[Event]]:
     return chain
 
 
-def _chain_wrong(chain: Sequence[Sequence[Event]], check_hash: str) -> list[str]:
+def _chain_wrong(
+    chain: Sequence[Sequence[Event]], check: tuple[str | None, str | None]
+) -> list[str]:
     wrong: list[str] = []
     if len(chain) > MOST_ATTEMPTS:
         wrong.append(f"has {len(chain)} attempts")
@@ -711,7 +744,7 @@ def _chain_wrong(chain: Sequence[Sequence[Event]], check_hash: str) -> list[str]
     answered: int | None = None
     for place, run in enumerate(chain):
         last = place == len(chain) - 1
-        lines = _asking_wrong(run, last) + _verdicts_wrong(run, check_hash)
+        lines = _asking_wrong(run, last) + _verdicts_wrong(run, check)
         if place > 0:
             lines += _answer_wrong(run, answered)
         wrong += [f"attempt {place} {line}" for line in lines]
@@ -741,18 +774,28 @@ def _asking_wrong(run: Sequence[Event], last: bool) -> list[str]:
     return wrong
 
 
-def _verdicts_wrong(run: Sequence[Event], check_hash: str) -> list[str]:
+def _verdicts_wrong(
+    run: Sequence[Event], check: tuple[str | None, str | None]
+) -> list[str]:
     own = run[0].payload.get("attempt")
     verdicts = of(run, "check_verdict")
     ended = run[-1].type == "run_end"
     if len(verdicts) > 1 or (ended and not verdicts):
         return [f"has {len(verdicts)} verdicts"]
-    found = [(v.payload.get("attempt"), v.payload.get("check_hash")) for v in verdicts]
-    return [
-        f"has a verdict of attempt {attempt} on {on}"
-        for attempt, on in found
-        if (attempt, on) != (own, check_hash)
-    ]
+    name, on = check
+    if on is None:
+        # The tests' hash is the one the attempt saved at its start.
+        saved = run[0].payload.get("check")
+        on = saved.get("hash") if isinstance(saved, dict) else None
+    wrong: list[str] = []
+    for verdict in verdicts:
+        attempt = verdict.payload.get("attempt")
+        by, at = verdict.payload.get("check_id"), verdict.payload.get("check_hash")
+        if (attempt, at) != (own, on):
+            wrong.append(f"has a verdict of attempt {attempt} on {at}")
+        if name not in (None, by):
+            wrong.append(f"has a verdict by {by}, not {name}")
+    return wrong
 
 
 def _answer_wrong(run: Sequence[Event], answered: int | None) -> list[str]:
@@ -956,6 +999,7 @@ def problems(saved: Saved, seen: Seen, expected: Expected) -> list[str]:
         ("calls_answered", lambda: calls_answered(saved, seen)),
         ("runs_end_once", lambda: runs_end_once(saved)),
         ("log_whole", lambda: log_whole(saved)),
+        ("saves_once", lambda: saves_once(saved)),
         ("stable_prompt_front", lambda: stable_prompt_front(seen)),
         ("outward_asked", lambda: outward_asked(saved)),
         ("config_named", lambda: config_named(saved)),

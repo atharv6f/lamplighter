@@ -1,4 +1,4 @@
-"""What every test shares: no real own folder, and the process's settings put back.
+"""What every test shares: no real own folder or screen, and settings put back.
 
 A command run through `main` puts the scrubbing handler on the root logger,
 replaces `sys.excepthook` and sets the umask, once per process as a real
@@ -11,12 +11,13 @@ import os
 import shutil
 import sys
 import tempfile
+import zlib
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
-from lamplighter.app import config
+from lamplighter.app import config, main
 from tests.own_folder_guard import guarded_own_context
 
 
@@ -42,11 +43,56 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         default=None,
         help="Play this saved stretch and plan, not those in tests/sim/found.",
     )
+    parser.addoption(
+        "--split",
+        default="0/1",
+        help="Run only the tests whose id's checksum is i modulo n, as i/n.",
+    )
+
+
+def in_split(split: str, test_id: str) -> bool:
+    """Say whether the test is in the part `i/n` of a run split over n machines.
+
+    By the checksum of its id alone, so a test is in exactly one part on
+    every machine, whatever else that machine collects and in what order.
+    """
+    place, _, count = split.partition("/")
+    if not (place.isdecimal() and count.isdecimal() and int(place) < int(count)):
+        raise pytest.UsageError(f"--split {split} names no part: i must be 0 to n - 1")
+    return zlib.crc32(test_id.encode()) % int(count) == int(place)
+
+
+# Last, so the parts are of the tests the marks chose, and each test of
+# another part is counted as left out.
+@pytest.hookimpl(trylast=True)
+def pytest_collection_modifyitems(
+    config: pytest.Config, items: list[pytest.Item]
+) -> None:
+    split = str(config.getoption("--split"))
+    others = [item for item in items if not in_split(split, item.nodeid)]
+    if others:
+        config.hook.pytest_deselected(items=others)
+        items[:] = [item for item in items if in_split(split, item.nodeid)]
 
 
 @pytest.fixture(autouse=True)
 def _no_real_own_folder(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(config, "own_context", guarded_own_context)
+
+
+@pytest.fixture(autouse=True)
+def screen_home(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> Path:
+    """The screen's folder a command run through `main` uses: a made-up one.
+
+    A `store delete` or screen command sweeps the screen's datasets, so a
+    test that runs one must never reach the real screen of the Mac it runs
+    on. A test asks for this fixture to put a made-up screen there.
+    """
+    folder = tmp_path_factory.mktemp("home") / "lamplighter-models" / "screen"
+    monkeypatch.setattr(main, "SCREEN_HOME", str(folder))
+    return folder
 
 
 @pytest.fixture(autouse=True)
