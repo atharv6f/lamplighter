@@ -79,8 +79,9 @@ type Plan = Send | Trim | Compact | TooLarge
 class PlanInput:
     """What the plan reads beside the events: the front, the settings and the model.
 
-    `limit` is the model's limit, and `step_output` the run's
-    `model_max_output`, which a summary call is given as a step is.
+    `limit` is the model's limit, and `step_output` the most output its
+    step's call asks for: the run's `model_max_output`, or the model's own
+    most when that is less. A summary call is given it as a step is.
     `repair` is what a repair run is shown of the attempt it repairs: its
     events then start at the repair's `run_started`.
     """

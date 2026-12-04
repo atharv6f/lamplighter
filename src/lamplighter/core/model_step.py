@@ -21,6 +21,7 @@ from lamplighter.core.harness_texts import MODEL_OUT_OF_TIME
 from lamplighter.core.interruptible import CutShort, Finished, NotStarted, interruptible
 from lamplighter.core.limits import time_left_ms
 from lamplighter.core.observers import ModelCallEnded, ModelCallStarted, notify
+from lamplighter.core.prompt_limit import own_output
 from lamplighter.core.reply import Reply, fold_reply
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import elapsed_ms, in_run, open_run_id
@@ -76,6 +77,9 @@ async def call_model(
 ) -> Failure | None:
     """Save `model_request`, call the run's model with `built`, and save its reply.
 
+    The call asks for the run's output cap, or the model's own most when
+    that is less.
+
     The request is saved with the hash of what its history is shown under,
     its size, its estimate and `blobs`, the handles of the blobs it brings
     into a prompt, which are saved already.
@@ -86,8 +90,12 @@ async def call_model(
     call still running one cancel bound after its deadline is cut, and
     saved as a `timeout` failure with what had arrived.
     """
+    if view.route is None:
+        raise ValueError("a model is called only after the run chose one")
+    profile = spec.model(view.route.model).profile
+    output = own_output(profile, spec.model_max_output)
     return await _exchange(
-        session_id, view, _STEP, built, spec.model_max_output, blobs, {}, spec, deps
+        session_id, view, _STEP, built, output, blobs, {}, spec, deps
     )
 
 

@@ -140,7 +140,7 @@ from lamplighter.core.probe_grade import (
 )
 from lamplighter.core.projector_loop import pass_to_the_end, project_while_open
 from lamplighter.core.prompt_front import Front, SkillEntry, front_texts, skills_index
-from lamplighter.core.prompt_limit import prompt_limit
+from lamplighter.core.prompt_limit import own_output, prompt_limit
 from lamplighter.core.proposer import (
     EARLIER_SHOWN,
     MOST_CASES,
@@ -434,6 +434,7 @@ __all__ = [
     "fixed_rate",
     "front_bytes",
     "front_texts",
+    "own_output",
     "prompt_limit",
     "skills_index",
     "tokens_at",

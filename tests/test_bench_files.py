@@ -146,24 +146,27 @@ def test_the_window_configs_differ_only_in_own_folder_memory_and_limit() -> None
 
 
 @pytest.mark.parametrize(
-    ("long", "base"),
+    ("long", "base", "output"),
     [
-        ("long_frontier.toml", REPO_ROOT / "lamplighter.toml"),
-        ("long_local_only.toml", BENCH / "configs" / "local_only.toml"),
-        ("long_local_first.toml", BENCH / "configs" / "local_first.toml"),
+        ("long_frontier.toml", REPO_ROOT / "lamplighter.toml", 64_000),
+        ("long_local_only.toml", BENCH / "configs" / "local_only.toml", 16_000),
+        ("long_local_first.toml", BENCH / "configs" / "local_first.toml", 64_000),
     ],
 )
 def test_a_long_task_config_differs_from_its_base_only_in_the_run_limits(
-    long: str, base: Path
+    long: str, base: Path, output: int
 ) -> None:
+    # A config with only the local model keeps its output, the most that
+    # model can write.
     found = load_config(BENCH / "configs" / long)
     limits = (
         found.run.max_steps,
         found.run.max_seconds,
         found.run.max_tokens,
         found.run.max_micro_dollars,
+        found.run.model_max_output,
     )
-    assert limits == (150, 3_600, 15_000_000, 5_000_000)
+    assert limits == (150, 3_600, 15_000_000, 5_000_000, output)
     expected = load_config(base)
     run = dataclasses.replace(
         found.run,
@@ -171,6 +174,7 @@ def test_a_long_task_config_differs_from_its_base_only_in_the_run_limits(
         max_seconds=expected.run.max_seconds,
         max_tokens=expected.run.max_tokens,
         max_micro_dollars=expected.run.max_micro_dollars,
+        model_max_output=expected.run.model_max_output,
     )
     # The settings folder is where the file is, which no setting changes.
     expected = dataclasses.replace(expected, settings_dir=found.settings_dir)

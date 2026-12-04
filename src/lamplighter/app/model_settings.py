@@ -232,11 +232,15 @@ def check_table(
                     f"routes {route.id!r} names {name!r}, which takes no tool"
                     " calls, and the tools are always on"
                 )
-            if model_max_output > profile.max_output:
-                raise ValueError(
-                    f"run.model_max_output is {model_max_output}, above the"
-                    f" max_output of {profile.max_output} of {name!r}"
-                )
+    # Each call asks for the cap or its model's own most, whichever is less,
+    # so the cap may pass a small model's most. A cap above every model's
+    # most is a mistake, since no call could ever ask for it.
+    largest = max(entry.profile.max_output for entry in models)
+    if model_max_output > largest:
+        raise ValueError(
+            f"run.model_max_output is {model_max_output}, above the largest"
+            f" max_output of any model, {largest}"
+        )
     named = {name for route in routes for name in route.models}
     for entry in models:
         if entry.name not in named:

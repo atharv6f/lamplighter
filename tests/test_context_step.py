@@ -633,3 +633,30 @@ def test_a_reply_of_many_calls_whose_results_overflow_together_ends_well() -> No
         assert "compaction_request" not in kinds
 
     asyncio.run(scenario())
+
+
+def test_each_model_on_the_ladder_is_asked_for_its_own_most_output() -> None:
+    async def scenario() -> None:
+        local = ModelByRequest(Refuser(2))
+        frontier = ModelByRequest(Reader(3))
+        loop = reading(local)
+        # The local model can write less than the run's cap; the frontier
+        # model can write more.
+        small = dataclasses.replace(LADDER.models[0].profile, max_output=600)
+        models = (dataclasses.replace(LADDER.models[0], profile=small),) + tuple(
+            LADDER.models[1:]
+        )
+        spec = dataclasses.replace(LADDER, context=SMALL.context, models=models)
+        assert spec.model_max_output > 600
+        assert LADDER.models[1].profile.max_output >= spec.model_max_output
+        deps = dataclasses.replace(loop.deps, models={LOCAL: local, FRONTIER: frontier})
+        accepted = await loop.inbox.accept(inbound("n1", "Read the book."))
+        assert not isinstance(accepted, Failure), accepted
+        ended = await run_turn(SESSION, spec, deps)
+        assert isinstance(ended, TurnEnd) and ended.reason == "done", ended
+        assert local.requests and frontier.requests
+        steps = [r for r in local.requests if not is_summary(r)]
+        assert {r.max_output for r in steps} == {600}
+        assert {r.max_output for r in frontier.requests} == {spec.model_max_output}
+
+    asyncio.run(scenario())
