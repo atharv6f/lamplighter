@@ -18,10 +18,12 @@ from lamplighter.core.button_answers import (
 from lamplighter.core.day_tally import CapsReached
 from lamplighter.core.harness_texts import (
     CONFIG_CHANGED_NOTICE,
+    CONFIG_REVERTED_NOTICE,
     CUT_REPLY_LINE,
     EMPTY_REPLY_NOTICE,
     REFUSED_NOTICE,
     RETRYABLE_KINDS,
+    SHADOW_BUDGET_NOTICE,
     STOPPED_NOTICE,
     SUMMARY_CALLED_A_TOOL,
     SUMMARY_CUT_OFF,
@@ -65,6 +67,7 @@ from lamplighter.core.run_view import (
     RunReason,
     RunView,
 )
+from lamplighter.core.shadow_report import SHADOW_BUDGET
 from lamplighter.core.typed_answer import typed_answer
 from lamplighter.core.undo_pending import PendingUndo
 from lamplighter.ports import (
@@ -146,7 +149,10 @@ class StartRun:
 
 @dataclass(frozen=True, slots=True)
 class CloseRun:
-    """Use up the pending stops, enqueue the ending, and save `run_end`."""
+    """Use up the pending stops, enqueue the ending, and save `run_end`.
+
+    A rehearsal's ending is not enqueued: nobody is sent it.
+    """
 
     ending: Ending
     stops: tuple[InboxEntry, ...]
@@ -295,12 +301,15 @@ def next_move(
     entries: Mapping[str, ToolEntry],
     now: str,
     caps: CapsReached,
+    out_of_use: frozenset[str],
 ) -> Move:
     """Pick the next move. `rows` are the session's pending inbox rows, oldest first.
 
     `entries` are the tools listed now, by name, `now` the wall clock in
     the log's time form, and `caps` the daily caps reached, both read once
-    for the pass.
+    for the pass. `out_of_use` are the stored configs a revert or a
+    withdrawal took out of use: an open run on one ends before its next
+    model call or effect step, once an effect it began has settled.
 
     Raises ValueError for a row that is not a message, a stop or a press,
     because the intake lets nothing else in, so such a row is a bug.
@@ -327,7 +336,7 @@ def next_move(
     # A job's brief, or a repair's, waits for a run of its own, so the open
     # run sees it as no message waiting: it sets no question aside.
     yours = [row for row in rows if not _is_job_brief(row)]
-    return _in_open_run(view, yours, spec, entries, now, caps)
+    return _in_open_run(view, yours, spec, entries, now, caps, out_of_use)
 
 
 def is_answer(row: InboxEntry, request: Request, open_requests: int) -> Answer | None:
@@ -390,6 +399,24 @@ def _with_no_run(view: RunView, rows: Sequence[InboxEntry], spec: RunSpec) -> Mo
     return StartRun(tuple(front), new_session=not view.session_exists)
 
 
+def _config_end(
+    view: RunView, spec: RunSpec, out_of_use: frozenset[str]
+) -> EndRun | None:
+    # A revert or a withdrawal ends the run on the config it took out of
+    # use. It is checked before the change of config, as it says why the
+    # config changed.
+    if view.portable_config_id in out_of_use:
+        return EndRun("failed", "config_reverted", "notice", CONFIG_REVERTED_NOTICE)
+    if view.config_id != spec.config_id or view.first_attempt_config_id not in (
+        None,
+        spec.config_id,
+    ):
+        # A repair carries on its job's first attempt, so it too runs only
+        # under the settings that attempt ran under.
+        return EndRun("failed", "config_changed", "notice", CONFIG_CHANGED_NOTICE)
+    return None
+
+
 def _is_job_brief(row: InboxEntry) -> bool:
     return row.inbound.channel == JOBS_CHANNEL
 
@@ -415,24 +442,21 @@ def _in_open_run(
     entries: Mapping[str, ToolEntry],
     now: str,
     caps: CapsReached,
+    out_of_use: frozenset[str],
 ) -> Move:
     first = view.open_calls[0] if view.open_calls else None
     stop_pending = any(is_stop(row.inbound) for row in rows)
     if first is not None and first.intents:
-        return _for_started_call(view, first, spec, entries, stop_pending)
+        return _for_started_call(view, first, spec, entries, stop_pending, out_of_use)
     if first is None:
         ending = _after_the_context_step(view, spec)
         if ending is None:
             ending = _what_the_reply_leads_to(view, spec)
         if ending is not None:
-            return _ending_move(view, spec, ending, stop_pending, caps)
-    if view.config_id != spec.config_id or view.first_attempt_config_id not in (
-        None,
-        spec.config_id,
-    ):
-        # A repair carries on its job's first attempt, so it too runs only
-        # under the settings that attempt ran under.
-        return EndRun("failed", "config_changed", "notice", CONFIG_CHANGED_NOTICE)
+            return _ending_move(view, spec, ending, stop_pending, caps, out_of_use)
+    config_end = _config_end(view, spec, out_of_use)
+    if config_end is not None:
+        return config_end
     if stop_pending:
         return EndRun("cancelled", "", "notice", STOPPED_NOTICE)
     if rows and _is_press(rows[0]) and (first is None or first.request is None):
@@ -444,7 +468,7 @@ def _in_open_run(
     hit = first_limit_reached(view, spec)
     if hit is not None:
         return _limit_end(hit)
-    return _before_the_call(view, rows, caps)
+    return _before_the_call(view, rows, spec, caps)
 
 
 def _ending_move(
@@ -453,6 +477,7 @@ def _ending_move(
     ending: EndRun,
     stop_pending: bool,
     caps: CapsReached,
+    out_of_use: frozenset[str],
 ) -> Move:
     if ending.reason == "done" and view.verdict is None:
         # The check runs after the last action and before the reply is
@@ -462,7 +487,7 @@ def _ending_move(
         # A stop asks for no more work, so no repair follows: the reply is
         # sent with its failed check, and the stop is used up by the end.
         ending = replace(ending, repair=False, held=False)
-    return _or_escalate(view, spec, ending, stop_pending, caps)
+    return _or_escalate(view, spec, ending, stop_pending, caps, out_of_use)
 
 
 def _for_started_call(
@@ -471,12 +496,13 @@ def _for_started_call(
     spec: RunSpec,
     entries: Mapping[str, ToolEntry],
     stop_pending: bool,
+    out_of_use: frozenset[str],
 ) -> Move:
     # A change that had its intent saved is settled before anything can end
-    # the run: a stop, new settings or the time.
+    # the run: a stop, new settings, a revert or the time.
     if first.intents[0].action_class not in (None, "read"):
         return SettleEffect(first)
-    if _may_read_again(view, first, spec, entries, stop_pending):
+    if _may_read_again(view, first, spec, entries, stop_pending, out_of_use):
         return RunCall(first, None, messages_waiting=False)
     return AnswerCall(first, "interrupted")
 
@@ -487,6 +513,7 @@ def _may_read_again(
     spec: RunSpec,
     entries: Mapping[str, ToolEntry],
     stop_pending: bool,
+    out_of_use: frozenset[str],
 ) -> bool:
     # One intent only, so a read that kills the harness each time it runs
     # is started twice and then answered. The saved class says what the
@@ -499,6 +526,7 @@ def _may_read_again(
         and first.intents[0].action_class == "read"
         and "approval_id" not in first.intents[0].payload
         and view.config_id == spec.config_id
+        and view.portable_config_id not in out_of_use
         and entry is not None
         and entry.action_class == "read"
         and not stop_pending
@@ -621,14 +649,17 @@ def _limit_end(hit: LimitHit) -> EndRun:
 
 
 def _before_the_call(
-    view: RunView, rows: Sequence[InboxEntry], caps: CapsReached
+    view: RunView, rows: Sequence[InboxEntry], spec: RunSpec, caps: CapsReached
 ) -> Move:
     # Messages are taken first, so a message that came after the cap is
     # saved, and the notice answers it. Only a run with no model call yet
-    # is held to the runs cap: it is the one that is one too many.
+    # is held to the runs cap: it is the one that is one too many. A
+    # rehearsal is held to half of the dollars cap instead of either.
     messages = tuple(row for row in rows if row.inbound.kind == "message")
     if messages:
         return TakeMessages(messages)
+    if spec.kind == "shadow":
+        return _SHADOW_BUDGET_END if caps.half_spent else CallModel()
     if caps.micro_dollars is not None:
         notice = daily_dollars_notice(caps.micro_dollars)
         return EndRun("limit", "daily_cap", "notice", notice)
@@ -637,28 +668,39 @@ def _before_the_call(
     return CallModel()
 
 
+_SHADOW_BUDGET_END = EndRun("limit", SHADOW_BUDGET, "notice", SHADOW_BUDGET_NOTICE)
+
+
 def _or_escalate(
     view: RunView,
     spec: RunSpec,
     ending: EndRun,
     stop_pending: bool,
     caps: CapsReached,
+    out_of_use: frozenset[str],
 ) -> EndRun | Escalate:
     # Only a run under its own settings moves up, so no ladder of other
-    # settings is read. A stop, a limit or the day's spend ends it as it
-    # would have ended, since moving up is a model call.
+    # settings is read. A stop, a limit, the day's spend or a config taken
+    # out of use ends it as it would have ended, since moving up is a
+    # model call.
     signal = ending_signal(ending.detail)
     if (
         signal is None
         or view.route is None
         or view.config_id != spec.config_id
+        or view.portable_config_id in out_of_use
         or stop_pending
         or first_limit_reached(view, spec) is not None
-        or caps.micro_dollars is not None
     ):
         return ending
     private = is_private(view, spec)
     if not has_model_above(spec.routes, profiles(spec), private, view.route.position):
+        return ending
+    # A rehearsal the budget kept from moving up ends on the budget, so the
+    # shadow report does not hold the candidate to an end it did not reach.
+    if spec.kind == "shadow" and caps.half_spent:
+        return _SHADOW_BUDGET_END
+    if caps.micro_dollars is not None:
         return ending
     return Escalate(signal, ending)
 

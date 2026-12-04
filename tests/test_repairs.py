@@ -227,10 +227,12 @@ def failed_reply(trigger: str) -> RunView:
 def test_a_run_that_is_no_job_s_is_never_repaired_nor_held() -> None:
     # Your reply to a job runs under the job's spec, so only its trigger
     # tells it apart from the job's own attempt.
-    caps = CapsReached(None, None)
-    job = next_move(failed_reply("job"), (), REPAIRING, TOOLS, AT, caps)
+    caps = CapsReached(None, None, half_spent=False)
+    job = next_move(failed_reply("job"), (), REPAIRING, TOOLS, AT, caps, frozenset())
     assert isinstance(job, EndRun) and (job.repair, job.held) == (True, True)
-    yours = next_move(failed_reply("message"), (), REPAIRING, TOOLS, AT, caps)
+    yours = next_move(
+        failed_reply("message"), (), REPAIRING, TOOLS, AT, caps, frozenset()
+    )
     assert isinstance(yours, EndRun) and (yours.repair, yours.held) == (False, False)
 
 
@@ -269,7 +271,15 @@ def test_a_repair_s_brief_sets_no_question_of_an_open_run_aside() -> None:
     brief = row(9, repair_inbound(ROW, Repair(1, 7)))
     made = view_of(history.events)
     assert isinstance(made, RunView), made
-    move = next_move(made, (brief,), REPAIRING, TOOLS, AT, CapsReached(None, None))
+    move = next_move(
+        made,
+        (brief,),
+        REPAIRING,
+        TOOLS,
+        AT,
+        CapsReached(None, None, half_spent=False),
+        frozenset(),
+    )
     assert isinstance(move, Wait), move
 
 
@@ -350,12 +360,12 @@ def test_a_repair_s_brief_makes_no_call_of_an_open_run_make_way() -> None:
     history.step_with(call("call_a"))
     made = view_of(history.events)
     assert isinstance(made, RunView), made
-    caps = CapsReached(None, None)
+    caps = CapsReached(None, None, half_spent=False)
     brief = row(9, repair_inbound(ROW, Repair(1, 7)))
-    ran = next_move(made, (brief,), REPAIRING, TOOLS, AT, caps)
+    ran = next_move(made, (brief,), REPAIRING, TOOLS, AT, caps, frozenset())
     assert isinstance(ran, RunCall) and not ran.messages_waiting
     yours = row(10, inbound("n2", "And this."))
-    ran = next_move(made, (brief, yours), REPAIRING, TOOLS, AT, caps)
+    ran = next_move(made, (brief, yours), REPAIRING, TOOLS, AT, caps, frozenset())
     assert isinstance(ran, RunCall) and ran.messages_waiting
 
 
@@ -378,17 +388,17 @@ def test_a_brief_starts_its_own_run_and_is_never_taken_into_one() -> None:
     assert not isinstance(rows, Failure)
     empty = view_of(())
     assert not isinstance(empty, Failure)
-    caps = CapsReached(None, None)
+    caps = CapsReached(None, None, half_spent=False)
     # Your line starts a run without the brief behind it.
-    move = next_move(empty, rows, REPAIRING, TOOLS, AT, caps)
+    move = next_move(empty, rows, REPAIRING, TOOLS, AT, caps, frozenset())
     assert isinstance(move, StartRun) and [r.inbound for r in move.messages] == [yours]
     # The brief in front starts a run alone.
-    move = next_move(empty, rows[::-1], REPAIRING, TOOLS, AT, caps)
+    move = next_move(empty, rows[::-1], REPAIRING, TOOLS, AT, caps, frozenset())
     assert isinstance(move, StartRun) and [r.inbound for r in move.messages] == [brief]
     # An open run takes your line and leaves the brief.
     open_run = view_of(History(SESSION).start().events)
     assert not isinstance(open_run, Failure)
-    move = next_move(open_run, rows, REPAIRING, TOOLS, AT, caps)
+    move = next_move(open_run, rows, REPAIRING, TOOLS, AT, caps, frozenset())
     assert isinstance(move, TakeMessages)
     assert [r.inbound for r in move.messages] == [yours]
 
@@ -401,7 +411,15 @@ def test_a_repair_s_brief_is_never_wake_tested() -> None:
     assert not isinstance(rows, Failure)
     empty = view_of(())
     assert not isinstance(empty, Failure)
-    move = next_move(empty, rows, waking, TOOLS, AT, CapsReached(None, None))
+    move = next_move(
+        empty,
+        rows,
+        waking,
+        TOOLS,
+        AT,
+        CapsReached(None, None, half_spent=False),
+        frozenset(),
+    )
     assert not isinstance(move, WakeTest)
     assert isinstance(move, StartRun)
 

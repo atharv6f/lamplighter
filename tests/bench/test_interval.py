@@ -39,10 +39,16 @@ def test_the_half_width_is_t_times_the_standard_error_rounded_down() -> None:
     assert half <= expected < half + 1
 
 
-def test_the_table_is_students_t_for_one_to_twenty_nine_degrees() -> None:
-    assert len(T_THOUSANDTHS) == 29
-    assert (T_THOUSANDTHS[0], T_THOUSANDTHS[18], T_THOUSANDTHS[-1]) == (
+def test_the_table_is_students_t_for_one_to_forty_nine_degrees() -> None:
+    assert len(T_THOUSANDTHS) == 49
+    assert (T_THOUSANDTHS[0], T_THOUSANDTHS[18], T_THOUSANDTHS[28]) == (
         6314,
         1729,
         1699,
     )
+    # 30 to 49 degrees, each worked out by bisection on Student's t and
+    # rounded to the nearest thousandth.
+    assert T_THOUSANDTHS[29:] == (
+        1697, 1696, 1694, 1692, 1691, 1690, 1688, 1687, 1686, 1685,
+        1684, 1683, 1682, 1681, 1680, 1679, 1679, 1678, 1677, 1677,
+    )  # fmt: skip

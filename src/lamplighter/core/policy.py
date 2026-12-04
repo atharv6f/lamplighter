@@ -9,6 +9,9 @@ from lamplighter.core.shell_words import command_matches, shell_words
 from lamplighter.ports import Action, ActionClass
 
 type Verdict = Literal["allow", "ask", "deny"]
+# A decision may also skip the action: a shadow run's change is recorded
+# and not done. No rule of a table gives it.
+type DecisionValue = Verdict | Literal["skipped"]
 
 # The ids the policy itself gives. No rule of a table may take one.
 PROTECTED_PATH = "protected_path"
@@ -17,6 +20,7 @@ TAINTED_OUTWARD = "tainted_outward"
 STANDING_FLAGS = "standing_flags"
 TAINTED_STANDING = "tainted_standing"
 STANDING_CHANGE = "standing_change"
+SHADOW_RUN = "shadow_run"
 # The two rules the standing step asks with. A standing tool that is also
 # outward, in a tainted session, is asked by tainted_outward first.
 STANDING_RULES = (TAINTED_STANDING, STANDING_CHANGE)
@@ -31,6 +35,7 @@ RESERVED_IDS = (
     STANDING_FLAGS,
     TAINTED_STANDING,
     STANDING_CHANGE,
+    SHADOW_RUN,
     NO_RULE,
     POLICY_ERROR,
     APPROVAL_MISMATCH,
@@ -75,7 +80,9 @@ class PolicyContext:
     `private` that nothing in it may leave this machine. `protected` are
     the absolute paths no change may touch, and `work_dir` the folder a
     relative target is joined to. `standing` says the call's tool sets up
-    something that runs on its own later.
+    something that outlasts the session, such as a job or a skill.
+    `shadow` says the run is a rehearsal of a candidate config, in which
+    nothing is changed or sent.
     """
 
     tainted: bool
@@ -83,13 +90,14 @@ class PolicyContext:
     work_dir: str
     protected: tuple[str, ...]
     standing: bool = False
+    shadow: bool = False
 
 
 @dataclass(frozen=True, slots=True)
 class Decision:
     """The policy's answer, the id of the rule that gave it, and why in words."""
 
-    decision: Verdict
+    decision: DecisionValue
     rule_id: str
     reason: str
 
@@ -98,8 +106,9 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
     """Give the decision on one action. It reads nothing but its arguments.
 
     The fixed rules come first: a change to a protected path is refused,
-    and so is an outward action in a private session, and a standing one
-    whose marks are not the session's. Then the table gives its answer, an
+    and so is an outward action in a private session. In a shadow run a
+    change or an outward action is skipped. A standing action whose marks
+    are not the session's is refused. Then the table gives its answer, an
     outward action it allows in a tainted session asks, and a standing one
     it allows or asks about always asks. No table can make either looser.
     """
@@ -111,11 +120,14 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
             PRIVATE_OUTWARD,
             "this session is private, and nothing in it is sent off this Mac",
         )
+    if context.shadow and (action.action_class != "read" or action.outward):
+        return Decision("skipped", SHADOW_RUN, "this run is a rehearsal")
     if context.standing and not _marks_match(action, context):
         return Decision(
             "deny",
             STANDING_FLAGS,
-            "a proposed job must carry this session's private and outside marks",
+            "a proposed job or skill must carry this session's private and outside"
+            " marks",
         )
     found = _from_table(action, rules)
     if action.outward and context.tainted and found.decision == "allow":
@@ -133,6 +145,8 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
 def _marks_match(action: Action, context: PolicyContext) -> bool:
     # A job run later keeps the marks of the session that made it, so a
     # private session's job stays private and a tainted one's starts tainted.
+    # A skill's candidate keeps the outside mark, so the loop treats its
+    # text as from outside.
     return (
         action.args.get("private") is context.private
         and action.args.get("outside") is context.tainted
@@ -144,9 +158,14 @@ def _standing_ask(context: PolicyContext) -> Decision:
         return Decision(
             "ask",
             TAINTED_STANDING,
-            "this session has read text from outside, and this call sets up a job",
+            "this session has read text from outside, and this call sets up a job or a"
+            " skill",
         )
-    return Decision("ask", STANDING_CHANGE, "a job runs on its own, so it always asks")
+    return Decision(
+        "ask",
+        STANDING_CHANGE,
+        "a job or a skill outlasts this session, so it always asks",
+    )
 
 
 def in_protected(path: str, work_dir: str, protected: Sequence[str]) -> bool:

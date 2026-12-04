@@ -18,7 +18,7 @@ from lamplighter.adapters.in_memory import FakeBenchJobs, InMemoryLedger
 from lamplighter.app.bench_parts import BenchParts
 from lamplighter.app.bench_settings import BenchSettings
 from lamplighter.app.code_revision import code_revision
-from lamplighter.app.main import settings_portable_id
+from lamplighter.app.main import config_store, settings_portable_id
 from lamplighter.bench import GROUPS, Split, TrialRecord, record_text, split
 from lamplighter.ports import (
     CheckEnd,
@@ -84,6 +84,7 @@ def made_up_checkout(root: Path) -> Path:
     held_out = ", ".join(f'"{t}"' for t in found.held_out)
     (root / "bench" / "split.toml").write_text(
         f'seed = "{SEED}"\ndev = [{dev}]\nheld_out = [{held_out}]\n'
+        "added = []\nretired = []\n"
     )
     for name in HARD_TASKS:
         folder = root / "bench" / "tiers" / "hard" / name
@@ -213,6 +214,7 @@ class Bench:
             settings=settings,
             harbor_version=HARBOR_VERSION,
             portable_id=settings_portable_id,
+            configs=config_store,
             environ=self.environ,
             secrets=self.secrets,
             user=self.user,

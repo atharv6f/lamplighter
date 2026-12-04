@@ -13,12 +13,12 @@ from lamplighter.ports import Event, from_stored
 
 @dataclass(frozen=True, slots=True)
 class ProbeAnswer:
-    """The text of the session's last reply, and each recall call the model made.
+    """The model's words in the session's last reply, and each recall call it made.
 
-    `reply` is empty when no reply was made, and holds no footer.
-    `queries` holds the query of each recall call in the order the model
-    made them, and `recall_calls` counts them all, one whose query was not
-    text included.
+    `reply` has no footer, and is empty when no reply was made. `queries`
+    holds the query of each recall call in the order the model made them,
+    and `recall_calls` counts them all, one whose query was not text
+    included.
     """
 
     reply: str
@@ -34,7 +34,8 @@ def probe_answer(events: Iterable[Event]) -> ProbeAnswer:
     for event in events:
         if event.type == REPLY_READY:
             text = event.payload.get("text")
-            # A probe grades the model's words, not the footer under them.
+            # The footer is the harness's, and a verdict of "unknown" in it
+            # would read as the model saying it does not know.
             reply = without_footer(text) if isinstance(text, str) else ""
         elif event.type == MODEL_RESPONSE:
             saved = from_stored(Reply, event.payload)

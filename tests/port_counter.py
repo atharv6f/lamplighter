@@ -508,6 +508,13 @@ class CountedJobs:
             "jobs.due_between", lambda: self.inner.due_between(start, end)
         )
 
+    async def ended_between(
+        self, start: str, end: str
+    ) -> tuple[OccurrenceRow, ...] | Failure:
+        return await self.counter.around(
+            "jobs.ended_between", lambda: self.inner.ended_between(start, end)
+        )
+
     async def of_session(self, session_id: str) -> OccurrenceRow | None | Failure:
         return await self.counter.around(
             "jobs.of_session", lambda: self.inner.of_session(session_id)

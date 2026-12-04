@@ -304,6 +304,56 @@ def section(lines: list[str]) -> list[str]:
     return lines[start:end]
 
 
+def skipped(run: MadeUpRun, call_id: str, rule_id: str) -> None:
+    payload = {"call_id": call_id, "text": "Skipped.", "is_error": True}
+    run.add(
+        "tool_result",
+        {
+            **payload,
+            "harness": "shadow_skipped",
+            "decision": "skipped",
+            "rule_id": rule_id,
+        },
+    )
+
+
+def declined(run: MadeUpRun, call_id: str, approval_id: str) -> None:
+    payload = {"call_id": call_id, "text": "Declined.", "is_error": True}
+    run.add(
+        "tool_result", {**payload, "harness": "declined", "approval_id": approval_id}
+    )
+
+
+def test_a_rehearsal_s_questions_and_skipped_actions_are_counted_apart() -> None:
+    log = questions_day()
+    run = log.run()
+    run.start()
+    run.request()
+    run.reply(TextPart(text="Rehearsing."))
+    asked(run, "ap-8", "no_rule")
+    closed(run, "approval_answered", "ap-8", answer="no", answered_by="shadow")
+    declined(run, "c7", "ap-8")
+    asked(run, "ap-9", "tainted_outward")
+    closed(run, "approval_answered", "ap-9", answer="no", answered_by="shadow")
+    declined(run, "c8", "ap-9")
+    skipped(run, "c4", "shadow_run")
+    skipped(run, "c5", "shadow_run")
+    skipped(run, "c6", "deny_put")
+    # Your own no to a question of the day before is still counted.
+    declined(run, "c9", "ap-2")
+    run.end()
+    lines = report(log.events)
+    # The questions put to you, the bench's and the refusals are as before.
+    assert section(lines) == [
+        *QUESTIONS,
+        "  Answered no in rehearsals: 2",
+        "  Skipped in rehearsals by rule: deny_put 1, shadow_run 2",
+    ]
+    assert not any("shadow_skipped" in line for line in lines)
+    assert "  tool declined: 1" in lines
+    assert "  tool denied: 3" in lines
+
+
 def test_the_questions_add_up_by_ending_and_rule_with_the_refusals() -> None:
     lines = report(questions_day().events)
     assert section(lines) == QUESTIONS

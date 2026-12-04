@@ -29,7 +29,7 @@ async def day_lines(
     `audit` is the line about the weekly audit shown under Checks, or None.
     The memory section ends it, with one read of the memory store.
     """
-    counted = await _counted(log, day, audit)
+    counted = await _count_log(log, day, audit)
     if isinstance(counted, Failure):
         return counted
     report, remembered = counted
@@ -37,14 +37,14 @@ async def day_lines(
     rows = await ledger.due_between(f"{day}T00:00:00.000Z", f"{next_day}T00:00:00.000Z")
     if isinstance(rows, Failure):
         return rows
-    items = await memory.items()
-    return [*report.lines(), *jobs_lines(rows), *remembered.lines(items)]
+    memory_lines = remembered.lines(await memory.items())
+    return [*report.lines(), *jobs_lines(rows), *memory_lines]
 
 
-async def _counted(
+async def _count_log(
     log: EventLog, day: str, audit: str | None
 ) -> tuple[DayReport, MemoryDay] | Failure:
-    # The whole log is read once, in batches, and counted for both sections.
+    # One read of the whole log counts both the day's report and its memory.
     report = DayReport(day, audit)
     remembered = MemoryDay(day)
     after = 0

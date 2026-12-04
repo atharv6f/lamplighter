@@ -355,6 +355,8 @@ NOT_YET: dict[str, str] = {
     "log.append:memory_candidate": "no scenario's model calls a memory tool",
     "memory.put": "no scenario's model calls a memory tool",
     "memory.change": "no scenario's model calls a memory tool",
+    "config.put": "no scenario's model proposes a skill",
+    "rollout.append": "no scenario proposes a skill or has a candidate config",
 }
 
 

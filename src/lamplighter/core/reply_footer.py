@@ -15,9 +15,8 @@ MOST_PHRASES = 10
 MOST_EVIDENCE_LINE = 300
 MORE_IN_THE_LOG = " (more in the log)"
 _WHITE = re.compile(r"\s+")
-# Where `with_footer` joins a text to its footer, whose first line is the check.
-_FOOTER_START = "\n\n[Check: "
 _VERBS = {"write_file": "wrote", "edit_file": "edited"}
+_CHECK_MARK = "[Check: "
 
 
 def with_footer(
@@ -27,16 +26,15 @@ def with_footer(
     return f"{text}\n\n{footer(verdict, changes, undo)}"
 
 
-def without_footer(reply: str) -> str:
-    """Give a reply's text as it was before `with_footer` added the footer.
+def without_footer(text: str) -> str:
+    """Give a delivered reply without the footer `with_footer` put under it.
 
-    The footer is cut at the last blank line that a check line follows.
-    Every footer line after the check line is built so that it cannot hold
-    a square bracket of the model's, so the last such place is the
-    footer's own. A text with no footer is given back whole.
+    The footer holds no blank line and starts with its check line, so the
+    model's words are what comes before the last blank line. A text with
+    no footer is given back whole.
     """
-    text, found, _ = reply.rpartition(_FOOTER_START)
-    return text if found else reply
+    words, gap, under = text.rpartition("\n\n")
+    return words if gap and under.startswith(_CHECK_MARK) else text
 
 
 def footer(
@@ -123,7 +121,7 @@ def _check_line(verdict: CheckVerdict) -> str:
             measured = ", not measured"
     tainted = ", read the reply" if verdict.tainted else ""
     return (
-        f"[Check: {verdict.outcome}, {verdict.check_id}, {strength}"
+        f"{_CHECK_MARK}{verdict.outcome}, {verdict.check_id}, {strength}"
         f"{measured}{tainted}.]"
     )
 

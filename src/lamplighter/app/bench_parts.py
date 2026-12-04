@@ -12,18 +12,21 @@ from typing import TextIO
 
 from lamplighter.app.bench_settings import BenchSettings, read_rule
 from lamplighter.app.code_revision import UNKNOWN, code_revision
-from lamplighter.app.config import Config, load_config
+from lamplighter.app.config import Config, load_config, read_place
+from lamplighter.app.config_record import config_from_record, record_of
 from lamplighter.app.task_files import TaskSet, ignored_task_files, task_files
 from lamplighter.app.task_set_view import TaskSetView, task_set_view
 from lamplighter.bench import GateRule
 from lamplighter.ports import (
     BenchJobs,
     Clock,
+    ConfigStore,
     ExperimentLedger,
     Failure,
     IdSource,
     LedgerRow,
     SecretStore,
+    config_record_id,
 )
 
 # Harbor's own agents read the key from the environment; the harness's
@@ -56,6 +59,7 @@ class BenchParts:
     `root` is the checkout, which holds `bench/`. `check_jobs` keeps its
     job folders apart from the run sets', under `checks/` in the bench
     folder. `portable_id` gives the portable config id of loaded settings.
+    `configs` gives the store of configs in a store's folder.
     `environ` is where Harbor's own agents' key and the mark of a capped
     key are read, and `secrets` where the harness's key is. `user` is the
     process's user id and group id, which a command in a task's container
@@ -71,6 +75,7 @@ class BenchParts:
     settings: BenchSettings
     harbor_version: str
     portable_id: Callable[[Config], str]
+    configs: Callable[[str], ConfigStore]
     environ: Mapping[str, str]
     secrets: SecretStore
     user: tuple[int, int]
@@ -97,12 +102,22 @@ class BenchParts:
 
 @dataclass(frozen=True, slots=True)
 class LoadedSettings:
-    """A harness settings file, loaded, with its portable id and the SHA-256 of it."""
+    """The config of one side, loaded, with its portable id and the SHA-256 of its file.
+
+    For a settings file, `record` is None and the file is `path`. For a
+    stored config, `record` is the config's file and the hash is of it,
+    while `path` is the settings file that says where it runs.
+    """
 
     path: Path
     config: Config
     portable_id: str
     sha256: str
+    record: Path | None
+
+    def file(self) -> Path:
+        """Give the file a plan names for this side: the stored config, or settings."""
+        return self.path if self.record is None else self.record
 
 
 def task_view(root: Path, task_set: TaskSet) -> TaskSetView | Failure:
@@ -124,7 +139,30 @@ def loaded(parts: BenchParts, path: Path) -> LoadedSettings | str:
     except (OSError, ValueError) as error:
         return f"{path}: {error}"
     digest = hashlib.sha256(data).hexdigest()
-    return LoadedSettings(path, config, parts.portable_id(config), digest)
+    return LoadedSettings(path, config, parts.portable_id(config), digest, None)
+
+
+def loaded_stored(settings: Path, record_file: Path) -> LoadedSettings | str:
+    """Load a stored config to run where a settings file says, or give why not.
+
+    Only the place is read from the settings file. The portable id is the
+    record's own id, so it is the id the config was stored under when the
+    file is whole.
+    """
+    try:
+        place = read_place(settings)
+    except (OSError, ValueError) as error:
+        return f"{settings}: {error}"
+    try:
+        data = record_file.read_bytes()
+        record = record_of(data)
+        config = config_from_record(record, place)
+    except (OSError, ValueError) as error:
+        return f"{record_file}: {error}"
+    digest = hashlib.sha256(data).hexdigest()
+    return LoadedSettings(
+        settings, config, config_record_id(record), digest, record_file
+    )
 
 
 def revision_fault(revision: str, clean: bool) -> str | None:

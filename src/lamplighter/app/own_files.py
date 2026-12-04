@@ -1,4 +1,4 @@
-"""Reads your own folder: AGENTS.md, and each skill under skills/, never through a link.
+"""Reads your own folder: AGENTS.md, skills/ and tools/, never through a link.
 
 Every name is opened through the descriptor of the folder above it, with
 O_NOFOLLOW, as the tools open a path in the work folder. A link could
@@ -14,6 +14,7 @@ import stat
 from dataclasses import dataclass
 from pathlib import Path
 
+from lamplighter.app.hidden_text import hidden_character, hidden_reason
 from lamplighter.app.skill_header import SkillFile, read_skill_file
 
 INSTRUCTIONS = "AGENTS.md"
@@ -25,6 +26,15 @@ _REFERENCE_ENDINGS = (".md", ".txt")
 # Far above any skill a tool result can hold whole, so a file over it is
 # refused before it is read, and a file that grows while it is read too.
 MOST_SKILL_FILE_BYTES = 1_048_576
+TOOLS = "tools"
+TOOL_FILE_ENDING = ".md"
+# A tool description is read with every call of every run, which is how a
+# poisoned description works, so it is kept short.
+MOST_TOOL_DESCRIPTION_CHARS = 1_000
+# Four bytes is the most one character takes in UTF-8.
+_MOST_TOOL_FILE_BYTES = 4 * MOST_TOOL_DESCRIPTION_CHARS
+# A tool's name as the model is told it.
+_TOOL_NAME = re.compile(r"[a-z][a-z0-9_]{0,63}")
 
 type FileHash = tuple[str, str]
 
@@ -42,7 +52,8 @@ class ReadSkill:
 
     `references` are pairs of a file name and its text, sorted by name.
     `files` are pairs of a path relative to your own folder and the SHA-256
-    of that file's bytes, for the config id.
+    of that file's bytes, for the config id. `text` is the whole of
+    SKILL.md, header and body, as a stored config keeps it.
     """
 
     name: str
@@ -50,6 +61,7 @@ class ReadSkill:
     body: str
     references: tuple[tuple[str, str], ...]
     files: tuple[FileHash, ...]
+    text: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,13 +70,18 @@ class OwnFolder:
 
     `instructions` is the text of AGENTS.md, or None when there is none, and
     `instructions_file` its path and hash. `refused` holds one line for each
-    skill left out, naming its folder and the first reason.
+    skill or tool description left out, naming its file and the first
+    reason. `tool_descriptions` are pairs of a tool's name and the text of
+    its `tools/<name>.md`, sorted by name, and `tool_files` the path and
+    hash of each. Whether a tool of that name exists is not known here.
     """
 
     instructions: str | None
     instructions_file: FileHash | None
     skills: tuple[ReadSkill, ...]
     refused: tuple[str, ...]
+    tool_descriptions: tuple[tuple[str, str], ...]
+    tool_files: tuple[FileHash, ...]
 
 
 def read_own_folder(
@@ -75,15 +92,16 @@ def read_own_folder(
     A folder that does not exist holds nothing. Raises ValueError when the
     folder is a link or not a folder, and when AGENTS.md is a link, is not a
     regular file, is over `most_instructions_tokens` at one token for every
-    `bytes_per_token` bytes, is not UTF-8, or cannot be read: then nothing
-    starts. A skill that breaks a rule is left out with a line in
-    `refused`, and the rest are kept.
+    `bytes_per_token` bytes, is not UTF-8, holds a character a reader cannot
+    see, or cannot be read: then nothing
+    starts. A skill or a tool description that breaks a rule is left out
+    with a line in `refused`, and the rest are kept.
     """
     # Looked at before it is opened, because the error an open gives for a
     # link differs between Linux and macOS.
     kind = _kind(None, str(own_dir))
     if kind is None:
-        return OwnFolder(None, None, (), ())
+        return OwnFolder(None, None, (), (), (), ())
     if kind != _FOLDER:
         raise ValueError(f"context.own_dir {own_dir} {_kind_reason(kind)}")
     try:
@@ -95,12 +113,38 @@ def read_own_folder(
         if isinstance(read, str):
             raise ValueError(f"{INSTRUCTIONS} in {own_dir} {read}")
         skills, refused = _skills(folder)
+        tools, tools_refused = _tool_descriptions(folder)
     finally:
         os.close(folder)
+    descriptions = tuple((name, text) for name, text, _ in tools)
+    tool_files = tuple(
+        (f"{TOOLS}/{name}{TOOL_FILE_ENDING}", sha256) for name, _, sha256 in tools
+    )
+    refused = (*refused, *tools_refused)
     if read is None:
-        return OwnFolder(None, None, skills, refused)
+        return OwnFolder(None, None, skills, refused, descriptions, tool_files)
     text, sha256 = read
-    return OwnFolder(text, (INSTRUCTIONS, sha256), skills, refused)
+    return OwnFolder(
+        text, (INSTRUCTIONS, sha256), skills, refused, descriptions, tool_files
+    )
+
+
+def is_tool_name(text: str) -> bool:
+    """Say whether the text has the form of a tool's name, as a file in tools/ is."""
+    return _TOOL_NAME.fullmatch(text) is not None
+
+
+def instructions_too_long(
+    size_bytes: int, most_tokens: int, bytes_per_token: int
+) -> str | None:
+    """Say why instructions of this many bytes are too long to read, or None."""
+    if size_bytes <= most_tokens * bytes_per_token:
+        return None
+    about = -(-size_bytes // bytes_per_token)
+    return (
+        f"is about {about} tokens, over context.max_instructions_tokens of"
+        f" {most_tokens}"
+    )
 
 
 def refused_line(folder: str, reason: str) -> str:
@@ -111,6 +155,11 @@ def refused_line(folder: str, reason: str) -> str:
     terminal as itself.
     """
     return f"The skill in {SKILLS}/{_shown(folder)} is left out: {reason}."
+
+
+def tool_refused_line(file: str, reason: str) -> str:
+    """Give the line that says a tool description was left out, and why."""
+    return f"The tool description in {TOOLS}/{_shown(file)} is left out: {reason}."
 
 
 def _shown(name: str) -> str:
@@ -126,23 +175,23 @@ def _instructions(
         return None
     if isinstance(found, str):
         return found
-    size = found.st_size
     # A link or a folder is refused by the read below, with its own reason.
-    if stat.S_ISREG(found.st_mode) and size > most_bytes:
-        about = -(-size // bytes_per_token)
-        return (
-            f"is about {about} tokens, over context.max_instructions_tokens of"
-            f" {most_tokens}"
-        )
+    too_long = instructions_too_long(found.st_size, most_tokens, bytes_per_token)
+    if stat.S_ISREG(found.st_mode) and too_long is not None:
+        return too_long
     data = _read_file(folder, INSTRUCTIONS, most_bytes)
     if data is None:
         return None
     if isinstance(data, str):
         return data
     try:
-        return data.decode("utf-8"), hashlib.sha256(data).hexdigest()
+        text = data.decode("utf-8")
     except UnicodeDecodeError:
         return "is not UTF-8"
+    hidden = hidden_character(text)
+    if hidden is not None:
+        return hidden_reason(hidden)
+    return text, hashlib.sha256(data).hexdigest()
 
 
 def _skills(folder: int) -> tuple[tuple[ReadSkill, ...], tuple[str, ...]]:
@@ -197,6 +246,9 @@ def _skill_in(folder: int, name: str) -> ReadSkill | str:
         text = data.decode("utf-8")
     except UnicodeDecodeError:
         return f"{SKILL_FILE} is not UTF-8"
+    hidden = hidden_character(text)
+    if hidden is not None:
+        return f"{SKILL_FILE} {hidden_reason(hidden)}"
     read = read_skill_file(text)
     if isinstance(read, str):
         return read
@@ -219,11 +271,76 @@ def _read_skill(
     texts: list[tuple[str, str]] = []
     for file, body in references:
         try:
-            texts.append((file, body.decode("utf-8")))
+            text = body.decode("utf-8")
         except UnicodeDecodeError:
             return f"{REFERENCES}/{file} is not UTF-8"
+        hidden = hidden_character(text)
+        if hidden is not None:
+            return f"{REFERENCES}/{file} {hidden_reason(hidden)}"
+        texts.append((file, text))
         files.append((f"{base}/{REFERENCES}/{file}", hashlib.sha256(body).hexdigest()))
-    return ReadSkill(read.name, read.description, read.body, tuple(texts), tuple(files))
+    return ReadSkill(
+        read.name,
+        read.description,
+        read.body,
+        tuple(texts),
+        tuple(files),
+        data.decode("utf-8"),
+    )
+
+
+def _tool_descriptions(
+    folder: int,
+) -> tuple[tuple[tuple[str, str, str], ...], tuple[str, ...]]:
+    # Each kept file as its tool's name, its text and its hash, sorted by
+    # name, and a line for each left out.
+    kind = _kind(folder, TOOLS)
+    if kind is None:
+        return (), ()
+    if kind != _FOLDER:
+        return (), (f"No tool description is read: {TOOLS} {_kind_reason(kind)}.",)
+    opened = _open_folder(folder, TOOLS)
+    if isinstance(opened, str):
+        return (), (f"No tool description is read: {TOOLS} {opened}.",)
+    kept: list[tuple[str, str, str]] = []
+    refused: list[str] = []
+    try:
+        for file in sorted(os.listdir(opened)):
+            if file.startswith("."):
+                continue
+            read = _tool_description(opened, file)
+            if isinstance(read, str):
+                refused.append(tool_refused_line(file, read))
+            elif read is not None:
+                kept.append(read)
+    finally:
+        os.close(opened)
+    return tuple(kept), tuple(refused)
+
+
+def _tool_description(opened: int, file: str) -> tuple[str, str, str] | str | None:
+    name = file.removesuffix(TOOL_FILE_ENDING)
+    if name == file or not is_tool_name(name):
+        return f"its name is not a tool's name and {TOOL_FILE_ENDING}"
+    data = _read_file(opened, file, _MOST_TOOL_FILE_BYTES)
+    if data is None:
+        # Gone since the list was read.
+        return None
+    if isinstance(data, str):
+        return f"it {data}"
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return "it is not UTF-8"
+    hidden = hidden_character(text)
+    if hidden is not None:
+        return f"it {hidden_reason(hidden)}"
+    if len(text) > MOST_TOOL_DESCRIPTION_CHARS:
+        return (
+            f"it is {len(text)} characters, over the most of"
+            f" {MOST_TOOL_DESCRIPTION_CHARS}"
+        )
+    return name, text, hashlib.sha256(data).hexdigest()
 
 
 def _references(folder: int) -> tuple[tuple[str, bytes], ...] | str:

@@ -801,26 +801,6 @@ def test_a_job_s_result_is_named_once_and_never_to_its_own_session(
     scene(served, play())
 
 
-def test_a_chat_of_another_version_is_told_how_to_update_the_trial(
-    short_tmp: Path,
-) -> None:
-    served = Served(short_tmp, instance="trial")
-    hello: Frame = {"v": 0, "type": "hello", "session": None, "private": False}
-    told = other_version("trial")
-    assert told == (
-        "The service runs a different version of this program. Run lamplighter"
-        " service update, then lamplighter --config"
-        " ~/lamplighter-service/trial.toml service restart."
-    )
-
-    async def play() -> None:
-        chat = await connect(served)
-        await chat.write(hello)
-        assert await chat.read() == {"type": "refused", "text": told}
-
-    scene(served, play())
-
-
 def undo_plan(**changed: JsonValue) -> Frame:
     """Give an `undo_plan` frame of run 2 of the session, with `changed` in it."""
     frame: Frame = {
@@ -914,3 +894,23 @@ def test_in_safe_mode_an_undo_is_refused(short_tmp: Path) -> None:
 
     scene(served, play())
     assert served.undo_asks == []
+
+
+def test_a_chat_of_another_version_is_told_how_to_update_the_trial(
+    short_tmp: Path,
+) -> None:
+    served = Served(short_tmp, instance="trial")
+    hello: Frame = {"v": 0, "type": "hello", "session": None, "private": False}
+    told = other_version("trial")
+    assert told == (
+        "The service runs a different version of this program. Run lamplighter"
+        " service update, then lamplighter --config"
+        " ~/lamplighter-service/trial.toml service restart."
+    )
+
+    async def play() -> None:
+        chat = await connect(served)
+        await chat.write(hello)
+        assert await chat.read() == {"type": "refused", "text": told}
+
+    scene(served, play())

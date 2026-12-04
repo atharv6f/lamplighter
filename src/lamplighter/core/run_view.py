@@ -37,6 +37,7 @@ from lamplighter.core.session_privacy import session_is_private
 from lamplighter.core.taint import holds_outside_text
 from lamplighter.core.tick import ON_TIME
 from lamplighter.core.undo_pending import PendingUndo, pending_undo
+from lamplighter.core.user_message import is_outside
 from lamplighter.ports import (
     RUN_END,
     RUN_STARTED,
@@ -279,7 +280,8 @@ class RunView:
     has at most one of. `pending_undo` is the undo saved at
     your yes whose `effects_undone` is not saved yet. `run_number` is the
     open run's place among the session's runs, counted from 1, as the
-    footer and `undo` name it.
+    footer and `undo` name it. `portable_config_id` is the stored config
+    the open run started on, as its `run_started` saved it.
 
     `wake_checks` are the ids of the job's messages whose wake test has
     been run, so a test whose answer is saved is never run again.
@@ -312,6 +314,7 @@ class RunView:
     run_id: str | None = None
     run_number: int = 0
     config_id: str | None = None
+    portable_config_id: str | None = None
     check: CheckRef = CLAIMS_REF
     trigger: str = "message"
     attempt: int = 0
@@ -464,6 +467,7 @@ def _run_view(
 ) -> RunView:
     first = run[0]
     config_id = first.payload.get("config_id")
+    portable = first.payload.get("portable_config_id")
     tally = _Tally(
         run_id=first.run_id or "",
         config_id=config_id if isinstance(config_id, str) else None,
@@ -488,6 +492,7 @@ def _run_view(
         session_size=base.session_size,
         run_id=tally.run_id,
         config_id=tally.config_id,
+        portable_config_id=portable if isinstance(portable, str) else None,
         check=_check_of(first),
         trigger=_text(first, "trigger"),
         attempt=attempt_of(first),
@@ -746,7 +751,7 @@ def _your_words(events: Sequence[Event]) -> tuple[tuple[int, str], ...]:
     return tuple(
         (event.seq, _text(event, "text"))
         for event in events
-        if event.type == USER_MESSAGE and event.payload.get("outside") is not True
+        if event.type == USER_MESSAGE and not is_outside(event.payload)
     )
 
 

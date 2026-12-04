@@ -116,6 +116,21 @@ class InMemoryJobLedger:
         found.sort(key=lambda row: (row.due_at, row.key))
         return tuple(found)
 
+    async def ended_between(
+        self, start: str, end: str
+    ) -> tuple[OccurrenceRow, ...] | Failure:
+        """Give every row that ended at or after `start` and before `end`, in order."""
+        failed = self._failed()
+        if failed is not None:
+            return failed
+        found = [
+            row
+            for row in self._rows.values()
+            if row.ended_at is not None and start <= row.ended_at < end
+        ]
+        found.sort(key=lambda row: (row.ended_at or "", row.key))
+        return tuple(found)
+
     async def of_session(self, session_id: str) -> OccurrenceRow | None | Failure:
         """Give the row whose run is that session, or None for any other session."""
         failed = self._failed()

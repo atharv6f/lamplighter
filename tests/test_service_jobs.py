@@ -15,12 +15,14 @@ from lamplighter.adapters import (
     ScriptedTool,
     ScriptedTools,
 )
-from lamplighter.adapters.in_memory import InMemoryJobLedger
+from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryJobLedger
 from lamplighter.adapters.sqlite import SqliteEventLog, SqliteJobLedger, open_database
 from lamplighter.app.chat import Tooling
+from lamplighter.app.config import Config
 from lamplighter.app.job_ticker import JOBS_FILE, LAST_GOOD_FILE, PROBLEM_NOTICE
 from lamplighter.app.main import service_parts
-from lamplighter.app.service import run_service
+from lamplighter.app.service import run_service, session_toolings
+from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.core import UPCASTERS
 from lamplighter.ports import (
     NOTHING_NEW,
@@ -43,7 +45,6 @@ from lamplighter.ports import (
 )
 from tests.fake_clock import FakeClock
 from tests.footer_kit import passed
-from tests.model_by_request import ModelByRequest, model_set
 from tests.redaction_kit import NO_SECRETS
 from tests.service_kit import (
     USAGE,
@@ -51,6 +52,7 @@ from tests.service_kit import (
     Served,
     answers,
     ended,
+    place_of,
     sent_starting,
     served,
     service_config,
@@ -116,8 +118,9 @@ def test_a_job_runs_at_its_time_and_its_reply_reaches_telegram_stamped(
 
     made = served(short_tmp, answered)
     assert asyncio.run(scene(made)) == 0
-    # The service's runs may propose a job.
+    # The service's runs may propose a job, and an ordinary one a skill.
     assert offered and all("propose_job" in names for names in offered)
+    assert all("propose_skill" in names for names in offered)
     # Chatham, the owner's zone, is 13 hours and 45 minutes ahead in summer.
     (reply,) = sent_starting(made.api, "Answer 1.")
     assert reply == passed("Answer 1.") + "\n\n(job notes, due 21:25)"
@@ -165,8 +168,8 @@ def test_a_job_s_run_is_judged_by_the_check_it_names_as_claimed(
     check = FakeCheck({"notes-tidy": held})
     built = made.parts.tooling
 
-    def checking(blobs: BlobStore) -> Tooling:
-        return dataclasses.replace(built(blobs), check=check)
+    def checking(each: Config, blobs: BlobStore) -> Tooling:
+        return dataclasses.replace(built(each, blobs), check=check)
 
     parts = dataclasses.replace(made.parts, tooling=checking)
 
@@ -203,8 +206,8 @@ def test_a_job_whose_check_fails_once_is_repaired_and_only_the_repair_is_sent(
     check = FakeCheck({"notes-tidy": held})
     built = made.parts.tooling
 
-    def checking(blobs: BlobStore) -> Tooling:
-        return dataclasses.replace(built(blobs), check=check)
+    def checking(each: Config, blobs: BlobStore) -> Tooling:
+        return dataclasses.replace(built(each, blobs), check=check)
 
     parts = dataclasses.replace(made.parts, tooling=checking)
 
@@ -249,8 +252,8 @@ def test_a_job_whose_wake_test_finds_nothing_new_is_skipped_unseen(
     check = FakeCheck({"notes-new": held})
     built = made.parts.tooling
 
-    def checking(blobs: BlobStore) -> Tooling:
-        return dataclasses.replace(built(blobs), check=check)
+    def checking(each: Config, blobs: BlobStore) -> Tooling:
+        return dataclasses.replace(built(each, blobs), check=check)
 
     parts = dataclasses.replace(made.parts, tooling=checking)
 
@@ -303,9 +306,9 @@ def test_a_job_runs_when_its_page_is_new_and_not_again_for_the_same_page(
 
     built = made.parts.tooling
 
-    def fetching(blobs: BlobStore) -> Tooling:
+    def fetching(each: Config, blobs: BlobStore) -> Tooling:
         tools = ScriptedTools([ScriptedTool(FETCH, fetch)])
-        return dataclasses.replace(built(blobs), tools=tools)
+        return dataclasses.replace(built(each, blobs), tools=tools)
 
     parts = dataclasses.replace(made.parts, tooling=fetching)
 
@@ -408,8 +411,9 @@ def test_main_builds_the_job_tool_on_the_store_with_the_run_limits(
     short_tmp: Path,
 ) -> None:
     config = service_config(short_tmp)
-    models = model_set(config, ModelByRequest(answers, FakeClock()))
-    built = service_parts(config, models, None, None, NO_SECRETS, FakeClock())
+    built = service_parts(
+        config, place_of(config), None, None, None, NO_SECRETS, FakeClock()
+    )
     jobs = built.job_tools(InMemoryJobLedger(), "Pacific/Auckland")
     store = Path(config.store.dir)
     store.mkdir(parents=True, exist_ok=True)
@@ -434,3 +438,19 @@ def test_main_builds_the_job_tool_on_the_store_with_the_run_limits(
     assert (
         (store / JOBS_FILE).read_text().startswith('v = 1\nzone = "Pacific/Auckland"\n')
     )
+
+
+def test_only_an_ordinary_session_may_propose_a_skill(short_tmp: Path) -> None:
+    made = served(short_tmp)
+    assert make_tool_folders(made.config.tools) is None
+    jobs = made.parts.job_tools(InMemoryJobLedger(), "UTC")
+    blobs = InMemoryBlobStore(made.config.store.max_blob_bytes)
+    ordinary, private = session_toolings(made.parts, made.config, blobs, jobs)
+
+    def names(tooling: Tooling) -> set[str]:
+        return {entry.spec.name for entry in tooling.tools.list_tools()}
+
+    assert {"propose_job", "propose_skill"} <= names(ordinary)
+    # A candidate's text would leave this Mac, for the bench and the proposer.
+    assert "propose_job" in names(private)
+    assert "propose_skill" not in names(private)

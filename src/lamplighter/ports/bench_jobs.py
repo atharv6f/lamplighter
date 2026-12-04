@@ -52,8 +52,11 @@ class TrialFacts:
 class HarnessAgentSpec:
     """This repo's harness as the agent of a job.
 
-    `settings` is the run set's settings copy. The run set stops starting
-    model calls once its trial records add up to `budget_micro_dollars`.
+    `settings` is the run set's settings copy. `config` is the run set's
+    copy of a stored config, or None when the settings copy is the config
+    too; with one, the settings copy says only where the trials run. The
+    run set stops starting model calls once its trial records add up to
+    `budget_micro_dollars`.
     A trial on another portable config id or code revision than the two
     planned ones does not count. Commands run as `run_as`, a user id and a
     group id.
@@ -61,6 +64,7 @@ class HarnessAgentSpec:
 
     kind: Literal["harness"]
     settings: str
+    config: str | None
     shell_path: str
     budget_micro_dollars: int
     portable_config_id: str

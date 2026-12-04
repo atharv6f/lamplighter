@@ -15,8 +15,9 @@ import pytest
 
 from lamplighter.adapters.harbor_jobs import HarborJobs
 from lamplighter.bench import BoundWord, TrialOutcome, harness_outcome, read_record
-from lamplighter.ports import Failure, Job, TrialFacts
-from tests.harbor_kit import harbor_paths, harness_job
+from lamplighter.ports import Failure, HarnessAgentSpec, Job, TrialFacts
+from tests.config_kit import SKILL
+from tests.harbor_kit import harbor_paths, harness_job, stored_job
 
 pytestmark = pytest.mark.container
 TASK = "change-one-port"
@@ -68,6 +69,25 @@ def test_a_scripted_fix_is_a_whole_trial_that_passes(tmp_path: Path) -> None:
     record = read_record(facts.record or "")
     assert record is not None
     assert facts.harness_version.endswith("+" + record.code_revision)
+
+
+def test_a_stored_configs_skill_reaches_a_trial_with_nothing_in_its_work_folder(
+    tmp_path: Path,
+) -> None:
+    job = stored_job(tmp_path / "bench", RUN_SET, TASK)
+    facts = trial_of(tmp_path, "LoadsASkill", job)
+    assert outcome(facts) == TrialOutcome("pass", None)
+    body = SKILL.split("---\n")[-1]
+    assert body in tool_texts(facts)["k"]
+    record = read_record(facts.record or "")
+    assert record is not None
+    assert isinstance(job.agent, HarnessAgentSpec)
+    assert record.portable_config_id == job.agent.portable_config_id
+    # The copy of the work folder Harbor took for the check holds only
+    # the task's own files: the skill was never written there.
+    copied = Path(facts.folder) / "artifacts" / "app"
+    names = sorted(p.relative_to(copied).as_posix() for p in copied.rglob("*"))
+    assert names == ["settings.ini"]
 
 
 def test_a_model_that_does_nothing_fails(tmp_path: Path) -> None:

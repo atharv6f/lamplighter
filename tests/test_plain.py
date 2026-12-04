@@ -4,9 +4,12 @@ from typing import Literal
 import pytest
 
 from lamplighter.ports import (
+    Approval,
     JsonValue,
     Message,
     ModelRequest,
+    MoveRow,
+    RevertedMove,
     TextPart,
     ToolCallPart,
     ToolResultPart,
@@ -51,6 +54,30 @@ def test_an_unknown_kind_is_rejected() -> None:
     plain["parts"] = [{"kind": "picture", "text": "x"}]
     with pytest.raises(ValueError, match="picture"):
         from_plain(Message, plain)
+
+
+def test_a_union_of_records_with_no_kind_is_told_apart_by_its_fixed_word() -> None:
+    # A move's body is told apart by its stage, the field each fixes.
+    body = RevertedMove(
+        stage="reverted",
+        candidate=None,
+        approved_by=Approval(kind="you", rule=None),
+        to="a" * 64,
+        leaves="b" * 64,
+    )
+    row = MoveRow(
+        kind="move",
+        row_id="row-1",
+        at="2026-11-29T10:00:00.000Z",
+        by="you",
+        code_revision="unknown",
+        body=body,
+    )
+    assert from_plain(MoveRow, to_plain(row)) == row
+    plain = _plain_object(row)
+    plain["body"] = {**_plain_object(body), "stage": "paused"}
+    with pytest.raises(ValueError, match="stage 'paused'"):
+        from_plain(MoveRow, plain)
 
 
 def test_a_value_outside_a_closed_list_is_rejected() -> None:

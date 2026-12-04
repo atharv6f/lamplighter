@@ -1,4 +1,4 @@
-"""Loads the bench's own settings, the gate's rule and the pinned Harbor version."""
+"""Loads the bench's own settings, its two rules and the pinned Harbor version."""
 
 import dataclasses
 import tomllib
@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from lamplighter.bench import GateRule, gate_rule
+from lamplighter.core import RolloutRule, rollout_rule
 from lamplighter.ports import Failure, JsonValue, from_plain
 
 SOURCE = "bench_settings"
@@ -61,6 +62,12 @@ def read_rule(path: Path) -> GateRule | Failure:
     """Read the gate's rule from its file, with the checks of `gate_rule`."""
     plain = _toml(path)
     return plain if isinstance(plain, Failure) else gate_rule(plain)
+
+
+def read_rollout_rule(path: Path) -> RolloutRule | Failure:
+    """Read the rollout's rule from its file, with the checks of `rollout_rule`."""
+    plain = _toml(path)
+    return plain if isinstance(plain, Failure) else rollout_rule(plain)
 
 
 def harbor_version(lock: Path) -> str | Failure:

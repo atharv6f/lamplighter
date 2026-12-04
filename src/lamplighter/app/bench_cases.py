@@ -1,0 +1,142 @@
+"""The failure cases of the bench: each failed trial of a dev run set, with its run.
+
+A held-out run set is never opened, so nothing of a held-out trial can
+become a case.
+"""
+
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+
+from lamplighter.app.capture_sources import EXPORTED_EVENTS, exported_events
+from lamplighter.bench import HARNESS, RunSet
+from lamplighter.core import (
+    CONFIG_CHARS,
+    Case,
+    case_id,
+    case_types,
+    ran_outside,
+    source_cases,
+    trial_run,
+)
+from lamplighter.ports import (
+    BenchJobs,
+    Event,
+    Failure,
+    LedgerRow,
+    RolloutRow,
+    RunSetRow,
+    TrialFacts,
+    from_stored,
+)
+
+# Where Harbor saves what a trial's check printed, in the trial's folder.
+CHECK_OUTPUT = Path("verifier") / "test-stdout.txt"
+
+
+@dataclass(frozen=True, slots=True)
+class FoundCase:
+    """A case, with its run's events and its check's output, to make its packet.
+
+    `config_id` is the whole id of the run's config, of which the case
+    shows the start. `started_at` is when the trial started, to put the
+    newest first.
+    """
+
+    case: Case
+    config_id: str
+    events: tuple[Event, ...]
+    check_output: str | None
+    started_at: datetime
+
+
+async def bench_cases(
+    ledger: Sequence[LedgerRow],
+    jobs: BenchJobs,
+    rollout: Sequence[RolloutRow],
+    held_out: Collection[str],
+) -> list[FoundCase] | Failure:
+    """Give the case of each failed trial of every dev run set, newest first.
+
+    Only run sets of this harness are read, since another harness saves no
+    events. `held_out` names the held-out tasks, so that a case one of them
+    was made from is marked. A trial's export that cannot be read stops the
+    listing, since without it the case's marks cannot be known.
+    """
+    marks = _Marks(case_types(rollout), source_cases(rollout, held_out))
+    found: list[FoundCase] = []
+    for run_set in _dev_run_sets(ledger):
+        trials = await jobs.trials(run_set.run_set)
+        if isinstance(trials, Failure):
+            return trials
+        by_runner = {facts.runner_name: facts for facts in trials}
+        for trial in run_set.trials:
+            facts = by_runner.get(trial.runner_name)
+            if trial.outcome != "fail" or facts is None:
+                continue
+            run = trial_run(run_set.run_set, trial.task, trial.attempt)
+            one = _found(run, run_set, facts, marks)
+            if isinstance(one, Failure):
+                return one
+            found.append(one)
+    return sorted(found, key=lambda one: one.started_at, reverse=True)
+
+
+def _dev_run_sets(rows: Sequence[LedgerRow]) -> list[RunSet]:
+    return [
+        from_stored(RunSet, row.body.run_set)
+        for row in rows
+        if isinstance(row, RunSetRow)
+        and row.body.run_set.get("split") == "dev"
+        and row.body.run_set.get("harness") == HARNESS
+    ]
+
+
+@dataclass(frozen=True, slots=True)
+class _Marks:
+    # What the rollout ledger says of every case: its type and its sources.
+    types: Mapping[str, str]
+    held_out_sources: Collection[str]
+
+
+def _found(
+    run: str, run_set: RunSet, facts: TrialFacts, marks: _Marks
+) -> FoundCase | Failure:
+    folder = Path(facts.folder)
+    events = exported_events(folder / EXPORTED_EVENTS)
+    if isinstance(events, Failure):
+        return events
+    output = _check_output(folder)
+    if isinstance(output, Failure):
+        return output
+    case = case_id("bench", run)
+    started = datetime.fromisoformat(facts.started_at).astimezone(UTC)
+    made = Case(
+        case=case,
+        source="bench",
+        run=run,
+        when=started.date().isoformat(),
+        config=run_set.portable_config_id[:CONFIG_CHARS],
+        # A trial runs on made-up tasks, never on your own sessions.
+        private=False,
+        from_outside=ran_outside(events),
+        held_out_source=case in marks.held_out_sources,
+        failure_type=marks.types.get(case),
+    )
+    return FoundCase(made, run_set.portable_config_id, events, output, started)
+
+
+def _check_output(folder: Path) -> str | None | Failure:
+    path = folder / CHECK_OUTPUT
+    try:
+        return path.read_text(encoding="utf-8", errors="replace")
+    except FileNotFoundError:
+        return None
+    except OSError as error:
+        return Failure(
+            kind="unavailable",
+            effect="none",
+            message=f"The check's output {path} could not be read: {error.strerror}.",
+            source="bench_cases",
+        )

@@ -11,7 +11,7 @@ from lamplighter.bench.sign_flip import sign_counts
 from lamplighter.ports import Failure
 
 SOURCE = "gate"
-# The interval's table ends at 29 degrees of freedom.
+# The interval's table ends at 49 degrees of freedom.
 MOST_TASKS = len(T_THOUSANDTHS) + 1
 COST_GUARD = "cost_per_valid_trial"
 

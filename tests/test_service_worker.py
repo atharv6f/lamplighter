@@ -2,20 +2,23 @@
 
 import asyncio
 import dataclasses
-from collections.abc import AsyncGenerator, Callable
+from collections.abc import AsyncGenerator, Callable, Sequence
 from dataclasses import dataclass, field
 from zoneinfo import ZoneInfo
 
 from lamplighter.adapters import ScriptedReply
 from lamplighter.adapters.in_memory import InMemoryJobLedger
 from lamplighter.adapters.made_up_world import MadeUpWorld, WorldTools
-from lamplighter.core.event_types import SESSION_STARTED
+from lamplighter.core.event_types import READ_VERSION, SESSION_STARTED, USER_MESSAGE
 from lamplighter.core.job_runs import job_inbound
 from lamplighter.core.job_sessions import JobSessions
 from lamplighter.core.open_questions import OpenQuestions
+from lamplighter.core.rehearsals import shadow_inbound
+from lamplighter.core.run_configs import TurnParts
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.sender import Sender, SenderParts
 from lamplighter.core.session_channels import SessionChannels
+from lamplighter.core.user_message import user_message_payload
 from lamplighter.core.worker import Worker, WorkerParts
 from lamplighter.core.worker_queue import ReadySessions
 from lamplighter.ports import (
@@ -35,6 +38,8 @@ from lamplighter.ports import (
     Outbound,
     TextPart,
     ToolCallPart,
+    inbound_event_id,
+    shadow_session_id,
     utc_text,
 )
 from tests.footer_kit import passed
@@ -51,6 +56,7 @@ from tests.question_kit import (
     scene_of,
     with_rules,
 )
+from tests.rollout_kit import SECOND as CANDIDATE
 from tests.run_history import CLAIMS_CHECK, MODEL_NAME, SPEC, inbound
 from tests.test_job_runs import SESSION as JOB_SESSION
 from tests.test_job_runs import row_of as job_row
@@ -112,6 +118,9 @@ class Service:
         self.ledger = InMemoryJobLedger()
         self.settled: list[OccurrenceRow] = []
         self.job_specs: list[tuple[OccurrenceRow, bool]] = []
+        self.rehearsed: list[OccurrenceRow] = []
+        # Whether a rehearsal still has a candidate in shadow to run on.
+        self.in_shadow = True
         channels = SessionChannels(self.loop.log, JobSessions(self.ledger))
         self.sender = Sender(
             SenderParts(
@@ -125,13 +134,13 @@ class Service:
             self.loop.deps, models={MODEL_NAME: private_model}
         )
         self._yielding_inbox()
+        self.deps = self.loop.deps
         self.worker = Worker(
             WorkerParts(
-                deps=self.loop.deps,
-                private_deps=self.private_deps,
-                spec=self.spec_for,
+                deps=self.deps,
+                run_parts=self.run_parts,
+                rehearsal_parts=self.rehearsal_parts,
                 jobs=JobSessions(self.ledger),
-                job_spec=self.job_spec,
                 settled=self.settle,
                 ready=self.ready,
                 questions=self.questions,
@@ -141,6 +150,23 @@ class Service:
                 zone=UTC,
             )
         )
+
+    async def run_parts(
+        self, events: Sequence[Event], job: OccurrenceRow | None, private: bool
+    ) -> TurnParts:
+        # One config only: the spec and parts the worker's own tests need.
+        del events
+        spec = self.spec_for(private) if job is None else self.job_spec(job, private)
+        return TurnParts(spec, self.private_deps if private else self.deps)
+
+    async def rehearsal_parts(
+        self, events: Sequence[Event], row: OccurrenceRow
+    ) -> TurnParts | None:
+        del events
+        self.rehearsed.append(row)
+        if not self.in_shadow:
+            return None
+        return TurnParts(dataclasses.replace(self.spec, kind="shadow"), self.deps)
 
     def job_spec(self, row: OccurrenceRow, private: bool) -> RunSpec:
         self.job_specs.append((row, private))
@@ -620,3 +646,134 @@ def test_a_job_s_session_left_open_by_a_kill_still_goes_after_other_work() -> No
         return [session_id for _, session_id in sorted(ends)]
 
     assert asyncio.run(scenario()) == ["sess-other", JOB_SESSION]
+
+
+SHADOW_SESSION = shadow_session_id(CANDIDATE, job_row().key)
+
+
+class EditingEverywhere(Service):
+    """A service whose every channel can show progress."""
+
+    def pick(self, channel: str, session_id: str) -> Channel | None:
+        del channel, session_id
+        return self.phone
+
+
+def test_a_rehearsal_goes_after_every_job_shows_nothing_and_settles_nothing() -> None:
+    clock = JumpingClock()
+    note = ToolCallPart(id="c1", name="note", arguments={"n": 1})
+    played = in_order(DONE, asks(note), DONE, DONE)
+    made = EditingEverywhere(
+        in_memory(ModelByRequest(played), clock, note_tools(clock, 30))
+    )
+    row = job_row()
+    # Who your /stop on the job's channel reaches while the rehearsal runs.
+    stops: set[str | None] = set()
+
+    def stop_seen() -> bool:
+        if made.ready.working == SHADOW_SESSION:
+            stops.add(made.worker.working_session(row.deliver_to))
+        return False
+
+    async def scenario() -> list[str]:
+        assert await made.ledger.record_tick((row,), {}, ()) is None
+        await made.say(shadow_inbound(row, CANDIDATE), job_inbound(row))
+        await made.work_until(stop_seen, most_s=120)
+        return run_order(
+            {sid: await made.events(sid) for sid in (JOB_SESSION, SHADOW_SESSION)}
+        )
+
+    assert asyncio.run(scenario()) == [JOB_SESSION, SHADOW_SESSION]
+    assert made.rehearsed == [row]
+    # Only the job's run is settled, and only its reply is sent.
+    assert made.settled == [row]
+    assert [out.session_id for out in made.phone.sent] == [JOB_SESSION]
+    # The rehearsal ran past the first progress line's time and showed none.
+    assert made.phone.progress == []
+    assert stops == {SHADOW_SESSION}
+
+
+def test_a_rehearsal_whose_job_s_brief_is_not_in_yet_waits_for_it() -> None:
+    made = service()
+    row = job_row()
+
+    async def scenario() -> tuple[tuple[Event, ...], list[str]]:
+        assert await made.ledger.record_tick((row,), {}, ()) is None
+        # As after a kill between the rehearsal's put and the brief's.
+        await made.say(shadow_inbound(row, CANDIDATE))
+        await made.work_until(lambda: False, most_s=60)
+        before = await made.events(SHADOW_SESSION)
+        await made.say(job_inbound(row))
+        await made.work_until(lambda: False, most_s=120)
+        return before, run_order(
+            {sid: await made.events(sid) for sid in (JOB_SESSION, SHADOW_SESSION)}
+        )
+
+    before, order = asyncio.run(scenario())
+    assert before == ()
+    assert order == [JOB_SESSION, SHADOW_SESSION]
+
+
+def test_a_rehearsal_whose_shadow_is_over_uses_up_its_brief_with_no_run() -> None:
+    made = service()
+    made.in_shadow = False
+    row = job_row()
+
+    async def scenario() -> tuple[tuple[Event, ...], tuple[InboxEntry, ...]]:
+        assert await made.ledger.record_tick((row,), {}, ()) is None
+        await made.say(shadow_inbound(row, CANDIDATE), job_inbound(row))
+        await made.work_until(lambda: False, most_s=60)
+        pending = await made.loop.inbox.pending()
+        assert not isinstance(pending, Failure)
+        return await made.events(SHADOW_SESSION), pending
+
+    events, pending = asyncio.run(scenario())
+    assert [event.type for event in events] == [SESSION_STARTED]
+    assert pending == ()
+    # Asked once: the used-up brief is never taken again.
+    assert made.rehearsed == [row]
+
+
+def test_a_rehearsal_left_open_by_a_kill_is_known_at_the_start_and_goes_last() -> None:
+    made = service()
+    row = job_row()
+
+    async def scenario() -> list[str]:
+        assert await made.ledger.record_tick((row,), {}, ()) is None
+        brief = shadow_inbound(row, CANDIDATE)
+        at = utc_text(made.loop.clock.now())
+        started = NewEvent(SESSION_STARTED, 1, {"channel": "shadow"}, at)
+        # A rehearsal's run start, with no config of its own named.
+        payload = {
+            "trigger": "shadow",
+            "attempt": 0,
+            "private": False,
+            "check": CLAIMS_CHECK,
+        }
+        version = READ_VERSION[RUN_STARTED]
+        cut_off = NewEvent(RUN_STARTED, version, payload, at, run_id="r1")
+        message = NewEvent(
+            USER_MESSAGE,
+            READ_VERSION[USER_MESSAGE],
+            user_message_payload(brief),
+            at,
+            run_id="r1",
+            event_id=inbound_event_id(brief.channel, brief.native_id),
+        )
+        saved = await made.loop.log.append(
+            SHADOW_SESSION, (started, cut_off, message), 0
+        )
+        assert not isinstance(saved, Failure), saved
+        assert await made.worker.mark_unfinished() is None
+        await made.say(job_inbound(row))
+        await made.work_until(lambda: False, most_s=100)
+        ends = [
+            (event.pos, session_id)
+            for session_id in (JOB_SESSION, SHADOW_SESSION)
+            for event in await made.events(session_id)
+            if event.type == RUN_END
+        ]
+        return [session_id for _, session_id in sorted(ends)]
+
+    assert asyncio.run(scenario()) == [JOB_SESSION, SHADOW_SESSION]
+    assert made.rehearsed == [row]

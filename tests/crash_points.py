@@ -72,6 +72,12 @@ WRITES: tuple[Write, ...] = (
     Write("BenchJobs", "run", "bench", on_service_path=False),
     Write("MemoryStore", "put", "memory"),
     Write("MemoryStore", "change", "memory"),
+    # The service stores a config when the model proposes a skill.
+    Write("ConfigStore", "put", "config"),
+    # Only `config status` removes what cut writes left.
+    Write("ConfigStore", "remove_cut_writes", "config", on_service_path=False),
+    # The service appends a proposed skill's row, and the rollout's moves.
+    Write("RolloutLedger", "append", "rollout"),
 )
 
 READS: Mapping[str, frozenset[str]] = {
@@ -94,6 +100,7 @@ READS: Mapping[str, frozenset[str]] = {
             "unsettled",
             "rows",
             "due_between",
+            "ended_between",
             "of_session",
             "newest_ok",
         }
@@ -110,6 +117,8 @@ READS: Mapping[str, frozenset[str]] = {
     "SecretStore": frozenset({"get"}),
     "HealthCheck": frozenset({"health"}),
     "MemoryStore": frozenset({"get", "items", "recall"}),
+    "ConfigStore": frozenset({"get", "ids"}),
+    "RolloutLedger": frozenset({"rows"}),
 }
 
 # Each event type `EventLog.append` may be given. A batch reaches the point

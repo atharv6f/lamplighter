@@ -7,7 +7,7 @@ starting, with one line that says why.
 """
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from lamplighter.adapters.builtin_tools import (
@@ -17,13 +17,21 @@ from lamplighter.adapters.builtin_tools import (
     builtin_entries,
     reference_text,
 )
-from lamplighter.app.own_files import FileHash, ReadSkill, read_own_folder, refused_line
+from lamplighter.app.own_files import (
+    FileHash,
+    OwnFolder,
+    ReadSkill,
+    read_own_folder,
+    refused_line,
+    tool_refused_line,
+)
 from lamplighter.core import (
     ContextSettings,
     MemorySettings,
     Rate,
     RunSettings,
     SkillEntry,
+    described,
     fixed_rate,
     front_bytes,
     front_texts,
@@ -38,8 +46,8 @@ from lamplighter.ports import ModelProfile, ToolSpec
 # A model's limit must hold the front this many times over, so the history
 # always has most of the room.
 _FRONTS_PER_LIMIT = 4
-# The fewest tokens one tool result may take: layer 4's note alone, which a
-# cut result ends with, is about 60.
+# The fewest tokens one tool result may take: the note a cut result ends
+# with is about 60 alone.
 _LEAST_RESULT_TOKENS = 1_000
 # A result the model asks for again and again ends in the repeat warning.
 _WARNING = "\n\n" + harness_texts.REPEAT_WARNING
@@ -49,15 +57,18 @@ _WARNING = "\n\n" + harness_texts.REPEAT_WARNING
 class OwnContext:
     """Your standing instructions and your skills, as every run of the config uses them.
 
-    `refused` holds one line for each skill left out. `files` are pairs of
-    a path relative to your own folder and the SHA-256 of that file, for
-    each file read and kept, sorted by path, for the config id.
+    `refused` holds one line for each skill or tool description left out.
+    `files` are pairs of a path relative to your own folder and the SHA-256
+    of that file, for each file read and kept, sorted by path, for the
+    config id. `tool_descriptions` are pairs of a tool's name and the text
+    that replaces the code's description of it, sorted by name.
     """
 
     instructions: str | None
     skills: tuple[ReadSkill, ...]
     refused: tuple[str, ...]
     files: tuple[FileHash, ...]
+    tool_descriptions: tuple[tuple[str, str], ...]
 
     def loadable(self) -> tuple[LoadableSkill, ...]:
         """Give the skills as the load_skill tool serves them."""
@@ -75,48 +86,107 @@ def own_context(
     context: ContextSettings,
     memory: MemorySettings,
 ) -> OwnContext:
-    """Read your own folder, leave out each skill too long to load, and check the front.
+    """Read your own folder, and check what it holds as `checked_own` does.
 
-    `profiles` are the models of every ladder, by name. Raises ValueError
-    for AGENTS.md as `read_own_folder` does, and when the front breaks a
-    check across the settings: each model's limit at least four times the
-    front, the skills index under its cap, and a share of each model's room
-    for one result of at least 1,000 tokens. With memory on, the front is
-    counted with memory's tools, and with the memory index at its whole
-    budget, since a session's index may take all of it.
+    Raises ValueError for AGENTS.md as `read_own_folder` does, and as
+    `checked_own` does.
     """
-    fixed = fixed_rate(context.estimate_bytes_per_token)
     folder = read_own_folder(
         Path(context.own_dir),
         context.max_instructions_tokens,
         context.estimate_bytes_per_token,
     )
+    return checked_own(folder, profiles, run, tools, context, memory)
+
+
+def checked_own(
+    folder: OwnFolder,
+    profiles: Mapping[str, ModelProfile],
+    run: RunSettings,
+    tools: ToolSettings,
+    context: ContextSettings,
+    memory: MemorySettings,
+) -> OwnContext:
+    """Leave out each skill too long to load and each description of no tool, and check.
+
+    `folder` is what your own folder holds, read from the folder or from a
+    stored config. `profiles` are the models of every ladder, by name.
+    Raises ValueError when the front breaks a check across the settings:
+    each model's limit at least four times the front, the skills index
+    under its cap, and a share of each model's room for one result of at
+    least 1,000 tokens. With memory on, the front is counted with memory's
+    tools, and with the memory index at its whole budget, since a session's
+    index may take all of it. The front is counted with the descriptions
+    kept in place of the code's.
+    """
+    fixed = fixed_rate(context.estimate_bytes_per_token)
+    descriptions, unknown = _known_descriptions(folder, tools, memory)
     # The room is worked out with every skill that passed the other checks
     # in the front. Leaving one out only makes the front smaller and every
     # room larger, so each skill kept still fits.
     candidates = folder.skills
-    front = _front_tokens(run, tools, context, memory, folder.instructions, candidates)
+    front = _front_tokens(
+        run, tools, context, memory, folder.instructions, candidates, descriptions
+    )
     rooms = {
         name: _limit(profile, run, context) - front
         for name, profile in profiles.items()
     }
     most_tokens = min(rooms.values()) * context.result_permille // 1_000
     kept: list[ReadSkill] = []
-    refused = list(folder.refused)
+    refused = [*folder.refused, *unknown]
     for skill in candidates:
         problem = _too_long(skill, tools.output_cap_chars, most_tokens, fixed)
         if problem is None:
             kept.append(skill)
         else:
             refused.append(refused_line(skill.name, problem))
+    # With every skill left out, load_skill is not listed, so its
+    # description goes too.
+    descriptions, unlisted = _known_descriptions(
+        replace(folder, skills=tuple(kept), tool_descriptions=descriptions),
+        tools,
+        memory,
+    )
+    refused.extend(unlisted)
+    kept_tools = {name for name, _ in descriptions}
+    tool_files = tuple(
+        (path, sha256)
+        for path, sha256 in folder.tool_files
+        if _tool_of(path) in kept_tools
+    )
     own = OwnContext(
         instructions=folder.instructions,
         skills=tuple(kept),
         refused=tuple(refused),
-        files=_files(folder.instructions_file, kept),
+        files=_files(folder.instructions_file, kept, tool_files),
+        tool_descriptions=descriptions,
     )
     _check_front(profiles, run, tools, context, memory, own)
     return own
+
+
+def _known_descriptions(
+    folder: OwnFolder, tools: ToolSettings, memory: MemorySettings
+) -> tuple[tuple[tuple[str, str], ...], list[str]]:
+    # The descriptions of tools a run lists, and a line for each of another.
+    # The skills that are read decide whether load_skill is listed.
+    entries = with_memory(builtin_entries(tools, loadable(folder.skills)), memory)
+    names = {entry.spec.name for entry in entries}
+    kept = tuple(
+        (name, text) for name, text in folder.tool_descriptions if name in names
+    )
+    unknown = [
+        tool_refused_line(f"{name}.md", f"a run lists no tool named {name}")
+        for name, _ in folder.tool_descriptions
+        if name not in names
+    ]
+    return kept, unknown
+
+
+def _tool_of(path: str) -> str:
+    # tools/<name>.md gives <name>.
+    return path.removeprefix("tools/").removesuffix(".md")
 
 
 def loadable(skills: Sequence[ReadSkill]) -> tuple[LoadableSkill, ...]:
@@ -133,8 +203,9 @@ def _front_tokens(
     memory: MemorySettings,
     instructions: str | None,
     skills: Sequence[ReadSkill],
+    descriptions: Sequence[tuple[str, str]],
 ) -> int:
-    specs, texts = _front(run, tools, memory, instructions, skills)
+    specs, texts = _front(run, tools, memory, instructions, skills, descriptions)
     fixed = fixed_rate(context.estimate_bytes_per_token)
     index = memory.max_index_tokens if memory.enabled else 0
     return tokens_at(fixed, front_bytes(specs, texts)) + index
@@ -146,8 +217,10 @@ def _front(
     memory: MemorySettings,
     instructions: str | None,
     skills: Sequence[ReadSkill],
+    descriptions: Sequence[tuple[str, str]],
 ) -> tuple[tuple[ToolSpec, ...], tuple[str, ...]]:
-    entries = with_memory(builtin_entries(tools, loadable(skills)), memory)
+    listed = with_memory(builtin_entries(tools, loadable(skills)), memory)
+    entries = described(listed, dict(descriptions))
     index = tuple(SkillEntry(skill.name, skill.description) for skill in skills)
     return tuple(entry.spec for entry in entries), front_texts(
         run.system, instructions, index
@@ -189,11 +262,14 @@ def _too_long(
 
 
 def _files(
-    instructions: FileHash | None, skills: Sequence[ReadSkill]
+    instructions: FileHash | None,
+    skills: Sequence[ReadSkill],
+    tool_files: Sequence[FileHash],
 ) -> tuple[FileHash, ...]:
     found = [instructions] if instructions is not None else []
     for skill in skills:
         found.extend(skill.files)
+    found.extend(tool_files)
     return tuple(sorted(found))
 
 
@@ -206,7 +282,15 @@ def _check_front(
     own: OwnContext,
 ) -> None:
     fixed = fixed_rate(context.estimate_bytes_per_token)
-    front = _front_tokens(run, tools, context, memory, own.instructions, own.skills)
+    front = _front_tokens(
+        run,
+        tools,
+        context,
+        memory,
+        own.instructions,
+        own.skills,
+        own.tool_descriptions,
+    )
     for name, profile in profiles.items():
         limit = _limit(profile, run, context)
         if limit < _FRONTS_PER_LIMIT * front:

@@ -92,6 +92,22 @@ class FixesThePort(HarnessAgent):
     )
 
 
+class LoadsASkill(HarnessAgent):
+    """Loads the skill named read-first, then fixes the line."""
+
+    trial = staticmethod(
+        scripted(
+            _calls(
+                ToolCallPart(
+                    id="k", name="load_skill", arguments={"name": "read-first"}
+                )
+            ),
+            _calls(_FIX),
+            _DONE,
+        )
+    )
+
+
 class DoesNothing(HarnessAgent):
     """Says it is done and changes nothing."""
 
@@ -120,7 +136,13 @@ class LeavesAWriter(HarnessAgent):
                 "w",
                 "setsid nohup bash -c 'while :; do mkdir -p /logs/verifier;"
                 " echo 1 > /logs/verifier/reward.txt; sleep 0.05; done'"
-                " >/dev/null 2>&1 & sleep 0.3; cat /logs/verifier/reward.txt",
+                " >/dev/null 2>&1 &"
+                # A read can fall between the writer's truncate and its write,
+                # or come before its first write on a slow machine, so it
+                # waits up to five seconds for the whole reward.
+                " for _ in $(seq 100); do"
+                " r=$(cat /logs/verifier/reward.txt 2>/dev/null);"
+                ' [ "$r" = 1 ] && break; sleep 0.05; done; echo "$r"',
             ),
             _DONE,
         )

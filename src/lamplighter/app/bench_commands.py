@@ -16,11 +16,19 @@ from lamplighter.app.bench_parts import (
     LoadedSettings,
     ledger_rows,
     loaded,
+    loaded_stored,
     revision_fault,
     task_view,
 )
-from lamplighter.app.bench_run import BASELINES, run_experiment, run_loose
+from lamplighter.app.bench_run import (
+    BASELINES,
+    STORED_ENDING,
+    run_experiment,
+    run_loose,
+)
 from lamplighter.app.bench_show import transcript_lines
+from lamplighter.app.config import read_place
+from lamplighter.app.stored_configs import configs_folder, stored_id
 from lamplighter.app.task_files import GATE, TASK_SETS, TaskSet
 from lamplighter.app.task_set_view import TaskSetView
 from lamplighter.bench import (
@@ -54,6 +62,10 @@ from lamplighter.ports import (
 
 ORACLE_ATTEMPTS = 3
 
+# One side of a plan as the command line names it: the path of a settings
+# file, or a stored config by its id or a start of one.
+type SideName = Path | str
+
 
 def add_bench_parts(bench: argparse.ArgumentParser) -> None:
     """Add the six parts of `bench` to its parser."""
@@ -62,9 +74,14 @@ def add_bench_parts(bench: argparse.ArgumentParser) -> None:
     check = parts.add_parser(
         "check", help="run the reference solution and nothing on each task"
     )
-    plan = parts.add_parser("plan", help="plan an experiment against these settings")
+    plan = parts.add_parser(
+        "plan", help="plan an experiment of two settings files or stored configs"
+    )
     plan.add_argument("name")
-    plan.add_argument("--candidate", type=Path, required=True)
+    plan.add_argument("--baseline-config", metavar="ID")
+    candidate = plan.add_mutually_exclusive_group(required=True)
+    candidate.add_argument("--candidate", type=Path)
+    candidate.add_argument("--candidate-config", metavar="ID")
     plan.add_argument("--split", choices=("dev", "held_out"), default="held_out")
     plan.add_argument("--note", default="")
     run = parts.add_parser("run", help="run a planned experiment, or a loose run set")
@@ -94,7 +111,8 @@ async def bench_command(
     """Run the part of `bench` the command line names.
 
     `settings_file` is the settings file the command line was given: the
-    baseline of a plan, and the harness of a loose run set.
+    baseline of a plan that names no stored baseline, the harness of a
+    loose run set, and where a stored config runs.
     """
     match args.action:
         case "tasks":
@@ -103,8 +121,19 @@ async def bench_command(
             return await check_tasks(parts, TASK_SETS[args.task_set])
         case "plan":
             split: SplitName = args.split
+            # By whether an option was given, so an empty id is refused as
+            # one that names no stored config.
+            baseline: SideName = (
+                settings_file if args.baseline_config is None else args.baseline_config
+            )
+            candidate: SideName = (
+                args.candidate
+                if args.candidate_config is None
+                else args.candidate_config
+            )
+            sides = (baseline, candidate)
             return await plan_experiment(
-                parts, args.name, settings_file, args.candidate, split, args.note
+                parts, args.name, settings_file, sides, split, args.note
             )
         case "run":
             return await _run(parts, args, settings_file)
@@ -130,19 +159,24 @@ def list_tasks(parts: BenchParts, task_set: TaskSet) -> int:
 async def plan_experiment(
     parts: BenchParts,
     name: str,
-    baseline: Path,
-    candidate: Path,
+    settings_file: Path,
+    sides: tuple[SideName, SideName],
     split: SplitName,
     note: str,
 ) -> int:
-    """Write the plan of an experiment: its rule, tasks and two settings files."""
+    """Write the plan of an experiment: its rule, tasks and the files of its two sides.
+
+    `sides` are the baseline and the candidate. A stored config is looked
+    up in the store that `settings_file` names, and must run where that
+    file says. Nothing is written to the store.
+    """
     rows = await ledger_rows(parts)
     if isinstance(rows, Failure):
         return parts.refuse(rows.message)
     if any(_names(row, name) for row in rows):
         return parts.refuse(f"The name {name} is taken.")
     revision = parts.revision()
-    inputs = _plan_inputs(parts, revision, baseline, candidate)
+    inputs = await _plan_inputs(parts, revision, settings_file, sides)
     if isinstance(inputs, str):
         return parts.refuse(inputs)
     base, cand, rule, view, found = inputs
@@ -163,8 +197,8 @@ async def plan_experiment(
             task_set_hash=view.hash,
             tasks=tasks,
             trials_per_task=rule.trials_per_task,
-            baseline=SettingsFile(str(base.path.resolve()), base.sha256),
-            candidate=SettingsFile(str(cand.path.resolve()), cand.sha256),
+            baseline=SettingsFile(str(base.file().resolve()), base.sha256),
+            candidate=SettingsFile(str(cand.file().resolve()), cand.sha256),
             harbor_version=parts.harbor_version,
             note=note,
         ),
@@ -314,7 +348,7 @@ async def _run(parts: BenchParts, args: argparse.Namespace, settings_file: Path)
         return parts.refuse(
             "--harness, --task, --note and --set are for a loose run set."
         )
-    return await run_experiment(parts, args.experiment)
+    return await run_experiment(parts, args.experiment, settings_file)
 
 
 async def _ledger(parts: BenchParts, args: argparse.Namespace) -> int:
@@ -327,17 +361,20 @@ async def _ledger(parts: BenchParts, args: argparse.Namespace) -> int:
     return await correct_row(parts, args.correct, args.note)
 
 
-def _plan_inputs(
-    parts: BenchParts, revision: str, baseline: Path, candidate: Path
+async def _plan_inputs(
+    parts: BenchParts,
+    revision: str,
+    settings_file: Path,
+    sides: tuple[SideName, SideName],
 ) -> tuple[LoadedSettings, LoadedSettings, GateRule, TaskSetView, Split] | str:
     # In the order of the refusals of `bench plan`.
     fault = revision_fault(revision, clean=True)
     if fault is not None:
         return fault
-    base = loaded(parts, baseline)
+    base = await _side_loaded(parts, settings_file, sides[0])
     if isinstance(base, str):
         return base
-    cand = loaded(parts, candidate)
+    cand = await _side_loaded(parts, settings_file, sides[1])
     if isinstance(cand, str):
         return cand
     rule = parts.rule()
@@ -349,6 +386,30 @@ def _plan_inputs(
     if view.faults or view.split is None:
         return view.faults[0]
     return base, cand, rule, view, view.split
+
+
+async def _side_loaded(
+    parts: BenchParts, settings_file: Path, side: SideName
+) -> LoadedSettings | str:
+    if isinstance(side, Path):
+        if str(side.resolve()).endswith(STORED_ENDING):
+            return (
+                f"A settings file whose name ends {STORED_ENDING} would be read"
+                f" back as a stored config: {side}."
+            )
+        return loaded(parts, side)
+    try:
+        store_dir = read_place(settings_file).store.dir
+    except (OSError, ValueError) as error:
+        return f"{settings_file}: {error}"
+    config_id = await stored_id(parts.configs(store_dir), side)
+    if isinstance(config_id, Failure):
+        return config_id.message
+    record = configs_folder(store_dir) / f"{config_id}{STORED_ENDING}"
+    found = loaded_stored(settings_file, record)
+    if isinstance(found, str) or found.sha256 == config_id:
+        return found
+    return f"The stored config {record} does not hold the config of its name."
 
 
 def _names(row: LedgerRow, name: str) -> bool:

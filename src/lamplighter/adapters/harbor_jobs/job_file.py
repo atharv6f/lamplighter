@@ -82,6 +82,7 @@ def _agent(agent: AgentSpec, paths: HarborPaths) -> JsonObject:
             "import_path": paths.agent_class,
             "kwargs": {
                 "settings": agent.settings,
+                "config": agent.config,
                 "shell_path": agent.shell_path,
                 "budget_micro_dollars": agent.budget_micro_dollars,
                 "portable_config_id": agent.portable_config_id,

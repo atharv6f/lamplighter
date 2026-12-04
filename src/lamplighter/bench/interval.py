@@ -3,13 +3,15 @@
 from collections.abc import Sequence
 from math import isqrt
 
-# The one-sided 95% value of Student's t in thousandths, for 1 to 29 degrees
-# of freedom. The gate takes at most 30 tasks; a larger task set extends
-# this table in the same change.
+# The one-sided 95% value of Student's t in thousandths, rounded to the
+# nearest, for 1 to 49 degrees of freedom. The gate takes at most 50 tasks;
+# a larger task set extends this table in the same change.
 T_THOUSANDTHS = (
     6314, 2920, 2353, 2132, 2015, 1943, 1895, 1860, 1833, 1812,
     1796, 1782, 1771, 1761, 1753, 1746, 1740, 1734, 1729, 1725,
-    1721, 1717, 1714, 1711, 1708, 1706, 1703, 1701, 1699,
+    1721, 1717, 1714, 1711, 1708, 1706, 1703, 1701, 1699, 1697,
+    1696, 1694, 1692, 1691, 1690, 1688, 1687, 1686, 1685, 1684,
+    1683, 1682, 1681, 1680, 1679, 1679, 1678, 1677, 1677,
 )  # fmt: skip
 
 

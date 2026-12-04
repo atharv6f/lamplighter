@@ -56,20 +56,31 @@ async def route_step(
     the run. With a choice already made and no signal, the answer is Keep
     and nothing is asked. Otherwise the health of each model left on the
     ladder is asked, all at once, and a Choice is saved before it is given.
+    A model `deps.models` has no client for counts as down, `no_client`,
+    and a run kept on one is given NoModel.
+
     A repair's first choice moves one up from the attempt it repairs, and
     is saved even when it names the same model, so the log says why.
     """
     signal = given or view.signal
     if view.route is not None and signal is None:
+        # A run carried on by a process that built no client for its model,
+        # such as one started with no key, cannot call it.
+        if view.route.model not in deps.models:
+            return NoModel(view.route.route_id, (view.route.model,))
         return Keep()
     private = is_private(view, spec)
     route = route_for(spec.routes, private)
     known = profiles(spec)
-    asked = [name for _, name in allowed(route, known, private) if name in deps.health]
+    names = [name for _, name in allowed(route, known, private)]
+    asked = [name for name in names if name in deps.health]
     answers = {
         name: "up" if answer is None else answer.kind
         for name, answer in (await ask_health(deps.health, asked)).items()
     }
+    # A model this process built no client for, such as one on the API
+    # when no key was read at its start, cannot answer this run.
+    answers.update({name: "no_client" for name in names if name not in deps.models})
     call = ModelCall(
         private,
         view.session_size,

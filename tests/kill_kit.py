@@ -78,6 +78,7 @@ from tests.projection_checks import quick_wrong
 from tests.real_folder import RealFolder, new_folder
 from tests.run_history import MODEL_NAME, SESSION, SPEC
 from tests.span_checks import spans_wrong
+from tests.turn_parts_kit import same_parts
 from tests.waiting_clock import JumpingClock, JumpingPastThreadsClock, WaitingClock
 
 type Point = tuple[int, When]
@@ -321,7 +322,15 @@ async def _one_process(
         # the first drive must end well.
         for _ in range(1 if fail_at is None else 2):
             if (
-                await drive(SESSION, spec, deps, channel, wake, lambda: None, _no_line)
+                await drive(
+                    SESSION,
+                    deps,
+                    same_parts(spec, deps),
+                    channel,
+                    wake,
+                    lambda: None,
+                    _no_line,
+                )
                 is None
             ):
                 break

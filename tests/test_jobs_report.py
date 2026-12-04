@@ -63,8 +63,9 @@ def test_each_state_is_counted_and_each_row_to_look_at_has_a_line() -> None:
 
 
 def report(ledger: InMemoryJobLedger) -> list[str] | Failure:
-    lines = day_lines(ListedLog([]), InMemoryMemoryStore(), ledger, "2026-11-26", None)
-    return asyncio.run(lines)
+    return asyncio.run(
+        day_lines(ListedLog([]), InMemoryMemoryStore(), ledger, "2026-11-26", None)
+    )
 
 
 def test_the_report_takes_the_rows_due_that_day_in_utc() -> None:
@@ -78,8 +79,8 @@ def test_the_report_takes_the_rows_due_that_day_in_utc() -> None:
     assert asyncio.run(ledger.record_tick(rows, {}, ())) is None
     lines = report(ledger)
     assert not isinstance(lines, Failure)
-    # The memory section comes last, after the jobs.
-    assert lines[-3:] == ["Jobs:", "  running: 2", "Memory: none"]
+    jobs = lines.index("Jobs:")
+    assert lines[jobs : jobs + 3] == ["Jobs:", "  running: 2", "Memory: none"]
     # The log's part comes first, whole.
     assert lines[0] == "Day 2026-11-26, 00:00 to 24:00 UTC"
 
