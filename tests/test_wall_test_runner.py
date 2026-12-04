@@ -412,7 +412,8 @@ def test_a_wall_file_that_cannot_be_removed_could_not_run(tmp_path: Path) -> Non
     assert report.output_tail.startswith(
         f"The wall's file {shop.root / 'walls' / 'run-0001.profile'} could not be"
     )
-    assert not shop.place.exists()
+    # The folder is kept, so the clearing at the next start finds the run.
+    assert shop.place.exists()
 
 
 def test_a_folder_already_there_could_not_run(tmp_path: Path) -> None:
@@ -438,3 +439,50 @@ def test_a_record_the_tests_forged_changes_only_the_lines_seen(
     report = shop.run(rules(write, record=("shop",)), ("shop/prices.py",))
     assert (report.ended, report.exit_code) == ("exited", 1)
     assert report.seen == (LinesSeen("shop/prices.py", (2,), (2,)),)
+
+
+def left_run(shop: Bench, name: str) -> Path:
+    """Make the folder and marker of a run a kill of the service cut off."""
+    folder = shop.root / "checks" / name
+    (folder / "tree").mkdir(parents=True)
+    (folder / "tree" / "half.txt").write_text("an export cut off\n")
+    (shop.root / "walls").mkdir(exist_ok=True)
+    (shop.root / "walls" / name).touch()
+    (shop.root / "walls" / f"{name}.made-up.sb").write_text("(version 1)\n")
+    return folder
+
+
+def test_runs_a_stopped_service_left_are_cleared(tmp_path: Path) -> None:
+    shop = bench(tmp_path)
+    shop.processes = NotedEnds()
+    first, second = left_run(shop, "left-1"), left_run(shop, "left-2")
+    assert run(shop.runner().clear_left()) == ()
+    assert not first.exists() and not second.exists()
+    assert list((shop.root / "walls").iterdir()) == []
+    walls = shop.root / "walls"
+    assert shop.processes.ends == [str(walls / "left-1"), str(walls / "left-2")]
+
+
+def test_a_left_run_whose_processes_live_on_keeps_its_folder(tmp_path: Path) -> None:
+    shop = bench(tmp_path)
+    folder = left_run(shop, "left-1")
+    marker = str(shop.root / "walls" / "left-1")
+    shop.processes.start(marker)
+    shop.processes.undying.add(marker)
+    (problem,) = run(shop.runner().clear_left())
+    assert problem.startswith("Processes the tests started could not be ended: ")
+    assert folder.exists()
+
+
+def test_a_left_run_whose_wall_files_went_first_is_cleared(tmp_path: Path) -> None:
+    # A kill between the removal of the wall files and that of the folder.
+    shop = bench(tmp_path)
+    folder = left_run(shop, "left-1")
+    for path in (shop.root / "walls").iterdir():
+        path.unlink()
+    assert run(shop.runner().clear_left()) == ()
+    assert not folder.exists()
+
+
+def test_with_no_run_ever_made_there_is_nothing_to_clear(tmp_path: Path) -> None:
+    assert run(bench(tmp_path).runner().clear_left()) == ()

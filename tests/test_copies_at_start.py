@@ -376,3 +376,34 @@ def test_safe_mode_counts_no_copies_and_says_nothing_of_them(
     assert status.splitlines()[0] == SAFE_LINE
     assert NOT_COUNTED_LINE not in status.splitlines()
     assert "At the start" not in status
+
+
+def test_the_tests_runs_left_are_cleared_at_the_start_and_problems_logged(
+    short_tmp: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    made = coding_on(served(short_tmp, paired=False), tmp_path / "copies").served
+    coding = made.parts.coding
+    assert isinstance(coding, CodingBuild)
+    cleared: list[str] = []
+
+    async def clear_test_runs() -> tuple[str, ...]:
+        cleared.append("cleared")
+        return ("The tests' folder /made/up/checks/run-1 could not be removed.",)
+
+    parts = dataclasses.replace(
+        made.parts, coding=dataclasses.replace(coding, clear_test_runs=clear_test_runs)
+    )
+
+    async def play() -> None:
+        running = asyncio.ensure_future(run_service(made.config, parts))
+        await until(lambda: "A tests run left" in caplog.text, "log the run left")
+        stop_politely()
+        assert await ended(running) == 0
+
+    with caplog.at_level(logging.WARNING):
+        asyncio.run(play())
+    assert cleared == ["cleared"]
+    assert (
+        "A tests run left by the last service:"
+        " The tests' folder /made/up/checks/run-1 could not be removed."
+    ) in caplog.messages

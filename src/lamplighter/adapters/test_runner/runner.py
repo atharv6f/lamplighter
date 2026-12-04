@@ -126,10 +126,7 @@ class WallTestRunner:
         """Run the job's tests, and say how they ended."""
         begun = self._clock.monotonic()
         name = self._ids.new_id()
-        place = _Place(
-            os.path.join(self._root, "checks", name),
-            os.path.join(self._root, "walls", name),
-        )
+        place = self._place(name)
         # A cancel that lands outside a command, as in the export, is a stop
         # too. The clearing runs to its end whatever cancel comes, and also
         # after a bug's exception, so no process or folder of the run is
@@ -146,6 +143,36 @@ class WallTestRunner:
             ended, seen = _could_not_run(problem), None
         ms = round((self._clock.monotonic() - begun) * 1000)
         return TestReport(ended.ended, ended.exit_code, ended.output_tail, seen, ms)
+
+    async def clear_left(self) -> tuple[str, ...]:
+        """Clear each run a stopped process left, and give what could not be cleared.
+
+        For the service's start, before any run: a run cut off by a kill
+        of the service keeps its folder, and maybe processes behind its
+        wall. Each is cleared as a run's own end clears it.
+        """
+        # The git workspace fills a repository's uv cache in a folder here
+        # too, which no wall ran in. Clearing it is harmless: no copy is
+        # made while the service starts, and a fill clears its folder
+        # before it begins.
+        try:
+            names = sorted(os.listdir(os.path.join(self._root, "checks")))
+        except FileNotFoundError:
+            return ()
+        except OSError as error:
+            return (f"The tests' runs could not be listed: {error.strerror}.",)
+        problems: list[str] = []
+        for name in names:
+            problem = await self._clear(self._place(name))
+            if problem is not None:
+                problems.append(problem)
+        return tuple(problems)
+
+    def _place(self, name: str) -> _Place:
+        return _Place(
+            os.path.join(self._root, "checks", name),
+            os.path.join(self._root, "walls", name),
+        )
 
     async def _run_in(
         self, job: TestJob, place: _Place
@@ -258,17 +285,18 @@ class WallTestRunner:
         }
 
     async def _clear(self, place: _Place) -> str | None:
-        """End what the run left, then remove its folder and wall files.
+        """End what the run left, then remove its wall files and folder.
 
         Gives what could not be cleared. With processes still running, the
         folder is kept, since they could write in it while it is removed;
-        the service removes every run's folder at its start.
+        `clear_left` tries again at the service's next start.
         """
         left = await self._processes.end(place.marker)
         if left is not None:
             return _left_message(left)
-        if not remove_tree(place.folder):
-            return f"The tests' folder {place.folder} could not be removed."
+        # The wall files go first: `clear_left` finds a run by its folder,
+        # so a kill between the two leaves a folder it clears at the next
+        # start, and never wall files no start would find.
         walls = Path(place.marker).parent
         # The profiles a wall wrote beside the marker, then the marker.
         for path in [*walls.glob(f"{Path(place.marker).name}.*"), Path(place.marker)]:
@@ -276,6 +304,8 @@ class WallTestRunner:
                 path.unlink(missing_ok=True)
             except OSError as error:
                 return f"The wall's file {path} could not be removed: {error.strerror}."
+        if not remove_tree(place.folder):
+            return f"The tests' folder {place.folder} could not be removed."
         return None
 
 

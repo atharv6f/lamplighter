@@ -14,7 +14,12 @@ from pathlib import Path
 import httpx
 import pytest
 
-from lamplighter.adapters import FakeExecutor, FakeSecrets, SystemClock
+from lamplighter.adapters import (
+    FakeExecutor,
+    FakeSecrets,
+    FakeWallProcesses,
+    SystemClock,
+)
 from lamplighter.adapters.builtin_tools import WebAccess, write_file
 from lamplighter.adapters.builtin_tools.work_paths import WorkFolder
 from lamplighter.adapters.in_memory import InMemoryBlobStore
@@ -441,3 +446,61 @@ def test_the_list_command_reads_the_copies_where_the_service_makes_them(
     assert [(each.workspace_id, each.state) for each in found] == [
         ("w0000000000000001", "unfinished")
     ]
+
+
+def test_a_copy_s_tools_offer_run_tests_saved_first_shown_or_private(
+    tmp_path: Path,
+) -> None:
+    config = coded(tmp_path, "2.57.0")
+    tools = dataclasses.replace(config.tools, output_cap_chars=41_000)
+    config = dataclasses.replace(config, tools=tools)
+    Path(config.tools.work_dir).mkdir()
+    built = built_from(config)
+    assert isinstance(built, CodingBuild)
+    handle = handle_in(tmp_path)
+    for build in (built.tooling, built.private_tooling):
+        tooling = made_in(build, config, InMemoryBlobStore(1_000), handle).tooling
+        entries = {entry.spec.name: entry for entry in tooling.tools.list_tools()}
+        assert entries["run_tests"].saves_first
+        assert entries["run_tests"].output_cap == 41_000
+        assert "read_file" in entries
+        # The tool judges this copy's saves and none other's.
+        target = tooling.tools.target("run_tests", {})
+        assert target == f"workspace:{handle.workspace_id}"
+
+
+class NotedEnds(FakeWallProcesses):
+    """Notes the marker of each end it is asked for."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.ends: list[str] = []
+
+    async def end(self, marker: str) -> None | Failure:
+        self.ends.append(marker)
+        return await super().end(marker)
+
+
+def test_the_build_clears_the_tests_runs_left_in_the_copies_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The processes behind a wall are found only on macOS.
+    ends = NotedEnds()
+
+    def noted(clock: Clock) -> NotedEnds:
+        del clock
+        return ends
+
+    monkeypatch.setattr(main, "SeatbeltWallProcesses", noted)
+    config = coded(tmp_path, "2.57.0")
+    built = built_from(config)
+    assert isinstance(built, CodingBuild) and config.code is not None
+    left = Path(config.code.dir) / "checks" / "0123456789abcdef"
+    (left / "tree").mkdir(parents=True)
+
+    async def cleared() -> tuple[str, ...]:
+        return await built.clear_test_runs()
+
+    assert asyncio.run(cleared()) == ()
+    assert not left.exists()
+    assert ends.ends == [str(Path(config.code.dir) / "walls" / "0123456789abcdef")]

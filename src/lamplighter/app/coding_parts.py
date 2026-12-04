@@ -38,7 +38,8 @@ class CodingBuild:
     copy's wall, or `unavailable` when the copy's folder cannot be opened.
     `private_tooling` is the same with the web closed and none of your
     connectors. `git_problem()` says what is wrong with the git `[code]` names, or None
-    when it will do.
+    when it will do. `clear_test_runs()` clears the tests' runs a stopped
+    service left, and gives what could not be cleared.
     """
 
     workspace: Workspace
@@ -49,6 +50,7 @@ class CodingBuild:
         [Config, BlobStore, WorkspaceHandle], CopyTooling | Failure
     ]
     git_problem: Callable[[], Awaitable[str | None]]
+    clear_test_runs: Callable[[], Awaitable[tuple[str, ...]]]
 
 
 class CopyToolings:

@@ -50,6 +50,7 @@ from lamplighter.adapters.builtin_tools import (
     command_env,
     system_web,
 )
+from lamplighter.adapters.coding_tools import CodingTools
 from lamplighter.adapters.container import AsRoot, ContainerExecutor
 from lamplighter.adapters.git_workspace import GitRepo, GitWorkspace, git_problem
 from lamplighter.adapters.harbor_jobs import HarborJobs, HarborPaths
@@ -107,6 +108,7 @@ from lamplighter.adapters.sqlite import (
     store_sizes,
 )
 from lamplighter.adapters.telegram import PairingBot, TelegramChannel
+from lamplighter.adapters.test_runner import WallTestRunner
 from lamplighter.app.active_config import active_config
 from lamplighter.app.audit import AuditParts, add_audit_parts, audit_report
 from lamplighter.app.audit_label import LabelParts, label_runs
@@ -251,6 +253,8 @@ from lamplighter.ports import (
     SecretStore,
     ServerTransport,
     SignIn,
+    TestRules,
+    TestRunner,
     ToolEntry,
     ToolProvider,
     TraceCursor,
@@ -1375,7 +1379,8 @@ def coding_build(
     limits = CodingLimits(
         code.max_steps, code.max_seconds, code.max_tokens, code.max_micro_dollars
     )
-    shown = copy_tooling(clock, system_web(), workspace)
+    runner = tests_runner(config, code, clock, workspace)
+    shown = copy_tooling(clock, system_web(), workspace, runner, rules)
 
     def joined(
         each: Config, blobs: BlobStore, handle: WorkspaceHandle
@@ -1390,8 +1395,9 @@ def coding_build(
         rules,
         limits,
         joined,
-        copy_tooling(clock, closed_web(), workspace),
+        copy_tooling(clock, closed_web(), workspace, runner, rules),
         functools.partial(git_problem, code.git),
+        runner.clear_left,
     )
 
 
@@ -1415,6 +1421,36 @@ def code_workspace(config: Config, code: CodeSettings, clock: Clock) -> GitWorks
         copy_path(code),
         walls,
         SeatbeltWallProcesses(clock),
+    )
+
+
+def tests_runner(
+    config: Config, code: CodeSettings, clock: Clock, workspace: GitWorkspace
+) -> WallTestRunner:
+    """Build the runner of the repositories' tests, each run behind a wall of its own.
+
+    Its runs are under the copies' folder, beside the copies, with their
+    markers among the copies' walls. A run's id is random hex, which no
+    copy's id is, so a run never takes a copy's marker.
+    """
+
+    def walls(wall: CopyWall, loopback: bool) -> Executor:
+        # TODO: open loopback, less the ports of the Mac's own services,
+        # to the walls of the repositories that ask for it, as for a copy's
+        # wall. Worth doing once the Mac's wall is shown to keep those
+        # ports shut; until then no wall has the network.
+        del loopback
+        return copy_executor(config, clock, wall)
+
+    return WallTestRunner(
+        code.dir,
+        workspace,
+        walls,
+        SeatbeltWallProcesses(clock),
+        code.uv,
+        copy_path(code),
+        SystemIds(),
+        clock,
     )
 
 
@@ -1444,12 +1480,18 @@ def copy_executor(config: Config, clock: Clock, wall: CopyWall) -> SeatbeltExecu
 
 
 def copy_tooling(
-    clock: Clock, web: WebAccess, workspace: GitWorkspace
+    clock: Clock,
+    web: WebAccess,
+    workspace: GitWorkspace,
+    runner: TestRunner,
+    rules: Mapping[str, TestRules],
 ) -> Callable[[Config, BlobStore, WorkspaceHandle], CopyTooling | Failure]:
-    """Build the built-in tools of a run in one copy, on the config it is given.
+    """Build the tools of a run in one copy, on the config it is given.
 
-    They work in the copy and its scratch folder in place of the work
-    folder's, behind the copy's wall, and undo puts back the copy's paths.
+    The built-in tools work in the copy and its scratch folder in place of
+    the work folder's, behind the copy's wall, and undo puts back the
+    copy's paths. Beside them, `run_tests` runs the repository's tests on
+    the copy's newest save, by the rules of the copy's repository.
     Closing them closes the three handles they hold on the copy, and they
     are busy while a change of theirs is still being written. When the
     copy's folder cannot be opened, as when it is gone, they are
@@ -1483,7 +1525,14 @@ def copy_tooling(
                     source="workspace",
                 )
             close = opened.pop_all().close
-        tooling = Tooling(built, executor, undoer)
+        tests = CodingTools(
+            workspace,
+            runner,
+            handle.workspace_id,
+            rules[handle.repo],
+            config.tools.output_cap_chars,
+        )
+        tooling = Tooling(JoinedTools(built, tests), executor, undoer)
         return CopyTooling(tooling, close, built.is_writing)
 
     return build

@@ -208,6 +208,11 @@ class CodingServed:
     private: Builds
 
 
+async def no_runs_left() -> tuple[str, ...]:
+    """Clear the tests' runs a stopped service left: none, so nothing fails."""
+    return ()
+
+
 async def said(problem: str | None) -> str | None:
     """The answer of a made-up git asked for its version."""
     return problem
@@ -260,6 +265,7 @@ def coding_on(made: Served, copies: Path, git_said: str | None = None) -> Coding
         tooling=tooling,
         private_tooling=private_tooling,
         git_problem=lambda: said(git_said),
+        clear_test_runs=no_runs_left,
     )
     parts = dataclasses.replace(made.parts, coding=coding)
     return CodingServed(dataclasses.replace(made, parts=parts), shown, private)

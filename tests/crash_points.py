@@ -83,11 +83,10 @@ WRITES: tuple[Write, ...] = (
     Write("ChildTools", "open", "children", on_service_path=False),
     Write("ChildTools", "close", "children", on_service_path=False),
     # A copy of a repository and its saves, which the service's coding lane
-    # makes, saves, marks and discards. Nothing in the service exports one
-    # yet.
+    # makes, saves, marks and discards, and whose saves a tests run exports.
     Write("Workspace", "create", "workspace"),
     Write("Workspace", "diff", "workspace"),
-    Write("Workspace", "export", "workspace", on_service_path=False),
+    Write("Workspace", "export", "workspace"),
     Write("Workspace", "discard", "workspace"),
     Write("Workspace", "mark_tainted", "workspace"),
     Write("Workspace", "mark_private", "workspace"),
@@ -96,9 +95,8 @@ WRITES: tuple[Write, ...] = (
     # The service ends them after each coding turn and at each start.
     Write("WallProcesses", "end", "wall_processes"),
     # It makes and removes a folder for the run, and the tests in it may
-    # write anywhere that folder's wall allows. Nothing in the service runs
-    # the tests yet.
-    Write("TestRunner", "run", "test_runner", on_service_path=False),
+    # write anywhere that folder's wall allows. A copy's run_tests runs it.
+    Write("TestRunner", "run", "test_runner"),
     # Each may refresh a sign-in and save the new tokens. The service asks
     # for a token at each connector call, and a job's start for a fresh one.
     Write("CredentialBroker", "token", "broker"),

@@ -506,6 +506,8 @@ class _Service:
         coding = self._coding
         if isinstance(coding, NoCoding):
             return 0
+        for problem in await coding.clear_test_runs():
+            _log.warning("A tests run left by the last service: %s", problem)
         infos = await coding.workspace.workspaces()
         if isinstance(infos, Failure):
             _log.warning("The workspaces could not be read at start: %s", infos.message)
