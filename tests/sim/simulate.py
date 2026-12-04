@@ -170,11 +170,13 @@ def run_process(outside: Outside, kill: Fault | None, stop: Fault | None) -> End
     code: int | None = None
     try:
         code = loop.run_until_complete(_process(outside, parts, stop_at, endings))
+        # Before the exit is judged, so a run that fails here leaves no
+        # task to run its way out later, on a closed loop.
+        end_what_is_left(loop)
         # The service exits so when a store fails: only a planned failure
         # may do it, or it hides a store that went wrong on its own.
         planned = code == EXIT_STORE and bool(down)
         assert code == 0 or planned, f"the service ended with exit code {code}"
-        end_what_is_left(loop)
     except (RuntimeError, Killed):
         # The kill stops the loop before the service's task ends, or ends
         # that task with `Killed` at a call that does not wait.
