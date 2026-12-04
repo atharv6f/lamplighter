@@ -1,4 +1,4 @@
-"""The promises of the clock port, checked on the Mac's clock and the fake one."""
+"""The clock port's promises, on the Mac's clock, the fakes and the simulated one."""
 
 import asyncio
 from datetime import timedelta
@@ -8,6 +8,8 @@ import pytest
 from lamplighter.adapters import SystemClock
 from lamplighter.ports import Clock
 from tests.fake_clock import FakeClock
+from tests.sim.clock import SimClock
+from tests.sim.loop import LoopTime, VirtualLoop
 from tests.waiting_clock import WaitingClock, settle
 
 
@@ -151,3 +153,42 @@ def test_a_cancel_ends_the_fake_s_wait() -> None:
         assert task.cancelled()
 
     asyncio.run(scene())
+
+
+def test_the_simulated_clock_never_wakes_before_its_time() -> None:
+    loop_time = LoopTime()
+    clock: Clock = SimClock(loop_time)
+
+    async def scene() -> None:
+        for gap_ms in (0, 1, 30, 120, 6 * 3600 * 1000):
+            when = clock.now() + timedelta(milliseconds=gap_ms)
+            await clock.sleep_until(when)
+            assert clock.now() >= when
+
+    asyncio.run(scene(), loop_factory=lambda: VirtualLoop(loop_time))
+
+
+def test_the_simulated_clock_returns_at_once_for_a_time_gone_by() -> None:
+    loop_time = LoopTime()
+    clock = SimClock(loop_time)
+    before = clock.now()
+    asyncio.run(
+        clock.sleep_until(before - timedelta(hours=1)),
+        loop_factory=lambda: VirtualLoop(loop_time),
+    )
+    assert (clock.now(), clock.monotonic()) == (before, 0.0)
+
+
+def test_a_cancel_ends_the_simulated_clock_s_wait() -> None:
+    loop_time = LoopTime()
+    clock = SimClock(loop_time)
+
+    async def scene() -> bool:
+        task = asyncio.create_task(clock.sleep_until(clock.now() + timedelta(hours=1)))
+        await asyncio.sleep(60)
+        task.cancel()
+        await asyncio.wait([task])
+        return task.cancelled()
+
+    assert asyncio.run(scene(), loop_factory=lambda: VirtualLoop(loop_time))
+    assert loop_time.seconds == 60
