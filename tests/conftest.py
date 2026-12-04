@@ -11,6 +11,7 @@ import os
 import shutil
 import sys
 import tempfile
+import zlib
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -26,6 +27,36 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         default="0/1",
         help="Run only the crash table's cells whose place is i modulo n, as i/n.",
     )
+    parser.addoption(
+        "--split",
+        default="0/1",
+        help="Run only the tests whose id's checksum is i modulo n, as i/n.",
+    )
+
+
+def in_split(split: str, test_id: str) -> bool:
+    """Say whether the test is in the part `i/n` of a run split over n machines.
+
+    By the checksum of its id alone, so a test is in exactly one part on
+    every machine, whatever else that machine collects and in what order.
+    """
+    place, _, count = split.partition("/")
+    if not (place.isdecimal() and count.isdecimal() and int(place) < int(count)):
+        raise pytest.UsageError(f"--split {split} names no part: i must be 0 to n - 1")
+    return zlib.crc32(test_id.encode()) % int(count) == int(place)
+
+
+# Last, so the parts are of the tests the marks chose, and each test of
+# another part is counted as left out.
+@pytest.hookimpl(trylast=True)
+def pytest_collection_modifyitems(
+    config: pytest.Config, items: list[pytest.Item]
+) -> None:
+    split = str(config.getoption("--split"))
+    others = [item for item in items if not in_split(split, item.nodeid)]
+    if others:
+        config.hook.pytest_deselected(items=others)
+        items[:] = [item for item in items if in_split(split, item.nodeid)]
 
 
 @pytest.fixture(autouse=True)
