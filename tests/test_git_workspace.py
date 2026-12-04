@@ -835,3 +835,22 @@ def test_ending_a_copy_s_processes_ends_them_by_its_marker(shop: Shop) -> None:
     fake.start(two)
     assert run(shop.reopened(CODE_RULES).end_processes(ONE)) is None
     assert fake.running == {two: 1}
+
+
+def test_base_entries_keep_links_and_programs_as_the_base_has_them(shop: Shop) -> None:
+    # Your branch, with a link and a program at its tip. A base with a
+    # nested repository is never made, so it has no entries to give.
+    source = str(shop.source)
+    os.symlink("../README.md", shop.source / "shop" / "readme")
+    (shop.source / "run.sh").write_text("#!/bin/sh\n")
+    (shop.source / "run.sh").chmod(0o755)
+    copy_git(source, "add", "shop/readme", "run.sh")
+    who = ("-c", "user.name=Made Up", "-c", "user.email=made@up.example")
+    copy_git(source, *who, "commit", "-qm", "A link and a program")
+    made(run(shop.workspace.create(ONE, code_request(), NOW)))
+    entries = run(shop.workspace.base_entries(ONE))
+    assert not isinstance(entries, Failure), entries
+    found = {entry.path: entry for entry in entries}
+    link = found["shop/readme"]
+    assert (link.kind, link.mode, link.target) == ("blob", "120000", "../README.md")
+    assert (found["run.sh"].mode, found["run.sh"].target) == ("100755", None)

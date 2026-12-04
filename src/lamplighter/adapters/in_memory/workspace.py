@@ -182,6 +182,16 @@ class InMemoryWorkspace:
         base = self._commits[record.handle.base]
         return _change(base, self._commits[record.last_save], record.last_save)
 
+    async def base_entries(self, workspace_id: str) -> tuple[TreeEntry, ...] | Failure:
+        """Give the entries of the copy's base tree, less its folders."""
+        record = self._records.get(workspace_id)
+        if record is None:
+            return _conflict(f"Workspace {workspace_id} was not made by the harness.")
+        if record.discarded:
+            return _conflict(f"Workspace {workspace_id} was discarded.")
+        entries = _entries(self._commits[record.handle.base])
+        return tuple(entry for entry in entries if entry.kind != "tree")
+
     async def export(
         self, workspace_id: str, commit: str, dest: str, rules: TestRules
     ) -> None | Failure:

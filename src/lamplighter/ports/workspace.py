@@ -5,7 +5,7 @@ from typing import Literal, Protocol
 
 from lamplighter.ports.failure import Failure
 from lamplighter.ports.test_rules import TestRules
-from lamplighter.ports.workspace_rules import FrozenPath
+from lamplighter.ports.workspace_rules import FrozenPath, TreeEntry
 
 type WorkspaceMode = Literal["code", "review"]
 type ChangeStatus = Literal["added", "modified", "deleted", "type_changed"]
@@ -162,6 +162,10 @@ class Workspace(Protocol):
       its snapshot, or one with `problem` when that save was refused or
       failed, so a caller never acts on an older tree than the last save
       saw. None when no save has run.
+    - `base_entries` gives the entries of the copy's base tree, less its
+      folders, and changes nothing, so a rule can tell a file you have
+      from one the agent added. For a discarded copy it is `conflict`,
+      since its base may be gone with its branches.
     - `export` writes the files of a snapshot into an empty folder, with
       every path the given rules protect exactly as the base has it, and
       without the files the snapshot added under a protected folder, or
@@ -206,6 +210,10 @@ class Workspace(Protocol):
 
     async def newest(self, workspace_id: str) -> Snapshot | None | Failure:
         """Give the outcome of the newest save, without saving."""
+        ...
+
+    async def base_entries(self, workspace_id: str) -> tuple[TreeEntry, ...] | Failure:
+        """Give the entries of the copy's base tree, less its folders."""
         ...
 
     async def export(

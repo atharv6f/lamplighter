@@ -147,7 +147,7 @@ READS: Mapping[str, frozenset[str]] = {
     "MemoryStore": frozenset({"get", "items", "recall"}),
     "ConfigStore": frozenset({"get", "ids"}),
     "RolloutLedger": frozenset({"rows"}),
-    "Workspace": frozenset({"newest", "workspaces"}),
+    "Workspace": frozenset({"newest", "workspaces", "base_entries"}),
 }
 
 # Each event type `EventLog.append` may be given. A batch reaches the point

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from lamplighter.ports import ChangedFile, FrozenPath, Workspace
+from lamplighter.ports import ChangedFile, Failure, FrozenPath, Workspace
 from tests.contract.workspaces import KINDS, WorkspaceKind
 from tests.workspace_kit import (
     CODE_RULES,
@@ -176,6 +176,28 @@ def test_newest_gives_the_last_save_and_changes_nothing(workspace: Workspace) ->
     assert run(workspace.newest(ONE)) == snapshot
     assert run(workspace.newest(ONE)) == snapshot
     assert Path(handle.folder, "shop/tax.py").read_bytes() == b"RATE = 0.3\n"
+
+
+def test_base_entries_are_the_base_s_files_and_not_the_agent_s(
+    workspace: Workspace,
+) -> None:
+    handle = made(run(workspace.create(ONE, code_request(), NOW)))
+    edit(handle.folder, "shop/tax.py", b"RATE = 0.2\n")
+    saved(run(workspace.diff(ONE, LATER)))
+    entries = run(workspace.base_entries(ONE))
+    assert not isinstance(entries, Failure), entries
+    assert sorted(entry.path for entry in entries) == sorted(SHOP_MAIN)
+    assert {entry.kind for entry in entries} == {"blob"}
+
+
+def test_base_entries_of_an_id_never_made_is_a_conflict(workspace: Workspace) -> None:
+    assert failed(run(workspace.base_entries(ONE))).kind == "conflict"
+
+
+def test_base_entries_of_a_discarded_copy_is_a_conflict(workspace: Workspace) -> None:
+    made(run(workspace.create(ONE, code_request(), NOW)))
+    assert run(workspace.discard(ONE)) is None
+    assert failed(run(workspace.base_entries(ONE))).kind == "conflict"
 
 
 def test_a_save_with_no_change_lists_no_file(workspace: Workspace) -> None:

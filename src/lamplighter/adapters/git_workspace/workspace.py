@@ -241,6 +241,20 @@ class GitWorkspace:
             record.handle.repo, record.handle.base, record.last_save.commit
         )
 
+    async def base_entries(self, workspace_id: str) -> tuple[TreeEntry, ...] | Failure:
+        """Give the entries of the copy's base tree, less its folders."""
+        record = self._read(workspace_id)
+        if isinstance(record, Failure):
+            return record
+        if record is None:
+            return _unknown(workspace_id)
+        # A discard keeps no branch at the base, so a later gc may take it.
+        if record.state != "ready":
+            return _conflict(f"Workspace {workspace_id} was discarded.")
+        stage = self._stage(record.handle.repo)
+        found = await self._entries(stage, record.handle.base, folders=False)
+        return found if isinstance(found, Failure) else tuple(found)
+
     async def export(
         self, workspace_id: str, commit: str, dest: str, rules: TestRules
     ) -> None | Failure:
