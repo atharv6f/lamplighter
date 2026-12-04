@@ -11,7 +11,7 @@ from lamplighter.app.bench_settings import read_rule
 from lamplighter.app.code_revision import REPO_ROOT
 from lamplighter.app.config import Config, load_config
 from lamplighter.app.main import settings_portable_id
-from lamplighter.app.task_files import GATE
+from lamplighter.app.task_files import GATE, TASK_SETS
 from lamplighter.app.task_set_view import TaskSetView
 from lamplighter.bench import GROUPS, GateRule, rule_hash
 
@@ -37,6 +37,14 @@ def test_the_task_set_has_no_fault_and_six_groups_of_five() -> None:
     assert view.faults == ()
     assert len(view.groups) == 30
     assert Counter(view.groups.values()) == {group: 5 for group in GROUPS}
+
+
+@pytest.mark.parametrize("tier", ["easy"])
+def test_a_written_tier_has_five_tasks_and_no_fault(tier: str) -> None:
+    view = task_view(REPO_ROOT, TASK_SETS[tier])
+    assert isinstance(view, TaskSetView)
+    assert view.faults == ()
+    assert len(view.groups) == 5
 
 
 def test_the_split_is_the_one_the_spec_names() -> None:
