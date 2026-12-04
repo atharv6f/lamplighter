@@ -20,15 +20,16 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 
+from lamplighter.app.safe_mode import SAFE_NOTICE
 from lamplighter.app.socket_client import write_frame
 from lamplighter.ports import Clock
 from tests.service_table.scripted_terminal import (
     OPEN_EVERY_S,
     Connect,
     Frame,
-    attach,
     leave,
     next_frame,
+    say_hello,
     waiting_sessions,
 )
 
@@ -93,7 +94,7 @@ def _until_next(clock: Clock, you: YouAtTerminal) -> float:
 
 
 async def _open_chats(connect: Connect, clock: Clock, you: YouAtTerminal) -> None:
-    attached = await attach(connect, you.session_id)
+    attached = await _attached(connect, you.session_id)
     if attached is None:
         return
     reader, writer, first = attached
@@ -113,12 +114,29 @@ async def _open_chats(connect: Connect, clock: Clock, you: YouAtTerminal) -> Non
 async def _in_session(
     connect: Connect, clock: Clock, you: YouAtTerminal, session_id: str
 ) -> None:
-    attached = await attach(connect, session_id)
+    attached = await _attached(connect, session_id)
     if attached is None:
         return
     reader, writer, _ = attached
     await _talk(reader, writer, clock, you, session_id)
     await leave(writer)
+
+
+async def _attached(
+    connect: Connect, session_id: str | None
+) -> tuple[asyncio.StreamReader, asyncio.StreamWriter, Frame] | None:
+    # A service in safe mode refuses every chat with its notice, and you
+    # try again at your next chat, once you have resumed it. Any other
+    # refusal is the service going wrong.
+    reached = await say_hello(connect, session_id)
+    if reached is None:
+        return None
+    reader, writer, first = reached
+    if first == {"type": "refused", "text": SAFE_NOTICE}:
+        writer.close()
+        return None
+    assert first.get("type") == "attached", f"the service refused you: {first}"
+    return reader, writer, first
 
 
 def _due(you: YouAtTerminal, now: datetime) -> list[Typed]:

@@ -483,7 +483,7 @@ def run_process(world: ServiceWorld, kills: Sequence[Point] = ()) -> None:
     loop = asyncio.new_event_loop()
     loop.set_default_executor(_ThreadsInPlace())
     hook = FaultHook(
-        world.passed, kills, die=_frozen(loop), die_at_once=_frozen_at_once(loop)
+        world.passed, kills, die=frozen(loop), die_at_once=frozen_at_once(loop)
     )
     tracked = _Tracked()
     moving = _TimeMoves(hook, clock, world)
@@ -500,7 +500,7 @@ def run_process(world: ServiceWorld, kills: Sequence[Point] = ()) -> None:
         if not hook.dead:
             raise
         _close_sockets(loop)
-        _end_where_waiting(loop)
+        end_where_waiting(loop)
         tracked.close()
     finally:
         # Nothing a tool left running reaches the world once it has ended.
@@ -508,7 +508,7 @@ def run_process(world: ServiceWorld, kills: Sequence[Point] = ()) -> None:
         loop.close()
         if world.folder is not None:
             world.folder.release()
-    _check_unlocked(world.store)
+    check_unlocked(world.store)
 
 
 class _TimeMoves:
@@ -537,10 +537,14 @@ class _TimeMoves:
         await self._hook(number, when, call)
 
 
-def _frozen(loop: asyncio.AbstractEventLoop) -> Callable[[], Coroutine[Any, Any, None]]:
-    # The kill. The loop stops after the steps already due in this turn of
-    # it, and each of those dies at its next port call or Telegram call,
-    # this one at once.
+def frozen(loop: asyncio.AbstractEventLoop) -> Callable[[], Coroutine[Any, Any, None]]:
+    """Give the kill of a process on `loop`, for a call that waits.
+
+    The loop stops after the steps already due in this turn of it, and
+    each of those dies at its next port call or Telegram call, this one at
+    once.
+    """
+
     async def die() -> None:
         loop.stop()
         await loop.create_future()
@@ -548,9 +552,9 @@ def _frozen(loop: asyncio.AbstractEventLoop) -> Callable[[], Coroutine[Any, Any,
     return die
 
 
-def _frozen_at_once(loop: asyncio.AbstractEventLoop) -> Callable[[], None]:
-    # The kill at a call that does not wait: the loop stops as above, and
-    # this task dies at once, since it cannot wait.
+def frozen_at_once(loop: asyncio.AbstractEventLoop) -> Callable[[], None]:
+    """Give the kill at a call that does not wait: the loop stops, this task dies."""
+
     def die() -> None:
         loop.stop()
         raise Killed
@@ -597,7 +601,8 @@ def end_what_is_left(loop: asyncio.AbstractEventLoop) -> None:
     loop.run_until_complete(loop.shutdown_asyncgens())
 
 
-def _end_where_waiting(loop: asyncio.AbstractEventLoop) -> None:
+def end_where_waiting(loop: asyncio.AbstractEventLoop) -> None:
+    """End each task of a killed process where it waits, as its death would."""
     # Each task of a killed process ends where it waits. `Killed` is thrown
     # in at each wait it reaches on its way out, so code in a `finally` or
     # an `__aexit__` runs only up to its first wait, and any port it calls
@@ -732,7 +737,8 @@ class _Tracked:
             tools.gone()
 
 
-def _check_unlocked(store: Path) -> None:
+def check_unlocked(store: Path) -> None:
+    """Fail when the store is still locked, as no process holds it once it ended."""
     held = lock_store(store)
     assert held is not None, "the process left the store locked"
     os.close(held)

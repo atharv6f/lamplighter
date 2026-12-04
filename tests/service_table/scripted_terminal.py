@@ -112,6 +112,24 @@ async def attach(
     Gives the connection and its `attached` frame, or None when the service
     is not there or ends the connection first, as it does when it stops.
     """
+    reached = await say_hello(connect, session_id)
+    if reached is None:
+        return None
+    # Your own session and a job's are neither on Telegram nor attached
+    # elsewhere, so a refusal is the service going wrong.
+    assert reached[2].get("type") == "attached", (
+        f"the service refused you: {reached[2]}"
+    )
+    return reached
+
+
+async def say_hello(
+    connect: Connect, session_id: str | None
+) -> tuple[asyncio.StreamReader, asyncio.StreamWriter, Frame] | None:
+    """Ask to attach to `session_id`, and give the service's first answer, whatever.
+
+    Gives None when the service is not there or ends the connection first.
+    """
     try:
         reader, writer = await connect()
     except OSError:
@@ -126,9 +144,6 @@ async def attach(
     if first is None:
         writer.close()
         return None
-    # Your own session and a job's are neither on Telegram nor attached
-    # elsewhere, so a refusal is the service going wrong.
-    assert first.get("type") == "attached", f"the service refused you: {first}"
     return reader, writer, first
 
 

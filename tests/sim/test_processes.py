@@ -1,0 +1,209 @@
+"""A stretch's processes, each ended by a kill, a polite stop or safe mode."""
+
+import shutil
+from collections.abc import Awaitable, Callable, Sequence
+from datetime import timedelta
+from pathlib import Path
+
+import pytest
+
+from tests.faults.hook import FaultHook, Passed, Point
+from tests.faults.plan import Fault, FaultPlan, Side, draw_plan
+from tests.sim import simulate
+from tests.sim.made_up_stretches import HOUR_S, asking, new_root
+from tests.sim.outside import Ending, Outside, deadline, new_outside
+from tests.sim.simulate import RESTART_S, run_calm, stretch_problems
+from tests.sim.stretch import CI_SEEDS, Stretch, draw_stretch
+
+# A kill's wait before the next start: a minute, so the starts of a test
+# with many kills come close together.
+DELAY_S = 60.0
+
+
+def _stretch() -> Stretch:
+    return asking([("telegram", "book", "yes"), ("terminal", "post", "yes")])
+
+
+def _calls(root: Path) -> list[str]:
+    # The call of each write of the stretch's calm run, in order.
+    outside = new_outside(_stretch(), root / "calm")
+    run_calm(outside)
+    return [passed.call for passed in outside.passed]
+
+
+def _run(root: Path, faults: tuple[Fault, ...]) -> Outside:
+    outside = new_outside(_stretch(), root / "faults")
+    simulate.simulate(outside, FaultPlan(1, faults))
+    assert stretch_problems(outside) == []
+    return outside
+
+
+@pytest.mark.parametrize("side", ["before", "after"])
+def test_a_kill_ends_its_process_at_its_write(
+    root: Path, side: Side, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    armed: list[list[Point]] = []
+
+    class Armed(FaultHook):
+        # The hook, telling which kills each process was given.
+        def __init__(
+            self,
+            passed: list[Passed],
+            kills: Sequence[Point],
+            die: Callable[[], Awaitable[None]],
+            die_at_once: Callable[[], None],
+        ) -> None:
+            armed.append(list(kills))
+            super().__init__(passed, kills, die, die_at_once)
+
+    monkeypatch.setattr(simulate, "FaultHook", Armed)
+    calls = _calls(root)
+    # A write in the middle of the run, so the next process has work left.
+    number = len(calls) // 2
+    kill = Fault("kill", number, side, calls[number - 1], DELAY_S)
+    outside = _run(root, (kill,))
+    assert outside.endings == ["killed", "quiet"]
+    # The calm run's process, the killed one, and the one after it.
+    assert armed == [[], [(number, side)], []]
+    # The write the process died at is the planned one, counted as the
+    # calm run counts, and the next process went on past it.
+    assert outside.passed[number - 1].call == calls[number - 1]
+    assert len(outside.passed) > number
+    assert outside.down_s == DELAY_S
+
+
+def test_a_polite_stop_ends_its_process_at_its_time(root: Path) -> None:
+    stop = Fault("stop", 3 * HOUR_S)
+    outside = _run(root, (stop,))
+    assert outside.endings == ["stopped", "quiet"]
+    assert outside.down_s == RESTART_S
+
+
+def test_a_kill_already_passed_is_not_met(root: Path) -> None:
+    # The second kill is at the same write, after it: the first process
+    # died before it, and the next counts on past it. The third is later.
+    calls = _calls(root)
+    number = len(calls) // 2
+    kills = (
+        Fault("kill", number, "before", calls[number - 1], DELAY_S),
+        Fault("kill", number, "after", calls[number - 1], DELAY_S),
+        Fault("kill", number + 5, "after", calls[number + 4], DELAY_S),
+    )
+    # The kill after it still comes.
+    assert _run(root, kills).endings == ["killed", "killed", "quiet"]
+
+
+def test_a_stop_while_the_service_is_down_is_not_met(root: Path) -> None:
+    calls = _calls(root)
+    # The first writes come with your first message, two hours on. The kill
+    # there keeps the service down for two hours, past the stop's time.
+    kill = Fault("kill", 3, "after", calls[2], 2 * HOUR_S)
+    stop = Fault("stop", 3 * HOUR_S)
+    assert _run(root, (kill, stop)).endings == ["killed", "quiet"]
+
+
+def test_a_kill_in_a_polite_stop_ends_its_process_as_killed(root: Path) -> None:
+    # The stop comes before your first message, and the service's stop
+    # passes the kill's write on its way out: the process died all the same.
+    calls = _calls(root)
+    kill = Fault("kill", 3, "after", calls[2], DELAY_S)
+    stop = Fault("stop", 1.5 * HOUR_S)
+    outside = _run(root, (kill, stop))
+    assert outside.endings == ["killed", "quiet"]
+    assert outside.down_s == DELAY_S
+
+
+def test_the_deadline_moves_on_by_the_time_the_service_was_down(root: Path) -> None:
+    outside = new_outside(_stretch(), root)
+    before = deadline(outside)
+    outside.down_s = 2 * HOUR_S
+    assert deadline(outside) == before + timedelta(hours=2)
+
+
+def test_starts_close_together_are_resumed_from_safe_mode(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The first process works until your first message, two hours on, and
+    # by then has cleared its start as settled. Each next one dies at its
+    # first write, the message again, so three start a minute apart and
+    # the one after them is in safe mode, which takes your message again
+    # and answers with its notice. You type `service resume` five minutes
+    # on, while those starts still count, so only the resume's emptying of
+    # them lets the process after it do the stretch's work.
+    wait = 5 * 60.0
+    monkeypatch.setattr(simulate, "RESUME_S", (wait, wait))
+    lasted: list[float] = []
+    real = simulate.run_process
+
+    def timed(outside: Outside, kill: Fault | None, stop: Fault | None) -> Ending:
+        began = outside.clock.monotonic()
+        ending = real(outside, kill, stop)
+        lasted.append(outside.clock.monotonic() - began)
+        return ending
+
+    monkeypatch.setattr(simulate, "run_process", timed)
+    calls = _calls(root)
+    kills = tuple(
+        Fault("kill", number, "after", calls[number - 1], DELAY_S)
+        for number in (1, 2, 3, 4)
+    )
+    outside = _run(root, kills)
+    assert outside.endings == ["killed"] * 4 + ["resumed", "quiet"]
+    assert not outside.safe
+    # The service stays up in safe mode until you resume it.
+    assert lasted[-2] >= wait
+    assert outside.down_s == 4 * DELAY_S + RESTART_S
+
+
+def test_safe_mode_seen_by_an_earlier_process_does_not_end_the_next(
+    root: Path,
+) -> None:
+    outside = new_outside(_stretch(), root)
+    outside.safe = True
+    run_calm(outside)
+    assert outside.endings == ["quiet"]
+    assert stretch_problems(outside) == []
+
+
+def test_quiet_seen_by_a_killed_process_is_not_kept(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The first process is quiet, then dies at the last write of its polite
+    # stop. The next never is, so the run must end as stuck.
+    real = simulate.is_quiet
+
+    def first_only(outside: Outside) -> bool:
+        return real(outside) if not outside.endings else False
+
+    monkeypatch.setattr(simulate, "is_quiet", first_only)
+    calls = _calls(root)
+    kill = Fault("kill", len(calls), "after", calls[-1], DELAY_S)
+    outside = new_outside(_stretch(), root / "faults")
+    simulate.simulate(outside, FaultPlan(1, (kill,)))
+    assert outside.endings == ["killed", "deadline"]
+    assert "went_quiet: work was left at the deadline" in stretch_problems(outside)
+
+
+@pytest.mark.sim
+def test_the_drawn_kills_and_stops_break_no_rule(
+    request: pytest.FixtureRequest,
+) -> None:
+    # Each seed's plan is drawn over the writes of its calm run, as the
+    # simulation draws it, and only its kills and stops are met here. CI
+    # splits the seeds with `--part`.
+    index, count = (int(n) for n in str(request.config.getoption("--part")).split("/"))
+    wrong: list[str] = []
+    for seed in range(index, CI_SEEDS, count):
+        stretch = draw_stretch(seed)
+        calm = new_outside(stretch, new_root())
+        run_calm(calm)
+        shutil.rmtree(calm.root)
+        plan = draw_plan(seed, stretch, [passed.call for passed in calm.passed])
+        ends = tuple(fault for fault in plan.faults if fault.kind in ("kill", "stop"))
+        if not ends:
+            continue
+        outside = new_outside(stretch, new_root())
+        simulate.simulate(outside, FaultPlan(seed, ends))
+        wrong += [f"seed {seed}: {line}" for line in stretch_problems(outside)]
+        shutil.rmtree(outside.root)
+    assert wrong == []
