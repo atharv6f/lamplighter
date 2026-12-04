@@ -49,9 +49,11 @@ class RepoRemote(Protocol):
       environment or a file. The helper gives it for `https` to
       `github.com` alone.
     - No method raises for an expected failure: `needs_user` when the
-      sign-in is missing or refused, `invalid_input` for a repository,
-      pull request, branch or commit that is not there, `unavailable`
-      for the network.
+      sign-in is missing or refused, `invalid_input` for a repository
+      with no remote, or a pull request, branch or commit that is not
+      there, `denied` when the remote refuses a push it was sent, as a
+      rule of the repository does, and `unavailable` for the network. A
+      push that may have reached the remote says so in its effect.
     """
 
     async def fetch_pull(

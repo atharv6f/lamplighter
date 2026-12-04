@@ -42,13 +42,16 @@ async def run_own(
     source: str,
     stdin: bytes | None = None,
     cwd: str | None = None,
+    pass_fds: Sequence[int] = (),
 ) -> ProcessEnd | Failure:
     """Run `argv` to its end, and give how it ended.
 
-    A program that cannot start, or runs past `seconds`, is `unavailable`,
-    with `what` naming it and `source` the adapter that ran it. A run past
-    its time or cancelled is stopped before the call returns or the cancel
-    goes on, even when a second cancel comes while it is stopped.
+    The program inherits the descriptors in `pass_fds`, and no other but
+    its three streams. A program that cannot start, or runs past
+    `seconds`, is `unavailable`, with `what` naming it and `source` the
+    adapter that ran it. A run past its time or cancelled is stopped
+    before the call returns or the cancel goes on, even when a second
+    cancel comes while it is stopped.
     """
     try:
         process = await asyncio.create_subprocess_exec(
@@ -59,6 +62,7 @@ async def run_own(
             env=dict(env),
             cwd=cwd,
             start_new_session=True,
+            pass_fds=tuple(pass_fds),
         )
     except OSError as error:
         return _unavailable(f"{what} could not be started: {error.strerror}.", source)

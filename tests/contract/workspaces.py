@@ -18,7 +18,7 @@ from tests.workspace_kit import CODE_RULES
 GIT = shutil.which("git") or "/usr/bin/git"
 UV = shutil.which("uv") or "/opt/homebrew/bin/uv"
 # The made-up commits' author and dates, so a source is the same each time.
-_MADE_UP = {
+MADE_UP = {
     "GIT_CONFIG_NOSYSTEM": "1",
     "GIT_CONFIG_GLOBAL": "/dev/null",
     "GIT_AUTHOR_NAME": "Sam Example",
@@ -102,7 +102,7 @@ def made_up_source(folder: Path, repo: MadeUpRepo) -> None:
 
 
 def _git(folder: Path, *args: str) -> None:
-    subprocess.run([GIT, *args], cwd=folder, env=_MADE_UP, check=True)
+    subprocess.run([GIT, *args], cwd=folder, env=MADE_UP, check=True)
 
 
 def tree_hash(folder: Path) -> str:
@@ -128,7 +128,7 @@ def _git_kind(root: Path, repos: Mapping[str, MadeUpRepo]) -> WorkspaceKind:
 
     processes = FakeWallProcesses()
     workspace = GitWorkspace(
-        str(root), settings, GIT, UV, _MADE_UP["PATH"], walls, processes
+        str(root), settings, GIT, UV, MADE_UP["PATH"], walls, processes
     )
 
     def leave_undying(workspace_id: str) -> None:

@@ -22,7 +22,7 @@ from lamplighter.adapters.file_lock import held
 from lamplighter.adapters.git_workspace import uv_env
 from lamplighter.adapters.git_workspace.command_end import ended
 from lamplighter.adapters.remove_tree import remove_tree
-from lamplighter.adapters.stage import make_stage, stage_lock, stage_path
+from lamplighter.adapters.stage import make_root, make_stage, stage_lock, stage_path
 from lamplighter.adapters.stage_git import OPTIONS, ProcessEnd, StageGit
 from lamplighter.adapters.uv_offline import cache_lock, clone, sync_command
 from lamplighter.adapters.wall_files import Unread, read_regular
@@ -976,10 +976,8 @@ class GitWorkspace:
     # Places, records and git.
 
     def _make_folders(self) -> None:
-        # Yours alone: a copy may hold what your repositories keep private.
-        self._root.mkdir(mode=0o700, parents=True, exist_ok=True)
-        self._root.chmod(0o700)
-        folders = ("records", "repos", "copies", "scratch", "walls", "cache")
+        make_root(str(self._root))
+        folders = ("records", "copies", "scratch", "walls", "cache")
         for name in (*folders, "home-git"):
             (self._root / name).mkdir(exist_ok=True)
 

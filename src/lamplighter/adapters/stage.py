@@ -12,6 +12,15 @@ from lamplighter.adapters.stage_git import StageGit
 from lamplighter.ports import Failure
 
 
+def make_root(root: str) -> None:
+    """Make the copies' folder `root`, yours alone, with its folder of stages."""
+    # Yours alone: a copy or a stage may hold what your repositories keep
+    # private.
+    os.makedirs(root, mode=0o700, exist_ok=True)
+    os.chmod(root, 0o700)
+    os.makedirs(os.path.join(root, "repos"), exist_ok=True)
+
+
 def stage_path(root: str, repo: str) -> str:
     """Give the stage of `repo` under the copies' folder `root`."""
     return os.path.join(root, "repos", f"{repo}.git")

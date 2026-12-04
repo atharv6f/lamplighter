@@ -1,38 +1,20 @@
 """The promises of the repository remote port, on every adapter."""
 
 import asyncio
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
+from pathlib import Path
 
 import pytest
 
-from lamplighter.adapters.in_memory import InMemoryRepoRemote, MadeUpPull, MadeUpRepo
 from lamplighter.ports import Failure, PullHeads, RepoRemote
-from tests.workspace_kit import SHOP_DISCOUNT, SHOP_MAIN
+from tests.contract.remotes import FORK, KINDS, OWN, RemoteMaker
 
-# A fork's change, which only a pull request brings.
-SHOP_FORK = {**SHOP_MAIN, "shop/tax.py": b"RATE = 0.2\n"}
-OWN, FORK = 4, 7
 ONE, TWO = "w" + "1" * 16, "w" + "2" * 16
 
-# Makes a remote of the made-up shop, signed in or not.
-type RemoteMaker = Callable[[bool], RepoRemote]
 
-
-def fake(signed_in: bool) -> RepoRemote:
-    repo = MadeUpRepo(
-        branches={"main": SHOP_MAIN, "discount": SHOP_DISCOUNT, "fork-7": SHOP_FORK}
-    )
-    pulls = {
-        OWN: MadeUpPull("discount", own=True),
-        FORK: MadeUpPull("fork-7", own=False),
-    }
-    return InMemoryRepoRemote({"shop": repo}, {"shop": pulls}, signed_in)
-
-
-@pytest.fixture(params=[fake], ids=["fake"])
-def remote_of(request: pytest.FixtureRequest) -> RemoteMaker:
-    maker: RemoteMaker = request.param
-    return maker
+@pytest.fixture(params=list(KINDS.values()), ids=list(KINDS))
+def remote_of(request: pytest.FixtureRequest, tmp_path: Path) -> RemoteMaker:
+    return request.param(tmp_path)
 
 
 def tips(remote: RepoRemote) -> Mapping[str, str]:
@@ -98,6 +80,18 @@ def test_a_pull_request_or_branch_not_there_is_invalid_input(
     assert failure_kind(missing) == "invalid_input"
 
 
+def test_a_base_branch_that_is_no_branch_name_is_invalid_input(
+    remote_of: RemoteMaker,
+) -> None:
+    remote = remote_of(True)
+    before = tips(remote)
+    # Each would be a refspec of its own making if it reached a fetch.
+    for name in ("main:refs/heads/taken", "*", ""):
+        outcome = asyncio.run(remote.fetch_pull("shop", OWN, name, ONE))
+        assert failure_kind(outcome) == "invalid_input", name
+    assert tips(remote) == before
+
+
 def test_a_repository_not_there_is_invalid_input(remote_of: RemoteMaker) -> None:
     remote = remote_of(True)
     commit = pulled(remote, OWN).head
@@ -142,9 +136,12 @@ def test_a_push_of_a_commit_the_stage_lacks_is_invalid_and_pushes_nothing(
     remote_of: RemoteMaker,
 ) -> None:
     remote = remote_of(True)
+    head = pulled(remote, OWN).head
     before = tips(remote)
-    # Not a commit at all, a branch's name, and a commit id nothing has.
-    for commit in ("", "main", "f" * 40):
+    # Not a commit at all, a branch's name, a commit id nothing has, and
+    # two names the stage would know: a short id and the fetched ref.
+    names = ("", "main", "f" * 40, head[:12], f"refs/lamplighter/pulls/{ONE}")
+    for commit in names:
         outcome = asyncio.run(remote.push("shop", commit, ONE))
         assert failure_kind(outcome) == "invalid_input", commit
     assert tips(remote) == before

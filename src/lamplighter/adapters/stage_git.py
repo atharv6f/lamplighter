@@ -3,9 +3,11 @@
 The git workspace and the repository remote both run git on the stage,
 and nothing else makes a call of git outside a wall. Every call reads no config but
 the repository's own, runs no hook, no fsmonitor and no attribute file,
-and reaches only paths on this Mac.
+and reaches only paths on this Mac. The remote's calls alone also reach
+`https`, with the harness's credential helper as the only one.
 """
 
+import shlex
 from collections.abc import Sequence
 
 from lamplighter.adapters.own_process import ProcessEnd, run_own
@@ -71,9 +73,41 @@ class StageGit:
         before the method returns or the cancel goes on, even when a
         second cancel comes while it is stopped.
         """
+        return await self._run(git_dir, OPTIONS, args, stdin, ())
+
+    async def run_reaching_github(
+        self, git_dir: str, args: Sequence[str], helper: Sequence[str], token_fd: int
+    ) -> ProcessEnd | Failure:
+        """Run as `run` does, and let git reach `https` with `helper` alone.
+
+        `helper` is the credential helper's program and its arguments.
+        Git runs it through a shell, so each is quoted, and an empty
+        helper first clears any other. `token_fd` is passed down to git,
+        and from git to the helper, which reads the sign-in from it.
+        """
+        command = "!" + shlex.join(helper)
+        options = (
+            *OPTIONS,
+            "-c",
+            "protocol.https.allow=always",
+            "-c",
+            "credential.helper=",
+            "-c",
+            f"credential.helper={command}",
+        )
+        return await self._run(git_dir, options, args, None, (token_fd,))
+
+    async def _run(
+        self,
+        git_dir: str,
+        options: Sequence[str],
+        args: Sequence[str],
+        stdin: bytes | None,
+        pass_fds: Sequence[int],
+    ) -> ProcessEnd | Failure:
         if "-c" in args:
             raise ValueError("a call of the stage's git may set no option of its own")
-        argv = [self._git, f"--git-dir={git_dir}", *OPTIONS, *args]
+        argv = [self._git, f"--git-dir={git_dir}", *options, *args]
         return await run_own(
             argv,
             self._env,
@@ -81,4 +115,5 @@ class StageGit:
             f"git {args[0]}",
             stdin=stdin,
             source=self.source,
+            pass_fds=pass_fds,
         )
