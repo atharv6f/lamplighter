@@ -63,9 +63,9 @@ jobs:
       - run: uv run pytest -q --split "${{ matrix.split }}/3"
 
   # The wall needs macOS's sandbox-exec, so its tests run on a Mac. It asks
-  # for its Mac at once and on every run: the Macs are few, a job that
-  # asked after `changes` was passed over by later runs for 16 minutes and
-  # more, and only a pull request of docs alone could go without it.
+  # for its Mac at once and on every run: GitHub's Macs are few, a job can
+  # wait a long time for one, and only a pull request of docs alone could
+  # go without it.
   wall:
     runs-on: macos-latest
     # The Python that uv downloads for macOS links an SQLite older than the
