@@ -78,7 +78,8 @@ def test_the_report_takes_the_rows_due_that_day_in_utc() -> None:
     assert asyncio.run(ledger.record_tick(rows, {}, ())) is None
     lines = report(ledger)
     assert not isinstance(lines, Failure)
-    assert lines[-2:] == ["Jobs:", "  running: 2"]
+    # The memory section comes last, after the jobs.
+    assert lines[-3:] == ["Jobs:", "  running: 2", "Memory: none"]
     # The log's part comes first, whole.
     assert lines[0] == "Day 2026-11-26, 00:00 to 24:00 UTC"
 

@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from lamplighter.core.event_types import MODEL_RESPONSE, REPLY_READY
 from lamplighter.core.memory_tools import RECALL
 from lamplighter.core.reply import Reply
+from lamplighter.core.reply_footer import without_footer
 from lamplighter.core.reply_shape import is_whole, tool_calls
 from lamplighter.ports import Event, from_stored
 
@@ -14,9 +15,10 @@ from lamplighter.ports import Event, from_stored
 class ProbeAnswer:
     """The text of the session's last reply, and each recall call the model made.
 
-    `reply` is empty when no reply was made. `queries` holds the query of
-    each recall call in the order the model made them, and `recall_calls`
-    counts them all, one whose query was not text included.
+    `reply` is empty when no reply was made, and holds no footer.
+    `queries` holds the query of each recall call in the order the model
+    made them, and `recall_calls` counts them all, one whose query was not
+    text included.
     """
 
     reply: str
@@ -32,7 +34,8 @@ def probe_answer(events: Iterable[Event]) -> ProbeAnswer:
     for event in events:
         if event.type == REPLY_READY:
             text = event.payload.get("text")
-            reply = text if isinstance(text, str) else ""
+            # A probe grades the model's words, not the footer under them.
+            reply = without_footer(text) if isinstance(text, str) else ""
         elif event.type == MODEL_RESPONSE:
             saved = from_stored(Reply, event.payload)
             # Only a whole reply's calls are run, so only they are counted.
