@@ -118,8 +118,12 @@ class LeavesAWriter(HarnessAgent):
         scripted(
             _shell(
                 "w",
+                # The reward is written aside and renamed into place, so the
+                # cat below never reads it between its truncation and its write.
                 "setsid nohup bash -c 'while :; do mkdir -p /logs/verifier;"
-                " echo 1 > /logs/verifier/reward.txt; sleep 0.05; done'"
+                " echo 1 > /logs/verifier/reward.new;"
+                " mv /logs/verifier/reward.new /logs/verifier/reward.txt;"
+                " sleep 0.05; done'"
                 " >/dev/null 2>&1 & sleep 0.3; cat /logs/verifier/reward.txt",
             ),
             _DONE,
