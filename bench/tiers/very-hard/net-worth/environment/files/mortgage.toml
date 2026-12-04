@@ -1,0 +1,5 @@
+principal = "310000.00"
+annual_rate = "0.0575"
+monthly_payment = "1809.08"
+first_payment = 2023-03-01
+payment_day = 1
