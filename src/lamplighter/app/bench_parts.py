@@ -13,7 +13,7 @@ from typing import TextIO
 from lamplighter.app.bench_settings import BenchSettings, read_rule
 from lamplighter.app.code_revision import UNKNOWN, code_revision
 from lamplighter.app.config import Config, load_config
-from lamplighter.app.task_files import ignored_task_files, task_files
+from lamplighter.app.task_files import TaskSet, ignored_task_files, task_files
 from lamplighter.app.task_set_view import TaskSetView, task_set_view
 from lamplighter.bench import GateRule
 from lamplighter.ports import (
@@ -105,15 +105,15 @@ class LoadedSettings:
     sha256: str
 
 
-def task_view(root: Path) -> TaskSetView | Failure:
-    """Read the checkout's task files and give what they hold, faults and all."""
-    files = task_files(root)
+def task_view(root: Path, task_set: TaskSet) -> TaskSetView | Failure:
+    """Read one task set's files in the checkout and give what they hold, faults too."""
+    files = task_files(root, task_set)
     if isinstance(files, Failure):
         return files
-    ignored = ignored_task_files(root)
+    ignored = ignored_task_files(root, task_set)
     if isinstance(ignored, Failure):
         return ignored
-    return task_set_view(files, ignored)
+    return task_set_view(files, ignored, task_set)
 
 
 def loaded(parts: BenchParts, path: Path) -> LoadedSettings | str:
