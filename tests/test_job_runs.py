@@ -85,6 +85,8 @@ def test_the_brief_goes_in_with_a_first_line_saying_nobody_is_watching() -> None
     )
     on_time = job_inbound(dataclasses.replace(row, mode="on_time"))
     assert "run at 22:50 on time." in on_time.text
+    one_hour = job_inbound(row_of("wait_hours = 1"))
+    assert one_hour.text.endswith(" waits up to 1 hour.]\nRead my made-up notes.")
 
 
 def test_a_private_job_s_brief_is_private() -> None:
