@@ -39,7 +39,7 @@ def test_the_task_set_has_no_fault_and_six_groups_of_five() -> None:
     assert Counter(view.groups.values()) == {group: 5 for group in GROUPS}
 
 
-@pytest.mark.parametrize("tier", ["easy", "moderate"])
+@pytest.mark.parametrize("tier", ["easy", "moderate", "hard"])
 def test_a_written_tier_has_five_tasks_and_no_fault(tier: str) -> None:
     view = task_view(REPO_ROOT, TASK_SETS[tier])
     assert isinstance(view, TaskSetView)
