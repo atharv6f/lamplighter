@@ -220,3 +220,24 @@ def test_a_message_left_with_no_content_is_not_sent() -> None:
         "And now?",
     ]
     assert "cache_control" not in json.dumps(messages)
+
+
+def test_back_to_back_user_texts_go_as_one_block_with_a_blank_line_between() -> None:
+    # The API would run two text blocks together, "one" and "two" as "onetwo".
+    result = ToolResultPart(call_id="call_1", text="done", is_error=False)
+    sent = Message(
+        role="user",
+        parts=(result, TextPart(text="one"), TextPart(text="two")),
+    )
+    request = dataclasses.replace(SMALL, messages=(sent,))
+    content = body(request)["messages"][0]["content"]
+    assert [block["type"] for block in content] == ["tool_result", "text"]
+    assert content[1]["text"] == "one\n\ntwo"
+
+
+def test_the_model_s_own_text_blocks_go_back_as_they_came() -> None:
+    blocks = body(with_parts(TextPart(text="one"), TextPart(text="two")))
+    assert blocks["messages"][1]["content"] == [
+        {"type": "text", "text": "one"},
+        {"type": "text", "text": "two"},
+    ]

@@ -1,0 +1,6 @@
+Clock checks against the time server, the evening before the outage:
+
+gateway   on time
+orders    0.4 seconds fast
+payments  1.8 seconds slow
+db        0.7 seconds slow

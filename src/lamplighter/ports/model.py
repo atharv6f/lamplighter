@@ -158,7 +158,8 @@ class UsageEvent:
 class StopEvent:
     """The reply is complete.
 
-    `provider_reason` keeps the provider's own word for the log.
+    `provider_reason` keeps the provider's own word for the log, with the
+    category of a refusal after it in brackets when the provider gives one.
     `model_reported` is the model name the server gave. `skipped` counts the
     wire events the adapter did not know and passed over.
     """

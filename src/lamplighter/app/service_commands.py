@@ -83,6 +83,17 @@ class LocalModel:
     weights: Path
 
 
+def not_loaded(instance: Instance) -> str:
+    """Give the refusal of a restart when launchd does not hold the service."""
+    return (
+        "The service is not loaded, so there was nothing to restart."
+        f" {command_of(instance)} service start starts it."
+    )
+
+
+NOT_LOADED = not_loaded("main")
+
+
 def local_model(
     config: Config, settings: Path, name: str, weights: Path
 ) -> LocalModel | str:
@@ -301,10 +312,17 @@ def restart(mac: Mac) -> int:
     """Kill the service and start it again at once."""
     # The kill is the service's polite stop, which launchd may wait for.
     line = kickstart_line(mac.uid, unit(mac.instance, "service"))
-    if not _ran(mac, line, seconds=BOOTOUT_S):
+    ran = mac.run(line, None, BOOTOUT_S)
+    if ran.status == 0:
+        mac.out.write("The service was started again.\n")
+        return 0
+    # launchd answers a kill of an agent it does not hold with a bare status
+    # number, so the plain reason is given instead.
+    if not _is_loaded(mac, "service"):
+        mac.err.write(f"{not_loaded(mac.instance)}\n")
         return 1
-    mac.out.write("The service was started again.\n")
-    return 0
+    _said_failed(mac, line, ran, BOOTOUT_S)
+    return 1
 
 
 def status(mac: Mac, store: Path, answered: str | None) -> int:

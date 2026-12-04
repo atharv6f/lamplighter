@@ -35,9 +35,37 @@ cache_read = 200_000
 cache_write = 5_000_000
 output = 20_000_000
 
+# The model on this Mac, served on 127.0.0.1 by scripts/local_model.sh.
+# The bake-off chose it on 3 December 2026: llama.cpp b12835 with
+# Qwen3.6-35B-A3B at Q4_K_M, from lmstudio-community's GGUF files. The
+# weights are the file whose hash is below; the start script refuses others.
+[[models]]
+name = "local"
+adapter = "openai_chat"
+model = "local"
+base_url = "http://127.0.0.1:9931"
+window = 65_536
+max_output = 16_000
+tool_calls = true
+cache_hints = 0
+count_error_permille = 0
+concurrent_requests = 2
+weights_sha256 = "4ac6a06bce551257267f49ad2226f8671a22519ccc1a4dde9d5b433d1f2a410d"
+server = "llama.cpp b12835"
+server_dir = "~/lamplighter-models/llama.cpp-b12835"
+count = "llama_cpp"
+call_markers = ["<tool_call>", "<function="]
+
 # The rule table. The first route whose `when` holds is the run's, and the
 # last must hold always. Each route lists its models weakest first: a run
 # starts as low as it can and moves up only when the model struggles.
+# A private session's calls stay on this Mac. If no model here can take
+# one, the run stops and says so; it never moves to the frontier model.
+[[routes]]
+id = "private"
+when = "private"
+models = ["local"]
+
 [[routes]]
 id = "default"
 when = "always"
@@ -155,7 +183,8 @@ result_permille = 250
 # The most your older messages may take of the room in the pinned part.
 pinned_user_permille = 125
 # The most a summary may be, in tokens. It is also cut to an eighth of the
-# room, and to run.model_max_output.
+# room. The summary call asks for that length in words, and is given
+# run.model_max_output to write it in, since its reasoning counts too.
 summary_max_output = 8_000
 # The fewest bytes a token is taken to cover, for text whose count is not
 # known yet. Anthropic puts its tokenizer at about 2.5 characters a token,

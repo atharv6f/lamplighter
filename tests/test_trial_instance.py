@@ -20,6 +20,7 @@ from lamplighter.app import main as main_module
 from lamplighter.app.code_revision import REPO_ROOT
 from lamplighter.app.config import load_config
 from lamplighter.app.launchd import (
+    Ran,
     agent_plist,
     label,
     plist_path,
@@ -34,6 +35,7 @@ from lamplighter.app.service_commands import (
     install_trial,
     installed_clone,
     main_store,
+    not_loaded,
     restart,
     resume,
     start,
@@ -636,3 +638,16 @@ def test_pairing_the_trial_while_it_runs_says_how_to_stop_the_trial(
     finally:
         os.close(held)
     assert errors.getvalue() == f"{service_running('trial')}\n"
+
+
+def test_a_restart_of_the_trial_not_loaded_says_how_to_start_the_trial(
+    scene: Scene,
+) -> None:
+    scene.launchd.refused["launchctl kickstart"] = Ran(113, "Made-up: no such.")
+    assert restart(scene.mac()) == 1
+    assert scene.err.getvalue() == f"{not_loaded('trial')}\n"
+    assert not_loaded("trial") == (
+        "The service is not loaded, so there was nothing to restart."
+        " lamplighter --config ~/lamplighter-service/trial.toml service start"
+        " starts it."
+    )
