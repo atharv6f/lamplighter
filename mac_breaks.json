@@ -1,0 +1,72 @@
+{
+ "root": ".",
+ "breaks": [
+  {
+   "name": "no kill",
+   "file": "src/lamplighter/adapters/seatbelt/wall_processes.py",
+   "old": "        os.kill(pid, signal.SIGKILL)\n",
+   "new": "        pass\n",
+   "tests": [
+    "tests/contract/test_wall_processes.py",
+    "-m",
+    "sandbox"
+   ]
+  },
+  {
+   "name": "sandboxed instead of folder check",
+   "file": "src/lamplighter/adapters/seatbelt/wall_processes.py",
+   "old": " and not _may_read(library, pid, folder)",
+   "new": " and library.sandbox_check(pid, None, 0x40000000) > 0",
+   "tests": [
+    "tests/contract/test_wall_processes.py",
+    "-m",
+    "sandbox"
+   ]
+  },
+  {
+   "name": "marker not resolved",
+   "file": "src/lamplighter/adapters/seatbelt/wall_processes.py",
+   "old": "path = os.path.realpath(marker).encode()",
+   "new": "path = marker.encode()",
+   "tests": [
+    "tests/contract/test_wall_processes.py",
+    "-m",
+    "sandbox"
+   ]
+  },
+  {
+   "name": "never gives up",
+   "file": "src/lamplighter/adapters/seatbelt/wall_processes.py",
+   "old": "            if self._clock.monotonic() >= deadline:",
+   "new": "            if False:",
+   "tests": [
+    "tests/contract/test_wall_processes.py",
+    "-m",
+    "sandbox"
+   ],
+   "timeout": 120
+  },
+  {
+   "name": "gives None with some left",
+   "file": "src/lamplighter/adapters/seatbelt/wall_processes.py",
+   "old": "                return _unavailable(\n                    f\"After",
+   "new": "                return None\n                return _unavailable(\n                    f\"After",
+   "tests": [
+    "tests/contract/test_wall_processes.py",
+    "-m",
+    "sandbox"
+   ]
+  },
+  {
+   "name": "unsandboxed children counted",
+   "file": "src/lamplighter/adapters/seatbelt/wall_processes.py",
+   "old": " and not _may_read(library, pid, folder)",
+   "new": " and (not _may_read(library, pid, folder) or __import__(\"subprocess\").run([\"ps\", \"-o\", \"ppid=\", \"-p\", str(pid)], capture_output=True, text=True).stdout.strip() == str(os.getpid()))",
+   "tests": [
+    "tests/contract/test_wall_processes.py",
+    "-m",
+    "sandbox"
+   ]
+  }
+ ]
+}
