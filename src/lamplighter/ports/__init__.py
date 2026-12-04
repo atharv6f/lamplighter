@@ -351,6 +351,7 @@ from lamplighter.ports.verdict import (
     verdict_problems,
 )
 from lamplighter.ports.visible_text import visible_text
+from lamplighter.ports.wall_processes import END_WITHIN_S, WallProcesses
 from lamplighter.ports.workspace import (
     ChangedFile,
     ChangeStatus,
@@ -383,6 +384,8 @@ from lamplighter.ports.workspace_rules import (
 )
 
 __all__ = [
+    "END_WITHIN_S",
+    "WallProcesses",
     "RepoEnv",
     "TestRules",
     "visible_text",

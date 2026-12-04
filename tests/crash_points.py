@@ -90,6 +90,8 @@ WRITES: tuple[Write, ...] = (
     Write("Workspace", "discard", "workspace", on_service_path=False),
     Write("Workspace", "mark_tainted", "workspace", on_service_path=False),
     Write("Workspace", "mark_private", "workspace", on_service_path=False),
+    # It kills processes, so a kill part way leaves some of them running.
+    Write("WallProcesses", "end", "wall_processes", on_service_path=False),
     # Each may refresh a sign-in and save the new tokens. The service asks
     # for a token at each connector call, and a job's start for a fresh one.
     Write("CredentialBroker", "token", "broker"),

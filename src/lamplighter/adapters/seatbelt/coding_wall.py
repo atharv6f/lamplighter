@@ -2,7 +2,8 @@
 
 A copy's protected files can be read and not changed, the tests may use
 the Mac's own addresses but for the ports the harness serves on, and a
-marker file only this wall may read lets the harness find its processes.
+marker file and its twin path, which only this wall may read, let the
+harness find its processes.
 """
 
 import os
@@ -43,7 +44,8 @@ def coding_rules(wall: CodingWall, roots: Sequence[str]) -> str:
     frozen path away, and a frozen file whose folder the copy lacks cannot
     be made by moving in a folder that holds it, or a link to one.
     """
-    lines = [f"(allow file-read* (literal {_string(wall.marker)}))"]
+    marker, twin = _string(wall.marker), _string(marker_twin(wall.marker))
+    lines = [f"(allow file-read* (literal {marker}) (literal {twin}))"]
     lines.extend(_frozen_rule(rule, roots[0]) for rule in wall.frozen)
     lines.extend(
         f"(deny file-write-create file-write-unlink (literal {_string(folder)}))"
@@ -52,6 +54,17 @@ def coding_rules(wall: CodingWall, roots: Sequence[str]) -> str:
     if wall.loopback is not None:
         lines.extend(_loopback_rules(wall.loopback))
     return "\n".join(lines)
+
+
+def marker_twin(marker: str) -> str:
+    """Give a second path beside the marker that only its wall may read.
+
+    The executor makes it, empty, before each command, since the sandbox's
+    check denies every process a path where no file is. An app given the
+    marker file alone, as through an Open panel, may read the marker but
+    not this file, so a process that may read both is behind the wall.
+    """
+    return f"{marker}.twin"
 
 
 def _frozen_rule(rule: FrozenPath, work: str) -> str:
