@@ -27,6 +27,8 @@ from lamplighter.ports import (
     WorkspaceRequest,
     frozen_set,
     is_above,
+    is_plain_python,
+    is_python_path,
     is_runner_name,
     is_under,
     name_key,
@@ -399,6 +401,12 @@ def _change(base: _Files, files: _Files, commit: str) -> Snapshot:
         diff_text=whole,
         diff_cut=cut,
         problem=None,
+        not_plain_python=tuple(
+            path
+            for path in (f.path for f in changed if f.status != "deleted")
+            if is_python_path(path)
+            and (files[path][0] == LINK_MODE or not is_plain_python(files[path][1]))
+        ),
     )
 
 
@@ -454,7 +462,7 @@ def _unfinished(workspace_id: str) -> WorkspaceInfo:
 
 
 def _refused(problem: str) -> Snapshot:
-    return Snapshot(None, None, (), 0, 0, "", False, problem)
+    return Snapshot(None, None, (), 0, 0, "", False, problem, ())
 
 
 def _conflict(message: str) -> Failure:

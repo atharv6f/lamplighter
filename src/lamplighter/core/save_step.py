@@ -20,7 +20,7 @@ from lamplighter.ports import (
 # The most changed files a `workspace_saved` lists. The totals count all.
 MOST_SAVED_FILES = 200
 DIFF_TYPE = "text/x-diff; charset=utf-8"
-_NO_SNAPSHOT = Snapshot(None, None, (), 0, 0, "", False, None)
+_NO_SNAPSHOT = Snapshot(None, None, (), 0, 0, "", False, None, ())
 _NO_WORKSPACE = Failure(
     kind="needs_user",
     effect="none",

@@ -274,6 +274,7 @@ def test_a_save_that_did_not_go_through_is_said_before_the_question(
         diff_text="",
         diff_cut=False,
         problem="Made up.",
+        not_plain_python=(),
     )
     workspace = SavedWorkspace(tmp_path, refused)
     served_link = Served(short_tmp)

@@ -50,7 +50,9 @@ HANDLE = WorkspaceHandle(
 IN_COPY = dataclasses.replace(SPEC, workspace=HANDLE, work_dir=COPY)
 # A save of a copy that nothing changed.
 SAVED = saved_payload(
-    HANDLE.workspace_id, Snapshot("c" * 40, "t" * 40, (), 0, 0, "", False, None), None
+    HANDLE.workspace_id,
+    Snapshot("c" * 40, "t" * 40, (), 0, 0, "", False, None, ()),
+    None,
 )
 
 

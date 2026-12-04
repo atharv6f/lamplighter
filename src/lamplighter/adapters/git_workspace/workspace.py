@@ -46,6 +46,8 @@ from lamplighter.ports import (
     WorkspaceRequest,
     frozen_set,
     is_above,
+    is_plain_python,
+    is_python_path,
     is_runner_name,
     is_under,
     protected_paths,
@@ -772,10 +774,11 @@ class GitWorkspace:
         assert not isinstance(raw, Failure) and not isinstance(counts, Failure)
         assert not isinstance(patch, Failure) and not isinstance(tree, Failure)
         changes = _raw_changes(raw.out)
-        sizes = await self._sizes(stage, [sha for _, _, sha in changes])
+        sizes = await self._sizes(stage, [sha for _, _, sha, _ in changes])
         if isinstance(sizes, Failure):
             return sizes
         lines = _numstat(counts.out)
+        ordered = sorted(changes, key=lambda c: c[0].encode())
         files = tuple(
             ChangedFile(
                 path=path,
@@ -784,8 +787,11 @@ class GitWorkspace:
                 removed=lines[path][1],
                 size=0 if status == "deleted" else sizes[sha],
             )
-            for path, status, sha in sorted(changes, key=lambda c: c[0].encode())
+            for path, status, sha, _ in ordered
         )
+        not_plain = await self._not_plain_python(stage, ordered)
+        if isinstance(not_plain, Failure):
+            return not_plain
         text, cut = _cut(patch.out)
         return Snapshot(
             commit=commit,
@@ -796,6 +802,25 @@ class GitWorkspace:
             diff_text=text,
             diff_cut=cut,
             problem=None,
+            not_plain_python=not_plain,
+        )
+
+    async def _not_plain_python(
+        self, stage: str, changes: Sequence[tuple[str, ChangeStatus, str, str]]
+    ) -> tuple[str, ...] | Failure:
+        """Give the Python files added or changed that are links or not plain Python."""
+        python = [
+            (path, sha, mode)
+            for path, status, sha, mode in changes
+            if status != "deleted" and is_python_path(path)
+        ]
+        blobs = await self._blobs(stage, [sha for _, sha, _ in python])
+        if isinstance(blobs, Failure):
+            return blobs
+        return tuple(
+            path
+            for path, sha, mode in python
+            if mode == LINK_MODE or not is_plain_python(blobs[sha])
         )
 
     async def _sizes(self, stage: str, shas: Sequence[str]) -> dict[str, int] | Failure:
@@ -1181,13 +1206,14 @@ def _batch(read: bytes) -> dict[str, bytes]:
     return found
 
 
-def _raw_changes(raw: bytes) -> list[tuple[str, ChangeStatus, str]]:
-    """Give each path `diff --raw -z` lists, its status and its new blob."""
+def _raw_changes(raw: bytes) -> list[tuple[str, ChangeStatus, str, str]]:
+    """Give each path `diff --raw -z` lists, its status, its new blob and mode."""
     parts = raw.split(b"\0")
-    changes: list[tuple[str, ChangeStatus, str]] = []
+    changes: list[tuple[str, ChangeStatus, str, str]] = []
     for at in range(0, len(parts) - 1, 2):
         fields = parts[at].decode().lstrip(":").split(" ")
-        changes.append((_text(parts[at + 1]), _STATUS[fields[4][0]], fields[3]))
+        status = _STATUS[fields[4][0]]
+        changes.append((_text(parts[at + 1]), status, fields[3], fields[1]))
     return changes
 
 
@@ -1348,7 +1374,7 @@ def _record_of(data: dict[str, object]) -> _Record:
 
 
 def _refused(problem: str) -> Snapshot:
-    return Snapshot(None, None, (), 0, 0, "", False, problem)
+    return Snapshot(None, None, (), 0, 0, "", False, problem, ())
 
 
 def _unknown(workspace_id: str) -> Failure:

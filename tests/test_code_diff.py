@@ -87,6 +87,7 @@ ONE_LINE = Snapshot(
     diff_text="+one line\n",
     diff_cut=False,
     problem=None,
+    not_plain_python=(),
 )
 
 

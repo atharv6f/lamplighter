@@ -250,7 +250,7 @@ def test_the_reply_s_footer_ends_with_the_undo_line(tmp_path: Path) -> None:
 def test_the_copy_s_line_comes_after_the_undo_line(tmp_path: Path) -> None:
     undo = undoing(tmp_path)
     earlier, reply_seq = answered_run(undo)
-    nothing = Snapshot("c" * 40, "t" * 40, (), 0, 0, "", False, None)
+    nothing = Snapshot("c" * 40, "t" * 40, (), 0, 0, "", False, None, ())
     undo.history.add("workspace_saved", saved_payload("w1", nothing, None))
     text = ended_text(undo, earlier, reply_seq)
 

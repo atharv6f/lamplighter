@@ -28,7 +28,7 @@ from lamplighter.ports import (
 from tests.run_history import CONFIG, History, call, unparsed
 
 # A save of a copy that nothing changed.
-NOTHING = Snapshot("c" * 40, "t" * 40, (), 0, 0, "", False, None)
+NOTHING = Snapshot("c" * 40, "t" * 40, (), 0, 0, "", False, None, ())
 
 
 def view(history: History) -> RunView:
@@ -660,7 +660,7 @@ def test_the_open_run_s_newest_save_is_its_saved_copy() -> None:
     history = History().start()
     history.add("workspace_saved", saved_payload("w1", NOTHING, None))
     added = ChangedFile(path="a.py", status="added", added=3, removed=0, size=9)
-    changed = Snapshot("d" * 40, "u" * 40, (added,), 3, 1, "", False, None)
+    changed = Snapshot("d" * 40, "u" * 40, (added,), 3, 1, "", False, None, ())
     history.add("workspace_saved", saved_payload("w1", changed, None))
     assert view(history).saved_copy == SavedCopy("w1", 1, 3, 1, None, None)
 

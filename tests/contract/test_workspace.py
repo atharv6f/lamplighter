@@ -137,6 +137,37 @@ def test_an_empty_file_added_gives_some_diff_text(workspace: Workspace) -> None:
     assert snapshot.diff_text != ""
 
 
+def test_a_save_lists_the_python_files_that_are_not_plain_utf8(
+    workspace: Workspace,
+) -> None:
+    handle = made(run(workspace.create(ONE, code_request(), NOW)))
+    edit(handle.folder, "shop/latin.py", b"# -*- coding: latin-1 -*-\nX = '\xe9'\n")
+    edit(handle.folder, "shop/bad.py", b"X = '\xff'\n")
+    edit(handle.folder, "shop/LOUD.PY", b"\xfe\n")
+    edit(handle.folder, "shop/fine.py", b"# coding: utf-8\nX = '\xc3\xa9'\n")
+    run_it = Path(handle.folder, "shop/run.py")
+    run_it.write_bytes(b"\xfd\n")
+    run_it.chmod(0o755)
+    # Python reads the file a link leads to, here one the diff shows as a
+    # text file, and a file that became a link is one too.
+    edit(handle.folder, "shop/notes.txt", b"# coding: utf-7\n")
+    os.symlink("notes.txt", Path(handle.folder, "shop/link.py"))
+    Path(handle.folder, "shop/prices.py").unlink()
+    os.symlink("fine.py", Path(handle.folder, "shop/prices.py"))
+    Path(handle.folder, "tests/test_prices.py").unlink()
+    snapshot = saved(run(workspace.diff(ONE, LATER)))
+    # Not a file that is not Python, or one deleted.
+    assert snapshot.not_plain_python == (
+        "shop/LOUD.PY",
+        "shop/bad.py",
+        "shop/latin.py",
+        "shop/link.py",
+        "shop/prices.py",
+        "shop/run.py",
+    )
+    assert run(workspace.newest(ONE)) == snapshot
+
+
 def test_newest_gives_the_last_save_and_changes_nothing(workspace: Workspace) -> None:
     handle = made(run(workspace.create(ONE, code_request(), NOW)))
     edit(handle.folder, "shop/tax.py", b"RATE = 0.2\n")

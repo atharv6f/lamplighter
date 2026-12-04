@@ -367,7 +367,7 @@ def changed(path: str) -> ChangedFile:
 def test_a_save_lists_200_files_in_the_order_of_their_bytes() -> None:
     paths = [f"f{n:03d}" for n in range(MOST_SAVED_FILES + 1)]
     files = tuple(changed(path) for path in reversed(["Z", "a", *paths]))
-    snapshot = Snapshot("c" * 40, "t" * 40, files, 203, 0, "", False, None)
+    snapshot = Snapshot("c" * 40, "t" * 40, files, 203, 0, "", False, None, ())
     payload = saved_payload(ONE, snapshot, None)
     files = payload["files"]
     assert isinstance(files, list)
@@ -385,7 +385,7 @@ def test_a_save_orders_paths_by_their_bytes_and_not_their_code_points() -> None:
     not_utf8 = b"\xff.txt".decode("utf-8", "surrogateescape")
     private_use = "\ue000.txt"
     files = (changed(not_utf8), changed(private_use))
-    snapshot = Snapshot("c" * 40, "t" * 40, files, 2, 0, "", False, None)
+    snapshot = Snapshot("c" * 40, "t" * 40, files, 2, 0, "", False, None, ())
     listed_files = saved_payload(ONE, snapshot, None)["files"]
     assert isinstance(listed_files, list)
     paths = [file["path"] for file in listed_files if isinstance(file, dict)]
@@ -394,14 +394,14 @@ def test_a_save_orders_paths_by_their_bytes_and_not_their_code_points() -> None:
 
 def test_a_save_of_200_files_lists_them_all() -> None:
     files = tuple(changed(f"f{n:03d}") for n in range(MOST_SAVED_FILES))
-    snapshot = Snapshot("c" * 40, "t" * 40, files, 200, 0, "x", False, None)
+    snapshot = Snapshot("c" * 40, "t" * 40, files, 200, 0, "x", False, None, ())
     payload = saved_payload(ONE, snapshot, None)
     assert payload["files_cut"] is False
     assert payload["file_count"] == MOST_SAVED_FILES
 
 
 def test_a_refused_save_keeps_its_problem() -> None:
-    refused = Snapshot(None, None, (), 0, 0, "", False, "A link leaves the copy.")
+    refused = Snapshot(None, None, (), 0, 0, "", False, "A link leaves the copy.", ())
     payload = saved_payload(ONE, refused, None)
     assert payload["problem"] == "A link leaves the copy."
     assert (payload["commit"], payload["failed"]) == (None, None)

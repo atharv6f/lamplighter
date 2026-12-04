@@ -6,7 +6,9 @@ case or in how an accented letter is written as one file, so every path
 here is compared by its key: Unicode form NFD, case folded.
 """
 
+import codecs
 import os
+import re
 import unicodedata
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -40,6 +42,8 @@ MOST_NAME_BYTES = 255
 # kernel gives up after 32 and Linux's after 40, so a longer chain never
 # resolves on either.
 _MOST_LINKS = 40
+# PEP 263's pattern for a line that declares a file's coding.
+_CODING = re.compile(rb"^[ \t\f]*#.*?coding[:=][ \t]*([-\w.]+)")
 # The code points git's `is_hfs_dotgit` leaves out when it compares a name
 # with `.git`, since the Mac's older disk format leaves them out too.
 _GIT_IGNORED = frozenset(
@@ -97,6 +101,43 @@ def is_above(path: str, protected: str) -> bool:
     """
     key, under = name_key(path), name_key(protected.rstrip("/"))
     return under.startswith(key + "/")
+
+
+def is_python_path(path: str) -> bool:
+    """Say whether a path names a Python file, by its ending in any case."""
+    return name_key(path).endswith(".py")
+
+
+def is_plain_python(data: bytes) -> bool:
+    """Say whether a Python file is valid UTF-8 and declares no other coding.
+
+    Python reads a file in the coding its first line declares, or its
+    second when the first is blank or a comment, so a file in another
+    coding can run what its diff, read as UTF-8, does not show. This reads
+    the second line in every case, which refuses a few files Python would
+    read as UTF-8, and never passes one it would not.
+    """
+    try:
+        data.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    for line in data.splitlines()[:2]:
+        declared = _CODING.match(line)
+        if declared is not None and not _is_utf8_name(declared.group(1).decode()):
+            return False
+    return True
+
+
+def _is_utf8_name(name: str) -> bool:
+    # As Python's own reader does: it takes `utf-8` and any `utf-8-` name
+    # with `_` read as `-`, in any case, before it asks the codecs.
+    normal = name.lower().replace("_", "-")
+    if normal == "utf-8" or normal.startswith("utf-8-"):
+        return True
+    try:
+        return codecs.lookup(name).name == "utf-8"
+    except LookupError:
+        return False
 
 
 def is_runner_name(part: str, names: Iterable[str]) -> bool:

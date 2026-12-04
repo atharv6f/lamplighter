@@ -83,7 +83,10 @@ class Snapshot:
     `problem` says why the save was refused or failed, in words, and then
     there is no commit, no tree and no change. A save with a changed file
     has some text, even when the only change is an empty file or a mode.
-    `diff_cut` says the text was cut.
+    `diff_cut` says the text was cut. `not_plain_python` lists the Python
+    files added or changed that `is_plain_python` refuses, or that are
+    links, in the order of `files`: Python reads the file a link leads to,
+    whatever its name, and the diff shows only where it leads.
     """
 
     commit: str | None
@@ -94,6 +97,7 @@ class Snapshot:
     diff_text: str
     diff_cut: bool
     problem: str | None
+    not_plain_python: tuple[str, ...]
 
 
 @dataclass(frozen=True, slots=True)
