@@ -166,8 +166,8 @@ result_permille = 250
 # The most your older messages may take of the room in the pinned part.
 pinned_user_permille = 125
 # The most a summary may be, in tokens. It is also cut to an eighth of the
-# room. The summary call asks for that length in words, and is given
-# run.model_max_output to write it in, since its reasoning counts too.
+# room. The summary call asks for that length in words, and is given the
+# output a step of its model gets, since its reasoning counts too.
 summary_max_output = 8_000
 # The fewest bytes a token is taken to cover, for text whose count is not
 # known yet. Anthropic puts its tokenizer at about 2.5 characters a token,
