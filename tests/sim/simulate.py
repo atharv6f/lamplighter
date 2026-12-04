@@ -19,7 +19,7 @@ from lamplighter.app.launchd import THROTTLE_S
 from lamplighter.app.safe_mode import clear_starts
 from lamplighter.app.service import EXIT_STORE, ServiceParts, run_service
 from tests.faults.hook import FaultHook, Point
-from tests.faults.plan import Fault, FaultPlan
+from tests.faults.plan import Fault, FaultKind, FaultPlan
 from tests.invariants import problems
 from tests.kill_kit import Killed
 from tests.port_counter import Counter
@@ -35,13 +35,18 @@ from tests.sim.loop import VirtualLoop
 from tests.sim.outside import (
     Ending,
     Outside,
+    barrier_from,
     deadline,
-    give_twice,
     is_quiet,
+    put_outside_faults,
     quiet_now,
 )
 from tests.sim.service_parts import Opened, service_parts
 
+# The kinds of fault that end a process at their time, as a polite stop.
+_STOPS: tuple[FaultKind, ...] = ("stop", "long_outage")
+# The kinds of fault played that last a while from their time.
+_LASTING: tuple[FaultKind, ...] = ("failure", "offline", "model_down", "long_outage")
 # How often, on the clock, the world looks whether all is done.
 LOOK_S = 60.0
 # launchd starts the service at most once in this many seconds: after a
@@ -66,17 +71,18 @@ def run_calm(outside: Outside) -> None:
 def simulate(outside: Outside, plan: FaultPlan) -> None:
     """Run processes, each ended by the plan's next kill or stop, until all is done.
 
-    The plan's faults that a call meets, and its messages given twice, are
-    the world's through every process. A kill whose write was passed
+    The plan's faults that a call meets, and those of Telegram and the
+    network, are the world's through every process, and your last word
+    comes once every fault with a time is past. A long outage is a stop
+    with the service down for its length. A kill whose write was passed
     before its process could reach it, or a stop whose time passed while
     the service was down, is not met.
     """
     outside.faults = CallFaults(plan.faults)
-    for fault in plan.faults:
-        if fault.kind == "twice":
-            give_twice(outside, str(fault.target))
+    put_outside_faults(outside, plan.faults)
+    barrier_from(outside, _all_past(plan))
     kills = deque(fault for fault in plan.faults if fault.kind == "kill")
-    stops = deque(fault for fault in plan.faults if fault.kind == "stop")
+    stops = deque(fault for fault in plan.faults if fault.kind in _STOPS)
     for _ in range(MOST_PROCESSES):
         _drop_passed(outside, kills, stops)
         kill = kills[0] if kills else None
@@ -90,8 +96,9 @@ def simulate(outside: Outside, plan: FaultPlan) -> None:
             kills.popleft()
             _down(outside, kill.size)
         elif ending == "stopped":
-            stops.popleft()
-            _down(outside, RESTART_S)
+            stopped = stops.popleft()
+            outage = stopped.size if stopped.kind == "long_outage" else None
+            _down(outside, RESTART_S if outage is None else outage)
         elif ending == "exited":
             _down(outside, max(0.0, RESTART_S - lasted))
         elif ending == "resumed":
@@ -100,6 +107,18 @@ def simulate(outside: Outside, plan: FaultPlan) -> None:
         else:
             return
     outside.wrong.append(f"more than {MOST_PROCESSES} processes started")
+
+
+def _all_past(plan: FaultPlan) -> float:
+    # The true seconds by which every fault that lasts a while has ended.
+    # Every other fault's time falls in the stretch's days, before your
+    # last word, and is a moment, or a write's count for a kill.
+    ends = [0.0]
+    for fault in plan.faults:
+        if fault.kind in _LASTING:
+            assert fault.size is not None, fault
+            ends.append(fault.at + fault.size)
+    return max(ends)
 
 
 def stretch_problems(outside: Outside) -> list[str]:
