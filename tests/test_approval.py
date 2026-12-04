@@ -6,7 +6,7 @@ from datetime import timedelta
 import pytest
 
 from lamplighter.core import TurnEnd, Waiting, harness_texts
-from lamplighter.core.policy import Rule
+from lamplighter.core.policy import TAINTED_OUTWARD, Rule
 from lamplighter.core.question import (
     MOST_SUMMARY_CHARS,
     closed_text,
@@ -547,12 +547,51 @@ def test_a_trial_says_no_to_a_send_after_text_from_outside_whatever_rule_asked()
 
     events = acted(scene, body)
     request = request_of(events)
-    assert request.payload["rule_id"] == "ask_send"
-    # The table asked, but the session read outside text: one press is not enough.
+    # The table asked, but the session read outside text, so the question
+    # says that, and one press is not enough.
+    assert request.payload["rule_id"] == TAINTED_OUTWARD
     assert request.payload["code_reason"] == "outside_text"
     (answered,) = of_type(events, "approval_answered")
     assert answered.payload["answer"] == "no"
     assert scene.sent == []
+
+
+def test_a_send_no_one_else_sees_runs_as_the_table_says_after_text_from_outside() -> (
+    None
+):
+    scene = scene_of(asks(page()), asks(send("notes: made-up")))
+    scene.tools.unseen = {"send"}
+
+    async def body(scene: Scene) -> None:
+        await scene.say(inbound("m1", "Read, then send."))
+        assert isinstance(await scene.turn(), TurnEnd)
+
+    events = acted(scene, body)
+    assert of_type(events, "approval_asked") == []
+    assert scene.sent == ["notes: made-up"]
+
+
+def test_a_trial_says_yes_to_a_send_no_one_else_sees_that_the_table_asks_about() -> (
+    None
+):
+    scene = scene_of(asks(page()), asks(send("notes: made-up")))
+    scene.tools.unseen = {"send"}
+    asking = with_rules(Rule("ask_send", "ask", tool="send"))
+    trial = dataclasses.replace(asking, kind="trial")
+
+    async def body(scene: Scene) -> None:
+        await scene.say(inbound("m1", "Read, then send."))
+        assert isinstance(await scene.turn(trial), TurnEnd)
+
+    events = acted(scene, body)
+    request = request_of(events)
+    assert request.payload["rule_id"] == "ask_send"
+    # A page cannot have chosen what reaches someone else, so a press may
+    # answer it and the bench says yes.
+    assert request.payload["code_reason"] is None
+    (answered,) = of_type(events, "approval_answered")
+    assert answered.payload["answer"] == "yes"
+    assert scene.sent == ["notes: made-up"]
 
 
 def test_a_message_sets_aside_an_allowed_call_after_the_asked_one() -> None:

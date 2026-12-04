@@ -1,4 +1,4 @@
-"""Seventeen frozen stores of tool calls, as the loop wrote them, read the same now.
+"""Nineteen frozen stores of tool calls, as the loop wrote them, read the same now.
 
 Each holds every event the loop writes for reads and changes, and an effect
 row in each state the ledger can reach, as `tests/frozen_tool_samples.py`
@@ -15,10 +15,13 @@ first text came, the eleventh a run's check verdict, the twelfth a reply's
 stamp, and the thirteenth the stamp and the hash. The fourteenth saved
 verdicts and stamps, and the fifteenth those and the first text, but
 neither the hash. The sixteenth saved verdicts, stamps and the hash but no
-first text. These were made on lines of work built side by side, so each
-is read back row for row and read up through the upcasters. The
-seventeenth was made after all of them, at layout version 6, and is
-compared with what this code writes today.
+first text, and the seventeenth verdicts, stamps and whether others can see
+what each call sends, but neither the first text nor the hash. These were
+made on lines of work built side by side, so each is read back row for row
+and read up through the upcasters. The eighteenth has all of them but
+whether others can see a call, and reads as this code would write it with
+that left out. The nineteenth was made after all of them, at layout
+version 6, and is compared with what this code writes today.
 """
 
 import dataclasses
@@ -26,6 +29,7 @@ import json
 import sqlite3
 from collections.abc import Sequence
 from pathlib import Path
+from typing import cast
 
 import pytest
 
@@ -81,7 +85,9 @@ WITH_FIRST_TEXT_VERDICTS_AND_STAMPS = (
     STORES / "version_6_first_text_verdicts_and_stamps.sql"
 )
 WITH_VERDICTS_STAMPS_AND_HASH = STORES / "version_6_verdicts_stamps_and_built_under.sql"
+WITH_SEEN = STORES / "version_5_seen_by_others.sql"
 WITH_ALL = STORES / "version_6_first_text_verdicts_stamps_and_built_under.sql"
+WITH_ALL_AND_SEEN = STORES / "version_6_seen_by_others.sql"
 # What the upcasters add to each event type, from each version it was saved at.
 ADDED: dict[tuple[str, int], dict[str, object]] = {
     (RUN_STARTED, 1): {"private": False},
@@ -258,6 +264,7 @@ def test_the_frozen_tool_store_with_routes_reads_back_what_its_rows_hold(
         (WITH_VERDICTS_AND_STAMPS, 5 + 8 + 5 + 4),
         (WITH_FIRST_TEXT, 5 + 8 + 5 + 4),
         (WITH_FIRST_TEXT_VERDICTS_AND_STAMPS, 5 + 8 + 5 + 4),
+        (WITH_SEEN, 5 + 8 + 5 + 4),
         # Each of its events is at today's version already, so none is raised.
         (WITH_VERDICTS_STAMPS_AND_HASH, 0),
     ],
@@ -277,6 +284,7 @@ def test_the_frozen_tool_store_with_routes_reads_back_what_its_rows_hold(
         "verdicts_and_stamps",
         "first_text",
         "first_text_verdicts_and_stamps",
+        "seen",
         "verdicts_stamps_and_hash",
     ],
 )
@@ -363,6 +371,30 @@ def test_the_frozen_tool_store_with_decisions_reads_back_what_its_rows_hold(
     assert ended == 4
 
 
+def before_seen_by_others(expected: Sequence[object]) -> list[object]:
+    """Give what this code writes, as it was before intents said who sees a call.
+
+    The first four parts are the sessions' events and the tail. An effect
+    row of that time reads as this code would write it, since its action
+    is read with `seen_by_others` equal to its `outward`.
+    """
+    events = [
+        tuple(
+            dataclasses.replace(
+                event,
+                payload={
+                    k: v for k, v in event.payload.items() if k != "seen_by_others"
+                },
+            )
+            if event.type == "tool_intent"
+            else event
+            for event in cast(tuple[Event, ...], part)
+        )
+        for part in expected[:4]
+    ]
+    return [*events, *expected[4:]]
+
+
 def test_the_frozen_tool_store_with_the_hash_reads_back_what_its_rows_hold(
     tmp_path: Path,
 ) -> None:
@@ -404,8 +436,13 @@ def test_a_store_with_the_hash_but_no_verdicts_reads_back_what_its_rows_hold(
 
 @pytest.mark.parametrize(
     "text",
-    [WITH_VERDICTS, WITH_VERDICTS_AND_STAMPS, WITH_FIRST_TEXT_VERDICTS_AND_STAMPS],
-    ids=["verdicts", "verdicts_and_stamps", "first_text_verdicts_and_stamps"],
+    [
+        WITH_VERDICTS,
+        WITH_VERDICTS_AND_STAMPS,
+        WITH_FIRST_TEXT_VERDICTS_AND_STAMPS,
+        WITH_SEEN,
+    ],
+    ids=["verdicts", "verdicts_and_stamps", "first_text_verdicts_and_stamps", "seen"],
 )
 def test_a_store_with_verdicts_but_no_hash_reads_back_what_its_rows_hold(
     tmp_path: Path, text: Path
@@ -471,11 +508,9 @@ def test_the_frozen_tool_store_with_stamps_reads_back_what_its_rows_hold(
     assert ended == 4
 
 
-def test_the_frozen_tool_store_with_all_reads_as_this_code_would_write_it(
-    tmp_path: Path,
-) -> None:
-    connection = frozen(tmp_path, WITH_ALL)
-    expected, actions = fakes()
+def read_through_this_code(
+    connection: sqlite3.Connection, actions: Sequence[Action]
+) -> tuple[object, ...]:
     from_file = run(
         everything(
             SqliteEventLog(connection, UPCASTERS, LIMIT),
@@ -486,7 +521,52 @@ def test_the_frozen_tool_store_with_all_reads_as_this_code_would_write_it(
         )
     )
     assert not any(isinstance(part, Failure) for part in from_file), from_file
-    assert from_file == expected
+    return from_file
+
+
+def test_the_frozen_tool_store_with_all_reads_as_this_code_would_write_it(
+    tmp_path: Path,
+) -> None:
+    connection = frozen(tmp_path, WITH_ALL)
+    written, actions = fakes()
+    # Its intents were saved before they said who sees a call.
+    expected = before_seen_by_others(written)
+    assert list(read_through_this_code(connection, actions)) == expected
+    saved = [
+        json.loads(action)
+        for (action,) in connection.execute("SELECT action FROM effects")
+    ]
+    assert saved and all("seen_by_others" not in action for action in saved)
+
+
+def test_the_frozen_tool_store_with_seen_by_others_reads_as_this_code_writes_it(
+    tmp_path: Path,
+) -> None:
+    connection = frozen(tmp_path, WITH_ALL_AND_SEEN)
+    expected, actions = fakes()
+    assert read_through_this_code(connection, actions) == expected
+
+
+@pytest.mark.parametrize(
+    "text", [WITH_SEEN, WITH_ALL_AND_SEEN], ids=["seen", "all_and_seen"]
+)
+def test_a_store_with_seen_by_others_saves_it_on_each_intent_and_action(
+    tmp_path: Path, text: Path
+) -> None:
+    connection = frozen(tmp_path, text)
+    intents = [
+        json.loads(payload)
+        for (payload,) in connection.execute(
+            "SELECT payload FROM events WHERE type = 'tool_intent'"
+        )
+    ]
+    actions = [
+        json.loads(action)
+        for (action,) in connection.execute("SELECT action FROM effects")
+    ]
+    # Every made-up tool here keeps what it is sent on this machine.
+    for saved in (intents, actions):
+        assert saved and all(each["seen_by_others"] is False for each in saved)
 
 
 def test_the_third_store_saves_both_ids_and_the_revision_on_each_run(
@@ -541,7 +621,9 @@ def test_the_second_store_saves_the_model_and_the_provider_on_each_request(
         WITH_FIRST_TEXT,
         WITH_FIRST_TEXT_VERDICTS_AND_STAMPS,
         WITH_VERDICTS_STAMPS_AND_HASH,
+        WITH_SEEN,
         WITH_ALL,
+        WITH_ALL_AND_SEEN,
     ],
     ids=[
         "first",
@@ -560,7 +642,9 @@ def test_the_second_store_saves_the_model_and_the_provider_on_each_request(
         "with_first_text",
         "with_first_text_verdicts_and_stamps",
         "with_verdicts_stamps_and_hash",
+        "with_seen",
         "with_all",
+        "with_all_and_seen",
     ],
 )
 def test_it_holds_every_tool_payload_and_an_effect_in_each_state(
@@ -624,14 +708,18 @@ def test_the_seventh_store_saves_the_decision_and_its_rule_on_each_intent(
         WITH_VERDICTS_AND_STAMPS,
         WITH_FIRST_TEXT_VERDICTS_AND_STAMPS,
         WITH_VERDICTS_STAMPS_AND_HASH,
+        WITH_SEEN,
         WITH_ALL,
+        WITH_ALL_AND_SEEN,
     ],
     ids=[
         "verdicts",
         "verdicts_and_stamps",
         "first_text_verdicts_and_stamps",
         "verdicts_stamps_and_hash",
+        "seen",
         "all",
+        "all_and_seen",
     ],
 )
 def test_a_store_with_verdicts_saves_one_before_each_reply_with_its_footer(
@@ -658,7 +746,9 @@ def test_a_store_with_verdicts_saves_one_before_each_reply_with_its_footer(
         WITH_VERDICTS_AND_STAMPS,
         WITH_FIRST_TEXT_VERDICTS_AND_STAMPS,
         WITH_VERDICTS_STAMPS_AND_HASH,
+        WITH_SEEN,
         WITH_ALL,
+        WITH_ALL_AND_SEEN,
     ],
     ids=[
         "stamps",
@@ -666,7 +756,9 @@ def test_a_store_with_verdicts_saves_one_before_each_reply_with_its_footer(
         "verdicts_and_stamps",
         "first_text_verdicts_and_stamps",
         "verdicts_stamps_and_hash",
+        "seen",
         "all",
+        "all_and_seen",
     ],
 )
 def test_a_store_with_stamps_stamps_each_reply_and_no_notice(
@@ -698,8 +790,8 @@ def test_the_ninth_store_saves_the_decision_and_the_hash(tmp_path: Path) -> None
 
 @pytest.mark.parametrize(
     "text",
-    [WITH_STAMPS_AND_HASH, WITH_VERDICTS_STAMPS_AND_HASH, WITH_ALL],
-    ids=["stamps_and_hash", "verdicts_stamps_and_hash", "all"],
+    [WITH_STAMPS_AND_HASH, WITH_VERDICTS_STAMPS_AND_HASH, WITH_ALL, WITH_ALL_AND_SEEN],
+    ids=["stamps_and_hash", "verdicts_stamps_and_hash", "all", "all_and_seen"],
 )
 def test_a_store_with_the_hash_saves_it_on_each_request(
     tmp_path: Path, text: Path
@@ -717,8 +809,8 @@ def test_a_store_with_the_hash_saves_it_on_each_request(
 
 @pytest.mark.parametrize(
     "text",
-    [WITH_FIRST_TEXT, WITH_FIRST_TEXT_VERDICTS_AND_STAMPS, WITH_ALL],
-    ids=["first_text", "first_text_verdicts_and_stamps", "all"],
+    [WITH_FIRST_TEXT, WITH_FIRST_TEXT_VERDICTS_AND_STAMPS, WITH_ALL, WITH_ALL_AND_SEEN],
+    ids=["first_text", "first_text_verdicts_and_stamps", "all", "all_and_seen"],
 )
 def test_a_store_with_first_text_saves_it_on_each_text_reply(
     tmp_path: Path, text: Path

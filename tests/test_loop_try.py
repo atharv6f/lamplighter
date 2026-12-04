@@ -676,6 +676,12 @@ class NeverRead:
     def get(self, name: str) -> Secret | Failure:
         raise AssertionError(f"the secret {name} was read")
 
+    def put(self, name: str, value: Secret) -> None | Failure:
+        raise AssertionError(f"the secret {name} was written")
+
+    def remove(self, name: str) -> None | Failure:
+        raise AssertionError(f"the secret {name} was removed")
+
 
 def test_loop_try_on_the_command_line_refuses_before_reading_the_key(
     tmp_path: Path,

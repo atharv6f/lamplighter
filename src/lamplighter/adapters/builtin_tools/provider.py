@@ -202,9 +202,11 @@ def builtin_entries(
     that shows a file, a search or a command's output taints, since any of
     them can show text you did not type. Only a fetch sends something off
     this machine, and only a fetched page, or a saved cut of one, comes
-    from off it. `load_skill` is one of them only when there is a skill. It
-    reads text from your own folder, which no tool can write, so it has no
-    flag.
+    from off it. What a built-in tool sends off this machine can be seen by
+    others, as a page's owner sees a fetch's address, so `seen_by_others`
+    is `outward` for each of them. `load_skill` is one of them only when
+    there is a skill. It reads text from your own folder, which no tool can
+    write, so it has no flag.
     """
     kinds: list[tuple[ToolSpec, ActionClass, bool, bool, bool]] = [
         (read_file.SPEC, "read", True, False, False),
@@ -227,6 +229,7 @@ def builtin_entries(
             taints=taints,
             outward=outward,
             outside=outside,
+            seen_by_others=outward,
         )
         for spec, action_class, taints, outward, outside in kinds
     )

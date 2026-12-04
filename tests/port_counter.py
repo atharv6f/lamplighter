@@ -22,6 +22,8 @@ from lamplighter.ports import (
     CheckRef,
     CheckVerdict,
     Command,
+    Compensated,
+    Compensator,
     Conversations,
     CursorMark,
     DeliveryReceipt,
@@ -387,6 +389,17 @@ class CountedBlobs:
     async def renew(self, handle: BlobHandle) -> bool | Failure:
         return await self.counter.around(
             "blobs.renew", lambda: self.inner.renew(handle)
+        )
+
+
+class CountedCompensator:
+    def __init__(self, inner: Compensator, counter: Counter) -> None:
+        self.inner, self.counter = inner, counter
+
+    async def compensate(self, recipe: JsonObject) -> Compensated | Failure:
+        return await self.counter.around(
+            f"compensator.compensate {recipe.get('tool')}",
+            lambda: self.inner.compensate(recipe),
         )
 
 

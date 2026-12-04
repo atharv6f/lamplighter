@@ -45,7 +45,10 @@ def to_block(part: Part) -> Block | None:
                 "is_error": part.is_error,
             }
         case ReasoningPart():
-            return dict(part.opaque) if part.made_by == ADAPTER else None
+            block = part.opaque.get("block")
+            if part.made_by != ADAPTER or not isinstance(block, dict):
+                return None
+            return dict(block)
 
 
 def can_carry_cache_mark(block: Block) -> bool:
@@ -53,12 +56,27 @@ def can_carry_cache_mark(block: Block) -> bool:
     return block["type"] not in ("thinking", "redacted_thinking")
 
 
-def reasoning_part(block: JsonObject) -> ReasoningPart:
-    """Wrap a thinking block as it arrived, so `to_block` can send it back unchanged."""
+def reasoning_part(block: JsonObject, front: str) -> ReasoningPart:
+    """Wrap a thinking block as it arrived, so `to_block` can send it back unchanged.
+
+    `front` is the fingerprint of the system texts and tools of the call
+    that made it, which the API binds the block to.
+    """
     text = block.get("thinking")
     return ReasoningPart(
-        text=text if isinstance(text, str) else "", made_by=ADAPTER, opaque=block
+        text=text if isinstance(text, str) else "",
+        made_by=ADAPTER,
+        opaque={"block": block, "front": front},
     )
+
+
+def made_under(part: ReasoningPart) -> str | None:
+    """Give the fingerprint a reasoning part was made under.
+
+    None for one saved before parts carried it, which no call matches.
+    """
+    front = part.opaque.get("front")
+    return front if isinstance(front, str) else None
 
 
 def tool_call_part(call_id: str, name: str, arguments_text: str) -> ToolCallPart:

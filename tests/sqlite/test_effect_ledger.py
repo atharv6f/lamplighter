@@ -1,5 +1,6 @@
 """What the SQLite effect ledger does beyond the port's contract tests."""
 
+import dataclasses
 import sqlite3
 from pathlib import Path
 
@@ -32,6 +33,23 @@ def test_a_saved_action_missing_a_field_with_a_default_is_still_the_same(
     again = begun(run(ledger.begin(action(), None, None)))
     assert not again.is_new
     assert again.effect.action == action()
+
+
+@pytest.mark.parametrize("outward", [False, True])
+def test_an_action_saved_before_seen_by_others_reads_it_as_its_outward(
+    tmp_path: Path, outward: bool
+) -> None:
+    connection = opened(tmp_path / "state.db")
+    ledger = ledger_on(connection)
+    made = dataclasses.replace(action(), outward=outward, seen_by_others=outward)
+    run(ledger.begin(made, None, None))
+    # As the code before the flag would have saved it.
+    connection.execute(
+        "UPDATE effects SET action = json_remove(action, '$.seen_by_others')"
+    )
+    again = begun(run(ledger.begin(made, None, None)))
+    assert not again.is_new
+    assert again.effect.action == made
 
 
 def test_a_saved_action_with_a_field_this_code_does_not_know_is_still_the_same(

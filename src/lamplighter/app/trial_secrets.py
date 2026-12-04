@@ -14,12 +14,25 @@ class TrialSecrets:
     """
 
     def __init__(self, yours: SecretStore, own: SecretStore) -> None:
-        """Read the key from `yours`, and the rest from `own`."""
+        """Keep the key in `yours`, and the rest in `own`."""
         self._yours, self._own = yours, own
 
     def get(self, name: str) -> Secret | Failure:
         """Give the secret saved under `name`, from the store that keeps it."""
-        return (self._yours if name == KEY_NAME else self._own).get(name)
+        return self._keeper(name).get(name)
+
+    def put(self, name: str, value: Secret) -> None | Failure:
+        """Save `value` under `name`, in the store that keeps it."""
+        # A connector the trial signs in to is the trial's own sign-in, so
+        # it never replaces yours.
+        return self._keeper(name).put(name, value)
+
+    def remove(self, name: str) -> None | Failure:
+        """Delete the value saved under `name`, from the store that keeps it."""
+        return self._keeper(name).remove(name)
+
+    def _keeper(self, name: str) -> SecretStore:
+        return self._yours if name == KEY_NAME else self._own
 
 
 def keychain_service(instance: Instance) -> str:

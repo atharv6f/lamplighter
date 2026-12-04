@@ -10,6 +10,7 @@ from pathlib import Path
 
 from lamplighter.adapters import (
     FakeCheck,
+    FakeSecrets,
     HeldCheck,
     ScriptedReply,
     ScriptedTool,
@@ -412,7 +413,14 @@ def test_main_builds_the_job_tool_on_the_store_with_the_run_limits(
 ) -> None:
     config = service_config(short_tmp)
     built = service_parts(
-        config, place_of(config), None, None, None, NO_SECRETS, FakeClock()
+        config,
+        place_of(config),
+        None,
+        FakeSecrets({}),
+        None,
+        None,
+        NO_SECRETS,
+        FakeClock(),
     )
     jobs = built.job_tools(InMemoryJobLedger(), "Pacific/Auckland")
     store = Path(config.store.dir)

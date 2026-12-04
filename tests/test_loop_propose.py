@@ -812,6 +812,12 @@ class NeverRead:
     def get(self, name: str) -> Secret | Failure:
         raise AssertionError(f"the secret {name} was read")
 
+    def put(self, name: str, value: Secret) -> None | Failure:
+        raise AssertionError(f"the secret {name} was written")
+
+    def remove(self, name: str) -> None | Failure:
+        raise AssertionError(f"the secret {name} was removed")
+
 
 def test_only_a_command_that_builds_a_model_reads_the_key(
     tmp_path: Path,

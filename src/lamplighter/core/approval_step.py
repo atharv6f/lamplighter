@@ -169,7 +169,14 @@ def _action(
         target = MEMORY_TARGET
     else:
         target = deps.tools.target(call.call.name, arguments)
-    return action_for(session_id, call, entry.action_class, target, entry.outward)
+    return action_for(
+        session_id,
+        call,
+        entry.action_class,
+        target,
+        entry.outward,
+        entry.seen_by_others,
+    )
 
 
 def _decided(
@@ -284,8 +291,9 @@ async def ask(
     now = deps.clock.now()
     at = utc_text(now)
     approval_id = deps.ids.new_id()
-    # A page the session read may have chosen what this call sends.
-    steered = action.outward and view.tainted
+    # A page the session read may have chosen what this call sends to
+    # someone other than you.
+    steered = action.seen_by_others and view.tainted
     asked: JsonObject = {
         "reply_seq": call.reply_seq,
         "call_index": call.place,

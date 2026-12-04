@@ -357,6 +357,11 @@ NOT_YET: dict[str, str] = {
     "memory.change": "no scenario's model calls a memory tool",
     "config.put": "no scenario's model proposes a skill",
     "rollout.append": "no scenario proposes a skill or has a candidate config",
+    "broker.token": "no scenario's service has a connector",
+    "broker.renew": "no scenario's service has a connector",
+    "broker.ensure_fresh": "no scenario's service has a connector",
+    "secrets.put": "no scenario's service has a connector",
+    "compensator.compensate": "no scenario's service has a connector",
 }
 
 

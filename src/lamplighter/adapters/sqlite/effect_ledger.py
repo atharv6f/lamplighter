@@ -1,7 +1,7 @@
 """The effect ledger on the store's SQLite file."""
 
 import sqlite3
-from typing import Any
+from typing import Any, cast
 
 from lamplighter.adapters.sqlite.errors import damaged
 from lamplighter.adapters.sqlite.transaction import read, write
@@ -217,6 +217,13 @@ def _effect_from_row(row: Any) -> Effect:
     for column in ("action", "probe", "undo", "result", "resolution"):
         if plain[column] is not None:
             plain[column] = read_saved_json(plain[column])
+    # A row saved before `seen_by_others` existed was decided on `outward`,
+    # so it reads as that. A pass after an upgrade rebuilds the same action
+    # from its intent, and `begin` finds it equal.
+    action: object = plain["action"]
+    if isinstance(action, dict) and "seen_by_others" not in action:
+        action = cast(dict[str, Any], action)
+        plain["action"] = {**action, "seen_by_others": action.get("outward")}
     return from_stored(Effect, plain)
 
 

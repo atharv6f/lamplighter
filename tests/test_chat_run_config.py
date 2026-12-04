@@ -178,7 +178,7 @@ class Noted:
         assert isinstance(stores, Stores), stores
         self.stores = stores
         self.configs = ChatConfigs(
-            stores, private, parts, progress_lines(lambda line: None)
+            stores, private, parts, progress_lines(lambda line: None), lambda _: None
         )
         build = parts.private_tooling if private else parts.tooling
         self.first = self.configs.start_on(

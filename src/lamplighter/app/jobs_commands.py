@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import TextIO
 from zoneinfo import ZoneInfo
 
-from lamplighter.app.job_ticker import JOBS_FILE, LAST_GOOD_FILE
+from lamplighter.app.job_ticker import JOBS_FILE, LAST_GOOD_FILE, NOT_OFFERED
 from lamplighter.core import counted, first_reading, next_after
 from lamplighter.ports import (
     Failure,
@@ -23,11 +23,19 @@ _ROWS_SHOWN = 20
 NO_FILE = "There is no jobs.toml, so no jobs are in force."
 
 
-def jobs_check(folder: Path, limits: JobLimits, out: TextIO, err: TextIO) -> int:
+def jobs_check(
+    folder: Path,
+    limits: JobLimits,
+    connector_rows: frozenset[str],
+    out: TextIO,
+    err: TextIO,
+) -> int:
     """Print the file's first problem, or that it is valid. Exit 1 on a problem.
 
     The file is read as the service reads it: the same checks, in the same
-    order, with the same run limits.
+    order, with the same run limits. Then each connector tool a job names
+    must be one of `connector_rows`, the rows of the servers that passed
+    their checks now, as a job's start asks again.
     """
     data = _bytes(folder / JOBS_FILE)
     if isinstance(data, OSError):
@@ -40,6 +48,13 @@ def jobs_check(folder: Path, limits: JobLimits, out: TextIO, err: TextIO) -> int
     if isinstance(found, Failure):
         print(found.message, file=out)
         return 1
+    for job in found.jobs:
+        missing = [name for name in job.connector_tools if name not in connector_rows]
+        if missing:
+            names = ", ".join(missing)
+            line = f"connector_tools names {names}, {NOT_OFFERED}"
+            print(f'jobs.toml: job "{job.id}": {line}.', file=out)
+            return 1
     print(f"jobs.toml is valid: {counted(len(found.jobs), 'job')}.", file=out)
     return 0
 

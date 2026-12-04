@@ -53,7 +53,8 @@ def main() -> int:
     # As `lamplighter` does, so no command the service runs is given it.
     os.environ.pop(ENV_KEY, None)
     config = load_config(settings)
-    key = KeychainSecrets().get(KEY_NAME)
+    secrets = KeychainSecrets()
+    key = secrets.get(KEY_NAME)
     if isinstance(key, Failure):
         print(key_refusal(key), file=sys.stderr)
         return 1
@@ -65,7 +66,7 @@ def main() -> int:
         return 1
     clock = SystemClock()
     place = read_place(settings)
-    parts = service_parts(config, place, key, None, None, redaction, clock)
+    parts = service_parts(config, place, key, secrets, None, None, redaction, clock)
     return serve(config, parts)
 
 

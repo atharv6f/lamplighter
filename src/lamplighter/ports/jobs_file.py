@@ -37,6 +37,9 @@ _LINE = re.compile(r"at line (\d+)")
 _FORMS = ("times", "every_minutes", "once")
 MOST_WAKE_URLS = 5
 MOST_URL_CHARS = 2_000
+# A connector tool's model name: a server's name, two underscores, and a
+# row's name, at most 64 characters in all, as a mapping file allows.
+_CONNECTOR_TOOL = re.compile(r"(?=.{1,64}$)[a-z][a-z0-9]{0,15}__[a-z](?:_?[a-z0-9])*_?")
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,6 +62,8 @@ class ScheduledJob:
     settings'. `check` is `claims` or the name of a check in the checks
     folder. At most one of `wake_test`, a check's name, and
     `wake_on_change`, the pages whose change wakes it, is set.
+    `connector_tools` are the model names of the connector tools its runs
+    may call, sorted.
     """
 
     id: str
@@ -79,6 +84,7 @@ class ScheduledJob:
     check: str
     wake_test: str | None
     wake_on_change: tuple[str, ...] | None
+    connector_tools: tuple[str, ...] = ()
 
 
 # The keys a job's JSON text gained with checks. A text written before
@@ -116,33 +122,36 @@ def job_json(job: ScheduledJob, zone: str) -> str:
 
     Every field is present, with each default filled in, and the zone the
     job's times are read in, so a row of the run ledger holds the whole job
-    as it was when it was written.
+    as it was when it was written. `connector_tools` is left out when there
+    are none, so a job with none has the text and hash it had before jobs
+    could name any.
     """
-    return canonical_json(
-        {
-            "id": job.id,
-            "times": None if job.times is None else list(job.times),
-            "days": None if job.days is None else list(job.days),
-            "every_minutes": job.every_minutes,
-            "once": job.once,
-            "brief": job.brief,
-            "channel": job.channel,
-            "private": job.private,
-            "outside": job.outside,
-            "catch_up_hours": job.catch_up_hours,
-            "wait_hours": job.wait_hours,
-            "max_steps": job.max_steps,
-            "max_seconds": job.max_seconds,
-            "max_micro_dollars": job.max_micro_dollars,
-            "enabled": job.enabled,
-            "check": job.check,
-            "wake_test": job.wake_test,
-            "wake_on_change": None
-            if job.wake_on_change is None
-            else list(job.wake_on_change),
-            "zone": zone,
-        }
-    )
+    fields: dict[str, object] = {
+        "id": job.id,
+        "times": None if job.times is None else list(job.times),
+        "days": None if job.days is None else list(job.days),
+        "every_minutes": job.every_minutes,
+        "once": job.once,
+        "brief": job.brief,
+        "channel": job.channel,
+        "private": job.private,
+        "outside": job.outside,
+        "catch_up_hours": job.catch_up_hours,
+        "wait_hours": job.wait_hours,
+        "max_steps": job.max_steps,
+        "max_seconds": job.max_seconds,
+        "max_micro_dollars": job.max_micro_dollars,
+        "enabled": job.enabled,
+        "check": job.check,
+        "wake_test": job.wake_test,
+        "wake_on_change": None
+        if job.wake_on_change is None
+        else list(job.wake_on_change),
+        "zone": zone,
+    }
+    if job.connector_tools:
+        fields["connector_tools"] = list(job.connector_tools)
+    return canonical_json(fields)
 
 
 def job_from_json(text: str) -> tuple[ScheduledJob, str]:
@@ -155,12 +164,13 @@ def job_from_json(text: str) -> tuple[ScheduledJob, str]:
     if not isinstance(item, dict):
         raise ValueError("a job's JSON is an object")
     fields = {**_CHECK_DEFAULTS, **cast(dict[str, Any], item)}
-    if frozenset(fields) != _JSON_KEYS:
+    if frozenset(fields) | {"connector_tools"} != _JSON_KEYS:
         raise ValueError("a job's JSON has every field of the job and its zone")
     zone = fields.pop("zone")
     for key in ("times", "days", "wake_on_change"):
         if fields[key] is not None:
             fields[key] = tuple(fields[key])
+    fields["connector_tools"] = tuple(fields.get("connector_tools", ()))
     return ScheduledJob(**fields), zone
 
 
@@ -266,6 +276,9 @@ def _between_fields(item: Mapping[str, object]) -> str | None:
         return "days is only allowed with times"
     if item.get("private") is True and item.get("channel") != "terminal":
         return 'private = true needs channel = "terminal"'
+    if item.get("private") is True and item.get("connector_tools"):
+        # What a private run reads must not leave this Mac.
+        return "a private job may not name connector_tools"
     if "wake_test" in item and "wake_on_change" in item:
         return "wake_test and wake_on_change cannot both be set"
     if item.get("private") is True and "wake_on_change" in item:
@@ -297,6 +310,7 @@ def _filled(item: Mapping[str, object], limits: JobLimits) -> ScheduledJob:
         if dollars is None
         else _micro(cast(int | float, dollars)),
         enabled=cast(bool, item.get("enabled", True)),
+        connector_tools=tuple(sorted(cast(list[str], item.get("connector_tools", [])))),
         check=cast(str, item.get("check", CLAIMS)),
         wake_test=cast(str | None, item.get("wake_test")),
         wake_on_change=_urls(item.get("wake_on_change")),
@@ -439,6 +453,23 @@ def _check_dollars(value: object, limits: JobLimits) -> str | None:
     return None if 1 <= micro <= limits.max_micro_dollars else wrong
 
 
+def _check_connector_tools(value: object, limits: JobLimits) -> str | None:
+    del limits
+    wrong = (
+        "connector_tools must be a list of 0 to 64 different connector tool"
+        " names, each <server>__<tool>"
+    )
+    if not isinstance(value, list):
+        return wrong
+    names = cast(list[object], value)
+    if len(names) > 64 or len(set(map(repr, names))) != len(names):
+        return wrong
+    ok = all(
+        isinstance(name, str) and _CONNECTOR_TOOL.fullmatch(name) for name in names
+    )
+    return None if ok else wrong
+
+
 def _check_check(value: object, limits: JobLimits) -> str | None:
     del limits
     if value == CLAIMS or (isinstance(value, str) and is_job_id(value)):
@@ -490,6 +521,7 @@ _CHECKS: tuple[tuple[str, _Check], ...] = (
     ("max_seconds", _budget("max_seconds")),
     ("max_dollars", _check_dollars),
     ("enabled", _flag("enabled")),
+    ("connector_tools", _check_connector_tools),
     ("check", _check_check),
     ("wake_test", _check_wake_test),
     ("wake_on_change", _check_wake_urls),

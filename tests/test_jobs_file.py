@@ -24,6 +24,13 @@ DAYS_RULE = (
 LIMITS = JobLimits(max_steps=30, max_seconds=600, max_micro_dollars=1_000_000)
 HEAD = 'v = 1\nzone = "Pacific/Auckland"\n'
 ONCE_RULE = "once must be a local time YYYY-MM-DD HH:MM, in the years 2000 to 2999"
+TOOLS_RULE = (
+    "connector_tools must be a list of 0 to 64 different connector tool names,"
+    " each <server>__<tool>"
+)
+# A name of 65 characters, one past the most a mapping file allows.
+LONG_NAME = "notes__" + "a" * 58
+SIXTY_FIVE = ", ".join(f'"notes__tool{place}"' for place in range(65))
 JOB = '[[jobs]]\nid = "morning-notes"\ntimes = ["07:30"]\nbrief = "Read my notes."\n'
 
 
@@ -489,6 +496,73 @@ def test_each_top_level_refusal(text: str | bytes, line: str) -> None:
             'job "a"',
             'private = true needs channel = "terminal"',
         ),
+        (
+            ('id = "a"', 'times = ["07:30"]', 'brief = "x"', 'connector_tools = "x"'),
+            'job "a"',
+            TOOLS_RULE,
+        ),
+        (
+            (
+                'id = "a"',
+                'times = ["07:30"]',
+                'brief = "x"',
+                'connector_tools = ["notes"]',
+            ),
+            'job "a"',
+            TOOLS_RULE,
+        ),
+        (
+            (
+                'id = "a"',
+                'times = ["07:30"]',
+                'brief = "x"',
+                'connector_tools = ["Notes__find"]',
+            ),
+            'job "a"',
+            TOOLS_RULE,
+        ),
+        (
+            (
+                'id = "a"',
+                'times = ["07:30"]',
+                'brief = "x"',
+                'connector_tools = ["notes__find", "notes__find"]',
+            ),
+            'job "a"',
+            TOOLS_RULE,
+        ),
+        (
+            (
+                'id = "a"',
+                'times = ["07:30"]',
+                'brief = "x"',
+                f"connector_tools = [{SIXTY_FIVE}]",
+            ),
+            'job "a"',
+            TOOLS_RULE,
+        ),
+        (
+            (
+                'id = "a"',
+                'times = ["07:30"]',
+                'brief = "x"',
+                f'connector_tools = ["{LONG_NAME}"]',
+            ),
+            'job "a"',
+            TOOLS_RULE,
+        ),
+        (
+            (
+                'id = "a"',
+                'times = ["07:30"]',
+                'brief = "x"',
+                "private = true",
+                'channel = "terminal"',
+                'connector_tools = ["notes__find"]',
+            ),
+            'job "a"',
+            "a private job may not name connector_tools",
+        ),
     ],
 )
 def test_each_refusal_of_a_job(lines: tuple[str, ...], where: str, what: str) -> None:
@@ -563,6 +637,34 @@ def test_a_job_s_json_gives_the_job_and_its_zone_back() -> None:
             job,
             "Pacific/Auckland",
         )
+
+
+def test_a_job_s_connector_tools_are_sorted_and_kept_in_its_json() -> None:
+    (job,) = read(
+        HEAD + JOB + 'connector_tools = ["notes__find", "mail__read_inbox"]\n'
+    ).jobs
+    assert job.connector_tools == ("mail__read_inbox", "notes__find")
+    text = job_json(job, "UTC")
+    assert '"connector_tools":["mail__read_inbox","notes__find"]' in text
+    assert job_from_json(text) == (job, "UTC")
+    # An empty list is the same job as none, with the same text.
+    (none,) = read(HEAD + JOB + "connector_tools = []\n").jobs
+    assert job_json(none, "UTC") == job_json(read(HEAD + JOB).jobs[0], "UTC")
+    assert "connector_tools" not in job_json(none, "UTC")
+
+
+def test_a_private_job_may_name_an_empty_list_of_connector_tools() -> None:
+    (job,) = read(
+        one_job(
+            'id = "a"',
+            'once = "2026-12-01 09:00"',
+            'brief = "x"',
+            "private = true",
+            'channel = "terminal"',
+            "connector_tools = []",
+        )
+    ).jobs
+    assert (job.private, job.connector_tools) == (True, ())
 
 
 def test_a_job_s_json_from_before_checks_reads_with_their_defaults() -> None:

@@ -32,6 +32,7 @@ from lamplighter.core.saved_facts import (
     token_counts,
     tool_error,
 )
+from lamplighter.core.vetted_name import reply_tool_calls, vetted_tool_name
 from lamplighter.ports import (
     RUN_END,
     RUN_STARTED,
@@ -293,7 +294,7 @@ def _model_attributes(step: _Step) -> dict[str, JsonValue]:
         attributes[names.FINISH_REASONS] = [reason]
     attributes.update(_usage_attributes(_object(reply, "usage")))
     _put(attributes, names.COST, saved_cost(reply))
-    attributes[names.TOOL_CALLS] = len(_tool_calls(step.reply))
+    attributes[names.TOOL_CALLS] = len(reply_tool_calls(step.reply))
     return attributes
 
 
@@ -322,7 +323,7 @@ def _tool_span(run: _RunFacts, step: _Step, call: _Call, step_id: str) -> WholeS
     result = call.result
     opened = _ms(call.intents[-1].at) if call.intents else None
     start, end = _timed(_ms(result.at), result.duration_ms, opened)
-    tool = _vetted_tool_name(call.intents, result, step.reply)
+    tool = vetted_tool_name(call.intents, result, step.reply)
     error = tool_error(result.payload)
     attributes = {**run.common, **_tool_attributes(step, call, tool)}
     attributes[names.SEQ] = result.seq
@@ -366,44 +367,6 @@ def _tool_attributes(
         attributes[names.OUTSIDE_TEXT] = True
     _put(attributes, names.HARNESS_KIND, _text(result, "harness"))
     return attributes
-
-
-# The answers the harness gives only once it has found the tool and checked
-# the arguments: a result with no harness word is the tool's own.
-_FOUND_FIRST = (
-    None,
-    "arguments_invalid",
-    "denied",
-    "declined",
-    "expired",
-    "superseded",
-    "shadow_skipped",
-)
-
-
-def _vetted_tool_name(
-    intents: Sequence[Event], result: Event, reply: Event | None
-) -> str | None:
-    """Give a tool call's name when the harness looked the tool up, or None.
-
-    The model writes a call's name, and a model can be made to write
-    anything. An intent is written only for a tool the harness found. With
-    no intent, the harness looked the tool up before it answered when the
-    result has no harness word, the word `arguments_invalid`, or one of the
-    five words of a decision or a question, and the name
-    is taken from the reply only when exactly one call of it has the id.
-    """
-    if intents:
-        return _text(intents[-1].payload, "name")
-    harness = _text(result.payload, "harness")
-    if harness not in _FOUND_FIRST or reply is None:
-        return None
-    call_id = _text(result.payload, "call_id")
-    named = [part for part in _tool_calls(reply) if part.get("id") == call_id]
-    if len(named) != 1:
-        return None
-    name = named[0].get("name")
-    return name if isinstance(name, str) else None
 
 
 def _step_span(
@@ -590,18 +553,6 @@ def _holding(start: int, end: int, children: Sequence[Span]) -> tuple[int, int]:
     starts = [start, *(child.start_ms for child in children)]
     ends = [end, *(child.start_ms + child.duration_ms for child in children)]
     return min(starts), max(ends)
-
-
-def _tool_calls(reply: Event) -> list[JsonObject]:
-    message = _object(reply.payload, "message")
-    parts = message.get("parts")
-    if not isinstance(parts, list):
-        return []
-    return [
-        part
-        for part in parts
-        if isinstance(part, dict) and part.get("kind") == "tool_call"
-    ]
 
 
 def _next_after(events: Sequence[Event], pos: int) -> Event | None:

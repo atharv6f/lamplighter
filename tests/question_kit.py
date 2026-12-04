@@ -83,9 +83,16 @@ class Joined:
         # a test moves to show a call that changed after a yes.
         self.before_call: Callable[[], Awaitable[None]] | None = None
         self.moved_to: str | None = None
+        # The names of outward tools whose calls a test says no one else sees.
+        self.unseen: set[str] = set()
 
     def list_tools(self) -> tuple[ToolEntry, ...]:
-        return (*self.world.list_tools(), *self.scripted.list_tools())
+        return tuple(
+            dataclasses.replace(entry, seen_by_others=False)
+            if entry.spec.name in self.unseen
+            else entry
+            for entry in (*self.world.list_tools(), *self.scripted.list_tools())
+        )
 
     def target(self, name: str, arguments: JsonObject) -> str:
         if self.moved_to is not None:

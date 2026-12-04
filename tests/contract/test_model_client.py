@@ -11,7 +11,6 @@ from lamplighter.ports import (
     Failure,
     Message,
     ModelEvent,
-    ModelRequest,
     StopEvent,
     TextEvent,
     TextPart,
@@ -21,8 +20,7 @@ from lamplighter.ports import (
     Usage,
     UsageEvent,
 )
-from tests.contract.model_clients import ClientKind, Turn
-from tests.model_samples import TOOL
+from tests.contract.model_clients import ClientKind, Turn, ask
 from tests.streams import collect, collect_first, count
 
 USAGE = Usage(input_uncached=120, cache_read=0, cache_write=0, output=40)
@@ -89,18 +87,6 @@ def play_named(kind: ClientKind, name: str) -> list[ModelEvent]:
         "fails part way": FAILS_PART_WAY,
     }
     return play(kind, turns[name])
-
-
-def ask(text: str = "What is on my list?") -> ModelRequest:
-    return ModelRequest(
-        system=("You are a careful helper.",),
-        messages=(Message(role="user", parts=(TextPart(text=text),)),),
-        tools=(TOOL,),
-        max_output=500,
-        cache_hints=(),
-        deadline_ms=5_000,
-        retries=0,
-    )
 
 
 def play(kind: ClientKind, turn: Turn) -> list[ModelEvent]:

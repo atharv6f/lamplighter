@@ -38,11 +38,11 @@ def code_reason_of(
 ) -> CodeReason | None:
     """Give why only the question's code may say yes to it, or None when a press may.
 
-    An action that cannot be undone, an outward one from a session that
+    An action that cannot be undone, one others can see from a session that
     read outside text, and a job, are not left to one press. `steered` says
-    the call is outward from such a session, whatever rule asked: a table's
-    ask is no safer than its allow. Outside text comes first, since it is
-    the graver reason.
+    the call is seen by others and from such a session, whatever rule
+    asked: a table's ask is no safer than its allow. Outside text comes
+    first, since it is the graver reason.
     """
     if steered or rule_id == TAINTED_STANDING:
         return "outside_text"

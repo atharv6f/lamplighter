@@ -23,6 +23,7 @@ from lamplighter.ports import (
     effect_key,
 )
 from tests.run_history import SESSION, call
+from tests.test_undo_made_up import DELETE, connector_change
 from tests.undo_kit import Undoing, run, seed, undoing
 
 NEW = b"made-up new words\n"
@@ -133,6 +134,7 @@ def file_row(undo: Undoing, reply_seq: int, recipe: JsonObject) -> None:
         effect_key=effect_key(SESSION, reply_seq, 1, 0),
         action_hash="b" * 64,
         outward=False,
+        seen_by_others=False,
     )
     begun = run(undo.loop.ledger.begin(action, None, None))
     assert not isinstance(begun, Failure), begun
@@ -226,3 +228,21 @@ def test_the_reply_s_footer_ends_with_the_undo_line(tmp_path: Path) -> None:
     assert text.endswith(
         f"\n[Changed: ran 1 command.]\n[Undo at the Mac: lamplighter undo {SESSION} 2]"
     )
+
+
+def test_a_connector_change_with_its_call_names_the_command(tmp_path: Path) -> None:
+    undo = undoing(tmp_path)
+    connector_change(undo, DELETE, second_run(undo))
+
+    assert lines(undo) == [f"[Undo at the Mac: lamplighter undo {SESSION} 2]"]
+
+
+def test_a_connector_change_whose_result_lacked_its_call_is_named(
+    tmp_path: Path,
+) -> None:
+    undo = undoing(tmp_path)
+    connector_change(undo, {"kind": "result_lacks_undo", "v": 1}, second_run(undo))
+
+    assert lines(undo) == [
+        "[Cannot undo: 1 change, its result did not say what to undo.]"
+    ]

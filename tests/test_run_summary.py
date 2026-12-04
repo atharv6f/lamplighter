@@ -202,3 +202,21 @@ def test_the_last_reply_s_output_fault_is_kept() -> None:
     history.reply(error=TIMEOUT)
     summary = run_summary(history.events)
     assert summary is not None and summary.output_fault is None
+
+
+def test_a_reply_with_no_price_leaves_the_cost_unknown_but_not_the_least() -> None:
+    # A call that failed before it was billed has no price. The run's cost is
+    # then not known, but what its other replies cost was still spent, and
+    # the day report shows that same sum with the call it could not price.
+    log = MadeUpLog()
+    run = log.run("sess-a", "run-1")
+    run.start()
+    run.request()
+    run.reply(TextPart(text="Partly."), cost=2_500)
+    run.request()
+    run.reply(usage=None, cost=None, error=TIMEOUT, reported=None)
+    run.end("failed", "model_timeout")
+    summary = run_summary(log.events)
+    assert summary is not None
+    assert (summary.micro_dollars, summary.least_micro_dollars) == (None, 2_500)
+    assert report_line(log.events, "Cost: ") == "Cost: $0.002500 (1 call with no price)"

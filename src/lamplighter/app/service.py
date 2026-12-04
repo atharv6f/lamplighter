@@ -5,7 +5,7 @@ import dataclasses
 import logging
 import os
 import signal
-from collections.abc import Awaitable, Callable, Iterable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import timedelta
 from pathlib import Path
@@ -19,7 +19,15 @@ from lamplighter.adapters.socket_terminal import (
 )
 from lamplighter.adapters.telegram import TelegramChannel, has_token_form
 from lamplighter.app.built_configs import BuiltConfigs
-from lamplighter.app.chat import Stores, Tooling, check_schemas, listed, run_spec
+from lamplighter.app.chat import (
+    Connectors,
+    Stores,
+    Tooling,
+    check_schemas,
+    fitted_spec,
+    listed,
+    run_spec,
+)
 from lamplighter.app.config import Config, Place
 from lamplighter.app.health_watch import HealthWatch
 from lamplighter.app.heartbeat_file import last_alive
@@ -102,6 +110,10 @@ SENDER_BOUND_S = 5.0
 # such as a thread stuck in a write, is left: what is saved is safe after
 # a kill, and the stop must keep its bound.
 CANCEL_BOUND_S = 5.0
+# A local connector program may take 4 seconds to close: its input closed,
+# then SIGTERM, then SIGKILL, 2 seconds apart. A close past this is cut,
+# and the programs killed, so none outlives the service with its token.
+CLOSE_BOUND_S = 5.0
 _OFF_FOR = timedelta(hours=24)
 _STOP_SIGNALS = (signal.SIGTERM, signal.SIGINT)
 _UTC = ZoneInfo("UTC")
@@ -390,6 +402,10 @@ class _Service:
             )
         )
         self._jobs = JobTicker(self._job_parts())
+        self._notices: set[asyncio.Future[None]] = set()
+        # The chats' connectors, once the tools are built. A job's start
+        # checks its connector tools against them.
+        self._connectors = Connectors()
 
     def _job_parts(self) -> JobParts:
         stores = self._opened.stores
@@ -407,6 +423,7 @@ class _Service:
             local_models=self._active_local_models,
             tell=self._told,
             wake=self._woken,
+            connectors=self._chat_connectors,
             rehearse=self._rollout.rehearse,
         )
 
@@ -510,6 +527,7 @@ class _Service:
             # and commands running, which must not outlive the stores.
             _kill_all(self._toolings)
             await _cancel(tasks.values(), self._parts.clock)
+            await _close_connectors(self._toolings, self._parts.clock)
 
     def _built(self, link: TerminalLink) -> Worker | int:
         # The worker, or the exit code when the settings name tool folders
@@ -545,7 +563,8 @@ class _Service:
         )
         self._worker = worker
         # Undo puts back the work folder, which is the place's and not a
-        # config's, so the first config's undoer serves every run.
+        # config's, and makes up for a connector change over the links that
+        # every config shares, so the first config's undoers serve every run.
         self._undo = undo_deps(first.deps)
         self._worker_made.set()
         return worker
@@ -580,9 +599,21 @@ class _Service:
         for each in (tooling, private):
             check_schemas(each.tools)
             check_rules(config.policy.rules, listed(each.tools, config.memory))
+        # A connector held back while the service runs is sent as a notice.
+        tooling.connectors.held_back.send_to(self._held_back)
+        # Every config's tools share the process's connectors, so any
+        # config's serve the job ticker's checks.
+        self._connectors = tooling.connectors
+        for line in tooling.connectors.left_out:
+            _log.warning("A connector is left out: %s", line)
         revision = parts.code_revision
+        chats, too_large = fitted_spec(
+            run_spec(config, tooling, revision, False), tooling.tools
+        )
+        for line in too_large:
+            _log.warning("%s", line)
         specs = {
-            False: run_spec(config, tooling, revision, False),
+            False: chats,
             True: run_spec(config, private, revision, True),
         }
 
@@ -621,6 +652,7 @@ class _Service:
             looks_secret=stores.looks_secret,
             daily_cap=self._caps,
             undoer=tooling.undoer,
+            compensator=tooling.connectors.compensator,
             out_of_use=OutOfUse(parts.rollout),
             check=tooling.check,
             jobs=self._opened.jobs,
@@ -692,6 +724,17 @@ class _Service:
         # reads the bot's messages, so Healthchecks.io alerts you.
         taken = self._telegram is not None and self._telegram.taken_since is not None
         return self._safe or taken
+
+    def _chat_connectors(self) -> Connectors:
+        return self._connectors
+
+    def _held_back(self, text: str) -> None:
+        # A link says it from inside a call, which cannot wait for Telegram,
+        # so the notice is sent beside it and kept until it is sent.
+        _log.warning("%s", text)
+        sending = asyncio.ensure_future(self._told(text))
+        self._notices.add(sending)
+        sending.add_done_callback(self._notices.discard)
 
     async def _told(self, text: str) -> None:
         if self._telegram is not None:
@@ -780,6 +823,9 @@ class _Service:
             _log.warning("The stop took too long. Ending the commands and leaving.")
             stopped.cancel()
             _kill_all(self._toolings)
+            # The close that follows must not take long too.
+            for tooling in self._toolings:
+                tooling.connectors.kill()
         cleared = clear_starts(self._folder)
         if cleared is not None:
             _log.error("The count of starts could not be emptied: %s", cleared.message)
@@ -856,6 +902,26 @@ async def _cancel(tasks: Iterable[asyncio.Task[Failure | None]], clock: Clock) -
     left = sum(1 for task in waiting if not task.done())
     if left:
         _log.warning("%d tasks did not end when cancelled, and are left.", left)
+
+
+async def _close_connectors(toolings: Sequence[Tooling], clock: Clock) -> None:
+    # Every server's session closes at once, at most `CLOSE_BOUND_S`.
+    closing = [asyncio.ensure_future(each.connectors.close()) for each in toolings]
+    ended = asyncio.ensure_future(asyncio.wait(closing))
+    bound = asyncio.ensure_future(clock.sleep(CLOSE_BOUND_S))
+    await asyncio.wait({ended, bound}, return_when=asyncio.FIRST_COMPLETED)
+    bound.cancel()
+    ended.cancel()
+    if all(task.done() for task in closing):
+        for task in closing:
+            # A close that raised is a bug, and goes on up.
+            task.result()
+        return
+    _log.warning("The connectors did not close in time, so their programs are killed.")
+    for each in toolings:
+        each.connectors.kill()
+    for task in closing:
+        task.cancel()
 
 
 def _kill_all(toolings: Iterable[Tooling]) -> None:

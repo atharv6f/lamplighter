@@ -1,4 +1,4 @@
-"""The config ids: one hash over the thirteen parts of a run, and one without its place.
+"""The config ids: one hash over the parts of a run, and one without its place.
 
 Each pinned value was checked by running sha256sum on the saved JSON text.
 """
@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from lamplighter.core import (
     CLAIMS_REF,
     ContextSettings,
+    GrantedSet,
     MemorySettings,
     NamedModel,
     PolicySettings,
@@ -89,6 +90,7 @@ ENTRY = ToolEntry(
     taints=False,
     outward=False,
     outside=False,
+    seen_by_others=False,
 )
 TOOL_SETTINGS: JsonObject = {
     "work_dir": "/made-up/work",
@@ -128,10 +130,10 @@ POLICY = PolicySettings(
 MEMORY = MemorySettings(
     enabled=True, max_index_tokens=2_000, recall_max=10, max_per_run=10
 )
-# Worked out once from the saved JSON text of the thirteen, checked by running
-# sha256sum on that text, and pinned here, so a change to how the id is
-# made shows up as a change to this value.
-PINNED = "7f1f2bc5d8c8e17ff3a37e1ac7a23ef017645bf69f8166273ab3f22513df9f40"
+# Worked out once from the saved JSON text of the parts, with no connector
+# sets, checked by running sha256sum on that text, and pinned here, so a
+# change to how the id is made shows up as a change to this value.
+PINNED = "822b2822f2bce5b390ec203f151e782051ca961a5b7f3cf788313c9b31c6fb0e"
 
 
 def made(
@@ -146,6 +148,8 @@ def made(
     own_files: tuple[tuple[str, str], ...] = OWN_FILES,
     policy: PolicySettings = POLICY,
     memory: MemorySettings = MEMORY,
+    connector_sets: tuple[GrantedSet, ...] = (),
+    preloaded_sets: tuple[str, ...] = (),
     check: CheckRef = CLAIMS_REF,
     max_repairs: int = 0,
 ) -> str:
@@ -161,6 +165,8 @@ def made(
         own_files,
         policy,
         memory,
+        connector_sets,
+        preloaded_sets,
         check,
         max_repairs,
     )
@@ -263,7 +269,24 @@ def memories_changed() -> list[MemorySettings]:
     ]
 
 
-def test_a_change_to_any_of_the_thirteen_gives_another_id() -> None:
+NOTES = GrantedSet("notes", "Tools of notes.", ("notes__add", "notes__find"))
+
+
+def sets_changed() -> list[tuple[GrantedSet, ...]]:
+    """Give made-up connector sets, each a change from the one before or from none.
+
+    No sets gives the pinned id, since a run with none leaves the part out.
+    """
+    find = GrantedSet("notes.find", "Find notes.", ("notes__find",))
+    return [
+        (NOTES,),
+        (dataclasses.replace(NOTES, about="Made-up notes."),),
+        (dataclasses.replace(NOTES, tools=("notes__find",)),),
+        (dataclasses.replace(NOTES, tools=("notes__add",)), find),
+    ]
+
+
+def test_a_change_to_any_part_gives_another_id() -> None:
     changed = [
         *(made(models=models) for models in models_changed()),
         *(made(routes=routes) for routes in routes_changed()),
@@ -292,6 +315,8 @@ def test_a_change_to_any_of_the_thirteen_gives_another_id() -> None:
         *(made(own_files=files) for files in own_files_changed()),
         *(made(policy=policy) for policy in policies_changed()),
         *(made(memory=memory) for memory in memories_changed()),
+        *(made(connector_sets=sets) for sets in sets_changed()),
+        made(connector_sets=(NOTES,), preloaded_sets=("notes",)),
         made(check=CheckRef("notes-tidy", "a" * 64)),
         made(check=CheckRef("notes-tidy", "b" * 64)),
         made(check=CheckRef("csv-total", "a" * 64)),

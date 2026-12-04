@@ -6,7 +6,7 @@ import logging
 import os
 import signal
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NoReturn, TextIO
 
@@ -16,6 +16,7 @@ from lamplighter.app.built_configs import BuiltConfigs
 from lamplighter.app.config import Config, Place
 from lamplighter.app.config_record import config_record
 from lamplighter.app.ctrl_c import CtrlC
+from lamplighter.app.held_back import HeldBackNotices
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.progress import progress_lines
@@ -26,6 +27,7 @@ from lamplighter.core import (
     CLAIMS_REF,
     DailyCaps,
     Deps,
+    GrantedSet,
     MemorySettings,
     Observers,
     OutOfUse,
@@ -35,6 +37,7 @@ from lamplighter.core import (
     TurnParts,
     Wake,
     config_id,
+    described,
     drive,
     front_texts,
     pass_to_the_end,
@@ -42,6 +45,7 @@ from lamplighter.core import (
     run_config_id,
     run_intake,
     session_is_private,
+    sets_too_large,
     take,
     unfinished_work,
     unsupported,
@@ -54,7 +58,9 @@ from lamplighter.ports import (
     CheckRef,
     Clock,
     Command,
+    Compensator,
     ConfigStore,
+    CredentialBroker,
     EffectLedger,
     Event,
     EventLog,
@@ -143,6 +149,40 @@ class Stores:
     close: Callable[[], None]
 
 
+async def _nothing_to_close() -> None:
+    return None
+
+
+def _nothing_to_kill() -> None:
+    return None
+
+
+@dataclass(frozen=True)
+class Connectors:
+    """What the tools hold of your connectors: the sets a run may load.
+
+    `left_out` has one line for each server that a chat does not offer,
+    and why. `close` ends every server's session, at the end of the chat.
+    `held_back` says a server held back while the process runs. `kill`
+    kills every local server's program at once, for a process that leaves
+    with no clean-up.
+    `preloaded` names the sets a run starts with loaded, as a job's do.
+    `broker` holds the sign-ins of the servers named in `signed_in`.
+    `compensator` makes the call that undoes a connector change, over the
+    same sessions as the tools.
+    """
+
+    sets: tuple[GrantedSet, ...] = ()
+    left_out: tuple[str, ...] = ()
+    close: Callable[[], Awaitable[None]] = _nothing_to_close
+    held_back: HeldBackNotices = field(default_factory=HeldBackNotices)
+    kill: Callable[[], None] = _nothing_to_kill
+    preloaded: tuple[str, ...] = ()
+    broker: CredentialBroker | None = None
+    signed_in: frozenset[str] = frozenset()
+    compensator: Compensator | None = None
+
+
 @dataclass(frozen=True)
 class Tooling:
     """The tools, and the executor that runs their commands behind the wall.
@@ -152,12 +192,14 @@ class Tooling:
     `check` runs a job's own check on the work folder, for a job's run
     that the service or a chat on its session carries on. Tools that never
     run a job's session, such as a trial's, leave it out.
+    `connectors` is what the tools hold of your connectors, none by default.
     """
 
     tools: ToolProvider
     executor: Executor
     undoer: Undoer | None = None
     check: Check | None = None
+    connectors: Connectors = Connectors()
 
 
 @dataclass(frozen=True)
@@ -260,9 +302,7 @@ def _open_and_serve(
             return _refused(was_private.message, parts)
         private = private or was_private
         build = parts.private_tooling if private else parts.tooling
-        tooling = _checked_tooling(config, build(config, stores.blobs))
-        if isinstance(tooling, Failure):
-            return _refused(tooling.message, parts)
+        tooling = build(config, stores.blobs)
         served = _serve(config, stores, tooling, session_id, private, parts)
         return asyncio.run(served)
     finally:
@@ -301,6 +341,25 @@ async def _serve(
     private: bool,
     parts: ChatParts,
 ) -> int:
+    # Every way out once the tools are built closes the servers' sessions,
+    # a refused rule and a bug included.
+    try:
+        checked = _checked_tooling(config, tooling)
+        if isinstance(checked, Failure):
+            return _refused(checked.message, parts)
+        return await _served(config, stores, tooling, session_id, private, parts)
+    finally:
+        await tooling.connectors.close()
+
+
+async def _served(
+    config: Config,
+    stores: Stores,
+    tooling: Tooling,
+    session_id: str | None,
+    private: bool,
+    parts: ChatParts,
+) -> int:
     waiting = await _waiting_elsewhere(stores, session_id)
     if isinstance(waiting, Failure):
         return _refused(waiting.message, parts)
@@ -308,7 +367,7 @@ async def _serve(
     if refusal is not None:
         return _refused(refusal, parts)
     unsettled, others = waiting
-    for line in config.own.refused:
+    for line in (*config.own.refused, *tooling.connectors.left_out):
         parts.errors.write(line + "\n")
     if session_id is None:
         session_id = parts.ids.new_id()
@@ -323,12 +382,21 @@ async def _serve(
     no_wall = await _wall_is_down(config, tooling.executor)
     if no_wall is not None:
         terminal.show_line(NO_WALL.format(message=no_wall.message))
-    runs = ChatConfigs(stores, private, parts, progress_lines(terminal.show_line))
+    runs = ChatConfigs(
+        stores,
+        private,
+        parts,
+        progress_lines(terminal.show_line),
+        terminal.show_line,
+    )
     first = runs.start_on(config, tooling)
     projector = TraceProjector(stores.log, parts.sink, parts.cursor)
-    failed = await _talk(
-        session_id, first.deps, runs, terminal, runs.kill_all, projector
-    )
+    try:
+        failed = await _talk(
+            session_id, first.deps, runs, terminal, runs.kill_all, projector
+        )
+    finally:
+        await runs.close()
     return 0 if failed is None else _refused(failed.message, parts)
 
 
@@ -337,8 +405,11 @@ class ChatConfigs:
 
     A run takes the config `run_config_id` gives. Every config shares the
     chat's stores, its running sessions and its daily caps, which are about
-    your day and not about one config. `kill_all` ends the commands of the
-    tools of every config built.
+    your day and not about one config. `kill_all` ends the commands and
+    the local connector servers of the tools of every config built, and
+    `close` ends the connector sessions of each config built after the
+    first, whose own the caller closes. `say` shows each line that leaves
+    out a connector set too large to load.
     """
 
     def __init__(
@@ -347,12 +418,14 @@ class ChatConfigs:
         private: bool,
         parts: ChatParts,
         observers: Observers,
+        say: Callable[[str], None],
     ) -> None:
         """Build on `stores` and `parts`, with the web closed when `private`."""
         self._stores = stores
         self._private = private
         self._parts = parts
         self._observers = observers
+        self._say = say
         self._running = RunningSessions()
         self._caps = DailyCaps(
             stores.log,
@@ -361,6 +434,7 @@ class ChatConfigs:
             parts.place.service.daily_runs,
         )
         self._toolings: list[Tooling] = []
+        self._built_later: list[Tooling] = []
         self._built = BuiltConfigs(self._build, parts.configs, parts.place)
 
     def start_on(self, config: Config, tooling: Tooling) -> TurnParts:
@@ -377,13 +451,25 @@ class ChatConfigs:
         return await self._built(config_id)
 
     def kill_all(self) -> None:
-        """End the commands of every config's tools."""
+        """End the commands and local connector servers of every config's tools."""
         for tooling in self._toolings:
             tooling.executor.kill_all()
+            tooling.connectors.kill()
+
+    async def close(self) -> None:
+        """Close the tools of every config built after the first.
+
+        Their connectors are the first config's, whose own close ends them.
+        """
+        for tooling in self._built_later:
+            await tooling.connectors.close()
 
     def _build(self, config: Config) -> TurnParts | Failure:
         build = self._parts.private_tooling if self._private else self._parts.tooling
-        tooling = _checked_tooling(config, build(config, self._stores.blobs))
+        built = build(config, self._stores.blobs)
+        # Closed at the chat's end, even when its rules refuse it now.
+        self._built_later.append(built)
+        tooling = _checked_tooling(config, built)
         if isinstance(tooling, Failure):
             return tooling
         return self._turn_parts(config, tooling)
@@ -410,12 +496,18 @@ class ChatConfigs:
             looks_secret=stores.looks_secret,
             daily_cap=self._caps,
             undoer=tooling.undoer,
+            compensator=tooling.connectors.compensator,
             out_of_use=OutOfUse(parts.rollout),
             # A chat on a job's session may carry on the job's run, which is
             # judged by the job's own check.
             check=tooling.check,
         )
-        spec = run_spec(config, tooling, parts.code_revision, self._private)
+        spec, too_large = fitted_spec(
+            run_spec(config, tooling, parts.code_revision, self._private),
+            tooling.tools,
+        )
+        for line in too_large:
+            self._say(line)
         return TurnParts(spec, deps)
 
 
@@ -528,8 +620,9 @@ def leave_now(terminal: TerminalChannel, kill_all: Callable[[], None]) -> NoRetu
     """Say so, kill the commands, and leave at once, with no clean-up that could hang.
 
     The saved state needs none: leaving here is the same as a kill, and the
-    next start carries on from what is saved. A command is in a session of
-    its own, so nothing else would end it.
+    next start carries on from what is saved. A command, and a local
+    connector server's program, is in a session of its own, so nothing
+    else would end it.
     """
     terminal.show_line(LEAVING)
     kill_all()
@@ -668,6 +761,8 @@ def run_spec(
             own.files,
             config.policy,
             config.memory,
+            tooling.connectors.sets,
+            tooling.connectors.preloaded,
             check,
             max_repairs,
         ),
@@ -698,10 +793,26 @@ def run_spec(
         kind="chat",
         memory=config.memory if config.memory.enabled else None,
         tool_descriptions=own.tool_descriptions,
+        connector_sets=tooling.connectors.sets,
+        preloaded_sets=tooling.connectors.preloaded,
         check=check,
         max_repairs=max_repairs,
         wake=None,
     )
+
+
+def fitted_spec(spec: RunSpec, tools: ToolProvider) -> tuple[RunSpec, tuple[str, ...]]:
+    """Leave out each connector set too large to load, with a line for each.
+
+    Its tools stay in the config id, so the same settings and servers give
+    the same id and the same sets left out.
+    """
+    listed = described(
+        with_memory(tools.list_tools(), spec.memory), dict(spec.tool_descriptions)
+    )
+    too_large = sets_too_large(spec, listed)
+    kept = tuple(each for each in spec.connector_sets if each.name not in too_large)
+    return dataclasses.replace(spec, connector_sets=kept), tuple(too_large.values())
 
 
 def _refused(message: str, parts: ChatParts) -> int:

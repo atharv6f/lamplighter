@@ -57,6 +57,7 @@ from lamplighter.app.chat import (
     UNSETTLED,
     WAITING,
     ChatParts,
+    Connectors,
     Stores,
     chat,
     run_spec,
@@ -123,6 +124,7 @@ from tests.tooling_kit import (
     Answer,
     tooling_for,
     undoing_tooling_for,
+    with_connectors,
     with_tool_folders,
 )
 from tests.turn_parts_kit import make_active, same_models, same_tooling
@@ -193,10 +195,12 @@ def chat_with(
     sink: TraceSink | None = None,
     cursor: TraceCursor | None = None,
     opened: list[Stores] | None = None,
+    connectors: Connectors | None = None,
     changed: Callable[[ChatParts], ChatParts] = lambda parts: parts,
 ) -> tuple[int, str, str]:
     """Run one chat, with the person playing beside it, and give what it did.
 
+    `connectors`, when given, are the chat's connectors in place of none.
     `changed` gives the parts the chat runs on, from those the kit made.
     """
     screen, errors = Screen(), io.StringIO()
@@ -220,6 +224,9 @@ def chat_with(
         )
         if opened is not None:
             parts = dataclasses.replace(parts, open_stores=_noted(parts, opened))
+        if connectors is not None:
+            tooling = with_connectors(parts.tooling, connectors)
+            parts = dataclasses.replace(parts, tooling=tooling)
         code = chat(config, session, changed(parts))
     finally:
         watchdog.cancel()
@@ -728,7 +735,7 @@ def test_the_end_of_input_during_a_run_still_shows_the_reply(tmp_path: Path) -> 
     assert "Answer 1." in screen
 
 
-def test_the_run_spec_carries_the_wall_and_its_id_covers_all_thirteen(
+def test_the_run_spec_carries_the_wall_and_its_id_covers_every_part(
     tmp_path: Path,
 ) -> None:
     config = config_in(tmp_path)
@@ -747,6 +754,8 @@ def test_the_run_spec_carries_the_wall_and_its_id_covers_all_thirteen(
         config.own.files,
         config.policy,
         config.memory,
+        (),
+        (),
         CLAIMS_REF,
         0,
     )
@@ -866,7 +875,7 @@ def test_a_tool_whose_schema_the_check_cannot_read_stops_the_start(
 
     schema: JsonObject = {
         "type": "object",
-        "properties": {"names": {"type": "string", "items": {"type": "string"}}},
+        "properties": {"names": {"type": "string", "pattern": "^made-up"}},
     }
     tools = ScriptedTools([ScriptedTool(ToolSpec("listed", "Made up.", schema), run)])
     config = config_in(tmp_path)
@@ -888,7 +897,7 @@ def test_a_tool_whose_schema_the_check_cannot_read_stops_the_start(
             REVISION,
             NO_SECRETS,
         )
-        with pytest.raises(ValueError, match="the schema of listed: names.items$"):
+        with pytest.raises(ValueError, match="the schema of listed: names.pattern$"):
             chat(config, None, parts)
     finally:
         keyboard.done()

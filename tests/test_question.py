@@ -91,8 +91,8 @@ def test_the_class_words(action_class: str, outward: bool, words: str) -> None:
             Decision(
                 "ask",
                 TAINTED_OUTWARD,
-                "this session has read text from outside, and this call sends"
-                " something off this Mac",
+                "this session has read text from outside, and others can see"
+                " what this call sends",
             ),
             "This session has read text from outside.",
         ),

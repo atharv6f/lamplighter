@@ -1,11 +1,14 @@
 """Writes a model request as the body of an Anthropic Messages API call."""
 
+import hashlib
 import json
 from collections.abc import Sequence
 
 from lamplighter.adapters.anthropic.blocks import (
+    ADAPTER,
     Block,
     can_carry_cache_mark,
+    made_under,
     to_block,
 )
 from lamplighter.ports import (
@@ -13,6 +16,7 @@ from lamplighter.ports import (
     Message,
     ModelRequest,
     Part,
+    ReasoningPart,
     TextPart,
     ToolSpec,
 )
@@ -38,7 +42,7 @@ def render_count_request(model: str, request: ModelRequest) -> bytes:
 
 
 def _prompt(model: str, request: ModelRequest) -> dict[str, JsonValue]:
-    body: dict[str, JsonValue] = {"model": model, "messages": _messages(request)}
+    body: dict[str, JsonValue] = {"model": model, "messages": _messages(model, request)}
     if request.system:
         body["system"] = _system(request)
     if request.tools:
@@ -59,19 +63,63 @@ def _system(request: ModelRequest) -> list[Block]:
     return blocks
 
 
-def _messages(request: ModelRequest) -> list[JsonValue]:
-    contents = [_content(message) for message in request.messages]
+def front_of(model: str, request: ModelRequest) -> str:
+    """Give a fingerprint of the model, system texts and tools of a call.
+
+    The API binds each thinking block to the model, system texts and tools
+    of the call that made it, and refuses a call that sends the block back
+    under others. A reply's reasoning carries the fingerprint of its call,
+    so a later request can tell which of it still holds.
+    """
+    front: dict[str, JsonValue] = {
+        "model": model,
+        "system": list(request.system),
+        "tools": [_tool(tool) for tool in request.tools],
+    }
+    return hashlib.sha256(_to_bytes(front)).hexdigest()
+
+
+def _messages(model: str, request: ModelRequest) -> list[JsonValue]:
+    # The front changes within a session: a `load_tools` call adds tools, a
+    # run may use another config, and the router may move to another model.
+    # Reasoning made before the change is left out, and so is all reasoning
+    # before it, because the API takes a block only when every block before
+    # it in the conversation was sent too.
+    stale = _last_stale(request.messages, front_of(model, request))
+    sent = [
+        _without_reasoning(message) if at <= stale else message
+        for at, message in enumerate(request.messages)
+    ]
+    contents = [_content(message) for message in sent]
     for hint in request.cache_hints:
         if hint.after == "message":
             _mark_last(contents[hint.index])
     # A message can come out with no content, when all it held was reasoning
-    # made by another adapter. The API refuses an empty message, so it is
-    # left out.
+    # left out above or made by another adapter. The API refuses an empty
+    # message, so it is left out.
     return [
         {"role": message.role, "content": content}
         for message, content in zip(request.messages, contents, strict=True)
         if content
     ]
+
+
+def _last_stale(messages: Sequence[Message], front: str) -> int:
+    """Give the place of the last message with this adapter's reasoning made
+    under another front, or -1 when there is none."""
+    stale = -1
+    for at, message in enumerate(messages):
+        for part in message.parts:
+            if not isinstance(part, ReasoningPart) or part.made_by != ADAPTER:
+                continue
+            if made_under(part) != front:
+                stale = at
+    return stale
+
+
+def _without_reasoning(message: Message) -> Message:
+    kept = (part for part in message.parts if not isinstance(part, ReasoningPart))
+    return Message(message.role, tuple(kept))
 
 
 def _content(message: Message) -> list[Block]:

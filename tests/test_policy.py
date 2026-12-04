@@ -56,7 +56,9 @@ def action(
     target: str = "notes.md",
     outward: bool = False,
     args: JsonObject | None = None,
+    seen_by_others: bool | None = None,
 ) -> Action:
+    # A built-in tool's call is seen by others exactly when it is outward.
     return Action(
         session_id="sess-a",
         reply_seq=4,
@@ -69,6 +71,7 @@ def action(
         effect_key="e" * 64,
         action_hash="h" * 64,
         outward=outward,
+        seen_by_others=outward if seen_by_others is None else seen_by_others,
     )
 
 
@@ -125,8 +128,8 @@ def test_an_outward_call_the_table_allows_asks_in_a_tainted_session() -> None:
     assert found == Decision(
         "ask",
         TAINTED_OUTWARD,
-        "this session has read text from outside, and this call sends something"
-        " off this Mac",
+        "this session has read text from outside, and others can see what this"
+        " call sends",
     )
 
 
@@ -143,6 +146,68 @@ def test_a_tainted_session_keeps_a_deny_of_the_table() -> None:
 def test_a_call_that_is_not_outward_is_not_asked_for_taint() -> None:
     found = decide(action(), TAINTED, SHIPPED)
     assert found == Decision("allow", "file_changes", "rule file_changes")
+
+
+def search() -> Action:
+    # A connector's read: it leaves this Mac, and only you can see it.
+    args: JsonObject = {"query": "made-up"}
+    return action(
+        "mail__search", "read", "mail", outward=True, args=args, seen_by_others=False
+    )
+
+
+def post(seen_by_others: bool = True) -> Action:
+    args: JsonObject = {"text": "made-up"}
+    return action(
+        "chat__post",
+        "external_message",
+        "chat",
+        outward=True,
+        args=args,
+        seen_by_others=seen_by_others,
+    )
+
+
+TAINTED_ASK = Decision(
+    "ask",
+    TAINTED_OUTWARD,
+    "this session has read text from outside, and others can see what this call sends",
+)
+
+
+def test_an_outward_call_no_one_else_sees_follows_the_table_in_a_tainted_session() -> (
+    None
+):
+    assert decide(search(), TAINTED, SHIPPED) == Decision(
+        "allow", "reads", "rule reads"
+    )
+
+
+@pytest.mark.parametrize(
+    "rules",
+    [
+        (Rule(id="posts", decision="allow", tool="chat__post"),),
+        (Rule(id="posts", decision="ask", tool="chat__post"),),
+        (),
+    ],
+    ids=["allowed", "asked", "no rule"],
+)
+def test_a_call_others_see_asks_as_tainted_outward_whatever_the_table_said(
+    rules: tuple[Rule, ...],
+) -> None:
+    assert decide(post(), TAINTED, rules) == TAINTED_ASK
+
+
+def test_a_call_others_see_keeps_a_deny_of_the_table_in_a_tainted_session() -> None:
+    rules = (Rule(id="no_posts", decision="deny", tool="chat__post"),)
+    assert decide(post(), TAINTED, rules) == Decision(
+        "deny", "no_posts", "rule no_posts"
+    )
+
+
+def test_a_private_session_denies_an_outward_call_no_one_else_sees() -> None:
+    assert decide(search(), PRIVATE, SHIPPED).rule_id == PRIVATE_OUTWARD
+    assert decide(post(seen_by_others=False), PRIVATE, ()).rule_id == PRIVATE_OUTWARD
 
 
 # A shadow run, which is a rehearsal.
@@ -465,6 +530,7 @@ def random_action(rng: random.Random) -> Action:
         rng.choice(TARGETS),
         outward=rng.random() < 0.3,
         args=args,
+        seen_by_others=rng.random() < 0.3,
     )
 
 
@@ -508,13 +574,17 @@ def check_laws(made: Action, context: PolicyContext, rules: Sequence[Rule]) -> N
     assert decide(made, context, rules) == found
     # The rule id is the table's or a reserved one.
     assert found.rule_id in {rule.id for rule in rules} | set(RESERVED_IDS)
+    # In a tainted session, a question about a call others see says why.
+    if found.decision == "ask" and made.seen_by_others and context.tainted:
+        assert found.rule_id == TAINTED_OUTWARD
     if found.decision != "allow":
         return
     # No table allows a standing tool.
     assert not context.standing
     # No table loosens a fixed rule, or reads a line it cannot.
     assert made.action_class == "read" or not in_protected(made.target, WORK, PROTECTED)
-    assert not (made.outward and (context.private or context.tainted))
+    assert not (made.outward and context.private)
+    assert not (made.seen_by_others and context.tainted)
     # A rehearsal does nothing but a read that stays on this Mac.
     assert not context.shadow or (made.action_class == "read" and not made.outward)
     rule = next(rule for rule in rules if rule.id == found.rule_id)
