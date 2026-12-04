@@ -127,7 +127,7 @@ def plan_context(events: Sequence[Event], given: PlanInput) -> Plan | Failure:
         if trimmed.estimate <= _after_mark(given):
             return Trim(cut, trimmed)
     places = [place for place in built.places if found.cut < place <= cut]
-    compact = _compaction(events, given, found, cut, places)
+    compact = _helpful_compaction(events, given, found, cut, places)
     return too_large if compact is None else compact
 
 
@@ -201,6 +201,46 @@ def _recent_cut(
             break
         cut = place
     return cut
+
+
+def _helpful_compaction(
+    events: Sequence[Event],
+    given: PlanInput,
+    found: Reductions,
+    cut: int,
+    places: Sequence[int],
+) -> Compact | Failure | None:
+    """Give the compaction at `cut`, or None when none fits or none would help.
+
+    A summary does not help when what stays word for word does not fit
+    beside it: the summary call would be paid for and the run would still
+    stop.
+    """
+    summed = _after_a_summary(events, given, found, cut)
+    if isinstance(summed, Failure):
+        return summed
+    if summed > given.limit:
+        return None
+    return _compaction(events, given, found, cut, places)
+
+
+def _after_a_summary(
+    events: Sequence[Event], given: PlanInput, found: Reductions, cut: int
+) -> int | Failure:
+    """Give the estimate of the next step's request once a summary cut at `cut`.
+
+    The summary stands in at the longest it may be, so the estimate is on
+    the safe side, and every reply then loses its reasoning, as after any
+    reduction.
+    """
+    share = summary_share(given.front, given.context, given.limit)
+    longest = "x" * (share * given.context.estimate_bytes_per_token)
+    summed = replace(found, cut=cut, summary=longest, newest=_after_all(events))
+    rules = HistoryRules(summed, cut, repair=given.repair)
+    built = build_with(
+        events, given.front, given.context, given.model, given.limit, rules
+    )
+    return built if isinstance(built, Failure) else built.estimate
 
 
 def _after_all(events: Sequence[Event]) -> int:

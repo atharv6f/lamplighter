@@ -598,3 +598,38 @@ def test_only_the_summary_call_asks_for_no_tool_call() -> None:
         assert all(r.calls_allowed for r in steps)
 
     asyncio.run(scenario())
+
+
+class Gulper:
+    """Reads twelve pages in one reply, then answers. Sums up when asked."""
+
+    def __call__(self, request: ModelRequest) -> ScriptedReply | ScriptedBreak:
+        if is_summary(request):
+            return ScriptedReply((TextPart(SUMMARY),), "end", counted(request))
+        # Each result is cut to almost nothing here, so they are counted
+        # rather than read.
+        answered = [
+            part
+            for message in request.messages
+            for part in message.parts
+            if isinstance(part, ToolResultPart)
+        ]
+        if len(answered) == 12:
+            return ScriptedReply((TextPart("Read them all."),), "end", counted(request))
+        calls = tuple(
+            ToolCallPart(id=f"p{n}", name="page", arguments={"n": n})
+            for n in range(1, 13)
+        )
+        return ScriptedReply(calls, "tool_calls", counted(request))
+
+
+def test_a_reply_of_many_calls_whose_results_overflow_together_ends_well() -> None:
+    async def scenario() -> None:
+        loop = reading(ModelByRequest(Gulper()))
+        ended = await asked(loop)
+        assert isinstance(ended, TurnEnd) and ended.reason == "done", ended
+        kinds = types(await loop.events(SESSION))
+        assert "context_too_large" not in kinds
+        assert "compaction_request" not in kinds
+
+    asyncio.run(scenario())
