@@ -36,6 +36,7 @@ from lamplighter.core.harness_texts import (
     limit_notice,
     model_failed_notice,
     repeated_call_notice,
+    reply_cut_notice,
 )
 from lamplighter.core.limits import (
     LimitHit,
@@ -48,6 +49,7 @@ from lamplighter.core.repeat_rule import ends_the_run
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import (
     final_text,
+    is_cut,
     is_empty,
     is_refused,
     is_whole,
@@ -78,11 +80,16 @@ from lamplighter.ports import (
     Failure,
     Inbound,
     InboxEntry,
+    StopEvent,
     ToolEntry,
     inbound_event_id,
 )
 
 STOP_COMMAND = "stop"
+
+
+# The replies in a row cut at the output limit that end a run.
+CUTS_IN_A_ROW = 3
 
 
 @dataclass(frozen=True, slots=True)
@@ -870,6 +877,8 @@ def _what_the_reply_leads_to(view: RunView, spec: RunSpec) -> EndRun | None:
         # nothing now.
         return None
     reply = last.reply
+    if is_cut(reply):
+        return _after_a_cut(view, reply)
     if isinstance(reply.end, ErrorEvent):
         if reply.end.failure.kind == "too_large" and (
             view.forced_compaction or view.newest_compaction > last.seq
@@ -881,17 +890,31 @@ def _what_the_reply_leads_to(view: RunView, spec: RunSpec) -> EndRun | None:
         some_arrived = bool(reply.message.parts)
         return _after_a_failed_call(view, spec, reply.end.failure, some_arrived)
     if is_whole(reply):
-        if tool_calls(reply):
-            return None
-        text = final_text(reply)
-        if reply.end.reason in ("max_output", "other"):
-            text = f"{text}\n\n{CUT_REPLY_LINE}"
-        return _done_end(view, spec, text)
+        return None if tool_calls(reply) else _done_end(view, spec, _shown(reply))
     if is_refused(reply):
         return EndRun("failed", "refused", "notice", REFUSED_NOTICE)
     if is_empty(reply) and view.bad_streak >= 2:
         return EndRun("failed", "empty_reply", "notice", EMPTY_REPLY_NOTICE)
     return None
+
+
+def _shown(reply: Reply) -> str:
+    # A reply that stopped for a reason the server did not name may be
+    # whole or not, so it is sent with a line saying it may be cut.
+    text = final_text(reply)
+    if isinstance(reply.end, StopEvent) and reply.end.reason == "other":
+        return f"{text}\n\n{CUT_REPLY_LINE}"
+    return text
+
+
+def _after_a_cut(view: RunView, reply: Reply) -> EndRun | None:
+    # A reply cut at the output limit is no answer, so the model is asked
+    # again, told it was cut, until the third cut in a row. That end moves
+    # the run up when a model is above, as a model that cannot finish may.
+    if view.cut_streak < CUTS_IN_A_ROW:
+        return None
+    notice = reply_cut_notice(final_text(reply))
+    return EndRun("failed", "reply_cut", "notice", notice)
 
 
 def _after_a_failed_call(

@@ -26,6 +26,7 @@ from lamplighter.ports import (
 from tests.footer_kit import above_the_footer
 from tests.loop_kit import Loop, in_memory, in_order, note_tools
 from tests.model_by_request import ModelByRequest
+from tests.model_samples import REASONING
 from tests.run_history import SESSION, SPEC, inbound
 from tests.waiting_clock import JumpingClock
 
@@ -421,8 +422,9 @@ def test_the_last_call_of_a_cut_reply_is_not_run_and_the_one_before_it_is() -> N
     ends(ran, "done", "", "All done.")
 
 
-def test_a_cut_final_reply_says_it_was_cut() -> None:
-    cut = ScriptedReply((TextPart(text="The list is: one, two"),), "max_output", USAGE)
+def test_a_final_reply_that_stopped_for_no_named_reason_says_it_may_be_cut() -> None:
+    # One cut at the output limit is asked again instead: see below.
+    cut = ScriptedReply((TextPart(text="The list is: one, two"),), "other", USAGE)
     ran = run(cut)
     ends(
         ran,
@@ -503,3 +505,32 @@ def test_a_call_interrupted_again_and_again_is_warned_before_it_is_stopped() -> 
         assert events[-1].payload == {"reason": "failed", "detail": "repeated_call"}
 
     asyncio.run(scenario())
+
+
+# A reply cut at the output limit.
+
+
+def test_a_cut_reply_is_sent_back_with_a_note_and_the_next_reply_ends_done() -> None:
+    cut = ScriptedReply((TextPart(text="Writing the file:"),), "max_output", USAGE)
+    ran = run(cut, DONE)
+    assert ran.model_calls == 2
+    assert ran.model.requests[1].messages[-2:] == (
+        Message(role="assistant", parts=(TextPart(text="Writing the file:"),)),
+        Message(role="user", parts=(TextPart(text=harness_texts.CUT_REPLY_NOTE),)),
+    )
+    ends(ran, "done", "", "All done.")
+
+
+def test_a_reply_of_only_reasoning_cut_at_the_limit_gets_the_cut_note() -> None:
+    cut = ScriptedReply((REASONING,), "max_output", USAGE)
+    ran = run(cut, DONE)
+    last = ran.model.requests[1].messages[-1]
+    assert last.parts[-1] == TextPart(text=harness_texts.CUT_REPLY_NOTE)
+    ends(ran, "done", "", "All done.")
+
+
+def test_three_cut_replies_in_a_row_end_the_run() -> None:
+    cut = ScriptedReply((TextPart(text="Writing"),), "max_output", USAGE)
+    ran = run(cut, cut, cut)
+    assert ran.model_calls == 3
+    ends(ran, "failed", "reply_cut", harness_texts.reply_cut_notice("Writing"))

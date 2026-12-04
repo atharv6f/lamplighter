@@ -31,6 +31,7 @@ _AGENTS_FAILURES = frozenset(
         "repeated_call",
         "refused",
         "empty_reply",
+        "reply_cut",
         "model_invalid_input",
         "model_too_large",
     }

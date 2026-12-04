@@ -5,7 +5,11 @@ import pytest
 
 from lamplighter.core import Reply, rebuild_messages
 from lamplighter.core.event_types import READ_VERSION
-from lamplighter.core.harness_texts import EMPTY_REPLY_NOTE, run_end_note
+from lamplighter.core.harness_texts import (
+    CUT_REPLY_NOTE,
+    EMPTY_REPLY_NOTE,
+    run_end_note,
+)
 from lamplighter.ports import (
     ErrorEvent,
     Event,
@@ -408,3 +412,19 @@ def test_a_whole_reply_with_a_blank_text_beside_a_call_sends_only_the_call() -> 
         [said(1, "Read a."), replied(2, TextPart(text=""), CALL_A, TextPart(text=" "))]
     )
     assert rebuilt[1] == Message(role="assistant", parts=(CALL_A,))
+
+
+def test_a_reply_cut_at_the_output_limit_is_followed_by_its_note() -> None:
+    cut_end = dataclasses.replace(STOP, reason="max_output")
+    rebuilt = messages(
+        [
+            said(1, "Write the file."),
+            replied(2, TextPart(text="Writing:"), end=cut_end),
+            replied(3, REASONING, end=cut_end),
+        ]
+    )
+    note = TextPart(text=CUT_REPLY_NOTE)
+    assert rebuilt[1:] == (
+        Message(role="assistant", parts=(TextPart(text="Writing:"),)),
+        Message(role="user", parts=(note, note)),
+    )
