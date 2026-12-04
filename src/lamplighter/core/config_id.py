@@ -27,10 +27,11 @@ def config_id(
     own_files: OwnFiles,
     policy: PolicySettings,
     memory: MemorySettings,
-    connector_sets: Sequence[GrantedSet],
-    preloaded_sets: Sequence[str],
     sub_runs: SubRunSettings,
     offered: Sequence[str],
+    browser: JsonObject | None,
+    connector_sets: Sequence[GrantedSet],
+    preloaded_sets: Sequence[str],
     check: CheckRef,
     max_repairs: int,
 ) -> str:
@@ -53,26 +54,31 @@ def config_id(
     every field in the order of the file, so a changed rule gives a new id.
     `memory` is the whole `[memory]` table. What memory holds is not in
     it, since it changes many times a day: each session records the index
-    it got instead. `connector_sets` are the sets a run may load, each with
+    it got instead. `sub_runs` is the `[sub_runs]` table, and `offered`
+    the kinds of sub-run a run may start, since each gives the model a
+    tool. A kind's own row is hashed into its child's id, not this one.
+    `browser` is the whole `[browser]` section with its sites, where its
+    programs are and the networks its guard refuses included, as the
+    tools' settings include their folders. It is left out when there is
+    none, so a config with no browser keeps the id it had before there
+    was one.
+    `connector_sets` are the sets a run may load, each with
     its about and its tools, so a new review that moves a row to another
     set gives a new id; each tool's entry is in `tools`. `preloaded_sets`
     names those a run starts with loaded. With no sets the two parts are
     left out, so the settings of a run with none keep the id they had
-    before there were sets. `sub_runs` is the `[sub_runs]` table, and
-    `offered` the kinds of sub-run a run may start, since each gives the
-    model a tool. A kind's own row is hashed into its child's id, not this
-    one. `check` is the check that judges the run, with its hash, so a
-    job's run is never carried on under another check, nor another version
-    of it. `max_repairs` is how many repairs a failed check may start, so
-    a run never carries on one that would hold its reply under another
-    rule.
+    before there were sets. `check` is the check that judges the run, with
+    its hash, so a job's run is never carried on under another check, nor
+    another version of it. `max_repairs` is how many repairs a failed check
+    may start, so a run never carries on one that would hold its reply
+    under another rule.
 
     A run saves it when it starts, so a run found open under other settings
     after a restart is ended and not carried on. The saved form is hashed,
     and not the canonical one, because a tool's schema may hold a number
     with a decimal point, which the canonical form refuses.
     """
-    parts: dict[str, object] = {
+    hashed: dict[str, object] = {
         "models": models,
         "routes": routes,
         "run": run,
@@ -89,9 +95,11 @@ def config_id(
         "check": check,
         "max_repairs": max_repairs,
     }
+    if browser is not None:
+        hashed["browser"] = browser
     if connector_sets:
-        parts["connector_sets"] = connector_sets
+        hashed["connector_sets"] = connector_sets
     if preloaded_sets:
-        parts["preloaded_sets"] = preloaded_sets
-    text = saved_json(parts)
+        hashed["preloaded_sets"] = preloaded_sets
+    text = saved_json(hashed)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()

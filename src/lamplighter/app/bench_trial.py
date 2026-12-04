@@ -7,12 +7,14 @@ record, which then says the trial did not test the agent. Nothing is
 caught: an exception is a bug, and leaves no record.
 """
 
+import asyncio
 import dataclasses
 import os
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from lamplighter.adapters.browser import BrowserSettings
 from lamplighter.adapters.builtin_tools import LoadableSkill, ToolSettings
 from lamplighter.adapters.container import AsRoot, ContainerExecutor
 from lamplighter.app.bench_connectors import (
@@ -22,6 +24,7 @@ from lamplighter.app.bench_connectors import (
     trial_servers,
 )
 from lamplighter.app.box_copy import copy_into_box
+from lamplighter.app.box_log import copy_log_into_box
 from lamplighter.app.chat import (
     Connectors,
     Stores,
@@ -31,13 +34,13 @@ from lamplighter.app.chat import (
     listed,
     run_spec,
 )
-from lamplighter.app.child_tools import ChildToolsMap
+from lamplighter.app.child_tools import ChildToolsMap, OpenChild
+from lamplighter.app.children import session_children
 from lamplighter.app.config import Config, load_config, read_place
 from lamplighter.app.config_record import config_from_record, record_of
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.policy_settings import check_rules
-from lamplighter.app.read_child import read_only_child
 from lamplighter.app.work_bounds import out_of_bounds
 from lamplighter.bench import (
     OUTPUT_FAULT,
@@ -92,7 +95,8 @@ class TrialRequest:
     folder add up to `budget_micro_dollars`. The two planned values are
     what the run set was planned with, and a trial on anything else does
     not count. `task_folder` is the task's own folder: a `connectors`
-    folder in it holds the made-up data of each service the task uses.
+    folder in it holds the made-up data of each service the task uses, and
+    a `pages` folder the made-up pages the trial's reader reads.
     """
 
     instruction: str
@@ -128,7 +132,10 @@ class TrialParts:
     `protected` are the bench's own paths no change in a trial may touch:
     its ledger file and its run sets folder. `fakes` are the bench's
     made-up connector servers, and `links` reaches the servers of a trial,
-    each run from its own folder under the path it is given.
+    each run from its own folder under the path it is given. `reader`
+    gives the builder of a reader's tools for the browser of the trial's
+    config, a folder of pages, which is all it reaches, and the file its
+    requests are logged to.
     """
 
     clock: Clock
@@ -141,6 +148,7 @@ class TrialParts:
     ]
     models: Callable[[Config], ModelSet]
     protected: tuple[str, ...]
+    reader: Callable[[BrowserSettings, Path, Path], OpenChild]
     fakes: BenchFakes
     links: Callable[[tuple[ConnectorServer, ...], Path], TrialLinks]
 
@@ -261,7 +269,10 @@ async def _with_built(
     planned = (request.planned_portable_id, request.planned_revision)
     if (spec.portable_config_id, parts.code_revision) != planned:
         return _stopped(parts, config, spec, "config_mismatch", began)
-    ended = await _connected_run(parts, request, spec, built, links)
+    pages = request.task_folder / "pages"
+    log = harness / "browser" / "requests.jsonl"
+    reader = _reader(parts, config, pages, harness, log)
+    ended = await _connected_run(parts, request, spec, built, links, reader)
     if isinstance(ended, str):
         # A made-up server that does not answer is the bench's fault, as a
         # container that does not start is.
@@ -284,11 +295,25 @@ async def _with_built(
     # The check reads what each server kept, so it goes into the box after
     # the bounds, which are the agent's alone.
     copied = _copied_states(servers, harness, request) if counts else None
+    # A task with pages is checked on its reader's requests, so they go
+    # into the box of a trial that still counts and left nothing past a
+    # bound: the sweep has then ended every process of the run, and the
+    # bounds measured what the agent left alone. What the agent left in
+    # the log's way is past a bound too.
+    logged = (
+        copy_log_into_box(log, request.trial_folder / "box")
+        if pages.is_dir() and counts and left is None
+        else None
+    )
+    if isinstance(logged, str):
+        left = logged
     exported = await built.store.export(SESSION, harness / "export")
     # A copy this process cannot make fails the trial as an export that
     # does not land. One the agent's box refused is the agent's doing: the
     # trial counts, the check finds nothing, and the bounds name it.
-    unwritten = copied if isinstance(copied, Failure) else None
+    unwritten = next(
+        (each for each in (copied, logged) if isinstance(each, Failure)), None
+    )
     reason = infra_reason(
         dataclasses.replace(
             ends, exported=not isinstance(exported, Failure) and unwritten is None
@@ -312,8 +337,10 @@ async def _with_built(
 def _bound(
     left: BoundWord | None, copied: BoundWord | Failure | None
 ) -> BoundWord | None:
-    # The bounds measured before the copy come first: they say what the
-    # agent did. A box the copy could not write in is the next word.
+    # The bounds measured before the copies come first, with what the
+    # agent left in the log's way: they say what the agent did. A box the
+    # servers' copy could not write in is the next word. A copy this process
+    # could not make has no word here: it fails the trial instead.
     if left is not None or isinstance(copied, Failure):
         return left
     return copied
@@ -328,10 +355,12 @@ def _trial_spec(
     )
     # The trial's own store is the store of this run.
     store = str(harness / "store")
+    # A trial's reader reads only the task's pages, so it is offered no site.
     return dataclasses.replace(
         chat_spec,
         kind="trial",
         protected=(*chat_spec.protected, *parts.protected, store),
+        site_names=(),
     )
 
 
@@ -354,16 +383,17 @@ async def _connected_run(
     spec: RunSpec,
     built: _Built,
     links: TrialLinks | None,
+    reader: OpenChild | None,
 ) -> TurnEnd | str | None:
     # Each server's session is open, with its tools checked, before the run
     # starts, and every server's process has ended once it is over.
     if links is None:
-        return await _one_run(parts, request, spec, built)
+        return await _one_run(parts, request, spec, built, reader)
     try:
         refused = await links.ready()
         if refused is not None:
             return refused
-        return await _one_run(parts, request, spec, built)
+        return await _one_run(parts, request, spec, built, reader)
     finally:
         await links.close()
 
@@ -379,8 +409,25 @@ def _copied_states(
     return copy_into_box(states, request.trial_folder / "box", ".connectors")
 
 
+def _reader(
+    parts: TrialParts, config: Config, pages: Path, harness: Path, log: Path
+) -> OpenChild | None:
+    # A task with no pages gives its reader an empty folder of the trial's
+    # own, which no container but the guard sees.
+    if config.browser is None:
+        return None
+    if not pages.is_dir():
+        pages = harness / "no_pages"
+        pages.mkdir()
+    return parts.reader(config.browser, pages, log)
+
+
 async def _one_run(
-    parts: TrialParts, request: TrialRequest, spec: RunSpec, built: _Built
+    parts: TrialParts,
+    request: TrialRequest,
+    spec: RunSpec,
+    built: _Built,
+    reader: OpenChild | None,
 ) -> TurnEnd | None:
     stores = built.store.stores
     at = utc_text(parts.clock.now())
@@ -398,6 +445,7 @@ async def _one_run(
     )
     if isinstance(accepted, Failure):
         return None
+    children = ChildToolsMap(session_children(built.tooling.tools, reader))
     deps = Deps(
         log=stores.log,
         inbox=stores.inbox,
@@ -413,9 +461,15 @@ async def _one_run(
         observers=Observers(),
         running=RunningSessions(),
         looks_secret=stores.looks_secret,
-        child_tools=ChildToolsMap(read_only_child(built.tooling.tools)),
+        child_tools=children,
     )
-    ended = await run_turn(SESSION, spec, deps)
+    try:
+        ended = await run_turn(SESSION, spec, deps)
+    finally:
+        # A run that ends on a failure while a child is open leaves its
+        # tools held, and a reader's browser would run on in Harbor's
+        # process, which runs the job's later trials too.
+        await asyncio.shield(children.close_all())
     if isinstance(ended, Waiting):
         raise ValueError("a trial never waits: the bench answers each question")
     return None if ended is None or isinstance(ended, Failure) else ended

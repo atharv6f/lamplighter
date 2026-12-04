@@ -133,9 +133,10 @@ MEMORY = MemorySettings(
 )
 SUB_RUNS = SubRunSettings(max_per_run=4)
 OFFERED = ("explore",)
-# Worked out once from the saved JSON text of the parts, with no connector
-# sets, checked by running sha256sum on that text, and pinned here, so a
-# change to how the id is made shows up as a change to this value.
+# Worked out once from the saved JSON text of the parts, with no browser
+# and no connector sets, checked by running sha256sum on that text, and
+# pinned here, so a change to how the id is made shows up as a change to
+# this value.
 PINNED = "1a692333c2a335ccee974956c9e59f484b9072b561b38888519da686da55c258"
 
 
@@ -151,10 +152,11 @@ def made(
     own_files: tuple[tuple[str, str], ...] = OWN_FILES,
     policy: PolicySettings = POLICY,
     memory: MemorySettings = MEMORY,
-    connector_sets: tuple[GrantedSet, ...] = (),
-    preloaded_sets: tuple[str, ...] = (),
     sub_runs: SubRunSettings = SUB_RUNS,
     offered: tuple[str, ...] = OFFERED,
+    browser: JsonObject | None = None,
+    connector_sets: tuple[GrantedSet, ...] = (),
+    preloaded_sets: tuple[str, ...] = (),
     check: CheckRef = CLAIMS_REF,
     max_repairs: int = 0,
 ) -> str:
@@ -170,10 +172,11 @@ def made(
         own_files,
         policy,
         memory,
-        connector_sets,
-        preloaded_sets,
         sub_runs,
         offered,
+        browser,
+        connector_sets,
+        preloaded_sets,
         check,
         max_repairs,
     )
@@ -263,6 +266,7 @@ def routes_changed() -> list[tuple[Route, ...]]:
 
 
 def test_the_id_of_known_settings_is_the_pinned_value() -> None:
+    # With no browser, the id is that of the same parts before there was one.
     assert made() == PINNED
 
 
@@ -325,6 +329,8 @@ def test_a_change_to_any_part_gives_another_id() -> None:
         made(sub_runs=SubRunSettings(max_per_run=3)),
         made(offered=()),
         made(offered=("explore", "read_pages")),
+        made(browser={"image": "made-up/browser@sha256:" + "a" * 64}),
+        made(browser={"image": "made-up/browser@sha256:" + "b" * 64}),
         *(made(connector_sets=sets) for sets in sets_changed()),
         made(connector_sets=(NOTES,), preloaded_sets=("notes",)),
         made(check=CheckRef("notes-tidy", "a" * 64)),

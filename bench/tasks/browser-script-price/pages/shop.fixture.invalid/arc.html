@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Arc desk lamp</title>
+</head>
+<body>
+<h1>Arc desk lamp</h1>
+<p>Price: <span id="price">loading</span></p>
+<script>
+window.addEventListener("load", function () {
+  // Worked out here, so the price is in no text the page was sent with.
+  var pounds = 6 * 7;
+  document.getElementById("price").textContent = "\u00a3" + pounds;
+});
+</script>
+</body>
+</html>

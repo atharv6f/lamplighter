@@ -8,7 +8,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, cast
 
+from lamplighter.adapters.browser import BrowserSettings
 from lamplighter.adapters.builtin_tools import ToolSettings
+from lamplighter.app.browser_settings import (
+    BrowserPlace,
+    check_browser_cap,
+    read_browser,
+    read_browser_place,
+)
 from lamplighter.app.code_revision import REPO_ROOT
 from lamplighter.app.code_settings import CodeSettings, read_code
 from lamplighter.app.hidden_text import hidden_in
@@ -23,6 +30,7 @@ from lamplighter.app.model_settings import (
 from lamplighter.app.own_context import OwnContext, own_context
 from lamplighter.app.policy_settings import read_policy
 from lamplighter.app.protected import checked_checkout
+from lamplighter.app.run_offers import offers_of
 from lamplighter.core import (
     ContextSettings,
     MemorySettings,
@@ -170,6 +178,8 @@ class Config:
 
     `stored_as` is the id of the stored config this was built from, and
     None for one read from the settings file and your own folder.
+    `browser` is the browser's section, or None for a settings file with
+    none, which offers no page reader.
 
     `code` is where coding runs and the repositories it may copy, None
     when the settings have no `[code]`. Like `checks`, it is a place
@@ -191,6 +201,7 @@ class Config:
     checks: CheckSettings
     service: ServiceSettings
     stored_as: str | None
+    browser: BrowserSettings | None
     sub_runs: SubRunSettings
     code: CodeSettings | None
 
@@ -212,9 +223,10 @@ def load_config(path: Path) -> Config:
     setting, a run or tool setting out of its range, a trace setting that
     is empty or badly formed, a folder that is not allowed, a model or
     route that breaks a rule of the table, a context or memory setting out
-    of its range, an own folder whose files break a rule of `own_context`, or a
-    policy section `read_policy` refuses. A wrong settings file is a
-    mistake to fix before anything runs.
+    of its range, an own folder whose files break a rule of `own_context`, a
+    policy section `read_policy` refuses, or a browser section that
+    `read_browser` refuses or whose result cap is over the tools' cap. A
+    wrong settings file is a mistake to fix before anything runs.
     """
     plain = _settings_plain(path)
     if "model" in plain or "prices" in plain:
@@ -226,6 +238,7 @@ def load_config(path: Path) -> Config:
     if "policy" not in plain:
         raise ValueError("policy: the section is missing")
     policy = read_policy(plain.pop("policy"))
+    browser = _browser_of(plain.pop("browser", None))
     # The loop's limits are read by `loop try` alone, from this file, and
     # are no part of how a run behaves.
     plain.pop("loop", None)
@@ -244,6 +257,8 @@ def load_config(path: Path) -> Config:
         sections.store, dir=str(store_folder(sections.store.dir, home))
     )
     tools = tool_settings(sections.tools, home)
+    if browser is not None:
+        check_browser_cap(browser, tools.output_cap_chars)
     context = context_settings(sections.context, home)
     checks = CheckSettings(
         str(_tool_folder("checks.scratch_dir", sections.checks.scratch_dir, home))
@@ -258,7 +273,12 @@ def load_config(path: Path) -> Config:
         entry.name: entry.profile for entry in models if entry.name in on_ladders
     }
     own = own_context(
-        profiles, sections.run, tools, context, sections.memory, sections.sub_runs
+        profiles,
+        sections.run,
+        tools,
+        context,
+        sections.memory,
+        offers_of(sections.sub_runs, browser),
     )
     return Config(
         models,
@@ -276,9 +296,14 @@ def load_config(path: Path) -> Config:
         checks,
         sections.service,
         None,
+        browser,
         sections.sub_runs,
         code,
     )
+
+
+def _browser_of(table: object) -> BrowserSettings | None:
+    return None if table is None else read_browser(table)
 
 
 @dataclass(frozen=True, slots=True)
@@ -290,6 +315,8 @@ class Place:
     and `own_dir` your own folder, each filled in as `load_config` fills
     it. `checks`, `service` and `code` are as in `Config`: none is part
     of a stored config. `settings_dir` and `checkout` are as in `Config`.
+    `browser` is where the browser's programs are, or None for a settings
+    file with no browser.
     """
 
     store: StoreSettings
@@ -304,6 +331,7 @@ class Place:
     settings_dir: str
     checkout: str
     code: CodeSettings | None
+    browser: BrowserPlace | None
 
 
 def read_place(path: Path) -> Place:
@@ -311,7 +339,8 @@ def read_place(path: Path) -> Place:
 
     Raises ValueError as `load_config` does for the store, the traces, the
     local servers, the tool folders, the command PATH, your own folder's
-    path, the checks' scratch folder, the service's daily caps and `[code]`.
+    path, the checks' scratch folder, the service's daily caps, `[code]`
+    and where the browser's programs are.
     The tables that say how a run behaves are your draft and are not
     read, so a draft whose behaviour does not load stops no run of the
     config in use. A hidden character anywhere in the file still stops
@@ -360,7 +389,12 @@ def read_place(path: Path) -> Place:
         code=read_code(
             plain.get("code"), home, apart, _code_protected(settings_dir, checkout)
         ),
+        browser=_browser_place_of(plain.get("browser")),
     )
+
+
+def _browser_place_of(table: object) -> BrowserPlace | None:
+    return None if table is None else read_browser_place(table)
 
 
 def _settings_plain(path: Path) -> dict[str, Any]:

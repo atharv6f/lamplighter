@@ -79,10 +79,10 @@ WRITES: tuple[Write, ...] = (
     # The service appends a proposed skill's row, and the rollout's moves.
     Write("RolloutLedger", "append", "rollout"),
     # Building a child's tools may start something outside the process, such
-    # as a container, and letting them go stops it. No caller of the
-    # service offers a sub-run yet.
-    Write("ChildTools", "open", "children", on_service_path=False),
-    Write("ChildTools", "close", "children", on_service_path=False),
+    # as a container, and letting them go stops it. The service does both
+    # when its model starts a sub-run.
+    Write("ChildTools", "open", "children"),
+    Write("ChildTools", "close", "children"),
     # A copy of a repository and its saves, which the service's coding lane
     # makes, saves, marks and discards, and whose saves a tests run exports.
     Write("Workspace", "create", "workspace"),

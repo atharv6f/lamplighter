@@ -30,7 +30,8 @@ from lamplighter.app.chat import (
     listed,
     run_spec,
 )
-from lamplighter.app.child_tools import ChildToolsMap
+from lamplighter.app.child_tools import ChildToolsMap, OpenChild
+from lamplighter.app.children import session_children
 from lamplighter.app.coding_parts import CodingBuild, CopyTooling, CopyToolings
 from lamplighter.app.config import Config, Place
 from lamplighter.app.copies_at_start import (
@@ -47,7 +48,6 @@ from lamplighter.app.model_set import ModelSet
 from lamplighter.app.owner import Owner, read_owner, zone_of
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.progress import session_progress_lines
-from lamplighter.app.read_child import read_only_child
 from lamplighter.app.rollout_parts import RolloutParts
 from lamplighter.app.rollout_ticker import RolloutTicker
 from lamplighter.app.safe_mode import clear_starts, count_start, safe_notice
@@ -179,6 +179,8 @@ class ServiceParts:
     `rollout_rule` is the rollout's rule from the checkout, or why it could
     not be read. `coding` is what coding sessions are built from, or why
     there are none.
+    `reader` builds the reader's tools of a config, and gives None for a
+    config with no browser.
     """
 
     models: Callable[[Config], ModelSet]
@@ -203,6 +205,7 @@ class ServiceParts:
     rollout_rule: RolloutRule | Failure
     configs: ConfigStore
     place: Place
+    reader: Callable[[Config], OpenChild | None]
 
 
 def serve(config: Config, parts: ServiceParts) -> int:
@@ -754,12 +757,15 @@ class _Service:
         if self._copies is None:
             return None
         shown, private = self._copies
+        # A child of a run in a copy explores that copy, and reads pages as
+        # any run's child does.
+        reader = self._parts.reader(config)
 
         def ports(copies: CopyToolings, handle: WorkspaceHandle) -> CopyDeps | Failure:
             tooling = copies.of(config_id, config, handle)
             if isinstance(tooling, Failure):
                 return tooling
-            deps = self._deps(tooling, models, link)
+            deps = self._deps(tooling, models, link, reader)
             return CopyDeps(deps, tooling.executor.wall())
 
         return CopyParts(partial(ports, shown), partial(ports, private))
@@ -818,16 +824,23 @@ class _Service:
         def spec_of_rehearsal(row: OccurrenceRow) -> RunSpec:
             return dataclasses.replace(spec_of_job(row, False), kind="shadow")
 
+        reader = parts.reader(config)
         return ConfigRunParts(
-            deps=self._deps(tooling, models, link),
-            private_deps=self._deps(private, models, link),
+            deps=self._deps(tooling, models, link, reader),
+            private_deps=self._deps(private, models, link, reader),
             spec=specs.__getitem__,
             job_spec=spec_of_job,
             shadow_spec=spec_of_rehearsal,
             copies=self._copy_parts(chats.portable_config_id, config, models, link),
         )
 
-    def _deps(self, tooling: Tooling, models: ModelSet, link: TerminalLink) -> Deps:
+    def _deps(
+        self,
+        tooling: Tooling,
+        models: ModelSet,
+        link: TerminalLink,
+        reader: OpenChild | None,
+    ) -> Deps:
         parts = self._parts
         stores = self._opened.stores
         return Deps(
@@ -848,9 +861,9 @@ class _Service:
             looks_secret=stores.looks_secret,
             daily_cap=self._caps,
             undoer=tooling.undoer,
-            child_tools=ChildToolsMap(read_only_child(tooling.tools)),
             compensator=tooling.connectors.compensator,
             out_of_use=OutOfUse(parts.rollout),
+            child_tools=ChildToolsMap(session_children(tooling.tools, reader)),
             check=tooling.check,
             jobs=self._opened.jobs,
         )

@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import cast
 
 from lamplighter.adapters import CountingIds, JobProposals, ScriptedReply
+from lamplighter.adapters.browser import BrowserSettings
 from lamplighter.adapters.in_memory import (
     InMemoryConfigStore,
     InMemoryRolloutLedger,
@@ -26,6 +27,7 @@ from lamplighter.adapters.sqlite import (
 )
 from lamplighter.adapters.telegram import TelegramChannel
 from lamplighter.app.bench_settings import read_rollout_rule
+from lamplighter.app.browser_settings import BrowserPlace
 from lamplighter.app.config import Config, Place, load_config
 from lamplighter.app.config_record import config_record, refused_config
 from lamplighter.app.job_ticker import run_limits
@@ -52,6 +54,7 @@ from tests.fake_bot_api import OWNER_ID, FakeBotApi, MadeUpToken
 from tests.fake_clock import FakeClock
 from tests.model_by_request import Choose, ModelByRequest, assistant_turns, model_set
 from tests.model_samples import PROFILE
+from tests.no_reader import no_reader
 from tests.redaction_kit import NO_SECRETS
 from tests.rollout_kit import override
 from tests.settings_text import with_profile
@@ -175,7 +178,14 @@ def place_of(config: Config) -> Place:
         settings_dir=config.settings_dir,
         checkout=config.checkout,
         code=config.code,
+        browser=_browser_place(config.browser),
     )
+
+
+def _browser_place(browser: BrowserSettings | None) -> BrowserPlace | None:
+    if browser is None:
+        return None
+    return BrowserPlace(browser.docker, browser.node, browser.refused_networks)
 
 
 def in_use(config: Config) -> InMemoryRolloutLedger:
@@ -267,6 +277,7 @@ def served(
         rollout_rule=read_rollout_rule(RULE_FILE),
         configs=configs,
         place=place_of(config),
+        reader=no_reader,
     )
     return Served(config, folder, clock, api, model, parts, inboxes)
 

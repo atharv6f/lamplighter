@@ -278,6 +278,26 @@ The tests that use Docker are marked `container`, and CI runs them on Linux:
 uv run pytest -q -m container
 ```
 
+## The browser
+
+A run with a `[browser]` section in its settings may start a reader, a sub-run that reads pages in Chromium. Chromium runs in a container whose only way out is a guard, which lets through only the hosts of the reader's site. A site with `signed_in = true` is read as you, so a reader of it asks before each page it opens and each field it types into. The browser needs Docker Desktop running.
+
+```
+uv run lamplighter browser pull            # fetch the browser's and the guard's images, by digest
+uv run lamplighter browser sites           # list the sites, and which have a sign-in kept
+uv run lamplighter browser sign-in SITE    # sign in to a site in a window, and keep its sign-in
+uv run lamplighter browser sign-out SITE   # remove a site's sign-in from the Keychain
+uv run lamplighter browser sweep           # remove what browsers of ended processes left
+```
+
+Signing in uses the Playwright pinned in `browser/sign_in/`, with Node at `[browser] node`. Install it once:
+
+```
+cd browser/sign_in && npm ci && npx playwright install chromium
+```
+
+A window opens on the site with an empty profile. Sign in by hand, then close it. Only the site's cookies and local storage are kept, in the Keychain, and a reader that names the site loads them. The agent never sees or types a password.
+
 ## Models on this Mac
 
 A model on this Mac is a `[[models]]` entry with `adapter = "openai_chat"`, an address on 127.0.0.1, and the server, its version and the hash of its weights. A `[[routes]]` table lists the models each kind of run may use, weakest first; the last route holds always. `lamplighter models` lists each entry and whether it is up now.

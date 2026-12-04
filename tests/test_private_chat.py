@@ -32,6 +32,7 @@ from lamplighter.ports import Event, Failure, ModelRequest, NewEvent, TextPart, 
 from tests.ladder_kit import DOWN, SteeredHealth
 from tests.loop_kit import note_tools
 from tests.model_by_request import ModelByRequest
+from tests.no_reader import no_reader
 from tests.redaction_kit import NO_SECRETS, made_up_key
 from tests.run_history import AT
 from tests.service_kit import place_of
@@ -101,6 +102,7 @@ class Chat:
             screen,
             errors,
             REVISION,
+            no_reader,
             NO_SECRETS,
         )
 

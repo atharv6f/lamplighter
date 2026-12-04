@@ -18,7 +18,7 @@ import time
 from collections.abc import Awaitable, Callable, Coroutine, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import httpx
 import pytest
@@ -65,6 +65,7 @@ from lamplighter.app.chat import (
     listed,
     run_spec,
 )
+from lamplighter.app.child_tools import OpenChild, OpenedChild
 from lamplighter.app.config import Config, load_config
 from lamplighter.app.config_record import config_record
 from lamplighter.app.main import builtin_tooling, chat_parts, main
@@ -82,11 +83,12 @@ from lamplighter.core import (
     config_id,
     front_texts,
 )
-from lamplighter.core.harness_texts import EXPLORE_SYSTEM
+from lamplighter.core.harness_texts import EXPLORE_SYSTEM, READER_SYSTEM
 from lamplighter.ports import (
     JOBS_CHANNEL,
     SUB_RUN_CHANNEL,
     CheckRef,
+    ChildStart,
     Command,
     EffectLedger,
     Event,
@@ -126,11 +128,12 @@ from tests.model_by_request import (
     model_set,
 )
 from tests.model_samples import PROFILE
+from tests.no_reader import no_reader, only_reader
 from tests.projector_kit import DOWN
 from tests.redaction_kit import MADE_UP_KEY, NO_SECRETS, keychain_with_key
 from tests.run_history import AT, inbound
 from tests.service_kit import place_of
-from tests.settings_text import with_profile
+from tests.settings_text import with_browser, with_profile
 from tests.span_checks import log_spans
 from tests.span_count import promised_spans
 from tests.store_samples import action
@@ -198,6 +201,7 @@ def parts_for(
         screen,
         errors,
         REVISION,
+        no_reader,
         NO_SECRETS,
     )
 
@@ -213,6 +217,7 @@ def chat_with(
     sink: TraceSink | None = None,
     cursor: TraceCursor | None = None,
     opened: list[Stores] | None = None,
+    reader: OpenChild | None = None,
     connectors: Connectors | None = None,
     changed: Callable[[ChatParts], ChatParts] = lambda parts: parts,
 ) -> tuple[int, str, str]:
@@ -242,6 +247,7 @@ def chat_with(
         )
         if opened is not None:
             parts = dataclasses.replace(parts, open_stores=_noted(parts, opened))
+        parts = dataclasses.replace(parts, reader=only_reader(reader))
         if connectors is not None:
             tooling = with_connectors(parts.tooling, connectors)
             parts = dataclasses.replace(parts, tooling=tooling)
@@ -867,6 +873,7 @@ def test_the_run_spec_carries_the_wall_and_its_id_covers_every_part(
     tooling = tooling_for(config, StubTools(SystemClock()))(InMemoryBlobStore(10))
     spec = run_spec(config, tooling, REVISION, private=False)
     assert spec.wall == {"adapter": "fake"}
+    assert config.browser is not None
     assert spec.config_id == config_id(
         config.models,
         config.routes,
@@ -879,10 +886,11 @@ def test_the_run_spec_carries_the_wall_and_its_id_covers_every_part(
         config.own.files,
         config.policy,
         config.memory,
-        (),
-        (),
         config.sub_runs,
-        ("explore",),
+        ("explore", "read_pages"),
+        cast(JsonObject, to_plain(config.browser)),
+        (),
+        (),
         CLAIMS_REF,
         0,
     )
@@ -902,6 +910,9 @@ def test_the_run_spec_carries_the_wall_and_its_id_covers_every_part(
     assert without_memory.memory is None
     assert without_memory.config_id != spec.config_id
     assert without_memory.portable_config_id != spec.portable_config_id
+    no_browser = dataclasses.replace(config, browser=None)
+    without_browser = run_spec(no_browser, tooling, REVISION, private=False)
+    assert without_browser.config_id != spec.config_id
 
 
 def test_a_run_is_offered_an_explorer_unless_no_sub_run_may_start(
@@ -910,7 +921,7 @@ def test_a_run_is_offered_an_explorer_unless_no_sub_run_may_start(
     config = config_in(tmp_path)
     tooling = tooling_for(config, StubTools(SystemClock()))(InMemoryBlobStore(10))
     spec = run_spec(config, tooling, REVISION, private=False)
-    assert spec.sub_runs == ("explore",)
+    assert spec.sub_runs == ("explore", "read_pages")
     assert spec.max_sub_runs == 4
     assert spec.sub_run_output_cap == config.tools.output_cap_chars
     none = dataclasses.replace(config, sub_runs=SubRunSettings(max_per_run=0))
@@ -996,6 +1007,7 @@ def test_the_chat_starts_on_the_real_tools_before_their_folders_exist(
         screen,
         errors,
         REVISION,
+        no_reader,
         NO_SECRETS,
     )
     try:
@@ -1040,6 +1052,7 @@ def test_a_tool_whose_schema_the_check_cannot_read_stops_the_start(
             screen,
             io.StringIO(),
             REVISION,
+            no_reader,
             NO_SECRETS,
         )
         with pytest.raises(ValueError, match="the schema of listed: names.pattern$"):
@@ -1396,6 +1409,48 @@ def test_a_chat_run_can_start_an_explorer(tmp_path: Path) -> None:
     assert (code, errors) == (0, "")
     assert len([r for r in seen if EXPLORE_SYSTEM in r.system]) == 1
     assert "Found it." in str(seen[-1].messages[-1])
+
+
+def _reads_a_site(request: ModelRequest) -> ScriptedReply:
+    if READER_SYSTEM in request.system:
+        return ScriptedReply((TextPart(text="Read it."),), "end", USAGE)
+    if assistant_turns(request) == 0:
+        arguments: JsonObject = {"task": "Look.", "site": "docs"}
+        call = ToolCallPart(id="c1", name="read_pages", arguments=arguments)
+        return ScriptedReply((call,), "tool_calls", USAGE)
+    return ScriptedReply((TextPart(text="Answer 1."),), "end", USAGE)
+
+
+def test_a_chat_run_can_start_a_reader_of_a_site(tmp_path: Path) -> None:
+    seen: list[ModelRequest] = []
+    starts: list[ChildStart] = []
+    closed: list[str] = []
+
+    def noted(request: ModelRequest) -> ScriptedReply:
+        seen.append(request)
+        return _reads_a_site(request)
+
+    async def close() -> None:
+        closed.append("reader")
+
+    async def reader(start: ChildStart) -> OpenedChild | Failure:
+        starts.append(start)
+        return OpenedChild(StubTools(SystemClock()), close)
+
+    settings = tmp_path / "settings" / "browser.toml"
+    settings.parent.mkdir()
+    settings.write_text(with_browser())
+    browser = load_config(settings).browser
+    config = dataclasses.replace(config_in(tmp_path), browser=browser)
+    code, _, errors = chat_with(
+        tmp_path, typed(b"Hello.\n"), choose=noted, config=config, reader=reader
+    )
+    assert (code, errors) == (0, "")
+    # The reader was built for the site its parent named, let go of at its
+    # end, and its report reached the parent.
+    assert [start.settings["site"] for start in starts] == ["docs"]
+    assert closed == ["reader"]
+    assert "Read it." in str(seen[-1].messages[-1])
 
 
 def test_main_builds_a_job_s_check_on_the_store_s_checks_folder(

@@ -8,12 +8,13 @@ import signal
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import NoReturn, TextIO
+from typing import NoReturn, TextIO, cast
 
 from lamplighter.adapters import TerminalChannel
 from lamplighter.adapters.socket_terminal import SOCKET_FILE
 from lamplighter.app.built_configs import BuiltConfigs
-from lamplighter.app.child_tools import ChildToolsMap
+from lamplighter.app.child_tools import ChildToolsMap, OpenChild
+from lamplighter.app.children import session_children
 from lamplighter.app.config import Config, Place
 from lamplighter.app.config_record import config_record
 from lamplighter.app.ctrl_c import CtrlC
@@ -21,7 +22,7 @@ from lamplighter.app.held_back import HeldBackNotices
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.progress import progress_lines
-from lamplighter.app.read_child import read_only_child
+from lamplighter.app.run_offers import offers_of
 from lamplighter.app.session_kind import SessionKind, session_kind
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.socket_client import attach
@@ -43,7 +44,6 @@ from lamplighter.core import (
     described,
     drive,
     front_texts,
-    offered_sub_runs,
     pass_to_the_end,
     project_while_open,
     run_config_id,
@@ -53,7 +53,6 @@ from lamplighter.core import (
     take,
     unfinished_work,
     unsupported,
-    with_memory,
 )
 from lamplighter.ports import (
     JOBS_CHANNEL,
@@ -72,6 +71,7 @@ from lamplighter.ports import (
     Failure,
     IdSource,
     Inbox,
+    JsonObject,
     MemoryStore,
     Outbox,
     RolloutLedger,
@@ -82,6 +82,7 @@ from lamplighter.ports import (
     Undoer,
     config_record_id,
     is_id,
+    to_plain,
 )
 
 _log = logging.getLogger(__name__)
@@ -237,6 +238,8 @@ class ChatParts:
     before each step of a run, so a run on a config taken out of use ends.
     `configs` holds each stored config, which `place` turns into settings
     for this Mac.
+    `reader` builds the reader's tools of a config, and gives None for a
+    config with no browser.
     """
 
     models: Callable[[Config], ModelSet]
@@ -254,6 +257,7 @@ class ChatParts:
     rollout: RolloutLedger
     configs: ConfigStore
     place: Place
+    reader: Callable[[Config], OpenChild | None]
 
 
 def chat(
@@ -533,7 +537,9 @@ class ChatConfigs:
             undoer=tooling.undoer,
             compensator=tooling.connectors.compensator,
             out_of_use=OutOfUse(parts.rollout),
-            child_tools=ChildToolsMap(read_only_child(tooling.tools)),
+            child_tools=ChildToolsMap(
+                session_children(tooling.tools, parts.reader(config))
+            ),
             # A chat on a job's session may carry on the job's run, which is
             # judged by the job's own check.
             check=tooling.check,
@@ -753,11 +759,13 @@ def listed(tools: ToolProvider, config: Config) -> dict[str, ToolEntry]:
     Memory's tools and each offered sub-run's are with them. Raises
     ValueError when two of them share a name.
     """
+    offers = offers_of(config.sub_runs, config.browser)
     entries = run_tools(
         tools.list_tools(),
         config.memory,
-        offered_sub_runs(config.sub_runs),
+        offers.kinds,
         config.tools.output_cap_chars,
+        offers.site_names,
     )
     return {entry.spec.name: entry for entry in entries}
 
@@ -804,7 +812,10 @@ def run_spec(
     tools = tooling.tools.list_tools()
     tool_settings = dataclasses.asdict(config.tools)
     own = config.own
-    offered = offered_sub_runs(config.sub_runs)
+    offers = offers_of(config.sub_runs, config.browser)
+    browser = (
+        None if config.browser is None else cast(JsonObject, to_plain(config.browser))
+    )
     return RunSpec(
         config_id=config_id(
             config.models,
@@ -818,10 +829,11 @@ def run_spec(
             own.files,
             config.policy,
             config.memory,
+            config.sub_runs,
+            offers.kinds,
+            browser,
             tooling.connectors.sets,
             tooling.connectors.preloaded,
-            config.sub_runs,
-            offered,
             check,
             max_repairs,
         ),
@@ -853,8 +865,9 @@ def run_spec(
         memory=config.memory if config.memory.enabled else None,
         tool_descriptions=own.tool_descriptions,
         max_record_bytes=config.store.max_record_bytes,
-        sub_runs=offered,
+        sub_runs=offers.kinds,
         max_sub_runs=config.sub_runs.max_per_run,
+        site_names=offers.site_names,
         sub_run_output_cap=config.tools.output_cap_chars,
         connector_sets=tooling.connectors.sets,
         preloaded_sets=tooling.connectors.preloaded,
@@ -870,9 +883,14 @@ def fitted_spec(spec: RunSpec, tools: ToolProvider) -> tuple[RunSpec, tuple[str,
     Its tools stay in the config id, so the same settings and servers give
     the same id and the same sets left out.
     """
-    listed = described(
-        with_memory(tools.list_tools(), spec.memory), dict(spec.tool_descriptions)
+    provided = run_tools(
+        tools.list_tools(),
+        spec.memory,
+        spec.sub_runs,
+        spec.sub_run_output_cap,
+        spec.site_names,
     )
+    listed = described(provided, dict(spec.tool_descriptions))
     too_large = sets_too_large(spec, listed)
     kept = tuple(each for each in spec.connector_sets if each.name not in too_large)
     return dataclasses.replace(spec, connector_sets=kept), tuple(too_large.values())

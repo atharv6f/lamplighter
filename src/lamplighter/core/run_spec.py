@@ -121,6 +121,8 @@ class RunSpec:
     to `sub_run_output_cap` characters. `sub_run_kind` is the kind of a
     child's run, and None for a run that is no child. `depth` is 0 for a
     run that is no child, and one more than its parent's for a child.
+    `site_names` are the sites a reader may be started with, as the app
+    read them; the core reads no browser settings of its own.
 
     `connector_sets` are the sets of connector tools the run is granted,
     each with its granted tools, by name. A run lists a set's tools only
@@ -182,6 +184,7 @@ class RunSpec:
     asked: WorkspaceAsk | None = None
     frozen: tuple[FrozenPath, ...] = ()
     tests: TestRules | None = None
+    site_names: tuple[str, ...] = ()
     connector_sets: tuple[GrantedSet, ...] = ()
     preloaded_sets: tuple[str, ...] = ()
 

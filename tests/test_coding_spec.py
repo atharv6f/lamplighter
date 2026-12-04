@@ -193,6 +193,7 @@ def test_a_child_of_a_coding_run_keeps_the_copy_and_holds_no_workspace() -> None
         max_tokens=1_000,
         max_micro_dollars=1_000,
         depth=1,
+        settings={},
     )
     child = child_spec(parent, brief)
     assert (child.work_dir, child.wall, child.frozen) == (COPY, WALL, HANDLE.frozen)

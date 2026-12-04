@@ -13,6 +13,7 @@ def run_tools(
     memory: MemorySettings | None,
     offered: Sequence[str],
     output_cap: int,
+    site_names: Sequence[str],
 ) -> tuple[ToolEntry, ...]:
     """Give the entries a run lists, by name, before your own descriptions.
 
@@ -20,4 +21,4 @@ def run_tools(
     tools through this, so each sees the same list. Raises ValueError as
     `with_memory` and `with_sub_runs` do, when two tools share a name.
     """
-    return with_sub_runs(with_memory(provided, memory), offered, output_cap)
+    return with_sub_runs(with_memory(provided, memory), offered, output_cap, site_names)

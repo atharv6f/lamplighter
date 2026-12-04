@@ -21,7 +21,6 @@ from lamplighter.core.day_tally import CapsReached
 from lamplighter.core.effect_step import settle_effect
 from lamplighter.core.harness_texts import no_model_notice, private_no_model_notice
 from lamplighter.core.load_tools import WithLoadTools, run_entries
-from lamplighter.core.memory_tools import with_memory
 from lamplighter.core.model_choice import Choice, Keep, NoModel
 from lamplighter.core.next_move import (
     AnswerCall,
@@ -142,14 +141,16 @@ def _listed(spec: RunSpec, deps: Deps) -> tuple[ToolEntry, ...]:
     # The tools a run's model is told of, which are the ones it can call.
     # A rehearsal lists no sub-run's tool: a child is a run of its own,
     # which writes your store and whose changes no rehearsal skips.
-    descriptions = dict(spec.tool_descriptions)
-    if spec.kind == "shadow":
-        provided = with_memory(deps.tools.list_tools(), spec.memory)
-        return rehearsal_tools(described(provided, descriptions))
+    shadow = spec.kind == "shadow"
     provided = run_tools(
-        deps.tools.list_tools(), spec.memory, spec.sub_runs, spec.sub_run_output_cap
+        deps.tools.list_tools(),
+        spec.memory,
+        () if shadow else spec.sub_runs,
+        spec.sub_run_output_cap,
+        spec.site_names,
     )
-    return described(provided, descriptions)
+    listed = described(provided, dict(spec.tool_descriptions))
+    return rehearsal_tools(listed) if shadow else listed
 
 
 async def _passes(

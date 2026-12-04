@@ -230,7 +230,7 @@ from lamplighter.core.status_text import (
     status_text,
     working_of,
 )
-from lamplighter.core.sub_run_kinds import EXPLORE, READ_TOOLS
+from lamplighter.core.sub_run_kinds import EXPLORE, READ_PAGES, READ_TOOLS
 from lamplighter.core.sub_run_settings import (
     DEFAULT_SUB_RUNS,
     SubRunSettings,
@@ -262,14 +262,15 @@ __all__ = [
     "CopyDeps",
     "CopyParts",
     "NoCoding",
+    "CLASS_WORDS",
     "DEFAULT_SUB_RUNS",
     "EXPLORE",
+    "READ_PAGES",
     "READ_TOOLS",
     "SubRunSettings",
     "offered_sub_runs",
     "run_tools",
     "review_tools",
-    "CLASS_WORDS",
     "CONFIG_CHARS",
     "Case",
     "CaseSource",

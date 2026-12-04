@@ -84,7 +84,9 @@ async def _a_reader_reports_to_its_parent_and_sends_nothing_itself() -> None:
         "max_tokens": 600_000,
         "max_micro_dollars": 600_000,
         "depth": 1,
+        "settings": {"site": None},
     }
+    assert [start.settings for start in children.opened] == [{"site": None}]
     (result,) = results
     assert result.cause == intent.event_id
     assert json.loads(str(result.payload["text"])) == {
@@ -341,6 +343,8 @@ def test_a_child_spec_is_the_same_for_the_same_parent_and_brief() -> None:
     assert child_spec(changed, brief).config_id != first.config_id
     longer = dataclasses.replace(brief, max_seconds=101)
     assert child_spec(PARENT_SPEC, longer).config_id != first.config_id
+    signed_in = dataclasses.replace(brief, settings={"site": "shop"})
+    assert child_spec(PARENT_SPEC, signed_in).config_id != first.config_id
     frozen = (FrozenPath("file", "/made-up/copy/tests/test_notes.py"),)
     coding = dataclasses.replace(PARENT_SPEC, frozen=frozen)
     assert child_spec(coding, brief).frozen == frozen
@@ -370,6 +374,7 @@ def _brief() -> SubRunBrief:
                 "max_tokens": 1000,
                 "max_micro_dollars": 50,
                 "depth": 1,
+                "settings": {"site": None},
             }
         },
     )

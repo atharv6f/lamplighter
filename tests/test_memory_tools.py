@@ -99,10 +99,10 @@ def test_a_provider_tool_with_a_memory_tool_name_stops_the_start() -> None:
     clash = dataclasses.replace(NOTE_SPEC, name="recall")
     tools = provider(clash, TICK_SPEC)
     with pytest.raises(ValueError) as raised:
-        run_tools(tools.list_tools(), MEMORY, (), 0)
+        run_tools(tools.list_tools(), MEMORY, (), 0, ())
     assert str(raised.value) == (
         "a tool is named recall, which memory's tools use: rename it or set"
         " memory.enabled to false"
     )
-    names = [e.spec.name for e in run_tools(tools.list_tools(), OFF, (), 0)]
+    names = [e.spec.name for e in run_tools(tools.list_tools(), OFF, (), 0, ())]
     assert names == ["recall", "tick"]

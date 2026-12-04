@@ -8,6 +8,7 @@ import shlex
 import socket
 from collections.abc import Callable
 from pathlib import Path
+from typing import cast
 
 import pytest
 
@@ -18,6 +19,7 @@ from lamplighter.adapters import (
     ScriptedReply,
     SystemClock,
 )
+from lamplighter.adapters.browser import BrowserSettings
 from lamplighter.adapters.builtin_tools import (
     BuiltinTools,
     LoadableSkill,
@@ -31,6 +33,7 @@ from lamplighter.adapters.in_memory import (
     InMemoryTraceSink,
 )
 from lamplighter.adapters.sqlite import SqliteEventLog, open_database
+from lamplighter.app import bench_trial
 from lamplighter.app.bench_trial import (
     RECORD,
     SESSION,
@@ -41,6 +44,7 @@ from lamplighter.app.bench_trial import (
     trial_config,
 )
 from lamplighter.app.chat import Tooling, chat, run_spec
+from lamplighter.app.child_tools import OpenChild, OpenedChild
 from lamplighter.app.config import Config, load_config
 from lamplighter.app.config_record import config_record
 from lamplighter.app.main import (
@@ -54,10 +58,11 @@ from lamplighter.app.main import (
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.work_bounds import MOST_DEPTH, MOST_ENTRIES, MOST_STATED_BYTES
 from lamplighter.bench import Tokens, TrialRecord, read_record, record_text
-from lamplighter.core import run_summary
-from lamplighter.core.harness_texts import EXPLORE_SYSTEM
+from lamplighter.core import Deps, RunSpec, run_summary
+from lamplighter.core.harness_texts import EXPLORE_SYSTEM, READER_SYSTEM
 from lamplighter.ports import (
     BlobStore,
+    ChildStart,
     Event,
     ExecResult,
     Executor,
@@ -78,10 +83,13 @@ from tests.builtin_kit import Counted
 from tests.config_kit import SKILL, with_skill
 from tests.memory_kit import item
 from tests.model_by_request import ModelByRequest, assistant_turns, model_set
+from tests.no_reader import no_reader
 from tests.own_folder_guard import MADE_UP_OWN
 from tests.redaction_kit import MADE_UP_KEY, NO_SECRETS, made_up_key
 from tests.run_history import inbound
 from tests.service_kit import place_of
+from tests.settings_text import BROWSER, without_browser
+from tests.stub_tools import StubTools
 from tests.terminal_kit import Screen, typed
 from tests.tooling_kit import with_tool_folders
 from tests.turn_parts_kit import make_active, same_models, same_tooling
@@ -188,11 +196,16 @@ class Trial:
         self.settings.write_text(settings_text or quick_settings())
         for made in ("work", "scratch/home", "scratch/tmp"):
             (self.folder / "box" / made).mkdir(parents=True)
-        self.export_fails = False
-        self.closed: list[str] = []
-        # The task's own folder, with no connectors unless a test adds them.
+        # The task's own folder, with no pages or connectors unless a test
+        # adds them.
         self.task = tmp_path / "task"
         self.task.mkdir()
+        self.export_fails = False
+        self.closed: list[str] = []
+        # What each reader was built with, and what its guard logs, or
+        # None for a log made a folder, which cannot be read.
+        self.readers: list[tuple[BrowserSettings, Path, Path]] = []
+        self.guard_lines: str | None = '{"host": "shop.fixture.invalid"}\n'
 
     @property
     def work(self) -> Path:
@@ -263,9 +276,28 @@ class Trial:
                 {entry.name: model for entry in config.models}, {}, close
             ),
             protected=("/made-up/bench/ledger.jsonl", "/made-up/bench/run_sets"),
+            reader=self._reader,
             fakes=bench_fakes(),
             links=bench_links,
         )
+
+    def _reader(self, browser: BrowserSettings, pages: Path, log: Path) -> OpenChild:
+        self.readers.append((browser, pages, log))
+
+        async def open_reader(start: ChildStart) -> OpenedChild:
+            # As the guard does, a line for each request, as the reader runs.
+            log.parent.mkdir(parents=True, exist_ok=True)
+            if self.guard_lines is None:
+                log.mkdir()
+            else:
+                log.write_text(self.guard_lines)
+            self.happened.append("reader")
+            return OpenedChild(StubTools(SystemClock()), self._reader_closed)
+
+        return open_reader
+
+    async def _reader_closed(self) -> None:
+        self.closed.append("reader")
 
     def _noted(self, made: TrialStore):  # noqa: ANN202 - the export's own type
         async def export(session_id: str, into: Path) -> int | Failure:
@@ -285,12 +317,13 @@ class Trial:
 
 
 def quick_settings(**values: str) -> str:
-    """The repo's settings, fit to the scripted model's profile.
+    """The repo's settings, fit to the scripted model's profile, with no browser.
 
     No model retries, so that an outage ends at once, and a made-up own
     folder, since a child process that reads these settings has no guard.
+    A test that wants a reader adds its own browser.
     """
-    return fitted(SETTINGS.read_text(), **values)
+    return fitted(without_browser(SETTINGS.read_text()), **values)
 
 
 def fitted(text: str, **values: str) -> str:
@@ -348,6 +381,171 @@ def test_a_trial_run_can_start_an_explorer(tmp_path: Path) -> None:
     assert len(children) == 1
     # The child's report reached the parent, so the child's tools were built.
     assert "Found it." in str(model.requests[-1].messages[-1])
+
+
+# A reader of the task's pages.
+
+
+def reads(request: ModelRequest) -> ScriptedReply:
+    """A model whose run starts a reader, which reads and reports."""
+    if READER_SYSTEM in request.system:
+        return ScriptedReply((TextPart(text="The price is 42."),), "end", USAGE)
+    if assistant_turns(request) == 0:
+        call = ToolCallPart(
+            id="c1", name="read_pages", arguments={"task": "Read the price."}
+        )
+        return ScriptedReply((call,), "tool_calls", USAGE)
+    return DONE
+
+
+def with_reader(tmp_path: Path) -> Trial:
+    return Trial(tmp_path, quick_settings() + BROWSER)
+
+
+def browser_of(trial: Trial) -> BrowserSettings:
+    browser = trial_config(trial.request()).browser
+    assert browser is not None
+    return browser
+
+
+def test_a_trials_reader_reads_the_tasks_pages_and_its_log_goes_into_the_box(
+    tmp_path: Path,
+) -> None:
+    trial = with_reader(tmp_path)
+    (trial.task / "pages").mkdir()
+    at_the_sweep: list[bool] = []
+    box_log = trial.work / ".browser" / "requests.jsonl"
+    trial.container.at_the_sweep = lambda: at_the_sweep.append(box_log.exists())
+    model = ModelByRequest(reads)
+    record = trial.run(model)
+    assert (record.run_reason, record.gradable) == ("done", True)
+    log = trial.folder / "harness" / "browser" / "requests.jsonl"
+    assert trial.readers == [(browser_of(trial), trial.task / "pages", log)]
+    assert "The price is 42." in str(model.requests[-1].messages[-1])
+    assert trial.closed == ["reader", "model"]
+    # Copied once the sweep has ended what the run started.
+    assert at_the_sweep and not any(at_the_sweep)
+    assert box_log.read_text() == trial.guard_lines
+
+
+def test_a_trials_reader_is_offered_no_site(tmp_path: Path) -> None:
+    model = ModelByRequest(reads)
+    with_reader(tmp_path).run(model)
+    (entry,) = [t for t in model.requests[0].tools if t.name == "read_pages"]
+    properties = cast(JsonObject, entry.arguments_schema["properties"])
+    assert sorted(properties) == ["task"]
+
+
+def test_a_task_with_no_pages_gives_its_reader_an_empty_folder_and_no_log(
+    tmp_path: Path,
+) -> None:
+    trial = with_reader(tmp_path)
+    record = trial.run(ModelByRequest(reads))
+    assert record.gradable
+    empty = trial.folder / "harness" / "no_pages"
+    log = trial.folder / "harness" / "browser" / "requests.jsonl"
+    assert trial.readers == [(browser_of(trial), empty, log)]
+    assert list(empty.iterdir()) == []
+    assert not (trial.work / ".browser").exists()
+
+
+def test_a_trial_with_no_browser_offers_no_reader(tmp_path: Path) -> None:
+    trial = Trial(tmp_path)
+    (trial.task / "pages").mkdir()
+    model = playing(DONE)
+    assert trial.run(model).gradable
+    assert trial.readers == []
+    assert "read_pages" not in [t.name for t in model.requests[0].tools]
+    # A task with pages is always given the log, empty when no reader ran.
+    assert (trial.work / ".browser" / "requests.jsonl").read_bytes() == b""
+
+
+def test_a_log_the_agent_left_in_the_box_is_replaced(tmp_path: Path) -> None:
+    trial = with_reader(tmp_path)
+    (trial.task / "pages").mkdir()
+    made_up = trial.work / ".browser"
+    made_up.mkdir()
+    (made_up / "requests.jsonl").write_text("")
+    (made_up / "more.txt").write_text("Made up.")
+    trial.run(ModelByRequest(reads))
+    assert sorted(p.name for p in made_up.iterdir()) == ["requests.jsonl"]
+    assert (made_up / "requests.jsonl").read_text() == trial.guard_lines
+
+
+def test_what_the_agent_left_in_the_logs_way_is_past_a_bound(
+    tmp_path: Path,
+) -> None:
+    trial = with_reader(tmp_path)
+    (trial.task / "pages").mkdir()
+
+    def linked() -> None:
+        # What a command could leave: the work folder moved, a link in its
+        # place.
+        if not trial.work.is_symlink():
+            trial.work.rename(trial.folder / "box" / "moved")
+            trial.work.symlink_to(trial.folder / "box" / "moved")
+
+    trial.container.at_the_sweep = linked
+    record = trial.run(ModelByRequest(reads))
+    assert (record.gradable, record.infra_reason) == (True, None)
+    assert record.left_out_of_bounds == "unreadable"
+    assert not (trial.folder / "box" / "moved" / ".browser").exists()
+
+
+def test_a_log_that_cannot_be_read_fails_the_trial_as_an_export(
+    tmp_path: Path,
+) -> None:
+    trial = with_reader(tmp_path)
+    (trial.task / "pages").mkdir()
+    trial.guard_lines = None
+    record = trial.run(ModelByRequest(reads))
+    assert (record.gradable, record.infra_reason) == (False, "export_failed")
+    assert not (trial.work / ".browser").exists()
+
+
+def test_no_log_goes_into_the_box_of_a_trial_whose_sweep_failed(
+    tmp_path: Path,
+) -> None:
+    trial = with_reader(tmp_path)
+    (trial.task / "pages").mkdir()
+    trial.container.passes = "swept 1"
+    record = trial.run(ModelByRequest(reads))
+    assert record.infra_reason == "sweep_failed"
+    assert not (trial.work / ".browser").exists()
+
+
+def test_a_browser_folder_past_a_bound_is_measured_and_kept(tmp_path: Path) -> None:
+    trial = with_reader(tmp_path)
+    (trial.task / "pages").mkdir()
+    nested_folders(trial.work / ".browser", MOST_DEPTH + 1)
+    record = trial.run(ModelByRequest(reads))
+    assert record.left_out_of_bounds == "too_deep"
+    assert not (trial.work / ".browser" / "requests.jsonl").exists()
+
+
+def test_a_trial_stopped_before_its_run_builds_no_reader(tmp_path: Path) -> None:
+    trial = with_reader(tmp_path)
+    trial.container.listing = None
+    record = trial.run(ModelByRequest(reads))
+    assert record.infra_reason == "executor_unavailable"
+    assert trial.readers == []
+    assert not (trial.folder / "harness" / "no_pages").exists()
+
+
+def test_a_reader_left_open_by_a_failed_run_is_closed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def opens_and_fails(session_id: str, spec: RunSpec, deps: Deps) -> Failure:
+        # As a run that started a reader and then failed to save a row.
+        start = ChildStart("c" + "1" * 24, "read_pages", 1, {"site": None})
+        assert not isinstance(await deps.child_tools.open(start), Failure)
+        return Failure("fatal", "none", "Made up.", "log")
+
+    monkeypatch.setattr(bench_trial, "run_turn", opens_and_fails)
+    trial = with_reader(tmp_path)
+    trial.run(ModelByRequest(reads))
+    assert trial.happened.count("reader") == 1
+    assert trial.closed == ["reader", "model"]
 
 
 def saved_events(trial: Trial) -> tuple[Event, ...]:
@@ -686,6 +884,7 @@ def test_the_prompt_front_is_that_of_a_chat_on_the_same_settings_file(
         screen,
         errors,
         REVISION,
+        no_reader,
         NO_SECRETS,
     )
     assert chat(config, None, parts) == 0

@@ -11,9 +11,11 @@ SOURCE = Path(__file__).parents[1] / "src" / "lamplighter"
 # writes a value to `security` and compares what it reads back, the
 # broker's item is encoded with each secret's fingerprint, a refresh
 # sends its refresh token and client secret in the request's body, and
-# the git remote writes its token into the pipe its credential helper reads.
+# the browser reads a site's sign-in from its pieces, and the git remote
+# writes its token into the pipe its credential helper reads.
 REVEALS = {
     "adapters/anthropic/client.py",
+    "adapters/browser/sign_ins.py",
     "adapters/broker/item.py",
     "adapters/broker/token_requests.py",
     "adapters/git_remote/remote.py",

@@ -51,7 +51,12 @@ from lamplighter.core.run_events import in_run
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import OpenCall, Request, RunView, SavedCopy
 from lamplighter.core.saved_change_text import saved_change_text
-from lamplighter.core.sub_run_kinds import KINDS, kind_of_tool, sub_run_target
+from lamplighter.core.sub_run_kinds import (
+    KINDS,
+    READ_PAGES,
+    kind_of_tool,
+    sub_run_target,
+)
 from lamplighter.core.sub_run_start import start_sub_run
 from lamplighter.core.tool_step import harness_result, run_call, warned_if_repeated
 from lamplighter.ports import (
@@ -134,22 +139,23 @@ async def decide_and_run(
         case "skipped":
             return await skip(session_id, view, call, decision, deps)
         case "ask":
-            called = (action, entry)
-            return await _asking(session_id, view, move, called, decision, spec, deps)
+            return await _asked(
+                session_id, view, move, action, entry, decision, spec, deps
+            )
 
 
-async def _asking(
+async def _asked(
     session_id: str,
     view: RunView,
     move: RunCall,
-    called: tuple[Action, ToolEntry],
+    action: Action,
+    entry: ToolEntry,
     decision: Decision,
     spec: RunSpec,
     deps: Deps,
 ) -> Failure | None:
     # A run that is no child asks you; a child asks only if its kind may.
     call = move.call
-    action, entry = called
     kind = spec.sub_run_kind
     if kind is not None and not KINDS[kind].may_ask:
         return await cannot_ask(session_id, view, call, decision, spec, deps)
@@ -161,7 +167,7 @@ async def _asking(
         return await _planned_then_asked(
             session_id, view, call, action, entry, decision, spec, deps
         )
-    return await ask(session_id, view, call, called, decision, spec, deps)
+    return await ask(session_id, view, call, (action, entry), decision, spec, deps)
 
 
 async def _planned_then_asked(
@@ -236,6 +242,7 @@ def _decided(
         protected=spec.protected,
         standing=entry.standing,
         frozen=spec.frozen,
+        sub_run_kind=spec.sub_run_kind,
         shadow=spec.kind == "shadow",
     )
     try:
@@ -397,7 +404,7 @@ async def ask(
         "code_reason": code_reason_of(action.action_class, decision.rule_id, steered),
     }
     batch = [in_run(view, at, APPROVAL_ASKED, asked, cause=call.reply_id)]
-    answered = _answered_at_once(approval_id, decision, steered, spec)
+    answered = _answered_at_once(approval_id, action, decision, steered, spec)
     if answered is not None:
         batch.append(
             in_run(
@@ -427,8 +434,20 @@ async def _saved_shown(
     return saved_change_text(saved, target, diff, runner_files, room)
 
 
+def _starts_reader_on_fixtures(action: Action, spec: RunSpec) -> bool:
+    # A session that listed its files is tainted, so a no here would fail
+    # every reading task. The trial's child tools are wired to reach only
+    # the fixture pages, so its brief goes nowhere off this Mac. A steered
+    # start is always asked as tainted_outward, the one rule that asks
+    # first for a call others see in a tainted session. Inside the reader,
+    # once it is tainted, a press others see is still asked, and the bench
+    # still says no to it.
+    kind = kind_of_tool(action.tool, spec.sub_runs)
+    return kind is not None and kind.name == READ_PAGES
+
+
 def _answered_at_once(
-    approval_id: str, decision: Decision, steered: bool, spec: RunSpec
+    approval_id: str, action: Action, decision: Decision, steered: bool, spec: RunSpec
 ) -> JsonObject | None:
     # The answer saved with the question when no person answers it.
     match spec.kind:
@@ -441,8 +460,11 @@ def _answered_at_once(
             # steered would send the page's choice of data off this Mac,
             # whatever rule asked, and one to a job or a skill would leave the
             # trial's choice standing. Such a call is asked by a standing
-            # rule, or as steered.
+            # rule, or as steered. The one exception is the start of a reader,
+            # below.
             refused = steered or decision.rule_id in STANDING_RULES
+            if _starts_reader_on_fixtures(action, spec):
+                refused = False
             answer, by = ("no" if refused else "yes"), "bench"
     return {"approval_id": approval_id, "answer": answer, "answered_by": by}
 

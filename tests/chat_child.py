@@ -73,6 +73,7 @@ from tests.direct_executor import DirectExecutor
 from tests.kill_kit import Turn, answers, call, last_said
 from tests.model_by_request import Choose, ModelByRequest, model_set
 from tests.model_samples import PROFILE
+from tests.no_reader import no_reader
 from tests.own_folder_guard import guard
 from tests.redaction_kit import made_up_key
 from tests.rollout_kit import override
@@ -466,6 +467,7 @@ def main() -> int:
         sys.stderr,
         "unknown",
         # The real chat's scrub, with a made-up key that no test types.
+        no_reader,
         guarded(made_up_key()),
     )
     return chat(config, session, parts)

@@ -12,12 +12,14 @@ import subprocess
 from collections.abc import Callable, Sequence
 from datetime import timedelta
 from pathlib import Path
+from typing import TextIO
 
 from lamplighter.adapters import CountingIds
 from lamplighter.adapters.in_memory import FakeBenchJobs, InMemoryLedger
 from lamplighter.app.bench_parts import BenchParts
 from lamplighter.app.bench_settings import BenchSettings
 from lamplighter.app.code_revision import code_revision
+from lamplighter.app.config import Config
 from lamplighter.app.main import config_store, settings_portable_id
 from lamplighter.bench import GROUPS, Split, TrialRecord, record_text, split
 from lamplighter.ports import (
@@ -199,6 +201,15 @@ class Bench:
         self.user: tuple[int, int] = USER
         self.out = io.StringIO()
         self.errors = io.StringIO()
+        # The config each sweep was given, and how many jobs had run then.
+        self.swept: list[tuple[Config, int]] = []
+        # The stream each sweep was given to say what it could not remove.
+        # A caller such as the loop's try hands the bench its own.
+        self.swept_errors: list[TextIO] = []
+
+    async def _sweep(self, config: Config, errors: TextIO) -> None:
+        self.swept.append((config, len(self.jobs.jobs)))
+        self.swept_errors.append(errors)
 
     def parts(self) -> BenchParts:
         settings = BenchSettings(
@@ -218,6 +229,7 @@ class Bench:
             environ=self.environ,
             secrets=self.secrets,
             user=self.user,
+            sweep=self._sweep,
             out=self.out,
             errors=self.errors,
         )

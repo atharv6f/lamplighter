@@ -152,8 +152,10 @@ max_prompt_tokens = 100_000
 keep_recent_permille = 250
 # After a reduction the estimate must be at most this share of the room.
 after_reduction_permille = 500
-# The most one tool result may take of the room, in thousandths. A longer
-# one is cut in the prompt, and the whole stays readable.
+# The most one tool result may take of the room, in thousandths. The results
+# of one reply share it, so many calls at once bring in no more than one: the
+# small ones whole, and the rest each cut to an even part of what they leave.
+# The whole of a cut result stays readable.
 result_permille = 250
 # The most your older messages may take of the room in the pinned part.
 pinned_user_permille = 125
@@ -177,6 +179,45 @@ enabled = true
 max_index_tokens = 2_000
 recall_max = 10
 max_per_run = 10
+
+# The browser. Only a reader sub-run has it, and it runs in a container
+# whose only way out is the guard. Docker Desktop must be running for a
+# reader's browser to start.
+[browser]
+# The images, by digest. `lamplighter browser pull` fetches them.
+image = "mcr.microsoft.com/playwright/mcp@sha256:2dfc17e08e8db54678ec965ce9ffb4100be0aa68135774d761bac9035ceb6668"
+guard_image = "python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3"
+# The most characters of one browser result, from 2,000 to 30,000 and never
+# more than [tools] output_cap_chars. A longer page is given in parts, and
+# browser_look with a part number gives the next one.
+result_cap_chars = 20_000
+# How long a page may take to load, in seconds, from 5 to 120.
+page_seconds = 30
+# How long one click or one typing may take, in milliseconds, from 500 to 30000.
+action_ms = 5_000
+# The most minutes one browser container lives, from 5 to 720.
+life_minutes = 60
+# The most megabytes the guard passes for one browser, both ways, from 10 to 2000.
+net_cap_mb = 200
+# The most times one reader's browser is started again, from 0 to 5.
+# A start that failed counts as well.
+restarts = 2
+# Chromium's own sandbox inside the container. Set false only if Chromium's
+# sandbox is found not to work inside Docker on this Mac.
+chromium_sandbox = true
+# Where the Docker and Node programs are on this Mac. Not part of the config record.
+docker = "/usr/local/bin/docker"
+node = "/opt/homebrew/bin/node"
+# IPv4 ranges the guard refuses although they are public, such as a VPN's
+# inside ranges or this home's own public address. Not part of the config record.
+refused_networks = []
+
+# A site: a name, the origins a reader with this site may reach, and
+# whether you sign in to it by hand. A reader without a site reaches the
+# public web and holds no sign-in. Example, made up:
+# [browser.sites.shop]
+# origins = ["https://shop.example", "https://cdn.shop.example"]
+# signed_in = true
 
 # Where spans go. Phoenix runs on this Mac: start it with scripts/phoenix/start.sh.
 [service]

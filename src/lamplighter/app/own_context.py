@@ -25,19 +25,18 @@ from lamplighter.app.own_files import (
     refused_line,
     tool_refused_line,
 )
+from lamplighter.app.run_offers import Offers
 from lamplighter.core import (
     ContextSettings,
     MemorySettings,
     Rate,
     RunSettings,
     SkillEntry,
-    SubRunSettings,
     described,
     fixed_rate,
     front_bytes,
     front_texts,
     harness_texts,
-    offered_sub_runs,
     prompt_limit,
     run_tools,
     skills_index,
@@ -87,7 +86,7 @@ def own_context(
     tools: ToolSettings,
     context: ContextSettings,
     memory: MemorySettings,
-    sub_runs: SubRunSettings,
+    offers: Offers,
 ) -> OwnContext:
     """Read your own folder, and check what it holds as `checked_own` does.
 
@@ -99,7 +98,7 @@ def own_context(
         context.max_instructions_tokens,
         context.estimate_bytes_per_token,
     )
-    return checked_own(folder, profiles, run, tools, context, memory, sub_runs)
+    return checked_own(folder, profiles, run, tools, context, memory, offers)
 
 
 def checked_own(
@@ -109,7 +108,7 @@ def checked_own(
     tools: ToolSettings,
     context: ContextSettings,
     memory: MemorySettings,
-    sub_runs: SubRunSettings,
+    offers: Offers,
 ) -> OwnContext:
     """Leave out each skill too long to load and each description of no tool, and check.
 
@@ -124,7 +123,7 @@ def checked_own(
     kept in place of the code's.
     """
     fixed = fixed_rate(context.estimate_bytes_per_token)
-    descriptions, unknown = _known_descriptions(folder, tools, memory, sub_runs)
+    descriptions, unknown = _known_descriptions(folder, tools, memory, offers)
     # The room is worked out with every skill that passed the other checks
     # in the front. Leaving one out only makes the front smaller and every
     # room larger, so each skill kept still fits.
@@ -134,7 +133,7 @@ def checked_own(
         tools,
         context,
         memory,
-        sub_runs,
+        offers,
         folder.instructions,
         candidates,
         descriptions,
@@ -158,7 +157,7 @@ def checked_own(
         replace(folder, skills=tuple(kept), tool_descriptions=descriptions),
         tools,
         memory,
-        sub_runs,
+        offers,
     )
     refused.extend(unlisted)
     kept_tools = {name for name, _ in descriptions}
@@ -174,7 +173,7 @@ def checked_own(
         files=_files(folder.instructions_file, kept, tool_files),
         tool_descriptions=descriptions,
     )
-    _check_front(profiles, run, tools, context, memory, sub_runs, own)
+    _check_front(profiles, run, tools, context, memory, offers, own)
     return own
 
 
@@ -182,11 +181,11 @@ def _known_descriptions(
     folder: OwnFolder,
     tools: ToolSettings,
     memory: MemorySettings,
-    sub_runs: SubRunSettings,
+    offers: Offers,
 ) -> tuple[tuple[tuple[str, str], ...], list[str]]:
     # The descriptions of tools a run lists, and a line for each of another.
     # The skills that are read decide whether load_skill is listed.
-    entries = _listed(tools, memory, sub_runs, folder.skills)
+    entries = _listed(tools, memory, offers, folder.skills)
     names = {entry.spec.name for entry in entries}
     kept = tuple(
         (name, text) for name, text in folder.tool_descriptions if name in names
@@ -216,13 +215,13 @@ def _front_tokens(
     tools: ToolSettings,
     context: ContextSettings,
     memory: MemorySettings,
-    sub_runs: SubRunSettings,
+    offers: Offers,
     instructions: str | None,
     skills: Sequence[ReadSkill],
     descriptions: Sequence[tuple[str, str]],
 ) -> int:
     specs, texts = _front(
-        run, tools, memory, sub_runs, instructions, skills, descriptions
+        run, tools, memory, offers, instructions, skills, descriptions
     )
     fixed = fixed_rate(context.estimate_bytes_per_token)
     index = memory.max_index_tokens if memory.enabled else 0
@@ -233,12 +232,12 @@ def _front(
     run: RunSettings,
     tools: ToolSettings,
     memory: MemorySettings,
-    sub_runs: SubRunSettings,
+    offers: Offers,
     instructions: str | None,
     skills: Sequence[ReadSkill],
     descriptions: Sequence[tuple[str, str]],
 ) -> tuple[tuple[ToolSpec, ...], tuple[str, ...]]:
-    listed = _listed(tools, memory, sub_runs, skills)
+    listed = _listed(tools, memory, offers, skills)
     entries = described(listed, dict(descriptions))
     index = tuple(SkillEntry(skill.name, skill.description) for skill in skills)
     return tuple(entry.spec for entry in entries), front_texts(
@@ -249,15 +248,16 @@ def _front(
 def _listed(
     tools: ToolSettings,
     memory: MemorySettings,
-    sub_runs: SubRunSettings,
+    offers: Offers,
     skills: Sequence[ReadSkill],
 ) -> tuple[ToolEntry, ...]:
     # The tools a run of these settings lists, as `run_turn` lists them.
     return run_tools(
         builtin_entries(tools, loadable(skills)),
         memory,
-        offered_sub_runs(sub_runs),
+        offers.kinds,
         tools.output_cap_chars,
+        offers.site_names,
     )
 
 
@@ -313,7 +313,7 @@ def _check_front(
     tools: ToolSettings,
     context: ContextSettings,
     memory: MemorySettings,
-    sub_runs: SubRunSettings,
+    offers: Offers,
     own: OwnContext,
 ) -> None:
     fixed = fixed_rate(context.estimate_bytes_per_token)
@@ -322,7 +322,7 @@ def _check_front(
         tools,
         context,
         memory,
-        sub_runs,
+        offers,
         own.instructions,
         own.skills,
         own.tool_descriptions,

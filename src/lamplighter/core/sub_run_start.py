@@ -16,7 +16,7 @@ from lamplighter.core.run_events import in_run, open_run_id
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import OpenCall, RunView
 from lamplighter.core.sub_run_brief import SubRunBrief, brief_payload, child_limits
-from lamplighter.core.sub_run_kinds import SubRunKind, brief_text
+from lamplighter.core.sub_run_kinds import SubRunKind, brief_text, child_settings
 from lamplighter.core.tool_step import harness_result, warned_if_repeated
 from lamplighter.ports import (
     SUB_RUN_CHANNEL,
@@ -71,6 +71,7 @@ async def start_sub_run(
         max_tokens=limits[2],
         max_micro_dollars=limits[3],
         depth=spec.depth + 1,
+        settings=child_settings(kind, arguments),
     )
     at = utc_text(deps.clock.now())
     intent = in_run(

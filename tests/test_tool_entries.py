@@ -55,7 +55,11 @@ def test_the_capture_rebuild_holds_the_front_a_run_sends(tmp_path: Path) -> None
     # A run lists memory's tools and the explorer beside the built-in ones,
     # as the loop lists them from its spec.
     run_lists = run_tools(
-        tool_entries(config), spec.memory, spec.sub_runs, spec.sub_run_output_cap
+        tool_entries(config),
+        spec.memory,
+        spec.sub_runs,
+        spec.sub_run_output_cap,
+        spec.site_names,
     )
     assert rebuild.tools == tuple(entry.spec for entry in run_lists)
     names = [tool.name for tool in rebuild.tools]
