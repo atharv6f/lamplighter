@@ -19,6 +19,7 @@ from lamplighter.core.review_start import (
     FORK_NOT_RUN,
     MOST_TEXT_CHARS,
     MOVED,
+    NO_GITHUB,
     ReviewStartParts,
     prepare_review,
 )
@@ -79,6 +80,7 @@ class Kit:
         self.workspace = InMemoryWorkspace(tmp_path, repos, {"shop": CODE_RULES}, stage)
         self.runner = InMemoryTestRunner(lambda _: report)
         self.inbox = InMemoryInbox(1_000_000)
+        self.github: dict[str, str] = {"shop": "made-up-owner/shop"}
 
     def prepare(self, pull: int = OWN, private: bool = False) -> Failure | None:
         """Put your review's first row for `pull`, then start the review."""
@@ -87,7 +89,7 @@ class Kit:
         assert not isinstance(accepted, Failure), accepted
         (entry,) = [r for r in self.pending() if r.inbound.native_id == "n1"]
         assert entry.inbound.workspace is not None
-        parts = ReviewStartParts(self.remote, self.runner)
+        parts = ReviewStartParts(self.remote, self.runner, self.github)
         return run(
             prepare_review(
                 PrepareReview(entry),
@@ -216,6 +218,22 @@ def test_a_fetch_that_fails_is_given_and_puts_nothing(tmp_path: Path) -> None:
     assert isinstance(found, Failure) and found.kind == "invalid_input"
     assert [r.inbound.native_id for r in kit.pending()] == ["n1"]
     assert run(kit.workspace.workspaces()) == ()
+
+
+def test_a_repository_with_no_github_name_is_refused_before_its_copy(
+    tmp_path: Path,
+) -> None:
+    kit = Kit(tmp_path)
+    kit.github = {}
+    found = kit.prepare()
+    assert isinstance(found, Failure)
+    assert (found.kind, found.message) == (
+        "invalid_input",
+        NO_GITHUB.format(repo="shop"),
+    )
+    assert [r.inbound.native_id for r in kit.pending()] == ["n1"]
+    assert run(kit.workspace.workspaces()) == ()
+    assert kit.runner.jobs == []
 
 
 def test_a_hidden_character_in_the_change_is_shown_as_its_code(

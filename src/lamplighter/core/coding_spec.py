@@ -1,13 +1,17 @@
-"""Builds the spec of a coding session's run from a chat's spec and its copy."""
+"""Builds the spec of a coding or a review session's run in its copy."""
 
 import dataclasses
 import hashlib
 from dataclasses import dataclass
 
 from lamplighter.core.coding_text import coding_text
+from lamplighter.core.connector_grant import narrowed_sets
+from lamplighter.core.policy import Rule
+from lamplighter.core.review_text import PULL_REQUEST_READ, review_text
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.ports import (
     JsonObject,
+    PullAsk,
     TestRules,
     WorkspaceHandle,
     saved_json,
@@ -28,8 +32,38 @@ class CodingLimits:
     max_micro_dollars: int
 
 
+@dataclass(frozen=True, slots=True)
+class ReviewOf:
+    """What a review's run is about: its pull request, GitHub name and test rules.
+
+    `ask` names the pull request, `github` its repository as your GitHub
+    connector names it, `owner/name`, and `rules` are the review's test
+    rules.
+    """
+
+    ask: PullAsk
+    github: str
+    rules: TestRules
+
+
 # The system prompt and the order of authority, as `front_texts` puts them.
 _FIRST_TEXTS = 2
+# The connector tools a review may use: it reads the pull request, and
+# writes, comments on and submits a review of it. The copy holds the
+# files, so no tool that reads a repository's files, which could read any
+# repository the sign-in reaches.
+REVIEW_TOOLS = (
+    PULL_REQUEST_READ,
+    "github__review_draft",
+    "github__review_comment",
+    "github__review_submit",
+)
+# A pending review is shown only to its author, but GitHub keeps one per
+# person and pull request: your own next "Submit review" publishes it.
+ASKING_RULES = (
+    Rule("review_draft_asks", "ask", tool="github__review_draft"),
+    Rule("review_comment_asks", "ask", tool="github__review_comment"),
+)
 
 
 def coding_spec(
@@ -46,11 +80,59 @@ def coding_spec(
     rules. It is private when the chat's spec or the copy is, keeps
     `[code]`'s limits, and reads a text about its copy right after the
     order of authority. Its config id is worked out from the chat's and
-    from all of these, so a coding run found open after a restart is
-    carried on only in the same copy under the same rules. Its portable
-    config id stays the chat's: `[code]` is a setting of this Mac, as the
-    work folder is, so it is in the full id alone.
+    from all of these and that text, so a coding run found open after a
+    restart is carried on only in the same copy under the same rules. Its
+    portable config id stays the chat's: `[code]` is a setting of this
+    Mac, as the work folder is, so it is in the full id alone.
     """
+    return _in_copy(spec, handle, rules, limits, wall, coding_text(handle, rules))
+
+
+def review_spec(
+    spec: RunSpec,
+    handle: WorkspaceHandle,
+    review: ReviewOf,
+    limits: CodingLimits,
+    wall: JsonObject,
+) -> RunSpec:
+    """Give the spec of a run in a review's copy. Pure.
+
+    It is a coding run's, as `coding_spec` gives it, under the review's
+    test rules and with the review text in place of the coding text. Then:
+
+    - its rules start with two that ask before a pending review is written
+      or commented on, which a later "Submit review" of yours in the
+      browser would publish with your own;
+    - of your connectors it is granted only the four review tools, loaded
+      from the start, and never one that reads any other repository; a
+      private run, which sends nothing off this Mac, is granted none;
+    - a fork's branch is offered no sub-run, since a child would have the
+      shell, which can run the fork's code;
+    - it has no memory: it neither recalls your facts nor proposes any,
+      since all it reads was written by someone else.
+    """
+    text = review_text(review.ask, review.github)
+    copy = _in_copy(spec, handle, review.rules, limits, wall, text)
+    # A private run is sent nothing off this Mac, so it is granted none.
+    granted = () if copy.private else narrowed_sets(spec.connector_sets, REVIEW_TOOLS)
+    return dataclasses.replace(
+        copy,
+        rules=(*ASKING_RULES, *spec.rules),
+        connector_sets=granted,
+        preloaded_sets=tuple(each.name for each in granted),
+        sub_runs=spec.sub_runs if handle.head_is_own else (),
+        memory=None,
+    )
+
+
+def _in_copy(
+    spec: RunSpec,
+    handle: WorkspaceHandle,
+    rules: TestRules,
+    limits: CodingLimits,
+    wall: JsonObject,
+    text: str,
+) -> RunSpec:
     private = spec.private or handle.private
     # The taint mark is left out: a run that reads outside text marks its
     # copy, and its own config must not change for that.
@@ -62,13 +144,16 @@ def coding_spec(
             "tests": rules,
             "limits": limits,
             "wall": wall,
+            # The text is built from settings too, as a review's GitHub
+            # name, so a run is carried on only under the same text.
+            "text": text,
         }
     )
     return dataclasses.replace(
         spec,
         config_id=hashlib.sha256(hashed.encode("utf-8")).hexdigest(),
         private=private,
-        system_texts=_with_coding_text(spec.system_texts, coding_text(handle, rules)),
+        system_texts=_with_copy_text(spec.system_texts, text),
         work_dir=handle.folder,
         wall=wall,
         workspace=handle,
@@ -81,8 +166,9 @@ def coding_spec(
     )
 
 
-def _with_coding_text(texts: tuple[str, ...], text: str) -> tuple[str, ...]:
+def _with_copy_text(texts: tuple[str, ...], text: str) -> tuple[str, ...]:
     # The front's texts start with the system prompt and the order of
-    # authority, and the coding text comes right after them, before your
-    # standing instructions and the skills.
+    # authority, and the text about the copy, the coding or the review
+    # text, comes right after them, before your standing instructions and
+    # the skills.
     return (*texts[:_FIRST_TEXTS], text, *texts[_FIRST_TEXTS:])

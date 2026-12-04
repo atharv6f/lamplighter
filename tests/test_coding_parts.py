@@ -277,7 +277,7 @@ def coding_on(made: Served, copies: Path, git_said: str | None = None) -> Coding
         clear_test_runs=no_runs_left,
         # No review starts here: the remote has no pull request to fetch.
         review=ReviewStartParts(
-            InMemoryRepoRemote(REPOS, {}), InMemoryTestRunner(lambda _: None)
+            InMemoryRepoRemote(REPOS, {}), InMemoryTestRunner(lambda _: None), {}
         ),
     )
     parts = dataclasses.replace(made.parts, coding=coding)

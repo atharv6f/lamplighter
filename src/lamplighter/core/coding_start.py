@@ -14,10 +14,19 @@ from lamplighter.core.coding_refusal import (
     refuse_rows,
     turn_away_rows,
 )
-from lamplighter.core.coding_spec import CodingLimits, coding_spec
+from lamplighter.core.coding_spec import (
+    CodingLimits,
+    ReviewOf,
+    coding_spec,
+    review_spec,
+)
 from lamplighter.core.next_move import STOPPED, EndRun, is_stop
 from lamplighter.core.progress_text import open_run_id
-from lamplighter.core.review_start import ReviewStartParts, prepare_review
+from lamplighter.core.review_start import (
+    NO_GITHUB,
+    ReviewStartParts,
+    prepare_review,
+)
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_ending import TurnEnd
 from lamplighter.core.run_spec import RunSpec
@@ -39,6 +48,7 @@ from lamplighter.ports import (
     TestRules,
     Workspace,
     WorkspaceHandle,
+    review_rules,
     utc_text,
 )
 
@@ -148,7 +158,10 @@ class CodingStarts:
       is not changed.
     - A coding session's turn runs in its copy, on the coding spec, with
       the ports `CodingParts` gives for that copy: the private ones when
-      the chat or the copy is private.
+      the chat or the copy is private. A review's turn runs on the review
+      spec, under the review's test rules, and its repository must still
+      name its GitHub repository: one that no longer does closes the
+      session as a refused create does.
     - A turn with no run open whose rows start none, only stops and
       presses or none at all, asks for no copy and is not changed: it
       starts nothing.
@@ -452,11 +465,34 @@ def _turn_in(
     ports = copies.private(handle) if private else copies.shown(handle)
     if isinstance(ports, Failure):
         return ports
-    rules = parts.rules[handle.repo]
-    coding = coding_spec(spec, handle, rules, parts.limits, ports.wall)
+    coding = _spec_in(parts, handle, spec, ports.wall)
+    if isinstance(coding, Failure):
+        return coding
     # The run saves and marks its copy through the workspace that made it.
     deps = replace(ports.deps, workspace=parts.workspace)
     return CodingTurn(handle.workspace_id, coding, deps)
+
+
+def _spec_in(
+    parts: CodingParts, handle: WorkspaceHandle, spec: RunSpec, wall: JsonObject
+) -> RunSpec | Failure:
+    # The run's spec in the copy, by the copy's mode.
+    rules = parts.rules[handle.repo]
+    if handle.mode == "code":
+        return coding_spec(spec, handle, rules, parts.limits, wall)
+    if spec.asked is None or spec.asked.review is None:
+        raise ValueError("a review's run keeps the ask its copy was made from")
+    # Its start found the name, but the settings may have changed since.
+    github = parts.review.github.get(handle.repo)
+    if github is None:
+        return Failure(
+            kind="invalid_input",
+            effect="none",
+            message=NO_GITHUB.format(repo=handle.repo),
+            source="settings",
+        )
+    review = ReviewOf(spec.asked.review, github, review_rules(rules))
+    return review_spec(spec, handle, review, parts.limits, wall)
 
 
 def _has_a_run(view: RunView, rows: Sequence[InboxEntry]) -> bool:

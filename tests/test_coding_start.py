@@ -126,12 +126,14 @@ class CopyPorts:
         self.deps = deps
         self.reply = reply
         self.asked: list[WorkspaceHandle] = []
+        self.models: list[ModelByRequest] = []
 
     def __call__(self, handle: WorkspaceHandle) -> CopyDeps | Failure:
         self.asked.append(handle)
         if self.reply is None:
             return CopyDeps(self.deps, wall_of(handle))
         model = ModelByRequest(in_order(*[self.reply] * 10))
+        self.models.append(model)
         return CopyDeps(
             dataclasses.replace(self.deps, models={MODEL_NAME: model}), wall_of(handle)
         )
@@ -166,7 +168,7 @@ def parts_of(
     """Give the coding parts on `workspace`, with a remote of no pulls by default."""
     if review is None:
         remote = InMemoryRepoRemote(REPOS, {})
-        review = ReviewStartParts(remote, InMemoryTestRunner(lambda _: PASSED))
+        review = ReviewStartParts(remote, InMemoryTestRunner(lambda _: PASSED), {})
     return CodingParts(
         workspace=workspace, rules={"shop": CODE_RULES}, limits=LIMITS, review=review
     )

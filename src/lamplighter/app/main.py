@@ -1406,7 +1406,11 @@ def coding_build(
         copy_tooling(clock, closed_web(), workspace, runner, rules),
         functools.partial(git_problem, code.git),
         runner.clear_left,
-        ReviewStartParts(code_remote(code, secrets, on_new_secret), runner),
+        ReviewStartParts(
+            code_remote(code, secrets, on_new_secret),
+            runner,
+            {repo.name: repo.github for repo in code.repos if repo.github},
+        ),
     )
 
 

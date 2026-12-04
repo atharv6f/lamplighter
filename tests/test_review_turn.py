@@ -13,10 +13,17 @@ from lamplighter.adapters.in_memory import (
     MadeUpRepo,
     MadeUpStage,
 )
-from lamplighter.core.coding_refusal import TURNED_AWAY
+from lamplighter.core.coding_refusal import TURNED_AWAY, refusal_end
+from lamplighter.core.coding_spec import ReviewOf, review_spec
 from lamplighter.core.coding_start import RETRY_AFTER, REVIEW_STOPPED
 from lamplighter.core.event_types import SESSION_STARTED
-from lamplighter.core.review_start import MOVED, PREPARED_SUFFIX, ReviewStartParts
+from lamplighter.core.review_start import (
+    MOVED,
+    NO_GITHUB,
+    PREPARED_SUFFIX,
+    ReviewStartParts,
+)
+from lamplighter.core.review_text import review_text
 from lamplighter.core.session_copy import kept_handle
 from lamplighter.ports import (
     RUN_END,
@@ -31,17 +38,22 @@ from lamplighter.ports import (
     WorkspaceRequest,
     from_stored,
     inbound_event_id,
+    review_rules,
 )
 from tests.contract.remotes import FORK, OWN
 from tests.loop_kit import in_memory, in_order
 from tests.model_by_request import ModelByRequest
-from tests.question_kit import DONE
+from tests.question_kit import DONE, asks, put, scene_of
+from tests.run_history import SPEC
 from tests.test_coding_start import (
+    LIMITS,
     ONE,
     PASSED,
+    CopyPorts,
     FailingPorts,
     Service,
     copies_of,
+    ends_of,
     gaps,
     notices,
     parts_of,
@@ -49,12 +61,15 @@ from tests.test_coding_start import (
     runs_started,
     stop_of,
     types_of,
+    wall_of,
+    yes_to,
 )
-from tests.test_service_worker import chat
+from tests.test_service_worker import ASKING, chat
 from tests.waiting_clock import JumpingClock
 from tests.workspace_kit import CODE_RULES, SHOP, SHOP_FORK
 
 ASKED = WorkspaceAsk(ONE, None, PullAsk("shop", OWN, "main"))
+GITHUB = "made-up-owner/shop"
 
 
 class FailingRemote(InMemoryRepoRemote):
@@ -91,6 +106,7 @@ def review_service(
     failures: list[Failure] | None = None,
     workspace_type: type[InMemoryWorkspace] = InMemoryWorkspace,
     tools_failures: list[Failure] | None = None,
+    github: Mapping[str, str] | None = None,
 ) -> tuple[Service, FailingRemote, InMemoryTestRunner, FailingPorts]:
     clock = JumpingClock()
     loop = in_memory(ModelByRequest(in_order(*[DONE] * 10)), clock)
@@ -104,8 +120,30 @@ def review_service(
     workspace = workspace_type(tmp_path / "copies", repos, {"shop": CODE_RULES}, stage)
     runner = InMemoryTestRunner(lambda _: PASSED)
     shown = FailingPorts(loop.deps, tools_failures or [], clock)
-    parts = parts_of(workspace, ReviewStartParts(remote, runner))
+    parts = parts_of(
+        workspace,
+        ReviewStartParts(
+            remote, runner, {"shop": GITHUB} if github is None else github
+        ),
+    )
     return Service(loop, coding=parts, copies=copies_of(shown)), remote, runner, shown
+
+
+def asking_review(tmp_path: Path, github: dict[str, str]) -> Service:
+    """A service whose review's run asks for a yes before its put."""
+    clock = JumpingClock()
+    scene = scene_of(asks(put("notes", "made-up")), clock=clock)
+    repos = {"shop": MadeUpRepo(SHOP.branches)}
+    pulls = {OWN: MadeUpPull("discount", own=True)}
+    stage = MadeUpStage()
+    remote = FailingRemote(repos, pulls, stage, [], clock)
+    workspace = InMemoryWorkspace(
+        tmp_path / "copies", repos, {"shop": CODE_RULES}, stage
+    )
+    runner = InMemoryTestRunner(lambda _: PASSED)
+    parts = parts_of(workspace, ReviewStartParts(remote, runner, github))
+    ports = CopyPorts(scene.loop.deps)
+    return Service(scene.loop, spec=ASKING, coding=parts, copies=copies_of(ports))
 
 
 def review_row(pull: int = OWN) -> Inbound:
@@ -146,6 +184,66 @@ def test_a_review_s_first_run_works_in_the_fetched_copy(tmp_path: Path) -> None:
     assert theirs.event_id == inbound_event_id("telegram", "n1" + PREPARED_SUFFIX)
     assert len(runner.jobs) == 1
     assert asyncio.run(made.loop.inbox.pending()) == ()
+
+
+def test_a_review_s_run_has_the_review_spec(tmp_path: Path) -> None:
+    made, _, _, shown = review_service(tmp_path)
+
+    async def scenario() -> tuple[Event, ...]:
+        await made.say(review_row())
+        await made.work_until(lambda: bool(made.phone.sent))
+        return await made.events("sess-a")
+
+    events = asyncio.run(scenario())
+    handle = shown.asked[0]
+    (started,) = runs_started(events)
+    review = ReviewOf(PullAsk("shop", OWN, "main"), GITHUB, review_rules(CODE_RULES))
+    expected = review_spec(SPEC, handle, review, LIMITS, wall_of(handle))
+    assert started.payload["config_id"] == expected.config_id
+    # The model reads the review text, not the coding text.
+    (model,) = shown.models
+    system = model.requests[0].system
+    assert review_text(review.ask, GITHUB) in system
+    assert not any(text.startswith("You are working in a copy") for text in system)
+
+
+def test_a_review_of_a_repository_with_no_github_name_ends_with_a_notice(
+    tmp_path: Path,
+) -> None:
+    async def scenario() -> tuple[Event, ...]:
+        await made.say(review_row())
+        await made.work_until(lambda: bool(made.phone.sent))
+        return await made.events("sess-a")
+
+    made, remote, _, shown = review_service(tmp_path, github={})
+    events = asyncio.run(scenario())
+    assert notices(made) == [refusal(NO_GITHUB.format(repo="shop"))]
+    # Refused before its start: nothing fetched, no copy made.
+    assert remote.tried_at == [] and shown.asked == []
+    assert runs_started(events) == []
+    assert not any(model.requests for model in shown.models)
+    assert asyncio.run(made.loop.inbox.pending()) == ()
+
+
+def test_a_review_s_open_run_whose_github_name_went_ends_with_a_notice(
+    tmp_path: Path,
+) -> None:
+    github = {"shop": GITHUB}
+    made = asking_review(tmp_path, github)
+
+    async def scenario() -> tuple[Event, ...]:
+        await made.say(review_row())
+        await made.work_until(lambda: bool(made.ready.parked) and bool(made.phone.sent))
+        # The settings lose the name while the run waits for your yes.
+        github.clear()
+        await made.say(yes_to(made, "sess-a"))
+        await made.work_until(lambda: len(made.phone.sent) >= 2)
+        return await made.events("sess-a")
+
+    events = asyncio.run(scenario())
+    (_, ended) = made.phone.sent
+    assert ended.text.startswith(refusal_end(NO_GITHUB.format(repo="shop")).text)
+    assert ends_of(events) == [("failed", "workspace")]
 
 
 def test_a_fetch_that_needs_your_sign_in_ends_the_review_with_a_notice(

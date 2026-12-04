@@ -42,6 +42,7 @@ PREPARED_SUFFIX = "#prepared"
 # Who the row a review's start puts comes from: the harness, not you.
 HARNESS = Sender(id="harness", verified=True)
 FORK_NOT_RUN = "Tests not run: the branch is a fork's."
+NO_GITHUB = "{repo} names no GitHub repository, which a review needs."
 MOVED = (
     "The pull request moved, or the test rules changed, while this review"
     " was starting. Start the review again."
@@ -50,10 +51,18 @@ MOVED = (
 
 @dataclass(frozen=True, slots=True)
 class ReviewStartParts:
-    """What a review's start calls: the remote it fetches from and the tests' runner."""
+    """What a review calls: its remote, its tests' runner, and its GitHub names.
+
+    `remote` is what its start fetches from, and `runner` runs its tests.
+    `github` gives each repository's name as your GitHub connector names
+    it, `owner/name`, by the repository's own name, for every repository
+    that has one: a review's text names it to read the pull request, so
+    a review of a repository with none is refused before its fetch.
+    """
 
     remote: RepoRemote
     runner: TestRunner
+    github: Mapping[str, str]
 
 
 async def prepare_review(
@@ -74,12 +83,22 @@ async def prepare_review(
     pull request moved after an earlier try made the copy, the copy no
     longer fits, and `conflict` says to start the review again. A failure
     is given as it is, `invalid_input`, `needs_user` and `conflict` being
-    the ones no retry mends.
+    the ones no retry mends. A repository with no GitHub name in
+    `parts` is `invalid_input` before anything is fetched.
     """
     ask = prepare.row.inbound.workspace
     if ask is None or ask.review is None:
         raise ValueError("a review's start is asked for a pull request")
     review, workspace_id = ask.review, ask.workspace_id
+    # Its run's text names the GitHub repository, so a review of one that
+    # has no name stops before any work.
+    if review.repo not in parts.github:
+        return Failure(
+            kind="invalid_input",
+            effect="none",
+            message=NO_GITHUB.format(repo=review.repo),
+            source="settings",
+        )
     heads = await parts.remote.fetch_pull(
         review.repo, review.pull, review.base_branch, workspace_id
     )

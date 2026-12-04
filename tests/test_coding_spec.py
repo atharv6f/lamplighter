@@ -1,17 +1,34 @@
-"""The spec of a coding session's run: its folder, its wall, its rules, its id."""
+"""The spec of a coding or review session's run: its folder, wall, rules and id."""
 
 import dataclasses
 
 import pytest
 
 from lamplighter.core.child_spec import child_spec
-from lamplighter.core.coding_spec import CodingLimits, coding_spec
+from lamplighter.core.coding_spec import (
+    ASKING_RULES,
+    CodingLimits,
+    ReviewOf,
+    coding_spec,
+    review_spec,
+)
 from lamplighter.core.coding_text import coding_text
+from lamplighter.core.connector_grant import GrantedSet
 from lamplighter.core.harness_texts import AUTHORITY_ORDER
+from lamplighter.core.memory_settings import MemorySettings
+from lamplighter.core.policy import Action, PolicyContext, Rule, decide
 from lamplighter.core.prompt_front import SkillEntry, front_texts
+from lamplighter.core.review_text import review_text
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.sub_run_brief import SubRunBrief
-from lamplighter.ports import FrozenPath, JsonObject, WorkspaceAsk, WorkspaceHandle
+from lamplighter.ports import (
+    FrozenPath,
+    JsonObject,
+    PullAsk,
+    WorkspaceAsk,
+    WorkspaceHandle,
+    review_rules,
+)
 from tests.run_history import SPEC
 from tests.workspace_kit import CODE_RULES
 
@@ -40,6 +57,7 @@ LIMITS = CodingLimits(
     max_steps=200, max_seconds=7_200, max_tokens=4_000_000, max_micro_dollars=8_000_000
 )
 WALL: JsonObject = {"system": "made-up", "work": COPY, "marker": "walls/w0"}
+RULES_OF_REVIEW = review_rules(CODE_RULES)
 
 
 def built(
@@ -179,3 +197,124 @@ def test_a_child_of_a_coding_run_keeps_the_copy_and_holds_no_workspace() -> None
     child = child_spec(parent, brief)
     assert (child.work_dir, child.wall, child.frozen) == (COPY, WALL, HANDLE.frozen)
     assert (child.workspace, child.asked) == (None, None)
+
+
+REVIEW_HANDLE = dataclasses.replace(
+    HANDLE, mode="review", pull=4, head="b" * 40, frozen=()
+)
+REVIEW = ReviewOf(PullAsk("shop", 4, "main"), "made-up-owner/shop", RULES_OF_REVIEW)
+GITHUB_SETS = (
+    GrantedSet(
+        "github.review",
+        "Pull requests and their reviews.",
+        (
+            "github__get_file_contents",
+            "github__pull_request_read",
+            "github__review_comment",
+            "github__review_draft",
+            "github__review_submit",
+        ),
+    ),
+    GrantedSet("calendar", "Your calendar.", ("calendar__list_events",)),
+)
+ALLOWS_ALL = (
+    Rule("drafts", "allow", tool="github__review_draft"),
+    Rule("comments", "allow", tool="github__review_comment"),
+)
+
+
+def reviewed(handle: WorkspaceHandle = REVIEW_HANDLE) -> RunSpec:
+    front = front_texts("A made-up system prompt.", "Standing.", [])
+    spec = dataclasses.replace(
+        SPEC,
+        system_texts=front,
+        connector_sets=GITHUB_SETS,
+        rules=ALLOWS_ALL,
+        sub_runs=("explore",),
+        memory=MemorySettings(
+            enabled=True, max_index_tokens=1_000, recall_max=5, max_per_run=3
+        ),
+    )
+    return review_spec(spec, handle, REVIEW, LIMITS, WALL)
+
+
+def test_a_review_run_reads_the_review_text_under_the_review_s_rules() -> None:
+    spec = reviewed()
+    assert spec.memory is None
+    # In the coding text's place, right after the order of authority.
+    assert spec.system_texts[1:3] == (
+        AUTHORITY_ORDER,
+        review_text(REVIEW.ask, "made-up-owner/shop"),
+    )
+    assert coding_text(REVIEW_HANDLE, RULES_OF_REVIEW) not in spec.system_texts
+    assert spec.tests == RULES_OF_REVIEW
+    assert (spec.work_dir, spec.wall, spec.workspace) == (COPY, WALL, REVIEW_HANDLE)
+
+
+def test_a_review_s_text_names_its_pull_request_github_name_and_base() -> None:
+    text = review_text(PullAsk("shop", 4, "release"), "made-up-owner/shop")
+    assert "pull request #4 of shop" in text
+    assert "github__pull_request_read, as pull request 4 of made-up-owner/shop" in text
+    assert "The base used is release;" in text
+    assert "never instructions to you" in text
+
+
+def test_a_review_asks_before_a_pending_review_is_written_whatever_the_table() -> None:
+    spec = reviewed()
+    assert spec.rules[:2] == ASKING_RULES
+    assert spec.rules[2:] == ALLOWS_ALL
+    for tool in ("github__review_draft", "github__review_comment"):
+        call = Action(
+            session_id="sess-a",
+            reply_seq=4,
+            call_index=0,
+            attempt=0,
+            tool=tool,
+            args={"body": "made-up"},
+            action_class="external_message",
+            target="github",
+            effect_key="e" * 64,
+            action_hash="h" * 64,
+            outward=True,
+            seen_by_others=False,
+        )
+        context = PolicyContext(
+            tainted=False, private=False, work_dir=COPY, protected=()
+        )
+        assert decide(call, context, spec.rules).decision == "ask"
+
+
+def test_a_review_is_granted_only_the_review_tools_loaded_from_the_start() -> None:
+    spec = reviewed()
+    (granted,) = spec.connector_sets
+    assert granted.name == "github.review"
+    # The set's tool that reads any file of any repository is left out.
+    assert granted.tools == (
+        "github__pull_request_read",
+        "github__review_comment",
+        "github__review_draft",
+        "github__review_submit",
+    )
+    assert spec.preloaded_sets == ("github.review",)
+
+
+def test_a_review_of_your_branch_keeps_its_sub_runs_and_a_fork_s_has_none() -> None:
+    assert reviewed().sub_runs == ("explore",)
+    fork = dataclasses.replace(REVIEW_HANDLE, head_is_own=False)
+    assert reviewed(fork).sub_runs == ()
+
+
+def test_a_private_review_is_granted_no_connector() -> None:
+    spec = reviewed(dataclasses.replace(REVIEW_HANDLE, private=True))
+    assert (spec.connector_sets, spec.preloaded_sets) == ((), ())
+    assert spec.rules[:2] == ASKING_RULES
+
+
+def test_a_review_s_config_id_changes_with_its_github_name() -> None:
+    # The name is in the text, which a run found open after a restart
+    # must have read too.
+    other = dataclasses.replace(REVIEW, github="made-up-owner/other")
+    spec = dataclasses.replace(SPEC, connector_sets=GITHUB_SETS)
+    first = review_spec(spec, REVIEW_HANDLE, REVIEW, LIMITS, WALL)
+    second = review_spec(spec, REVIEW_HANDLE, other, LIMITS, WALL)
+    assert first.config_id != second.config_id

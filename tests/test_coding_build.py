@@ -182,6 +182,20 @@ def test_a_review_fetches_only_from_a_repository_s_own_remote(tmp_path: Path) ->
     assert "remote" in fetched.message
 
 
+def test_a_review_names_each_repository_s_github_name_that_has_one(
+    tmp_path: Path,
+) -> None:
+    config = coded(tmp_path, "2.57.0")
+    assert config.code is not None
+    (shop,) = config.code.repos
+    named = dataclasses.replace(shop, github="made-up-owner/shop")
+    unnamed = dataclasses.replace(shop, name="cart", path=str(tmp_path / "cart"))
+    code = dataclasses.replace(config.code, repos=(named, unnamed))
+    built = built_from(dataclasses.replace(config, code=code))
+    assert isinstance(built, CodingBuild)
+    assert built.review.github == {"shop": "made-up-owner/shop"}
+
+
 class Lookups:
     """A web whose lookups are noted and never answered."""
 
