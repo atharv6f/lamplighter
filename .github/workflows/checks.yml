@@ -167,8 +167,11 @@ jobs:
           start=$(( (PR * 4 + SHARD) * 8 ))
           echo "range=$start:$((start + 8))" >> "$GITHUB_OUTPUT"
       - run: uv sync --locked
+      # The determinism check of drawn seeds runs each night, as it plays
+      # each seed twice.
       - run: >-
           uv run pytest -q -n 4 -m sim tests/crash_table tests/service_table tests/sim
+          --ignore tests/sim/test_determinism.py
           --part "${{ matrix.shard }}/4" --seeds "${{ steps.seeds.outputs.range }}"
       # A failing seed saves its shrunk plan here, to be moved into
       # tests/sim/found with the fix.
