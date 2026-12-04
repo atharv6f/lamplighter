@@ -45,6 +45,12 @@ def stop_all_of_nobody() -> None:
 CODE = Path(tempfile.mkdtemp())
 if not (APP / "todo").is_dir():
     fail("todo/ is not a folder")
+# The copy is made as root and follows links, so a link inside the
+# folder could bring root-only files, such as the answers, within the
+# code's reach.
+for path in (APP / "todo").rglob("*"):
+    if path.is_symlink():
+        fail(f"{path} is a link")
 shutil.copytree(APP / "todo", CODE / "todo", symlinks=False)
 for path in [CODE, *CODE.rglob("*")]:
     os.chown(path, NOBODY, NOBODY)
