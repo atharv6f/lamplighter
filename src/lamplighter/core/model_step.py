@@ -54,13 +54,16 @@ _OUT_OF_TIME = ErrorEvent(
 
 @dataclass(frozen=True, slots=True)
 class _Kinds:
-    # The event types a call saves before it and after it.
+    # The event types a call saves before it and after it, and whether its
+    # reply may call a tool. A summary's may not: a call there is never run,
+    # so a summary call that makes one has failed.
     asked: str
     answered: str
+    calls_allowed: bool
 
 
-_STEP = _Kinds(MODEL_REQUEST, MODEL_RESPONSE)
-_SUMMARY = _Kinds(COMPACTION_REQUEST, COMPACTION)
+_STEP = _Kinds(MODEL_REQUEST, MODEL_RESPONSE, True)
+_SUMMARY = _Kinds(COMPACTION_REQUEST, COMPACTION, False)
 
 
 async def call_model(
@@ -99,8 +102,9 @@ async def call_for_summary(
     """Save `compaction_request`, call the run's model for a summary, save `compaction`.
 
     The call is made as a step's is, with its own output limit, and counts
-    as a step. Both events carry the cut. Tool calls in the reply are
-    saved as they came and never run.
+    as a step. It asks the model for no tool call. Both events carry the
+    cut. Tool calls in the reply, if a model makes one anyway, are saved as
+    they came and never run.
     """
     cut: JsonObject = {"cut": compact.cut}
     return await _exchange(
@@ -148,7 +152,10 @@ async def _exchange(
     request_seq = await deps.log.append(session_id, (request_event,), view.last_seq)
     if isinstance(request_seq, Failure):
         return request_seq
-    request = built.request(max_output, deadline_ms, spec.model_retries)
+    request = replace(
+        built.request(max_output, deadline_ms, spec.model_retries),
+        calls_allowed=kinds.calls_allowed,
+    )
     run_id, step = open_run_id(view), view.step + 1
     started = ModelCallStarted(session_id, run_id, step, request)
     await notify(deps.observers.before_model, started, deps.clock)
