@@ -8,6 +8,13 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request stops the run of the push before it. A run
+# on main has a group of its own, so it is never stopped: it is the run
+# that leaves no job out.
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   # Says which of the jobs below this run needs. A push to main needs them
   # all. A pull request needs those its files can change the result of.
@@ -33,8 +40,8 @@ jobs:
   # machines. Each machine runs its tests one at a time, as `make check`
   # does, since some wait on a real clock and fail on a busy machine.
   #
-  # The account runs 20 jobs at once. A run that asks for more leaves the
-  # Mac job waiting until GitHub cancels it, so the splits are kept few.
+  # The account runs about 20 jobs at once and the rest wait their turn,
+  # so the splits are kept few.
   lint:
     runs-on: ubuntu-latest
     steps:
