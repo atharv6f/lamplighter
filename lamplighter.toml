@@ -179,8 +179,10 @@ max_prompt_tokens = 100_000
 keep_recent_permille = 250
 # After a reduction the estimate must be at most this share of the room.
 after_reduction_permille = 500
-# The most one tool result may take of the room, in thousandths. A longer
-# one is cut in the prompt, and the whole stays readable.
+# The most one tool result may take of the room, in thousandths. The results
+# of one reply share it, so many calls at once bring in no more than one: the
+# small ones whole, and the rest each cut to an even part of what they leave.
+# The whole of a cut result stays readable.
 result_permille = 250
 # The most your older messages may take of the room in the pinned part.
 pinned_user_permille = 125
