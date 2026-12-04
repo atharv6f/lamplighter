@@ -51,6 +51,7 @@ from lamplighter.ports.connector_server import (
     definition_hash,
 )
 from lamplighter.ports.conversations import Conversations, check_conversation
+from lamplighter.ports.copy_wall import CopyWall
 from lamplighter.ports.credential_broker import (
     CredentialBroker,
     Freshness,
@@ -69,10 +70,13 @@ from lamplighter.ports.derived_ids import (
     not_taken_out_id,
     out_id_for,
     session_id_for,
+    session_workspace_id,
     shadow_session_id,
     span_id_for,
     sub_session_id,
     trace_id_for,
+    turned_away_out_id,
+    workspace_notice_out_id,
 )
 from lamplighter.ports.effect_check import (
     check_begin,
@@ -154,9 +158,11 @@ from lamplighter.ports.inbound import (
     SHADOW_CHANNEL,
     SUB_RUN_CHANNEL,
     Inbound,
+    PullAsk,
     RepairOf,
     Sender,
     SubRunOrigin,
+    WorkspaceAsk,
 )
 from lamplighter.ports.inbox import Accepted, Inbox, InboxEntry
 from lamplighter.ports.inbox_check import (
@@ -265,6 +271,12 @@ from lamplighter.ports.outbox_check import (
 )
 from lamplighter.ports.output_id import output_id, read_output_id
 from lamplighter.ports.plain import from_plain, from_stored, to_plain
+from lamplighter.ports.repo_remote import (
+    NotOnRemote,
+    PullHeads,
+    RepoRemote,
+    author_parts,
+)
 from lamplighter.ports.request_check import check_request
 from lamplighter.ports.rollout_check import (
     candidate_row,
@@ -319,8 +331,28 @@ from lamplighter.ports.rollout_state import (
     rollout_state,
 )
 from lamplighter.ports.secret_store import NAME_PATTERN, Secret, SecretStore
+from lamplighter.ports.test_rules import RepoEnv, TestRules, review_rules
+from lamplighter.ports.test_runner import (
+    LinesSeen,
+    TestEnd,
+    TestJob,
+    TestReport,
+    TestRunner,
+)
+from lamplighter.ports.tests_verdict import (
+    change_problems,
+    check_id_of_tests,
+    footer_result,
+    is_loadable,
+    lines_not_run,
+    rules_hash,
+    summary_counts_failures,
+    verdict_before_tests,
+    verdict_on_tests,
+)
 from lamplighter.ports.tool_provider import (
     Plan,
+    TestsOnTree,
     ToolEffect,
     ToolEntry,
     ToolProvider,
@@ -348,6 +380,7 @@ from lamplighter.ports.verdict import (
     CLAIMS_CHECK_HASH,
     MOST_EVIDENCE,
     MOST_EVIDENCE_CHARS,
+    TESTS_PREFIX,
     CheckOutcome,
     CheckVerdict,
     Evidence,
@@ -357,8 +390,97 @@ from lamplighter.ports.verdict import (
     is_check_name,
     verdict_problems,
 )
+from lamplighter.ports.visible_text import visible_text, visible_within
+from lamplighter.ports.wall_processes import END_WITHIN_S, WallProcesses
+from lamplighter.ports.workspace import (
+    ChangedFile,
+    ChangeStatus,
+    Snapshot,
+    Workspace,
+    WorkspaceHandle,
+    WorkspaceInfo,
+    WorkspaceMode,
+    WorkspaceRequest,
+    WorkspaceState,
+)
+from lamplighter.ports.workspace_rules import (
+    LINK_MODE,
+    MOST_FROZEN,
+    NESTED_MODE,
+    NOTES_FOLDER,
+    SAVE_GIT,
+    SNAPSHOT,
+    VENV,
+    FrozenHow,
+    FrozenPath,
+    TreeEntry,
+    frozen_set,
+    is_above,
+    is_plain_python,
+    is_python_path,
+    is_runner_name,
+    is_under,
+    name_key,
+    protected_paths,
+    tree_problem,
+)
 
 __all__ = [
+    "TESTS_PREFIX",
+    "verdict_before_tests",
+    "verdict_on_tests",
+    "check_id_of_tests",
+    "summary_counts_failures",
+    "review_rules",
+    "rules_hash",
+    "lines_not_run",
+    "footer_result",
+    "change_problems",
+    "TestRunner",
+    "NotOnRemote",
+    "author_parts",
+    "PullHeads",
+    "RepoRemote",
+    "TestReport",
+    "TestJob",
+    "TestEnd",
+    "LinesSeen",
+    "END_WITHIN_S",
+    "WallProcesses",
+    "RepoEnv",
+    "TestRules",
+    "visible_text",
+    "visible_within",
+    "ChangedFile",
+    "ChangeStatus",
+    "Snapshot",
+    "CopyWall",
+    "Workspace",
+    "WorkspaceHandle",
+    "WorkspaceInfo",
+    "WorkspaceMode",
+    "WorkspaceRequest",
+    "WorkspaceState",
+    "LINK_MODE",
+    "MOST_FROZEN",
+    "SAVE_GIT",
+    "SNAPSHOT",
+    "VENV",
+    "frozen_set",
+    "NESTED_MODE",
+    "NOTES_FOLDER",
+    "FrozenPath",
+    "FrozenHow",
+    "TreeEntry",
+    "is_above",
+    "is_plain_python",
+    "is_python_path",
+    "is_runner_name",
+    "is_loadable",
+    "is_under",
+    "name_key",
+    "protected_paths",
+    "tree_problem",
     "ConnectorRow",
     "ConnectorServer",
     "ConnectorSet",
@@ -464,6 +586,8 @@ __all__ = [
     "shadow_session_id",
     "not_taken_out_id",
     "session_id_for",
+    "session_workspace_id",
+    "turned_away_out_id",
     "sub_session_id",
     "approval_code",
     "read_jobs_file",
@@ -540,6 +664,7 @@ __all__ = [
     "ToolEffect",
     "ToolEntry",
     "ToolResult",
+    "TestsOnTree",
     "ToolProvider",
     "Outbound",
     "ApprovalAsk",
@@ -605,6 +730,9 @@ __all__ = [
     "RepairOf",
     "Sender",
     "SubRunOrigin",
+    "WorkspaceAsk",
+    "PullAsk",
+    "workspace_notice_out_id",
     "SessionInfo",
     "SessionState",
     "StopEvent",

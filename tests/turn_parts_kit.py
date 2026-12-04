@@ -27,7 +27,7 @@ def same_parts(
 
     async def parts(events: Sequence[Event]) -> TurnParts | Failure:
         del events
-        return TurnParts(spec, deps)
+        return TurnParts(spec, deps, None)
 
     return parts
 

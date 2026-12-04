@@ -1,9 +1,9 @@
 """The service's side of `lamplighter undo`: the plan, then the undo at your yes.
 
-The worker carries one session on at a time, so the plan is worked out,
-saved and carried out between two of its turns: no run starts or works
-while the folder is read or put back. Your yes is waited for outside
-them, so the worker goes on while you read the plan.
+Each of the service's two workers carries one session on at a time, so
+the plan is worked out, saved and carried out between turns of both: no
+run starts or works while the folder is read or put back. Your yes is
+waited for outside them, so the workers go on while you read the plan.
 """
 
 import logging
@@ -11,11 +11,11 @@ from functools import partial
 
 from lamplighter.adapters.socket_terminal import TerminalConnection, UndoAsk
 from lamplighter.app.undo import MOST_PATHS_SHOWN, scope_of, will_undo
+from lamplighter.app.worker_lanes import WorkerLanes
 from lamplighter.core import (
     UndoDeps,
     UndoPlan,
     UndoScope,
-    Worker,
     cut_off_finished,
     plan_hash,
     plan_text,
@@ -30,13 +30,13 @@ _log = logging.getLogger(__name__)
 
 
 async def answer_undo(
-    connection: TerminalConnection, ask: UndoAsk, worker: Worker, deps: UndoDeps
+    connection: TerminalConnection, ask: UndoAsk, workers: WorkerLanes, deps: UndoDeps
 ) -> None:
     """Answer one `undo_plan`, from its plan to how the undo ended.
 
     Each refusal is said to the chat, which then closes. One from the
     undo's own steps, a `Failure`, is logged with its kind too. The
-    service goes on: a store that has failed ends it at the worker's next
+    service goes on: a store that has failed ends it at a worker's next
     turn that needs that store, and an undo a failure cut off is finished
     by the next undo or chat of the session, as the line says.
     """
@@ -49,7 +49,9 @@ async def answer_undo(
         await connection.refuse(scope)
         return
     most_paths = None if ask.all else MOST_PATHS_SHOWN
-    answer = await worker.between_turns(partial(_first_answer, session_id, scope, deps))
+    answer = await workers.between_turns(
+        partial(_first_answer, session_id, scope, deps)
+    )
     while True:
         if isinstance(answer, Failure):
             _log.warning(
@@ -75,7 +77,7 @@ async def answer_undo(
         if go != plan_hash(shown):
             await connection.refuse(NOT_SHOWN)
             return
-        answer = await worker.between_turns(
+        answer = await workers.between_turns(
             partial(undone_at_yes, session_id, shown, deps)
         )
 

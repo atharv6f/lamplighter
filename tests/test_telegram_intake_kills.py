@@ -229,13 +229,15 @@ async def one_life(
             inbox=inbox,
             conversations=conversations,
             open_questions=lambda: [],
-            working_session=lambda channel: None,
+            working_for=lambda channel: (),
         ),
         running=KilledRunning(killer),
         wake=lambda: None,
         tell=channel.tell,
         status=status,
+        workspaces=status,
         roots=SessionRoots(log),
+        default_branches={},
     )
     try:
         assert await run_chat_intake(intake) is None

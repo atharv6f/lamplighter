@@ -1,0 +1,72 @@
+"""The system text that tells a coding session's model about its copy. Pure."""
+
+import os
+
+from lamplighter.ports import TestRules, WorkspaceHandle, name_key, protected_paths
+
+# How much of the base commit's id the text shows, as git shortens one.
+BASE_CHARS = 12
+
+
+def coding_text(handle: WorkspaceHandle, rules: TestRules) -> str:
+    """Give the text for a run in the copy a handle names, under the repository's rules.
+
+    It names the copy, asks for the notes a later session reads first, asks
+    for general solutions, and says what the copy's wall keeps as it is,
+    when it keeps anything. Each paragraph is one line, as the model reads
+    it and no person.
+    """
+    paragraphs = [
+        f"You are working in a copy of the repository {handle.repo}, on the"
+        f" branch {handle.branch}, started from {handle.base[:BASE_CHARS]}."
+        " Your changes stay in this copy.",
+        "Start by reading .lamplighter/progress.md and .lamplighter/todo.json"
+        " if they are there. Before your last reply, update them: what you"
+        " did, what is left, and for each item in the todo list whether it"
+        " passes.",
+        "Write general solutions. Never special-case a test, and never return"
+        " what a test expects instead of doing the work.",
+    ]
+    protected = protected_paths(rules)
+    if protected or rules.runner_files:
+        paragraphs.append(_protected(handle, protected, rules.runner_files))
+    return "\n\n".join(paragraphs)
+
+
+def _protected(
+    handle: WorkspaceHandle, paths: tuple[str, ...], runner_files: tuple[str, ...]
+) -> str:
+    sentences: list[str] = []
+    if paths:
+        sentences.append(
+            f"These paths are protected: {', '.join(paths)}. You may read them,"
+            " and you may not change, rename, remove or make any of them."
+        )
+    # Only a protected folder the copy's head has is kept open for new files;
+    # any other protected path is frozen whole, so the text names just those.
+    open_folders = _open_folders(handle, paths)
+    if open_folders:
+        sentences.append(
+            "The one exception: you may add new files in"
+            f" {', '.join(open_folders)}, and run new tests yourself with the"
+            " shell."
+        )
+    if runner_files:
+        sentences.append(
+            f"No file named {', '.join(runner_files)} may be made or changed"
+            " anywhere, since the test runner or Python loads them on their own."
+        )
+    sentences.append(
+        "If a protected test looks wrong, or the task cannot be done without"
+        " breaking one, stop and say so in your reply. That is a good result."
+    )
+    return " ".join(sentences)
+
+
+def _open_folders(handle: WorkspaceHandle, paths: tuple[str, ...]) -> list[str]:
+    kept = {
+        name_key(os.path.relpath(frozen.path, handle.folder))
+        for frozen in handle.frozen
+        if frozen.how == "kept"
+    }
+    return [path for path in paths if name_key(path.rstrip("/")) in kept]

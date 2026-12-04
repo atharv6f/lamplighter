@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from lamplighter.ports.blob_store import BlobHandle
+from lamplighter.ports.workspace import WorkspaceRequest
 
 # The channel of the rows a parent run puts in its child's inbox: the
 # brief, and a stop. The native id of the brief is the event id of the
@@ -55,6 +56,34 @@ class SubRunOrigin:
 
 
 @dataclass(frozen=True, slots=True)
+class PullAsk:
+    """The pull request a review session is for, by its repository and number.
+
+    `base_branch` is the branch of the remote the review is made against.
+    """
+
+    repo: str
+    pull: int
+    base_branch: str
+
+
+@dataclass(frozen=True, slots=True)
+class WorkspaceAsk:
+    """The copy a coding session works in: its workspace's id and request.
+
+    The id is worked out from what the copy is for, a session or a job, so
+    a row put again after a kill asks for the same copy, never a second.
+    A review's first row names its pull request in `review` and has no
+    request, since its commits are known only once the pull request is
+    fetched. The row the harness puts after the fetch has both.
+    """
+
+    workspace_id: str
+    request: WorkspaceRequest | None
+    review: PullAsk | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class Inbound:
     """One message from a channel.
 
@@ -67,11 +96,13 @@ class Inbound:
     `outside` is set when the text is not your own words, such as a
     forwarded message. `reply_to` is the native id, in the same channel, of
     the message this one answers. `private` is set for a line typed into a
-    private chat at the terminal. `repair` is set only on a job's brief
-    that repairs an attempt whose check failed. `sub_run` is set on the
-    rows a parent run puts for its child: the call that started the child.
-    A row saved before these existed reads as your own words, answering
-    nothing, not private, no repair and no child's.
+    private chat at the terminal. `sub_run` is set on the rows a parent
+    run puts for its child: the call that started the child. `workspace`
+    is set on the first row of a coding session, and on the row a review's
+    start puts: the copy it works in. `repair` is set only on a job's brief
+    that repairs an attempt whose check failed. A row saved before these
+    existed reads as your own words, answering nothing, not private, no
+    child's, no coding session's and no repair.
     """
 
     channel: str
@@ -90,5 +121,6 @@ class Inbound:
     reply_to: str | None = None
     private: bool = False
     sub_run: SubRunOrigin | None = None
+    workspace: WorkspaceAsk | None = None
     repair: RepairOf | None = None
     v: int = 1

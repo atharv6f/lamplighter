@@ -160,6 +160,42 @@ async def settle_effect(
     saved before they held `seen_by_others` has it equal to `outward`, as
     its ledger row does. The tool's `apply` is never called here.
     """
+    row = await _row_of(session_id, call, deps)
+    if isinstance(row, Failure):
+        return row
+    return await settle_row(session_id, view, call, row, deps)
+
+
+async def settle_unchecked(
+    session_id: str, view: RunView, call: OpenCall, deps: Deps
+) -> Failure | None:
+    """Answer a change whose intent is saved and whose result is not, with no check.
+
+    For a change in a coding copy that cannot be had: its check would look
+    at the copy, so a row with no outcome yet is answered as cut off, its
+    outcome unknown. A row with an outcome is answered from it, as
+    `settle_effect` answers it.
+    """
+    row = await _row_of(session_id, call, deps)
+    if isinstance(row, Failure):
+        return row
+    payload: JsonObject
+    match row.state:
+        case "intended":
+            marked = await _mark_unknown(row, "interrupted", False, None, deps)
+            if marked is not None:
+                return marked
+            payload = _unsettled(view, call, "interrupted", None, False, None)
+        case "unknown":
+            reason, failure = _saved_reason(row)
+            payload = _unsettled(view, call, reason, None, False, failure)
+        case "resolved" | "done" | "failed" | "undone":
+            return await settle_row(session_id, view, call, row, deps)
+    return await _save_result(session_id, view, call, payload, deps)
+
+
+async def _row_of(session_id: str, call: OpenCall, deps: Deps) -> Effect | Failure:
+    # The ledger row of a change whose intent is saved, from the intent.
     intent = call.intents[0]
     target = intent.payload.get("target")
     outward = intent.payload.get("outward", False)
@@ -178,7 +214,7 @@ async def settle_effect(
         return begun
     if begun.is_new:
         raise ValueError(f"the intent of {target} has no row in the ledger")
-    return await settle_row(session_id, view, call, begun.effect, deps)
+    return begun.effect
 
 
 async def settle_row(
@@ -200,6 +236,12 @@ async def settle_row(
             payload = _saved_output(row)
     if isinstance(payload, Failure):
         return payload
+    return await _save_result(session_id, view, call, payload, deps)
+
+
+async def _save_result(
+    session_id: str, view: RunView, call: OpenCall, payload: JsonObject, deps: Deps
+) -> Failure | None:
     result = in_run(
         view,
         utc_text(deps.clock.now()),
@@ -317,15 +359,26 @@ async def _unknown(
     failure: str | None,
     deps: Deps,
 ) -> JsonObject | Failure:
+    marked = await _mark_unknown(row, reason, still_running, failure, deps)
+    if marked is not None:
+        return marked
+    return await _checked(view, call, row, reason, still_running, failure, deps)
+
+
+async def _mark_unknown(
+    row: Effect,
+    reason: UnsettledReason,
+    still_running: bool,
+    failure: str | None,
+    deps: Deps,
+) -> Failure | None:
     # `still_running` is a note for a person who reads the ledger. No rule
     # reads it back.
     output: dict[str, str | bool] = {"reason": reason, "still_running": still_running}
     if failure is not None:
         output["failure"] = failure
     finished = await deps.ledger.finish(row.effect_id, EffectResult("unknown", output))
-    if isinstance(finished, Failure):
-        return finished
-    return await _checked(view, call, row, reason, still_running, failure, deps)
+    return finished if isinstance(finished, Failure) else None
 
 
 async def _checked(

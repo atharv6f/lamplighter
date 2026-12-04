@@ -8,6 +8,14 @@ from lamplighter.core.audit_packet import packet_text
 from lamplighter.core.audit_report import audit_lines, iso_week
 from lamplighter.core.audit_sample import PassedRun, PassedRuns, audit_sample
 from lamplighter.core.chat_session import Wake, drive
+from lamplighter.core.coding_spec import CodingLimits
+from lamplighter.core.coding_start import (
+    NO_CODE_SETTINGS,
+    CodingParts,
+    CopyDeps,
+    CopyParts,
+    NoCoding,
+)
 from lamplighter.core.config_id import config_id
 from lamplighter.core.connector_grant import (
     GrantedSet,
@@ -159,6 +167,8 @@ from lamplighter.core.question import CLASS_WORDS, escaped
 from lamplighter.core.recovery import UnfinishedSession, UnfinishedWork, unfinished_work
 from lamplighter.core.rehearsals import rehearsal_of, shadow_inbound
 from lamplighter.core.reply import Reply, fold_reply
+from lamplighter.core.review_start import ReviewStartParts
+from lamplighter.core.review_tools import review_tools
 from lamplighter.core.rollout_rule import RolloutRule, rollout_rule, rollout_rule_hash
 from lamplighter.core.route_step import ask_health
 from lamplighter.core.route_table import NamedModel, Route, RouteWhen
@@ -184,7 +194,9 @@ from lamplighter.core.schedule import next_after
 from lamplighter.core.secret_shapes import secret_shape
 from lamplighter.core.sender import Sender, SenderParts
 from lamplighter.core.session_channels import SessionChannels
+from lamplighter.core.session_copy import asked_workspace
 from lamplighter.core.session_front import session_front
+from lamplighter.core.session_lanes import CHAT_LANE, CODE_LANE, Lane, SessionLanes
 from lamplighter.core.session_privacy import session_is_private
 from lamplighter.core.session_roots import SessionRoots
 from lamplighter.core.shadow_actions import WantedAction, wanted_actions
@@ -212,6 +224,7 @@ from lamplighter.core.status_text import (
     Asking,
     Health,
     StatusFacts,
+    Working,
     asking_of,
     next_jobs,
     status_text,
@@ -239,8 +252,16 @@ from lamplighter.core.usable_reply import ReplyReason, ReplyVerdict, judge_reply
 from lamplighter.core.wilson import wilson_bounds, wilson_text
 from lamplighter.core.worker import Worker, WorkerParts
 from lamplighter.core.worker_queue import ReadySessions
+from lamplighter.core.workspace_list import workspaces_text
 
 __all__ = [
+    "NO_CODE_SETTINGS",
+    "CodingLimits",
+    "CodingParts",
+    "ReviewStartParts",
+    "CopyDeps",
+    "CopyParts",
+    "NoCoding",
     "CLASS_WORDS",
     "DEFAULT_SUB_RUNS",
     "EXPLORE",
@@ -249,6 +270,7 @@ __all__ = [
     "SubRunSettings",
     "offered_sub_runs",
     "run_tools",
+    "review_tools",
     "CONFIG_CHARS",
     "Case",
     "CaseSource",
@@ -430,6 +452,7 @@ __all__ = [
     "project_while_open",
     "rebuild_messages",
     "session_is_private",
+    "asked_workspace",
     "route_for",
     "run_intake",
     "in_protected",
@@ -463,6 +486,7 @@ __all__ = [
     "memory_specs",
     "secret_shape",
     "with_memory",
+    "workspaces_text",
     "described",
     "Asking",
     "Health",
@@ -475,8 +499,13 @@ __all__ = [
     "Sender",
     "SenderParts",
     "SessionChannels",
+    "CHAT_LANE",
+    "CODE_LANE",
+    "Lane",
+    "SessionLanes",
     "SessionRoots",
     "StatusFacts",
+    "Working",
     "Worker",
     "WorkerParts",
     "asking_of",

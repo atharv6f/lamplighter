@@ -138,7 +138,7 @@ OFFERED = ("explore",)
 # and no connector sets, checked by running sha256sum on that text, and
 # pinned here, so a change to how the id is made shows up as a change to
 # this value.
-PINNED = "6b27881ead215d0c4b71e27dfa777f68a8db4aa0be0eb723d10c883432cdbe2c"
+PINNED = "a3326b99ccfba73e515a2c798fecd215c14c18452776246a60081e2a0042bd2a"
 
 
 def made(

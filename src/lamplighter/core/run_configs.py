@@ -4,6 +4,7 @@ import dataclasses
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 
+from lamplighter.core.coding_start import CopyParts
 from lamplighter.core.job_runs import job_of
 from lamplighter.core.observers import Observers
 from lamplighter.core.run_config import RunFrom, config_for_run
@@ -31,6 +32,8 @@ class ConfigRunParts:
     runs on `job_spec(row, private)`, built from the job its row holds and
     private when the session is. A shadow session rehearses the job of its
     row on `shadow_spec(row)`, with `deps`: no private job is rehearsed.
+    `copies` give the ports of a run in a coding session's copy, or are
+    None when no copy can be made.
     """
 
     deps: Deps
@@ -38,14 +41,20 @@ class ConfigRunParts:
     spec: Callable[[bool], RunSpec]
     job_spec: Callable[[OccurrenceRow, bool], RunSpec]
     shadow_spec: Callable[[OccurrenceRow], RunSpec]
+    copies: CopyParts | None
 
 
 @dataclass(frozen=True)
 class TurnParts:
-    """The spec and the parts one turn of a session runs on."""
+    """The spec and the parts one turn of a session runs on.
+
+    `copies` are those of its config in a coding session's copy, or None
+    when the turn's config gives none.
+    """
 
     spec: RunSpec
     deps: Deps
+    copies: CopyParts | None
 
 
 class RunConfigs:
@@ -89,7 +98,8 @@ class RunConfigs:
         if isinstance(parts, Failure):
             return parts
         spec = parts.spec(private) if job is None else parts.job_spec(job, private)
-        return TurnParts(spec, parts.private_deps if private else parts.deps)
+        deps = parts.private_deps if private else parts.deps
+        return TurnParts(spec, deps, parts.copies)
 
     async def rehearsal(
         self, events: Sequence[Event], row: OccurrenceRow
@@ -108,7 +118,8 @@ class RunConfigs:
             return parts
         # Nobody watches a rehearsal, so no line of it is shown anywhere.
         deps = dataclasses.replace(parts.deps, observers=Observers())
-        return TurnParts(parts.shadow_spec(row), deps)
+        # A rehearsal is never carried on in a copy.
+        return TurnParts(parts.shadow_spec(row), deps, None)
 
 
 async def run_config_id(

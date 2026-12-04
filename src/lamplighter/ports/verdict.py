@@ -15,6 +15,8 @@ CLAIMS = "claims"
 # The claim check has no file, so its hash is of a name with its version.
 # A change to its rules is a new version, and so a new hash.
 CLAIMS_CHECK_HASH = hashlib.sha256(b"lamplighter claims check 1").hexdigest()
+# A repository's tests check: this, then the repository's name.
+TESTS_PREFIX = "tests:"
 MOST_EVIDENCE = 50
 MOST_EVIDENCE_CHARS = 16_384
 
@@ -106,8 +108,16 @@ def _evidence_problems(item: Evidence) -> list[str]:
 
 def _check_problems(verdict: CheckVerdict) -> list[str]:
     found: list[str] = []
-    if verdict.check_id != CLAIMS and not is_check_name(verdict.check_id):
-        found.append(f"the check id {verdict.check_id!r} is not claims or a name")
+    named = verdict.check_id == CLAIMS or is_check_name(verdict.check_id)
+    if not named and not _is_tests_id(verdict.check_id):
+        found.append(
+            f"the check id {verdict.check_id!r} is not claims, a name or tests:<repo>"
+        )
+    if _is_tests_id(verdict.check_id) and (verdict.strength, verdict.measured) != (
+        "necessary_only",
+        "none",
+    ):
+        found.append("a tests check is necessary only and not measured")
     if not is_hash(verdict.check_hash):
         found.append("the check hash is not 64 lowercase hex characters")
     claims_hash = verdict.check_hash == CLAIMS_CHECK_HASH
@@ -123,6 +133,11 @@ def _check_problems(verdict: CheckVerdict) -> list[str]:
     if verdict.strength == "verifies" and verdict.measured != "clean":
         found.append("a verdict verifies only when its planted cases were clean")
     return found
+
+
+def _is_tests_id(check_id: str) -> bool:
+    repo = check_id.removeprefix(TESTS_PREFIX)
+    return repo != check_id and is_job_id(repo)
 
 
 def _is_whole_number(text: str) -> bool:

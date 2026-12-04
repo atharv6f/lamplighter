@@ -9,6 +9,7 @@ import contextlib
 import errno
 import os
 import stat
+import threading
 from dataclasses import dataclass
 
 # A file bigger than this is not read whole by any tool.
@@ -27,12 +28,36 @@ class Refused:
     text: str
 
 
-@dataclass(frozen=True, slots=True)
 class WorkFolder:
-    """The work folder: its resolved path, and a handle opened on it once."""
+    """The work folder: its resolved path, and a handle opened on it once.
 
-    root: str
-    fd: int
+    Each walk starts from a handle of its own on the root, which
+    `open_root` gives. A walk that a cancel left running in a thread may
+    begin after `close`. It is refused then, so it never starts from the
+    number the handle had, which the process may since have given to
+    another folder.
+    """
+
+    def __init__(self, root: str, fd: int) -> None:
+        """Keep `root`, the resolved path, and `fd`, the handle opened on it."""
+        self.root = root
+        self._fd = fd
+        self._lock = threading.Lock()
+        self._closed = False
+
+    def open_root(self) -> int:
+        """Open a new handle on the root, which the caller closes."""
+        with self._lock:
+            if self._closed:
+                raise OSError(errno.EBADF, "The work folder's handle is closed.")
+            return os.open(".", _FOLDER_FLAGS, dir_fd=self._fd)
+
+    def close(self) -> None:
+        """Close the handle. Every walk that starts after is refused."""
+        with self._lock:
+            if not self._closed:
+                self._closed = True
+                os.close(self._fd)
 
 
 def open_work_folder(root: str) -> WorkFolder:
@@ -104,7 +129,7 @@ def open_folder(
 
     None means a part is missing. The caller closes the handle it gets.
     """
-    fd = os.dup(work.fd)
+    fd = work.open_root()
     for part in parts:
         try:
             inner = os.open(part, _FOLDER_FLAGS, dir_fd=fd)
@@ -119,7 +144,7 @@ def open_folder(
 
 def make_folders(work: WorkFolder, parts: tuple[str, ...], path: str) -> int | Refused:
     """Open the folder that `parts` name, making each missing one with mode 0755."""
-    fd = os.dup(work.fd)
+    fd = work.open_root()
     for part in parts:
         try:
             inner = _open_or_make(fd, part)

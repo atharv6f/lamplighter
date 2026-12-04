@@ -364,6 +364,21 @@ NOT_YET: dict[str, str] = {
     "compensator.compensate": "no scenario's service has a connector",
     "children.open": "no scenario's model starts a sub-run",
     "children.close": "no scenario's model starts a sub-run",
+    "log.append:workspace_marked": "no scenario's service has code settings",
+    "log.append:workspace_saved": "no scenario's service has code settings",
+    "remote.commit_for_push": "no scenario's service has code settings",
+    "remote.fetch_branches": "no scenario's service has code settings",
+    "remote.fetch_pull": "no scenario's service has code settings",
+    "remote.push": "no scenario's service has code settings",
+    "test_runner.run": "no scenario's service has code settings",
+    "wall_processes.end": "no scenario's service has code settings",
+    "workspace.create": "no scenario's service has code settings",
+    "workspace.diff": "no scenario's service has code settings",
+    "workspace.discard": "no scenario's service has code settings",
+    "workspace.end_processes": "no scenario's service has code settings",
+    "workspace.export": "no scenario's service has code settings",
+    "workspace.mark_private": "no scenario's service has code settings",
+    "workspace.mark_tainted": "no scenario's service has code settings",
 }
 
 

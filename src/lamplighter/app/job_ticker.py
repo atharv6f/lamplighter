@@ -89,8 +89,8 @@ class JobParts:
     `folder` is the store's, which holds the jobs file. `local_models()`
     gives the health checks of the models that stay on this Mac in the
     config a private job would run on now, one of which it needs. `tell`
-    sends a service notice to Telegram, and `wake` wakes the worker and the
-    sender once a tick has put work in. `rehearse(row)` puts the rehearsal
+    sends a service notice to Telegram, and `wake` wakes the workers and
+    the sender once a tick has put work in. `rehearse(row)` puts the rehearsal
     of an occurrence whose run starts, when one is wanted. `connectors`
     gives the connectors the service's chats hold now, none until its
     tools are built.

@@ -304,3 +304,21 @@ def test_a_line_left_to_type_is_not_quiet(root: Path) -> None:
     assert is_quiet(outside)
     outside.you.add([outside.you.line(outside.clock.now(), None, "Made up.")])
     assert not is_quiet(outside)
+
+
+def test_a_job_s_time_due_and_not_yet_ticked_is_not_quiet(root: Path) -> None:
+    # The ticker writes a time at its next tick after the time is due, and
+    # starts its run then, which may be at the very moment the world looks.
+    job = StretchJob(
+        job_id="job-1",
+        every_minutes=60,
+        daily_at=None,
+        catch_up_hours=0,
+        private=False,
+        check=None,
+        brief="[job-1] A made-up chore, number 1.",
+    )
+    outside = _played(asking([("telegram", "book", "yes")], jobs=(job,)), root)
+    assert is_quiet(outside)
+    outside.time.advance(HOUR_S)
+    assert not is_quiet(outside)

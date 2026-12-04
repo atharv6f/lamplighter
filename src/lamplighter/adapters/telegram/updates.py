@@ -21,7 +21,11 @@ _COMMANDS = {
     "Stop": "stop",
     "/status": "status",
     "/new": "new",
+    "/workspaces": "workspaces",
 }
+# Commands followed by words of their own: a repository, then a task or
+# a pull request's number.
+_COMMANDS_WITH_WORDS = {"/code": "code", "/review": "review"}
 _PRESS = re.compile(r"([yn]):([0-9a-f]{16})")
 # Any of these says the text is not your own words.
 _OUTSIDE_KEYS = ("forward_origin", "external_reply", "via_bot")
@@ -95,7 +99,7 @@ def _message(
         reply_to = native_message_id(
             chat_id, whole_in(as_object(replied), "message_id")
         )
-    command = None if outside else _COMMANDS.get(_command_word(text))
+    command = None if outside else _command_of(text)
     return Arrived(
         update_id,
         Inbound(
@@ -168,6 +172,14 @@ def _inbound(
         sent_at=sent_at,
         received_at=received_at,
     )
+
+
+def _command_of(text: str) -> str | None:
+    found = _COMMANDS.get(_command_word(text))
+    if found is not None:
+        return found
+    words = text.split(None, 1)
+    return _COMMANDS_WITH_WORDS.get(_command_word(words[0])) if words else None
 
 
 def _command_word(text: str) -> str:

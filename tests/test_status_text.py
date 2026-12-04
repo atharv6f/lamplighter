@@ -8,6 +8,7 @@ from lamplighter.core.event_types import MODEL_REQUEST
 from lamplighter.core.rehearsals import shadow_inbound
 from lamplighter.core.status_text import (
     JOBS_PROBLEM_LINE,
+    NOT_COUNTED_LINE,
     PRIVATE_JOB,
     Asking,
     Health,
@@ -36,7 +37,7 @@ FACTS = StatusFacts(
     zone=ZONE,
     safe_mode=False,
     up_since=START - timedelta(hours=2, minutes=5, seconds=30),
-    working=None,
+    working=(),
     asking=(),
     spent_micro_dollars=1_234_567,
     cap_micro_dollars=3_000_000,
@@ -66,7 +67,7 @@ def test_every_line_in_its_order() -> None:
         FACTS,
         safe_mode=True,
         up_since=START - timedelta(seconds=59),
-        working=Working("0123456789abcdef", 3, "2026-11-26T07:30:00.000Z"),
+        working=(Working("0123456789abcdef", 3, "2026-11-26T07:30:00.000Z"),),
         asking=(
             Asking("shell", "fedcba9876543210", "2026-11-26T07:45:00.000Z"),
             Asking("write_file", "0011223344556677", "2026-11-26T08:00:00.000Z"),
@@ -92,6 +93,27 @@ def test_every_line_in_its_order() -> None:
         "Messages from others dropped since the start: 4.",
         "Telegram: another program is reading this bot's messages since 21:02.",
         "Telegram: stopped, Unauthorized.",
+    ]
+
+
+def test_the_copies_no_run_held_at_the_start_are_counted_before_the_spend() -> None:
+    one = status_text(dataclasses.replace(FACTS, unused_copies=1)).splitlines()
+    assert one[2:4] == [
+        "At the start, no open run was working in 1 workspace."
+        " lamplighter code list shows it.",
+        "Today (UTC): $1.23 of $3.00, 7 of 100 runs.",
+    ]
+    three = status_text(dataclasses.replace(FACTS, unused_copies=3)).splitlines()
+    assert three[2] == (
+        "At the start, no open run was working in 3 workspaces."
+        " lamplighter code list shows them."
+    )
+    none = status_text(dataclasses.replace(FACTS, unused_copies=0)).splitlines()
+    assert none[2].startswith("Today (UTC):")
+    not_yet = status_text(dataclasses.replace(FACTS, unused_copies=None)).splitlines()
+    assert not_yet[2:4] == [
+        NOT_COUNTED_LINE,
+        "Today (UTC): $1.23 of $3.00, 7 of 100 runs.",
     ]
 
 
@@ -162,7 +184,7 @@ def test_a_job_s_session_is_named_by_its_job_and_a_private_one_not_off_the_mac()
 ):
     facts = dataclasses.replace(
         FACTS,
-        working=Working("0123456789abcdef", 1, "2026-11-26T07:30:00.000Z", NOTES),
+        working=(Working("0123456789abcdef", 1, "2026-11-26T07:30:00.000Z", NOTES),),
         asking=(
             Asking("shell", "fedcba9876543210", "2026-11-26T07:45:00.000Z", DIARY),
         ),
@@ -251,7 +273,8 @@ def test_a_rehearsal_is_named_as_one_and_not_as_its_job() -> None:
     found = job_name_of(history.events)
     assert found == JobName("morning-notes", private=False, rehearsal=True)
     facts = dataclasses.replace(
-        FACTS, working=Working("0123456789abcdef", 2, "2026-11-26T07:30:00.000Z", found)
+        FACTS,
+        working=(Working("0123456789abcdef", 2, "2026-11-26T07:30:00.000Z", found),),
     )
     assert status_text(facts).splitlines()[1] == (
         "Working: a rehearsal of job morning-notes, step 2, for 5 min."
@@ -262,3 +285,17 @@ def test_a_question_in_a_job_s_session_names_the_job() -> None:
     history = waiting()
     events = with_job_id(history, "notes")
     assert asking_of(SESSION, events) == Asking("wait", SESSION, UNTIL, NOTES)
+
+
+def test_each_lane_s_run_has_its_own_working_line() -> None:
+    facts = dataclasses.replace(
+        FACTS,
+        working=(
+            Working("0123456789abcdef", 3, "2026-11-26T07:30:00.000Z"),
+            Working("fedcba9876543210", 12, "2026-11-26T07:20:00.000Z"),
+        ),
+    )
+    assert status_text(facts).splitlines()[1:3] == [
+        "Working: 01234567, step 3, for 5 min.",
+        "Working: fedcba98, step 12, for 15 min.",
+    ]

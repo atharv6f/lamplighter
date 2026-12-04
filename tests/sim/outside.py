@@ -43,12 +43,14 @@ from tests.fake_bot_api import OWNER_ID
 from tests.faults.hook import Passed
 from tests.hex_ids import HexIds
 from tests.invariants import Expected, Jobs, Saved, Seen, SeenRequest, SeenTick, of
+from tests.job_oracle import due_times
 from tests.model_by_request import Choose
 from tests.service_kit import service_config
 from tests.service_table.counted_telegram import sending
 from tests.service_table.scenarios import your_texts
 from tests.service_table.scripted_terminal import Frame
 from tests.service_table.world import is_new, native_id, sessions_by_text
+from tests.sim.call_faults import CallFaults
 from tests.sim.clock import START, SimClock
 from tests.sim.loop import LoopTime
 from tests.sim.stretch import (
@@ -72,7 +74,7 @@ LATE_S = 60.0
 # How long the service may work after the last message and the last
 # question's close before the run is called stuck.
 WORK_S = 6 * 3600.0
-type Ending = Literal["killed", "stopped", "resumed", "quiet", "deadline"]
+type Ending = Literal["killed", "stopped", "exited", "resumed", "quiet", "deadline"]
 _CLOSING = ("approval_answered", "approval_expired", "approval_superseded")
 
 
@@ -88,7 +90,8 @@ class Outside:
     holds each failure of the outside world's own code, yours or the
     watcher's, which no caller awaits.
 
-    `held` keeps, for each process in turn, the parts it was built with,
+    `faults` holds the plan's faults that a call meets, and which of them
+    are used up. `held` keeps, for each process in turn, the parts it was built with,
     so none is freed and a test can tell them apart. `endings` says how
     each process ended. `safe` says the running process has shown the
     notice of safe mode. `down_s` is the time the service was down between
@@ -113,6 +116,7 @@ class Outside:
     stays: list[tuple[ModelRequest, bool]] = field(
         default_factory=list[tuple[ModelRequest, bool]]
     )
+    faults: CallFaults = field(default_factory=lambda: CallFaults(()))
     passed: list[Passed] = field(default_factory=list[Passed])
     ticks: list[SeenTick] = field(default_factory=list[SeenTick])
     answered: set[str] = field(default_factory=set[str])
@@ -192,6 +196,16 @@ def new_outside(stretch: Stretch, root: Path) -> Outside:
     )
     _send_all(outside, (*stretch.messages, *stretch.barrier))
     return outside
+
+
+def give_twice(outside: Outside, text: str) -> None:
+    """Make Telegram give your message of `text` once more after it is confirmed."""
+    api = outside.api
+    found = [u for u in api.updates if u.body.get("message", {}).get("text") == text]
+    assert len(found) == 1, f"{len(found)} messages say {text!r}"
+    api.updates = [
+        dataclasses.replace(u, twice=True) if u is found[0] else u for u in api.updates
+    ]
 
 
 def _with_checks(store: Path, stretch: Stretch) -> dict[str, str]:
@@ -414,10 +428,11 @@ def _shown(outside: Outside, session_id: str, frame: Frame) -> None:
 def is_quiet(outside: Outside) -> bool:
     """Say whether nothing is left to do, for the service or for you.
 
-    Every update is taken and confirmed, every job's row has ended,
-    nothing waits in the inbox or the outbox, no run is open, and you have
-    nothing left to type. A question open holds its run open, since a run
-    waits for its answer and supersedes it at its end.
+    Every update is taken and confirmed, every job's time due by now has
+    a row and every row has ended, nothing waits in the inbox or the
+    outbox, no run is open, and you have nothing left to type. A question
+    open holds its run open, since a run waits for its answer and
+    supersedes it at its end.
     """
     api = outside.api
     now = outside.clock.now()
@@ -431,7 +446,25 @@ def is_quiet(outside: Outside) -> bool:
     given = all(native_id(u) in taken for u in kept if not is_new(u))
     confirmed = all(u.update_id < api.confirmed_below for u in kept)
     settled = all(row.state in END_STATES for row in saved.occurrences)
-    return given and confirmed and settled and nothing_left(saved)
+    done = given and confirmed and settled and nothing_left(saved)
+    return done and _ticked_to_now(outside)
+
+
+def _ticked_to_now(outside: Outside) -> bool:
+    # A job's time that is due but that no tick has written yet is work to
+    # come: the ticker writes it, and starts its run, at its next tick,
+    # which may come at this very moment of the clock.
+    horizons: dict[str, str] = {}
+    for tick in outside.ticks:
+        horizons.update(tick.horizons)
+    jobs = outside.expected().jobs
+    assert jobs is not None
+    now = outside.clock.now()
+    return all(
+        job.id in horizons
+        and not due_times(job, jobs.zone, datetime.fromisoformat(horizons[job.id]), now)
+        for job in jobs.jobs
+    )
 
 
 def deadline(outside: Outside) -> datetime:

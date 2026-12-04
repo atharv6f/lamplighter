@@ -1,9 +1,10 @@
 """The `undo` command: shows what undoing a run would put back, and does it at your yes.
 
 When the service runs, it holds the store, so the command asks it over
-its socket and its worker does the undo between two turns. Otherwise the
-command runs alone with the store's lock, as `chat` does. Either way no
-run, repair or message of the session starts while the undo works.
+its socket and it does the undo with no turn of either lane going on.
+Otherwise the command runs alone with the store's lock, as `chat` does.
+Either way no run, repair or message of the session starts while the
+undo works.
 """
 
 import argparse
