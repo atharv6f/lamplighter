@@ -31,10 +31,7 @@ jobs:
       - run: brew install python@3.13 sqlite
       - run: $UV_PYTHON -c "import sqlite3; print(sqlite3.sqlite_version)"
       - run: uv sync --locked
-      - run: python3 -u probe_diag.py
-      - run: uv run pytest -q -m sandbox tests/contract/test_wall_processes.py
-      - run: python3 -u breaks.py mac_breaks.json
-      - run: uv run pytest -q -m sandbox tests/contract/test_wall_processes.py tests/test_wall.py
+      - run: uv run pytest -q -m "sandbox and not crash"
 
   # The tests that run commands in the task's container and whole trials in
   # Harbor, with Docker and no model, and the type check of Harbor's shim.
