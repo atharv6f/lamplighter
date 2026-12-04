@@ -37,11 +37,10 @@ from lamplighter.ports import (
     ToolSpec,
 )
 from tests.model_by_request import Choose
-from tests.run_history import MODEL_NAME, SESSION, stop
+from tests.run_history import MAX_RECORD_BYTES, MODEL_NAME, SESSION, stop
 from tests.stub_tools import StubTools
 from tests.waiting_clock import JumpingClock
 
-MAX_RECORD_BYTES = 200_000
 MAX_BLOB_BYTES = 64 * 1024 * 1024
 
 

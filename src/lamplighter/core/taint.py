@@ -12,10 +12,13 @@ def holds_outside_text(event: Event) -> bool:
     words, such as one you forwarded, a repair's first message, which the
     model reads with the last attempt's reply and its check's evidence, or
     the start of a run that lists connector tools from its first request,
-    as a job's does.
+    as a job's does, or that works in a copy marked tainted, which another
+    session's outside text may have changed.
     """
     if event.type == USER_MESSAGE:
         return is_outside(event.payload) or event.payload.get("repair") is not None
     if event.type == RUN_STARTED:
-        return bool(event.payload.get("preloaded_sets"))
+        copy = event.payload.get("workspace")
+        copy_tainted = isinstance(copy, dict) and copy.get("tainted") is True
+        return bool(event.payload.get("preloaded_sets")) or copy_tainted
     return event.type == TOOL_RESULT and event.payload.get("tainted") is True

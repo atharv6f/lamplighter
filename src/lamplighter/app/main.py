@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+import contextlib
 import dataclasses
 import functools
 import getpass
@@ -63,7 +64,10 @@ from lamplighter.adapters.builtin_tools import (
     command_env,
     system_web,
 )
+from lamplighter.adapters.coding_tools import CodingTools, Pushing, PushPlace
 from lamplighter.adapters.container import AsRoot, ContainerExecutor
+from lamplighter.adapters.git_remote import GitRemote
+from lamplighter.adapters.git_workspace import GitRepo, GitWorkspace, git_problem
 from lamplighter.adapters.harbor_jobs import HarborJobs, HarborPaths
 from lamplighter.adapters.heartbeat_ping import PING_NAME, HeartbeatPing, has_ping_form
 from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryEventLog
@@ -91,7 +95,12 @@ from lamplighter.adapters.redacting import (
     scrubbing_excepthook,
 )
 from lamplighter.adapters.script_check import CheckWall, ScriptCheck
-from lamplighter.adapters.seatbelt import SeatbeltExecutor, server_wall
+from lamplighter.adapters.seatbelt import (
+    CodingWall,
+    SeatbeltExecutor,
+    SeatbeltWallProcesses,
+    server_wall,
+)
 from lamplighter.adapters.socket_terminal import (
     MAX_LINE_BYTES,
     SOCKET_FILE,
@@ -114,6 +123,7 @@ from lamplighter.adapters.sqlite import (
     store_sizes,
 )
 from lamplighter.adapters.telegram import PairingBot, TelegramChannel
+from lamplighter.adapters.test_runner import WallTestRunner
 from lamplighter.app.active_config import active_config
 from lamplighter.app.audit import AuditParts, add_audit_parts, audit_report
 from lamplighter.app.audit_label import LabelParts, label_runs
@@ -152,11 +162,23 @@ from lamplighter.app.chat import (
     Tooling,
     chat,
     run_spec,
+    service_frame_bytes,
 )
 from lamplighter.app.check_parts import CHECKS_FOLDER, CheckParts
 from lamplighter.app.checks import add_checks_parts, checks_command
 from lamplighter.app.child_tools import OpenChild, OpenedChild
+from lamplighter.app.code_commands import (
+    CodeParts,
+    code_on_copy,
+    discard_workspace,
+    list_workspaces,
+    show_diff,
+    start_coding,
+    start_review,
+)
 from lamplighter.app.code_revision import REPO_ROOT, code_revision
+from lamplighter.app.code_settings import CodeSettings, rules_of_repo
+from lamplighter.app.coding_parts import CodingBuild, CopyTooling
 from lamplighter.app.config import Config, Place, load_config, read_place
 from lamplighter.app.config_commands import (
     ConfigParts,
@@ -193,6 +215,7 @@ from lamplighter.app.memory_probe import ProbeParts, ProbeRequest, run_probes
 from lamplighter.app.memory_watch import pressure_level, server_footprint
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.models_command import entry_field, list_models
+from lamplighter.app.only_tools import OnlyTools
 from lamplighter.app.open_url import open_in_browser
 from lamplighter.app.owner import Owner, zone_of
 from lamplighter.app.probe_set import load_probe_set
@@ -236,11 +259,16 @@ from lamplighter.app.undo import UndoParts, add_undo_parts, undo_command
 from lamplighter.app.weights_hash import weights_hash
 from lamplighter.bench import TrialRecord
 from lamplighter.core import (
+    NO_CODE_SETTINGS,
     SPAN_LAYOUT,
     UPCASTERS,
+    CodingLimits,
+    NoCoding,
+    ReviewStartParts,
     described,
     front_texts,
     granted_sets,
+    review_tools,
     run_tools,
     secret_shape,
 )
@@ -250,6 +278,7 @@ from lamplighter.ports import (
     ChildStart,
     Clock,
     ConnectorServer,
+    CopyWall,
     Event,
     EventLog,
     Executor,
@@ -261,11 +290,14 @@ from lamplighter.ports import (
     ServerTransport,
     SignIn,
     StdioServer,
+    TestRules,
+    TestRunner,
     ToolEntry,
     ToolProvider,
     TraceCursor,
     TraceSink,
     Undoer,
+    WorkspaceHandle,
     canonical_json,
     config_record_id,
 )
@@ -277,6 +309,15 @@ SERVER_HOMES = Path.home() / "Library" / "Caches" / "Lamplighter" / "connectors"
 # How long a write waits for another process that holds the store's lock.
 STORE_TIMEOUT_S = 5.0
 _DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+_PULL_NUMBER = re.compile(r"[1-9][0-9]*")
+_ON_COPY_ALONE = (
+    "lamplighter code --workspace takes only --private: the workspace names"
+    " its repository and its base."
+)
+_NOTHING_NAMED = (
+    "lamplighter code needs a repository's name, list, diff, discard,"
+    " or --workspace ID."
+)
 _log = logging.getLogger(__name__)
 
 
@@ -364,7 +405,7 @@ def main(argv: Sequence[str] | None = None, secrets: SecretStore | None = None) 
     # Taken out before anything is built, so nothing this process starts
     # can be given it.
     key_in_shell = os.environ.pop(ENV_KEY, None) is not None
-    if args.command in ("config", "chat", "loop"):
+    if args.command in ("config", "chat", "code", "review", "loop"):
         return _without_draft(args, secrets, key_in_shell)
     if args.command in _NO_KEY_NO_STORE:
         return _NO_KEY_NO_STORE[args.command](args)
@@ -426,6 +467,45 @@ def _parser() -> argparse.ArgumentParser:
         "--private",
         action="store_true",
         help="use only models on this Mac, with web access off, from now on",
+    )
+    coding = commands.add_parser(
+        "code", help="change a repository of yours, in a copy, through the service"
+    )
+    coding.add_argument(
+        "repo",
+        nargs="?",
+        help=(
+            "the repository's name in your settings; or list, to list the"
+            " workspaces; or diff, to show one's newest change; or discard,"
+            " to remove one"
+        ),
+    )
+    coding.add_argument(
+        "workspace", nargs="?", help="the workspace's id, for diff and discard"
+    )
+    coding.add_argument(
+        "--base", help="a branch, or a full commit id on one of your branches"
+    )
+    coding.add_argument(
+        "--workspace",
+        dest="on_copy",
+        metavar="ID",
+        help="work on in this existing workspace, in place of a repository",
+    )
+    coding.add_argument(
+        "--private",
+        action="store_true",
+        help="use only models on this Mac, with web access off",
+    )
+    reviewing = commands.add_parser(
+        "review", help="review a pull request of a repository of yours"
+    )
+    reviewing.add_argument("repo", help="the repository's name in your settings")
+    reviewing.add_argument(
+        "pull", type=_pull_number, help="the pull request's number, from 1"
+    )
+    reviewing.add_argument(
+        "--base", help="the branch to review against, if not the default branch"
     )
     store = commands.add_parser("store", help="look after the saved state")
     actions = store.add_subparsers(dest="action", required=True)
@@ -785,7 +865,85 @@ def _without_draft(
     active = _active(args.config)
     if isinstance(active, Failure):
         return _failed(active)
+    if args.command == "code":
+        # Only the service reads the key: the command just talks to it.
+        return _code(args, active)
+    if args.command == "review":
+        # As with code, the command just talks to the service.
+        parts = code_parts(active)
+        return asyncio.run(start_review(args.repo, args.pull, args.base, parts))
     return _keyed(args, active, secrets, key_in_shell)
+
+
+def _code(args: argparse.Namespace, config: Config) -> int:
+    # `repo` is a repository's name, or one of the command's own words.
+    parts = code_parts(config)
+    if args.on_copy is not None:
+        # A positional workspace id comes only after a repository word, so
+        # checking the repository covers it.
+        if args.repo is not None or args.base is not None:
+            print(_ON_COPY_ALONE, file=sys.stderr)
+            return 2
+        return asyncio.run(code_on_copy(args.on_copy, args.private, parts))
+    if args.repo is None:
+        print(_NOTHING_NAMED, file=sys.stderr)
+        return 2
+    if args.repo not in ("list", "diff", "discard"):
+        if args.workspace is not None:
+            print(
+                f"lamplighter code {args.repo} takes no workspace id.", file=sys.stderr
+            )
+            return 2
+        return asyncio.run(start_coding(args.repo, args.base, args.private, parts))
+    refused = _refused_words(args)
+    if refused is not None:
+        print(refused, file=sys.stderr)
+        return 2
+    if config.code is None:
+        print(NO_CODE_SETTINGS, file=sys.stderr)
+        return 1
+    workspace = code_workspace(config, config.code, SystemClock())
+    if args.repo == "list":
+        return asyncio.run(list_workspaces(workspace, parts))
+    if args.repo == "diff":
+        return asyncio.run(show_diff(workspace, args.workspace, parts))
+    return asyncio.run(discard_workspace(workspace, args.workspace, parts))
+
+
+def _refused_words(args: argparse.Namespace) -> str | None:
+    # Why the words given do not fit `code list`, `diff` or `discard`, or None.
+    if args.base is not None or args.private:
+        return f"lamplighter code {args.repo} takes no --base or --private."
+    if args.repo == "list" and args.workspace is not None:
+        return "lamplighter code list takes no workspace id."
+    if args.repo != "list" and args.workspace is None:
+        return f"lamplighter code {args.repo} needs a workspace id."
+    return None
+
+
+def _pull_number(text: str) -> int:
+    # A whole number from 1 in plain digits, as a pull request is numbered:
+    # `int` alone would also take a sign, spaces and other scripts' digits.
+    if _PULL_NUMBER.fullmatch(text) is None:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a pull request's number")
+    return int(text)
+
+
+def code_parts(config: Config) -> CodeParts:
+    """Build the code command on this terminal and the service's socket."""
+    clock, ids = SystemClock(), SystemIds()
+
+    def terminal(session_id: str) -> TerminalChannel:
+        return TerminalChannel(session_id, clock, ids, sys.stdin.fileno(), sys.stdout)
+
+    return CodeParts(
+        socket=Path(config.store.dir) / SOCKET_FILE,
+        terminal=terminal,
+        writer=sys.stdout,
+        errors=sys.stderr,
+        frame_bytes=service_frame_bytes(config),
+        ask=_terminal_question,
+    )
 
 
 def _active(settings: Path) -> Config | Failure:
@@ -1067,6 +1225,7 @@ def service_parts(
         cursor=trace_cursor(config),
         code_revision=revision,
         pid=os.getpid(),
+        coding=coding_build(config, clock, connectors, secrets, redaction.add),
         rollout=rollout,
         rollout_rule=read_rollout_rule(REPO_ROOT / "bench" / "rollout_rule.toml"),
         configs=configs,
@@ -1339,6 +1498,254 @@ def builtin_tooling(
         scratch = config.checks.scratch_dir
         check = ScriptCheck(checks_dir, tools.work_dir, scratch, wall, SystemIds())
         return Tooling(built, executor, undoer, check)
+
+    return build
+
+
+def coding_build(
+    config: Config,
+    clock: Clock,
+    connectors: "ProcessConnectors",
+    secrets: SecretStore,
+    on_new_secret: Callable[[Secret], None],
+) -> CodingBuild | NoCoding:
+    """Build the parts of coding sessions from `[code]`, or say why there are none.
+
+    The git the settings name is asked for its version by the service, once,
+    at its start: a git without the fix refuses every coding session. The
+    shown tools in a copy have your connectors, as a config's shown tools
+    do, and the private ones do not. A review's start fetches from each
+    repository's remote with the token `secrets` hold, which
+    `on_new_secret` hears of first.
+    """
+    code = config.code
+    if code is None:
+        return NoCoding(NO_CODE_SETTINGS)
+    rules = {repo.name: rules_of_repo(repo, code) for repo in code.repos}
+    workspace = code_workspace(config, code, clock)
+    limits = CodingLimits(
+        code.max_steps, code.max_seconds, code.max_tokens, code.max_micro_dollars
+    )
+    runner = tests_runner(config, code, clock, workspace)
+    remote = code_remote(code, secrets, on_new_secret)
+    pushes = functools.partial(pushing_of, code, workspace, remote, rules)
+    shown = copy_tooling(clock, system_web(), workspace, runner, rules, pushes)
+
+    def joined(
+        each: Config, blobs: BlobStore, handle: WorkspaceHandle
+    ) -> CopyTooling | Failure:
+        copy = shown(each, blobs, handle)
+        if isinstance(copy, Failure):
+            return copy
+        return dataclasses.replace(copy, tooling=connectors.joined(each, copy.tooling))
+
+    return CodingBuild(
+        workspace,
+        rules,
+        limits,
+        joined,
+        # A private session sends nothing off this Mac, so it has no push.
+        copy_tooling(clock, closed_web(), workspace, runner, rules, _no_pushes),
+        functools.partial(git_problem, code.git),
+        runner.clear_left,
+        ReviewStartParts(
+            remote,
+            runner,
+            {repo.name: repo.github for repo in code.repos if repo.github},
+        ),
+        {repo.name: repo.default_branch for repo in code.repos},
+    )
+
+
+def pushing_of(
+    code: CodeSettings,
+    workspace: GitWorkspace,
+    remote: GitRemote,
+    rules: Mapping[str, TestRules],
+    handle: WorkspaceHandle,
+) -> Pushing | None:
+    """Give where a coding copy's pushes go, or None for a copy with no push.
+
+    A copy of a repository with a remote can push, by `[code] author`,
+    which the settings ask for whenever a repository has a remote.
+    """
+    (repo,) = (repo for repo in code.repos if repo.name == handle.repo)
+    if repo.remote is None or code.author is None:
+        return None
+    place = PushPlace(
+        repo.name, repo.remote, handle.workspace_id, handle.base, code.author
+    )
+    return Pushing(workspace, remote, rules[repo.name], place)
+
+
+def _no_pushes(handle: WorkspaceHandle) -> None:
+    del handle
+
+
+def code_remote(
+    code: CodeSettings, secrets: SecretStore, on_new_secret: Callable[[Secret], None]
+) -> GitRemote:
+    """Build the remote of each repository in `code` that names one.
+
+    It fetches into the stages under the copies' folder, which the
+    workspace makes its copies from, running git as a copy's commands do.
+    """
+    remotes = {repo.name: repo.remote for repo in code.repos if repo.remote}
+    return GitRemote(
+        code.dir,
+        remotes,
+        code.git,
+        copy_path(code),
+        sys.executable,
+        secrets,
+        on_new_secret,
+    )
+
+
+def code_workspace(config: Config, code: CodeSettings, clock: Clock) -> GitWorkspace:
+    """Build the copies of the repositories in `code`, each behind its own wall."""
+    repos = {
+        repo.name: GitRepo(
+            repo.name, repo.path, repo.default_branch, rules_of_repo(repo, code)
+        )
+        for repo in code.repos
+    }
+
+    def walls(wall: CopyWall) -> Executor:
+        return copy_executor(config, clock, wall)
+
+    return GitWorkspace(
+        code.dir,
+        repos,
+        code.git,
+        code.uv,
+        copy_path(code),
+        walls,
+        SeatbeltWallProcesses(clock),
+    )
+
+
+def tests_runner(
+    config: Config, code: CodeSettings, clock: Clock, workspace: GitWorkspace
+) -> WallTestRunner:
+    """Build the runner of the repositories' tests, each run behind a wall of its own.
+
+    Its runs are under the copies' folder, beside the copies, with their
+    markers among the copies' walls. A run's id is random hex, which no
+    copy's id is, so a run never takes a copy's marker.
+    """
+
+    def walls(wall: CopyWall, loopback: bool) -> Executor:
+        # TODO: open loopback, less the ports of the Mac's own services,
+        # to the walls of the repositories that ask for it, as for a copy's
+        # wall. Worth doing once the Mac's wall is shown to keep those
+        # ports shut; until then no wall has the network.
+        del loopback
+        return copy_executor(config, clock, wall)
+
+    return WallTestRunner(
+        code.dir,
+        workspace,
+        walls,
+        SeatbeltWallProcesses(clock),
+        code.uv,
+        copy_path(code),
+        SystemIds(),
+        clock,
+    )
+
+
+def copy_path(code: CodeSettings) -> str:
+    """Give the PATH of the commands the workspace runs in a copy.
+
+    git and uv find their own helpers beside them, and the rest is the
+    system's. uv's folder is added only when a repository asks for uv, as
+    only then is `code.uv` checked to be an absolute path: a relative one
+    would put a folder of the copy on the PATH, ahead of the system's tools.
+    """
+    folders = [str(Path(code.git).parent)]
+    if any(repo.env == "uv" for repo in code.repos):
+        folders.append(str(Path(code.uv).parent))
+    return ":".join(dict.fromkeys((*folders, "/usr/bin", "/bin")))
+
+
+def copy_executor(config: Config, clock: Clock, wall: CopyWall) -> SeatbeltExecutor:
+    """Build the executor behind one copy's wall: its folders, frozen set and marker.
+
+    It reaches no network, not even this Mac's own.
+    """
+    coding = CodingWall(wall.frozen, None, wall.marker)
+    return SeatbeltExecutor(
+        wall.work, wall.scratch, config.store.dir, config.protected, clock, coding
+    )
+
+
+def copy_tooling(
+    clock: Clock,
+    web: WebAccess,
+    workspace: GitWorkspace,
+    runner: TestRunner,
+    rules: Mapping[str, TestRules],
+    pushes: Callable[[WorkspaceHandle], Pushing | None],
+) -> Callable[[Config, BlobStore, WorkspaceHandle], CopyTooling | Failure]:
+    """Build the tools of a run in one copy, on the config it is given.
+
+    The built-in tools work in the copy and its scratch folder in place of
+    the work folder's, behind the copy's wall, and undo puts back the
+    copy's paths. Beside them, `run_tests` runs the repository's tests on
+    the copy's newest save, by the rules of the copy's repository, and
+    `push_branch` pushes it where `pushes` says, when it says anywhere. A
+    review's copy lists only the reads `review_tools` names.
+    Closing them closes the three handles they hold on the copy, and they
+    are busy while a change of theirs is still being written. When the
+    copy's folder cannot be opened, as when it is gone, they are
+    `unavailable`, with every handle already opened closed.
+    """
+
+    def build(
+        config: Config, blobs: BlobStore, handle: WorkspaceHandle
+    ) -> CopyTooling | Failure:
+        tools = dataclasses.replace(
+            config.tools, work_dir=handle.folder, scratch_dir=handle.scratch
+        )
+        executor = copy_executor(config, clock, workspace.wall_of(handle))
+        skills = config.own.loadable()
+        with contextlib.ExitStack() as opened:
+            try:
+                copies = FolderCopies(handle.folder, blobs)
+                opened.callback(copies.close)
+                built = BuiltinTools(
+                    tools, blobs, executor, clock, web, skills, copies=copies
+                )
+                opened.callback(built.close)
+                undoer = BuiltinUndoer(handle.folder, blobs)
+                opened.callback(undoer.close)
+            except OSError as error:
+                # Leaving the block closes what was opened before the error.
+                return Failure(
+                    kind="unavailable",
+                    effect="none",
+                    message=f"The copy's folder cannot be opened: {error.strerror}.",
+                    source="workspace",
+                )
+            close = opened.pop_all().close
+        if handle.mode == "review":
+            # A review reads its copy and changes nothing, so it lists no
+            # tool that writes and runs no tests.
+            reads = OnlyTools(built, review_tools(handle))
+            return CopyTooling(
+                Tooling(reads, executor, undoer), close, built.is_writing
+            )
+        tests = CodingTools(
+            workspace,
+            runner,
+            handle.workspace_id,
+            rules[handle.repo],
+            config.tools.output_cap_chars,
+            pushes(handle),
+        )
+        tooling = Tooling(JoinedTools(built, tests), executor, undoer)
+        return CopyTooling(tooling, close, built.is_writing)
 
     return build
 

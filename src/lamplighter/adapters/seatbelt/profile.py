@@ -12,6 +12,7 @@ command's wall, and the config id it is part of, stay the same.
 """
 
 import hashlib
+from collections.abc import Sequence
 
 from lamplighter.ports import Profile, canonical_json
 
@@ -88,14 +89,18 @@ _BASE_RULES = """(version 1)
 # Mac, because a command's temp folder is in the scratch folder. A folder's
 # own details stay readable everywhere: git looks at every folder above the
 # work folder, and stops with "Invalid path '/Users'" when it cannot.
-_READ_CLOSED = """
+CLOSED_TO_READS = (
+    "/Users",
+    "/Volumes",
+    "/Library/Keychains",
+    "/private/var/root",
+    "/private/var/folders",
+)
+_CLOSED = "\n".join(f'  (subpath "{folder}")' for folder in CLOSED_TO_READS)
+_READ_CLOSED = f"""
 (allow file-read*)
 (deny file-read*
-  (subpath "/Users")
-  (subpath "/Volumes")
-  (subpath "/Library/Keychains")
-  (subpath "/private/var/root")
-  (subpath "/private/var/folders"))
+{_CLOSED})
 (allow file-read-metadata (vnode-type DIRECTORY))
 """
 
@@ -204,14 +209,27 @@ def connector_server_text(protected: int) -> str:
     return _closed(CONNECTOR_SERVER, protected)
 
 
+def coding_profile_text(profile: Profile, protected: int, added: str) -> str:
+    """Give the text of one profile with a coding session's rules `added`.
+
+    They go before the store's rule and the protected paths', so a marker
+    they let be read can open neither, and after every rule that allows a
+    write, so a frozen path they close stays closed.
+    """
+    state = _STATE.strip()
+    text = profile_text(profile, protected)
+    at = text.index(state)
+    return f"{text[:at]}{added}\n{text[at:]}"
+
+
 def profiles_sha256(protected: int) -> str:
     """Give the SHA-256 of the three texts, as the wall's record names them."""
-    named = [
-        "profiles",
-        profile_text("read_only", protected),
-        profile_text("workspace_write", protected),
-        profile_text("check", protected),
-    ]
+    return texts_sha256([profile_text(profile, protected) for profile in PROFILES])
+
+
+def texts_sha256(texts: Sequence[str]) -> str:
+    """Give the SHA-256 that names a wall's three texts, in the order of PROFILES."""
+    named = ["profiles", *texts]
     return hashlib.sha256(canonical_json(named).encode("utf-8")).hexdigest()
 
 

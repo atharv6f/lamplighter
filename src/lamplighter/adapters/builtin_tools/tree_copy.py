@@ -72,6 +72,10 @@ class FolderCopies:
         self._work = open_work_folder(root)
         self._blobs = blobs
 
+    def close(self) -> None:
+        """Close the handle on the work folder. Nothing is copied after."""
+        self._work.close()
+
     async def before(self) -> BlobHandle | None | Failure:
         """Keep each file not yet in the store, and save the "before" manifest.
 
@@ -183,7 +187,7 @@ def path_entry(work: WorkFolder, path: str) -> JsonObject | None:
     the walk finds none. A file too large to hash is `other`. It blocks.
     """
     *parts, name = path.split("/")
-    fd = os.open(".", _FOLDER_FLAGS, dir_fd=work.fd)
+    fd = work.open_root()
     try:
         for part in parts:
             try:
@@ -222,7 +226,7 @@ def _walk(work: WorkFolder) -> _Walked | None:
     """
     walked = _Walked({}, {})
     # A handle of its own on the root, so this walk shares no read position.
-    folders = [("", os.open(".", _FOLDER_FLAGS, dir_fd=work.fd))]
+    folders = [("", work.open_root())]
     try:
         while folders:
             prefix, fd = folders.pop()
@@ -345,7 +349,7 @@ def _bytes_of(work: WorkFolder, path: str, size: int) -> bytes | None:
     """
     *folders, name = path.split("/")
     try:
-        fd = os.open(".", _FOLDER_FLAGS, dir_fd=work.fd)
+        fd = work.open_root()
     except OSError:
         return None
     try:

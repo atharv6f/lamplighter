@@ -34,6 +34,7 @@ from lamplighter.app.model_set import ModelSet
 from lamplighter.app.owner import Owner, zone_of
 from lamplighter.app.service import ServiceParts, ServiceStores
 from lamplighter.app.skill_proposal import SkillProposals
+from lamplighter.core import NO_CODE_SETTINGS, NoCoding
 from lamplighter.ports import (
     BlobStore,
     Failure,
@@ -186,6 +187,7 @@ def service_parts(
         cursor=CountedCursor(outside.cursor, counter),
         code_revision=REVISION,
         pid=FIRST_PID + len(outside.held) - 1,
+        coding=NoCoding(NO_CODE_SETTINGS),
         rollout=rollout,
         rollout_rule=read_rollout_rule(RULE_FILE),
         configs=configs,

@@ -31,6 +31,7 @@ from lamplighter.adapters.socket_terminal import (
     MAX_PATH_BYTES,
     SOCKET_FILE,
     WRITE_BOUND_S,
+    DiscardAsk,
     SocketTerminals,
     TerminalConnection,
     UndoAsk,
@@ -63,6 +64,7 @@ from lamplighter.ports import (
     JsonValue,
     NewEvent,
     Outbound,
+    WorkspaceAsk,
     job_session_id,
     out_id_for,
     utc_text,
@@ -136,6 +138,15 @@ class Served:
     working: set[str] = field(default_factory=lambda: set[str]())
     # Each undo asked for, which the link hands on whole.
     undo_asks: list[UndoAsk] = field(default_factory=lambda: list[UndoAsk]())
+    # Each copy an open run holds, or None while that is not known.
+    holders: dict[str, str] | None = None
+    # Each discard asked for, which the link hands on whole.
+    discard_asks: list[DiscardAsk] = field(default_factory=lambda: list[DiscardAsk]())
+    # Each existing copy asked for, by id and privacy, and the answer to give.
+    copy_asks: list[tuple[str, bool]] = field(
+        default_factory=lambda: list[tuple[str, bool]]()
+    )
+    copy: WorkspaceAsk | str = "Made-up refusal of the copy."
     worker_woken: int = 0
     sender_woken: int = 0
 
@@ -165,6 +176,10 @@ class Served:
                 jobs=JobSessions(self.jobs),
                 zone=ZoneInfo("Pacific/Chatham"),
                 undo=self._undo,
+                holders=lambda: self.holders,
+                discard=self._discard,
+                copy_for=self._copy_for,
+                default_branches={"shop": "main"},
                 instance=self.instance,
             )
         )
@@ -182,6 +197,14 @@ class Served:
     async def _undo(self, connection: TerminalConnection, ask: UndoAsk) -> None:
         self.undo_asks.append(ask)
         await connection.end_undo(UNDO_TEXT)
+
+    async def _discard(self, connection: TerminalConnection, ask: DiscardAsk) -> None:
+        self.discard_asks.append(ask)
+        await connection.answer_discard(f"Made-up discard of {ask.workspace}.")
+
+    async def _copy_for(self, workspace_id: str, private: bool) -> WorkspaceAsk | str:
+        self.copy_asks.append((workspace_id, private))
+        return self.copy
 
     def _wake_sender(self) -> None:
         self.sender_woken += 1

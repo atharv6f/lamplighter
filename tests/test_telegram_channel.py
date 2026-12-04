@@ -15,6 +15,7 @@ import pytest
 from lamplighter.adapters.telegram import BotInfo, TelegramChannel
 from lamplighter.adapters.telegram import channel as channel_module
 from lamplighter.adapters.telegram.channel import TAKEN_NOTICE
+from lamplighter.adapters.telegram.text import FILE_LINE
 from lamplighter.adapters.telegram.updates import ONLY_TEXT
 from lamplighter.ports import (
     ApprovalAsk,
@@ -469,6 +470,20 @@ def test_a_long_reply_is_a_first_part_and_then_the_whole_text_in_a_file() -> Non
     assert filed.at - first.at >= 1.0
     assert isinstance(receipt, DeliveryReceipt)
     assert len(set(receipt.native_ids)) == 2
+
+
+def test_a_long_text_told_is_a_first_part_and_then_the_whole_text_in_a_file() -> None:
+    text = "a" * 3000 + "\n\n" + "b" * 2000
+
+    async def scenario(channel: TelegramChannel, api: FakeBotApi) -> Any:
+        await channel.tell(text)
+        return api.calls[0], api.calls[1]
+
+    first, filed = run(scenario)
+    assert first.method == "sendMessage"
+    assert first.body["text"] == "a" * 3000 + f"\n\n{FILE_LINE}"
+    assert filed.method == "sendDocument"
+    assert text.encode() in filed.content
 
 
 FILE_FAILURES: list[tuple[Plan, str]] = [

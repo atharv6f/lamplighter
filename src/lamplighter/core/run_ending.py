@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from lamplighter.core import harness_texts
 from lamplighter.core.attempts_report import attempts_report
 from lamplighter.core.check_step import not_run_verdict, verdict_payload
+from lamplighter.core.copy_footer import copy_line
 from lamplighter.core.effect_step import close_unstarted
 from lamplighter.core.event_types import (
     APPROVAL_SUPERSEDED,
@@ -31,6 +32,7 @@ from lamplighter.ports import (
     InboxEntry,
     NewEvent,
     Outbound,
+    TestRules,
     event_id_for,
     out_id_for,
     utc_text,
@@ -47,7 +49,11 @@ class TurnEnd:
 
 
 async def end_run(
-    session_id: str, view: RunView, move: EndRun, deps: Deps
+    session_id: str,
+    view: RunView,
+    move: EndRun,
+    rules: TestRules | None,
+    deps: Deps,
 ) -> Failure | None:
     """Save the end batch: why the run ended, a `not_run` result for each open
     call, the verdict when the run has none, and `reply_ready` with what you
@@ -55,7 +61,8 @@ async def end_run(
 
     A run that ends `done` was checked first, so its verdict is saved. Any
     other ending of a run with no verdict gets `unknown`, saying the check
-    did not run, so every run carries exactly one verdict.
+    did not run, so every run carries exactly one verdict. `rules` are the
+    test rules the run has now, which the footer's tests result must match.
 
     A question still open is closed in the batch, as set aside by the run's
     end. One you answered is closed already and gets nothing more, so no
@@ -101,7 +108,7 @@ async def end_run(
         batch.append(in_run(view, at, CHECK_VERDICT, payload))
     # Read after the unstarted rows are closed, so the footer sees them as
     # they now stand.
-    text = await _footed(session_id, view, move, verdict, deps)
+    text = await _footed(session_id, view, move, verdict, rules, deps)
     if isinstance(text, Failure):
         return text
     ready = {
@@ -122,7 +129,12 @@ async def end_run(
 
 
 async def _footed(
-    session_id: str, view: RunView, move: EndRun, verdict: CheckVerdict, deps: Deps
+    session_id: str,
+    view: RunView,
+    move: EndRun,
+    verdict: CheckVerdict,
+    rules: TestRules | None,
+    deps: Deps,
 ) -> str | Failure:
     # A repair's reply reports the attempts before it, whatever its end,
     # and its footer covers what every attempt of the chain changed.
@@ -134,7 +146,12 @@ async def _footed(
     if view.earlier:
         report = attempts_report(view.earlier, effects, move.reason == "done")
         text = f"{text}\n\n{report}"
-    return with_footer(text, verdict, changes_of_chain(view, effects), undo)
+    # A run in a copy ends with a save, so its newest save is the copy as
+    # the run leaves it.
+    under = list(undo)
+    if view.saved_copy is not None:
+        under.append(copy_line(view.saved_copy, view.tests, rules))
+    return with_footer(text, verdict, changes_of_chain(view, effects), under)
 
 
 async def close_run(
@@ -160,6 +177,7 @@ async def close_run(
         marked = await deps.inbox.mark_routed(stop.inbox_id, session_id, ending.seq)
         if isinstance(marked, Failure):
             return marked
+    # A child's reply is its parent's report, so it goes to no outbox.
     if view.parent_session is None and not ending.held and spec.kind != "shadow":
         queued = await _enqueue_ending(session_id, view, ending, deps)
         if queued is not None:

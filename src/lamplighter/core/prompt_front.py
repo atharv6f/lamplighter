@@ -1,8 +1,9 @@
 """The front of every prompt: the tools and the system texts, the same at every step.
 
 The front is built once from the settings and your own folder. It holds
-no date, no id and no count that grows, so the provider's cache of it
-holds from one step to the next. Pure.
+no date and no count that grows, and no id but a coding run's copy's,
+which stays the same for the run, so the provider's cache of it holds
+from one step to the next. Pure.
 """
 
 from collections.abc import Sequence

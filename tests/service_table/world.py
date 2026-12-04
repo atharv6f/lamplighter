@@ -72,6 +72,7 @@ from lamplighter.app.owner import Owner, write_owner, zone_of
 from lamplighter.app.service import ServiceParts, ServiceStores, run_service
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.skill_proposal import SkillProposals
+from lamplighter.core import NO_CODE_SETTINGS, NoCoding
 from lamplighter.core.policy import PolicySettings
 from lamplighter.ports import (
     END_STATES,
@@ -846,6 +847,7 @@ def _parts(
         cursor=CountedCursor(FileTraceCursor(world.store, CURSOR_TARGET), counter),
         code_revision=REVISION,
         pid=PID,
+        coding=NoCoding(NO_CODE_SETTINGS),
         rollout=rollout,
         rollout_rule=read_rollout_rule(RULE_FILE),
         configs=configs,

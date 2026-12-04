@@ -1,0 +1,294 @@
+"""The code and review commands, and the list, diff and discard of copies."""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TextIO
+
+from lamplighter.adapters import TerminalChannel
+from lamplighter.app.copy_info import info_of
+from lamplighter.app.service_discard import HELD, save_seen
+from lamplighter.app.socket_client import (
+    VERSION,
+    Refused,
+    Unanswered,
+    ask_discard,
+    ask_holders,
+    attach_with,
+)
+from lamplighter.core import workspaces_text
+from lamplighter.ports import (
+    Failure,
+    JsonValue,
+    Snapshot,
+    Workspace,
+    is_id,
+    visible_text,
+)
+
+NO_SERVICE = (
+    "No service answers. A coding session runs only in the service:"
+    " start it with lamplighter service start."
+)
+DIFF_CUT = "[The diff is cut here: the rest is too long to keep.]"
+NOT_TAKEN = (
+    "The service did not take the ask. It may run an older version of this"
+    " program, which lamplighter service update cures, or be stuck:"
+    " lamplighter service status says how it is."
+)
+NO_DISCARD_SERVICE = (
+    "No service answers. Only the service discards a copy, so that no run"
+    " works in it as it goes: start it with lamplighter service start."
+)
+DISCARD_QUESTION = "Type the workspace id to discard it: "
+DISCARD_GOES = (
+    "Discarding removes the copy, every save of it and its branches,"
+    " and any work in it not saved."
+)
+NOTHING_DISCARDED = "Nothing was discarded."
+DISCARD_WAITS = "The service discards it once the coding lane's turn ends."
+ALREADY_DISCARDED = (
+    "Workspace {workspace_id} is already discarded. Discarding it again"
+    " removes anything a discard that was cut off left."
+)
+DISCARD_UNANSWERED = (
+    "The service ended without saying whether the copy is discarded. Run"
+    " lamplighter code discard {workspace_id} again, which finishes a discard"
+    " that was cut off. A service of an older version ends this way too,"
+    " which lamplighter service update cures."
+)
+
+
+@dataclass(frozen=True)
+class CodeParts:
+    """What the code command talks through.
+
+    `socket` is the service's socket file, `terminal` makes the chat for a
+    session id, and `frame_bytes` is the longest frame the service may send.
+    `ask` shows a question and gives the line you type, or None when the
+    input has ended.
+    """
+
+    socket: Path
+    terminal: Callable[[str], TerminalChannel]
+    writer: TextIO
+    errors: TextIO
+    frame_bytes: int
+    ask: Callable[[str], str | None]
+
+
+async def start_coding(
+    repo: str, base: str | None, private: bool, parts: CodeParts
+) -> int:
+    """Talk to a new coding session on `repo`, whose first line asks for its copy.
+
+    `base` is a branch or a commit of the repository, or None for its
+    default branch. With no service running it is refused, since only the
+    service carries a coding session on: a chat of its own has no coding
+    lane. A service that closes with no answer is said to, with how to
+    update it, since an older one does not know the ask.
+    """
+    ask: dict[str, JsonValue] = {
+        "v": VERSION,
+        "type": "code",
+        "repo": repo,
+        "base": base,
+        "private": private,
+    }
+    return await _coding_chat(ask, parts)
+
+
+async def start_review(repo: str, pull: int, base: str | None, parts: CodeParts) -> int:
+    """Talk to a new review session on pull request `pull` of `repo`.
+
+    `base` is the branch the review is made against, or None for the
+    repository's default branch. The service puts the session's first
+    line, so the review starts with no words of yours. With no service
+    running it is refused, as a coding chat is.
+    """
+    ask: dict[str, JsonValue] = {
+        "v": VERSION,
+        "type": "review",
+        "repo": repo,
+        "pull": pull,
+        "base": base,
+    }
+    return await _coding_chat(ask, parts)
+
+
+async def code_on_copy(workspace_id: str, private: bool, parts: CodeParts) -> int:
+    """Talk to a new coding session that works on in an existing copy.
+
+    The service refuses a copy that is not ready, that an open run holds,
+    or whose privacy is not the session's. The new session works in the
+    copy as its last run left it, with its saves.
+    """
+    ask: dict[str, JsonValue] = {
+        "v": VERSION,
+        "type": "code_on",
+        "workspace": workspace_id,
+        "private": private,
+    }
+    return await _coding_chat(ask, parts)
+
+
+async def _coding_chat(ask: dict[str, JsonValue], parts: CodeParts) -> int:
+    # Attaches with the ask as the first frame, and says why when no
+    # service runs or none takes the ask.
+    talked = await attach_with(
+        parts.socket, ask, parts.terminal, parts.writer, parts.errors, parts.frame_bytes
+    )
+    if talked is None:
+        parts.errors.write(f"{NO_SERVICE}\n")
+        return 1
+    if isinstance(talked, Unanswered):
+        parts.errors.write(f"{NOT_TAKEN}\n")
+        return 1
+    return talked
+
+
+async def list_workspaces(workspace: Workspace, parts: CodeParts) -> int:
+    """Show each workspace, with the session whose open run holds it, if any.
+
+    Only the service knows which runs are open and holds them, so it is
+    asked; with no service running, no run is open. A refusal, as in safe
+    mode, or no answer, is said, and nothing is listed, since a list that
+    shows no holder could be wrong.
+    """
+    holders = await ask_holders(parts.socket, parts.frame_bytes)
+    if isinstance(holders, Refused):
+        parts.errors.write(f"{holders.text}\n")
+        return 1
+    if isinstance(holders, Unanswered):
+        parts.errors.write(f"{NOT_TAKEN}\n")
+        return 1
+    infos = await workspace.workspaces()
+    if isinstance(infos, Failure):
+        parts.errors.write(f"The workspaces could not be listed: {infos.message}\n")
+        return 1
+    parts.writer.write(
+        f"{workspaces_text(infos, {} if holders is None else holders)}\n"
+    )
+    return 0
+
+
+async def show_diff(workspace: Workspace, workspace_id: str, parts: CodeParts) -> int:
+    """Show the change of a workspace's newest save from its base.
+
+    Every character a reader could not see is shown as its code point,
+    since the change was written by a run that may have read text from
+    outside. Only the copies are read: the service is not asked.
+    """
+    if not is_id(workspace_id):
+        parts.errors.write(f"The workspace id {workspace_id!r} breaks the id rule.\n")
+        return 1
+    newest = await workspace.newest(workspace_id)
+    if isinstance(newest, Failure):
+        parts.errors.write(f"{newest.message}\n")
+        return 1
+    if newest is None:
+        parts.writer.write(f"No save of workspace {workspace_id} has run yet.\n")
+    elif newest.problem is not None:
+        said = f"The newest save of workspace {workspace_id} did not go through:"
+        parts.writer.write(f"{said} {visible_text(newest.problem)}\n")
+    elif not newest.files:
+        parts.writer.write(f"Workspace {workspace_id} changes nothing from its base.\n")
+    else:
+        parts.writer.write(visible_text(newest.diff_text))
+        if newest.diff_cut:
+            # The cut falls anywhere in a line: the note goes on a line of
+            # its own, so it does not read as part of the file.
+            if not newest.diff_text.endswith("\n"):
+                parts.writer.write("\n")
+            parts.writer.write(f"{DIFF_CUT}\n")
+    return 0
+
+
+async def discard_workspace(
+    workspace: Workspace, workspace_id: str, parts: CodeParts
+) -> int:
+    """Have the service discard a copy, once you have seen it and typed its id.
+
+    Refused while an open run holds the copy, as the service says, and the
+    service checks that again before it discards, with the newest save you
+    were shown. The copy's saves and its branches go with it, so you type
+    its id again as your yes. Once typed, the discard goes ahead when the
+    coding lane's turn ends, even if you leave first.
+    """
+    if not is_id(workspace_id):
+        parts.errors.write(f"The workspace id {workspace_id!r} breaks the id rule.\n")
+        return 1
+    if not await _held_by_no_run(workspace_id, parts):
+        return 1
+    shown = await _shown(workspace, workspace_id, parts)
+    if isinstance(shown, Failure):
+        parts.errors.write(f"{shown.message}\n")
+        return 1
+    if parts.ask(DISCARD_QUESTION) != workspace_id:
+        parts.writer.write(f"{NOTHING_DISCARDED}\n")
+        return 0
+    parts.writer.write(f"{DISCARD_WAITS}\n")
+    commit, problem = save_seen(shown)
+    answer = await ask_discard(
+        parts.socket, workspace_id, commit, problem, parts.frame_bytes
+    )
+    if isinstance(answer, str):
+        parts.writer.write(f"{answer}\n")
+        return 0
+    if answer is None:
+        parts.errors.write(f"{NO_DISCARD_SERVICE}\n")
+    elif isinstance(answer, Refused):
+        parts.errors.write(f"{answer.text}\n")
+    else:
+        parts.errors.write(f"{DISCARD_UNANSWERED.format(workspace_id=workspace_id)}\n")
+    return 1
+
+
+async def _shown(
+    workspace: Workspace, workspace_id: str, parts: CodeParts
+) -> Snapshot | None | Failure:
+    # Shows what a discard of the copy would remove, and gives its newest
+    # save as shown: none for a copy already discarded.
+    info = await info_of(workspace, workspace_id)
+    if isinstance(info, Failure):
+        return info
+    if info is not None and info.state == "discarded":
+        parts.writer.write(f"{ALREADY_DISCARDED.format(workspace_id=workspace_id)}\n")
+        return None
+    newest = await workspace.newest(workspace_id)
+    if isinstance(newest, Failure):
+        return newest
+    parts.writer.write(f"{_newest_save(workspace_id, newest)}\n{DISCARD_GOES}\n")
+    return newest
+
+
+async def _held_by_no_run(workspace_id: str, parts: CodeParts) -> bool:
+    # Asks the service which runs hold the copies, and says why not when
+    # one holds this copy or the service cannot say.
+    holders = await ask_holders(parts.socket, parts.frame_bytes)
+    if holders is None:
+        parts.errors.write(f"{NO_DISCARD_SERVICE}\n")
+    elif isinstance(holders, Refused):
+        parts.errors.write(f"{holders.text}\n")
+    elif isinstance(holders, Unanswered):
+        parts.errors.write(f"{NOT_TAKEN}\n")
+    elif workspace_id in holders:
+        held = HELD.format(workspace_id=workspace_id, session_id=holders[workspace_id])
+        parts.errors.write(f"{held}\n")
+    else:
+        return True
+    return False
+
+
+def _newest_save(workspace_id: str, newest: Snapshot | None) -> str:
+    # How big the newest save is, so you know what a discard would remove.
+    if newest is None:
+        return f"Workspace {workspace_id} has no save yet."
+    if newest.problem is not None:
+        return f"The newest save of workspace {workspace_id} did not go through."
+    files, added = len(newest.files), newest.added
+    return (
+        f"The newest save of workspace {workspace_id} changes {files}"
+        f" file{'' if files == 1 else 's'}: {added} line{'' if added == 1 else 's'}"
+        f" added and {newest.removed} removed."
+    )

@@ -1,5 +1,6 @@
 """The path rule in text alone, and the walk that follows no link at any depth."""
 
+import errno
 import os
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -11,6 +12,7 @@ from lamplighter.adapters.builtin_tools.work_paths import (
     WorkFolder,
     make_folders,
     open_existing,
+    open_folder,
     open_work_folder,
     path_parts,
     read_up_to,
@@ -184,3 +186,21 @@ def _umask() -> int:
     mask = os.umask(0)
     os.umask(mask)
     return mask
+
+
+def test_a_walk_started_after_the_close_is_refused(tmp_path: Path) -> None:
+    (tmp_path / "notes").mkdir()
+    work = open_work_folder(str(tmp_path))
+    opened = open_folder(work, ("notes",), "notes")
+    assert isinstance(opened, int)
+    os.close(opened)
+    work.close()
+    # A new folder may take the number the closed handle had.
+    other = os.open(str(tmp_path / "notes"), os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        with pytest.raises(OSError) as raised:
+            open_folder(work, ("notes",), "notes")
+        assert raised.value.errno == errno.EBADF
+    finally:
+        os.close(other)
+    work.close()

@@ -36,6 +36,13 @@ _SOURCE = "ToolProvider/builtin"
 type _Job = Callable[[], ToolResult | Failure]
 type _JobMaker = Callable[..., _Job | ToolResult]
 
+# The probe and the target of each change whose thread has not ended, by
+# the work folder it changes. Every set of tools on one folder shares its
+# list: a change one set left running, as a cut-off call does, still
+# guards the folder when another set works there, as the private tools do
+# once a session turns private. Only the event loop's thread reads it.
+_AT_WORK: dict[str, list[tuple[str, str]]] = {}
+
 # The argument each tool's target comes from. A tool not named here, such
 # as a command, touches the work folder as a whole.
 _TARGET_KEYS = {
@@ -87,8 +94,14 @@ class BuiltinTools:
         self._skills = skills
         self._copies = copies
         self._entries = builtin_entries(settings, skills)
-        # The probe and the target of each change whose thread has not ended.
-        self._at_work: list[tuple[str, str]] = []
+
+    def close(self) -> None:
+        """Close the handle on the work folder. No tool is called after."""
+        self._work.close()
+
+    def is_writing(self) -> bool:
+        """Say whether a change's thread in the folder has not ended, by any tools."""
+        return bool(self._at_work())
 
     def list_tools(self) -> tuple[ToolEntry, ...]:
         """Give every entry, sorted by name."""
@@ -157,7 +170,7 @@ class BuiltinTools:
         }
         if name not in makers or plan.probe is None:
             return _no_tool(name, "changes something")
-        if any(target == plan.target for _, target in self._at_work):
+        if any(target == plan.target for _, target in self._at_work()):
             # Two writes of one file share the name of the unfinished file,
             # so the second must not start while the first may still rename.
             return ToolResult(
@@ -174,23 +187,43 @@ class BuiltinTools:
 
     async def check(self, probe: JsonObject) -> bool | None:
         """Say whether a file holds what the probe's change put there."""
-        if any(key == canonical_json(probe) for key, _ in self._at_work):
+        if any(key == canonical_json(probe) for key, _ in self._at_work()):
             return None
         return await asyncio.to_thread(file_check, self._work, probe)
+
+    def _at_work(self) -> list[tuple[str, str]]:
+        return _AT_WORK.get(self._work.root, [])
 
     async def _past_any_cancel(
         self, job: _Job, at_work: tuple[str, str]
     ) -> ToolResult | Failure:
-        self._at_work.append(at_work)
+        root = self._work.root
+        _AT_WORK.setdefault(root, []).append(at_work)
         thread = asyncio.get_running_loop().run_in_executor(None, job)
-        thread.add_done_callback(lambda _: self._at_work.remove(at_work))
-        while True:
-            # Python cannot stop a thread. Letting the cancel through would
-            # let a check run while the thread may still rename the file.
-            try:
-                return await asyncio.shield(thread)
-            except asyncio.CancelledError:
-                continue
+        try:
+            while True:
+                # Python cannot stop a thread. Letting the cancel through
+                # would let a check run while the thread may still rename
+                # the file.
+                try:
+                    return await asyncio.shield(thread)
+                except asyncio.CancelledError:
+                    continue
+        finally:
+            # The wait above ends only with the thread, since a cancel is
+            # the one thing ever thrown into it, so the change leaves the
+            # list before the caller goes on and a check right after can
+            # answer. A done callback is only queued: it could run after
+            # the caller, or never if the loop stops first, and the change
+            # would then stay listed, as when a test stops a process's loop.
+            _ended(root, at_work)
+
+
+def _ended(root: str, at_work: tuple[str, str]) -> None:
+    left = _AT_WORK[root]
+    left.remove(at_work)
+    if not left:
+        del _AT_WORK[root]
 
 
 def builtin_entries(

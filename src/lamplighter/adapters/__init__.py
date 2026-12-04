@@ -7,6 +7,7 @@ from lamplighter.adapters.fake_check import FakeCheck, HeldCheck
 from lamplighter.adapters.fake_compensator import FakeCompensator
 from lamplighter.adapters.fake_executor import FakeExecutor
 from lamplighter.adapters.fake_secrets import FakeSecrets
+from lamplighter.adapters.fake_wall_processes import FakeWallProcesses
 from lamplighter.adapters.file_blob_store import BlobTotals, FileBlobStore
 from lamplighter.adapters.file_config_store import FileConfigStore
 from lamplighter.adapters.file_ledger import FileLedger
@@ -53,6 +54,7 @@ __all__ = [
     "FakeBroker",
     "FakeCompensator",
     "FakeSecrets",
+    "FakeWallProcesses",
     "KeychainSecrets",
     "SystemIds",
     "TerminalChannel",
