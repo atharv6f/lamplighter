@@ -1,11 +1,12 @@
 """A remote of made-up repositories kept in memory, for tests."""
 
+import hashlib
 from collections.abc import Mapping
 from dataclasses import dataclass
 
 from lamplighter.adapters.in_memory.made_up_stage import MadeUpStage
 from lamplighter.adapters.in_memory.workspace import MadeUpRepo, commit_of_files
-from lamplighter.ports import Failure, PullHeads
+from lamplighter.ports import Failure, NotOnRemote, PullHeads, author_parts
 
 _SOURCE = "InMemoryRepoRemote"
 
@@ -36,7 +37,11 @@ class InMemoryRepoRemote:
     needs, as a public repository's fetch needs none. A push takes only a
     commit the fake knows: a made-up branch's tip, a fork's head included.
     Git's stage holds a fork's head only once its pull is fetched, so a
-    test fetches a fork's pull before it pushes that head.
+    test fetches a fork's pull before it pushes that head. A commit made
+    for a push is named from its snapshot, message and author, and can
+    be pushed too. A made-up branch's commit is subject `The <branch>
+    branch`, by `A made-up author`, as the made-up remotes of the tests
+    name theirs, and counts as one commit when the remote lacks it.
     """
 
     def __init__(
@@ -56,6 +61,8 @@ class InMemoryRepoRemote:
         self.signed_in = signed_in
         self._stage = MadeUpStage() if stage is None else stage
         self._pushed: dict[str, dict[str, str]] = {}
+        # Each commit made for a push, by repository, with its snapshot.
+        self._made: dict[str, dict[str, str]] = {}
 
     async def fetch_pull(
         self, repo: str, number: int, base_branch: str, workspace_id: str
@@ -87,12 +94,53 @@ class InMemoryRepoRemote:
             return _invalid(f"No repository is named {repo}.")
         return self._tips(repo, made_up)
 
+    async def not_on_remote(self, repo: str, base: str) -> NotOnRemote | None | Failure:
+        """Give the commit `base` when the remote lacks it, or None."""
+        made_up = self._repos.get(repo)
+        if made_up is None:
+            return _invalid(f"No repository is named {repo}.")
+        if base in self._tips(repo, made_up).values():
+            return None
+        for name, files in made_up.branches.items():
+            if commit_of_files(files) == base:
+                return NotOnRemote(1, f"The {name} branch", "A made-up author")
+        return _invalid(f"The stage of {repo} has no commit {base!r}.")
+
+    async def push_commit(
+        self, repo: str, snapshot: str, message: str, author: str
+    ) -> str | Failure:
+        """Give the commit `commit_for_push` would make, keeping nothing."""
+        return self._named(repo, snapshot, message, author)
+
+    async def commit_for_push(
+        self, repo: str, workspace_id: str, snapshot: str, message: str, author: str
+    ) -> str | Failure:
+        """Give a commit named from `snapshot`, `message` and `author`, and keep it."""
+        del workspace_id
+        made = self._named(repo, snapshot, message, author)
+        if not isinstance(made, Failure):
+            self._made.setdefault(repo, {})[made] = snapshot
+        return made
+
+    def _named(
+        self, repo: str, snapshot: str, message: str, author: str
+    ) -> str | Failure:
+        made_up = self._repos.get(repo)
+        if made_up is None:
+            return _invalid(f"No repository is named {repo}.")
+        if snapshot not in self._held(made_up):
+            return _invalid(f"The stage of {repo} has no commit {snapshot!r}.")
+        if author_parts(author) is None:
+            return _invalid(f"{author!r} is not 'Name <address>'.")
+        named = "\0".join((snapshot, message, author)).encode()
+        return hashlib.sha1(named, usedforsecurity=False).hexdigest()
+
     async def push(self, repo: str, commit: str, workspace_id: str) -> str | Failure:
         """Set `lamplighter/<workspace_id>` to `commit`, as a forced push would."""
         made_up = self._repos.get(repo)
         if made_up is None:
             return _invalid(f"No repository is named {repo}.")
-        held = {commit_of_files(files) for files in made_up.branches.values()}
+        held = {*self._held(made_up), *self._made.get(repo, {})}
         if commit not in held:
             return _invalid(f"The stage of {repo} has no commit {commit!r}.")
         if not self.signed_in:
@@ -104,6 +152,9 @@ class InMemoryRepoRemote:
             )
         self._pushed.setdefault(repo, {})[f"lamplighter/{workspace_id}"] = commit
         return commit
+
+    def _held(self, made_up: MadeUpRepo) -> set[str]:
+        return {commit_of_files(files) for files in made_up.branches.values()}
 
     def _tips(self, repo: str, made_up: MadeUpRepo) -> dict[str, str]:
         # A fork's head is held as a branch only so a copy can be made of

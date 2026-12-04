@@ -96,6 +96,9 @@ WRITES: tuple[Write, ...] = (
     Write("RepoRemote", "fetch_pull", "remote"),
     Write("RepoRemote", "fetch_branches", "remote"),
     Write("RepoRemote", "push", "remote"),
+    # It writes the commit and points the workspace's push ref at it; a kill
+    # part way leaves an object or a ref that the same call makes again.
+    Write("RepoRemote", "commit_for_push", "remote"),
     # It kills processes, so a kill part way leaves some of them running.
     # The service ends them after each coding turn and at each start.
     Write("WallProcesses", "end", "wall_processes"),
@@ -151,7 +154,7 @@ READS: Mapping[str, frozenset[str]] = {
     "ConfigStore": frozenset({"get", "ids"}),
     "RolloutLedger": frozenset({"rows"}),
     "Workspace": frozenset({"newest", "workspaces", "base_entries"}),
-    "RepoRemote": frozenset({"branches"}),
+    "RepoRemote": frozenset({"branches", "not_on_remote", "push_commit"}),
 }
 
 # Each event type `EventLog.append` may be given. A batch reaches the point

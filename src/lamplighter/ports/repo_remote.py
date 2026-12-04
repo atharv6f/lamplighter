@@ -1,10 +1,18 @@
 """The port that fetches a pull request into the stage, reads branches and pushes."""
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Protocol
 
 from lamplighter.ports.failure import Failure
+
+# A name with some letter, then an address with an @ and no space, as git
+# writes them in a commit. Neither has a control character, which git
+# could not take in its environment. The code settings ask for more.
+_NAME = r"[^<>\x00-\x1f\x7f]*[^<>\s][^<>\x00-\x1f\x7f]*"
+_ADDRESS = r"[^<>\s\x00-\x1f\x7f]+@[^<>\s\x00-\x1f\x7f]+"
+_AUTHOR = re.compile(f"({_NAME}) <({_ADDRESS})>")
 
 
 @dataclass(frozen=True, slots=True)
@@ -26,6 +34,25 @@ class PullHeads:
     head_is_own: bool
 
 
+@dataclass(frozen=True, slots=True)
+class NotOnRemote:
+    """The commits a base holds that no branch of the remote has.
+
+    `count` is how many, and `subject` and `author` are the newest one's
+    first line and author's name, as its commit gives them.
+    """
+
+    count: int
+    subject: str
+    author: str
+
+
+def author_parts(author: str) -> tuple[str, str] | None:
+    """Give the name and address of `Name <address>`, or None when it is not that."""
+    found = _AUTHOR.fullmatch(author)
+    return None if found is None else (found[1], found[2])
+
+
 class RepoRemote(Protocol):
     """Fetches a pull request into the stage, reads branches, pushes one commit.
 
@@ -40,6 +67,18 @@ class RepoRemote(Protocol):
     - `fetch_branches` writes only `refs/lamplighter/heads/*` and
       objects in the stage: a cache of the remote's branches.
     - `branches` reads the remote's branch tips and writes nothing.
+    - `not_on_remote` reads the stage alone. It counts the commits of a
+      base that no branch in the cache `fetch_branches` last wrote has,
+      so a commit that only another remote of your source has counts.
+    - `push_commit` reads the stage alone, and gives the id of the commit
+      `commit_for_push` makes from the same snapshot, message and author,
+      so a plan can hold the commit it will push.
+    - `commit_for_push` writes, under the stage's lock, one commit and
+      the ref `refs/lamplighter/push/<workspace id>` to it, and nothing
+      else. The commit has the snapshot's tree, the snapshot's one
+      parent, and its commit date in UTC as both dates, and its message
+      ends with a newline, so the same arguments give the same commit on
+      every call.
     - `push` pushes exactly the commit given, a full commit id the stage
       holds, to the branch `lamplighter/<workspace id>`, and nothing
       else. It replaces that branch even when the new commit does not
@@ -68,6 +107,26 @@ class RepoRemote(Protocol):
 
     async def branches(self, repo: str) -> Mapping[str, str] | Failure:
         """Give the remote's branch tips, by name, writing nothing."""
+        ...
+
+    async def not_on_remote(self, repo: str, base: str) -> NotOnRemote | None | Failure:
+        """Give the commits of `base` the cached branches lack, or None for none."""
+        ...
+
+    async def push_commit(
+        self, repo: str, snapshot: str, message: str, author: str
+    ) -> str | Failure:
+        """Give the id of the commit `commit_for_push` would make, writing nothing."""
+        ...
+
+    async def commit_for_push(
+        self, repo: str, workspace_id: str, snapshot: str, message: str, author: str
+    ) -> str | Failure:
+        """Make the commit of `snapshot` to push, by `author`, and give it.
+
+        `author` is `Name <address>`, as `author_parts` takes it, and is
+        the committer too. Any other `author` is invalid input.
+        """
         ...
 
     async def push(self, repo: str, commit: str, workspace_id: str) -> str | Failure:

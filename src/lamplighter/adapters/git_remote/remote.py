@@ -10,7 +10,14 @@ from pathlib import Path
 from lamplighter.adapters.file_lock import held
 from lamplighter.adapters.stage import make_root, make_stage, stage_lock, stage_path
 from lamplighter.adapters.stage_git import ProcessEnd, StageGit
-from lamplighter.ports import Failure, PullHeads, Secret, SecretStore
+from lamplighter.ports import (
+    Failure,
+    NotOnRemote,
+    PullHeads,
+    Secret,
+    SecretStore,
+    author_parts,
+)
 
 _SOURCE = "GitRemote"
 # The Keychain item of the token: `lamplighter/github_git`.
@@ -20,6 +27,7 @@ _HELPER = str(Path(__file__).with_name("credential_helper.py"))
 # into the pipe never waits on a reader.
 _MOST_TOKEN_BYTES = 4096
 _COMMIT = re.compile(r"[0-9a-f]{40}")
+_CACHE = "refs/lamplighter/heads/"
 # What git says when the sign-in is missing or refused. GitHub answers a
 # private repository it will not show you as one that is not there.
 _SIGN_IN = (
@@ -122,21 +130,20 @@ class GitRemote:
         token = await self._token()
         if isinstance(token, Failure) and token.kind != "needs_user":
             return token
-        cache = "refs/lamplighter/heads/"
         stage = stage_path(self._root, repo)
         make_root(self._root)
         async with held(stage_lock(self._root, repo)):
             fetched = await self._fetch(
-                stage, url, ["--prune", f"+refs/heads/*:{cache}*"], token
+                stage, url, ["--prune", f"+refs/heads/*:{_CACHE}*"], token
             )
             if isinstance(fetched, Failure):
                 return fetched
             listed = await self._read(
-                stage, ["for-each-ref", "--format=%(objectname) %(refname)", cache]
+                stage, ["for-each-ref", "--format=%(objectname) %(refname)", _CACHE]
             )
         if isinstance(listed, Failure):
             return listed
-        return _tips(listed.out, cache)
+        return _tips(listed.out, _CACHE)
 
     async def branches(self, repo: str) -> Mapping[str, str] | Failure:
         """Give the remote's branch tips, by name, writing nothing."""
@@ -155,6 +162,104 @@ class GitRemote:
             return listed
         return _tips(listed.out.replace(b"\t", b" "), "refs/heads/")
 
+    async def not_on_remote(self, repo: str, base: str) -> NotOnRemote | None | Failure:
+        """Give the commits of `base` the cached branches lack, or None for none."""
+        stage = stage_path(self._root, repo)
+        if not await self._holds_commit(stage, base):
+            return _invalid(f"The stage of {repo} has no commit {base!r}.")
+        # One `--not`, so every branch of the cache is a tip to leave out;
+        # `--glob` names refs, where a bare pattern would name paths.
+        beyond = [base, "--not", f"--glob={_CACHE}*"]
+        async with held(stage_lock(self._root, repo)):
+            counted = await self._read(stage, ["rev-list", "--count", *beyond])
+            if isinstance(counted, Failure):
+                return counted
+            newest = await self._read(
+                stage, ["log", "-1", "--format=%an%x00%s", *beyond, "--"]
+            )
+        if isinstance(newest, Failure):
+            return newest
+        count = int(counted.out.decode())
+        if count == 0:
+            return None
+        author, subject = (
+            newest.out.decode("utf-8", "replace").rstrip("\n").split("\0", 1)
+        )
+        return NotOnRemote(count, subject, author)
+
+    async def push_commit(
+        self, repo: str, snapshot: str, message: str, author: str
+    ) -> str | Failure:
+        """Give the id of the commit `commit_for_push` would make, writing nothing."""
+        stage = stage_path(self._root, repo)
+        text = await self._commit_text(stage, repo, snapshot, message, author)
+        if isinstance(text, Failure):
+            return text
+        return await self._hashed(
+            stage, ["hash-object", "-t", "commit", "--stdin"], text
+        )
+
+    async def commit_for_push(
+        self, repo: str, workspace_id: str, snapshot: str, message: str, author: str
+    ) -> str | Failure:
+        """Make the commit of `snapshot` to push, by `author`, and give it."""
+        stage = stage_path(self._root, repo)
+        ref = f"refs/lamplighter/push/{workspace_id}"
+        refused = await self._refused_ref(stage, ref)
+        if refused is not None:
+            return refused
+        text = await self._commit_text(stage, repo, snapshot, message, author)
+        if isinstance(text, Failure):
+            return text
+        write = ["hash-object", "-t", "commit", "-w", "--stdin"]
+        async with held(stage_lock(self._root, repo)):
+            made = await self._hashed(stage, write, text)
+            if isinstance(made, Failure):
+                return made
+            pointed = await self._read(stage, ["update-ref", ref, made])
+        return pointed if isinstance(pointed, Failure) else made
+
+    async def _commit_text(
+        self, stage: str, repo: str, snapshot: str, message: str, author: str
+    ) -> bytes | Failure:
+        # The commit is written out here, not by `commit-tree`, so the id
+        # can be worked out without writing it: the snapshot's tree on its
+        # one parent, the base, with its date in UTC as both dates, so the
+        # same snapshot and message always make the same commit.
+        identity = author_parts(author)
+        if identity is None:
+            return _invalid(f"{author!r} is not 'Name <address>'.")
+        if not await self._holds_commit(stage, snapshot):
+            return _invalid(f"The stage of {repo} has no commit {snapshot!r}.")
+        shown = await self._read(
+            stage, ["show", "-s", "--format=%T %ct %P", snapshot, "--"]
+        )
+        if isinstance(shown, Failure):
+            return shown
+        tree, seconds, *parents = shown.out.decode().split()
+        if len(parents) != 1:
+            return _invalid(f"The snapshot {snapshot} has no one parent.")
+        name, address = identity
+        made_by = f"{name} <{address}> {seconds} +0000"
+        # A message ends with a newline, as `git commit` leaves it.
+        body = message if message.endswith("\n") else f"{message}\n"
+        head = (
+            f"tree {tree}\nparent {parents[0]}\nauthor {made_by}\ncommitter {made_by}\n"
+        )
+        return f"{head}\n{body}".encode()
+
+    async def _hashed(
+        self, stage: str, args: Sequence[str], text: bytes
+    ) -> str | Failure:
+        # `hash-object` checks a commit's form before it names it, so a
+        # name git would refuse is refused here too.
+        ran = await self._git.run(stage, args, text)
+        if isinstance(ran, Failure):
+            return ran
+        if ran.code != 0:
+            return _invalid(f"git refused the commit: {ran.error_line()}")
+        return ran.out.decode().strip()
+
     async def push(self, repo: str, commit: str, workspace_id: str) -> str | Failure:
         """Push `commit` to `lamplighter/<workspace_id>`, and give it."""
         url = self._remotes.get(repo)
@@ -167,10 +272,7 @@ class GitRemote:
             return refused
         # A name or an empty source would push another commit, or delete
         # the branch, so only a full id the stage holds goes in the refspec.
-        held_commit = _COMMIT.fullmatch(commit) is not None and await self._holds(
-            stage, commit
-        )
-        if not held_commit:
+        if not await self._holds_commit(stage, commit):
             return _invalid(f"The stage of {repo} has no commit {commit!r}.")
         token = await self._token()
         if isinstance(token, Failure):
@@ -231,8 +333,10 @@ class GitRemote:
             return ran
         return _invalid(f"git {args[0]} found nothing: {ran.error_line()}")
 
-    async def _holds(self, stage: str, commit: str) -> bool:
-        if not os.path.isdir(stage):
+    async def _holds_commit(self, stage: str, commit: str) -> bool:
+        # Only a full id goes on git's command line, never a name or an
+        # option, so a ref cannot stand in for the commit meant.
+        if _COMMIT.fullmatch(commit) is None or not os.path.isdir(stage):
             return False
         ran = await self._git.run(stage, ["cat-file", "-e", f"{commit}^{{commit}}"])
         return not isinstance(ran, Failure) and ran.code == 0

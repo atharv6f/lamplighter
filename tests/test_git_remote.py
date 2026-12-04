@@ -21,7 +21,7 @@ from lamplighter.adapters import FakeSecrets
 from lamplighter.adapters.file_lock import held
 from lamplighter.adapters.git_remote import GitRemote
 from lamplighter.adapters.stage import make_root, stage_lock
-from lamplighter.ports import Failure, PullHeads, Secret, SecretStore
+from lamplighter.ports import Failure, NotOnRemote, PullHeads, Secret, SecretStore
 from tests.contract.remotes import FORK, OWN, made_up_remote
 from tests.contract.workspaces import GIT, MADE_UP
 
@@ -422,3 +422,143 @@ def test_the_remote_s_reason_is_cut(tmp_path: Path, stand_in: StandIn) -> None:
     assert isinstance(pushed, Failure) and pushed.kind == "denied"
     assert summary[:300] in pushed.message
     assert len(pushed.message) < 400
+
+
+AUTHOR = "A Made-up Coder <coder@example.com>"
+
+
+def stage_git(stage: Path, *args: str, stdin: bytes = b"", **env: str) -> str:
+    """Run git on the stage and give what it printed, with no end of line."""
+    ran = subprocess.run(
+        [GIT, f"--git-dir={stage}", *args],
+        input=stdin,
+        capture_output=True,
+        check=True,
+        env={**MADE_UP, **env},
+    )
+    return ran.stdout.decode().strip()
+
+
+def test_the_commit_made_for_a_push_is_the_snapshot_s_with_your_message(
+    tmp_path: Path,
+) -> None:
+    git_remote, _, stage = real_remote(tmp_path)
+    heads = asyncio.run(git_remote.fetch_pull("shop", OWN, "main", ONE))
+    assert not isinstance(heads, Failure), heads
+    # A snapshot of the pull's files on main, saved where the clock is
+    # five and a half hours ahead of UTC.
+    tree = stage_git(stage, "show", "-s", "--format=%T", heads.head)
+    snapshot = stage_git(
+        stage,
+        "commit-tree",
+        tree,
+        "-p",
+        heads.base,
+        "-m",
+        "snapshot",
+        GIT_COMMITTER_DATE="1700000000 +0530",
+    )
+    before = refs_of(stage)
+    message = "Round the tax\n\nTo the cent."
+    made = asyncio.run(
+        git_remote.commit_for_push("shop", ONE, snapshot, message, AUTHOR)
+    )
+    assert isinstance(made, str), made
+    shown = "%T %P%n%an <%ae> %ad%n%cn <%ce> %cd"
+    lines = stage_git(stage, "show", "-s", "--date=raw", f"--format={shown}", made)
+    assert lines.splitlines() == [
+        f"{tree} {heads.base}",
+        f"{AUTHOR} 1700000000 +0000",
+        f"{AUTHOR} 1700000000 +0000",
+    ]
+    assert stage_git(stage, "show", "-s", "--format=%B", made) == message
+    assert refs_of(stage) == {**before, f"refs/lamplighter/push/{ONE}": made}
+
+
+def test_a_branch_with_a_slash_in_its_name_is_on_the_remote(tmp_path: Path) -> None:
+    git_remote, origin, _ = real_remote(tmp_path)
+    discount = stage_git(origin, "rev-parse", "refs/heads/discount")
+    stage_git(origin, "update-ref", "refs/heads/release/v1", discount)
+    stage_git(origin, "update-ref", "-d", "refs/heads/discount")
+    fetched = asyncio.run(git_remote.fetch_branches("shop"))
+    assert not isinstance(fetched, Failure), fetched
+    assert fetched["release/v1"] == discount
+    assert asyncio.run(git_remote.not_on_remote("shop", discount)) is None
+
+
+def test_the_commit_to_push_is_worked_out_with_nothing_written(
+    tmp_path: Path,
+) -> None:
+    git_remote, _, stage = real_remote(tmp_path)
+    heads = asyncio.run(git_remote.fetch_pull("shop", OWN, "main", ONE))
+    assert not isinstance(heads, Failure), heads
+    before = refs_of(stage)
+    known = asyncio.run(git_remote.push_commit("shop", heads.head, "Tax\n", AUTHOR))
+    assert isinstance(known, str), known
+    assert refs_of(stage) == before
+    found = subprocess.run(
+        [GIT, f"--git-dir={stage}", "cat-file", "-e", known], env=MADE_UP
+    )
+    assert found.returncode != 0
+    # A message that ends with its newline makes the same commit as one
+    # without, as `git commit` leaves both.
+    made = git_remote.commit_for_push("shop", ONE, heads.head, "Tax", AUTHOR)
+    assert asyncio.run(made) == known
+
+
+def test_a_snapshot_with_no_one_parent_makes_no_commit_to_push(
+    tmp_path: Path,
+) -> None:
+    git_remote, _, stage = real_remote(tmp_path)
+    fetched = asyncio.run(git_remote.fetch_branches("shop"))
+    assert not isinstance(fetched, Failure), fetched
+    # Main's one commit has no parent, so it is no snapshot of a base.
+    before = refs_of(stage)
+    made = git_remote.commit_for_push("shop", ONE, fetched["main"], "Tax", AUTHOR)
+    outcome = asyncio.run(made)
+    assert isinstance(outcome, Failure) and outcome.kind == "invalid_input"
+    assert refs_of(stage) == before
+
+
+def test_commits_only_another_remote_of_your_source_has_are_counted(
+    tmp_path: Path,
+) -> None:
+    git_remote, _, stage = real_remote(tmp_path)
+    fetched = asyncio.run(git_remote.fetch_branches("shop"))
+    assert not isinstance(fetched, Failure), fetched
+    # Two commits on main, as a base from a source with unpushed work holds.
+    tree = stage_git(stage, "show", "-s", "--format=%T", fetched["main"])
+    tip = fetched["main"]
+    for subject, name in (("Add a till", "First Coder"), ("Fix the till", "Last")):
+        tip = stage_git(
+            stage,
+            "commit-tree",
+            tree,
+            "-p",
+            tip,
+            "-m",
+            subject,
+            GIT_AUTHOR_NAME=name,
+        )
+    beyond = asyncio.run(git_remote.not_on_remote("shop", tip))
+    assert beyond == NotOnRemote(2, "Fix the till", "Last")
+
+
+def test_a_commit_for_a_push_waits_for_the_stage_s_lock(tmp_path: Path) -> None:
+    git_remote, _, stage = real_remote(tmp_path)
+    heads = asyncio.run(git_remote.fetch_pull("shop", OWN, "main", ONE))
+    assert not isinstance(heads, Failure), heads
+    root = str(tmp_path / "copies")
+
+    async def held_while_making() -> object:
+        async with held(stage_lock(root, "shop")):
+            making = asyncio.create_task(
+                git_remote.commit_for_push("shop", ONE, heads.head, "Tax", AUTHOR)
+            )
+            await asyncio.sleep(1)
+            assert not making.done()
+            assert f"refs/lamplighter/push/{ONE}" not in refs_of(stage)
+        return await making
+
+    made = asyncio.run(held_while_making())
+    assert isinstance(made, str), made
