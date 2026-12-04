@@ -1,0 +1,12 @@
+2026-01-09  lent Sam 250.00 for the concert tickets
+2026-02-03  Sam paid back 100
+2026-03-15  borrowed 400.00 from Mia for the car repair
+2026-04-01  paid Mia back 150
+2026-05-22  lent Priya 80
+2026-06-30  Priya paid back 80.00
+2026-07-12  lent Sam 45.50
+2026-09-05  paid Mia back 100.00
+2026-10-19  borrowed 60 from Tom
+2026-11-28  lent Priya 120.00 (train tickets)
+2026-12-01  Sam paid back 150
+2026-12-02  paid Tom back 60

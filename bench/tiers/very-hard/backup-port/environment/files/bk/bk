@@ -1,0 +1,62 @@
+#!/bin/bash
+# bk: snapshots of folders, hard-linking what did not change, with a rule
+# for which snapshots to keep.
+set -u
+# Byte-wise names, but whole characters in patterns and sorting.
+export LC_ALL=C.UTF-8
+here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+for part in common config select snapshot manifest retention verify restore compare; do
+  # shellcheck source=/dev/null
+  . "$here/lib/$part.sh"
+done
+
+usage() {
+  die "usage: bk [-c CONFIG] snapshot | list | prune [--dry-run] | verify [NAME] | restore NAME PATH TARGET | diff OLD NEW" 2
+}
+
+config=${BK_CONFIG:-}
+if [[ ${1:-} == -c ]]; then
+  [[ $# -ge 2 ]] || usage
+  config=$2
+  shift 2
+fi
+[[ $# -ge 1 ]] || usage
+command=$1
+shift
+[[ -n $config ]] || die "no config: use -c CONFIG or set BK_CONFIG" 2
+read_config "$config"
+
+case $command in
+  snapshot)
+    [[ $# -eq 0 ]] || usage
+    take_snapshot
+    ;;
+  list)
+    [[ $# -eq 0 ]] || usage
+    list_snapshots
+    ;;
+  prune)
+    if [[ $# -eq 0 ]]; then
+      prune_snapshots remove
+    elif [[ $# -eq 1 && $1 == --dry-run ]]; then
+      prune_snapshots show
+    else
+      usage
+    fi
+    ;;
+  verify)
+    [[ $# -le 1 ]] || usage
+    verify_snapshot "${1:-}"
+    ;;
+  restore)
+    [[ $# -eq 3 ]] || usage
+    restore_path "$1" "$2" "$3"
+    ;;
+  diff)
+    [[ $# -eq 2 ]] || usage
+    compare_snapshots "$1" "$2"
+    ;;
+  *)
+    usage
+    ;;
+esac
