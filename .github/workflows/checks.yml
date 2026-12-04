@@ -8,17 +8,62 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request stops the run of the push before it. A run
+# on main has a group of its own, so it is never stopped: it is the run
+# that leaves no job out.
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
-  check:
+  # Says which of the jobs below this run needs. A push to main needs them
+  # all. A pull request needs those its files can change the result of.
+  # A job is skipped only on a `no`, so it runs if this one gave no answer.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      wall: ${{ steps.needed.outputs.wall }}
+      containers: ${{ steps.needed.outputs.containers }}
+      simulation: ${{ steps.needed.outputs.simulation }}
+      bench: ${{ steps.needed.outputs.bench }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # All of history, to find where the branch left main.
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - id: needed
+        env:
+          EVENT: ${{ github.event_name }}
+        run: uv run --no-project python scripts/jobs_needed.py "$EVENT"
+
+  # `lint` and `tests` are `make check`, with its tests split over four
+  # machines. Each machine runs its tests one at a time, as `make check`
+  # does, since some wait on a real clock and fail on a busy machine.
+  lint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - run: uv sync --locked
-      - run: make check
+      - run: make lint
+
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - run: uv sync --locked
+      - run: uv run pytest -q --split "${{ matrix.part }}/4"
 
   # The wall needs macOS's sandbox-exec, so its tests run on a Mac.
   wall:
+    needs: changes
+    if: needs.changes.outputs.wall != 'no'
     runs-on: macos-latest
     # The Python that uv downloads for macOS links an SQLite older than the
     # store's floor. Homebrew's links Homebrew's SQLite, as on the Mac the
@@ -34,10 +79,16 @@ jobs:
       - run: uv run pytest -q -m "sandbox and not crash"
 
   # The tests that run commands in the task's container and whole trials in
-  # Harbor, with Docker and no model, and the type check of Harbor's shim.
-  # Linux, because the hosted Macs have no Docker.
-  bench:
+  # Harbor, with Docker and no model, split over two machines. Linux,
+  # because the hosted Macs have no Docker.
+  containers:
+    needs: changes
+    if: needs.changes.outputs.containers != 'no'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
@@ -46,12 +97,56 @@ jobs:
       - run: >-
           docker pull mcr.microsoft.com/playwright/mcp@sha256:2dfc17e08e8db54678ec965ce9ffb4100be0aa68135774d761bac9035ceb6668
           && docker pull python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3
-      - run: uv run pytest -q -m container
+      - run: uv run pytest -q -m container --split "${{ matrix.part }}/2"
+
+  # The task check, with Docker and no model: the reference solution
+  # passes every task three times out of three, and doing nothing fails
+  # every task. It proves the tasks and never runs the harness's loop.
+  #
+  # Here it runs on the five easy tasks, from the command line to Docker
+  # and back, with the type check of Harbor's shim. What could break the
+  # check of every task breaks it here, on any pull request that changes
+  # more than docs.
+  bench-easy:
+    needs: changes
+    if: needs.changes.outputs.containers != 'no'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - run: uv sync --locked
       - run: uv run --project bench/harbor --frozen pyright -p bench/harbor
-      # With Docker and no model: the reference solution passes every task
-      # three times out of three, and doing nothing fails every task.
-      - run: uv run lamplighter bench check
       - run: uv run lamplighter bench check --set easy
-      - run: uv run lamplighter bench check --set moderate
-      - run: uv run lamplighter bench check --set hard
-      - run: uv run lamplighter bench check --set very-hard
+
+  # The task check on the other 67 tasks. What could break the check of
+  # one task and not of the next is a change to a task or to the bench,
+  # so a pull request that makes neither skips it.
+  bench:
+    needs: changes
+    if: needs.changes.outputs.bench != 'no'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        set: [gate, moderate, hard, very-hard]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - run: uv sync --locked
+      - run: uv run lamplighter bench check --set "${{ matrix.set }}"
+
+  # Kills the chat, and the running service, at every write of the crash
+  # tables. Only on a pull request: nightly.yml runs the double kills.
+  simulation:
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.simulation != 'no'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - run: uv sync --locked
+      - run: uv run pytest -q -m sim tests/crash_table tests/service_table tests/sim --part "${{ matrix.shard }}/8"

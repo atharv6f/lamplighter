@@ -1,0 +1,29 @@
+name: nightly
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  # A second kill in the recovery from each first kill of the crash tables,
+  # which takes too long for a pull request.
+  double-kills:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      # Each night each of the four shards takes the double kills of one
+      # part in 28, four in all, so every cell's double kills run once a week.
+      - id: part
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: echo "nightly=$(( ($(date -u +%s) / 86400 % 7) * 4 + SHARD ))" >> "$GITHUB_OUTPUT"
+      - run: uv sync --locked
+      - run: uv run pytest -q -m crash tests/crash_table tests/service_table --part "${{ steps.part.outputs.nightly }}/28"
