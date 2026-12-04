@@ -66,11 +66,13 @@ from lamplighter.core.run_tools import run_tools
 from lamplighter.core.run_view import RunView, view_of
 from lamplighter.core.save_step import mark_workspace, save_workspace
 from lamplighter.core.sub_run_carry import carry_child
+from lamplighter.core.tests_check import run_tests_check
 from lamplighter.core.tool_descriptions import described
 from lamplighter.core.tool_step import answer_call
 from lamplighter.core.undo_step import finish_undo
 from lamplighter.core.wake_step import wake_test
 from lamplighter.ports import (
+    TESTS_PREFIX,
     Event,
     Failure,
     InboxEntry,
@@ -288,6 +290,8 @@ async def _closing_move(
 ) -> Failure | None:
     # The moves that close a piece of work: a run's check and end, or an undo.
     match move:
+        case RunCheck() if view.check.name.startswith(TESTS_PREFIX):
+            return await run_tests_check(session_id, view, move, spec, deps)
         case RunCheck():
             return await run_check(session_id, view, move, deps)
         case FinishUndo():

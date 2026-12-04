@@ -43,7 +43,9 @@ def attempt_run(
     history.request()
     final = history.reply(TextPart(f"Try {place}."))
     evidence = f"Evidence {place}."
-    history.add("check_verdict", verdict_payload(verdict_of("fail", evidence), attempt))
+    history.add(
+        "check_verdict", verdict_payload(verdict_of("fail", evidence), attempt, None)
+    )
     repair = trigger != "message"
     history.ready("Try.\n\n[Check: fail, notes-tidy.]", held=held, repair=repair)
     # Its own text is the reply without the footer under it.

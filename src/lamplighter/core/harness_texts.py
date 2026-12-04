@@ -259,6 +259,19 @@ STOPPED_NOTICE = "Stopped."
 # How the evidence of a run that ended before its check begins. The daily
 # report counts these unknowns apart from the ones the check gave.
 CHECK_NOT_RUN = "The check did not run"
+# The verdict of a coding job's tests check that your stop cut short.
+TESTS_STOPPED = "The tests were stopped."
+
+
+def tests_not_ended(seconds: int) -> str:
+    """Give the verdict's note when a coding job's tests check ran out of time."""
+    return f"The tests check did not end within {seconds} seconds."
+
+
+def copy_not_saved(message: str) -> str:
+    """Give the verdict's note when a coding job's copy could not be saved."""
+    return f"The copy could not be saved: {message.rstrip('.')}."
+
 
 _GO_ON = "The work so far is saved. Send a message to go on."
 

@@ -348,6 +348,7 @@ from lamplighter.ports.tests_verdict import (
     lines_not_run,
     rules_hash,
     summary_counts_failures,
+    test_job_of,
     verdict_before_tests,
     verdict_on_tests,
 )
@@ -438,6 +439,7 @@ __all__ = [
     "verdict_on_tests",
     "check_id_of_tests",
     "summary_counts_failures",
+    "test_job_of",
     "review_rules",
     "rules_hash",
     "lines_not_run",

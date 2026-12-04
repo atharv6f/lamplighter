@@ -218,7 +218,7 @@ def failed_reply(trigger: str) -> RunView:
         )
     history.request()
     history.reply(TextPart(text="First try."))
-    history.add("check_verdict", verdict_payload(verdict_of("fail"), 0))
+    history.add("check_verdict", verdict_payload(verdict_of("fail"), 0, None))
     made = view_of(history.events)
     assert isinstance(made, RunView), made
     return made
@@ -324,7 +324,7 @@ def chain(*attempts: tuple[str, int, CheckOutcome]) -> History:
         )
         history.request()
         verdict = verdict_of(outcome)
-        history.add("check_verdict", verdict_payload(verdict, attempt))
+        history.add("check_verdict", verdict_payload(verdict, attempt, None))
         repair = outcome == "fail" and trigger != "message"
         history.ready("Done.", held=repair, repair=repair)
         history.end()

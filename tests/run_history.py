@@ -377,7 +377,7 @@ class History:
         verdict = claim_check(
             JobResult(self.session, self.run_id or "", "", (), None, attempt)
         )
-        return self.add("check_verdict", verdict_payload(verdict, attempt))
+        return self.add("check_verdict", verdict_payload(verdict, attempt, None))
 
     def ready(
         self,

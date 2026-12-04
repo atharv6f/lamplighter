@@ -12,7 +12,7 @@ from collections.abc import Iterable, Sequence
 from lamplighter.ports.json_text import canonical_json
 from lamplighter.ports.plain import to_plain
 from lamplighter.ports.test_rules import TestRules
-from lamplighter.ports.test_runner import LinesSeen, TestEnd, TestReport
+from lamplighter.ports.test_runner import LinesSeen, TestEnd, TestJob, TestReport
 from lamplighter.ports.tool_provider import TestsOnTree
 from lamplighter.ports.verdict import (
     MOST_EVIDENCE,
@@ -26,6 +26,7 @@ from lamplighter.ports.visible_text import visible_text
 from lamplighter.ports.workspace import ChangedFile, Snapshot
 from lamplighter.ports.workspace_rules import (
     TreeEntry,
+    is_python_path,
     is_runner_name,
     is_under,
     name_key,
@@ -71,6 +72,22 @@ def check_id_of_tests(repo: str) -> str:
 def rules_hash(rules: TestRules) -> str:
     """Give the SHA-256 of the rules' canonical JSON: the check's hash."""
     return hashlib.sha256(canonical_json(to_plain(rules)).encode()).hexdigest()
+
+
+def test_job_of(workspace_id: str, snapshot: Snapshot, rules: TestRules) -> TestJob:
+    """Give the run of the tests on a save, with the Python files it changed.
+
+    Raises ValueError for a save with no commit: only a save with a
+    problem has none, and the rules fail it before any test runs.
+    """
+    if snapshot.commit is None:
+        raise ValueError("a snapshot without a problem has no commit")
+    changed = tuple(
+        file.path
+        for file in snapshot.files
+        if file.status != "deleted" and is_python_path(file.path)
+    )
+    return TestJob(workspace_id, snapshot.commit, rules, changed)
 
 
 def verdict_before_tests(

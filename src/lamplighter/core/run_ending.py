@@ -104,7 +104,7 @@ async def end_run(
         if move.reason == "done":
             raise ValueError("a run ends done only after its check")
         verdict = not_run_verdict(view.check, move.reason, move.detail)
-        payload = verdict_payload(verdict, view.attempt)
+        payload = verdict_payload(verdict, view.attempt, None)
         batch.append(in_run(view, at, CHECK_VERDICT, payload))
     # Read after the unstarted rows are closed, so the footer sees them as
     # they now stand.

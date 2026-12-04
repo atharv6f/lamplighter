@@ -203,9 +203,15 @@ STOPPED = EndRun("cancelled", "", "notice", STOPPED_NOTICE)
 
 @dataclass(frozen=True, slots=True)
 class RunCheck:
-    """Check the run whose whole reply would end it as `end`, and save the verdict."""
+    """Check the run whose whole reply would end it as `end`, and save the verdict.
+
+    `stop_pending` says a stop of yours waits in the inbox. The claim check
+    runs all the same, as the reply is whole; a check by the tests runs
+    none, since your stop would cut them at once.
+    """
 
     end: EndRun
+    stop_pending: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -579,7 +585,7 @@ def _ending_move(
     if ending.reason == "done" and view.verdict is None:
         # The check runs after the last action and before the reply is
         # final. A stop waits for it: the reply is already whole.
-        return RunCheck(ending)
+        return RunCheck(ending, stop_pending)
     if stop_pending:
         # A stop asks for no more work, so no repair follows: the reply is
         # sent with its failed check, and the stop is used up by the end.

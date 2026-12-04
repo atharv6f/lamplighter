@@ -230,7 +230,7 @@ EXPECTED: list[tuple[object, ...]] = [
       "evidence": [{"kind": "note", "text": "The run changed nothing.",
                     "ref": None}],
       "check_id": "claims", "check_hash": CLAIMS_CHECK_HASH, "tainted": False,
-      "v": 1, "attempt": 0},
+      "v": 1, "attempt": 0, "tests": None},
      RUN, 3, eid(15), None, AFTER_WAIT),
     (17, "reply_ready",
      {"text": passed(ANSWER),

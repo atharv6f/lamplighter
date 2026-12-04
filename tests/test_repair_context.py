@@ -69,7 +69,7 @@ def repaired(*results: str) -> History:
         check_hash=TIDY.hash,
         tainted=False,
     )
-    judged = history.add("check_verdict", verdict_payload(verdict, 0))
+    judged = history.add("check_verdict", verdict_payload(verdict, 0, None))
     history.ready(HELD, held=True, repair=True)
     own(history, "First try.")
     history.end()
@@ -261,7 +261,7 @@ def test_a_second_repair_is_told_the_reply_of_the_attempt_it_repairs() -> None:
         check_hash=TIDY.hash,
         tainted=False,
     )
-    judged = history.add("check_verdict", verdict_payload(verdict, 1))
+    judged = history.add("check_verdict", verdict_payload(verdict, 1, None))
     # Its text holds the report of the attempt before it, which it is not told.
     report = "Second try.\n\n[Earlier attempts of this job:]\n[First attempt: fail.]"
     history.ready(report, held=True, repair=True)

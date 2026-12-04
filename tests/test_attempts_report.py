@@ -65,7 +65,7 @@ def failed_attempt(undo: Undoing, commands: int = 1) -> None:
     history.ran(asked, "[exit code 0]")
     history.request()
     history.reply(TextPart(text="First try."))
-    judged = history.add("check_verdict", verdict_payload(verdict_of("fail"), 0))
+    judged = history.add("check_verdict", verdict_payload(verdict_of("fail"), 0, None))
     history.ready("First try.", held=True, repair=True)
     history.end()
     seed(undo.loop, history.events[earlier:])
@@ -86,7 +86,7 @@ def failed_attempt(undo: Undoing, commands: int = 1) -> None:
         history.ran(asked, "[exit code 0]")
     history.request()
     history.reply(TextPart(text="Second try."))
-    history.add("check_verdict", verdict_payload(verdict_of("pass"), 1))
+    history.add("check_verdict", verdict_payload(verdict_of("pass"), 1, None))
     seed(undo.loop, history.events[earlier:])
     for seq in asked_seqs:
         name = f"{seq}.txt"
