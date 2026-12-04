@@ -29,15 +29,30 @@ def sending() -> Outbound | None:
     return _SENDING.get()
 
 
-class CountedTelegram(TelegramChannel):
+class RowTelegram(TelegramChannel):
+    """The Telegram channel, with `sending` giving the row its `send` is under way for.
+
+    The made-up Telegram keeps the row as shown once it takes the message,
+    whatever `send` then answers. Counting is apart, in `CountedTelegram`,
+    so a run with no counted call still shows the outside each row.
+    """
+
+    async def send(self, out: Outbound) -> DeliveryReceipt | Failure:
+        """Show one message, with `sending` giving its row."""
+        under_way = _SENDING.set(out)
+        try:
+            return await super().send(out)
+        finally:
+            _SENDING.reset(under_way)
+
+
+class CountedTelegram(RowTelegram):
     """Counts `receive`, `ack`, `send` and `show_progress`, as `CountedChannel` does.
 
     It is the channel itself, not a wrapper, because the service needs a
     Telegram channel, with its notices and its close. Each update `receive`
     gives is one call: the poll that gives it is the one that confirms the
-    update before it. While a `send` is under way, `sending` gives its row
-    to the made-up Telegram, which keeps it as shown once it takes the
-    message, whatever `send` then answers.
+    update before it.
     """
 
     def __init__(
@@ -68,15 +83,9 @@ class CountedTelegram(TelegramChannel):
 
     async def send(self, out: Outbound) -> DeliveryReceipt | Failure:
         """Show one message, as a counted call, with `sending` giving its row."""
-
-        async def sent() -> DeliveryReceipt | Failure:
-            under_way = _SENDING.set(out)
-            try:
-                return await super(CountedTelegram, self).send(out)
-            finally:
-                _SENDING.reset(under_way)
-
-        return await self._counter.around("channel.send", sent)
+        return await self._counter.around(
+            "channel.send", lambda: super(CountedTelegram, self).send(out)
+        )
 
     async def show_progress(self, run_id: str, text: str) -> None:
         """Show a progress line, as a counted call."""
