@@ -257,6 +257,7 @@ from lamplighter.ports.outbox_check import (
 )
 from lamplighter.ports.output_id import output_id, read_output_id
 from lamplighter.ports.plain import from_plain, from_stored, to_plain
+from lamplighter.ports.repo_remote import PullHeads, RepoRemote
 from lamplighter.ports.request_check import check_request
 from lamplighter.ports.rollout_check import (
     candidate_row,
@@ -415,6 +416,8 @@ __all__ = [
     "footer_result",
     "change_problems",
     "TestRunner",
+    "PullHeads",
+    "RepoRemote",
     "TestReport",
     "TestJob",
     "TestEnd",

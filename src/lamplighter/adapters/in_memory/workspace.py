@@ -286,9 +286,14 @@ class InMemoryWorkspace:
     def _commit_named(self, repo: MadeUpRepo, name: str | None) -> str | None:
         branch = repo.default_branch if name is None else name
         if branch in repo.branches:
-            return _commit_of(_plain(repo.branches[branch]))
-        tips = {_commit_of(_plain(files)) for files in repo.branches.values()}
+            return commit_of_files(repo.branches[branch])
+        tips = {commit_of_files(files) for files in repo.branches.values()}
         return name if name in tips else None
+
+
+def commit_of_files(files: Mapping[str, bytes]) -> str:
+    """Give the commit the fake names a branch of these files by."""
+    return _commit_of(_plain(files))
 
 
 def _plain(files: Mapping[str, bytes]) -> _Files:

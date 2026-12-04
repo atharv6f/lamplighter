@@ -11,6 +11,7 @@ from lamplighter.adapters.in_memory.job_ledger import InMemoryJobLedger
 from lamplighter.adapters.in_memory.ledger import InMemoryLedger
 from lamplighter.adapters.in_memory.memory_store import InMemoryMemoryStore
 from lamplighter.adapters.in_memory.outbox import InMemoryOutbox
+from lamplighter.adapters.in_memory.repo_remote import InMemoryRepoRemote, MadeUpPull
 from lamplighter.adapters.in_memory.rollout_ledger import InMemoryRolloutLedger
 from lamplighter.adapters.in_memory.test_runner import InMemoryTestRunner
 from lamplighter.adapters.in_memory.trace_cursor import InMemoryTraceCursor
@@ -35,4 +36,6 @@ __all__ = [
     "InMemoryTestRunner",
     "InMemoryWorkspace",
     "MadeUpRepo",
+    "InMemoryRepoRemote",
+    "MadeUpPull",
 ]
