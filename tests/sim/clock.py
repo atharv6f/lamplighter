@@ -1,4 +1,4 @@
-"""The simulated Mac's clock, on the jumping loop's time. Satisfies Clock."""
+"""The simulated Mac's clock, and the world's true time, on the jumping loop's time."""
 
 import asyncio
 from datetime import UTC, datetime, timedelta
@@ -60,3 +60,34 @@ class SimClock:
     def step_wall(self, seconds: float) -> None:
         """Set the wall clock forward, or back for a negative number of seconds."""
         self._stepped += seconds
+
+
+class TrueClock:
+    """The world's true time, which no step of the Mac's wall moves. Satisfies Clock.
+
+    Telegram's servers and you keep the true time, whatever the Mac's
+    clock says: the start, plus the loop's time, plus every sleep of the
+    Mac, which is `SimClock.monotonic`. Its waits are the Mac's, on the
+    loop, since the outside world is played on the Mac's loop.
+    """
+
+    def __init__(self, mac: SimClock) -> None:
+        """Keep the true time of the stretch whose Mac's clock is `mac`."""
+        self._mac = mac
+
+    def monotonic(self) -> float:
+        """Give the true seconds since the start."""
+        return self._mac.monotonic()
+
+    def now(self) -> datetime:
+        """Give the true time."""
+        return START + timedelta(seconds=self._mac.monotonic())
+
+    async def sleep(self, seconds: float) -> None:
+        """Wait on the loop."""
+        await self._mac.sleep(seconds)
+
+    async def sleep_until(self, when: datetime) -> None:
+        """Wait until the true time reaches `when`."""
+        while (left := (when - self.now()).total_seconds()) > 0:
+            await self._mac.sleep(left)
