@@ -1,9 +1,7 @@
-"""The two file locks of the git workspace: a workspace's, then its stage's.
+"""An exclusive lock on a file, held across a block of async code.
 
 A lock is a lock on a file, so the service and a command in another
-process are kept in one order too. The workspace's lock is always taken
-before the stage's, never the other way, so two writers cannot each hold
-one and wait for the other.
+process wait for each other too.
 """
 
 import asyncio

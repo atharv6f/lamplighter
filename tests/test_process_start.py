@@ -35,7 +35,7 @@ SERVER_STARTS = {"adapters/mcp_stdio.py"}
 # The file that starts the git and uv your `[code]` table names, for a
 # copy's own steps outside its wall: each call's words are the adapter's,
 # so no command the model wrote reaches it.
-CODE_STARTS = {"adapters/git_workspace/own_process.py"}
+CODE_STARTS = {"adapters/own_process.py"}
 # The starts whose first word can be read: a list written in the call.
 NAMED_STARTS = {"subprocess.run", "subprocess.Popen"}
 OS_STARTS = {"fork", "forkpty", "posix_spawn", "posix_spawnp", "system", "popen"}

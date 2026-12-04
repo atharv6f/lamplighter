@@ -11,13 +11,14 @@ from pathlib import Path
 
 import pytest
 
-from lamplighter.adapters.git_workspace import own_process, stage_git
-from lamplighter.adapters.git_workspace.own_process import ProcessEnd
+from lamplighter.adapters import own_process
+from lamplighter.adapters.git_workspace import stage_git
 from lamplighter.adapters.git_workspace.stage_git import (
     EMPTY_TREE,
     OPTIONS,
     StageGit,
 )
+from lamplighter.adapters.own_process import ProcessEnd
 from lamplighter.ports import Failure
 from tests.contract.workspaces import GIT
 

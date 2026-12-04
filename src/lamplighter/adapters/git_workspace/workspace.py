@@ -17,12 +17,13 @@ from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from pathlib import Path
 
+from lamplighter.adapters.file_lock import held
 from lamplighter.adapters.git_workspace import uv_env
 from lamplighter.adapters.git_workspace.command_end import ended
-from lamplighter.adapters.git_workspace.locks import held
-from lamplighter.adapters.git_workspace.remove_tree import remove_tree
 from lamplighter.adapters.git_workspace.stage_git import OPTIONS, ProcessEnd, StageGit
-from lamplighter.adapters.git_workspace.wall_files import Unread, read_regular
+from lamplighter.adapters.remove_tree import remove_tree
+from lamplighter.adapters.uv_offline import cache_lock, clone, sync_command
+from lamplighter.adapters.wall_files import Unread, read_regular
 from lamplighter.ports import (
     LINK_MODE,
     MOST_FROZEN,
@@ -594,22 +595,22 @@ class GitWorkspace:
         """Sync the copy's venv offline, behind its wall, from a clone of the cache."""
         _, scratch = self._folders(workspace_id)
         cache = str(self._root / "cache" / repo.name)
-        clone = os.path.join(scratch, "uv-cache")
+        into = os.path.join(scratch, "uv-cache")
         # Its own lock, so no fill changes the cache while it is copied and
         # two creates never fill it at once, while saves and discards of the
         # repository's other copies, which take the stage's lock, go on.
-        async with held(f"{cache}.lock"):
+        async with held(cache_lock(cache)):
             ready = None
             if not uv_env.holds(cache, stamp):
                 ready = await self._fill(repo, base, cache, stamp)
             if ready is None:
-                ready = await uv_env.clone(cache, clone)
+                ready = await clone(cache, into, _SOURCE)
         if ready is not None:
             return ready
-        synced = await self._sync(workspace_id, frozen, clone)
-        removed = self._set_aside_and_remove(clone, f"uv-cache-{workspace_id}")
+        synced = await self._sync(workspace_id, frozen, into)
+        removed = self._set_aside_and_remove(into, f"uv-cache-{workspace_id}")
         if synced is not None:
-            async with held(f"{cache}.lock"):
+            async with held(cache_lock(cache)):
                 uv_env.forget(cache)
             return replace(
                 synced, message=f"{synced.message} The cache is filled again next time."
@@ -617,7 +618,7 @@ class GitWorkspace:
         return removed or await self._keep_out_of_saves(repo, base, workspace_id)
 
     async def _sync(
-        self, workspace_id: str, frozen: tuple[FrozenPath, ...], clone: str
+        self, workspace_id: str, frozen: tuple[FrozenPath, ...], cache: str
     ) -> Failure | None:
         folder, scratch = self._folders(workspace_id)
         # The sync writes the venv, which every other wall of the copy freezes.
@@ -630,7 +631,7 @@ class GitWorkspace:
                 self._marker(workspace_id),
             )
         )
-        command = uv_env.sync_command(self._uv, folder, clone, self._copy_env(scratch))
+        command = sync_command(self._uv, folder, cache, self._copy_env(scratch))
         return ended(await sync_wall.run(command), "The sync of the copy's venv")
 
     async def _keep_out_of_saves(
@@ -997,6 +998,8 @@ class GitWorkspace:
     def _stage(self, repo: str) -> str:
         return str(self._root / "repos" / f"{repo}.git")
 
+    # A workspace's lock is always taken before its stage's, never the other
+    # way, so two writers cannot each hold one and wait for the other.
     def _stage_lock(self, repo: str) -> str:
         return str(self._root / "repos" / f"{repo}.lock")
 

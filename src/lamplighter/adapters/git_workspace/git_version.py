@@ -2,7 +2,7 @@
 
 import re
 
-from lamplighter.adapters.git_workspace.own_process import run_own
+from lamplighter.adapters.own_process import run_own
 from lamplighter.ports import Failure
 
 # The first release of each series with the fix for a recursive clone
@@ -42,7 +42,9 @@ async def git_problem(git: str) -> str | None:
     """Run `git --version` and say what is wrong with it, or None when it will do."""
     # Its own environment, so no setting of yours changes what it says.
     env = {"PATH": "/usr/bin:/bin", "LC_ALL": "C"}
-    ran = await run_own([git, "--version"], env, _MOST_SECONDS, "code.git")
+    ran = await run_own(
+        [git, "--version"], env, _MOST_SECONDS, "code.git", source="GitWorkspace"
+    )
     if isinstance(ran, Failure):
         return ran.message
     if ran.code != 0:

@@ -7,7 +7,7 @@ and reaches only paths on this Mac.
 
 from collections.abc import Sequence
 
-from lamplighter.adapters.git_workspace.own_process import ProcessEnd, run_own
+from lamplighter.adapters.own_process import ProcessEnd, run_own
 from lamplighter.ports import Failure
 
 # Git's empty tree. With `attr.tree` set to it, no attribute file in any
@@ -69,4 +69,11 @@ class StageGit:
         if "-c" in args:
             raise ValueError("a call of the stage's git may set no option of its own")
         argv = [self._git, f"--git-dir={git_dir}", *OPTIONS, *args]
-        return await run_own(argv, self._env, SECONDS, f"git {args[0]}", stdin=stdin)
+        return await run_own(
+            argv,
+            self._env,
+            SECONDS,
+            f"git {args[0]}",
+            stdin=stdin,
+            source="GitWorkspace",
+        )

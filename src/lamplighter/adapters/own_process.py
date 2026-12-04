@@ -17,7 +17,6 @@ from lamplighter.ports import Failure
 
 # How long a stopped program has to remove its lock files before it is killed.
 GRACE_SECONDS = 2
-_SOURCE = "GitWorkspace"
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,15 +39,16 @@ async def run_own(
     seconds: float,
     what: str,
     *,
+    source: str,
     stdin: bytes | None = None,
     cwd: str | None = None,
 ) -> ProcessEnd | Failure:
     """Run `argv` to its end, and give how it ended.
 
     A program that cannot start, or runs past `seconds`, is `unavailable`,
-    with `what` naming it. A run past its time or cancelled is stopped
-    before the call returns or the cancel goes on, even when a second
-    cancel comes while it is stopped.
+    with `what` naming it and `source` the adapter that ran it. A run past
+    its time or cancelled is stopped before the call returns or the cancel
+    goes on, even when a second cancel comes while it is stopped.
     """
     try:
         process = await asyncio.create_subprocess_exec(
@@ -61,12 +61,12 @@ async def run_own(
             start_new_session=True,
         )
     except OSError as error:
-        return _unavailable(f"{what} could not be started: {error.strerror}.")
+        return _unavailable(f"{what} could not be started: {error.strerror}.", source)
     try:
         out, err = await asyncio.wait_for(process.communicate(stdin), seconds)
     except TimeoutError:
         await _stop_through_cancels(process)
-        return _unavailable(f"{what} ran past {seconds} seconds.")
+        return _unavailable(f"{what} ran past {seconds} seconds.", source)
     except asyncio.CancelledError:
         await _stop_through_cancels(process)
         raise
@@ -113,5 +113,5 @@ def _signal(pid: int, number: signal.Signals) -> None:
         os.killpg(pid, number)
 
 
-def _unavailable(message: str) -> Failure:
-    return Failure(kind="unavailable", effect="none", message=message, source=_SOURCE)
+def _unavailable(message: str, source: str) -> Failure:
+    return Failure(kind="unavailable", effect="none", message=message, source=source)

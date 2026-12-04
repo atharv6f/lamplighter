@@ -1,25 +1,21 @@
-"""A copy's Python environment, made by uv from the base's lock and offline in its wall.
+"""The fill of a repository's uv cache, and what a copy's sync leaves to keep out.
 
 Packages reach the Mac only in the fill of a repository's cache, which
 runs outside a wall and with the network, and only on the base's tree: a
-commit of one of your branches. Each copy then gets a clone of that cache
-and syncs from it offline, behind the copy's wall, so nothing the agent
-or a pull request writes ever runs with the network.
+commit of one of your branches. A copy then syncs offline from a clone of
+the cache, as `uv_offline` says.
 """
 
 import hashlib
 import os
-import sys
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 
-from lamplighter.adapters.git_workspace.own_process import ProcessEnd, run_own
-from lamplighter.ports import VENV, Command, Failure
+from lamplighter.adapters.own_process import ProcessEnd, run_own
+from lamplighter.adapters.uv_offline import UV_SECONDS
+from lamplighter.ports import VENV, Failure
 
-# The longest a fill, a copy of the cache or a sync may take, the most of a
-# sync's output kept, and the most lines of uv's output a failure carries.
-_UV_SECONDS = 600
-_CAPTURE = 65_536
+# The most lines of uv's output a failure carries.
 _LAST_LINES = 20
 # The cache's stamp: a hash of the base's files the fill read, when it last
 # ended with 0.
@@ -86,7 +82,9 @@ async def fill(uv: str, tree: str, cache: str, stamp: str, path: str) -> Failure
         return _unavailable(f"The uv cache's folders cannot be made: {error.strerror}.")
     what = "The fill of the uv cache"
     failed = _failed(
-        await run_own((uv, "sync", "--frozen"), env, _UV_SECONDS, what, cwd=tree),
+        await run_own(
+            (uv, "sync", "--frozen"), env, UV_SECONDS, what, cwd=tree, source=_SOURCE
+        ),
         what,
     )
     if failed is not None:
@@ -98,32 +96,6 @@ async def fill(uv: str, tree: str, cache: str, stamp: str, path: str) -> Failure
             f"The uv cache's stamp cannot be written: {error.strerror}."
         )
     return None
-
-
-async def clone(cache: str, into: str) -> Failure | None:
-    """Copy the cache to `into`, as a clone of its blocks on a Mac's disk."""
-    # `-c` asks APFS for a clone, so a cache of gigabytes copies at once.
-    flags = ("-c", "-R") if sys.platform == "darwin" else ("-R",)
-    what = "The copy of the uv cache"
-    argv = ("/bin/cp", *flags, cache, into)
-    return _failed(await run_own(argv, {}, _UV_SECONDS, what), what)
-
-
-def sync_command(uv: str, copy: str, cache: str, env: Mapping[str, str]) -> Command:
-    """Give the offline sync of the copy's venv from the cache clone at `cache`.
-
-    `env` is the copy's own environment, which names the venv and keeps
-    uv offline. The sync is the only command in the copy that has a cache.
-    """
-    synced = {k: v for k, v in env.items() if k != "UV_NO_CACHE"}
-    return Command(
-        argv=(uv, "sync", "--frozen", "--offline"),
-        cwd=copy,
-        env={**synced, "UV_CACHE_DIR": cache},
-        profile="workspace_write",
-        wall_ms=_UV_SECONDS * 1000,
-        capture_bytes=_CAPTURE,
-    )
 
 
 def made_in(copy: str, tracked: Iterable[str]) -> list[str]:
