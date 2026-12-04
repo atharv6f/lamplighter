@@ -578,11 +578,13 @@ async def _stop_when_done(world: ServiceWorld, clock: JumpingClock) -> None:
 
 def _end_what_is_left(loop: asyncio.AbstractEventLoop) -> None:
     # After a polite stop, the clock's own task may still wait, and your
-    # terminal's.
+    # terminal's. The clock's ends once no one sleeps, so there may be none,
+    # and `gather` of nothing needs a loop already running.
     left = asyncio.all_tasks(loop)
     for task in left:
         task.cancel()
-    loop.run_until_complete(asyncio.gather(*left, return_exceptions=True))
+    if left:
+        loop.run_until_complete(asyncio.gather(*left, return_exceptions=True))
     loop.run_until_complete(loop.shutdown_asyncgens())
 
 
