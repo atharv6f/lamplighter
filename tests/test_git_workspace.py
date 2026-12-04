@@ -529,10 +529,15 @@ def test_a_copy_with_no_record_is_unfinished_and_made_again(shop: Shop) -> None:
     left = shop.root / "copies" / ONE
     left.mkdir(parents=True)
     (left / "half.txt").write_text("a create cut off\n")
+    # A file a wall of the cut-off copy wrote beside its marker.
+    walls = shop.root / "walls"
+    walls.mkdir(parents=True, exist_ok=True)
+    (walls / f"{ONE}.left").write_text("")
     (info,) = listed(run(shop.workspace.workspaces()))
     assert (info.workspace_id, info.state) == (ONE, "unfinished")
     handle = made(run(shop.workspace.create(ONE, code_request(), NOW)))
     assert files_in(Path(handle.folder)) == SHOP_MAIN
+    assert not (walls / f"{ONE}.left").exists()
 
 
 def test_two_saves_of_one_tree_at_one_time_are_one_commit(shop: Shop) -> None:
@@ -584,6 +589,61 @@ def test_discard_deletes_the_branch_and_the_marker(shop: Shop) -> None:
     assert run(shop.workspace.discard(ONE)) is None
     assert shop.stage("for-each-ref", f"refs/heads/lamplighter/{ONE}") == ""
     assert not (shop.root / "walls" / ONE).exists()
+    assert list((shop.root / "walls").iterdir()) == []
+
+
+def test_a_second_discard_runs_no_git_once_nothing_is_left(shop: Shop) -> None:
+    made(run(shop.workspace.create(ONE, code_request(), NOW)))
+    assert run(shop.workspace.discard(ONE)) is None
+    # A git that always fails shows that none is run.
+    repo = GitRepo("shop", str(shop.source), "main", CODE_RULES)
+    failing = GitWorkspace(
+        str(shop.root),
+        {"shop": repo},
+        "/usr/bin/false",
+        UV,
+        PATH,
+        lambda wall: AfterEachCommand(wall, lambda _: None),
+    )
+    assert run(failing.discard(ONE)) is None
+
+
+def test_a_second_discard_finishes_what_a_kill_left(shop: Shop) -> None:
+    made(run(shop.workspace.create(ONE, code_request(), NOW)))
+    assert run(shop.workspace.discard(ONE)) is None
+    # As if killed before the wall's marker, which goes last, was removed.
+    (shop.root / "walls" / ONE).write_text("")
+    assert run(shop.workspace.discard(ONE)) is None
+    assert list((shop.root / "walls").iterdir()) == []
+
+
+def test_a_gc_that_failed_is_run_again_by_the_next_discard(
+    shop: Shop, tmp_path: Path
+) -> None:
+    handle = made(run(shop.workspace.create(ONE, code_request(), NOW)))
+    edit(handle.folder, "shop/tax.py", b"RATE = 0.2\n")
+    saved(run(shop.workspace.diff(ONE, LATER)))
+    # A git whose gc fails, and that runs the real git for all else.
+    no_gc = tmp_path / "git-with-no-gc"
+    no_gc.write_text(
+        f'#!/bin/sh\nfor arg; do [ "$arg" = gc ] && exit 1; done\nexec {GIT} "$@"\n'
+    )
+    no_gc.chmod(0o755)
+    repo = GitRepo("shop", str(shop.source), "main", CODE_RULES)
+    failing = GitWorkspace(
+        str(shop.root),
+        {"shop": repo},
+        str(no_gc),
+        UV,
+        PATH,
+        lambda wall: AfterEachCommand(wall, lambda _: None),
+    )
+    found = failed(run(failing.discard(ONE)))
+    assert found.kind == "unavailable"
+    assert not Path(handle.folder).exists()
+    # The marker stays, so the discard is not taken as done.
+    assert (shop.root / "walls" / ONE).exists()
+    assert run(shop.workspace.discard(ONE)) is None
     assert list((shop.root / "walls").iterdir()) == []
 
 

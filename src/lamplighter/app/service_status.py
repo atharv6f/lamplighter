@@ -34,7 +34,9 @@ class StatusParts:
     `telegram` is the Telegram channel, `heartbeat` the ping and `health`
     the watch of the programs beside the service, each None when there is
     none. `jobs` is the jobs file as it is read now. `readies` are the
-    lanes' queues, the chat lane's first.
+    lanes' queues, the chat lane's first. `unused_copies` counts the ready
+    copies no open run held at the start, or None until they are
+    counted.
     """
 
     log: EventLog
@@ -49,6 +51,7 @@ class StatusParts:
     heartbeat: HeartbeatWatch | None
     health: HealthWatch | None
     jobs: JobsReading
+    unused_copies: int | None
 
 
 async def status_of(parts: StatusParts, safe_mode: bool, leaves_mac: bool) -> str:
@@ -103,5 +106,6 @@ async def status_of(parts: StatusParts, safe_mode: bool, leaves_mac: bool) -> st
             next_jobs=next_jobs(parts.jobs.in_force, parts.clock.now()),
             jobs_problem=parts.jobs.problem,
             leaves_mac=leaves_mac,
+            unused_copies=parts.unused_copies,
         )
     )

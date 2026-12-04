@@ -51,8 +51,14 @@ def test_the_status_names_the_run_working_in_each_lane() -> None:
         heartbeat=None,
         health=None,
         jobs=NO_JOBS,
+        # Handed on to the text as it was counted at the start.
+        unused_copies=2,
     )
     text = asyncio.run(status_of(parts, safe_mode=False, leaves_mac=False))
+    assert (
+        "At the start, no open run was working in 2 workspaces."
+        " lamplighter code list shows them."
+    ) in text.splitlines()
     working = [line for line in text.splitlines() if line.startswith("Working:")]
     assert [line.split(",")[0] for line in working] == [
         "Working: sess-b",

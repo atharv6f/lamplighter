@@ -8,6 +8,7 @@ from lamplighter.core.event_types import MODEL_REQUEST
 from lamplighter.core.rehearsals import shadow_inbound
 from lamplighter.core.status_text import (
     JOBS_PROBLEM_LINE,
+    NOT_COUNTED_LINE,
     PRIVATE_JOB,
     Asking,
     Health,
@@ -92,6 +93,27 @@ def test_every_line_in_its_order() -> None:
         "Messages from others dropped since the start: 4.",
         "Telegram: another program is reading this bot's messages since 21:02.",
         "Telegram: stopped, Unauthorized.",
+    ]
+
+
+def test_the_copies_no_run_held_at_the_start_are_counted_before_the_spend() -> None:
+    one = status_text(dataclasses.replace(FACTS, unused_copies=1)).splitlines()
+    assert one[2:4] == [
+        "At the start, no open run was working in 1 workspace."
+        " lamplighter code list shows it.",
+        "Today (UTC): $1.23 of $3.00, 7 of 100 runs.",
+    ]
+    three = status_text(dataclasses.replace(FACTS, unused_copies=3)).splitlines()
+    assert three[2] == (
+        "At the start, no open run was working in 3 workspaces."
+        " lamplighter code list shows them."
+    )
+    none = status_text(dataclasses.replace(FACTS, unused_copies=0)).splitlines()
+    assert none[2].startswith("Today (UTC):")
+    not_yet = status_text(dataclasses.replace(FACTS, unused_copies=None)).splitlines()
+    assert not_yet[2:4] == [
+        NOT_COUNTED_LINE,
+        "Today (UTC): $1.23 of $3.00, 7 of 100 runs.",
     ]
 
 

@@ -33,6 +33,7 @@ from lamplighter.app.chat import (
 from lamplighter.app.child_tools import ChildToolsMap
 from lamplighter.app.coding_parts import CodingBuild, CopyTooling, CopyToolings
 from lamplighter.app.config import Config, Place
+from lamplighter.app.copies_at_start import finish_discards, log_unused
 from lamplighter.app.health_watch import HealthWatch
 from lamplighter.app.heartbeat_file import last_alive
 from lamplighter.app.heartbeat_watch import HeartbeatWatch
@@ -386,6 +387,10 @@ class _Service:
         # Set once the workers have noted the runs a kill left open, which
         # hold their copies from before this start. Never set in safe mode.
         self._open_runs_noted = False
+        # Ready copies no open run held at the start, for the status, or
+        # None from when the step that counts them is begun until it ends.
+        # Safe mode begins none, and says nothing of the copies.
+        self._unused_copies: int | None = 0
         # Made at the start, when it is known whether it is in safe mode.
         self._link: TerminalLink | None = None
         self._safe = False
@@ -479,6 +484,30 @@ class _Service:
             discard=self._answer_discard,
             copy_for=self._copy_for,
         )
+
+    def _copies_begun(self, workers: WorkerLanes) -> asyncio.Task[None]:
+        self._unused_copies = None
+        return asyncio.ensure_future(self._copies_counted(workers))
+
+    async def _copies_counted(self, workers: WorkerLanes) -> None:
+        # In the coding lane between its turns, as every write in a copy
+        # is, so no turn works in a copy as it goes and the holders are
+        # read as they are then. The rest of the service runs meanwhile.
+        counted = partial(self._copies_at_start, workers)
+        self._unused_copies = await workers.code.between_turns(counted)
+
+    async def _copies_at_start(self, workers: WorkerLanes) -> int | None:
+        # The count of ready copies no open run holds, or None when the
+        # copies could not be read.
+        coding = self._coding
+        if isinstance(coding, NoCoding):
+            return 0
+        infos = await coding.workspace.workspaces()
+        if isinstance(infos, Failure):
+            _log.warning("The workspaces could not be read at start: %s", infos.message)
+            return None
+        await finish_discards(coding.workspace, infos)
+        return log_unused(infos, workers.holders())
 
     def _holders(self) -> dict[str, str] | None:
         # Each copy an open run holds, with its session, or None while that
@@ -787,6 +816,10 @@ class _Service:
         tasks: dict[str, asyncio.Task[Failure | None]] = {
             "sender": asyncio.ensure_future(self._sender.run()),
             "chat worker": asyncio.ensure_future(_failure_of(workers.chat.run())),
+            # Begun before the coding lane's worker, so it takes the lane
+            # first: the copies are seen to before any coding turn, as a
+            # turn a kill cut off may wait long on its model.
+            "copies": self._copies_begun(workers),
             "coding worker": asyncio.ensure_future(_failure_of(workers.code.run())),
             "projector": asyncio.ensure_future(_projecting(projector, parts.clock)),
             "socket": asyncio.ensure_future(_failure_of(link.until_failed())),
@@ -901,6 +934,7 @@ class _Service:
                 heartbeat=self._heartbeat,
                 health=self._health,
                 jobs=self._jobs.reading,
+                unused_copies=self._unused_copies,
             ),
             safe,
             leaves_mac,
@@ -970,7 +1004,10 @@ class _Service:
         # workers end.
         if self._link is not None:
             await self._link.end_asks_between_turns()
-        await _cancel((tasks["chat worker"], tasks["coding worker"]), clock)
+        # The copies' start step waits for the coding lane, so it ends with
+        # it; a discard it cut off is finished at the next start.
+        workers = (tasks["chat worker"], tasks["coding worker"], tasks["copies"])
+        await _cancel(workers, clock)
         _kill_all(self._toolings)
         self._sender.stop()
         sender = tasks["sender"]

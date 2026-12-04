@@ -261,6 +261,11 @@ class GitWorkspace:
                 return record or _unknown(workspace_id)
             if record.state == "ready":
                 self._write(replace(record, state="discarded"))
+            elif not os.path.lexists(self._marker(workspace_id)):
+                # The wall's marker goes last, once the gc is done, so with
+                # no marker there is nothing more to do. The service asks
+                # again for every discarded copy at each start.
+                return None
             executor = self._executors.pop(workspace_id, None)
             if executor is not None:
                 executor.kill_all()
@@ -866,14 +871,19 @@ class GitWorkspace:
             )
         if isinstance(deleted, Failure):
             return deleted
-        removed = self._remove_folders(workspace_id)
+        removed = self._remove_copy_folders(workspace_id)
         if removed is not None:
             return removed
         # Git's own grace for loose objects: a save taken in and not yet
-        # named, or a push's commit, must not vanish.
+        # named, or a push's commit, must not vanish. The stage runs no gc
+        # of its own, so this one is the only one.
         async with held(self._stage_lock(repo)):
             cleaned = await self._run(stage, "gc", "--quiet")
-        return cleaned if isinstance(cleaned, Failure) else None
+        if isinstance(cleaned, Failure):
+            return cleaned
+        # Last, so a marker left means a step a kill or a failure cut off.
+        self._remove_wall_files(workspace_id)
+        return None
 
     async def _mark(
         self, workspace_id: str, marked: Callable[[_Record], _Record]
@@ -917,17 +927,25 @@ class GitWorkspace:
         return str(self._root / "records" / f"{workspace_id}.lock")
 
     def _remove_folders(self, workspace_id: str) -> Failure | None:
+        removed = self._remove_copy_folders(workspace_id)
+        if removed is None:
+            self._remove_wall_files(workspace_id)
+        return removed
+
+    def _remove_copy_folders(self, workspace_id: str) -> Failure | None:
         for kind, place in zip(
             ("copy", "scratch"), self._folders(workspace_id), strict=True
         ):
             removed = self._set_aside_and_remove(place, f"{kind}-{workspace_id}")
             if removed is not None:
                 return removed
-        # The marker, and the profiles a wall wrote beside it.
-        walls = self._root / "walls"
-        for path in [walls / workspace_id, *walls.glob(f"{workspace_id}.*")]:
-            path.unlink(missing_ok=True)
         return None
+
+    def _remove_wall_files(self, workspace_id: str) -> None:
+        # The profiles a wall wrote beside the marker, then the marker.
+        walls = self._root / "walls"
+        for path in [*walls.glob(f"{workspace_id}.*"), walls / workspace_id]:
+            path.unlink(missing_ok=True)
 
     def _set_aside_and_remove(self, place: str, name: str) -> Failure | None:
         """Move a folder of the copy out of every wall's reach, then remove it.
