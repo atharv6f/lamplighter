@@ -1599,6 +1599,7 @@ def copy_tooling(
             handle.workspace_id,
             rules[handle.repo],
             config.tools.output_cap_chars,
+            None,
         )
         tooling = Tooling(JoinedTools(built, tests), executor, undoer)
         return CopyTooling(tooling, close, built.is_writing)

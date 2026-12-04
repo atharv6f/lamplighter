@@ -58,7 +58,7 @@ class Scene:
         handle = copy_of(self.workspace)
         self.runner = InMemoryTestRunner(self.ran)
         self.jobs: list[TestJob] = []
-        tools = kind(self.workspace, self.runner, ONE, CODE_RULES, 30_000)
+        tools = kind(self.workspace, self.runner, ONE, CODE_RULES, 30_000, None)
         tests = ToolCallPart(id="t1", name="run_tests", arguments={})
         model = ModelByRequest(in_order(asks(tests), DONE))
         self.loop: Loop = in_memory(model, tools=tools)

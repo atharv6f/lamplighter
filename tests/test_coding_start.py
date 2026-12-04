@@ -1334,7 +1334,7 @@ def test_a_run_its_copy_turned_away_names_the_tests_on_its_last_save(
     workspace = FailingWorkspace(tmp_path / "copies", [], clock)
     report = PASSED
     coding = CodingTools(
-        workspace, InMemoryTestRunner(lambda job: report), ONE, CODE_RULES, 30_000
+        workspace, InMemoryTestRunner(lambda job: report), ONE, CODE_RULES, 30_000, None
     )
     tools = JoinedTools(WorldTools(MadeUpWorld(texts={}), clock), coding)
     tests = ToolCallPart(id="t1", name="run_tests", arguments={})

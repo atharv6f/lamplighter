@@ -35,7 +35,9 @@ class Copy:
             made(run(self.workspace.create("w1", code_request(), NOW))).folder
         )
         self.runner = InMemoryTestRunner(lambda job: report)
-        self.tools = CodingTools(self.workspace, self.runner, "w1", CODE_RULES, 30_000)
+        self.tools = CodingTools(
+            self.workspace, self.runner, "w1", CODE_RULES, 30_000, None
+        )
 
     def write(self, path: str, text: str) -> None:
         (self.folder / path).parent.mkdir(parents=True, exist_ok=True)
@@ -131,7 +133,7 @@ def test_a_copy_never_saved_has_nothing_to_test(tmp_path: Path) -> None:
 
 def test_a_copy_the_workspace_does_not_know_is_its_failure(tmp_path: Path) -> None:
     copy = Copy(tmp_path, PASSED)
-    tools = CodingTools(copy.workspace, copy.runner, "w2", CODE_RULES, 30_000)
+    tools = CodingTools(copy.workspace, copy.runner, "w2", CODE_RULES, 30_000, None)
     result = run(tools.call("run_tests", {}))
     assert isinstance(result, Failure)
     assert result.kind == "conflict"

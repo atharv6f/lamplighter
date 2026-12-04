@@ -177,6 +177,7 @@ class InMemoryWorkspace:
             return _refused(problem)
         commit = _commit_of(files)
         self._commits[commit] = files
+        self._stage.saves.add((record.handle.repo, commit))
         record.last_save, record.last_problem = commit, None
         return _change(self._commits[record.handle.base], files, commit)
 

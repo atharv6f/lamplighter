@@ -447,7 +447,7 @@ def ran_in_copy(
     workspace = InMemoryWorkspace(folder, REPOS, {"shop": CODE_RULES})
     handle = copy_of(workspace)
     runner = InMemoryTestRunner(report_of)
-    tools = CodingTools(workspace, runner, ONE, CODE_RULES, 30_000)
+    tools = CodingTools(workspace, runner, ONE, CODE_RULES, 30_000, None)
     tests = ToolCallPart(id="t1", name="run_tests", arguments={})
     loop = in_memory(ModelByRequest(in_order(asks(tests), DONE)), tools=tools)
     spec = dataclasses.replace(in_copy(handle), tests=CODE_RULES)
@@ -508,7 +508,7 @@ def test_a_run_the_model_step_ends_names_the_tests_on_its_save(
     workspace = InMemoryWorkspace(tmp_path, REPOS, {"shop": CODE_RULES})
     handle = copy_of(workspace)
     tools = CodingTools(
-        workspace, InMemoryTestRunner(lambda job: PASSED), ONE, CODE_RULES, 30_000
+        workspace, InMemoryTestRunner(lambda job: PASSED), ONE, CODE_RULES, 30_000, None
     )
     tests = ToolCallPart(id="t1", name="run_tests", arguments={})
     broken = Failure(kind="invalid_input", effect="none", message="Bad.", source="m")

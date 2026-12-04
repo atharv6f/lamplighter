@@ -39,9 +39,11 @@ class InMemoryRepoRemote:
     Git's stage holds a fork's head only once its pull is fetched, so a
     test fetches a fork's pull before it pushes that head. A commit made
     for a push is named from its snapshot, message and author, and can
-    be pushed too. A made-up branch's commit is subject `The <branch>
-    branch`, by `A made-up author`, as the made-up remotes of the tests
-    name theirs, and counts as one commit when the remote lacks it.
+    be pushed too; its snapshot is a made-up branch's tip or a save the
+    fake workspace kept on the shared stage. A made-up branch's commit is
+    subject `The <branch> branch`, by `A made-up author`, as the made-up
+    remotes of the tests name theirs, and counts as one commit when the
+    remote lacks it.
     """
 
     def __init__(
@@ -128,7 +130,8 @@ class InMemoryRepoRemote:
         made_up = self._repos.get(repo)
         if made_up is None:
             return _invalid(f"No repository is named {repo}.")
-        if snapshot not in self._held(made_up):
+        saved = {commit for name, commit in self._stage.saves if name == repo}
+        if snapshot not in {*self._held(made_up), *saved}:
             return _invalid(f"The stage of {repo} has no commit {snapshot!r}.")
         if author_parts(author) is None:
             return _invalid(f"{author!r} is not 'Name <address>'.")
