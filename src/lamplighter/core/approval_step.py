@@ -14,6 +14,7 @@ from datetime import timedelta
 
 from lamplighter.core import harness_texts
 from lamplighter.core.action import action_for
+from lamplighter.core.button_answers import code_reason_of
 from lamplighter.core.effect_step import run_change
 from lamplighter.core.event_types import (
     APPROVAL_ANSWERED,
@@ -45,6 +46,7 @@ from lamplighter.core.run_view import OpenCall, Request, RunView
 from lamplighter.core.tool_step import harness_result, run_call, warned_if_repeated
 from lamplighter.ports import (
     Action,
+    ApprovalAsk,
     Failure,
     JsonObject,
     NewEvent,
@@ -198,6 +200,8 @@ async def ask(
     now = deps.clock.now()
     at = utc_text(now)
     approval_id = deps.ids.new_id()
+    # A page the session read may have chosen what this call sends.
+    steered = action.outward and view.tainted
     asked: JsonObject = {
         "reply_seq": call.reply_seq,
         "call_index": call.place,
@@ -208,13 +212,14 @@ async def ask(
         "expires_at": utc_text(now + timedelta(milliseconds=spec.approval_ms)),
         "rule_id": decision.rule_id,
         "reason": decision.reason,
+        "code_reason": code_reason_of(action.action_class, steered),
     }
     batch = [in_run(view, at, APPROVAL_ASKED, asked, cause=call.reply_id)]
     if spec.kind == "trial":
         # Code is not a person: a yes from it to a call a page may have
         # steered would send the page's choice of data off this Mac, whatever
         # rule asked.
-        answer = "no" if action.outward and view.tainted else "yes"
+        answer = "no" if steered else "yes"
         answered: JsonObject = {
             "approval_id": approval_id,
             "answer": answer,
@@ -236,12 +241,23 @@ async def ask(
 async def enqueue_question(
     session_id: str, request: Request, deps: Deps
 ) -> Outbound | Failure:
-    """Put the question in the outbox, under the id of its request. Again is a no-op."""
+    """Put the question in the outbox, under the id of its request. Again is a no-op.
+
+    It goes with what a channel with buttons shows. A channel without
+    them shows its text, which takes a typed yes or no.
+    """
+    ask = ApprovalAsk(
+        approval_id=request.approval_id,
+        summary=request.summary,
+        code_reason=request.code_reason,
+        expires_at=request.expires_at,
+    )
     question = Outbound(
         out_id=out_id_for(session_id, request.seq),
         session_id=session_id,
-        kind="notice",
+        kind="approval_request",
         text=question_text(request.summary, request.expires_at),
+        approval=ask,
     )
     queued = await deps.outbox.enqueue(question)
     return queued if isinstance(queued, Failure) else question

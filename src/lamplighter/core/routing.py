@@ -32,28 +32,26 @@ async def finish_routing(
     return None
 
 
-async def drop_stops(
+async def use_up_with_no_run(
     session_id: str,
     view: RunView,
-    stops: Sequence[InboxEntry],
+    rows: Sequence[InboxEntry],
     new_session: bool,
     deps: Deps,
 ) -> Failure | None:
-    """Use up stops that came with no run to stop.
+    """Use up rows that came with no run open: stops, or a press.
 
-    A new session gets its `session_started` first, so each stop has a seq
+    A new session gets its `session_started` first, so each row has a seq
     to be routed to.
     """
     seq = view.last_seq
     if new_session:
-        started = _session_started(stops[0].inbound, utc_text(deps.clock.now()))
+        started = _session_started(rows[0].inbound, utc_text(deps.clock.now()))
         saved = await deps.log.append(session_id, (started,), view.last_seq)
         if isinstance(saved, Failure):
             return saved
         seq = saved
-    return await finish_routing(
-        session_id, [(stop.inbox_id, seq) for stop in stops], deps
-    )
+    return await finish_routing(session_id, [(row.inbox_id, seq) for row in rows], deps)
 
 
 async def start_run(
