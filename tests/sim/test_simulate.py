@@ -7,26 +7,24 @@ to look at; the drawn ones are the stretches the seeds give.
 
 import dataclasses
 import shutil
-import tempfile
-from collections.abc import Iterator
 from datetime import timedelta
 from pathlib import Path
 
 import pytest
 
-from lamplighter.ports import Event, JsonObject
+from lamplighter.ports import Event
 from tests.invariants import Saved, of, open_jobs
 from tests.service_table.scripted_terminal import Frame
 from tests.service_table.world import open_now
-from tests.sim import simulate
+from tests.sim import service_parts, simulate
 from tests.sim.clock import START
+from tests.sim.made_up_stretches import HOUR_S, asking, new_root
 from tests.sim.outside import Outside, is_quiet, new_outside
 from tests.sim.simulate import LOOK_S, run_calm, stretch_problems
 from tests.sim.stretch import (
-    Answer,
+    CI_SEEDS,
     Call,
     Message,
-    Place,
     Stretch,
     StretchJob,
     Turn,
@@ -35,73 +33,9 @@ from tests.sim.stretch import (
 from tests.sim.you_at_terminal import Typed
 from tests.store_reading import read_saved
 
-HOUR_S = 3600.0
-# The drawn stretches the simulation's CI job runs, by seed from 0.
-DRAWN = 10
 # Pacific/Auckland is 13 hours ahead in March, so this is half an hour
 # after the stretch's start.
 SOON_THERE = "13:30"
-
-
-@pytest.fixture
-def root() -> Iterator[Path]:
-    """Give an empty folder for a stretch's store."""
-    folder = _new_root()
-    yield folder
-    shutil.rmtree(folder)
-
-
-def _new_root() -> Path:
-    # In memory where the system has a folder there: the service syncs its
-    # heartbeat file at each tick, every 15 seconds, and on a disk those
-    # syncs took a third of a stretch's time.
-    shm = Path("/dev/shm")
-    return Path(tempfile.mkdtemp(prefix="ll", dir=shm if shm.is_dir() else None))
-
-
-def _asking(
-    answers: list[tuple[Place, str, Answer]], jobs: tuple[StretchJob, ...] = ()
-) -> Stretch:
-    # One message every two hours, each with one call asked about and the
-    # answer you give, then the last word at each place.
-    messages: list[Message] = []
-    turns: list[Turn] = []
-    for number, (place, tool, answer) in enumerate(answers, start=1):
-        tag = f"m{number}"
-        text = f"[{tag}] A made-up message, number {number}."
-        messages.append(Message(place, number * 2 * HOUR_S, "say", text))
-        call = Call(f"call-{number}", tool, _arguments(tool, number), answer)
-        turns.append(Turn(tag, ((call,),), f"[{tag}] A made-up answer."))
-    end = (len(answers) + 2) * 2 * HOUR_S
-    used = {place for place, _, _ in answers}
-    places: list[Place] = (
-        ["telegram", "terminal"] if "terminal" in used else ["telegram"]
-    )
-    barrier = tuple(
-        Message(place, end, "say", f"[last-{place}] A made-up last word.")
-        for place in places
-    )
-    turns += [Turn(f"last-{p}", (), f"[last-{p}] A made-up answer.") for p in places]
-    turns += [Turn(job.job_id, (), f"[{job.job_id}] A made-up answer.") for job in jobs]
-    return Stretch(
-        seed=1,
-        days=0,
-        zone="Pacific/Auckland",
-        terminal_chats="terminal" in places,
-        messages=tuple(messages),
-        jobs=jobs,
-        turns=tuple(turns),
-        barrier=barrier,
-    )
-
-
-def _arguments(tool: str, number: int) -> JsonObject:
-    arguments: dict[str, JsonObject] = {
-        "book": {"slot": f"slot-{number}"},
-        "launch": {"what": f"thing-{number}"},
-        "post": {"to": f"friend-{number}", "text": f"Made-up post {number}."},
-    }
-    return arguments[tool]
 
 
 def _played(stretch: Stretch, root: Path) -> Outside:
@@ -133,7 +67,7 @@ def _message(stretch: Stretch, number: int) -> str:
 
 
 def test_you_answer_each_question_on_telegram_as_drawn(root: Path) -> None:
-    stretch = _asking(
+    stretch = asking(
         [
             ("telegram", "book", "yes"),
             ("telegram", "book", "no"),
@@ -162,7 +96,7 @@ def test_you_answer_each_question_on_telegram_as_drawn(root: Path) -> None:
 
 
 def test_a_question_that_needs_its_code_gets_the_code(root: Path) -> None:
-    stretch = _asking([("telegram", "launch", "yes")])
+    stretch = asking([("telegram", "launch", "yes")])
     outside = _played(stretch, root)
     [asked] = of(outside.saved().every_event(), "approval_asked")
     assert asked.payload["code_reason"] is not None
@@ -170,7 +104,7 @@ def test_a_question_that_needs_its_code_gets_the_code(root: Path) -> None:
 
 
 def test_you_answer_each_question_at_the_terminal_as_drawn(root: Path) -> None:
-    stretch = _asking(
+    stretch = asking(
         [
             ("terminal", "book", "yes"),
             ("terminal", "book", "no"),
@@ -205,7 +139,7 @@ def test_a_private_job_s_reply_is_read_at_the_terminal(root: Path) -> None:
         check=None,
         brief="[job-1] A made-up chore, number 1.",
     )
-    stretch = _asking([("telegram", "book", "yes")], jobs=(job,))
+    stretch = asking([("telegram", "book", "yes")], jobs=(job,))
     outside = _played(stretch, root)
     [row] = outside.saved().occurrences
     assert row.state == "ok"
@@ -226,7 +160,7 @@ def test_the_open_jobs_at_a_tick_are_read_from_its_unsettled_rows(
         looks.append((unsettled, open_jobs(read_saved(store))))
         return unsettled
 
-    monkeypatch.setattr(simulate, "open_now", both)
+    monkeypatch.setattr(service_parts, "open_now", both)
     job = StretchJob(
         job_id="job-1",
         every_minutes=30,
@@ -236,7 +170,7 @@ def test_the_open_jobs_at_a_tick_are_read_from_its_unsettled_rows(
         check=None,
         brief="[job-1] A made-up chore, number 1.",
     )
-    _played(_asking([("telegram", "book", "yes")], jobs=(job,)), root)
+    _played(asking([("telegram", "book", "yes")], jobs=(job,)), root)
     assert [whole for _, whole in looks] == [unsettled for unsettled, _ in looks]
     assert any(unsettled for unsettled, _ in looks)
 
@@ -272,8 +206,8 @@ def test_the_drawn_stretches_run_calm_with_no_rule_broken(
     # `--part`, as it splits the crash tables' cells.
     index, count = (int(n) for n in str(request.config.getoption("--part")).split("/"))
     wrong: list[str] = []
-    for seed in range(index, DRAWN, count):
-        root = _new_root()
+    for seed in range(index, CI_SEEDS, count):
+        root = new_root()
         outside = new_outside(draw_stretch(seed), root)
         run_calm(outside)
         wrong += [f"seed {seed}: {line}" for line in stretch_problems(outside)]
@@ -284,7 +218,7 @@ def test_the_drawn_stretches_run_calm_with_no_rule_broken(
 def test_a_failure_of_yours_at_telegram_is_a_problem(root: Path) -> None:
     # Your answer is looked up by the stretch's call, which a stretch with
     # no turns lacks, so you fail inside Telegram's answer to the service.
-    stretch = _asking([("telegram", "book", "yes")])
+    stretch = asking([("telegram", "book", "yes")])
     outside = new_outside(stretch, root)
     outside.stretch = dataclasses.replace(stretch, turns=())
     run_calm(outside)
@@ -295,7 +229,7 @@ def test_a_failure_of_yours_at_telegram_is_a_problem(root: Path) -> None:
 
 
 def test_a_failure_of_yours_at_the_terminal_is_a_problem(root: Path) -> None:
-    stretch = _asking([("terminal", "book", "yes")])
+    stretch = asking([("terminal", "book", "yes")])
     outside = new_outside(stretch, root)
 
     def fails(session: str, frame: Frame) -> list[Typed]:
@@ -309,7 +243,7 @@ def test_a_failure_of_yours_at_the_terminal_is_a_problem(root: Path) -> None:
 
 
 def test_a_run_that_never_went_quiet_is_a_problem(root: Path) -> None:
-    outside = _played(_asking([("telegram", "book", "yes")]), root)
+    outside = _played(asking([("telegram", "book", "yes")]), root)
     outside.quiet_at = None
     assert stretch_problems(outside) == ["went_quiet: work was left at the deadline"]
 
@@ -321,7 +255,7 @@ def test_a_run_past_its_deadline_is_stopped(
         return False
 
     monkeypatch.setattr(simulate, "is_quiet", never_quiet)
-    stretch = _asking([("telegram", "book", "yes")])
+    stretch = asking([("telegram", "book", "yes")])
     outside = new_outside(stretch, root)
     run_calm(outside)
     # Six hours after your last message, which comes after the question's
@@ -339,7 +273,7 @@ def test_a_failure_of_the_look_for_quiet_stops_the_run(
         raise LookupError("a made-up failure")
 
     monkeypatch.setattr(simulate, "is_quiet", fails)
-    outside = new_outside(_asking([("telegram", "book", "yes")]), root)
+    outside = new_outside(asking([("telegram", "book", "yes")]), root)
     run_calm(outside)
     assert (
         "outside: the look for quiet failed: LookupError('a made-up failure')"
@@ -366,7 +300,7 @@ def test_a_question_left_open_holds_the_run_until_it_closes(root: Path) -> None:
 
 
 def test_a_line_left_to_type_is_not_quiet(root: Path) -> None:
-    outside = _played(_asking([("telegram", "book", "yes")]), root)
+    outside = _played(asking([("telegram", "book", "yes")]), root)
     assert is_quiet(outside)
     outside.you.add([outside.you.line(outside.clock.now(), None, "Made up.")])
     assert not is_quiet(outside)
