@@ -1,6 +1,7 @@
-"""One call of git outside a wall: its environment, its options and its result.
+"""One call of the stage's git, outside a wall: its environment, options and result.
 
-No other file makes a call of git outside a wall. Every call reads no config but
+The git workspace and the repository remote both run git on the stage,
+and nothing else makes a call of git outside a wall. Every call reads no config but
 the repository's own, runs no hook, no fsmonitor and no attribute file,
 and reaches only paths on this Mac.
 """
@@ -38,9 +39,13 @@ SECONDS = 300
 class StageGit:
     """Runs git with a fixed environment and fixed options. Not a port."""
 
-    def __init__(self, git: str, home: str, path: str) -> None:
-        """Run the git at `git`, with `home` as HOME and `path` as PATH."""
+    def __init__(self, git: str, home: str, path: str, source: str) -> None:
+        """Run the git at `git`, with `home` as HOME and `path` as PATH.
+
+        `source` names the adapter that runs it, in each failure.
+        """
         self._git = git
+        self.source = source
         self._env = {
             "GIT_CONFIG_NOSYSTEM": "1",
             "GIT_CONFIG_GLOBAL": "/dev/null",
@@ -75,5 +80,5 @@ class StageGit:
             SECONDS,
             f"git {args[0]}",
             stdin=stdin,
-            source="GitWorkspace",
+            source=self.source,
         )

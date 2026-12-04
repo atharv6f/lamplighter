@@ -17,11 +17,13 @@ from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from pathlib import Path
 
+from lamplighter.adapters.durable_files import sync_folder, write_durably
 from lamplighter.adapters.file_lock import held
 from lamplighter.adapters.git_workspace import uv_env
 from lamplighter.adapters.git_workspace.command_end import ended
-from lamplighter.adapters.git_workspace.stage_git import OPTIONS, ProcessEnd, StageGit
 from lamplighter.adapters.remove_tree import remove_tree
+from lamplighter.adapters.stage import make_stage, stage_lock, stage_path
+from lamplighter.adapters.stage_git import OPTIONS, ProcessEnd, StageGit
 from lamplighter.adapters.uv_offline import cache_lock, clone, sync_command
 from lamplighter.adapters.wall_files import Unread, read_regular
 from lamplighter.ports import (
@@ -143,7 +145,7 @@ class GitWorkspace:
         self._git_program = git
         self._uv = uv
         self._path = path
-        self._git = StageGit(git, str(self._root / "home-git"), path)
+        self._git = StageGit(git, str(self._root / "home-git"), path, _SOURCE)
         self._walls = walls
         self._processes = processes
         self._executors: dict[str, Executor] = {}
@@ -414,7 +416,7 @@ class GitWorkspace:
     async def _refresh(self, repo: GitRepo) -> None | Failure:
         stage = self._stage(repo.name)
         if not os.path.isdir(stage):
-            started = await self._init_stage(stage)
+            started = await make_stage(self._git, stage)
             if started is not None:
                 return started
         fetched = await self._run(
@@ -428,25 +430,6 @@ class GitWorkspace:
             "+refs/remotes/*:refs/source/remotes/*",
         )
         return fetched if isinstance(fetched, Failure) else None
-
-    async def _init_stage(self, stage: str) -> Failure | None:
-        """Make the stage beside its place and move it in, so a kill leaves none."""
-        part = f"{stage}.part"
-        if not remove_tree(part):
-            return _unavailable(f"The folder {part} could not be removed.")
-        started = await self._run(part, "init", "-q", "--bare", part)
-        if isinstance(started, Failure):
-            return started
-        # Only these keys, so nothing git or you add by default is in it.
-        _write_durably(
-            os.path.join(part, "config"),
-            b"[core]\n\trepositoryformatversion = 0\n\tbare = true\n"
-            b"[uploadpack]\n\tallowAnySHA1InWant = true\n"
-            b"[gc]\n\tauto = 0\n",
-        )
-        os.rename(part, stage)
-        _sync_folder(os.path.dirname(stage))
-        return None
 
     async def _resolve_base(self, repo: GitRepo, base: str | None) -> str | Failure:
         stage = self._stage(repo.name)
@@ -1010,12 +993,12 @@ class GitWorkspace:
         return str(self._root / "walls" / workspace_id)
 
     def _stage(self, repo: str) -> str:
-        return str(self._root / "repos" / f"{repo}.git")
+        return stage_path(str(self._root), repo)
 
     # A workspace's lock is always taken before its stage's, never the other
     # way, so two writers cannot each hold one and wait for the other.
     def _stage_lock(self, repo: str) -> str:
-        return str(self._root / "repos" / f"{repo}.lock")
+        return stage_lock(str(self._root), repo)
 
     def _lock_of(self, workspace_id: str) -> str:
         return str(self._root / "records" / f"{workspace_id}.lock")
@@ -1115,9 +1098,9 @@ class GitWorkspace:
         data = json.dumps(_record_json(record), sort_keys=True).encode()
         # A new file and a rename, each made durable, so a kill leaves the
         # old record or the new one and never half of one.
-        _write_durably(str(part), data)
+        write_durably(str(part), data)
         os.replace(part, path)
-        _sync_folder(str(records))
+        sync_folder(str(records))
 
     async def _run(
         self, git_dir: str, *args: str, stdin: bytes | None = None
@@ -1142,22 +1125,6 @@ def _command(argv: Sequence[str], cwd: str, env: Mapping[str, str]) -> Command:
         wall_ms=_SAVE_MS,
         capture_bytes=_CAPTURE,
     )
-
-
-def _write_durably(path: str, data: bytes) -> None:
-    with open(path, "wb") as written:
-        written.write(data)
-        written.flush()
-        os.fsync(written.fileno())
-
-
-def _sync_folder(path: str) -> None:
-    """Make a rename in the folder durable, so a power cut cannot undo it."""
-    folder = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
-    try:
-        os.fsync(folder)
-    finally:
-        os.close(folder)
 
 
 def _megabytes(size: int) -> int:
