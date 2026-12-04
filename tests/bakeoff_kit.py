@@ -37,7 +37,7 @@ from tests.ladder_kit import SteeredHealth
 from tests.model_samples import PROFILE
 from tests.run_history import call
 from tests.settings_text import GOOD, LOCAL, with_local
-from tests.test_bakeoff_wire import Handler, body_of, counting
+from tests.test_bakeoff_wire import Handler, body_of, counting, json_only
 from tests.test_capture_set import REBUILD, made_up
 from tests.test_memory_watch import Readings, YieldingClock
 
@@ -156,6 +156,25 @@ class AnsweringModel:
         return self.count
 
 
+class MovingCheckout:
+    """A footprint reader that moves the checkout to a new commit at its first read.
+
+    It stands for someone checking out other code while a long measure runs.
+    """
+
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        self.moved = False
+
+    def __call__(self) -> int | None:
+        if not self.moved:
+            (self.root / "moved.txt").write_text("Made up.\n")
+            git(self.root, "add", "-A")
+            git(self.root, "commit", "-q", "-m", "Move the checkout")
+            self.moved = True
+        return 20 * GB
+
+
 def made_up_server(schema_reply: str = FITS) -> Handler:
     """The server's answers to the bake-off's own requests."""
     count = counting()
@@ -196,7 +215,7 @@ class Bakeoff:
         self.awake: list[str] = []
         self.log: EventLog | None = None
         self.log_closed = 0
-        self.chat_ids: frozenset[str] = frozenset()
+        self.chat_ids: frozenset[str] | Failure = frozenset()
 
     def parts(self) -> BakeoffParts:
         return BakeoffParts(
@@ -233,7 +252,7 @@ class Bakeoff:
         return self.log, close
 
     def http(self) -> httpx.AsyncClient:
-        return httpx.AsyncClient(transport=httpx.MockTransport(self.server))
+        return httpx.AsyncClient(transport=httpx.MockTransport(json_only(self.server)))
 
     def footprint_of(self, port: int) -> Callable[[], int | None] | Failure:
         self.ports.append(port)

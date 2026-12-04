@@ -27,7 +27,7 @@ dev = [
 
 [tool.ruff]
 # A task's files are data for the bench, and some are broken on purpose.
-extend-exclude = ["bench/tasks"]
+extend-exclude = ["bench/tasks", "bench/tiers"]
 
 [tool.ruff.lint]
 # E, F, UP, B, SIM and I are the set Ruff's own docs suggest as a start.

@@ -7,9 +7,14 @@ tests/stores/version_2_routes.sql,
 tests/stores/version_2_context.sql,
 tests/stores/version_2_flags.sql,
 tests/stores/version_2_decisions.sql,
+tests/stores/version_2_built_under.sql,
+tests/stores/version_2_decisions_and_built_under.sql,
 tests/stores/version_3_verdicts.sql,
-tests/stores/version_4_stamps.sql and
-tests/stores/version_5_verdicts_and_stamps.sql were each made once, by running
+tests/stores/version_4_stamps.sql,
+tests/stores/version_4_stamps_and_built_under.sql,
+tests/stores/version_5_verdicts_and_stamps.sql and
+tests/stores/version_6_verdicts_stamps_and_built_under.sql were each made
+once, by running
 these chats through the loop of their day on the SQLite adapters and
 dumping the file as SQL. The text files are never edited, and these chats
 are not changed. The test compares the newest file with what the in-memory

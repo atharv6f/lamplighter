@@ -1,5 +1,6 @@
 """`bench tasks`, `check`, `plan`, `ledger` and `show` on the two fakes."""
 
+import argparse
 import asyncio
 import dataclasses
 import json
@@ -9,6 +10,8 @@ from pathlib import Path
 import pytest
 
 from lamplighter.app.bench_commands import (
+    add_bench_parts,
+    bench_command,
     check_tasks,
     correct_row,
     list_tasks,
@@ -21,7 +24,7 @@ from lamplighter.app.bench_parts import AS_ROOT, NO_CHECKOUT, NOT_CLEAN
 from lamplighter.app.bench_run import run_experiment, run_loose
 from lamplighter.app.bench_show import MOST_RESULT_CHARS
 from lamplighter.app.main import main
-from lamplighter.app.task_files import task_files
+from lamplighter.app.task_files import GATE, TASK_SETS, task_files
 from lamplighter.bench import (
     HARNESS,
     ConfigLadder,
@@ -42,7 +45,7 @@ from lamplighter.ports import (
     row_text,
 )
 from tests.bench.test_run_set import PLAN, built_run_set, whole_trials
-from tests.bench_kit import HARBOR_VERSION, RULE, USER, Bench, git
+from tests.bench_kit import HARBOR_VERSION, HARD_TASKS, RULE, USER, Bench, git
 from tests.ledger_kit import audited, bakeoff_candidate, bakeoff_rule, planted
 from tests.test_bench_trial import quick_settings
 
@@ -85,12 +88,12 @@ def _commit(bench: Bench, path: str, text: str) -> None:
 def test_tasks_lists_each_task_with_its_group_and_side_and_the_hash(
     bench: Bench,
 ) -> None:
-    assert list_tasks(bench.parts()) == 0
+    assert list_tasks(bench.parts(), GATE) == 0
     lines = bench.out.getvalue().splitlines()
     side = "dev" if "code-one" in _dev(bench) else "held_out"
     assert lines[0] == f"code-one  code  {side}"
     assert len(lines) == 13
-    files = task_files(bench.root)
+    files = task_files(bench.root, GATE)
     assert isinstance(files, list)
     assert lines[-1] == f"task set hash: {task_set_hash(files)}"
     assert bench.said() == ""
@@ -110,7 +113,7 @@ def test_a_split_that_is_not_the_functions_is_a_fault(bench: Bench) -> None:
         f'seed = "{split["seed"]}"\ndev = {json.dumps(dev)}\n'
         f"held_out = {json.dumps(held_out)}\n"
     )
-    assert list_tasks(bench.parts()) == 1
+    assert list_tasks(bench.parts(), GATE) == 1
     assert "bench/split.toml is not what the split function gives" in bench.said()
 
 
@@ -118,14 +121,14 @@ def test_a_task_that_breaks_a_rule_is_a_fault_named_by_its_task(bench: Bench) ->
     (bench.root / "bench" / "tasks" / "code-one" / "instruction.md").write_text(
         "Change /app/settings.ini.\n"
     )
-    assert list_tasks(bench.parts()) == 1
+    assert list_tasks(bench.parts(), GATE) == 1
     assert bench.said().startswith("code-one: instruction.md names /app")
 
 
 def test_a_task_file_that_git_ignores_is_a_fault(bench: Bench) -> None:
     (bench.root / ".gitignore").write_text("*.db\n")
     (bench.root / "bench" / "tasks" / "code-one" / "tests" / "data.db").write_text("")
-    assert list_tasks(bench.parts()) == 1
+    assert list_tasks(bench.parts(), GATE) == 1
     assert (
         "bench/tasks/code-one/tests/data.db is left out by .gitignore" in bench.said()
     )
@@ -152,7 +155,7 @@ def test_a_plan_is_one_row_with_the_rule_tasks_settings_and_code(
     assert body.rule["alpha_permille"] == 50 and len(body.rule_hash) == 64
     assert body.baseline.path == str(bench.baseline.resolve())
     assert len(set(row.config_ids)) == 2
-    files = task_files(bench.root)
+    files = task_files(bench.root, GATE)
     assert isinstance(files, list) and body.task_set_hash == task_set_hash(files)
 
 
@@ -179,7 +182,7 @@ def test_a_second_plan_of_one_name_is_refused(bench: Bench) -> None:
 
 def test_a_plan_named_as_a_loose_run_set_is_refused(bench: Bench) -> None:
     parts = bench.parts()
-    loose = run_loose(parts, NAME, HARNESS, (), bench.baseline, "")
+    loose = run_loose(parts, NAME, HARNESS, (), bench.baseline, "", GATE)
     assert asyncio.run(loose) == 0
     assert _plan(bench) == 1
     assert bench.said() == f"The name {NAME} is taken.\n"
@@ -241,8 +244,8 @@ def test_the_ledger_prints_one_line_per_row(bench: Bench) -> None:
         "decision",
     ]
     assert lines[2].endswith(
-        "6 passed, 0 failed, 0 infra, of 6 trials; ladders default frontier;"
-        " 0 escalated"
+        "6 passed, 0 failed, 0 infra, of 6 trials;"
+        " ladders private local, default frontier; 0 escalated"
     )
 
 
@@ -328,13 +331,39 @@ def test_a_correction_is_a_row_about_another(bench: Bench) -> None:
     assert len(bench.rows()) == 2
 
 
+def test_tasks_lists_a_tier_all_on_the_dev_side_with_no_split_file(
+    bench: Bench,
+) -> None:
+    assert list_tasks(bench.parts(), TASK_SETS["hard"]) == 0
+    lines = bench.out.getvalue().splitlines()
+    assert lines[:2] == [f"{name}  files  dev" for name in HARD_TASKS]
+    files = task_files(bench.root, TASK_SETS["hard"])
+    assert isinstance(files, list)
+    assert {f.path.split("/")[3] for f in files} == set(HARD_TASKS)
+    assert lines[-1] == f"task set hash: {task_set_hash(files)}"
+    assert bench.errors.getvalue() == ""
+
+
+def test_an_empty_tier_is_a_fault(bench: Bench) -> None:
+    assert list_tasks(bench.parts(), TASK_SETS["easy"]) == 1
+    assert bench.errors.getvalue() == "There is no task.\n"
+
+
 # `bench check`.
+
+
+def test_check_of_a_tier_runs_its_tasks_from_its_folder(bench: Bench) -> None:
+    assert asyncio.run(check_tasks(bench.parts(), TASK_SETS["hard"])) == 0
+    reference, nop = bench.check_jobs.jobs
+    for job in (reference, nop):
+        assert (job.tasks, job.task_folder) == (HARD_TASKS, "bench/tiers/hard")
+    assert bench.out.getvalue() == "2 of 2 tasks kept the rule.\n"
 
 
 def test_check_runs_the_reference_three_times_and_nothing_once_on_every_task(
     bench: Bench,
 ) -> None:
-    assert asyncio.run(check_tasks(bench.parts())) == 0
+    assert asyncio.run(check_tasks(bench.parts(), GATE)) == 0
     reference, nop = bench.check_jobs.jobs
     # The reference solution runs as this process's user, as commands do.
     assert reference.agent == ReferenceAgentSpec("reference", USER)
@@ -358,7 +387,7 @@ def test_check_names_each_task_whose_oracle_fails_or_whose_nothing_passes(
         return "passed" if oracle else "failed"
 
     bench.checked = checked
-    assert asyncio.run(check_tasks(bench.parts())) == 1
+    assert asyncio.run(check_tasks(bench.parts(), GATE)) == 1
     assert bench.said().splitlines() == [
         "code-one: the reference solution passed 2 of 3 trials.",
         "data-two: doing nothing should fail once, and the check ended: passed.",
@@ -368,14 +397,14 @@ def test_check_names_each_task_whose_oracle_fails_or_whose_nothing_passes(
 
 def test_check_as_root_is_refused_and_runs_nothing(bench: Bench) -> None:
     bench.user = (0, 0)
-    assert asyncio.run(check_tasks(bench.parts())) == 1
+    assert asyncio.run(check_tasks(bench.parts(), GATE)) == 1
     assert bench.said() == AS_ROOT + "\n"
     assert bench.check_jobs.jobs == []
 
 
 def test_two_checks_never_share_a_job_folder(bench: Bench) -> None:
-    asyncio.run(check_tasks(bench.parts()))
-    asyncio.run(check_tasks(bench.parts()))
+    asyncio.run(check_tasks(bench.parts(), GATE))
+    asyncio.run(check_tasks(bench.parts(), GATE))
     names = [job.run_set for job in bench.check_jobs.jobs]
     assert len(set(names)) == 4
 
@@ -432,7 +461,9 @@ def test_show_of_a_trial_with_no_export_says_where_the_agents_log_is(
 ) -> None:
     bench.record = lambda job, task, n: None
     parts = bench.parts()
-    asyncio.run(run_loose(parts, "made-up-loose", "terminus-2", (), bench.baseline, ""))
+    asyncio.run(
+        run_loose(parts, "made-up-loose", "terminus-2", (), bench.baseline, "", GATE)
+    )
     trials = asyncio.run(bench.jobs.trials("made-up-loose"))
     assert isinstance(trials, tuple)
     task = trials[0].task
@@ -465,12 +496,14 @@ def test_no_bench_command_opens_the_services_store(
         )
     assert f'dir = "{store}"' in bench.baseline.read_text()
     parts = bench.parts()
-    assert list_tasks(parts) == 0
-    assert asyncio.run(check_tasks(parts)) == 0
+    assert list_tasks(parts, GATE) == 0
+    assert asyncio.run(check_tasks(parts, GATE)) == 0
     assert _plan(bench) == 0
     assert asyncio.run(run_experiment(parts, NAME)) == 0
     assert (
-        asyncio.run(run_loose(parts, "made-up-loose", HARNESS, (), bench.baseline, ""))
+        asyncio.run(
+            run_loose(parts, "made-up-loose", HARNESS, (), bench.baseline, "", GATE)
+        )
         == 0
     )
     assert asyncio.run(show_ledger(parts, NAME)) == 0
@@ -506,3 +539,34 @@ def test_the_bench_command_loads_no_settings_file_of_the_harness(
     assert main(["--config", str(missing), "bench", "ledger"]) == 0
     assert capsys.readouterr() == ("", "")
     assert (tmp_path / "lamplighter-bench").is_dir()
+
+
+def _parsed(*words: str) -> argparse.Namespace:
+    parser = argparse.ArgumentParser()
+    add_bench_parts(parser)
+    return parser.parse_args(words)
+
+
+def test_set_names_the_gate_unless_given_and_only_known_sets(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    for action in ("tasks", "check"):
+        assert _parsed(action).task_set == "gate"
+    assert _parsed("run", "made-up", "--set", "very-hard").task_set == "very-hard"
+    with pytest.raises(SystemExit):
+        _parsed("run", "made-up", "--set", "made-up-tier")
+    assert "invalid choice" in capsys.readouterr().err
+
+
+def test_an_experiment_runs_on_the_gates_tasks_only(bench: Bench) -> None:
+    args = _parsed("run", "--experiment", "made-up", "--set", "hard")
+    assert asyncio.run(bench_command(bench.parts(), args, bench.baseline)) == 1
+    assert "--set" in bench.errors.getvalue()
+    assert bench.jobs.jobs == [] and bench.rows() == []
+
+
+def test_run_passes_its_set_to_the_loose_run_set(bench: Bench) -> None:
+    args = _parsed("run", "made-up-hard", "--set", "hard")
+    assert asyncio.run(bench_command(bench.parts(), args, bench.baseline)) == 0
+    (job,) = bench.jobs.jobs
+    assert job.task_folder == "bench/tiers/hard"

@@ -68,6 +68,14 @@ def _model_request_from_2(payload: JsonObject, at: str) -> JsonObject:
     return {**payload, "size_bytes": None, "estimate": None, "blobs": []}
 
 
+def _model_request_from_3(payload: JsonObject, at: str) -> JsonObject:
+    # Before a request saved the hash of what its history was shown under,
+    # nothing says what that was. None never matches a hash, so a reply to
+    # it goes back with no reasoning.
+    del at
+    return {**payload, "built_under": None}
+
+
 def _approval_asked_from_1(payload: JsonObject, at: str) -> JsonObject:
     # Before questions had buttons, every question took a typed yes, so
     # none needed its code.
@@ -84,5 +92,6 @@ UPCASTERS: Upcasters = {
     (REPLY_READY, 1): _reply_ready_from_1,
     (MODEL_REQUEST, 1): _model_request_from_1,
     (MODEL_REQUEST, 2): _model_request_from_2,
+    (MODEL_REQUEST, 3): _model_request_from_3,
     (APPROVAL_ASKED, 1): _approval_asked_from_1,
 }

@@ -145,6 +145,15 @@ async def fetch(arguments: JsonObject) -> ToolResult:
     return ToolResult(text=text, is_error=False, effect="none")
 
 
+def asked_words(request: ModelRequest) -> int:
+    """Give the words a summary request asks to stay under."""
+    length = request.messages[-1].parts[-2]
+    assert isinstance(length, TextPart), length
+    found = re.search(r"under (\d+) words", length.text)
+    assert found is not None, length.text
+    return int(found.group(1))
+
+
 def is_summary(request: ModelRequest) -> bool:
     return request.messages[-1].parts[-1] == TextPart(harness_texts.SUMMARY_INSTRUCTION)
 
@@ -209,7 +218,9 @@ class Writer:
             self.refused.append(request)
             return ScriptedBreak((), TOO_LARGE)
         if is_summary(request):
-            size = self.rng.randint(50, request.max_output * 3)
+            # A model that keeps to the words it was asked for, at about
+            # six bytes a word.
+            size = self.rng.randint(50, asked_words(request) * 6)
             summary = made_up_text(self.rng, "prose", size).strip() or "x"
             return ScriptedReply((TextPart(summary),), "end", counted)
         self.thoughts += 1
@@ -252,7 +263,12 @@ class Watching:
         read = await self.session.loop.log.read(SESSION, 0)
         assert not isinstance(read, Failure), read
         self.session.asked.append(Asked(request, read))
-        played = ScriptedModel(self._profile, [self.writer(request)], random.Random(0))
+        reply = self.writer(request)
+        if isinstance(reply, ScriptedReply):
+            for part in reply.parts:
+                if isinstance(part, ReasoningPart):
+                    self.session.made_in[part.text] = request
+        played = ScriptedModel(self._profile, [reply], random.Random(0))
         async for event in played.stream(request):
             yield event
 
@@ -270,6 +286,9 @@ class Session:
     loop: Loop = field(init=False)
     asked: list[Asked] = field(default_factory=list[Asked])
     ended: list[str] = field(default_factory=list[str])
+    # Each reasoning part the made-up model wrote, by its text, and the
+    # request it answered.
+    made_in: dict[str, ModelRequest] = field(default_factory=dict[str, ModelRequest])
 
     def __post_init__(self) -> None:
         self.rng = random.Random(self.seed)
@@ -455,6 +474,7 @@ def check_session(session: Session) -> None:
         else:
             check_step(session, asked)
     check_prefixes(session, steps)
+    check_binding(session)
     # No kind of text is denser than the fixed rate, so a safe estimate
     # under the limit leaves no request for the server to refuse.
     assert session.writer.refused == [], session.seed
@@ -469,7 +489,19 @@ def check_session(session: Session) -> None:
         plain, front_of(session.machine), spec.context, spec.models[0], 10**9
     )
     assert not isinstance(whole, Failure)
-    assert whole.messages == shown
+    # A limit the session never had shows its history under another hash,
+    # so the replies go back without their reasoning, and nothing else.
+    assert whole.messages == without_reasoning(shown)
+
+
+def without_reasoning(messages: Sequence[Message]) -> tuple[Message, ...]:
+    return tuple(
+        Message(
+            message.role,
+            tuple(p for p in message.parts if not isinstance(p, ReasoningPart)),
+        )
+        for message in messages
+    )
 
 
 REDUCTIONS = (
@@ -512,6 +544,24 @@ def check_prefixes(session: Session, steps: Sequence[Asked]) -> None:
         # blocks before it.
         earlier = blocks(before.request)
         assert blocks(after.request)[: len(earlier)] == earlier, session.seed
+
+
+def check_binding(session: Session) -> None:
+    # 11. A reasoning part goes back only after the same front and the same
+    # messages as the request it answered, since the provider signs it with
+    # those and refuses a request where they differ.
+    for asked in session.asked:
+        request = asked.request
+        for place, message in enumerate(request.messages):
+            for part in message.parts:
+                if not isinstance(part, ReasoningPart):
+                    continue
+                origin = session.made_in[part.text]
+                assert (request.system, request.tools) == (
+                    origin.system,
+                    origin.tools,
+                ), session.seed
+                assert request.messages[:place] == origin.messages, session.seed
 
 
 def blocks(request: ModelRequest) -> list[tuple[str, Part]]:

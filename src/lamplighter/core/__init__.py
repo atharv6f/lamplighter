@@ -12,6 +12,7 @@ from lamplighter.core.config_id import config_id, portable_config_id
 from lamplighter.core.context_settings import ContextSettings
 from lamplighter.core.conversation_routing import RouteDeps
 from lamplighter.core.cost import Prices, cost_micro_dollars
+from lamplighter.core.counted import counted
 from lamplighter.core.day_report import DayReport
 from lamplighter.core.day_tally import DailyCaps
 from lamplighter.core.delivery import deliver_due
@@ -52,6 +53,7 @@ from lamplighter.core.jobs_reading import (
     next_reading,
 )
 from lamplighter.core.jobs_report import jobs_lines
+from lamplighter.core.model_choice import route_for
 from lamplighter.core.observers import (
     ModelCallEnded,
     ModelCallStarted,
@@ -188,6 +190,7 @@ __all__ = [
     "UnfinishedSession",
     "UnfinishedWork",
     "cost_micro_dollars",
+    "counted",
     "deliver_due",
     "drive",
     "fold_reply",
@@ -201,6 +204,7 @@ __all__ = [
     "project_while_open",
     "rebuild_messages",
     "session_is_private",
+    "route_for",
     "run_intake",
     "in_protected",
     "run_turn",

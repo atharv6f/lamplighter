@@ -1,0 +1,10 @@
+New address for the club newsletter is "nora.farah@lists.example.org" if nobody answers by Tuesday.
+Quote for the new fence from mailto:Farah.lena@example.org if nobody answers by Tuesday.
+Reunion hall booking, contact (eli_mika@example.com)
+Ask about the spare key, write to jun_goran@example.com, and copy me in.
+New address for the club newsletter is <zoe_oskar@lists.example.org> if nobody answers by Tuesday.
+Call back about the invoice: [ivo.chidi@lists.example.org](mailto:ivo.chidi@lists.example.org) if nobody answers by Tuesday.
+Lost the receipt, ask MIKA.ELI@EXAMPLE.ORG before Friday.
+New address for the club newsletter is (Ivo.chidi@lists.example.org)
+Call back about the invoice: <ivo_oskar@lists.example.org> and copy me in.
+Ask about the spare key, write to veraeli@lists.example.org, about the second payment.

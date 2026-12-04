@@ -11,6 +11,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from lamplighter.core.attempts import attempt_of
+from lamplighter.core.counted import counted
 from lamplighter.core.event_types import APPROVAL_EXPIRED, CHECK_VERDICT, REPLY_READY
 from lamplighter.core.progress_text import open_run_id
 from lamplighter.core.run_view import view_of
@@ -125,7 +126,7 @@ def first_line(row: OccurrenceRow, job: ScheduledJob, zone: ZoneInfo) -> str:
     return (
         f"[Scheduled job {job.id}, due {due:%Y-%m-%d %H:%M} {zone.key}, run at"
         f" {run_at:%H:%M} {mode}. Nobody is watching. A question for a yes waits"
-        f" up to {job.wait_hours} hours.]"
+        f" up to {counted(job.wait_hours, 'hour')}.]"
     )
 
 

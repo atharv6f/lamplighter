@@ -34,7 +34,7 @@ CHECKS = ("csv-total", "notes-summary")
 async def plant_each(settings: Path, bench: Path) -> str:
     """Add and plant each example check, saying yes to each question."""
     config = load_config(settings)
-    made = BenchSettings(str(bench), "/usr/bin:/bin", 1, 1)
+    made = BenchSettings(str(bench), "/usr/bin:/bin", 1, 1, concurrent_trials=1)
     out = io.StringIO()
     parts = replace(check_parts(config, made), ask=lambda: "yes\n", out=out, errors=out)
     for name in CHECKS:

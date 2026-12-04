@@ -147,6 +147,7 @@ from lamplighter.app.service_commands import (
 from lamplighter.app.service_log import LOG_FOLDER, log_to_file
 from lamplighter.app.socket_client import ask_status
 from lamplighter.app.telegram_pair import TOKEN_NAME, PairParts, pair
+from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.app.traces import export_spans, reset_cursor
 from lamplighter.app.undo import UndoParts, add_undo_parts, undo_command
 from lamplighter.app.weights_hash import weights_hash
@@ -968,12 +969,18 @@ def measure_parts(settings: BenchSettings, version: str) -> MeasureParts:
     )
 
 
-def chat_config_ids(config: Config, clock: Clock) -> frozenset[str]:
+def chat_config_ids(config: Config, clock: Clock) -> frozenset[str] | Failure:
     """Give the config ids a chat on these settings saves, private and not.
 
     The tools are built as `chat` builds them, with blobs in memory, only
-    to be listed and hashed.
+    to be listed and hashed. Their folders are made first, as `chat` makes
+    them, because the tools open the work folder when they are built.
     """
+    refused = make_tool_folders(config.tools)
+    if refused is not None:
+        return Failure(
+            kind="invalid_input", effect="none", message=refused, source="settings"
+        )
     found: set[str] = set()
     for web, private in ((system_web(), False), (closed_web(), True)):
         blobs = InMemoryBlobStore(config.store.max_blob_bytes)
@@ -1156,7 +1163,7 @@ def harbor_jobs(bench: Path) -> HarborJobs:
         HarborPaths(
             start_script=harbor / "start.sh",
             bench=bench,
-            tasks=BENCH / "tasks",
+            checkout=REPO_ROOT,
             compose=harbor / "no_network.yaml",
             agent_class="harbor_shim.agent:HarnessAgent",
             reference_class="harbor_shim.reference:ReferenceAsCommandUser",
