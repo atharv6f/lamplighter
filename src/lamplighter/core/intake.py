@@ -2,7 +2,8 @@
 
 import dataclasses
 import logging
-from collections.abc import Awaitable, Callable
+import re
+from collections.abc import Awaitable, Callable, Mapping
 from contextlib import aclosing
 from dataclasses import dataclass
 
@@ -17,6 +18,7 @@ from lamplighter.ports import (
     Failure,
     Inbound,
     Inbox,
+    PullAsk,
     WorkspaceAsk,
     WorkspaceRequest,
     session_id_for,
@@ -29,7 +31,15 @@ CODE_USAGE = (
     "Write /code, then a repository's name from your settings, then the task,"
     " as in: /code notes-app Add a dark mode."
 )
+REVIEW_USAGE = (
+    "Write /review, then a repository's name from your settings, then the"
+    " pull request's number, as in: /review notes-app 42."
+)
+NO_REPOSITORY = "No repository named {repo} is in your code settings."
 _TAKEN = ("message", "approval_answer")
+# A pull request's number as GitHub gives it: a whole number from 1, in
+# plain digits, as `int` would also read other scripts' digits.
+_PULL_NUMBER = re.compile(r"[1-9][0-9]*")
 _log = logging.getLogger(__name__)
 
 
@@ -39,7 +49,9 @@ class ChatIntake:
 
     `tell` sends a line straight to the chat, not through the outbox,
     `status` gives the status text and `workspaces` the list of
-    workspaces. `roots` reads from `log`.
+    workspaces. `roots` reads from `log`. `default_branches` gives the
+    default branch of each repository of your code settings, by its name,
+    which a review is made against.
     """
 
     channel: Channel
@@ -52,6 +64,7 @@ class ChatIntake:
     status: Callable[[], Awaitable[str]]
     workspaces: Callable[[], Awaitable[str]]
     roots: SessionRoots
+    default_branches: Mapping[str, str]
 
 
 async def take(
@@ -130,7 +143,11 @@ async def take_from_chat(inbound: Inbound, intake: ChatIntake) -> Failure | None
     says so. `/code <repo> <task>` saves a new current session too, whose
     first message is the task, asking for a copy of the repository, saved
     as `take` saves it; with no repository or no task it is confirmed and
-    answered with how to write it. `/status` and `/workspaces` answer with
+    answered with how to write it. `/review <repo> <number>` saves a new
+    current session as well, whose first message asks for a review of that
+    pull request against the repository's default branch; with words of
+    another shape, or a repository not in your code settings, it is
+    confirmed and answered with why. `/status` and `/workspaces` answer with
     their text, then confirm it.
     Anything else is routed to its session, then saved as `take` saves
     it. A press of a question that is not open is confirmed, dropped and
@@ -153,6 +170,8 @@ async def take_from_chat(inbound: Inbound, intake: ChatIntake) -> Failure | None
         return None
     if inbound.kind == "command" and inbound.command == "code":
         return await _start_coding(inbound, intake)
+    if inbound.kind == "command" and inbound.command == "review":
+        return await _start_review(inbound, intake)
     answer = _answer_of(inbound, intake)
     if answer is not None:
         await intake.tell(await answer())
@@ -191,9 +210,7 @@ async def _start_coding(inbound: Inbound, intake: ChatIntake) -> Failure | None:
     # for the coding lane to say, as it is for every coding session.
     words = inbound.text.split(None, 2)
     if len(words) < 3:
-        await intake.channel.ack(inbound.native_id)
-        await intake.tell(CODE_USAGE)
-        return None
+        return await _refuse(inbound, intake, CODE_USAGE)
     repo, task = words[1], words[2]
     fresh = session_id_for(inbound.channel, inbound.native_id)
     saved = await intake.routes.conversations.set_current(
@@ -220,6 +237,41 @@ async def _start_coding(inbound: Inbound, intake: ChatIntake) -> Failure | None:
         workspace=WorkspaceAsk(session_workspace_id(fresh), request),
     )
     return await take(first, intake.inbox, intake.channel, intake.running, intake.wake)
+
+
+async def _start_review(inbound: Inbound, intake: ChatIntake) -> Failure | None:
+    # As with /code, the session and its copy are worked out from the
+    # message. The repository is checked here, as its default branch is
+    # part of the ask; whether it has a remote and a GitHub name is for
+    # the coding lane to say, as it is for every review.
+    words = inbound.text.split()
+    if len(words) != 3 or _PULL_NUMBER.fullmatch(words[2]) is None:
+        return await _refuse(inbound, intake, REVIEW_USAGE)
+    repo, pull = words[1], int(words[2])
+    base_branch = intake.default_branches.get(repo)
+    if base_branch is None:
+        return await _refuse(inbound, intake, NO_REPOSITORY.format(repo=repo))
+    fresh = session_id_for(inbound.channel, inbound.native_id)
+    saved = await intake.routes.conversations.set_current(
+        inbound.channel, inbound.conversation, fresh
+    )
+    if isinstance(saved, Failure):
+        return saved
+    review = PullAsk(repo, pull, base_branch)
+    first = dataclasses.replace(
+        inbound,
+        conversation=fresh,
+        kind="message",
+        text=f"[Review pull request #{pull} of {repo}.]",
+        command=None,
+        workspace=WorkspaceAsk(session_workspace_id(fresh), None, review),
+    )
+    return await take(first, intake.inbox, intake.channel, intake.running, intake.wake)
+
+
+async def _refuse(inbound: Inbound, intake: ChatIntake, why: str) -> None:
+    await intake.channel.ack(inbound.native_id)
+    await intake.tell(why)
 
 
 async def run_chat_intake(intake: ChatIntake) -> Failure | None:

@@ -1413,6 +1413,7 @@ def coding_build(
             runner,
             {repo.name: repo.github for repo in code.repos if repo.github},
         ),
+        {repo.name: repo.default_branch for repo in code.repos},
     )
 
 

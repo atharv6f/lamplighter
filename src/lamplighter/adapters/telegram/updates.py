@@ -23,6 +23,9 @@ _COMMANDS = {
     "/new": "new",
     "/workspaces": "workspaces",
 }
+# Commands followed by words of their own: a repository, then a task or
+# a pull request's number.
+_COMMANDS_WITH_WORDS = {"/code": "code", "/review": "review"}
 _PRESS = re.compile(r"([yn]):([0-9a-f]{16})")
 # Any of these says the text is not your own words.
 _OUTSIDE_KEYS = ("forward_origin", "external_reply", "via_bot")
@@ -175,9 +178,8 @@ def _command_of(text: str) -> str | None:
     found = _COMMANDS.get(_command_word(text))
     if found is not None:
         return found
-    # `/code` is followed by its own words: a repository and a task.
     words = text.split(None, 1)
-    return "code" if words and _command_word(words[0]) == "/code" else None
+    return _COMMANDS_WITH_WORDS.get(_command_word(words[0])) if words else None
 
 
 def _command_word(text: str) -> str:

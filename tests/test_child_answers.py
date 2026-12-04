@@ -246,4 +246,5 @@ def _chat_intake(loop: Loop, conversations: InMemoryConversations) -> ChatIntake
         status=status,
         workspaces=status,
         roots=SessionRoots(loop.log),
+        default_branches={},
     )

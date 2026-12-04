@@ -237,6 +237,7 @@ async def one_life(
         status=status,
         workspaces=status,
         roots=SessionRoots(log),
+        default_branches={},
     )
     try:
         assert await run_chat_intake(intake) is None

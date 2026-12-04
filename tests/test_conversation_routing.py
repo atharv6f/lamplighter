@@ -14,7 +14,9 @@ from lamplighter.core.conversation_routing import OpenQuestion, RouteDeps, route
 from lamplighter.core.intake import (
     CODE_USAGE,
     NEW_SESSION,
+    NO_REPOSITORY,
     NOT_OPEN,
+    REVIEW_USAGE,
     ChatIntake,
     run_safe_intake,
     take_from_chat,
@@ -27,6 +29,7 @@ from lamplighter.ports import (
     Failure,
     Inbound,
     Outbound,
+    PullAsk,
     Sender,
     WorkspaceAsk,
     WorkspaceRequest,
@@ -410,6 +413,7 @@ def intake_of(setting: Setting, told: Told, woken: list[int]) -> ChatIntake:
         status=status,
         workspaces=workspaces,
         roots=SessionRoots(log),
+        default_branches={"shop": "main"},
     )
 
 
@@ -500,6 +504,77 @@ def test_code_with_no_repository_or_task_says_how_to_write_it(
     run(current_is(setting, "sess-current"))
     events, woken = take_all(setting, [coding("m:5550123:5", text)])
     assert events == ["ack m:5550123:5", f"tell {CODE_USAGE}"]
+    assert pending_sessions(setting) == [] and woken == 0
+    assert run(setting.conversations.current(CHANNEL, CHAT)) == "sess-current"
+
+
+def reviewing(native_id: str, text: str) -> Inbound:
+    return chat(native_id, text, "command", command="review")
+
+
+def test_review_starts_a_new_current_session_whose_first_message_asks_for_it(
+    setting: Setting,
+) -> None:
+    run(current_is(setting, "sess-current"))
+    asked = reviewing("m:5550123:5", "/review@made_up_lamp_bot shop 42")
+    events, woken = take_all(setting, [asked])
+    assert events == ["ack m:5550123:5"] and woken == 1
+    fresh = session_id_for(CHANNEL, "m:5550123:5")
+    assert run(setting.conversations.current(CHANNEL, CHAT)) == fresh
+    (row,) = run(setting.inbox.pending())
+    assert (row.inbound.conversation, row.inbound.kind) == (fresh, "message")
+    assert (row.inbound.text, row.inbound.command) == (
+        "[Review pull request #42 of shop.]",
+        None,
+    )
+    # No request yet: the pull request's commits are known once fetched.
+    assert row.inbound.workspace == WorkspaceAsk(
+        session_workspace_id(fresh), None, PullAsk("shop", 42, "main")
+    )
+    # Given again, as after a kill: the same session, and the row kept once.
+    take_all(setting, [asked])
+    assert run(setting.conversations.current(CHANNEL, CHAT)) == fresh
+    assert len(run(setting.inbox.pending())) == 1
+
+
+def test_a_private_review_stays_private(setting: Setting) -> None:
+    asked = dataclasses.replace(
+        reviewing("m:5550123:5", "/review shop 7"), private=True
+    )
+    take_all(setting, [asked])
+    (row,) = run(setting.inbox.pending())
+    assert row.inbound.private
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "/review",
+        "/review shop",
+        "/review shop 0",
+        "/review shop 042",
+        "/review shop -4",
+        "/review shop forty",
+        "/review shop \u0664\u0662",
+        "/review shop 42 now",
+    ],
+)
+def test_review_of_another_shape_says_how_to_write_it(
+    setting: Setting, text: str
+) -> None:
+    run(current_is(setting, "sess-current"))
+    events, woken = take_all(setting, [reviewing("m:5550123:5", text)])
+    assert events == ["ack m:5550123:5", f"tell {REVIEW_USAGE}"]
+    assert pending_sessions(setting) == [] and woken == 0
+    assert run(setting.conversations.current(CHANNEL, CHAT)) == "sess-current"
+
+
+def test_review_of_a_repository_not_in_your_settings_says_so(
+    setting: Setting,
+) -> None:
+    run(current_is(setting, "sess-current"))
+    events, woken = take_all(setting, [reviewing("m:5550123:5", "/review cafe 42")])
+    assert events == ["ack m:5550123:5", f"tell {NO_REPOSITORY.format(repo='cafe')}"]
     assert pending_sessions(setting) == [] and woken == 0
     assert run(setting.conversations.current(CHANNEL, CHAT)) == "sess-current"
 

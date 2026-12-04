@@ -196,6 +196,21 @@ def test_a_review_names_each_repository_s_github_name_that_has_one(
     assert built.review.github == {"shop": "made-up-owner/shop"}
 
 
+def test_a_review_on_telegram_is_made_against_each_repository_s_default_branch(
+    tmp_path: Path,
+) -> None:
+    config = coded(tmp_path, "2.57.0")
+    assert config.code is not None
+    (shop,) = config.code.repos
+    cart = dataclasses.replace(
+        shop, name="cart", path=str(tmp_path / "cart"), default_branch="trunk"
+    )
+    code = dataclasses.replace(config.code, repos=(shop, cart))
+    built = built_from(dataclasses.replace(config, code=code))
+    assert isinstance(built, CodingBuild)
+    assert built.default_branches == {"shop": "main", "cart": "trunk"}
+
+
 class Lookups:
     """A web whose lookups are noted and never answered."""
 

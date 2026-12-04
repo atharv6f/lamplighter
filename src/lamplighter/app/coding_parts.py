@@ -40,7 +40,9 @@ class CodingBuild:
     connectors. `git_problem()` says what is wrong with the git `[code]` names, or None
     when it will do. `clear_test_runs()` clears the tests' runs a stopped
     service left, and gives what could not be cleared. `review` is what a
-    review's start fetches and tests with.
+    review's start fetches and tests with. `default_branches` gives each
+    repository's default branch by its name, which a review asked for on
+    Telegram is made against.
     """
 
     workspace: Workspace
@@ -53,6 +55,7 @@ class CodingBuild:
     git_problem: Callable[[], Awaitable[str | None]]
     clear_test_runs: Callable[[], Awaitable[tuple[str, ...]]]
     review: ReviewStartParts
+    default_branches: Mapping[str, str]
 
 
 class CopyToolings:

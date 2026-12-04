@@ -29,6 +29,7 @@ from lamplighter.core import (
 )
 from lamplighter.core.coding_refusal import TURNED_AWAY
 from lamplighter.core.event_types import TOOL_RESULT
+from lamplighter.core.review_start import NO_GITHUB
 from lamplighter.ports import (
     RUN_STARTED,
     Accepted,
@@ -71,6 +72,7 @@ from tests.service_kit import (
     until_in_time,
 )
 from tests.stub_tools import StubTools
+from tests.test_coding_start import refusal
 from tests.test_service_run_config import (
     every_event,
     own_id,
@@ -290,6 +292,7 @@ def coding_on(made: Served, copies: Path, git_said: str | None = None) -> Coding
         review=ReviewStartParts(
             InMemoryRepoRemote(REPOS, {}), InMemoryTestRunner(lambda _: None), {}
         ),
+        default_branches={"shop": "main"},
     )
     parts = dataclasses.replace(made.parts, coding=coding)
     return CodingServed(dataclasses.replace(made, parts=parts), shown, private)
@@ -342,6 +345,25 @@ def test_code_on_telegram_starts_a_session_in_a_copy_of_the_repository(
     assert asked.workspace_id == session_workspace_id(started.session_id)
     (tooling,) = coded.shown.made
     assert started.payload["wall"] == tooling.executor.wall()
+
+
+def test_review_on_telegram_asks_for_a_review_against_the_default_branch(
+    short_tmp: Path, tmp_path: Path
+) -> None:
+    coded = coding_on(served(short_tmp), tmp_path / "copies")
+    made = coded.served
+    # The repository has no GitHub name here, so the start refuses it,
+    # which shows the review reached the coding lane.
+    refused = refusal(NO_GITHUB.format(repo="shop"))
+
+    async def scene() -> int:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        made.api.message("/review shop 42")
+        await until(lambda: bool(sent_starting(made.api, refused)), "refuse")
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scene()) == 0
 
 
 def test_after_a_refused_code_a_message_is_told_it_was_not_read(

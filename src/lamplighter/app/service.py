@@ -867,6 +867,7 @@ class _Service:
             status=lambda: self._status(safe, leaves_mac=True),
             workspaces=self._workspaces,
             roots=SessionRoots(stores.log),
+            default_branches=_default_branches(self._parts.coding),
         )
 
     def _ticker_parts(self, safe: bool) -> TickerParts:
@@ -1042,6 +1043,12 @@ def _watched(
     for name, check in models:
         checks["Local model" if len(models) == 1 else f"Local model {name}"] = check
     return checks
+
+
+def _default_branches(coding: CodingBuild | NoCoding) -> Mapping[str, str]:
+    # With coding sessions off, no repository is known, so every review
+    # is refused as one of a repository not in your settings.
+    return coding.default_branches if isinstance(coding, CodingBuild) else {}
 
 
 async def _failure_of(work: Awaitable[Failure]) -> Failure | None:

@@ -108,6 +108,9 @@ def test_a_message_from_you_with_no_text_is_answered_by_the_adapter(
         ("/code shop Add a discount.", "code"),
         ("/code@made_up_lamp_bot shop\nAdd a discount.", "code"),
         ("/code", "code"),
+        ("/review shop 42", "review"),
+        ("/review@made_up_lamp_bot shop 42", "review"),
+        ("/review", "review"),
     ],
 )
 def test_a_command_word_is_a_command(api: FakeBotApi, text: str, command: str) -> None:
@@ -117,7 +120,17 @@ def test_a_command_word_is_a_command(api: FakeBotApi, text: str, command: str) -
 
 
 @pytest.mark.parametrize(
-    "text", ["STOP", "stop now", "/stop now", "/start", "status", "/codes x y", ""]
+    "text",
+    [
+        "STOP",
+        "stop now",
+        "/stop now",
+        "/start",
+        "status",
+        "/codes x y",
+        "/reviews x 1",
+        "",
+    ],
 )
 def test_any_other_text_is_a_message(api: FakeBotApi, text: str) -> None:
     inbound = arrived(api.message(text)).inbound
