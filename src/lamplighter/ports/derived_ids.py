@@ -50,6 +50,26 @@ def closed_out_id(session_id: str, seq: int) -> str:
     return _hash(["closed", session_id, seq])
 
 
+def not_taken_out_id(session_id: str, event_id: str, text: str) -> str:
+    """Give the id of the notice that a message was not taken as an answer.
+
+    `event_id` is the used-up message's own, which exists before anything
+    is saved, so a pass that makes the same move after a kill puts the same
+    row, which the outbox keeps once. `text` is the notice's: a pass after a
+    kill may find the question closed meanwhile and say so, which is a new
+    notice and not a clash with the first.
+    """
+    return _hash(["not_taken", session_id, event_id, text])
+
+
+def closed_answer_out_id(channel: str, native_id: str) -> str:
+    """Give the id of the notice that a press came for a session with no run open.
+
+    It is worked out from the press itself, as its inbox row is.
+    """
+    return _hash(["closed_answer", channel, native_id])
+
+
 def job_session_id(key: str) -> str:
     """Give the session of one occurrence of a job, from its key.
 
@@ -57,6 +77,24 @@ def job_session_id(key: str) -> str:
     it starts is the one the ledger's row points to.
     """
     return _hash(["job_session", key])
+
+
+def job_notice_out_id(session_id: str, key: str) -> str:
+    """Give the id of the notice that a job's occurrence was not run.
+
+    A start that tries the occurrence again after a kill puts the same row,
+    which the outbox keeps once.
+    """
+    return _hash(["job_notice", session_id, key])
+
+
+def session_id_for(channel: str, native_id: str) -> str:
+    """Give the session a chat's message starts when it has no current session.
+
+    A message given again after a kill starts the same session, so the
+    session saved as current before the kill is the one it names.
+    """
+    return _hash(["session", channel, native_id])
 
 
 def bench_answer_id(approval_id: str) -> str:
@@ -83,6 +121,17 @@ def span_id_for(layout: int, run_id: str, role: SpanKind, event_id: str) -> str:
     deleted session's id is used again, and a run id is new every time.
     """
     return _hash(["span", layout, run_id, role, event_id])[:16]
+
+
+def approval_code(approval_id: str) -> str:
+    """Give the four digits you type to answer a question that needs the code.
+
+    They are worked out from the question's id, so every copy of the
+    question, one shown again after a restart included, has the same code.
+    """
+    data = b"lamplighter approval code\x00" + approval_id.encode("utf-8")
+    number = int.from_bytes(hashlib.sha256(data).digest(), "big")
+    return f"{number % 10_000:04d}"
 
 
 def _hash(items: list[str | int]) -> str:

@@ -8,6 +8,7 @@ from functools import partial
 from typing import Literal, TextIO
 
 from lamplighter.ports import (
+    Capabilities,
     Clock,
     DeliveryReceipt,
     Failure,
@@ -19,6 +20,7 @@ from lamplighter.ports import (
 )
 
 CHANNEL = "terminal"
+_TERMINAL = Capabilities(buttons=False, edits=False, leaves_mac=False)
 PROMPT = "> "
 REPEAT_LINE = "(This may be a repeat.)"
 _STOP = "stop"
@@ -100,13 +102,26 @@ class TerminalChannel:
             command=command,
         )
 
+    @property
+    def capabilities(self) -> Capabilities:
+        """Say that a terminal has no buttons, no edits, and stays on this Mac."""
+        return _TERMINAL
+
     async def ack(self, native_id: str) -> None:
         """Do nothing: a typed line is never given again."""
         del native_id
 
+    async def show_progress(self, run_id: str, text: str) -> None:
+        """Do nothing: the lines of a run are not shown at a terminal."""
+        del run_id, text
+
     async def send(self, out: Outbound) -> DeliveryReceipt | Failure:
-        """Print the message. A notice is put in square brackets."""
-        text = f"[{out.text}]" if out.kind == "notice" else out.text
+        """Print the message. Each line of a notice or a question is in square brackets.
+
+        A question has no buttons here: its text says to type yes or no.
+        """
+        harness = out.kind in ("notice", "approval_request")
+        text = _bracketed(out.text) if harness else out.text
         if out.maybe_duplicate:
             text = f"{REPEAT_LINE}\n{text}"
         try:
@@ -194,3 +209,14 @@ def _hand_over(
         # The loop is closed: the process is leaving, and no one reads now.
         return False
     return True
+
+
+def _bracketed(text: str) -> str:
+    # A blank line stays blank, and a line in brackets already, as each line
+    # of the footer under a reply is, gets no second pair.
+    return "\n".join(
+        line
+        if not line or (line.startswith("[") and line.endswith("]"))
+        else f"[{line}]"
+        for line in text.split("\n")
+    )

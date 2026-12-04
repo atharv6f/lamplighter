@@ -3,6 +3,44 @@
 from dataclasses import dataclass
 from typing import Literal
 
+# Why a question is answered only by typing its code, not by a press: the
+# change cannot be undone, the session has read text from outside, or the
+# change sets up a job that runs on its own.
+type CodeReason = Literal["cannot_undo", "outside_text", "standing_change"]
+
+
+@dataclass(frozen=True, slots=True)
+class ApprovalAsk:
+    """What a channel needs to show a question as buttons.
+
+    `code_reason` is set for a question that only its code answers, and
+    says why. `expires_at` is in the saved time form.
+    """
+
+    approval_id: str
+    summary: str
+    code_reason: CodeReason | None
+    expires_at: str
+
+    @property
+    def needs_code(self) -> bool:
+        """Say whether only the code answers this question."""
+        return self.code_reason is not None
+
+
+@dataclass(frozen=True, slots=True)
+class Stamp:
+    """When the message that started a run was sent and seen, for a channel to show.
+
+    Both times are in the saved time form. `job_id` is set when a job's
+    brief started the run, and `catch_up` when it was seen late.
+    """
+
+    sent_at: str
+    seen_at: str
+    job_id: str | None
+    catch_up: bool
+
 
 @dataclass(frozen=True, slots=True)
 class Outbound:
@@ -10,20 +48,32 @@ class Outbound:
 
     `out_id` is worked out from the session and the seq of the event the
     message came from, so a step that runs again finds the same row. A
-    `notice` is a short line from the harness and a `reply` is the model's
-    own text. `maybe_duplicate` is set when this copy may not be the first.
+    `notice` is a short line from the harness, a `reply` is the model's own
+    text, and an `approval_request` is a question about one action, with
+    its `approval`. Only a reply has a `stamp`. `maybe_duplicate` is set
+    when this copy may not be the first.
     """
 
     out_id: str
     session_id: str
-    kind: Literal["reply", "notice"]
+    kind: Literal["reply", "notice", "approval_request"]
     text: str
     maybe_duplicate: bool = False
+    approval: ApprovalAsk | None = None
+    stamp: Stamp | None = None
     v: int = 1
 
 
 @dataclass(frozen=True, slots=True)
 class DeliveryReceipt:
-    """When a channel showed a message, in the saved time form."""
+    """When a channel showed a message, in the saved time form, and where.
+
+    `native_ids` are the channel's ids of every message it showed for the
+    row, such as two for a reply sent with its file, and `channel` names the
+    channel they belong to. A channel whose messages cannot be answered
+    gives neither.
+    """
 
     at: str
+    channel: str | None = None
+    native_ids: tuple[str, ...] = ()

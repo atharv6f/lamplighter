@@ -36,16 +36,25 @@ WRITES: tuple[Write, ...] = (
     Write("EffectLedger", "begin", "effects"),
     Write("EffectLedger", "finish", "effects"),
     Write("EffectLedger", "resolve", "effects"),
+    Write("EffectLedger", "mark_undone", "effects"),
     Write("BlobStore", "put", "blobs"),
+    # It makes a held blob count as new, so a kill after it keeps a blob
+    # that a kill before it may let go.
+    Write("BlobStore", "renew", "blobs"),
     Write("Outbox", "enqueue", "outbox"),
     Write("Outbox", "start_send", "outbox"),
     Write("Outbox", "mark_sent", "outbox"),
     Write("Outbox", "mark_failed", "outbox"),
+    Write("Outbox", "give_up", "outbox"),
+    Write("Conversations", "set_current", "conversations"),
     # For Telegram, the next `getUpdates` inside `receive` is what tells
     # Telegram that an update is confirmed, so it is killed like a write.
     Write("Channel", "receive", "channel"),
     Write("Channel", "ack", "channel"),
     Write("Channel", "send", "channel"),
+    # It shows you something, so a kill after it has shown what a kill
+    # before it has not.
+    Write("Channel", "show_progress", "channel"),
     Write("ModelClient", "stream", "model"),
     # A read tool changes nothing here, but it is the read class's action,
     # and it may taint the session, which a kill after it must not lose.
@@ -58,6 +67,7 @@ WRITES: tuple[Write, ...] = (
     Write("TraceCursor", "reset", "cursor", on_service_path=False),
     Write("JobLedger", "record_tick", "jobs"),
     Write("JobLedger", "move", "jobs"),
+    Write("Undoer", "put_back", "undo"),
     Write("ExperimentLedger", "append", "experiments", on_service_path=False),
     Write("BenchJobs", "run", "bench", on_service_path=False),
     Write("MemoryStore", "put", "memory"),
@@ -66,17 +76,33 @@ WRITES: tuple[Write, ...] = (
 
 READS: Mapping[str, frozenset[str]] = {
     "EventLog": frozenset({"read", "sessions", "tail"}),
-    "Inbox": frozenset({"pending"}),
+    "Inbox": frozenset({"pending", "session_of"}),
     "EffectLedger": frozenset({"unresolved", "effects_of"}),
     "BlobStore": frozenset({"get", "exists"}),
-    "Outbox": frozenset({"due"}),
-    "Channel": frozenset[str](),
+    "Outbox": frozenset({"due", "session_of", "session_of_approval", "rows_of"}),
+    "Conversations": frozenset({"current"}),
+    "Channel": frozenset({"capabilities"}),
     "ModelClient": frozenset({"profile", "count_tokens"}),
     "ToolProvider": frozenset({"list_tools", "plan", "check", "target"}),
     "Executor": frozenset({"wall"}),
     "TraceSink": frozenset({"leaves_this_mac"}),
     "TraceCursor": frozenset({"read"}),
-    "JobLedger": frozenset({"horizons", "newest_due", "unsettled", "rows"}),
+    "JobLedger": frozenset(
+        {
+            "horizons",
+            "newest_due",
+            "unsettled",
+            "rows",
+            "due_between",
+            "of_session",
+            "newest_ok",
+        }
+    ),
+    # A check reads the work folder and changes nothing, and its verdict
+    # is kept only by the `check_verdict` event that follows it. A wake
+    # test is the same, and its answer is kept by `wake_checked`.
+    "Check": frozenset({"run", "wake"}),
+    "Undoer": frozenset({"changes", "now", "entry_of"}),
     "ExperimentLedger": frozenset({"rows"}),
     "BenchJobs": frozenset({"trials"}),
     "Clock": frozenset({"now", "monotonic", "sleep", "sleep_until"}),
@@ -112,6 +138,11 @@ EVENT_TYPES: frozenset[str] = frozenset(
         "approval_superseded",
         "memory_candidate",
         "memory_snapshot",
+        "answer_not_taken",
+        "check_verdict",
+        "undo_planned",
+        "effects_undone",
+        "wake_checked",
     }
 )
 
@@ -146,6 +177,21 @@ PATH_POINTS: Mapping[str, frozenset[ActionClass]] = {
 }
 
 _POINTS = {f"{write.short}.{write.method}" for write in WRITES}
+
+
+def _points_of_write(write: Write) -> frozenset[str]:
+    if (write.short, write.method) == ("log", "append"):
+        return frozenset(f"log.append:{kind}" for kind in EVENT_TYPES)
+    return frozenset({f"{write.short}.{write.method}"})
+
+
+# Every crash point the running service may reach.
+SERVICE_POINTS: frozenset[str] = frozenset(
+    point
+    for write in WRITES
+    if write.on_service_path
+    for point in _points_of_write(write)
+)
 
 
 def points_of(name: str) -> tuple[str, ...]:

@@ -11,6 +11,8 @@ from lamplighter.adapters.builtin_tools import ToolSettings
 from lamplighter.adapters.openai_chat import OpenAIChatModel
 from lamplighter.app import main as main_module
 from lamplighter.app.config import (
+    CheckSettings,
+    ServiceSettings,
     StoreSettings,
     TraceSettings,
     load_config,
@@ -203,6 +205,9 @@ def test_settings_cannot_be_changed_once_read(tmp_path: Path) -> None:
         ('project = "made-up-project"', 'project = "made-up\\n"'),
         ('project = "made-up-project"', f'project = "{"a" * 65}"'),
         ("[context]", "[contexts]"),
+        ("[checks]", "[check]"),
+        ('[checks]\nscratch_dir = "~/made-up-checks"\n', ""),
+        ('scratch_dir = "~/made-up-checks"', "scratch_dir = 7"),
         ("max_skills_index_tokens = 2_000\n", ""),
         ("max_prompt_tokens = 100_000\n", "max_prompt_tokens = 7_999\n"),
         ("max_prompt_tokens = 100_000\n", "max_prompt_tokens = 1_000_001\n"),
@@ -367,7 +372,23 @@ def test_the_settings_file_in_the_repo_names_the_model_and_its_prices() -> None:
         cache_write=5_000_000,
         output=20_000_000,
     )
-    assert config.routes == (Route("default", "always", ("frontier",)),)
+    assert config.routes == (
+        Route("private", "private", ("local",)),
+        Route("default", "always", ("frontier",)),
+    )
+
+
+def test_the_settings_file_in_the_repo_keeps_a_private_session_on_this_mac() -> None:
+    config = load_config(SETTINGS)
+    (local,) = [entry for entry in config.models if entry.name == "local"]
+    assert local.profile.adapter == "openai_chat"
+    assert local.profile.stays_on_mac
+    assert local.local is not None
+    assert local.local.base_url == "http://127.0.0.1:9931"
+    assert local.local.server == "llama.cpp b12835"
+    assert local.local.weights_sha256.startswith("4ac6a06bce55")
+    assert local.prices is None
+    assert config.routes[0] == Route("private", "private", ("local",))
 
 
 def test_the_settings_file_in_the_repo_keeps_the_store_out_of_the_checkout() -> None:
@@ -410,14 +431,15 @@ def test_the_builder_gives_a_client_for_the_model_in_the_settings() -> None:
         assert {name: client.profile for name, client in models.clients.items()} == {
             entry.name: entry.profile for entry in config.models
         }
-        # Anthropic answers for its own health, so no model there is checked.
-        assert models.health == {}
+        # Anthropic answers for its own health, so only the model on this Mac
+        # is checked.
+        assert models.health == {"local": models.clients["local"]}
     finally:
         asyncio.run(closed(models))
 
 
 def test_the_anthropic_client_reads_nothing_from_the_environment(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     made: list[bool] = []
 
@@ -427,13 +449,18 @@ def test_the_anthropic_client_reads_nothing_from_the_environment(
             super().__init__(trust_env=trust_env)
 
     monkeypatch.setattr(main_module.httpx, "AsyncClient", Noted)
-    models = build_models(load_config(SETTINGS), made_up_key(), SystemClock())
+    # Settings with the frontier model alone, so the one client made is its.
+    models = build_models(
+        load_config(write(tmp_path, GOOD)), made_up_key(), SystemClock()
+    )
     asyncio.run(closed(models))
     assert made == [False]
 
 
-def test_with_no_key_the_builder_leaves_the_anthropic_models_out() -> None:
-    models = build_models(load_config(SETTINGS), None, SystemClock())
+def test_with_no_key_the_builder_leaves_the_anthropic_models_out(
+    tmp_path: Path,
+) -> None:
+    models = build_models(load_config(write(tmp_path, GOOD)), None, SystemClock())
     try:
         assert models.clients == {}
     finally:
@@ -581,3 +608,145 @@ def test_the_settings_file_in_the_repo_holds_the_first_context_settings() -> Non
         max_instructions_tokens=4_000,
         max_skills_index_tokens=2_000,
     )
+
+
+def with_checks(scratch: str) -> str:
+    return GOOD.replace(
+        'scratch_dir = "~/made-up-checks"', f'scratch_dir = "{scratch}"'
+    )
+
+
+def test_the_checks_scratch_folder_is_read_with_the_home_folder_filled_in(
+    tmp_path: Path,
+) -> None:
+    home = Path.home()
+    named = load_config(write(tmp_path, GOOD))
+    assert named.checks == CheckSettings(str(home / "made-up-checks"))
+
+
+@pytest.mark.parametrize(
+    ("scratch", "refused"),
+    [
+        ("~/made-up-scratch", "tools.scratch_dir is checks.scratch_dir"),
+        ("~/made-up-scratch/checks", "checks.scratch_dir is tools.scratch_dir"),
+        ("~/made-up-work/checks", "checks.scratch_dir is tools.work_dir"),
+        ("~/.lamplighter/checks", "checks.scratch_dir is store.dir"),
+        ("~/made-up-own/checks", "checks.scratch_dir is context.own_dir"),
+        ("~", "checks.scratch_dir must not be"),
+        ("made-up-checks", "checks.scratch_dir must start with"),
+    ],
+)
+def test_a_checks_scratch_folder_in_or_around_another_folder_is_refused(
+    tmp_path: Path, scratch: str, refused: str
+) -> None:
+    with pytest.raises(ValueError, match=f"^{re.escape(refused)}"):
+        load_config(write(tmp_path, with_checks(scratch)))
+
+
+def test_a_checks_scratch_folder_that_holds_another_folder_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "people" / "made-up"
+    monkeypatch.setenv("HOME", str(home))
+    text = GOOD.replace(
+        'scratch_dir = "~/made-up-scratch"', 'scratch_dir = "/made-up/checks/s"'
+    )
+    text = text.replace('"~/made-up-checks"', '"/made-up/checks"')
+    with pytest.raises(ValueError, match="^tools.scratch_dir is checks.scratch_dir"):
+        load_config(write(tmp_path, text))
+
+
+def test_a_checks_scratch_folder_in_the_settings_folder_is_refused(
+    tmp_path: Path,
+) -> None:
+    inside = tmp_path / "settings" / "checks"
+    with pytest.raises(ValueError, match="^checks.scratch_dir is the settings file"):
+        load_config(write(tmp_path, with_checks(str(inside))))
+
+
+def test_the_settings_file_in_the_repo_puts_checks_beside_the_runs_scratch() -> None:
+    config = load_config(SETTINGS)
+    home = Path.home()
+    assert config.checks == CheckSettings(
+        str(home / "Library/Caches/Lamplighter-checks")
+    )
+    # Beside it and not inside it, as the rule of the folders asks.
+    checks = Path(config.checks.scratch_dir)
+    run = Path(config.tools.scratch_dir)
+    assert checks.parent == run.parent
+    assert not checks.is_relative_to(run) and not run.is_relative_to(checks)
+
+
+# The service's daily caps.
+
+
+def test_the_service_caps_are_read_as_written(tmp_path: Path) -> None:
+    assert load_config(write(tmp_path, GOOD)).service == ServiceSettings(
+        daily_dollars=3.0, daily_runs=100
+    )
+
+
+def test_a_settings_file_without_the_service_section_is_refused(
+    tmp_path: Path,
+) -> None:
+    section = "[service]\ndaily_dollars = 3.0\ndaily_runs = 100\n"
+    assert section in GOOD
+    with pytest.raises(ValueError, match="service"):
+        load_config(write(tmp_path, GOOD.replace(section, "")))
+
+
+@pytest.mark.parametrize(
+    ("dollars", "runs"),
+    [
+        ("0.0", "100"),
+        ("-1.0", "100"),
+        ("100.5", "100"),
+        ("3.0", "0"),
+        ("3.0", "10_001"),
+    ],
+)
+def test_a_daily_cap_out_of_its_range_is_refused(
+    tmp_path: Path, dollars: str, runs: str
+) -> None:
+    text = GOOD.replace("daily_dollars = 3.0", f"daily_dollars = {dollars}").replace(
+        "daily_runs = 100", f"daily_runs = {runs}"
+    )
+    with pytest.raises(ValueError, match="service.daily"):
+        load_config(write(tmp_path, text))
+
+
+@pytest.mark.parametrize(("dollars", "runs"), [("100.0", "1"), ("0.01", "10_000")])
+def test_a_daily_cap_at_the_edge_of_its_range_is_taken(
+    tmp_path: Path, dollars: str, runs: str
+) -> None:
+    text = GOOD.replace("daily_dollars = 3.0", f"daily_dollars = {dollars}").replace(
+        "daily_runs = 100", f"daily_runs = {runs}"
+    )
+    service = load_config(write(tmp_path, text)).service
+    assert (service.daily_dollars, service.daily_runs) == (float(dollars), int(runs))
+
+
+# The service's instance.
+
+
+def test_the_instance_is_yours_when_the_settings_do_not_name_one(
+    tmp_path: Path,
+) -> None:
+    assert "instance" not in GOOD
+    assert load_config(write(tmp_path, GOOD)).service.instance == "main"
+
+
+@pytest.mark.parametrize("instance", ["main", "trial"])
+def test_the_instance_is_read_as_written(tmp_path: Path, instance: str) -> None:
+    text = GOOD.replace("[service]\n", f'[service]\ninstance = "{instance}"\n')
+    assert load_config(write(tmp_path, text)).service.instance == instance
+
+
+@pytest.mark.parametrize("instance", ['"service"', '"Trial"', '""', "1"])
+def test_an_instance_that_is_neither_main_nor_trial_is_refused(
+    tmp_path: Path, instance: str
+) -> None:
+    text = GOOD.replace("[service]\n", f"[service]\ninstance = {instance}\n")
+    with pytest.raises(ValueError) as refused:
+        load_config(write(tmp_path, text))
+    assert str(refused.value) == "[service] instance must be main or trial."

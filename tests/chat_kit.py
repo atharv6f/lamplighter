@@ -100,7 +100,9 @@ class Stores:
         default_factory=lambda: InMemoryEventLog({}, MAX_RECORD_BYTES)
     )
     inbox: Inbox = field(default_factory=lambda: InMemoryInbox(MAX_RECORD_BYTES))
-    outbox: Outbox = field(default_factory=lambda: InMemoryOutbox(MAX_RECORD_BYTES))
+    outbox: Outbox = field(
+        default_factory=lambda: InMemoryOutbox(FakeClock(), MAX_RECORD_BYTES)
+    )
     ledger: InMemoryEffectLedger = field(
         default_factory=lambda: InMemoryEffectLedger(FakeClock(), MAX_RECORD_BYTES)
     )

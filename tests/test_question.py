@@ -2,12 +2,16 @@
 
 import pytest
 
-from lamplighter.core.policy import NO_RULE, TAINTED_OUTWARD, Decision
+from lamplighter.core.policy import (
+    NO_RULE,
+    STANDING_CHANGE,
+    TAINTED_OUTWARD,
+    TAINTED_STANDING,
+    Decision,
+)
 from lamplighter.core.question import (
-    MOST_SHOWN_CHARS,
     closed_text,
     escaped,
-    longest_value,
     minute_text,
     question_text,
     set_aside_text,
@@ -92,6 +96,20 @@ def test_the_class_words(action_class: str, outward: bool, words: str) -> None:
             ),
             "This session has read text from outside.",
         ),
+        (
+            Decision(
+                "ask",
+                TAINTED_STANDING,
+                "this session has read text from outside, and this call sets up a job",
+            ),
+            "This session has read text from outside, and this sets up a job.",
+        ),
+        (
+            Decision(
+                "ask", STANDING_CHANGE, "a job runs on its own, so it always asks"
+            ),
+            "A job runs on its own, so it always asks.",
+        ),
         (NO_RULE_ASK, "No rule allows it."),
         (Decision("ask", "push", "rule push"), "The rule push asks for it."),
         (
@@ -104,7 +122,7 @@ def test_the_class_words(action_class: str, outward: bool, words: str) -> None:
         ),
     ],
 )
-def test_the_four_reasons(decision: Decision, why: str) -> None:
+def test_each_reason(decision: Decision, why: str) -> None:
     summary = summary_of("shell", "irreversible", False, {}, decision)
     assert summary.endswith(f"cannot be undone. {why}")
 
@@ -117,14 +135,6 @@ def test_values_that_are_not_text_are_shown_as_saved_json() -> None:
         "  n: null",
         '  o: {"b":[1,"x"]}',
     ]
-
-
-def test_the_longest_value_is_measured_after_escaping() -> None:
-    assert MOST_SHOWN_CHARS == 4_000
-    assert longest_value({}) == 0
-    assert longest_value({"a": "xx", "b": "\u03bf"}) == len("\\u03bf")
-    assert longest_value({"a": 12345}) == 5
-    assert longest_value({"a": " " * 3}) == len(" \\x20\\x20")
 
 
 def test_the_question_and_its_closing_time() -> None:

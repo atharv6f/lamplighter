@@ -10,10 +10,11 @@ import pytest
 
 from lamplighter.adapters import FileLedger
 from lamplighter.adapters.in_memory import InMemoryLedger
-from lamplighter.ports import ExperimentLedger, Failure, LedgerRow
+from lamplighter.ports import CLAIMS_CHECK_HASH, ExperimentLedger, Failure, LedgerRow
 from tests.ledger_kit import (
     BAKEOFF_RULE,
     CANDIDATE_ID,
+    audited,
     bakeoff_candidate,
     bakeoff_choice,
     bakeoff_rule,
@@ -22,6 +23,7 @@ from tests.ledger_kit import (
     decision,
     loose,
     plan,
+    planted,
     run_set,
     start,
     whole_experiment,
@@ -313,3 +315,110 @@ def test_a_soak_on_an_earlier_capture_set_does_not_choose_on_a_new_one(
     refused(book, bakeoff_choice(capture=NEW_CAPTURE), "invalid_input")
     added(book, bakeoff_soak(capture=NEW_CAPTURE))
     added(book, bakeoff_choice(capture=NEW_CAPTURE))
+
+
+def _planted_body(**fields: Any) -> LedgerRow:
+    row = planted()
+    return dataclasses.replace(row, body=dataclasses.replace(row.body, **fields))
+
+
+def test_planted_rows_of_one_check_come_back_as_they_were_added(
+    book: ExperimentLedger,
+) -> None:
+    first = planted()
+    missed = planted(("fail", "unknown", "fail", "fail", "pass", "pass", "fail"))
+    added(book, first, missed)
+    assert list(rows(book)) == [first, missed]
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        lambda: dataclasses.replace(planted(), experiment="made-up"),
+        lambda: dataclasses.replace(planted(), config_ids=("one",)),
+        lambda: _planted_body(check="claims"),
+        lambda: _planted_body(check_hash="not-a-hash"),
+        lambda: _planted_body(caught=4),
+        lambda: _planted_body(passed=1),
+        lambda: _planted_body(wrong=6),
+        lambda: _planted_body(right=3),
+        lambda: planted(("fail",) * 4 + ("pass",) * 2),
+        lambda: planted(("fail",) * 5 + ("pass",), right=1),
+        lambda: _planted_body(
+            cases=tuple(
+                dataclasses.replace(case, case="case-0")
+                for case in planted().body.cases
+            )
+        ),
+        lambda: _planted_body(
+            cases=tuple(
+                dataclasses.replace(case, case=case.case.upper())
+                for case in planted().body.cases
+            )
+        ),
+    ],
+)
+def test_a_planted_row_whose_counts_or_cases_do_not_hold_is_refused(
+    book: ExperimentLedger, broken: Callable[[], LedgerRow]
+) -> None:
+    refused(book, broken(), "invalid_input")
+
+
+def _audit_body(**fields: Any) -> LedgerRow:
+    row = audited()
+    return dataclasses.replace(row, body=dataclasses.replace(row.body, **fields))
+
+
+def test_labels_of_runs_come_back_as_they_were_added(book: ExperimentLedger) -> None:
+    first = audited()
+    claims = audited("made-up-other-run", answer="wrong", check_id="claims")
+    # Given on 2 January 2027, in the last ISO week of 2026.
+    new_year = audited("made-up-third-run", at="2027-01-02T09:00:00.000Z")
+    assert new_year.body.week == "2026-W53"
+    added(book, first, claims, new_year)
+    assert list(rows(book)) == [first, claims, new_year]
+
+
+def test_a_run_is_labelled_once_ever(book: ExperimentLedger) -> None:
+    added(book, audited())
+    later = audited(answer="wrong", at="2026-12-02T09:00:00.000Z")
+    assert later.body.week == "2026-W49"
+    refused(book, later, "conflict")
+    # The same run id in another session is another run.
+    added(book, audited(session_id="made-up-other-session"))
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        lambda: dataclasses.replace(audited(), experiment="made-up"),
+        lambda: dataclasses.replace(audited(), config_ids=("one",)),
+        # Each week but the ISO week of the label's day is refused.
+        lambda: _audit_body(week="2026-48"),
+        lambda: _audit_body(week="2026-W48x"),
+        lambda: _audit_body(week="2026-W47"),
+        lambda: _audit_body(week="2025-W48"),
+        lambda: _audit_body(week="\u0662\u0660\u0662\u0666-W48"),
+        lambda: dataclasses.replace(audited(), at="not a time"),
+        # Each with the packet path its ids would give, so only the id rule refuses.
+        lambda: _audit_body(session_id="..", packet="audit/../made-up-run.txt"),
+        lambda: _audit_body(run_id="", packet="audit/made-up-session/.txt"),
+        lambda: _audit_body(check_id="Not a name"),
+        lambda: _audit_body(check_hash="not-a-hash"),
+        # The claim check's hash and strength go only with the claim check.
+        lambda: _audit_body(check_hash=CLAIMS_CHECK_HASH),
+        lambda: _audit_body(check_id="claims"),
+        lambda: _audit_body(check_id="claims", strength="necessary_only"),
+        lambda: _audit_body(
+            check_id="claims", check_hash=CLAIMS_CHECK_HASH, strength="verifies"
+        ),
+        lambda: _audit_body(packet_hash="not-a-hash"),
+        lambda: _audit_body(packet="audit/made-up-session/another-run.txt"),
+        lambda: _audit_body(answer="skip"),
+        lambda: _audit_body(strength="strong"),
+    ],
+)
+def test_a_label_whose_fields_do_not_hold_is_refused(
+    book: ExperimentLedger, broken: Callable[[], LedgerRow]
+) -> None:
+    refused(book, broken(), "invalid_input")

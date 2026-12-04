@@ -2,7 +2,13 @@
 
 from collections.abc import Sequence
 
-from lamplighter.ports.event_log import APPROVAL_ANSWERED, USER_MESSAGE, NewEvent
+from lamplighter.ports.event_log import (
+    ANSWER_NOT_TAKEN,
+    APPROVAL_ANSWERED,
+    USER_MESSAGE,
+    WAKE_CHECKED,
+    NewEvent,
+)
 from lamplighter.ports.failure import Failure
 from lamplighter.ports.json_text import saved_size
 from lamplighter.ports.value_rules import is_event_type, is_hash, is_id, is_time_text
@@ -91,17 +97,31 @@ def _event_problem(event: NewEvent) -> str | None:
     return _id_problem(event) or _payload_problem(event)
 
 
+# The types whose events always carry their own id, and what one that
+# does not is told.
+_MUST_CARRY = {
+    USER_MESSAGE: "a user message must carry the id made from its channel.",
+    APPROVAL_ANSWERED: "an approval answer must carry the id of what it came from.",
+    ANSWER_NOT_TAKEN: "an answer not taken must carry the id of the message it"
+    " used up.",
+}
+
+
 def _id_problem(event: NewEvent) -> str | None:
-    if event.type == USER_MESSAGE:
+    if event.type in _MUST_CARRY:
         if event.event_id is None or not is_hash(event.event_id):
-            return "a user message must carry the id made from its channel."
+            return _MUST_CARRY[event.type]
         return None
-    if event.type == APPROVAL_ANSWERED:
-        if event.event_id is None or not is_hash(event.event_id):
-            return "an approval answer must carry the id of what it came from."
+    if event.type == WAKE_CHECKED:
+        # Only one that found nothing new carries an id: its message's.
+        if event.event_id is not None and not is_hash(event.event_id):
+            return "a wake check's own id must be the id of its message."
         return None
     if event.event_id is not None:
-        return "only a user message or an approval answer carries its own id."
+        return (
+            "only a user message, an approval answer, an answer not taken or a"
+            " wake check carries its own id."
+        )
     return None
 
 

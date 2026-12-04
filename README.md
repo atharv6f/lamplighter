@@ -16,6 +16,8 @@ Seven tools are built in. `read_file`, `write_file` and `edit_file` work on file
 
 Each run picks its model from a rule table in the settings. A model can be a frontier model on Anthropic's API or one served on this Mac, on 127.0.0.1, through the chat completions shape. A run starts on the first model of its route's ladder that is up and fits, and moves up when that model struggles. A private chat uses only models on this Mac and never the frontier. A bake-off picks the server and model to run on this Mac, by a rule written before any candidate is measured.
 
+A service runs all day under launchd. It answers you on Telegram and in terminal chats, one session at a time, runs scheduled jobs from a file, and stops itself in safe mode when it keeps crashing. A question that cannot be undone, or that sets up a job, needs a code typed on the phone, not a press.
+
 A bench measures the harness. Each task runs in a Docker container with no network, the agent's commands run in that container, and a check in a second container grades what the agent left. A gate compares two configs on the same tasks with an exact paired test and a rule fixed before any trial, and every plan, run set and decision goes into a ledger that only grows.
 
 ## Layout
@@ -72,6 +74,109 @@ One process at a time can use a store. At start, any other session with work wai
 
 The tools work in `~/lamplighter-work`, and commands get a home folder and a temp folder in `~/Library/Caches/Lamplighter`. Both are made at start if they are missing. A folder reached through a symbolic link is refused: write its real path in the settings. If the sandbox cannot be put up, the chat says so and starts anyway: commands and searches then fail, and the file tools and `web_fetch` still work.
 
+## The service
+
+The service runs all day under launchd. It takes your messages from Telegram and from terminal chats, runs one session at a time, and runs the jobs in `jobs.toml` at their times. How it behaves, and what to do when it goes wrong, is in [docs/service.md](docs/service.md).
+
+It must run from a clone outside `~/Documents`, `~/Desktop` and `~/Downloads`, which macOS guards from programs that launchd starts:
+
+```
+git clone REPO_URL ~/lamplighter-service   # this repo's URL
+cd ~/lamplighter-service && uv sync --frozen
+```
+
+Make a bot with Telegram's @BotFather, then put its token and, if you use [Healthchecks.io](https://healthchecks.io), the check's ping URL in the Keychain. `-w` comes last, so each is typed at a prompt:
+
+```
+security add-generic-password -U -s lamplighter -a telegram -w
+security add-generic-password -U -s lamplighter -a heartbeat -w
+```
+
+Then pair the bot with your account, giving your time zone, and start the service:
+
+```
+uv run lamplighter telegram pair --zone ZONE   # for example Pacific/Auckland; send the bot the code it prints
+uv run lamplighter service install             # write the launchd agents and start them
+```
+
+`install --model NAME --weights PATH` also starts the model on this Mac. The other commands:
+
+```
+uv run lamplighter service status     # what it is doing, or when it was last alive
+uv run lamplighter service stop       # stop all three agents; or name one: service, phoenix or model
+uv run lamplighter service start      # start them again
+uv run lamplighter service restart    # kill the service and start it again
+uv run lamplighter service update     # pull the clone, sync it, and restart
+uv run lamplighter service resume     # leave safe mode, and restart
+uv run lamplighter service uninstall  # stop the agents and remove them
+```
+
+A terminal chat attaches to the running service, so `lamplighter chat` works the same with the service up. `[service]` in `lamplighter.toml` caps each UTC day's spend and runs. The log is `~/Library/Logs/Lamplighter/service.log`.
+
+On Telegram, `/new` starts a session, `/status` shows the status and `/stop` stops the run. A question for your yes has buttons. One that cannot be undone, sends off the Mac after the session read text from outside, or sets up a job shows a four-digit code to type instead.
+
+## The trial instance
+
+The trial is a second service on this Mac that tests run on, so nothing of yours is touched. It runs from the same clone as yours, on `trial.toml`, with its own store `~/.lamplighter-trial`, work folder `~/lamplighter-trial-work`, own folder `~/.config/lamplighter-trial`, Phoenix project `lamplighter-trial` and bot. Its launchd agent is `local.lamplighter.trial` and its log is in `~/Library/Logs/Lamplighter/trial/`. It shares your key, your model server and Phoenix. Its daily caps are its own: $1.00 and 400 runs.
+
+Make a second bot with @BotFather, then put its token in the Keychain under the trial's own service, typed at the prompt. A ping URL is optional, under the same service, as `-a heartbeat`; with none the trial sends no ping.
+
+```
+security add-generic-password -U -s lamplighter-trial -a telegram -w
+```
+
+Then pair it and start it. Every command takes the trial's settings, and `service install` takes them by an absolute path, which its agent keeps:
+
+```
+cd ~/lamplighter-service
+uv run lamplighter --config trial.toml telegram pair --zone ZONE
+uv run lamplighter --config ~/lamplighter-service/trial.toml service install
+uv run lamplighter --config trial.toml service status
+```
+
+`stop`, `start`, `restart`, `resume` and `uninstall` with `--config trial.toml` act on the trial's agent only, and a terminal chat with it attaches to the trial. `service update` is refused for the trial: it shares your clone, so update with your own settings and then restart the trial. `install` refuses settings in `~/Documents`, `~/Desktop` or `~/Downloads`, a store whose socket path would be too long, and your own store.
+
+## Jobs
+
+A job is a brief that runs on its own at set times. The jobs are in `<store>/jobs.toml`, which you write by hand, or which Lamplighter adds to after your yes when you ask it in a chat. An example, made up:
+
+```toml
+v = 1
+zone = "Pacific/Auckland"
+
+[[jobs]]
+id = "morning-notes"
+times = ["07:30"]
+days = ["mon", "tue", "wed", "thu", "fri"]
+brief = "Read my notes folder and tell me what I left open yesterday."
+
+[[jobs]]
+id = "tidy-downloads"
+every_minutes = 360
+brief = "List files in the work folder's inbox folder older than a week."
+channel = "terminal"
+```
+
+Each job has an `id` that is never used again, a `brief`, and exactly one of `times` (with `days`, every day if left out), `every_minutes`, which divides 1440, or `once`, a local time `YYYY-MM-DD HH:MM`. The rest have defaults:
+
+| Key | Default | What it does |
+|---|---|---|
+| `channel` | `telegram` | Where the reply goes: `telegram` or `terminal` |
+| `private` | false | Runs only on the model on this Mac. Needs `channel = "terminal"` |
+| `outside` | false | The brief holds text from outside, so the run starts as having read it |
+| `catch_up_hours` | 12 | How late a missed occurrence may still run |
+| `wait_hours` | 12 | How long a question of the run waits for your yes |
+| `max_steps`, `max_seconds`, `max_dollars` | The run's | Lower budgets for this job |
+| `enabled` | true | false keeps the job in the file but never runs it |
+
+A key that is not in this list is refused, so a mistyped key is never ignored. A change is picked up within 15 seconds. A file that fails its checks leaves the last good version in force, and you are told once.
+
+```
+uv run lamplighter jobs check   # read jobs.toml as the service would, and say what is wrong
+uv run lamplighter jobs list    # the jobs in force with their next times, and the last 20 runs
+uv run lamplighter report       # the day's report has a Jobs section from the ledger
+```
+
 ## Saved state
 
 The store lives in `~/.lamplighter/`: `state.db` holds the events, actions and inbox, and `blobs/` holds large files named by their SHA-256. The setting refuses a folder inside `~/Documents`, `~/Desktop` or a cloud-synced folder, because a sync tool that copies a SQLite file while it is being written can damage it.
@@ -115,6 +220,12 @@ uv run pytest -m "sandbox and not crash"
 
 They try each known way out of the sandbox and check what must still work inside it. CI runs them on a macOS runner.
 
+The sandbox checks the path a command opens, not the file behind it, so a hard link in the work folder reaches the file it names. To put a copy of a local repo in the work folder, clone it with no hard links:
+
+```
+git clone --no-hardlinks PATH ~/lamplighter-work/NAME
+```
+
 ## Bench
 
 The bench needs Docker. It runs [Harbor](https://pypi.org/project/harbor/) 0.27.0, pinned with its own lock in `bench/harbor/`, and the harness itself on this machine. Each command the agent runs goes into the task's container, as your user, with no network. Job folders and the ledger go in `~/lamplighter-bench/`, as `bench/bench.toml` says.
@@ -130,6 +241,8 @@ uv run lamplighter bench show RUN_SET TASK                      # one trial's tr
 ```
 
 The thirty tasks are in `bench/tasks/`, five in each of six groups, and `bench/split.toml` says which ten are dev tasks. The rule that decides an experiment is `bench/gate_rule.toml`. `bench/configs/planted_worse.toml` is `lamplighter.toml` made worse on purpose, with one model call per run, so an experiment against it must end in `reject`.
+
+Beside the gate's tasks are four tiers of tasks, `easy`, `moderate`, `hard` and `very-hard`, each in its own folder under `bench/tiers/`. They are for measuring, never for the gate: a tier has no split, and `bench run NAME --set hard` runs every task of it as one run set, whose ledger line names the tier. A tier's task says its tier and how many minutes a skilled person would take in its `task.toml`, and a hard or very hard task gives Harbor an hour and five minutes, not 25 minutes. `bench tasks --set hard` and `bench check --set hard` list and check a tier. A tier's run set stops at 80 dollars, not 30. The hard and very hard tiers are meant to run under `bench/configs/long_frontier.toml`, `long_local_only.toml` or `long_local_first.toml`, which are the usual three with room for a long task: 150 model calls, an hour and $5 a run.
 
 The harness's trials read the key from the Keychain. Harbor's own agents, `--harness terminus-2` and `--harness claude-code` on a loose run set, read `ANTHROPIC_API_KEY` from the environment, so run those with `uv run --env-file .env.bench`, the file of a capped key. The bench leaves that variable in place for Harbor.
 
@@ -151,7 +264,7 @@ Start an entry's server in the foreground with its weights:
 scripts/local_model.sh SETTINGS NAME WEIGHTS   # for example: lamplighter.toml local ~/lamplighter-models/weights/FILE
 ```
 
-`lamplighter.toml` has no entry on this Mac until the bake-off chooses one, so until then give the settings file that has the candidate's entry.
+`lamplighter.toml` has the bake-off's choice as `local`, with its weights in `~/lamplighter-models/weights/Qwen3.6-35B-A3B-Q4_K_M.gguf`. Its `private` route sends a private session's calls only to that entry, so a private chat needs the server up.
 
 It refuses weights whose hash is not the entry's, starts the server with none of your shell's variables, downloads and usage reports off, and only on 127.0.0.1. Each server's program is installed under the entry's `server_dir`, in `~/lamplighter-models/`.
 
@@ -168,7 +281,7 @@ uv run lamplighter models bakeoff table                                      # p
 
 `--count-with` is a settings file with one `llama_cpp` entry, for an exact count of each request; give one for each candidate's model. The notes file is TOML you write for each candidate: `weights_source`, `quant`, `added_bytes`, `adapter_per_request` (`yes`, `no` or `at_start`) with `adapter_evidence`, and one `[[hard]]` table with `name`, `passed` and `evidence` for each of `broken_call_visible`, `prompt_over_window_caught`, `loopback_only` and `pinned`. The soak keeps the Mac awake with `caffeinate`, and a soak cut short is written as not whole by the next one.
 
-`bench/configs/local_only.toml` is `lamplighter.toml` with only the model on this Mac, and `bench/configs/local_first.toml` puts it first on the ladder below the frontier model. `bench run` runs no more trials at once than a model on this Mac takes, and a reply the adapter refuses, such as one with tool call markup in its text, counts as the agent's fail.
+`bench/configs/local_only.toml` is `lamplighter.toml` with only the model on this Mac, and `bench/configs/local_first.toml` puts it first on the ladder below the frontier model. `bench run` runs no more trials at once than a model on this Mac on the trials' route takes (a trial is never private), and a reply the adapter refuses, such as one with tool call markup in its text, counts as the agent's fail.
 
 Some tests run programs only macOS has, such as `lsof` and `caffeinate`, so `make check` leaves them out:
 

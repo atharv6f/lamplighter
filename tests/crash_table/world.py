@@ -53,16 +53,14 @@ from lamplighter.ports import (
     JsonObject,
     ModelRequest,
     Outbound,
-    Plan,
     ToolCallPart,
-    ToolEntry,
-    ToolResult,
     utc_text,
 )
 from tests.faults.hook import FaultHook, Passed, Point
 from tests.invariants import Saved, Seen, SeenRequest
 from tests.kill_kit import Killed, answers
 from tests.kill_scenarios import calls, text
+from tests.lying_tools import Lie, LyingTools
 from tests.model_by_request import ModelByRequest
 from tests.model_samples import PROFILE
 from tests.port_counter import (
@@ -171,7 +169,7 @@ class FolderWorld:
     given: list[tuple[str, str]] = field(default_factory=list[tuple[str, str]])
     requests: list[ModelRequest] = field(default_factory=list[ModelRequest])
     passed: list[Passed] = field(default_factory=list[Passed])
-    lied: bool = False
+    lie: Lie = field(default_factory=Lie)
     processes: int = 0
 
     def seen(self) -> Seen:
@@ -221,48 +219,6 @@ class _Terminal(ScriptedChannel):
         return receipt
 
 
-class _Lying:
-    """The world's tools, but the first change says it cannot tell if it happened.
-
-    The change is made first, as a tool whose line drops after it acted.
-    """
-
-    def __init__(self, inner: WorldTools, world: FolderWorld) -> None:
-        self._inner = inner
-        self._world = world
-
-    def list_tools(self) -> tuple[ToolEntry, ...]:
-        return self._inner.list_tools()
-
-    def target(self, name: str, arguments: JsonObject) -> str:
-        return self._inner.target(name, arguments)
-
-    async def call(self, name: str, arguments: JsonObject) -> ToolResult | Failure:
-        return await self._inner.call(name, arguments)
-
-    async def plan(
-        self, name: str, arguments: JsonObject
-    ) -> Plan | ToolResult | Failure:
-        return await self._inner.plan(name, arguments)
-
-    async def apply(
-        self, name: str, arguments: JsonObject, plan: Plan
-    ) -> ToolResult | Failure:
-        applied = await self._inner.apply(name, arguments, plan)
-        if self._world.lied:
-            return applied
-        self._world.lied = True
-        return Failure(
-            kind="transient",
-            effect="unknown",
-            message="The line dropped before the answer came.",
-            source="t",
-        )
-
-    async def check(self, probe: JsonObject) -> bool | None:
-        return await self._inner.check(probe)
-
-
 def new_world(scenario: ClassScenario) -> FolderWorld:
     """Give a world with an empty store and the scenario's message waiting in it."""
     folder = Path(tempfile.mkdtemp(prefix="crash-table-"))
@@ -308,7 +264,9 @@ async def _one_process(world: FolderWorld, hook: FaultHook) -> None:
     counter = Counter(hook=hook)
     try:
         inbox = CountedInbox(SqliteInbox(connection, MOST_RECORD_BYTES), counter)
-        tools = _Lying(made, world) if world.scenario.variant == "lies" else made
+        tools = (
+            LyingTools(made, world.lie) if world.scenario.variant == "lies" else made
+        )
         choose = answers(world.scenario.script())
 
         def recorded(request: ModelRequest) -> ScriptedReply | ScriptedBreak:
@@ -359,7 +317,11 @@ def _no_line(line: str) -> None:
 
 def is_quiet(world: FolderWorld) -> bool:
     """Say whether no message is left to take, no reply to send and no run open."""
-    saved = world.saved()
+    return nothing_left(world.saved())
+
+
+def nothing_left(saved: Saved) -> bool:
+    """Say whether the store holds no message to take, reply to send or open run."""
     pending = [row for row in saved.inbox if row.routed is None]
     due = [row for row in saved.outbox if row.state in ("pending", "sending")]
     open_runs = sum(

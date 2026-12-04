@@ -9,7 +9,7 @@ from typing import Literal, Protocol
 from lamplighter.ports.failure import Failure
 from lamplighter.ports.json_value import JsonObject
 
-type Profile = Literal["read_only", "workspace_write"]
+type Profile = Literal["read_only", "workspace_write", "check"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,12 +59,15 @@ class Executor(Protocol):
     - What a command may touch is set by the wall, and `wall()` names it.
       Behind the macOS sandbox: under `workspace_write`, a write outside the
       work folder and the scratch folder fails. Under `read_only`, every
-      write fails, but for `/dev/null`. Behind a container: a command sees
-      the container's own files, the work folder and the scratch folder,
-      and nothing else of the machine the harness runs on. It runs as a
-      user that is not root where the harness itself is not root. A write
-      outside the work folder lands in the container and is deleted with
-      it. `read_only` is not enforced there. Behind both: a command has no
+      write fails, but for `/dev/null`. Under `check`, every write outside
+      the scratch folder fails, but for `/dev/null`, and no program that
+      lies in the work folder or the scratch folder can be started. Behind
+      a container: a command sees the container's own files, the work
+      folder and the scratch folder, and nothing else of the machine the
+      harness runs on. It runs as a user that is not root where the harness
+      itself is not root. A write outside the work folder lands in the
+      container and is deleted with it. `read_only` and `check` are not
+      enforced there. Behind both: a command has no
       network, and the store's folder cannot be read or written from inside.
     - If the wall cannot be put up, nothing runs and `run` gives
       `unavailable`. No path runs a command without the wall.

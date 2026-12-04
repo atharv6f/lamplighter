@@ -6,9 +6,16 @@ check that ends a run, and a stop comes before every check that spends.
 """
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from lamplighter.core.arguments_check import problems
+from lamplighter.core.button_answers import (
+    NotTaken,
+    has_buttons,
+    is_code,
+    is_typed_yes_or_no,
+)
+from lamplighter.core.day_tally import CapsReached
 from lamplighter.core.harness_texts import (
     CONFIG_CHANGED_NOTICE,
     CUT_REPLY_LINE,
@@ -22,6 +29,8 @@ from lamplighter.core.harness_texts import (
     HarnessKind,
     compaction_failed_notice,
     context_too_large_notice,
+    daily_dollars_notice,
+    daily_runs_notice,
     limit_notice,
     model_failed_notice,
     repeated_call_notice,
@@ -44,7 +53,7 @@ from lamplighter.core.reply_shape import (
 )
 from lamplighter.core.route_signals import ending_signal
 from lamplighter.core.route_step import is_private, profiles
-from lamplighter.core.run_spec import RunSpec
+from lamplighter.core.run_spec import RunSpec, WakePages
 from lamplighter.core.run_view import (
     Answer,
     ContextTooLarge,
@@ -57,7 +66,10 @@ from lamplighter.core.run_view import (
     RunView,
 )
 from lamplighter.core.typed_answer import typed_answer
+from lamplighter.core.undo_pending import PendingUndo
 from lamplighter.ports import (
+    JOBS_CHANNEL,
+    CheckRef,
     ErrorEvent,
     Failure,
     Inbound,
@@ -77,8 +89,23 @@ class FinishRouting:
 
 
 @dataclass(frozen=True, slots=True)
+class FinishUndo:
+    """Carry out the saved undo to its end, from its saved plan."""
+
+    pending: PendingUndo
+
+
+@dataclass(frozen=True, slots=True)
 class Idle:
     """Nothing to do: no open run and no waiting row."""
+
+
+@dataclass(frozen=True, slots=True)
+class WakeTest:
+    """Run the job's wake test before its message starts a run, and save its answer."""
+
+    row: InboxEntry
+    test: CheckRef | WakePages
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,6 +114,26 @@ class DropStops:
 
     stops: tuple[InboxEntry, ...]
     new_session: bool
+
+
+@dataclass(frozen=True, slots=True)
+class DropPress:
+    """Use up a press that came with no run open: its notice, then route it."""
+
+    row: InboxEntry
+    new_session: bool
+
+
+@dataclass(frozen=True, slots=True)
+class UseUp:
+    """Use up a waiting row as no answer: its notice, then `answer_not_taken`.
+
+    `open_id` is the question open now, if any.
+    """
+
+    row: InboxEntry
+    open_id: str | None
+    reason: NotTaken
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,13 +162,27 @@ class AnswerCall:
 
 @dataclass(frozen=True, slots=True)
 class EndRun:
-    """Save the end batch of a run: why it ended, and what you are told."""
+    """Save the end batch of a run: why it ended, and what you are told.
+
+    `repair` says a repair of the job's attempt follows this end, and
+    `held` that the reply is saved and not sent, since that repair answers
+    instead.
+    """
 
     reason: RunReason
     detail: str
     kind: MessageKind
     text: str
     limit: LimitHit | None = None
+    repair: bool = False
+    held: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class RunCheck:
+    """Check the run whose whole reply would end it as `end`, and save the verdict."""
+
+    end: EndRun
 
 
 @dataclass(frozen=True, slots=True)
@@ -199,15 +260,20 @@ class Escalate:
 
 type Move = (
     FinishRouting
+    | FinishUndo
     | Idle
+    | WakeTest
     | DropStops
+    | DropPress
     | StartRun
     | CloseRun
     | AnswerCall
     | EndRun
+    | RunCheck
     | SettleEffect
     | RunCall
     | SaveAnswer
+    | UseUp
     | SetAside
     | Expire
     | Wait
@@ -228,29 +294,40 @@ def next_move(
     spec: RunSpec,
     entries: Mapping[str, ToolEntry],
     now: str,
+    caps: CapsReached,
 ) -> Move:
     """Pick the next move. `rows` are the session's pending inbox rows, oldest first.
 
-    `entries` are the tools listed now, by name, and `now` the wall clock
-    in the log's time form, read once for the pass.
+    `entries` are the tools listed now, by name, `now` the wall clock in
+    the log's time form, and `caps` the daily caps reached, both read once
+    for the pass.
 
-    Raises ValueError for a row that is neither a message nor a stop,
+    Raises ValueError for a row that is not a message, a stop or a press,
     because the intake lets nothing else in, so such a row is a bug.
     """
     for row in rows:
-        if row.inbound.kind != "message" and not is_stop(row.inbound):
+        if row.inbound.kind == "command" and not is_stop(row.inbound):
             raise ValueError(
-                f"inbox row {row.inbox_id} is neither a message nor a stop"
+                f"inbox row {row.inbox_id} is not a message, a stop or a press"
             )
     routes = _already_saved(view, rows)
     if routes:
         return FinishRouting(routes)
+    # No run is open while an undo is pending: an undo is saved only with
+    # no open run, and a pending one comes before any run can start.
+    if view.pending_undo is not None:
+        return FinishUndo(view.pending_undo)
     if view.run_id is None:
-        return _with_no_run(view, rows)
+        return _with_no_run(view, rows, spec)
     if view.ending is not None:
+        # The end batch decided what follows: a stop that came after it is
+        # used up, and a repair it saved still runs.
         stops = tuple(row for row in rows if is_stop(row.inbound))
         return CloseRun(view.ending, stops)
-    return _in_open_run(view, rows, spec, entries, now)
+    # A job's brief, or a repair's, waits for a run of its own, so the open
+    # run sees it as no message waiting: it sets no question aside.
+    yours = [row for row in rows if not _is_job_brief(row)]
+    return _in_open_run(view, yours, spec, entries, now, caps)
 
 
 def is_answer(row: InboxEntry, request: Request, open_requests: int) -> Answer | None:
@@ -288,18 +365,47 @@ def _event_id(inbound: Inbound) -> str:
     return inbound_event_id(inbound.channel, inbound.native_id)
 
 
-def _with_no_run(view: RunView, rows: Sequence[InboxEntry]) -> Move:
+def _with_no_run(view: RunView, rows: Sequence[InboxEntry], spec: RunSpec) -> Move:
     if not rows:
         return Idle()
+    if _is_press(rows[0]):
+        # A press never starts a run.
+        return DropPress(rows[0], new_session=not view.session_exists)
+    wake = _wake_test(view, rows[0], spec)
+    if wake is not None:
+        return wake
     leading_stop = is_stop(rows[0].inbound)
+    if _is_job_brief(rows[0]):
+        # A job's brief, or a repair's, starts a run of its own.
+        return StartRun((rows[0],), new_session=not view.session_exists)
     front: list[InboxEntry] = []
     for row in rows:
-        if is_stop(row.inbound) != leading_stop:
+        if is_stop(row.inbound) != leading_stop or _is_press(row):
+            break
+        if _is_job_brief(row):
             break
         front.append(row)
     if leading_stop:
         return DropStops(tuple(front), new_session=not view.session_exists)
     return StartRun(tuple(front), new_session=not view.session_exists)
+
+
+def _is_job_brief(row: InboxEntry) -> bool:
+    return row.inbound.channel == JOBS_CHANNEL
+
+
+def _wake_test(view: RunView, row: InboxEntry, spec: RunSpec) -> WakeTest | None:
+    # Only the job's own message is tested, and only once: an answer of
+    # nothing new uses the message up, and any other lets the run start. A
+    # repair follows an attempt that ran, so it is never tested.
+    inbound = row.inbound
+    if spec.wake is None or inbound.channel != JOBS_CHANNEL:
+        return None
+    if inbound.repair is not None:
+        return None
+    if _event_id(inbound) in view.wake_checks:
+        return None
+    return WakeTest(row, spec.wake)
 
 
 def _in_open_run(
@@ -308,6 +414,7 @@ def _in_open_run(
     spec: RunSpec,
     entries: Mapping[str, ToolEntry],
     now: str,
+    caps: CapsReached,
 ) -> Move:
     first = view.open_calls[0] if view.open_calls else None
     stop_pending = any(is_stop(row.inbound) for row in rows)
@@ -318,21 +425,44 @@ def _in_open_run(
         if ending is None:
             ending = _what_the_reply_leads_to(view, spec)
         if ending is not None:
-            return _or_escalate(view, spec, ending, stop_pending)
-    if view.config_id != spec.config_id:
+            return _ending_move(view, spec, ending, stop_pending, caps)
+    if view.config_id != spec.config_id or view.first_attempt_config_id not in (
+        None,
+        spec.config_id,
+    ):
+        # A repair carries on its job's first attempt, so it too runs only
+        # under the settings that attempt ran under.
         return EndRun("failed", "config_changed", "notice", CONFIG_CHANGED_NOTICE)
     if stop_pending:
         return EndRun("cancelled", "", "notice", STOPPED_NOTICE)
+    if rows and _is_press(rows[0]) and (first is None or first.request is None):
+        # No question is open, so the press answers nothing.
+        return UseUp(rows[0], None, "closed")
     if first is not None:
         # A stop is a row too, and every stop has ended the run above.
         return _for_open_call(view, first, spec, entries, rows, now)
     hit = first_limit_reached(view, spec)
     if hit is not None:
         return _limit_end(hit)
-    messages = tuple(row for row in rows if not is_stop(row.inbound))
-    if messages:
-        return TakeMessages(messages)
-    return CallModel()
+    return _before_the_call(view, rows, caps)
+
+
+def _ending_move(
+    view: RunView,
+    spec: RunSpec,
+    ending: EndRun,
+    stop_pending: bool,
+    caps: CapsReached,
+) -> Move:
+    if ending.reason == "done" and view.verdict is None:
+        # The check runs after the last action and before the reply is
+        # final. A stop waits for it: the reply is already whole.
+        return RunCheck(ending)
+    if stop_pending:
+        # A stop asks for no more work, so no repair follows: the reply is
+        # sent with its failed check, and the stop is used up by the end.
+        ending = replace(ending, repair=False, held=False)
+    return _or_escalate(view, spec, ending, stop_pending, caps)
 
 
 def _for_started_call(
@@ -419,11 +549,70 @@ def _for_asked_call(
     if now >= request.expires_at:
         return Expire(first)
     if rows:
-        answer = is_answer(rows[0], request, view.open_requests)
-        if answer is not None:
-            return SaveAnswer(rows[0], first, answer)
-        return SetAside(view.open_calls, request)
+        return _for_waiting_row(view, first, request, rows[0])
     return Wait(first, request.expires_at)
+
+
+def _for_waiting_row(
+    view: RunView, first: OpenCall, request: Request, row: InboxEntry
+) -> Move:
+    # The first waiting row, which a stop would have ended the run before.
+    if _is_press(row):
+        return _for_press(first, request, row)
+    if not has_buttons(row):
+        answer = is_answer(row, request, view.open_requests)
+        if answer is not None:
+            return SaveAnswer(row, first, answer)
+        return SetAside(view.open_calls, request)
+    return _typed_with_buttons(view, first, request, row)
+
+
+def _for_press(first: OpenCall, request: Request, row: InboxEntry) -> Move:
+    # Only a channel with buttons makes a press, so one from any other is a
+    # bug's, and like a press for another question it changes nothing.
+    inbound = row.inbound
+    if (
+        not has_buttons(row)
+        or inbound.approval_id != request.approval_id
+        or not _in_time(row, request)
+    ):
+        return UseUp(row, request.approval_id, "closed")
+    if inbound.answer is None:
+        raise ValueError(f"inbox row {row.inbox_id} is a press with no answer")
+    if inbound.answer == "yes" and request.code_reason is not None:
+        return UseUp(row, request.approval_id, "needs_code")
+    return SaveAnswer(row, first, inbound.answer)
+
+
+def _typed_with_buttons(
+    view: RunView, first: OpenCall, request: Request, row: InboxEntry
+) -> Move:
+    # Outside text is never an answer: a forwarded code sets the question
+    # aside, as any other message does.
+    needs_code = request.code_reason is not None
+    if row.inbound.outside:
+        return SetAside(view.open_calls, request)
+    if needs_code and is_code(row, request.approval_id):
+        if not _in_time(row, request):
+            return UseUp(row, request.approval_id, "closed")
+        return SaveAnswer(row, first, "yes")
+    if is_typed_yes_or_no(row):
+        reason: NotTaken = "needs_code" if needs_code else "typed"
+        return UseUp(row, request.approval_id, reason)
+    return SetAside(view.open_calls, request)
+
+
+def _in_time(row: InboxEntry, request: Request) -> bool:
+    # From your verified account, from when it was asked to before it closes.
+    inbound = row.inbound
+    return (
+        inbound.sender.verified
+        and request.at <= inbound.received_at < request.expires_at
+    )
+
+
+def _is_press(row: InboxEntry) -> bool:
+    return row.inbound.kind == "approval_answer"
 
 
 def _limit_end(hit: LimitHit) -> EndRun:
@@ -431,11 +620,33 @@ def _limit_end(hit: LimitHit) -> EndRun:
     return EndRun("limit", hit.limit, "notice", notice, limit=hit)
 
 
+def _before_the_call(
+    view: RunView, rows: Sequence[InboxEntry], caps: CapsReached
+) -> Move:
+    # Messages are taken first, so a message that came after the cap is
+    # saved, and the notice answers it. Only a run with no model call yet
+    # is held to the runs cap: it is the one that is one too many.
+    messages = tuple(row for row in rows if row.inbound.kind == "message")
+    if messages:
+        return TakeMessages(messages)
+    if caps.micro_dollars is not None:
+        notice = daily_dollars_notice(caps.micro_dollars)
+        return EndRun("limit", "daily_cap", "notice", notice)
+    if caps.runs is not None and view.step == 0:
+        return EndRun("limit", "daily_cap", "notice", daily_runs_notice(caps.runs))
+    return CallModel()
+
+
 def _or_escalate(
-    view: RunView, spec: RunSpec, ending: EndRun, stop_pending: bool
+    view: RunView,
+    spec: RunSpec,
+    ending: EndRun,
+    stop_pending: bool,
+    caps: CapsReached,
 ) -> EndRun | Escalate:
     # Only a run under its own settings moves up, so no ladder of other
-    # settings is read. A stop or a limit ends it as it would have ended.
+    # settings is read. A stop, a limit or the day's spend ends it as it
+    # would have ended, since moving up is a model call.
     signal = ending_signal(ending.detail)
     if (
         signal is None
@@ -443,6 +654,7 @@ def _or_escalate(
         or view.config_id != spec.config_id
         or stop_pending
         or first_limit_reached(view, spec) is not None
+        or caps.micro_dollars is not None
     ):
         return ending
     private = is_private(view, spec)
@@ -491,6 +703,21 @@ def _why_no_summary(failure: FailedCompaction) -> str:
     return SUMMARY_EMPTY
 
 
+def _done_end(view: RunView, spec: RunSpec, text: str) -> EndRun:
+    # Only a job's own attempt is repaired: a run that answers your reply in
+    # its session has the job's spec too. An attempt that took a message of
+    # yours answers you, so its reply is sent even when a repair follows.
+    verdict = view.verdict
+    repair = (
+        view.trigger in ("job", "repair")
+        and verdict is not None
+        and verdict.outcome == "fail"
+        and view.attempt < spec.max_repairs
+    )
+    held = repair and not view.took_yours
+    return EndRun("done", "", "reply", text, repair=repair, held=held)
+
+
 def _what_the_reply_leads_to(view: RunView, spec: RunSpec) -> EndRun | None:
     last = view.last_reply
     if last is None:
@@ -516,7 +743,7 @@ def _what_the_reply_leads_to(view: RunView, spec: RunSpec) -> EndRun | None:
         text = final_text(reply)
         if reply.end.reason in ("max_output", "other"):
             text = f"{text}\n\n{CUT_REPLY_LINE}"
-        return EndRun("done", "", "reply", text)
+        return _done_end(view, spec, text)
     if is_refused(reply):
         return EndRun("failed", "refused", "notice", REFUSED_NOTICE)
     if is_empty(reply) and view.bad_streak >= 2:

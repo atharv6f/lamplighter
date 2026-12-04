@@ -107,3 +107,24 @@ class SqliteInbox:
             )
 
         return write(self._connection, _SOURCE, body)
+
+    async def session_of(self, channel: str, native_id: str) -> str | None | Failure:
+        """Give the session of the message with this channel and native id."""
+        row = read(
+            self._connection,
+            _SOURCE,
+            lambda connection: connection.execute(
+                "SELECT routed_session_id, inbound FROM inbox"
+                " WHERE channel = ? AND native_id = ?",
+                (channel, native_id),
+            ).fetchone(),
+        )
+        if row is None or isinstance(row, Failure):
+            return row
+        routed, text = row
+        if routed is not None:
+            return routed
+        try:
+            return from_stored(Inbound, read_saved_json(text)).conversation
+        except ValueError:
+            return damaged("An inbox row does not fit.", _SOURCE)

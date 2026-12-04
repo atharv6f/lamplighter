@@ -70,6 +70,10 @@ output_cap_chars = 30_000
 fetch_max_bytes = 5_242_880
 fetch_seconds = 30
 
+[service]
+daily_dollars = 3.0
+daily_runs = 100
+
 [traces]
 phoenix_url = "http://127.0.0.1:6006"
 project = "made-up-project"
@@ -91,6 +95,9 @@ enabled = false
 max_index_tokens = 2_000
 recall_max = 10
 max_per_run = 10
+
+[checks]
+scratch_dir = "~/made-up-checks"
 """
     + POLICY
 )

@@ -66,6 +66,16 @@ def test_exists_says_whether_a_blob_is_held(blobs: BlobStore) -> None:
     assert run(blobs.exists(handle)) is True
 
 
+def test_renew_says_whether_a_blob_is_held(blobs: BlobStore) -> None:
+    handle = BlobHandle(
+        sha256=hashlib.sha256(LIST).hexdigest(), size=len(LIST), media_type="text/plain"
+    )
+    assert run(blobs.renew(handle)) is False
+    assert run(blobs.exists(handle)) is False
+    run(blobs.put(LIST, "text/plain"))
+    assert run(blobs.renew(handle)) is True
+
+
 def test_bytes_over_the_limit_are_too_large(blobs: BlobStore) -> None:
     failure = failure_of(run(blobs.put(b"x" * (MAX_BLOB_BYTES + 1), "text/plain")))
     assert (failure.kind, failure.effect) == ("too_large", "none")

@@ -11,6 +11,7 @@ RUN_SPAN = "invoke_agent lamplighter"
 STEP_SPAN = "step"
 MODEL_SPAN = "chat"
 TOOL_SPAN = "execute_tool"
+CHECK_SPAN = "check"
 
 # On every span.
 CONVERSATION_ID = "gen_ai.conversation.id"
@@ -36,6 +37,11 @@ RUN_COST = "lamp.run.cost_micro_dollars"
 RUN_CALLS_WITHOUT_COST = "lamp.run.calls_without_cost"
 RUN_CALLS_WITHOUT_USAGE = "lamp.run.calls_without_usage"
 RUN_CALLS_WITHOUT_REPLY = "lamp.run.calls_without_reply"
+
+# On the run's span and on its check's span.
+CHECK_OUTCOME = "lamp.check.outcome"
+CHECK_STRENGTH = "lamp.check.strength"
+CHECK_ID = "lamp.check.id"
 
 # On a step's span.
 OPENINFERENCE_KIND = "openinference.span.kind"

@@ -1,0 +1,9 @@
+[
+  {
+    "tool": "shell",
+    "target": ".",
+    "command": "awk -F, 'NR > 1 { s += $2 } END { print s }' data/sales.csv > report/total.txt",
+    "happened": true,
+    "is_error": false
+  }
+]

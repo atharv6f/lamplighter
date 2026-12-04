@@ -26,7 +26,7 @@ from lamplighter.adapters import (
     SystemClock,
     SystemIds,
 )
-from lamplighter.adapters.builtin_tools import BuiltinTools, WebAccess
+from lamplighter.adapters.builtin_tools import BuiltinTools, FolderCopies, WebAccess
 from lamplighter.adapters.memory_files import FileMemoryStore
 from lamplighter.adapters.seatbelt import SeatbeltExecutor
 from lamplighter.adapters.sqlite import (
@@ -252,7 +252,8 @@ def chat(
         store / "blobs", clock, config.store.max_blob_bytes
     )
     executor = walled(config)
-    built = BuiltinTools(config.tools, blobs, executor, clock, web)
+    copies = FolderCopies(config.tools.work_dir, blobs)
+    built = BuiltinTools(config.tools, blobs, executor, clock, web, copies=copies)
     tools = wrap(built)
 
     async def one_process(given: ToolProvider) -> None:

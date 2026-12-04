@@ -27,6 +27,7 @@ from lamplighter.ports import (
     ToolCallPart,
     Usage,
 )
+from tests.footer_kit import above_the_footer
 from tests.ladder_kit import DOWN, FRONTIER, LADDER, LOCAL, SteeredHealth, private
 from tests.loop_kit import in_memory, in_order
 from tests.model_by_request import Choose, ModelByRequest
@@ -127,7 +128,8 @@ class Ladder:
         return (last.payload["reason"], last.payload["detail"])
 
     async def said(self) -> list[str]:
-        return [row.text for row in await self.loop.due()]
+        """Give what was sent to you, each above the footer it must have."""
+        return [above_the_footer(row.text) for row in await self.loop.due()]
 
 
 def test_two_empty_replies_move_the_run_up_and_the_new_model_gets_its_retry() -> None:
@@ -174,6 +176,7 @@ def test_a_failed_call_moves_the_run_up() -> None:
             "route_decided",
             "model_request",
             "model_response",
+            "check_verdict",
             "reply_ready",
             "run_end",
         ]

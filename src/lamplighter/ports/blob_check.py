@@ -41,6 +41,15 @@ def blob_damage(handle: BlobHandle, problem: str, source: str) -> Failure:
     )
 
 
+def is_blob_damage(failure: Failure) -> bool:
+    """Say whether a failure is a blob missing or not matching its handle.
+
+    A store gives `fatal` for other failures too, such as a folder it cannot
+    read, which may pass, so only the detail `blob_damage` writes tells.
+    """
+    return "problem" in failure.detail
+
+
 _WORDS = {
     "missing": "missing",
     "size": "not the size its handle says",

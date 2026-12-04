@@ -77,6 +77,7 @@ def provider(work: Path, skills: tuple[LoadableSkill, ...]) -> BuiltinTools:
         SystemClock(),
         NO_WEB,
         skills,
+        copies=None,
     )
 
 

@@ -10,6 +10,9 @@ from datetime import datetime, timedelta
 
 from lamplighter.core.schedule import occurrence_key, occurrences
 from lamplighter.ports import (
+    CHECKED_ROW_VERSION,
+    CLAIMS,
+    MISSING_CHECK,
     JobsFile,
     OccurrenceMode,
     OccurrenceRow,
@@ -43,14 +46,18 @@ def tick(
     newest_due: Mapping[str, str],
     now: datetime,
     open_jobs: Set[str],
+    check_hashes: Mapping[str, str | None],
 ) -> TickPlan:
     """Give the plan of one tick at `now`, from the jobs in force and the ledger.
 
     `jobs` is None when no version of the jobs file has ever been valid.
     `horizons` and `newest_due` are the ledger's, and `open_jobs` the ids of
-    the jobs with a run that has not ended. A job seen for the first time,
-    or again after it left the file, starts at the later of `now` and its
-    newest row, and gets no rows on that tick.
+    the jobs with a run that has not ended. `check_hashes` holds the hash
+    of the file of each check and wake test a job in force names, or None
+    for a file that is not there, and each claimed row keeps the hashes of
+    its own job's. A job seen for the first time, or again after it left
+    the file, starts at the later of `now` and its newest row, and gets no
+    rows on that tick.
     """
     at = utc_text(now)
     upto = datetime.fromisoformat(at)
@@ -66,16 +73,36 @@ def tick(
         if job.enabled and jobs is not None:
             after = datetime.fromisoformat(horizon)
             due = occurrences(job, jobs.zone, after, upto)
-            rows.extend(_rows_of(job, jobs, due, upto, job.id in open_jobs))
+            facts = _facts_of(job, jobs, check_hashes, upto)
+            rows.extend(_rows_of(job, facts, due, upto, job.id in open_jobs))
     listed = {job.id for job in in_file}
     removed = tuple(sorted(job_id for job_id in horizons if job_id not in listed))
     rows.sort(key=lambda row: (row.due_at, row.job_id))
     return TickPlan(rows=tuple(rows), horizons=moved, removed=removed)
 
 
-def _rows_of(
+def _facts_of(
     job: ScheduledJob,
     jobs: JobsFile,
+    check_hashes: Mapping[str, str | None],
+    now: datetime,
+) -> "_Facts":
+    text = job_json(job, jobs.zone)
+    check = None if job.check == CLAIMS else _hash_of(job.check, check_hashes)
+    wake = None if job.wake_test is None else _hash_of(job.wake_test, check_hashes)
+    return _Facts(job, jobs.hash, text, job_hash(text), utc_text(now), check, wake)
+
+
+def _hash_of(name: str, check_hashes: Mapping[str, str | None]) -> str:
+    # The caller reads every name a job in force gives, so a name that is
+    # not in the map is a bug.
+    found = check_hashes[name]
+    return MISSING_CHECK if found is None else found
+
+
+def _rows_of(
+    job: ScheduledJob,
+    facts: "_Facts",
     due: tuple[datetime, ...],
     now: datetime,
     run_open: bool,
@@ -83,8 +110,6 @@ def _rows_of(
     if not due:
         return []
     *older, newest = due
-    text = job_json(job, jobs.zone)
-    facts = _Facts(job, jobs.hash, text, job_hash(text), utc_text(now))
     rows = [facts.skipped(instant, "collapsed") for instant in older]
     late = now - newest
     if run_open:
@@ -106,6 +131,8 @@ class _Facts:
     job_json: str
     job_hash: str
     now: str
+    check_hash: str | None
+    wake_hash: str | None
 
     def skipped(self, instant: datetime, reason: str) -> OccurrenceRow:
         return self._row(instant, reason=reason, claimed=None)
@@ -131,4 +158,8 @@ class _Facts:
             job_json=self.job_json,
             claimed_at=self.now,
             ended_at=self.now if claimed is None else None,
+            v=CHECKED_ROW_VERSION,
+            # Only a claim runs the check, so only a claim keeps its hashes.
+            check_hash=None if claimed is None else self.check_hash,
+            wake_hash=None if claimed is None else self.wake_hash,
         )

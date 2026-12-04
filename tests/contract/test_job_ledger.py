@@ -96,6 +96,17 @@ def test_a_tick_writes_its_rows_and_horizons_and_reads_them_back(
     assert ok(run(ledger.newest_due())) == {"hourly": claimed.due_at}
 
 
+def test_a_row_s_check_hashes_are_read_back_as_written(ledger: JobLedger) -> None:
+    checked = dataclasses.replace(
+        row("hourly@2026-11-30T07:00:00Z"),
+        v=2,
+        check_hash="c" * 64,
+        wake_hash="missing",
+    )
+    assert tick(ledger, [checked], {"hourly": LATER}) is None
+    assert ok(run(ledger.unsettled())) == (checked,)
+
+
 def test_a_tick_moves_a_horizon_on_and_removes_the_ones_named(
     ledger: JobLedger,
 ) -> None:
@@ -143,6 +154,10 @@ def test_a_key_given_twice_in_one_tick_is_a_conflict_and_writes_nothing(
         dataclasses.replace(row(), due_at="2026-11-30 06:30"),
         dataclasses.replace(row(), job_hash="nope"),
         dataclasses.replace(row(), session_id="not an id"),
+        dataclasses.replace(row(), v=2, check_hash="nope"),
+        dataclasses.replace(row(), v=2, wake_hash="c" * 63),
+        # A row from before the hashes were kept holds none.
+        dataclasses.replace(row(), v=1, check_hash="c" * 64),
     ],
 )
 def test_a_row_a_tick_may_not_write_is_refused_and_nothing_is_written(
@@ -224,15 +239,36 @@ def test_a_skipped_row_moves_nowhere_and_an_unsettled_one_never_to_skipped(
 ) -> None:
     gone, claimed = skipped("a@2026-11-30T06:00:00Z"), row()
     tick(ledger, [gone, claimed])
-    moves: tuple[tuple[str, OccurrenceState], ...] = (
-        (gone.key, "running"),
-        (gone.key, "ok"),
-        (claimed.key, "skipped"),
+    moves: tuple[tuple[str, OccurrenceState, str | None], ...] = (
+        (gone.key, "running", None),
+        (gone.key, "ok", None),
+        (claimed.key, "skipped", None),
+        (claimed.key, "skipped", "overlap"),
     )
-    for key, to in moves:
-        found = failure_of(run(ledger.move(key, to, None, LATER)))
+    for key, to, reason in moves:
+        found = failure_of(run(ledger.move(key, to, reason, LATER)))
         assert found.kind == "invalid_input"
     assert run(ledger.move(gone.key, "skipped", None, LATER)) is None
+
+
+def test_a_running_row_whose_wake_test_found_nothing_new_is_skipped(
+    ledger: JobLedger,
+) -> None:
+    claimed, asking = row(), row("a@2026-11-30T07:00:00Z")
+    tick(ledger, [claimed, asking])
+    assert run(ledger.move(claimed.key, "skipped", "nothing_new", LATER)) is None
+    # A row waiting for your answer has started its run, so no test skips it.
+    run(ledger.move(asking.key, "waiting", None, LATER))
+    found = failure_of(run(ledger.move(asking.key, "skipped", "nothing_new", LATER)))
+    assert found.kind == "invalid_input"
+    saved = {found.key: found for found in ok(run(ledger.rows("", 10)))}
+    moved = saved[claimed.key]
+    assert (moved.state, moved.reason, moved.ended_at) == (
+        "skipped",
+        "nothing_new",
+        LATER,
+    )
+    assert ok(run(ledger.unsettled())) == (saved[asking.key],)
 
 
 def test_a_move_of_a_key_never_saved_or_with_a_bad_time_is_refused(
@@ -273,6 +309,19 @@ def test_rows_since_a_time_come_newest_first_up_to_the_limit(
     ]
 
 
+def test_rows_due_between_two_times_come_oldest_first(ledger: JobLedger) -> None:
+    keys = [f"b@2026-11-{day}T06:00:00Z" for day in ("27", "28", "29")]
+    other, later = "a@2026-11-28T06:00:00Z", "a@2026-11-28T09:00:00Z"
+    tick(ledger, [*(skipped(key) for key in keys), skipped(later), skipped(other)])
+    start, end = "2026-11-28T00:00:00.000Z", "2026-11-29T00:00:00.000Z"
+    found = ok(run(ledger.due_between(start, end)))
+    assert [r.key for r in found] == [other, keys[1], later]
+    # The start is in, the end is not.
+    exact = ok(run(ledger.due_between(found[0].due_at, "2026-11-29T06:00:00.000Z")))
+    assert [r.key for r in exact] == [other, keys[1], later]
+    assert ok(run(ledger.due_between(end, end))) == ()
+
+
 def test_newest_due_names_every_job_that_ever_had_a_row(ledger: JobLedger) -> None:
     tick(
         ledger,
@@ -288,3 +337,33 @@ def test_newest_due_names_every_job_that_ever_had_a_row(ledger: JobLedger) -> No
         "a": "2026-11-30T06:00:00.000Z",
         "b": "2026-11-01T06:00:00.000Z",
     }
+
+
+def test_a_claimed_row_is_found_by_its_session_in_its_state_now(
+    ledger: JobLedger,
+) -> None:
+    claimed = row("a@2026-11-30T06:00:00Z")
+    other = row("b@2026-11-30T06:00:00Z")
+    tick(ledger, [skipped("a@2026-11-29T06:00:00Z"), claimed, other], {"a": AT})
+    assert ok(run(ledger.move(claimed.key, "ok", None, LATER))) is None
+    assert claimed.session_id is not None
+    found = ok(run(ledger.of_session(claimed.session_id)))
+    assert found == dataclasses.replace(claimed, state="ok", ended_at=LATER)
+    assert ok(run(ledger.of_session(job_session_id("c@2026-11-30T06:00:00Z")))) is None
+
+
+def test_the_newest_row_of_a_job_that_ended_ok_is_found(ledger: JobLedger) -> None:
+    keys = (
+        "a@2026-11-30T06:00:00Z",
+        "a@2026-11-30T07:00:00Z",
+        "a@2026-11-30T08:00:00Z",
+        "a@2026-11-30T09:00:00Z",
+        "b@2026-11-30T10:00:00Z",
+    )
+    tick(ledger, [row(key) for key in keys])
+    for key, to in zip(keys, ("ok", "ok", "failed", "running", "ok"), strict=True):
+        run(ledger.move(key, to, None, LATER))
+    found = ok(run(ledger.newest_ok("a")))
+    assert found is not None
+    assert (found.key, found.state) == ("a@2026-11-30T07:00:00Z", "ok")
+    assert run(ledger.newest_ok("c")) is None

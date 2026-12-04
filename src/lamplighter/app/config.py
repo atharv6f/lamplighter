@@ -5,7 +5,7 @@ import re
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from lamplighter.adapters.builtin_tools import ToolSettings
 from lamplighter.app.code_revision import REPO_ROOT
@@ -26,7 +26,7 @@ from lamplighter.core import (
     RunSettings,
     in_protected,
 )
-from lamplighter.ports import from_plain
+from lamplighter.ports import JsonValue, from_plain
 
 # Folders a sync tool may copy while SQLite has the file open, which can
 # damage it. The first two are the folders iCloud's "Desktop and Documents"
@@ -44,6 +44,14 @@ _RECORD_ROOM = 65_536
 # Small letters only: Phoenix reads some words with capitals in an address
 # as one of its own ids, and then never finds the project.
 _PROJECT = re.compile(r"[a-z][a-z0-9_-]{0,63}")
+# The service's instances: yours, and the trial that tests run on. A free
+# name would need rules against the names of the other launchd agents, for
+# a use nobody has.
+type Instance = Literal["main", "trial"]
+INSTANCES: tuple[Instance, ...] = ("main", "trial")
+# How you call the trial's commands, from any folder: its settings are in
+# the service clone it shares with yours.
+_TRIAL_COMMAND = "lamplighter --config ~/lamplighter-service/trial.toml"
 _RANGES = {
     "shell_max_seconds": (1, 3_600),
     "output_cap_chars": (26_000, 200_000),
@@ -97,6 +105,32 @@ class TraceSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class CheckSettings:
+    """Where each check that is a script gets a new scratch folder of its own.
+
+    It sits beside the run's scratch folder, never in it, the store or the
+    work folder, so no command of a run can write where a check runs.
+    """
+
+    scratch_dir: str
+
+
+@dataclass(frozen=True, slots=True)
+class ServiceSettings:
+    """What bounds the service in one UTC day, and which instance it is.
+
+    The caps are dollars on model calls, and runs. `instance` is `main`,
+    yours, or `trial`, a second service with its own store, bot and launchd
+    agent, for tests on this Mac. None of the three is part of the config
+    id: they bound where and how much the service runs, not what a run does.
+    """
+
+    daily_dollars: float
+    daily_runs: int
+    instance: Instance = "main"
+
+
+@dataclass(frozen=True, slots=True)
 class _Sections:
     """The settings file's sections that are tables of their own."""
 
@@ -106,6 +140,8 @@ class _Sections:
     traces: TraceSettings
     context: ContextSettings
     memory: MemorySettings
+    checks: CheckSettings
+    service: ServiceSettings
 
 
 @dataclass(frozen=True, slots=True)
@@ -136,6 +172,8 @@ class Config:
     memory: MemorySettings
     settings_dir: str
     checkout: str
+    checks: CheckSettings
+    service: ServiceSettings
 
     @property
     def protected(self) -> tuple[str, ...]:
@@ -170,20 +208,26 @@ def load_config(path: Path) -> Config:
     if "policy" not in plain:
         raise ValueError("policy: the section is missing")
     policy = read_policy(plain.pop("policy"))
+    if "service" in plain:
+        plain["service"] = with_instance(plain["service"])
     sections = from_plain(_Sections, plain)
     check_run(sections.run)
     check_table(models, routes, sections.run.model_max_output)
     check_traces(sections.traces)
     check_memory(sections.memory)
+    check_service(sections.service)
     home = Path.home()
     store = dataclasses.replace(
         sections.store, dir=str(store_folder(sections.store.dir, home))
     )
     tools = tool_settings(sections.tools, home)
     context = context_settings(sections.context, home)
+    checks = CheckSettings(
+        str(_tool_folder("checks.scratch_dir", sections.checks.scratch_dir, home))
+    )
     settings_dir = str(path.resolve().parent)
     checkout = str(checked_checkout(REPO_ROOT))
-    check_across(store, tools, context, (settings_dir, checkout))
+    check_across(store, tools, context, checks, (settings_dir, checkout))
     on_ladders = {name for route in routes for name in route.models}
     profiles = {
         entry.name: entry.profile for entry in models if entry.name in on_ladders
@@ -202,6 +246,8 @@ def load_config(path: Path) -> Config:
         sections.memory,
         settings_dir,
         checkout,
+        checks,
+        sections.service,
     )
 
 
@@ -223,6 +269,42 @@ def check_run(run: RunSettings) -> None:
             raise ValueError(f"{name} must be at least 1, not {value}")
     if run.model_retries < 0:
         raise ValueError(f"run.model_retries must not be negative: {run.model_retries}")
+
+
+def check_service(service: ServiceSettings) -> None:
+    """Raise ValueError for a daily cap out of its range."""
+    if not 0 < service.daily_dollars <= 100:
+        raise ValueError(
+            f"service.daily_dollars must be above 0 and at most 100,"
+            f" not {service.daily_dollars}"
+        )
+    if not 1 <= service.daily_runs <= 10_000:
+        raise ValueError(
+            f"service.daily_runs must be from 1 to 10,000, not {service.daily_runs}"
+        )
+
+
+def with_instance(service: JsonValue) -> JsonValue:
+    """Give the `[service]` table with its instance, `main` when it is not given.
+
+    Raises ValueError for an instance that is neither `main` nor `trial`.
+    Anything else in the table is left for `from_plain` to judge.
+    """
+    if not isinstance(service, dict):
+        return service
+    instance = service.get("instance", "main")
+    if instance not in INSTANCES:
+        raise ValueError("[service] instance must be main or trial.")
+    return {**service, "instance": instance}
+
+
+def command_of(instance: Instance) -> str:
+    """Give how you call an instance's commands, for a line that says what to type.
+
+    A line that named only `lamplighter` would act on your instance, so
+    the trial's lines name its settings.
+    """
+    return "lamplighter" if instance == "main" else _TRIAL_COMMAND
 
 
 def check_traces(traces: TraceSettings) -> None:
@@ -314,21 +396,24 @@ def check_across(
     store: StoreSettings,
     tools: ToolSettings,
     context: ContextSettings,
+    checks: CheckSettings,
     protected: tuple[str, str],
 ) -> None:
     """Raise ValueError for settings of two sections that do not fit together.
 
-    No two of the store, the two tool folders and your own folder may be
-    the same, or one inside another: a tool can write in its folders, and
-    nothing a tool can write may lie in your own folder or the store.
-    `protected` is the settings file's folder and the checkout, and no tool
-    folder may be either of them, hold one or lie in one. They are compared
-    as the policy compares a path, without case.
+    No two of the store, the two tool folders, the checks' scratch folder
+    and your own folder may be the same, or one inside another: a tool or
+    a check can write in its folders, and nothing either can write may lie
+    in another of them. `protected` is the settings file's folder and the
+    checkout, and no folder a tool or a check writes in may be either of
+    them, hold one or lie in one. They are compared as the policy compares
+    a path, without case.
     """
     folders = {
         "store.dir": Path(store.dir).resolve(),
         "tools.work_dir": Path(tools.work_dir).resolve(),
         "tools.scratch_dir": Path(tools.scratch_dir).resolve(),
+        "checks.scratch_dir": Path(checks.scratch_dir).resolve(),
         "context.own_dir": Path(context.own_dir).resolve(),
     }
     for name, folder in folders.items():
@@ -353,7 +438,7 @@ def _check_protected(folders: dict[str, Path], protected: tuple[str, str]) -> No
     named = dict(
         zip(("the settings file's folder", "the checkout"), protected, strict=True)
     )
-    for name in ("tools.work_dir", "tools.scratch_dir"):
+    for name in ("tools.work_dir", "tools.scratch_dir", "checks.scratch_dir"):
         folder = str(folders[name])
         for other, place in named.items():
             if in_protected(folder, "/", (place,)):

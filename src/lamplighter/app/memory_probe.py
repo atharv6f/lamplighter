@@ -251,7 +251,13 @@ def _attempt_config(config: Config, folder: Path) -> Config:
     )
     store = dataclasses.replace(config.store, dir=str(real / "store"))
     # The settings' rules for folders hold for the attempt's folders too.
-    check_across(store, tools, config.context, (config.settings_dir, config.checkout))
+    check_across(
+        store,
+        tools,
+        config.context,
+        config.checks,
+        (config.settings_dir, config.checkout),
+    )
     return dataclasses.replace(config, store=store, tools=tools)
 
 

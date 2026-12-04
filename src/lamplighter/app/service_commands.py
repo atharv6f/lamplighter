@@ -1,0 +1,485 @@
+"""The `service` commands: install the launchd agents, start, stop and mend them."""
+
+import os
+import plistlib
+import tomllib
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TextIO, cast
+
+from lamplighter.adapters.drive import replace_flushed
+from lamplighter.adapters.socket_terminal import MAX_PATH_BYTES, SOCKET_FILE
+from lamplighter.app.config import Config, Instance, command_of, store_folder
+from lamplighter.app.heartbeat_file import last_alive
+from lamplighter.app.launchd import (
+    EXIT_TIMEOUT_S,
+    LAUNCHCTL_S,
+    Ran,
+    Runner,
+    agent_plist,
+    agents_of,
+    bootout_line,
+    bootstrap_line,
+    kickstart_line,
+    model_program,
+    out_log,
+    phoenix_program,
+    plist_path,
+    print_line,
+    service_program,
+    start_line,
+    state_in,
+    trial_program,
+    unit,
+)
+from lamplighter.app.safe_mode import clear_starts
+from lamplighter.app.service_log import log_folder
+
+OUTSIDE = (
+    "The service must run from a folder outside Documents, Desktop and"
+    " Downloads, such as ~/lamplighter-service."
+)
+# A launchd agent that runs code from these fails with no prompt.
+_PROTECTED = ("Documents", "Desktop", "Downloads")
+# `bootout` can return before the agent has stopped, and a `bootstrap`
+# straight after then fails, so the gone agent is waited for.
+GONE_WAIT_S = 10.0
+_GONE_POLL_S = 0.5
+# launchd may hold a bootout, or a kickstart that kills, until the agent
+# has exited, which for the service is its polite stop, so either may take
+# the agent's whole exit time.
+BOOTOUT_S = EXIT_TIMEOUT_S + 5.0
+# A pull and a sync may fetch from the network, so they get longer.
+GIT_S = 120.0
+SYNC_S = 600.0
+
+
+@dataclass(frozen=True, slots=True)
+class Mac:
+    """What the commands act on, and how they run programs and say what happened.
+
+    `clone` is the folder the running code comes from, which the agents
+    run. `pause` waits that many seconds. `instance` is the one the
+    settings file names: the commands act on its agents only.
+    """
+
+    home: Path
+    clone: Path
+    uid: int
+    run: Runner
+    pause: Callable[[float], None]
+    out: TextIO
+    err: TextIO
+    instance: Instance = "main"
+
+
+@dataclass(frozen=True, slots=True)
+class LocalModel:
+    """The local model's agent: its settings file, its entry and its weights."""
+
+    settings: Path
+    name: str
+    weights: Path
+
+
+def not_loaded(instance: Instance) -> str:
+    """Give the refusal of a restart when launchd does not hold the service."""
+    return (
+        "The service is not loaded, so there was nothing to restart."
+        f" {command_of(instance)} service start starts it."
+    )
+
+
+NOT_LOADED = not_loaded("main")
+
+
+def local_model(
+    config: Config, settings: Path, name: str, weights: Path
+) -> LocalModel | str:
+    """Give the model's agent for an entry that stays on this Mac, or why not."""
+    entry = next((e for e in config.models if e.name == name), None)
+    if entry is None:
+        return f"The settings have no model entry named {name}."
+    if entry.local is None or not entry.profile.stays_on_mac:
+        return f"{name} does not stay on this Mac."
+    if not weights.is_file():
+        return f"The weights file {weights} was not found."
+    return LocalModel(settings.resolve(), name, weights.resolve())
+
+
+def install(mac: Mac, model: LocalModel | None) -> int:
+    """Write your plists and start each agent; the model's only with `model`."""
+    clone = mac.clone.resolve()
+    if _protected(mac.home, clone):
+        mac.err.write(f"{OUTSIDE}\n")
+        return 1
+    programs = {"service": service_program(clone), "phoenix": phoenix_program(clone)}
+    if model is not None:
+        programs["model"] = model_program(
+            clone, model.settings, model.name, model.weights
+        )
+    return _installed_agents(mac, programs)
+
+
+def install_trial(mac: Mac, settings: Path, store: Path) -> int:
+    """Write the trial's service plist, on `settings` and `store`, and start it.
+
+    Refused, with nothing written, for the reasons of `trial_refusal`.
+    """
+    clone = mac.clone.resolve()
+    if _protected(mac.home, clone):
+        mac.err.write(f"{OUTSIDE}\n")
+        return 1
+    refusal = trial_refusal(mac.home, settings, store, clone)
+    if refusal is not None:
+        mac.err.write(f"{refusal}\n")
+        return 1
+    return _installed_agents(mac, {"service": trial_program(clone, settings)})
+
+
+def trial_refusal(home: Path, settings: Path, store: Path, clone: Path) -> str | None:
+    """Give why the trial may not be installed on these settings, or None.
+
+    The settings must be named by an absolute path outside the folders
+    macOS guards. The store's socket path must fit a Unix socket, and the
+    store must not be your instance's: the one the `lamplighter.toml` of
+    your installed service's clone names, or of `clone` when none is
+    installed.
+    """
+    if not settings.is_absolute():
+        return (
+            "Name the trial's settings by an absolute path, such as"
+            " --config ~/lamplighter-service/trial.toml."
+        )
+    if _protected(home, settings.resolve()):
+        return (
+            "The trial's settings must be outside Documents, Desktop and Downloads,"
+            " which macOS guards from programs that launchd starts."
+        )
+    socket = store / SOCKET_FILE
+    if len(os.fsencode(socket)) > MAX_PATH_BYTES:
+        return (
+            f"The trial's socket path {socket} is longer than {MAX_PATH_BYTES}"
+            " bytes. Choose a store with a shorter path."
+        )
+    your_clone = installed_clone(home, clone)
+    if isinstance(your_clone, str):
+        return your_clone
+    yours = main_store(home, your_clone / MAIN_SETTINGS)
+    if isinstance(yours, str):
+        return yours
+    if yours is not None and yours.resolve() == store.resolve():
+        return f"The trial's store {store} is your instance's store. Give it its own."
+    return None
+
+
+def installed_clone(home: Path, clone: Path) -> Path | str:
+    """Give the clone your installed service runs from, `clone` with none, or why not.
+
+    It is the folder its plist starts it in, where it reads its settings.
+    """
+    plist = plist_path(home, unit("main", "service"))
+    try:
+        with plist.open("rb") as file:
+            values: object = plistlib.load(file)
+    except FileNotFoundError:
+        return clone
+    except (OSError, plistlib.InvalidFileException):
+        return f"Your service's plist {plist} could not be read."
+    folder = (
+        cast(dict[str, object], values).get("WorkingDirectory")
+        if isinstance(values, dict)
+        else None
+    )
+    if not isinstance(folder, str):
+        return f"Your service's plist {plist} names no folder it starts in."
+    return Path(folder)
+
+
+def main_store(home: Path, settings: Path) -> Path | str | None:
+    """Give the store your instance's settings name, None with no file, or why not.
+
+    Only `[store] dir` is read, so a setting elsewhere in the file that is
+    out of date does not stop the trial.
+    """
+    unread = (
+        f"The store of your instance could not be read from {settings}, so"
+        " the trial's store could not be checked against it."
+    )
+    try:
+        with settings.open("rb") as file:
+            plain = tomllib.load(file)
+    except FileNotFoundError:
+        return None
+    except (OSError, tomllib.TOMLDecodeError):
+        return unread
+    table: object = plain.get("store")
+    setting = (
+        cast(dict[str, object], table).get("dir") if isinstance(table, dict) else None
+    )
+    if not isinstance(setting, str):
+        return unread
+    try:
+        return store_folder(setting, home)
+    except ValueError:
+        return unread
+
+
+def _installed_agents(mac: Mac, programs: dict[str, list[str]]) -> int:
+    clone = mac.clone.resolve()
+    try:
+        _make_log_files(mac.home, mac.instance, tuple(programs))
+        (mac.home / "Library" / "LaunchAgents").mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        mac.err.write(f"The agents' folders could not be made: {error.strerror}.\n")
+        return 1
+    for agent, program in programs.items():
+        # Written again over one already loaded, which is stopped first.
+        if _is_loaded(mac, agent) and not _booted_out(mac, agent):
+            return 1
+        plist = agent_plist(mac.instance, agent, program, clone, mac.home)
+        try:
+            replace_flushed(_plist(mac, agent), plistlib.dumps(plist))
+        except OSError as error:
+            mac.err.write(
+                f"The plist of {agent} could not be written: {error.strerror}.\n"
+            )
+            return 1
+        if not _ran(mac, bootstrap_line(mac.uid, _plist(mac, agent))):
+            return 1
+    mac.out.write(f"Installed and started: {', '.join(programs)}.\n")
+    mac.out.write("macOS may show a notice that background items were added.\n")
+    return 0
+
+
+def uninstall(mac: Mac) -> int:
+    """Stop each agent, wait until launchd has let it go, and delete its plist."""
+    installed = _installed(mac)
+    for agent in installed:
+        if _is_loaded(mac, agent) and not _booted_out(mac, agent):
+            return 1
+        try:
+            _plist(mac, agent).unlink()
+        except OSError as error:
+            mac.err.write(
+                f"The plist of {agent} could not be deleted: {error.strerror}.\n"
+            )
+            return 1
+    mac.out.write(_listed("Uninstalled", installed, "No agent was installed."))
+    return 0
+
+
+def stop(mac: Mac, agent: str | None) -> int:
+    """Stop one agent, or every agent installed; the service stops politely."""
+    agents = _chosen(mac, agent)
+    if agents is None:
+        return 1
+    for each in agents:
+        if not _is_loaded(mac, each):
+            mac.out.write(f"{each} was not running.\n")
+        elif not _booted_out(mac, each):
+            return 1
+        else:
+            mac.out.write(f"Stopped {each}.\n")
+    return 0
+
+
+def start(mac: Mac, agent: str | None) -> int:
+    """Start one agent, or every agent installed."""
+    agents = _chosen(mac, agent)
+    if agents is None:
+        return 1
+    for each in agents:
+        state = _state(mac, each)
+        if state == "running":
+            mac.out.write(f"{each} was running already.\n")
+            continue
+        # Loaded but not running, as after an exit of 0 that launchd did
+        # not ask for, it is started in place: a bootstrap would fail.
+        line = (
+            bootstrap_line(mac.uid, _plist(mac, each))
+            if state is None
+            else start_line(mac.uid, unit(mac.instance, each))
+        )
+        if not _ran(mac, line):
+            return 1
+        mac.out.write(f"Started {each}.\n")
+    return 0
+
+
+def restart(mac: Mac) -> int:
+    """Kill the service and start it again at once."""
+    # The kill is the service's polite stop, which launchd may wait for.
+    line = kickstart_line(mac.uid, unit(mac.instance, "service"))
+    ran = mac.run(line, None, BOOTOUT_S)
+    if ran.status == 0:
+        mac.out.write("The service was started again.\n")
+        return 0
+    # launchd answers a kill of an agent it does not hold with a bare status
+    # number, so the plain reason is given instead.
+    if not _is_loaded(mac, "service"):
+        mac.err.write(f"{not_loaded(mac.instance)}\n")
+        return 1
+    _said_failed(mac, line, ran, BOOTOUT_S)
+    return 1
+
+
+def status(mac: Mac, store: Path, answered: str | None) -> int:
+    """Show the status the service gave, or when it was last alive and each agent."""
+    if answered is not None:
+        mac.out.write(f"{answered}\n")
+        return 0
+    alive = last_alive(store)
+    if alive is None:
+        mac.out.write("The service is not running, and it has never been alive.\n")
+    else:
+        at = alive.strftime("%Y-%m-%d %H:%M UTC")
+        mac.out.write(f"The service is not running. It was last alive at {at}.\n")
+    installed = _installed(mac)
+    for agent in agents_of(mac.instance):
+        mac.out.write(f"{agent}: {_agent_state(mac, agent, installed)}\n")
+    return 0
+
+
+def update(mac: Mac) -> int:
+    """Pull the clone, sync its packages, and start the service again on them.
+
+    Only your instance updates: the trial shares your clone, so a pull for
+    it would change the code your service runs too.
+    """
+    if mac.instance != "main":
+        mac.err.write(
+            "The trial shares your clone. Update it with your own settings,"
+            " then restart the trial.\n"
+        )
+        return 1
+    changes = mac.run(["git", "status", "--porcelain"], mac.clone, GIT_S)
+    if changes.status != 0:
+        _said_failed(mac, ["git", "status", "--porcelain"], changes, GIT_S)
+        return 1
+    if changes.output.strip():
+        mac.err.write(
+            f"The clone at {mac.clone} has changes of its own, so it was not updated.\n"
+        )
+        return 1
+    for line, seconds in ((["git", "pull", "--ff-only"], GIT_S), (_SYNC, SYNC_S)):
+        if not _ran(mac, line, mac.clone, seconds):
+            return 1
+    return restart(mac)
+
+
+def resume(mac: Mac, store: Path) -> int:
+    """Leave safe mode: empty the count of starts, then start the service again."""
+    cleared = clear_starts(store)
+    if cleared is not None:
+        mac.err.write(f"{cleared.message}\n")
+        return 1
+    mac.out.write("The count of starts is empty.\n")
+    return restart(mac)
+
+
+_SYNC = ["uv", "sync", "--frozen"]
+# The settings file your instance's service reads, in the clone it starts in.
+MAIN_SETTINGS = "lamplighter.toml"
+
+
+def _protected(home: Path, path: Path) -> bool:
+    return any(path.is_relative_to((home / n).resolve()) for n in _PROTECTED)
+
+
+def _plist(mac: Mac, agent: str) -> Path:
+    return plist_path(mac.home, unit(mac.instance, agent))
+
+
+def _make_log_files(home: Path, instance: Instance, agents: Sequence[str]) -> None:
+    # Made before a plist is loaded: launchd puts an agent whose log
+    # cannot be opened in its penalty box. Each is yours only.
+    folder = home / log_folder(instance)
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    os.chmod(folder, 0o700)
+    for agent in agents:
+        path = out_log(home, instance, agent)
+        os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600))
+        os.chmod(path, 0o600)
+
+
+def _installed(mac: Mac) -> tuple[str, ...]:
+    return tuple(a for a in agents_of(mac.instance) if _plist(mac, a).exists())
+
+
+def _chosen(mac: Mac, agent: str | None) -> tuple[str, ...] | None:
+    installed = _installed(mac)
+    if agent is None:
+        return installed
+    if agent not in agents_of(mac.instance):
+        mac.err.write(f"The trial has only its service. {agent} is your instance's.\n")
+        return None
+    if agent not in installed:
+        install = f"{command_of(mac.instance)} service install"
+        mac.err.write(f"{agent} is not installed: {install}.\n")
+        return None
+    return (agent,)
+
+
+def _is_loaded(mac: Mac, agent: str) -> bool:
+    line = print_line(mac.uid, unit(mac.instance, agent))
+    return mac.run(line, None, LAUNCHCTL_S).status == 0
+
+
+def _state(mac: Mac, agent: str) -> str | None:
+    # The agent's state, such as `running`, or None when it is not loaded.
+    line = print_line(mac.uid, unit(mac.instance, agent))
+    printed = mac.run(line, None, LAUNCHCTL_S)
+    return None if printed.status != 0 else state_in(printed.output)
+
+
+def _booted_out(mac: Mac, agent: str) -> bool:
+    line = bootout_line(mac.uid, unit(mac.instance, agent))
+    if not _ran(mac, line, seconds=BOOTOUT_S):
+        return False
+    for _ in range(int(GONE_WAIT_S / _GONE_POLL_S)):
+        if not _is_loaded(mac, agent):
+            return True
+        mac.pause(_GONE_POLL_S)
+    if not _is_loaded(mac, agent):
+        return True
+    mac.err.write(
+        f"launchd still had {agent} {GONE_WAIT_S:.0f} seconds after it was"
+        " stopped, so nothing more was done.\n"
+    )
+    return False
+
+
+def _agent_state(mac: Mac, agent: str, installed: Sequence[str]) -> str:
+    if agent not in installed:
+        return "not installed"
+    state = _state(mac, agent)
+    return "not loaded" if state is None else state
+
+
+def _ran(
+    mac: Mac,
+    line: Sequence[str],
+    folder: Path | None = None,
+    seconds: float = LAUNCHCTL_S,
+) -> bool:
+    ran = mac.run(line, folder, seconds)
+    if ran.status == 0:
+        return True
+    _said_failed(mac, line, ran, seconds)
+    return False
+
+
+def _said_failed(mac: Mac, line: Sequence[str], ran: Ran, seconds: float) -> None:
+    shown = " ".join(line)
+    if ran.status is None:
+        mac.err.write(f"{shown} did not end within {seconds:.0f} seconds.\n")
+        return
+    mac.err.write(f"{shown} failed with status {ran.status}.\n")
+    if ran.output.strip():
+        mac.err.write(f"{ran.output.rstrip()}\n")
+
+
+def _listed(done: str, agents: Sequence[str], none: str) -> str:
+    return f"{done}: {', '.join(agents)}.\n" if agents else f"{none}\n"

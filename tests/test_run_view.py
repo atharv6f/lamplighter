@@ -14,8 +14,8 @@ from lamplighter.core.run_view import (
     call_key,
     view_of,
 )
-from lamplighter.ports import Event, Failure, TextPart, Usage
-from tests.run_history import CONFIG, History, call, unparsed
+from lamplighter.ports import Event, Failure, Stamp, TextPart, Usage
+from tests.run_history import CLAIMS_CHECK, CONFIG, History, call, unparsed
 
 
 def view(history: History) -> RunView:
@@ -36,7 +36,7 @@ def test_a_run_that_ended_leaves_no_open_run_but_its_ids_stay() -> None:
     made = view(history)
     assert made.run_id is None
     assert made.step == 0
-    assert made.last_seq == 7
+    assert made.last_seq == 8
     assert made.event_ids[history.events[2].event_id] == 3
 
 
@@ -172,7 +172,7 @@ def test_the_key_of_a_call_is_its_name_and_its_saved_arguments() -> None:
 
 def test_an_event_this_code_cannot_read_gives_needs_user() -> None:
     history = History().start()
-    newer = dataclasses.replace(history.events[-1], v=2)
+    newer = dataclasses.replace(history.events[-1], v=4)
     made = view_of([*history.events[:-1], newer])
     assert isinstance(made, Failure)
     assert made.kind == "needs_user"
@@ -201,7 +201,15 @@ def test_an_ending_with_an_unknown_kind_or_reason_is_fatal(
     history = History().start()
     history.add(
         "reply_ready",
-        {"text": "Done.", "kind": kind, "run_reason": reason, "run_detail": ""},
+        {
+            "text": "Done.",
+            "kind": kind,
+            "run_reason": reason,
+            "run_detail": "",
+            "held": False,
+            "repair": False,
+            "own_text": None,
+        },
     )
     made = view_of(history.events)
     assert isinstance(made, Failure)
@@ -500,3 +508,89 @@ def test_tainted_from_is_the_first_tainted_result_and_candidates_count_per_run()
     made = view(history)
     assert (made.tainted, made.tainted_from) == (True, first.seq)
     assert made.memory_count == 1
+
+
+# The verdict of the open run.
+
+
+def test_the_open_run_s_verdict_is_in_the_view_and_an_ended_run_s_is_not() -> None:
+    history = History().start()
+    history.request()
+    history.reply(TextPart(text="Done."))
+    assert view(history).verdict is None
+    history.checked()
+    held = view(history).verdict
+    assert held is not None and held.outcome == "pass"
+    history.ready()
+    history.end()
+    assert view(history).verdict is None
+
+
+def test_a_second_verdict_in_one_run_is_fatal() -> None:
+    history = History().start()
+    history.request()
+    history.reply(TextPart(text="Done."))
+    history.checked()
+    history.checked()
+    made = view_of(history.events)
+    assert isinstance(made, Failure) and made.kind == "fatal"
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"evidence": []}, {"outcome": "maybe"}, {"check_hash": "0" * 64}],
+    ids=["no evidence", "no such outcome", "another hash for claims"],
+)
+def test_a_saved_verdict_that_breaks_the_rules_is_fatal(
+    change: dict[str, object],
+) -> None:
+    history = History().start()
+    history.request()
+    history.reply(TextPart(text="Done."))
+    good = history.checked()
+    history.events[-1] = dataclasses.replace(good, payload={**good.payload, **change})
+    made = view_of(history.events)
+    assert isinstance(made, Failure) and made.kind == "fatal"
+
+
+def stamped(sent_at: str, seen_at: str, job_id: str | None) -> Stamp | None:
+    history = History()
+    history.add("session_started", {"channel": "jobs", "conversation": "s"})
+    history.run_id = "run-1"
+    started = {
+        "config_id": CONFIG,
+        "trigger": "job",
+        "attempt": 0,
+        "check": CLAIMS_CHECK,
+    }
+    history.add("run_started", started)
+    message = {
+        "text": "Brief.",
+        "outside": False,
+        "sent_at": sent_at,
+        "received_at": seen_at,
+        "job_id": job_id,
+        "repair": None,
+    }
+    history.add("user_message", message)
+    # A later message of the run does not change when the run was asked for.
+    history.said("And this.", "m2")
+    view = view_of(history.events)
+    assert not isinstance(view, Failure)
+    return view.stamp
+
+
+def test_the_stamp_is_the_run_s_first_message_and_late_past_two_minutes() -> None:
+    due = "2026-11-26T07:30:00.000Z"
+    assert stamped(due, "2026-11-26T07:32:00.000Z", "notes") == Stamp(
+        sent_at=due, seen_at="2026-11-26T07:32:00.000Z", job_id="notes", catch_up=False
+    )
+    late = stamped(due, "2026-11-26T07:32:00.001Z", None)
+    assert late is not None and late.catch_up and late.job_id is None
+
+
+def test_a_session_with_no_open_run_has_no_stamp() -> None:
+    history = History().start()
+    history.end()
+    view = view_of(history.events)
+    assert not isinstance(view, Failure) and view.stamp is None

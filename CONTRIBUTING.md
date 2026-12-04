@@ -74,4 +74,4 @@ A new abstraction is added on its second real use, not its first.
 - One self-contained change per pull request. Around 100 changed lines is a good size. Around 1,000 is too large to review well.
 - A commit message says what changed and why, in plain words.
 - Before a merge: `make check` passes, the checks on GitHub are green, and a review has run with each finding fixed or answered.
-- A pull request that changes `src/lamplighter/core/`, `src/lamplighter/ports/`, `src/lamplighter/adapters/` or `src/lamplighter/app/` merges only when the `simulation` checks are green on it. They kill the chat at every write of the crash table, in `tests/crash_table/`.
+- A pull request that changes `src/lamplighter/core/`, `src/lamplighter/ports/`, `src/lamplighter/adapters/` or `src/lamplighter/app/` merges only when the `simulation` checks are green on it. They kill the chat, and the running service, at every write of the crash tables in `tests/crash_table/` and `tests/service_table/`.

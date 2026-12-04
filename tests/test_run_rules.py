@@ -9,6 +9,7 @@ import pytest
 
 from lamplighter.adapters import ScriptedBreak, ScriptedReply, ScriptedTools
 from lamplighter.core import RunSpec, TurnEnd, harness_texts, run_turn
+from lamplighter.core.harness_texts import CHECK_NOT_RUN
 from lamplighter.ports import (
     Event,
     EventLog,
@@ -22,6 +23,7 @@ from lamplighter.ports import (
     ToolCallPart,
     Usage,
 )
+from tests.footer_kit import above_the_footer
 from tests.loop_kit import Loop, in_memory, in_order, note_tools
 from tests.model_by_request import ModelByRequest
 from tests.run_history import SESSION, SPEC, inbound
@@ -118,11 +120,19 @@ def ends(ran: Ran, reason: str, detail: str, text: str) -> None:
         reason,
         {"reason": reason, "detail": detail},
     )
-    assert ran.ready == {
+    (verdict,) = ran.of_type("check_verdict")
+    shown = ran.ready["text"]
+    assert shown.startswith(f"{text}\n\n[Check: {verdict.payload['outcome']}, claims,")
+    if reason != "done":
+        assert f"\n[{CHECK_NOT_RUN}: the run ended {reason}" in shown
+    assert {**ran.ready, "text": above_the_footer(shown)} == {
         "text": text,
         "kind": "reply" if reason == "done" else "notice",
         "run_reason": reason,
         "run_detail": detail,
+        "held": False,
+        "repair": False,
+        "own_text": None,
     }
 
 

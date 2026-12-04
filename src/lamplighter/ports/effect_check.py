@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping
 
-from lamplighter.ports.effect_ledger import Action, EffectResult, Outcome
+from lamplighter.ports.effect_ledger import Action, Effect, EffectResult, Outcome
 from lamplighter.ports.event_check import invalid
 from lamplighter.ports.failure import Failure
 from lamplighter.ports.json_text import saved_size
@@ -39,6 +39,27 @@ def check_resolve(
     """Give the Failure for a `resolve` no ledger may accept, or None."""
     named = {"outcome": outcome}
     return _unsaveable(named, source) or _too_large(named, max_record_bytes, source)
+
+
+def check_undone(effect: Effect, source: str) -> Failure | None:
+    """Give the Failure for marking an effect undone that is not done, or None.
+
+    Only a change that happened can have been put back: one "done", or
+    "resolved" as having happened.
+    """
+    happened = effect.state == "done" or (
+        effect.state == "resolved"
+        and effect.resolution is not None
+        and effect.resolution.happened
+    )
+    if happened:
+        return None
+    return Failure(
+        kind="conflict",
+        effect="none",
+        message=f"Only an effect that happened is undone, not one {effect.state}.",
+        source=source,
+    )
 
 
 def unknown_effect(effect_id: int, source: str) -> Failure:

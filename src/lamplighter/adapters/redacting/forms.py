@@ -184,6 +184,15 @@ def scrubbing_excepthook(
 
 
 def _forms_of(value: str) -> tuple[str, ...]:
+    # A bot's token is a number, a colon and its secret part, and a ping URL
+    # ends in its secret part. The part after the last ":" or "/" is a
+    # secret of its own, as long as it is not too short to find by chance.
+    tails = {value.rpartition(mark)[2] for mark in (":", "/")}
+    secret_parts = {value} | {tail for tail in tails if len(tail) >= _SHORTEST_CUT}
+    return tuple({form for part in secret_parts for form in _encodings_of(part)})
+
+
+def _encodings_of(value: str) -> set[str]:
     raw = value.encode()
     forms = {
         value,
@@ -198,4 +207,4 @@ def _forms_of(value: str) -> tuple[str, ...]:
         if len(cut) >= _SHORTEST_CUT:
             forms.add(cut)
     forms.discard("")
-    return tuple(forms)
+    return forms

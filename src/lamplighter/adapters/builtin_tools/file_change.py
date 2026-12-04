@@ -200,7 +200,7 @@ def _replace_in(
             " written. Read it again and repeat the call."
         )
     try:
-        _write_beside(folder, name, content(old), mode)
+        write_beside(folder, name, content(old), mode)
     except OSError as error:
         return _not_written(path, error)
     try:
@@ -211,7 +211,13 @@ def _replace_in(
     return ToolResult(done, False, "done")
 
 
-def _write_beside(folder: int, name: str, data: bytes, mode: int) -> None:
+def write_beside(folder: int, name: str, data: bytes, mode: int) -> None:
+    """Write the bytes into a new file beside `name`, forced to the drive.
+
+    A file a kill left under that name is removed first. The caller renames
+    it over `name`. It raises OSError when the system refuses, and then
+    leaves nothing beside.
+    """
     beside = name + NEW_SUFFIX
     # The name is removed, never a file that a link under it points at.
     with contextlib.suppress(FileNotFoundError):

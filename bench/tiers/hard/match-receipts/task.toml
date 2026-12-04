@@ -1,0 +1,27 @@
+schema_version = "1.4"
+# The check runs in a second container, on a copy of this folder.
+artifacts = ["/app"]
+
+[task]
+name = "lamplighter-bench/match-receipts"
+description = "Match typed receipts to a bank statement and a hand ledger, allowing for late posting, typos and split payments."
+
+[metadata]
+group = "data"
+drawn_from = "reconciling a month of receipts for a tax return"
+difficulty = "hard"
+# How long a skilled person would take, the first guess at the tier.
+expert_time_estimate_min = 90
+
+[agent]
+# The long configs' run limit is 3,600 seconds. This one is the backstop behind it.
+timeout_sec = 3900.0
+
+[verifier]
+timeout_sec = 300.0
+environment_mode = "separate"
+
+[environment]
+build_timeout_sec = 600.0
+cpus = 1
+memory_mb = 1024

@@ -16,6 +16,7 @@ from lamplighter.ports import (
     check_begin,
     check_finish,
     check_resolve,
+    check_undone,
     read_saved_json,
     saved_json,
     unknown_effect,
@@ -104,6 +105,26 @@ class InMemoryEffectLedger:
             state="resolved",
             resolution=saved_outcome,
             resolved_at=utc_text(self._clock.now()),
+        )
+        return None
+
+    async def mark_undone(self, effect_id: int, by: int) -> None | Failure:
+        """Save that the effect `by`, an undo's own, put this effect back."""
+        effect = self._by_id.get(effect_id)
+        if effect is None:
+            return unknown_effect(effect_id, _SOURCE)
+        if by not in self._by_id:
+            return unknown_effect(by, _SOURCE)
+        if effect.state == "undone" and effect.undone_by == by:
+            return None
+        refused = check_undone(effect, _SOURCE)
+        if refused is not None:
+            return refused
+        self._by_id[effect_id] = dataclasses.replace(
+            effect,
+            state="undone",
+            undone_by=by,
+            undone_at=utc_text(self._clock.now()),
         )
         return None
 

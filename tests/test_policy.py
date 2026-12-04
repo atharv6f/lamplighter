@@ -12,7 +12,10 @@ from lamplighter.core.policy import (
     PRIVATE_OUTWARD,
     PROTECTED_PATH,
     RESERVED_IDS,
+    STANDING_CHANGE,
+    STANDING_FLAGS,
     TAINTED_OUTWARD,
+    TAINTED_STANDING,
     Decision,
     PolicyContext,
     Rule,
@@ -20,7 +23,7 @@ from lamplighter.core.policy import (
     in_protected,
 )
 from lamplighter.core.shell_words import shell_words
-from lamplighter.ports import Action, ActionClass, JsonObject
+from lamplighter.ports import Action, ActionClass, JsonObject, JsonValue
 
 WORK = "/Users/made-up/lamplighter-work"
 CHECKOUT = "/Users/made-up/Documents/Lamplighter"
@@ -137,6 +140,78 @@ def test_a_tainted_session_keeps_a_deny_of_the_table() -> None:
 def test_a_call_that_is_not_outward_is_not_asked_for_taint() -> None:
     found = decide(action(), TAINTED, SHIPPED)
     assert found == Decision("allow", "file_changes", "rule file_changes")
+
+
+# The standing rules.
+
+
+def job(private: JsonValue = False, outside: JsonValue = False) -> Action:
+    # A mark given as None is left out.
+    marks = {"private": private, "outside": outside}
+    args: JsonObject = {
+        "id": "made-up-job",
+        "brief": "Say hello.",
+        **{key: value for key, value in marks.items() if value is not None},
+    }
+    return action("propose_job", "irreversible", "job:made-up-job", args=args)
+
+
+def standing(context: PolicyContext) -> PolicyContext:
+    return dataclasses.replace(context, standing=True)
+
+
+ALLOW_JOBS = (Rule(id="jobs", decision="allow", tool="propose_job"),)
+FLAGS = Decision(
+    "deny",
+    STANDING_FLAGS,
+    "a proposed job must carry this session's private and outside marks",
+)
+
+
+def test_a_job_whose_marks_are_not_the_session_s_is_denied() -> None:
+    clean, tainted, private = standing(CLEAN), standing(TAINTED), standing(PRIVATE)
+    for made, context in (
+        (job(private=True), clean),
+        (job(outside=True), clean),
+        (job(), tainted),
+        (job(), private),
+        # A mark left out, or given as a word, is not the session's.
+        (job(private=None), clean),
+        (job(outside=None), clean),
+        (job(private="false"), clean),
+    ):
+        assert decide(made, context, ALLOW_JOBS) == FLAGS, (made.args, context)
+
+
+def test_a_job_the_table_allows_or_asks_about_always_asks() -> None:
+    asking = Decision(
+        "ask", STANDING_CHANGE, "a job runs on its own, so it always asks"
+    )
+    ask_jobs = (Rule(id="jobs", decision="ask", tool="propose_job"),)
+    for rules in (ALLOW_JOBS, ask_jobs, ()):
+        assert decide(job(), standing(CLEAN), rules) == asking
+        assert decide(job(private=True), standing(PRIVATE), rules) == asking
+
+
+def test_a_job_from_a_tainted_session_asks_and_says_why() -> None:
+    found = decide(job(outside=True), standing(TAINTED), ALLOW_JOBS)
+    assert found == Decision(
+        "ask",
+        TAINTED_STANDING,
+        "this session has read text from outside, and this call sets up a job",
+    )
+
+
+def test_a_job_the_table_denies_is_denied() -> None:
+    deny_jobs = (*ALLOW_JOBS, Rule(id="no_jobs", decision="deny", tool="propose_job"))
+    for context, made in ((CLEAN, job()), (TAINTED, job(outside=True))):
+        found = decide(made, standing(context), deny_jobs)
+        assert found == Decision("deny", "no_jobs", "rule no_jobs")
+
+
+def test_the_marks_are_not_read_for_a_tool_that_is_not_standing() -> None:
+    found = decide(job(private=True), CLEAN, ALLOW_JOBS)
+    assert found == Decision("allow", "jobs", "rule jobs")
 
 
 # The table.
@@ -307,7 +382,15 @@ def test_a_relative_path_is_joined_to_the_work_folder() -> None:
 
 # The laws, on random actions and tables.
 
-TOOLS = ("shell", "read_only_shell", "write_file", "edit_file", "web_fetch", "made_up")
+TOOLS = (
+    "shell",
+    "read_only_shell",
+    "write_file",
+    "edit_file",
+    "web_fetch",
+    "propose_job",
+    "made_up",
+)
 LINES = (
     "ls",
     "git status",
@@ -337,6 +420,8 @@ def random_action(rng: random.Random) -> Action:
     args: JsonObject = {}
     if "shell" in tool:
         args = {"command": rng.choice(LINES)}
+    if tool == "propose_job":
+        args = {"private": rng.random() < 0.5, "outside": rng.random() < 0.5}
     return action(
         tool,
         rng.choice(CLASSES),
@@ -361,12 +446,13 @@ def random_rule(rng: random.Random, place: int) -> Rule:
     )
 
 
-def random_context(rng: random.Random) -> PolicyContext:
+def random_context(rng: random.Random, made: Action) -> PolicyContext:
     return PolicyContext(
         tainted=rng.random() < 0.5,
         private=rng.random() < 0.3,
         work_dir=WORK,
         protected=PROTECTED,
+        standing=made.tool == "propose_job",
     )
 
 
@@ -385,6 +471,8 @@ def check_laws(made: Action, context: PolicyContext, rules: Sequence[Rule]) -> N
     assert found.rule_id in {rule.id for rule in rules} | set(RESERVED_IDS)
     if found.decision != "allow":
         return
+    # No table allows a standing tool.
+    assert not context.standing
     # No table loosens a fixed rule, or reads a line it cannot.
     assert made.action_class == "read" or not in_protected(made.target, WORK, PROTECTED)
     assert not (made.outward and (context.private or context.tainted))
@@ -396,7 +484,7 @@ def test_the_laws_hold_on_random_actions_and_tables() -> None:
     rng = random.Random(5)
     for _ in range(20_000):
         made = random_action(rng)
-        context = random_context(rng)
+        context = random_context(rng, made)
         rules = [random_rule(rng, place) for place in range(rng.randrange(0, 6))]
         check_laws(made, context, rules)
         # An added rule, at any place, never loosens a decision but

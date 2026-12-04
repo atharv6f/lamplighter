@@ -10,7 +10,13 @@ from pathlib import Path
 
 import pytest
 
-from lamplighter.adapters import CountingIds, ScriptedBreak, ScriptedReply, SystemClock
+from lamplighter.adapters import (
+    CountingIds,
+    FakeExecutor,
+    ScriptedBreak,
+    ScriptedReply,
+    SystemClock,
+)
 from lamplighter.adapters.builtin_tools import (
     BuiltinTools,
     LoadableSkill,
@@ -43,15 +49,20 @@ from lamplighter.core import run_summary
 from lamplighter.ports import (
     BlobStore,
     Event,
+    ExecResult,
     Executor,
     Failure,
+    JsonObject,
+    Plan,
     TextPart,
     ToolCallPart,
     ToolProvider,
+    ToolResult,
     ToolResultPart,
     Usage,
     canonical_json,
 )
+from tests.builtin_kit import Counted
 from tests.memory_kit import item
 from tests.model_by_request import ModelByRequest, assistant_turns, model_set
 from tests.own_folder_guard import MADE_UP_OWN
@@ -214,7 +225,9 @@ class Trial:
             wall: Executor,
             skills: tuple[LoadableSkill, ...],
         ) -> ToolProvider:
-            return BuiltinTools(settings, blobs, wall, clock, closed_web(), skills)
+            return BuiltinTools(
+                settings, blobs, wall, clock, closed_web(), skills, copies=None
+            )
 
         async def close() -> None:
             self.closed.append("model")
@@ -630,3 +643,27 @@ def test_a_trial_of_the_local_first_config_moves_up_and_names_both_models(
     assert (len(local.requests), len(frontier.requests)) == (1, 1)
     assert (record.models_called, record.escalated) == (("local", "frontier"), True)
     assert (record.run_reason, record.gradable) == ("done", True)
+
+
+def test_a_chat_s_commands_are_copied_first_and_a_trial_s_are_not(
+    tmp_path: Path,
+) -> None:
+    trial = Trial(tmp_path)
+    config = with_tool_folders(load_config(trial.settings), tmp_path / "chat")
+    Path(config.tools.work_dir).mkdir()
+    Path(config.tools.scratch_dir).mkdir()
+    (Path(config.tools.work_dir) / "a.txt").write_bytes(b"Made-up words.\n")
+    exited = ExecResult(0, None, b"", False, False, False)
+    plan = Plan(target=".", probe=None, undo=None)
+    asked: JsonObject = {"command": "true"}
+    in_chat = Counted()
+    tooling = builtin_tooling(config, SystemClock(), closed_web())(in_chat)
+    # The walk comes before the command, which the wall of a Mac would run.
+    asyncio.run(tooling.tools.apply("shell", asked, plan))
+    assert b"Made-up words.\n" in in_chat.puts
+    in_trial = Counted()
+    fake = FakeExecutor(Path(config.tools.work_dir), lambda _: exited)
+    tools = trial_parts(made_up_key(), REVISION).tools(config.tools, in_trial, fake, ())
+    result = asyncio.run(tools.apply("shell", asked, plan))
+    assert isinstance(result, ToolResult) and result.undo is None
+    assert in_trial.puts == []

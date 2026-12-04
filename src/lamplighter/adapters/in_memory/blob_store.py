@@ -47,3 +47,7 @@ class InMemoryBlobStore:
         if refused is not None:
             return refused
         return handle.sha256 in self.by_hash
+
+    async def renew(self, handle: BlobHandle) -> bool | Failure:
+        """Say whether the store holds the blob. Nothing here is ever swept."""
+        return await self.exists(handle)

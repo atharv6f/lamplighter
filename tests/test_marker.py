@@ -19,7 +19,12 @@ from pathlib import Path
 import pytest
 
 from lamplighter.adapters import FakeExecutor, ScriptedReply, SystemClock
-from lamplighter.adapters.builtin_tools import BuiltinTools, ToolSettings, closed_web
+from lamplighter.adapters.builtin_tools import (
+    BuiltinTools,
+    FolderCopies,
+    ToolSettings,
+    closed_web,
+)
 from lamplighter.adapters.in_memory import InMemoryTraceCursor, InMemoryTraceSink
 from lamplighter.adapters.redacting import Redaction
 from lamplighter.app.chat import Tooling, chat
@@ -87,7 +92,10 @@ def built_in(settings: ToolSettings) -> Callable[[BlobStore], Tooling]:
         executor = FakeExecutor(Path(settings.work_dir), printed)
         # A log line from a child logger, as a library would write one.
         logging.getLogger("made_up.tools").warning("the key is %s", MARKER)
-        tools = BuiltinTools(settings, blobs, executor, SystemClock(), closed_web(), ())
+        copies = FolderCopies(settings.work_dir, blobs)
+        tools = BuiltinTools(
+            settings, blobs, executor, SystemClock(), closed_web(), (), copies=copies
+        )
         return Tooling(tools, executor)
 
     return build

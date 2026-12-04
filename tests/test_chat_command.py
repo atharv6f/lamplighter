@@ -37,6 +37,7 @@ from lamplighter.adapters.in_memory import (
     InMemoryTraceSink,
 )
 from lamplighter.adapters.redacting import Redaction
+from lamplighter.adapters.socket_terminal import SOCKET_FILE
 from lamplighter.adapters.sqlite import (
     SqliteEffectLedger,
     SqliteEventLog,
@@ -46,6 +47,7 @@ from lamplighter.adapters.sqlite import (
 )
 from lamplighter.app import main as main_module
 from lamplighter.app.chat import (
+    JOB_RUN_WAITS,
     LOCK_HELD,
     NO_WALL,
     NOT_SENT,
@@ -65,20 +67,25 @@ from lamplighter.app.own_files import ReadSkill
 from lamplighter.app.secrets import KEY_IN_SHELL
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.tool_folders import THROUGH_A_LINK
-from lamplighter.core import Rule, SkillEntry, config_id, front_texts
+from lamplighter.core import CLAIMS_REF, Rule, SkillEntry, config_id, front_texts
 from lamplighter.ports import (
+    JOBS_CHANNEL,
+    CheckRef,
     Command,
     EffectLedger,
     Event,
     EventLog,
     ExecResult,
     Failure,
+    Inbound,
     Inbox,
+    JobResult,
     JsonObject,
     ModelRequest,
     NewEvent,
     Outbound,
     Outbox,
+    Sender,
     Span,
     TextPart,
     ToolCallPart,
@@ -89,6 +96,7 @@ from lamplighter.ports import (
     Usage,
     out_id_for,
 )
+from tests.footer_kit import not_run_footed, passed
 from tests.model_by_request import (
     Choose,
     ModelByRequest,
@@ -105,7 +113,13 @@ from tests.span_count import promised_spans
 from tests.store_samples import action
 from tests.stub_tools import StubTools
 from tests.terminal_kit import Keyboard, Screen, typed
-from tests.tooling_kit import ENDED_WELL, Answer, tooling_for, with_tool_folders
+from tests.tooling_kit import (
+    ENDED_WELL,
+    Answer,
+    tooling_for,
+    undoing_tooling_for,
+    with_tool_folders,
+)
 
 # A made-up revision: a commit with a mark for uncommitted changes.
 REVISION = "5" * 40 + "+dirty.0123456789ab"
@@ -148,8 +162,8 @@ def parts_for(
     return chat_parts(
         config,
         model_set(config, ModelByRequest(choose)),
-        tooling_for(config, StubTools(SystemClock()), answer),
-        tooling_for(config, StubTools(SystemClock()), answer),
+        undoing_tooling_for(config, StubTools(SystemClock()), answer),
+        undoing_tooling_for(config, StubTools(SystemClock()), answer),
         sink or InMemoryTraceSink(),
         cursor or InMemoryTraceCursor(),
         keyboard.reader,
@@ -228,9 +242,9 @@ def test_a_first_start_makes_the_folder_and_answers_each_line(
         # Each line is typed once the answer before it is shown. A line typed
         # during a run joins that run, and gets no answer of its own.
         keyboard.type(b"Hello.\n")
-        if screen.wait_for("Answer 1.\n> "):
+        if screen.wait_for(f"{passed('Answer 1.')}\n> "):
             keyboard.type(b"Again.\n")
-            screen.wait_for("Answer 2.\n> ")
+            screen.wait_for(f"{passed('Answer 2.')}\n> ")
         keyboard.close()
 
     code, screen, errors = chat_with(tmp_path, keyboard, person=person)
@@ -241,8 +255,8 @@ def test_a_first_start_makes_the_folder_and_answers_each_line(
     session = screen.splitlines()[0].removeprefix("Session ")
     assert screen == (
         f"Session {session}\n"
-        "> [model call 1]\nAnswer 1.\n> "
-        "[model call 1]\nAnswer 2.\n> "
+        f"> [model call 1]\n{passed('Answer 1.')}\n> "
+        f"[model call 1]\n{passed('Answer 2.')}\n> "
     )
 
 
@@ -612,7 +626,8 @@ def test_ctrl_c_during_a_tool_call_stops_the_run_and_the_prompt_comes_back(
         keyboard.type(b"Wait a minute.\n")
         if screen.wait_for("[tool wait]"):
             press_ctrl_c()
-            seen.append(screen.wait_for("[Stopped.]\n> "))
+            stopped = not_run_footed("[Stopped.]", "cancelled")
+            seen.append(screen.wait_for(f"{stopped}\n> "))
         keyboard.close()
 
     code, screen, _ = chat_with(
@@ -629,7 +644,7 @@ def test_the_end_of_input_during_a_run_still_shows_the_reply(tmp_path: Path) -> 
     assert "Answer 1." in screen
 
 
-def test_the_run_spec_carries_the_wall_and_its_id_covers_all_eleven(
+def test_the_run_spec_carries_the_wall_and_its_id_covers_all_thirteen(
     tmp_path: Path,
 ) -> None:
     config = config_in(tmp_path)
@@ -648,6 +663,8 @@ def test_the_run_spec_carries_the_wall_and_its_id_covers_all_eleven(
         config.own.files,
         config.policy,
         config.memory,
+        CLAIMS_REF,
+        0,
     )
     assert spec.memory == config.memory
     moved = dataclasses.replace(
@@ -675,8 +692,8 @@ def test_the_run_spec_holds_the_models_and_the_routes_of_the_settings(
     assert spec.models == tuple(entry.named() for entry in config.models)
     assert spec.routes == config.routes
     assert not spec.private
-    [only] = spec.models
-    assert (only.profile.model, only.profile.adapter) == ("made-up-1", "scripted")
+    [scripted] = [model for model in spec.models if model.profile.adapter == "scripted"]
+    assert (scripted.name, scripted.profile.model) == ("frontier", "made-up-1")
 
 
 def test_main_builds_the_eight_built_in_tools_behind_the_wall(tmp_path: Path) -> None:
@@ -863,8 +880,8 @@ def test_a_chat_sends_the_spans_of_its_runs_and_its_cursor_ends_at_the_log_end(
 
     assert (code, errors) == (0, "")
     assert {span.span_id: span for span in sink.held} == truth
-    # Two runs, each a run, a step and a model call.
-    assert len(truth) == promised_spans(events) == 6
+    # Two runs, each a run, a step, a model call and a check.
+    assert len(truth) == promised_spans(events) == 8
     assert cursor_at(cursor) == events[-1].pos
 
 
@@ -1041,3 +1058,142 @@ def test_your_own_folder_reaches_the_front_and_each_skill_left_out_is_said(
         own.instructions,
         (SkillEntry("pdf-forms", "Made-up skill."),),
     )
+
+
+def test_the_chat_keeps_the_count_of_the_day_s_runs(tmp_path: Path) -> None:
+    config = config_in(tmp_path)
+    config = dataclasses.replace(
+        config, service=dataclasses.replace(config.service, daily_runs=1)
+    )
+    keyboard = Keyboard()
+
+    def person(screen: Screen) -> None:
+        keyboard.type(b"Hello.\n")
+        if screen.wait_for(f"{passed('Answer 1.')}\n> "):
+            keyboard.type(b"Again.\n")
+            screen.wait_for("daily_cap.]\n> ")
+        keyboard.close()
+
+    code, screen, errors = chat_with(tmp_path, keyboard, person=person, config=config)
+    assert (code, errors) == (0, "")
+    session = screen.splitlines()[0].removeprefix("Session ")
+    capped = not_run_footed(
+        "[Today's runs have reached the cap of 1 set in lamplighter.toml, so this"
+        " run did not start. It resets at 00:00 UTC.]",
+        "limit, daily_cap",
+    )
+    assert screen == (
+        f"Session {session}\n> [model call 1]\n{passed('Answer 1.')}\n> {capped}\n> "
+    )
+
+
+def test_a_socket_file_with_no_service_behind_it_leaves_the_chat_to_itself(
+    short_tmp: Path,
+) -> None:
+    folder = short_tmp / "store"
+    folder.mkdir(mode=0o700)
+    # Left by a service that was killed: nothing answers there.
+    (folder / SOCKET_FILE).write_bytes(b"")
+    code, screen, errors = chat_with(short_tmp, typed(b"Hello.\n"))
+    assert (code, errors) == (0, "")
+    assert "Answer 1.\n" in screen
+
+
+def test_a_chat_goes_to_the_service_when_one_answers_on_the_socket(
+    short_tmp: Path,
+) -> None:
+    folder = short_tmp / "store"
+    folder.mkdir(mode=0o700)
+    listening = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listening.bind(str(folder / SOCKET_FILE))
+    listening.listen(1)
+
+    def service() -> None:
+        # Refuses the chat, which shows it reached the service first.
+        connected, _ = listening.accept()
+        with connected:
+            connected.recv(65_536)
+            connected.sendall(b'{"type": "refused", "text": "Made-up refusal."}\n')
+
+    answering = threading.Thread(target=service)
+    answering.start()
+    try:
+        code, screen, errors = chat_with(short_tmp, typed(b"Hello.\n"))
+    finally:
+        answering.join(CHAT_SECONDS)
+        listening.close()
+    assert (code, screen, errors) == (1, "", "Made-up refusal.\n")
+    # The chat never opened the store itself.
+    assert not (folder / "state.db").exists()
+
+
+def test_main_builds_a_job_s_check_on_the_store_s_checks_folder(
+    tmp_path: Path,
+) -> None:
+    config = config_in(tmp_path)
+    Path(config.tools.work_dir).mkdir()
+    checks = Path(config.store.dir) / "checks"
+    checks.mkdir(parents=True)
+    (checks / "notes-tidy.sh").write_bytes(b"#!/bin/sh\nexit 0\n")
+    built = builtin_tooling(config, SystemClock(), closed_web())(InMemoryBlobStore(10))
+    assert built.check is not None
+    result = JobResult("s", "r", "Done.", (), "notes", 0)
+    # The file there is read and hashed before anything runs, so another
+    # hash and another name each say what they found in that folder.
+    changed = asyncio.run(built.check.run(CheckRef("notes-tidy", "a" * 64), result))
+    gone = asyncio.run(built.check.run(CheckRef("csv-total", "a" * 64), result))
+    assert [verdict.evidence[0].text for verdict in (changed, gone)] == [
+        "The check changed after this occurrence was claimed.",
+        "The check csv-total is not there.",
+    ]
+
+
+def a_brief(session: str) -> Inbound:
+    return Inbound(
+        channel=JOBS_CHANNEL,
+        native_id="notes@2026-11-30T07:40:00Z",
+        conversation=session,
+        sender=Sender(id="jobs", verified=True),
+        kind="message",
+        text="Read my made-up notes.",
+        sent_at=AT,
+        received_at=AT,
+    )
+
+
+def waiting(*rows: Inbound) -> Callable[[Saved], Coroutine[Any, Any, None]]:
+    async def put(saved: Saved) -> None:
+        for row in rows:
+            assert await saved.inbox.accept(row) is not None
+
+    return put
+
+
+def test_a_chat_leaves_a_job_s_waiting_brief_to_the_service(tmp_path: Path) -> None:
+    fill(tmp_path, waiting(a_brief("sess-j")))
+    code, _, errors = chat_with(tmp_path, typed(b"Hello.\n"), session="sess-j")
+    assert (code, errors) == (1, JOB_RUN_WAITS + "\n")
+    # Nothing was started: the brief waits for the service.
+    connection = open_database(tmp_path / "store" / "state.db", 5.0)
+    assert not isinstance(connection, Failure)
+    try:
+        events = asyncio.run(SqliteEventLog(connection, {}, 10_000).read("sess-j", 0))
+        pending = asyncio.run(SqliteInbox(connection, 10_000).pending())
+    finally:
+        connection.close()
+    assert events == ()
+    assert not isinstance(pending, Failure) and len(pending) == 1
+
+
+@pytest.mark.parametrize(
+    "row",
+    [a_brief("sess-other"), inbound("n1", "Hello.", "sess-j")],
+    ids=["a brief in another session", "your own line in this one"],
+)
+def test_only_a_brief_in_this_session_holds_a_chat_back(
+    tmp_path: Path, row: Inbound
+) -> None:
+    fill(tmp_path, waiting(row))
+    code, _, errors = chat_with(tmp_path, typed(b""), session="sess-j")
+    assert JOB_RUN_WAITS not in errors
+    assert code == 0

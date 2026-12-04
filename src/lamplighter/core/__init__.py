@@ -3,11 +3,18 @@
 from lamplighter.core import harness_texts
 from lamplighter.core.approval_step import Waiting
 from lamplighter.core.arguments_check import problems, unsupported
+from lamplighter.core.audit_due import audit_due
+from lamplighter.core.audit_packet import packet_text
+from lamplighter.core.audit_report import audit_lines, iso_week
+from lamplighter.core.audit_sample import PassedRun, PassedRuns, audit_sample
 from lamplighter.core.chat_session import Wake, drive
 from lamplighter.core.config_id import config_id, portable_config_id
 from lamplighter.core.context_settings import ContextSettings
+from lamplighter.core.conversation_routing import RouteDeps
 from lamplighter.core.cost import Prices, cost_micro_dollars
+from lamplighter.core.counted import counted
 from lamplighter.core.day_report import DayReport
+from lamplighter.core.day_tally import DailyCaps
 from lamplighter.core.delivery import deliver_due
 from lamplighter.core.event_types import (
     CANCELLED,
@@ -21,7 +28,32 @@ from lamplighter.core.event_types import (
     TOOL_INTENT,
     TOOL_RESULT,
 )
-from lamplighter.core.intake import run_intake, take
+from lamplighter.core.intake import (
+    ChatIntake,
+    run_chat_intake,
+    run_intake,
+    run_safe_intake,
+    take,
+)
+from lamplighter.core.job_runs import (
+    MAX_REPAIRS,
+    Repair,
+    Settled,
+    job_inbound,
+    job_of,
+    repair_inbound,
+    result_waiting_line,
+    run_is_open,
+    settle,
+)
+from lamplighter.core.job_sessions import JobSessions
+from lamplighter.core.jobs_reading import (
+    NO_JOBS,
+    JobsReading,
+    first_reading,
+    next_reading,
+)
+from lamplighter.core.jobs_report import jobs_lines
 from lamplighter.core.memory_day import MemoryDay
 from lamplighter.core.memory_gate import (
     Candidate,
@@ -49,6 +81,7 @@ from lamplighter.core.memory_settings import MemorySettings
 from lamplighter.core.memory_source import source_lines
 from lamplighter.core.memory_text import normal
 from lamplighter.core.memory_tools import memory_specs, with_memory
+from lamplighter.core.model_choice import route_for
 from lamplighter.core.observers import (
     ModelCallEnded,
     ModelCallStarted,
@@ -56,6 +89,7 @@ from lamplighter.core.observers import (
     ToolCallEnded,
     ToolCallStarted,
 )
+from lamplighter.core.open_questions import OpenQuestions
 from lamplighter.core.policy import (
     RESERVED_IDS,
     PolicySettings,
@@ -79,23 +113,46 @@ from lamplighter.core.recovery import UnfinishedSession, UnfinishedWork, unfinis
 from lamplighter.core.reply import Reply, fold_reply
 from lamplighter.core.route_step import ask_health
 from lamplighter.core.route_table import NamedModel, Route, RouteWhen
+from lamplighter.core.run_changes import changes_of_replies
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_ending import TurnEnd
 from lamplighter.core.run_spans import SPAN_LAYOUT
-from lamplighter.core.run_spec import RunSettings, RunSpec
+from lamplighter.core.run_spec import CLAIMS_REF, RunSettings, RunSpec, WakePages
 from lamplighter.core.run_summary import RunSummary, run_summary
 from lamplighter.core.run_turn import run_turn
 from lamplighter.core.running_sessions import RunningSessions
 from lamplighter.core.saved_facts import TokenCounts, saved_cost
+from lamplighter.core.schedule import next_after
 from lamplighter.core.secret_shapes import secret_shape
+from lamplighter.core.sender import Sender, SenderParts
+from lamplighter.core.session_channels import SessionChannels
 from lamplighter.core.session_front import session_front
 from lamplighter.core.session_privacy import session_is_private
+from lamplighter.core.status_text import (
+    SAFE_LINE,
+    Asking,
+    Health,
+    StatusFacts,
+    asking_of,
+    next_jobs,
+    status_text,
+    working_of,
+)
+from lamplighter.core.tick import TickPlan, tick
 from lamplighter.core.token_estimate import Rate, fixed_rate, front_bytes, tokens_at
 from lamplighter.core.trace_projector import PassDone, TraceProjector
 from lamplighter.core.transcript import rebuild_messages
 from lamplighter.core.typed_answer import typed_answer
+from lamplighter.core.undo_offer import cut_off_finished, undo_offered, undone_at_yes
+from lamplighter.core.undo_plan import UndoPlan, UndoScope
+from lamplighter.core.undo_saved import plan_hash
+from lamplighter.core.undo_step import UndoDeps, undo_deps
+from lamplighter.core.undo_text import plan_text
 from lamplighter.core.upcasters import UPCASTERS
 from lamplighter.core.usable_reply import ReplyReason, ReplyVerdict, judge_reply
+from lamplighter.core.wilson import wilson_bounds, wilson_text
+from lamplighter.core.worker import Worker, WorkerParts
+from lamplighter.core.worker_queue import ReadySessions
 
 __all__ = [
     "MemoryDay",
@@ -126,6 +183,35 @@ __all__ = [
     "probe_answer",
     "probe_message",
     "probe_passes",
+    "PassedRun",
+    "PassedRuns",
+    "audit_due",
+    "audit_lines",
+    "audit_sample",
+    "packet_text",
+    "changes_of_replies",
+    "iso_week",
+    "wilson_bounds",
+    "wilson_text",
+    "TickPlan",
+    "tick",
+    "Settled",
+    "job_inbound",
+    "result_waiting_line",
+    "run_is_open",
+    "MAX_REPAIRS",
+    "Repair",
+    "repair_inbound",
+    "settle",
+    "NO_JOBS",
+    "JobsReading",
+    "first_reading",
+    "jobs_lines",
+    "next_reading",
+    "next_after",
+    "next_jobs",
+    "JobSessions",
+    "job_of",
     "CANCELLED",
     "LIMIT_HIT",
     "MODEL_REQUEST",
@@ -138,8 +224,18 @@ __all__ = [
     "COMPACTION",
     "MODEL_RESPONSE",
     "TOOL_RESULT",
+    "DailyCaps",
     "DayReport",
     "Deps",
+    "UndoDeps",
+    "UndoPlan",
+    "UndoScope",
+    "cut_off_finished",
+    "plan_hash",
+    "plan_text",
+    "undo_deps",
+    "undo_offered",
+    "undone_at_yes",
     "ModelCallEnded",
     "ModelCallStarted",
     "Observers",
@@ -151,6 +247,8 @@ __all__ = [
     "Reply",
     "RunSettings",
     "RunSpec",
+    "WakePages",
+    "CLAIMS_REF",
     "RunningSessions",
     "ToolCallEnded",
     "ToolCallStarted",
@@ -161,6 +259,7 @@ __all__ = [
     "UnfinishedSession",
     "UnfinishedWork",
     "cost_micro_dollars",
+    "counted",
     "deliver_due",
     "drive",
     "fold_reply",
@@ -175,6 +274,7 @@ __all__ = [
     "project_while_open",
     "rebuild_messages",
     "session_is_private",
+    "route_for",
     "run_intake",
     "in_protected",
     "run_turn",
@@ -205,4 +305,22 @@ __all__ = [
     "memory_specs",
     "secret_shape",
     "with_memory",
+    "Asking",
+    "Health",
+    "ChatIntake",
+    "OpenQuestions",
+    "ReadySessions",
+    "RouteDeps",
+    "SAFE_LINE",
+    "Sender",
+    "SenderParts",
+    "SessionChannels",
+    "StatusFacts",
+    "Worker",
+    "WorkerParts",
+    "asking_of",
+    "run_chat_intake",
+    "run_safe_intake",
+    "status_text",
+    "working_of",
 ]

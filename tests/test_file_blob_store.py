@@ -118,6 +118,21 @@ def test_a_blob_put_again_is_safe_from_the_sweep_for_another_hour(
     assert sweep(store, set()) == 0
 
 
+def test_a_renewed_blob_is_safe_from_the_sweep_for_another_hour(
+    tmp_path: Path,
+) -> None:
+    clock = FakeClock()
+    store = FileBlobStore(tmp_path, clock, 1_000)
+    handle = put(store, LIST)
+    clock.wall += timedelta(minutes=59)
+    assert asyncio.run(store.renew(handle)) is True
+    clock.wall += timedelta(minutes=59)
+    assert sweep(store, set()) == 0
+    clock.wall += timedelta(minutes=2)
+    assert sweep(store, set()) == 1
+    assert asyncio.run(store.renew(handle)) is False
+
+
 def test_the_sweep_removes_old_leftovers_of_killed_puts(tmp_path: Path) -> None:
     clock = FakeClock()
     store = FileBlobStore(tmp_path, clock, 1_000)

@@ -284,29 +284,45 @@ def _started(record: Path) -> list[tuple[str, str]]:
 
 
 def shown_in_order(ended: Outcome, screen: str) -> list[str]:
-    """Check that each reply was shown, in log order, and each repeat labelled.
+    """Check that each reply was shown whole, in log order, and each repeat labelled.
 
-    A copy with the repeat line may be the first one shown, when a kill
-    came before the first copy was printed.
+    A reply is shown as its lines, the footer's among them. A copy with the
+    repeat line may be the first one shown, when a kill came before the
+    first copy was printed.
     """
-    expected = [str(e.payload["text"]) for e in ended.events if e.type == "reply_ready"]
+    expected = [
+        _lines(str(e.payload["text"])) for e in ended.events if e.type == "reply_ready"
+    ]
+    texts = _texts(screen)
     shown = 0
     labelled = False
     wrong: list[str] = []
-    for text in _texts(screen):
-        if text == REPEAT_LINE:
+    at = 0
+    while at < len(texts):
+        if texts[at] == REPEAT_LINE:
             labelled = True
+            at += 1
             continue
-        if labelled and shown and text == expected[shown - 1]:
-            pass
-        elif shown < len(expected) and text == expected[shown]:
+        again = expected[shown - 1] if labelled and shown else None
+        due = expected[shown] if shown < len(expected) else None
+        if again is not None and texts[at : at + len(again)] == again:
+            at += len(again)
+        elif due is not None and texts[at : at + len(due)] == due:
+            at += len(due)
             shown += 1
         else:
-            wrong.append(f"shown {text!r} where {expected[shown : shown + 1]} was due")
+            wrong.append(
+                f"shown {texts[at]!r} where {expected[shown : shown + 1]} was due"
+            )
+            at += 1
         labelled = False
     if shown != len(expected):
         wrong.append(f"{shown} of {len(expected)} replies shown")
     return wrong
+
+
+def _lines(text: str) -> list[str]:
+    return [_unbracketed(line) for line in text.split("\n") if line]
 
 
 def _texts(screen: str) -> list[str]:
@@ -316,7 +332,9 @@ def _texts(screen: str) -> list[str]:
             line = line[2:]
         if not line or _PROGRESS.fullmatch(line) or _UNSETTLED.fullmatch(line):
             continue
-        texts.append(
-            line[1:-1] if line.startswith("[") and line.endswith("]") else line
-        )
+        texts.append(_unbracketed(line))
     return texts
+
+
+def _unbracketed(line: str) -> str:
+    return line[1:-1] if line.startswith("[") and line.endswith("]") else line

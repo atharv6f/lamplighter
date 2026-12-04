@@ -27,7 +27,7 @@ dev = [
 
 [tool.ruff]
 # A task's files are data for the bench, and some are broken on purpose.
-extend-exclude = ["bench/tasks"]
+extend-exclude = ["bench/tasks", "bench/tiers"]
 
 [tool.ruff.lint]
 # E, F, UP, B, SIM and I are the set Ruff's own docs suggest as a start.
@@ -54,13 +54,13 @@ testpaths = ["tests"]
 # tests marked "mac" run programs only macOS has, and tests marked
 # "live_local" need the model server on this Mac running, and tests marked
 # "slow" run a property over many more cases, and tests marked "sim" kill
-# the chat at every write of the crash table, so the default run leaves all
-# nine out. "-m live", "-m crash", "-m sandbox", "-m phoenix",
-# "-m container", "-m mac", "-m live_local", "-m slow" or "-m sim" on the
-# command line runs them.
+# the chat and the service at every write of the crash tables, so the
+# default run leaves all nine out. "-m live", "-m crash", "-m sandbox",
+# "-m phoenix", "-m container", "-m mac", "-m live_local", "-m slow" or
+# "-m sim" on the command line runs them.
 addopts = "-m 'not live and not crash and not sandbox and not phoenix and not container and not mac and not live_local and not slow and not sim'"
 markers = [
-    "live: calls the real Anthropic API and needs ANTHROPIC_API_KEY",
+    "live: calls the real Anthropic API and needs the key in the Keychain",
     "crash: kills a process that writes to a real store, 200 times",
     "sandbox: runs commands behind the real wall and needs macOS's sandbox-exec",
     "phoenix: starts the pinned Phoenix through scripts/phoenix/start.sh",
@@ -68,7 +68,7 @@ markers = [
     "mac: runs programs only macOS has at their paths, such as /usr/sbin/lsof",
     "live_local: calls the model server on this Mac, which must be running",
     "slow: runs a property test over many more random cases",
-    "sim: kills the chat at every write of the crash table, which CI splits with --part",
+    "sim: kills the chat and the service at every write of the crash tables, which CI splits with --part",
 ]
 
 [tool.importlinter]
@@ -96,8 +96,10 @@ modules = [
     "lamplighter.adapters.openai_chat",
     "lamplighter.adapters.phoenix",
     "lamplighter.adapters.redacting",
+    "lamplighter.adapters.script_check",
     "lamplighter.adapters.seatbelt",
     "lamplighter.adapters.sqlite",
+    "lamplighter.adapters.telegram",
 ]
 
 [[tool.importlinter.contracts]]

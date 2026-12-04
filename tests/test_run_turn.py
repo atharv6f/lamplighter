@@ -16,8 +16,11 @@ from lamplighter.adapters.sqlite import (
     SqliteOutbox,
     open_database,
 )
-from lamplighter.core import Reply, RunSpec, TurnEnd, run_turn
+from lamplighter.core import Reply, RunSpec, TurnEnd, prompt_limit, run_turn
+from lamplighter.core.context_build import built_under
+from lamplighter.core.prompt_front import Front
 from lamplighter.ports import (
+    CLAIMS_CHECK_HASH,
     DeliveryReceipt,
     Event,
     EventLog,
@@ -28,8 +31,10 @@ from lamplighter.ports import (
     NewEvent,
     Outbound,
     Outbox,
+    OutboxRow,
     SessionInfo,
     SessionState,
+    Stamp,
     StopEvent,
     TextPart,
     ToolCallPart,
@@ -42,10 +47,12 @@ from lamplighter.ports import (
     out_id_for,
     to_plain,
 )
+from tests.footer_kit import not_run_footed, passed
 from tests.loop_kit import MAX_RECORD_BYTES, Loop, in_memory
 from tests.model_by_request import ModelByRequest, assistant_turns
 from tests.model_samples import PROFILE
 from tests.run_history import (
+    CLAIMS_CHECK,
     CONFIG,
     MODEL_NAME,
     PORTABLE,
@@ -56,6 +63,7 @@ from tests.run_history import (
     inbound,
     stop,
 )
+from tests.stub_tools import StubTools
 from tests.waiting_clock import JumpingClock
 
 QUESTION = "What time is it, and can you wait two seconds?"
@@ -68,6 +76,15 @@ WAIT = ToolCallPart(id="call_2", name="wait", arguments={"seconds": 2})
 WEATHER = ToolCallPart(id="call_3", name="weather", arguments={"city": "Lisbon"})
 WAIT_SPEC = ToolSpec(name="wait", description="Wait.", arguments_schema={})
 FIRST_AT = "2026-11-26T07:35:12.345Z"
+# The question as the run saves it: your own words, sent and seen at once.
+SAID = {
+    "text": QUESTION,
+    "outside": False,
+    "sent_at": FIRST_AT,
+    "received_at": FIRST_AT,
+    "job_id": None,
+    "repair": None,
+}
 AFTER_WAIT = "2026-11-26T07:35:14.345Z"
 
 
@@ -120,13 +137,30 @@ MESSAGE_ID = inbound_event_id("terminal", "n1")
 UNKNOWN_TEXT = "There is no tool named weather. The tools are: current_time, wait."
 
 
+# What the plain run's history is shown under: the stub tools, the
+# made-up system texts, the settings and the one model's limit.
+PLAIN_UNDER = built_under(
+    Front(
+        tuple(entry.spec for entry in StubTools(JumpingClock()).list_tools()),
+        SPEC.system_texts,
+    ),
+    SPEC.context,
+    prompt_limit(
+        SPEC.models[0].profile.window,
+        SPEC.model_max_output,
+        SPEC.context.max_prompt_tokens,
+    ),
+)
+
+
 def asked(size_bytes: int, estimate: int) -> dict[str, object]:
-    """A request as the model step saves it, with its size and estimate."""
+    """A request as the model step saves it, with its hash, size and estimate."""
     return {
         "deadline_ms": 600_000,
         "model_name": MODEL_NAME,
         "model": PROFILE.model,
         "provider": PROFILE.adapter,
+        "built_under": PLAIN_UNDER,
         "size_bytes": size_bytes,
         "estimate": estimate,
         "blobs": [],
@@ -155,9 +189,9 @@ EXPECTED: list[tuple[object, ...]] = [
     (2, "run_started",
      {"config_id": CONFIG, "portable_config_id": PORTABLE,
       "code_revision": REVISION, "trigger": "message", "wall": WALL,
-      "private": False},
+      "private": False, "check": CLAIMS_CHECK, "attempt": 0},
      RUN, None, MESSAGE_ID, None, FIRST_AT),
-    (3, "user_message", {"text": QUESTION}, RUN, None, None, None, FIRST_AT),
+    (3, "user_message", SAID, RUN, None, None, None, FIRST_AT),
     (4, "route_decided", CHOSEN, RUN, None, None, None, FIRST_AT),
     (5, "model_request", ASKED_1, RUN, 1, None, None, FIRST_AT),
     (6, "model_response",
@@ -184,12 +218,24 @@ EXPECTED: list[tuple[object, ...]] = [
       "harness": "unknown_tool"},
      RUN, 2, eid(12), None, AFTER_WAIT),
     (14, "model_request", ASKED_3, RUN, 3, None, None, AFTER_WAIT),
-    (15, "model_response", reply_payload(TextPart(text=ANSWER), reason="end"),
+    # The scripted model takes no time, so its text comes at once.
+    (15, "model_response",
+     {**reply_payload(TextPart(text=ANSWER), reason="end"), "first_text_ms": 0},
      RUN, 3, eid(14), 0, AFTER_WAIT),
-    (16, "reply_ready",
-     {"text": ANSWER, "kind": "reply", "run_reason": "done", "run_detail": ""},
+    # The two tools only read, so the claim check finds no change.
+    (16, "check_verdict",
+     {"outcome": "pass", "strength": "necessary_only", "measured": "none",
+      "evidence": [{"kind": "note", "text": "The run changed nothing.",
+                    "ref": None}],
+      "check_id": "claims", "check_hash": CLAIMS_CHECK_HASH, "tainted": False,
+      "v": 1, "attempt": 0},
+     RUN, 3, eid(15), None, AFTER_WAIT),
+    (17, "reply_ready",
+     {"text": passed(ANSWER),
+      "kind": "reply", "run_reason": "done", "run_detail": "", "held": False,
+      "repair": False, "own_text": None},
      RUN, 3, None, None, AFTER_WAIT),
-    (17, "run_end", {"reason": "done", "detail": ""},
+    (18, "run_end", {"reason": "done", "detail": ""},
      RUN, 3, None, None, AFTER_WAIT),
 ]  # fmt: skip
 
@@ -204,17 +250,21 @@ def test_the_plain_run_saves_exactly_these_events() -> None:
         loop = in_memory(ModelByRequest(three_steps))
         await ask(loop)
         ended = await run_turn(SESSION, SPEC, loop.deps)
-        assert ended == TurnEnd(run_id=RUN, last_seq=17, reason="done")
+        assert ended == TurnEnd(run_id=RUN, last_seq=18, reason="done")
         events = await loop.events(SESSION)
         assert [shape(event) for event in events] == EXPECTED
         assert events[2].event_id == MESSAGE_ID
         assert await loop.inbox.pending() == ()
         assert await loop.outbox.due() == (
             Outbound(
-                out_id=out_id_for(SESSION, 16),
+                out_id=out_id_for(SESSION, 17),
                 session_id=SESSION,
                 kind="reply",
-                text=ANSWER,
+                text=passed(ANSWER),
+                # The message was sent and seen at once, so it is on time.
+                stamp=Stamp(
+                    sent_at=FIRST_AT, seen_at=FIRST_AT, job_id=None, catch_up=False
+                ),
             ),
         )
 
@@ -308,7 +358,7 @@ def test_the_same_run_twice_saves_the_same_bytes(tmp_path: Path) -> None:
 
     first = asyncio.run(one_run(tmp_path / "first"))
     second = asyncio.run(one_run(tmp_path / "second"))
-    assert len(first) == 17
+    assert len(first) == 18
     assert first == second
 
 
@@ -455,15 +505,18 @@ def test_a_stop_behind_a_message_waits_for_the_run_the_message_starts() -> None:
         events = await loop.events(SESSION)
         assert [event.type for event in events] == [
             "session_started", "run_started", "user_message",
-            "cancelled", "reply_ready", "run_end",
+            "cancelled", "check_verdict", "reply_ready", "run_end",
         ]  # fmt: skip
         # No model request was made, so no event has a step.
         assert {event.step for event in events} == {None}
-        assert events[4].payload == {
-            "text": "Stopped.",
+        assert events[5].payload == {
+            "text": not_run_footed("Stopped.", "cancelled"),
             "kind": "notice",
             "run_reason": "cancelled",
             "run_detail": "",
+            "held": False,
+            "repair": False,
+            "own_text": None,
         }
         assert await loop.inbox.pending() == ()
 
@@ -535,6 +588,18 @@ class FailingOutbox:
     async def mark_failed(self, out_id: str, failure: Failure) -> None | Failure:
         return await self.inner.mark_failed(out_id, failure)
 
+    async def give_up(self, out_id: str, reason: str) -> None | Failure:
+        return await self.inner.give_up(out_id, reason)
+
+    async def session_of(self, channel: str, native_id: str) -> str | None | Failure:
+        return await self.inner.session_of(channel, native_id)
+
+    async def session_of_approval(self, approval_id: str) -> str | None | Failure:
+        return await self.inner.session_of_approval(approval_id)
+
+    async def rows_of(self, session_id: str) -> tuple[OutboxRow, ...] | Failure:
+        return await self.inner.rows_of(session_id)
+
 
 def test_a_run_is_not_closed_before_its_reply_is_in_the_outbox() -> None:
     async def scenario() -> None:
@@ -548,8 +613,8 @@ def test_a_run_is_not_closed_before_its_reply_is_in_the_outbox() -> None:
         assert events[-1].type == "reply_ready"
         loop.outbox = inner
         ended = await run_turn(SESSION, SPEC, loop.deps)
-        assert ended == TurnEnd(run_id=RUN, last_seq=17, reason="done")
-        assert [out.text for out in await loop.due()] == [ANSWER]
+        assert ended == TurnEnd(run_id=RUN, last_seq=18, reason="done")
+        assert [out.text for out in await loop.due()] == [passed(ANSWER)]
 
     asyncio.run(scenario())
 
