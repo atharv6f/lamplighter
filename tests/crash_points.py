@@ -38,7 +38,8 @@ WRITES: tuple[Write, ...] = (
     Write("EffectLedger", "resolve", "effects"),
     Write("EffectLedger", "mark_undone", "effects"),
     Write("BlobStore", "put", "blobs"),
-    # It moves a blob's expiry, so a kill after it keeps the blob longer.
+    # It makes a held blob count as new, so a kill after it keeps a blob
+    # that a kill before it may let go.
     Write("BlobStore", "renew", "blobs"),
     Write("Outbox", "enqueue", "outbox"),
     Write("Outbox", "start_send", "outbox"),
@@ -51,6 +52,8 @@ WRITES: tuple[Write, ...] = (
     Write("Channel", "receive", "channel"),
     Write("Channel", "ack", "channel"),
     Write("Channel", "send", "channel"),
+    # It shows you something, so a kill after it has shown what a kill
+    # before it has not.
     Write("Channel", "show_progress", "channel"),
     Write("ModelClient", "stream", "model"),
     # A read tool changes nothing here, but it is the read class's action,
@@ -59,24 +62,22 @@ WRITES: tuple[Write, ...] = (
     Write("ToolProvider", "apply", "tools"),
     Write("Executor", "run", "executor"),
     Write("Executor", "kill_all", "executor"),
-    # A check runs a program on the run's work, as a tool does.
-    Write("Check", "run", "check"),
-    Write("Undoer", "put_back", "undoer"),
     Write("TraceSink", "export", "trace"),
     Write("TraceCursor", "move", "cursor"),
     Write("TraceCursor", "reset", "cursor", on_service_path=False),
     Write("JobLedger", "record_tick", "jobs"),
     Write("JobLedger", "move", "jobs"),
+    Write("Undoer", "put_back", "undo"),
     Write("ExperimentLedger", "append", "experiments", on_service_path=False),
     Write("BenchJobs", "run", "bench", on_service_path=False),
     Write("MemoryStore", "put", "memory"),
     Write("MemoryStore", "change", "memory"),
-    # Nothing on the service's path stores a config.
-    Write("ConfigStore", "put", "config", on_service_path=False),
+    # The service stores a config when the model proposes a skill.
+    Write("ConfigStore", "put", "config"),
     # Only `config status` removes what cut writes left.
     Write("ConfigStore", "remove_cut_writes", "config", on_service_path=False),
-    # Only the loop's commands write the rollout ledger so far.
-    Write("RolloutLedger", "append", "rollout", on_service_path=False),
+    # The service appends a proposed skill's row, and the rollout's moves.
+    Write("RolloutLedger", "append", "rollout"),
 )
 
 READS: Mapping[str, frozenset[str]] = {
@@ -101,9 +102,14 @@ READS: Mapping[str, frozenset[str]] = {
             "due_between",
             "ended_between",
             "of_session",
+            "newest_ok",
         }
     ),
-    "Undoer": frozenset({"changes", "entry_of", "now"}),
+    # A check reads the work folder and changes nothing, and its verdict
+    # is kept only by the `check_verdict` event that follows it. A wake
+    # test is the same, and its answer is kept by `wake_checked`.
+    "Check": frozenset({"run", "wake"}),
+    "Undoer": frozenset({"changes", "now", "entry_of"}),
     "ExperimentLedger": frozenset({"rows"}),
     "BenchJobs": frozenset({"trials"}),
     "Clock": frozenset({"now", "monotonic", "sleep", "sleep_until"}),
@@ -141,10 +147,11 @@ EVENT_TYPES: frozenset[str] = frozenset(
         "approval_superseded",
         "memory_candidate",
         "memory_snapshot",
-        "check_verdict",
         "answer_not_taken",
+        "check_verdict",
         "undo_planned",
         "effects_undone",
+        "wake_checked",
     }
 )
 
@@ -179,6 +186,21 @@ PATH_POINTS: Mapping[str, frozenset[ActionClass]] = {
 }
 
 _POINTS = {f"{write.short}.{write.method}" for write in WRITES}
+
+
+def _points_of_write(write: Write) -> frozenset[str]:
+    if (write.short, write.method) == ("log", "append"):
+        return frozenset(f"log.append:{kind}" for kind in EVENT_TYPES)
+    return frozenset({f"{write.short}.{write.method}"})
+
+
+# Every crash point the running service may reach.
+SERVICE_POINTS: frozenset[str] = frozenset(
+    point
+    for write in WRITES
+    if write.on_service_path
+    for point in _points_of_write(write)
+)
 
 
 def points_of(name: str) -> tuple[str, ...]:

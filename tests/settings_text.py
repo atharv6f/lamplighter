@@ -95,6 +95,7 @@ enabled = false
 max_index_tokens = 2_000
 recall_max = 10
 max_per_run = 10
+
 [checks]
 scratch_dir = "~/made-up-checks"
 """

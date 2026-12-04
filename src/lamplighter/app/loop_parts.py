@@ -10,6 +10,7 @@ from lamplighter.app.bench_parts import BenchParts, task_view
 from lamplighter.app.config import Config, Place
 from lamplighter.app.folder_writes import draft_differs, write_owed, writes_done_file
 from lamplighter.app.model_set import ModelSet
+from lamplighter.app.task_files import GATE
 from lamplighter.ports import (
     BenchJobs,
     Clock,
@@ -106,7 +107,7 @@ async def read_cases(
     `root` is the checkout, whose task set says which tasks are held out.
     What cannot be read is said instead.
     """
-    view = task_view(root)
+    view = task_view(root, GATE)
     if isinstance(view, Failure):
         return view.message
     if view.split is None:

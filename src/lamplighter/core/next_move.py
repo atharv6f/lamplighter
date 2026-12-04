@@ -6,7 +6,7 @@ check that ends a run, and a stop comes before every check that spends.
 """
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from lamplighter.core.arguments_check import problems
 from lamplighter.core.button_answers import (
@@ -55,7 +55,7 @@ from lamplighter.core.reply_shape import (
 )
 from lamplighter.core.route_signals import ending_signal
 from lamplighter.core.route_step import is_private, profiles
-from lamplighter.core.run_spec import RunSpec
+from lamplighter.core.run_spec import RunSpec, WakePages
 from lamplighter.core.run_view import (
     Answer,
     ContextTooLarge,
@@ -71,6 +71,8 @@ from lamplighter.core.shadow_report import SHADOW_BUDGET
 from lamplighter.core.typed_answer import typed_answer
 from lamplighter.core.undo_pending import PendingUndo
 from lamplighter.ports import (
+    JOBS_CHANNEL,
+    CheckRef,
     ErrorEvent,
     Failure,
     Inbound,
@@ -99,6 +101,14 @@ class FinishUndo:
 @dataclass(frozen=True, slots=True)
 class Idle:
     """Nothing to do: no open run and no waiting row."""
+
+
+@dataclass(frozen=True, slots=True)
+class WakeTest:
+    """Run the job's wake test before its message starts a run, and save its answer."""
+
+    row: InboxEntry
+    test: CheckRef | WakePages
 
 
 @dataclass(frozen=True, slots=True)
@@ -158,13 +168,20 @@ class AnswerCall:
 
 @dataclass(frozen=True, slots=True)
 class EndRun:
-    """Save the end batch of a run: why it ended, and what you are told."""
+    """Save the end batch of a run: why it ended, and what you are told.
+
+    `repair` says a repair of the job's attempt follows this end, and
+    `held` that the reply is saved and not sent, since that repair answers
+    instead.
+    """
 
     reason: RunReason
     detail: str
     kind: MessageKind
     text: str
     limit: LimitHit | None = None
+    repair: bool = False
+    held: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -251,6 +268,7 @@ type Move = (
     FinishRouting
     | FinishUndo
     | Idle
+    | WakeTest
     | DropStops
     | DropPress
     | StartRun
@@ -309,11 +327,16 @@ def next_move(
     if view.pending_undo is not None:
         return FinishUndo(view.pending_undo)
     if view.run_id is None:
-        return _with_no_run(view, rows)
+        return _with_no_run(view, rows, spec)
     if view.ending is not None:
+        # The end batch decided what follows: a stop that came after it is
+        # used up, and a repair it saved still runs.
         stops = tuple(row for row in rows if is_stop(row.inbound))
         return CloseRun(view.ending, stops)
-    return _in_open_run(view, rows, spec, entries, now, caps, out_of_use)
+    # A job's brief, or a repair's, waits for a run of its own, so the open
+    # run sees it as no message waiting: it sets no question aside.
+    yours = [row for row in rows if not _is_job_brief(row)]
+    return _in_open_run(view, yours, spec, entries, now, caps, out_of_use)
 
 
 def is_answer(row: InboxEntry, request: Request, open_requests: int) -> Answer | None:
@@ -351,16 +374,24 @@ def _event_id(inbound: Inbound) -> str:
     return inbound_event_id(inbound.channel, inbound.native_id)
 
 
-def _with_no_run(view: RunView, rows: Sequence[InboxEntry]) -> Move:
+def _with_no_run(view: RunView, rows: Sequence[InboxEntry], spec: RunSpec) -> Move:
     if not rows:
         return Idle()
     if _is_press(rows[0]):
         # A press never starts a run.
         return DropPress(rows[0], new_session=not view.session_exists)
+    wake = _wake_test(view, rows[0], spec)
+    if wake is not None:
+        return wake
     leading_stop = is_stop(rows[0].inbound)
+    if _is_job_brief(rows[0]):
+        # A job's brief, or a repair's, starts a run of its own.
+        return StartRun((rows[0],), new_session=not view.session_exists)
     front: list[InboxEntry] = []
     for row in rows:
         if is_stop(row.inbound) != leading_stop or _is_press(row):
+            break
+        if _is_job_brief(row):
             break
         front.append(row)
     if leading_stop:
@@ -376,9 +407,32 @@ def _config_end(
     # config changed.
     if view.portable_config_id in out_of_use:
         return EndRun("failed", "config_reverted", "notice", CONFIG_REVERTED_NOTICE)
-    if view.config_id != spec.config_id:
+    if view.config_id != spec.config_id or view.first_attempt_config_id not in (
+        None,
+        spec.config_id,
+    ):
+        # A repair carries on its job's first attempt, so it too runs only
+        # under the settings that attempt ran under.
         return EndRun("failed", "config_changed", "notice", CONFIG_CHANGED_NOTICE)
     return None
+
+
+def _is_job_brief(row: InboxEntry) -> bool:
+    return row.inbound.channel == JOBS_CHANNEL
+
+
+def _wake_test(view: RunView, row: InboxEntry, spec: RunSpec) -> WakeTest | None:
+    # Only the job's own message is tested, and only once: an answer of
+    # nothing new uses the message up, and any other lets the run start. A
+    # repair follows an attempt that ran, so it is never tested.
+    inbound = row.inbound
+    if spec.wake is None or inbound.channel != JOBS_CHANNEL:
+        return None
+    if inbound.repair is not None:
+        return None
+    if _event_id(inbound) in view.wake_checks:
+        return None
+    return WakeTest(row, spec.wake)
 
 
 def _in_open_run(
@@ -429,6 +483,10 @@ def _ending_move(
         # The check runs after the last action and before the reply is
         # final. A stop waits for it: the reply is already whole.
         return RunCheck(ending)
+    if stop_pending:
+        # A stop asks for no more work, so no repair follows: the reply is
+        # sent with its failed check, and the stop is used up by the end.
+        ending = replace(ending, repair=False, held=False)
     return _or_escalate(view, spec, ending, stop_pending, caps, out_of_use)
 
 
@@ -687,6 +745,21 @@ def _why_no_summary(failure: FailedCompaction) -> str:
     return SUMMARY_EMPTY
 
 
+def _done_end(view: RunView, spec: RunSpec, text: str) -> EndRun:
+    # Only a job's own attempt is repaired: a run that answers your reply in
+    # its session has the job's spec too. An attempt that took a message of
+    # yours answers you, so its reply is sent even when a repair follows.
+    verdict = view.verdict
+    repair = (
+        view.trigger in ("job", "repair")
+        and verdict is not None
+        and verdict.outcome == "fail"
+        and view.attempt < spec.max_repairs
+    )
+    held = repair and not view.took_yours
+    return EndRun("done", "", "reply", text, repair=repair, held=held)
+
+
 def _what_the_reply_leads_to(view: RunView, spec: RunSpec) -> EndRun | None:
     last = view.last_reply
     if last is None:
@@ -712,7 +785,7 @@ def _what_the_reply_leads_to(view: RunView, spec: RunSpec) -> EndRun | None:
         text = final_text(reply)
         if reply.end.reason in ("max_output", "other"):
             text = f"{text}\n\n{CUT_REPLY_LINE}"
-        return EndRun("done", "", "reply", text)
+        return _done_end(view, spec, text)
     if is_refused(reply):
         return EndRun("failed", "refused", "notice", REFUSED_NOTICE)
     if is_empty(reply) and view.bad_streak >= 2:

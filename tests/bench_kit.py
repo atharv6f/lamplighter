@@ -50,6 +50,8 @@ cost_per_valid_trial_permille = 1250
 SEED = "made-up-seed"
 # Two tasks in each of the six groups: twelve, of which ten are dev.
 TASKS = tuple(f"{group}-{n}" for group in sorted(GROUPS) for n in ("one", "two"))
+# The hard tier's tasks. The easy tier has none.
+HARD_TASKS = ("made-up-hard-one", "made-up-hard-two")
 USER = (1001, 1001)
 HARBOR_VERSION = "0.0.0-made-up"
 ENVIRON = {"ANTHROPIC_API_KEY": "made-up-key"}
@@ -67,7 +69,7 @@ def git(root: Path, *args: str) -> None:
 
 
 def made_up_checkout(root: Path) -> Path:
-    """Make a committed checkout with twelve tasks, their split and the rule."""
+    """Make a committed checkout with twelve tasks, their split, a tier and the rule."""
     tasks = root / "bench" / "tasks"
     for name in TASKS:
         folder = tasks / name
@@ -84,6 +86,16 @@ def made_up_checkout(root: Path) -> Path:
         f'seed = "{SEED}"\ndev = [{dev}]\nheld_out = [{held_out}]\n'
         "added = []\nretired = []\n"
     )
+    for name in HARD_TASKS:
+        folder = root / "bench" / "tiers" / "hard" / name
+        shutil.copytree(TASK, folder)
+        toml = (folder / "task.toml").read_text().replace("change-one-port", name)
+        # A tier's task names its tier and minutes, with the long timeout.
+        toml = toml.replace(
+            "[agent]",
+            'difficulty = "hard"\nexpert_time_estimate_min = 90\n\n[agent]',
+        ).replace("timeout_sec = 1500.0", "timeout_sec = 3900.0")
+        (folder / "task.toml").write_text(toml)
     (root / "bench" / "gate_rule.toml").write_text(RULE)
     (root / "src").mkdir()
     (root / "src" / "code.py").write_text("# Made-up code.\n")
@@ -189,7 +201,9 @@ class Bench:
         self.errors = io.StringIO()
 
     def parts(self) -> BenchParts:
-        settings = BenchSettings(str(self.folder), "/usr/bin:/bin", 30_000_000, 4)
+        settings = BenchSettings(
+            str(self.folder), "/usr/bin:/bin", 30_000_000, 80_000_000, 4
+        )
         return BenchParts(
             jobs=self.jobs,
             check_jobs=self.check_jobs,

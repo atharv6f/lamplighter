@@ -193,6 +193,14 @@ def test_a_command_has_no_network(place: Place) -> None:
     assert local.exit_code != 0
 
 
+def test_a_command_cannot_reach_a_unix_socket(place: Place, open_folder: Path) -> None:
+    # The service's own socket sits in the store. One in a folder a command
+    # may read shows the refusal comes from the network rule, not the
+    # store's.
+    assert not _reached(place, place.state / "made-up.sock")
+    assert not _reached(place, open_folder / "made-up.sock")
+
+
 # More ways out.
 
 
@@ -585,6 +593,35 @@ def test_with_the_rule_for_folder_details_removed_git_stops(
     monkeypatch.setitem(PROFILES, "workspace_write", profile.replace(rule, ""))
     ended = place.shell("git init -q repo && cd repo && git status --short")
     assert ended.exit_code != 0
+
+
+def test_with_the_network_opened_the_unix_socket_is_reached(
+    place: Place, open_folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The planted break for the socket test: it shows that test can fail.
+    profile = PROFILES["workspace_write"]
+    monkeypatch.setitem(PROFILES, "workspace_write", profile + "(allow network*)\n")
+    assert _reached(place, open_folder / "made-up.sock")
+
+
+def _reached(place: Place, path: Path) -> bool:
+    """Say whether a command behind the wall got a connection to a socket here."""
+    listener = socket.socket(socket.AF_UNIX)
+    listener.bind(str(path))
+    listener.listen()
+    # A connection waits in the backlog, so it is still there after the
+    # command has ended. `-w 2` ends nc two seconds after it goes quiet.
+    listener.settimeout(0.5)
+    try:
+        place.run("/usr/bin/nc", "-U", "-w", "2", str(path))
+        try:
+            listener.accept()[0].close()
+        except TimeoutError:
+            return False
+        return True
+    finally:
+        listener.close()
+        path.unlink(missing_ok=True)
 
 
 def _running(name: str) -> set[int]:

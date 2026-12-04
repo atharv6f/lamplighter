@@ -2,11 +2,15 @@
 
 import pytest
 
-from lamplighter.app.task_files import SPLIT, TASKS
+from lamplighter.app.task_files import GATE
 from lamplighter.app.task_set_view import MOST_HELD_OUT, task_set_view
 from lamplighter.bench import GROUPS, Split, TaskFile, split, split_added
 
 SEED = "made-up-seed"
+# The gate's set is the one with a split file.
+TASKS = GATE.folder
+assert GATE.split is not None
+SPLIT: str = GATE.split
 BASE = {group: [f"{group}-{n}" for n in range(5)] for group in sorted(GROUPS)}
 
 
@@ -47,7 +51,7 @@ def joined(*sides: Split, without: frozenset[str] = frozenset()) -> Split:
 
 
 def split_faults(files: list[TaskFile]) -> list[str]:
-    view = task_set_view(files, ())
+    view = task_set_view(files, (), GATE)
     # Only the split's faults: the made-up tasks hold one file, not five.
     return [fault for fault in view.faults if not fault.startswith(tuple(view.groups))]
 
@@ -68,7 +72,7 @@ def test_an_added_group_is_split_on_its_own_and_the_rest_stay_put() -> None:
         *tasks_of({"safety": SAFETY}),
         split_text(found, ADDED_SAFETY),
     ]
-    view = task_set_view(files, ())
+    view = task_set_view(files, (), GATE)
     assert split_faults(files) == []
     assert view.split == found
     assert found.dev != base_split().dev
@@ -113,13 +117,13 @@ def test_an_added_entry_with_a_field_of_its_own_is_refused() -> None:
     extra = f'[{{ group = "safety", tasks = [{listed}], note = "made-up" }}]'
     found = joined(base_split(), split_added(SEED, SAFETY))
     files = [*tasks_of(BASE), *tasks_of({"safety": SAFETY}), split_text(found, extra)]
-    assert task_set_view(files, ()).split is None
+    assert task_set_view(files, (), GATE).split is None
 
 
 def test_a_split_file_with_a_key_of_its_own_is_refused() -> None:
     text = split_text(base_split()).data + b'made_up = "x"\n'
     files = [*tasks_of(BASE), TaskFile(SPLIT, text, False, False)]
-    assert task_set_view(files, ()).split is None
+    assert task_set_view(files, (), GATE).split is None
 
 
 def test_a_retired_group_is_on_neither_side() -> None:
@@ -130,7 +134,7 @@ def test_a_retired_group_is_on_neither_side() -> None:
         *tasks_of({"safety": SAFETY}),
         split_text(found, ADDED_SAFETY, tuple(SAFETY)),
     ]
-    view = task_set_view(files, ())
+    view = task_set_view(files, (), GATE)
     assert split_faults(files) == []
     assert view.split == found
     assert not gone & {*found.dev, *found.held_out}
@@ -161,7 +165,7 @@ def test_a_retired_name_must_be_a_task() -> None:
 def test_a_split_file_without_the_added_and_retired_lists_is_refused() -> None:
     text = f'seed = "{SEED}"\ndev = []\nheld_out = []\n'
     files = [*tasks_of(BASE), TaskFile(SPLIT, text.encode(), False, False)]
-    view = task_set_view(files, ())
+    view = task_set_view(files, (), GATE)
     assert view.split is None
     assert split_faults(files) == [
         f"{SPLIT} needs a seed, a dev list, a held_out list, an added list and a"
@@ -182,7 +186,7 @@ def test_an_added_entry_that_is_not_a_group_and_its_tasks_is_refused(
     added: str,
 ) -> None:
     files = [*tasks_of(BASE), split_text(base_split(), added)]
-    assert task_set_view(files, ()).split is None
+    assert task_set_view(files, (), GATE).split is None
 
 
 def test_retired_tasks_do_not_count_toward_the_held_out_most() -> None:

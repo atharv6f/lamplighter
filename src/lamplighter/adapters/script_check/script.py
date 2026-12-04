@@ -6,8 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from lamplighter.adapters.drive import flush_folder, write_flushed
-
-MOST_SCRIPT_BYTES = 65_536
+from lamplighter.ports import MOST_SCRIPT_BYTES
 
 
 @dataclass(frozen=True, slots=True)

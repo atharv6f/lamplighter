@@ -93,7 +93,8 @@ def test_llama_server_starts_on_loopback_with_a_window_for_each_slot(
     weights = "/made-up/Qwen3.6-35B-A3B-Q4_K_M.gguf"
     assert args == (
         f"ARGS: --host 127.0.0.1 --port 9931 -m {weights} --alias local --jinja"
-        " -np 2 -c 131072 --no-webui --temp 0.6 --top-p 0.95 --top-k 20 --min-p 0"
+        " -np 2 -c 131072 --no-webui --cache-ram 0"
+        " --temp 0.6 --top-p 0.95 --top-k 20 --min-p 0"
     )
     home = tmp_path / "home"
     server_bin = home / "lamplighter-models" / "server" / "bin"
@@ -148,6 +149,7 @@ def test_vllm_metal_starts_with_its_parsers_limits_and_reports_off(
         " --max-num-seqs 2 --gpu-memory-utilization 0.55"
         " --enable-auto-tool-choice --tool-call-parser qwen3_coder"
         " --reasoning-parser qwen3 --enable-prompt-tokens-details"
+        " --language-model-only"
         ' --override-generation-config {"temperature": 0.6, "top_p": 0.95,'
         ' "top_k": 20, "min_p": 0}'
     )

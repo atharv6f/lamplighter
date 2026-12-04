@@ -622,6 +622,8 @@ class _Service:
             daily_cap=self._caps,
             undoer=tooling.undoer,
             out_of_use=OutOfUse(parts.rollout),
+            check=tooling.check,
+            jobs=self._opened.jobs,
         )
 
     def _tasks(

@@ -120,7 +120,8 @@ class TelegramChannel:
         self._backoff_s = FIRST_BACKOFF_S
         self._taken_from: float | None = None
         self._last_send: float | None = None
-        self._progress: dict[str, int] = {}
+        # Each run's progress message, and the text it shows now.
+        self._progress: dict[str, tuple[int, str]] = {}
         self.from_others = 0
         self.taken_since: str | None = None
 
@@ -228,15 +229,21 @@ class TelegramChannel:
         return sent if isinstance(sent, Failure) else None
 
     async def _progress_once(self, run_id: str, text: str) -> None:
-        message_id = self._progress.get(run_id)
-        if message_id is not None:
+        shown = self._progress.get(run_id)
+        if shown is not None:
+            message_id, showing = shown
+            # The worker gives the same line again until the run moves on,
+            # and Telegram refuses an edit that changes nothing.
+            if text == showing:
+                return
             body: dict[str, JsonValue] = {
                 "chat_id": self._owner,
                 "message_id": message_id,
                 "text": text,
                 "link_preview_options": _NO_PREVIEW,
             }
-            await self._best_effort("editMessageText", body)
+            if await self._best_effort("editMessageText", body):
+                self._progress[run_id] = (message_id, text)
             return
         await self._paced()
         sent = await self._api.call(
@@ -246,7 +253,8 @@ class TelegramChannel:
             _log.warning("A progress line was not shown: %s", sent.message)
             return
         try:
-            self._progress[run_id] = whole_in(as_object(sent), "message_id")
+            message_id = whole_in(as_object(sent), "message_id")
+            self._progress[run_id] = (message_id, text)
         except Unreadable:
             _log.warning("A progress line's message had no id.")
 
@@ -343,12 +351,15 @@ class TelegramChannel:
                 "answerCallbackQuery", {"callback_query_id": skipped.answer}
             )
 
-    async def _best_effort(self, method: str, body: dict[str, JsonValue]) -> None:
+    async def _best_effort(self, method: str, body: dict[str, JsonValue]) -> bool:
+        # True when Telegram took the call. A failure is logged, not raised.
         if method == "sendMessage":
             await self._paced()
         found = await self._api.call(method, body, 10, "unknown")
         if isinstance(found, Failure):
             _log.warning("Telegram's %s failed: %s", method, found.message)
+            return False
+        return True
 
     async def _wait_after(self, failure: Failure) -> None:
         if failure.kind == "throttled":

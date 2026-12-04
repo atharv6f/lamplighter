@@ -9,6 +9,7 @@ from collections.abc import Sequence
 
 from lamplighter.core.claim_check import SHELL
 from lamplighter.core.reply_footer import one_line
+from lamplighter.core.run_changes import chain_replies
 from lamplighter.core.run_view import RunView
 from lamplighter.core.undo_plan import cannot_undo_reason, undo_scope
 from lamplighter.ports import ChangeSet, Effect, Failure, Undoer
@@ -24,7 +25,10 @@ async def undo_lines(
 ) -> list[str]:
     """Give the open run's Undo and Cannot undo lines, each when it has one.
 
-    `effects` are the session's rows. A process with no undoer, such as a
+    For a repair, both cover every attempt of the chain, and the Undo line
+    names the first attempt's run with `--and-later`, so one command
+    takes back what any attempt did, held or not. `effects` are the
+    session's rows. A process with no undoer, such as a
     trial of the bench, cannot undo, so it gives neither line. A change
     whose undo could not be worked out, such as when its copy could not be
     read, is named with the failure, so the reply is never held up by
@@ -32,15 +36,13 @@ async def undo_lines(
     """
     if undoer is None:
         return []
-    replies = {call.reply_seq for call in view.calls}
+    replies = chain_replies(view)
     scope = undo_scope(
         effect for effect in effects if effect.action.reply_seq in replies
     )
     lines: list[str] = []
     if any(_has_whole_recipe(effect) for effect in scope):
-        lines.append(
-            f"[Undo at the Mac: lamplighter undo {session_id} {view.run_number}]"
-        )
+        lines.append(f"[Undo at the Mac: lamplighter undo {session_id} {_runs(view)}]")
     reasons: list[tuple[str, str]] = []
     for effect in scope:
         reason = _why_not(effect, await undoer.changes(effect))
@@ -50,6 +52,12 @@ async def undo_lines(
     if reasons:
         lines.append(f"[Cannot undo: {cannot_undo_phrases(reasons)}.]")
     return lines
+
+
+def _runs(view: RunView) -> str:
+    if not view.earlier:
+        return str(view.run_number)
+    return f"{view.earlier[0].run_number} --and-later"
 
 
 def cannot_undo_phrases(reasons: Sequence[tuple[str, str]]) -> str:

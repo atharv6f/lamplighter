@@ -29,6 +29,7 @@ from lamplighter.app.loop_settings import (
 )
 from lamplighter.app.service_revision import service_revision
 from lamplighter.app.stored_configs import LEAST_PREFIX
+from lamplighter.app.task_files import GATE
 from lamplighter.bench import GateDecision, RunSet, guard_down
 from lamplighter.core import (
     LOOP_EXPERIMENT,
@@ -201,7 +202,7 @@ async def _read(parts: LoopParts) -> _Read | str:
     gate = parts.bench.rule()
     if isinstance(gate, Failure):
         return gate.message
-    view = task_view(parts.bench.root)
+    view = task_view(parts.bench.root, GATE)
     if isinstance(view, Failure):
         return view.message
     if view.faults or view.split is None:

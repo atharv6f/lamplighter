@@ -1,4 +1,4 @@
-"""The config ids: one hash over the eleven parts of a run, and one without its place.
+"""The config ids: one hash over the thirteen parts of a run, and one without its place.
 
 Each pinned value was checked by running sha256sum on the saved JSON text.
 """
@@ -7,6 +7,7 @@ import dataclasses
 from dataclasses import dataclass
 
 from lamplighter.core import (
+    CLAIMS_REF,
     ContextSettings,
     MemorySettings,
     NamedModel,
@@ -17,7 +18,7 @@ from lamplighter.core import (
     RunSettings,
     config_id,
 )
-from lamplighter.ports import JsonObject, ModelProfile, ToolEntry, ToolSpec
+from lamplighter.ports import CheckRef, JsonObject, ModelProfile, ToolEntry, ToolSpec
 
 
 @dataclass(frozen=True, slots=True)
@@ -127,10 +128,10 @@ POLICY = PolicySettings(
 MEMORY = MemorySettings(
     enabled=True, max_index_tokens=2_000, recall_max=10, max_per_run=10
 )
-# Worked out once from the saved JSON text of the eleven, checked by running
+# Worked out once from the saved JSON text of the thirteen, checked by running
 # sha256sum on that text, and pinned here, so a change to how the id is
 # made shows up as a change to this value.
-PINNED = "843950f4214d1bab976ada8d7eb0b8e7784209da9d7928071ee6df668c7a7e93"
+PINNED = "7f1f2bc5d8c8e17ff3a37e1ac7a23ef017645bf69f8166273ab3f22513df9f40"
 
 
 def made(
@@ -145,6 +146,8 @@ def made(
     own_files: tuple[tuple[str, str], ...] = OWN_FILES,
     policy: PolicySettings = POLICY,
     memory: MemorySettings = MEMORY,
+    check: CheckRef = CLAIMS_REF,
+    max_repairs: int = 0,
 ) -> str:
     return config_id(
         models,
@@ -158,6 +161,8 @@ def made(
         own_files,
         policy,
         memory,
+        check,
+        max_repairs,
     )
 
 
@@ -258,7 +263,7 @@ def memories_changed() -> list[MemorySettings]:
     ]
 
 
-def test_a_change_to_any_of_the_eleven_gives_another_id() -> None:
+def test_a_change_to_any_of_the_thirteen_gives_another_id() -> None:
     changed = [
         *(made(models=models) for models in models_changed()),
         *(made(routes=routes) for routes in routes_changed()),
@@ -287,6 +292,10 @@ def test_a_change_to_any_of_the_eleven_gives_another_id() -> None:
         *(made(own_files=files) for files in own_files_changed()),
         *(made(policy=policy) for policy in policies_changed()),
         *(made(memory=memory) for memory in memories_changed()),
+        made(check=CheckRef("notes-tidy", "a" * 64)),
+        made(check=CheckRef("notes-tidy", "b" * 64)),
+        made(check=CheckRef("csv-total", "a" * 64)),
+        made(max_repairs=2),
     ]
     assert made() not in changed
     assert len(set(changed)) == len(changed)

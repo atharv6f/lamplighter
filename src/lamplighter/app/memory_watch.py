@@ -1,16 +1,20 @@
 """Watches a server's memory and the Mac's memory pressure while the bake-off asks it.
 
 The footprint is the `phys_footprint` that `footprint` prints, read from
-the kernel with `proc_pid_rusage`, and the pressure level is
-`kern.memorystatus_vm_pressure_level`, read with `sysctlbyname`. Both are
-read in this process, so a read starts no program and takes microseconds.
+the kernel with `proc_pid_rusage`, for the server and every process under
+it. The pressure level is `kern.memorystatus_vm_pressure_level`, read with
+`sysctlbyname`. All are read in this process, so a read starts no program
+and takes microseconds.
 """
 
 import ctypes
 import ctypes.util
+import errno
 import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import cache
+from typing import Literal
 
 from lamplighter.ports import Clock, Failure
 
@@ -22,6 +26,12 @@ _FOOTPRINT_OFFSET = 16 + 7 * 8
 _RUSAGE_BYTES = 512
 _PRESSURE = b"kern.memorystatus_vm_pressure_level"
 _FIND_SECONDS = 2.0
+# `proc_listpids` with this type lists the processes whose parent is the
+# given one, and fills the buffer with their ids.
+_PROC_PPID_ONLY = 6
+_MOST_CHILDREN = 1024
+
+type Gone = Literal["gone"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,19 +117,63 @@ def listening_pid(port: int, seconds: float) -> int | None:
     return int(ids[0]) if found.returncode == 0 and ids and ids[0].isdigit() else None
 
 
-def phys_footprint(pid: int) -> Callable[[], int | None]:
-    """Give a reader of the process's `phys_footprint`, None once it is gone."""
-    libproc = ctypes.CDLL(ctypes.util.find_library("proc") or "libproc.dylib")
+@cache
+def _libproc() -> ctypes.CDLL:
+    return ctypes.CDLL(
+        ctypes.util.find_library("proc") or "libproc.dylib", use_errno=True
+    )
 
-    def read() -> int | None:
-        buffer = ctypes.create_string_buffer(_RUSAGE_BYTES)
-        if libproc.proc_pid_rusage(pid, _RUSAGE_INFO_V2, buffer) != 0:
-            return None
+
+def process_footprint(pid: int) -> int | Gone | None:
+    """Give the process's `phys_footprint`, or "gone" when it has ended.
+
+    None means the process may still be there but could not be read.
+    """
+    buffer = ctypes.create_string_buffer(_RUSAGE_BYTES)
+    if _libproc().proc_pid_rusage(pid, _RUSAGE_INFO_V2, buffer) == 0:
         return int.from_bytes(
             buffer.raw[_FOOTPRINT_OFFSET : _FOOTPRINT_OFFSET + 8], "little"
         )
+    return "gone" if ctypes.get_errno() == errno.ESRCH else None
 
-    return read
+
+def child_pids(pid: int) -> list[int] | None:
+    """Give the ids of the process's children, or None when they could not be listed."""
+    ids = (ctypes.c_int * _MOST_CHILDREN)()
+    filled = _libproc().proc_listpids(_PROC_PPID_ONLY, pid, ids, ctypes.sizeof(ids))
+    if filled < 0:
+        return None
+    return [ids[i] for i in range(filled // ctypes.sizeof(ctypes.c_int)) if ids[i] > 0]
+
+
+def tree_footprint(
+    pid: int,
+    footprint_of: Callable[[int], int | Gone | None],
+    children_of: Callable[[int], list[int] | None],
+) -> int | None:
+    """Give the footprint of the process and all the processes under it, added up.
+
+    A server may run its model in a child process, as vllm-metal does, so
+    the process that listens can hold a small part of the memory. The tree
+    is listed again on each read, so a child started late is counted. A
+    child that ended between the listing and its read holds no memory any
+    more and counts nothing. None means some part could not be read, or the
+    server itself has ended: a total with a part missing could be low, and
+    a low total passes the memory rule.
+    """
+    total = 0
+    waiting = [pid]
+    while waiting:
+        current = waiting.pop()
+        found = footprint_of(current)
+        if found == "gone" and current != pid:
+            continue
+        children = children_of(current)
+        if not isinstance(found, int) or children is None:
+            return None
+        total += found
+        waiting.extend(children)
+    return total
 
 
 def pressure_level() -> int | None:
@@ -133,7 +187,10 @@ def pressure_level() -> int | None:
 
 
 def server_footprint(port: int) -> Callable[[], int | None] | Failure:
-    """Give a reader of the footprint of the server listening on 127.0.0.1 at `port`."""
+    """Give a reader of the footprint of the server listening on 127.0.0.1 at `port`.
+
+    The reader counts the server and every process under it.
+    """
     pid = listening_pid(port, _FIND_SECONDS)
     if pid is None:
         return Failure(
@@ -142,4 +199,4 @@ def server_footprint(port: int) -> Callable[[], int | None] | Failure:
             message=f"Nothing listens on 127.0.0.1:{port}.",
             source="memory_watch",
         )
-    return phys_footprint(pid)
+    return lambda: tree_footprint(pid, process_footprint, child_pids)
