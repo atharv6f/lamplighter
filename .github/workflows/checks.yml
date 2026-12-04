@@ -48,3 +48,4 @@ jobs:
       # three times out of three, and doing nothing fails every task.
       - run: uv run lamplighter bench check
       - run: uv run lamplighter bench check --set easy
+      - run: uv run lamplighter bench check --set moderate

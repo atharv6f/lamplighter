@@ -1,0 +1,16 @@
+# One rule per line: text -> category. A rule matches when its text is
+# anywhere in the payee, ignoring case. The first rule that matches wins.
+
+card payment -> transfer
+transfer from checking -> transfer
+salary -> income
+amazon prime -> subscriptions
+netflix -> subscriptions
+amazon -> shopping
+tesco -> groceries
+lidl -> groceries
+café -> eating out
+pizza -> eating out
+shell -> transport
+rail -> transport
+rent -> housing
