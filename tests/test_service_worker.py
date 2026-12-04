@@ -743,7 +743,15 @@ def test_a_rehearsal_left_open_by_a_kill_is_known_at_the_start_and_goes_last() -
         brief = shadow_inbound(row, CANDIDATE)
         at = utc_text(made.loop.clock.now())
         started = NewEvent(SESSION_STARTED, 1, {"channel": "shadow"}, at)
-        cut_off = NewEvent(RUN_STARTED, 2, {"private": False}, at, run_id="r1")
+        # A rehearsal's run start, with no config of its own named.
+        payload = {
+            "trigger": "shadow",
+            "attempt": 0,
+            "private": False,
+            "check": CLAIMS_CHECK,
+        }
+        version = READ_VERSION[RUN_STARTED]
+        cut_off = NewEvent(RUN_STARTED, version, payload, at, run_id="r1")
         message = NewEvent(
             USER_MESSAGE,
             READ_VERSION[USER_MESSAGE],
