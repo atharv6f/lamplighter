@@ -119,8 +119,9 @@ class Scene:
 
 
 @pytest.fixture
-def scene(tmp_path: Path) -> Scene:
-    return Scene(tmp_path / "you")
+def scene(short_tmp: Path) -> Scene:
+    # The trial's store holds a socket, whose path may be 103 bytes at most.
+    return Scene(short_tmp / "you")
 
 
 def _plain(path: Path) -> dict[str, Any]:
