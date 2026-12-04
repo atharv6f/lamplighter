@@ -3,7 +3,8 @@
 A whole reply ended in a stop, was not refused, and has a tool call or
 visible text. Only a whole reply is ever sent back to the model. An empty
 reply ended in a stop, was not refused, and has neither. Text made only of
-spaces and line breaks is not visible text.
+spaces and line breaks is not visible text. A cut reply stopped at the
+output limit with no tool call; it may be whole or empty.
 """
 
 from lamplighter.core.reply import Reply
@@ -26,6 +27,16 @@ def is_whole(reply: Reply) -> bool:
 def is_empty(reply: Reply) -> bool:
     """Say whether the reply ended normally with nothing in it to act on."""
     return _stopped_and_not_refused(reply) and not is_whole(reply)
+
+
+def is_cut(reply: Reply) -> bool:
+    """Say whether the reply stopped at the output limit with no tool call to run.
+
+    Such a reply is no answer: its text, or its reasoning alone, stops part
+    way. A cut reply with a call is not one: the call is answered as cut.
+    """
+    stopped = isinstance(reply.end, StopEvent) and reply.end.reason == "max_output"
+    return stopped and not tool_calls(reply)
 
 
 def is_refused(reply: Reply) -> bool:

@@ -23,6 +23,7 @@ _ENDING_SIGNALS: dict[str, Signal] = {
     "model_too_large": "too_large",
     "context_too_large": "too_large",
     "compaction_failed": "model_failed",
+    "reply_cut": "model_failed",
 }
 
 
@@ -63,7 +64,8 @@ def ending_signal(detail: str) -> Signal | None:
     `too_large`: what must stay word for word did not fit this model's
     limit, and a model with a larger one may hold it. `compaction_failed`
     is `model_failed`: this model could not write the summary, and the
-    next may.
+    next may. `reply_cut` is `model_failed` too: this model could not
+    finish inside its output, and the next may.
     """
     if detail in _ENDING_SIGNALS:
         return _ENDING_SIGNALS[detail]

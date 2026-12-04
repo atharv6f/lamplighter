@@ -8,9 +8,13 @@ from lamplighter.core.event_types import (
     READ_VERSION,
     TOOL_RESULT,
 )
-from lamplighter.core.harness_texts import EMPTY_REPLY_NOTE, run_end_note
+from lamplighter.core.harness_texts import (
+    CUT_REPLY_NOTE,
+    EMPTY_REPLY_NOTE,
+    run_end_note,
+)
 from lamplighter.core.reply import Reply
-from lamplighter.core.reply_shape import as_sent_back, is_empty, is_whole
+from lamplighter.core.reply_shape import as_sent_back, is_cut, is_empty, is_whole
 from lamplighter.core.undo_note import undone_note
 from lamplighter.core.user_message import shown_text
 from lamplighter.ports import (
@@ -31,10 +35,11 @@ _SOURCE = "transcript"
 def rebuild_messages(events: Sequence[Event]) -> tuple[Message, ...] | Failure:
     """Give the transcript of one session's events, oldest first.
 
-    A user message, a tool result, the note after an empty reply, the note
-    after a run that did not end `done` and the note after an undo each add
-    a part on the user side. The user side parts between two replies become
-    one message, tool results first and texts after, each in event order.
+    A user message, a tool result, the note after an empty reply or a reply
+    cut at the output limit, the note after a run that did not end `done`
+    and the note after an undo each add a part on the user side. The user
+    side parts between two replies become one message, tool results first
+    and texts after, each in event order.
     A whole reply is added as one assistant message, without its blank
     text parts. A reply that failed or was refused is left out, and no
     missing tool result is ever made up. Every other event adds nothing.
@@ -55,7 +60,7 @@ def rebuild_messages(events: Sequence[Event]) -> tuple[Message, ...] | Failure:
                 source=_SOURCE,
             )
         try:
-            added = _read(event)
+            read = _read(event)
         except ValueError:
             return Failure(
                 kind="fatal",
@@ -63,22 +68,26 @@ def rebuild_messages(events: Sequence[Event]) -> tuple[Message, ...] | Failure:
                 message=f"The {event.type} event at seq {event.seq} does not fit.",
                 source=_SOURCE,
             )
-        if isinstance(added, ToolResultPart):
-            results.append(added)
-        elif isinstance(added, TextPart):
-            texts.append(added)
-        elif isinstance(added, Message):
-            _close_user_side(messages, results, texts)
-            messages.append(added)
+        for added in read:
+            if isinstance(added, ToolResultPart):
+                results.append(added)
+            elif isinstance(added, TextPart):
+                texts.append(added)
+            else:
+                _close_user_side(messages, results, texts)
+                messages.append(added)
     _close_user_side(messages, results, texts)
     return tuple(messages)
 
 
-def _read(event: Event) -> TextPart | ToolResultPart | Message | None:
+type _Added = TextPart | ToolResultPart | Message
+
+
+def _read(event: Event) -> tuple[_Added, ...]:
     if event.type == USER_MESSAGE:
-        return TextPart(text=shown_text(event.payload))
+        return (TextPart(text=shown_text(event.payload)),)
     if event.type == TOOL_RESULT:
-        return from_stored(ToolResultPart, event.payload)
+        return (from_stored(ToolResultPart, event.payload),)
     if event.type == MODEL_RESPONSE:
         return _from_reply(from_stored(Reply, event.payload))
     if event.type == RUN_END:
@@ -86,20 +95,22 @@ def _read(event: Event) -> TextPart | ToolResultPart | Message | None:
         if not isinstance(reason, str):
             raise ValueError("a run_end names its reason")
         note = run_end_note(reason)
-        return None if note is None else TextPart(text=note)
+        return () if note is None else (TextPart(text=note),)
     if event.type == EFFECTS_UNDONE:
-        return TextPart(text=undone_note(event.payload))
-    return None
+        return (TextPart(text=undone_note(event.payload)),)
+    return ()
 
 
-def _from_reply(reply: Reply) -> TextPart | Message | None:
+def _from_reply(reply: Reply) -> tuple[_Added, ...]:
+    # A cut reply is followed by its note, since the model is asked again.
+    cut = (TextPart(text=CUT_REPLY_NOTE),) if is_cut(reply) else ()
     if is_whole(reply):
-        return as_sent_back(reply.message)
+        return (as_sent_back(reply.message), *cut)
     if is_empty(reply):
         # The empty reply is never sent back, so its note joins the user
         # message that the empty reply answered.
-        return TextPart(text=EMPTY_REPLY_NOTE)
-    return None
+        return cut or (TextPart(text=EMPTY_REPLY_NOTE),)
+    return ()
 
 
 def _close_user_side(

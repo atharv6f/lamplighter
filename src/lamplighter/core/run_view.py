@@ -31,7 +31,7 @@ from lamplighter.core.harness_texts import without_repeat_warning
 from lamplighter.core.model_choice import LastChoice, Signal
 from lamplighter.core.reductions import forced_compaction, summary_of
 from lamplighter.core.reply import Reply
-from lamplighter.core.reply_shape import is_whole, tool_calls
+from lamplighter.core.reply_shape import is_cut, is_whole, tool_calls
 from lamplighter.core.route_signals import standing_signal
 from lamplighter.core.run_spec import CLAIMS_REF
 from lamplighter.core.session_privacy import session_is_private
@@ -256,9 +256,10 @@ class RunView:
     repair it may then be below the next prompt, by the repair's own
     events, and the context step measures the prompt itself. `route`
     is the run's last choice, and `signal` the one standing since it.
-    `bad_streak` and the repeat rule count only what came after that
-    choice, so a model the run has just moved to starts with the chances
-    the first one had.
+    `bad_streak`, `cut_streak` and the repeat rule count only what came
+    after that choice, so a model the run has just moved to starts with the
+    chances the first one had. `cut_streak` counts the newest replies in a
+    row that stopped at the output limit with no tool call.
 
     A summary call counts as a step, and its reply's time, tokens and cost
     are used as a step's are. `context_failure` is the run's newest event
@@ -339,6 +340,7 @@ class RunView:
     open_calls: tuple[OpenCall, ...] = ()
     last_reply: LastReply | None = None
     bad_streak: int = 0
+    cut_streak: int = 0
     calls: tuple[CallRecord, ...] = ()
     ending: Ending | None = None
     route: RouteFact | None = None
@@ -366,6 +368,7 @@ class _Tally:
     whole_at: str = ""
     whole: Reply | None = None
     bad_streak: int = 0
+    cut_streak: int = 0
     first_call: int = 0
     ending: Ending | None = None
     route: RouteFact | None = None
@@ -518,6 +521,7 @@ def _run_view(
         open_calls=_open_calls(tally, calls, intents, requests),
         last_reply=tally.last_reply,
         bad_streak=tally.bad_streak,
+        cut_streak=tally.cut_streak,
         calls=tuple(calls),
         ending=tally.ending,
         route=tally.route,
@@ -662,6 +666,7 @@ def _count_mark(tally: _Tally, event: Event) -> None:
             seq=event.seq,
         )
         tally.bad_streak = 0
+        tally.cut_streak = 0
     elif event.type == CHECK_VERDICT:
         # Every run carries exactly one verdict, so a second is a broken log.
         if tally.verdict is not None:
@@ -692,6 +697,7 @@ def _count_reply(
     reply = from_stored(Reply, event.payload)
     _count_use(tally, event, reply)
     tally.last_reply = LastReply(reply=reply, event_id=event.event_id, seq=event.seq)
+    tally.cut_streak = tally.cut_streak + 1 if is_cut(reply) else 0
     if not is_whole(reply):
         tally.bad_streak += 1
         return
