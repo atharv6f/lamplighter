@@ -1,6 +1,7 @@
 """The service's ticker on a waiting clock: the heartbeat, a gap, and the starts."""
 
 import asyncio
+import dataclasses
 import logging
 from pathlib import Path
 
@@ -98,3 +99,23 @@ def test_a_heartbeat_that_cannot_be_written_ends_the_ticker(tmp_path: Path) -> N
 
     ended = asyncio.run(scene(Ticking(tmp_path / "missing")))
     assert ended.kind == "unavailable"
+
+
+def test_a_store_failure_in_the_jobs_part_ends_the_ticker_with_it(
+    tmp_path: Path,
+) -> None:
+    broken = Failure(kind="unavailable", effect="none", message="Made-up.", source="t")
+    asked: list[float] = []
+
+    async def jobs() -> Failure:
+        asked.append(made.clock.monotonic())
+        return broken
+
+    made = Ticking(tmp_path)
+    made.parts = dataclasses.replace(made.parts, jobs=jobs)
+
+    async def scene() -> Failure:
+        return await asyncio.wait_for(run_ticker(made.parts), timeout=5)
+
+    assert asyncio.run(scene()) == broken
+    assert len(asked) == 1

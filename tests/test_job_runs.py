@@ -1,0 +1,220 @@
+"""A job's brief in the inbox, and how each way its run ends settles its occurrence."""
+
+import dataclasses
+
+import pytest
+
+from lamplighter.core.job_runs import (
+    JOB_SENDER,
+    Settled,
+    job_inbound,
+    run_is_open,
+    settle,
+)
+from lamplighter.ports import (
+    JOBS_CHANNEL,
+    Failure,
+    JobLimits,
+    OccurrenceRow,
+    OutboxRow,
+    OutboxState,
+    closed_out_id,
+    job_hash,
+    job_json,
+    job_session_id,
+    out_id_for,
+    read_jobs_file,
+)
+from tests.run_history import History
+from tests.test_request_moves import closed, waiting
+
+LIMITS = JobLimits(max_steps=30, max_seconds=600, max_micro_dollars=1_000_000)
+# Chatham is 13 hours and 45 minutes ahead of UTC in its summer.
+ZONE = "Pacific/Chatham"
+KEY = "morning-notes@2026-11-26T07:30:00Z"
+SESSION = job_session_id(KEY)
+
+
+def row_of(*fields: str, mode: str = "catch_up") -> OccurrenceRow:
+    text = "\n".join(
+        (
+            "v = 1",
+            f'zone = "{ZONE}"',
+            "[[jobs]]",
+            'id = "morning-notes"',
+            'times = ["20:15"]',
+            'brief = "Read my made-up notes."',
+            *fields,
+        )
+    )
+    jobs = read_jobs_file(text.encode(), LIMITS)
+    assert not isinstance(jobs, Failure), jobs
+    as_json = job_json(jobs.jobs[0], ZONE)
+    return OccurrenceRow(
+        key=KEY,
+        job_id="morning-notes",
+        due_at="2026-11-26T07:30:00.000Z",
+        state="running",
+        reason=None,
+        mode="catch_up" if mode == "catch_up" else "on_time",
+        session_id=SESSION,
+        deliver_to="telegram",
+        jobs_hash="a" * 64,
+        job_hash=job_hash(as_json),
+        job_json=as_json,
+        claimed_at="2026-11-26T09:05:40.000Z",
+        ended_at=None,
+    )
+
+
+def test_the_brief_goes_in_with_a_first_line_saying_nobody_is_watching() -> None:
+    row = row_of("wait_hours = 3", "outside = true")
+    arrived = job_inbound(row)
+    assert (arrived.channel, arrived.native_id, arrived.conversation) == (
+        JOBS_CHANNEL,
+        KEY,
+        SESSION,
+    )
+    assert arrived.sender == JOB_SENDER
+    assert (arrived.sent_at, arrived.received_at) == (row.due_at, row.claimed_at)
+    assert arrived.outside and not arrived.private
+    assert arrived.text == (
+        "[Scheduled job morning-notes, due 2026-11-26 21:15 Pacific/Chatham, run at"
+        " 22:50 as a catch-up. Nobody is watching. A question for a yes waits up to"
+        " 3 hours.]\nRead my made-up notes."
+    )
+    on_time = job_inbound(dataclasses.replace(row, mode="on_time"))
+    assert "run at 22:50 on time." in on_time.text
+
+
+def test_a_private_job_s_brief_is_private() -> None:
+    row = row_of("private = true", 'channel = "terminal"')
+    assert job_inbound(row).private
+
+
+def test_a_row_written_skipped_starts_no_run() -> None:
+    row = dataclasses.replace(row_of(), state="skipped", mode=None, session_id=None)
+    with pytest.raises(ValueError):
+        job_inbound(row)
+
+
+def test_a_session_with_no_events_or_an_open_run_is_open() -> None:
+    assert run_is_open(())
+    history = History(SESSION).start()
+    assert run_is_open(history.events)
+    history.answered()
+    history.end()
+    assert not run_is_open(history.events)
+
+
+def outbox(history: History, *states: OutboxState) -> list[OutboxRow]:
+    # One row for each state, made from the run's reply and its question.
+    seqs = [event.seq for event in history.events if event.type == "reply_ready"]
+    asked = [event.seq for event in history.events if event.type == "approval_asked"]
+    ids = [out_id_for(SESSION, seq) for seq in seqs]
+    ids += [closed_out_id(SESSION, seq) for seq in asked]
+    return [
+        OutboxRow(
+            out_id=out_id,
+            state=state,
+            reason="Made-up refusal." if state == "given_up" else None,
+            enqueued_at="2026-11-26T09:06:00.000Z",
+            sent_at="2026-11-26T09:06:01.000Z" if state == "sent" else None,
+        )
+        for out_id, state in zip(ids, states, strict=True)
+    ]
+
+
+def ended(reason: str = "done", detail: str = "") -> History:
+    history = History(SESSION).start()
+    history.request()
+    history.ready("Done." if reason == "done" else "Stopped.", reason, detail)
+    history.end(reason, detail)
+    return history
+
+
+def test_a_run_not_started_changes_nothing() -> None:
+    assert settle(row_of(), (), ()) is None
+
+
+def test_an_open_run_with_a_question_waits_and_without_one_runs() -> None:
+    history = waiting()
+    events = [dataclasses.replace(e, session_id=SESSION) for e in history.events]
+    assert settle(row_of(), events, ()) == Settled("waiting", None)
+    waits = dataclasses.replace(row_of(), state="waiting")
+    assert settle(waits, events, ()) is None
+    closed(history, "approval_answered", answer="yes", answered_by="you")
+    assert settle(waits, history.events, ()) == Settled("running", None)
+    assert settle(row_of(), history.events, ()) is None
+
+
+def test_a_run_whose_question_closed_unanswered_is_expired() -> None:
+    history = waiting()
+    closed(history, "approval_expired")
+    history.ready("Closed.", "failed", "x")
+    history.end("failed", "x")
+    assert settle(row_of(), history.events, ()) == Settled("expired", None)
+
+
+def test_a_run_past_the_day_s_cap_is_refused() -> None:
+    found = settle(row_of(), ended("limit", "daily_cap").events, ())
+    assert found == Settled("refused", "daily_cap")
+
+
+def test_a_private_job_with_no_model_is_refused_and_another_failed() -> None:
+    no_model = ended("failed", "no_model").events
+    private = row_of("private = true", 'channel = "terminal"')
+    assert settle(private, no_model, ()) == Settled("refused", "local_model_down")
+    assert settle(row_of(), no_model, ()) == Settled("failed", "failed:no_model")
+
+
+@pytest.mark.parametrize(
+    ("reason", "detail", "named"),
+    [("limit", "steps", "limit:steps"), ("cancelled", "", "cancelled")],
+)
+def test_a_run_that_ended_any_other_way_failed_with_its_reason(
+    reason: str, detail: str, named: str
+) -> None:
+    assert settle(row_of(), ended(reason, detail).events, ()) == Settled(
+        "failed", named
+    )
+
+
+def test_a_done_run_is_ok_once_sent_and_failed_delivery_when_given_up() -> None:
+    history = ended()
+    events = history.events
+    assert settle(row_of(), events, outbox(history, "sent")) == Settled("ok", None)
+    assert settle(row_of(), events, outbox(history, "pending")) is None
+    assert settle(row_of(), events, outbox(history, "given_up")) == Settled(
+        "delivery_failed", "Made-up refusal."
+    )
+
+
+def test_a_row_of_another_session_or_a_later_run_does_not_count() -> None:
+    history = ended()
+    first = outbox(history, "sent")
+    # A later run of the session, from a reply of yours, is not the job's.
+    history.start("And this.", "m2", "run-2")
+    history.request()
+    history.ready("Later.")
+    later = [
+        dataclasses.replace(
+            first[0], out_id=out_id_for(SESSION, history.events[-1].seq)
+        )
+    ]
+    stray = [dataclasses.replace(first[0], out_id=out_id_for("other", 1))]
+    given_up = [dataclasses.replace(row, state="given_up") for row in later + stray]
+    found = settle(row_of(), history.events, first + given_up)
+    assert found == Settled("ok", None)
+
+
+def test_a_done_run_whose_closing_notice_was_given_up_failed_delivery() -> None:
+    # A message set the question aside: its notice is a row of the run too.
+    history = waiting()
+    closed(history, "approval_superseded", by="message")
+    history.ready("Done.")
+    history.end()
+    rows = outbox(history, "sent", "given_up")
+    assert settle(row_of(), history.events, rows) == Settled(
+        "delivery_failed", "Made-up refusal."
+    )

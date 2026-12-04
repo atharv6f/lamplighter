@@ -18,6 +18,7 @@ from lamplighter.app.config import Config
 from lamplighter.app.health_watch import HealthWatch
 from lamplighter.app.heartbeat_file import last_alive
 from lamplighter.app.heartbeat_watch import HeartbeatWatch
+from lamplighter.app.job_ticker import JobParts, JobTicker, job_spec
 from lamplighter.app.owner import Owner, read_owner, zone_of
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.progress import session_progress_lines
@@ -31,10 +32,12 @@ from lamplighter.core import (
     ChatIntake,
     DailyCaps,
     Deps,
+    JobSessions,
     OpenQuestions,
     ReadySessions,
     RouteDeps,
     RunningSessions,
+    RunSpec,
     Sender,
     SenderParts,
     SessionChannels,
@@ -53,7 +56,10 @@ from lamplighter.ports import (
     Failure,
     HealthCheck,
     IdSource,
+    JobLedger,
+    JobLimits,
     ModelClient,
+    OccurrenceRow,
     Secret,
     TraceCursor,
     TraceSink,
@@ -82,10 +88,11 @@ _log = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class ServiceStores:
-    """The chat's stores, and the conversations of chats that are not sessions."""
+    """The chat's stores, the conversations of chats that are not sessions, the jobs."""
 
     stores: Stores
     conversations: Conversations
+    jobs: JobLedger
 
 
 @dataclass(frozen=True)
@@ -271,7 +278,8 @@ class _Service:
             config.service.daily_dollars,
             config.service.daily_runs,
         )
-        self._channels = SessionChannels(stores.log)
+        self._job_sessions = JobSessions(opened.jobs)
+        self._channels = SessionChannels(stores.log, self._job_sessions)
         self._ready = ReadySessions()
         self._questions = OpenQuestions()
         self._running = RunningSessions()
@@ -290,6 +298,23 @@ class _Service:
             SenderParts(
                 stores.outbox, stores.log, parts.clock, self._channels, self._pick
             )
+        )
+        self._jobs = JobTicker(self._job_parts())
+
+    def _job_parts(self) -> JobParts:
+        stores, run = self._opened.stores, self._config.run
+        return JobParts(
+            folder=self._folder,
+            ledger=self._opened.jobs,
+            inbox=stores.inbox,
+            outbox=stores.outbox,
+            log=stores.log,
+            clock=self._parts.clock,
+            # A job's own budgets may not pass the run's.
+            limits=JobLimits(run.max_steps, run.max_seconds, run.max_micro_dollars),
+            local_models=self._parts.health,
+            tell=self._told,
+            wake=self._woken,
         )
 
     async def run(self, safe: bool) -> int:
@@ -320,8 +345,10 @@ class _Service:
             wake_worker=self._wake_worker,
             wake_sender=self._sender.wake.wake,
             is_working=lambda session_id: self._ready.working == session_id,
-            status=lambda: self._status(safe),
+            status=lambda: self._status(safe, leaves_mac=False),
             refusing=SAFE_NOTICE if safe else None,
+            jobs=self._job_sessions,
+            zone=self._zone,
         )
 
     def _wake_worker(self) -> None:
@@ -359,6 +386,8 @@ class _Service:
         # The sender's own first round sends again what a kill cut off: the
         # outbox gives the oldest rows first, so they still go before any new.
         marked = await worker.mark_unfinished()
+        if marked is None:
+            marked = await self._jobs.begin()
         if marked is not None:
             return _store_failed(marked)
         tasks = self._tasks(worker, link)
@@ -394,11 +423,21 @@ class _Service:
             False: run_spec(self._config, tooling, parts.code_revision, False),
             True: run_spec(self._config, private, parts.code_revision, True),
         }
+
+        def spec_of_job(row: OccurrenceRow, session_private: bool) -> RunSpec:
+            revision = parts.code_revision
+            return job_spec(
+                self._config, row, tooling, private, revision, session_private
+            )
+
         worker = Worker(
             WorkerParts(
                 deps=self._deps(tooling, link),
                 private_deps=self._deps(private, link),
                 spec=specs.__getitem__,
+                jobs=self._job_sessions,
+                job_spec=spec_of_job,
+                settled=self._jobs.settled,
                 ready=self._ready,
                 questions=self._questions,
                 channels=self._channels,
@@ -466,7 +505,7 @@ class _Service:
             running=self._running,
             wake=(lambda: None) if worker is None else worker.wake.wake,
             tell=telegram.tell,
-            status=lambda: self._status(safe),
+            status=lambda: self._status(safe, leaves_mac=True),
         )
 
     def _ticker_parts(self, safe: bool) -> TickerParts:
@@ -480,6 +519,7 @@ class _Service:
             safe_mode=safe,
             woken=self._woken,
             watchers=pinging if safe else (*pinging, self._health),
+            jobs=None if safe else self._jobs.tick,
         )
 
     def _unwell(self) -> bool:
@@ -496,7 +536,7 @@ class _Service:
         self._sender.wake.wake()
         self._wake_worker()
 
-    async def _status(self, safe: bool) -> str:
+    async def _status(self, safe: bool, leaves_mac: bool) -> str:
         return await status_of(
             StatusParts(
                 log=self._opened.stores.log,
@@ -510,8 +550,10 @@ class _Service:
                 telegram=self._telegram,
                 heartbeat=self._heartbeat,
                 health=self._health,
+                jobs=self._jobs.reading,
             ),
             safe,
+            leaves_mac,
         )
 
     async def _until_stopped(

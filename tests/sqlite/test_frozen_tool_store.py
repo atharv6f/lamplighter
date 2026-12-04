@@ -1,4 +1,4 @@
-"""Nine frozen stores of tool calls, as the loop wrote them, must read the same now.
+"""Eleven frozen stores of tool calls, as the loop wrote them, must read the same now.
 
 Each holds every event the loop writes for reads and changes, and an effect
 row in each state the ledger can reach, as `tests/frozen_tool_samples.py`
@@ -11,9 +11,12 @@ outward. The sixth was made before an intent saved the decision that let
 its call run, and the seventh after, but both before a model request saved
 the hash of what its history was shown under. The eighth was made by code
 that saved that hash but had none of the fifth's flags or the seventh's
-decisions, because the two were built side by side. Each of these is read
-back row for row and read up through the upcasters. The ninth was made
-after both, and is compared with what this code writes today.
+decisions, because the two were built side by side. The ninth was made
+after both, at layout version 2. The tenth was made at layout version 4,
+once each reply saved its stamp, but before a request saved the hash. Each
+of these is read back row for row and read up through the upcasters. The
+eleventh was made after all of them, and is compared with what this code
+writes today.
 """
 
 import dataclasses
@@ -21,6 +24,7 @@ import json
 import sqlite3
 from collections.abc import Sequence
 from pathlib import Path
+from typing import cast
 
 import pytest
 
@@ -49,6 +53,7 @@ from lamplighter.ports import (
     EventLog,
     Failure,
     Inbox,
+    Outbound,
     Outbox,
 )
 from tests.fake_clock import FakeClock
@@ -65,6 +70,8 @@ WITH_FLAGS = STORES / "version_2_flags.sql"
 WITH_DECISIONS = STORES / "version_2_decisions.sql"
 WITH_HASH = STORES / "version_2_built_under.sql"
 WITH_BOTH = STORES / "version_2_decisions_and_built_under.sql"
+WITH_STAMPS = STORES / "version_4_stamps.sql"
+WITH_ALL = STORES / "version_4_stamps_and_built_under.sql"
 # What the upcasters add to each event type, from each version it was saved at.
 ADDED: dict[tuple[str, int], dict[str, object]] = {
     (RUN_STARTED, 1): {"private": False},
@@ -227,8 +234,21 @@ def test_the_frozen_tool_store_with_routes_reads_back_what_its_rows_hold(
         (WITH_FLAGS, 8 + 5),
         (WITH_DECISIONS, 8 + 5),
         (WITH_HASH, 5),
+        (WITH_BOTH, 5),
+        (WITH_STAMPS, 8),
     ],
-    ids=["first", "model", "revision", "routes", "sizes", "flags", "decisions", "hash"],
+    ids=[
+        "first",
+        "model",
+        "revision",
+        "routes",
+        "sizes",
+        "flags",
+        "decisions",
+        "hash",
+        "both",
+        "stamps",
+    ],
 )
 def test_an_older_store_reads_up_with_only_the_fields_each_upcaster_adds(
     tmp_path: Path, text: Path, raised: int
@@ -336,10 +356,58 @@ def test_the_frozen_tool_store_with_the_hash_reads_back_what_its_rows_hold(
     assert intents > 0
 
 
-def test_the_frozen_tool_store_with_both_reads_as_this_code_would_write_it(
+def test_the_frozen_tool_store_with_both_reads_with_no_stamp_on_its_replies(
     tmp_path: Path,
 ) -> None:
     connection = frozen(tmp_path, WITH_BOTH)
+    expected, actions = fakes()
+    from_file = run(
+        everything(
+            SqliteEventLog(connection, UPCASTERS, LIMIT),
+            SqliteInbox(connection, LIMIT),
+            SqliteOutbox(connection, FakeClock(), LIMIT),
+            SqliteEffectLedger(connection, FakeClock(), LIMIT),
+            actions,
+        )
+    )
+    assert not any(isinstance(part, Failure) for part in from_file), from_file
+    # Its replies were saved before a reply had a stamp, and read without
+    # one; everything else is as this code writes it.
+    *same, due = from_file
+    *expected_same, expected_due = expected
+    assert same == expected_same
+    assert isinstance(due, tuple) and isinstance(expected_due, tuple)
+    rows = cast(tuple[Outbound, ...], due)
+    assert all(row.stamp is None for row in rows)
+    unstamped = [
+        dataclasses.replace(row, stamp=None)
+        for row in cast(tuple[Outbound, ...], expected_due)
+    ]
+    assert list(rows) == unstamped
+
+
+def test_the_frozen_tool_store_with_stamps_reads_back_what_its_rows_hold(
+    tmp_path: Path,
+) -> None:
+    connection = frozen(tmp_path, WITH_STAMPS)
+    log = SqliteEventLog(connection, {}, LIMIT)
+    asked = 0
+    for session in SESSIONS:
+        read = run(log.read(session, 0))
+        assert not isinstance(read, Failure), read
+        assert list(read) == rows_as_events(connection, session)
+        for event in read:
+            if event.type == MODEL_REQUEST:
+                # It was written before a request saved the hash.
+                asked += 1
+                assert event.v == 3 and "built_under" not in event.payload
+    assert asked == 8
+
+
+def test_the_frozen_tool_store_with_all_reads_as_this_code_would_write_it(
+    tmp_path: Path,
+) -> None:
+    connection = frozen(tmp_path, WITH_ALL)
     expected, actions = fakes()
     from_file = run(
         everything(
@@ -398,6 +466,8 @@ def test_the_second_store_saves_the_model_and_the_provider_on_each_request(
         WITH_FLAGS,
         WITH_DECISIONS,
         WITH_HASH,
+        WITH_BOTH,
+        WITH_STAMPS,
     ],
     ids=[
         "first",
@@ -408,6 +478,8 @@ def test_the_second_store_saves_the_model_and_the_provider_on_each_request(
         "with_flags",
         "with_decisions",
         "with_hash",
+        "with_both",
+        "with_stamps",
     ],
 )
 def test_it_holds_every_tool_payload_and_an_effect_in_each_state(
@@ -476,3 +548,31 @@ def test_the_ninth_store_saves_the_decision_and_the_hash(tmp_path: Path) -> None
     assert intents and all(intent["decision"] == "allow" for intent in intents)
     assert len(requests) == 8
     assert all(v == 4 and payload["built_under"] for v, payload in requests)
+
+
+def test_the_tenth_store_stamps_each_reply_and_no_notice(tmp_path: Path) -> None:
+    connection = frozen(tmp_path, WITH_STAMPS)
+    saved = [
+        json.loads(outbound)
+        for (outbound,) in connection.execute("SELECT outbound FROM outbox")
+    ]
+    replies = [row for row in saved if row["kind"] == "reply"]
+    assert replies and all(row["stamp"]["sent_at"] for row in replies)
+    assert all(row.get("stamp") is None for row in saved if row["kind"] != "reply")
+
+
+def test_the_eleventh_store_saves_the_stamps_and_the_hash(tmp_path: Path) -> None:
+    connection = frozen(tmp_path, WITH_ALL)
+    requests = [
+        (v, json.loads(payload))
+        for v, payload in connection.execute(
+            "SELECT v, payload FROM events WHERE type = 'model_request'"
+        )
+    ]
+    assert len(requests) == 8
+    assert all(v == 4 and payload["built_under"] for v, payload in requests)
+    saved = [
+        json.loads(outbound)
+        for (outbound,) in connection.execute("SELECT outbound FROM outbox")
+    ]
+    assert any(row["kind"] == "reply" and row["stamp"] for row in saved)

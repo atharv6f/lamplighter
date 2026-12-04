@@ -14,7 +14,11 @@ from lamplighter.adapters import CountingIds, ScriptedReply
 from lamplighter.adapters.in_memory import InMemoryTraceCursor, InMemoryTraceSink
 from lamplighter.adapters.redacting import Redaction
 from lamplighter.adapters.socket_terminal import SOCKET_FILE, SocketTerminals
-from lamplighter.adapters.sqlite import SqliteConversations, open_database
+from lamplighter.adapters.sqlite import (
+    SqliteConversations,
+    SqliteJobLedger,
+    open_database,
+)
 from lamplighter.adapters.telegram import TelegramChannel
 from lamplighter.app.config import Config, load_config
 from lamplighter.app.main import stores_on
@@ -168,7 +172,9 @@ def served(
         inbox = FailingInbox(stores.inbox)
         inboxes.append(inbox)
         stores = dataclasses.replace(stores, inbox=inbox)
-        return ServiceStores(stores, SqliteConversations(connection))
+        return ServiceStores(
+            stores, SqliteConversations(connection), SqliteJobLedger(connection)
+        )
 
     def telegram(secret: Secret, owner: Owner) -> TelegramChannel:
         zone = zone_of(owner.zone)

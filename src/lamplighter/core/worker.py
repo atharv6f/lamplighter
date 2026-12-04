@@ -2,12 +2,13 @@
 
 import asyncio
 import logging
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from zoneinfo import ZoneInfo
 
 from lamplighter.core.approval_step import Waiting
 from lamplighter.core.chat_session import Wake
+from lamplighter.core.job_sessions import JobSessions
 from lamplighter.core.open_questions import OpenQuestions
 from lamplighter.core.progress_text import finished_line, open_run_id, working_line
 from lamplighter.core.recovery import unfinished_work
@@ -19,7 +20,14 @@ from lamplighter.core.sender import Sender
 from lamplighter.core.session_channels import SessionChannels
 from lamplighter.core.session_privacy import session_is_private
 from lamplighter.core.worker_queue import ReadySessions, place_of
-from lamplighter.ports import Channel, Failure, Inbound, utc_text
+from lamplighter.ports import (
+    JOBS_CHANNEL,
+    Channel,
+    Failure,
+    Inbound,
+    OccurrenceRow,
+    utc_text,
+)
 
 # The longest the worker waits for a wake before it looks again, so a
 # parked session whose question has closed is taken up within this.
@@ -35,7 +43,10 @@ class WorkerParts:
     """What the worker runs sessions with.
 
     `deps` and `spec(private)` are for an ordinary session. `private_deps`
-    has the web closed, for a session that is private. `pick` gives the
+    has the web closed, for a session that is private. A job's session
+    runs on `job_spec(row, private)`, built from the job its row holds and
+    private when the session is, and
+    `settled(row)` is called after each of its turns. `pick` gives the
     channel to show a session's progress through, as the sender's does.
     `zone` is the one your times are shown in.
     """
@@ -43,6 +54,9 @@ class WorkerParts:
     deps: Deps
     private_deps: Deps
     spec: Callable[[bool], RunSpec]
+    jobs: JobSessions
+    job_spec: Callable[[OccurrenceRow, bool], RunSpec]
+    settled: Callable[[OccurrenceRow], Awaitable[Failure | None]]
     ready: ReadySessions
     questions: OpenQuestions
     channels: SessionChannels
@@ -74,6 +88,9 @@ class Worker:
         # The run whose progress was shown, by session, while it waits for
         # an answer: its end is shown by the turn that ends it.
         self._shown_runs: dict[str, str] = {}
+        # The due time of each job's session seen, which places it in the
+        # queue after every other session.
+        self._due: dict[str, str] = {}
         self.wake = Wake()
 
     def working_session(self, channel: str) -> str | None:
@@ -88,7 +105,15 @@ class Worker:
             return work
         now = utc_text(self._parts.deps.clock.now())
         for open_ in work.sessions:
-            self._parts.ready.mark_ready(open_.session.session_id, now)
+            session_id = open_.session.session_id
+            # A job's brief is no longer pending, so its due time is read
+            # from its row, which places it after every other session.
+            job = await self._parts.jobs.row_of(session_id)
+            if isinstance(job, Failure):
+                return job
+            if job is not None:
+                self._due[session_id] = job.due_at
+            self._parts.ready.mark_ready(session_id, now)
         for effect in work.other_effects:
             self._parts.ready.mark_ready(effect.action.session_id, now)
         return None
@@ -120,11 +145,14 @@ class Worker:
         for entry in pending:
             session_id = entry.inbound.conversation
             rows.setdefault(session_id, []).append(entry.inbound)
+            if entry.inbound.channel == JOBS_CHANNEL:
+                # A brief is sent at its occurrence's due time.
+                self._due[session_id] = entry.inbound.sent_at
             # A pending row is work for its session, even a parked one.
             ready.mark_ready(session_id, now)
         found = ready.next_session(
             lambda session_id, ready_at: place_of(
-                rows.get(session_id, ()), None, ready_at
+                rows.get(session_id, ()), self._due.get(session_id), ready_at
             )
         )
         return None if found is None else (found, rows.get(found, ()))
@@ -136,15 +164,35 @@ class Worker:
         events = await parts.deps.log.read(session_id, 0)
         if isinstance(events, Failure):
             return events
+        job = await parts.jobs.row_of(session_id)
+        if isinstance(job, Failure):
+            return job
         private = session_is_private(events) or any(row.private for row in rows)
+        spec = parts.spec(private) if job is None else parts.job_spec(job, private)
         deps = parts.private_deps if private else parts.deps
-        name = await parts.channels.channel_of(session_id)
+        name = await self._channel_name(session_id, rows)
         if isinstance(name, Failure):
             return name
-        if name is None:
-            # A session's first message starts it in this turn.
-            name = rows[0].channel if rows else None
         progress = None if private else self._progress_channel(session_id, name)
+        turned = await self._turn_shown(session_id, spec, deps, name, progress)
+        if isinstance(turned, TurnEnd):
+            # Its run is over, so its due time places nothing any more.
+            self._due.pop(session_id, None)
+        failed = await self._after(session_id, turned)
+        if failed is not None or job is None:
+            return failed
+        return await parts.settled(job)
+
+    async def _turn_shown(
+        self,
+        session_id: str,
+        spec: RunSpec,
+        deps: Deps,
+        name: str | None,
+        progress: Channel | None,
+    ) -> TurnEnd | Waiting | Failure | None:
+        # One turn of the session, its progress shown on `progress` if any.
+        parts = self._parts
         parts.ready.begin(session_id)
         self._working_channel = name
         shown = self._shown_runs.pop(session_id, None)
@@ -153,7 +201,7 @@ class Worker:
         )
         task = None if showing is None else asyncio.ensure_future(showing.show())
         try:
-            turned = await run_turn(session_id, parts.spec(private), deps)
+            turned = await run_turn(session_id, spec, deps)
         finally:
             parts.ready.end()
             self._working_channel = None
@@ -164,7 +212,17 @@ class Worker:
             await showing.finish()
             if showing.shown is not None:
                 self._shown_runs[session_id] = showing.shown
-        return await self._after(session_id, turned)
+        return turned
+
+    async def _channel_name(
+        self, session_id: str, rows: Sequence[Inbound]
+    ) -> str | None | Failure:
+        channels = self._parts.channels
+        name = await channels.channel_of(session_id)
+        if name is not None or not rows:
+            return name
+        # A session's first message starts it in this turn.
+        return await channels.of_first(session_id, rows[0].channel)
 
     def _progress_channel(self, session_id: str, name: str | None) -> Channel | None:
         if name is None:

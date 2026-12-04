@@ -5,7 +5,12 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from lamplighter.core.schedule import local_instant, occurrence_key, occurrences
+from lamplighter.core.schedule import (
+    local_instant,
+    next_after,
+    occurrence_key,
+    occurrences,
+)
 from lamplighter.ports import WEEKDAYS
 from tests.schedule_kit import job, utc
 
@@ -218,3 +223,19 @@ def test_a_local_date_that_never_happened_has_no_instant() -> None:
 def test_the_key_names_the_job_and_the_instant_in_utc() -> None:
     at = datetime(2026, 11, 30, 7, 30, tzinfo=ZoneInfo("Pacific/Auckland"))
     assert occurrence_key("morning-notes", at) == "morning-notes@2026-11-29T18:30:00Z"
+
+
+def test_the_next_instant_of_each_kind_of_job() -> None:
+    after = utc("2026-11-26 07:35")  # a Thursday
+    assert next_after(job(every_minutes=60), "UTC", after) == utc("2026-11-26 08:00")
+    # Monday's time is the better part of a week away.
+    weekly = job(times=("09:00",), days=("mon",))
+    assert next_after(weekly, NEW_YORK, after) == utc("2026-11-30 14:00")
+    ahead = job(once="2026-12-01T09:00")
+    assert next_after(ahead, "UTC", after) == utc("2026-12-01 09:00")
+    assert next_after(job(once="2026-11-26T07:35"), "UTC", after) is None
+
+
+def test_the_next_instant_is_after_the_given_one_not_at_it() -> None:
+    at = utc("2026-11-26 08:00")
+    assert next_after(job(every_minutes=60), "UTC", at) == utc("2026-11-26 09:00")

@@ -288,3 +288,16 @@ def test_newest_due_names_every_job_that_ever_had_a_row(ledger: JobLedger) -> No
         "a": "2026-11-30T06:00:00.000Z",
         "b": "2026-11-01T06:00:00.000Z",
     }
+
+
+def test_a_claimed_row_is_found_by_its_session_in_its_state_now(
+    ledger: JobLedger,
+) -> None:
+    claimed = row("a@2026-11-30T06:00:00Z")
+    other = row("b@2026-11-30T06:00:00Z")
+    tick(ledger, [skipped("a@2026-11-29T06:00:00Z"), claimed, other], {"a": AT})
+    assert ok(run(ledger.move(claimed.key, "ok", None, LATER))) is None
+    assert claimed.session_id is not None
+    found = ok(run(ledger.of_session(claimed.session_id)))
+    assert found == dataclasses.replace(claimed, state="ok", ended_at=LATER)
+    assert ok(run(ledger.of_session(job_session_id("c@2026-11-30T06:00:00Z")))) is None

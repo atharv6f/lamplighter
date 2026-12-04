@@ -8,7 +8,9 @@ from zoneinfo import ZoneInfo
 from lamplighter.core.harness_texts import dollars
 from lamplighter.core.progress_text import open_run_id, steps_in
 from lamplighter.core.run_view import RunView, view_of
-from lamplighter.ports import RUN_STARTED, Event
+from lamplighter.core.schedule import next_after
+from lamplighter.core.session_privacy import session_is_private
+from lamplighter.ports import RUN_STARTED, USER_MESSAGE, Event, JobsFile
 
 SAFE_LINE = "Safe mode: the service crashed again and again."
 IDLE_LINE = "Nothing is running."
@@ -17,6 +19,20 @@ NO_HEARTBEAT_LINE = "Heartbeat: not set up."
 # Set up, but no ping got through, as with a wrong key: Healthchecks.io
 # never alerts for a check that was never pinged, so this says it.
 NO_PING_YET_LINE = "Heartbeat: no ping has got through yet."
+# A private job's id and the jobs file's line may say what the job is
+# about, so neither goes off this Mac.
+PRIVATE_JOB = "a private job"
+JOBS_PROBLEM_LINE = "jobs.toml has a problem."
+# How many of the next occurrences the status names.
+NEXT_SHOWN = 3
+
+
+@dataclass(frozen=True, slots=True)
+class JobName:
+    """The job a session runs, and whether it is private."""
+
+    job_id: str
+    private: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -26,6 +42,7 @@ class Working:
     session_id: str
     step: int
     since: str
+    job: JobName | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,6 +52,15 @@ class Asking:
     tool: str
     session_id: str
     closes_at: str
+    job: JobName | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class NextJob:
+    """A job's next occurrence."""
+
+    job: JobName
+    at: datetime
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,7 +82,10 @@ class StatusFacts:
     zone, since which another program reads the bot's messages.
     `from_others` counts the messages from anyone but you since the start.
     `last_ping` is the last heartbeat ping that got through, and
-    `heartbeat_set_up` is False when there is no ping URL.
+    `heartbeat_set_up` is False when there is no ping URL. `next_jobs` are
+    the next occurrences, soonest first, and `jobs_problem` the jobs file's
+    line while a version of it fails. `leaves_mac` says the status goes to
+    a channel off this Mac, which names no private job.
     """
 
     now: datetime
@@ -76,6 +105,9 @@ class StatusFacts:
     heartbeat_set_up: bool
     last_ping: datetime | None
     health: tuple[Health, ...]
+    next_jobs: tuple[NextJob, ...] = ()
+    jobs_problem: str | None = None
+    leaves_mac: bool = False
 
 
 def status_text(facts: StatusFacts) -> str:
@@ -88,16 +120,17 @@ def status_text(facts: StatusFacts) -> str:
         lines.append(IDLE_LINE)
     else:
         since = datetime.fromisoformat(working.since)
+        name = _named(working.session_id, working.job, facts.leaves_mac)
         lines.append(
-            f"Working: {working.session_id[:8]}, step {working.step},"
-            f" for {_duration(since, facts.now)}."
+            f"Working: {name}, step {working.step}, for {_duration(since, facts.now)}."
         )
     for asked in facts.asking:
         closes = _clock(asked.closes_at, facts.zone)
+        name = _named(asked.session_id, asked.job, facts.leaves_mac)
         lines.append(
-            f"Waiting for your answer: {asked.tool} in {asked.session_id[:8]},"
-            f" closes {closes}."
+            f"Waiting for your answer: {asked.tool} in {name}, closes {closes}."
         )
+    lines.extend(_jobs(facts))
     lines.append(
         f"Today (UTC): ${dollars(facts.spent_micro_dollars)}"
         f" of ${dollars(facts.cap_micro_dollars)},"
@@ -132,6 +165,44 @@ def _answering(health: Health, zone: ZoneInfo) -> str:
     return f"{health.name}: not answering since {since}."
 
 
+def _jobs(facts: StatusFacts) -> list[str]:
+    lines: list[str] = []
+    if facts.next_jobs:
+        shown = [
+            f"{_job_named(next_.job, facts.leaves_mac)} at"
+            f" {next_.at.astimezone(facts.zone):%H:%M %a}"
+            for next_ in facts.next_jobs
+        ]
+        lines.append(f"Next: {', '.join(shown)}.")
+    if facts.jobs_problem is not None:
+        lines.append(JOBS_PROBLEM_LINE if facts.leaves_mac else facts.jobs_problem)
+    return lines
+
+
+def next_jobs(jobs: JobsFile | None, now: datetime) -> tuple[NextJob, ...]:
+    """Give the next occurrences of the enabled jobs, soonest first, a few at most.
+
+    A tie is broken by the job's id, so the same file gives the same line.
+    """
+    if jobs is None:
+        return ()
+    found: list[NextJob] = []
+    for job in jobs.jobs:
+        at = next_after(job, jobs.zone, now) if job.enabled else None
+        if at is not None:
+            found.append(NextJob(JobName(job.id, job.private), at))
+    found.sort(key=lambda next_: (next_.at, next_.job.job_id))
+    return tuple(found[:NEXT_SHOWN])
+
+
+def _named(session_id: str, job: JobName | None, leaves_mac: bool) -> str:
+    return session_id[:8] if job is None else _job_named(job, leaves_mac)
+
+
+def _job_named(job: JobName, leaves_mac: bool) -> str:
+    return PRIVATE_JOB if job.private and leaves_mac else f"job {job.job_id}"
+
+
 def _telegram(facts: StatusFacts) -> list[str]:
     if not facts.telegram_set_up:
         return [NO_TELEGRAM_LINE]
@@ -158,7 +229,8 @@ def working_of(session_id: str, events: Sequence[Event]) -> Working | None:
     run = [event for event in events if event.run_id == run_id]
     started = [event.at for event in run if event.type == RUN_STARTED]
     steps = steps_in(run)
-    return Working(session_id, steps, started[0] if started else run[0].at)
+    since = started[0] if started else run[0].at
+    return Working(session_id, steps, since, job_name_of(events))
 
 
 def asking_of(session_id: str, events: Sequence[Event]) -> Asking | None:
@@ -169,8 +241,18 @@ def asking_of(session_id: str, events: Sequence[Event]) -> Asking | None:
     for call in view.open_calls:
         request = call.request
         if request is not None and not request.closed:
-            return Asking(call.call.name, session_id, request.expires_at)
+            job = job_name_of(events)
+            return Asking(call.call.name, session_id, request.expires_at, job)
     return None
+
+
+def job_name_of(events: Sequence[Event]) -> JobName | None:
+    """Give the job a session runs, from its first message, or None for no job's."""
+    first = next((event for event in events if event.type == USER_MESSAGE), None)
+    job_id = None if first is None else first.payload.get("job_id")
+    if not isinstance(job_id, str):
+        return None
+    return JobName(job_id, session_is_private(events))
 
 
 def _duration(start: datetime, end: datetime) -> str:

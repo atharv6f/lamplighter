@@ -64,6 +64,7 @@ from lamplighter.adapters.sqlite import (
     SqliteEffectLedger,
     SqliteEventLog,
     SqliteInbox,
+    SqliteJobLedger,
     SqliteOutbox,
     delete_session,
     export_session,
@@ -493,7 +494,9 @@ def service_parts(
         if isinstance(connection, Failure):
             return connection
         stores = stores_on(connection, folder, config, clock, redaction)
-        return ServiceStores(stores, SqliteConversations(connection))
+        return ServiceStores(
+            stores, SqliteConversations(connection), SqliteJobLedger(connection)
+        )
 
     def telegram(token: Secret, owner: Owner) -> TelegramChannel:
         zone = zone_of(owner.zone)
