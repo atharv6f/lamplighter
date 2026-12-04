@@ -35,6 +35,7 @@ from lamplighter.core import (
     take,
 )
 from lamplighter.core.harness_texts import NO_EFFECT, TOOK_EFFECT
+from lamplighter.core.undo_plan import UNDO_TOOL
 from lamplighter.ports import (
     Action,
     Begun,
@@ -694,6 +695,15 @@ def changes_wrong(
 
     `changed` holds each change the world saw, as its tool and arguments.
     """
+    # The row of an undo's call to a connector has no intent: it is checked
+    # by `undos_once`, which every caller with such rows runs.
+    rows = {
+        key: row
+        for key, row in rows.items()
+        if not (
+            row.action.tool == UNDO_TOOL and row.action.action_class == "compensable"
+        )
+    }
     calls = _whole_calls(events)
     intents = {
         int(str(e.payload["effect_id"])): str(e.payload["call_id"])

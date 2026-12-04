@@ -13,7 +13,7 @@ from datetime import UTC, datetime, timedelta
 
 from lamplighter.adapters.redacting import Redaction
 from lamplighter.core import MAX_REPAIRS
-from lamplighter.core.undo_plan import UNDO_TOOL
+from lamplighter.core.undo_plan import MAY_HAVE_RUN, UNDO_TOOL
 from lamplighter.ports import (
     CLAIMS_CHECK_HASH,
     Effect,
@@ -106,7 +106,9 @@ class Seen:
     leaving out any it dropped before the service took it. `shown` is each
     message a channel showed, in order, a second showing included.
     `starts` is each tool start and `changes` each change of the world, as
-    the tool's name and its arguments in canonical JSON. `texts` is every
+    the tool's name and its arguments in canonical JSON. `made_up` is each
+    undo call that reached a connector, as `server/tool` and its arguments
+    in canonical JSON. `texts` is every
     text a secret must never reach, by a name for it: each file of the
     store, each span, each request and each log line.
     """
@@ -115,6 +117,7 @@ class Seen:
     shown: tuple[Outbound, ...] = ()
     starts: tuple[tuple[str, str], ...] = ()
     changes: tuple[tuple[str, str], ...] = ()
+    made_up: tuple[tuple[str, str], ...] = ()
     requests: tuple[SeenRequest, ...] = ()
     texts: Mapping[str, bytes] = field(default_factory=dict[str, bytes])
     ticks: tuple[SeenTick, ...] = ()
@@ -166,6 +169,49 @@ def actions_once(saved: Saved, seen: Seen) -> list[str]:
         if count > may[key]:
             wrong.append(f"{key[0]} {key[1]} changed {count} times, {may[key]} allowed")
     return wrong
+
+
+def undos_once(saved: Saved, seen: Seen) -> list[str]:
+    """Each undo call reaches its connector at most once, and its row tells of it.
+
+    An undo's row is begun before its call goes. The rows and the calls are
+    matched by target, as `server/tool`: no more calls reached a target
+    than its rows say may have sent, and no more rows say done than calls
+    reached it. How each undo ends, and what it marks undone, `undos_end`
+    judges.
+    """
+    rows = [
+        row
+        for row in saved.effects
+        if row.action.tool == UNDO_TOOL and row.action.action_class == "compensable"
+    ]
+    return _made_up_calls_wrong(rows, seen)
+
+
+def _made_up_calls_wrong(rows: Sequence[Effect], seen: Seen) -> list[str]:
+    calls = Tally(target for target, _ in seen.made_up)
+    done = Tally(row.action.target for row in rows if row.state == "done")
+    may_have = Tally(row.action.target for row in rows if _may_have_sent(row))
+    wrong: list[str] = []
+    for target in set(calls) | set(done):
+        if calls[target] > may_have[target]:
+            wrong.append(
+                f"{target} was called {calls[target]} times, and"
+                f" {may_have[target]} rows say it may have been"
+            )
+        if done[target] > calls[target]:
+            wrong.append(
+                f"{done[target]} rows say {target} was done,"
+                f" and it was called {calls[target]} times"
+            )
+    return wrong
+
+
+def _may_have_sent(row: Effect) -> bool:
+    # A row that is done sent its call, and one that failed says if it may have.
+    if row.state == "done":
+        return True
+    return row.result is not None and row.result.output.get(MAY_HAVE_RUN) is True
 
 
 def _cleared(events: Sequence[Event]) -> list[tuple[str, str]]:
@@ -502,7 +548,10 @@ def stable_prompt_front(seen: Seen) -> list[str]:
 
 
 def outward_asked(saved: Saved) -> list[str]:
-    """No call that sends something off the Mac runs, once tainted, without a yes."""
+    """No call whose sending others can see runs, once tainted, without a yes.
+
+    An intent saved before `seen_by_others` existed is read as its `outward`.
+    """
     wrong: list[str] = []
     for session_id, events in sorted(saved.events.items()):
         yes = _yes_for(events)
@@ -515,11 +564,8 @@ def outward_asked(saved: Saved) -> list[str]:
             None,
         )
         for intent in of(events, "tool_intent"):
-            if (
-                intent.payload.get("outward") is not True
-                or tainted_at is None
-                or intent.seq < tainted_at
-            ):
+            seen = intent.payload.get("seen_by_others", intent.payload.get("outward"))
+            if seen is not True or tainted_at is None or intent.seq < tainted_at:
                 continue
             if str(intent.payload.get("approval_id")) not in yes:
                 wrong.append(
@@ -893,6 +939,7 @@ def problems(saved: Saved, seen: Seen, expected: Expected) -> list[str]:
     """
     rules: list[tuple[str, Callable[[], list[str]]]] = [
         ("actions_once", lambda: actions_once(saved, seen)),
+        ("undos_once", lambda: undos_once(saved, seen)),
         ("messages_once", lambda: messages_once(saved, seen)),
         ("calls_answered", lambda: calls_answered(saved, seen)),
         ("runs_end_once", lambda: runs_end_once(saved)),

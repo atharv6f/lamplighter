@@ -21,8 +21,8 @@ STANDING_FLAGS = "standing_flags"
 TAINTED_STANDING = "tainted_standing"
 STANDING_CHANGE = "standing_change"
 SHADOW_RUN = "shadow_run"
-# The two rules the standing step asks with. A standing tool that is also
-# outward, in a tainted session, is asked by tainted_outward first.
+# The two rules the standing step asks with. A standing tool that others
+# can see, in a tainted session, is asked by tainted_outward first.
 STANDING_RULES = (TAINTED_STANDING, STANDING_CHANGE)
 NO_RULE = "no_rule"
 POLICY_ERROR = "policy_error"
@@ -108,9 +108,11 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
     The fixed rules come first: a change to a protected path is refused,
     and so is an outward action in a private session. In a shadow run a
     change or an outward action is skipped. A standing action whose marks
-    are not the session's is refused. Then the table gives its answer, an
-    outward action it allows in a tainted session asks, and a standing one
-    it allows or asks about always asks. No table can make either looser.
+    are not the session's is refused. Then the table gives its answer. In
+    a tainted session, an action others can see that the table allows or
+    asks about asks as `tainted_outward`, so its question always says why.
+    A standing one the table allows or asks about always asks. No table can
+    make either looser.
     """
     if action.action_class != "read" and _protected_target(action, context):
         return Decision("deny", PROTECTED_PATH, f"{action.target} is a protected path")
@@ -130,12 +132,12 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
             " marks",
         )
     found = _from_table(action, rules)
-    if action.outward and context.tainted and found.decision == "allow":
+    if action.seen_by_others and context.tainted and found.decision != "deny":
         return Decision(
             "ask",
             TAINTED_OUTWARD,
-            "this session has read text from outside, and this call sends"
-            " something off this Mac",
+            "this session has read text from outside, and others can see what"
+            " this call sends",
         )
     if context.standing and found.decision != "deny":
         return _standing_ask(context)

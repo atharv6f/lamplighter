@@ -78,6 +78,18 @@ WRITES: tuple[Write, ...] = (
     Write("ConfigStore", "remove_cut_writes", "config", on_service_path=False),
     # The service appends a proposed skill's row, and the rollout's moves.
     Write("RolloutLedger", "append", "rollout"),
+    # Each may refresh a sign-in and save the new tokens. The service asks
+    # for a token at each connector call, and a job's start for a fresh one.
+    Write("CredentialBroker", "token", "broker"),
+    Write("CredentialBroker", "renew", "broker"),
+    Write("CredentialBroker", "ensure_fresh", "broker"),
+    # Only the broker saves a secret: at a sign-in, and on the service's
+    # path when a refresh gives new tokens. Only a sign-out removes one.
+    Write("SecretStore", "put", "secrets"),
+    Write("SecretStore", "remove", "secrets", on_service_path=False),
+    # The undo of a connector change: a call that leaves this Mac. The
+    # service makes it when it carries out an undo you said yes to.
+    Write("Compensator", "compensate", "compensator"),
 )
 
 READS: Mapping[str, frozenset[str]] = {
@@ -186,6 +198,16 @@ PATH_POINTS: Mapping[str, frozenset[ActionClass]] = {
 }
 
 _POINTS = {f"{write.short}.{write.method}" for write in WRITES}
+# The check only reads, so no write gives its counted name.
+_SHORTS = {write.port: write.short for write in WRITES} | {"Check": "check"}
+# A job tick that writes nothing is counted as a read of its own name, so
+# quiet ticks add no kills.
+_READ_POINTS = {
+    f"{_SHORTS[port]}.{method}"
+    for port, methods in READS.items()
+    if port in _SHORTS
+    for method in methods
+} | {"jobs.idle_tick"}
 
 
 def _points_of_write(write: Write) -> frozenset[str]:
@@ -209,9 +231,14 @@ def points_of(name: str) -> tuple[str, ...]:
     A counted call is named by its point, then a space and a detail, such as
     `tools.apply put`. A call of the log's `append` names the types of its
     batch, such as `log.append run_started,user_message`, and reaches the
-    point of each.
+    point of each. A name that is neither a write's point nor a read's
+    raises, so a misnamed write is never left out of the kills.
     """
     point, _, detail = name.partition(" ")
     if point == "log.append":
         return tuple(f"log.append:{kind}" for kind in detail.split(","))
-    return (point,) if point in _POINTS else ()
+    if point in _POINTS:
+        return (point,)
+    if point in _READ_POINTS:
+        return ()
+    raise ValueError(f"{point} names no write and no read of a port")

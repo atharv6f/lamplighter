@@ -17,6 +17,7 @@ from pathlib import Path
 
 import pytest
 
+from lamplighter.adapters import FakeSecrets
 from lamplighter.adapters.socket_terminal import SOCKET_FILE
 from lamplighter.adapters.sqlite import open_read_only
 from lamplighter.app.chat import Stores, Tooling
@@ -41,6 +42,7 @@ from tests.pending_undo_kit import (
     undoable,
     with_stores,
 )
+from tests.redaction_kit import NO_SECRETS
 from tests.run_history import History, inbound
 from tests.service_kit import (
     REAL_BOUND_S,
@@ -74,7 +76,10 @@ class Asker:
         self.before_answer: Callable[[], object] = lambda: None
         self.answered = 0
         self._parts = dataclasses.replace(
-            undo_parts(config), ask=self._ask, out=self.out, errors=self.errors
+            undo_parts(config, FakeSecrets({}), NO_SECRETS),
+            ask=self._ask,
+            out=self.out,
+            errors=self.errors,
         )
 
     def _ask(self) -> str:

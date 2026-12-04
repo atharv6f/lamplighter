@@ -112,6 +112,7 @@ async def run_memory_call(
             "name": part.name,
             "action_class": entry.action_class,
             "outward": entry.outward,
+            "seen_by_others": entry.seen_by_others,
             **decision,
         },
         cause=call.reply_id,

@@ -9,6 +9,13 @@ from lamplighter.core.audit_report import audit_lines, iso_week
 from lamplighter.core.audit_sample import PassedRun, PassedRuns, audit_sample
 from lamplighter.core.chat_session import Wake, drive
 from lamplighter.core.config_id import config_id
+from lamplighter.core.connector_grant import (
+    GrantedSet,
+    granted_sets,
+    is_connector_name,
+    narrowed_sets,
+    server_of,
+)
 from lamplighter.core.context_settings import ContextSettings
 from lamplighter.core.conversation_routing import RouteDeps
 from lamplighter.core.cost import Prices, cost_micro_dollars
@@ -66,6 +73,7 @@ from lamplighter.core.jobs_reading import (
     next_reading,
 )
 from lamplighter.core.jobs_report import jobs_lines
+from lamplighter.core.load_tools import sets_too_large
 from lamplighter.core.loop_limits import (
     LOOP_EXPERIMENT,
     HeldOutUses,
@@ -147,7 +155,7 @@ from lamplighter.core.proposer import (
     proposer_request,
     read_proposal,
 )
-from lamplighter.core.question import escaped
+from lamplighter.core.question import CLASS_WORDS, escaped
 from lamplighter.core.recovery import UnfinishedSession, UnfinishedWork, unfinished_work
 from lamplighter.core.rehearsals import rehearsal_of, shadow_inbound
 from lamplighter.core.reply import Reply, fold_reply
@@ -225,6 +233,7 @@ from lamplighter.core.worker import Worker, WorkerParts
 from lamplighter.core.worker_queue import ReadySessions
 
 __all__ = [
+    "CLASS_WORDS",
     "CONFIG_CHARS",
     "Case",
     "CaseSource",
@@ -379,6 +388,7 @@ __all__ = [
     "Reply",
     "RunSettings",
     "RunSpec",
+    "GrantedSet",
     "WakePages",
     "CLAIMS_REF",
     "RunningSessions",
@@ -457,6 +467,11 @@ __all__ = [
     "run_safe_intake",
     "status_text",
     "working_of",
+    "granted_sets",
+    "is_connector_name",
+    "narrowed_sets",
+    "server_of",
+    "sets_too_large",
     "WantedAction",
     "wanted_actions",
 ]

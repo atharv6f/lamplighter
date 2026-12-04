@@ -5,6 +5,10 @@ before its first write and finished after its last, and the effect it puts
 back is marked undone after that. So a kill at any point leaves the next
 pass the plan, the row and the folder, and it carries on from them without
 putting a path back twice.
+
+A connector change is made up for by one call, which no read can check.
+So a row an earlier pass began and did not finish ends with its outcome
+not known, and its call is never sent again by the same plan.
 """
 
 from collections.abc import Sequence
@@ -15,7 +19,13 @@ from lamplighter.core.event_types import EFFECTS_UNDONE, READ_VERSION, UNDO_PLAN
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_view import RunView, view_of
 from lamplighter.core.undo_pending import PendingUndo
-from lamplighter.core.undo_plan import UNDO_TOOL, UndoItem, UndoPlan
+from lamplighter.core.undo_plan import (
+    MAY_HAVE_RUN,
+    NOT_KNOWN,
+    UNDO_TOOL,
+    UndoItem,
+    UndoPlan,
+)
 from lamplighter.core.undo_saved import PLAN_TYPE, plan_bytes, saved_plan
 from lamplighter.ports import (
     OWNER_BITS,
@@ -23,6 +33,8 @@ from lamplighter.ports import (
     Begun,
     BlobStore,
     Clock,
+    Compensated,
+    Compensator,
     EffectLedger,
     EffectResult,
     Entry,
@@ -46,6 +58,9 @@ UNDO_PROBE = "undo_item"
 CHANGED_AFTER_PLAN = "it changed after the undo was planned"
 CHANGED_WHILE_PUT_BACK = "it changed while it was put back"
 NEWER_NOT_UNDONE = "a newer change to it was not undone"
+NO_CONNECTORS = "no connector is set up in this process, so nothing was sent"
+# How much of a server's answer an undo's row keeps.
+_SAID_CHARS = 200
 _SOURCE = "undo_step"
 
 
@@ -54,7 +69,8 @@ class UndoDeps:
     """What saving and carrying out an undo read and write.
 
     The loop's `Deps` holds the same, and the `undo` command, which runs
-    no model and no tool, builds this alone.
+    no model and no tool, builds this alone. `compensator` makes up for
+    connector changes, and a process with no connectors leaves it out.
     """
 
     log: EventLog
@@ -62,13 +78,16 @@ class UndoDeps:
     blobs: BlobStore
     clock: Clock
     undoer: Undoer
+    compensator: Compensator | None = None
 
 
 def undo_deps(deps: Deps) -> UndoDeps | None:
     """Give the loop's parts an undo uses, or None in a process with no undoer."""
     if deps.undoer is None:
         return None
-    return UndoDeps(deps.log, deps.ledger, deps.blobs, deps.clock, deps.undoer)
+    return UndoDeps(
+        deps.log, deps.ledger, deps.blobs, deps.clock, deps.undoer, deps.compensator
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -206,6 +225,8 @@ async def _carried_out(
     `held` are the paths of newer items that stopped, which stop this one
     before it writes when it shares one.
     """
+    if item.compensate is not None:
+        return await _made_up_for(session_id, pending, place, item, deps)
     probe: JsonObject = {
         "kind": UNDO_PROBE,
         "v": 1,
@@ -217,12 +238,92 @@ async def _carried_out(
     )
     if isinstance(begun, Failure):
         return begun
+    return await _ended(
+        item, begun, await _settled_if_open(item, begun, held, deps), deps
+    )
+
+
+async def _settled_if_open(
+    item: UndoItem, begun: Begun, held: frozenset[str], deps: UndoDeps
+) -> EffectResult | Failure | None:
+    # None keeps the row as it ended in an earlier pass.
+    if begun.effect.state != "intended":
+        return None
+    return await _settled(item, begun, held, deps.undoer)
+
+
+async def _made_up_for(
+    session_id: str, pending: PendingUndo, place: int, item: UndoItem, deps: UndoDeps
+) -> EffectResult | Failure:
+    """Begin the item's row, make its one call unless a pass began it, and mark it.
+
+    A row an earlier pass left `intended` may have sent its call before a
+    kill, so it ends failed with its outcome not known, and nothing is
+    sent. The effect stays not undone, and a later undo says the call may
+    run twice before your yes. A process with no connectors ends the row
+    failed with nothing sent, so the plan still ends and the service never
+    waits on a server it cannot reach.
+    """
+    recipe = cast(JsonObject, item.compensate)
+    begun = await deps.ledger.begin(
+        _compensating(_action(session_id, pending, place, item), recipe), None, None
+    )
+    if isinstance(begun, Failure):
+        return begun
+    end: EffectResult | Failure | None = None
+    if begun.effect.state == "intended" and not begun.is_new:
+        end = _may_have_run(_stopped(item.target, NOT_KNOWN, [], []))
+    elif begun.effect.state == "intended" and deps.compensator is None:
+        end = _stopped(item.target, NO_CONNECTORS, [], [])
+    elif begun.effect.state == "intended":
+        compensator = cast(Compensator, deps.compensator)
+        end = _compensation_end(item, await compensator.compensate(recipe))
+    return await _ended(item, begun, end, deps)
+
+
+def _compensating(action: Action, recipe: JsonObject) -> Action:
+    # The call reaches a server outside this Mac, which others may see.
+    return replace(
+        action,
+        action_class="compensable",
+        target=f"{recipe['server']}/{recipe['tool']}",
+        outward=True,
+        seen_by_others=True,
+    )
+
+
+def _compensation_end(item: UndoItem, got: Compensated | Failure) -> EffectResult:
+    """Give how the undo's row ends from the server's answer to its call.
+
+    A server that says the call failed may have done part of it, as for
+    any change, so a later undo is told the call may run twice. So is one
+    after a failure that may have reached the server.
+    """
+    if isinstance(got, Compensated) and not got.is_error:
+        return EffectResult("done", {"said": got.text[:_SAID_CHARS]})
+    if isinstance(got, Compensated):
+        return _may_have_run(_stopped(item.target, got.text[:_SAID_CHARS], [], []))
+    ended = _stopped(item.target, got.message, [], [])
+    return _may_have_run(ended) if got.effect == "unknown" else ended
+
+
+def _may_have_run(end: EffectResult) -> EffectResult:
+    return replace(end, output={**end.output, MAY_HAVE_RUN: True})
+
+
+async def _ended(
+    item: UndoItem, begun: Begun, end: EffectResult | Failure | None, deps: UndoDeps
+) -> EffectResult | Failure:
+    """Finish the item's row with `end`, or keep how it ended, then mark its effect.
+
+    `end` is None for a row an earlier pass finished.
+    """
     row = begun.effect
-    end = row.result
-    if row.state == "intended":
-        end = await _settled(item, begun, held, deps.undoer)
-        if isinstance(end, Failure):
-            return end
+    if isinstance(end, Failure):
+        return end
+    if end is None:
+        end = row.result
+    else:
         finished = await deps.ledger.finish(row.effect_id, end)
         if isinstance(finished, Failure):
             return finished
@@ -256,6 +357,7 @@ def _action(
         effect_key=effect_key(session_id, pending.planned_seq, place, 0),
         action_hash=pending.plan_hash,
         outward=False,
+        seen_by_others=False,
     )
 
 

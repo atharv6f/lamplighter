@@ -26,6 +26,7 @@ from lamplighter.ports import (
 )
 from tests.builtin_kit import tools_on
 from tests.stub_tools import StubTools
+from tests.test_mcp_provider import SLOW_LIMIT, Built, NotesServer
 from tests.waiting_clock import WaitingClock, settle
 
 type Call = tuple[str, JsonObject]
@@ -76,6 +77,7 @@ class ToolKind:
     taints: tuple[str, ...] = field(default=())
     outward: tuple[str, ...] = field(default=())
     outside: tuple[str, ...] = field(default=())
+    seen_by_others: tuple[str, ...] = field(default=())
 
 
 def _echo_spec(name: str) -> ToolSpec:
@@ -182,6 +184,15 @@ def _builtin(folder: Path, clock: WaitingClock) -> Made:
     )
 
 
+def _mcp(folder: Path, clock: WaitingClock) -> Made:
+    del folder
+    built = Built(NotesServer(), ["made-up-token-1"], clock)
+    # The server's notes are made up and never change, so there is nothing
+    # to look at. Its changes are not in this suite: its check makes no
+    # probes, and its own tests cover each change.
+    return Made(built.provider, lambda: None, clock)
+
+
 KINDS = {
     "scripted": ToolKind(
         make=_scripted,
@@ -210,6 +221,7 @@ KINDS = {
         taints=("page",),
         outward=("post",),
         outside=("page",),
+        seen_by_others=("post",),
     ),
     "built-in": ToolKind(
         make=_builtin,
@@ -225,6 +237,7 @@ KINDS = {
         ),
         outward=("web_fetch",),
         outside=("read_output", "web_fetch"),
+        seen_by_others=("web_fetch",),
         change=Change(
             call=("write_file", {"path": "tea.txt", "content": "mint\n"}),
             held=("write_file", {"path": "tea.txt", "content": "mint\n"}),
@@ -236,6 +249,16 @@ KINDS = {
         ),
     ),
 }
+KINDS["mcp"] = ToolKind(
+    make=_mcp,
+    read=("notes__list_notes", {"limit": 2}),
+    bad=("notes__list_notes", {"limit": "two"}),
+    slow=("notes__list_notes", {"limit": SLOW_LIMIT}),
+    taints=("notes__add_note", "notes__list_notes"),
+    outward=("notes__add_note", "notes__list_notes"),
+    outside=("notes__add_note", "notes__list_notes"),
+    seen_by_others=("notes__add_note",),
+)
 WITH_CHANGES = {name: kind for name, kind in KINDS.items() if kind.change}
 SLOW_READS = {name: kind for name, kind in KINDS.items() if kind.slow}
 
@@ -287,6 +310,10 @@ def test_exactly_the_listed_tools_have_each_flag(
     assert {entry.spec.name for entry in entries if entry.taints} == set(kind.taints)
     assert {entry.spec.name for entry in entries if entry.outward} == set(kind.outward)
     assert {entry.spec.name for entry in entries if entry.outside} == set(kind.outside)
+    seen = {entry.spec.name for entry in entries if entry.seen_by_others}
+    assert seen == set(kind.seen_by_others)
+    # Only what leaves this Mac can be seen by someone else.
+    assert seen <= set(kind.outward)
 
 
 def test_a_target_is_the_same_twice_and_leaves_the_world(

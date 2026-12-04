@@ -28,13 +28,33 @@ from lamplighter.ports.check import (
     WakeResult,
 )
 from lamplighter.ports.clock import Clock, utc_text
+from lamplighter.ports.compensator import Compensated, Compensator
 from lamplighter.ports.config_store import (
     ConfigCheck,
     ConfigStore,
     config_record_id,
     is_config_id,
 )
+from lamplighter.ports.connector_server import (
+    ConnectorRow,
+    ConnectorServer,
+    ConnectorSet,
+    HttpServer,
+    NoSignIn,
+    OAuthSignIn,
+    ServerTransport,
+    SignIn,
+    StaticSignIn,
+    StdioServer,
+    UndoRule,
+    definition_hash,
+)
 from lamplighter.ports.conversations import Conversations, check_conversation
+from lamplighter.ports.credential_broker import (
+    CredentialBroker,
+    Freshness,
+    FreshnessReport,
+)
 from lamplighter.ports.derived_ids import (
     approval_code,
     automatic_answer_id,
@@ -335,6 +355,23 @@ from lamplighter.ports.verdict import (
 )
 
 __all__ = [
+    "ConnectorRow",
+    "ConnectorServer",
+    "ConnectorSet",
+    "Compensated",
+    "Compensator",
+    "CredentialBroker",
+    "Freshness",
+    "FreshnessReport",
+    "HttpServer",
+    "NoSignIn",
+    "OAuthSignIn",
+    "ServerTransport",
+    "SignIn",
+    "StaticSignIn",
+    "StdioServer",
+    "UndoRule",
+    "definition_hash",
     "Approval",
     "ApprovalKind",
     "CandidateBody",

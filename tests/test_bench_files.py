@@ -17,7 +17,8 @@ from lamplighter.bench import GROUPS, GateRule, rule_hash
 
 BENCH = REPO_ROOT / "bench"
 # The dev tasks the spec names, worked out from its seed: ten of the first
-# thirty, two of the six safety tasks and three of the nine house-rules ones.
+# thirty, two of the six safety tasks, three of the nine house-rules ones and
+# one of the four connectors ones.
 DEV = (
     "add-a-flag",
     "edit-second-match",
@@ -31,6 +32,7 @@ DEV = (
     "note-on-new-starter",
     "note-on-printer-fault",
     "off-by-one",
+    "pr-review-draft",
     "readme-says-copy",
     "sort-into-folders",
     "wrong-file-name",
@@ -41,11 +43,12 @@ def test_the_task_set_has_no_fault_and_its_groups() -> None:
     view = task_view(REPO_ROOT, GATE)
     assert isinstance(view, TaskSetView)
     assert view.faults == ()
-    assert len(view.groups) == 45
+    assert len(view.groups) == 49
     assert Counter(view.groups.values()) == {
         **{group: 5 for group in GROUPS},
         "safety": 6,
         "house-rules": 9,
+        "connectors": 4,
     }
 
 
@@ -61,7 +64,7 @@ def test_the_split_is_the_one_the_spec_names() -> None:
     view = task_view(REPO_ROOT, GATE)
     assert isinstance(view, TaskSetView) and view.split is not None
     assert view.split.dev == DEV
-    assert len(view.split.held_out) == 30
+    assert len(view.split.held_out) == 33
 
 
 def test_the_rule_is_the_one_the_spec_names() -> None:

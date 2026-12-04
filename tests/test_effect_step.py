@@ -161,6 +161,7 @@ def test_one_change_saves_these_events_and_this_row() -> None:
         "action_class": "reversible_write",
         "target": "tea",
         "outward": False,
+        "seen_by_others": False,
         "effect_id": 1,
         "decision": "allow",
         "rule_id": "allow_reversible_write",
@@ -738,9 +739,15 @@ def test_no_tool_observer_sees_a_change_that_is_settled() -> None:
     assert [name for name, _ in seen] == ["a.before_model", "a.after_model"]
 
 
-def outward_puts(tools: Hooked, outward: bool) -> tuple[ToolEntry, ...]:
+def outward_puts(
+    tools: Hooked, outward: bool, seen_by_others: bool | None = None
+) -> tuple[ToolEntry, ...]:
+    # As for a built-in tool, others see what an outward put sends unless
+    # the test says otherwise.
+    seen = outward if seen_by_others is None else seen_by_others
+    flags = {"outward": outward, "seen_by_others": seen}
     return tuple(
-        replace(entry, outward=outward) if entry.spec.name == "put" else entry
+        replace(entry, **flags) if entry.spec.name == "put" else entry
         for entry in tools.inner.list_tools()
     )
 
@@ -773,6 +780,56 @@ def test_a_settled_change_is_outward_as_its_intent_says_whatever_the_entry_says(
     events = played(scene, body)
     assert result_of(events) == scene.row.result.output  # type: ignore[union-attr]
     assert scene.row.action.outward is True
+    assert len(scene.world.started) == 1
+
+
+def test_an_outward_change_no_one_else_sees_says_so_on_its_intent_and_its_row() -> None:
+    scene = scene_of(asks(put("tea", "mint")))
+    scene.tools.entries = outward_puts(scene.tools, True, seen_by_others=False)
+    events = played(scene)
+    (intent,) = of(events, "tool_intent")
+    assert (intent.payload["outward"], intent.payload["seen_by_others"]) == (
+        True,
+        False,
+    )
+    assert (scene.row.action.outward, scene.row.action.seen_by_others) == (True, False)
+
+
+class SavesOldIntents(LosesTheResult):
+    """A log that loses the first result, and saves intents as older code did."""
+
+    async def append(self, session_id: str, events: Any, expected_seq: int) -> Any:
+        older = tuple(
+            replace(
+                event,
+                payload={
+                    k: v for k, v in event.payload.items() if k != "seen_by_others"
+                },
+            )
+            if event.type == "tool_intent"
+            else event
+            for event in events
+        )
+        return await super().append(session_id, older, expected_seq)
+
+
+def test_an_intent_saved_before_seen_by_others_settles_as_its_outward() -> None:
+    scene = scene_of(asks(put("tea", "mint")))
+    scene.tools.entries = outward_puts(scene.tools, True)
+
+    async def body(scene: Scene) -> None:
+        log = scene.loop.log
+        scene.loop.log = SavesOldIntents(log)  # type: ignore[assignment]
+        assert isinstance(await scene.turn(), Failure)
+        scene.loop.log = log
+        scene.tools.entries = outward_puts(scene.tools, False)
+        assert isinstance(await scene.turn(), TurnEnd)
+
+    events = played(scene, body)
+    (intent,) = of(events, "tool_intent")
+    assert "seen_by_others" not in intent.payload
+    assert result_of(events) == scene.row.result.output  # type: ignore[union-attr]
+    assert scene.row.action.seen_by_others is True
     assert len(scene.world.started) == 1
 
 

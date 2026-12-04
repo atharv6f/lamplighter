@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from lamplighter.adapters import FileLedger
+from lamplighter.adapters import FakeSecrets, FileLedger
 from lamplighter.adapters.in_memory import (
     InMemoryJobLedger,
     InMemoryMemoryStore,
@@ -36,7 +36,9 @@ from tests.ledger_kit import audited
 from tests.phoenix_stand_in import stand_in
 from tests.projector_kit import DOWN, ListedLog, TroubledSink
 from tests.span_checks import log_spans
-from tests.span_kit import MadeUpLog
+from tests.span_kit import MadeUpLog, tool_call
+from tests.test_connector_commands import reviewed
+from tests.test_connector_file import HTTP_FILE
 from tests.test_day_report import made_up_day
 
 SETTINGS = Path(__file__).parents[1] / "lamplighter.toml"
@@ -189,6 +191,10 @@ def settings(tmp_path: Path, phoenix_url: str = "http://127.0.0.1:6006") -> str:
     text = SETTINGS.read_text()
     text = text.replace('dir = "~/.lamplighter"', f'dir = "{tmp_path / "store"}"')
     text = text.replace('"http://127.0.0.1:6006"', f'"{phoenix_url}"')
+    # The report reads your connectors folder, so a real one is never read.
+    own = 'own_dir = "~/.config/lamplighter"'
+    assert own in text
+    text = text.replace(own, f'own_dir = "{tmp_path / "own"}"')
     path.write_text(text)
     return str(path)
 
@@ -328,6 +334,116 @@ def test_the_report_prints_the_day_from_the_store(
     assert bench.is_dir()
 
 
+def test_the_report_ends_with_each_connector_server_that_needs_you(
+    tmp_path: Path, bench: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    saved(tmp_path, made_up_day().events)
+    folder = tmp_path / "own" / "connectors"
+    folder.mkdir(parents=True)
+    (folder / "notes.toml").write_text(HTTP_FILE)
+    argv = ["--config", settings(tmp_path), "report", "--day", "2026-11-26"]
+    assert main(argv, secrets=FakeSecrets({})) == 0
+    assert before_the_loop(capsys.readouterr().out)[-3:] == [
+        "Memory: none",
+        "Connectors:",
+        "  notes is held back until you review it: lamplighter connectors review notes",
+    ]
+    assert bench.is_dir()
+
+
+def test_the_report_reads_each_sign_in_through_the_secrets_it_is_given(
+    tmp_path: Path, bench: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Reviewed and signed in, in the folder and store the settings name.
+    commands = reviewed(tmp_path)
+    saved(tmp_path, made_up_day().events)
+    argv = ["--config", settings(tmp_path), "report", "--day", "2026-11-26"]
+    assert main(argv, secrets=commands.secrets) == 0
+    assert before_the_loop(capsys.readouterr().out)[-1] == "Connectors: none"
+    # The same store with no sign-in in the secrets given.
+    assert main(argv, secrets=FakeSecrets({})) == 0
+    assert before_the_loop(capsys.readouterr().out)[-2:] == [
+        "Connectors:",
+        "  notes needs a sign-in: lamplighter connectors sign-in notes",
+    ]
+    assert bench.is_dir()
+
+
+def test_a_folder_with_no_file_named_as_a_server_sets_none_up(
+    tmp_path: Path, bench: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    saved(tmp_path, made_up_day().events)
+    folder = tmp_path / "own" / "connectors"
+    folder.mkdir(parents=True)
+    (folder / "Bad Name.toml").write_text(HTTP_FILE)
+    argv = ["--config", settings(tmp_path), "report", "--day", "2026-11-26"]
+    assert main(argv, secrets=FakeSecrets({})) == 0
+    assert before_the_loop(capsys.readouterr().out)[-1] == "Memory: none"
+    assert bench.is_dir()
+
+
+def before_the_loop(out: str) -> list[str]:
+    """Give the report's lines before the loop's section, which always ends it."""
+    lines = out.splitlines()
+    return lines[: lines.index("Loop:")]
+
+
+def connector_report(
+    events: list[Event], states: list[str] | None
+) -> list[str] | Failure:
+    return asyncio.run(
+        day_lines(
+            ListedLog(events),
+            InMemoryMemoryStore(),
+            InMemoryJobLedger(),
+            "2026-11-26",
+            None,
+            states,
+        )
+    )
+
+
+def one_connector_call() -> list[Event]:
+    log = MadeUpLog()
+    run = log.run()
+    run.start()
+    call = tool_call("c1", "notes__list_notes")
+    run.request()
+    reply = run.reply(call, reason="tool_calls")
+    run.result(call, cause=reply.event_id)
+    run.end()
+    return log.events
+
+
+def test_the_connectors_section_is_left_out_with_no_server_and_no_call() -> None:
+    lines = connector_report(made_up_day().events, None)
+    assert not isinstance(lines, Failure)
+    assert lines[-1] == "Memory: none"
+    assert not any(line.startswith("Connectors") for line in lines)
+
+
+def test_a_server_that_needs_nothing_says_none() -> None:
+    lines = connector_report(made_up_day().events, [])
+    assert not isinstance(lines, Failure)
+    assert lines[-1] == "Connectors: none"
+
+
+def test_the_day_s_calls_are_shown_with_no_server_set_up_now() -> None:
+    lines = connector_report(one_connector_call(), None)
+    assert not isinstance(lines, Failure)
+    assert lines[-2:] == ["Connectors:", "  notes calls: done 1"]
+
+
+def test_the_servers_that_need_you_come_before_the_day_s_calls() -> None:
+    lines = connector_report(one_connector_call(), ["notes needs a sign-in: made up"])
+    assert not isinstance(lines, Failure)
+    assert lines[-3:] == [
+        "Connectors:",
+        "  notes needs a sign-in: made up",
+        "  notes calls: done 1",
+    ]
+
+
 def test_the_report_says_no_more_once_a_label_of_the_week_is_kept(
     tmp_path: Path, bench: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -413,7 +529,9 @@ def test_the_report_reads_the_whole_log_however_long() -> None:
     events = runs_log(300)
     log = ListedLog(events)
     lines = asyncio.run(
-        day_lines(log, InMemoryMemoryStore(), InMemoryJobLedger(), "2026-11-26", None)
+        day_lines(
+            log, InMemoryMemoryStore(), InMemoryJobLedger(), "2026-11-26", None, None
+        )
     )
 
     assert len(events) > 1_000

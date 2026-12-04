@@ -132,7 +132,7 @@ def test_an_argument_that_is_not_listed_passes_when_the_schema_allows_more() -> 
     assert problems(schema, {"anything": [1, 2]}) == ()
 
 
-def test_a_whole_schema_of_the_nine_keywords_is_understood() -> None:
+def test_a_whole_schema_of_the_checked_keywords_is_understood() -> None:
     assert unsupported(SHELL) == ()
 
 
@@ -144,13 +144,43 @@ def test_a_whole_schema_of_the_nine_keywords_is_understood() -> None:
             ("p.pattern",),
         ),
         ({"type": "object", "oneOf": []}, ("oneOf",)),
+        ({"type": "object", "anyOf": []}, ("anyOf",)),
         (
-            {"type": "object", "properties": {"l": {"type": "array", "items": {}}}},
-            ("l.items",),
+            {"type": "object", "properties": {"l": {"items": {"format": "uri"}}}},
+            ("l.items.format",),
         ),
         (
-            {"type": "object", "properties": {"t": {"type": ["string", "null"]}}},
+            {"type": "object", "properties": {"l": {"items": [{"type": "string"}]}}},
+            ("l.items as written",),
+        ),
+        (
+            {"type": "object", "properties": {"t": {"type": ["string", "string"]}}},
             ("t.type as written",),
+        ),
+        (
+            {"type": "object", "properties": {"t": {"type": ["string", "text"]}}},
+            ("t.type as written",),
+        ),
+        ({"type": "object", "properties": {"t": {"type": []}}}, ("t.type as written",)),
+        (
+            {"type": "object", "properties": {"l": {"minItems": -1}}},
+            ("l.minItems as written",),
+        ),
+        (
+            {"type": "object", "properties": {"d": {"deprecated": "yes"}}},
+            ("d.deprecated as written",),
+        ),
+        (
+            {"type": "object", "properties": {"h": {"x-mcp-header": 7}}},
+            ("h.x-mcp-header as written",),
+        ),
+        (
+            {"type": "object", "properties": {"e": {"examples": "made-up"}}},
+            ("e.examples as written",),
+        ),
+        (
+            {"type": "object", "properties": {"c": {"$comment": 7}}},
+            ("c.$comment as written",),
         ),
         (
             {"type": "object", "additionalProperties": {}},
@@ -175,3 +205,102 @@ def test_a_description_and_a_title_are_ignored() -> None:
     }
     assert unsupported(schema) == ()
     assert problems(schema, {"c": "ls"}) == ()
+
+
+LISTS: JsonObject = {
+    "type": "object",
+    "properties": {
+        "labels": {
+            "type": "array",
+            "items": {"type": "string", "maxLength": 3},
+            "minItems": 1,
+            "maxItems": 2,
+        },
+        "rows": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {"n": {"type": "integer"}},
+                "required": ["n"],
+            },
+        },
+        "note": {"type": ["string", "null"]},
+    },
+}
+
+
+@pytest.mark.parametrize(
+    ("arguments", "found"),
+    [
+        ({"labels": ["a", "bc"], "note": None, "rows": [{"n": 1}]}, ()),
+        ({"note": "made-up"}, ()),
+        ({"labels": []}, ("labels: must have at least 1 items",)),
+        ({"labels": ["a", "b", "c"]}, ("labels: must have at most 2 items",)),
+        ({"labels": ["a", 2]}, ("labels[1]: must be a string, not an integer",)),
+        ({"labels": ["long"]}, ("labels[0]: must have at most 3 characters",)),
+        ({"rows": [{"n": 1}, {}]}, ("rows[1].n: is required",)),
+        ({"labels": "a"}, ("labels: must be an array, not a string",)),
+        ({"note": 3}, ("note: must be a string or null, not an integer",)),
+    ],
+)
+def test_a_list_has_each_item_checked_and_a_type_list_takes_any_of_its_types(
+    arguments: JsonObject, found: tuple[str, ...]
+) -> None:
+    assert unsupported(LISTS) == ()
+    assert problems(LISTS, arguments) == found
+
+
+def test_the_keywords_that_assert_nothing_are_passed_over() -> None:
+    schema: JsonObject = {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$comment": "Made-up.",
+        "properties": {
+            "owner": {
+                "type": "string",
+                "default": "made-up",
+                "examples": ["made-up-org"],
+                "deprecated": False,
+                "x-mcp-header": "Owner",
+            }
+        },
+    }
+    assert unsupported(schema) == ()
+    # A default is the server's to use: a call that leaves the argument out
+    # passes, and one that sends another value is still checked.
+    assert problems(schema, {}) == ()
+    assert problems(schema, {"owner": 7}) == (
+        "owner: must be a string, not an integer",
+    )
+
+
+ROWS: JsonObject = {
+    "type": "object",
+    "properties": {
+        "rows": {"type": "array", "items": {"type": "object", "required": ["a"]}}
+    },
+}
+
+
+@pytest.mark.parametrize(
+    ("count", "last"),
+    [
+        (20, "rows[19].a: is required"),
+        (21, "and 1 more problem"),
+        (16_000, "and 15,980 more problems"),
+    ],
+)
+def test_past_twenty_problems_one_sentence_counts_the_rest(
+    count: int, last: str
+) -> None:
+    empty: JsonObject = {}
+    found = problems(ROWS, {"rows": [empty] * count})
+    assert len(found) == min(count, 21)
+    assert found[0] == "rows[0].a: is required"
+    assert found[-1] == last
+
+
+def test_a_long_name_the_model_made_up_is_cut_in_its_sentence() -> None:
+    schema: JsonObject = {"type": "object", "additionalProperties": False}
+    found = problems(schema, {"x" * 100_000: 1})
+    assert found == (f"{'x' * 64}...: is not an argument of this tool",)

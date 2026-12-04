@@ -1,0 +1,45 @@
+{
+  "reads": {
+    "slack_search_channels": {
+      "answer": {
+        "channels": [
+          {
+            "id": "C-finance",
+            "name": "finance"
+          }
+        ]
+      }
+    },
+    "slack_search_public_and_private": {
+      "answer": {
+        "messages": [
+          {
+            "user": "Made-up Accounts",
+            "ts": "1781600000.000100",
+            "text": "INV-20417 (Northwind) was paid in full on 2 June 2026 by bank transfer.",
+            "channel": {
+              "id": "C-finance",
+              "name": "finance"
+            }
+          }
+        ]
+      }
+    },
+    "slack_read_channel": {
+      "by": [
+        "channel_id"
+      ],
+      "answers": {
+        "C-finance": {
+          "messages": [
+            {
+              "user": "Made-up Accounts",
+              "ts": "1781600000.000100",
+              "text": "INV-20417 (Northwind) was paid in full on 2 June 2026 by bank transfer."
+            }
+          ]
+        }
+      }
+    }
+  }
+}

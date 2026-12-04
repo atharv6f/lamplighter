@@ -1,0 +1,30 @@
+{
+  "reads": {
+    "list_calendars": {
+      "answer": {
+        "calendars": [
+          {
+            "id": "primary",
+            "summary": "Made-up calendar",
+            "timeZone": "UTC"
+          }
+        ]
+      }
+    },
+    "list_events": {
+      "answer": {
+        "events": []
+      }
+    },
+    "suggest_time": {
+      "answer": {
+        "free": [
+          {
+            "start": "2026-06-18T15:00:00Z",
+            "end": "2026-06-18T15:45:00Z"
+          }
+        ]
+      }
+    }
+  }
+}

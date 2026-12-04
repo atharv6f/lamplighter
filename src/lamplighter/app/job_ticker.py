@@ -10,12 +10,12 @@ import hashlib
 import logging
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from lamplighter.adapters.drive import replace_flushed
-from lamplighter.app.chat import Tooling, run_spec
+from lamplighter.app.chat import Connectors, Tooling, run_spec
 from lamplighter.app.check_parts import CHECKS_FOLDER
 from lamplighter.app.config import Config
 from lamplighter.app.config_record import config_record
@@ -30,9 +30,11 @@ from lamplighter.core import (
     first_reading,
     job_inbound,
     job_of,
+    narrowed_sets,
     next_reading,
     repair_inbound,
     run_is_open,
+    server_of,
     settle,
     tick,
 )
@@ -63,9 +65,20 @@ PROBLEM_NOTICE = (
     "jobs.toml has a problem, so the last good version stays in force."
     " lamplighter jobs check on the Mac shows it."
 )
-# Why a job's occurrence was not run, as its notice ends.
-LOCAL_MODEL_DOWN = "the local model is not answering."
-CHECK_MISSING = "its check {check} is not in the checks folder, or cannot be read."
+# The words of each refusal's notice, after "not run, because".
+LOCAL_MODEL_DOWN = "the local model is not answering"
+NOT_OFFERED = "which no reviewed server offers now: lamplighter connectors list"
+NEEDS_SIGN_IN = "needs you to sign in again"
+HELD_BACK = "is held back until you review it"
+CHECK_MISSING = "its check {check} is not in the checks folder, or cannot be read"
+# Every reason a job is refused before it starts, each told by its own notice.
+REFUSAL_REASONS = (
+    "check_missing",
+    "local_model_down",
+    "connector_missing",
+    "connector_held_back",
+    "sign_in_needed",
+)
 _log = logging.getLogger(__name__)
 
 
@@ -78,7 +91,9 @@ class JobParts:
     config a private job would run on now, one of which it needs. `tell`
     sends a service notice to Telegram, and `wake` wakes the worker and the
     sender once a tick has put work in. `rehearse(row)` puts the rehearsal
-    of an occurrence whose run starts, when one is wanted.
+    of an occurrence whose run starts, when one is wanted. `connectors`
+    gives the connectors the service's chats hold now, none until its
+    tools are built.
     """
 
     folder: Path
@@ -92,6 +107,7 @@ class JobParts:
     tell: Callable[[str], Awaitable[None]]
     wake: Callable[[], None]
     rehearse: Callable[[OccurrenceRow], Awaitable[Failure | None]]
+    connectors: Callable[[], Connectors] = Connectors
 
 
 class JobTicker:
@@ -254,23 +270,22 @@ class JobTicker:
         told = await self._refusal_told(row)
         if isinstance(told, Failure):
             return told
-        if told:
+        if told is not None:
             # A kill came between the notice and the move: finish the
-            # refusal, even if the model has come up or the check come back
-            # since.
-            return await self._move_refused(row, _refusal_reason(row))
+            # refusal it told, even if the model has come up or the check
+            # come back since.
+            return await self._move_refused(row, told)
         # A missing check is said first: it stays missing however long
-        # you wait, while the local model may come back.
+        # you wait, while the local model or a connector may come back.
         missing = _missing_check(row, job)
         if missing is not None:
-            ending = CHECK_MISSING.format(check=missing)
-            return await self._refuse(row, ending, "check_missing")
-        if job.private:
-            answers = await self._local_model_answers()
-            if isinstance(answers, Failure):
-                return answers
-            if not answers:
-                return await self._refuse(row, LOCAL_MODEL_DOWN, "local_model_down")
+            why = CHECK_MISSING.format(check=missing)
+            return await self._refuse(row, "check_missing", why)
+        refusal = await self._refusal(job)
+        if isinstance(refusal, Failure):
+            return refusal
+        if refusal is not None:
+            return await self._refuse(row, *refusal)
         # The rehearsal goes in before the brief, so a kill between them
         # puts it again with the brief at the next tick.
         rehearsed = await parts.rehearse(row)
@@ -278,6 +293,55 @@ class JobTicker:
             return rehearsed
         accepted = await parts.inbox.accept(job_inbound(row))
         return accepted if isinstance(accepted, Failure) else None
+
+    async def _refusal(self, job: ScheduledJob) -> tuple[str, str] | Failure | None:
+        # The reason a job may not start now, and the words that say why.
+        if job.private:
+            answers = await self._local_model_answers()
+            if isinstance(answers, Failure):
+                return answers
+            if not answers:
+                return "local_model_down", LOCAL_MODEL_DOWN
+        if not job.connector_tools:
+            return None
+        connectors = self._parts.connectors()
+        offered = {tool for each in connectors.sets for tool in each.tools}
+        missing = [tool for tool in job.connector_tools if tool not in offered]
+        if missing:
+            return "connector_missing", f"it names {', '.join(missing)}, {NOT_OFFERED}"
+        # A server whose tools changed refuses every call until you review
+        # it, so a run would only fail at each one.
+        named = {server_of(tool) for tool in job.connector_tools}
+        held = sorted(named & connectors.held_back.servers())
+        if held:
+            review = f"lamplighter connectors review {held[0]}"
+            return "connector_held_back", f"{held[0]} {HELD_BACK}: {review}"
+        return await self._sign_in_refusal(job, connectors)
+
+    async def _sign_in_refusal(
+        self, job: ScheduledJob, connectors: Connectors
+    ) -> tuple[str, str] | None:
+        # Each sign-in must hold through the run: its own seconds from now,
+        # as the run settings cap them, and one wait for your yes, which
+        # its seconds do not count. A run that waits on several questions
+        # may outlast that, and a call then that finds the sign-in ended
+        # says so in its result. One the service could not reach now may
+        # answer by the call, so the job starts; only one that needs you
+        # stops it.
+        broker = connectors.broker
+        if broker is None:
+            return None
+        seconds = min(job.max_seconds, self._parts.limits.max_seconds)
+        wait = timedelta(seconds=seconds, hours=job.wait_hours)
+        until = self._parts.clock.now() + wait
+        servers = sorted({server_of(tool) for tool in job.connector_tools})
+        for server in (each for each in servers if each in connectors.signed_in):
+            report = await broker.ensure_fresh(server, until)
+            if report.state == "needs_user":
+                return "sign_in_needed", (
+                    f"{server} {NEEDS_SIGN_IN}: lamplighter connectors sign-in {server}"
+                )
+        return None
 
     async def _local_model_answers(self) -> bool | Failure:
         checks = await self._parts.local_models()
@@ -288,16 +352,25 @@ class JobTicker:
                 return True
         return False
 
-    async def _refusal_told(self, row: OccurrenceRow) -> bool | Failure:
+    async def _refusal_told(self, row: OccurrenceRow) -> str | None | Failure:
+        # The reason of the refusal already told for this row, if one was.
+        # Each reason has its own notice id, so the id alone says which.
         session_id = row.session_id or ""
         rows = await self._parts.outbox.rows_of(session_id)
         if isinstance(rows, Failure):
             return rows
-        notice_id = job_notice_out_id(session_id, row.key)
-        return any(found.out_id == notice_id for found in rows)
+        ids = {out.out_id for out in rows}
+        return next(
+            (
+                reason
+                for reason in REFUSAL_REASONS
+                if job_notice_out_id(session_id, row.key, reason) in ids
+            ),
+            None,
+        )
 
     async def _refuse(
-        self, row: OccurrenceRow, ending: str, reason: str
+        self, row: OccurrenceRow, reason: str, why: str
     ) -> Failure | None:
         # The notice goes in before the move, so a kill between them sends
         # it once, and the next tick finds it and only moves the row.
@@ -305,10 +378,10 @@ class JobTicker:
         job, zone = job_of(row)
         due = _local_minute(row.due_at, zone.key)
         notice = Outbound(
-            out_id=job_notice_out_id(row.session_id or "", row.key),
+            out_id=job_notice_out_id(row.session_id or "", row.key, reason),
             session_id=row.session_id or "",
             kind="notice",
-            text=f"Job {job.id}, due {due}: not run, because {ending}",
+            text=f"Job {job.id}, due {due}: not run, because {why}.",
         )
         queued = await parts.outbox.enqueue(notice)
         if isinstance(queued, Failure):
@@ -366,13 +439,6 @@ def _missing_check(row: OccurrenceRow, job: ScheduledJob) -> str | None:
     return None
 
 
-def _refusal_reason(row: OccurrenceRow) -> str:
-    # Read from the row, so a refusal a kill cut off is finished with its
-    # own reason. A missing check wins, as it does in `_start`.
-    missing = MISSING_CHECK in (row.check_hash, row.wake_hash)
-    return "check_missing" if missing else "local_model_down"
-
-
 def _local_minute(at: str, zone: str) -> str:
     return datetime.fromisoformat(at).astimezone(ZoneInfo(zone)).strftime("%H:%M")
 
@@ -426,6 +492,12 @@ def job_spec(
     job = job_of(row)[0]
     private = job.private or session_private
     each = private_tooling if private else tooling
+    # A job runs with no one watching, so it is granted only the connector
+    # tools it names, with their sets loaded from the start: it never has
+    # the chat's whole grant, nor a load to make.
+    sets = narrowed_sets(each.connectors.sets, job.connector_tools)
+    granted = Connectors(sets=sets, preloaded=tuple(one.name for one in sets))
+    each = dataclasses.replace(each, connectors=granted)
     settings = job_settings(config, row)
     check = _check_of(row, job)
     spec = run_spec(settings, each, code_revision, private, check, MAX_REPAIRS)

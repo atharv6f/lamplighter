@@ -85,7 +85,9 @@ def _entry(
         description=f"A made-up tool, {name}.",
         arguments_schema=_schema(properties, required),
     )
-    return ToolEntry(spec, action_class, WORLD_CAP, taints, outward, outside)
+    # Its tools stand in for built-in ones, so their flags copy a built-in
+    # tool's: one is seen by others exactly when it is outward.
+    return ToolEntry(spec, action_class, WORLD_CAP, taints, outward, outside, outward)
 
 
 _ENTRIES = (

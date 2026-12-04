@@ -7,7 +7,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from lamplighter.adapters import heartbeat_ping
+from lamplighter.adapters import FakeSecrets, heartbeat_ping
 from lamplighter.adapters.heartbeat_ping import (
     PING_NAME,
     HeartbeatPing,
@@ -176,13 +176,27 @@ def test_the_service_watches_phoenix_only_at_an_address_on_this_mac(
 ) -> None:
     config = service_config(short_tmp)
     built = service_parts(
-        config, place_of(config), None, None, None, NO_SECRETS, FakeClock()
+        config,
+        place_of(config),
+        None,
+        FakeSecrets({}),
+        None,
+        None,
+        NO_SECRETS,
+        FakeClock(),
     )
     assert isinstance(built.phoenix, PhoenixHealth)
     traces = dataclasses.replace(config.traces, phoenix_url="https://example.com")
     elsewhere = dataclasses.replace(config, traces=traces)
     built = service_parts(
-        elsewhere, place_of(config), None, None, None, NO_SECRETS, FakeClock()
+        elsewhere,
+        place_of(config),
+        None,
+        FakeSecrets({}),
+        None,
+        None,
+        NO_SECRETS,
+        FakeClock(),
     )
     assert built.phoenix is None
 

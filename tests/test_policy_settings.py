@@ -267,7 +267,7 @@ def test_a_star_as_the_last_word_is_taken() -> None:
 
 def entry(name: str, action_class: Any) -> ToolEntry:
     spec = ToolSpec(name=name, description="d", arguments_schema={"type": "object"})
-    return ToolEntry(spec, action_class, 30_000, False, False, False)
+    return ToolEntry(spec, action_class, 30_000, False, False, False, False)
 
 
 ENTRIES = {
@@ -284,6 +284,26 @@ def test_a_rule_for_a_tool_that_is_not_listed_is_refused() -> None:
     with pytest.raises(ValueError) as raised:
         check_rules(rules, ENTRIES)
     assert str(raised.value) == "policy.rules[2] (typo): shel is not a listed tool"
+
+
+def test_a_connector_tool_s_rule_passes_unlisted_and_is_checked_listed() -> None:
+    # A private chat lists no connector, and a review can take a row away,
+    # so the same settings must still start the chat.
+    rules = (Rule(id="notes", decision="deny", tool="notes__add_note"),)
+    check_rules(rules, ENTRIES)
+    wrong = (
+        Rule(id="never", decision="deny", tool="notes__add_note", action_class="read"),
+    )
+    listed = {
+        **ENTRIES,
+        "notes__add_note": entry("notes__add_note", "reversible_write"),
+    }
+    with pytest.raises(ValueError) as raised:
+        check_rules(wrong, listed)
+    assert str(raised.value) == (
+        "policy.rules[1] (never): notes__add_note has the class reversible_write, not"
+        " read, so the rule never matches"
+    )
 
 
 def test_a_rule_whose_tool_has_another_class_is_refused() -> None:

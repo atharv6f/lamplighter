@@ -27,6 +27,7 @@ FETCH = ToolEntry(
     taints=True,
     outward=True,
     outside=True,
+    seen_by_others=True,
 )
 
 

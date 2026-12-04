@@ -15,6 +15,7 @@ from lamplighter.adapters.anthropic.errors import (
     may_retry,
 )
 from lamplighter.adapters.anthropic.request import (
+    front_of,
     render_count_request,
     render_request,
 )
@@ -115,14 +116,19 @@ class AnthropicModel:
             yield ErrorEvent(failure=problem, model_reported=None, skipped=0)
             return
         deadline = self._clock.monotonic() + request.deadline_ms / 1000
-        body = render_request(self._profile.model, self._as_sent(request))
+        sent = self._as_sent(request)
+        body, front = (
+            render_request(self._profile.model, sent),
+            front_of(self._profile.model, sent),
+        )
         attempt = 0
         while True:
             refused = None
             # When the caller closes this stream part way, the attempt must be
             # closed with it. Left alone, its connection would stay open until
             # the garbage collector found it.
-            async with contextlib.aclosing(self._attempt(body, deadline)) as events:
+            attempt_events = self._attempt(body, front, deadline)
+            async with contextlib.aclosing(attempt_events) as events:
                 async for event in events:
                     if isinstance(event, _Refused):
                         refused = event
@@ -181,14 +187,14 @@ class AnthropicModel:
         return wait if self._clock.monotonic() + wait < deadline else None
 
     async def _attempt(
-        self, body: bytes, deadline: float
+        self, body: bytes, front: str, deadline: float
     ) -> AsyncGenerator[ModelEvent | _Refused]:
         """Make one HTTP call and yield its events, or one _Refused and nothing else."""
         response = await self._open(_MESSAGES_URL, body, deadline)
         if isinstance(response, _Refused):
             yield response
             return
-        reader, assembler = SseReader(), ReplyAssembler()
+        reader, assembler = SseReader(), ReplyAssembler(front)
         chunks = response.aiter_bytes()
         usage: UsageEvent | None = None
         gave_content = False

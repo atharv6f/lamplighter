@@ -428,6 +428,14 @@ class _Store:
             return Failure("needs_user", "none", f"No made-up item {name}.", "t")
         return self.held[name]
 
+    def put(self, name: str, value: Secret) -> None | Failure:
+        self.held[name] = value
+        return None
+
+    def remove(self, name: str) -> None | Failure:
+        self.held.pop(name, None)
+        return None
+
 
 def test_the_trial_reads_your_key_and_its_own_bot_and_ping() -> None:
     key, your_bot = Secret("anthropic", "made-up"), Secret("telegram", "made-up")
@@ -442,6 +450,19 @@ def test_the_trial_reads_your_key_and_its_own_bot_and_ping() -> None:
     assert own.asked == ["telegram", "heartbeat"]
     missing = secrets.get("other")
     assert isinstance(missing, Failure) and missing.kind == "needs_user"
+
+
+def test_the_trial_saves_and_removes_a_secret_where_it_reads_it() -> None:
+    key, token = Secret("anthropic", "made-up"), Secret("github", "made-up")
+    yours, own = _Store({}), _Store({})
+    secrets = TrialSecrets(yours, own)
+    assert secrets.put("anthropic", key) is None
+    assert secrets.put("github", token) is None
+    assert yours.held == {"anthropic": key}
+    assert own.held == {"github": token}
+    assert secrets.remove("github") is None
+    assert secrets.remove("anthropic") is None
+    assert yours.held == {} and own.held == {}
 
 
 def test_the_trial_s_bot_and_ping_are_under_a_keychain_service_of_its_own() -> None:

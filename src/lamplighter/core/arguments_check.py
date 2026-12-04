@@ -1,9 +1,11 @@
 """Checks a tool call's arguments against the tool's schema, before anything runs.
 
-Only nine keywords of JSON Schema are known, which is all the tools here
-use. A schema with any other keyword is refused when the process starts,
-so the check never passes a rule it did not read. Nothing is converted: a
-text where a number belongs is a problem, and the sentence says so.
+Twelve keywords of JSON Schema are checked, and eight more that assert
+nothing are passed over. That covers every built-in tool and nearly every
+tool of the connectors' servers. A schema with any other keyword is
+refused before it is used, so the check never passes a rule it did not
+read. Nothing is converted: a text where a number belongs is a problem,
+and the sentence says so.
 """
 
 import json
@@ -13,7 +15,7 @@ from typing import cast
 from lamplighter.ports import JsonObject, JsonValue
 
 _TYPES = ("object", "array", "string", "integer", "number", "boolean", "null")
-_KNOWN = frozenset(
+_CHECKED = frozenset(
     {
         "type",
         "properties",
@@ -24,22 +26,49 @@ _KNOWN = frozenset(
         "maximum",
         "minLength",
         "maxLength",
-        "description",
-        "title",
+        "items",
+        "minItems",
+        "maxItems",
     }
 )
+# Keywords that say something to a reader and assert nothing of a value,
+# so the check passes them over. An MCP server's schemas use them, and
+# `x-mcp-header` is MCP's own, naming a header the argument is sent in.
+_NOTES = frozenset(
+    {
+        "description",
+        "title",
+        "default",
+        "examples",
+        "deprecated",
+        "$schema",
+        "$comment",
+        "x-mcp-header",
+    }
+)
+_KNOWN = _CHECKED | _NOTES
 _TOP = "the arguments"
+# The sentences go back to the model in its next request. A list of
+# thousands of bad items would give thousands of them, and a long name the
+# model made up would be copied whole, so both are bounded.
+_MOST_PROBLEMS = 20
+_MOST_NAME_CHARS = 64
 
 
 def problems(schema: JsonObject, arguments: JsonObject) -> tuple[str, ...]:
     """Give one short sentence for each way the arguments break the schema.
 
-    An empty answer means they fit. The schema must be one that
-    `unsupported` finds nothing in.
+    An empty answer means they fit. Past 20 sentences, the 21st says how
+    many more there were. The schema must be one that `unsupported` finds
+    nothing in.
     """
     found: list[str] = []
     _check(schema, arguments, _TOP, found)
-    return tuple(found)
+    if len(found) <= _MOST_PROBLEMS:
+        return tuple(found)
+    more = len(found) - _MOST_PROBLEMS
+    said = "1 more problem" if more == 1 else f"{more:,} more problems"
+    return (*found[:_MOST_PROBLEMS], f"and {said}")
 
 
 def unsupported(schema: JsonObject) -> tuple[str, ...]:
@@ -69,13 +98,16 @@ def _known_parts(schema: JsonObject, where: str, found: list[str]) -> None:
                 _known_parts(inner, f"{where}{name}.", found)
             else:
                 found.append(f"{where}properties.{name} as written")
+    items = schema.get("items")
+    if isinstance(items, dict):
+        _known_parts(items, f"{where}items.", found)
 
 
 def _well_formed(keyword: str, value: JsonValue) -> bool:  # noqa: C901
     # One branch per keyword keeps each shape next to its name.
     if keyword == "type":
-        return isinstance(value, str) and value in _TYPES
-    if keyword == "properties":
+        return _type_names(value) is not None
+    if keyword in ("properties", "items"):
         return isinstance(value, dict)
     if keyword == "required":
         return isinstance(value, list) and all(isinstance(n, str) for n in value)
@@ -85,21 +117,46 @@ def _well_formed(keyword: str, value: JsonValue) -> bool:  # noqa: C901
         return isinstance(value, list) and bool(value)
     if keyword in ("minimum", "maximum"):
         return _is_number(value)
-    if keyword in ("minLength", "maxLength"):
+    if keyword in ("minLength", "maxLength", "minItems", "maxItems"):
         return type(value) is int and value >= 0
+    return _well_formed_note(keyword, value)
+
+
+def _well_formed_note(keyword: str, value: JsonValue) -> bool:
+    if keyword == "default":
+        return True
+    if keyword == "examples":
+        return isinstance(value, list)
+    if keyword == "deprecated":
+        return isinstance(value, bool)
     return isinstance(value, str)
 
 
+def _type_names(value: JsonValue) -> tuple[str, ...] | None:
+    # A type is one name, or a list of different names any one of which fits.
+    names = [value] if isinstance(value, str) else value
+    if not isinstance(names, list) or not names:
+        return None
+    if not all(isinstance(name, str) and name in _TYPES for name in names):
+        return None
+    if len(set(cast(list[str], names))) != len(names):
+        return None
+    return tuple(cast(list[str], names))
+
+
 def _check(schema: JsonObject, value: JsonValue, where: str, found: list[str]) -> None:
-    wanted = schema.get("type")
-    if isinstance(wanted, str) and not _is_type(value, wanted):
-        found.append(f"{where}: must be {_named(wanted)}, not {_kind_of(value)}")
+    wanted = _type_names(schema.get("type", []))
+    if wanted is not None and not any(_is_type(value, name) for name in wanted):
+        named = " or ".join(_named(name) for name in wanted)
+        found.append(f"{where}: must be {named}, not {_kind_of(value)}")
         return
     _check_enum(schema, value, where, found)
     _check_bounds(schema, value, where, found)
     _check_lengths(schema, value, where, found)
     if isinstance(value, dict):
         _check_object(schema, value, where, found)
+    elif isinstance(value, list):
+        _check_items(schema, value, where, found)
 
 
 def _check_enum(
@@ -153,7 +210,26 @@ def _check_object(
         if isinstance(inner, dict):
             _check(inner, given, _inside(where, name), found)
         elif closed:
-            found.append(f"{_inside(where, name)}: is not an argument of this tool")
+            shown = (
+                name
+                if len(name) <= _MOST_NAME_CHARS
+                else f"{name[:_MOST_NAME_CHARS]}..."
+            )
+            found.append(f"{_inside(where, shown)}: is not an argument of this tool")
+
+
+def _check_items(
+    schema: JsonObject, value: Sequence[JsonValue], where: str, found: list[str]
+) -> None:
+    fewest, most = schema.get("minItems"), schema.get("maxItems")
+    if type(fewest) is int and len(value) < fewest:
+        found.append(f"{where}: must have at least {fewest} items")
+    if type(most) is int and len(value) > most:
+        found.append(f"{where}: must have at most {most} items")
+    items = schema.get("items")
+    if isinstance(items, dict):
+        for place, item in enumerate(value):
+            _check(items, item, f"{where}[{place}]", found)
 
 
 def _inside(where: str, name: str) -> str:

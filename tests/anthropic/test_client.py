@@ -7,6 +7,7 @@ import pytest
 
 from lamplighter.adapters import ScriptedReply
 from lamplighter.adapters.anthropic.request import (
+    front_of,
     render_count_request,
     render_request,
 )
@@ -21,6 +22,7 @@ from lamplighter.ports import (
     StopEvent,
     TextEvent,
     TextPart,
+    ToolResultPart,
     Usage,
     UsageEvent,
 )
@@ -39,10 +41,12 @@ from tests.anthropic.wire_text import (
     error,
     message_end,
     message_start,
+    own_reasoning,
     part_events,
     stream_body,
 )
 from tests.fake_clock import FakeClock
+from tests.model_samples import TOOL, TOOL_CALL
 from tests.streams import collect, count
 
 USAGE = Usage(input_uncached=120, cache_read=0, cache_write=0, output=40)
@@ -608,3 +612,29 @@ def test_a_count_that_never_comes_is_cut_off_at_the_deadline() -> None:
     failure = the_failure(count(client_for(server), ask(deadline_ms=30)))
     assert failure.kind == "timeout"
     assert body.closed
+
+
+def test_reasoning_goes_back_while_the_tools_stay_and_not_after_they_change() -> None:
+    thought = ScriptedReply(
+        parts=(own_reasoning("unused"), TOOL_CALL), reason="tool_calls", usage=USAGE
+    )
+    server = FakeServer(reply(stream_body(thought)), reply(GOOD), reply(GOOD))
+    client = client_for(server)
+    first = fold_reply(collect(client, ask()))
+    assert first.message.parts == (own_reasoning(front_of(MODEL, ask())), TOOL_CALL)
+
+    result = ToolResultPart(call_id=TOOL_CALL.id, text="milk", is_error=False)
+    follow_up = dataclasses.replace(
+        ask(),
+        messages=(
+            *ask().messages,
+            first.message,
+            Message(role="user", parts=(result,)),
+        ),
+    )
+    collect(client, follow_up)
+    collect(client, dataclasses.replace(follow_up, tools=(TOOL,)))
+    same_tools, more_tools = server.requests[1].content, server.requests[2].content
+    assert b'"type":"thinking"' in same_tools
+    assert b'"type":"thinking"' not in more_tools
+    assert b'"type":"tool_use"' in more_tools

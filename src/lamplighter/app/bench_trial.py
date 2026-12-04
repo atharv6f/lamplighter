@@ -15,9 +15,25 @@ from pathlib import Path
 
 from lamplighter.adapters.builtin_tools import LoadableSkill, ToolSettings
 from lamplighter.adapters.container import AsRoot, ContainerExecutor
-from lamplighter.app.chat import Stores, Tooling, check_schemas, listed, run_spec
+from lamplighter.app.bench_connectors import (
+    BenchFakes,
+    TrialLinks,
+    state_path,
+    trial_servers,
+)
+from lamplighter.app.box_copy import copy_into_box
+from lamplighter.app.chat import (
+    Connectors,
+    Stores,
+    Tooling,
+    check_schemas,
+    fitted_spec,
+    listed,
+    run_spec,
+)
 from lamplighter.app.config import Config, load_config, read_place
 from lamplighter.app.config_record import config_from_record, record_of
+from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.work_bounds import out_of_bounds
@@ -40,12 +56,14 @@ from lamplighter.core import (
     RunSummary,
     TurnEnd,
     Waiting,
+    granted_sets,
     run_summary,
     run_turn,
 )
 from lamplighter.ports import (
     BlobStore,
     Clock,
+    ConnectorServer,
     Executor,
     Failure,
     IdSource,
@@ -71,7 +89,8 @@ class TrialRequest:
     above it. The run set stops starting trials once the records in its job
     folder add up to `budget_micro_dollars`. The two planned values are
     what the run set was planned with, and a trial on anything else does
-    not count.
+    not count. `task_folder` is the task's own folder: a `connectors`
+    folder in it holds the made-up data of each service the task uses.
     """
 
     instruction: str
@@ -84,6 +103,7 @@ class TrialRequest:
     budget_micro_dollars: int
     planned_portable_id: str
     planned_revision: str
+    task_folder: Path
 
 
 @dataclass(frozen=True)
@@ -104,7 +124,9 @@ class TrialParts:
 
     `code_revision` is the code this process loaded, worked out once.
     `protected` are the bench's own paths no change in a trial may touch:
-    its ledger file and its run sets folder.
+    its ledger file and its run sets folder. `fakes` are the bench's
+    made-up connector servers, and `links` reaches the servers of a trial,
+    each run from its own folder under the path it is given.
     """
 
     clock: Clock
@@ -117,6 +139,8 @@ class TrialParts:
     ]
     models: Callable[[Config], ModelSet]
     protected: tuple[str, ...]
+    fakes: BenchFakes
+    links: Callable[[tuple[ConnectorServer, ...], Path], TrialLinks]
 
 
 @dataclass(frozen=True)
@@ -182,15 +206,20 @@ def trial_config(request: TrialRequest) -> Config:
 
 
 def spent(job_folder: Path) -> int:
-    """Add up the cost of the trial records already in a job folder.
+    """Add up the least that the trials already in a job folder spent.
 
-    A record that cannot be read, or whose cost is not known, adds nothing.
+    A record adds what its replies with a price cost, even when another of
+    its replies had none, so one failed call does not hide a trial's spend.
+    A record written before that was kept adds its cost, or nothing when the
+    cost is not known. A record that cannot be read adds nothing.
     """
     total = 0
     for found in sorted(job_folder.glob(f"*/harness/{RECORD}")):
         record = read_record(found.read_text(encoding="utf-8", errors="replace"))
-        if record is not None and record.micro_dollars is not None:
-            total += record.micro_dollars
+        if record is None:
+            continue
+        least = record.least_micro_dollars
+        total += least if least is not None else record.micro_dollars or 0
     return total
 
 
@@ -214,20 +243,28 @@ async def _with_built(
     built: _Built,
     began: float,
 ) -> TrialRecord:
-    chat_spec = run_spec(config, built.tooling, parts.code_revision, private=False)
-    # The trial's own store is the store of this run.
-    store = str(request.trial_folder / "harness" / "store")
-    spec = dataclasses.replace(
-        chat_spec,
-        kind="trial",
-        protected=(*chat_spec.protected, *parts.protected, store),
+    harness = request.trial_folder / "harness"
+    cap = config.tools.output_cap_chars
+    servers = trial_servers(parts.fakes, request.task_folder, harness, cap)
+    if isinstance(servers, str):
+        stopped = _stopped(parts, config, None, "harness_failure", began)
+        return dataclasses.replace(stopped, run_detail=servers)
+    links = parts.links(servers, harness / "connectors" / "homes") if servers else None
+    built = dataclasses.replace(
+        built, tooling=_with_servers(built.tooling, servers, links)
     )
+    spec = _trial_spec(parts, config, built.tooling, harness)
     if not await built.executor.mark():
         return _stopped(parts, config, spec, "executor_unavailable", began)
     planned = (request.planned_portable_id, request.planned_revision)
     if (spec.portable_config_id, parts.code_revision) != planned:
         return _stopped(parts, config, spec, "config_mismatch", began)
-    ended = await _one_run(parts, request, spec, built)
+    ended = await _connected_run(parts, request, spec, built, links)
+    if isinstance(ended, str):
+        # A made-up server that does not answer is the bench's fault, as a
+        # container that does not start is.
+        stopped = _stopped(parts, config, spec, "harness_failure", began)
+        return dataclasses.replace(stopped, run_detail=ended)
     swept = await built.executor.sweep()
     events = await built.store.stores.log.read(SESSION, 0)
     summary = None if isinstance(events, Failure) else run_summary(events)
@@ -240,27 +277,104 @@ async def _with_built(
     )
     # Measured after the sweep, so that nothing is still writing, and only
     # while the trial still counts.
-    left = (
-        out_of_bounds(Path(config.tools.work_dir))
-        if infra_reason(ends) is None
-        else None
-    )
-    exported = await built.store.export(
-        SESSION, request.trial_folder / "harness" / "export"
-    )
+    counts = infra_reason(ends) is None
+    left = out_of_bounds(Path(config.tools.work_dir)) if counts else None
+    # The check reads what each server kept, so it goes into the box after
+    # the bounds, which are the agent's alone.
+    copied = _copied_states(servers, harness, request) if counts else None
+    exported = await built.store.export(SESSION, harness / "export")
+    # A copy this process cannot make fails the trial as an export that
+    # does not land. One the agent's box refused is the agent's doing: the
+    # trial counts, the check finds nothing, and the bounds name it.
+    unwritten = copied if isinstance(copied, Failure) else None
     reason = infra_reason(
-        dataclasses.replace(ends, exported=not isinstance(exported, Failure))
+        dataclasses.replace(
+            ends, exported=not isinstance(exported, Failure) and unwritten is None
+        )
     )
-    return _record(
+    record = _record(
         parts,
         config,
         spec,
         summary,
         reason,
-        left if reason is None else None,
+        _bound(left, copied) if reason is None else None,
         None if isinstance(exported, Failure) else exported,
         began,
     )
+    if unwritten is None:
+        return record
+    return dataclasses.replace(record, run_detail=unwritten.message)
+
+
+def _bound(
+    left: BoundWord | None, copied: BoundWord | Failure | None
+) -> BoundWord | None:
+    # The bounds measured before the copy come first: they say what the
+    # agent did. A box the copy could not write in is the next word.
+    if left is not None or isinstance(copied, Failure):
+        return left
+    return copied
+
+
+def _trial_spec(
+    parts: TrialParts, config: Config, tooling: Tooling, harness: Path
+) -> RunSpec:
+    # A set too large to load is left out, as a chat leaves it out.
+    chat_spec, _ = fitted_spec(
+        run_spec(config, tooling, parts.code_revision, private=False), tooling.tools
+    )
+    # The trial's own store is the store of this run.
+    store = str(harness / "store")
+    return dataclasses.replace(
+        chat_spec,
+        kind="trial",
+        protected=(*chat_spec.protected, *parts.protected, store),
+    )
+
+
+def _with_servers(
+    tooling: Tooling, servers: tuple[ConnectorServer, ...], links: TrialLinks | None
+) -> Tooling:
+    if links is None:
+        return tooling
+    # The run is granted every row of the task's servers, as a chat is.
+    return dataclasses.replace(
+        tooling,
+        tools=JoinedTools(tooling.tools, links.tools),
+        connectors=Connectors(sets=granted_sets(servers)),
+    )
+
+
+async def _connected_run(
+    parts: TrialParts,
+    request: TrialRequest,
+    spec: RunSpec,
+    built: _Built,
+    links: TrialLinks | None,
+) -> TurnEnd | str | None:
+    # Each server's session is open, with its tools checked, before the run
+    # starts, and every server's process has ended once it is over.
+    if links is None:
+        return await _one_run(parts, request, spec, built)
+    try:
+        refused = await links.ready()
+        if refused is not None:
+            return refused
+        return await _one_run(parts, request, spec, built)
+    finally:
+        await links.close()
+
+
+def _copied_states(
+    servers: tuple[ConnectorServer, ...], harness: Path, request: TrialRequest
+) -> BoundWord | Failure | None:
+    if not servers:
+        return None
+    states = {
+        f"{server.name}.json": state_path(harness, server.name) for server in servers
+    }
+    return copy_into_box(states, request.trial_folder / "box", ".connectors")
 
 
 async def _one_run(
@@ -347,6 +461,7 @@ def _record(
         tool_calls=0 if summary is None else summary.tool_calls,
         tokens=tokens,
         micro_dollars=0 if summary is None else summary.micro_dollars,
+        least_micro_dollars=0 if summary is None else summary.least_micro_dollars,
         ms=int((parts.clock.monotonic() - began) * 1000),
         exported_events=exported_events,
     )

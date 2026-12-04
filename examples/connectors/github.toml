@@ -1,0 +1,143 @@
+# GitHub, through GitHub's own `github-mcp-server`, run on your Mac. Copy
+# this file to ~/.config/lamplighter/connectors/github.toml, then follow the
+# README's steps for GitHub: install the release, put its SHA-256 below,
+# review it, and sign in with a fine-grained token.
+v = 1
+
+[server]
+transport = "stdio"
+command = [
+  "/usr/local/bin/github-mcp-server",
+  "stdio",
+  "--toolsets=context,repos,pull_requests,issues",
+]
+# Replace with the output of: shasum -a 256 /usr/local/bin/github-mcp-server
+command_sha256 = "0000000000000000000000000000000000000000000000000000000000000000"
+token_env = "GITHUB_PERSONAL_ACCESS_TOKEN"
+
+[server.sign_in]
+kind = "static"
+expires = true
+
+[[set]]
+name = "review"
+about = "Read pull requests, and leave a pending review you submit yourself."
+
+[[set]]
+name = "code"
+about = "Read branches and commits, push to a branch, and open pull requests."
+
+[[set]]
+name = "issues"
+about = "Read issues and search pull requests."
+
+[[tool]]
+name = "pull_request_read"
+set = "review"
+class = "read"
+seen_by_others = false
+
+[[tool]]
+name = "get_file_contents"
+set = "review"
+class = "read"
+seen_by_others = false
+
+[[tool]]
+name = "list_pull_requests"
+set = "review"
+class = "read"
+seen_by_others = false
+
+[[tool]]
+name = "get_me"
+set = "review"
+class = "read"
+seen_by_others = false
+
+# A pending review is seen by nobody but you until it is submitted.
+[[tool]]
+name = "review_draft"
+server_tool = "pull_request_review_write"
+set = "review"
+class = "compensable"
+seen_by_others = false
+fixed = { method = "create" }
+drop = ["event", "threadId"]
+target = ["owner", "repo", "pullNumber"]
+undo = { tool = "pull_request_review_write", fixed = { method = "delete_pending" }, from_arguments = { owner = "owner", repo = "repo", pullNumber = "pullNumber" }, note = "removes whatever review is pending on this pull request when you undo, every comment in it included, yours too" }
+
+# A comment goes into your latest pending review, which may hold your own
+# comments too, and the server has no tool that deletes one comment. So a
+# comment is not undone by itself: undoing the review removes them all.
+[[tool]]
+name = "review_comment"
+server_tool = "add_comment_to_pending_review"
+set = "review"
+class = "irreversible"
+seen_by_others = false
+target = ["owner", "repo", "pullNumber"]
+
+[[tool]]
+name = "review_submit"
+server_tool = "pull_request_review_write"
+set = "review"
+class = "external_message"
+fixed = { method = "submit_pending" }
+drop = ["threadId", "commitID"]
+target = ["owner", "repo", "pullNumber"]
+
+[[tool]]
+name = "list_branches"
+set = "code"
+class = "read"
+seen_by_others = false
+
+[[tool]]
+name = "list_commits"
+set = "code"
+class = "read"
+seen_by_others = false
+
+[[tool]]
+name = "get_commit"
+set = "code"
+class = "read"
+seen_by_others = false
+
+# The server has no tool that deletes a branch or takes back a commit.
+[[tool]]
+name = "create_branch"
+set = "code"
+class = "irreversible"
+target = ["owner", "repo", "branch"]
+
+[[tool]]
+name = "push_files"
+set = "code"
+class = "irreversible"
+target = ["owner", "repo", "branch"]
+
+[[tool]]
+name = "create_pull_request"
+set = "code"
+class = "external_message"
+target = ["owner", "repo"]
+
+[[tool]]
+name = "issue_read"
+set = "issues"
+class = "read"
+seen_by_others = false
+
+[[tool]]
+name = "list_issues"
+set = "issues"
+class = "read"
+seen_by_others = false
+
+[[tool]]
+name = "search_pull_requests"
+set = "issues"
+class = "read"
+seen_by_others = false

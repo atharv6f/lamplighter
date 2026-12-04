@@ -97,6 +97,7 @@ def crash_action(session_id: str, reply_seq: int) -> Action:
         effect_key=effect_key(session_id, reply_seq, 0, 0),
         action_hash="a" * 64,
         outward=False,
+        seen_by_others=False,
     )
 
 
