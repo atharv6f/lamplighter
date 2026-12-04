@@ -153,6 +153,7 @@ def changed(**fields: object) -> str:
         changed(steps=-1),
         changed(steps=True),
         changed(micro_dollars=-5),
+        changed(least_micro_dollars=-5),
         changed(tokens={"uncached": 1, "read": 1, "written": 1}),
         changed(v=2),
         changed(made_up=1),
@@ -173,6 +174,16 @@ def test_a_record_kept_before_the_models_were_named_reads_with_none_named() -> N
     del plain["models_called"]
     del plain["escalated"]
     assert read_record(json.dumps(plain)) == RECORD
+
+
+def test_the_least_a_trial_spent_reads_back_and_is_none_when_not_kept() -> None:
+    least = dataclasses.replace(RECORD, micro_dollars=None, least_micro_dollars=7)
+    assert read_record(record_text(least)) == least
+    plain = json.loads(record_text(least))
+    del plain["least_micro_dollars"]
+    assert read_record(json.dumps(plain)) == dataclasses.replace(
+        least, least_micro_dollars=None
+    )
 
 
 def test_the_models_asked_and_an_escalation_read_back() -> None:

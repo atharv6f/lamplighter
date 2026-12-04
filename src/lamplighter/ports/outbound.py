@@ -5,7 +5,7 @@ from typing import Literal
 
 # Why a question is answered only by typing its code, not by a press: the
 # change cannot be undone, the session has read text from outside, or the
-# change sets up a job that runs on its own.
+# change sets up a job or a skill that outlasts the session.
 type CodeReason = Literal["cannot_undo", "outside_text", "standing_change"]
 
 

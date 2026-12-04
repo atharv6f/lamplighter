@@ -38,6 +38,7 @@ from lamplighter.adapters.socket_terminal import (
     read_peer_uid,
 )
 from lamplighter.app.chat import NOT_A_ROOT, PRIVATE_LINE
+from lamplighter.app.config import Instance
 from lamplighter.app.safe_mode import SAFE_NOTICE
 from lamplighter.app.terminal_link import (
     ATTACHED_ELSEWHERE,
@@ -46,6 +47,7 @@ from lamplighter.app.terminal_link import (
     OTHER_VERSION,
     LinkParts,
     TerminalLink,
+    other_version,
 )
 from lamplighter.core import OpenQuestions, RunningSessions, SessionChannels
 from lamplighter.core.event_types import SESSION_STARTED
@@ -129,6 +131,7 @@ class Served:
 
     folder: Path
     refusing: str | None = None
+    instance: Instance = "main"
     peer_uid: int = field(default_factory=os.getuid)
     # Its sleeps wait until a test moves it, as the bounds of a write do.
     clock: WaitingClock = field(default_factory=WaitingClock)
@@ -177,6 +180,7 @@ class Served:
                 discard=self._discard,
                 copy_for=self._copy_for,
                 default_branches={"shop": "main"},
+                instance=self.instance,
             )
         )
         self.terminals = SocketTerminals(
@@ -969,3 +973,23 @@ def test_in_safe_mode_an_undo_is_refused(short_tmp: Path) -> None:
 
     scene(served, play())
     assert served.undo_asks == []
+
+
+def test_a_chat_of_another_version_is_told_how_to_update_the_trial(
+    short_tmp: Path,
+) -> None:
+    served = Served(short_tmp, instance="trial")
+    hello: Frame = {"v": 0, "type": "hello", "session": None, "private": False}
+    told = other_version("trial")
+    assert told == (
+        "The service runs a different version of this program. Run lamplighter"
+        " service update, then lamplighter --config"
+        " ~/lamplighter-service/trial.toml service restart."
+    )
+
+    async def play() -> None:
+        chat = await connect(served)
+        await chat.write(hello)
+        assert await chat.read() == {"type": "refused", "text": told}
+
+    scene(served, play())

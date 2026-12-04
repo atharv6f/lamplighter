@@ -27,6 +27,7 @@ from lamplighter.core.connector_grant import (
 from lamplighter.core.context_settings import ContextSettings
 from lamplighter.core.conversation_routing import RouteDeps
 from lamplighter.core.cost import Prices, cost_micro_dollars
+from lamplighter.core.counted import counted
 from lamplighter.core.day_report import DayReport
 from lamplighter.core.day_tally import DailyCaps
 from lamplighter.core.delivery import deliver_due
@@ -62,9 +63,12 @@ from lamplighter.core.intake import (
     take,
 )
 from lamplighter.core.job_runs import (
+    MAX_REPAIRS,
+    Repair,
     Settled,
     job_inbound,
     job_of,
+    repair_inbound,
     result_waiting_line,
     run_is_open,
     settle,
@@ -116,6 +120,7 @@ from lamplighter.core.memory_settings import MemorySettings
 from lamplighter.core.memory_source import source_lines
 from lamplighter.core.memory_text import normal
 from lamplighter.core.memory_tools import memory_specs, with_memory
+from lamplighter.core.model_choice import route_for
 from lamplighter.core.observers import (
     ModelCallEnded,
     ModelCallStarted,
@@ -179,7 +184,7 @@ from lamplighter.core.run_configs import (
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_ending import TurnEnd
 from lamplighter.core.run_spans import SPAN_LAYOUT
-from lamplighter.core.run_spec import RunSettings, RunSpec
+from lamplighter.core.run_spec import CLAIMS_REF, RunSettings, RunSpec, WakePages
 from lamplighter.core.run_summary import RunSummary, run_summary
 from lamplighter.core.run_tools import run_tools
 from lamplighter.core.run_turn import run_turn
@@ -194,6 +199,7 @@ from lamplighter.core.session_front import session_front
 from lamplighter.core.session_lanes import CHAT_LANE, CODE_LANE, Lane, SessionLanes
 from lamplighter.core.session_privacy import session_is_private
 from lamplighter.core.session_roots import SessionRoots
+from lamplighter.core.shadow_actions import WantedAction, wanted_actions
 from lamplighter.core.shadow_report import (
     SHADOW_BUDGET,
     Rehearsal,
@@ -367,6 +373,9 @@ __all__ = [
     "job_inbound",
     "result_waiting_line",
     "run_is_open",
+    "MAX_REPAIRS",
+    "Repair",
+    "repair_inbound",
     "settle",
     "NO_JOBS",
     "JobsReading",
@@ -416,6 +425,8 @@ __all__ = [
     "RunSettings",
     "RunSpec",
     "GrantedSet",
+    "WakePages",
+    "CLAIMS_REF",
     "RunningSessions",
     "ToolCallEnded",
     "ToolCallStarted",
@@ -426,6 +437,7 @@ __all__ = [
     "UnfinishedSession",
     "UnfinishedWork",
     "cost_micro_dollars",
+    "counted",
     "deliver_due",
     "drive",
     "fold_reply",
@@ -440,6 +452,7 @@ __all__ = [
     "rebuild_messages",
     "session_is_private",
     "asked_workspace",
+    "route_for",
     "run_intake",
     "in_protected",
     "run_turn",
@@ -503,4 +516,6 @@ __all__ = [
     "narrowed_sets",
     "server_of",
     "sets_too_large",
+    "WantedAction",
+    "wanted_actions",
 ]

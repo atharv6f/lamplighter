@@ -1,4 +1,4 @@
-"""The config ids: one hash over the thirteen parts of a run, and one without its place.
+"""The config ids: one hash over the parts of a run, and one without its place.
 
 Each pinned value was checked by running sha256sum on the saved JSON text.
 """
@@ -7,6 +7,7 @@ import dataclasses
 from dataclasses import dataclass
 
 from lamplighter.core import (
+    CLAIMS_REF,
     ContextSettings,
     GrantedSet,
     MemorySettings,
@@ -19,7 +20,7 @@ from lamplighter.core import (
     SubRunSettings,
     config_id,
 )
-from lamplighter.ports import JsonObject, ModelProfile, ToolEntry, ToolSpec
+from lamplighter.ports import CheckRef, JsonObject, ModelProfile, ToolEntry, ToolSpec
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,10 +133,10 @@ MEMORY = MemorySettings(
 )
 SUB_RUNS = SubRunSettings(max_per_run=4)
 OFFERED = ("explore",)
-# Worked out once from the saved JSON text of the thirteen, with no connector
+# Worked out once from the saved JSON text of the parts, with no connector
 # sets, checked by running sha256sum on that text, and pinned here, so a
 # change to how the id is made shows up as a change to this value.
-PINNED = "ba8cddb31cb563bf7f26ab80eb3e2565a219433c6308787b8f5aa5f08f89d855"
+PINNED = "1a692333c2a335ccee974956c9e59f484b9072b561b38888519da686da55c258"
 
 
 def made(
@@ -154,6 +155,8 @@ def made(
     preloaded_sets: tuple[str, ...] = (),
     sub_runs: SubRunSettings = SUB_RUNS,
     offered: tuple[str, ...] = OFFERED,
+    check: CheckRef = CLAIMS_REF,
+    max_repairs: int = 0,
 ) -> str:
     return config_id(
         models,
@@ -171,6 +174,8 @@ def made(
         preloaded_sets,
         sub_runs,
         offered,
+        check,
+        max_repairs,
     )
 
 
@@ -288,7 +293,7 @@ def sets_changed() -> list[tuple[GrantedSet, ...]]:
     ]
 
 
-def test_a_change_to_any_of_the_thirteen_gives_another_id() -> None:
+def test_a_change_to_any_part_gives_another_id() -> None:
     changed = [
         *(made(models=models) for models in models_changed()),
         *(made(routes=routes) for routes in routes_changed()),
@@ -322,6 +327,10 @@ def test_a_change_to_any_of_the_thirteen_gives_another_id() -> None:
         made(offered=("explore", "read_pages")),
         *(made(connector_sets=sets) for sets in sets_changed()),
         made(connector_sets=(NOTES,), preloaded_sets=("notes",)),
+        made(check=CheckRef("notes-tidy", "a" * 64)),
+        made(check=CheckRef("notes-tidy", "b" * 64)),
+        made(check=CheckRef("csv-total", "a" * 64)),
+        made(max_repairs=2),
     ]
     assert made() not in changed
     assert len(set(changed)) == len(changed)

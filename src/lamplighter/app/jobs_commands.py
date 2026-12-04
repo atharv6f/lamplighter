@@ -6,7 +6,7 @@ from typing import TextIO
 from zoneinfo import ZoneInfo
 
 from lamplighter.app.job_ticker import JOBS_FILE, LAST_GOOD_FILE, NOT_OFFERED
-from lamplighter.core import first_reading, next_after
+from lamplighter.core import counted, first_reading, next_after
 from lamplighter.ports import (
     Failure,
     JobLedger,
@@ -55,7 +55,7 @@ def jobs_check(
             line = f"connector_tools names {names}, {NOT_OFFERED}"
             print(f'jobs.toml: job "{job.id}": {line}.', file=out)
             return 1
-    print(f"jobs.toml is valid: {len(found.jobs)} jobs.", file=out)
+    print(f"jobs.toml is valid: {counted(len(found.jobs), 'job')}.", file=out)
     return 0
 
 
@@ -124,7 +124,7 @@ def _row_lines(jobs: JobsFile | None, rows: tuple[OccurrenceRow, ...]) -> list[s
         return ["The ledger has no rows yet."]
     # With no jobs in force there is no zone to show the times in.
     zone = ZoneInfo(jobs.zone) if jobs is not None else ZoneInfo("UTC")
-    lines = [f"The last {len(rows)} rows of the ledger, newest first:"]
+    lines = [f"The last {counted(len(rows), 'row')} of the ledger, newest first:"]
     for row in rows:
         due = datetime.fromisoformat(row.due_at).astimezone(zone)
         why = f": {row.reason}" if row.reason else ""

@@ -46,7 +46,11 @@ _MODEL_OUTAGES: dict[str, InfraReason] = {
 
 # The fields added to the record after its first form, as a record of that
 # form reads.
-_ADDED: dict[str, JsonValue] = {"models_called": [], "escalated": False}
+_ADDED: dict[str, JsonValue] = {
+    "models_called": [],
+    "escalated": False,
+    "least_micro_dollars": None,
+}
 # A run ended by a reply the adapter's end checks refused, such as one with
 # call markup in its text, is the agent's fail: a server that garbles calls
 # must lower its config's pass rate, not leave the trial out as an outage.
@@ -71,7 +75,8 @@ class TrialRecord:
     were built. `infra_reason` is set exactly when `gradable` is false, and
     `left_out_of_bounds` only ever on a gradable trial. `models_called` and
     `escalated` are the run summary's; a record written before they were
-    kept reads as no model named and no escalation.
+    kept reads as no model named and no escalation. So is
+    `least_micro_dollars`, which reads as None from such a record.
     """
 
     portable_config_id: str | None
@@ -94,6 +99,7 @@ class TrialRecord:
     exported_events: int | None
     models_called: tuple[str, ...] = ()
     escalated: bool = False
+    least_micro_dollars: int | None = None
     v: int = 1
 
 
@@ -160,6 +166,7 @@ def read_record(text: str) -> TrialRecord | None:
         record.tool_calls,
         record.ms,
         record.micro_dollars or 0,
+        record.least_micro_dollars or 0,
         record.exported_events or 0,
         *(record.tokens.uncached, record.tokens.read),
         *(record.tokens.written, record.tokens.output),

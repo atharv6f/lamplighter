@@ -290,3 +290,14 @@ def test_a_removed_file_and_a_like_named_table_are_their_own_surfaces() -> None:
     assert changed_surfaces(old, table) == {("settings", "tools")}
     no_skill = {k: v for k, v in old.items() if not k.startswith("skills/")}
     assert changed_surfaces(old, no_skill) == {("skill", "read-first")}
+
+
+def test_a_draft_at_another_revision_than_the_service_s_stores_nothing(
+    kit: Trying,
+) -> None:
+    kit.service_at = lambda: "9" * 40
+    kit.set_setting("max_steps", 2)
+    rows, configs = kit.rows(), stored(kit)
+    assert drafted(kit) == 1
+    assert kit.said().startswith("The bench must run at the service's code revision.")
+    assert (kit.rows(), stored(kit)) == (rows, configs)

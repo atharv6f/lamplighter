@@ -23,7 +23,7 @@ from lamplighter.ports import (
 from tests.footer_kit import passed, passed_in_copy
 from tests.loop_kit import Loop, in_memory, in_order
 from tests.model_by_request import ModelByRequest
-from tests.run_history import MODEL_NAME, History, inbound, stop
+from tests.run_history import CLAIMS_CHECK, MODEL_NAME, History, inbound, stop
 from tests.service_kit import (
     ended,
     sent_starting,
@@ -136,14 +136,21 @@ def coding_run_left_open(made: Service) -> None:
     root = History("sess-a")
     root.add("session_started", {"channel": "telegram", "conversation": "c"})
     root.run_id = "run-1"
-    asked = {"config_id": "c", "trigger": "message", "asked": to_plain(ASK)}
+    asked = {
+        "config_id": "c",
+        "trigger": "message",
+        "attempt": 0,
+        "check": CLAIMS_CHECK,
+        "asked": to_plain(ASK),
+    }
     root.add("run_started", asked)
     root.said("Add a discount.", "n1")
     seed(made.loop, root.events)
     child = History("c-made-up")
     child.add("session_started", {"channel": "sub_run", "parent": to_plain(ORIGIN)})
     child.run_id = "run-c"
-    child.add("run_started", {"config_id": "c", "trigger": "sub_run"})
+    started = {"config_id": "c", "trigger": "sub_run", "attempt": 0}
+    child.add("run_started", {**started, "check": CLAIMS_CHECK})
     seed(made.loop, child.events)
 
 
@@ -466,7 +473,13 @@ def test_an_unsettled_change_of_an_ended_coding_run_is_the_coding_lane_s(
     root = History("sess-a")
     root.add("session_started", {"channel": "telegram", "conversation": "c"})
     root.run_id = "run-1"
-    asked = {"config_id": "c", "trigger": "message", "asked": to_plain(ASK)}
+    asked = {
+        "config_id": "c",
+        "trigger": "message",
+        "attempt": 0,
+        "check": CLAIMS_CHECK,
+        "asked": to_plain(ASK),
+    }
     root.add("run_started", asked)
     root.said("Add a discount.", "n1")
     root.end()

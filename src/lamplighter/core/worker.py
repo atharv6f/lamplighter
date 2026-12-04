@@ -475,8 +475,9 @@ class Worker:
             # A turn finishes a pending undo before anything else.
             self._undoing.discard(session_id)
             self._coding.after_turn(session_id, turned)
-        if isinstance(turned, TurnEnd):
-            # Its run is over, so its due time places nothing any more.
+        if isinstance(turned, TurnEnd) or turned is None:
+            # Its run is over, or none was left to run, as when a wake test
+            # found nothing new: its due time places nothing any more.
             self._due.pop(session_id, None)
         return await self._after(session_id, turned)
 

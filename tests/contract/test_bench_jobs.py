@@ -20,6 +20,7 @@ from lamplighter.adapters.in_memory import FakeBenchJobs
 from lamplighter.ports import BenchJobs, Failure, Job, RunnerAgentSpec, TrialFacts
 from tests.container_kit import IMAGE
 from tests.harbor_kit import (
+    TASK_FOLDER,
     agents_up,
     child_run,
     harbor_paths,
@@ -40,6 +41,7 @@ def made_up_job(attempts: int = 2) -> Job:
         concurrent_trials=2,
         network=False,
         agent=ORACLE,
+        task_folder=TASK_FOLDER,
     )
 
 
@@ -207,6 +209,8 @@ def test_another_job_on_a_run_set_is_a_conflict(kind: Kind) -> None:
         dataclasses.replace(job, attempts=3),
         dataclasses.replace(job, tasks=("count-the-lines",)),
         dataclasses.replace(job, network=True),
+        # A tier's task of the same name is another task.
+        dataclasses.replace(job, task_folder="bench/tiers/hard"),
     ):
         answer = run(kind.jobs.run(other))
         assert isinstance(answer, Failure), other

@@ -43,7 +43,14 @@ from lamplighter.app.bench_trial import (
 from lamplighter.app.chat import Tooling, chat, run_spec
 from lamplighter.app.config import Config, load_config
 from lamplighter.app.config_record import config_record
-from lamplighter.app.main import builtin_tooling, chat_parts, trial_parts, trial_store
+from lamplighter.app.main import (
+    bench_fakes,
+    bench_links,
+    builtin_tooling,
+    chat_parts,
+    trial_parts,
+    trial_store,
+)
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.work_bounds import MOST_DEPTH, MOST_ENTRIES, MOST_STATED_BYTES
 from lamplighter.bench import Tokens, TrialRecord, read_record, record_text
@@ -183,6 +190,9 @@ class Trial:
             (self.folder / "box" / made).mkdir(parents=True)
         self.export_fails = False
         self.closed: list[str] = []
+        # The task's own folder, with no connectors unless a test adds them.
+        self.task = tmp_path / "task"
+        self.task.mkdir()
 
     @property
     def work(self) -> Path:
@@ -200,6 +210,7 @@ class Trial:
             budget_micro_dollars=BUDGET,
             planned_portable_id="",
             planned_revision=REVISION,
+            task_folder=self.task,
         )
         made = dataclasses.replace(made, **changes)  # type: ignore[arg-type]
         if not made.planned_portable_id:
@@ -252,6 +263,8 @@ class Trial:
                 {entry.name: model for entry in config.models}, {}, close
             ),
             protected=("/made-up/bench/ledger.jsonl", "/made-up/bench/run_sets"),
+            fakes=bench_fakes(),
+            links=bench_links,
         )
 
     def _noted(self, made: TrialStore):  # noqa: ANN202 - the export's own type
@@ -360,6 +373,19 @@ def test_the_records_numbers_are_the_runs_summary(tmp_path: Path) -> None:
     )
     assert record.micro_dollars == summary.micro_dollars
     assert record.micro_dollars is not None and record.micro_dollars > 0
+    assert record.least_micro_dollars == summary.least_micro_dollars
+    assert record.least_micro_dollars == record.micro_dollars
+
+
+def test_a_failed_call_keeps_what_the_run_spent_before_it(tmp_path: Path) -> None:
+    # The outage has no price, so the run's cost is not known, but the reply
+    # before it was billed: the record keeps that for the money stop.
+    trial = Trial(tmp_path)
+    record = trial.run(playing(SHELL, ScriptedBreak((), OUTAGE)))
+    summary = run_summary(saved_events(trial))
+    assert summary is not None and summary.least_micro_dollars > 0
+    assert record.micro_dollars is None
+    assert record.least_micro_dollars == summary.least_micro_dollars
 
 
 def test_the_one_message_comes_from_the_bench(tmp_path: Path) -> None:
@@ -427,6 +453,23 @@ def test_a_run_set_at_its_budget_makes_no_model_call(tmp_path: Path) -> None:
     assert (record.gradable, record.infra_reason) == (False, "budget_reached")
     assert model.requests == [] and trial.happened == []
     assert record.portable_config_id is None and record.micro_dollars == 0
+    assert record.least_micro_dollars == 0
+
+
+def test_a_trial_whose_cost_is_unknown_still_counts_what_it_spent(
+    tmp_path: Path,
+) -> None:
+    # One failed call left the other trial's cost unknown, but its priced
+    # replies were still billed, and the money stop counts them.
+    trial = Trial(tmp_path)
+    other = trial.job / "trial-b" / "harness"
+    other.mkdir(parents=True)
+    spent = dataclasses.replace(SPENT, micro_dollars=None, least_micro_dollars=BUDGET)
+    (other / RECORD).write_text(record_text(spent))
+    model = playing(DONE)
+    record = trial.run(model)
+    assert (record.gradable, record.infra_reason) == (False, "budget_reached")
+    assert model.requests == []
 
 
 def test_a_store_that_does_not_open_is_infra_with_its_reason_kept(

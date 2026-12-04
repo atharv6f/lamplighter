@@ -18,6 +18,7 @@ from lamplighter.ports import (
     UsageEvent,
 )
 from tests.anthropic.wire_text import (
+    FRONT,
     MODEL,
     OWN_REASONING,
     PING,
@@ -135,11 +136,11 @@ def test_tool_arguments_that_are_not_an_object_are_kept_as_text() -> None:
     assert call.parse_error == "not a JSON object"
 
 
-def test_reasoning_is_given_whole_with_the_block_exactly_as_it_came() -> None:
+def test_reasoning_keeps_its_block_as_it_came_and_the_front_of_its_request() -> None:
     events = assemble(stream_body(REPLY))
     reasoning = [e for e in events if isinstance(e, ReasoningEvent)]
     assert reasoning == [ReasoningEvent(index=0, part=OWN_REASONING)]
-    assert reasoning[0].part.opaque == SIGNED
+    assert reasoning[0].part.opaque == {"block": SIGNED, "front": FRONT}
 
 
 def test_reasoning_text_is_kept_when_the_server_sends_it() -> None:
@@ -157,9 +158,12 @@ def test_reasoning_text_is_kept_when_the_server_sends_it() -> None:
         text="First, the list.",
         made_by="anthropic",
         opaque={
-            "type": "thinking",
-            "thinking": "First, the list.",
-            "signature": "c2ln",
+            "block": {
+                "type": "thinking",
+                "thinking": "First, the list.",
+                "signature": "c2ln",
+            },
+            "front": FRONT,
         },
     )
 
@@ -168,7 +172,10 @@ def test_hidden_reasoning_is_given_as_it_came() -> None:
     hidden = {"type": "redacted_thinking", "data": "aGlkZGVu"}
     events = assemble(message_start() + block_start(0, hidden) + block_stop(0))
     assert events[0] == ReasoningEvent(
-        index=0, part=ReasoningPart(text="", made_by="anthropic", opaque=hidden)
+        index=0,
+        part=ReasoningPart(
+            text="", made_by="anthropic", opaque={"block": hidden, "front": FRONT}
+        ),
     )
 
 
@@ -191,6 +198,28 @@ def test_stop_reasons_become_five_words_and_the_own_word_is_kept(
     end = assemble(message_start() + message_end(wire_reason, 3))[-1]
     assert isinstance(end, StopEvent)
     assert (end.reason, end.provider_reason) == (reason, wire_reason)
+
+
+def test_a_refusal_keeps_its_category_beside_the_own_word() -> None:
+    details = {"type": "refusal", "category": "made_up_category"}
+    delta = {"stop_reason": "refusal", "stop_sequence": None, "stop_details": details}
+    data = {"type": "message_delta", "delta": delta, "usage": {"output_tokens": 0}}
+    ending = sse("message_delta", data) + sse("message_stop", {"type": "message_stop"})
+    end = assemble(message_start() + ending)[-1]
+    assert isinstance(end, StopEvent)
+    assert (end.reason, end.provider_reason) == (
+        "refused",
+        "refusal (made_up_category)",
+    )
+
+
+def test_a_refusal_with_no_category_keeps_the_own_word_alone() -> None:
+    details = {"type": "refusal", "category": None}
+    delta = {"stop_reason": "refusal", "stop_sequence": None, "stop_details": details}
+    data = {"type": "message_delta", "delta": delta, "usage": {"output_tokens": 0}}
+    ending = sse("message_delta", data) + sse("message_stop", {"type": "message_stop"})
+    end = assemble(message_start() + ending)[-1]
+    assert isinstance(end, StopEvent) and end.provider_reason == "refusal"
 
 
 def test_input_counts_come_from_the_first_event_and_output_from_the_last() -> None:

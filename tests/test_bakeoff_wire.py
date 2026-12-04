@@ -54,8 +54,19 @@ USAGE: dict[str, object] = {
 type Handler = Callable[[httpx.Request], Coroutine[None, None, httpx.Response]]
 
 
+def json_only(handler: Handler) -> Handler:
+    """The server, refusing a body that does not say it is JSON, as vLLM's does."""
+
+    async def handle(request: httpx.Request) -> httpx.Response:
+        if request.headers.get("content-type") != "application/json":
+            return httpx.Response(400, text="Only 'application/json' is allowed")
+        return await handler(request)
+
+    return handle
+
+
 def wire(handler: Handler, clock: TickingClock | None = None) -> Wire:
-    http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    http = httpx.AsyncClient(transport=httpx.MockTransport(json_only(handler)))
     return Wire(http, BASE_URL, "made-up-local", clock or TickingClock())
 
 
@@ -76,7 +87,7 @@ def test_the_times_are_of_the_first_and_last_event_with_a_delta() -> None:
         delta(reasoning_content="Thinking."),
         delta(content="The lamp"),
         delta(content=" is lit."),
-        {**USAGE, "timings": {"predicted_per_second": 31.5}},
+        {**USAGE, "timings": {"predicted_n": 40, "predicted_per_second": 31.5}},
     )
     found = asyncio.run(
         wire(handler).streamed([{"role": "user", "content": "Hi."}], 64)
@@ -88,7 +99,7 @@ def test_the_times_are_of_the_first_and_last_event_with_a_delta() -> None:
         last_ms=4 * TICK * 1000,
         prompt_tokens=8_000,
         completion_tokens=40,
-        timings={"predicted_per_second": 31.5},
+        timings={"predicted_n": 40, "predicted_per_second_milli": 31_500},
     )
 
 
@@ -153,7 +164,10 @@ def counting(per_line: int = 20, base: int = 30) -> Handler:
         text = "".join(m["content"] for m in body["messages"])
         tokens = base + per_line * text.count("Line ")
         if body.get("stream"):
-            usage = {"usage": {"prompt_tokens": tokens, "completion_tokens": 512}}
+            usage = {
+                "usage": {"prompt_tokens": tokens, "completion_tokens": 512},
+                "timings": {"prompt_n": tokens, "prompt_ms": 27.688},
+            }
             deltas = (delta(content="The lamp"), delta(content=" is lit."))
             return httpx.Response(200, content=sse(*deltas, usage))
         usage = {"prompt_tokens": tokens, "completion_tokens": 1}

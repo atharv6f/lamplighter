@@ -148,7 +148,7 @@ async def _after_report(
     # Told once, just after the report: a kill before the notice loses it,
     # as it loses any move's.
     if report.body.why is None and not report.body.wait:
-        await parts.tell(ready_notice(rollout.candidate))
+        await parts.tell(ready_notice(rollout.candidate, parts.instance))
         return None
     return await _report_written(parts, rollout, report, rule)
 
@@ -176,7 +176,8 @@ async def _tell_the_wait(
     # fails, or a kill before the row, sends it again at the next tick:
     # you may get it twice, and never a promotion you were not told of.
     promote_after = _wait_ends(parts.clock.now(), rule)
-    notice = wait_notice(rollout.candidate, promote_after.astimezone(parts.zone))
+    promote_at = promote_after.astimezone(parts.zone)
+    notice = wait_notice(rollout.candidate, promote_at, parts.instance)
     if await parts.tell(notice) is not None:
         return None
     body = NoticeBody(

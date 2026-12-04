@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from lamplighter.app.config import Instance
 from lamplighter.core import RolloutRule
 from lamplighter.ports import (
     Clock,
@@ -39,7 +40,8 @@ class RolloutParts:
     read, in which case no rollout moves. `code_revision` is the service's
     own. `tell` sends a service notice to Telegram, and gives the failure
     when Telegram did not take it. `zone` is yours, for the times a
-    notice names.
+    notice names. `instance` is the service's, for the commands a notice
+    tells you to type: a notice the trial sends names the trial's.
     """
 
     rollout: RolloutLedger
@@ -52,6 +54,7 @@ class RolloutParts:
     rule: RolloutRule | Failure
     tell: Callable[[str], Awaitable[Failure | None]]
     zone: ZoneInfo
+    instance: Instance
 
 
 async def append_move(

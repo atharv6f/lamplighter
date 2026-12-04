@@ -34,6 +34,6 @@ jobs:
       - if: steps.paths.outputs.changed == 'yes'
         run: uv sync --locked
       - if: github.event_name == 'pull_request' && steps.paths.outputs.changed == 'yes'
-        run: uv run pytest -q -m sim tests/crash_table --part "${{ matrix.shard }}/4"
+        run: uv run pytest -q -m sim tests/crash_table tests/service_table --part "${{ matrix.shard }}/4"
       - if: github.event_name == 'schedule'
-        run: uv run pytest -q -m crash tests/crash_table --part "${{ steps.part.outputs.nightly }}/28"
+        run: uv run pytest -q -m crash tests/crash_table tests/service_table --part "${{ steps.part.outputs.nightly }}/28"

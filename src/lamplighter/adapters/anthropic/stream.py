@@ -70,15 +70,21 @@ class ReplyAssembler:
     nothing more whatever it is fed.
     """
 
-    def __init__(self) -> None:
-        """Start with nothing received."""
+    def __init__(self, front: str) -> None:
+        """Start with nothing received, for a call whose request has this front.
+
+        `front` is the request's fingerprint from `front_of`, kept on each
+        reasoning part the reply holds.
+        """
         self.finished = False
+        self._front = front
         self._model: str | None = None
         self._skipped = 0
         self._counts = _Counts()
         self._open: dict[int, _OpenBlock] = {}
         self._parts = 0
         self._stop_reason = ""
+        self._refusal_category: str | None = None
 
     def feed(self, event: SseEvent) -> list[ModelEvent]:
         """Take one event of the stream and give the model events it completes."""
@@ -176,14 +182,19 @@ class ReplyAssembler:
             )
             return [ToolCallEvent(index=self._next_part(), part=part)]
         if opened.kind in _REASONING_BLOCKS:
-            part = reasoning_part(opened.block)
+            part = reasoning_part(opened.block, self._front)
             return [ReasoningEvent(index=self._next_part(), part=part)]
         return []
 
     def _on_message_delta(self, data: dict[str, Any]) -> list[ModelEvent]:
-        reason = as_object(data.get("delta")).get("stop_reason")
+        delta = as_object(data.get("delta"))
+        reason = delta.get("stop_reason")
         if isinstance(reason, str):
             self._stop_reason = reason
+        # A refusal may name its category, and only the log can show it.
+        category = object_or_empty(delta.get("stop_details")).get("category")
+        if isinstance(category, str):
+            self._refusal_category = category
         usage = object_or_empty(data.get("usage"))
         self._read_input_counts(usage)
         # Only this event carries the real output count. The first event of a
@@ -223,11 +234,16 @@ class ReplyAssembler:
         self.finished = True
         stop = StopEvent(
             reason=_REASONS.get(self._stop_reason, "other"),
-            provider_reason=self._stop_reason,
+            provider_reason=self._own_word(),
             model_reported=self._model,
             skipped=self._skipped,
         )
         return [*self._usage(), stop]
+
+    def _own_word(self) -> str:
+        if self._refusal_category is None:
+            return self._stop_reason
+        return f"{self._stop_reason} ({self._refusal_category})"
 
     def _usage(self) -> list[ModelEvent]:
         inputs, output = self._counts.inputs, self._counts.output

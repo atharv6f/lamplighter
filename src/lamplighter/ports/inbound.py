@@ -19,6 +19,19 @@ SHADOW_CHANNEL = "shadow"
 
 
 @dataclass(frozen=True, slots=True)
+class RepairOf:
+    """Which repair of a job's occurrence a brief starts, and the verdict it answers.
+
+    `attempt` is 1 for the first repair. `verdict_seq` is the seq, in the
+    occurrence's session, of the `check_verdict` that failed the attempt
+    before it.
+    """
+
+    attempt: int
+    verdict_seq: int
+
+
+@dataclass(frozen=True, slots=True)
 class Sender:
     """Who sent a message, as the channel names them, and whether it is you."""
 
@@ -86,9 +99,10 @@ class Inbound:
     private chat at the terminal. `sub_run` is set on the rows a parent
     run puts for its child: the call that started the child. `workspace`
     is set on the first row of a coding session, and on the row a review's
-    start puts: the copy it works in. A
-    row saved before these existed reads as your own words, answering
-    nothing, not private, no child's and no coding session's.
+    start puts: the copy it works in. `repair` is set only on a job's brief
+    that repairs an attempt whose check failed. A row saved before these
+    existed reads as your own words, answering nothing, not private, no
+    child's, no coding session's and no repair.
     """
 
     channel: str
@@ -108,4 +122,5 @@ class Inbound:
     private: bool = False
     sub_run: SubRunOrigin | None = None
     workspace: WorkspaceAsk | None = None
+    repair: RepairOf | None = None
     v: int = 1

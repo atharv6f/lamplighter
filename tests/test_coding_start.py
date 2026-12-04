@@ -82,7 +82,7 @@ from tests.question_kit import (
     results,
     scene_of,
 )
-from tests.run_history import MODEL_NAME, SPEC, reply_payload
+from tests.run_history import CLAIMS_CHECK, MODEL_NAME, SPEC, reply_payload
 from tests.sub_run_kit import (
     CHILD_TURNS,
     OPEN_SPEC,
@@ -113,6 +113,14 @@ LIMITS = CodingLimits(
 )
 IN_COPY = ScriptedReply((TextPart(text="Done in the copy."),), "end", USAGE)
 PRIVATELY = ScriptedReply((TextPart(text="Done privately."),), "end", USAGE)
+# The start of a run in the copy ASK asks for, as a run saves it now.
+STARTED: JsonObject = {
+    "private": False,
+    "trigger": "message",
+    "attempt": 0,
+    "check": CLAIMS_CHECK,
+    "asked": to_plain(ASK),
+}
 
 
 def wall_of(handle: WorkspaceHandle) -> dict[str, str]:
@@ -441,8 +449,9 @@ def test_a_run_open_at_the_start_holds_its_copy(tmp_path: Path) -> None:
     async def scenario() -> None:
         at = utc_text(made.loop.clock.now())
         started = NewEvent(SESSION_STARTED, 1, {"channel": "telegram"}, at)
-        payload = {"private": False, "asked": to_plain(ASK)}
-        cut_off = NewEvent(RUN_STARTED, 2, payload, at, run_id="r1")
+        cut_off = NewEvent(
+            RUN_STARTED, READ_VERSION[RUN_STARTED], STARTED, at, run_id="r1"
+        )
         saved = await made.loop.log.append("sess-a", (started, cut_off), 0)
         assert not isinstance(saved, Failure), saved
         assert await made.worker.mark_unfinished() is None
@@ -1065,7 +1074,7 @@ def test_a_pending_undo_with_no_message_is_carried_in_the_copy(
     plan = {"sha256": "a" * 64, "size": 1, "media_type": "application/json"}
     shapes: list[tuple[str, JsonObject, str | None]] = [
         (SESSION_STARTED, {"channel": "telegram"}, None),
-        (RUN_STARTED, {"private": False, "asked": to_plain(ASK)}, "r1"),
+        (RUN_STARTED, STARTED, "r1"),
         (RUN_END, {"reason": "done", "detail": ""}, "r1"),
         (UNDO_PLANNED, {"plan": plan, "plan_hash": "b" * 64}, None),
     ]
@@ -1107,7 +1116,7 @@ def test_a_stop_waits_while_a_whole_reply_needs_its_copy(tmp_path: Path) -> None
     whole = TextPart(text="Made-up answer.")
     shapes: list[tuple[str, JsonObject, int | None]] = [
         (SESSION_STARTED, {"channel": "telegram"}, None),
-        (RUN_STARTED, {"private": False, "asked": to_plain(ASK)}, None),
+        (RUN_STARTED, STARTED, None),
         ("model_request", {"deadline_ms": 600_000}, 1),
         ("model_response", reply_payload((whole,), "end", USAGE, None, None), 1),
     ]
@@ -1217,7 +1226,7 @@ def test_a_message_saved_by_a_cut_off_run_is_routed_to_its_own_place(
             run_id="r1",
             event_id=inbound_event_id(row.channel, row.native_id),
         )
-        payload = {"private": False, "asked": to_plain(ASK)}
+        payload = STARTED
         batch = (
             NewEvent(SESSION_STARTED, 1, {"channel": "telegram"}, at),
             NewEvent(

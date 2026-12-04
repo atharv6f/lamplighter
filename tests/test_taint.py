@@ -25,7 +25,7 @@ from tests.question_kit import (
     send,
     with_rules,
 )
-from tests.run_history import SESSION, SPEC, History, call, inbound
+from tests.run_history import CLAIMS_CHECK, SESSION, SPEC, History, call, inbound
 from tests.waiting_clock import JumpingClock
 
 
@@ -62,7 +62,9 @@ def started_in_copy(tainted: object) -> History:
         "config_id": SPEC.config_id,
         "portable_config_id": SPEC.portable_config_id,
         "trigger": "message",
+        "attempt": 0,
         "private": False,
+        "check": CLAIMS_CHECK,
         "workspace": {"workspace_id": "w0123456789abcdef", "tainted": tainted},
     }
     history.add("run_started", started)

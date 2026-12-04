@@ -228,6 +228,16 @@ def test_the_same_text_with_no_tools_offered_is_a_whole_reply(
     assert fold_reply(events).message.parts == (TextPart(text=text),)
 
 
+def test_the_same_text_where_no_call_is_allowed_is_a_whole_reply(
+    dialect: Dialect,
+) -> None:
+    text = 'Summary. <tool_call>{"name": "read_file"}</tool_call>'
+    request = dataclasses.replace(ask(), calls_allowed=False)
+    events = play(dialect, stream_of(chunk({"content": text}), ended()), request)
+    assert isinstance(last(events), StopEvent)
+    assert fold_reply(events).message.parts == (TextPart(text=text),)
+
+
 def test_markup_in_reasoning_is_not_a_fault(dialect: Dialect) -> None:
     field = REASONING_FIELD[dialect]
     body = stream_of(

@@ -23,6 +23,7 @@ from lamplighter.adapters.socket_terminal import (
 )
 from lamplighter.app.chat import NOT_A_ROOT, PRIVATE_LINE
 from lamplighter.app.code_settings import is_branch_name
+from lamplighter.app.config import Instance, command_of
 from lamplighter.app.session_kind import session_kind
 from lamplighter.core import (
     JobSessions,
@@ -51,10 +52,21 @@ from lamplighter.ports import (
     session_workspace_id,
 )
 
-OTHER_VERSION = (
-    "The service runs a different version of this program."
-    " Run lamplighter service update, or stop the service."
-)
+
+def other_version(instance: Instance) -> str:
+    """Give the refusal of a chat whose program is not the service's version.
+
+    The trial shares your clone, so it is updated with your settings and
+    then restarted with its own.
+    """
+    said = "The service runs a different version of this program."
+    if instance == "main":
+        return f"{said} Run lamplighter service update, or stop the service."
+    restart = f"{command_of(instance)} service restart"
+    return f"{said} Run lamplighter service update, then {restart}."
+
+
+OTHER_VERSION = other_version("main")
 BAD_ID = "The session id {session_id!r} breaks the id rule."
 ON_TELEGRAM = "This session is on Telegram. Carry it on there."
 ATTACHED_ELSEWHERE = "Another terminal is attached to this session."
@@ -92,7 +104,8 @@ class LinkParts:
     that a new session's first line carries, as the copy's record has it,
     or the text that refuses it. `default_branches` gives each repository
     of your code settings its default branch, by its name, which a review
-    is made against when its ask names none.
+    is made against when its ask names none. `instance` is the service's,
+    which the lines that say what to type name.
     """
 
     log: EventLog
@@ -114,6 +127,7 @@ class LinkParts:
     discard: Callable[[TerminalConnection, DiscardAsk], Awaitable[None]]
     copy_for: Callable[[str, bool], Awaitable[WorkspaceAsk | str]]
     default_branches: Mapping[str, str]
+    instance: Instance = "main"
 
 
 class TerminalLink:
@@ -193,7 +207,7 @@ class TerminalLink:
         if first is None:
             return None
         if first.v != VERSION:
-            await connection.refuse(OTHER_VERSION)
+            await connection.refuse(other_version(self._parts.instance))
             return None
         if isinstance(first, StatusAsk):
             await connection.answer_status(await self._parts.status())

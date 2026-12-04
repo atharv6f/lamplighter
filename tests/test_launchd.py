@@ -33,6 +33,7 @@ from lamplighter.app.service_commands import (
     BOOTOUT_S,
     GIT_S,
     GONE_WAIT_S,
+    NOT_LOADED,
     OUTSIDE,
     SYNC_S,
     LocalModel,
@@ -158,7 +159,7 @@ def target(agent: str) -> str:
 
 def test_the_service_plist_holds_the_spec_values_for_a_made_up_home() -> None:
     out = f"{YOU}/Library/Logs/Lamplighter/service.out.log"
-    assert agent_plist("service", service_program(CLONE), CLONE, YOU) == {
+    assert agent_plist("main", "service", service_program(CLONE), CLONE, YOU) == {
         "Label": "local.lamplighter.service",
         "ProgramArguments": [
             f"{CLONE}/.venv/bin/lamplighter",
@@ -196,9 +197,9 @@ def test_phoenix_and_the_model_differ_only_in_label_program_and_log() -> None:
             str(weights),
         ],
     }
-    service = agent_plist("service", service_program(CLONE), CLONE, YOU)
+    service = agent_plist("main", "service", service_program(CLONE), CLONE, YOU)
     for agent, program in programs.items():
-        plist = agent_plist(agent, program, CLONE, YOU)
+        plist = agent_plist("main", agent, program, CLONE, YOU)
         out = f"{YOU}/Library/Logs/Lamplighter/{agent}.out.log"
         assert plist == {
             **service,
@@ -229,7 +230,7 @@ def test_install_writes_each_plist_makes_the_logs_private_and_boots_each(
         ("phoenix", phoenix_program(clone)),
     ):
         assert plist_of(scene.home, agent) == agent_plist(
-            agent, program, clone, scene.home
+            "main", agent, program, clone, scene.home
         )
     assert not plist_path(scene.home, "model").exists()
     assert stat.S_IMODE(logs.stat().st_mode) == 0o700
@@ -365,6 +366,14 @@ def test_restart_kills_the_service_and_starts_it_again(scene: Scene) -> None:
     assert scene.lines() == [f"launchctl kickstart -k {target('service')}"]
 
 
+def test_restart_of_a_service_not_loaded_says_so_plainly(scene: Scene) -> None:
+    # launchd's own answer when it does not hold the agent.
+    scene.launchd.refused["launchctl kickstart"] = Ran(113, "")
+    assert restart(scene.mac()) == 1
+    assert scene.err.getvalue() == f"{NOT_LOADED}\n"
+    assert scene.lines()[-1] == f"launchctl print {target('service')}"
+
+
 def test_each_launchctl_line_has_ten_seconds_and_a_bootout_the_exit_time(
     scene: Scene,
 ) -> None:
@@ -381,6 +390,7 @@ def test_each_launchctl_line_has_ten_seconds_and_a_bootout_the_exit_time(
 def test_a_launchctl_line_that_fails_or_hangs_is_shown_with_its_status(
     scene: Scene,
 ) -> None:
+    assert install(scene.mac(), None) == 0
     scene.launchd.refused["launchctl kickstart"] = Ran(
         37, "Made-up launchctl complaint.\n"
     )

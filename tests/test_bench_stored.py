@@ -19,7 +19,6 @@ from lamplighter.app.main import config_store, settings_portable_id
 from lamplighter.app.stored_configs import configs_folder
 from lamplighter.ports import HarnessAgentSpec, PlanRow, canonical_json
 from tests.bench_kit import Bench
-from tests.settings_text import with_local
 
 NAME = "made-up-stored"
 WHOLE = [
@@ -139,8 +138,11 @@ def test_a_stored_file_that_does_not_hold_its_config_is_refused(
 def test_a_stored_config_whose_server_this_place_does_not_name_is_refused(
     stored: Stored,
 ) -> None:
+    # The repo's settings name the server of their own local model, so the
+    # stored config runs a local model of another name.
     local = stored.bench.candidate.with_name("local.toml")
-    local.write_text(with_local(stored.bench.candidate.read_text()))
+    text = stored.bench.candidate.read_text()
+    local.write_text(text.replace('"local"', '"other-local"'))
     config_id = stored.put(local)
     assert stored.plan(stored.baseline, config_id) == 1
     said = stored.bench.said()

@@ -7,13 +7,13 @@ from pathlib import Path
 from typing import TextIO
 
 from lamplighter.adapters.telegram import Account, NoCode, PairingBot, has_token_form
+from lamplighter.app.config import Instance, command_of
 from lamplighter.app.owner import Owner, write_owner, zone_of
 from lamplighter.app.single_instance import lock_store
+from lamplighter.app.trial_secrets import keychain_service
 from lamplighter.ports import Failure, Secret, SecretStore
 
 TOKEN_NAME = "telegram"
-ADD_TOKEN = "security add-generic-password -U -s lamplighter -a telegram -w"
-SERVICE_RUNNING = "Stop the service first: lamplighter service stop service."
 BAD_TOKEN = "The Telegram token in the Keychain is not in a bot token's form."
 CONFIRM = "Pair with this account? Type y to confirm."
 TOO_MANY_WRONG = "Too many wrong codes. Nothing was changed."
@@ -27,7 +27,9 @@ class PairParts:
     """What the command uses, so a test can give its own.
 
     `bot` makes the bot's side from the token. `new_code` gives six digits.
-    `ask` shows a question and gives the line typed.
+    `ask` shows a question and gives the line typed. `instance` is the
+    one being paired, whose token and commands the lines you are shown
+    name.
     """
 
     secrets: SecretStore
@@ -36,16 +38,33 @@ class PairParts:
     ask: Callable[[str], str]
     out: TextIO
     errors: TextIO
+    instance: Instance = "main"
 
 
-def token_of(secrets: SecretStore, errors: TextIO) -> Secret | None:
+def service_running(instance: Instance) -> str:
+    """Give the refusal while the instance's service holds its store."""
+    return f"Stop the service first: {command_of(instance)} service stop service."
+
+
+SERVICE_RUNNING = service_running("main")
+
+
+def add_token(keychain: str) -> str:
+    """Give the line that puts the bot's token in the Keychain, under `keychain`.
+
+    `-w` comes last, so the token is typed at its prompt.
+    """
+    return f"security add-generic-password -U -s {keychain} -a {TOKEN_NAME} -w"
+
+
+def token_of(parts: PairParts) -> Secret | None:
     """Read the bot's token, or say why it cannot be used. Its value is never shown."""
-    found = secrets.get(TOKEN_NAME)
+    found = parts.secrets.get(TOKEN_NAME)
     if isinstance(found, Failure):
-        print(f"{found.message}\n{ADD_TOKEN}", file=errors)
+        print(f"{found.message}\n{_add_token(parts)}", file=parts.errors)
         return None
     if not has_token_form(found):
-        print(f"{BAD_TOKEN}\n{ADD_TOKEN}", file=errors)
+        print(f"{BAD_TOKEN}\n{_add_token(parts)}", file=parts.errors)
         return None
     return found
 
@@ -58,14 +77,14 @@ async def pair(folder: Path, zone: str, parts: PairParts) -> int:
     """
     held = lock_store(folder)
     if held is None:
-        print(SERVICE_RUNNING, file=parts.errors)
+        print(service_running(parts.instance), file=parts.errors)
         return 1
     try:
         checked = zone_of(zone)
         if isinstance(checked, Failure):
             print(checked.message, file=parts.errors)
             return 1
-        token = token_of(parts.secrets, parts.errors)
+        token = token_of(parts)
         if token is None:
             return 1
         bot = parts.bot(token)
@@ -124,3 +143,7 @@ def _account_line(account: Account) -> str:
 def _failed(failure: Failure, parts: PairParts) -> int:
     print(f"{failure.message} {NOT_PAIRED}", file=parts.errors)
     return 1
+
+
+def _add_token(parts: PairParts) -> str:
+    return add_token(keychain_service(parts.instance))

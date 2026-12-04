@@ -48,6 +48,7 @@ from lamplighter.core.next_move import (
     TakeMessages,
     UseUp,
     Wait,
+    WakeTest,
     next_move,
 )
 from lamplighter.core.not_taken import drop_press, use_up
@@ -69,6 +70,7 @@ from lamplighter.core.sub_run_carry import carry_child
 from lamplighter.core.tool_descriptions import described
 from lamplighter.core.tool_step import answer_call
 from lamplighter.core.undo_step import finish_undo
+from lamplighter.core.wake_step import wake_test
 from lamplighter.ports import (
     Event,
     Failure,
@@ -250,7 +252,7 @@ async def _carry_out(
     # request listed, and `entries` the ones the next request lists.
     tools = tuple(entry.spec for entry in entries.values())
     match move:
-        case FinishRouting() | DropStops() | StartRun() | TakeMessages():
+        case FinishRouting() | DropStops() | WakeTest() | StartRun() | TakeMessages():
             return await _routing_move(session_id, view, move, spec, deps)
         case CallModel() | Escalate():
             return await _model_move(session_id, view, move, events, tools, spec, deps)
@@ -397,10 +399,12 @@ def _shown(ending: EndRun, spec: RunSpec) -> EndRun:
 async def _routing_move(
     session_id: str,
     view: RunView,
-    move: FinishRouting | DropStops | StartRun | TakeMessages,
+    move: FinishRouting | DropStops | WakeTest | StartRun | TakeMessages,
     spec: RunSpec,
     deps: Deps,
 ) -> Failure | None:
+    # The moves that bring the inbox's rows into the log, or, for a wake
+    # test, decide whether one starts a run.
     match move:
         case FinishRouting():
             return await finish_routing(session_id, move.routes, deps)
@@ -408,6 +412,8 @@ async def _routing_move(
             return await use_up_with_no_run(
                 session_id, view, move.stops, move.new_session, deps
             )
+        case WakeTest():
+            return await wake_test(session_id, view, move, spec, deps)
         case StartRun():
             return await start_run(
                 session_id, view, move.messages, move.new_session, spec, deps

@@ -34,6 +34,7 @@ from lamplighter.ports import (
     ModelClient,
     ModelEvent,
     from_plain,
+    from_stored,
     read_saved_json,
     saved_json,
     to_plain,
@@ -62,10 +63,15 @@ class SoakSample:
 
 @dataclass(frozen=True, slots=True)
 class SoakStart:
-    """The first line of a soak's file: the id and body of the row it will write."""
+    """The first line of a soak's file: the id and body of the row it will write.
+
+    `code_revision` is the code the soak ran on, read when it started. It
+    is empty in a file written before the soak kept it.
+    """
 
     row_id: str
     body: BakeoffBody
+    code_revision: str = ""
 
 
 async def soak(parts: MeasureParts, settings: Path, model: str) -> int:
@@ -95,7 +101,7 @@ async def _soak_alone(parts: MeasureParts, settings: Path, model: str) -> int:
         weights_source=measured.weights_source,
         quant=measured.quant,
     )
-    start = SoakStart(bakeoff.bench.ids.new_id(), body)
+    start = SoakStart(bakeoff.bench.ids.new_id(), body, bakeoff.bench.revision())
     stop = parts.keep_awake()
     try:
         samples = await _soaked(parts, found, start)
@@ -149,7 +155,7 @@ def read_progress(text: str) -> tuple[SoakStart, tuple[SoakSample, ...]] | None:
     lines = text.split("\n")[:-1]
     if not lines:
         return None
-    start = from_plain(SoakStart, read_saved_json(lines[0]))
+    start = from_stored(SoakStart, read_saved_json(lines[0]))
     samples = tuple(from_plain(SoakSample, read_saved_json(line)) for line in lines[1:])
     return start, samples
 
@@ -312,7 +318,10 @@ async def _write(
 ) -> Failure | None:
     measures = SoakMeasures(stays_up(counts), counts)
     body = dataclasses.replace(start.body, criteria={"stays_up": to_plain(measures)})
-    return await append_step(parts, start.row_id, body)
+    # A soak cut short before it kept its revision is written with the
+    # checkout's own, as it was before.
+    revision = start.code_revision or parts.bench.revision()
+    return await append_step(parts, start.row_id, body, revision)
 
 
 def _refused(message: str) -> Failure:

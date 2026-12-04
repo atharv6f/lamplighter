@@ -16,7 +16,18 @@ from lamplighter.ports import (
 
 MODEL = "made-up-1"
 SIGNED = {"type": "thinking", "thinking": "", "signature": "bWFkZS11cA=="}
-OWN_REASONING = ReasoningPart(text="", made_by="anthropic", opaque=SIGNED)
+# The fingerprint `assemble` stamps on reasoning, standing for a request's.
+FRONT = "made-up-front"
+
+
+def own_reasoning(front: str) -> ReasoningPart:
+    """Give the reasoning part the adapter makes of SIGNED, under this front."""
+    return ReasoningPart(
+        text="", made_by="anthropic", opaque={"block": SIGNED, "front": front}
+    )
+
+
+OWN_REASONING = own_reasoning(FRONT)
 
 WIRE_REASON = {
     "end": "end_turn",
@@ -141,7 +152,7 @@ def stream_body(turn: ScriptedReply | ScriptedBreak) -> bytes:
 
 def assemble(body: bytes, piece_size: int = 1_000_000) -> list[ModelEvent]:
     """Read a stream body in pieces of the given size and give its model events."""
-    reader, assembler = SseReader(), ReplyAssembler()
+    reader, assembler = SseReader(), ReplyAssembler(FRONT)
     events: list[ModelEvent] = []
     for start in range(0, len(body), piece_size):
         for event in reader.feed(body[start : start + piece_size]):

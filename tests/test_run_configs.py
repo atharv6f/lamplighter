@@ -20,6 +20,7 @@ from lamplighter.ports import (
     RUN_STARTED,
     Event,
     Failure,
+    JsonObject,
     OccurrenceRow,
     RolloutRow,
     WorkspaceHandle,
@@ -133,13 +134,19 @@ def test_an_open_run_keeps_the_config_it_started_on() -> None:
 
 
 def test_an_open_run_saved_with_no_stored_config_takes_the_active_one() -> None:
+    # A run saved before stored configs: its start names no portable id.
     events = [
-        dataclasses.replace(event, payload={"config_id": "c" * 64})
+        dataclasses.replace(event, payload=_no_stored_config(event.payload))
         if event.type == RUN_STARTED
         else event
         for event in open_on(FIRST)
     ]
     assert config_of(turn(PROMOTED, events)) == SECOND
+
+
+def _no_stored_config(payload: JsonObject) -> JsonObject:
+    kept = {key: value for key, value in payload.items() if key != "portable_config_id"}
+    return {**kept, "config_id": "c" * 64}
 
 
 def test_a_jobs_later_run_keeps_its_first_runs_config() -> None:

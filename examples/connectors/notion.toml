@@ -1,0 +1,47 @@
+# Notion, through Notion's hosted MCP server. Copy this file to
+# ~/.config/lamplighter/connectors/notion.toml, then follow the README's steps
+# for Notion: review it, and sign in. The sign-in registers a client once
+# and reuses it, which is why the redirect port is fixed.
+v = 1
+
+[server]
+transport = "http"
+url = "https://mcp.notion.com/mcp"
+
+[server.sign_in]
+kind = "oauth"
+issuer = "https://mcp.notion.com"
+authorization_endpoint = "https://mcp.notion.com/authorize"
+token_endpoint = "https://mcp.notion.com/token"
+registration_endpoint = "https://mcp.notion.com/register"
+# No revocation_endpoint: the one Notion publishes is its token endpoint.
+resource = "https://mcp.notion.com/mcp"
+scopes = ["default"]
+client = "dynamic"
+redirect_port = 53119
+
+[[set]]
+name = "notion"
+about = "Search and read your pages, and add private pages."
+
+[[tool]]
+name = "search"
+server_tool = "notion-search"
+class = "read"
+seen_by_others = false
+
+[[tool]]
+name = "fetch"
+server_tool = "notion-fetch"
+class = "read"
+seen_by_others = false
+
+# With no parent, every page it adds is private to you. Notion's delete
+# tool moves pages to Trash, but its argument names are not published, so
+# this row has no undo until they are read from Notion's live tool list.
+[[tool]]
+name = "create_page"
+server_tool = "notion-create-pages"
+class = "irreversible"
+seen_by_others = false
+drop = ["parent"]

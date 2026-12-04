@@ -29,10 +29,13 @@ class ToolEntry:
     `seen_by_others` says someone other than you can see what a call sends,
     as a page's owner sees a fetch's address. A call can be outward and
     seen by no one else: a search sent to a service that already holds
-    what it searches. `standing` says a call sets up something that runs
-    on its own later, such as a job, so it always asks and no table can
-    allow it. `saves_first` says that in a coding session the copy is
-    saved before the call, so the call works on the copy as it is then.
+    what it searches. `standing` says a call sets up something that
+    outlasts the session, such as a job that runs on its own later or a
+    skill for later runs, so it always asks and no table can allow it. Its
+    call carries the session's marks, `private` and `outside`, as
+    arguments the policy checks. `saves_first` says that in a coding
+    session the copy is saved before the call, so the call works on the
+    copy as it is then.
     """
 
     spec: ToolSpec

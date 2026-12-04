@@ -159,3 +159,11 @@ def test_without_footer_gives_back_the_model_s_words_whole() -> None:
         assert without_footer(delivered) == words
     assert without_footer(words) == words
     assert without_footer("No footer at all.") == "No footer at all."
+
+
+def test_without_footer_gives_back_the_text_with_footer_was_given() -> None:
+    text = "Done.\n\n[Check: pass, claims] is how a footer starts."
+    changes = (change(1, "write_file", "notes.md"),)
+    footed = with_footer(text, SCRIPT, changes, ("[Undo: say undo.]",))
+    assert without_footer(footed) == text
+    assert without_footer("No footer here.") == "No footer here."
