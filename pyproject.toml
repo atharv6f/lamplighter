@@ -96,6 +96,7 @@ modules = [
     "lamplighter.adapters.redacting",
     "lamplighter.adapters.seatbelt",
     "lamplighter.adapters.sqlite",
+    "lamplighter.adapters.telegram",
 ]
 
 [[tool.importlinter.contracts]]

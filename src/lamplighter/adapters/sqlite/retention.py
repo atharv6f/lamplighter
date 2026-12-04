@@ -32,7 +32,8 @@ from lamplighter.ports import (
 
 _SOURCE = "retention/sqlite"
 
-EXPORT_FORMAT = 2
+# Format 3 added the outbox columns `reason` and `approval_id`.
+EXPORT_FORMAT = 3
 
 # Each table's rows of one session, and the columns that hold saved JSON.
 # An export writes those columns as nested values, not as text inside text.
@@ -222,8 +223,11 @@ async def delete_session(
 ) -> DeleteReport | Failure:
     """Export one session, then delete its events, effects, inbox and outbox rows.
 
+    The outbox rows take their native ids with them, and a conversation
+    whose current session it was has none.
+
     A session that is unfinished, has an effect not yet settled, or has a
-    message to you not yet sent, is refused, because an open question about
+    message to you still waiting to be sent, is refused, because an open question about
     the world must be settled before its record goes. Inside its transaction
     the delete builds the export's texts again from the rows as they now
     are. If anything was added or changed since the export, it deletes
@@ -256,6 +260,10 @@ async def delete_session(
         c.execute("DELETE FROM effects WHERE session_id = ?", (session_id,))
         c.execute("DELETE FROM inbox WHERE routed_session_id = ?", (session_id,))
         c.execute("DELETE FROM outbox WHERE session_id = ?", (session_id,))
+        # The native ids are a copy of what the outbox's receipts hold.
+        c.execute("DELETE FROM sent_native_ids WHERE session_id = ?", (session_id,))
+        # A conversation whose current session goes starts a new one.
+        c.execute("DELETE FROM conversations WHERE session_id = ?", (session_id,))
         return now.last_seq
 
     deleted = write(connection, _SOURCE, body)
@@ -368,7 +376,8 @@ def _refusal(c: sqlite3.Connection, session_id: str) -> Failure | None:
     if open_effects:
         return _refused(f"The session {session_id} has effects not yet settled.")
     (unsent,) = c.execute(
-        "SELECT count(*) FROM outbox WHERE session_id = ? AND state != 'sent'",
+        "SELECT count(*) FROM outbox WHERE session_id = ?"
+        " AND state IN ('pending', 'sending')",
         (session_id,),
     ).fetchone()
     if unsent:

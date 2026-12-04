@@ -8,6 +8,7 @@ from functools import partial
 from typing import Literal, TextIO
 
 from lamplighter.ports import (
+    Capabilities,
     Clock,
     DeliveryReceipt,
     Failure,
@@ -19,6 +20,7 @@ from lamplighter.ports import (
 )
 
 CHANNEL = "terminal"
+_TERMINAL = Capabilities(buttons=False, edits=False, leaves_mac=False)
 PROMPT = "> "
 REPEAT_LINE = "(This may be a repeat.)"
 _STOP = "stop"
@@ -100,9 +102,18 @@ class TerminalChannel:
             command=command,
         )
 
+    @property
+    def capabilities(self) -> Capabilities:
+        """Say that a terminal has no buttons, no edits, and stays on this Mac."""
+        return _TERMINAL
+
     async def ack(self, native_id: str) -> None:
         """Do nothing: a typed line is never given again."""
         del native_id
+
+    async def show_progress(self, run_id: str, text: str) -> None:
+        """Do nothing: the lines of a run are not shown at a terminal."""
+        del run_id, text
 
     async def send(self, out: Outbound) -> DeliveryReceipt | Failure:
         """Print the message. A notice is put in square brackets."""

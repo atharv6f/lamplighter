@@ -1,3 +1,4 @@
+import asyncio
 import os
 import sqlite3
 import stat
@@ -7,8 +8,16 @@ from typing import Any
 
 import pytest
 
-from lamplighter.adapters.sqlite import database, open_database
+from lamplighter.adapters.sqlite import SqliteOutbox, database, open_database
 from lamplighter.adapters.sqlite.database import APPLICATION_ID, LAYOUT, LAYOUT_VERSION
+from lamplighter.ports import (
+    DeliveryReceipt,
+    Outbound,
+    OutboxRow,
+    out_id_for,
+    saved_json,
+)
+from tests.fake_clock import FakeClock
 from tests.sqlite.helpers import failure_of, opened
 
 
@@ -331,7 +340,50 @@ def test_a_version_2_store_gains_the_run_ledger_and_keeps_its_rows(
     connection.commit()
     connection.close()
     moved = opened(path)
-    assert moved.execute("PRAGMA user_version").fetchone() == (3,)
+    assert moved.execute("PRAGMA user_version").fetchone() == (LAYOUT_VERSION,)
     assert moved.execute("SELECT count(*) FROM inbox").fetchone() == (1,)
     assert moved.execute("SELECT count(*) FROM occurrences").fetchone() == (0,)
     assert moved.execute("SELECT count(*) FROM horizons").fetchone() == (0,)
+
+
+def test_a_version_3_store_gains_the_lookups_and_its_old_rows_still_read(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "state.db"
+    version_1_store(path)
+    connection = sqlite3.connect(path)
+    for statement in (*database.OUTBOX_LAYOUT, *database.JOBS_LAYOUT):
+        connection.execute(statement)
+    old = Outbound(
+        out_id=out_id_for("sess-a", 3), session_id="sess-a", kind="reply", text="Hi."
+    )
+    connection.execute(
+        "INSERT INTO outbox (out_id, session_id, v, state, outbound, receipt,"
+        " enqueued_at, sent_at) VALUES (?, 'sess-a', 1, 'sent', ?, ?, ?, ?)",
+        (
+            old.out_id,
+            saved_json(old),
+            '{"at":"2026-11-26T07:35:13.000Z"}',
+            "2026-11-26T07:35:12.000Z",
+            "2026-11-26T07:35:13.000Z",
+        ),
+    )
+    connection.execute("PRAGMA user_version = 3")
+    connection.commit()
+    connection.close()
+    moved = opened(path)
+    assert moved.execute("PRAGMA user_version").fetchone() == (LAYOUT_VERSION,)
+    assert moved.execute("SELECT count(*) FROM sent_native_ids").fetchone() == (0,)
+    outbox = SqliteOutbox(moved, FakeClock(), 10_000)
+    assert asyncio.run(outbox.rows_of("sess-a")) == (
+        OutboxRow(
+            old.out_id,
+            "sent",
+            None,
+            "2026-11-26T07:35:12.000Z",
+            "2026-11-26T07:35:13.000Z",
+        ),
+    )
+    receipt = DeliveryReceipt(at="2026-11-26T07:35:13.000Z")
+    assert asyncio.run(outbox.mark_sent(old.out_id, receipt)) is None
+    assert asyncio.run(outbox.session_of_approval("appr-1")) is None

@@ -182,7 +182,7 @@ def test_a_saved_payload_with_a_field_this_code_does_not_know_still_reads() -> N
     "unreadable",
     [
         mark(2, "some_later_type"),
-        event(2, "user_message", {"text": "x"}, v=2),
+        event(2, "user_message", {"text": "x"}, v=3),
         event(2, "run_started", {"config_id": "c", "trigger": "message"}, v=3),
     ],
     ids=[

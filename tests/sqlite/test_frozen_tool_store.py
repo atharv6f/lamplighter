@@ -41,6 +41,7 @@ from lamplighter.core import MODEL_REQUEST, ROUTE_DECIDED, UPCASTERS
 from lamplighter.core.event_types import READ_VERSION
 from lamplighter.ports import (
     RUN_STARTED,
+    USER_MESSAGE,
     Action,
     Begun,
     EffectLedger,
@@ -69,8 +70,11 @@ ADDED: dict[tuple[str, int], dict[str, object]] = {
     (RUN_STARTED, 1): {"private": False},
     (MODEL_REQUEST, 1): {"model_name": None},
     (MODEL_REQUEST, 2): {"size_bytes": None, "estimate": None, "blobs": []},
+    (USER_MESSAGE, 1): {"outside": False, "job_id": None},
     (MODEL_REQUEST, 3): {"built_under": None},
 }
+# The fields an upcaster takes from the event's own time, by the same key.
+FROM_AT = {(USER_MESSAGE, 1): ("sent_at", "received_at")}
 LIMIT = 4_194_304
 STATES = {"intended", "done", "failed", "unknown", "resolved"}
 SESSIONS = ("sess-a", "sess-b", "sess-c")
@@ -138,7 +142,7 @@ async def everything(
 def fakes() -> tuple[tuple[object, ...], tuple[Action, ...]]:
     log = InMemoryEventLog(UPCASTERS, LIMIT)
     inbox = InMemoryInbox(LIMIT)
-    outbox = InMemoryOutbox(LIMIT)
+    outbox = InMemoryOutbox(FakeClock(), LIMIT)
     ledger = InMemoryEffectLedger(FakeClock(), LIMIT)
     actions = run(
         write_tool_samples(log, inbox, outbox, ledger, InMemoryBlobStore(LIMIT * 16))
@@ -215,14 +219,14 @@ def test_the_frozen_tool_store_with_routes_reads_back_what_its_rows_hold(
 @pytest.mark.parametrize(
     ("text", "raised"),
     [
-        (FIRST, 5 + 8),
-        (WITH_MODEL, 5 + 8),
-        (WITH_REVISION, 5 + 8),
-        (WITH_ROUTES, 8),
-        (WITH_CONTEXT, 8),
-        (WITH_FLAGS, 8),
-        (WITH_DECISIONS, 8),
-        (WITH_HASH, 0),
+        (FIRST, 5 + 8 + 5),
+        (WITH_MODEL, 5 + 8 + 5),
+        (WITH_REVISION, 5 + 8 + 5),
+        (WITH_ROUTES, 8 + 5),
+        (WITH_CONTEXT, 8 + 5),
+        (WITH_FLAGS, 8 + 5),
+        (WITH_DECISIONS, 8 + 5),
+        (WITH_HASH, 5),
     ],
     ids=["first", "model", "revision", "routes", "sizes", "flags", "decisions", "hash"],
 )
@@ -232,7 +236,9 @@ def test_an_older_store_reads_up_with_only_the_fields_each_upcaster_adds(
     # Before routes, each run was an ordinary one, on the one model of the
     # settings, which had no name. Before sizes, a request had no size, no
     # estimate and no blob of its own. Before the hash, a request named
-    # nothing its history was shown under. Nothing else of an event changes.
+    # nothing its history was shown under. Before the times of a message
+    # were kept, each of its five messages was your own words, sent and seen
+    # when saved. Nothing else of an event changes.
     connection = frozen(tmp_path, text)
     found = 0
     for session in SESSIONS:
@@ -247,6 +253,9 @@ def test_an_older_store_reads_up_with_only_the_fields_each_upcaster_adds(
             extra: dict[str, object] = {}
             for version in range(row.v, event.v):
                 extra.update(ADDED[(row.type, version)])
+                extra.update(
+                    dict.fromkeys(FROM_AT.get((row.type, version), ()), row.at)
+                )
             assert event.payload == {**row.payload, **extra}
             assert dataclasses.replace(event, v=row.v, payload=row.payload) == row
     assert found == raised

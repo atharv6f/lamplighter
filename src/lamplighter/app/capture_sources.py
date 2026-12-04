@@ -125,7 +125,7 @@ def exported_events(path: Path) -> tuple[Event, ...] | Failure:
             saved = from_plain(Event, read_saved_json(line))
         except ValueError as error:
             return _failed(f"Line {number} of {path} is not an event: {error}.")
-        v, payload = upcast(saved.type, saved.v, saved.payload, UPCASTERS)
+        v, payload = upcast(saved.type, saved.v, saved.payload, saved.at, UPCASTERS)
         events.append(dataclasses.replace(saved, v=v, payload=payload))
     return tuple(events)
 

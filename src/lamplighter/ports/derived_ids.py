@@ -58,6 +58,15 @@ def job_session_id(key: str) -> str:
     return _hash(["job_session", key])
 
 
+def session_id_for(channel: str, native_id: str) -> str:
+    """Give the session a chat's message starts when it has no current session.
+
+    A message given again after a kill starts the same session, so the
+    session saved as current before the kill is the one it names.
+    """
+    return _hash(["session", channel, native_id])
+
+
 def bench_answer_id(approval_id: str) -> str:
     """Give the event id of the bench's answer to one question in a trial."""
     return _hash(["bench_answer", approval_id])
@@ -82,6 +91,17 @@ def span_id_for(layout: int, run_id: str, role: SpanKind, event_id: str) -> str:
     deleted session's id is used again, and a run id is new every time.
     """
     return _hash(["span", layout, run_id, role, event_id])[:16]
+
+
+def approval_code(approval_id: str) -> str:
+    """Give the four digits you type to answer a question that needs the code.
+
+    They are worked out from the question's id, so every copy of the
+    question, one shown again after a restart included, has the same code.
+    """
+    data = b"lamplighter approval code\x00" + approval_id.encode("utf-8")
+    number = int.from_bytes(hashlib.sha256(data).digest(), "big")
+    return f"{number % 10_000:04d}"
 
 
 def _hash(items: list[str | int]) -> str:

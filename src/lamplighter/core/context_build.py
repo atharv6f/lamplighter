@@ -41,6 +41,7 @@ from lamplighter.core.token_estimate import (
     tokens_at,
 )
 from lamplighter.core.tool_step import SAVED_TEXT
+from lamplighter.core.user_message import is_outside, shown_text
 from lamplighter.ports import (
     RUN_END,
     RUN_STARTED,
@@ -448,7 +449,8 @@ class _Walk:
             named = self._name(part.text)
             text = harness_texts.stub(name, len(part.text), output_id(named.handle))
             return replace(part, text=text)
-        return replace(part, text=self._within_share(part.text, event))
+        tainted = event.payload.get("tainted") is True
+        return replace(part, text=self._within_share(part.text, tainted))
 
     def _stubbed(self, event: Event, name: str, text: str) -> bool:
         over = self.rules.stub_over
@@ -458,17 +460,18 @@ class _Walk:
         return len(text) > over and not unsettled and name != _LOAD_SKILL
 
     def _yours(self, event: Event) -> str:
-        text = from_stored(TextPart, event.payload).text
-        return self._within_share(text, None) if self.rules.cut_yours else text
+        text = shown_text(event.payload)
+        if not self.rules.cut_yours:
+            return text
+        return self._within_share(text, is_outside(event.payload))
 
-    def _within_share(self, text: str, result: Event | None) -> str:
+    def _within_share(self, text: str, wrapped: bool) -> str:
         # The cap is at the fixed rate and the text's own bytes per
         # character, so the same text is cut at the same place at every step.
         size = len(text.encode("utf-8"))
         if tokens_at(self.fixed, size) <= self.cap_tokens:
             return text
-        tainted = result is not None and result.payload.get("tainted") is True
-        inner, wrapper, warned = _unwrapped(text) if tainted else (text, None, "")
+        inner, wrapper, warned = _unwrapped(text) if wrapped else (text, None, "")
         cap_bytes = self.cap_tokens * self.context.estimate_bytes_per_token
         inner_size = max(1, len(inner.encode("utf-8")))
         cut = fit(inner, max(0, cap_bytes * len(inner) // inner_size - _NOTE_CHARS))

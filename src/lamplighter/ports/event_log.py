@@ -74,8 +74,9 @@ class SessionInfo:
     state: SessionState
 
 
-# Turns the payload of one type at version n into that payload at n + 1.
-type Upcaster = Callable[[JsonObject], JsonObject]
+# Turns the payload of one type at version n into that payload at n + 1. It
+# is given the event's `at` too, for a field older code kept only there.
+type Upcaster = Callable[[JsonObject, str], JsonObject]
 
 # The upcaster for each event type and version that has a newer form.
 type Upcasters = Mapping[tuple[str, int], Upcaster]

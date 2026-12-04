@@ -12,6 +12,7 @@ import sys
 from collections.abc import Callable, Sequence
 from datetime import date
 from pathlib import Path
+from secrets import randbelow
 from typing import TextIO
 
 import httpx
@@ -62,6 +63,7 @@ from lamplighter.adapters.sqlite import (
     open_database,
     store_sizes,
 )
+from lamplighter.adapters.telegram import PairingBot
 from lamplighter.app.bakeoff import BakeoffParts
 from lamplighter.app.bakeoff_command import add_bakeoff_parts, bakeoff_command
 from lamplighter.app.bakeoff_measure import MeasureParts
@@ -104,6 +106,7 @@ from lamplighter.app.secrets import (
     key_refusal,
     scan_store,
 )
+from lamplighter.app.telegram_pair import PairParts, pair
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.app.traces import export_spans, reset_cursor
 from lamplighter.app.weights_hash import weights_hash
@@ -219,7 +222,7 @@ def main(argv: Sequence[str] | None = None, secrets: SecretStore | None = None) 
     if args.command == "models":
         return _models(args)
     config = load_config(args.config)
-    if args.command in ("chat", "secrets"):
+    if args.command in ("chat", "secrets", "telegram"):
         return _keyed(args, config, secrets, key_in_shell)
     if args.command == "traces":
         # Refused before the cursor is touched, so none is ever kept for an
@@ -278,6 +281,12 @@ def _parser() -> argparse.ArgumentParser:
     reads = keys.add_subparsers(dest="action", required=True)
     reads.add_parser("check", help="read the key from the Keychain")
     reads.add_parser("scan", help="look for the key in the log, inbox, ledger, blobs")
+    telegram = commands.add_parser("telegram", help="pair the Telegram bot with you")
+    bot_steps = telegram.add_subparsers(dest="action", required=True)
+    pairing = bot_steps.add_parser("pair", help="tell the bot which account is yours")
+    pairing.add_argument(
+        "--zone", required=True, help="your time zone, such as Europe/Lisbon"
+    )
     add_bench_parts(commands.add_parser("bench", help="run the bench and the gate"))
     _add_models_parts(commands.add_parser("models", help="list the models, and more"))
     return parser
@@ -343,6 +352,24 @@ def _chat(
     return chat(config, session_id, parts, private)
 
 
+def _telegram_pair(config: Config, zone: str, secrets: SecretStore) -> int:
+    parts = PairParts(
+        secrets=secrets,
+        bot=_pairing_bot,
+        new_code=lambda: f"{randbelow(1_000_000):06d}",
+        ask=lambda question: input(f"{question} "),
+        out=sys.stdout,
+        errors=sys.stderr,
+    )
+    return asyncio.run(pair(Path(config.store.dir), zone, parts))
+
+
+def _pairing_bot(token: Secret) -> PairingBot:
+    # From here on, every log line and traceback is scrubbed of the token.
+    guarded(token)
+    return PairingBot(token, SystemClock())
+
+
 def _keyed(
     args: argparse.Namespace,
     config: Config,
@@ -352,6 +379,8 @@ def _keyed(
     store = KeychainSecrets() if secrets is None else secrets
     if args.command == "chat":
         return _chat(config, args.session, args.private, store, key_in_shell)
+    if args.command == "telegram":
+        return _telegram_pair(config, args.zone, store)
     return _secrets(args.action, config, store, key_in_shell)
 
 

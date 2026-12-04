@@ -1,11 +1,16 @@
-"""The value of a secret is read in two places only, and held in one."""
+"""The value of a secret is read in three places only, and held in one."""
 
 import re
 from pathlib import Path
 
 SOURCE = Path(__file__).parents[1] / "src" / "lamplighter"
-# The model adapter sets the header, and the scan builds its forms.
-REVEALS = {"adapters/anthropic/client.py", "adapters/redacting/forms.py"}
+# The model adapter sets the header, the Telegram adapter builds the URL of
+# each call, and the scan builds its forms.
+REVEALS = {
+    "adapters/anthropic/client.py",
+    "adapters/redacting/forms.py",
+    "adapters/telegram/api.py",
+}
 
 
 def files_with(pattern: str) -> set[str]:
