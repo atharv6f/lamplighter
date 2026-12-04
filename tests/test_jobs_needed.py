@@ -12,7 +12,7 @@ from tests.bench_kit import git
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts" / "jobs_needed.py"
-ALL = {"wall", "containers", "simulation", "bench"}
+ALL = {"containers", "simulation", "bench"}
 
 
 def needed(*names: str) -> set[str]:
@@ -180,7 +180,7 @@ def test_a_pull_request_is_judged_by_all_it_changes_since_it_left_main(
     # what main changed since does not.
     checkout = stack_on_main(tmp_path)
     assert printed(checkout, "pull_request") == (
-        "wall=yes\ncontainers=yes\nsimulation=no\nbench=yes\n"
+        "containers=yes\nsimulation=no\nbench=yes\n"
     )
 
 
@@ -202,7 +202,7 @@ def test_a_file_moved_out_of_a_task_still_counts_as_a_change_to_the_task(
     git(checkout, "mv", "bench/tasks/made-up/check.sh", "docs/check.md")
     git(checkout, "commit", "-q", "-m", "moved")
     assert printed(checkout, "pull_request") == (
-        "wall=yes\ncontainers=yes\nsimulation=no\nbench=yes\n"
+        "containers=yes\nsimulation=no\nbench=yes\n"
     )
 
 
@@ -212,12 +212,10 @@ def test_a_pull_request_of_docs_alone_needs_no_job(tmp_path: Path) -> None:
     (checkout / "README.md").write_text("Made up, once more.\n")
     git(checkout, "commit", "-q", "-am", "docs")
     assert printed(checkout, "pull_request") == (
-        "wall=no\ncontainers=no\nsimulation=no\nbench=no\n"
+        "containers=no\nsimulation=no\nbench=no\n"
     )
 
 
 def test_any_other_event_needs_every_job(tmp_path: Path) -> None:
     # A push to main is not judged by its files: the folder is no checkout.
-    assert printed(tmp_path, "push") == (
-        "wall=yes\ncontainers=yes\nsimulation=yes\nbench=yes\n"
-    )
+    assert printed(tmp_path, "push") == ("containers=yes\nsimulation=yes\nbench=yes\n")

@@ -60,13 +60,12 @@ def leaves_tasks_alone(name: str) -> bool:
 def jobs_needed(names: Iterable[str]) -> dict[str, bool]:
     """Give, for each job a pull request can skip, whether these changes need it.
 
-    `wall` and `containers` run the product, so any file but a doc needs
-    them. `simulation` runs it too, and reads no task. `bench` checks
-    every task, which only a change to a task or to the bench can break.
+    `containers` runs the product, so any file but a doc needs it.
+    `simulation` runs it too, and reads no task. `bench` checks every
+    task, which only a change to a task or to the bench can break.
     """
     changed = [name for name in names if not is_doc(name)]
     return {
-        "wall": bool(changed),
         "containers": bool(changed),
         "simulation": any(not name.startswith(TASKS) for name in changed),
         "bench": any(not leaves_tasks_alone(name) for name in changed),
