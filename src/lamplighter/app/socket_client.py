@@ -1,0 +1,276 @@
+"""Chat's side of the socket: attach to the running service, show what it sends."""
+
+import asyncio
+import contextlib
+import json
+import signal
+from collections.abc import Callable
+from contextlib import aclosing
+from pathlib import Path
+from typing import TextIO, cast
+
+from lamplighter.adapters import TerminalChannel
+from lamplighter.ports import JsonValue, Outbound
+
+VERSION = 1
+NOT_REACHED = (
+    "[That line may not have reached the service. Type it again if it did not.]"
+)
+ENDED = "[The service ended this chat.]"
+LEAVE_CODE = 130
+STATUS_S = 10.0
+NO_STATUS = "The service did not give its status within 10 seconds."
+_KINDS = ("reply", "notice", "approval_request")
+
+
+async def attach(
+    path: Path,
+    session_id: str | None,
+    private: bool,
+    terminal: Callable[[str], TerminalChannel],
+    writer: TextIO,
+    errors: TextIO,
+    frame_bytes: int,
+) -> int | None:
+    """Talk to the session through the service, or give None when none answers.
+
+    With no session id the service starts a new one, and its id is shown.
+    `frame_bytes` is the longest frame the service may send.
+    """
+    try:
+        reader, sending = await asyncio.open_unix_connection(path, limit=frame_bytes)
+    except OSError:
+        # No file, no process behind it, or not ours to open.
+        return None
+    try:
+        hello: dict[str, JsonValue] = {
+            "v": VERSION,
+            "type": "hello",
+            "session": session_id,
+            "private": private,
+        }
+        if not await _write(sending, hello):
+            return None
+        first = await _read(reader)
+        if first is None:
+            # The service closed with no answer, as it does for another user.
+            return None
+        if first.get("type") == "refused":
+            errors.write(f"{_text(first)}\n")
+            return 1
+        attached = first.get("session")
+        if first.get("type") != "attached" or not isinstance(attached, str):
+            return None
+        if session_id is None:
+            writer.write(f"Session {attached}\n")
+        chat = _Chat(attached, terminal(attached), reader, sending)
+        for line in _lines(first):
+            chat.terminal.show_line(line)
+        return await chat.talk()
+    finally:
+        sending.close()
+        with contextlib.suppress(OSError):
+            await sending.wait_closed()
+
+
+async def ask_status(path: Path, frame_bytes: int) -> str | None:
+    """Give the running service's status text, or None when no service answers.
+
+    A service that refuses the ask, as one of another version does, gives
+    its refusal, since it is running.
+
+    A service that takes the connection but gives no status within ten
+    seconds gives `NO_STATUS`, so a stuck service is not shown as gone.
+    """
+    try:
+        reader, sending = await asyncio.open_unix_connection(path, limit=frame_bytes)
+    except OSError:
+        return None
+    try:
+        if not await _write(sending, {"v": VERSION, "type": "status"}):
+            return None
+        answer = await asyncio.wait_for(_read(reader), STATUS_S)
+    except TimeoutError:
+        return NO_STATUS
+    finally:
+        sending.close()
+        with contextlib.suppress(OSError):
+            await sending.wait_closed()
+    if answer is None or answer.get("type") not in ("status", "refused"):
+        return None
+    # A refusal, such as of another version, comes from a running service.
+    return _text(answer)
+
+
+class _Chat:
+    # One attached chat: your lines go to the service, its frames are shown.
+
+    def __init__(
+        self,
+        session_id: str,
+        terminal: TerminalChannel,
+        reader: asyncio.StreamReader,
+        sending: asyncio.StreamWriter,
+    ) -> None:
+        self.session_id = session_id
+        self.terminal = terminal
+        self._reader = reader
+        self._sending = sending
+        self._unacked: set[str] = set()
+        self._all_acked = asyncio.Event()
+        self._all_acked.set()
+        self._at_prompt = False
+        self._pressed = False
+        self._leaving = asyncio.Event()
+        self._input_ended = asyncio.Event()
+
+    async def talk(self) -> int:
+        # Until the input ends and every line is saved, the service goes,
+        # or a second Ctrl-C leaves.
+        loop = asyncio.get_running_loop()
+        loop.add_signal_handler(signal.SIGINT, self._ctrl_c)
+        typing = asyncio.ensure_future(self._your_lines())
+        showing = asyncio.ensure_future(self._service_frames())
+        leaving = asyncio.ensure_future(self._leaving.wait())
+        done_typing = asyncio.ensure_future(self._typed_and_saved(typing))
+        try:
+            await asyncio.wait(
+                {showing, leaving, done_typing}, return_when=asyncio.FIRST_COMPLETED
+            )
+            if leaving.done():
+                return LEAVE_CODE
+            if done_typing.done():
+                await _write(self._sending, {"type": "bye"})
+                return 0
+            self.terminal.show_line(NOT_REACHED if self._unacked else ENDED)
+            return 1
+        finally:
+            loop.remove_signal_handler(signal.SIGINT)
+            for task in (typing, showing, leaving, done_typing):
+                task.cancel()
+            await asyncio.wait({typing, showing, leaving, done_typing})
+
+    async def _your_lines(self) -> None:
+        async with aclosing(self.terminal.receive()) as typed:
+            async for inbound in typed:
+                self._at_prompt = False
+                if inbound.kind == "command":
+                    await self._stop()
+                    continue
+                self._unacked.add(inbound.native_id)
+                self._all_acked.clear()
+                frame: dict[str, JsonValue] = {
+                    "type": "line",
+                    "id": inbound.native_id,
+                    "text": inbound.text,
+                }
+                if not await _write(self._sending, frame):
+                    return
+
+    async def _typed_and_saved(self, typing: asyncio.Task[None]) -> None:
+        # The input ends at its end or at Ctrl-C at the prompt; the chat
+        # leaves once every line it sent is saved.
+        ended = asyncio.ensure_future(self._input_ended.wait())
+        try:
+            await asyncio.wait({typing, ended}, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            ended.cancel()
+        await self._all_acked.wait()
+
+    async def _service_frames(self) -> None:
+        while (frame := await _read(self._reader)) is not None:
+            await self._show(frame)
+
+    async def _show(self, frame: dict[str, JsonValue]) -> None:
+        kind = frame.get("type")
+        if kind == "ack":
+            acked = frame.get("id")
+            if isinstance(acked, str):
+                self._unacked.discard(acked)
+            if not self._unacked:
+                self._all_acked.set()
+            return
+        if kind == "prompt":
+            self._at_prompt = True
+            self._pressed = False
+            self.terminal.show_prompt()
+            return
+        self._at_prompt = False
+        if kind == "line":
+            self.terminal.show_line(_text(frame))
+        elif kind == "show":
+            shown = _outbound(self.session_id, frame)
+            if shown is not None:
+                # Shown as a chat of its own shows it: a notice in brackets,
+                # a repeat marked.
+                await self.terminal.send(shown)
+
+    def _ctrl_c(self) -> None:
+        # As in a chat of its own: at the prompt the input ends, during a
+        # run the first press stops it, and a second press leaves at once.
+        if self._at_prompt:
+            self._input_ended.set()
+        elif self._pressed:
+            self._leaving.set()
+        else:
+            self._pressed = True
+            asyncio.ensure_future(self._stop())
+
+    async def _stop(self) -> None:
+        await _write(self._sending, {"type": "stop"})
+
+
+def _outbound(session_id: str, frame: dict[str, JsonValue]) -> Outbound | None:
+    kind, again = frame.get("kind"), frame.get("maybe_duplicate")
+    if kind not in _KINDS or not isinstance(again, bool):
+        return None
+    return Outbound(
+        # The row's id stays with the service: the terminal shows only text.
+        out_id="",
+        session_id=session_id,
+        kind=kind,
+        text=_text(frame),
+        maybe_duplicate=again,
+    )
+
+
+def _lines(frame: dict[str, JsonValue]) -> list[str]:
+    lines = frame.get("lines")
+    if not isinstance(lines, list):
+        return []
+    return [line for line in lines if isinstance(line, str)]
+
+
+def _text(frame: dict[str, JsonValue]) -> str:
+    text = frame.get("text")
+    return text if isinstance(text, str) else ""
+
+
+async def _read(reader: asyncio.StreamReader) -> dict[str, JsonValue] | None:
+    try:
+        line = await reader.readuntil(b"\n")
+        frame = json.loads(line.decode("utf-8"))
+    except (
+        asyncio.IncompleteReadError,
+        asyncio.LimitOverrunError,
+        OSError,
+        UnicodeDecodeError,
+        json.JSONDecodeError,
+        RecursionError,
+    ):
+        return None
+    if not isinstance(frame, dict):
+        return None
+    # JSON gives only text keys and JSON values.
+    return cast(dict[str, JsonValue], frame)
+
+
+async def _write(sending: asyncio.StreamWriter, frame: dict[str, JsonValue]) -> bool:
+    if sending.is_closing():
+        return False
+    try:
+        sending.write(json.dumps(frame, ensure_ascii=False).encode("utf-8") + b"\n")
+        await sending.drain()
+    except OSError:
+        return False
+    return True

@@ -7,7 +7,12 @@ import pytest
 
 from lamplighter.core import TurnEnd, Waiting, harness_texts
 from lamplighter.core.policy import Rule
-from lamplighter.core.question import closed_text, question_text, set_aside_text
+from lamplighter.core.question import (
+    MOST_SUMMARY_CHARS,
+    closed_text,
+    question_text,
+    set_aside_text,
+)
 from lamplighter.ports import (
     Event,
     JsonObject,
@@ -368,8 +373,36 @@ def test_a_call_that_changed_after_the_yes_is_refused() -> None:
     assert scene.world.texts == {}
 
 
-def test_a_value_too_long_to_read_is_refused_and_never_asked() -> None:
-    scene = scene_of(asks(put("notes", "x" * 4_001)))
+def summary_with(text: str) -> str:
+    """Give the summary asked for a put of `text` into notes."""
+
+    async def body(scene: Scene) -> None:
+        await asked(scene)
+
+    (ask,) = of_type(acted(scene_of(asks(put("notes", text))), body), "approval_asked")
+    summary = ask.payload["summary"]
+    assert isinstance(summary, str)
+    return summary
+
+
+def refused_as_too_long(text: str) -> bool:
+    """Say whether a put of `text` into notes is refused, with no question."""
+
+    async def body(scene: Scene) -> None:
+        await scene.say(inbound("m1", "Write it."))
+        assert isinstance(await scene.turn(ASKING), TurnEnd)
+
+    events = acted(scene_of(asks(put("notes", text))), body)
+    (result,) = results(events)
+    return of_type(events, "approval_asked") == [] and (
+        result["rule_id"] == "too_long_to_show"
+    )
+
+
+def test_a_question_too_long_to_read_is_refused_and_never_asked() -> None:
+    # Each value fits alone, and the whole does not.
+    long = "x" * (MOST_SUMMARY_CHARS // 2)
+    scene = scene_of(asks(put(long, long)))
 
     async def body(scene: Scene) -> None:
         await scene.say(inbound("m1", "Write it."))
@@ -384,13 +417,19 @@ def test_a_value_too_long_to_read_is_refused_and_never_asked() -> None:
     )
 
 
-def test_a_value_of_exactly_the_limit_is_asked_about() -> None:
-    scene = scene_of(asks(put("notes", "x" * 4_000)))
+def test_a_question_of_exactly_the_limit_is_asked_and_one_more_is_not() -> None:
+    # The summary's length with a one-letter text, so the text that fills
+    # it to the limit is known.
+    room = MOST_SUMMARY_CHARS - len(summary_with("x")) + 1
+    assert len(summary_with("x" * room)) == MOST_SUMMARY_CHARS
+    assert refused_as_too_long("x" * (room + 1))
 
-    async def body(scene: Scene) -> None:
-        await asked(scene)
 
-    assert len(of_type(acted(scene, body), "approval_asked")) == 1
+def test_the_summary_is_measured_after_escaping() -> None:
+    # A space after a space is shown as four characters, so this text fits
+    # the limit as typed and not as shown.
+    room = MOST_SUMMARY_CHARS - len(summary_with("x")) + 1
+    assert refused_as_too_long("x" + " " * (room // 2))
 
 
 def test_a_question_is_bound_to_its_reply_so_the_same_call_later_asks_again() -> None:

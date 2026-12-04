@@ -11,6 +11,7 @@ from lamplighter.adapters.builtin_tools import ToolSettings
 from lamplighter.adapters.openai_chat import OpenAIChatModel
 from lamplighter.app import main as main_module
 from lamplighter.app.config import (
+    ServiceSettings,
     StoreSettings,
     TraceSettings,
     load_config,
@@ -603,3 +604,52 @@ def test_the_settings_file_in_the_repo_holds_the_first_context_settings() -> Non
         max_instructions_tokens=4_000,
         max_skills_index_tokens=2_000,
     )
+
+
+# The service's daily caps.
+
+
+def test_the_service_caps_are_read_as_written(tmp_path: Path) -> None:
+    assert load_config(write(tmp_path, GOOD)).service == ServiceSettings(
+        daily_dollars=3.0, daily_runs=100
+    )
+
+
+def test_a_settings_file_without_the_service_section_is_refused(
+    tmp_path: Path,
+) -> None:
+    section = "[service]\ndaily_dollars = 3.0\ndaily_runs = 100\n"
+    assert section in GOOD
+    with pytest.raises(ValueError, match="service"):
+        load_config(write(tmp_path, GOOD.replace(section, "")))
+
+
+@pytest.mark.parametrize(
+    ("dollars", "runs"),
+    [
+        ("0.0", "100"),
+        ("-1.0", "100"),
+        ("100.5", "100"),
+        ("3.0", "0"),
+        ("3.0", "10_001"),
+    ],
+)
+def test_a_daily_cap_out_of_its_range_is_refused(
+    tmp_path: Path, dollars: str, runs: str
+) -> None:
+    text = GOOD.replace("daily_dollars = 3.0", f"daily_dollars = {dollars}").replace(
+        "daily_runs = 100", f"daily_runs = {runs}"
+    )
+    with pytest.raises(ValueError, match="service.daily"):
+        load_config(write(tmp_path, text))
+
+
+@pytest.mark.parametrize(("dollars", "runs"), [("100.0", "1"), ("0.01", "10_000")])
+def test_a_daily_cap_at_the_edge_of_its_range_is_taken(
+    tmp_path: Path, dollars: str, runs: str
+) -> None:
+    text = GOOD.replace("daily_dollars = 3.0", f"daily_dollars = {dollars}").replace(
+        "daily_runs = 100", f"daily_runs = {runs}"
+    )
+    service = load_config(write(tmp_path, text)).service
+    assert (service.daily_dollars, service.daily_runs) == (float(dollars), int(runs))

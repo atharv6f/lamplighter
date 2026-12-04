@@ -6,8 +6,10 @@ from lamplighter.core.arguments_check import problems, unsupported
 from lamplighter.core.chat_session import Wake, drive
 from lamplighter.core.config_id import config_id, portable_config_id
 from lamplighter.core.context_settings import ContextSettings
+from lamplighter.core.conversation_routing import RouteDeps
 from lamplighter.core.cost import Prices, cost_micro_dollars
 from lamplighter.core.day_report import DayReport
+from lamplighter.core.day_tally import DailyCaps
 from lamplighter.core.delivery import deliver_due
 from lamplighter.core.event_types import (
     CANCELLED,
@@ -20,7 +22,13 @@ from lamplighter.core.event_types import (
     TOOL_INTENT,
     TOOL_RESULT,
 )
-from lamplighter.core.intake import run_intake, take
+from lamplighter.core.intake import (
+    ChatIntake,
+    run_chat_intake,
+    run_intake,
+    run_safe_intake,
+    take,
+)
 from lamplighter.core.model_choice import route_for
 from lamplighter.core.observers import (
     ModelCallEnded,
@@ -29,6 +37,7 @@ from lamplighter.core.observers import (
     ToolCallEnded,
     ToolCallStarted,
 )
+from lamplighter.core.open_questions import OpenQuestions
 from lamplighter.core.policy import (
     RESERVED_IDS,
     PolicySettings,
@@ -51,12 +60,25 @@ from lamplighter.core.run_summary import RunSummary, run_summary
 from lamplighter.core.run_turn import run_turn
 from lamplighter.core.running_sessions import RunningSessions
 from lamplighter.core.saved_facts import TokenCounts
+from lamplighter.core.sender import Sender, SenderParts
+from lamplighter.core.session_channels import SessionChannels
 from lamplighter.core.session_privacy import session_is_private
+from lamplighter.core.status_text import (
+    SAFE_LINE,
+    Asking,
+    Health,
+    StatusFacts,
+    asking_of,
+    status_text,
+    working_of,
+)
 from lamplighter.core.token_estimate import Rate, fixed_rate, front_bytes, tokens_at
 from lamplighter.core.trace_projector import PassDone, TraceProjector
 from lamplighter.core.transcript import rebuild_messages
 from lamplighter.core.upcasters import UPCASTERS
 from lamplighter.core.usable_reply import ReplyReason, ReplyVerdict, judge_reply
+from lamplighter.core.worker import Worker, WorkerParts
+from lamplighter.core.worker_queue import ReadySessions
 
 __all__ = [
     "CANCELLED",
@@ -70,6 +92,7 @@ __all__ = [
     "TOOL_INTENT",
     "MODEL_RESPONSE",
     "TOOL_RESULT",
+    "DailyCaps",
     "DayReport",
     "Deps",
     "ModelCallEnded",
@@ -131,4 +154,22 @@ __all__ = [
     "RESERVED_IDS",
     "Rule",
     "Verdict",
+    "Asking",
+    "Health",
+    "ChatIntake",
+    "OpenQuestions",
+    "ReadySessions",
+    "RouteDeps",
+    "SAFE_LINE",
+    "Sender",
+    "SenderParts",
+    "SessionChannels",
+    "StatusFacts",
+    "Worker",
+    "WorkerParts",
+    "asking_of",
+    "run_chat_intake",
+    "run_safe_intake",
+    "status_text",
+    "working_of",
 ]

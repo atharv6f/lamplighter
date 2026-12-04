@@ -9,6 +9,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from lamplighter.core.arguments_check import problems
+from lamplighter.core.day_tally import CapsReached
 from lamplighter.core.harness_texts import (
     CONFIG_CHANGED_NOTICE,
     CUT_REPLY_LINE,
@@ -22,6 +23,8 @@ from lamplighter.core.harness_texts import (
     HarnessKind,
     compaction_failed_notice,
     context_too_large_notice,
+    daily_dollars_notice,
+    daily_runs_notice,
     limit_notice,
     model_failed_notice,
     repeated_call_notice,
@@ -227,11 +230,13 @@ def next_move(
     spec: RunSpec,
     entries: Mapping[str, ToolEntry],
     now: str,
+    caps: CapsReached,
 ) -> Move:
     """Pick the next move. `rows` are the session's pending inbox rows, oldest first.
 
-    `entries` are the tools listed now, by name, and `now` the wall clock
-    in the log's time form, read once for the pass.
+    `entries` are the tools listed now, by name, `now` the wall clock in
+    the log's time form, and `caps` the daily caps reached, both read once
+    for the pass.
 
     Raises ValueError for a row that is neither a message nor a stop,
     because the intake lets nothing else in, so such a row is a bug.
@@ -249,7 +254,7 @@ def next_move(
     if view.ending is not None:
         stops = tuple(row for row in rows if is_stop(row.inbound))
         return CloseRun(view.ending, stops)
-    return _in_open_run(view, rows, spec, entries, now)
+    return _in_open_run(view, rows, spec, entries, now, caps)
 
 
 def is_answer(row: InboxEntry, request: Request, open_requests: int) -> Answer | None:
@@ -310,6 +315,7 @@ def _in_open_run(
     spec: RunSpec,
     entries: Mapping[str, ToolEntry],
     now: str,
+    caps: CapsReached,
 ) -> Move:
     first = view.open_calls[0] if view.open_calls else None
     stop_pending = any(is_stop(row.inbound) for row in rows)
@@ -320,7 +326,7 @@ def _in_open_run(
         if ending is None:
             ending = _what_the_reply_leads_to(view, spec)
         if ending is not None:
-            return _or_escalate(view, spec, ending, stop_pending)
+            return _or_escalate(view, spec, ending, stop_pending, caps)
     if view.config_id != spec.config_id:
         return EndRun("failed", "config_changed", "notice", CONFIG_CHANGED_NOTICE)
     if stop_pending:
@@ -331,10 +337,7 @@ def _in_open_run(
     hit = first_limit_reached(view, spec)
     if hit is not None:
         return _limit_end(hit)
-    messages = tuple(row for row in rows if not is_stop(row.inbound))
-    if messages:
-        return TakeMessages(messages)
-    return CallModel()
+    return _before_the_call(view, rows, caps)
 
 
 def _for_started_call(
@@ -433,11 +436,33 @@ def _limit_end(hit: LimitHit) -> EndRun:
     return EndRun("limit", hit.limit, "notice", notice, limit=hit)
 
 
+def _before_the_call(
+    view: RunView, rows: Sequence[InboxEntry], caps: CapsReached
+) -> Move:
+    # Messages are taken first, so a message that came after the cap is
+    # saved, and the notice answers it. Only a run with no model call yet
+    # is held to the runs cap: it is the one that is one too many.
+    messages = tuple(row for row in rows if not is_stop(row.inbound))
+    if messages:
+        return TakeMessages(messages)
+    if caps.micro_dollars is not None:
+        notice = daily_dollars_notice(caps.micro_dollars)
+        return EndRun("limit", "daily_cap", "notice", notice)
+    if caps.runs is not None and view.step == 0:
+        return EndRun("limit", "daily_cap", "notice", daily_runs_notice(caps.runs))
+    return CallModel()
+
+
 def _or_escalate(
-    view: RunView, spec: RunSpec, ending: EndRun, stop_pending: bool
+    view: RunView,
+    spec: RunSpec,
+    ending: EndRun,
+    stop_pending: bool,
+    caps: CapsReached,
 ) -> EndRun | Escalate:
     # Only a run under its own settings moves up, so no ladder of other
-    # settings is read. A stop or a limit ends it as it would have ended.
+    # settings is read. A stop, a limit or the day's spend ends it as it
+    # would have ended, since moving up is a model call.
     signal = ending_signal(ending.detail)
     if (
         signal is None
@@ -445,6 +470,7 @@ def _or_escalate(
         or view.config_id != spec.config_id
         or stop_pending
         or first_limit_reached(view, spec) is not None
+        or caps.micro_dollars is not None
     ):
         return ending
     private = is_private(view, spec)

@@ -238,6 +238,26 @@ def dollars(micro_dollars: int) -> str:
     return f"{cents // 100}.{cents % 100:02d}"
 
 
+_RESETS = "It resets at 00:00 UTC."
+
+
+def daily_dollars_notice(micro_dollars: int) -> str:
+    """Tell you the day's spend reached its cap, which ended the run."""
+    return (
+        f"Today's spend has reached the cap of ${dollars(micro_dollars)} set in"
+        " lamplighter.toml, so the run stopped before its next model call."
+        f" {_RESETS}"
+    )
+
+
+def daily_runs_notice(runs: int) -> str:
+    """Tell you the day's count of runs went over its cap, so the run never began."""
+    return (
+        f"Today's runs have reached the cap of {runs} set in lamplighter.toml,"
+        f" so this run did not start. {_RESETS}"
+    )
+
+
 def model_failed_notice(kind: str, message: str) -> str:
     """Tell you the model call failed, and whether trying again may help."""
     notice = f"The run ended because the model call failed: {message}"

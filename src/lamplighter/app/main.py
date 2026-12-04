@@ -9,6 +9,7 @@ import os
 import re
 import sqlite3
 import sys
+import time
 from collections.abc import Callable, Sequence
 from datetime import date
 from pathlib import Path
@@ -39,9 +40,10 @@ from lamplighter.adapters.builtin_tools import (
 )
 from lamplighter.adapters.container import AsRoot, ContainerExecutor
 from lamplighter.adapters.harbor_jobs import HarborJobs, HarborPaths
+from lamplighter.adapters.heartbeat_ping import PING_NAME, HeartbeatPing, has_ping_form
 from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryEventLog
 from lamplighter.adapters.openai_chat import OpenAIChatModel, port_owner
-from lamplighter.adapters.phoenix import PhoenixSink
+from lamplighter.adapters.phoenix import PhoenixHealth, PhoenixSink
 from lamplighter.adapters.redacting import (
     RedactingBlobStore,
     RedactingEffectLedger,
@@ -52,7 +54,13 @@ from lamplighter.adapters.redacting import (
     scrubbing_excepthook,
 )
 from lamplighter.adapters.seatbelt import SeatbeltExecutor
+from lamplighter.adapters.socket_terminal import (
+    MAX_LINE_BYTES,
+    SOCKET_FILE,
+    SocketTerminals,
+)
 from lamplighter.adapters.sqlite import (
+    SqliteConversations,
     SqliteEffectLedger,
     SqliteEventLog,
     SqliteInbox,
@@ -63,7 +71,7 @@ from lamplighter.adapters.sqlite import (
     open_database,
     store_sizes,
 )
-from lamplighter.adapters.telegram import PairingBot
+from lamplighter.adapters.telegram import PairingBot, TelegramChannel
 from lamplighter.app.bakeoff import BakeoffParts
 from lamplighter.app.bakeoff_command import add_bakeoff_parts, bakeoff_command
 from lamplighter.app.bakeoff_measure import MeasureParts
@@ -92,9 +100,11 @@ from lamplighter.app.chat import (
 from lamplighter.app.code_revision import REPO_ROOT, code_revision
 from lamplighter.app.config import Config, load_config
 from lamplighter.app.keep_awake import keep_awake
+from lamplighter.app.launchd import AGENTS, run_program
 from lamplighter.app.memory_watch import pressure_level, server_footprint
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.models_command import entry_field, list_models
+from lamplighter.app.owner import Owner, zone_of
 from lamplighter.app.protected import env_notice
 from lamplighter.app.report import day_lines
 from lamplighter.app.secrets import (
@@ -106,7 +116,22 @@ from lamplighter.app.secrets import (
     key_refusal,
     scan_store,
 )
-from lamplighter.app.telegram_pair import PairParts, pair
+from lamplighter.app.service import EXIT_STORE, ServiceParts, ServiceStores, serve
+from lamplighter.app.service_commands import (
+    Mac,
+    install,
+    local_model,
+    restart,
+    resume,
+    start,
+    status,
+    stop,
+    uninstall,
+    update,
+)
+from lamplighter.app.service_log import LOG_FOLDER, log_to_file
+from lamplighter.app.socket_client import ask_status
+from lamplighter.app.telegram_pair import TOKEN_NAME, PairParts, pair
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.app.traces import export_spans, reset_cursor
 from lamplighter.app.weights_hash import weights_hash
@@ -222,7 +247,7 @@ def main(argv: Sequence[str] | None = None, secrets: SecretStore | None = None) 
     if args.command == "models":
         return _models(args)
     config = load_config(args.config)
-    if args.command in ("chat", "secrets", "telegram"):
+    if args.command in ("chat", "secrets", "telegram", "service"):
         return _keyed(args, config, secrets, key_in_shell)
     if args.command == "traces":
         # Refused before the cursor is touched, so none is ever kept for an
@@ -280,13 +305,29 @@ def _parser() -> argparse.ArgumentParser:
     keys = commands.add_parser("secrets", help="check the key, or scan the store")
     reads = keys.add_subparsers(dest="action", required=True)
     reads.add_parser("check", help="read the key from the Keychain")
-    reads.add_parser("scan", help="look for the key in the log, inbox, ledger, blobs")
+    reads.add_parser(
+        "scan", help="look for the secrets in the log, inbox, ledger, blobs"
+    )
     telegram = commands.add_parser("telegram", help="pair the Telegram bot with you")
     bot_steps = telegram.add_subparsers(dest="action", required=True)
     pairing = bot_steps.add_parser("pair", help="tell the bot which account is yours")
     pairing.add_argument(
         "--zone", required=True, help="your time zone, such as Europe/Lisbon"
     )
+    service = commands.add_parser("service", help="the service that runs all day")
+    service_steps = service.add_subparsers(dest="action", required=True)
+    service_steps.add_parser("run", help="run the service, as launchd does")
+    setup = service_steps.add_parser("install", help="write the agents and start them")
+    setup.add_argument("--model", help="also run this local model entry")
+    setup.add_argument("--weights", type=Path, help="the local model's weights")
+    service_steps.add_parser("uninstall", help="stop the agents and remove them")
+    for verb in ("stop", "start"):
+        each = service_steps.add_parser(verb, help=f"{verb} one agent, or all")
+        each.add_argument("agent", nargs="?", choices=AGENTS)
+    service_steps.add_parser("restart", help="kill the service and start it again")
+    service_steps.add_parser("status", help="show the service's status")
+    service_steps.add_parser("update", help="pull the clone, sync it, and restart")
+    service_steps.add_parser("resume", help="leave safe mode, and restart")
     add_bench_parts(commands.add_parser("bench", help="run the bench and the gate"))
     _add_models_parts(commands.add_parser("models", help="list the models, and more"))
     return parser
@@ -352,6 +393,150 @@ def _chat(
     return chat(config, session_id, parts, private)
 
 
+def _service(config: Config, secrets: SecretStore, key_in_shell: bool) -> int:
+    key: Secret | None = None
+    if needs_key(config):
+        key = _key(secrets)
+        if key is None:
+            return 1
+    token = _read(secrets, TOKEN_NAME)
+    ping_url = _read(secrets, PING_NAME)
+    # Before any file is made, the log's among them.
+    os.umask(0o077)
+    # From here on, every log line and traceback is scrubbed of all three.
+    redaction = guarded(key, token, ping_url)
+    unlogged = log_to_file(Path.home() / LOG_FOLDER, redaction)
+    if unlogged is not None:
+        print(unlogged, file=sys.stderr)
+        return EXIT_STORE
+    _notices(config, key_in_shell)
+    clock = SystemClock()
+    # The clients are not closed: the process ends as the service does,
+    # as a chat's does.
+    models = build_models(config, key, clock)
+    parts = service_parts(config, models, token, ping_url, redaction, clock)
+    return serve(config, parts)
+
+
+def _service_command(args: argparse.Namespace, config: Config) -> int:
+    mac = Mac(
+        Path.home(),
+        REPO_ROOT,
+        os.getuid(),
+        run_program,
+        time.sleep,
+        sys.stdout,
+        sys.stderr,
+    )
+    store = Path(config.store.dir)
+    if args.action == "install":
+        return _install(mac, config, args)
+    if args.action == "status":
+        asked = ask_status(store / SOCKET_FILE, MAX_LINE_BYTES)
+        return status(mac, store, asyncio.run(asked))
+    if args.action == "resume":
+        return resume(mac, store)
+    if args.action == "stop":
+        return stop(mac, args.agent)
+    if args.action == "start":
+        return start(mac, args.agent)
+    steps: dict[str, Callable[[Mac], int]] = {
+        "uninstall": uninstall,
+        "restart": restart,
+        "update": update,
+    }
+    return steps[args.action](mac)
+
+
+def _install(mac: Mac, config: Config, args: argparse.Namespace) -> int:
+    if (args.model is None) != (args.weights is None):
+        print("--model and --weights go together.", file=sys.stderr)
+        return 2
+    if args.model is None:
+        return install(mac, None)
+    model = local_model(config, args.config, args.model, args.weights)
+    if isinstance(model, str):
+        print(model, file=sys.stderr)
+        return 1
+    return install(mac, model)
+
+
+def _phoenix(config: Config) -> PhoenixHealth | None:
+    # Watched only on this Mac, where its launchd agent keeps it running.
+    if local_address(config.traces.phoenix_url) is None:
+        return None
+    http = httpx.AsyncClient(trust_env=False, follow_redirects=False)
+    return PhoenixHealth(config.traces.phoenix_url, http)
+
+
+def _read(secrets: SecretStore, name: str) -> Secret | None:
+    # A secret the service can run without: a missing one turns its part off.
+    found = secrets.get(name)
+    if isinstance(found, Failure):
+        _log.warning("The Keychain item %s could not be read: %s", name, found.kind)
+        return None
+    return found
+
+
+def service_parts(
+    config: Config,
+    models: ModelSet,
+    token: Secret | None,
+    ping_url: Secret | None,
+    redaction: Redaction,
+    clock: Clock,
+) -> ServiceParts:
+    """Build the service on the SQLite store, Telegram and the built-in tools."""
+
+    def open_stores(folder: Path) -> ServiceStores | Failure:
+        connection = open_database(folder / "state.db", STORE_TIMEOUT_S)
+        if isinstance(connection, Failure):
+            return connection
+        stores = stores_on(connection, folder, config, clock, redaction)
+        return ServiceStores(stores, SqliteConversations(connection))
+
+    def telegram(token: Secret, owner: Owner) -> TelegramChannel:
+        zone = zone_of(owner.zone)
+        # The owner file was read with its zone checked.
+        assert not isinstance(zone, Failure), zone
+        return TelegramChannel(token, owner.telegram_user_id, zone, clock)
+
+    ids = SystemIds()
+
+    def terminals(folder: Path) -> SocketTerminals:
+        return SocketTerminals(folder / SOCKET_FILE, clock, ids, os.getuid())
+
+    return ServiceParts(
+        models=models.clients,
+        health=models.health,
+        tooling=builtin_tooling(config, clock, system_web()),
+        private_tooling=builtin_tooling(config, clock, closed_web()),
+        clock=clock,
+        ids=ids,
+        open_stores=open_stores,
+        telegram_token=token,
+        telegram=telegram,
+        terminals=terminals,
+        ping=_ping(ping_url),
+        phoenix=_phoenix(config),
+        sink=trace_sink(config, clock),
+        cursor=trace_cursor(config),
+        code_revision=code_revision(REPO_ROOT),
+        pid=os.getpid(),
+    )
+
+
+def _ping(url: Secret | None) -> HeartbeatPing | None:
+    if url is None:
+        return None
+    if not has_ping_form(url):
+        _log.warning(
+            "The heartbeat ping is off: its URL in the Keychain has the wrong form."
+        )
+        return None
+    return HeartbeatPing(url)
+
+
 def _telegram_pair(config: Config, zone: str, secrets: SecretStore) -> int:
     parts = PairParts(
         secrets=secrets,
@@ -381,6 +566,11 @@ def _keyed(
         return _chat(config, args.session, args.private, store, key_in_shell)
     if args.command == "telegram":
         return _telegram_pair(config, args.zone, store)
+    if args.command == "service" and args.action == "run":
+        return _service(config, store, key_in_shell)
+    if args.command == "service":
+        # Only the running service reads the Keychain.
+        return _service_command(args, config)
     return _secrets(args.action, config, store, key_in_shell)
 
 
@@ -396,7 +586,8 @@ def _secrets(
     if key is None:
         return 1
     _notices(config, key_in_shell)
-    redaction = guarded(key)
+    # The service's two secrets too, when the Keychain has them.
+    redaction = guarded(key, _read(secrets, TOKEN_NAME), _read(secrets, PING_NAME))
     return scan_store(redaction.has_hit, Path(config.store.dir), sys.stdout, sys.stderr)
 
 
@@ -416,14 +607,14 @@ def _notices(config: Config, key_in_shell: bool) -> None:
         print(notice, file=sys.stderr)
 
 
-def guarded(key: Secret | None) -> Redaction:
-    """Build the scrub of the key, and scrub every log line and traceback with it.
+def guarded(*secrets: Secret | None) -> Redaction:
+    """Build the scrub of the secrets, and scrub every log line and traceback with it.
 
     One handler goes on the root logger, so records that child loggers pass
     up are scrubbed too, and Python's last-resort handler, which has no
     formatter, is never used. Its formatter writes a line as that one did.
     """
-    redaction = Redaction(() if key is None else (key,), reached)
+    redaction = Redaction(tuple(s for s in secrets if s is not None), reached)
     handler = logging.StreamHandler()
     handler.setFormatter(ScrubbingFormatter(logging.Formatter(), redaction, "log"))
     logging.getLogger().addHandler(handler)

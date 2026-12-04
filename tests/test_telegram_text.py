@@ -17,6 +17,7 @@ from lamplighter.adapters.telegram.text import (
     units,
     with_repeat_line,
 )
+from lamplighter.core.question import MOST_SUMMARY_CHARS
 from lamplighter.ports import ApprovalAsk, CodeReason, Stamp, approval_code
 
 # A zone 13 h 45 min ahead of UTC in November, so dates often differ.
@@ -216,3 +217,16 @@ def test_the_argument_lines_of_a_question_are_in_one_pre_entity() -> None:
     encoded = question.text.encode("utf-16-le")
     shown = encoded[offset * 2 : (offset + units(arguments)) * 2].decode("utf-16-le")
     assert shown == arguments
+
+
+@pytest.mark.parametrize("reason", [reason for reason, _ in WHYS])
+def test_a_question_of_the_longest_summary_is_one_message(reason: CodeReason) -> None:
+    # The longest summary the run asks, with the repeat line, a closing
+    # date and the longest way to answer.
+    asked = ApprovalAsk(
+        approval_id=APPROVAL,
+        summary="x" * MOST_SUMMARY_CHARS,
+        code_reason=reason,
+        expires_at="2026-11-27T21:00:00.000Z",
+    )
+    assert units(question_of(asked, True, ZONE, TODAY).text) <= MOST_UNITS

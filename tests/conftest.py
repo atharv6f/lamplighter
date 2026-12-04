@@ -1,13 +1,18 @@
 """What every test shares: no real own folder, and logging and the excepthook put back.
 
 A command run through `main` puts the scrubbing handler on the root logger
-and replaces `sys.excepthook`, once per process as a real start does. A
-test process runs many, so each test gets back what it started with.
+and replaces `sys.excepthook`, once per process as a real start does, and
+the service's log sets levels too. A test process runs many, so each test
+gets back what it started with.
 """
 
 import logging
+import os
+import shutil
 import sys
+import tempfile
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 
@@ -20,11 +25,39 @@ def _no_real_own_folder(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(config, "own_context", guarded_own_context)
 
 
+# The loggers the service's log sets to warnings.
+_QUIETED = ("httpx", "httpcore")
+
+
 @pytest.fixture(autouse=True)
 def _logging_put_back() -> Iterator[None]:
     root = logging.getLogger()
-    handlers = list(root.handlers)
+    handlers, level = list(root.handlers), root.level
+    quiet = {name: logging.getLogger(name).level for name in _QUIETED}
     hook = sys.excepthook
+    raising = logging.raiseExceptions
     yield
+    logging.raiseExceptions = raising
+    for added in root.handlers:
+        if added not in handlers:
+            # The service's log file is closed, not left open.
+            added.close()
     root.handlers[:] = handlers
+    root.setLevel(level)
+    for name, was in quiet.items():
+        logging.getLogger(name).setLevel(was)
     sys.excepthook = hook
+
+
+@pytest.fixture
+def short_tmp() -> Iterator[Path]:
+    """Give a new folder with a short path, for a store with a socket in it.
+
+    A socket's path is at most 103 bytes on macOS, where the temporary
+    folder is long, so the folder is made in /tmp and removed after. Its
+    path is resolved, since /tmp is a link there and the tool folders take
+    no link.
+    """
+    folder = Path(os.path.realpath(tempfile.mkdtemp(prefix="ll", dir="/tmp")))
+    yield folder
+    shutil.rmtree(folder)

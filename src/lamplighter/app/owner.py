@@ -1,12 +1,11 @@
 """The file that names you to the service: your Telegram account and your zone."""
 
-import os
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from lamplighter.adapters.drive import flush_folder, write_flushed
+from lamplighter.adapters.drive import replace_flushed
 from lamplighter.ports import Failure
 
 OWNER_FILE = "owner.toml"
@@ -67,14 +66,8 @@ def write_owner(folder: Path, owner: Owner) -> None | Failure:
     text = (
         f'v = 1\ntelegram_user_id = {owner.telegram_user_id}\nzone = "{owner.zone}"\n'
     )
-    fresh = folder / f"{OWNER_FILE}.new"
     try:
-        # A copy left by a kill would keep its own mode if it were opened
-        # again, so it goes, and the new copy is made 0600.
-        fresh.unlink(missing_ok=True)
-        write_flushed(fresh, text.encode("utf-8"))
-        os.replace(fresh, folder / OWNER_FILE)
-        flush_folder(folder)
+        replace_flushed(folder / OWNER_FILE, text.encode("utf-8"))
     except OSError as error:
         return Failure(
             kind="unavailable",

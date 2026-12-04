@@ -1,0 +1,242 @@
+"""What the service watches at each tick: the heartbeat ping and the programs by it."""
+
+import asyncio
+import dataclasses
+import logging
+from collections.abc import Callable, Coroutine
+from datetime import timedelta
+from pathlib import Path
+
+import httpx
+import pytest
+
+from lamplighter.adapters.heartbeat_ping import HeartbeatPing
+from lamplighter.adapters.telegram.channel import (
+    TAKEN_AFTER_S,
+    TAKEN_NOTICE,
+    TAKEN_WAIT_S,
+)
+from lamplighter.app.health_watch import DOWN_AFTER_TICKS, HealthWatch
+from lamplighter.app.heartbeat_watch import LOG_EVERY_S, PING_EVERY_S, HeartbeatWatch
+from lamplighter.app.service import run_service
+from lamplighter.app.ticker import TICK_S
+from lamplighter.core import Health
+from lamplighter.ports import Failure
+from tests.fake_clock import START, FakeClock
+from tests.service_kit import (
+    Served,
+    ended,
+    sent_starting,
+    served,
+    stop_politely,
+    until,
+    until_in_time,
+)
+from tests.test_heartbeat_ping import URL, made_up
+from tests.test_safe_mode import safe_start
+
+# More refusals than ten minutes of polls, one each `TAKEN_WAIT_S`.
+TAKEN_TIMES = int(TAKEN_AFTER_S / TAKEN_WAIT_S) + 30
+
+
+def run[T](step: Coroutine[object, object, T]) -> T:
+    return asyncio.run(step)
+
+
+class Web:
+    """Healthchecks.io, faked: it notes each URL asked and answers `status`."""
+
+    def __init__(self) -> None:
+        self.asked: list[str] = []
+        self.status = 200
+
+    def handle(self, request: httpx.Request) -> httpx.Response:
+        self.asked.append(str(request.url))
+        return httpx.Response(self.status)
+
+
+def watch(
+    unwell: Callable[[], bool] = lambda: False,
+) -> tuple[HeartbeatWatch, Web, FakeClock]:
+    web, clock = Web(), FakeClock()
+    ping = HeartbeatPing(made_up(), httpx.MockTransport(web.handle))
+    return HeartbeatWatch(ping, clock, unwell), web, clock
+
+
+def test_the_first_tick_pings_and_the_next_ping_is_five_minutes_on() -> None:
+    heartbeat, web, clock = watch()
+    pinged_at: list[float] = []
+    # Ten minutes of ticks, 15 seconds apart.
+    for tick in range(41):
+        before = len(web.asked)
+        run(heartbeat(15.0 * tick))
+        if len(web.asked) > before:
+            pinged_at.append(15.0 * tick)
+    assert pinged_at == [0.0, PING_EVERY_S, 2 * PING_EVERY_S]
+    assert web.asked == [URL, URL, URL]
+    assert heartbeat.last_ping == clock.now()
+
+
+def test_when_unwell_the_fail_url_is_pinged() -> None:
+    unwell = [True]
+    heartbeat, web, _ = watch(lambda: unwell[0])
+    run(heartbeat(0.0))
+    unwell[0] = False
+    run(heartbeat(PING_EVERY_S))
+    assert web.asked == [f"{URL}/fail", URL]
+
+
+def test_a_failing_ping_is_logged_once_an_hour_and_never_its_url(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    heartbeat, web, _ = watch()
+    web.status = 500
+    with caplog.at_level(logging.WARNING):
+        at = 0.0
+        while at <= LOG_EVERY_S:
+            run(heartbeat(at))
+            at += PING_EVERY_S
+    assert len(web.asked) == 13
+    assert caplog.messages == [
+        "The heartbeat ping failed: The heartbeat ping was answered with status 500.",
+        "The heartbeat ping failed: The heartbeat ping was answered with status 500.",
+    ]
+    assert heartbeat.last_ping is None
+    assert "hc-ping" not in caplog.text
+
+
+class Program:
+    """A health check that answers as the test says."""
+
+    def __init__(self) -> None:
+        self.up = True
+
+    async def health(self) -> Failure | None:
+        if self.up:
+            return None
+        return Failure(kind="unavailable", effect="none", message="no", source="t")
+
+
+def test_a_program_down_three_ticks_in_a_row_is_told_once_and_again_when_back() -> None:
+    clock = FakeClock()
+    told: list[str] = []
+
+    async def notice(text: str) -> None:
+        told.append(text)
+
+    phoenix, model = Program(), Program()
+    health = HealthWatch({"Phoenix": phoenix, "Local model": model}, clock, notice)
+    model.up = False
+    for tick in range(DOWN_AFTER_TICKS + 2):
+        clock.wall = START + timedelta(seconds=15 * tick)
+        run(health(15.0 * tick))
+        if tick == DOWN_AFTER_TICKS - 2:
+            assert health.states() == (
+                Health("Phoenix", None),
+                Health("Local model", None),
+            )
+    assert told == ["Local model is not answering."]
+    # Down since its first tick that failed.
+    assert health.states() == (Health("Phoenix", None), Health("Local model", START))
+    model.up = True
+    run(health(100.0))
+    run(health(115.0))
+    assert told == ["Local model is not answering.", "Local model is answering again."]
+    assert health.states()[1] == Health("Local model", None)
+
+
+def test_a_program_that_answers_between_failures_is_never_told() -> None:
+    told: list[str] = []
+
+    async def notice(text: str) -> None:
+        told.append(text)
+
+    model = Program()
+    health = HealthWatch({"Local model": model}, FakeClock(), notice)
+    for up in (False, False, True, False, False, True):
+        model.up = up
+        run(health(0.0))
+    assert told == []
+
+
+def watched(made: Served, web: Web, phoenix: Program) -> Served:
+    """The same service, with its ping on the fake web and Phoenix as given."""
+    ping = HeartbeatPing(made_up(), httpx.MockTransport(web.handle))
+    parts = dataclasses.replace(made.parts, ping=ping, phoenix=phoenix)
+    return dataclasses.replace(made, parts=parts)
+
+
+def told(made: Served, text: str) -> bool:
+    return any(text in sent for sent in made.api.sent_texts())
+
+
+def test_the_running_service_pings_tells_of_phoenix_down_and_shows_both(
+    short_tmp: Path,
+) -> None:
+    async def scene(made: Served) -> int:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        await until(lambda: web.asked == [URL], "ping at its first tick")
+        for _ in range(DOWN_AFTER_TICKS):
+            await made.clock.advance(TICK_S)
+        await until_in_time(
+            lambda: told(made, "Phoenix is not answering."), made.clock, "tell"
+        )
+        made.api.message("/status")
+        await until_in_time(
+            lambda: bool(sent_starting(made.api, "Up since")), made.clock, "say"
+        )
+        stop_politely()
+        return await ended(running)
+
+    web, phoenix = Web(), Program()
+    phoenix.up = False
+    made = watched(served(short_tmp), web, phoenix)
+    assert asyncio.run(scene(made)) == 0
+    status = sent_starting(made.api, "Up since")[0].splitlines()
+    assert [line.split(" ")[0] for line in status[3:5]] == ["Heartbeat:", "Phoenix:"]
+    assert status[3].startswith("Heartbeat: last ping ")
+    assert status[4].startswith("Phoenix: not answering since ")
+    # Every ping went to the URL itself: the service is well.
+    assert web.asked and set(web.asked) == {URL}
+
+
+def test_in_safe_mode_the_fail_url_is_pinged_and_nothing_else_is_watched(
+    short_tmp: Path,
+) -> None:
+    async def scene(made: Served) -> int:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        await until(lambda: web.asked == [f"{URL}/fail"], "ping the fail URL")
+        for _ in range(DOWN_AFTER_TICKS + 1):
+            await made.clock.advance(TICK_S)
+        stop_politely()
+        return await ended(running)
+
+    web, phoenix = Web(), Program()
+    phoenix.up = False
+    made = watched(safe_start(short_tmp), web, phoenix)
+    assert asyncio.run(scene(made)) == 0
+    assert set(web.asked) == {f"{URL}/fail"}
+    assert not told(made, "Phoenix is not answering.")
+
+
+def test_while_another_program_reads_the_bot_the_fail_url_is_pinged(
+    short_tmp: Path,
+) -> None:
+    async def scene(made: Served) -> int:
+        made.api.refuse("getUpdates", 409, times=TAKEN_TIMES)
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        await until(lambda: web.asked == [URL], "ping at its first tick")
+        await until_in_time(
+            lambda: f"{URL}/fail" in web.asked, made.clock, "ping the fail URL"
+        )
+        stop_politely()
+        return await ended(running)
+
+    web = Web()
+    made = watched(served(short_tmp), web, Program())
+    assert asyncio.run(scene(made)) == 0
+    # Well until ten minutes of refusals, unwell after.
+    first_fail = web.asked.index(f"{URL}/fail")
+    assert set(web.asked[:first_fail]) == {URL}
+    assert first_fail * PING_EVERY_S >= TAKEN_AFTER_S
+    assert made.api.sent_texts().count(TAKEN_NOTICE) == 1

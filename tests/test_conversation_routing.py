@@ -2,7 +2,7 @@
 
 import asyncio
 import dataclasses
-from collections.abc import Awaitable, Iterator, Sequence
+from collections.abc import AsyncGenerator, Awaitable, Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -10,7 +10,13 @@ from typing import Any, Literal
 import pytest
 
 from lamplighter.core.conversation_routing import OpenQuestion, RouteDeps, route
-from lamplighter.core.intake import NEW_SESSION, NOT_OPEN, ChatIntake, take_from_chat
+from lamplighter.core.intake import (
+    NEW_SESSION,
+    NOT_OPEN,
+    ChatIntake,
+    run_safe_intake,
+    take_from_chat,
+)
 from lamplighter.core.running_sessions import RunningSessions
 from lamplighter.ports import (
     ApprovalAsk,
@@ -471,3 +477,44 @@ def test_a_message_is_routed_and_saved_before_it_is_confirmed(
     assert events == ["ack m:5550123:1"] and woken == 1
     started = session_id_for(CHANNEL, "m:5550123:1")
     assert pending_sessions(setting) == [("m:5550123:1", started)]
+
+
+# The intake in safe mode.
+
+SAFE = "Made-up safe mode notice."
+
+
+class GivingChannel(AckingChannel):
+    """A channel that gives these messages, then ends."""
+
+    def __init__(self, told: Told, messages: Sequence[Inbound]) -> None:
+        super().__init__(told)
+        self._messages = messages
+
+    async def receive(self) -> AsyncGenerator[Inbound]:
+        for message in self._messages:
+            yield message
+
+
+def test_in_safe_mode_each_message_is_saved_then_told_why_nothing_answers(
+    setting: Setting,
+) -> None:
+    told = Told()
+    stranger = dataclasses.replace(
+        chat("m:5550999:1"), sender=Sender(id="5550999", verified=False)
+    )
+    messages = [chat("m:5550123:5"), command("m:5550123:6", "status"), stranger]
+    intake = dataclasses.replace(
+        intake_of(setting, told, []),
+        channel=GivingChannel(told, messages),  # pyright: ignore[reportArgumentType]
+    )
+    assert run(run_safe_intake(intake, SAFE)) is None
+    assert told.events == [
+        "ack m:5550123:5",
+        f"tell {SAFE}",
+        "tell Made-up status.",
+        "ack m:5550123:6",
+        # A stranger is told nothing.
+        "ack m:5550999:1",
+    ]
+    assert [native_id for native_id, _ in pending_sessions(setting)] == ["m:5550123:5"]
