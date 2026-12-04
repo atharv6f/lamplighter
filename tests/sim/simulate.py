@@ -47,6 +47,7 @@ from lamplighter.ports import (
 from tests.fake_bot_api import MadeUpToken
 from tests.faults.hook import FaultHook
 from tests.invariants import problems
+from tests.no_reader import no_reader
 from tests.port_counter import (
     CountedBlobs,
     CountedCheck,
@@ -207,6 +208,7 @@ def _parts(outside: Outside, counter: Counter) -> ServiceParts:
         rollout_rule=read_rollout_rule(RULE_FILE),
         configs=configs,
         place=place_of(config),
+        reader=no_reader,
     )
 
 
