@@ -8,6 +8,7 @@ from pathlib import Path
 from types import TracebackType
 
 from lamplighter.adapters.redacting import Redaction, ScrubbingFormatter
+from lamplighter.app.config import Instance
 
 # Under the home folder, where macOS keeps each program's logs.
 LOG_FOLDER = Path("Library") / "Logs" / "Lamplighter"
@@ -20,6 +21,14 @@ _FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
 # At info these log each request's URL, and a Bot API URL holds the token.
 _QUIET = ("httpx", "httpcore")
 _log = logging.getLogger(__name__)
+
+
+def log_folder(instance: Instance) -> Path:
+    """Give an instance's log folder under the home folder.
+
+    Yours keeps the folder it always had, and the trial has one inside it.
+    """
+    return LOG_FOLDER if instance == "main" else LOG_FOLDER / instance
 
 
 def log_to_file(folder: Path, redaction: Redaction) -> str | None:

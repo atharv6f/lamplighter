@@ -159,7 +159,7 @@ def target(agent: str) -> str:
 
 def test_the_service_plist_holds_the_spec_values_for_a_made_up_home() -> None:
     out = f"{YOU}/Library/Logs/Lamplighter/service.out.log"
-    assert agent_plist("service", service_program(CLONE), CLONE, YOU) == {
+    assert agent_plist("main", "service", service_program(CLONE), CLONE, YOU) == {
         "Label": "local.lamplighter.service",
         "ProgramArguments": [
             f"{CLONE}/.venv/bin/lamplighter",
@@ -197,9 +197,9 @@ def test_phoenix_and_the_model_differ_only_in_label_program_and_log() -> None:
             str(weights),
         ],
     }
-    service = agent_plist("service", service_program(CLONE), CLONE, YOU)
+    service = agent_plist("main", "service", service_program(CLONE), CLONE, YOU)
     for agent, program in programs.items():
-        plist = agent_plist(agent, program, CLONE, YOU)
+        plist = agent_plist("main", agent, program, CLONE, YOU)
         out = f"{YOU}/Library/Logs/Lamplighter/{agent}.out.log"
         assert plist == {
             **service,
@@ -230,7 +230,7 @@ def test_install_writes_each_plist_makes_the_logs_private_and_boots_each(
         ("phoenix", phoenix_program(clone)),
     ):
         assert plist_of(scene.home, agent) == agent_plist(
-            agent, program, clone, scene.home
+            "main", agent, program, clone, scene.home
         )
     assert not plist_path(scene.home, "model").exists()
     assert stat.S_IMODE(logs.stat().st_mode) == 0o700
