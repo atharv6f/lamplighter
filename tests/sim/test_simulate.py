@@ -6,7 +6,6 @@ to look at; the drawn ones are the stretches the seeds give.
 """
 
 import dataclasses
-import shutil
 from datetime import timedelta
 from pathlib import Path
 
@@ -18,11 +17,10 @@ from tests.service_table.scripted_terminal import Frame
 from tests.service_table.world import open_now
 from tests.sim import service_parts, simulate
 from tests.sim.clock import START
-from tests.sim.made_up_stretches import HOUR_S, asking, new_root
+from tests.sim.made_up_stretches import HOUR_S, asking
 from tests.sim.outside import Outside, is_quiet, new_outside
 from tests.sim.simulate import LOOK_S, run_calm, stretch_problems
 from tests.sim.stretch import (
-    CI_SEEDS,
     Call,
     Message,
     Stretch,
@@ -196,23 +194,6 @@ def test_an_answer_to_an_older_reply_goes_to_its_session(root: Path) -> None:
 
 def test_the_first_drawn_stretch_runs_calm_with_no_rule_broken(root: Path) -> None:
     _played(draw_stretch(0), root)
-
-
-@pytest.mark.sim
-def test_the_drawn_stretches_run_calm_with_no_rule_broken(
-    request: pytest.FixtureRequest,
-) -> None:
-    # Each stretch takes some tens of seconds, so CI splits them with
-    # `--part`, as it splits the crash tables' cells.
-    index, count = (int(n) for n in str(request.config.getoption("--part")).split("/"))
-    wrong: list[str] = []
-    for seed in range(index, CI_SEEDS, count):
-        root = new_root()
-        outside = new_outside(draw_stretch(seed), root)
-        run_calm(outside)
-        wrong += [f"seed {seed}: {line}" for line in stretch_problems(outside)]
-        shutil.rmtree(root)
-    assert wrong == []
 
 
 def test_a_failure_of_yours_at_telegram_is_a_problem(root: Path) -> None:

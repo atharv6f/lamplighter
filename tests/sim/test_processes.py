@@ -1,6 +1,5 @@
 """A stretch's processes, each ended by a kill, a polite stop or safe mode."""
 
-import shutil
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import timedelta
 from pathlib import Path
@@ -8,12 +7,12 @@ from pathlib import Path
 import pytest
 
 from tests.faults.hook import FaultHook, Passed, Point
-from tests.faults.plan import Fault, FaultPlan, Side, draw_plan
+from tests.faults.plan import Fault, FaultPlan, Side
 from tests.sim import simulate
-from tests.sim.made_up_stretches import HOUR_S, asking, new_root
+from tests.sim.made_up_stretches import HOUR_S, asking
 from tests.sim.outside import Ending, Outside, deadline, new_outside
 from tests.sim.simulate import RESTART_S, run_calm, stretch_problems
-from tests.sim.stretch import CI_SEEDS, Stretch, draw_stretch
+from tests.sim.stretch import Stretch
 
 # A kill's wait before the next start: a minute, so the starts of a test
 # with many kills come close together.
@@ -182,25 +181,3 @@ def test_quiet_seen_by_a_killed_process_is_not_kept(
     simulate.simulate(outside, FaultPlan(1, (kill,)))
     assert outside.endings == ["killed", "deadline"]
     assert "went_quiet: work was left at the deadline" in stretch_problems(outside)
-
-
-@pytest.mark.sim
-def test_the_drawn_faults_break_no_rule(
-    request: pytest.FixtureRequest,
-) -> None:
-    # Each seed's plan is drawn over the writes of its calm run, as the
-    # simulation draws it, and played whole. CI splits the seeds with
-    # `--part`.
-    index, count = (int(n) for n in str(request.config.getoption("--part")).split("/"))
-    wrong: list[str] = []
-    for seed in range(index, CI_SEEDS, count):
-        stretch = draw_stretch(seed)
-        calm = new_outside(stretch, new_root())
-        run_calm(calm)
-        shutil.rmtree(calm.root)
-        plan = draw_plan(seed, stretch, [passed.call for passed in calm.passed])
-        outside = new_outside(stretch, new_root())
-        simulate.simulate(outside, plan)
-        wrong += [f"seed {seed}: {line}" for line in stretch_problems(outside)]
-        shutil.rmtree(outside.root)
-    assert wrong == []

@@ -25,15 +25,40 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.base_ref }}
         run: uv run --no-project python scripts/service_paths_changed.py "$EVENT" "$BASE"
-      # Each night each of the four shards takes the double kills of one
-      # part in 28, four in all, so every cell's double kills run once a week.
-      - id: part
+      # A pull request's shards play new seeds from its number, and each
+      # night's from the days since 2026-01-01, 20454 days after 1970-01-01,
+      # so no two runs play the same seeds. Each night each shard also takes
+      # the double kills of one part in 28, four in all, so every cell's
+      # double kills run once a week. The numbers come in through `env`, as
+      # GitHub's advice on script injection says, though a number is safe.
+      - id: seeds
         env:
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
           SHARD: ${{ matrix.shard }}
-        run: echo "nightly=$(( ($(date -u +%s) / 86400 % 7) * 4 + SHARD ))" >> "$GITHUB_OUTPUT"
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            size=6; base=$((PR * 4 * size))
+          else
+            size=80; base=$(( ($(date -u +%s) / 86400 - 20454) * 4 * size ))
+          fi
+          start=$((base + SHARD * size))
+          echo "range=$start:$((start + size))" >> "$GITHUB_OUTPUT"
+          echo "nightly=$(( ($(date -u +%s) / 86400 % 7) * 4 + SHARD ))" >> "$GITHUB_OUTPUT"
       - if: steps.paths.outputs.changed == 'yes'
         run: uv sync --locked
+      - if: steps.paths.outputs.changed == 'yes'
+        run: uv run pytest -q -m sim tests/sim/test_stretches.py --seeds "${{ steps.seeds.outputs.range }}"
       - if: github.event_name == 'pull_request' && steps.paths.outputs.changed == 'yes'
-        run: uv run pytest -q -m sim tests/crash_table tests/service_table tests/sim --part "${{ matrix.shard }}/4"
+        run: uv run pytest -q -m sim tests/crash_table tests/service_table --part "${{ matrix.shard }}/4"
       - if: github.event_name == 'schedule'
-        run: uv run pytest -q -m crash tests/crash_table tests/service_table --part "${{ steps.part.outputs.nightly }}/28"
+        run: uv run pytest -q -m crash tests/crash_table tests/service_table --part "${{ steps.seeds.outputs.nightly }}/28"
+      # A failing seed saves its shrunk plan here, to be moved into
+      # tests/sim/found with the fix.
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shrunk-plans-${{ matrix.shard }}
+          path: tests/sim/found/new/
+          if-no-files-found: ignore
+          retention-days: 30

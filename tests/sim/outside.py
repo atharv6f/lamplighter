@@ -104,9 +104,10 @@ class Outside:
     are used up, and `time_faults` its sleeps and steps still to play.
     `held` keeps, for each process in turn, the parts it was built with,
     so none is freed and a test can tell them apart. `endings` says how
-    each process ended. `safe` says the running process has shown the
-    notice of safe mode. `down_s` is the time the service was down between
-    processes, which moves the deadline on.
+    each process ended, and `kills_met` the kills that ended one. `safe`
+    says the running process has shown the notice of safe mode. `down_s`
+    is the time the service was down between processes, which moves the
+    deadline on.
     """
 
     stretch: Stretch
@@ -139,6 +140,7 @@ class Outside:
     quiet_at: str | None = None
     held: list[list[object]] = field(default_factory=list[list[object]])
     endings: list[Ending] = field(default_factory=list[Ending])
+    kills_met: list[Fault] = field(default_factory=list[Fault])
     safe: bool = False
     down_s: float = 0.0
     wrong: list[str] = field(default_factory=list[str])
