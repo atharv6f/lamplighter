@@ -10,6 +10,9 @@ from lamplighter.adapters.in_memory import (
     InMemoryRepoRemote,
     InMemoryTestRunner,
     InMemoryWorkspace,
+    MadeUpPull,
+    MadeUpRepo,
+    MadeUpStage,
 )
 from lamplighter.adapters.sqlite import SqliteEventLog, open_database
 from lamplighter.app.chat import Tooling
@@ -38,6 +41,8 @@ from lamplighter.ports import (
     InboxEntry,
     JsonObject,
     ModelRequest,
+    PullAsk,
+    PullHeads,
     TextPart,
     ToolCallPart,
     WorkspaceAsk,
@@ -48,6 +53,7 @@ from lamplighter.ports import (
     session_workspace_id,
 )
 from tests.config_kit import loaded
+from tests.contract.remotes import OWN
 from tests.fake_clock import FakeClock
 from tests.model_by_request import Choose, assistant_turns, model_set
 from tests.rollout_kit import override
@@ -71,7 +77,7 @@ from tests.test_service_run_config import (
     stored_variant,
 )
 from tests.tooling_kit import ENDED_WELL
-from tests.workspace_kit import CODE_RULES, REPOS, code_request
+from tests.workspace_kit import CODE_RULES, REPOS, SHOP, code_request
 
 ONE = "w" + "1" * 16
 TWO = "w" + "2" * 16
@@ -186,14 +192,17 @@ def test_a_copy_s_busy_tools_are_kept_and_closed_once_idle(tmp_path: Path) -> No
 class AskingInbox:
     """An inbox that puts the copy's ask on every message, as `code` will."""
 
-    def __init__(self, inner: Inbox, request: WorkspaceRequest) -> None:
+    def __init__(
+        self, inner: Inbox, request: WorkspaceRequest, review: PullAsk | None
+    ) -> None:
         self._inner = inner
         self._request = request
+        self._review = review
 
     async def accept(self, inbound: Inbound) -> Accepted | Failure:
         if inbound.kind != "message":
             return await self._inner.accept(inbound)
-        asked = WorkspaceAsk(ONE, self._request)
+        asked = WorkspaceAsk(ONE, self._request, self._review)
         return await self._inner.accept(dataclasses.replace(inbound, workspace=asked))
 
     async def pending(self) -> tuple[InboxEntry, ...] | Failure:
@@ -233,6 +242,7 @@ def coding_served(
     request: WorkspaceRequest,
     git_said: str | None = None,
     choose: Choose = answers,
+    review: PullAsk | None = None,
 ) -> CodingServed:
     coded = coding_on(served(folder, choose), copies, git_said)
     made = coded.served
@@ -242,7 +252,7 @@ def coding_served(
         stores = opened(at)
         if isinstance(stores, Failure):
             return stores
-        inbox = AskingInbox(stores.stores.inbox, request)
+        inbox = AskingInbox(stores.stores.inbox, request, review)
         return dataclasses.replace(
             stores, stores=dataclasses.replace(stores.stores, inbox=inbox)
         )
@@ -439,6 +449,71 @@ def test_a_run_in_a_copy_can_call_the_job_tool_its_spec_lists(
     ]
     # The job tool itself refused the empty proposal: the call reached it.
     assert "unknown" not in str(result.payload).lower()
+
+
+class ListedTools:
+    """A model that answers at once, noting the tools each request lists."""
+
+    def __init__(self) -> None:
+        self.listed: list[set[str]] = []
+
+    def __call__(self, request: ModelRequest) -> ScriptedReply:
+        self.listed.append({tool.name for tool in request.tools})
+        return answers(request)
+
+
+def test_a_review_s_run_in_the_service_lists_no_job_tool(
+    short_tmp: Path, tmp_path: Path
+) -> None:
+    # A review's copy at a pull request fetched for it, as its start makes.
+    stage = MadeUpStage()
+    repos = {"shop": MadeUpRepo(SHOP.branches)}
+    pulls = {OWN: MadeUpPull("discount", own=True)}
+    remote = InMemoryRepoRemote(repos, {"shop": pulls}, stage=stage)
+    heads = asyncio.run(remote.fetch_pull("shop", OWN, "main", ONE))
+    assert isinstance(heads, PullHeads), heads
+    request = dataclasses.replace(
+        code_request(),
+        base=heads.merge_base,
+        head=heads.head,
+        mode="review",
+        pull=OWN,
+        head_is_own=True,
+    )
+    model = ListedTools()
+    review = PullAsk("shop", OWN, "main")
+    coded = coding_served(
+        short_tmp, tmp_path / "copies", request, choose=model, review=review
+    )
+    made = coded.served
+    coding = made.parts.coding
+    assert isinstance(coding, CodingBuild)
+    workspace = InMemoryWorkspace(
+        tmp_path / "copies", repos, {"shop": CODE_RULES}, stage
+    )
+    github = {"shop": "made-up-owner/shop"}
+    reviewing = dataclasses.replace(
+        coding,
+        workspace=workspace,
+        review=dataclasses.replace(coding.review, github=github),
+    )
+    made = dataclasses.replace(
+        made, parts=dataclasses.replace(made.parts, coding=reviewing)
+    )
+
+    async def scene() -> int:
+        running = asyncio.ensure_future(run_service(made.config, made.parts))
+        made.api.message("Review it.")
+        await until(lambda: bool(sent_starting(made.api, "Answer ")), "answer")
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scene()) == 0
+    # The copy's own tools are listed, and the job tool every other run in
+    # a copy lists is not.
+    (listed,) = model.listed
+    assert listed and "propose_job" not in listed
+    assert coded.shown.made
 
 
 def runs_started(folder: Path) -> list[Event]:

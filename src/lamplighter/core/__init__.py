@@ -163,6 +163,7 @@ from lamplighter.core.recovery import UnfinishedSession, UnfinishedWork, unfinis
 from lamplighter.core.rehearsals import rehearsal_of, shadow_inbound
 from lamplighter.core.reply import Reply, fold_reply
 from lamplighter.core.review_start import ReviewStartParts
+from lamplighter.core.review_tools import review_tools
 from lamplighter.core.rollout_rule import RolloutRule, rollout_rule, rollout_rule_hash
 from lamplighter.core.route_step import ask_health
 from lamplighter.core.route_table import NamedModel, Route, RouteWhen
@@ -261,6 +262,7 @@ __all__ = [
     "SubRunSettings",
     "offered_sub_runs",
     "run_tools",
+    "review_tools",
     "CLASS_WORDS",
     "CONFIG_CHARS",
     "Case",

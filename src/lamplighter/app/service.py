@@ -686,8 +686,8 @@ class _Service:
 
     def _copy_toolings(self, coding: CodingBuild) -> tuple[CopyToolings, CopyToolings]:
         # The shown and the private tools of each copy, with the job tools
-        # as every config's tools have them, so a run in a copy can call
-        # each tool its spec lists.
+        # as every config's tools have them but a review's, so a run in a
+        # copy can call each tool its spec lists.
         blobs = self._opened.stores.blobs
         jobs = self._parts.job_tools(self._opened.jobs, self._owner_zone)
 
@@ -698,7 +698,8 @@ class _Service:
         ) -> Callable[[Config, WorkspaceHandle], CopyTooling | Failure]:
             def made(config: Config, handle: WorkspaceHandle) -> CopyTooling | Failure:
                 copy = build(config, blobs, handle)
-                if isinstance(copy, Failure):
+                if isinstance(copy, Failure) or handle.mode == "review":
+                    # A review sets up no job: it only reads.
                     return copy
                 return replace(copy, tooling=_with_job_tools(copy.tooling, jobs))
 

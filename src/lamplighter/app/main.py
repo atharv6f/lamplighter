@@ -190,6 +190,7 @@ from lamplighter.app.memory_probe import ProbeParts, ProbeRequest, run_probes
 from lamplighter.app.memory_watch import pressure_level, server_footprint
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.models_command import entry_field, list_models
+from lamplighter.app.only_tools import OnlyTools
 from lamplighter.app.open_url import open_in_browser
 from lamplighter.app.owner import Owner, zone_of
 from lamplighter.app.probe_set import load_probe_set
@@ -237,6 +238,7 @@ from lamplighter.core import (
     front_texts,
     granted_sets,
     offered_sub_runs,
+    review_tools,
     run_tools,
     secret_shape,
 )
@@ -1524,7 +1526,8 @@ def copy_tooling(
     The built-in tools work in the copy and its scratch folder in place of
     the work folder's, behind the copy's wall, and undo puts back the
     copy's paths. Beside them, `run_tests` runs the repository's tests on
-    the copy's newest save, by the rules of the copy's repository.
+    the copy's newest save, by the rules of the copy's repository. A
+    review's copy lists only the reads `review_tools` names.
     Closing them closes the three handles they hold on the copy, and they
     are busy while a change of theirs is still being written. When the
     copy's folder cannot be opened, as when it is gone, they are
@@ -1558,6 +1561,13 @@ def copy_tooling(
                     source="workspace",
                 )
             close = opened.pop_all().close
+        if handle.mode == "review":
+            # A review reads its copy and changes nothing, so it lists no
+            # tool that writes and runs no tests.
+            reads = OnlyTools(built, review_tools(handle))
+            return CopyTooling(
+                Tooling(reads, executor, undoer), close, built.is_writing
+            )
         tests = CodingTools(
             workspace,
             runner,

@@ -499,6 +499,46 @@ def test_a_copy_s_tools_offer_run_tests_saved_first_shown_or_private(
         assert target == f"workspace:{handle.workspace_id}"
 
 
+@pytest.mark.parametrize(
+    ("head_is_own", "expected"),
+    [
+        (
+            True,
+            {
+                "read_file",
+                "read_only_shell",
+                "read_output",
+                "search_files",
+                "web_fetch",
+            },
+        ),
+        (False, {"read_file", "read_output", "search_files", "web_fetch"}),
+    ],
+    ids=["your branch", "a fork's"],
+)
+def test_a_review_s_copy_lists_only_its_reads_shown_or_private(
+    tmp_path: Path, head_is_own: bool, expected: set[str]
+) -> None:
+    config = coded(tmp_path, "2.57.0")
+    Path(config.tools.work_dir).mkdir()
+    built = built_from(config)
+    assert isinstance(built, CodingBuild)
+    handle = dataclasses.replace(
+        handle_in(tmp_path), mode="review", pull=4, head_is_own=head_is_own
+    )
+    for build in (built.tooling, built.private_tooling):
+        tooling = made_in(build, config, InMemoryBlobStore(1_000), handle).tooling
+        assert {entry.spec.name for entry in tooling.tools.list_tools()} == expected
+        # A call of a tool that writes is refused, though the copy has one.
+        wrote = asyncio.run(
+            tooling.tools.plan("write_file", {"path": "note.txt", "content": "x"})
+        )
+        assert isinstance(wrote, Failure) and "not offered" in wrote.message
+        read = asyncio.run(tooling.tools.call("read_file", {"path": "note.txt"}))
+        assert not isinstance(read, Failure)
+        assert "Made-up note in the copy." in read.text
+
+
 class NotedEnds(FakeWallProcesses):
     """Notes the marker of each end it is asked for."""
 
