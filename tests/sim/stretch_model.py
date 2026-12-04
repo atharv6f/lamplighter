@@ -42,6 +42,8 @@ UNPLANNED = "Done."
 # The job run's first line, and a repair's, as the service writes them.
 _DUE = re.compile(r"due (\d{4}-\d{2}-\d{2} \d{2}:\d{2}) ")
 _REPAIR = re.compile(r"^\[Repair (\d+) of ", re.MULTILINE)
+# A job run's digits: its due time's twelve, then its attempt's one.
+RUN_DIGITS = 13
 
 
 def choose_for(stretch: Stretch) -> Choose:
@@ -99,10 +101,14 @@ def _played_as(arguments: JsonObject, played: JsonObject) -> bool:
 
 def _digits_of(value: JsonValue, played: JsonValue) -> str:
     # The digits a play joined to a value, or no digits when it is no play
-    # of the value, which the check of every value then refuses.
+    # of the value, which the check of every value then refuses. A number's
+    # play is the number and its digits, all of them, so it is told by
+    # their count: 1 and 12 both start the play of 12.
     text, own = str(value), str(played)
     joined = text if isinstance(value, int) else f"{text}-"
-    return own[len(joined) :] if own.startswith(joined) else ""
+    digits = own[len(joined) :]
+    whole = own.startswith(joined) and digits.isdigit()
+    return digits if whole and len(digits) == RUN_DIGITS else ""
 
 
 def _run_message(request: ModelRequest) -> tuple[str, str | None, int]:
@@ -154,8 +160,8 @@ def _part(call: Call, run_digits: str | None) -> ToolCallPart:
 
 def _own_value(value: JsonValue, run_digits: str) -> JsonValue:
     # The run's digits joined to each value: an integer stays an integer,
-    # since the tool's schema asks for one. The digits are always 13, so
-    # no two joined values meet.
+    # since the tool's schema asks for one. The digits are always
+    # RUN_DIGITS, so no two joined values meet.
     if isinstance(value, int):
         return int(f"{value}{run_digits}")
     return f"{value}-{run_digits}"

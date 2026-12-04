@@ -19,6 +19,7 @@ from lamplighter.ports import (
 )
 from tests.faults.plan import STORES, Fault, FaultPlan
 from tests.invariants import of
+from tests.port_counter import Counter
 from tests.sim import simulate
 from tests.sim.call_faults import CallFaults
 from tests.sim.faulty_parts import BROKEN, CHECK_WALL_S, broken
@@ -106,6 +107,11 @@ def test_a_number_is_played_with_its_digits_joined() -> None:
     stretch = dataclasses.replace(stretch, turns=(Turn("m9", ((sized,),), "Done."),))
     assert call_id_of(stretch, "big", {"size": 122026030709001}) == "call-9"
     assert call_id_of(stretch, "big", {"size": 13}) is None
+    # The play of a number whose digits begin as another's.
+    first = Call("call-1", "big", {"size": 1}, "yes")
+    both = (Turn("m1", ((first,),), "Done."), Turn("m9", ((sized,),), "Done."))
+    stretch = dataclasses.replace(stretch, turns=both)
+    assert call_id_of(stretch, "big", {"size": 122026030709001}) == "call-9"
 
 
 async def _reply(pieces: int) -> AsyncGenerator[ModelEvent]:
@@ -183,7 +189,10 @@ def test_a_store_down_for_a_while_is_ridden_out(
     exits = outside.endings.count("exited")
     assert exits >= 1
     assert outside.endings[exits:] == ["resumed", "quiet"]
-    assert outside.down_s == (exits + 1) * RESTART_S
+    # launchd starts the service at most once in RESTART_S: at once after
+    # the first exit, which comes hours after the start, and RESTART_S
+    # after each later start, which exits at once, and after the resume.
+    assert outside.down_s == exits * RESTART_S
 
 
 def test_a_broken_reply_is_asked_for_again(root: Path) -> None:
@@ -247,3 +256,18 @@ def _booking_with_a_job() -> Stretch:
         brief="[job-1] A made-up chore, number 1.",
     )
     return asking([("telegram", "book", "yes")], jobs=(job,))
+
+
+def test_a_store_that_fails_with_no_fault_planned_fails_the_run(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A store call fails on its own: its exit must not pass as a planned
+    # one. The third call is the outbox's first read, at the start.
+    @dataclasses.dataclass
+    class OneFails(Counter):
+        fail_at: int | None = 3
+
+    monkeypatch.setattr(simulate, "Counter", OneFails)
+    outside = new_outside(_booking(), root)
+    with pytest.raises(AssertionError, match="exit code 74"):
+        simulate.simulate(outside, FaultPlan(1, ()))

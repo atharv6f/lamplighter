@@ -15,6 +15,7 @@ import random
 import signal
 from collections import deque
 
+from lamplighter.app.launchd import THROTTLE_S
 from lamplighter.app.safe_mode import clear_starts
 from lamplighter.app.service import EXIT_STORE, ServiceParts, run_service
 from tests.faults.hook import FaultHook, Point
@@ -43,14 +44,17 @@ from tests.sim.service_parts import Opened, service_parts
 
 # How often, on the clock, the world looks whether all is done.
 LOOK_S = 60.0
-# How long launchd waits to start the service again after it stops, or
-# after it exits because a store failed.
-RESTART_S = 10.0
+# launchd starts the service at most once in this many seconds: after a
+# stop, and after an exit because a store failed, it starts it again once
+# that long has passed since the last start.
+RESTART_S = float(THROTTLE_S)
 # You type `service resume` this long after safe mode's notice, at the least
 # and at the most, and the service is down only for its restart.
 RESUME_S = (10 * 60.0, 2 * 3600.0)
-# More processes than a plan's kills and stops, and a resume after each,
-# could start: a run that gets here is stuck.
+# More processes than a plan's kills, stops and store failures could start,
+# with a resume after each: a run that gets here is stuck. A store failure
+# ends at most a few starts in exits, as safe mode, which follows starts
+# close together, calls no store that can fail.
 MOST_PROCESSES = 30
 
 
@@ -77,7 +81,9 @@ def simulate(outside: Outside, plan: FaultPlan) -> None:
         _drop_passed(outside, kills, stops)
         kill = kills[0] if kills else None
         stop = stops[0] if stops else None
+        started = outside.clock.monotonic()
         ending = run_process(outside, kill, stop)
+        lasted = outside.clock.monotonic() - started
         outside.endings.append(ending)
         if ending == "killed":
             assert kill is not None and kill.size is not None
@@ -87,7 +93,7 @@ def simulate(outside: Outside, plan: FaultPlan) -> None:
             stops.popleft()
             _down(outside, RESTART_S)
         elif ending == "exited":
-            _down(outside, RESTART_S)
+            _down(outside, max(0.0, RESTART_S - lasted))
         elif ending == "resumed":
             assert clear_starts(outside.store) is None
             _down(outside, RESTART_S)
@@ -145,12 +151,17 @@ def run_process(outside: Outside, kill: Fault | None, stop: Fault | None) -> End
     hook = FaultHook(
         outside.passed, kills, die=frozen(loop), die_at_once=frozen_at_once(loop)
     )
-    # The monotonic clock counts the true seconds a store's failure is timed on.
-    counter = Counter(
-        hook=hook,
-        hook_at_once=hook.at_once,
-        fails=lambda call: outside.faults.store_down(call, outside.clock.monotonic()),
-    )
+    # Each call that found its store down. The monotonic clock counts the
+    # true seconds a store's failure is timed on.
+    down: list[str] = []
+
+    def store_down(call: str) -> bool:
+        if not outside.faults.store_down(call, outside.clock.monotonic()):
+            return False
+        down.append(call)
+        return True
+
+    counter = Counter(hook=hook, hook_at_once=hook.at_once, fails=store_down)
     opened = Opened()
     outside.held.append([])
     parts = service_parts(outside, counter, lambda: not hook.dead, opened)
@@ -159,7 +170,10 @@ def run_process(outside: Outside, kill: Fault | None, stop: Fault | None) -> End
     code: int | None = None
     try:
         code = loop.run_until_complete(_process(outside, parts, stop_at, endings))
-        assert code in (0, EXIT_STORE), f"the service ended with exit code {code}"
+        # The service exits so when a store fails: only a planned failure
+        # may do it, or it hides a store that went wrong on its own.
+        planned = code == EXIT_STORE and bool(down)
+        assert code == 0 or planned, f"the service ended with exit code {code}"
         end_what_is_left(loop)
     except (RuntimeError, Killed):
         # The kill stops the loop before the service's task ends, or ends
