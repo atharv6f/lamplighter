@@ -3,5 +3,6 @@
 from lamplighter.adapters.seatbelt.coding_wall import CodingWall
 from lamplighter.adapters.seatbelt.executor import SeatbeltExecutor
 from lamplighter.adapters.seatbelt.server_wall import server_wall
+from lamplighter.adapters.seatbelt.wall_processes import SeatbeltWallProcesses
 
-__all__ = ["CodingWall", "SeatbeltExecutor", "server_wall"]
+__all__ = ["CodingWall", "SeatbeltExecutor", "SeatbeltWallProcesses", "server_wall"]
