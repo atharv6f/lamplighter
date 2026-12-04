@@ -15,13 +15,14 @@ from lamplighter.adapters.socket_terminal import (
     TerminalConnection,
     UndoAsk,
 )
-from lamplighter.app.chat import PRIVATE_LINE
+from lamplighter.app.chat import NOT_A_ROOT, PRIVATE_LINE
 from lamplighter.app.config import Instance, command_of
 from lamplighter.core import (
     JobSessions,
     OpenQuestions,
     RunningSessions,
     SessionChannels,
+    SessionRoots,
     result_waiting_line,
     run_intake,
     session_is_private,
@@ -202,10 +203,10 @@ class TerminalLink:
             known = await self._known(session_id)
             if isinstance(known, Failure):
                 return known
-            name, was_private = known
-            if name == "telegram":
-                await connection.refuse(ON_TELEGRAM)
+            if isinstance(known, str):
+                await connection.refuse(known)
                 return None
+            was_private = known
         waiting = await self._results_waiting(session_id)
         if isinstance(waiting, Failure):
             return waiting
@@ -243,16 +244,25 @@ class TerminalLink:
                 lines.append(result_waiting_line(row, self._parts.zone))
         return tuple(lines)
 
-    async def _known(self, session_id: str) -> tuple[str | None, bool] | Failure:
-        # The session's channel, None before it starts, and whether it is
-        # private.
-        name = await self._parts.channels.channel_of(session_id)
+    async def _known(self, session_id: str) -> str | bool | Failure:
+        # Why a terminal may not attach to the session, or else whether
+        # the session is private.
+        parts = self._parts
+        name = await parts.channels.channel_of(session_id)
         if isinstance(name, Failure):
             return name
-        events = await self._parts.log.read(session_id, 0)
+        if name == "telegram":
+            return ON_TELEGRAM
+        root = await SessionRoots(parts.log).root_of(session_id)
+        if isinstance(root, Failure):
+            return root
+        if root != session_id:
+            # Nothing a child says is shown but in its root's chat.
+            return NOT_A_ROOT.format(id=session_id, root=root)
+        events = await parts.log.read(session_id, 0)
         if isinstance(events, Failure):
             return events
-        return name, session_is_private(events)
+        return session_is_private(events)
 
     async def _serve(self, attached: "_Attached") -> Failure | None:
         parts = self._parts
@@ -267,14 +277,19 @@ class TerminalLink:
         if not parts.is_working(channel.session_id):
             await channel.show_prompt()
         return await run_intake(
-            attached, parts.inbox, parts.running, parts.wake_worker, lambda: None
+            attached,
+            parts.inbox,
+            parts.log,
+            parts.running,
+            parts.wake_worker,
+            lambda: None,
         )
 
     async def _question_again(self, channel: SocketChannel) -> Failure | None:
         question = self._parts.questions.of(channel.session_id)
         if question is None:
             return None
-        rows = await self._parts.outbox.rows_of(channel.session_id)
+        rows = await self._parts.outbox.rows_of(question.session_id)
         if isinstance(rows, Failure):
             return rows
         if not any(r.out_id == question.out_id and r.state == "sent" for r in rows):

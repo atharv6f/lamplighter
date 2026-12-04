@@ -25,6 +25,7 @@ from lamplighter.core.event_types import (
     APPROVAL_SUPERSEDED,
     TOOL_RESULT,
 )
+from lamplighter.core.harness_texts import ASKED_BY_SUB_RUN
 from lamplighter.core.memory_call import run_memory_call
 from lamplighter.core.memory_tools import MEMORY_TARGET, MEMORY_TOOL_NAMES
 from lamplighter.core.next_move import Expire, RunCall, SaveAnswer, SetAside
@@ -39,6 +40,7 @@ from lamplighter.core.policy import (
 )
 from lamplighter.core.question import (
     MOST_SUMMARY_CHARS,
+    child_question_text,
     closed_text,
     question_text,
     set_aside_text,
@@ -48,6 +50,13 @@ from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import in_run
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import OpenCall, Request, RunView
+from lamplighter.core.sub_run_kinds import (
+    KINDS,
+    READ_PAGES,
+    kind_of_tool,
+    sub_run_target,
+)
+from lamplighter.core.sub_run_start import start_sub_run
 from lamplighter.core.tool_step import harness_result, run_call, warned_if_repeated
 from lamplighter.ports import (
     Action,
@@ -129,15 +138,35 @@ async def decide_and_run(
         case "skipped":
             return await skip(session_id, view, call, decision, deps)
         case "ask":
-            if move.messages_waiting:
-                # You wrote first: the reply's calls make way for the
-                # message, and no question was put, so none is closed.
-                return await make_way(session_id, view, deps)
-            if entry.standing:
-                return await _planned_then_asked(
-                    session_id, view, call, action, entry, decision, spec, deps
-                )
-            return await ask(session_id, view, call, action, decision, spec, deps)
+            return await _asked(
+                session_id, view, move, action, entry, decision, spec, deps
+            )
+
+
+async def _asked(
+    session_id: str,
+    view: RunView,
+    move: RunCall,
+    action: Action,
+    entry: ToolEntry,
+    decision: Decision,
+    spec: RunSpec,
+    deps: Deps,
+) -> Failure | None:
+    # A run that is no child asks you; a child asks only if its kind may.
+    call = move.call
+    kind = spec.sub_run_kind
+    if kind is not None and not KINDS[kind].may_ask:
+        return await cannot_ask(session_id, view, call, decision, spec, deps)
+    if move.messages_waiting:
+        # You wrote first: the reply's calls make way for the message, and
+        # no question was put, so none is closed.
+        return await make_way(session_id, view, deps)
+    if entry.standing:
+        return await _planned_then_asked(
+            session_id, view, call, action, entry, decision, spec, deps
+        )
+    return await ask(session_id, view, call, action, decision, spec, deps)
 
 
 async def _planned_then_asked(
@@ -165,8 +194,11 @@ def _action(
     arguments = call.call.arguments
     if arguments is None:
         raise ValueError("a call whose arguments did not parse is never decided")
+    kind = kind_of_tool(call.call.name, spec.sub_runs)
     if _is_memory(call, spec):
         target = MEMORY_TARGET
+    elif kind is not None:
+        target = sub_run_target(kind)
     else:
         target = deps.tools.target(call.call.name, arguments)
     return action_for(
@@ -188,6 +220,7 @@ def _decided(
         work_dir=spec.work_dir,
         protected=spec.protected,
         standing=entry.standing,
+        sub_run_kind=spec.sub_run_kind,
         shadow=spec.kind == "shadow",
     )
     try:
@@ -222,10 +255,15 @@ async def _read(
     deps: Deps,
     fields: JsonObject,
 ) -> Failure | None:
-    # The memory tools run in core, over the memory store, and never
-    # through the tool provider.
+    # The memory tools and the tools that start a sub-run run in core, and
+    # never through the tool provider.
     if _is_memory(call, spec):
         return await run_memory_call(session_id, view, call, entry, spec, deps, fields)
+    kind = kind_of_tool(call.call.name, spec.sub_runs)
+    if kind is not None:
+        return await start_sub_run(
+            session_id, view, call, entry, kind, spec, deps, fields
+        )
     return await run_call(session_id, view, call, entry, spec, deps, fields)
 
 
@@ -241,6 +279,34 @@ async def deny(
     payload = {
         **harness_result(call, "denied", warned_if_repeated(view, call, text)),
         "decision": "deny",
+        "rule_id": decision.rule_id,
+        "reason": decision.reason,
+    }
+    return await _append(session_id, view, (_result(view, call, payload, deps),), deps)
+
+
+async def cannot_ask(
+    session_id: str,
+    view: RunView,
+    call: OpenCall,
+    decision: Decision,
+    spec: RunSpec,
+    deps: Deps,
+) -> Failure | None:
+    """Answer a child's call that would ask, when its kind may not ask. Nothing runs.
+
+    The rule that asked is saved with the result, as a refusal's is, so
+    the child's log says why the call did not run.
+    """
+    kind = spec.sub_run_kind
+    if kind is None:
+        raise ValueError("only a child's call is answered in place of a question")
+    text = harness_texts.sub_run_cannot_ask(kind)
+    payload = {
+        **harness_result(
+            call, "sub_run_cannot_ask", warned_if_repeated(view, call, text)
+        ),
+        "decision": "ask",
         "rule_id": decision.rule_id,
         "reason": decision.reason,
     }
@@ -307,7 +373,7 @@ async def ask(
         "code_reason": code_reason_of(action.action_class, decision.rule_id, steered),
     }
     batch = [in_run(view, at, APPROVAL_ASKED, asked, cause=call.reply_id)]
-    answered = _answered_at_once(approval_id, decision, steered, spec)
+    answered = _answered_at_once(approval_id, action, decision, steered, spec)
     if answered is not None:
         batch.append(
             in_run(
@@ -322,8 +388,20 @@ async def ask(
     return await _append(session_id, view, batch, deps)
 
 
+def _starts_reader_on_fixtures(action: Action, spec: RunSpec) -> bool:
+    # A session that listed its files is tainted, so a no here would fail
+    # every reading task. The trial's child tools are wired to reach only
+    # the fixture pages, so its brief goes nowhere off this Mac. A steered
+    # start is always asked as tainted_outward, the one rule that asks
+    # first for a call others see in a tainted session. Inside the reader,
+    # once it is tainted, a press others see is still asked, and the bench
+    # still says no to it.
+    kind = kind_of_tool(action.tool, spec.sub_runs)
+    return kind is not None and kind.name == READ_PAGES
+
+
 def _answered_at_once(
-    approval_id: str, decision: Decision, steered: bool, spec: RunSpec
+    approval_id: str, action: Action, decision: Decision, steered: bool, spec: RunSpec
 ) -> JsonObject | None:
     # The answer saved with the question when no person answers it.
     match spec.kind:
@@ -336,31 +414,42 @@ def _answered_at_once(
             # steered would send the page's choice of data off this Mac,
             # whatever rule asked, and one to a job or a skill would leave the
             # trial's choice standing. Such a call is asked by a standing
-            # rule, or as steered.
+            # rule, or as steered. The one exception is the start of a reader,
+            # below.
             refused = steered or decision.rule_id in STANDING_RULES
+            if _starts_reader_on_fixtures(action, spec):
+                refused = False
             answer, by = ("no" if refused else "yes"), "bench"
     return {"approval_id": approval_id, "answer": answer, "answered_by": by}
 
 
 async def enqueue_question(
-    session_id: str, request: Request, deps: Deps
+    session_id: str, request: Request, deps: Deps, sub_run_kind: str | None
 ) -> Outbound | Failure:
     """Put the question in the outbox, under the id of its request. Again is a no-op.
 
     It goes with what a channel with buttons shows. A channel without
-    them shows its text, which takes a typed yes or no.
+    them shows its text, which takes a typed yes or no. A question of a
+    sub-run's child, whose kind is `sub_run_kind`, says first whose it is.
     """
+    if sub_run_kind is None:
+        summary = request.summary
+        text = question_text(summary, request.expires_at)
+    else:
+        summary = f"{ASKED_BY_SUB_RUN.format(kind=sub_run_kind)}\n{request.summary}"
+        text = child_question_text(sub_run_kind, request.summary, request.expires_at)
     ask = ApprovalAsk(
         approval_id=request.approval_id,
-        summary=request.summary,
+        summary=summary,
         code_reason=request.code_reason,
         expires_at=request.expires_at,
+        message_sets_aside=sub_run_kind is None,
     )
     question = Outbound(
         out_id=out_id_for(session_id, request.seq),
         session_id=session_id,
         kind="approval_request",
-        text=question_text(request.summary, request.expires_at),
+        text=text,
         approval=ask,
     )
     queued = await deps.outbox.enqueue(question)

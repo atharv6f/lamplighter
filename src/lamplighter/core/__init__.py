@@ -176,6 +176,7 @@ from lamplighter.core.run_ending import TurnEnd
 from lamplighter.core.run_spans import SPAN_LAYOUT
 from lamplighter.core.run_spec import CLAIMS_REF, RunSettings, RunSpec, WakePages
 from lamplighter.core.run_summary import RunSummary, run_summary
+from lamplighter.core.run_tools import run_tools
 from lamplighter.core.run_turn import run_turn
 from lamplighter.core.running_sessions import RunningSessions
 from lamplighter.core.saved_facts import TokenCounts, saved_cost
@@ -185,6 +186,7 @@ from lamplighter.core.sender import Sender, SenderParts
 from lamplighter.core.session_channels import SessionChannels
 from lamplighter.core.session_front import session_front
 from lamplighter.core.session_privacy import session_is_private
+from lamplighter.core.session_roots import SessionRoots
 from lamplighter.core.shadow_actions import WantedAction, wanted_actions
 from lamplighter.core.shadow_report import (
     SHADOW_BUDGET,
@@ -215,6 +217,12 @@ from lamplighter.core.status_text import (
     status_text,
     working_of,
 )
+from lamplighter.core.sub_run_kinds import EXPLORE, READ_PAGES, READ_TOOLS
+from lamplighter.core.sub_run_settings import (
+    DEFAULT_SUB_RUNS,
+    SubRunSettings,
+    offered_sub_runs,
+)
 from lamplighter.core.tick import TickPlan, tick
 from lamplighter.core.token_estimate import Rate, fixed_rate, front_bytes, tokens_at
 from lamplighter.core.tool_descriptions import described
@@ -234,6 +242,13 @@ from lamplighter.core.worker_queue import ReadySessions
 
 __all__ = [
     "CLASS_WORDS",
+    "DEFAULT_SUB_RUNS",
+    "EXPLORE",
+    "READ_PAGES",
+    "READ_TOOLS",
+    "SubRunSettings",
+    "offered_sub_runs",
+    "run_tools",
     "CONFIG_CHARS",
     "Case",
     "CaseSource",
@@ -460,6 +475,7 @@ __all__ = [
     "Sender",
     "SenderParts",
     "SessionChannels",
+    "SessionRoots",
     "StatusFacts",
     "Worker",
     "WorkerParts",

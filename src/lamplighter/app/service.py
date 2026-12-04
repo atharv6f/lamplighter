@@ -28,6 +28,8 @@ from lamplighter.app.chat import (
     listed,
     run_spec,
 )
+from lamplighter.app.child_tools import ChildToolsMap, OpenChild
+from lamplighter.app.children import session_children
 from lamplighter.app.config import Config, Place
 from lamplighter.app.health_watch import HealthWatch
 from lamplighter.app.heartbeat_file import last_alive
@@ -66,6 +68,7 @@ from lamplighter.core import (
     Sender,
     SenderParts,
     SessionChannels,
+    SessionRoots,
     TraceProjector,
     UndoDeps,
     Worker,
@@ -151,6 +154,8 @@ class ServiceParts:
     while a run is parked, so a run on a config taken out of use ends.
     `rollout_rule` is the rollout's rule from the checkout, or why it could
     not be read.
+    `reader` builds the reader's tools of a config, and gives None for a
+    config with no browser.
     """
 
     models: Callable[[Config], ModelSet]
@@ -174,6 +179,7 @@ class ServiceParts:
     rollout_rule: RolloutRule | Failure
     configs: ConfigStore
     place: Place
+    reader: Callable[[Config], OpenChild | None]
 
 
 def serve(config: Config, parts: ServiceParts) -> int:
@@ -598,7 +604,7 @@ class _Service:
         self._toolings.extend((tooling, private))
         for each in (tooling, private):
             check_schemas(each.tools)
-            check_rules(config.policy.rules, listed(each.tools, config.memory))
+            check_rules(config.policy.rules, listed(each.tools, config))
         # A connector held back while the service runs is sent as a notice.
         tooling.connectors.held_back.send_to(self._held_back)
         # Every config's tools share the process's connectors, so any
@@ -623,15 +629,22 @@ class _Service:
         def spec_of_rehearsal(row: OccurrenceRow) -> RunSpec:
             return dataclasses.replace(spec_of_job(row, False), kind="shadow")
 
+        reader = parts.reader(config)
         return ConfigRunParts(
-            deps=self._deps(tooling, models, link),
-            private_deps=self._deps(private, models, link),
+            deps=self._deps(tooling, models, link, reader),
+            private_deps=self._deps(private, models, link, reader),
             spec=specs.__getitem__,
             job_spec=spec_of_job,
             shadow_spec=spec_of_rehearsal,
         )
 
-    def _deps(self, tooling: Tooling, models: ModelSet, link: TerminalLink) -> Deps:
+    def _deps(
+        self,
+        tooling: Tooling,
+        models: ModelSet,
+        link: TerminalLink,
+        reader: OpenChild | None,
+    ) -> Deps:
         parts = self._parts
         stores = self._opened.stores
         return Deps(
@@ -654,6 +667,7 @@ class _Service:
             undoer=tooling.undoer,
             compensator=tooling.connectors.compensator,
             out_of_use=OutOfUse(parts.rollout),
+            child_tools=ChildToolsMap(session_children(tooling.tools, reader)),
             check=tooling.check,
             jobs=self._opened.jobs,
         )
@@ -690,11 +704,13 @@ class _Service:
         return ChatIntake(
             channel=telegram,
             inbox=stores.inbox,
+            log=stores.log,
             routes=routes,
             running=self._running,
             wake=(lambda: None) if worker is None else worker.wake.wake,
             tell=telegram.tell,
             status=lambda: self._status(safe, leaves_mac=True),
+            roots=SessionRoots(stores.log),
         )
 
     def _ticker_parts(self, safe: bool) -> TickerParts:

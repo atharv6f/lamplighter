@@ -8,11 +8,13 @@ import signal
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import NoReturn, TextIO
+from typing import NoReturn, TextIO, cast
 
 from lamplighter.adapters import TerminalChannel
 from lamplighter.adapters.socket_terminal import SOCKET_FILE
 from lamplighter.app.built_configs import BuiltConfigs
+from lamplighter.app.child_tools import ChildToolsMap, OpenChild
+from lamplighter.app.children import session_children
 from lamplighter.app.config import Config, Place
 from lamplighter.app.config_record import config_record
 from lamplighter.app.ctrl_c import CtrlC
@@ -20,6 +22,7 @@ from lamplighter.app.held_back import HeldBackNotices
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.progress import progress_lines
+from lamplighter.app.run_offers import offers_of
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.socket_client import attach
 from lamplighter.app.tool_folders import make_tool_folders
@@ -28,11 +31,11 @@ from lamplighter.core import (
     DailyCaps,
     Deps,
     GrantedSet,
-    MemorySettings,
     Observers,
     OutOfUse,
     RunningSessions,
     RunSpec,
+    SessionRoots,
     TraceProjector,
     TurnParts,
     Wake,
@@ -44,12 +47,12 @@ from lamplighter.core import (
     project_while_open,
     run_config_id,
     run_intake,
+    run_tools,
     session_is_private,
     sets_too_large,
     take,
     unfinished_work,
     unsupported,
-    with_memory,
 )
 from lamplighter.ports import (
     JOBS_CHANNEL,
@@ -68,6 +71,7 @@ from lamplighter.ports import (
     Failure,
     IdSource,
     Inbox,
+    JsonObject,
     MemoryStore,
     Outbox,
     RolloutLedger,
@@ -78,6 +82,7 @@ from lamplighter.ports import (
     Undoer,
     config_record_id,
     is_id,
+    to_plain,
 )
 
 _log = logging.getLogger(__name__)
@@ -99,6 +104,10 @@ NO_WALL = (
 WAITING = (
     "Session {id} has unfinished work."
     " Carry it on with: lamplighter chat --session {id}"
+)
+NOT_A_ROOT = (
+    "Session {id} is a sub-run of session {root}, which carries it on."
+    " Carry that one on with: lamplighter chat --session {root}"
 )
 PRIVATE_LINE = (
     "This session is private: only models on this Mac are used, and web access is off."
@@ -219,6 +228,8 @@ class ChatParts:
     before each step of a run, so a run on a config taken out of use ends.
     `configs` holds each stored config, which `place` turns into settings
     for this Mac.
+    `reader` builds the reader's tools of a config, and gives None for a
+    config with no browser.
     """
 
     models: Callable[[Config], ModelSet]
@@ -236,6 +247,7 @@ class ChatParts:
     rollout: RolloutLedger
     configs: ConfigStore
     place: Place
+    reader: Callable[[Config], OpenChild | None]
 
 
 def chat(
@@ -295,6 +307,9 @@ def _open_and_serve(
         refused = make_tool_folders(config.tools)
         if refused is not None:
             return _refused(refused, parts)
+        not_a_root = asyncio.run(_not_a_root(stores, session_id))
+        if not_a_root is not None:
+            return _refused(not_a_root, parts)
         # Read before the tools are built, so a private session never gets
         # the web, even for a moment.
         was_private = asyncio.run(_was_private(stores, session_id))
@@ -309,6 +324,17 @@ def _open_and_serve(
         stores.close()
 
 
+async def _not_a_root(stores: Stores, session_id: str | None) -> str | None:
+    # A child runs only inside its root's pass, under its own spec, so a
+    # chat never carries one on by itself.
+    if session_id is None:
+        return None
+    root = await SessionRoots(stores.log).root_of(session_id)
+    if isinstance(root, Failure):
+        return root.message
+    return None if root == session_id else NOT_A_ROOT.format(id=session_id, root=root)
+
+
 def _checked_tooling(config: Config, tooling: Tooling) -> Tooling | Failure:
     """Give `tooling`, or a failure when the settings' rules do not fit its tools.
 
@@ -316,7 +342,7 @@ def _checked_tooling(config: Config, tooling: Tooling) -> Tooling | Failure:
     """
     check_schemas(tooling.tools)
     try:
-        check_rules(config.policy.rules, listed(tooling.tools, config.memory))
+        check_rules(config.policy.rules, listed(tooling.tools, config))
     except ValueError as wrong:
         # A rule that fits no tool, or a tool with a memory tool's name,
         # is a mistake in the settings file.
@@ -498,6 +524,9 @@ class ChatConfigs:
             undoer=tooling.undoer,
             compensator=tooling.connectors.compensator,
             out_of_use=OutOfUse(parts.rollout),
+            child_tools=ChildToolsMap(
+                session_children(tooling.tools, parts.reader(config))
+            ),
             # A chat on a job's session may carry on the job's run, which is
             # judged by the job's own check.
             check=tooling.check,
@@ -550,7 +579,14 @@ async def _talk(
     projecting = _start_projecting(projector, deps.clock, terminal.show_line)
     try:
         intake = asyncio.ensure_future(
-            run_intake(terminal, deps.inbox, deps.running, wake.wake, wake.end_input)
+            run_intake(
+                terminal,
+                deps.inbox,
+                deps.log,
+                deps.running,
+                wake.wake,
+                wake.end_input,
+            )
         )
         try:
             driven = await drive(
@@ -657,11 +693,17 @@ async def _waiting_elsewhere(
     due = await stores.outbox.due()
     if isinstance(due, Failure):
         return due
-    waiting = (
-        {open_.session.session_id for open_ in work.sessions}
-        | {row.inbound.conversation for row in pending}
-        | {out.session_id for out in due}
-    )
+    roots = SessionRoots(stores.log)
+    # Each is named by its root, which is the session a chat carries on.
+    found = [
+        *[await roots.root_of(open_.session.session_id) for open_ in work.sessions],
+        *[await roots.root_of_row(row.inbound) for row in pending],
+        *[await roots.root_of(out.session_id) for out in due],
+    ]
+    failed = next((root for root in found if isinstance(root, Failure)), None)
+    if failed is not None:
+        return failed
+    waiting = {root for root in found if not isinstance(root, Failure)}
     return unsettled, sorted(waiting - {session_id})
 
 
@@ -697,13 +739,21 @@ async def _wall_is_down(config: Config, executor: Executor) -> Failure | None:
     return None
 
 
-def listed(tools: ToolProvider, memory: MemorySettings) -> dict[str, ToolEntry]:
-    """Give the entry of each tool a run lists by its name, memory's with them.
+def listed(tools: ToolProvider, config: Config) -> dict[str, ToolEntry]:
+    """Give the entry of each tool a run on these settings lists, by its name.
 
-    Raises ValueError when memory is on and a tool has the name of one of
-    memory's tools.
+    Memory's tools and each offered sub-run's are with them. Raises
+    ValueError when two of them share a name.
     """
-    return {entry.spec.name: entry for entry in with_memory(tools.list_tools(), memory)}
+    offers = offers_of(config.sub_runs, config.browser)
+    entries = run_tools(
+        tools.list_tools(),
+        config.memory,
+        offers.kinds,
+        config.tools.output_cap_chars,
+        offers.site_names,
+    )
+    return {entry.spec.name: entry for entry in entries}
 
 
 def check_schemas(tools: ToolProvider) -> None:
@@ -748,6 +798,10 @@ def run_spec(
     tools = tooling.tools.list_tools()
     tool_settings = dataclasses.asdict(config.tools)
     own = config.own
+    offers = offers_of(config.sub_runs, config.browser)
+    browser = (
+        None if config.browser is None else cast(JsonObject, to_plain(config.browser))
+    )
     return RunSpec(
         config_id=config_id(
             config.models,
@@ -761,6 +815,9 @@ def run_spec(
             own.files,
             config.policy,
             config.memory,
+            config.sub_runs,
+            offers.kinds,
+            browser,
             tooling.connectors.sets,
             tooling.connectors.preloaded,
             check,
@@ -793,6 +850,10 @@ def run_spec(
         kind="chat",
         memory=config.memory if config.memory.enabled else None,
         tool_descriptions=own.tool_descriptions,
+        sub_runs=offers.kinds,
+        max_sub_runs=config.sub_runs.max_per_run,
+        site_names=offers.site_names,
+        sub_run_output_cap=config.tools.output_cap_chars,
         connector_sets=tooling.connectors.sets,
         preloaded_sets=tooling.connectors.preloaded,
         check=check,
@@ -807,9 +868,14 @@ def fitted_spec(spec: RunSpec, tools: ToolProvider) -> tuple[RunSpec, tuple[str,
     Its tools stay in the config id, so the same settings and servers give
     the same id and the same sets left out.
     """
-    listed = described(
-        with_memory(tools.list_tools(), spec.memory), dict(spec.tool_descriptions)
+    provided = run_tools(
+        tools.list_tools(),
+        spec.memory,
+        spec.sub_runs,
+        spec.sub_run_output_cap,
+        spec.site_names,
     )
+    listed = described(provided, dict(spec.tool_descriptions))
     too_large = sets_too_large(spec, listed)
     kept = tuple(each for each in spec.connector_sets if each.name not in too_large)
     return dataclasses.replace(spec, connector_sets=kept), tuple(too_large.values())

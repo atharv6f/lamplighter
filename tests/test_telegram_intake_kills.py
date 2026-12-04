@@ -19,6 +19,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from lamplighter.adapters.in_memory import InMemoryEventLog
 from lamplighter.adapters.sqlite import (
     SqliteConversations,
     SqliteInbox,
@@ -29,6 +30,7 @@ from lamplighter.adapters.telegram import TelegramChannel
 from lamplighter.core.conversation_routing import RouteDeps
 from lamplighter.core.intake import ChatIntake, run_chat_intake
 from lamplighter.core.running_sessions import RunningSessions
+from lamplighter.core.session_roots import SessionRoots
 from lamplighter.ports import (
     Accepted,
     ApprovalAsk,
@@ -217,9 +219,11 @@ async def one_life(
     async def status() -> str:
         return "Made-up status."
 
+    log = InMemoryEventLog({}, 20_000)
     intake = ChatIntake(
         channel=KilledChannel(channel, killer),
         inbox=inbox,
+        log=log,
         routes=RouteDeps(
             outbox=SqliteOutbox(connection, api.clock, 20_000),
             inbox=inbox,
@@ -231,6 +235,7 @@ async def one_life(
         wake=lambda: None,
         tell=channel.tell,
         status=status,
+        roots=SessionRoots(log),
     )
     try:
         assert await run_chat_intake(intake) is None

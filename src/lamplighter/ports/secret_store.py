@@ -67,7 +67,8 @@ class SecretStore(Protocol):
     - `put` saves the value under the name, in place of any value there,
       and gives `None` only when a `get` read it back as written.
     - `remove` deletes the value under the name. A name with no value is
-      not a failure.
+      not a failure, and a store that could not delete gives a failure,
+      so `None` means the value is gone, from a locked store too.
     - No `Failure`, log line or exception holds any part of the value, or
       any output of the store's program.
     - A name matches `NAME_PATTERN`. Any other name is `invalid_input`.

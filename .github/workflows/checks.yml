@@ -42,6 +42,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - run: uv sync --locked
+      # The browser's images, by the digests its tests and the design pin.
+      - run: >-
+          docker pull mcr.microsoft.com/playwright/mcp@sha256:2dfc17e08e8db54678ec965ce9ffb4100be0aa68135774d761bac9035ceb6668
+          && docker pull python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3
       - run: uv run pytest -q -m container
       - run: uv run --project bench/harbor --frozen pyright -p bench/harbor
       # With Docker and no model: the reference solution passes every task

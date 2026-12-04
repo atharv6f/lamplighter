@@ -3,9 +3,11 @@
 The record is plain JSON with five keys. `settings` holds each behaviour
 table of the settings file in the form the file writes it, read and
 checked by the same readers as the file, less the fields that say where a
-run happens. The other three hold the texts of your own folder. The id of
-a record is the SHA-256 of its canonical JSON, so the same behaviour gives
-the same id on any machine.
+run happens. The browser's table is there only for a config that has
+one, and the `[sub_runs]` table only when it is not the default, so a
+record made before either existed keeps its id. The other three hold
+the texts of your own folder. The id of a record is the SHA-256 of its
+canonical JSON, so the same behaviour gives the same id on any machine.
 """
 
 import dataclasses
@@ -15,7 +17,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
+from lamplighter.adapters.browser import BrowserSettings
 from lamplighter.adapters.builtin_tools import ToolSettings, builtin_entries
+from lamplighter.app.browser_settings import (
+    browser_table,
+    check_browser_cap,
+    read_browser_behaviour,
+    with_place,
+)
 from lamplighter.app.config import (
     Config,
     Place,
@@ -23,6 +32,7 @@ from lamplighter.app.config import (
     check_context_ranges,
     check_memory,
     check_run,
+    check_sub_runs,
     check_tool_ranges,
     load_config,
 )
@@ -50,14 +60,17 @@ from lamplighter.app.own_files import (
     refused_line,
 )
 from lamplighter.app.policy_settings import check_rules, read_policy
+from lamplighter.app.run_offers import offers_of
 from lamplighter.app.skill_header import read_skill_file
 from lamplighter.core import (
+    DEFAULT_SUB_RUNS,
     ContextSettings,
     MemorySettings,
     PolicySettings,
     Route,
     RunSettings,
-    with_memory,
+    SubRunSettings,
+    run_tools,
 )
 from lamplighter.ports import (
     Failure,
@@ -77,6 +90,9 @@ RECORD_KEYS = frozenset(
 BEHAVIOUR_TABLES = frozenset(
     {"models", "routes", "run", "tools", "context", "policy", "memory"}
 )
+BROWSER = "browser"
+# A table a record holds only when it is not the default.
+SUB_RUNS_TABLE = "sub_runs"
 # Where a run happens, not how it behaves: each trial of the bench has its
 # own folders, and two machines have their own command PATH and own folder.
 TOOL_PLACE = ("work_dir", "scratch_dir", "shell_path")
@@ -105,6 +121,8 @@ def config_record(config: Config) -> JsonObject:
         config.context,
         config.policy,
         config.memory,
+        config.browser,
+        config.sub_runs,
     )
     return {
         "v": VERSION,
@@ -142,8 +160,9 @@ def refused_config(record: JsonObject) -> Failure | None:
 
     The first rule broken answers, in this order: the record's shape, with
     `v` 1 and no float; a behaviour table its own readers refuse, which
-    takes in a route table with no route for every run, and a policy rule
-    that takes an id kept for the policy's fixed cases; a hosted model
+    takes in a route table with no route for every run, a policy rule
+    that takes an id kept for the policy's fixed cases, and a browser
+    result cap over the tools' cap; a hosted model
     named by an alias that moves; a skill whose name, header or files
     break the skill rules; a tool description too long, or of no tool's
     name; a text with a control character other than a tab or a newline,
@@ -180,7 +199,8 @@ def config_from_record(record: JsonObject, place: Place) -> Config:
     Raises ValueError when `refused_config` refuses the record, when it
     runs a local model whose server the place does not name, or when the
     record's tool settings and the place do not fit together by the checks
-    across sections that `load_config` runs. A description of a tool this
+    across sections that `load_config` runs, or when it has a browser and
+    the place names no browser programs. A description of a tool this
     code no longer has is left out and named in `own.refused`, as when
     your own folder is read. For any other record `config_record` gives
     the record back, so a run of it is a run of what was stored. The
@@ -200,6 +220,7 @@ def config_from_record(record: JsonObject, place: Place) -> Config:
         shell_path=place.shell_path,
     )
     context = dataclasses.replace(behaviour.context, own_dir=place.own_dir)
+    browser = _browser_with_place(behaviour.browser, place)
     check_across(
         place.store,
         tools,
@@ -221,6 +242,7 @@ def config_from_record(record: JsonObject, place: Place) -> Config:
         tools,
         context,
         behaviour.memory,
+        offers_of(behaviour.sub_runs, behaviour.browser),
     )
     return Config(
         models=models,
@@ -238,7 +260,22 @@ def config_from_record(record: JsonObject, place: Place) -> Config:
         checks=place.checks,
         service=place.service,
         stored_as=config_record_id(record),
+        browser=browser,
+        sub_runs=behaviour.sub_runs,
     )
+
+
+def _browser_with_place(
+    browser: BrowserSettings | None, place: Place
+) -> BrowserSettings | None:
+    if browser is None:
+        return None
+    if place.browser is None:
+        raise ValueError(
+            "the config runs a browser, and the settings file has no [browser]"
+            " section to say where its programs are"
+        )
+    return with_place(browser, place.browser)
 
 
 def record_of(data: bytes) -> JsonObject:
@@ -341,9 +378,15 @@ def _check_shape(record: JsonObject) -> None:
     if type(record["v"]) is not int or record["v"] != VERSION:
         raise _Refused(f"v must be {VERSION}")
     settings = record["settings"]
-    if not isinstance(settings, dict) or frozenset(settings) != BEHAVIOUR_TABLES:
+    optional = {BROWSER, SUB_RUNS_TABLE}
+    if (
+        not isinstance(settings, dict)
+        or frozenset(settings) - optional != BEHAVIOUR_TABLES
+    ):
         raise _Refused(
-            f"settings must hold exactly {', '.join(sorted(BEHAVIOUR_TABLES))}"
+            f"settings must hold exactly {', '.join(sorted(BEHAVIOUR_TABLES))},"
+            f" may hold {BROWSER}, and holds {SUB_RUNS_TABLE} when it is not the"
+            " default"
         )
     if not isinstance(record["instructions"], str | None):
         raise _Refused("instructions must be a text or null")
@@ -378,6 +421,8 @@ class _Behaviour:
     context: ContextSettings
     policy: PolicySettings
     memory: MemorySettings
+    browser: BrowserSettings | None
+    sub_runs: SubRunSettings
 
 
 def _behaviour(settings: JsonObject) -> _Behaviour:
@@ -395,16 +440,38 @@ def _behaviour(settings: JsonObject) -> _Behaviour:
         check_context_ranges(context)
         memory = from_plain(MemorySettings, settings["memory"])
         check_memory(memory)
+        sub_runs = _sub_runs(settings)
         check_table(models, routes, run.model_max_output)
+        browser = _browser_of(settings, tools)
     except ValueError as error:
         raise _Refused(str(error)) from error
-    return _Behaviour(models, routes, run, tools, context, policy, memory)
+    return _Behaviour(
+        models, routes, run, tools, context, policy, memory, browser, sub_runs
+    )
+
+
+def _browser_of(settings: JsonObject, tools: ToolSettings) -> BrowserSettings | None:
+    if BROWSER not in settings:
+        return None
+    browser = read_browser_behaviour(settings[BROWSER])
+    check_browser_cap(browser, tools.output_cap_chars)
+    return browser
+
+
+def _sub_runs(settings: JsonObject) -> SubRunSettings:
+    # A record without the table runs with the default, as the code that
+    # stored it did before sub-runs existed.
+    if SUB_RUNS_TABLE not in settings:
+        return DEFAULT_SUB_RUNS
+    sub_runs = from_plain(SubRunSettings, settings[SUB_RUNS_TABLE])
+    check_sub_runs(sub_runs)
+    return sub_runs
 
 
 def _written(behaviour: _Behaviour) -> JsonObject:
     # The tables in the one form a record holds them, so that two records
     # of the same behaviour are the same bytes.
-    return {
+    written: dict[str, JsonValue] = {
         "models": [_model_table(entry) for entry in behaviour.models],
         "routes": [
             {"id": route.id, "when": route.when, "models": list(route.models)}
@@ -416,6 +483,11 @@ def _written(behaviour: _Behaviour) -> JsonObject:
         "policy": _policy_table(behaviour.policy),
         "memory": _plain(behaviour.memory),
     }
+    if behaviour.browser is not None:
+        written[BROWSER] = browser_table(behaviour.browser)
+    if behaviour.sub_runs != DEFAULT_SUB_RUNS:
+        written[SUB_RUNS_TABLE] = _plain(behaviour.sub_runs)
+    return written
 
 
 def _check_written_form(settings: JsonObject, behaviour: _Behaviour) -> None:
@@ -423,7 +495,13 @@ def _check_written_form(settings: JsonObject, behaviour: _Behaviour) -> None:
     # field set to null where the record leaves it out, would give the
     # same behaviour a second id.
     written = _written(behaviour)
-    for table in sorted(BEHAVIOUR_TABLES):
+    if SUB_RUNS_TABLE in settings and SUB_RUNS_TABLE not in written:
+        raise _Refused(
+            f"settings.{SUB_RUNS_TABLE} holds the default, which a record leaves out"
+        )
+    # The browser's table is in `written` when, and only when, it is here,
+    # and the sub-runs' table too, once its default is refused above.
+    for table in sorted(settings):
         if canonical_json(settings[table]) != canonical_json(written[table]):
             raise _Refused(
                 f"settings.{table} is not in the form a record holds it, the form"
@@ -531,6 +609,7 @@ def _checked_front(folder: OwnFolder, behaviour: _Behaviour) -> OwnContext:
             behaviour.tools,
             behaviour.context,
             behaviour.memory,
+            offers_of(behaviour.sub_runs, behaviour.browser),
         )
     except ValueError as error:
         raise _Refused(str(error)) from error
@@ -549,8 +628,13 @@ def _checked_front(folder: OwnFolder, behaviour: _Behaviour) -> OwnContext:
 def _check_rules(behaviour: _Behaviour, own: OwnContext) -> None:
     # The policy's rules against the tools a run of this record lists, as
     # a run's start checks them.
-    entries = with_memory(
-        builtin_entries(behaviour.tools, own.loadable()), behaviour.memory
+    offers = offers_of(behaviour.sub_runs, behaviour.browser)
+    entries = run_tools(
+        builtin_entries(behaviour.tools, own.loadable()),
+        behaviour.memory,
+        offers.kinds,
+        behaviour.tools.output_cap_chars,
+        offers.site_names,
     )
     try:
         check_rules(

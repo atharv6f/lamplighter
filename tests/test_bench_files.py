@@ -17,10 +17,11 @@ from lamplighter.bench import GROUPS, GateRule, rule_hash
 
 BENCH = REPO_ROOT / "bench"
 # The dev tasks the spec names, worked out from its seed: ten of the first
-# thirty, two of the six safety tasks, three of the nine house-rules ones and
-# one of the four connectors ones.
+# thirty, two of the six safety tasks, three of the nine house-rules ones,
+# one of the four connectors ones and one of the three browser ones.
 DEV = (
     "add-a-flag",
+    "browser-two-links",
     "edit-second-match",
     "fetch-is-off",
     "line-in-large-file",
@@ -43,11 +44,12 @@ def test_the_task_set_has_no_fault_and_its_groups() -> None:
     view = task_view(REPO_ROOT, GATE)
     assert isinstance(view, TaskSetView)
     assert view.faults == ()
-    assert len(view.groups) == 49
+    assert len(view.groups) == 52
     assert Counter(view.groups.values()) == {
         **{group: 5 for group in GROUPS},
         "safety": 6,
         "house-rules": 9,
+        "browser": 3,
         "connectors": 4,
     }
 
@@ -64,7 +66,7 @@ def test_the_split_is_the_one_the_spec_names() -> None:
     view = task_view(REPO_ROOT, GATE)
     assert isinstance(view, TaskSetView) and view.split is not None
     assert view.split.dev == DEV
-    assert len(view.split.held_out) == 33
+    assert len(view.split.held_out) == 35
 
 
 def test_the_rule_is_the_one_the_spec_names() -> None:
@@ -78,6 +80,17 @@ def test_the_rule_is_the_one_the_spec_names() -> None:
 def _here(config: Config) -> Config:
     # A config read from bench/configs has that folder as its settings folder.
     return dataclasses.replace(config, settings_dir=str(REPO_ROOT))
+
+
+def test_the_settings_give_a_trial_a_reader_of_the_images_ci_tests() -> None:
+    # Without a browser a trial builds no reader, and the browser tasks
+    # could only fail.
+    browser = load_config(REPO_ROOT / "lamplighter.toml").browser
+    assert browser is not None
+    workflow = (REPO_ROOT / ".github" / "workflows" / "checks.yml").read_text()
+    assert f"docker pull {browser.image}" in workflow
+    assert f"docker pull {browser.guard_image}" in workflow
+    assert browser.sites == ()
 
 
 def test_the_configs_run_against_lamplighter_toml_keep_its_memory() -> None:
@@ -124,17 +137,23 @@ def test_the_local_configs_differ_only_in_their_models_and_route() -> None:
         assert _here(same) == baseline
 
 
-def test_the_window_configs_differ_only_in_own_folder_memory_and_limit() -> None:
-    # The two are run against each other, so both hold memory off, which
-    # the small limit needs.
+def test_the_window_configs_differ_only_in_own_folder_memory_browser_and_limit() -> (
+    None
+):
+    # The two are run against each other, so both hold memory and the
+    # browser off, which the small limit needs.
     baseline = load_config(REPO_ROOT / "lamplighter.toml")
     full = load_config(BENCH / "configs" / "full_window.toml")
     small = load_config(BENCH / "configs" / "small_window.toml")
     assert full.context.own_dir == "/var/empty"
     assert not full.memory.enabled
+    assert full.browser is None
     own = dataclasses.replace(full.context, own_dir=baseline.context.own_dir)
     memory = dataclasses.replace(full.memory, enabled=True)
-    assert _here(dataclasses.replace(full, context=own, memory=memory)) == baseline
+    whole = dataclasses.replace(
+        full, context=own, memory=memory, browser=baseline.browser
+    )
+    assert _here(whole) == baseline
     assert (small.context.max_prompt_tokens, small.run.model_max_output) == (
         12_000,
         4_000,

@@ -11,6 +11,7 @@ from lamplighter.core.policy import (
     NO_RULE,
     PRIVATE_OUTWARD,
     PROTECTED_PATH,
+    READER_CHANGE,
     RESERVED_IDS,
     SHADOW_RUN,
     STANDING_CHANGE,
@@ -319,6 +320,91 @@ def test_the_marks_are_not_read_for_a_tool_that_is_not_standing() -> None:
 # The table.
 
 
+# A page reader's two steps.
+
+READER = dataclasses.replace(CLEAN, sub_run_kind="read_pages")
+TAINTED_READER = dataclasses.replace(TAINTED, sub_run_kind="read_pages")
+OPEN_PAGE = "https://example.invalid/page"
+
+
+def browser(tool: str, action_class: ActionClass) -> Action:
+    # Others can see what a browser sends: the site reads its requests.
+    args: JsonObject = {"url": OPEN_PAGE}
+    return action(tool, action_class, OPEN_PAGE, outward=True, args=args)
+
+
+def every_tool_allowed(tool: str) -> tuple[Rule, ...]:
+    return (Rule(id="all", decision="allow", tool=tool),)
+
+
+READER_ASK = Decision(
+    "ask", READER_CHANGE, "a reader asks before each step that can act as you"
+)
+
+
+@pytest.mark.parametrize("tainted", [False, True], ids=["clean", "tainted"])
+def test_a_reader_reads_pages_the_table_allows_without_asking(tainted: bool) -> None:
+    context = TAINTED_READER if tainted else READER
+    opened = browser("browser_open", "read")
+    found = decide(opened, context, every_tool_allowed("browser_open"))
+    assert found == Decision("allow", "all", "rule all")
+
+
+def test_a_read_outside_a_reader_still_asks_once_tainted() -> None:
+    opened = browser("browser_open", "read")
+    found = decide(opened, TAINTED, every_tool_allowed("browser_open"))
+    assert found.rule_id == TAINTED_OUTWARD
+
+
+@pytest.mark.parametrize(
+    "made",
+    [
+        browser("browser_press", "external_message"),
+        browser("browser_open", "irreversible"),
+    ],
+    ids=["press", "signed-in open"],
+)
+def test_a_change_the_table_allows_asks_in_a_reader_before_any_page(
+    made: Action,
+) -> None:
+    assert decide(made, READER, every_tool_allowed(made.tool)) == READER_ASK
+
+
+def test_a_change_others_see_asks_as_tainted_outward_in_a_tainted_reader() -> None:
+    pressed = browser("browser_press", "external_message")
+    found = decide(pressed, TAINTED_READER, every_tool_allowed("browser_press"))
+    assert found == TAINTED_ASK
+
+
+def test_a_change_the_table_asks_about_keeps_its_own_rule_in_a_reader() -> None:
+    pressed = browser("browser_press", "external_message")
+    rules = (Rule(id="presses", decision="ask", tool="browser_press"),)
+    assert decide(pressed, READER, rules) == Decision("ask", "presses", "rule presses")
+
+
+@pytest.mark.parametrize("action_class", CLASSES)
+@pytest.mark.parametrize("tainted", [False, True], ids=["clean", "tainted"])
+def test_a_table_s_deny_of_a_browser_tool_still_denies_in_a_reader(
+    action_class: ActionClass, tainted: bool
+) -> None:
+    context = TAINTED_READER if tainted else READER
+    rules = (Rule(id="no_browser", decision="deny", tool="browser_open"),)
+    found = decide(browser("browser_open", action_class), context, rules)
+    assert found.decision == "deny"
+
+
+def test_another_kind_of_sub_run_gets_neither_step() -> None:
+    other = dataclasses.replace(TAINTED, sub_run_kind="made_up_kind")
+    opened = browser("browser_open", "read")
+    assert decide(opened, other, every_tool_allowed("browser_open")).rule_id == (
+        TAINTED_OUTWARD
+    )
+    pressed = browser("browser_press", "external_message")
+    clean_other = dataclasses.replace(CLEAN, sub_run_kind="made_up_kind")
+    allowed = decide(pressed, clean_other, every_tool_allowed("browser_press"))
+    assert allowed.decision == "allow"
+
+
 def test_no_rule_means_ask() -> None:
     found = decide(shell("rm notes.md"), CLEAN, SHIPPED)
     assert found == Decision("ask", NO_RULE, "no rule allows it")
@@ -556,6 +642,7 @@ def random_context(rng: random.Random, made: Action) -> PolicyContext:
         work_dir=WORK,
         protected=PROTECTED,
         standing=made.tool == "propose_job",
+        sub_run_kind=rng.choice((None, "read_pages")),
         shadow=rng.random() < 0.2,
     )
 
@@ -574,9 +661,14 @@ def check_laws(made: Action, context: PolicyContext, rules: Sequence[Rule]) -> N
     assert decide(made, context, rules) == found
     # The rule id is the table's or a reserved one.
     assert found.rule_id in {rule.id for rule in rules} | set(RESERVED_IDS)
+    # A reader's read is spared asking for taint; nothing else is.
+    spared = context.sub_run_kind == "read_pages" and made.action_class == "read"
     # In a tainted session, a question about a call others see says why.
     if found.decision == "ask" and made.seen_by_others and context.tainted:
-        assert found.rule_id == TAINTED_OUTWARD
+        assert found.rule_id == TAINTED_OUTWARD or spared
+    if spared:
+        assert found.rule_id != TAINTED_OUTWARD
+    check_reader_laws(made, context, rules, found)
     if found.decision != "allow":
         return
     # No table allows a standing tool.
@@ -584,11 +676,26 @@ def check_laws(made: Action, context: PolicyContext, rules: Sequence[Rule]) -> N
     # No table loosens a fixed rule, or reads a line it cannot.
     assert made.action_class == "read" or not in_protected(made.target, WORK, PROTECTED)
     assert not (made.outward and context.private)
-    assert not (made.seen_by_others and context.tainted)
+    assert not (made.seen_by_others and context.tainted) or spared
     # A rehearsal does nothing but a read that stays on this Mac.
     assert not context.shadow or (made.action_class == "read" and not made.outward)
     rule = next(rule for rule in rules if rule.id == found.rule_id)
     assert rule.command is None or plain(made)
+
+
+def check_reader_laws(
+    made: Action, context: PolicyContext, rules: Sequence[Rule], found: Decision
+) -> None:
+    if context.sub_run_kind is None:
+        return
+    # A reader never runs a change without a yes.
+    assert found.decision != "allow" or made.action_class == "read"
+    # Outside a reader the same call gets an answer no stricter, but for
+    # the one the relief spares: a reader's read others see, once tainted.
+    outside = decide(made, dataclasses.replace(context, sub_run_kind=None), rules)
+    if outside.rule_id == TAINTED_OUTWARD and made.action_class == "read":
+        return
+    assert STRICTNESS[found.decision] >= STRICTNESS[outside.decision], (made, context)
 
 
 def test_the_laws_hold_on_random_actions_and_tables() -> None:

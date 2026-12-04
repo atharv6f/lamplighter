@@ -25,6 +25,7 @@ from lamplighter.ports import (
 )
 from tests.fake_clock import FakeClock
 from tests.model_by_request import assistant_turns
+from tests.no_reader import no_reader
 from tests.redaction_kit import NO_SECRETS
 from tests.service_kit import (
     Served,
@@ -132,6 +133,7 @@ def test_main_gives_the_service_s_chats_your_reviewed_servers(tmp_path: Path) ->
         None,
         NO_SECRETS,
         FakeClock(),
+        no_reader,
     )
     blobs = InMemoryBlobStore(10)
     tooling = built.tooling(config, blobs)

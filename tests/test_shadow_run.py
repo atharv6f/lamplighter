@@ -73,6 +73,21 @@ def test_a_read_in_a_rehearsal_runs() -> None:
     assert result["is_error"] is False
 
 
+def test_a_rehearsal_lists_no_sub_run_and_starts_none() -> None:
+    # A child would be a run of its own, whose changes no rehearsal skips.
+    explore = ToolCallPart(id="e1", name="explore", arguments={"task": "Look."})
+    scene = scene_of(asks(explore))
+    offered = dataclasses.replace(SHADOW, sub_runs=("explore",), max_sub_runs=4)
+
+    async def body(scene: Scene) -> None:
+        await rehearsed(scene, offered)
+
+    events = acted(scene, body)
+    (result,) = results(events)
+    assert result["harness"] == "unknown_tool"
+    assert of_type(events, "tool_intent") == []
+
+
 def test_a_read_a_rule_asks_about_is_answered_no_at_once_in_a_rehearsal() -> None:
     scene = scene_of(asks(note()))
     asking = dataclasses.replace(

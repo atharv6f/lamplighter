@@ -1,10 +1,11 @@
 """Which channel a session's messages go to: the one its first message came from.
 
 A job's session sends where its job says: to Telegram, or to the terminal
-attached to that session.
+attached to that session. A sub-run's child sends where its parent does.
 """
 
 from lamplighter.core.job_sessions import JobSessions
+from lamplighter.core.session_roots import parent_of
 from lamplighter.ports import JOBS_CHANNEL, EventLog, Failure
 
 
@@ -35,6 +36,12 @@ class SessionChannels:
             return events
         if not events:
             return await self.of_first(session_id, JOBS_CHANNEL)
+        parent = parent_of(events[0].payload)
+        if parent is not None:
+            channel = await self.channel_of(parent)
+            if isinstance(channel, str):
+                self._known[session_id] = channel
+            return channel
         channel = events[0].payload.get("channel")
         if not isinstance(channel, str):
             return None

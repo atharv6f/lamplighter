@@ -213,6 +213,18 @@ class RunCall:
 
 
 @dataclass(frozen=True, slots=True)
+class CarryChild:
+    """Carry on the child of a call whose intent holds a sub-run's brief.
+
+    `stop_pending` says a stop waits for the parent, which the child is
+    given too.
+    """
+
+    call: OpenCall
+    stop_pending: bool
+
+
+@dataclass(frozen=True, slots=True)
 class SaveAnswer:
     """Save the waiting message `row` as your answer to the call's question."""
 
@@ -278,6 +290,7 @@ type Move = (
     | RunCheck
     | SettleEffect
     | RunCall
+    | CarryChild
     | SaveAnswer
     | UseUp
     | SetAside
@@ -498,6 +511,10 @@ def _for_started_call(
     stop_pending: bool,
     out_of_use: frozenset[str],
 ) -> Move:
+    # A sub-run is carried on until its report is saved, so its child is
+    # never started twice, and never left open by its parent's end.
+    if "sub_run" in first.intents[0].payload:
+        return CarryChild(first, stop_pending)
     # A change that had its intent saved is settled before anything can end
     # the run: a stop, new settings, a revert or the time.
     if first.intents[0].action_class not in (None, "read"):
@@ -655,6 +672,9 @@ def _before_the_call(
     # saved, and the notice answers it. Only a run with no model call yet
     # is held to the runs cap: it is the one that is one too many. A
     # rehearsal is held to half of the dollars cap instead of either.
+    late = _late_answer(view, rows)
+    if late is not None:
+        return UseUp(late, None, "late")
     messages = tuple(row for row in rows if row.inbound.kind == "message")
     if messages:
         return TakeMessages(messages)
@@ -666,6 +686,17 @@ def _before_the_call(
     if caps.runs is not None and view.step == 0:
         return EndRun("limit", "daily_cap", "notice", daily_runs_notice(caps.runs))
     return CallModel()
+
+
+def _late_answer(view: RunView, rows: Sequence[InboxEntry]) -> InboxEntry | None:
+    # A child's run is opened by its parent's brief, and every other row
+    # from the parent is a stop, so a message in its open run is your
+    # answer. It was routed while the question was open, and once the
+    # question has closed, as a second yes or one after the deadline,
+    # it answers nothing and never reaches the child's model.
+    if view.parent_session is None:
+        return None
+    return next((row for row in rows if row.inbound.kind == "message"), None)
 
 
 _SHADOW_BUDGET_END = EndRun("limit", SHADOW_BUDGET, "notice", SHADOW_BUDGET_NOTICE)
