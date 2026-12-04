@@ -189,7 +189,7 @@ def test_a_repair_s_model_reads_only_its_brief_and_the_check_s_message() -> None
             )
         }
     )
-    asyncio.run(loop.inbox.accept(job_inbound(ROW)))
+    asyncio.run(loop.inbox.accept(job_inbound(ROW, None)))
     turn(loop, check)
     found = settle(ROW, events_of(loop), ())
     assert isinstance(found, Repair)
@@ -224,7 +224,7 @@ def test_a_repair_whose_verdict_is_missing_stops_with_a_fatal_failure() -> None:
     asked, model, clock = recording()
     loop = in_memory(model, clock)
     check = FakeCheck({TIDY.name: HeldCheck(SCRIPT_HASH, {"First try.": "fail"})})
-    asyncio.run(loop.inbox.accept(job_inbound(ROW)))
+    asyncio.run(loop.inbox.accept(job_inbound(ROW, None)))
     turn(loop, check)
     asyncio.run(loop.inbox.accept(repair_inbound(ROW, Repair(1, 999))))
     deps = dataclasses.replace(loop.deps, check=check)

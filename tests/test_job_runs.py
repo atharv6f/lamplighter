@@ -6,29 +6,47 @@ import pytest
 
 from lamplighter.core.job_runs import (
     JOB_SENDER,
+    Repair,
     Settled,
+    job_ask,
     job_inbound,
+    job_of,
+    repair_inbound,
     run_is_open,
     settle,
 )
 from lamplighter.ports import (
     JOBS_CHANNEL,
+    CodingJobLimits,
     Failure,
     JobLimits,
     OccurrenceRow,
     OutboxRow,
     OutboxState,
+    WorkspaceInfo,
+    WorkspaceRequest,
     closed_out_id,
     job_hash,
     job_json,
     job_session_id,
     out_id_for,
     read_jobs_file,
+    workspace_notice_out_id,
 )
 from tests.run_history import History
 from tests.test_request_moves import closed, waiting
 
-LIMITS = JobLimits(max_steps=30, max_seconds=600, max_micro_dollars=1_000_000)
+LIMITS = JobLimits(
+    max_steps=30,
+    max_seconds=600,
+    max_micro_dollars=1_000_000,
+    coding=CodingJobLimits(
+        repos=("shop", "notes"),
+        max_steps=80,
+        max_seconds=1_800,
+        max_micro_dollars=3_000_000,
+    ),
+)
 # Chatham is 13 hours and 45 minutes ahead of UTC in its summer.
 ZONE = "Pacific/Chatham"
 KEY = "morning-notes@2026-11-26T07:30:00Z"
@@ -69,7 +87,7 @@ def row_of(*fields: str, mode: str = "catch_up") -> OccurrenceRow:
 
 def test_the_brief_goes_in_with_a_first_line_saying_nobody_is_watching() -> None:
     row = row_of("wait_hours = 3", "outside = true")
-    arrived = job_inbound(row)
+    arrived = job_inbound(row, None)
     assert (arrived.channel, arrived.native_id, arrived.conversation) == (
         JOBS_CHANNEL,
         KEY,
@@ -83,21 +101,21 @@ def test_the_brief_goes_in_with_a_first_line_saying_nobody_is_watching() -> None
         " 22:50 as a catch-up. Nobody is watching. A question for a yes waits up to"
         " 3 hours.]\nRead my made-up notes."
     )
-    on_time = job_inbound(dataclasses.replace(row, mode="on_time"))
+    on_time = job_inbound(dataclasses.replace(row, mode="on_time"), None)
     assert "run at 22:50 on time." in on_time.text
-    one_hour = job_inbound(row_of("wait_hours = 1"))
+    one_hour = job_inbound(row_of("wait_hours = 1"), None)
     assert one_hour.text.endswith(" waits up to 1 hour.]\nRead my made-up notes.")
 
 
 def test_a_private_job_s_brief_is_private() -> None:
     row = row_of("private = true", 'channel = "terminal"')
-    assert job_inbound(row).private
+    assert job_inbound(row, None).private
 
 
 def test_a_row_written_skipped_starts_no_run() -> None:
     row = dataclasses.replace(row_of(), state="skipped", mode=None, session_id=None)
     with pytest.raises(ValueError):
-        job_inbound(row)
+        job_inbound(row, None)
 
 
 def wake_checked(result: str) -> History:
@@ -264,3 +282,100 @@ def test_a_done_run_whose_closing_notice_was_given_up_failed_delivery() -> None:
     assert settle(row_of(), history.events, rows) == Settled(
         "delivery_failed", "Made-up refusal."
     )
+
+
+CODES = 'code = "shop"'
+
+
+def discarded(job: str | None, workspace_id: str = "w" + "9" * 16) -> WorkspaceInfo:
+    return WorkspaceInfo(
+        workspace_id=workspace_id,
+        repo="shop",
+        state="discarded",
+        base=None,
+        branch_tip=None,
+        created_at=None,
+        tainted=False,
+        private=False,
+        job=job,
+        request=None,
+    )
+
+
+def test_a_coding_job_s_brief_asks_for_the_job_s_copy_and_names_it() -> None:
+    row = row_of(CODES, 'base = "release"')
+    ask = job_ask(job_of(row)[0], ())
+    assert ask.request == WorkspaceRequest(
+        repo="shop",
+        base="release",
+        head=None,
+        mode="code",
+        pull=None,
+        private=False,
+        head_is_own=True,
+        job="morning-notes",
+    )
+    arrived = job_inbound(row, ask)
+    assert arrived.workspace == ask
+    assert arrived.text == (
+        "[Scheduled job morning-notes, due 2026-11-26 21:15 Pacific/Chatham, run at"
+        " 22:50 as a catch-up. Nobody is watching. Coding in shop, workspace"
+        f" {ask.workspace_id}. A question for a yes waits up to 12 hours.]\n"
+        "Read my made-up notes."
+    )
+
+
+def test_each_occurrence_of_a_coding_job_asks_for_the_same_copy() -> None:
+    first = row_of(CODES)
+    later = dataclasses.replace(first, key="morning-notes@2026-11-27T07:30:00Z")
+    assert job_ask(job_of(first)[0], ()) == job_ask(job_of(later)[0], ())
+
+
+def test_a_new_repository_base_privacy_or_discard_asks_for_a_new_copy() -> None:
+    def copy_of(*fields: str, gone: tuple[WorkspaceInfo, ...] = ()) -> str:
+        return job_ask(job_of(row_of(*fields))[0], gone).workspace_id
+
+    first = copy_of(CODES)
+    others = {
+        copy_of('code = "notes"'),
+        copy_of(CODES, 'base = "release"'),
+        copy_of(CODES, "private = true", 'channel = "terminal"'),
+        copy_of(CODES, gone=(discarded("morning-notes"),)),
+    }
+    assert first not in others and len(others) == 4
+    # Only the job's own discarded copies count, and a ready one does not.
+    ready = dataclasses.replace(discarded("morning-notes"), state="ready")
+    assert copy_of(CODES, gone=(discarded("other-job"), discarded(None), ready)) == (
+        first
+    )
+    twice = (discarded("morning-notes"), discarded("morning-notes", "w" + "8" * 16))
+    assert copy_of(CODES, gone=twice) not in {first, *others}
+
+
+def test_a_job_that_codes_nowhere_asks_for_no_copy() -> None:
+    with pytest.raises(ValueError):
+        job_ask(job_of(row_of())[0], ())
+
+
+def test_a_coding_job_s_repair_names_its_tests_and_asks_for_no_copy() -> None:
+    row = row_of(CODES)
+    repair = repair_inbound(row, Repair(1, 7))
+    assert repair.workspace is None
+    assert "The check tests:shop failed on the last attempt." in repair.text
+
+
+def test_a_coding_job_whose_copy_could_not_be_made_is_refused() -> None:
+    told = OutboxRow(
+        out_id=workspace_notice_out_id(SESSION),
+        state="pending",
+        reason=None,
+        enqueued_at="2026-11-26T09:06:00.000Z",
+        sent_at=None,
+    )
+    history = History(SESSION)
+    history.add("session_started", {"channel": "jobs", "conversation": SESSION})
+    assert settle(row_of(CODES), history.events, (told,)) == Settled(
+        "refused", "workspace"
+    )
+    # Before the notice, nothing has happened yet.
+    assert settle(row_of(CODES), history.events, ()) is None

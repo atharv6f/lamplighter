@@ -10,6 +10,7 @@ from lamplighter.ports import (
     BlobStore,
     Failure,
     TestRules,
+    TestRunner,
     Workspace,
     WorkspaceHandle,
 )
@@ -42,7 +43,8 @@ class CodingBuild:
     service left, and gives what could not be cleared. `review` is what a
     review's start fetches and tests with. `default_branches` gives each
     repository's default branch by its name, which a review asked for on
-    Telegram is made against.
+    Telegram is made against. `tests` runs a repository's tests, which
+    judge a coding job's run.
     """
 
     workspace: Workspace
@@ -56,6 +58,7 @@ class CodingBuild:
     clear_test_runs: Callable[[], Awaitable[tuple[str, ...]]]
     review: ReviewStartParts
     default_branches: Mapping[str, str]
+    tests: TestRunner
 
 
 class CopyToolings:

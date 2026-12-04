@@ -34,6 +34,7 @@ from lamplighter.ports import (
     JOBS_CHANNEL,
     USER_MESSAGE,
     CheckRef,
+    CodingJobLimits,
     DeliveryReceipt,
     Failure,
     Freshness,
@@ -46,8 +47,10 @@ from lamplighter.ports import (
     Outbound,
     Secret,
     ToolEntry,
+    WorkspaceInfo,
     config_record_id,
     job_notice_out_id,
+    job_workspace_id,
     out_id_for,
 )
 from tests.fake_clock import FakeClock
@@ -55,10 +58,16 @@ from tests.kill_kit import Killed
 from tests.run_history import History
 from tests.service_kit import service_config
 from tests.stub_tools import StubTools
+from tests.test_coding_build import coded
 from tests.test_job_runs import row_of as job_row
 from tests.tooling_kit import tooling_for
 
-LIMITS = JobLimits(max_steps=30, max_seconds=600, max_micro_dollars=1_000_000)
+LIMITS = JobLimits(
+    max_steps=30,
+    max_seconds=600,
+    max_micro_dollars=1_000_000,
+    coding=CodingJobLimits(("shop",), 80, 1_800, 3_000_000),
+)
 MOST = 4_194_304
 HEAD = 'v = 1\nzone = "UTC"\n'
 # Every five minutes, so a tick a few minutes on has one due.
@@ -130,6 +139,8 @@ class Jobs:
         # Each row a start asked to rehearse, and what the asking gives.
         self.rehearsed: list[OccurrenceRow] = []
         self.rehearsal: Failure | None = None
+        # Every copy, as the workspace lists them, or its failure.
+        self.copies: tuple[WorkspaceInfo, ...] | Failure = ()
         self.ticker = JobTicker(
             JobParts(
                 folder=folder,
@@ -144,8 +155,12 @@ class Jobs:
                 wake=self.wake,
                 rehearse=self.rehearse,
                 connectors=lambda: self.connectors,
+                workspaces=self.workspaces,
             )
         )
+
+    async def workspaces(self) -> tuple[WorkspaceInfo, ...] | Failure:
+        return self.copies
 
     async def rehearse(self, row: OccurrenceRow) -> Failure | None:
         self.rehearsed.append(row)
@@ -204,6 +219,43 @@ def test_a_due_job_is_claimed_and_its_brief_put_in_the_inbox(tmp_path: Path) -> 
     assert jobs.woken >= 2
     # The last good copy is the file that passed.
     assert (tmp_path / LAST_GOOD_FILE).read_text() == HEAD + EVERY
+
+
+def test_a_coding_job_s_brief_asks_for_the_job_s_copy(tmp_path: Path) -> None:
+    jobs = Jobs(tmp_path)
+    jobs.write(HEAD + EVERY + 'code = "shop"\n')
+    started(jobs)
+    # The job's copy was discarded once, so its next copy is a new one.
+    gone = WorkspaceInfo(
+        "w" + "9" * 16,
+        "shop",
+        "discarded",
+        None,
+        None,
+        None,
+        False,
+        False,
+        "notes",
+        None,
+    )
+    jobs.copies = Failure(kind="unavailable", effect="none", message="x", source="t")
+    jobs.at(5)
+    # A list that fails puts no brief, and the next tick puts it.
+    assert run(jobs.ticker.tick()) == jobs.copies
+    assert run(jobs.inbox.pending()) == ()
+    jobs.copies = (gone,)
+    jobs.tick()
+    pending = run(jobs.inbox.pending())
+    assert not isinstance(pending, Failure)
+    (entry,) = pending
+    ask = entry.inbound.workspace
+    assert ask is not None and ask.request is not None
+    assert ask.workspace_id == job_workspace_id("notes", "shop", None, False, 1)
+    assert (ask.request.repo, ask.request.mode, ask.request.job) == (
+        "shop",
+        "code",
+        "notes",
+    )
 
 
 def test_a_tick_again_puts_no_second_brief_and_starts_no_second_run(
@@ -379,6 +431,17 @@ def test_a_job_whose_server_needs_a_sign_in_is_refused_and_says_how(
     assert isinstance(asked, Broker)
     shorter = timedelta(seconds=60, hours=1)
     assert asked.asked == [("notes", short.clock.now() + shorter)]
+    # A coding job's run is capped by `[code]`'s seconds, not the run's.
+    coding = Jobs(tmp_path / "coding", connectors=signed_in(Broker("needs_user")))
+    (tmp_path / "coding").mkdir()
+    coding.write(HEAD + NAMED + 'code = "shop"\nmax_seconds = 1200\n')
+    started(coding)
+    coding.at(5)
+    coding.tick()
+    asked = coding.connectors.broker
+    assert isinstance(asked, Broker)
+    longer = timedelta(seconds=1_200, hours=12)
+    assert asked.asked == [("notes", coding.clock.now() + longer)]
 
 
 @pytest.mark.parametrize("state", ["fresh", "refreshed", "expires_soon", "unavailable"])
@@ -770,6 +833,24 @@ def test_a_job_s_budgets_never_pass_the_run_settings_now_in_force(
     settings = job_settings(dataclasses.replace(config, run=lowered), row)
     assert settings.run.max_steps == 5
     assert (settings.run.max_seconds, settings.run.max_micro_dollars) == (30, 200_000)
+
+
+def test_a_coding_job_s_budgets_are_bounded_by_code_s_and_not_the_run_s(
+    tmp_path: Path,
+) -> None:
+    config = coded(tmp_path, "2.56.1")
+    low_run = dataclasses.replace(
+        config.run, max_steps=5, max_seconds=30, max_micro_dollars=100_000
+    )
+    config = dataclasses.replace(config, run=low_run)
+    fields = ("max_steps = 60", "max_seconds = 1200", "max_dollars = 0.5")
+    settings = job_settings(config, job_row('code = "shop"', *fields))
+    # `[code]` allows 30 steps, 900 seconds and 0.70 dollars.
+    assert (settings.run.max_steps, settings.run.max_seconds) == (30, 900)
+    assert settings.run.max_micro_dollars == 500_000
+    # A job that codes nowhere keeps the run settings' bounds.
+    plain = job_settings(config, job_row("max_steps = 20"))
+    assert (plain.run.max_steps, plain.run.max_seconds) == (5, 30)
 
 
 def test_a_job_s_run_is_offered_no_sub_run(tmp_path: Path) -> None:

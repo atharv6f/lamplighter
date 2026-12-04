@@ -612,7 +612,7 @@ def test_a_job_s_brief_runs_on_its_job_s_spec_after_other_work_and_is_settled() 
     async def scenario() -> list[str]:
         assert await made.ledger.record_tick((row,), {}, ()) is None
         await made.say(
-            job_inbound(row), chat("n1", "sess-other", "elsewhere", AFTER_CLAIM)
+            job_inbound(row, None), chat("n1", "sess-other", "elsewhere", AFTER_CLAIM)
         )
         await made.work_until(
             lambda: len(made.phone.sent) == 1 and len(made.screen.sent) == 1
@@ -666,7 +666,7 @@ def test_a_private_job_s_long_run_shows_no_progress() -> None:
 
     async def scenario() -> None:
         assert await made.ledger.record_tick((row,), {}, ()) is None
-        await made.say(job_inbound(row))
+        await made.say(job_inbound(row, None))
         await made.work_until(lambda: bool(made.phone.sent))
 
     asyncio.run(scenario())
@@ -732,7 +732,7 @@ def test_a_rehearsal_goes_after_every_job_shows_nothing_and_settles_nothing() ->
 
     async def scenario() -> list[str]:
         assert await made.ledger.record_tick((row,), {}, ()) is None
-        await made.say(shadow_inbound(row, CANDIDATE), job_inbound(row))
+        await made.say(shadow_inbound(row, CANDIDATE), job_inbound(row, None))
         await made.work_until(stop_seen, most_s=120)
         return run_order(
             {sid: await made.events(sid) for sid in (JOB_SESSION, SHADOW_SESSION)}
@@ -758,7 +758,7 @@ def test_a_rehearsal_whose_job_s_brief_is_not_in_yet_waits_for_it() -> None:
         await made.say(shadow_inbound(row, CANDIDATE))
         await made.work_until(lambda: False, most_s=60)
         before = await made.events(SHADOW_SESSION)
-        await made.say(job_inbound(row))
+        await made.say(job_inbound(row, None))
         await made.work_until(lambda: False, most_s=120)
         return before, run_order(
             {sid: await made.events(sid) for sid in (JOB_SESSION, SHADOW_SESSION)}
@@ -776,7 +776,7 @@ def test_a_rehearsal_whose_shadow_is_over_uses_up_its_brief_with_no_run() -> Non
 
     async def scenario() -> tuple[tuple[Event, ...], tuple[InboxEntry, ...]]:
         assert await made.ledger.record_tick((row,), {}, ()) is None
-        await made.say(shadow_inbound(row, CANDIDATE), job_inbound(row))
+        await made.say(shadow_inbound(row, CANDIDATE), job_inbound(row, None))
         await made.work_until(lambda: False, most_s=60)
         pending = await made.loop.inbox.pending()
         assert not isinstance(pending, Failure)
@@ -820,7 +820,7 @@ def test_a_rehearsal_left_open_by_a_kill_is_known_at_the_start_and_goes_last() -
         )
         assert not isinstance(saved, Failure), saved
         assert await made.worker.mark_unfinished() is None
-        await made.say(job_inbound(row))
+        await made.say(job_inbound(row, None))
         await made.work_until(lambda: False, most_s=100)
         ends = [
             (event.pos, session_id)
