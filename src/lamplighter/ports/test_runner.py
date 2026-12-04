@@ -65,8 +65,11 @@ class TestRunner(Protocol):
       job's rules protect as the base has it, in a wall that can write
       only that export and its own scratch, and reach no network but
       loopback when the rules allow it.
-    - Nothing of the copy, the stage or the source is changed, and no
-      process of the run is left alive when `run` returns.
+    - Nothing of the copy, the stage or the source is changed, and every
+      process of the run is killed before `run` returns. One that outlives
+      every kill keeps the run's folder from removal, since it could
+      still write there, and `run` gives `could_not_run`, or `stopped`
+      when it was cancelled.
     - `run` never raises for an expected failure. Anything that stops the
       command from running is `could_not_run`, with the reason as the
       tail. When its task is cancelled, it kills the command, removes its
