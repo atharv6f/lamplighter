@@ -93,13 +93,15 @@ class Counter:
     """Numbers every call and runs the hook around it.
 
     With `fail_at`, the store call of that number answers with a failure
-    and does nothing, as a store that is gone for a moment would.
+    and does nothing, as a store that is gone for a moment would. So does
+    each call that `fails` says yes to by its name, which only a store's is.
     """
 
     hook: Hook = no_hook
     hook_at_once: HookAtOnce = no_hook_at_once
     names: list[str] = field(default_factory=list[str])
     fail_at: int | None = None
+    fails: Callable[[str], bool] = lambda name: False
 
     @property
     def calls(self) -> int:
@@ -109,7 +111,7 @@ class Counter:
         self.names.append(name)
         number = len(self.names)
         await self.hook(number, "before", name)
-        if number == self.fail_at and name.startswith(STORES):
+        if (number == self.fail_at and name.startswith(STORES)) or self.fails(name):
             # Every store call returns its value or a Failure.
             return cast(T, STORE_FAILURE)
         result = await call()

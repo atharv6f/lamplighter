@@ -68,9 +68,11 @@ from tests.redaction_kit import NO_SECRETS
 from tests.service_kit import REVISION, in_use, place_of
 from tests.service_table.counted_telegram import CountedTelegram
 from tests.service_table.world import TicksSeen, open_now
+from tests.sim.faulty_parts import FailingCheck, LyingTools, broken
 from tests.sim.memory_terminal import MemoryTerminals
 from tests.sim.outside import MODEL_S, Outside
 from tests.sim.seeded_check import SeededCheck
+from tests.sim.stretch_model import turn_step
 from tests.sim.you_at_terminal import use_terminal
 from tests.test_rollout_rule import RULE_FILE
 from tests.tooling_kit import ENDED_WELL
@@ -142,9 +144,11 @@ def service_parts(
         return channel
 
     made = WorldTools(outside.made, clock)
-    tools = CountedTools(made, counter)
+    lying = LyingTools(made, outside.stretch, outside.faults, clock)
+    tools = CountedTools(lying, counter)
     seeded = SeededCheck(outside.stretch.seed, outside.check_hashes, outside.occurrence)
-    check = CountedCheck(seeded, counter)
+    failing = FailingCheck(seeded, outside.faults, outside.occurrence, clock)
+    check = CountedCheck(failing, counter)
     model = ModelByRequest(outside.choose, clock, MODEL_S)
 
     def tooling(blobs: BlobStore) -> Tooling:
@@ -190,7 +194,7 @@ def service_parts(
         place=place_of(config),
         reader=no_reader,
     )
-    held += [parts, made, tools, seeded, check, model, configs]
+    held += [parts, made, lying, tools, seeded, failing, check, model, configs]
     return parts
 
 
@@ -223,7 +227,7 @@ class _Up:
 
 class _Kept:
     # The stand-in, as one model entry: each request is kept with whether
-    # that entry stays on the Mac.
+    # that entry stays on the Mac, and a reply a break hits is cut.
 
     def __init__(self, outside: Outside, model: ModelByRequest, stays: bool) -> None:
         self._outside, self._model, self._stays = outside, model, stays
@@ -233,8 +237,16 @@ class _Kept:
         return self._model.profile
 
     async def stream(self, request: ModelRequest) -> AsyncGenerator[ModelEvent]:
-        self._outside.stays.append((request, self._stays))
-        async with contextlib.aclosing(self._model.stream(request)) as events:
+        outside = self._outside
+        outside.stays.append((request, self._stays))
+        played = self._model.stream(request)
+        step = turn_step(request)
+        # The monotonic clock counts the true seconds the faults are timed on.
+        now_s = outside.clock.monotonic()
+        share = None if step is None else outside.faults.breaks_after(*step, now_s)
+        if share is not None:
+            played = broken(played, share)
+        async with contextlib.aclosing(played) as events:
             async for event in events:
                 yield event
 
