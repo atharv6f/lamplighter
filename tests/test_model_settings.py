@@ -373,14 +373,19 @@ def test_a_model_that_takes_no_tool_calls_is_refused_in_any_ladder(
     refused(tmp_path, text, r"names 'local', which takes no tool calls")
 
 
-def test_an_output_limit_above_any_ladder_models_own_is_refused(
-    tmp_path: Path,
-) -> None:
-    text = BOTH.replace("max_output = 16_000", "max_output = 900").replace(
-        "window = 65_536", "window = 65_536"
-    )
+def test_an_output_limit_above_one_models_own_is_accepted(tmp_path: Path) -> None:
+    # Each call asks for the cap or its model's own most, whichever is less.
+    text = BOTH.replace("max_output = 16_000", "max_output = 900")
+    assert load_config(write(tmp_path, text)).run.model_max_output == 1_000
+
+
+def test_an_output_limit_above_every_models_own_is_refused(tmp_path: Path) -> None:
+    text = BOTH.replace("model_max_output = 1_000", "model_max_output = 16_001")
     refused(
-        tmp_path, text, r"run.model_max_output is 1000, above the max_output of 900"
+        tmp_path,
+        text,
+        r"run.model_max_output is 16001, above the largest max_output of any"
+        r" model, 16000",
     )
 
 

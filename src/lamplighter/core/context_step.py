@@ -22,7 +22,7 @@ from lamplighter.core.context_plan import (
 from lamplighter.core.event_types import CONTEXT_TOO_LARGE, CONTEXT_TRIMMED
 from lamplighter.core.model_step import call_for_summary, call_model
 from lamplighter.core.prompt_front import Front
-from lamplighter.core.prompt_limit import prompt_limit
+from lamplighter.core.prompt_limit import own_output, prompt_limit
 from lamplighter.core.repair_context import repair_shown, shown_events
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import in_run
@@ -60,9 +60,8 @@ async def context_step(
     if view.route is None:
         raise ValueError("the context is planned only after the run chose a model")
     named = spec.model(view.route.model)
-    limit = prompt_limit(
-        named.profile.window, spec.model_max_output, spec.context.max_prompt_tokens
-    )
+    output = own_output(named.profile, spec.model_max_output)
+    limit = prompt_limit(named.profile.window, output, spec.context.max_prompt_tokens)
     front = _front(tools, spec, events)
     try:
         repair = repair_shown(events)
@@ -73,7 +72,7 @@ async def context_step(
         spec.context,
         named,
         limit,
-        spec.model_max_output,
+        output,
         repair,
     )
     plan = plan_context(shown_events(events, repair), given)
