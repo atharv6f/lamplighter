@@ -367,7 +367,23 @@ def test_the_settings_file_in_the_repo_names_the_model_and_its_prices() -> None:
         cache_write=5_000_000,
         output=20_000_000,
     )
-    assert config.routes == (Route("default", "always", ("frontier",)),)
+    assert config.routes == (
+        Route("private", "private", ("local",)),
+        Route("default", "always", ("frontier",)),
+    )
+
+
+def test_the_settings_file_in_the_repo_keeps_a_private_session_on_this_mac() -> None:
+    config = load_config(SETTINGS)
+    (local,) = [entry for entry in config.models if entry.name == "local"]
+    assert local.profile.adapter == "openai_chat"
+    assert local.profile.stays_on_mac
+    assert local.local is not None
+    assert local.local.base_url == "http://127.0.0.1:9931"
+    assert local.local.server == "llama.cpp b12835"
+    assert local.local.weights_sha256.startswith("4ac6a06bce55")
+    assert local.prices is None
+    assert config.routes[0] == Route("private", "private", ("local",))
 
 
 def test_the_settings_file_in_the_repo_keeps_the_store_out_of_the_checkout() -> None:
@@ -410,14 +426,15 @@ def test_the_builder_gives_a_client_for_the_model_in_the_settings() -> None:
         assert {name: client.profile for name, client in models.clients.items()} == {
             entry.name: entry.profile for entry in config.models
         }
-        # Anthropic answers for its own health, so no model there is checked.
-        assert models.health == {}
+        # Anthropic answers for its own health, so only the model on this Mac
+        # is checked.
+        assert models.health == {"local": models.clients["local"]}
     finally:
         asyncio.run(closed(models))
 
 
 def test_the_anthropic_client_reads_nothing_from_the_environment(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     made: list[bool] = []
 
@@ -427,13 +444,18 @@ def test_the_anthropic_client_reads_nothing_from_the_environment(
             super().__init__(trust_env=trust_env)
 
     monkeypatch.setattr(main_module.httpx, "AsyncClient", Noted)
-    models = build_models(load_config(SETTINGS), made_up_key(), SystemClock())
+    # Settings with the frontier model alone, so the one client made is its.
+    models = build_models(
+        load_config(write(tmp_path, GOOD)), made_up_key(), SystemClock()
+    )
     asyncio.run(closed(models))
     assert made == [False]
 
 
-def test_with_no_key_the_builder_leaves_the_anthropic_models_out() -> None:
-    models = build_models(load_config(SETTINGS), None, SystemClock())
+def test_with_no_key_the_builder_leaves_the_anthropic_models_out(
+    tmp_path: Path,
+) -> None:
+    models = build_models(load_config(write(tmp_path, GOOD)), None, SystemClock())
     try:
         assert models.clients == {}
     finally:

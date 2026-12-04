@@ -1,0 +1,34 @@
+# Settings of the made-up photo sync app, in its old format.
+version: 2
+
+server:
+  host: photos.example.invalid
+  port: 8443
+  timeout_ms: 2500
+  retry_wait_ms: 750
+  use_tls: true
+  legacy_mode: false   # only for servers before 2020
+
+sync:
+  folders:
+    - ~/Pictures/Camera
+    - "~/Pictures/Old Scans"
+  interval_ms: 60000
+  label: "Home: main #1"
+  conflict: keep-both
+
+cache:
+  path: ~/Library/Caches/photosync
+  max_mb: 2048
+  prune_after_ms: 86400000
+
+ui:
+  theme: dark
+  splash_screen: true
+  greeting: ""
+  scale: 1.25
+
+log:
+  level: info  # was debug until March
+  file: /var/log/photosync.log
+  rotate_ms: 3600000

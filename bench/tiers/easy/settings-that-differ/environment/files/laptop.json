@@ -1,0 +1,61 @@
+{
+  "editor": {
+    "font_size": 30,
+    "font_family": "keep both",
+    "tab_width": 15,
+    "word_wrap": false,
+    "line_numbers": false,
+    "theme": "personal",
+    "cursor_blink_ms": 250,
+    "ruler_columns": []
+  },
+  "sync": {
+    "enabled": false,
+    "interval_minutes": 30,
+    "max_wait_seconds": 30,
+    "retry_count": 250,
+    "conflict_policy": "ask",
+    "folder": "~/Sync"
+  },
+  "backup": {
+    "keep_daily": 250,
+    "keep_weekly": 30,
+    "keep_monthly": 12,
+    "compress": true,
+    "exclude": [],
+    "destination": "/Volumes/Backup"
+  },
+  "mail": {
+    "check_every_minutes": 250,
+    "signature": "Sent from Café du Coin",
+    "send_delay_seconds": 10,
+    "mark_read_after_seconds": 45,
+    "default_account": "/Volumes/Backup"
+  },
+  "display": {
+    "brightness": 1.5,
+    "night_shift_from": "21:00",
+    "night_shift_to": "22:30",
+    "scale": 1.5,
+    "dark_mode": false
+  },
+  "power": {
+    "sleep_after_minutes": 500,
+    "disk_sleep_minutes": 250,
+    "wake_for_network": false,
+    "low_power_below_percent": 60
+  },
+  "notifications": {
+    "quiet_from": "06:45",
+    "quiet_to": "06:45",
+    "badge_count": 45,
+    "preview": false,
+    "sound": false
+  },
+  "keyboard": {
+    "repeat_rate": 15,
+    "repeat_delay_ms": 60,
+    "layout": "Mono Sans",
+    "caps_is_control": false
+  }
+}

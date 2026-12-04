@@ -1,13 +1,17 @@
-"""The bench's checked-in task set, split, rule and planted worse config."""
+"""The bench's checked-in task set, split, rule and config files."""
 
 import dataclasses
 from collections import Counter
+from pathlib import Path
+
+import pytest
 
 from lamplighter.app.bench_parts import task_view
 from lamplighter.app.bench_settings import read_rule
 from lamplighter.app.code_revision import REPO_ROOT
 from lamplighter.app.config import Config, load_config
 from lamplighter.app.main import settings_portable_id
+from lamplighter.app.task_files import GATE, TASK_SETS
 from lamplighter.app.task_set_view import TaskSetView
 from lamplighter.bench import GROUPS, GateRule, rule_hash
 
@@ -28,15 +32,23 @@ DEV = (
 
 
 def test_the_task_set_has_no_fault_and_six_groups_of_five() -> None:
-    view = task_view(REPO_ROOT)
+    view = task_view(REPO_ROOT, GATE)
     assert isinstance(view, TaskSetView)
     assert view.faults == ()
     assert len(view.groups) == 30
     assert Counter(view.groups.values()) == {group: 5 for group in GROUPS}
 
 
+@pytest.mark.parametrize("tier", ["easy", "moderate"])
+def test_a_written_tier_has_five_tasks_and_no_fault(tier: str) -> None:
+    view = task_view(REPO_ROOT, TASK_SETS[tier])
+    assert isinstance(view, TaskSetView)
+    assert view.faults == ()
+    assert len(view.groups) == 5
+
+
 def test_the_split_is_the_one_the_spec_names() -> None:
-    view = task_view(REPO_ROOT)
+    view = task_view(REPO_ROOT, GATE)
     assert isinstance(view, TaskSetView) and view.split is not None
     assert view.split.dev == DEV
     assert len(view.split.held_out) == 20
@@ -68,15 +80,18 @@ def test_the_local_configs_differ_only_in_their_models_and_route() -> None:
     baseline = load_config(REPO_ROOT / "lamplighter.toml")
     only = load_config(BENCH / "configs" / "local_only.toml")
     first = load_config(BENCH / "configs" / "local_first.toml")
-    (local,) = only.models
-    assert local.name == "local" and local.local is not None
+    local = next(entry for entry in baseline.models if entry.local is not None)
     assert local.profile.stays_on_mac
-    assert first.models == (baseline.default_model(), local)
+    assert only.models == (local,)
+    assert first.models == baseline.models
+    private = ("private", "private", ("local",))
     assert [(r.id, r.when, r.models) for r in only.routes] == [
-        ("default", "always", ("local",))
+        private,
+        ("default", "always", ("local",)),
     ]
     assert [(r.id, r.when, r.models) for r in first.routes] == [
-        ("default", "always", ("local", "frontier"))
+        private,
+        ("default", "always", ("local", "frontier")),
     ]
     for config in (only, first):
         same = dataclasses.replace(
@@ -100,3 +115,35 @@ def test_the_window_configs_differ_only_in_the_own_folder_and_the_limit() -> Non
     run = dataclasses.replace(small.run, model_max_output=16_000)
     assert dataclasses.replace(small, context=context, run=run) == full
     assert settings_portable_id(small) != settings_portable_id(full)
+
+
+@pytest.mark.parametrize(
+    ("long", "base"),
+    [
+        ("long_frontier.toml", REPO_ROOT / "lamplighter.toml"),
+        ("long_local_only.toml", BENCH / "configs" / "local_only.toml"),
+        ("long_local_first.toml", BENCH / "configs" / "local_first.toml"),
+    ],
+)
+def test_a_long_task_config_differs_from_its_base_only_in_the_run_limits(
+    long: str, base: Path
+) -> None:
+    found = load_config(BENCH / "configs" / long)
+    limits = (
+        found.run.max_steps,
+        found.run.max_seconds,
+        found.run.max_tokens,
+        found.run.max_micro_dollars,
+    )
+    assert limits == (150, 3_600, 15_000_000, 5_000_000)
+    expected = load_config(base)
+    run = dataclasses.replace(
+        found.run,
+        max_steps=expected.run.max_steps,
+        max_seconds=expected.run.max_seconds,
+        max_tokens=expected.run.max_tokens,
+        max_micro_dollars=expected.run.max_micro_dollars,
+    )
+    # The settings folder is where the file is, which no setting changes.
+    expected = dataclasses.replace(expected, settings_dir=found.settings_dir)
+    assert dataclasses.replace(found, run=run) == expected

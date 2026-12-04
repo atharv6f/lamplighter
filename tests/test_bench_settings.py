@@ -17,6 +17,7 @@ SETTINGS = """\
 dir = "~/made-up-bench"
 shell_path = "/usr/bin:/bin"
 run_set_max_micro_dollars = 30_000_000
+tier_run_set_max_micro_dollars = 80_000_000
 concurrent_trials = 4
 """
 
@@ -30,7 +31,7 @@ def _written(tmp_path: Path, text: str) -> Path:
 def test_the_settings_are_read_with_the_home_folder_filled_in(tmp_path: Path) -> None:
     found = load_bench_settings(_written(tmp_path, SETTINGS), Path("/made/up/home"))
     assert found == BenchSettings(
-        "/made/up/home/made-up-bench", "/usr/bin:/bin", 30_000_000, 4
+        "/made/up/home/made-up-bench", "/usr/bin:/bin", 30_000_000, 80_000_000, 4
     )
 
 
@@ -39,6 +40,8 @@ def test_settings_that_do_not_fit_are_invalid_input(tmp_path: Path) -> None:
     for text in (
         SETTINGS + "spare = 1\n",
         SETTINGS.replace("concurrent_trials = 4", "concurrent_trials = 0"),
+        SETTINGS.replace("tier_run_set_max_micro_dollars = 80_000_000", ""),
+        SETTINGS.replace("= 80_000_000", "= 0"),
         SETTINGS.replace('"~/made-up-bench"', '"made-up-bench"'),
         "not toml = = 1",
     ):
@@ -71,5 +74,6 @@ def test_the_checked_in_bench_settings_are_the_specs(tmp_path: Path) -> None:
         str(tmp_path / "lamplighter-bench"),
         "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
         30_000_000,
+        80_000_000,
         4,
     )
