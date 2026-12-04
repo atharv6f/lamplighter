@@ -79,10 +79,10 @@ WRITES: tuple[Write, ...] = (
     # The service appends a proposed skill's row, and the rollout's moves.
     Write("RolloutLedger", "append", "rollout"),
     # Building a child's tools may start something outside the process, such
-    # as a container, and letting them go stops it. No caller of the
-    # service offers a sub-run yet.
-    Write("ChildTools", "open", "children", on_service_path=False),
-    Write("ChildTools", "close", "children", on_service_path=False),
+    # as a container, and letting them go stops it. The service does both
+    # when its model starts a sub-run.
+    Write("ChildTools", "open", "children"),
+    Write("ChildTools", "close", "children"),
     # Each may refresh a sign-in and save the new tokens. The service asks
     # for a token at each connector call, and a job's start for a fresh one.
     Write("CredentialBroker", "token", "broker"),

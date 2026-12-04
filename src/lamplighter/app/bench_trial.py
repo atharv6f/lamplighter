@@ -337,8 +337,10 @@ async def _with_built(
 def _bound(
     left: BoundWord | None, copied: BoundWord | Failure | None
 ) -> BoundWord | None:
-    # The bounds measured before the copy come first: they say what the
-    # agent did. A box the copy could not write in is the next word.
+    # The bounds measured before the copies come first, with what the
+    # agent left in the log's way: they say what the agent did. A box the
+    # servers' copy could not write in is the next word. A copy this process
+    # could not make has no word here: it fails the trial instead.
     if left is not None or isinstance(copied, Failure):
         return left
     return copied

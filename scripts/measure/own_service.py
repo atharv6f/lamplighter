@@ -2,11 +2,11 @@
 
     uv run python -m scripts.measure.own_service SETTINGS LOGS
 
-It is `lamplighter service run`, built from the same parts, but for three
+It is `lamplighter service run`, built from the same parts, but for four
 things. The log goes into the LOGS folder, not the service's own log. The
 Telegram token and the heartbeat's address are not read, so a measurement
-never pings your heartbeat check or sends on Telegram. And it is started
-and stopped by the measurement, not by launchd.
+never pings your heartbeat check or sends on Telegram. No page reader is
+started. And it is started and stopped by the measurement, not by launchd.
 """
 
 import os

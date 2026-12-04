@@ -457,7 +457,9 @@ def job_settings(config: Config, row: OccurrenceRow) -> Config:
     budget is never above the run setting in force: the row holds the
     setting of when it was written, which may since have been lowered.
     The wait is in the config id, as every run setting is. The portable id
-    stays the given config's.
+    stays the given config's. A job's run starts no sub-run: its check
+    and its repairs see only the changes of the job's own session, so a
+    child's change, such as a reader's press, would go unjudged.
     """
     job, _ = job_of(row)
     limits = config.run
@@ -468,10 +470,13 @@ def job_settings(config: Config, row: OccurrenceRow) -> Config:
         max_micro_dollars=min(job.max_micro_dollars, limits.max_micro_dollars),
     )
     policy = dataclasses.replace(config.policy, approval_minutes=job.wait_hours * 60)
+    sub_runs = dataclasses.replace(config.sub_runs, max_per_run=0)
     # The job runs on the config it was given, so its runs save that
     # config's portable id, which a later run of the session is built from.
     own = config.stored_as or config_record_id(config_record(config))
-    return dataclasses.replace(config, run=run, policy=policy, stored_as=own)
+    return dataclasses.replace(
+        config, run=run, policy=policy, sub_runs=sub_runs, stored_as=own
+    )
 
 
 def job_spec(
