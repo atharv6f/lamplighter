@@ -757,8 +757,8 @@ class _Service:
         if self._copies is None:
             return None
         shown, private = self._copies
-        # A child of a run in a copy explores that copy, and reads pages as
-        # any run's child does.
+        # A child of a coding run explores its copy, and reads pages as any
+        # run's child does. A review's spec offers it only the explorer.
         reader = self._parts.reader(config)
 
         def ports(copies: CopyToolings, handle: WorkspaceHandle) -> CopyDeps | Failure:

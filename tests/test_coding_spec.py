@@ -299,22 +299,30 @@ def test_a_review_is_granted_only_the_review_tools_loaded_from_the_start() -> No
     assert spec.preloaded_sets == ("github.review",)
 
 
-def test_a_review_of_your_branch_keeps_its_sub_runs_and_a_fork_s_has_none() -> None:
+def test_a_review_of_your_branch_keeps_the_explorer_and_a_fork_s_has_none() -> None:
     assert reviewed().sub_runs == ("explore",)
     fork = dataclasses.replace(REVIEW_HANDLE, head_is_own=False)
     assert reviewed(fork).sub_runs == ()
 
 
+OFFERS_READER = dataclasses.replace(
+    SPEC,
+    connector_sets=GITHUB_SETS,
+    sub_runs=("read_pages", "explore"),
+    site_names=("made-up-docs",),
+)
+
+
 def test_a_review_of_your_branch_is_offered_the_explorer_and_never_the_reader() -> None:
     # A reader's report would come back without its hidden characters shown.
-    spec = dataclasses.replace(
-        SPEC,
-        connector_sets=GITHUB_SETS,
-        sub_runs=("read_pages", "explore"),
-        site_names=("made-up-docs",),
-    )
-    review = review_spec(spec, REVIEW_HANDLE, REVIEW, LIMITS, WALL)
+    review = review_spec(OFFERS_READER, REVIEW_HANDLE, REVIEW, LIMITS, WALL)
     assert (review.sub_runs, review.site_names) == (("explore",), ())
+
+
+def test_a_coding_run_keeps_the_chat_s_reader_and_its_sites() -> None:
+    spec = coding_spec(OFFERS_READER, HANDLE, CODE_RULES, LIMITS, WALL)
+    assert spec.sub_runs == ("read_pages", "explore")
+    assert spec.site_names == ("made-up-docs",)
 
 
 def test_a_private_review_is_granted_no_connector() -> None:

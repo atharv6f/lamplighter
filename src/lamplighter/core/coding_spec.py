@@ -119,20 +119,16 @@ def review_spec(
     copy = _in_copy(spec, handle, review.rules, limits, wall, text)
     # A private run is sent nothing off this Mac, so it is granted none.
     granted = () if copy.private else narrowed_sets(spec.connector_sets, REVIEW_TOOLS)
+    explorer = tuple(kind for kind in spec.sub_runs if kind == EXPLORE)
     return dataclasses.replace(
         copy,
         rules=(*ASKING_RULES, *spec.rules),
         connector_sets=granted,
         preloaded_sets=tuple(each.name for each in granted),
-        sub_runs=_explorer_of(spec.sub_runs) if handle.head_is_own else (),
+        sub_runs=explorer if handle.head_is_own else (),
         site_names=(),
         memory=None,
     )
-
-
-def _explorer_of(offered: tuple[str, ...]) -> tuple[str, ...]:
-    """Give the explorer alone, if the chat offers it, of the chat's sub-runs."""
-    return tuple(kind for kind in offered if kind == EXPLORE)
 
 
 def _in_copy(
