@@ -49,3 +49,4 @@ jobs:
       - run: uv run lamplighter bench check
       - run: uv run lamplighter bench check --set easy
       - run: uv run lamplighter bench check --set moderate
+      - run: uv run lamplighter bench check --set hard

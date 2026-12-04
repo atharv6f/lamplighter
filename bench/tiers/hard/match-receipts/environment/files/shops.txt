@@ -1,0 +1,7 @@
+# How the bank names each shop on the statement.
+TESCO STORES = Tesco
+BOOTS UK = Boots
+WATERSTONES = Waterstones
+SHELL GARAGE = Shell
+IKEA LTD = Ikea
+PRET A MANGER = Pret
