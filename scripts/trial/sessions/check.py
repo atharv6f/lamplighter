@@ -7,7 +7,7 @@ changes nothing on the Mac.
 import asyncio
 import json
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
@@ -34,7 +34,6 @@ from scripts.trial.macos import (
 TIMER_S = 60.0
 CLOCK_SLACK_S = 2.0
 SETTINGS = ("trial.toml", "trial-local.toml")
-_INSTALL = "lamplighter --config ~/lamplighter-service/trial-local.toml service install"
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,34 +60,46 @@ class Checked:
     fix: str | None = None
 
 
-def run_checks(mac: Mac) -> list[Checked]:
-    """Run every check, in order, and give each one's result."""
+def run_checks(mac: Mac) -> Iterator[Checked]:
+    """Run every check, in order, giving each one's result as it ends.
+
+    The caller writes each to the report then, so a session stopped part
+    way keeps the checks it finished.
+    """
     pid = pid_in(print_trial(mac.run, mac.uid).output)
-    return [
-        instance(mac),
-        keychain(mac),
-        bot(mac),
-        model_server(mac),
-        kill(mac, pid),
-        sleep(mac),
-        wifi(mac),
-        memory(mac, pid),
-        asyncio.run(clocks(mac)),
-        socket(mac),
-    ]
+    yield instance(mac)
+    yield keychain(mac)
+    yield bot(mac)
+    yield model_server(mac)
+    yield kill(mac, pid)
+    yield sleep(mac)
+    yield wifi(mac)
+    yield memory(mac, pid)
+    yield asyncio.run(clocks(mac))
+    yield socket(mac)
 
 
 def instance(mac: Mac) -> Checked:
-    """The trial's agent is loaded, on one of the trial's settings files."""
+    """The trial's agent is loaded, on one of this clone's trial settings files."""
     printed = print_trial(mac.run, mac.uid)
     if printed.status != 0:
-        return Checked("instance", "not installed", _INSTALL)
+        return Checked("instance", "not installed", _install(mac))
     arguments = arguments_in(printed.output)
-    settings = [str(mac.clone / name) for name in SETTINGS]
+    # Resolved, as the settings path the agent was installed with may be
+    # spelled another way, or go through a link.
+    settings = [(mac.clone / name).resolve() for name in SETTINGS]
     at = arguments.index("--config") + 1 if "--config" in arguments else None
-    if at is None or at >= len(arguments) or arguments[at] not in settings:
-        return Checked("instance", f"runs {' '.join(arguments)}", _INSTALL)
+    if (
+        at is None
+        or at >= len(arguments)
+        or Path(arguments[at]).resolve() not in settings
+    ):
+        return Checked("instance", f"runs {' '.join(arguments)}", _install(mac))
     return Checked("instance", f"installed on {arguments[at]}")
+
+
+def _install(mac: Mac) -> str:
+    return f"lamplighter --config {mac.clone / 'trial-local.toml'} service install"
 
 
 def keychain(mac: Mac) -> Checked:
@@ -107,7 +118,7 @@ def keychain(mac: Mac) -> Checked:
 def bot(mac: Mac) -> Checked:
     """The trial's bot is paired: its store holds your Telegram account."""
     if not (mac.store / OWNER_FILE).is_file():
-        fix = "lamplighter --config ~/lamplighter-service/trial.toml telegram pair"
+        fix = f"lamplighter --config {mac.clone / 'trial.toml'} telegram pair"
         return Checked("bot", f"no {OWNER_FILE} in {mac.store}", fix)
     return Checked("bot", "paired")
 
@@ -126,9 +137,9 @@ def model_server(mac: Mac) -> Checked:
 def kill(mac: Mac, pid: int | None) -> Checked:
     """The trial's process can be signalled by you, as the kills need."""
     if pid is None:
-        return Checked("kill", "no process runs", _INSTALL)
+        return Checked("kill", "no process runs", _install(mac))
     if not mac.alive(pid):
-        return Checked("kill", f"process {pid} cannot be signalled", _INSTALL)
+        return Checked("kill", f"process {pid} cannot be signalled", _install(mac))
     return Checked("kill", f"process {pid} can be signalled")
 
 
@@ -150,6 +161,8 @@ def wifi(mac: Mac) -> Checked:
     if wifi_power(power) is not True:
         return Checked("wifi", f"{device} is not on", "switch Wi-Fi on")
     active = [d for d in devices_in(listed) if is_active(_ifconfig(mac, d))]
+    if device not in active:
+        return Checked("wifi", f"{device} joins no network", "join a Wi-Fi network")
     if active != [device]:
         fix = "unplug every other network"
         return Checked("wifi", f"active: {', '.join(active) or 'none'}", fix)
@@ -163,13 +176,16 @@ def _ifconfig(mac: Mac, device: str) -> str:
 def memory(mac: Mac, pid: int | None) -> Checked:
     """`footprint` writes its file for the trial's process; its fields are named."""
     if pid is None:
-        return Checked("memory", "no process runs", _INSTALL)
+        return Checked("memory", "no process runs", _install(mac))
     with tempfile.TemporaryDirectory() as folder:
         file = Path(folder) / "footprint.json"
         line = ["footprint", "-p", str(pid), "-f", "bytes", "-j", str(file)]
         if mac.run(line, 60.0).status != 0 or not file.is_file():
             return Checked("memory", "footprint wrote no file", "none known")
-        written: object = json.loads(file.read_text())
+        try:
+            written: object = json.loads(file.read_text())
+        except ValueError:
+            written = None
     if not isinstance(written, dict):
         return Checked("memory", "footprint's file holds no object", "none known")
     fields = cast(dict[str, object], written)

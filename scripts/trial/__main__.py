@@ -1,12 +1,7 @@
-"""The command line: `uv run python -m scripts.trial <session> [--seed N]`.
-
-It prints the seed first, as every random choice of a session comes from
-it, then runs the session and writes its report.
-"""
+"""The command line: `uv run python -m scripts.trial <session>`."""
 
 import argparse
 import os
-import secrets
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -25,9 +20,7 @@ def main(arguments: list[str]) -> int:
     """Run the session named, and give its exit status: 0 when it passed."""
     parser = argparse.ArgumentParser(prog="python -m scripts.trial")
     parser.add_argument("session", choices=SESSIONS)
-    parser.add_argument("--seed", type=int, default=secrets.randbelow(2**32))
     args = parser.parse_args(arguments)
-    print(f"seed {args.seed}")
     if args.session == "uninstall":
         return uninstall()
     return check()
@@ -43,22 +36,22 @@ def uninstall() -> int:
 
 
 def check() -> int:
-    """Run every check, write each to the report, and print the ones that failed."""
+    """Run every check, writing and printing each as it ends: 0 when all pass."""
     store = Path(load_config(CLONE / "trial.toml").store.dir)
     mac = Mac(run_command, os.getuid(), CLONE, store, _alive, read_clocks)
-    results = run_checks(mac)
     report = open_report(store, "check", datetime.now(UTC))
+    print(f"report: {report.path}")
+    passed = True
     try:
-        for each in results:
+        for each in run_checks(mac):
             report.add(
                 {"check": each.name, "passed": each.fix is None, "found": each.found}
             )
+            print(_line(each), flush=True)
+            passed = passed and each.fix is None
     finally:
         report.close()
-    for each in results:
-        print(_line(each))
-    print(f"report: {report.path}")
-    return 0 if all(each.fix is None for each in results) else 1
+    return 0 if passed else 1
 
 
 def _line(checked: Checked) -> str:

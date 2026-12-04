@@ -2,8 +2,8 @@
 
 Each line is one JSON object, written with one unbuffered `os.write`, so a
 session killed part way leaves every line it finished. The file is yours
-only. A line holds counts, times, names of rules and names of files: never
-a message's text, a reply, a tool's arguments or a Telegram id.
+only. A line holds counts, times, names, paths and process ids: never a
+message's text, a reply, a tool's arguments or a Telegram id.
 """
 
 import json

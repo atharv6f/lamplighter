@@ -4,7 +4,7 @@ import asyncio
 import json
 import os
 import stat
-from collections.abc import Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -14,7 +14,13 @@ import pytest
 import scripts.trial.__main__ as trial_main
 from lamplighter.app.launchd import Ran
 from scripts.trial.clocks import Clocks, Reading, clocks_wrong, over_a_timer
-from scripts.trial.macos import arguments_in, pid_in, wifi_device, wifi_power
+from scripts.trial.macos import (
+    arguments_in,
+    pid_in,
+    run_command,
+    wifi_device,
+    wifi_power,
+)
 from scripts.trial.report import open_report
 from scripts.trial.sessions.check import Checked, Mac, run_checks
 
@@ -126,7 +132,7 @@ def store(short_tmp: Path) -> Path:
     return folder
 
 
-def _failed(results: list[Checked]) -> dict[str, Checked]:
+def _failed(results: Iterable[Checked]) -> dict[str, Checked]:
     return {each.name: each for each in results if each.fix is not None}
 
 
@@ -141,7 +147,7 @@ def _short_timer(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_a_mac_set_up_for_the_trial_passes_every_check(store: Path) -> None:
-    results = run_checks(_mac(MadeUpMac(), store, clocks_moved=0.01))
+    results = list(run_checks(_mac(MadeUpMac(), store, clocks_moved=0.01)))
     assert [each.name for each in results] == [
         "instance",
         "keychain",
@@ -163,7 +169,7 @@ def test_a_mac_set_up_for_the_trial_passes_every_check(store: Path) -> None:
 
 def test_the_checks_run_only_commands_that_read(store: Path) -> None:
     made_up = MadeUpMac()
-    run_checks(_mac(made_up, store, clocks_moved=0.01))
+    list(run_checks(_mac(made_up, store, clocks_moved=0.01)))
     for line in made_up.lines:
         assert line[0] in {"launchctl", "pmset", "networksetup", "ifconfig"} | {
             "security",
@@ -185,7 +191,7 @@ def test_a_trial_not_installed_says_how_to_install_it(store: Path) -> None:
     failed = _failed(run_checks(_mac(made_up, store, clocks_moved=0.01)))
     assert set(failed) == {"instance", "kill", "memory"}
     assert failed["instance"].fix == (
-        "lamplighter --config ~/lamplighter-service/trial-local.toml service install"
+        f"lamplighter --config {CLONE}/trial-local.toml service install"
     )
 
 
@@ -219,10 +225,29 @@ def test_a_bot_not_paired_fails(store: Path) -> None:
     assert set(_failed(run_checks(_mac(MadeUpMac(), store, 0.01)))) == {"bot"}
 
 
-def test_a_model_server_down_fails(store: Path) -> None:
+def test_a_model_server_down_or_two_local_models_fail(store: Path) -> None:
+    for models in (
+        MODELS.replace("  up\n", "  unavailable: refused\n"),
+        MODELS + MODELS,
+        "",
+    ):
+        made_up = MadeUpMac()
+        made_up.models = models
+        assert set(_failed(run_checks(_mac(made_up, store, 0.01)))) == {"model server"}
+
+
+def test_a_trial_installed_through_a_link_to_the_clone_passes(
+    store: Path, short_tmp: Path
+) -> None:
+    clone = short_tmp / "clone"
+    clone.mkdir()
+    (short_tmp / "link").symlink_to(clone)
     made_up = MadeUpMac()
-    made_up.models = MODELS.replace("  up\n", "  unavailable: refused\n")
-    assert set(_failed(run_checks(_mac(made_up, store, 0.01)))) == {"model server"}
+    key = ("launchctl", "print", f"gui/{UID}/local.lamplighter.trial")
+    linked = str(short_tmp / "link" / "trial.toml")
+    made_up.answers[key] = Ran(0, PRINTED.replace(f"{CLONE}/trial-local.toml", linked))
+    mac = replace(_mac(made_up, store, 0.01), clone=clone)
+    assert "instance" not in _failed(run_checks(mac))
 
 
 def test_a_process_that_cannot_be_signalled_fails(store: Path) -> None:
@@ -262,8 +287,28 @@ def test_wifi_off_or_another_network_active_fails(store: Path) -> None:
     )
 
 
+def test_footprint_ending_well_with_no_file_fails(store: Path) -> None:
+    made_up = MadeUpMac()
+
+    def no_file(line: Sequence[str], seconds: float) -> Ran:
+        return Ran(0, "") if line[0] == "footprint" else made_up.run(line, seconds)
+
+    mac = replace(_mac(made_up, store, 0.01), run=no_file)
+    assert _failed(run_checks(mac))["memory"].found == "footprint wrote no file"
+
+
+def test_wifi_on_but_joined_to_no_network_says_to_join_one(store: Path) -> None:
+    made_up = MadeUpMac()
+    made_up.answers[("ifconfig", "en0")] = Ran(0, "en0:\n\tstatus: inactive\n")
+    failed = _failed(run_checks(_mac(made_up, store, 0.01)))
+    assert (failed["wifi"].found, failed["wifi"].fix) == (
+        "en0 joins no network",
+        "join a Wi-Fi network",
+    )
+
+
 def test_footprint_writing_no_object_fails(store: Path) -> None:
-    for written in (None, "[1, 2]"):
+    for written in (None, "[1, 2]", "", "not json"):
         made_up = MadeUpMac()
         made_up.footprint = written
         assert set(_failed(run_checks(_mac(made_up, store, 0.01)))) == {"memory"}
@@ -275,11 +320,17 @@ def test_a_clock_that_does_not_move_with_the_timer_fails(store: Path) -> None:
     assert "wall moved 5.0 s" in failed["clocks"].found
 
 
-def test_a_socket_path_past_the_limit_fails(tmp_path: Path) -> None:
-    store = tmp_path / ("x" * 100)
-    store.mkdir()
-    (store / "owner.toml").write_text("made-up\n")
-    assert set(_failed(run_checks(_mac(MadeUpMac(), store, 0.01)))) == {"socket"}
+def test_a_socket_path_of_the_limit_passes_and_one_byte_more_fails(
+    short_tmp: Path,
+) -> None:
+    for size, failed in ((103, set[str]()), (104, {"socket"})):
+        # The socket's path is the store's, a slash, and `service.sock`.
+        name = "x" * (size - len(str(short_tmp)) - len("/") - len("/service.sock"))
+        store = short_tmp / name
+        store.mkdir()
+        (store / "owner.toml").write_text("made-up\n")
+        assert len(bytes(store / "service.sock")) == size
+        assert set(_failed(run_checks(_mac(MadeUpMac(), store, 0.01)))) == failed
 
 
 # What the commands' answers are read as.
@@ -298,6 +349,15 @@ def test_networksetup_gives_the_wifi_device_and_its_power() -> None:
     assert wifi_power("Wi-Fi Power (en0): On\n") is True
     assert wifi_power("Wi-Fi Power (en0): Off\n") is False
     assert wifi_power("en0 is not a Wi-Fi interface.\n") is None
+
+
+def test_a_command_runs_only_if_named_and_gives_its_status_and_output() -> None:
+    with pytest.raises(ValueError, match="rm is not a program the trial runs"):
+        run_command(["rm", "-rf", "/"], 10.0)
+    ran = run_command(["lamplighter", "--help"], 60.0)
+    assert ran.status == 0 and "usage: lamplighter" in ran.output
+    # Python alone takes far longer than a millisecond to start.
+    assert run_command(["lamplighter", "--help"], 0.001) == Ran(None, "")
 
 
 # The clocks over a timer.
@@ -356,10 +416,10 @@ def test_uninstall_runs_the_service_s_uninstall_on_the_trial_s_settings(
         return Ran(3, "made-up output\n")
 
     monkeypatch.setattr(trial_main, "run_command", run)
-    assert trial_main.main(["uninstall", "--seed", "7"]) == 3
+    assert trial_main.main(["uninstall"]) == 3
     settings = str(trial_main.CLONE / "trial.toml")
     assert lines == [["lamplighter", "--config", settings, "service", "uninstall"]]
-    assert capsys.readouterr().out == "seed 7\nmade-up output\n"
+    assert capsys.readouterr().out == "made-up output\n"
 
 
 def test_check_writes_every_check_to_its_report_and_fails_on_one(
@@ -375,7 +435,7 @@ def test_check_writes_every_check_to_its_report_and_fails_on_one(
     monkeypatch.setattr(trial_main, "run_checks", checks)
     assert trial_main.main(["check"]) == 1
     printed = capsys.readouterr().out.splitlines()
-    assert printed[0].startswith("seed ")
+    assert printed[0].startswith(f"report: {store}/reports/check-")
     assert printed[1:3] == [
         "pass  bot: paired",
         "FAIL  wifi: en0 is off. To fix: switch",
@@ -385,4 +445,21 @@ def test_check_writes_every_check_to_its_report_and_fails_on_one(
     assert lines == [
         {"check": "bot", "found": "paired", "passed": True},
         {"check": "wifi", "found": "en0 is off", "passed": False},
+    ]
+
+
+def test_a_check_stopped_part_way_leaves_the_checks_it_finished_in_the_report(
+    store: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def stopped(mac: Mac) -> Iterator[Checked]:
+        yield Checked("instance", "installed")
+        raise KeyboardInterrupt
+
+    monkeypatch.setenv("HOME", str(store.parent))
+    monkeypatch.setattr(trial_main, "run_checks", stopped)
+    with pytest.raises(KeyboardInterrupt):
+        trial_main.main(["check"])
+    (report,) = (store / "reports").iterdir()
+    assert [json.loads(line)["check"] for line in report.read_text().splitlines()] == [
+        "instance"
     ]

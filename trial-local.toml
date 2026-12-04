@@ -1,8 +1,8 @@
-# Settings for Lamplighter's trial instance with the model on this Mac only:
-# the sessions that run for hours or kill the service use it, so they cost
-# nothing and send nothing off the Mac. It is trial.toml with the frontier
-# model taken out and every route on the local model, which a test checks.
-# Use it with --config ~/lamplighter-service/trial-local.toml.
+# Settings for Lamplighter's trial instance with the model on this Mac only.
+# The sessions that run for hours or kill the service use it, so their
+# model calls cost nothing and never leave the Mac. It is trial.toml with
+# the frontier model taken out and every route on the local model, which a
+# test checks. Use it with --config ~/lamplighter-service/trial-local.toml.
 
 # Every model the routes may use, one [[models]] table each. A run picks
 # its model from the routes below; nothing else in this file names one.
