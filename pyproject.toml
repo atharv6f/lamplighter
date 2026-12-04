@@ -92,6 +92,7 @@ modules = [
     "lamplighter.adapters.broker",
     "lamplighter.adapters.builtin_tools",
     "lamplighter.adapters.container",
+    "lamplighter.adapters.git_workspace",
     "lamplighter.adapters.harbor_jobs",
     "lamplighter.adapters.in_memory",
     "lamplighter.adapters.mcp",
@@ -102,6 +103,7 @@ modules = [
     "lamplighter.adapters.seatbelt",
     "lamplighter.adapters.sqlite",
     "lamplighter.adapters.telegram",
+    "lamplighter.adapters.test_runner",
 ]
 
 [[tool.importlinter.contracts]]
