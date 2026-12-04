@@ -12,16 +12,19 @@ import io
 import threading
 from pathlib import Path
 
+import pytest
+
 from lamplighter.adapters import ScriptedReply, SystemClock
 from lamplighter.adapters.in_memory import (
     InMemoryBlobStore,
     InMemoryTraceCursor,
     InMemoryTraceSink,
 )
+from lamplighter.adapters.openai_chat import port_owner
 from lamplighter.adapters.sqlite import SqliteEventLog, open_database
 from lamplighter.app.chat import PRIVATE_LINE, ChatParts, chat, run_spec
 from lamplighter.app.config import Config, load_config
-from lamplighter.app.main import chat_parts
+from lamplighter.app.main import build_models, chat_parts
 from lamplighter.app.model_set import ModelSet
 from lamplighter.core import UPCASTERS
 from lamplighter.core.harness_texts import private_no_model_notice
@@ -29,12 +32,12 @@ from lamplighter.ports import Event, Failure, ModelRequest, NewEvent, TextPart, 
 from tests.ladder_kit import DOWN, SteeredHealth
 from tests.loop_kit import note_tools
 from tests.model_by_request import ModelByRequest
-from tests.redaction_kit import NO_SECRETS
+from tests.redaction_kit import NO_SECRETS, made_up_key
 from tests.run_history import AT
 from tests.settings_text import with_local
 from tests.stub_tools import StubTools
 from tests.terminal_kit import Keyboard, Screen, typed
-from tests.test_chat_command import REVISION, Saved, fill
+from tests.test_chat_command import REVISION, SETTINGS, Saved, fill
 from tests.tooling_kit import tooling_for, with_tool_folders
 
 USAGE = Usage(input_uncached=100, cache_read=0, cache_write=0, output=20)
@@ -50,12 +53,20 @@ def answered(said: str) -> ModelByRequest:
     return ModelByRequest(choose)
 
 
+async def _nothing_to_close() -> None:
+    pass
+
+
+async def _closed(models: ModelSet) -> None:
+    await models.close()
+
+
 class Chat:
     """The settings, the two models and the two sets of tools of one test."""
 
-    def __init__(self, tmp_path: Path) -> None:
+    def __init__(self, tmp_path: Path, settings_text: str = "") -> None:
         settings = tmp_path / "settings.toml"
-        settings.write_text(with_local())
+        settings.write_text(settings_text or with_local())
         config = with_tool_folders(load_config(settings), tmp_path / "store")
         self.config: Config = dataclasses.replace(
             config, run=dataclasses.replace(config.run, model_max_output=1_000)
@@ -63,6 +74,11 @@ class Chat:
         self.local = answered("From this Mac.")
         self.frontier = answered("From the frontier.")
         self.health = SteeredHealth()
+        self.models = ModelSet(
+            {"local": self.local, "frontier": self.frontier},
+            {"local": self.health},
+            _nothing_to_close,
+        )
         clock = SystemClock()
         self.open_tools = tooling_for(self.config, StubTools(clock))
         self.private_tools = tooling_for(self.config, note_tools(clock))
@@ -70,17 +86,9 @@ class Chat:
     def parts(
         self, keyboard: Keyboard, screen: Screen, errors: io.StringIO
     ) -> ChatParts:
-        async def close() -> None:
-            pass
-
-        models = ModelSet(
-            {"local": self.local, "frontier": self.frontier},
-            {"local": self.health},
-            close,
-        )
         return chat_parts(
             self.config,
-            models,
+            self.models,
             self.open_tools,
             self.private_tools,
             InMemoryTraceSink(),
@@ -216,4 +224,28 @@ def test_a_private_chat_with_its_server_down_sends_nothing_off_this_mac(
     assert code == 0
     assert private_no_model_notice(("local",)) in screen
     assert (made.local.requests, made.frontier.requests) == ([], [])
+    assert "model_request" not in {e.type for e in made.events()}
+
+
+@pytest.mark.mac
+def test_the_repos_settings_keep_a_private_chat_on_this_mac_with_its_server_stopped(
+    tmp_path: Path,
+) -> None:
+    made = Chat(tmp_path, SETTINGS.read_text())
+    (local,) = [e for e in made.config.models if e.local is not None]
+    assert local.local is not None
+    port = int(local.local.base_url.rsplit(":", 1)[1])
+    # The check is of a stopped server: a running one would answer the call.
+    assert port_owner(port, 5.0) is None, f"stop the server on port {port} first"
+    built = build_models(made.config, made_up_key(), SystemClock())
+    made.models = ModelSet(
+        {**built.clients, "frontier": made.frontier}, built.health, built.close
+    )
+    try:
+        code, screen, _ = made.run(SESSION, private=True)
+    finally:
+        asyncio.run(_closed(built))
+    assert code == 0
+    assert private_no_model_notice((local.name,)) in screen
+    assert made.frontier.requests == []
     assert "model_request" not in {e.type for e in made.events()}

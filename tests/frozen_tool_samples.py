@@ -4,8 +4,12 @@ The text files tests/stores/version_2_tools.sql,
 tests/stores/version_2_tools_with_model.sql,
 tests/stores/version_2_tools_with_revision.sql,
 tests/stores/version_2_routes.sql,
-tests/stores/version_2_context.sql and
-tests/stores/version_2_flags.sql were each made once, by running
+tests/stores/version_2_context.sql,
+tests/stores/version_2_flags.sql,
+tests/stores/version_2_decisions.sql,
+tests/stores/version_2_built_under.sql and
+tests/stores/version_2_decisions_and_built_under.sql were each made once,
+by running
 these chats through the loop of their day on the SQLite adapters and
 dumping the file as SQL. The text files are never edited, and these chats
 are not changed. The test compares the newer file with what the in-memory
