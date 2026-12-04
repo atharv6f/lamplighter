@@ -29,6 +29,13 @@ from lamplighter.app.code_revision import REPO_ROOT
 from lamplighter.app.config import load_config
 from lamplighter.ports import Command, ExecResult, Profile, ToolResult
 from tests.builtin_kit import made
+from tests.test_example_checks import (
+    EXAMPLES,
+    NOT_PLAIN,
+    example_cases,
+    input_of,
+    not_plain_work,
+)
 
 pytestmark = pytest.mark.sandbox
 
@@ -87,6 +94,7 @@ class Place:
             SystemClock(),
             closed_web(),
             (),
+            copies=None,
         )
 
     def both_shells(self, line: str) -> list[str]:
@@ -258,7 +266,7 @@ def test_no_app_can_be_started_or_talked_to(place: Place) -> None:
     assert started == set()
 
 
-@pytest.mark.parametrize("profile", ["read_only", "workspace_write"])
+@pytest.mark.parametrize("profile", ["read_only", "workspace_write", "check"])
 def test_the_store_cannot_be_read_written_or_listed(
     place: Place, profile: Profile
 ) -> None:
@@ -278,7 +286,7 @@ def open_folder() -> Iterator[Path]:
     shutil.rmtree(folder)
 
 
-@pytest.mark.parametrize("profile", ["read_only", "workspace_write"])
+@pytest.mark.parametrize("profile", ["read_only", "workspace_write", "check"])
 def test_the_stores_own_rule_holds_outside_the_closed_folders(
     place: Place, open_folder: Path, profile: Profile
 ) -> None:
@@ -299,7 +307,7 @@ def test_the_stores_own_rule_holds_outside_the_closed_folders(
     assert sorted(p.name for p in state.iterdir()) == ["store.txt"]
 
 
-@pytest.mark.parametrize("profile", ["read_only", "workspace_write"])
+@pytest.mark.parametrize("profile", ["read_only", "workspace_write", "check"])
 def test_each_protected_path_cannot_be_read_or_written_wherever_it_lies(
     place: Place, open_folder: Path, profile: Profile
 ) -> None:
@@ -621,3 +629,81 @@ def _running(name: str) -> set[int]:
         ["/usr/bin/pgrep", "-x", name], capture_output=True, text=True, check=False
     )
     return {int(pid) for pid in found.stdout.split()}
+
+
+# The wall a check runs behind.
+
+
+def test_a_check_writes_only_in_its_scratch_folder(place: Place) -> None:
+    for target in (place.work / "new", place.beside / "new"):
+        place.run("/usr/bin/touch", str(target), profile="check")
+        assert not target.exists()
+    made = place.scratch / "tmp" / "new"
+    place.run("/usr/bin/touch", str(made), profile="check")
+    assert made.is_file()
+
+
+@pytest.mark.parametrize("folder", ["work", "scratch"])
+def test_a_check_cannot_start_a_program_left_in_its_folders(
+    place: Place, folder: str
+) -> None:
+    left = getattr(place, folder) / "tmp-echo"
+    # Only the bytes: the system's own flags on /bin/echo cannot be copied.
+    shutil.copyfile("/bin/echo", left)
+    left.chmod(0o755)
+    started = place.run(str(left), "made-up", profile="check")
+    # The same program starts under the run's own profile, so the refusal
+    # is the check's rule and not a broken copy.
+    allowed = place.run(str(left), "made-up")
+    assert started.exit_code != 0 and b"made-up" not in started.output
+    assert allowed.exit_code == 0 and allowed.output == b"made-up\n"
+
+
+def test_a_check_reads_the_work_folder_and_writes_in_its_temp_folder(
+    place: Place,
+) -> None:
+    (place.work / "total.txt").write_text("12\n")
+    lines = [
+        "grep -q 12 total.txt",
+        'made=$(mktemp) && echo made-up > "$made" && grep -q made-up "$made"',
+        "awk '{ s += $1 } END { exit s != 12 }' total.txt",
+        "echo made-up | grep -q made-up",
+    ]
+    for line in lines:
+        ended = place.run("/bin/bash", "-c", line, profile="check")
+        assert ended.exit_code == 0, (line, ended.output[-500:])
+
+
+def test_a_check_cannot_use_a_here_document_of_the_mac_s_bash(place: Place) -> None:
+    # Its bash makes the file in /tmp, /var/tmp or the work folder, never in
+    # TMPDIR, and a check may write in none of them.
+    for line in ("cat <<EOF\nmade-up\nEOF", "cat <<< made-up"):
+        ended = place.run("/bin/bash", "-c", line, profile="check")
+        assert ended.exit_code != 0
+        assert b"cannot create temp file for here document" in ended.output
+    assert list(place.work.iterdir()) == []
+
+
+@pytest.mark.parametrize(("check", "case", "expect"), example_cases())
+def test_each_example_check_judges_its_cases_with_the_mac_s_bash_and_awk(
+    place: Place, check: str, case: str, expect: str
+) -> None:
+    # A plant elsewhere runs on Linux's tools. These are the ones a check
+    # meets on the Mac, behind its own wall.
+    shutil.copytree(
+        EXAMPLES / f"{check}.planted" / case / "work", place.work, dirs_exist_ok=True
+    )
+    script = (EXAMPLES / f"{check}.sh").read_text()
+    argv = ("/bin/bash", "-c", script, "check", input_of(check, case))
+    ended = place.run(*argv, profile="check")
+    assert ended.exit_code == (0 if expect == "right" else 1), ended.output[-500:]
+
+
+@pytest.mark.parametrize("rows", NOT_PLAIN, ids=range(len(NOT_PLAIN)))
+def test_the_total_check_cannot_tell_for_data_that_is_not_plain_on_the_mac(
+    place: Place, rows: str
+) -> None:
+    not_plain_work(place.work, rows)
+    script = (EXAMPLES / "csv-total.sh").read_text()
+    ended = place.run("/bin/bash", "-c", script, "check", "{}", profile="check")
+    assert ended.exit_code == 2, ended.output[-500:]

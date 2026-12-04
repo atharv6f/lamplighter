@@ -80,7 +80,7 @@ class InMemoryJobLedger:
         """Move a row to a new state, with the reason and time of an end state."""
         row = self._rows.get(key)
         failed = self._failed() or check_move(
-            None if row is None else row.state, state, at, _SOURCE
+            None if row is None else row.state, state, reason, at, _SOURCE
         )
         if failed is not None or row is None or row.state == state:
             return failed
@@ -123,6 +123,18 @@ class InMemoryJobLedger:
             return failed
         found = (row for row in self._rows.values() if row.session_id == session_id)
         return next(found, None)
+
+    async def newest_ok(self, job_id: str) -> OccurrenceRow | None | Failure:
+        """Give the job's newest row that ended `ok`, or None when none did."""
+        failed = self._failed()
+        if failed is not None:
+            return failed
+        ok = [
+            row
+            for row in self._rows.values()
+            if row.job_id == job_id and row.state == "ok"
+        ]
+        return max(ok, key=lambda row: row.due_at, default=None)
 
     def _failed(self) -> Failure | None:
         failed, self.fail_next = self.fail_next, None

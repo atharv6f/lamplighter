@@ -73,6 +73,29 @@ def test_with_no_reduction_the_messages_are_the_rebuilt_history() -> None:
     assert built.messages == rebuild_messages(events)
 
 
+def test_an_undo_s_note_is_in_the_request_as_in_the_rebuilt_history() -> None:
+    history = History()
+    history.start().answered()
+    history.add(
+        "effects_undone",
+        {
+            "planned_seq": 5,
+            "plan_hash": "b" * 64,
+            "undone": [3, 4],
+            "stopped": [],
+            "scope": {"run": 1, "and_later": False, "effect_id": None},
+            "left": 1,
+        },
+    )
+    history.start("Next.", "m2", run_id="run-2")
+    built = build_request(history.events, FRONT, CONTEXT, MODEL, LIMIT)
+    assert not isinstance(built, Failure), built
+    assert built.messages == rebuild_messages(history.events)
+    note, said = built.messages[-1].parts
+    assert said == TextPart(text="Next.")
+    assert note == TextPart(text=harness_texts.undo_note("run 1", 2, 1))
+
+
 def test_the_size_is_the_front_and_the_messages_and_with_no_count_is_at_two_bytes() -> (
     None
 ):

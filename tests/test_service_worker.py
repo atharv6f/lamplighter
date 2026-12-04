@@ -37,6 +37,7 @@ from lamplighter.ports import (
     ToolCallPart,
     utc_text,
 )
+from tests.footer_kit import passed
 from tests.loop_kit import Loop, in_memory, in_order, note_tools
 from tests.model_by_request import ModelByRequest
 from tests.question_kit import (
@@ -50,7 +51,7 @@ from tests.question_kit import (
     scene_of,
     with_rules,
 )
-from tests.run_history import MODEL_NAME, SPEC, inbound
+from tests.run_history import CLAIMS_CHECK, MODEL_NAME, SPEC, inbound
 from tests.test_job_runs import SESSION as JOB_SESSION
 from tests.test_job_runs import row_of as job_row
 from tests.waiting_clock import JumpingClock, settle
@@ -60,6 +61,8 @@ SCREEN = Capabilities(buttons=False, edits=False, leaves_mac=False)
 UTC = ZoneInfo("UTC")
 PRIVATE_DONE = ScriptedReply((TextPart(text="Done, privately."),), "end", USAGE)
 MOST_TURNS = 200_000
+# A run a kill left open, as `run_started` saves it.
+OPEN_RUN = {"private": False, "check": CLAIMS_CHECK, "trigger": "message", "attempt": 0}
 
 
 @dataclass
@@ -254,7 +257,7 @@ def test_chats_are_carried_on_before_other_sessions_each_oldest_first() -> None:
         "sess-late-chat",
         "sess-other",
     ]
-    assert [out.text for out in made.phone.sent] == ["Done."]
+    assert [out.text for out in made.phone.sent] == [passed("Done.")]
 
 
 def test_a_message_saved_while_the_worker_runs_is_taken_up_when_it_is_woken() -> None:
@@ -274,7 +277,7 @@ def test_a_message_saved_while_the_worker_runs_is_taken_up_when_it_is_woken() ->
         await asyncio.wait([task, sender])
 
     asyncio.run(scenario())
-    assert [out.text for out in made.phone.sent] == ["Done."]
+    assert [out.text for out in made.phone.sent] == [passed("Done.")]
     # The worker wakes the sender, so the reply does not wait for its round.
     assert made.phone.sent_at == [0.0]
     assert made.ready.working is None
@@ -293,7 +296,10 @@ def test_a_private_message_runs_its_session_with_the_private_parts() -> None:
 
     asyncio.run(scenario())
     assert made.specs == [True, False]
-    assert [out.text for out in made.screen.sent] == ["Done, privately.", "Done."]
+    assert [out.text for out in made.screen.sent] == [
+        passed("Done, privately."),
+        passed("Done."),
+    ]
 
 
 def test_an_open_run_left_by_a_kill_is_made_ready_at_the_start() -> None:
@@ -302,7 +308,7 @@ def test_an_open_run_left_by_a_kill_is_made_ready_at_the_start() -> None:
     async def scenario() -> None:
         at = utc_text(made.loop.clock.now())
         started = NewEvent(SESSION_STARTED, 1, {"channel": "terminal"}, at)
-        cut_off = NewEvent(RUN_STARTED, 2, {"private": False}, at, run_id="r1")
+        cut_off = NewEvent(RUN_STARTED, 4, OPEN_RUN, at, run_id="r1")
         saved = await made.loop.log.append("sess-a", (started, cut_off), 0)
         assert not isinstance(saved, Failure), saved
         assert await made.worker.mark_unfinished() is None
@@ -402,7 +408,9 @@ def test_a_press_of_yes_on_the_phone_takes_the_session_up_and_runs_the_call() ->
     assert made.phone.sent[0].kind == "approval_request"
     assert made.questions.of("sess-a") is None
     assert scene.world.texts == {"notes": "made-up"}
-    assert made.phone.sent[-1].text == "Done."
+    assert made.phone.sent[-1].text == (
+        "Done.\n\n[Check: pass, claims, necessary only.]\n[Changed: put notes.]"
+    )
 
 
 def test_a_message_for_a_parked_session_takes_it_up_again() -> None:
@@ -595,7 +603,7 @@ def test_a_job_s_session_left_open_by_a_kill_still_goes_after_other_work() -> No
         assert await made.ledger.record_tick((row,), {}, ()) is None
         at = utc_text(made.loop.clock.now())
         started = NewEvent(SESSION_STARTED, 1, {"channel": "jobs"}, at)
-        cut_off = NewEvent(RUN_STARTED, 2, {"private": False}, at, run_id="r1")
+        cut_off = NewEvent(RUN_STARTED, 4, OPEN_RUN, at, run_id="r1")
         saved = await made.loop.log.append(JOB_SESSION, (started, cut_off), 0)
         assert not isinstance(saved, Failure), saved
         assert await made.worker.mark_unfinished() is None

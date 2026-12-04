@@ -3,6 +3,10 @@
 from lamplighter.core import harness_texts
 from lamplighter.core.approval_step import Waiting
 from lamplighter.core.arguments_check import problems, unsupported
+from lamplighter.core.audit_due import audit_due
+from lamplighter.core.audit_packet import packet_text
+from lamplighter.core.audit_report import audit_lines, iso_week
+from lamplighter.core.audit_sample import PassedRun, PassedRuns, audit_sample
 from lamplighter.core.chat_session import Wake, drive
 from lamplighter.core.config_id import config_id, portable_config_id
 from lamplighter.core.context_settings import ContextSettings
@@ -31,9 +35,12 @@ from lamplighter.core.intake import (
     take,
 )
 from lamplighter.core.job_runs import (
+    MAX_REPAIRS,
+    Repair,
     Settled,
     job_inbound,
     job_of,
+    repair_inbound,
     result_waiting_line,
     run_is_open,
     settle,
@@ -69,10 +76,11 @@ from lamplighter.core.recovery import UnfinishedSession, UnfinishedWork, unfinis
 from lamplighter.core.reply import Reply, fold_reply
 from lamplighter.core.route_step import ask_health
 from lamplighter.core.route_table import NamedModel, Route, RouteWhen
+from lamplighter.core.run_changes import changes_of_replies
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_ending import TurnEnd
 from lamplighter.core.run_spans import SPAN_LAYOUT
-from lamplighter.core.run_spec import RunSettings, RunSpec
+from lamplighter.core.run_spec import CLAIMS_REF, RunSettings, RunSpec, WakePages
 from lamplighter.core.run_summary import RunSummary, run_summary
 from lamplighter.core.run_turn import run_turn
 from lamplighter.core.running_sessions import RunningSessions
@@ -95,18 +103,37 @@ from lamplighter.core.tick import TickPlan, tick
 from lamplighter.core.token_estimate import Rate, fixed_rate, front_bytes, tokens_at
 from lamplighter.core.trace_projector import PassDone, TraceProjector
 from lamplighter.core.transcript import rebuild_messages
+from lamplighter.core.undo_offer import cut_off_finished, undo_offered, undone_at_yes
+from lamplighter.core.undo_plan import UndoPlan, UndoScope
+from lamplighter.core.undo_saved import plan_hash
+from lamplighter.core.undo_step import UndoDeps, undo_deps
+from lamplighter.core.undo_text import plan_text
 from lamplighter.core.upcasters import UPCASTERS
 from lamplighter.core.usable_reply import ReplyReason, ReplyVerdict, judge_reply
+from lamplighter.core.wilson import wilson_bounds, wilson_text
 from lamplighter.core.worker import Worker, WorkerParts
 from lamplighter.core.worker_queue import ReadySessions
 
 __all__ = [
+    "PassedRun",
+    "PassedRuns",
+    "audit_due",
+    "audit_lines",
+    "audit_sample",
+    "packet_text",
+    "changes_of_replies",
+    "iso_week",
+    "wilson_bounds",
+    "wilson_text",
     "TickPlan",
     "tick",
     "Settled",
     "job_inbound",
     "result_waiting_line",
     "run_is_open",
+    "MAX_REPAIRS",
+    "Repair",
+    "repair_inbound",
     "settle",
     "NO_JOBS",
     "JobsReading",
@@ -131,6 +158,15 @@ __all__ = [
     "DailyCaps",
     "DayReport",
     "Deps",
+    "UndoDeps",
+    "UndoPlan",
+    "UndoScope",
+    "cut_off_finished",
+    "plan_hash",
+    "plan_text",
+    "undo_deps",
+    "undo_offered",
+    "undone_at_yes",
     "ModelCallEnded",
     "ModelCallStarted",
     "Observers",
@@ -142,6 +178,8 @@ __all__ = [
     "Reply",
     "RunSettings",
     "RunSpec",
+    "WakePages",
+    "CLAIMS_REF",
     "RunningSessions",
     "ToolCallEnded",
     "ToolCallStarted",

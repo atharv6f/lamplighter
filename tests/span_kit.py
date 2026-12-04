@@ -11,6 +11,8 @@ from typing import Any, cast
 
 from lamplighter.core import Reply
 from lamplighter.ports import (
+    CLAIMS,
+    CLAIMS_CHECK_HASH,
     ErrorEvent,
     Event,
     Failure,
@@ -262,13 +264,40 @@ class MadeUpRun:
         self.intent(call)
         return self.result(call, text)
 
+    def checked(
+        self, judged: Event | None, outcome: str = "pass", **more: Any
+    ) -> Event:
+        """Save the run's verdict. `judged` is the reply the check judged, or
+        None for the verdict of a run that ended before its check ran."""
+        payload = {
+            "outcome": outcome,
+            "strength": "necessary_only",
+            "measured": "none",
+            "evidence": [{"kind": "note", "text": "Made up.", "ref": None}],
+            "check_id": CLAIMS,
+            "check_hash": CLAIMS_CHECK_HASH,
+            "tainted": False,
+            "v": 1,
+            "attempt": 0,
+        }
+        cause = None if judged is None else judged.event_id
+        return self.add("check_verdict", payload, cause=cause, **more)
+
     def ready(
         self, text: str = "Done.", reason: str = "done", detail: str = ""
     ) -> Event:
         kind = "reply" if reason == "done" else "notice"
         return self.add(
             "reply_ready",
-            {"text": text, "kind": kind, "run_reason": reason, "run_detail": detail},
+            {
+                "text": text,
+                "kind": kind,
+                "run_reason": reason,
+                "run_detail": detail,
+                "held": False,
+                "repair": False,
+                "own_text": None,
+            },
         )
 
     def end(self, reason: str = "done", detail: str = "", **more: Any) -> Event:

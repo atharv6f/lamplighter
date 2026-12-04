@@ -8,17 +8,20 @@ from lamplighter.ports import Inbound
 # The channels where you are waiting at the screen. A message from one of
 # them goes before anything else, even in a job's session.
 _CHAT_CHANNELS = ("telegram", "terminal")
-CHAT = 0
-OTHER = 1
-JOB = 2
+UNDO = 0
+CHAT = 1
+OTHER = 2
+JOB = 3
 
 
 @dataclass(frozen=True, slots=True, order=True)
 class Place:
     """Where a ready session stands in the queue: its group, then a time.
 
-    The groups are `CHAT`, `OTHER` and `JOB`, in that order. The time is
-    in the saved time form, which sorts as text in time order.
+    The groups are `UNDO`, `CHAT`, `OTHER` and `JOB`, in that order. A
+    session whose undo a kill cut off is in `UNDO`, so the folder is put
+    back as you said yes to before any run writes in it. The time is in
+    the saved time form, which sorts as text in time order.
     """
 
     group: int

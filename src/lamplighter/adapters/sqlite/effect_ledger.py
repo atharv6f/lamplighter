@@ -18,6 +18,7 @@ from lamplighter.ports import (
     check_begin,
     check_finish,
     check_resolve,
+    check_undone,
     from_stored,
     read_saved_json,
     saved_json,
@@ -29,7 +30,7 @@ _SOURCE = "EffectLedger/sqlite"
 
 _COLUMNS = (
     "effect_id, effect_key, v, state, action, probe, undo, result, resolution,"
-    " begun_at, finished_at, resolved_at"
+    " begun_at, finished_at, resolved_at, undone_by, undone_at"
 )
 
 # The version of the Effect record this code writes.
@@ -152,14 +153,50 @@ class SqliteEffectLedger:
 
         return write(self._connection, _SOURCE, body)
 
+    async def mark_undone(self, effect_id: int, by: int) -> None | Failure:
+        """Save that the effect `by`, an undo's own, put this effect back."""
+        undone_at = utc_text(self._clock.now())
+
+        def body(connection: sqlite3.Connection) -> None | Failure:
+            effect = _effect_with_id(connection, effect_id)
+            if effect is None:
+                return unknown_effect(effect_id, _SOURCE)
+            if isinstance(effect, Failure):
+                return effect
+            if _effect_with_id(connection, by) is None:
+                return unknown_effect(by, _SOURCE)
+            if effect.state == "undone" and effect.undone_by == by:
+                return None
+            refused = check_undone(effect, _SOURCE)
+            if refused is not None:
+                return refused
+            changed = connection.execute(
+                "UPDATE effects SET state = 'undone', undone_by = ?, undone_at = ?"
+                " WHERE effect_id = ? AND state = ?",
+                (by, undone_at, effect_id, effect.state),
+            ).rowcount
+            return _one_row_changed(changed)
+
+        return write(self._connection, _SOURCE, body)
+
     async def unresolved(self) -> tuple[Effect, ...] | Failure:
         """Give every effect that is intended or unknown, oldest first."""
+        return self._select(
+            "WHERE state IN ('intended', 'unknown') ORDER BY effect_id", ()
+        )
+
+    async def effects_of(self, session_id: str) -> tuple[Effect, ...] | Failure:
+        """Give every effect of the session, in effect id order."""
+        return self._select("WHERE session_id = ? ORDER BY effect_id", (session_id,))
+
+    def _select(
+        self, where: str, values: tuple[str, ...]
+    ) -> tuple[Effect, ...] | Failure:
         rows = read(
             self._connection,
             _SOURCE,
             lambda connection: connection.execute(
-                f"SELECT {_COLUMNS} FROM effects"
-                " WHERE state IN ('intended', 'unknown') ORDER BY effect_id"
+                f"SELECT {_COLUMNS} FROM effects {where}", values
             ).fetchall(),
         )
         if isinstance(rows, Failure):

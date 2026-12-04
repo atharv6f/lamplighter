@@ -80,7 +80,7 @@ STOP_DURING_LONG_COMMAND = Scenario(
     tools="folder",
     clock="still",
     during_tool=stop("s1"),
-    arrives_on="shell",
+    arrives_on="command",
     script={"Run long.": (calls(run("c1", LONG)), text("Ran."))},
 )
 

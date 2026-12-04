@@ -23,6 +23,7 @@ from lamplighter.core.event_types import CONTEXT_TOO_LARGE, CONTEXT_TRIMMED
 from lamplighter.core.model_step import call_for_summary, call_model
 from lamplighter.core.prompt_front import Front
 from lamplighter.core.prompt_limit import prompt_limit
+from lamplighter.core.repair_context import repair_shown, shown_events
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import in_run
 from lamplighter.core.run_spec import RunSpec
@@ -60,14 +61,19 @@ async def context_step(
     limit = prompt_limit(
         named.profile.window, spec.model_max_output, spec.context.max_prompt_tokens
     )
+    try:
+        repair = repair_shown(events)
+    except ValueError:
+        return _repair_unreadable()
     given = PlanInput(
         Front(tools, spec.system_texts),
         spec.context,
         named,
         limit,
         spec.model_max_output,
+        repair,
     )
-    plan = plan_context(events, given)
+    plan = plan_context(shown_events(events, repair), given)
     match plan:
         case Failure():
             return plan
@@ -163,3 +169,16 @@ def _listed(events: Sequence[Event]) -> frozenset[str]:
                 if isinstance(sha256, str):
                     found.add(sha256)
     return frozenset(found)
+
+
+def _repair_unreadable() -> Failure:
+    # The repair's row is put only after the attempt's verdict and reply
+    # are saved, so a log without them is broken, as a payload that does
+    # not fit is.
+    return Failure(
+        kind="fatal",
+        effect="none",
+        message="The attempt a repair repairs is not whole in the log: its verdict,"
+        " its evidence or its reply is missing.",
+        source="context_step",
+    )

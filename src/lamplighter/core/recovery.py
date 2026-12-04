@@ -7,7 +7,7 @@ from lamplighter.ports import Effect, EffectLedger, EventLog, Failure, SessionIn
 
 @dataclass(frozen=True, slots=True)
 class UnfinishedSession:
-    """A session whose run was cut off, and its effects that are not settled."""
+    """A session whose run or undo was cut off, and its effects that are not settled."""
 
     session: SessionInfo
     effects: tuple[Effect, ...]

@@ -4,25 +4,30 @@ Every function here is pure: the service reads the ledger, the inbox, the
 log and the outbox, and writes what these give.
 """
 
+import dataclasses
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+from lamplighter.core.attempts import attempt_of
 from lamplighter.core.counted import counted
-from lamplighter.core.event_types import APPROVAL_EXPIRED
+from lamplighter.core.event_types import APPROVAL_EXPIRED, CHECK_VERDICT, REPLY_READY
 from lamplighter.core.progress_text import open_run_id
 from lamplighter.core.run_view import view_of
 from lamplighter.ports import (
     JOBS_CHANNEL,
+    NOTHING_NEW,
     RUN_END,
     RUN_STARTED,
+    WAKE_CHECKED,
     Event,
     Failure,
     Inbound,
     OccurrenceRow,
     OccurrenceState,
     OutboxRow,
+    RepairOf,
     ScheduledJob,
     Sender,
     closed_out_id,
@@ -30,6 +35,9 @@ from lamplighter.ports import (
     out_id_for,
 )
 
+# How many repairs a job's failed check may start, so an occurrence has
+# three attempts at most.
+MAX_REPAIRS = 2
 # The sender of every job's brief: the service itself, which you set up.
 JOB_SENDER = Sender(id="jobs", verified=True)
 _MODE_WORDS = {"on_time": "on time", "catch_up": "as a catch-up"}
@@ -41,6 +49,18 @@ class Settled:
 
     state: OccurrenceState
     reason: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class Repair:
+    """The occurrence stays as it is, and its next repair's brief is put.
+
+    `attempt` is the repair's, 1 or 2, and `verdict_seq` the seq of the
+    failed verdict it answers.
+    """
+
+    attempt: int
+    verdict_seq: int
 
 
 def job_of(row: OccurrenceRow) -> tuple[ScheduledJob, ZoneInfo]:
@@ -72,6 +92,32 @@ def job_inbound(row: OccurrenceRow) -> Inbound:
     )
 
 
+def repair_inbound(row: OccurrenceRow, repair: Repair) -> Inbound:
+    """Give the inbox row that starts a repair of a claimed occurrence's run.
+
+    Its native id is the occurrence's key and the repair's attempt, so
+    settling again after a kill puts the same row, which the inbox keeps
+    once. It is seen when the occurrence was claimed, as its first
+    attempt's row is, so the reply's stamp says on time or catch-up alike.
+    """
+    first = job_inbound(row)
+    job, zone = job_of(row)
+    due = _local(row.due_at, zone)
+    line = (
+        f"[Repair {repair.attempt} of {MAX_REPAIRS} for scheduled job {job.id},"
+        f" due {due:%Y-%m-%d %H:%M} {zone.key}. The check {job.check} failed on"
+        " the last attempt. Its evidence and the last reply follow this message."
+        " Do the task again from the brief. The same check"
+        " will judge the new result.]"
+    )
+    return dataclasses.replace(
+        first,
+        native_id=f"{row.key}#repair-{repair.attempt}",
+        text=f"{line}\n{job.brief}",
+        repair=RepairOf(repair.attempt, repair.verdict_seq),
+    )
+
+
 def first_line(row: OccurrenceRow, job: ScheduledJob, zone: ZoneInfo) -> str:
     """Give the line before a job's brief: what runs, when, and that nobody watches."""
     due = _local(row.due_at, zone)
@@ -94,33 +140,62 @@ def result_waiting_line(row: OccurrenceRow, zone: ZoneInfo) -> str:
 
 
 def run_is_open(events: Sequence[Event]) -> bool:
-    """Say whether an occurrence's session has a run that has not ended.
+    """Say whether an occurrence's session has a run that has not ended, or will have.
 
-    A session with no events has not started its run yet, which counts as
-    open, so a kill between the claim and the run does not let the next
-    occurrence of the job start beside it.
+    A session that has not started its run yet counts as open, so a kill
+    between the claim and the run, or between the wake test and the run,
+    does not let the next occurrence of the job start beside it. So does
+    one whose last attempt's end said a repair follows, so the gap
+    before the repair's run lets no next occurrence in. One whose wake test
+    found nothing new will start no run of the job's, so it is not.
     """
-    return not events or open_run_id(events) is not None
+    if _found_nothing_new(events):
+        return False
+    if not any(event.type == RUN_STARTED for event in events):
+        return True
+    chain = _chain(events)
+    return open_run_id(events) is not None or (
+        bool(chain) and _repair_after(chain[-1]) is not None
+    )
 
 
 def settle(
     row: OccurrenceRow, events: Sequence[Event], outbox_rows: Sequence[OutboxRow]
-) -> Settled | None:
-    """Give the state an unsettled occurrence moves to now, or None for no change.
+) -> Settled | Repair | None:
+    """Give the state an unsettled occurrence moves to now, a repair, or None.
 
     `events` is its session's whole log and `outbox_rows` that session's
-    rows of the outbox. The run read is the session's first: from its
-    `run_started` to the first `run_end` after it.
+    rows of the outbox. A wake test that found nothing new used the job's
+    message up, so the occurrence is skipped, whatever run of yours came
+    after it in the session. Otherwise the run read is the chain's last
+    attempt: the job's own run, then its repairs. Runs of yours in the
+    session are no attempt, and change nothing. An attempt whose end said
+    a repair follows gives `Repair`, and the row stays as it is. None is
+    for no change.
     """
-    run = _first_run(events)
-    if run is None:
+    if _found_nothing_new(events):
+        return Settled("skipped", NOTHING_NEW)
+    chain = _chain(events)
+    if not chain:
         return None
+    run = chain[-1]
     ended = run[-1] if run[-1].type == RUN_END else None
     if ended is None:
         return _while_open(row, events)
+    repair = _repair_after(run)
+    if repair is not None:
+        return repair
     if any(event.type == APPROVAL_EXPIRED for event in run):
         return Settled("expired", None)
     return _after_end(row, run, ended, outbox_rows)
+
+
+def _found_nothing_new(events: Sequence[Event]) -> bool:
+    # A job's session holds one wake check at most: the one of its message.
+    return any(
+        event.type == WAKE_CHECKED and event.payload.get("result") == "nothing_new"
+        for event in events
+    )
 
 
 def _while_open(row: OccurrenceRow, events: Sequence[Event]) -> Settled | None:
@@ -143,7 +218,9 @@ def _after_end(
     if (reason, detail) == ("limit", "daily_cap"):
         return Settled("refused", "daily_cap")
     job, _ = job_of(row)
-    if job.private and (reason, detail) == ("failed", "no_model"):
+    # A repair was started because the local model did answer the first.
+    first = attempt_of(run[0]) == 0
+    if job.private and first and (reason, detail) == ("failed", "no_model"):
         return Settled("refused", "local_model_down")
     if reason != "done":
         return Settled("failed", f"{reason}:{detail}" if detail else reason)
@@ -151,20 +228,56 @@ def _after_end(
     given_up = [out for out in ours if out.state == "given_up"]
     if given_up:
         return Settled("delivery_failed", given_up[0].reason)
-    if all(out.state == "sent" for out in ours):
-        return Settled("ok", None)
-    # Delivery is still going on.
-    return None
-
-
-def _first_run(events: Sequence[Event]) -> Sequence[Event] | None:
-    start = next((n for n, e in enumerate(events) if e.type == RUN_STARTED), None)
-    if start is None:
+    if not all(out.state == "sent" for out in ours):
+        # Delivery is still going on.
         return None
-    for place in range(start + 1, len(events)):
-        if events[place].type == RUN_END:
-            return events[start : place + 1]
-    return events[start:]
+    verdict = _verdict_of(run)
+    if verdict is not None and verdict.payload.get("outcome") == "fail":
+        # The last attempt's reply reached you, and its check failed.
+        return Settled("failed", f"check:{_text(verdict, 'check_id')}")
+    return Settled("ok", None)
+
+
+def _chain(events: Sequence[Event]) -> list[Sequence[Event]]:
+    # The job's own run, then its repairs, in the order of their attempts,
+    # each from its `run_started` to its `run_end`, or to the log's end
+    # while it is open. A run of yours in the session is in no chain.
+    runs: list[Sequence[Event]] = []
+    start: int | None = None
+    for place, event in enumerate(events):
+        if event.type == RUN_STARTED:
+            start = place
+        elif event.type == RUN_END and start is not None:
+            runs.append(events[start : place + 1])
+            start = None
+    if start is not None:
+        runs.append(events[start:])
+    chain = [run for run in runs if _text(run[0], "trigger") in ("job", "repair")]
+    chain.sort(key=lambda run: attempt_of(run[0]))
+    attempts = [attempt_of(run[0]) for run in chain]
+    if len(set(attempts)) != len(attempts):
+        # The inbox keeps one row for each repair's attempt.
+        raise ValueError("two runs of a job's occurrence have the same attempt")
+    return chain
+
+
+def _repair_after(run: Sequence[Event]) -> Repair | None:
+    # The run's end decided it, as its `reply_ready` saved: that one choice
+    # weighed the verdict, the repairs left and a stop, so nothing here
+    # weighs them again.
+    if run[-1].type != RUN_END:
+        return None
+    ready = next((event for event in run if event.type == REPLY_READY), None)
+    if ready is None or ready.payload.get("repair") is not True:
+        return None
+    verdict = _verdict_of(run)
+    if verdict is None:
+        raise ValueError("a run a repair follows holds no verdict")
+    return Repair(attempt_of(run[0]) + 1, verdict.seq)
+
+
+def _verdict_of(run: Sequence[Event]) -> Event | None:
+    return next((event for event in run if event.type == CHECK_VERDICT), None)
 
 
 def _of_run(

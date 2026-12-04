@@ -26,6 +26,7 @@ from lamplighter.core.reductions import (
     reductions_in_force,
     summary_of,
 )
+from lamplighter.core.repair_context import RepairShown
 from lamplighter.core.reply import Reply
 from lamplighter.core.route_table import NamedModel
 from lamplighter.core.token_estimate import fixed_rate, tokens_at
@@ -80,6 +81,8 @@ class PlanInput:
 
     `limit` is the model's limit, and `step_output` the run's
     `model_max_output`, which a summary call is given as a step is.
+    `repair` is what a repair run is shown of the attempt it repairs: its
+    events then start at the repair's `run_started`.
     """
 
     front: Front
@@ -87,6 +90,7 @@ class PlanInput:
     model: NamedModel
     limit: int
     step_output: int
+    repair: RepairShown | None = None
 
 
 def plan_context(events: Sequence[Event], given: PlanInput) -> Plan | Failure:
@@ -134,6 +138,7 @@ def _build(
         rules = rules_in_force(events)
     except ValueError:
         return _does_not_fit()
+    rules = replace(rules, repair=given.repair)
     if reductions is not None:
         rules = replace(rules, reductions=reductions)
     return build_with(
@@ -233,9 +238,13 @@ def _compaction(
         summary_share(given.front, given.context, given.limit), given.step_output
     )
     window = given.model.profile.window
-    plain = HistoryRules(found, found.cut)
+    plain = HistoryRules(found, found.cut, repair=given.repair)
     shorter = HistoryRules(
-        replace(found, trim_upto=cut), found.cut, stub_over=None, cut_yours=True
+        replace(found, trim_upto=cut),
+        found.cut,
+        stub_over=None,
+        cut_yours=True,
+        repair=given.repair,
     )
     forms = [plain, shorter]
     shown = [p for p in places if p < cut or found.summary is not None]

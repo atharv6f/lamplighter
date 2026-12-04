@@ -238,7 +238,12 @@ async def planted(mode: str, folder: Path, report: Reporter) -> None:  # noqa: C
         )
         trace(kill_at(statement, 1))
         await delete_session(
-            stores.connection, stores.blobs, "crash-a", folder / "export", SystemClock()
+            stores.connection,
+            stores.blobs,
+            "crash-a",
+            folder / "export",
+            SystemClock(),
+            folder / "audit",
         )
     report.say(op="the planted kill did not fire")
 

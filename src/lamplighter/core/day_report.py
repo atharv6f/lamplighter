@@ -6,7 +6,8 @@ each run that has not ended, since a run's line covers all of its replies,
 the model each unanswered request named, since a reply can come on the
 day after its request, and the questions of the day still waiting for
 their ending, since you can answer on the next day. A summary call is a
-step, and its reply is counted with the others.
+step, and its reply is counted with the others. A verdict is counted on
+the day it was saved.
 """
 
 from collections import Counter
@@ -19,6 +20,7 @@ from lamplighter.core.event_types import (
     APPROVAL_ASKED,
     APPROVAL_EXPIRED,
     APPROVAL_SUPERSEDED,
+    CHECK_VERDICT,
     COMPACTION,
     COMPACTION_REQUEST,
     CONTEXT_TOO_LARGE,
@@ -27,6 +29,7 @@ from lamplighter.core.event_types import (
     MODEL_RESPONSE,
     TOOL_RESULT,
 )
+from lamplighter.core.harness_texts import CHECK_NOT_RUN
 from lamplighter.core.run_spans import model_name
 from lamplighter.core.saved_facts import (
     reply_failure,
@@ -135,11 +138,50 @@ class _Questions:
         return _section("Questions and refusals", rows)
 
 
+@dataclass(slots=True)
+class _Checks:
+    """The day's verdicts by outcome, and how many unknowns were checks not run.
+
+    `audit` is the line about the weekly audit, which the bench's ledger
+    gives and the log cannot, or None when there is nothing to say.
+    """
+
+    audit: str | None
+    outcomes: Counter[str] = field(default_factory=Counter[str])
+    not_run: int = 0
+
+    def judged(self, verdict: Event) -> None:
+        outcome = str(verdict.payload.get("outcome"))
+        self.outcomes[outcome] += 1
+        if outcome == "unknown" and _first_evidence(verdict).startswith(CHECK_NOT_RUN):
+            self.not_run += 1
+
+    def lines(self) -> list[str]:
+        audit = [] if self.audit is None else [self.audit]
+        if not self.outcomes:
+            return _section("Checks", audit)
+        unknown = self.outcomes["unknown"]
+        told = unknown - self.not_run
+        return _section(
+            "Checks",
+            [
+                f"pass {self.outcomes['pass']}, fail {self.outcomes['fail']}",
+                f"unknown {unknown} (not run {self.not_run}, the check could not"
+                f" tell {told})",
+                *audit,
+            ],
+        )
+
+
 class DayReport:
     """The counts of one day, built up one event at a time."""
 
-    def __init__(self, day: str) -> None:
-        """Count the day `day`, written as YYYY-MM-DD."""
+    def __init__(self, day: str, audit: str | None) -> None:
+        """Count the day `day`, written as YYYY-MM-DD.
+
+        `audit` is a line shown last under Checks, about the weekly audit,
+        or None for no line.
+        """
         self._day = day
         self._ended: Counter[str] = Counter()
         self._steps = 0
@@ -154,6 +196,7 @@ class DayReport:
         self._run_lines: list[str] = []
         self._context: Counter[str] = Counter()
         self._questions = _Questions()
+        self._checks = _Checks(audit)
 
     def count(self, event: Event) -> None:
         """Take the next event of the log into the counts."""
@@ -171,6 +214,8 @@ class DayReport:
             self._questions.asked(event)
         elif event.type in (APPROVAL_ANSWERED, APPROVAL_EXPIRED, APPROVAL_SUPERSEDED):
             self._questions.closed(event)
+        elif event.type == CHECK_VERDICT and today:
+            self._checks.judged(event)
         if today and event.type in (CONTEXT_TRIMMED, COMPACTION, CONTEXT_TOO_LARGE):
             self._context[event.type] += 1
 
@@ -201,6 +246,7 @@ class DayReport:
         errors = [f"{kind}: {n}" for kind, n in sorted(self._errors.items())]
         lines += _section("Errors by kind", errors)
         lines += self._questions.lines()
+        lines += self._checks.lines()
         lines += _section("Runs", self._run_lines)
         return lines
 
@@ -267,6 +313,16 @@ class DayReport:
             f" {_counted(run.tool_calls, 'tool call')}, cache {_rate(run.replies)},"
             f" {cost}, session {ended.session_id} run {ended.run_id}"
         )
+
+
+def _first_evidence(verdict: Event) -> str:
+    evidence = verdict.payload.get("evidence")
+    if not isinstance(evidence, list) or not evidence:
+        return ""
+    first = evidence[0]
+    if not isinstance(first, Mapping):
+        return ""
+    return _text(cast(JsonObject, first).get("text")) or ""
 
 
 def _reported_model(reply: Event) -> str | None:

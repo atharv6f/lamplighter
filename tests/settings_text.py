@@ -89,6 +89,9 @@ summary_max_output = 8_000
 estimate_bytes_per_token = 2
 max_instructions_tokens = 4_000
 max_skills_index_tokens = 2_000
+
+[checks]
+scratch_dir = "~/made-up-checks"
 """
     + POLICY
 )

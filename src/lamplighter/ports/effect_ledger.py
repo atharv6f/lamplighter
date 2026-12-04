@@ -69,8 +69,9 @@ class Effect:
     """The ledger's row for one action. Its action never changes once saved.
 
     `probe` and `undo` are recipes the ledger saves and never reads. Each
-    carries its own kind and version. The three times are stamped by the
-    ledger from its clock.
+    carries its own kind and version. `undone_by` is the id of the undo's
+    own effect that put this one back, once it is "undone". The four times
+    are stamped by the ledger from its clock.
     """
 
     effect_id: int
@@ -84,6 +85,8 @@ class Effect:
     begun_at: str
     finished_at: str | None
     resolved_at: str | None
+    undone_by: int | None = None
+    undone_at: str | None = None
     v: int = 1
 
 
@@ -112,10 +115,17 @@ class EffectLedger(Protocol):
     - `finish` moves an effect from "intended" to the outcome of its result,
       and `resolve` moves one from "unknown" to "resolved". Each is a no-op
       when the same value is already saved, and `conflict` for any other move.
+    - `mark_undone` moves an effect that is "done", or "resolved" as having
+      happened, to "undone", naming the effect that undid it. It is a no-op
+      when the effect is undone by that same one already, and `conflict`
+      for any other move.
     - An undo recipe is saved at `begin` or at `finish`, and never later.
-    - An effect id the ledger never gave out is `invalid_input`. Any saved
-      value over the size limit is `too_large`, and nothing is written.
+    - An effect id the ledger never gave out, either id of `mark_undone`
+      among them, is `invalid_input`. Any saved value over the size limit
+      is `too_large`, and nothing is written.
     - `unresolved` gives every effect in "intended" or "unknown", oldest first.
+    - `effects_of` gives every effect of one session, in effect id order,
+      whatever its state, and nothing for a session it holds none of.
     """
 
     async def begin(
@@ -132,6 +142,14 @@ class EffectLedger(Protocol):
         """Save how an effect whose outcome was unknown was settled."""
         ...
 
+    async def mark_undone(self, effect_id: int, by: int) -> None | Failure:
+        """Save that the effect `by`, an undo's own, put this effect back."""
+        ...
+
     async def unresolved(self) -> tuple[Effect, ...] | Failure:
         """Give every effect that is intended or unknown, oldest first."""
+        ...
+
+    async def effects_of(self, session_id: str) -> tuple[Effect, ...] | Failure:
+        """Give every effect of the session, in effect id order."""
         ...

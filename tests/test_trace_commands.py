@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from lamplighter.adapters import FileLedger
 from lamplighter.adapters.in_memory import (
     InMemoryJobLedger,
     InMemoryTraceCursor,
@@ -30,6 +31,7 @@ from lamplighter.app.traces import (
 from lamplighter.core import SPAN_LAYOUT
 from lamplighter.ports import Event, Failure, NewEvent, canonical_json
 from tests.fake_clock import FakeClock
+from tests.ledger_kit import audited
 from tests.phoenix_stand_in import stand_in
 from tests.projector_kit import DOWN, ListedLog, TroubledSink
 from tests.span_checks import log_spans
@@ -283,8 +285,18 @@ def test_an_export_with_no_store_gives_the_store_commands_line(
     assert capsys.readouterr().err == f"There is no store at {state}.\n"
 
 
+@pytest.fixture
+def bench(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> Path:
+    """Give a home of its own, outside the settings file's folder, and its bench."""
+    home = tmp_path_factory.mktemp("home")
+    monkeypatch.setenv("HOME", str(home))
+    return home / "lamplighter-bench"
+
+
 def test_the_report_prints_the_day_from_the_store(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, bench: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     saved(tmp_path, made_up_day().events)
     path = settings(tmp_path)
@@ -296,8 +308,69 @@ def test_the_report_prints_the_day_from_the_store(
         "Runs ended: 3 (1 done, 1 failed, 1 limit)",
         "Steps: 5",
     ]
-    assert len(lines) == 24
+    assert len(lines) == 26
     assert "Questions and refusals: none" in lines
+    # No label was ever kept, so the audit is due.
+    start = lines.index("Checks:")
+    assert lines[start + 1] == "  The weekly audit is due: lamplighter audit"
+    assert bench.is_dir()
+
+
+def test_the_report_says_no_more_once_a_label_of_the_week_is_kept(
+    tmp_path: Path, bench: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    saved(tmp_path, made_up_day().events)
+    bench.mkdir(mode=0o700)
+    label = audited(at="2026-11-20T09:00:00.000Z")
+    assert asyncio.run(FileLedger(bench / "ledger.jsonl").append(label)) is None
+    path = settings(tmp_path)
+    assert main(["--config", path, "report", "--day", "2026-11-26"]) == 0
+    assert "Checks: none" in capsys.readouterr().out.splitlines()
+    # A week after that day's end, it is due again.
+    assert main(["--config", path, "report", "--day", "2026-11-27"]) == 0
+    assert "  The weekly audit is due: lamplighter audit" in (
+        capsys.readouterr().out.splitlines()
+    )
+
+
+def test_a_bench_folder_that_cannot_be_made_is_said_in_the_report(
+    tmp_path: Path, bench: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    saved(tmp_path, made_up_day().events)
+    bench.write_text("Made-up file where the bench's folder goes.\n")
+    assert main(["--config", settings(tmp_path), "report", "--day", "2026-11-26"]) == 0
+    assert f"  The weekly audit could not be checked: {bench} could not be made:" in (
+        capsys.readouterr().out
+    )
+
+
+@pytest.mark.usefixtures("bench")
+def test_bench_settings_that_cannot_be_read_are_said_in_the_report(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    saved(tmp_path, made_up_day().events)
+    (tmp_path / "bench").mkdir()
+    (tmp_path / "bench" / "bench.toml").write_text('dir = "~/made-up"\n')
+    monkeypatch.setattr("lamplighter.app.main.BENCH", tmp_path / "bench")
+    assert main(["--config", settings(tmp_path), "report", "--day", "2026-11-26"]) == 0
+    (said,) = [line for line in capsys.readouterr().out.splitlines() if "audit" in line]
+    assert said.startswith(
+        f"  The weekly audit could not be checked: {tmp_path / 'bench' / 'bench.toml'}"
+    )
+
+
+def test_a_bench_ledger_that_cannot_be_read_is_said_in_the_report(
+    tmp_path: Path, bench: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    saved(tmp_path, made_up_day().events)
+    bench.mkdir(mode=0o700)
+    (bench / "ledger.jsonl").write_text("Made-up words, not a row.\n")
+    path = settings(tmp_path)
+    assert main(["--config", path, "report", "--day", "2026-11-26"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    (said,) = [line for line in lines if "audit" in line]
+    assert said.startswith("  The weekly audit could not be checked: ")
+    assert len(lines) == 26
 
 
 @pytest.mark.parametrize(
@@ -312,6 +385,7 @@ def test_a_day_that_is_not_a_date_is_refused(
     assert "not a day as YYYY-MM-DD" in capsys.readouterr().err
 
 
+@pytest.mark.usefixtures("bench")
 def test_a_report_with_no_store_gives_the_store_commands_line(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -323,7 +397,7 @@ def test_a_report_with_no_store_gives_the_store_commands_line(
 def test_the_report_reads_the_whole_log_however_long() -> None:
     events = runs_log(300)
     log = ListedLog(events)
-    lines = asyncio.run(day_lines(log, InMemoryJobLedger(), "2026-11-26"))
+    lines = asyncio.run(day_lines(log, InMemoryJobLedger(), "2026-11-26", None))
 
     assert len(events) > 1_000
     assert not isinstance(lines, Failure)
@@ -343,7 +417,7 @@ def local_date_not_utc(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     time.tzset()
 
 
-@pytest.mark.usefixtures("local_date_not_utc")
+@pytest.mark.usefixtures("local_date_not_utc", "bench")
 def test_a_report_with_no_day_is_of_the_day_now_in_utc(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

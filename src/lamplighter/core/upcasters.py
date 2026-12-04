@@ -1,13 +1,33 @@
 """The upcasters that bring events saved by older code up to the versions read now."""
 
-from lamplighter.core.event_types import APPROVAL_ASKED, MODEL_REQUEST
-from lamplighter.ports import RUN_STARTED, USER_MESSAGE, JsonObject, Upcasters
+from lamplighter.core.event_types import APPROVAL_ASKED, MODEL_REQUEST, REPLY_READY
+from lamplighter.ports import (
+    CLAIMS,
+    CLAIMS_CHECK_HASH,
+    RUN_STARTED,
+    USER_MESSAGE,
+    JsonObject,
+    Upcasters,
+)
 
 
 def _run_started_from_1(payload: JsonObject, at: str) -> JsonObject:
     # Every run before private sessions existed was an ordinary one.
     del at
     return {**payload, "private": False}
+
+
+def _run_started_from_2(payload: JsonObject, at: str) -> JsonObject:
+    # Before a job could name a check, every run was judged by the claim
+    # check.
+    del at
+    return {**payload, "check": {"name": CLAIMS, "hash": CLAIMS_CHECK_HASH}}
+
+
+def _run_started_from_3(payload: JsonObject, at: str) -> JsonObject:
+    # Before repairs, every run was a first attempt.
+    del at
+    return {**payload, "attempt": 0}
 
 
 def _user_message_from_1(payload: JsonObject, at: str) -> JsonObject:
@@ -20,6 +40,19 @@ def _user_message_from_1(payload: JsonObject, at: str) -> JsonObject:
         "received_at": at,
         "job_id": None,
     }
+
+
+def _user_message_from_2(payload: JsonObject, at: str) -> JsonObject:
+    # Before repairs, no message started one.
+    del at
+    return {**payload, "repair": None}
+
+
+def _reply_ready_from_1(payload: JsonObject, at: str) -> JsonObject:
+    # Before repairs, every reply was sent and no repair followed one, so
+    # none kept its own text apart.
+    del at
+    return {**payload, "held": False, "repair": False, "own_text": None}
 
 
 def _model_request_from_1(payload: JsonObject, at: str) -> JsonObject:
@@ -52,7 +85,11 @@ def _approval_asked_from_1(payload: JsonObject, at: str) -> JsonObject:
 
 UPCASTERS: Upcasters = {
     (RUN_STARTED, 1): _run_started_from_1,
+    (RUN_STARTED, 2): _run_started_from_2,
+    (RUN_STARTED, 3): _run_started_from_3,
     (USER_MESSAGE, 1): _user_message_from_1,
+    (USER_MESSAGE, 2): _user_message_from_2,
+    (REPLY_READY, 1): _reply_ready_from_1,
     (MODEL_REQUEST, 1): _model_request_from_1,
     (MODEL_REQUEST, 2): _model_request_from_2,
     (MODEL_REQUEST, 3): _model_request_from_3,

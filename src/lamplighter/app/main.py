@@ -32,11 +32,14 @@ from lamplighter.adapters import (
 from lamplighter.adapters.anthropic import AnthropicModel
 from lamplighter.adapters.builtin_tools import (
     BuiltinTools,
+    BuiltinUndoer,
+    FolderCopies,
     LoadableSkill,
     ToolSettings,
     WebAccess,
     builtin_entries,
     closed_web,
+    command_env,
     system_web,
 )
 from lamplighter.adapters.container import AsRoot, ContainerExecutor
@@ -54,6 +57,7 @@ from lamplighter.adapters.redacting import (
     ScrubbingFormatter,
     scrubbing_excepthook,
 )
+from lamplighter.adapters.script_check import CheckWall, ScriptCheck
 from lamplighter.adapters.seatbelt import SeatbeltExecutor
 from lamplighter.adapters.socket_terminal import (
     MAX_LINE_BYTES,
@@ -69,11 +73,16 @@ from lamplighter.adapters.sqlite import (
     SqliteOutbox,
     delete_session,
     export_session,
+    hashes_in_copies,
     hashes_in_use,
     open_database,
+    open_read_only,
+    sessions_running,
     store_sizes,
 )
 from lamplighter.adapters.telegram import PairingBot, TelegramChannel
+from lamplighter.app.audit import AuditParts, add_audit_parts, audit_report
+from lamplighter.app.audit_label import LabelParts, label_runs
 from lamplighter.app.bakeoff import BakeoffParts
 from lamplighter.app.bakeoff_command import add_bakeoff_parts, bakeoff_command
 from lamplighter.app.bakeoff_measure import MeasureParts
@@ -99,6 +108,8 @@ from lamplighter.app.chat import (
     chat,
     run_spec,
 )
+from lamplighter.app.check_parts import CHECKS_FOLDER, CheckParts
+from lamplighter.app.checks import add_checks_parts, checks_command
 from lamplighter.app.code_revision import REPO_ROOT, code_revision
 from lamplighter.app.config import Config, load_config
 from lamplighter.app.job_ticker import run_limits
@@ -110,7 +121,7 @@ from lamplighter.app.model_set import ModelSet
 from lamplighter.app.models_command import entry_field, list_models
 from lamplighter.app.owner import Owner, zone_of
 from lamplighter.app.protected import env_notice
-from lamplighter.app.report import day_lines
+from lamplighter.app.report import audit_line, audit_not_checked, day_lines
 from lamplighter.app.secrets import (
     ENV_KEY,
     KEY_IN_SHELL,
@@ -138,11 +149,13 @@ from lamplighter.app.socket_client import ask_status
 from lamplighter.app.telegram_pair import TOKEN_NAME, PairParts, pair
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.app.traces import export_spans, reset_cursor
+from lamplighter.app.undo import UndoParts, add_undo_parts, undo_command
 from lamplighter.app.weights_hash import weights_hash
 from lamplighter.bench import TrialRecord
 from lamplighter.core import SPAN_LAYOUT, UPCASTERS, front_texts, portable_config_id
 from lamplighter.ports import (
     BlobStore,
+    Check,
     Clock,
     EventLog,
     Executor,
@@ -154,6 +167,7 @@ from lamplighter.ports import (
     ToolProvider,
     TraceCursor,
     TraceSink,
+    Undoer,
     canonical_json,
 )
 
@@ -248,8 +262,8 @@ def main(argv: Sequence[str] | None = None, secrets: SecretStore | None = None) 
     # Taken out before anything is built, so nothing this process starts
     # can be given it.
     key_in_shell = os.environ.pop(ENV_KEY, None) is not None
-    if args.command == "models":
-        return _models(args)
+    if args.command in _NO_KEY_NO_STORE:
+        return _NO_KEY_NO_STORE[args.command](args)
     config = load_config(args.config)
     if args.command in ("chat", "secrets", "telegram", "service"):
         return _keyed(args, config, secrets, key_in_shell)
@@ -262,6 +276,8 @@ def main(argv: Sequence[str] | None = None, secrets: SecretStore | None = None) 
     if not state.is_file():
         print(f"There is no store at {state}.", file=sys.stderr)
         return 1
+    if args.command == "undo":
+        return undo_command(args, undo_parts(config))
     connection = open_database(state, STORE_TIMEOUT_S)
     if isinstance(connection, Failure):
         return _failed(connection)
@@ -350,6 +366,9 @@ def _parser() -> argparse.ArgumentParser:
     service_steps.add_parser("update", help="pull the clone, sync it, and restart")
     service_steps.add_parser("resume", help="leave safe mode, and restart")
     add_bench_parts(commands.add_parser("bench", help="run the bench and the gate"))
+    add_checks_parts(commands.add_parser("checks", help="list, show and plant checks"))
+    add_audit_parts(commands.add_parser("audit", help="label runs that passed"))
+    add_undo_parts(commands.add_parser("undo", help="put back what a run changed"))
     _add_models_parts(commands.add_parser("models", help="list the models, and more"))
     return parser
 
@@ -660,8 +679,11 @@ def builtin_tooling(
     """Build the built-in tools behind the wall, once their folders are made.
 
     `web` is how `web_fetch` reaches the web, or the closed access that
-    reaches nothing.
+    reaches nothing. A job's check runs on the same work folder, behind
+    the check's own wall.
     """
+    checks_dir = str(Path(config.store.dir) / CHECKS_FOLDER)
+    wall = check_wall(config, clock)
 
     def build(blobs: BlobStore) -> Tooling:
         tools = config.tools
@@ -669,10 +691,52 @@ def builtin_tooling(
             tools.work_dir, tools.scratch_dir, config.store.dir, config.protected, clock
         )
         skills = config.own.loadable()
-        built = BuiltinTools(tools, blobs, executor, clock, web, skills)
-        return Tooling(built, executor)
+        copies = FolderCopies(tools.work_dir, blobs)
+        built = BuiltinTools(tools, blobs, executor, clock, web, skills, copies=copies)
+        undoer = BuiltinUndoer(tools.work_dir, blobs)
+        scratch = config.checks.scratch_dir
+        check = ScriptCheck(checks_dir, tools.work_dir, scratch, wall, SystemIds())
+        return Tooling(built, executor, undoer, check)
 
     return build
+
+
+def undo_parts(config: Config) -> UndoParts:
+    """Build the undo command on the SQLite store and the work folder's undoer.
+
+    It reads no key: every value it writes is made of values that were
+    scrubbed when they were saved, and of the work folder's paths, which
+    the tools saved the same way.
+    """
+    clock = SystemClock()
+    work_dir = config.tools.work_dir
+
+    def open_stores(folder: Path) -> Stores | Failure:
+        return sqlite_stores(folder, config, clock, Redaction((), reached))
+
+    def undoer(blobs: BlobStore) -> Undoer | Failure:
+        try:
+            return BuiltinUndoer(work_dir, blobs)
+        except OSError as error:
+            message = (
+                f"The work folder {work_dir} could not be opened: {error.strerror}."
+            )
+            return Failure(
+                kind="invalid_input", effect="none", message=message, source="undo"
+            )
+
+    return UndoParts(
+        store_dir=Path(config.store.dir),
+        open_stores=open_stores,
+        undoer=undoer,
+        clock=clock,
+        ask=sys.stdin.readline,
+        out=sys.stdout,
+        errors=sys.stderr,
+        # The plan's text names what its blob holds, as printable ASCII, so
+        # eight bytes of frame for each byte of the blob is more than enough.
+        frame_bytes=8 * config.store.max_blob_bytes,
+    )
 
 
 def tool_entries(config: Config) -> tuple[ToolEntry, ...]:
@@ -817,7 +881,11 @@ def trial_parts(key: Secret, revision: str) -> TrialParts:
         wall: Executor,
         skills: tuple[LoadableSkill, ...],
     ) -> ToolProvider:
-        return BuiltinTools(settings, blobs, wall, clock, closed_web(), skills)
+        # No copy: a command's writes outside the work folder land in its
+        # container, so a copy of the folder would not be whole.
+        return BuiltinTools(
+            settings, blobs, wall, clock, closed_web(), skills, copies=None
+        )
 
     def models(config: Config) -> ModelSet:
         return build_models(config, key, clock)
@@ -952,6 +1020,116 @@ def _bench(args: argparse.Namespace) -> int:
     return asyncio.run(bench_command(bench_parts(settings, version), args, args.config))
 
 
+def _checks(args: argparse.Namespace) -> int:
+    config = load_config(args.config)
+    settings = load_bench_settings(BENCH / "bench.toml", Path.home())
+    if isinstance(settings, Failure):
+        return _failed(settings)
+    return asyncio.run(checks_command(check_parts(config, settings), args))
+
+
+def _audit(args: argparse.Namespace) -> int:
+    settings = load_bench_settings(BENCH / "bench.toml", Path.home())
+    if isinstance(settings, Failure):
+        return _failed(settings)
+    # Labels go in the bench's ledger, beside the planted rows, and the
+    # ledger is read under a lock in its folder, which is made here as the
+    # bench's own command makes it.
+    folder = Path(settings.dir)
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    ledger = FileLedger(folder / "ledger.jsonl")
+    if args.action == "report":
+        parts = AuditParts(ledger, SystemClock(), sys.stdout, sys.stderr)
+        return asyncio.run(audit_report(parts))
+    return _label(load_config(args.config), ledger)
+
+
+def _label(config: Config, ledger: FileLedger) -> int:
+    # Read only and without the store's lock, beside the service. It reads
+    # no key: every value was scrubbed of it when it was saved.
+    store = Path(config.store.dir)
+    connection = open_read_only(store / "state.db", STORE_TIMEOUT_S)
+    if isinstance(connection, Failure):
+        return _failed(connection)
+    clock = SystemClock()
+    limit = config.store.max_record_bytes
+    parts = LabelParts(
+        log=SqliteEventLog(connection, UPCASTERS, limit),
+        effects=SqliteEffectLedger(connection, clock, limit),
+        store_dir=store,
+        ledger=ledger,
+        clock=clock,
+        ids=SystemIds(),
+        root=REPO_ROOT,
+        ask=sys.stdin.readline,
+        out=sys.stdout,
+        errors=sys.stderr,
+    )
+    try:
+        return asyncio.run(label_runs(parts))
+    finally:
+        connection.close()
+
+
+# The commands that read no key, and open no store database or only read
+# one. Each loads the settings it needs itself.
+_NO_KEY_NO_STORE: dict[str, Callable[[argparse.Namespace], int]] = {
+    "models": _models,
+    "checks": _checks,
+    "audit": _audit,
+}
+
+
+def check_parts(config: Config, settings: BenchSettings) -> CheckParts:
+    """Build the checks command on the store's checks and the bench's ledger.
+
+    A planted row goes in the bench's ledger, beside the experiments, so
+    the bench folder is made here as the bench's own command makes it.
+    """
+    folder = Path(settings.dir)
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    checks_dir = Path(config.store.dir) / CHECKS_FOLDER
+    clock = SystemClock()
+    ids = SystemIds()
+    wall = check_wall(config, clock)
+
+    def check_in(work: str) -> Check:
+        return ScriptCheck(str(checks_dir), work, config.checks.scratch_dir, wall, ids)
+
+    return CheckParts(
+        checks_dir=checks_dir,
+        store_dir=Path(config.store.dir),
+        scratch_dir=Path(config.checks.scratch_dir),
+        check_in=check_in,
+        ledger=FileLedger(folder / "ledger.jsonl"),
+        clock=clock,
+        ids=ids,
+        root=REPO_ROOT,
+        work_dir=config.tools.work_dir,
+        ask=sys.stdin.readline,
+        out=sys.stdout,
+        errors=sys.stderr,
+    )
+
+
+def check_wall(config: Config, clock: Clock) -> CheckWall:
+    """Give the wall a check runs behind, for its work folder and its own scratch.
+
+    The run's scratch folder is protected for a check, as the store and the
+    settings are: the run's commands could write there what a check would
+    read as its own, and the check judges what the run left in the work
+    folder alone.
+    """
+    protected = (*config.protected, config.tools.scratch_dir)
+
+    def wall(work: str, scratch: str) -> tuple[Executor, dict[str, str]]:
+        executor = SeatbeltExecutor(work, scratch, config.store.dir, protected, clock)
+        settings = dataclasses.replace(config.tools, work_dir=work, scratch_dir=scratch)
+        return executor, command_env(settings)
+
+    return wall
+
+
 def bench_parts(settings: BenchSettings, version: str) -> BenchParts:
     """Build the bench command on Harbor, the ledger file, this checkout and terminal.
 
@@ -1066,9 +1244,12 @@ async def _store_command(
                 f" {len(report.blobs)} blobs"
                 f" to {report.folder}."
             )
+            _say_gone(report.blobs_gone)
             return 0
         case _:
-            return await _delete(connection, blobs, args.session, args.export_to)
+            return await _delete(
+                connection, Path(config.store.dir), blobs, args.session, args.export_to
+            )
 
 
 async def _sessions(config: Config, connection: sqlite3.Connection) -> int:
@@ -1113,39 +1294,93 @@ def _sizes(connection: sqlite3.Connection, folder: Path, blobs: FileBlobStore) -
 
 async def _delete(
     connection: sqlite3.Connection,
+    folder: Path,
     blobs: FileBlobStore,
     session_id: str,
     export_to: Path,
 ) -> int:
     report = await delete_session(
-        connection, blobs, session_id, export_to, SystemClock()
+        connection, blobs, session_id, export_to, SystemClock(), folder / "audit"
     )
     if isinstance(report, Failure):
         return _failed(report)
+    exported = (
+        f"Deleted session {session_id} after exporting it to {report.export.folder}."
+    )
+    running = sessions_running(connection)
+    if isinstance(running, Failure):
+        return _failed(running)
+    _say_gone(report.export.blobs_gone)
+    if running:
+        print(exported)
+        held = (
+            f"session {running[0]} has"
+            if len(running) == 1
+            else f"sessions {', '.join(running)} have"
+        )
+        print(
+            f"No blob was removed, since {held} an effect begun and not finished,"
+            " which may have copied files no row names yet. The next delete"
+            " after it ends removes them. A session cut off part way ends it at"
+            " its next chat."
+        )
+    else:
+        removed = await _sweep(connection, blobs)
+        if isinstance(removed, Failure):
+            return _failed(removed)
+        print(f"{exported} Removed {removed} blobs that nothing else uses.")
+    if not report.log_cleared:
+        print("Another process was busy, so the next start clears the log file.")
+    if not report.packets_removed:
+        print(f"The session's audit packets in {report.packets} could not be removed.")
+        print("Remove that folder yourself.")
+    return 0
+
+
+def _say_gone(gone: tuple[str, ...]) -> None:
+    if gone:
+        print(
+            f"{len(gone)} files a command's copy listed were no longer in the"
+            " store, so they are not in the export, and an undo could not put"
+            " them back."
+        )
+
+
+async def _sweep(connection: sqlite3.Connection, blobs: FileBlobStore) -> int | Failure:
     # The sweep is the one job that needs both the SQLite file and the blob
     # folder, so it is joined here and nowhere else.
     in_use = hashes_in_use(connection)
     if isinstance(in_use, Failure):
-        return _failed(in_use)
-    removed = blobs.remove_unused(in_use)
-    if isinstance(removed, Failure):
-        return _failed(removed)
-    print(
-        f"Deleted session {session_id} after exporting it to {report.export.folder}."
-        f" Removed {removed} blobs that nothing else uses."
-    )
-    if not report.log_cleared:
-        print("Another process was busy, so the next start clears the log file.")
-    return 0
+        return in_use
+    in_copies = await hashes_in_copies(connection, blobs)
+    if isinstance(in_copies, Failure):
+        return in_copies
+    return blobs.remove_unused(in_use | in_copies)
 
 
 async def _report(log: SqliteEventLog, ledger: SqliteJobLedger, day: str) -> int:
-    lines = await day_lines(log, ledger, day)
+    lines = await day_lines(log, ledger, day, await _audit_line(day))
     if isinstance(lines, Failure):
         return _failed(lines)
     for line in lines:
         print(line)
     return 0
+
+
+async def _audit_line(day: str) -> str | None:
+    # The labels are in the bench's ledger. A bench that cannot be read is
+    # said in the report, and the rest of the report is still shown. The
+    # folder is made as `audit` makes it, so a bench with no ledger yet
+    # says the audit is due.
+    settings = load_bench_settings(BENCH / "bench.toml", Path.home())
+    if isinstance(settings, Failure):
+        return audit_not_checked(settings.message)
+    folder = Path(settings.dir)
+    try:
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    except OSError as error:
+        return audit_not_checked(f"{folder} could not be made: {error.strerror}.")
+    return await audit_line(FileLedger(folder / "ledger.jsonl"), day)
 
 
 def _failed(failure: Failure) -> int:

@@ -5,6 +5,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from lamplighter.adapters import FakeExecutor
+from lamplighter.adapters.builtin_tools import BuiltinUndoer
 from lamplighter.app.chat import Tooling
 from lamplighter.app.config import Config
 from lamplighter.ports import BlobStore, Command, ExecResult, Failure, ToolProvider
@@ -37,5 +38,24 @@ def tooling_for(
 
     def build(blobs: BlobStore) -> Tooling:
         return Tooling(tools, FakeExecutor(Path(config.tools.work_dir), answer))
+
+    return build
+
+
+def undoing_tooling_for(
+    config: Config,
+    tools: ToolProvider,
+    answer: Answer = lambda command: ENDED_WELL,
+) -> Callable[[BlobStore], Tooling]:
+    """Give the tools of `tooling_for`, and the built-in undoer on the work folder.
+
+    It is for a chat or a service, which make the work folder before they
+    build their tools, as the undoer opens it then.
+    """
+    given = tooling_for(config, tools, answer)
+
+    def build(blobs: BlobStore) -> Tooling:
+        undoer = BuiltinUndoer(config.tools.work_dir, blobs)
+        return dataclasses.replace(given(blobs), undoer=undoer)
 
     return build

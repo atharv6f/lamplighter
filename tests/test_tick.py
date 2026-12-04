@@ -1,5 +1,6 @@
 """The tick's worked cases from the spec, and its rules for horizons."""
 
+import dataclasses
 from collections.abc import Mapping
 from datetime import datetime
 
@@ -14,8 +15,9 @@ def plan(
     now: datetime,
     open_jobs: frozenset[str] = frozenset(),
     newest: Mapping[str, str] | None = None,
+    check_hashes: Mapping[str, str | None] | None = None,
 ) -> TickPlan:
-    return tick(jobs, horizon, newest or {}, now, open_jobs)
+    return tick(jobs, horizon, newest or {}, now, open_jobs, check_hashes or {})
 
 
 def at(text: str) -> str:
@@ -184,3 +186,51 @@ def test_each_row_carries_the_job_as_it_was_and_the_file_s_hash() -> None:
     assert '"id":"daily"' in row.job_json
     assert row.deliver_to == "telegram"
     assert row.due_at == at("2026-11-30 07:30")
+
+
+CHECK_HASH = "c" * 64
+WAKE_HASH = "d" * 64
+
+
+def test_a_claimed_row_keeps_the_hashes_of_its_check_and_wake_test() -> None:
+    checked = dataclasses.replace(
+        job("daily", times=("07:30",)), check="notes-tidy", wake_test="is-new"
+    )
+    hashes = {"notes-tidy": CHECK_HASH, "is-new": WAKE_HASH}
+    found = plan(
+        jobs_file(checked),
+        {"daily": at("2026-11-29 07:00")},
+        utc("2026-11-30 07:30"),
+        check_hashes=hashes,
+    )
+    skipped, claimed = found.rows
+    assert (claimed.state, claimed.check_hash, claimed.wake_hash) == (
+        "running",
+        CHECK_HASH,
+        WAKE_HASH,
+    )
+    assert claimed.v == 2
+    # A skipped row runs nothing, so it keeps no hash.
+    assert (skipped.reason, skipped.check_hash, skipped.wake_hash) == (
+        "collapsed",
+        None,
+        None,
+    )
+
+
+def test_a_file_not_there_at_the_claim_is_kept_as_missing() -> None:
+    checked = dataclasses.replace(job("daily", times=("07:30",)), check="notes-tidy")
+    found = plan(
+        jobs_file(checked),
+        {"daily": at("2026-11-30 07:00")},
+        utc("2026-11-30 07:30"),
+        check_hashes={"notes-tidy": None},
+    )
+    (claimed,) = found.rows
+    assert (claimed.check_hash, claimed.wake_hash) == ("missing", None)
+
+
+def test_the_claim_check_has_no_hash() -> None:
+    found = plan(DAILY, {"daily": at("2026-11-30 07:00")}, utc("2026-11-30 07:30"))
+    (claimed,) = found.rows
+    assert (claimed.check_hash, claimed.wake_hash) == (None, None)

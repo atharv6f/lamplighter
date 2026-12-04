@@ -116,12 +116,12 @@ class TerminalChannel:
         del run_id, text
 
     async def send(self, out: Outbound) -> DeliveryReceipt | Failure:
-        """Print the message. A notice or a question is put in square brackets.
+        """Print the message. Each line of a notice or a question is in square brackets.
 
         A question has no buttons here: its text says to type yes or no.
         """
         harness = out.kind in ("notice", "approval_request")
-        text = f"[{out.text}]" if harness else out.text
+        text = _bracketed(out.text) if harness else out.text
         if out.maybe_duplicate:
             text = f"{REPEAT_LINE}\n{text}"
         try:
@@ -209,3 +209,14 @@ def _hand_over(
         # The loop is closed: the process is leaving, and no one reads now.
         return False
     return True
+
+
+def _bracketed(text: str) -> str:
+    # A blank line stays blank, and a line in brackets already, as each line
+    # of the footer under a reply is, gets no second pair.
+    return "\n".join(
+        line
+        if not line or (line.startswith("[") and line.endswith("]"))
+        else f"[{line}]"
+        for line in text.split("\n")
+    )

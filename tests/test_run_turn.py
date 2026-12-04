@@ -20,6 +20,7 @@ from lamplighter.core import Reply, RunSpec, TurnEnd, prompt_limit, run_turn
 from lamplighter.core.context_build import built_under
 from lamplighter.core.prompt_front import Front
 from lamplighter.ports import (
+    CLAIMS_CHECK_HASH,
     DeliveryReceipt,
     Event,
     EventLog,
@@ -46,10 +47,12 @@ from lamplighter.ports import (
     out_id_for,
     to_plain,
 )
+from tests.footer_kit import not_run_footed, passed
 from tests.loop_kit import MAX_RECORD_BYTES, Loop, in_memory
 from tests.model_by_request import ModelByRequest, assistant_turns
 from tests.model_samples import PROFILE
 from tests.run_history import (
+    CLAIMS_CHECK,
     CONFIG,
     MODEL_NAME,
     PORTABLE,
@@ -80,6 +83,7 @@ SAID = {
     "sent_at": FIRST_AT,
     "received_at": FIRST_AT,
     "job_id": None,
+    "repair": None,
 }
 AFTER_WAIT = "2026-11-26T07:35:14.345Z"
 
@@ -185,7 +189,7 @@ EXPECTED: list[tuple[object, ...]] = [
     (2, "run_started",
      {"config_id": CONFIG, "portable_config_id": PORTABLE,
       "code_revision": REVISION, "trigger": "message", "wall": WALL,
-      "private": False},
+      "private": False, "check": CLAIMS_CHECK, "attempt": 0},
      RUN, None, MESSAGE_ID, None, FIRST_AT),
     (3, "user_message", SAID, RUN, None, None, None, FIRST_AT),
     (4, "route_decided", CHOSEN, RUN, None, None, None, FIRST_AT),
@@ -216,10 +220,20 @@ EXPECTED: list[tuple[object, ...]] = [
     (14, "model_request", ASKED_3, RUN, 3, None, None, AFTER_WAIT),
     (15, "model_response", reply_payload(TextPart(text=ANSWER), reason="end"),
      RUN, 3, eid(14), 0, AFTER_WAIT),
-    (16, "reply_ready",
-     {"text": ANSWER, "kind": "reply", "run_reason": "done", "run_detail": ""},
+    # The two tools only read, so the claim check finds no change.
+    (16, "check_verdict",
+     {"outcome": "pass", "strength": "necessary_only", "measured": "none",
+      "evidence": [{"kind": "note", "text": "The run changed nothing.",
+                    "ref": None}],
+      "check_id": "claims", "check_hash": CLAIMS_CHECK_HASH, "tainted": False,
+      "v": 1, "attempt": 0},
+     RUN, 3, eid(15), None, AFTER_WAIT),
+    (17, "reply_ready",
+     {"text": passed(ANSWER),
+      "kind": "reply", "run_reason": "done", "run_detail": "", "held": False,
+      "repair": False, "own_text": None},
      RUN, 3, None, None, AFTER_WAIT),
-    (17, "run_end", {"reason": "done", "detail": ""},
+    (18, "run_end", {"reason": "done", "detail": ""},
      RUN, 3, None, None, AFTER_WAIT),
 ]  # fmt: skip
 
@@ -234,17 +248,17 @@ def test_the_plain_run_saves_exactly_these_events() -> None:
         loop = in_memory(ModelByRequest(three_steps))
         await ask(loop)
         ended = await run_turn(SESSION, SPEC, loop.deps)
-        assert ended == TurnEnd(run_id=RUN, last_seq=17, reason="done")
+        assert ended == TurnEnd(run_id=RUN, last_seq=18, reason="done")
         events = await loop.events(SESSION)
         assert [shape(event) for event in events] == EXPECTED
         assert events[2].event_id == MESSAGE_ID
         assert await loop.inbox.pending() == ()
         assert await loop.outbox.due() == (
             Outbound(
-                out_id=out_id_for(SESSION, 16),
+                out_id=out_id_for(SESSION, 17),
                 session_id=SESSION,
                 kind="reply",
-                text=ANSWER,
+                text=passed(ANSWER),
                 # The message was sent and seen at once, so it is on time.
                 stamp=Stamp(
                     sent_at=FIRST_AT, seen_at=FIRST_AT, job_id=None, catch_up=False
@@ -342,7 +356,7 @@ def test_the_same_run_twice_saves_the_same_bytes(tmp_path: Path) -> None:
 
     first = asyncio.run(one_run(tmp_path / "first"))
     second = asyncio.run(one_run(tmp_path / "second"))
-    assert len(first) == 17
+    assert len(first) == 18
     assert first == second
 
 
@@ -489,15 +503,18 @@ def test_a_stop_behind_a_message_waits_for_the_run_the_message_starts() -> None:
         events = await loop.events(SESSION)
         assert [event.type for event in events] == [
             "session_started", "run_started", "user_message",
-            "cancelled", "reply_ready", "run_end",
+            "cancelled", "check_verdict", "reply_ready", "run_end",
         ]  # fmt: skip
         # No model request was made, so no event has a step.
         assert {event.step for event in events} == {None}
-        assert events[4].payload == {
-            "text": "Stopped.",
+        assert events[5].payload == {
+            "text": not_run_footed("Stopped.", "cancelled"),
             "kind": "notice",
             "run_reason": "cancelled",
             "run_detail": "",
+            "held": False,
+            "repair": False,
+            "own_text": None,
         }
         assert await loop.inbox.pending() == ()
 
@@ -594,8 +611,8 @@ def test_a_run_is_not_closed_before_its_reply_is_in_the_outbox() -> None:
         assert events[-1].type == "reply_ready"
         loop.outbox = inner
         ended = await run_turn(SESSION, SPEC, loop.deps)
-        assert ended == TurnEnd(run_id=RUN, last_seq=17, reason="done")
-        assert [out.text for out in await loop.due()] == [ANSWER]
+        assert ended == TurnEnd(run_id=RUN, last_seq=18, reason="done")
+        assert [out.text for out in await loop.due()] == [passed(ANSWER)]
 
     asyncio.run(scenario())
 

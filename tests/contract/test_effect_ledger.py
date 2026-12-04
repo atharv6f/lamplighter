@@ -272,6 +272,36 @@ def test_an_empty_ledger_has_nothing_unresolved(ledger: EffectLedger) -> None:
     assert effects(ledger) == ()
 
 
+def of_session(ledger: EffectLedger, session_id: str) -> tuple[Effect, ...]:
+    listed = run(ledger.effects_of(session_id))
+    assert not isinstance(listed, Failure), listed
+    return listed
+
+
+def test_effects_of_gives_every_row_of_one_session_in_each_state_oldest_first(
+    ledger: EffectLedger,
+) -> None:
+    ids = [
+        begun(run(ledger.begin(action(call_index=n), None, None))).effect.effect_id
+        for n in range(4)
+    ]
+    other = begun(run(ledger.begin(action("sess-b"), None, None))).effect.effect_id
+    run(ledger.finish(ids[0], DONE))
+    run(ledger.finish(ids[1], TIMED_OUT))
+    run(ledger.resolve(ids[1], HAPPENED))
+    run(ledger.finish(ids[2], FAILED))
+    listed = of_session(ledger, "sess-a")
+    assert [e.effect_id for e in listed] == ids
+    assert [e.state for e in listed] == ["done", "resolved", "failed", "intended"]
+    assert listed[1].resolution == HAPPENED
+    assert [e.effect_id for e in of_session(ledger, "sess-b")] == [other]
+
+
+def test_a_session_with_no_effect_has_none(ledger: EffectLedger) -> None:
+    run(ledger.begin(action("sess-b"), None, None))
+    assert of_session(ledger, "sess-a") == ()
+
+
 BROKEN_ACTIONS = {
     "a session id that breaks the rule": dataclasses.replace(
         action(), session_id="-sess"
@@ -321,3 +351,85 @@ def test_a_value_over_the_size_limit_is_too_large_and_saves_nothing(
     big_outcome = Outcome(happened=True, settled_by="check", evidence=BIG)
     assert failure_of(run(ledger.resolve(effect_id, big_outcome))).kind == ("too_large")
     assert only(ledger).state == "unknown"
+
+
+def finished(ledger: EffectLedger, result: EffectResult, call_index: int = 0) -> int:
+    """Begin an action and finish it with `result`, and give its id."""
+    effect_id = begun(
+        run(ledger.begin(action(call_index=call_index), None, None))
+    ).effect.effect_id
+    assert run(ledger.finish(effect_id, result)) is None
+    return effect_id
+
+
+def row_of(ledger: EffectLedger, effect_id: int) -> Effect:
+    (found,) = [e for e in of_session(ledger, "sess-a") if e.effect_id == effect_id]
+    return found
+
+
+def test_a_done_effect_is_marked_undone_by_the_undo_s_own(
+    ledger: EffectLedger, clock: FakeClock
+) -> None:
+    effect_id = finished(ledger, DONE)
+    by = finished(ledger, DONE, call_index=1)
+    clock.wall += timedelta(hours=2)
+    assert run(ledger.mark_undone(effect_id, by)) is None
+    effect = row_of(ledger, effect_id)
+    assert (effect.state, effect.undone_by) == ("undone", by)
+    assert effect.undone_at == "2026-11-26T09:35:12.345Z"
+    assert effect.result == DONE
+    assert (row_of(ledger, by).state, row_of(ledger, by).undone_by) == ("done", None)
+
+
+def test_an_effect_settled_as_having_happened_can_be_undone(
+    ledger: EffectLedger,
+) -> None:
+    effect_id = finished(ledger, TIMED_OUT)
+    run(ledger.resolve(effect_id, HAPPENED))
+    by = finished(ledger, DONE, call_index=1)
+    assert run(ledger.mark_undone(effect_id, by)) is None
+    effect = row_of(ledger, effect_id)
+    assert (effect.state, effect.resolution) == ("undone", HAPPENED)
+
+
+def test_a_second_mark_by_the_same_undo_changes_nothing_and_another_conflicts(
+    ledger: EffectLedger, clock: FakeClock
+) -> None:
+    effect_id = finished(ledger, DONE)
+    by = finished(ledger, DONE, call_index=1)
+    other = finished(ledger, DONE, call_index=2)
+    run(ledger.mark_undone(effect_id, by))
+    first = row_of(ledger, effect_id)
+    clock.wall += timedelta(hours=1)
+    assert run(ledger.mark_undone(effect_id, by)) is None
+    assert row_of(ledger, effect_id) == first
+    failure = failure_of(run(ledger.mark_undone(effect_id, other)))
+    assert (failure.kind, failure.effect) == ("conflict", "none")
+    assert row_of(ledger, effect_id) == first
+
+
+@pytest.mark.parametrize("ending", ["intended", "failed", "unknown", "never"])
+def test_only_an_effect_that_happened_is_marked_undone(
+    ledger: EffectLedger, ending: str
+) -> None:
+    effect_id = begun(run(ledger.begin(action(), None, None))).effect.effect_id
+    if ending != "intended":
+        run(ledger.finish(effect_id, FAILED if ending == "failed" else TIMED_OUT))
+    if ending == "never":
+        run(ledger.resolve(effect_id, DID_NOT_HAPPEN))
+    before = row_of(ledger, effect_id)
+    by = finished(ledger, DONE, call_index=1)
+    failure = failure_of(run(ledger.mark_undone(effect_id, by)))
+    assert (failure.kind, failure.effect) == ("conflict", "none")
+    assert row_of(ledger, effect_id) == before
+
+
+@pytest.mark.parametrize("missing", [0, -1, 99])
+def test_a_mark_with_an_id_never_given_out_is_refused(
+    ledger: EffectLedger, missing: int
+) -> None:
+    effect_id = finished(ledger, DONE)
+    for marked, by in ((missing, effect_id), (effect_id, missing)):
+        failure = failure_of(run(ledger.mark_undone(marked, by)))
+        assert failure.kind == "invalid_input"
+    assert row_of(ledger, effect_id).state == "done"
