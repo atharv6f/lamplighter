@@ -24,6 +24,7 @@ import re
 
 from lamplighter.adapters import ScriptedReply
 from lamplighter.ports import (
+    JsonObject,
     JsonValue,
     Message,
     ModelRequest,
@@ -59,6 +60,49 @@ def choose_for(stretch: Stretch) -> Choose:
         return calls(*(_part(call, run_digits) for call in turn.steps[replies]))
 
     return choose
+
+
+def turn_step(request: ModelRequest) -> tuple[str, int] | None:
+    """Give the tag of the turn a request is for and its step, or None with no tag.
+
+    The step counts the replies made since the run's message, so the text
+    reply is the step past the turn's last reply of calls.
+    """
+    _, tag, replies = _run_message(request)
+    return None if tag is None else (tag, replies)
+
+
+def call_id_of(stretch: Stretch, tool: str, arguments: JsonObject) -> str | None:
+    """Give the id of the stretch's call that a tool's call is a play of, or None.
+
+    A job's run plays each call with the run's digits joined to its
+    arguments, so the call is found by its arguments with those digits.
+    """
+    for turn in stretch.turns:
+        for step in turn.steps:
+            for call in step:
+                if call.tool == tool and _played_as(call.arguments, arguments):
+                    return call.call_id
+    return None
+
+
+def _played_as(arguments: JsonObject, played: JsonObject) -> bool:
+    if played == arguments:
+        return True
+    if not arguments or set(played) != set(arguments):
+        return False
+    first = next(iter(arguments))
+    digits = _digits_of(arguments[first], played[first])
+    own = {key: _own_value(value, digits) for key, value in arguments.items()}
+    return played == own
+
+
+def _digits_of(value: JsonValue, played: JsonValue) -> str:
+    # The digits a play joined to a value, or no digits when it is no play
+    # of the value, which the check of every value then refuses.
+    text, own = str(value), str(played)
+    joined = text if isinstance(value, int) else f"{text}-"
+    return own[len(joined) :] if own.startswith(joined) else ""
 
 
 def _run_message(request: ModelRequest) -> tuple[str, str | None, int]:

@@ -5,8 +5,9 @@ store's folder and the outside world, on a new `VirtualLoop` over the
 stretch's one `LoopTime`. Every port it is built with is counted, so
 the crash points a run passes are known. A process ends at the plan's
 next kill, at its next polite stop, at your resume of it from safe mode,
-or once the world is quiet or past its deadline. The service is down for a while
-between two processes, and the last runs until the world is quiet.
+when it exits because a store failed, or once the world is quiet or past
+its deadline. The service is down for a while between two processes, and
+the last runs until the world is quiet.
 """
 
 import asyncio
@@ -15,7 +16,7 @@ import signal
 from collections import deque
 
 from lamplighter.app.safe_mode import clear_starts
-from lamplighter.app.service import ServiceParts, run_service
+from lamplighter.app.service import EXIT_STORE, ServiceParts, run_service
 from tests.faults.hook import FaultHook, Point
 from tests.faults.plan import Fault, FaultPlan
 from tests.invariants import problems
@@ -28,13 +29,22 @@ from tests.service_table.world import (
     frozen,
     frozen_at_once,
 )
+from tests.sim.call_faults import CallFaults
 from tests.sim.loop import VirtualLoop
-from tests.sim.outside import Ending, Outside, deadline, is_quiet, quiet_now
+from tests.sim.outside import (
+    Ending,
+    Outside,
+    deadline,
+    give_twice,
+    is_quiet,
+    quiet_now,
+)
 from tests.sim.service_parts import Opened, service_parts
 
 # How often, on the clock, the world looks whether all is done.
 LOOK_S = 60.0
-# How long launchd waits to start the service again after it stops.
+# How long launchd waits to start the service again after it stops, or
+# after it exits because a store failed.
 RESTART_S = 10.0
 # You type `service resume` this long after safe mode's notice, at the least
 # and at the most, and the service is down only for its restart.
@@ -52,9 +62,15 @@ def run_calm(outside: Outside) -> None:
 def simulate(outside: Outside, plan: FaultPlan) -> None:
     """Run processes, each ended by the plan's next kill or stop, until all is done.
 
-    A kill whose write was passed before its process could reach it, or a
-    stop whose time passed while the service was down, is not met.
+    The plan's faults that a call meets, and its messages given twice, are
+    the world's through every process. A kill whose write was passed
+    before its process could reach it, or a stop whose time passed while
+    the service was down, is not met.
     """
+    outside.faults = CallFaults(plan.faults)
+    for fault in plan.faults:
+        if fault.kind == "twice":
+            give_twice(outside, str(fault.target))
     kills = deque(fault for fault in plan.faults if fault.kind == "kill")
     stops = deque(fault for fault in plan.faults if fault.kind == "stop")
     for _ in range(MOST_PROCESSES):
@@ -69,6 +85,8 @@ def simulate(outside: Outside, plan: FaultPlan) -> None:
             _down(outside, kill.size)
         elif ending == "stopped":
             stops.popleft()
+            _down(outside, RESTART_S)
+        elif ending == "exited":
             _down(outside, RESTART_S)
         elif ending == "resumed":
             assert clear_starts(outside.store) is None
@@ -127,15 +145,21 @@ def run_process(outside: Outside, kill: Fault | None, stop: Fault | None) -> End
     hook = FaultHook(
         outside.passed, kills, die=frozen(loop), die_at_once=frozen_at_once(loop)
     )
-    counter = Counter(hook=hook, hook_at_once=hook.at_once)
+    # The monotonic clock counts the true seconds a store's failure is timed on.
+    counter = Counter(
+        hook=hook,
+        hook_at_once=hook.at_once,
+        fails=lambda call: outside.faults.store_down(call, outside.clock.monotonic()),
+    )
     opened = Opened()
     outside.held.append([])
     parts = service_parts(outside, counter, lambda: not hook.dead, opened)
     endings: list[Ending] = []
     stop_at = stop.at if stop is not None else None
+    code: int | None = None
     try:
-        ended = loop.run_until_complete(_process(outside, parts, stop_at, endings))
-        assert ended == 0, f"the service ended with exit code {ended}"
+        code = loop.run_until_complete(_process(outside, parts, stop_at, endings))
+        assert code in (0, EXIT_STORE), f"the service ended with exit code {code}"
         end_what_is_left(loop)
     except (RuntimeError, Killed):
         # The kill stops the loop before the service's task ends, or ends
@@ -152,8 +176,11 @@ def run_process(outside: Outside, kill: Fault | None, stop: Fault | None) -> End
         loop.close()
     check_unlocked(outside.store)
     # A kill may come during the polite stop of another end, and then the
-    # process died all the same.
-    return "killed" if hook.dead else endings[0]
+    # process died all the same. A store that failed ends the service
+    # before or during a stop.
+    if hook.dead:
+        return "killed"
+    return "exited" if code == EXIT_STORE else endings[0]
 
 
 async def _process(
