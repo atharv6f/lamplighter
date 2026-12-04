@@ -1,5 +1,6 @@
 """Starts each turn of a coding session in its copy, or holds the session back."""
 
+import logging
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import timedelta
@@ -37,6 +38,7 @@ from lamplighter.ports import (
 # How long a session waits after each failed create in a row, as a chat
 # waits after a failed send. The failure after the last ends its rows.
 RETRY_AFTER = (timedelta(minutes=1), timedelta(minutes=5), timedelta(minutes=30))
+_log = logging.getLogger(__name__)
 # A create that fails so will fail the same way however often it is tried.
 _FINAL_KINDS = ("invalid_input", "conflict")
 NO_CODE_SETTINGS = "The settings have no [code] table, so no copy can be made."
@@ -88,8 +90,9 @@ class NoCoding:
 
 @dataclass(frozen=True, slots=True)
 class CodingTurn:
-    """A coding session's next turn in its copy: the spec and ports it runs on."""
+    """A coding session's next turn in its copy: the copy, and the spec and ports."""
 
+    workspace_id: str
     spec: RunSpec
     deps: Deps
 
@@ -161,6 +164,8 @@ class CodingStarts:
     - A closed session takes no more messages: each is used up with no
       run, so none starts a run outside the copy it asked for, and you are
       told of each, as it may be your chat's current session.
+    - `end_processes` ends what a turn's commands left behind its copy's
+      wall. When some may still run, it logs so, and the turn stands.
     - A failure of a store is returned as it is.
     """
 
@@ -238,6 +243,24 @@ class CodingStarts:
             if ended is not None:
                 return ended
         return await self._in_copy(asked)
+
+    async def end_processes(self, turn: CodingTurn) -> None:
+        """End what the turn's commands left behind its copy's wall.
+
+        A command can start a process that quits its process group, which
+        the kill at the command's end does not reach. Between turns no
+        command of the copy runs, so whatever still runs behind its wall
+        was left there. When some may still run, the turn's outcome stands
+        and the failure is logged: the next turn's end tries again, and so
+        does the next start of the service.
+        """
+        if isinstance(self._parts, NoCoding):
+            raise ValueError("a turn in a copy has a workspace")
+        ended = await self._parts.workspace.end_processes(turn.workspace_id)
+        if ended is not None:
+            _log.warning(
+                "Processes left in workspace %s: %s", turn.workspace_id, ended.message
+            )
 
     def after_turn(self, session_id: str, turned: TurnEnd | Waiting | None) -> None:
         """Free the copy of a run that ended, and what waited on it.
@@ -370,7 +393,7 @@ def _turn_in(
     coding = coding_spec(spec, handle, rules, parts.limits, ports.wall)
     # The run saves and marks its copy through the workspace that made it.
     deps = replace(ports.deps, workspace=parts.workspace)
-    return CodingTurn(coding, deps)
+    return CodingTurn(handle.workspace_id, coding, deps)
 
 
 def _has_a_run(view: RunView, rows: Sequence[InboxEntry]) -> bool:

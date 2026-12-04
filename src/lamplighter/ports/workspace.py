@@ -131,7 +131,11 @@ class Workspace(Protocol):
       handle, with `tainted` and `private` as the record has them now,
       when the request is the same. It gives `conflict` when the request
       differs or the record is `discarded`. A create that was killed part
-      way is begun again. Two ids give two folders and two branches.
+      way is begun again, once the processes left behind its wall are
+      ended, as `end_processes` does; while some may still run, it gives
+      `unavailable`. A create that fails ends them before it removes
+      what it made, and leaves that in place while some may still run.
+      Two ids give two folders and two branches.
     - A repository not in the settings, a base that is not a commit of
       your repository's branches (in review mode, of the fetched base
       branch), a head that does not resolve, or a base with no `uv.lock`
@@ -166,6 +170,15 @@ class Workspace(Protocol):
       a record that it was discarded. A `discard` of a discarded record
       finishes any step a kill cut off and gives None, so twice is the
       same as once. A `discard` of an id with no record is `conflict`.
+      It ends the processes left behind the copy's wall first, as
+      `end_processes` does. When some may still run, it removes the copy
+      all the same, out of their reach, and gives `unavailable` with
+      effect `done`; a later `discard` ends them again, and gives None
+      once none is left.
+    - `end_processes` kills every process left behind the copy's wall,
+      as a command can leave one that quits its process group. It gives
+      None once none is left, and for an id whose wall was never up. It
+      gives `unavailable` when some may still run.
     - `mark_tainted` and `mark_private` mark the record. A second call
       does nothing. Neither mark is ever taken off.
     - Each method that writes holds the workspace's lock and, for the
@@ -211,4 +224,8 @@ class Workspace(Protocol):
 
     async def workspaces(self) -> tuple[WorkspaceInfo, ...] | Failure:
         """List every workspace, and every copy no create finished."""
+        ...
+
+    async def end_processes(self, workspace_id: str) -> None | Failure:
+        """Kill every process left behind the copy's wall."""
         ...

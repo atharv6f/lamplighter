@@ -286,6 +286,51 @@ def test_discard_removes_the_folders_and_twice_is_once(workspace: Workspace) -> 
     assert not Path(handle.scratch).exists()
 
 
+def test_a_discard_that_leaves_a_process_running_ends_it_when_run_again(
+    kind: WorkspaceKind,
+) -> None:
+    workspace = kind.workspace
+    handle = made(run(workspace.create(ONE, code_request(), NOW)))
+    kind.leave_undying(ONE)
+    told = failed(run(workspace.discard(ONE)))
+    assert (told.kind, told.effect) == ("unavailable", "done")
+    assert told.message.startswith(f"Workspace {ONE} is discarded, but ")
+    assert not Path(handle.folder).exists()
+    assert not Path(handle.scratch).exists()
+    assert failed(run(workspace.discard(ONE))).effect == "done"
+    kind.let_end(ONE)
+    assert run(workspace.discard(ONE)) is None
+    # Once none is left, nothing is left to end.
+    kind.leave_undying(ONE)
+    assert run(workspace.discard(ONE)) is None
+
+
+def test_processes_of_a_copy_never_made_end_at_once(workspace: Workspace) -> None:
+    assert run(workspace.end_processes(ONE)) is None
+
+
+def test_processes_that_outlive_the_kills_give_unavailable(
+    kind: WorkspaceKind,
+) -> None:
+    made(run(kind.workspace.create(ONE, code_request(), NOW)))
+    kind.leave_undying(ONE)
+    assert failed(run(kind.workspace.end_processes(ONE))).kind == "unavailable"
+
+
+def test_a_create_begun_again_waits_for_the_processes_left_to_end(
+    kind: WorkspaceKind,
+) -> None:
+    left = kind.leave_unfinished(ONE)
+    kind.leave_undying(ONE)
+    assert failed(run(kind.workspace.create(ONE, code_request(), NOW))).kind == (
+        "unavailable"
+    )
+    # Not removed: the new copy would be in reach of what still runs.
+    assert left.is_dir()
+    kind.let_end(ONE)
+    made(run(kind.workspace.create(ONE, code_request(), NOW)))
+
+
 def test_a_discard_of_an_unknown_id_is_a_conflict(workspace: Workspace) -> None:
     assert failed(run(workspace.discard(ONE))).kind == "conflict"
 

@@ -8,10 +8,10 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from lamplighter.adapters import SystemClock
+from lamplighter.adapters import FakeWallProcesses, SystemClock
 from lamplighter.adapters.git_workspace import GitRepo, GitWorkspace
 from lamplighter.adapters.in_memory import InMemoryWorkspace, MadeUpRepo
-from lamplighter.ports import CopyWall, Executor, Workspace
+from lamplighter.ports import CopyWall, Executor, Failure, Workspace
 from tests.direct_executor import DirectExecutor
 from tests.workspace_kit import CODE_RULES
 
@@ -36,11 +36,17 @@ class WorkspaceKind:
     """One adapter, and how to read back each source it copies from.
 
     `source_hash` hashes everything a create could change in a source:
-    for a real repository its files, index and `.git`.
+    for a real repository its files, index and `.git`. `leave_undying`
+    leaves a process behind a copy's wall that no kill ends, and
+    `let_end` lets the next kill end it. `leave_unfinished` leaves the
+    folder of a copy whose create was killed part way, and gives it.
     """
 
     workspace: Workspace
     source_hash: Callable[[str], str]
+    leave_undying: Callable[[str], None]
+    let_end: Callable[[str], None]
+    leave_unfinished: Callable[[str], Path]
 
 
 def _in_memory(root: Path, repos: Mapping[str, MadeUpRepo]) -> WorkspaceKind:
@@ -52,7 +58,28 @@ def _in_memory(root: Path, repos: Mapping[str, MadeUpRepo]) -> WorkspaceKind:
         return digest.hexdigest()
 
     rules = {name: replace(CODE_RULES, repo=name) for name in repos}
-    return WorkspaceKind(InMemoryWorkspace(root, repos, rules), source_hash)
+    workspace = InMemoryWorkspace(root, repos, rules)
+
+    def leave_undying(workspace_id: str) -> None:
+        workspace.end_failure = Failure(
+            kind="unavailable",
+            effect="unknown",
+            message=f"a process behind the wall of {workspace_id} still runs.",
+            source="test",
+        )
+
+    def let_end(_: str) -> None:
+        workspace.end_failure = None
+
+    def leave_unfinished(workspace_id: str) -> Path:
+        folder = root / "copies" / workspace_id
+        folder.mkdir(parents=True)
+        workspace.walls_up.add(workspace_id)
+        return folder
+
+    return WorkspaceKind(
+        workspace, source_hash, leave_undying, let_end, leave_unfinished
+    )
 
 
 def made_up_source(folder: Path, repo: MadeUpRepo) -> None:
@@ -99,8 +126,34 @@ def _git_kind(root: Path, repos: Mapping[str, MadeUpRepo]) -> WorkspaceKind:
     def walls(wall: CopyWall) -> Executor:
         return DirectExecutor(Path(wall.work), SystemClock())
 
-    workspace = GitWorkspace(str(root), settings, GIT, UV, _MADE_UP["PATH"], walls)
-    return WorkspaceKind(workspace, lambda name: tree_hash(sources / name))
+    processes = FakeWallProcesses()
+    workspace = GitWorkspace(
+        str(root), settings, GIT, UV, _MADE_UP["PATH"], walls, processes
+    )
+
+    def leave_undying(workspace_id: str) -> None:
+        marker = str(root / "walls" / workspace_id)
+        processes.start(marker)
+        processes.undying.add(marker)
+
+    def let_end(workspace_id: str) -> None:
+        processes.undying.discard(str(root / "walls" / workspace_id))
+
+    def leave_unfinished(workspace_id: str) -> Path:
+        folder = root / "copies" / workspace_id
+        folder.mkdir(parents=True)
+        # The marker is made before the copy's first command.
+        (root / "walls").mkdir(exist_ok=True)
+        (root / "walls" / workspace_id).touch()
+        return folder
+
+    return WorkspaceKind(
+        workspace,
+        lambda name: tree_hash(sources / name),
+        leave_undying,
+        let_end,
+        leave_unfinished,
+    )
 
 
 KINDS: dict[str, Callable[[Path, Mapping[str, MadeUpRepo]], WorkspaceKind]] = {

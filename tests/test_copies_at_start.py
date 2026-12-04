@@ -12,7 +12,12 @@ from lamplighter.adapters.in_memory import InMemoryWorkspace
 from lamplighter.adapters.socket_terminal import SOCKET_FILE
 from lamplighter.app.code_commands import start_coding
 from lamplighter.app.coding_parts import CodingBuild
-from lamplighter.app.copies_at_start import UNUSED, finish_discards, log_unused
+from lamplighter.app.copies_at_start import (
+    UNUSED,
+    end_left_processes,
+    finish_discards,
+    log_unused,
+)
 from lamplighter.app.service import run_service
 from lamplighter.app.socket_client import ask_status
 from lamplighter.core.status_text import NOT_COUNTED_LINE, SAFE_LINE
@@ -71,6 +76,30 @@ def test_a_discard_a_kill_cut_off_is_finished(tmp_path: Path) -> None:
     # A ready copy is left as it was.
     assert (tmp_path / "copies" / TWO).is_dir()
     assert [info.state for info in listed(workspace)] == ["discarded", "ready"]
+
+
+def test_the_processes_of_each_copy_not_discarded_are_ended(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    workspace = made_copies(tmp_path, ONE, TWO, THREE)
+    workspace.end_failure = Failure(
+        kind="unavailable", effect="unknown", message="One still ran.", source="test"
+    )
+    # Its wall stays up, for the start's run of its discard to end again.
+    discarded = asyncio.run(workspace.discard(TWO))
+    assert isinstance(discarded, Failure)
+    (tmp_path / "copies" / "w-left").mkdir()
+    workspace.walls_up.add("w-left")
+    workspace.processes_ended.clear()
+    with caplog.at_level(logging.WARNING):
+        asyncio.run(end_left_processes(workspace, listed(workspace)))
+    # A copy no create finished is ended too; a discarded one is its
+    # discard's to end.
+    assert workspace.processes_ended == [ONE, THREE, "w-left"]
+    assert caplog.messages == [
+        f"Processes left in workspace {name}: One still ran."
+        for name in (ONE, THREE, "w-left")
+    ]
 
 
 class UndiscardableWorkspace(InMemoryWorkspace):
@@ -210,6 +239,9 @@ def test_the_service_cleans_up_and_counts_the_copies_as_it_starts(
     ) in status.splitlines()
     assert UNUSED.format(workspace_id=ONE, repo="shop") in caplog.messages
     assert not (copies / "copies" / TWO).exists()
+    # The ready copy's processes were ended as the service started.
+    assert isinstance(workspace, InMemoryWorkspace)
+    assert ONE in workspace.processes_ended
 
 
 def test_a_copy_a_run_a_kill_left_open_holds_is_not_counted(

@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 
-from lamplighter.adapters import SystemClock
+from lamplighter.adapters import FakeWallProcesses, SystemClock
 from lamplighter.adapters.git_workspace import GitRepo, GitWorkspace
 from lamplighter.adapters.git_workspace.uv_env import (
     exclude_lines,
@@ -140,6 +140,7 @@ class UvShop:
         self.root = tmp_path / "workspaces"
         self.ran: list[tuple[CopyWall, Command]] = []
         settings = {"shop": GitRepo("shop", str(source), "main", UV_RULES)}
+        self.processes = FakeWallProcesses()
         self.workspace = GitWorkspace(
             str(self.root),
             settings,
@@ -147,6 +148,7 @@ class UvShop:
             uv or str(program),
             PATH,
             lambda wall: RecordingWall(wall, self.ran),
+            self.processes,
         )
 
     def calls(self) -> list[dict[str, Any]]:
@@ -276,6 +278,42 @@ def test_a_failed_sync_makes_the_create_unavailable_and_leaves_no_copy(
     assert found.detail == {"output": "a made-up uv failure"}
     assert not (shop.root / "copies" / TWO).exists()
     assert not (shop.root / "scratch" / TWO).exists()
+
+
+def test_a_failed_sync_ends_what_it_left_before_the_copy_goes(
+    shop: UvShop,
+) -> None:
+    made(run(shop.workspace.create(ONE, code_request(), NOW)))
+    marker = str(shop.root / "walls" / TWO)
+    shop.processes.start(marker)
+    Path(f"{shop.fail}-sync").touch()
+    failed(run(shop.workspace.create(TWO, code_request(), NOW)))
+    assert marker not in shop.processes.running
+    assert not (shop.root / "copies" / TWO).exists()
+
+
+def test_a_failed_sync_that_leaves_a_process_running_keeps_the_copy(
+    shop: UvShop,
+) -> None:
+    made(run(shop.workspace.create(ONE, code_request(), NOW)))
+    marker = str(shop.root / "walls" / TWO)
+    shop.processes.start(marker)
+    shop.processes.undying.add(marker)
+    Path(f"{shop.fail}-sync").touch()
+    found = failed(run(shop.workspace.create(TWO, code_request(), NOW)))
+    assert found.detail == {"output": "a made-up uv failure"}
+    assert found.message.endswith(
+        f"Processes behind the wall of {marker} are still running."
+    )
+    # Kept, so the next create ends them again before it removes it.
+    assert (shop.root / "copies" / TWO).is_dir()
+    assert os.path.lexists(marker)
+    Path(f"{shop.fail}-sync").unlink()
+    assert failed(run(shop.workspace.create(TWO, code_request(), NOW))).kind == (
+        "unavailable"
+    )
+    shop.processes.undying.discard(marker)
+    made(run(shop.workspace.create(TWO, code_request(), NOW)))
 
 
 def made_up_wheel(folder: Path) -> None:

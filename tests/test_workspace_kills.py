@@ -42,7 +42,7 @@ from typing import Any
 
 import pytest
 
-from lamplighter.adapters import SystemClock, git_workspace
+from lamplighter.adapters import FakeWallProcesses, SystemClock, git_workspace
 from lamplighter.adapters.git_workspace import GitRepo, GitWorkspace
 from lamplighter.adapters.in_memory import MadeUpRepo
 from lamplighter.ports import CopyWall, Executor, Failure, Snapshot, TestRules
@@ -148,7 +148,15 @@ class Shop:
     def process(self) -> GitWorkspace:
         """Give a new process's workspace on the same folders."""
         repo = GitRepo("shop", str(self.source), "main", self.rules)
-        return GitWorkspace(str(self.root), {"shop": repo}, GIT, self.uv, PATH, _walls)
+        return GitWorkspace(
+            str(self.root),
+            {"shop": repo},
+            GIT,
+            self.uv,
+            PATH,
+            _walls,
+            FakeWallProcesses(),
+        )
 
     @property
     def copy(self) -> Path:

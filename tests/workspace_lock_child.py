@@ -17,7 +17,7 @@ import sys
 import time
 from pathlib import Path
 
-from lamplighter.adapters import SystemClock
+from lamplighter.adapters import FakeWallProcesses, SystemClock
 from lamplighter.adapters.git_workspace import GitRepo, GitWorkspace
 from lamplighter.ports import CopyWall, Executor, Failure, Snapshot
 from tests.contract.workspaces import GIT, UV
@@ -29,7 +29,9 @@ def workspace(root: str, source: str) -> GitWorkspace:
     """Give the workspace over the shop at `source`, as the test makes it."""
     repo = GitRepo("shop", source, "main", CODE_RULES)
     path = os.environ.get("PATH", "/usr/bin:/bin")
-    return GitWorkspace(root, {"shop": repo}, GIT, UV, path, _walls)
+    return GitWorkspace(
+        root, {"shop": repo}, GIT, UV, path, _walls, FakeWallProcesses()
+    )
 
 
 def _walls(wall: CopyWall) -> Executor:

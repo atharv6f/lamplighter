@@ -87,6 +87,12 @@ class InMemoryWorkspace:
         self._repos = repos
         self._rules = rules
         self._records: dict[str, _Record] = {}
+        # The ids whose wall is up, each id whose processes were ended, and
+        # what the next end gives, so a test can see the ends and make one
+        # fail.
+        self.walls_up: set[str] = set()
+        self.processes_ended: list[str] = []
+        self.end_failure: Failure | None = None
         self._commits: dict[str, _Files] = {}
         for repo in repos.values():
             for files in repo.branches.values():
@@ -111,6 +117,12 @@ class InMemoryWorkspace:
         if base is None or head is None:
             return _invalid("The base or the head is not a commit of the repository.")
         folder, scratch = self._folders(workspace_id)
+        # A copy a create left unfinished: the new copy would take in what
+        # its commands left running.
+        ended = await self.end_processes(workspace_id)
+        if ended is not None:
+            return ended
+        self.walls_up.add(workspace_id)
         for place in (folder, scratch):
             shutil.rmtree(place, ignore_errors=True)
         _write_files(folder, self._commits[head])
@@ -189,10 +201,20 @@ class InMemoryWorkspace:
         record = self._records.get(workspace_id)
         if record is None:
             return _conflict(f"Workspace {workspace_id} was not made by the harness.")
+        ended = await self.end_processes(workspace_id)
         record.discarded = True
         for place in self._folders(workspace_id):
             shutil.rmtree(place, ignore_errors=True)
-        return None
+        if ended is None:
+            # As the git adapter takes its wall's files away once none is
+            # left, so a later discard ends nothing.
+            self.walls_up.discard(workspace_id)
+            return None
+        return replace(
+            ended,
+            effect="done",
+            message=f"Workspace {workspace_id} is discarded, but {ended.message}",
+        )
 
     async def mark_tainted(self, workspace_id: str) -> None | Failure:
         """Mark the workspace as read by a run that read text from outside."""
@@ -209,6 +231,13 @@ class InMemoryWorkspace:
             return _conflict(f"Workspace {workspace_id} was not made by the harness.")
         record.private = True
         return None
+
+    async def end_processes(self, workspace_id: str) -> None | Failure:
+        """Note the end, and give `end_failure`: a made-up copy runs nothing."""
+        if workspace_id not in self.walls_up:
+            return None
+        self.processes_ended.append(workspace_id)
+        return self.end_failure
 
     async def workspaces(self) -> tuple[WorkspaceInfo, ...] | Failure:
         """List every workspace, and every copy folder that has no record."""

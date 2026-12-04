@@ -40,6 +40,7 @@ from lamplighter.ports import (
     Snapshot,
     TestRules,
     TreeEntry,
+    WallProcesses,
     WorkspaceHandle,
     WorkspaceInfo,
     WorkspaceRequest,
@@ -128,8 +129,12 @@ class GitWorkspace:
         uv: str,
         path: str,
         walls: Callable[[CopyWall], Executor],
+        processes: WallProcesses,
     ) -> None:
-        """Keep copies under `root`, running `git` and `uv` with `path` as PATH."""
+        """Keep copies under `root`, running `git` and `uv` with `path` as PATH.
+
+        `processes` ends what a command left behind a copy's wall.
+        """
         self._root = Path(root)
         self._repos = repos
         self._git_program = git
@@ -137,6 +142,7 @@ class GitWorkspace:
         self._path = path
         self._git = StageGit(git, str(self._root / "home-git"), path)
         self._walls = walls
+        self._processes = processes
         self._executors: dict[str, Executor] = {}
 
     async def create(
@@ -156,7 +162,12 @@ class GitWorkspace:
                 if found.request != request:
                     return _conflict(f"Workspace {workspace_id} has another request.")
                 return self._still_fits(found)
-            # A folder with no record was never handed out.
+            # A folder with no record was never handed out. What its
+            # commands left goes first: the new copy's wall has the same
+            # marker and folders, so it would take them in.
+            left = await self._end_left(workspace_id)
+            if left is not None:
+                return left
             removed = self._remove_folders(workspace_id)
             if removed is not None:
                 return removed
@@ -262,14 +273,39 @@ class GitWorkspace:
             if record.state == "ready":
                 self._write(replace(record, state="discarded"))
             elif not os.path.lexists(self._marker(workspace_id)):
-                # The wall's marker goes last, once the gc is done, so with
-                # no marker there is nothing more to do. The service asks
-                # again for every discarded copy at each start.
+                # The wall's marker goes last, once the gc is done and no
+                # process is left, so with no marker there is nothing more
+                # to do. The service asks again for every discarded copy at
+                # each start.
                 return None
             executor = self._executors.pop(workspace_id, None)
             if executor is not None:
                 executor.kill_all()
-            return await self._finish_discard(record)
+            # Before the copy goes, so nothing left behind writes in it as
+            # it is removed. The copy is removed all the same when some may
+            # still run, since its folders move out of the wall's reach.
+            left = await self._end_left(workspace_id)
+            finished = await self._finish_discard(record)
+            if finished is not None:
+                return finished
+            if left is not None:
+                # The wall's files stay, so the next discard, as each start
+                # of the service runs one, ends them again.
+                told = f"Workspace {workspace_id} is discarded, but {left.message}"
+                return replace(left, effect="done", message=told)
+            # Last, so a marker left means a step a kill, a failure or a
+            # process still running cut off.
+            self._remove_wall_files(workspace_id)
+            return None
+
+    async def end_processes(self, workspace_id: str) -> None | Failure:
+        """Kill every process left behind the copy's wall."""
+        if not os.path.lexists(self._marker(workspace_id)):
+            return None
+        # Under the lock, so a discard does not take the wall's files away
+        # while the kills look for the processes by them.
+        async with held(self._lock_of(workspace_id)):
+            return await self._end_left(workspace_id)
 
     async def mark_tainted(self, workspace_id: str) -> None | Failure:
         """Mark the workspace as read by a run that read text from outside."""
@@ -327,10 +363,7 @@ class GitWorkspace:
             stamp = uv_env.stamp_of(inputs)
             made = await self._make_env(workspace_id, repo, base, frozen, stamp)
         if isinstance(made, Failure):
-            # A folder left here shows as unfinished, and the next create
-            # removes it again before it starts.
-            self._remove_folders(workspace_id)
-            return made
+            return await self._undo_create(workspace_id, made)
         handle = WorkspaceHandle(
             workspace_id=workspace_id,
             repo=repo.name,
@@ -881,9 +914,28 @@ class GitWorkspace:
             cleaned = await self._run(stage, "gc", "--quiet")
         if isinstance(cleaned, Failure):
             return cleaned
-        # Last, so a marker left means a step a kill or a failure cut off.
-        self._remove_wall_files(workspace_id)
         return None
+
+    async def _undo_create(self, workspace_id: str, made: Failure) -> Failure:
+        """Remove what a create that failed made, once its processes are ended.
+
+        The folders left show as unfinished, and the next create removes
+        them before it starts. While processes may still run, they stay,
+        so that create, and each start of the service, ends them again.
+        """
+        left = await self._end_left(workspace_id)
+        if left is not None:
+            return replace(made, message=f"{made.message} {left.message}")
+        self._remove_folders(workspace_id)
+        return made
+
+    async def _end_left(self, workspace_id: str) -> None | Failure:
+        marker = self._marker(workspace_id)
+        # The marker is made before the wall's first command, so with no
+        # marker no wall was ever up, or a discard took it down.
+        if not os.path.lexists(marker):
+            return None
+        return await self._processes.end(marker)
 
     async def _mark(
         self, workspace_id: str, marked: Callable[[_Record], _Record]

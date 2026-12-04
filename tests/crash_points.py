@@ -82,16 +82,19 @@ WRITES: tuple[Write, ...] = (
     # service offers a sub-run yet.
     Write("ChildTools", "open", "children", on_service_path=False),
     Write("ChildTools", "close", "children", on_service_path=False),
-    # A copy of a repository and its saves. No caller of the service makes
-    # a workspace yet.
-    Write("Workspace", "create", "workspace", on_service_path=False),
-    Write("Workspace", "diff", "workspace", on_service_path=False),
+    # A copy of a repository and its saves, which the service's coding lane
+    # makes, saves, marks and discards. Nothing in the service exports one
+    # yet.
+    Write("Workspace", "create", "workspace"),
+    Write("Workspace", "diff", "workspace"),
     Write("Workspace", "export", "workspace", on_service_path=False),
-    Write("Workspace", "discard", "workspace", on_service_path=False),
-    Write("Workspace", "mark_tainted", "workspace", on_service_path=False),
-    Write("Workspace", "mark_private", "workspace", on_service_path=False),
+    Write("Workspace", "discard", "workspace"),
+    Write("Workspace", "mark_tainted", "workspace"),
+    Write("Workspace", "mark_private", "workspace"),
+    Write("Workspace", "end_processes", "workspace"),
     # It kills processes, so a kill part way leaves some of them running.
-    Write("WallProcesses", "end", "wall_processes", on_service_path=False),
+    # The service ends them after each coding turn and at each start.
+    Write("WallProcesses", "end", "wall_processes"),
     # Each may refresh a sign-in and save the new tokens. The service asks
     # for a token at each connector call, and a job's start for a fresh one.
     Write("CredentialBroker", "token", "broker"),

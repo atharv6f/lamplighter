@@ -79,7 +79,12 @@ from lamplighter.adapters.redacting import (
     scrubbing_excepthook,
 )
 from lamplighter.adapters.script_check import CheckWall, ScriptCheck
-from lamplighter.adapters.seatbelt import CodingWall, SeatbeltExecutor, server_wall
+from lamplighter.adapters.seatbelt import (
+    CodingWall,
+    SeatbeltExecutor,
+    SeatbeltWallProcesses,
+    server_wall,
+)
 from lamplighter.adapters.socket_terminal import (
     MAX_LINE_BYTES,
     SOCKET_FILE,
@@ -1402,7 +1407,15 @@ def code_workspace(config: Config, code: CodeSettings, clock: Clock) -> GitWorks
     def walls(wall: CopyWall) -> Executor:
         return copy_executor(config, clock, wall)
 
-    return GitWorkspace(code.dir, repos, code.git, code.uv, copy_path(code), walls)
+    return GitWorkspace(
+        code.dir,
+        repos,
+        code.git,
+        code.uv,
+        copy_path(code),
+        walls,
+        SeatbeltWallProcesses(clock),
+    )
 
 
 def copy_path(code: CodeSettings) -> str:

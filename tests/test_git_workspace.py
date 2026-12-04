@@ -5,6 +5,7 @@ are and lets a test act after each one, as a process the agent left
 running could.
 """
 
+import fcntl
 import json
 import os
 import shutil
@@ -16,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from lamplighter.adapters import SystemClock
+from lamplighter.adapters import FakeWallProcesses, SystemClock
 from lamplighter.adapters.git_workspace import GitRepo, GitWorkspace, workspace
 from lamplighter.ports import (
     Command,
@@ -26,6 +27,7 @@ from lamplighter.ports import (
     JsonObject,
     Snapshot,
     TestRules,
+    WallProcesses,
 )
 from tests.contract.workspaces import GIT, UV, made_up_source
 from tests.direct_executor import DirectExecutor
@@ -46,6 +48,7 @@ from tests.workspace_kit import (
 )
 
 ONE = "w" + "1" * 16
+TWO = "w" + "2" * 16
 PATH = os.environ.get("PATH", "/usr/bin:/bin")
 
 
@@ -82,14 +85,17 @@ class Shop:
         self.made_walls: list[AfterEachCommand] = []
         self.after: Callable[[CopyWall], None] = lambda _: None
         repo = GitRepo("shop", str(self.source), "main", CODE_RULES)
+        self.processes: WallProcesses = FakeWallProcesses()
         self.workspace = GitWorkspace(
-            str(self.root), {"shop": repo}, GIT, UV, PATH, self._wall
+            str(self.root), {"shop": repo}, GIT, UV, PATH, self._wall, self.processes
         )
 
     def reopened(self, rules: TestRules) -> GitWorkspace:
         """Give a workspace on the same root, as after a restart, under `rules`."""
         repo = GitRepo("shop", str(self.source), "main", rules)
-        return GitWorkspace(str(self.root), {"shop": repo}, GIT, UV, PATH, self._wall)
+        return GitWorkspace(
+            str(self.root), {"shop": repo}, GIT, UV, PATH, self._wall, self.processes
+        )
 
     def _wall(self, wall: CopyWall) -> AfterEachCommand:
         self.walls.append(wall)
@@ -604,6 +610,7 @@ def test_a_second_discard_runs_no_git_once_nothing_is_left(shop: Shop) -> None:
         UV,
         PATH,
         lambda wall: AfterEachCommand(wall, lambda _: None),
+        FakeWallProcesses(),
     )
     assert run(failing.discard(ONE)) is None
 
@@ -637,6 +644,7 @@ def test_a_gc_that_failed_is_run_again_by_the_next_discard(
         UV,
         PATH,
         lambda wall: AfterEachCommand(wall, lambda _: None),
+        FakeWallProcesses(),
     )
     found = failed(run(failing.discard(ONE)))
     assert found.kind == "unavailable"
@@ -763,3 +771,67 @@ def test_a_record_keeps_the_frozen_set_and_the_rules_beside_the_handle(
     assert "frozen" not in record["handle"]
     assert record["frozen"] == [[rule.how, rule.path] for rule in handle.frozen]
     assert record["rules"]["protected"] == list(CODE_RULES.protected)
+
+
+class WatchedEnds:
+    """Notes each end of a wall's processes: was the copy there, and its lock held."""
+
+    def __init__(self, copy: Path, lock: Path) -> None:
+        self.copy = copy
+        self.lock = lock
+        self.seen: list[tuple[str, bool]] = []
+        self.locked: list[bool] = []
+
+    async def end(self, marker: str) -> None | Failure:
+        self.seen.append((marker, self.copy.exists()))
+        self.locked.append(_is_locked(self.lock))
+        return None
+
+
+def _is_locked(path: Path) -> bool:
+    with path.open("a") as file:
+        try:
+            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+        fcntl.flock(file, fcntl.LOCK_UN)
+        return False
+
+
+def test_a_discard_ends_the_wall_s_processes_before_the_copy_goes(shop: Shop) -> None:
+    handle = made(run(shop.workspace.create(ONE, code_request(), NOW)))
+    watched = WatchedEnds(Path(handle.folder), shop.root / "records" / f"{ONE}.lock")
+    shop.processes = watched
+    assert run(shop.reopened(CODE_RULES).discard(ONE)) is None
+    assert watched.seen == [(str(shop.root / "walls" / ONE), True)]
+
+
+def test_ending_a_copy_s_processes_holds_its_lock(shop: Shop) -> None:
+    handle = made(run(shop.workspace.create(ONE, code_request(), NOW)))
+    watched = WatchedEnds(Path(handle.folder), shop.root / "records" / f"{ONE}.lock")
+    shop.processes = watched
+    assert run(shop.reopened(CODE_RULES).end_processes(ONE)) is None
+    # So a discard cannot take the wall's files away under the kills.
+    assert watched.locked == [True]
+
+
+def test_a_copy_never_made_has_no_processes_to_look_for(shop: Shop) -> None:
+    made(run(shop.workspace.create(ONE, code_request(), NOW)))
+    watched = WatchedEnds(shop.root / "copies" / TWO, shop.root / "records" / "x")
+    shop.processes = watched
+    assert run(shop.reopened(CODE_RULES).end_processes(TWO)) is None
+    assert watched.seen == []
+    # Nor a lock file for an id no create named.
+    assert not (shop.root / "records" / f"{TWO}.lock").exists()
+
+
+def test_ending_a_copy_s_processes_ends_them_by_its_marker(shop: Shop) -> None:
+    made(run(shop.workspace.create(ONE, code_request(), NOW)))
+    made(run(shop.workspace.create(TWO, code_request(), NOW)))
+    fake = FakeWallProcesses()
+    shop.processes = fake
+    one, two = (str(shop.root / "walls" / name) for name in (ONE, TWO))
+    fake.start(one)
+    fake.start(two)
+    assert run(shop.reopened(CODE_RULES).end_processes(ONE)) is None
+    assert fake.running == {two: 1}

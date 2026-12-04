@@ -33,7 +33,11 @@ from lamplighter.app.chat import (
 from lamplighter.app.child_tools import ChildToolsMap
 from lamplighter.app.coding_parts import CodingBuild, CopyTooling, CopyToolings
 from lamplighter.app.config import Config, Place
-from lamplighter.app.copies_at_start import finish_discards, log_unused
+from lamplighter.app.copies_at_start import (
+    end_left_processes,
+    finish_discards,
+    log_unused,
+)
 from lamplighter.app.health_watch import HealthWatch
 from lamplighter.app.heartbeat_file import last_alive
 from lamplighter.app.heartbeat_watch import HeartbeatWatch
@@ -506,6 +510,7 @@ class _Service:
         if isinstance(infos, Failure):
             _log.warning("The workspaces could not be read at start: %s", infos.message)
             return None
+        await end_left_processes(coding.workspace, infos)
         await finish_discards(coding.workspace, infos)
         return log_unused(infos, workers.holders())
 

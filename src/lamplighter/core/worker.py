@@ -469,6 +469,8 @@ class Worker:
             return name
         progress = None if spec.private else self._progress_channel(session_id, name)
         turned = await self._turn_shown(session_id, spec, deps, name, progress)
+        if coding is not None:
+            await self._coding.end_processes(coding)
         if not isinstance(turned, Failure):
             # A turn finishes a pending undo before anything else.
             self._undoing.discard(session_id)

@@ -2,6 +2,7 @@
 
 import asyncio
 import dataclasses
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -82,7 +83,7 @@ from tests.sub_run_kit import (
     Children,
     by_run,
 )
-from tests.test_run_turn import FailingOutbox
+from tests.test_run_turn import FailingLog, FailingOutbox
 from tests.test_service_worker import ASKING, AT_1, AT_2, AT_3, chat
 from tests.test_service_worker import Service as ChatService
 from tests.waiting_clock import JumpingClock
@@ -293,6 +294,68 @@ def test_a_session_that_asks_for_no_copy_runs_as_before(tmp_path: Path) -> None:
     assert [out.text for out in made.phone.sent] == [passed("Done.")]
     assert shown.asked == []
     assert _listed(workspace) == ()
+    assert workspace.processes_ended == []
+
+
+def test_each_turn_in_a_copy_ends_what_it_left_behind_the_wall(
+    tmp_path: Path,
+) -> None:
+    made, workspace, _, _ = coding_service(tmp_path)
+
+    async def scenario() -> None:
+        await made.say(coding_chat("n1", "sess-a"))
+        await made.work_until(lambda: bool(made.phone.sent))
+        assert workspace.processes_ended == [ONE]
+        await made.say(coding_chat("n2", "sess-a", AT_2))
+        await made.work_until(lambda: len(made.phone.sent) == 2)
+
+    asyncio.run(scenario())
+    assert workspace.processes_ended == [ONE, ONE]
+
+
+class BrokenLog(FailingLog):
+    """A log every append of which fails, so every turn on it fails."""
+
+    async def append(
+        self, session_id: str, events: Sequence[NewEvent], expected_seq: int
+    ) -> int | Failure:
+        self.appends += 1
+        return self.failure
+
+
+def test_a_turn_in_a_copy_that_fails_still_ends_what_it_left(
+    tmp_path: Path,
+) -> None:
+    made, workspace, shown, _ = coding_service(tmp_path)
+    log = BrokenLog(shown.deps.log, failing=0)
+    shown.deps = dataclasses.replace(shown.deps, log=log)
+
+    async def scenario() -> None:
+        await made.say(coding_chat("n1", "sess-a"))
+        await made.work_until(lambda: bool(workspace.processes_ended))
+
+    asyncio.run(scenario())
+    assert log.appends >= 1
+    assert workspace.processes_ended[0] == ONE
+
+
+def test_processes_that_outlive_a_turn_are_logged_and_the_turn_stands(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    made, workspace, _, _ = coding_service(tmp_path)
+    workspace.end_failure = Failure(
+        kind="unavailable", effect="unknown", message="One still ran.", source="test"
+    )
+
+    async def scenario() -> None:
+        await made.say(coding_chat("n1", "sess-a"))
+        await made.work_until(lambda: bool(made.phone.sent))
+
+    asyncio.run(scenario())
+    assert [out.text for out in made.phone.sent] == [
+        passed_in_copy("Done in the copy.", ONE)
+    ]
+    assert f"Processes left in workspace {ONE}: One still ran." in caplog.text
 
 
 def test_a_copy_an_open_run_holds_waits_until_that_run_ends(tmp_path: Path) -> None:
