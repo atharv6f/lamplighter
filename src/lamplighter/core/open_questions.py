@@ -8,8 +8,10 @@ class OpenQuestions:
     """What the worker knows to be open, for the routing and for showing again.
 
     A session waits on one question at a time, so putting one replaces the
-    one before. Only a question with its `approval` can be answered by a
-    typed code, so only those are given to the routing.
+    one before. A session that waits on its child's question has it kept
+    under its own id, since it is the session you talk to. Only a question
+    with its `approval` can be answered by a typed code, so only those are
+    given to the routing.
     """
 
     __slots__ = ("_open",)
@@ -34,7 +36,7 @@ class OpenQuestions:
     def for_routing(self) -> tuple[OpenQuestion, ...]:
         """Give each open question that has its approval, in session order."""
         return tuple(
-            OpenQuestion(channel, session_id, question.approval)
-            for session_id, (channel, question) in sorted(self._open.items())
+            OpenQuestion(channel, question.session_id, question.approval, root)
+            for root, (channel, question) in sorted(self._open.items())
             if question.approval is not None
         )

@@ -14,13 +14,16 @@ class ApprovalAsk:
     """What a channel needs to show a question as buttons.
 
     `code_reason` is set for a question that only its code answers, and
-    says why. `expires_at` is in the saved time form.
+    says why. `expires_at` is in the saved time form. `message_sets_aside`
+    is False for a sub-run's child's question, which a message to your
+    session does not set aside.
     """
 
     approval_id: str
     summary: str
     code_reason: CodeReason | None
     expires_at: str
+    message_sets_aside: bool = True
 
     @property
     def needs_code(self) -> bool:

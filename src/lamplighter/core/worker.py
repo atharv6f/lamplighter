@@ -9,6 +9,8 @@ from zoneinfo import ZoneInfo
 from lamplighter.core.approval_step import Waiting
 from lamplighter.core.chat_session import Wake
 from lamplighter.core.job_sessions import JobSessions
+from lamplighter.core.next_move import is_stop
+from lamplighter.core.not_taken import late_notice
 from lamplighter.core.open_questions import OpenQuestions
 from lamplighter.core.progress_text import finished_line, open_run_id, working_line
 from lamplighter.core.recovery import unfinished_work
@@ -23,6 +25,7 @@ from lamplighter.core.run_view import view_of
 from lamplighter.core.sender import Sender
 from lamplighter.core.session_channels import SessionChannels
 from lamplighter.core.session_privacy import session_is_private
+from lamplighter.core.session_roots import SessionRoots
 from lamplighter.core.worker_queue import (
     SHADOW,
     UNDO,
@@ -100,6 +103,12 @@ class Worker:
       the next pick, so its run ends then and not when its question closes.
     - A session whose undo a kill cut off is carried on before any other,
       so its undo is finished first.
+    - A sub-run's child is never carried on by itself: its rows and its
+      open run make its root ready, whose pass carries it. A root that
+      waits on its child's question is woken only by a row for that child
+      or a stop, so a message to it waits for the child without the root
+      being carried on again and again. A child's row that is left when
+      its root's turn is over answers nothing, and is used up.
     - A shadow session is carried on after every other, and never before
       its job's session has started. It shows no progress
       and settles nothing, and your /stop on its job's channel reaches it.
@@ -123,6 +132,9 @@ class Worker:
         self._due: dict[str, str] = {}
         # The sessions found at the start with an undo not finished.
         self._undoing: set[str] = set()
+        # The child whose question each parked root waits on.
+        self._child_asking: dict[str, str] = {}
+        self._roots = SessionRoots(parts.deps.log)
         # The occurrence each shadow session seen rehearses, by session.
         self._rehearsing: dict[str, str] = {}
         # The stored config of each parked session's run, by session.
@@ -143,25 +155,42 @@ class Worker:
             return work
         now = utc_text(self._parts.deps.clock.now())
         for open_ in work.sessions:
-            session_id = open_.session.session_id
-            # A job's brief is no longer pending, so its due time is read
-            # from its row, which places it after every other session.
-            job = await self._parts.jobs.row_of(session_id)
-            if isinstance(job, Failure):
-                return job
-            if job is not None:
-                self._due[session_id] = job.due_at
-            rehearsed = await self._rehearsed(session_id)
-            if isinstance(rehearsed, Failure):
-                return rehearsed
-            undoing = await self._undo_pending(session_id)
-            if isinstance(undoing, Failure):
-                return undoing
-            if undoing:
-                self._undoing.add(session_id)
-            self._parts.ready.mark_ready(session_id, now)
+            failed = await self._mark_open(open_.session.session_id, now)
+            if failed is not None:
+                return failed
         for effect in work.other_effects:
-            self._parts.ready.mark_ready(effect.action.session_id, now)
+            root = await self._roots.root_of(effect.action.session_id)
+            if isinstance(root, Failure):
+                return root
+            self._parts.ready.mark_ready(root, now)
+        return None
+
+    async def _mark_open(self, session_id: str, now: str) -> Failure | None:
+        # Makes ready a session with a run or an undo open, or its root.
+        root = await self._roots.root_of(session_id)
+        if isinstance(root, Failure):
+            return root
+        if root != session_id:
+            # A child's open run is carried by its root's pass, and the
+            # root has its own run open, which places it.
+            self._parts.ready.mark_ready(root, now)
+            return None
+        # A job's brief is no longer pending, so its due time is read from
+        # its row, which places it after every other session.
+        job = await self._parts.jobs.row_of(session_id)
+        if isinstance(job, Failure):
+            return job
+        if job is not None:
+            self._due[session_id] = job.due_at
+        rehearsed = await self._rehearsed(session_id)
+        if isinstance(rehearsed, Failure):
+            return rehearsed
+        undoing = await self._undo_pending(session_id)
+        if isinstance(undoing, Failure):
+            return undoing
+        if undoing:
+            self._undoing.add(session_id)
+        self._parts.ready.mark_ready(session_id, now)
         return None
 
     async def between_turns[T](self, work: Callable[[], Awaitable[T]]) -> T:
@@ -218,15 +247,20 @@ class Worker:
             return pending
         rows: dict[str, list[Inbound]] = {}
         for entry in pending:
-            session_id = entry.inbound.conversation
-            rows.setdefault(session_id, []).append(entry.inbound)
-            if entry.inbound.channel == JOBS_CHANNEL:
+            inbound = entry.inbound
+            session_id = await self._roots.root_of_row(inbound)
+            if isinstance(session_id, Failure):
+                return session_id
+            rows.setdefault(session_id, []).append(inbound)
+            if inbound.channel == JOBS_CHANNEL:
                 # A brief is sent at its occurrence's due time.
-                self._due[session_id] = entry.inbound.sent_at
-            elif entry.inbound.channel == SHADOW_CHANNEL:
-                self._rehearsing[session_id] = entry.inbound.native_id
-            # A pending row is work for its session, even a parked one.
-            ready.mark_ready(session_id, now)
+                self._due[session_id] = inbound.sent_at
+            elif inbound.channel == SHADOW_CHANNEL:
+                self._rehearsing[session_id] = inbound.native_id
+            # A pending row is work for its session, even a parked one,
+            # but for one that waits on its child.
+            if self._wakes(session_id, inbound):
+                ready.mark_ready(session_id, now)
         held = await self._hold_early_rehearsals(rows)
         if held is not None:
             return held
@@ -236,6 +270,10 @@ class Worker:
             )
         )
         return None if found is None else (found, rows.get(found, ()))
+
+    def _wakes(self, root: str, inbound: Inbound) -> bool:
+        child = self._child_asking.get(root)
+        return child is None or inbound.conversation == child or is_stop(inbound)
 
     async def _hold_early_rehearsals(
         self, rows: Mapping[str, Sequence[Inbound]]
@@ -397,6 +435,11 @@ class Worker:
             _log.error("Session %s failed: %s", session_id[:8], turned.kind)
             return turned
         parts.sender.wake.wake()
+        asking = None if not isinstance(turned, Waiting) else turned.question.session_id
+        self._child_asking.pop(session_id, None)
+        used = await self._use_up_children_rows(session_id, asking)
+        if used is not None:
+            return used
         if isinstance(turned, Waiting):
             return await self._park(session_id, turned)
         parts.questions.remove(session_id)
@@ -405,9 +448,46 @@ class Worker:
         parts.ready.drop(session_id)
         return None
 
+    async def _use_up_children_rows(
+        self, root: str, asking: str | None
+    ) -> Failure | None:
+        # Once its root's turn is over, a child's row answers nothing, but
+        # the row of the child whose question is open may be its answer.
+        # Your answer is told so under the root before it is used up: a
+        # kill between the two puts the same notice again, which the
+        # outbox keeps once. A row from the parent is used up silently.
+        deps = self._parts.deps
+        pending = await deps.inbox.pending()
+        if isinstance(pending, Failure):
+            return pending
+        for entry in pending:
+            child = entry.inbound.conversation
+            if child in (root, asking):
+                continue
+            found = await self._roots.root_of_row(entry.inbound)
+            if isinstance(found, Failure):
+                return found
+            if found != root:
+                continue
+            events = await deps.log.read(child, 0)
+            if isinstance(events, Failure):
+                return events
+            notice = late_notice(root, entry.inbound, events)
+            told = None if notice is None else await deps.outbox.enqueue(notice)
+            if isinstance(told, Failure):
+                return told
+            seq = events[-1].seq if events else 0
+            marked = await deps.inbox.mark_routed(entry.inbox_id, child, seq)
+            if isinstance(marked, Failure):
+                return marked
+        return None
+
     async def _park(self, session_id: str, waiting: Waiting) -> Failure | None:
         parts = self._parts
         parts.ready.park(session_id, waiting.until)
+        asking = waiting.question.session_id
+        if asking != session_id:
+            self._child_asking[session_id] = asking
         if waiting.portable_config_id is not None:
             self._parked_configs[session_id] = waiting.portable_config_id
         name = await parts.channels.channel_of(session_id)
@@ -415,7 +495,7 @@ class Worker:
             return name
         if name is not None:
             parts.questions.put(session_id, name, waiting.question)
-        rows = await parts.deps.outbox.rows_of(session_id)
+        rows = await parts.deps.outbox.rows_of(asking)
         if isinstance(rows, Failure):
             return rows
         if any(

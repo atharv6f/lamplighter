@@ -2,11 +2,11 @@
 
     uv run python -m scripts.measure.own_service SETTINGS LOGS
 
-It is `lamplighter service run`, built from the same parts, but for three
+It is `lamplighter service run`, built from the same parts, but for four
 things. The log goes into the LOGS folder, not the service's own log. The
 Telegram token and the heartbeat's address are not read, so a measurement
-never pings your heartbeat check or sends on Telegram. And it is started
-and stopped by the measurement, not by launchd.
+never pings your heartbeat check or sends on Telegram. No page reader is
+started. And it is started and stopped by the measurement, not by launchd.
 """
 
 import os
@@ -17,7 +17,7 @@ from pathlib import Path
 
 from lamplighter.adapters import KeychainSecrets, SystemClock
 from lamplighter.app.config import load_config, read_place
-from lamplighter.app.main import guarded, service_parts
+from lamplighter.app.main import config_readers, guarded, service_parts
 from lamplighter.app.secrets import ENV_KEY, KEY_NAME, key_refusal
 from lamplighter.app.service import serve
 from lamplighter.app.service_log import log_to_file
@@ -66,7 +66,11 @@ def main() -> int:
         return 1
     clock = SystemClock()
     place = read_place(settings)
-    parts = service_parts(config, place, key, secrets, None, None, redaction, clock)
+    # A measurement of the service reads no pages, so it starts no reader.
+    readers = config_readers(None)
+    parts = service_parts(
+        config, place, key, secrets, None, None, redaction, clock, readers
+    )
     return serve(config, parts)
 
 

@@ -22,6 +22,7 @@ from lamplighter.ports import (
     Outbound,
     inbound_event_id,
     out_id_for,
+    to_plain,
     utc_text,
 )
 
@@ -82,12 +83,14 @@ async def use_up_with_no_run(
 
 def _trigger(first: Inbound, spec: RunSpec) -> str:
     # What started the run: a rehearsal of a job, a job, a repair of a
-    # job's run, or your message.
+    # job's run, a parent run's call, or your message.
     if spec.kind == "shadow":
         return "shadow"
-    if first.channel != JOBS_CHANNEL:
-        return "message"
-    return "job" if first.repair is None else "repair"
+    if first.channel == JOBS_CHANNEL:
+        return "job" if first.repair is None else "repair"
+    if first.sub_run is not None:
+        return "sub_run"
+    return "message"
 
 
 async def start_run(
@@ -217,10 +220,18 @@ async def take_messages(
 
 def session_started(inbound: Inbound, at: str) -> NewEvent:
     """Give the first event of a new session, which names where it came from."""
+    # A child's session names the call that started it, so its questions
+    # and notices go where its parent's do.
+    payload: dict[str, JsonValue] = {
+        "channel": inbound.channel,
+        "conversation": inbound.conversation,
+    }
+    if inbound.sub_run is not None:
+        payload["parent"] = to_plain(inbound.sub_run)
     return NewEvent(
         type=SESSION_STARTED,
         v=READ_VERSION[SESSION_STARTED],
-        payload={"channel": inbound.channel, "conversation": inbound.conversation},
+        payload=payload,
         at=at,
     )
 

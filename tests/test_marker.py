@@ -41,6 +41,7 @@ from lamplighter.ports import (
     to_plain,
 )
 from tests.model_by_request import ModelByRequest, assistant_turns, model_set
+from tests.no_reader import no_reader
 from tests.service_kit import place_of
 from tests.terminal_kit import Screen, typed
 from tests.test_chat_command import REVISION, USAGE, config_in, log_of
@@ -129,6 +130,7 @@ def test_a_full_chat_leaves_no_form_of_the_key_anywhere(
             screen,
             errors,
             REVISION,
+            no_reader,
             guarded(Secret("anthropic", MARKER)),
         )
         code = chat(config, None, parts)

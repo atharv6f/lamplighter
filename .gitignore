@@ -25,5 +25,8 @@ context/
 CLAUDE.local.md
 .claude/settings.local.json
 
+# The sign-in window's Playwright, which npm ci installs
+browser/sign_in/node_modules/
+
 # macOS
 .DS_Store
