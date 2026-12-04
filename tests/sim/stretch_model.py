@@ -6,10 +6,12 @@ since that message says which step comes next: each step is a reply of tool
 calls, and the turn's text ends it. So the reply is a function of the
 request, and a request asked again after a kill gets the same one.
 
-When the service joins several of your messages into one, the last one's
-turn is played, as it would be had they come one at a time, and the
-others' turns are not. The stand-in never compacts: the stretch's texts
-are far below the model's window.
+When the service joins several of your messages into one, the last tag
+among them picks the turn, and the other tagged ones' turns are not
+played. A message of yours with no tag, such as a wrong code typed for a
+question or a yes typed after it closed, has no turn of its own: alone,
+it gets the text `Done.`, so its run still ends. The stand-in never
+compacts: the stretch's texts are far below the model's window.
 
 A job runs on the same brief at each time it is due, so each run's calls
 are made its own: their ids and arguments carry the digits of the run's
@@ -28,11 +30,14 @@ from lamplighter.ports import (
     TextPart,
     ToolCallPart,
 )
+from tests.kill_kit import HARNESS_NOTE
 from tests.kill_scenarios import calls, text
 from tests.model_by_request import Choose, check_request
 from tests.sim.stretch import Call, Stretch
 
 _TAG = re.compile(r"^\[([a-z0-9-]+)\] ", re.MULTILINE)
+# The answer to a message of yours that has no turn.
+UNPLANNED = "Done."
 # The job run's first line, and a repair's, as the service writes them.
 _DUE = re.compile(r"due (\d{4}-\d{2}-\d{2} \d{2}:\d{2}) ")
 _REPAIR = re.compile(r"^\[Repair (\d+) of ", re.MULTILINE)
@@ -45,6 +50,8 @@ def choose_for(stretch: Stretch) -> Choose:
     def choose(request: ModelRequest) -> ScriptedReply:
         check_request(request)
         said, tag, replies = _run_message(request)
+        if tag is None:
+            return text(UNPLANNED)
         turn = turns[tag]
         if replies >= len(turn.steps):
             return text(turn.text)
@@ -54,24 +61,28 @@ def choose_for(stretch: Stretch) -> Choose:
     return choose
 
 
-def _run_message(request: ModelRequest) -> tuple[str, str, int]:
-    # The latest message with a tag, its last tag, and the count of replies
-    # made since. A message of tool results, or one with only notes of the
-    # harness, has none.
+def _run_message(request: ModelRequest) -> tuple[str, str | None, int]:
+    # The latest message with words of yours, its last tag or None, and the
+    # count of replies made since. A message of tool results, or one with
+    # only notes of the harness, has none.
     messages = request.messages
     for place in range(len(messages) - 1, -1, -1):
-        said = _text_of(messages[place])
         # A reply's text begins with its tag too, so only your side counts.
-        tags = _TAG.findall(said) if messages[place].role == "user" else []
-        if tags:
+        said = _yours(messages[place]) if messages[place].role == "user" else ""
+        if said:
+            tags = _TAG.findall(said)
             later = messages[place + 1 :]
             replies = sum(1 for message in later if message.role == "assistant")
-            return said, tags[-1], replies
+            return said, tags[-1] if tags else None, replies
     raise AssertionError("a request holds a run's message")
 
 
-def _text_of(message: Message) -> str:
-    return "\n".join(part.text for part in message.parts if isinstance(part, TextPart))
+def _yours(message: Message) -> str:
+    return "\n".join(
+        part.text
+        for part in message.parts
+        if isinstance(part, TextPart) and not part.text.startswith(HARNESS_NOTE)
+    )
 
 
 def _run_digits(said: str) -> str | None:

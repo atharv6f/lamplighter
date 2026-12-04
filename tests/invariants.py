@@ -89,6 +89,8 @@ class SeenTick:
     are the rows it wrote, and `open_at_read` and `open_at_write` the jobs
     whose run was open by the store when the ticker read its unsettled
     rows before the write, and at the write, as `open_jobs` gives them.
+    Only a tick's rows are judged by them, so a tick that wrote no row may
+    leave them empty.
     """
 
     horizons: Mapping[str, str]

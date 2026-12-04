@@ -11,10 +11,12 @@ from pathlib import Path
 import pytest
 
 from tests.sim.loop import (
+    MOST_TURNS_AT_ONE_TIME,
     Deadlock,
     LoopTime,
     OtherFileInSimulation,
     ProcessInSimulation,
+    Spin,
     ThreadInSimulation,
     VirtualLoop,
 )
@@ -182,3 +184,23 @@ def test_a_signal_is_handled_before_a_later_timer() -> None:
             loop.remove_signal_handler(signal.SIGUSR1)
 
     assert asyncio.run(scene(), loop_factory=lambda: VirtualLoop(LoopTime())) == 10
+
+
+def test_a_task_that_never_waits_on_a_timer_is_a_spin() -> None:
+    # Bounded, so the test fails rather than hangs with no guard.
+    async def spin() -> None:
+        for _ in range(MOST_TURNS_AT_ONE_TIME * 2):
+            await asyncio.sleep(0)
+
+    with pytest.raises(Spin):
+        asyncio.run(spin(), loop_factory=lambda: VirtualLoop(LoopTime()))
+
+
+def test_many_turns_spread_over_time_are_no_spin() -> None:
+    async def busy() -> None:
+        for _ in range(3):
+            for _ in range(MOST_TURNS_AT_ONE_TIME // 2):
+                await asyncio.sleep(0)
+            await asyncio.sleep(1)
+
+    asyncio.run(busy(), loop_factory=lambda: VirtualLoop(LoopTime()))
