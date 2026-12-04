@@ -29,6 +29,7 @@ from lamplighter.app.capture_sources import (
 )
 from lamplighter.app.config import Config, load_config
 from lamplighter.app.model_set import ModelSet
+from lamplighter.app.task_files import GATE
 from lamplighter.bench import (
     BakeoffChoice,
     BakeoffRule,
@@ -362,14 +363,14 @@ def _copy_of(parts: BakeoffParts) -> Callable[[Path], TrialSettings | str]:
 
 def _held_out_texts(parts: BakeoffParts) -> list[str] | Failure:
     root = parts.bench.root
-    view = task_view(root)
+    view = task_view(root, GATE)
     if isinstance(view, Failure):
         return view
     if view.split is None:
         return _refused("The task set's split cannot be read.")
     texts: list[str] = []
     for task in view.split.held_out:
-        path = root / "bench" / "tasks" / task / "instruction.md"
+        path = root / GATE.folder / task / "instruction.md"
         try:
             texts.append(path.read_text(encoding="utf-8"))
         except OSError as error:
