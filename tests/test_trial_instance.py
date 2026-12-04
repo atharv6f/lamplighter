@@ -158,6 +158,27 @@ def test_trial_toml_loads_as_the_trial(
     assert (config.service.daily_dollars, config.service.daily_runs) == (1.0, 400)
 
 
+def test_trial_local_toml_is_trial_toml_with_only_the_local_model() -> None:
+    trial = _plain(REPO_ROOT / "trial.toml")
+    local = _plain(REPO_ROOT / "trial-local.toml")
+    assert [model["name"] for model in local["models"]] == ["local"]
+    assert all(route["models"] == ["local"] for route in local["routes"])
+    trial["models"] = [m for m in trial["models"] if m["name"] == "local"]
+    for route in trial["routes"]:
+        route["models"] = ["local"]
+    assert local == trial
+
+
+def test_trial_local_toml_loads_as_the_trial_with_every_model_on_the_mac(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    config = load_config(REPO_ROOT / "trial-local.toml")
+    assert config.service.instance == "trial"
+    assert config.store.dir == str(tmp_path / ".lamplighter-trial")
+    assert all(entry.profile.stays_on_mac for entry in config.models)
+
+
 # The agent.
 
 
