@@ -37,9 +37,12 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: uv run --no-project python scripts/jobs_needed.py "$EVENT"
 
-  # `lint` and `tests` are `make check`, with its tests split over four
+  # `lint` and `tests` are `make check`, with its tests split over three
   # machines. Each machine runs its tests one at a time, as `make check`
   # does, since some wait on a real clock and fail on a busy machine.
+  #
+  # The account runs 20 jobs at once. A run that asks for more leaves the
+  # Mac job waiting until GitHub cancels it, so the splits are kept few.
   lint:
     runs-on: ubuntu-latest
     steps:
@@ -53,12 +56,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [0, 1, 2, 3]
+        split: [0, 1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - run: uv sync --locked
-      - run: uv run pytest -q --split "${{ matrix.part }}/4"
+      - run: uv run pytest -q --split "${{ matrix.split }}/3"
 
   # The wall needs macOS's sandbox-exec, so its tests run on a Mac.
   wall:
@@ -88,7 +91,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [0, 1]
+        split: [0, 1]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
@@ -97,7 +100,7 @@ jobs:
       - run: >-
           docker pull mcr.microsoft.com/playwright/mcp@sha256:2dfc17e08e8db54678ec965ce9ffb4100be0aa68135774d761bac9035ceb6668
           && docker pull python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3
-      - run: uv run pytest -q -m container --split "${{ matrix.part }}/2"
+      - run: uv run pytest -q -m container --split "${{ matrix.split }}/2"
 
   # The task check, with Docker and no model: the reference solution
   # passes every task three times out of three, and doing nothing fails
@@ -137,6 +140,10 @@ jobs:
 
   # Kills the chat, and the running service, at every write of the crash
   # tables. Only on a pull request: nightly.yml runs the double kills.
+  #
+  # Four tests at a time, on the four cores of the machine. These tests
+  # run on a made-up clock, so a busy machine does not fail them, and one
+  # that fails is not run again.
   simulation:
     needs: changes
     if: github.event_name == 'pull_request' && needs.changes.outputs.simulation != 'no'
@@ -144,9 +151,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+        shard: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - run: uv sync --locked
-      - run: uv run pytest -q -m sim tests/crash_table tests/service_table tests/sim --part "${{ matrix.shard }}/8"
+      - run: uv run pytest -q -n 4 -m sim tests/crash_table tests/service_table tests/sim --part "${{ matrix.shard }}/4"
