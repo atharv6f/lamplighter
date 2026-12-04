@@ -18,11 +18,16 @@ from lamplighter.core.harness_texts import (
     READ_PAGES_DESCRIPTION,
     READ_PAGES_SITES_DESCRIPTION,
     READER_SYSTEM,
+    REVIEW_BRIEF_LINE,
+    REVIEW_DESCRIPTION,
+    REVIEW_SYSTEM,
 )
 from lamplighter.ports import JsonObject, ToolEntry, ToolSpec
 
 READ_PAGES = "read_pages"
 EXPLORE = "explore"
+# A reviewer of a coding session's change, offered only in a copy.
+REVIEW = "review"
 # The tools of a child that only reads its parent's work folder. None of
 # them writes, and none sends anything off this Mac, so a blob it opens
 # with read_output can only come back to the parent, which could open it.
@@ -114,6 +119,26 @@ KINDS: Mapping[str, SubRunKind] = {
         max_tokens=400_000,
         max_micro_dollars=300_000,
     ),
+    REVIEW: SubRunKind(
+        name=REVIEW,
+        tool="review_change",
+        description=REVIEW_DESCRIPTION,
+        # The harness writes the whole brief from the saved change, so the
+        # coding model has nothing to say to the reviewer.
+        arguments_schema={
+            "type": "object",
+            "properties": {},
+            "additionalProperties": False,
+        },
+        system=REVIEW_SYSTEM,
+        brief_line=REVIEW_BRIEF_LINE,
+        outward=False,
+        may_ask=False,
+        max_steps=20,
+        max_seconds=600,
+        max_tokens=600_000,
+        max_micro_dollars=600_000,
+    ),
 }
 
 
@@ -133,7 +158,8 @@ def sub_run_entries(
     The call is a read: it changes nothing here. A kind whose child can
     send makes it outward and seen by others, so a tainted parent is asked
     before its brief goes out, and a private one is refused. The report is
-    the child's words, from outside. With `site_names`, the reader's entry
+    the child's words, from outside. A reviewer reads the copy as saved
+    right before the call, as the tests do. With `site_names`, the reader's entry
     takes a `site`, one of them, so a name that is no site is refused by
     the argument check before any child is made.
     """
@@ -159,6 +185,7 @@ def _entry(kind: SubRunKind, output_cap: int, site_names: Sequence[str]) -> Tool
         outward=kind.outward,
         outside=True,
         seen_by_others=kind.outward,
+        saves_first=kind.name == REVIEW,
     )
 
 
@@ -198,7 +225,10 @@ def sub_run_target(kind: SubRunKind) -> str:
 
 
 def brief_text(kind: SubRunKind, arguments: JsonObject) -> str:
-    """Give the text of the child's one message: the kind's line, then the task."""
+    """Give the text of the child's one message: the kind's line, then the task.
+
+    Not for a reviewer, whose brief the harness writes from the saved change.
+    """
     task = arguments.get("task")
     if not isinstance(task, str):
         raise ValueError("a sub-run is started only with its task checked")

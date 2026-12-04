@@ -170,7 +170,9 @@ def test_only_tools_lists_and_runs_the_named_tools_alone(tmp_path: Path) -> None
     assert not (work / "x").exists()
 
 
-def test_the_read_child_builds_tools_for_an_explorer_alone(tmp_path: Path) -> None:
+def test_the_read_child_builds_tools_for_an_explorer_and_a_reviewer_alone(
+    tmp_path: Path,
+) -> None:
     open_child = read_only_child(tools_on(_work(tmp_path)))
     reader = ChildStart(
         child_session_id="c" + "1" * 24,
@@ -179,11 +181,13 @@ def test_the_read_child_builds_tools_for_an_explorer_alone(tmp_path: Path) -> No
         settings={"site": None},
     )
     explorer = dataclasses.replace(reader, kind="explore")
+    reviewer = dataclasses.replace(reader, kind="review")
 
-    async def both() -> tuple[OpenedChild | Failure, OpenedChild | Failure]:
-        return await open_child(reader), await open_child(explorer)
+    async def each() -> list[OpenedChild | Failure]:
+        return [await open_child(start) for start in (reader, explorer, reviewer)]
 
-    refused, opened = asyncio.run(both())
+    refused, *opened = asyncio.run(each())
     assert isinstance(refused, Failure) and refused.kind == "unavailable"
-    assert not isinstance(opened, Failure)
-    assert len(opened.tools.list_tools()) == 4
+    for built in opened:
+        assert not isinstance(built, Failure)
+        assert len(built.tools.list_tools()) == 4

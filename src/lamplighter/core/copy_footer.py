@@ -32,15 +32,34 @@ def copy_line(
     return f"[Workspace {saved.workspace_id}: {counts}. {words}]"
 
 
-def _tests_words(
+def lines_no_test_ran(
     saved: SavedCopy, tests: TestsOnTree | None, rules: TestRules | None
-) -> str:
+) -> str | None:
+    """Give the sentence naming the changed lines no test ran on this save.
+
+    None when no tests result is on this save's tree under these rules, as
+    `copy_line` reads one, or when it saw no line.
+    """
+    if tests is None or not tests.started or not _on_this_save(saved, tests, rules):
+        return None
+    return _missed_words(tests)
+
+
+def _on_this_save(
+    saved: SavedCopy, tests: TestsOnTree | None, rules: TestRules | None
+) -> bool:
     # A result on another tree says nothing of this one, even an older
     # save's that later changes have made stale. One under other rules may
     # have passed what these rules fail, such as a path now protected.
     if tests is None or tests.tree != saved.tree:
-        return NO_TESTS
-    if rules is None or tests.rules_hash != rules_hash(rules):
+        return False
+    return rules is not None and tests.rules_hash == rules_hash(rules)
+
+
+def _tests_words(
+    saved: SavedCopy, tests: TestsOnTree | None, rules: TestRules | None
+) -> str:
+    if tests is None or not _on_this_save(saved, tests, rules):
         return NO_TESTS
     said = f"Tests: {tests.outcome} on this snapshot"
     if not tests.started:
