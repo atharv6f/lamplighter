@@ -1,0 +1,275 @@
+"""The service's parts for one simulated process, built anew over the outside world.
+
+Every port is counted on the process's counter, so the crash points it
+passes are known. What a process opens that the operating system would
+close at its death is kept in `Opened`, and what it was built with in
+the outside's `held`, so its death can be played and a test can see that
+the next process holds none of it.
+"""
+
+import asyncio
+import contextlib
+import dataclasses
+import sqlite3
+from collections.abc import AsyncGenerator, Awaitable, Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from lamplighter.adapters import FakeExecutor, JobProposals, WorldTools
+from lamplighter.adapters.in_memory import InMemoryConfigStore
+from lamplighter.adapters.socket_terminal import TerminalConnection
+from lamplighter.adapters.sqlite import (
+    SqliteConversations,
+    SqliteJobLedger,
+    open_database,
+)
+from lamplighter.adapters.telegram import TelegramChannel
+from lamplighter.app.bench_settings import read_rollout_rule
+from lamplighter.app.chat import Tooling
+from lamplighter.app.config import Config
+from lamplighter.app.config_record import refused_config
+from lamplighter.app.job_ticker import run_limits
+from lamplighter.app.main import stores_on
+from lamplighter.app.model_set import ModelSet
+from lamplighter.app.owner import Owner, zone_of
+from lamplighter.app.service import ServiceParts, ServiceStores
+from lamplighter.app.skill_proposal import SkillProposals
+from lamplighter.core import NO_CODE_SETTINGS, NoCoding
+from lamplighter.ports import (
+    BlobStore,
+    Failure,
+    HealthCheck,
+    ModelClient,
+    ModelEvent,
+    ModelProfile,
+    ModelRequest,
+    Secret,
+)
+from tests.fake_bot_api import MadeUpToken
+from tests.model_by_request import ModelByRequest
+from tests.no_reader import no_reader
+from tests.port_counter import (
+    CountedBlobs,
+    CountedCheck,
+    CountedConversations,
+    CountedCursor,
+    CountedExecutor,
+    CountedInbox,
+    CountedJobs,
+    CountedLedger,
+    CountedLog,
+    CountedModel,
+    CountedOutbox,
+    CountedSink,
+    CountedTools,
+    Counter,
+)
+from tests.redaction_kit import NO_SECRETS
+from tests.service_kit import REVISION, in_use, place_of
+from tests.service_table.counted_telegram import CountedTelegram
+from tests.service_table.world import TicksSeen, open_now
+from tests.sim.memory_terminal import MemoryTerminals
+from tests.sim.outside import MODEL_S, Outside
+from tests.sim.seeded_check import SeededCheck
+from tests.sim.you_at_terminal import use_terminal
+from tests.test_rollout_rule import RULE_FILE
+from tests.tooling_kit import ENDED_WELL
+
+STORE_TIMEOUT_S = 5.0
+# The first made-up process id. Each process gets the next, as each start
+# on the Mac gets a new one.
+FIRST_PID = 1000
+
+
+@dataclass
+class Opened:
+    """The store connections one process opened, which the system closes at a death.
+
+    No tool keeps running past its task here, as no thread is started, so
+    a tool's work ends with the task it ran in.
+    """
+
+    connections: list[sqlite3.Connection] = field(
+        default_factory=list[sqlite3.Connection]
+    )
+
+    def close(self) -> None:
+        """Close every connection, so SQLite rolls back what was under way."""
+        for connection in self.connections:
+            connection.close()
+
+
+def service_parts(
+    outside: Outside, counter: Counter, alive: Callable[[], bool], opened: Opened
+) -> ServiceParts:
+    """Build one process's parts. Telegram answers it only while `alive` says so."""
+    config, clock = outside.config, outside.clock
+    held = outside.held[-1]
+
+    def open_stores(at: Path) -> ServiceStores | Failure:
+        connection = open_database(at / "state.db", STORE_TIMEOUT_S)
+        if isinstance(connection, Failure):
+            return connection
+        opened.connections.append(connection)
+        stores = stores_on(connection, at, config, clock, NO_SECRETS)
+        counted = dataclasses.replace(
+            stores,
+            log=CountedLog(stores.log, counter),
+            inbox=CountedInbox(stores.inbox, counter),
+            outbox=CountedOutbox(stores.outbox, counter),
+            ledger=CountedLedger(stores.ledger, counter),
+            blobs=CountedBlobs(stores.blobs, counter),
+        )
+        conversations = CountedConversations(SqliteConversations(connection), counter)
+        ticks = TicksSeen(
+            SqliteJobLedger(connection),
+            outside.ticks,
+            lambda: open_now(outside.store),
+            clock,
+        )
+        built = ServiceStores(counted, conversations, CountedJobs(ticks, counter))
+        held.append(built)
+        return built
+
+    def telegram(secret: Secret, owner: Owner) -> TelegramChannel:
+        zone = zone_of(owner.zone)
+        assert not isinstance(zone, Failure), zone
+        transport = outside.api.transport(clock, alive)
+        channel = CountedTelegram(
+            secret, owner.telegram_user_id, zone, clock, transport, counter
+        )
+        held.append(channel)
+        return channel
+
+    made = WorldTools(outside.made, clock)
+    tools = CountedTools(made, counter)
+    seeded = SeededCheck(outside.stretch.seed, outside.check_hashes, outside.occurrence)
+    check = CountedCheck(seeded, counter)
+    model = ModelByRequest(outside.choose, clock, MODEL_S)
+
+    def tooling(blobs: BlobStore) -> Tooling:
+        del blobs
+        executor = FakeExecutor(Path(config.tools.work_dir), lambda _: ENDED_WELL)
+        return Tooling(tools, CountedExecutor(executor, counter), check=check)
+
+    def terminals(at: Path) -> MemoryTerminals:
+        built = _YouInMemory(outside)
+        held.append(built)
+        return built
+
+    # The settings' config is the one in use, and no stretch stores
+    # another, so every run takes the same models and tools.
+    rollout = in_use(config)
+    configs = InMemoryConfigStore(refused_config)
+    parts = ServiceParts(
+        models=lambda each: _models(outside, model, each, counter),
+        tooling=lambda _, blobs: tooling(blobs),
+        private_tooling=lambda _, blobs: tooling(blobs),
+        job_tools=lambda ledger, zone: JobProposals(
+            outside.store, zone, run_limits(config), ledger
+        ),
+        skill_tools=SkillProposals(
+            rollout, configs, clock, outside.ids, REVISION, str(outside.store)
+        ),
+        clock=clock,
+        ids=outside.ids,
+        open_stores=open_stores,
+        telegram_token=MadeUpToken(),
+        telegram=telegram,
+        terminals=terminals,
+        ping=None,
+        phoenix=None,
+        sink=CountedSink(outside.sink, counter),
+        cursor=CountedCursor(outside.cursor, counter),
+        code_revision=REVISION,
+        pid=FIRST_PID + len(outside.held) - 1,
+        coding=NoCoding(NO_CODE_SETTINGS),
+        rollout=rollout,
+        rollout_rule=read_rollout_rule(RULE_FILE),
+        configs=configs,
+        place=place_of(config),
+        reader=no_reader,
+    )
+    held += [parts, made, tools, seeded, check, model, configs]
+    return parts
+
+
+def _models(
+    outside: Outside, model: ModelByRequest, config: Config, counter: Counter
+) -> ModelSet:
+    # Every model entry of the settings is the process's one stand-in, which
+    # keeps for each request whether the entry it went to stays on the Mac.
+    async def close() -> None:
+        pass
+
+    clients: dict[str, ModelClient] = {
+        entry.name: CountedModel(
+            _Kept(outside, model, entry.profile.stays_on_mac), counter
+        )
+        for entry in config.models
+    }
+    health: dict[str, HealthCheck] = {
+        entry.name: _Up() for entry in config.models if entry.local is not None
+    }
+    return ModelSet(clients, health, close)
+
+
+class _Up:
+    # The health check of a model on the Mac, which is always up.
+
+    async def health(self) -> Failure | None:
+        return None
+
+
+class _Kept:
+    # The stand-in, as one model entry: each request is kept with whether
+    # that entry stays on the Mac.
+
+    def __init__(self, outside: Outside, model: ModelByRequest, stays: bool) -> None:
+        self._outside, self._model, self._stays = outside, model, stays
+
+    @property
+    def profile(self) -> ModelProfile:
+        return self._model.profile
+
+    async def stream(self, request: ModelRequest) -> AsyncGenerator[ModelEvent]:
+        self._outside.stays.append((request, self._stays))
+        async with contextlib.aclosing(self._model.stream(request)) as events:
+            async for event in events:
+                yield event
+
+    async def count_tokens(self, request: ModelRequest) -> int | Failure:
+        return await self._model.count_tokens(request)
+
+
+class _YouInMemory(MemoryTerminals):
+    # The service's terminals in memory, where you start to use the
+    # terminal once it takes chats, so you never reach a process that has
+    # stopped taking them.
+
+    def __init__(self, outside: Outside) -> None:
+        super().__init__(outside.clock, outside.ids)
+        self._outside = outside
+        # Kept, since the loop holds only a weak reference to a task.
+        self._using: asyncio.Task[None] | None = None
+
+    async def open(
+        self, handle: Callable[[TerminalConnection], Awaitable[None]]
+    ) -> Failure | None:
+        opened = await super().open(handle)
+        assert opened is None
+        outside = self._outside
+        self._using = asyncio.ensure_future(
+            use_terminal(self.connect, outside.clock, outside.you)
+        )
+        self._using.add_done_callback(self._ended)
+        return None
+
+    def _ended(self, task: asyncio.Task[None]) -> None:
+        # Nothing awaits your terminal's task, so a failure in it is kept:
+        # asyncio would only log it. A stop ends it with no failure. At a
+        # death the loop never runs again, so this is never called.
+        if not task.cancelled() and task.exception() is not None:
+            self._outside.wrong.append(
+                f"you failed at the terminal: {task.exception()!r}"
+            )

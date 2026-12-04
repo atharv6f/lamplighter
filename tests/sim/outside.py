@@ -1,10 +1,10 @@
 """The world around the simulated service through one stretch, and you in it.
 
 What it holds outlives every process: the store's folder, the made-up
-Telegram, the made-up tools, the model's stand-in, the check, the loop's
-time and the clocks, and what the outside saw. You are part of it. Each
-message of the stretch waits on Telegram from its time, or at the
-terminal for your next chat there. You answer each question as the
+Telegram, the made-up tools' world, what the model's stand-in and the
+check answer, the loop's time and the clocks, and what the outside saw.
+You are part of it. Each message of the stretch waits on Telegram from
+its time, or at the terminal for your next chat there. You answer each question as the
 stretch's call says: yes, no, nothing, a yes once it has closed, or a
 code that is not its own. A message the stretch sends as an answer to an
 older reply becomes one once that reply is shown, as you pick what to
@@ -17,7 +17,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from lamplighter.adapters import MadeUpWorld
 from lamplighter.adapters.in_memory import InMemoryTraceCursor, InMemoryTraceSink
@@ -25,6 +25,7 @@ from lamplighter.app.check_parts import CHECKS_FOLDER
 from lamplighter.app.config import Config
 from lamplighter.app.job_ticker import JOBS_FILE, run_limits
 from lamplighter.app.owner import Owner, write_owner
+from lamplighter.app.safe_mode import SAFE_NOTICE
 from lamplighter.ports import (
     END_STATES,
     ApprovalAsk,
@@ -42,7 +43,7 @@ from tests.fake_bot_api import OWNER_ID
 from tests.faults.hook import Passed
 from tests.hex_ids import HexIds
 from tests.invariants import Expected, Jobs, Saved, Seen, SeenRequest, SeenTick, of
-from tests.model_by_request import ModelByRequest
+from tests.model_by_request import Choose
 from tests.service_kit import service_config
 from tests.service_table.counted_telegram import sending
 from tests.service_table.scenarios import your_texts
@@ -50,7 +51,6 @@ from tests.service_table.scripted_terminal import Frame
 from tests.service_table.world import is_new, native_id, sessions_by_text
 from tests.sim.clock import START, SimClock
 from tests.sim.loop import LoopTime
-from tests.sim.seeded_check import SeededCheck
 from tests.sim.stretch import (
     DAY_S,
     Answer,
@@ -72,6 +72,7 @@ LATE_S = 60.0
 # How long the service may work after the last message and the last
 # question's close before the run is called stuck.
 WORK_S = 6 * 3600.0
+type Ending = Literal["killed", "stopped", "resumed", "quiet", "deadline"]
 _CLOSING = ("approval_answered", "approval_expired", "approval_superseded")
 
 
@@ -86,6 +87,12 @@ class Outside:
     shown. `quiet_at` is the time the world was last seen quiet. `wrong`
     holds each failure of the outside world's own code, yours or the
     watcher's, which no caller awaits.
+
+    `held` keeps, for each process in turn, the parts it was built with,
+    so none is freed and a test can tell them apart. `endings` says how
+    each process ended. `safe` says the running process has shown the
+    notice of safe mode. `down_s` is the time the service was down between
+    processes, which moves the deadline on.
     """
 
     stretch: Stretch
@@ -93,8 +100,9 @@ class Outside:
     config: Config
     time: LoopTime
     clock: SimClock
-    model: ModelByRequest
-    check: SeededCheck
+    choose: Choose
+    check_hashes: dict[str, str]
+    occurrence: Callable[[JobResult], str]
     you: YouAtTerminal
     api: SimBotApi = field(default_factory=SimBotApi)
     made: MadeUpWorld = field(default_factory=MadeUpWorld)
@@ -112,6 +120,10 @@ class Outside:
         default_factory=dict[str, list[Update]]
     )
     quiet_at: str | None = None
+    held: list[list[object]] = field(default_factory=list[list[object]])
+    endings: list[Ending] = field(default_factory=list[Ending])
+    safe: bool = False
+    down_s: float = 0.0
     wrong: list[str] = field(default_factory=list[str])
 
     @property
@@ -166,8 +178,9 @@ def new_outside(stretch: Stretch, root: Path) -> Outside:
         config=config,
         time=time,
         clock=clock,
-        model=ModelByRequest(choose_for(stretch), clock, MODEL_S),
-        check=SeededCheck(stretch.seed, hashes, lambda r: _occurrence_of(store, r)),
+        choose=choose_for(stretch),
+        check_hashes=hashes,
+        occurrence=lambda result: _occurrence_of(store, result),
         you=YouAtTerminal([], lambda session, frame: None, lambda s, f: []),
     )
     outside.you.shown = lambda session, frame: _shown(outside, session, frame)
@@ -244,8 +257,12 @@ def _kept_wrong(outside: Outside, act: Callable[[], None]) -> None:
 def _taken(outside: Outside, body: dict[str, Any], message_id: int) -> None:
     # Telegram has taken a message the bot sent: you see it, answer the
     # question it asks, and may pick it as the reply your message answers.
+    # A notice has no outbox row, and safe mode's is the one that asks
+    # something of you. The simulated service is the main one, whose
+    # notice `SAFE_NOTICE` is.
     row = sending()
     if row is None:
+        outside.safe = outside.safe or body.get("text") == SAFE_NOTICE
         return
     outside.shown.append(row)
     if row.kind == "reply" and row.text.startswith("["):
@@ -421,7 +438,8 @@ def deadline(outside: Outside) -> datetime:
     """Give the time past which a run still working is stuck.
 
     It is six hours after the last of your messages and of the questions'
-    closes, so it moves on while questions are asked.
+    closes, so it moves on while questions are asked, and later by every
+    time the service was down.
     """
     last = START + timedelta(seconds=outside.stretch.days * DAY_S)
     for message in outside.stretch.barrier:
@@ -429,10 +447,10 @@ def deadline(outside: Outside) -> datetime:
     if outside.clock.now() < last:
         # The deadline is at least six hours away whatever the questions
         # say, so the store is not read.
-        return last + timedelta(seconds=WORK_S)
+        return last + timedelta(seconds=WORK_S + outside.down_s)
     for event in of(outside.saved().every_event(), "approval_asked"):
         last = max(last, datetime.fromisoformat(str(event.payload["expires_at"])))
-    return last + timedelta(seconds=WORK_S)
+    return last + timedelta(seconds=WORK_S + outside.down_s)
 
 
 def quiet_now(outside: Outside) -> None:
