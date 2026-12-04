@@ -312,6 +312,22 @@ from lamplighter.ports.rollout_state import (
 )
 from lamplighter.ports.secret_store import NAME_PATTERN, Secret, SecretStore
 from lamplighter.ports.test_rules import RepoEnv, TestRules
+from lamplighter.ports.test_runner import (
+    LinesSeen,
+    TestEnd,
+    TestJob,
+    TestReport,
+    TestRunner,
+)
+from lamplighter.ports.tests_verdict import (
+    change_problems,
+    check_id_of_tests,
+    lines_not_run,
+    rules_hash,
+    summary_counts_failures,
+    verdict_before_tests,
+    verdict_on_tests,
+)
 from lamplighter.ports.tool_provider import (
     Plan,
     ToolEffect,
@@ -341,6 +357,7 @@ from lamplighter.ports.verdict import (
     CLAIMS_CHECK_HASH,
     MOST_EVIDENCE,
     MOST_EVIDENCE_CHARS,
+    TESTS_PREFIX,
     CheckOutcome,
     CheckVerdict,
     Evidence,
@@ -386,6 +403,19 @@ from lamplighter.ports.workspace_rules import (
 )
 
 __all__ = [
+    "TESTS_PREFIX",
+    "verdict_before_tests",
+    "verdict_on_tests",
+    "check_id_of_tests",
+    "summary_counts_failures",
+    "rules_hash",
+    "lines_not_run",
+    "change_problems",
+    "TestRunner",
+    "TestReport",
+    "TestJob",
+    "TestEnd",
+    "LinesSeen",
     "END_WITHIN_S",
     "WallProcesses",
     "RepoEnv",

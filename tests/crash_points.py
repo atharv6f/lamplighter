@@ -95,6 +95,10 @@ WRITES: tuple[Write, ...] = (
     # It kills processes, so a kill part way leaves some of them running.
     # The service ends them after each coding turn and at each start.
     Write("WallProcesses", "end", "wall_processes"),
+    # It makes and removes a folder for the run, and the tests in it may
+    # write anywhere that folder's wall allows. Nothing in the service runs
+    # the tests yet.
+    Write("TestRunner", "run", "test_runner", on_service_path=False),
     # Each may refresh a sign-in and save the new tokens. The service asks
     # for a token at each connector call, and a job's start for a fresh one.
     Write("CredentialBroker", "token", "broker"),
