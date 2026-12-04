@@ -120,6 +120,7 @@ def test_the_run_settings_are_read(tmp_path: Path) -> None:
         model_deadline_ms=600_000,
         model_retries=2,
         cancel_bound_ms=800,
+        ladder_share_permille=500,
     )
 
 
@@ -160,6 +161,8 @@ def test_settings_cannot_be_changed_once_read(tmp_path: Path) -> None:
         ("max_micro_dollars = 1_000_000\n", "max_micro_dollars = 0\n"),
         ("model_deadline_ms = 600_000\n", "model_deadline_ms = 0\n"),
         ("cancel_bound_ms = 800\n", "cancel_bound_ms = 0\n"),
+        ("ladder_share_permille = 500\n", "ladder_share_permille = 0\n"),
+        ("ladder_share_permille = 500\n", "ladder_share_permille = 1_001\n"),
         ("model_retries = 2\n", "model_retries = -1\n"),
         ('system = "You are a made-up helper."', 'system = "  "'),
         ("cancel_bound_ms = 800\n", ""),

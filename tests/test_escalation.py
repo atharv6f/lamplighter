@@ -5,7 +5,14 @@ import dataclasses
 from collections.abc import AsyncGenerator, Mapping
 
 from lamplighter.adapters import ScriptedBreak, ScriptedReply
-from lamplighter.core import ROUTE_DECIDED, Route, TurnEnd, Waiting, run_turn
+from lamplighter.core import (
+    ROUTE_DECIDED,
+    NamedModel,
+    Route,
+    TurnEnd,
+    Waiting,
+    run_turn,
+)
 from lamplighter.core.harness_texts import (
     no_model_notice,
     private_no_model_notice,
@@ -28,10 +35,19 @@ from lamplighter.ports import (
     Usage,
 )
 from tests.footer_kit import above_the_footer
-from tests.ladder_kit import DOWN, FRONTIER, LADDER, LOCAL, SteeredHealth, private
+from tests.ladder_kit import (
+    DOWN,
+    FRONTIER,
+    LADDER,
+    LOCAL,
+    PRIVATE_ROUTE,
+    SteeredHealth,
+    private,
+)
 from tests.loop_kit import in_memory, in_order
 from tests.model_by_request import Choose, ModelByRequest
-from tests.run_history import SESSION, inbound, stop
+from tests.model_samples import PROFILE
+from tests.run_history import PRICES, SESSION, inbound, stop
 from tests.test_run_turn import FailingLog
 
 USAGE = Usage(input_uncached=100, cache_read=0, cache_write=0, output=20)
@@ -381,5 +397,132 @@ def test_a_later_run_of_a_private_session_stays_on_this_mac() -> None:
         assert ladder.frontier.requests == []
         said = await ladder.said()
         assert said[-1] == private_no_model_notice((LOCAL,))
+
+    asyncio.run(scenario())
+
+
+def waits(count: int) -> Choose:
+    """Give a model that waits `count` times, a second longer each time, then ends."""
+    replies = [
+        calls(ToolCallPart(id=f"call_{n}", name="wait", arguments={"seconds": n}))
+        for n in range(1, count + 1)
+    ]
+    return in_order(*replies, DONE)
+
+
+# Four steps, so a model below the top may use two of them.
+FOUR_STEPS = dataclasses.replace(LADDER, max_steps=4)
+
+
+def test_a_lower_model_moves_up_once_it_has_used_its_share_of_the_steps() -> None:
+    async def scenario() -> None:
+        ladder = Ladder(waits(3), in_order(DONE))
+        ended = await ladder.ask(FOUR_STEPS)
+        assert isinstance(ended, TurnEnd) and ended.reason == "done"
+        assert await ladder.reasons() == ["start", "share_used"]
+        assert (len(ladder.local.requests), len(ladder.frontier.requests)) == (2, 1)
+        assert await ladder.said() == [ANSWER]
+
+    asyncio.run(scenario())
+
+
+def test_a_model_at_the_top_of_its_ladder_may_use_the_rest_of_the_run() -> None:
+    async def scenario() -> None:
+        top = dataclasses.replace(
+            FOUR_STEPS, routes=(PRIVATE_ROUTE, Route("default", "always", (FRONTIER,)))
+        )
+        frontier = SteeredHealth()
+        ladder = Ladder(in_order(DONE), waits(3), {FRONTIER: frontier})
+        ended = await ladder.ask(top)
+        assert isinstance(ended, TurnEnd) and ended.reason == "done"
+        assert await ladder.reasons() == ["start"]
+        assert len(ladder.frontier.requests) == 4
+        # Asked only at the start: with nothing above, no share is counted.
+        assert frontier.asked == 1
+
+    asyncio.run(scenario())
+
+
+def test_with_the_model_above_down_a_used_share_goes_on_with_the_current_model() -> (
+    None
+):
+    async def scenario() -> None:
+        frontier = SteeredHealth(DOWN)
+        ladder = Ladder(waits(3), in_order(DONE), {FRONTIER: frontier})
+        ended = await ladder.ask(FOUR_STEPS)
+        assert isinstance(ended, TurnEnd) and ended.reason == "done"
+        assert await ladder.reasons() == ["start"]
+        assert ladder.frontier.requests == []
+        assert len(ladder.local.requests) == 4
+        # Asked at the start, then before each call once the share was used,
+        # so a model that comes back up is moved to at the next call.
+        assert frontier.asked == 3
+
+    asyncio.run(scenario())
+
+
+def test_a_lower_model_moves_up_once_it_has_used_its_share_of_the_seconds() -> None:
+    async def scenario() -> None:
+        # A hundred seconds, so the share is fifty. Each local call takes
+        # thirty, so the second one passes the share and the third is not made.
+        spec = dataclasses.replace(LADDER, max_seconds=100)
+        ladder = Ladder(waits(3), in_order(DONE))
+        ladder.local = ModelByRequest(waits(3), ladder.loop.clock, 30.0)
+        ladder.clients[LOCAL] = ladder.local
+        ended = await ladder.ask(spec)
+        assert isinstance(ended, TurnEnd) and ended.reason == "done"
+        assert await ladder.reasons() == ["start", "share_used"]
+        assert (len(ladder.local.requests), len(ladder.frontier.requests)) == (2, 1)
+
+    asyncio.run(scenario())
+
+
+MIDDLE = "middle"
+
+
+def three_rungs(spec: RunSpec) -> RunSpec:
+    """Give the settings with a middle model between the local and frontier ones."""
+    middle = NamedModel(
+        MIDDLE, dataclasses.replace(PROFILE, model="made-up-middle"), PRICES
+    )
+    ladder = Route("default", "always", (LOCAL, MIDDLE, FRONTIER))
+    return dataclasses.replace(
+        spec, models=(*spec.models, middle), routes=(PRIVATE_ROUTE, ladder)
+    )
+
+
+def test_a_middle_model_has_a_share_of_the_steps_left_when_it_was_chosen() -> None:
+    async def scenario() -> None:
+        # Eight steps: the local model may use four, and the middle one half
+        # of the four left when it was chosen, not half of all eight.
+        ladder = Ladder(waits(6), in_order(DONE))
+        middle = ModelByRequest(waits(6))
+        ladder.clients[MIDDLE] = middle
+        ended = await ladder.ask(three_rungs(dataclasses.replace(LADDER, max_steps=8)))
+        assert isinstance(ended, TurnEnd) and ended.reason == "done"
+        assert await ladder.reasons() == ["start", "share_used", "share_used"]
+        asked = (ladder.local.requests, middle.requests, ladder.frontier.requests)
+        assert tuple(len(requests) for requests in asked) == (4, 2, 1)
+
+    asyncio.run(scenario())
+
+
+def test_a_middle_model_has_a_share_of_the_seconds_left_when_it_was_chosen() -> None:
+    async def scenario() -> None:
+        # Two hundred seconds. The local calls take fifty each, so the second
+        # passes its share of a hundred. The middle model's share is half of
+        # what was left then, and its calls take thirty, so it too makes two.
+        ladder = Ladder(waits(6), in_order(DONE))
+        ladder.local = ModelByRequest(waits(6), ladder.loop.clock, 50.0)
+        ladder.clients[LOCAL] = ladder.local
+        middle = ModelByRequest(waits(6), ladder.loop.clock, 30.0)
+        ladder.clients[MIDDLE] = middle
+        ended = await ladder.ask(
+            three_rungs(dataclasses.replace(LADDER, max_seconds=200))
+        )
+        assert isinstance(ended, TurnEnd) and ended.reason == "done"
+        assert await ladder.reasons() == ["start", "share_used", "share_used"]
+        asked = (ladder.local.requests, middle.requests, ladder.frontier.requests)
+        assert tuple(len(requests) for requests in asked) == (2, 2, 1)
 
     asyncio.run(scenario())

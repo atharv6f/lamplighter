@@ -432,6 +432,11 @@ def check_run(run: RunSettings) -> None:
             raise ValueError(f"{name} must be at least 1, not {value}")
     if run.model_retries < 0:
         raise ValueError(f"run.model_retries must not be negative: {run.model_retries}")
+    if not 1 <= run.ladder_share_permille <= 1_000:
+        raise ValueError(
+            "run.ladder_share_permille must be from 1 to 1,000, not"
+            f" {run.ladder_share_permille}"
+        )
 
 
 def check_service(service: ServiceSettings) -> None:

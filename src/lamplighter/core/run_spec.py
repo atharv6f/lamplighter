@@ -41,10 +41,13 @@ CLAIMS_REF = CheckRef(CLAIMS, CLAIMS_CHECK_HASH)
 
 @dataclass(frozen=True, slots=True)
 class RunSettings:
-    """The nine run settings from the settings file.
+    """The ten run settings from the settings file.
 
     The four `max_` values are the run's limits: model calls, seconds of
     model and tool calls, tokens, and millionths of a dollar.
+    `ladder_share_permille` is the share, in thousandths, of the steps and
+    seconds a model below the top of its ladder may use before the run
+    moves up.
     """
 
     system: str
@@ -56,6 +59,7 @@ class RunSettings:
     model_deadline_ms: int
     model_retries: int
     cancel_bound_ms: int
+    ladder_share_permille: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,8 +72,10 @@ class RunSpec:
     limits: model calls, seconds of model and tool calls, tokens, and
     millionths of a dollar. `model_deadline_ms` bounds one model call with
     its retries, and `cancel_bound_ms` is how long a call that is being cut
-    short gets to stop. `wall` is the executor's record of its wall, saved
-    on `run_started` too, because the hash cannot be read back.
+    short gets to stop. `ladder_share_permille` is the share of the steps
+    and seconds left at a choice that a model below the top of its ladder
+    may use before the run moves up. `wall` is the executor's record of its
+    wall, saved on `run_started` too, because the hash cannot be read back.
 
     `models` are the model entries of the settings, each with its profile
     and its prices, and `routes` the rule table, in the order of the file.
@@ -163,6 +169,7 @@ class RunSpec:
     model_deadline_ms: int
     model_retries: int
     cancel_bound_ms: int
+    ladder_share_permille: int
     wall: JsonObject
     rules: tuple[Rule, ...]
     approval_ms: int

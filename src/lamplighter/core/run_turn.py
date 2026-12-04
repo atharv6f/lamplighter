@@ -337,8 +337,9 @@ async def _model_move(
     if isinstance(move, Escalate):
         return await _escalate(session_id, view, move, spec, deps)
     # A new choice ends the move. The loop builds the view again, and the
-    # next move calls the model it names.
-    answer = await route_step(session_id, view, spec, deps, None)
+    # next move calls the model it names. With no model above to move to,
+    # a move on a share used carries on with the run's model.
+    answer = await route_step(session_id, view, spec, deps, move.signal)
     match answer:
         case Failure():
             return answer

@@ -38,6 +38,7 @@ from lamplighter.core.harness_texts import (
     repeated_call_notice,
     reply_cut_notice,
 )
+from lamplighter.core.ladder_share import share_used
 from lamplighter.core.limits import (
     LimitHit,
     first_limit_reached,
@@ -296,7 +297,13 @@ class TakeMessages:
 
 @dataclass(frozen=True, slots=True)
 class CallModel:
-    """Ask the model for the next reply."""
+    """Ask the model for the next reply, after moving up on `signal` when one is given.
+
+    The signal stands only for this move. When no model above is up or
+    fits, the run's model is asked as it would have been.
+    """
+
+    signal: Signal | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -762,6 +769,8 @@ def _before_the_call(
         return EndRun("limit", "daily_cap", "notice", notice)
     if caps.runs is not None and view.step == 0:
         return EndRun("limit", "daily_cap", "notice", daily_runs_notice(caps.runs))
+    if share_used(view, spec):
+        return CallModel("share_used")
     return CallModel()
 
 
