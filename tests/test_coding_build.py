@@ -514,6 +514,61 @@ def test_a_copy_s_tools_offer_run_tests_saved_first_shown_or_private(
         assert target == f"workspace:{handle.workspace_id}"
 
 
+def with_remote(config: Config) -> Config:
+    """The settings with the shop's remote and an author for its pushes."""
+    assert config.code is not None
+    (shop,) = config.code.repos
+    remote = dataclasses.replace(shop, remote="https://github.com/example/shop.git")
+    code = dataclasses.replace(
+        config.code, repos=(remote,), author="A Made-up Coder <coder@example.com>"
+    )
+    return dataclasses.replace(config, code=code)
+
+
+def listed_names(
+    build: Callable[[Config, BlobStore, WorkspaceHandle], CopyTooling | Failure],
+    config: Config,
+    handle: WorkspaceHandle,
+) -> set[str]:
+    tooling = made_in(build, config, InMemoryBlobStore(1_000), handle).tooling
+    return {entry.spec.name for entry in tooling.tools.list_tools()}
+
+
+def test_a_copy_of_a_repository_with_a_remote_can_push_unless_private(
+    tmp_path: Path,
+) -> None:
+    config = with_remote(coded(tmp_path, "2.57.0"))
+    Path(config.tools.work_dir).mkdir()
+    built = built_from(config)
+    assert isinstance(built, CodingBuild)
+    handle = handle_in(tmp_path)
+    assert "push_branch" in listed_names(built.tooling, config, handle)
+    # A private session sends nothing off this Mac.
+    assert "push_branch" not in listed_names(built.private_tooling, config, handle)
+    tooling = made_in(built.tooling, config, InMemoryBlobStore(1_000), handle)
+    target = tooling.tooling.tools.target("push_branch", {"message": "Tax"})
+    assert (
+        target
+        == f"https://github.com/example/shop.git lamplighter/{handle.workspace_id}"
+    )
+    # A review only reads, so its copy has no push.
+    review = dataclasses.replace(handle, mode="review", pull=4)
+    assert "push_branch" not in listed_names(built.tooling, config, review)
+
+
+def test_a_copy_of_a_repository_with_no_remote_has_no_push(tmp_path: Path) -> None:
+    # An author alone, kept for another repository's remote, gives no push.
+    config = coded(tmp_path, "2.57.0")
+    assert config.code is not None
+    code = dataclasses.replace(config.code, author="A Made-up Coder <c@example.com>")
+    config = dataclasses.replace(config, code=code)
+    Path(config.tools.work_dir).mkdir()
+    built = built_from(config)
+    assert isinstance(built, CodingBuild)
+    handle = handle_in(tmp_path)
+    assert "push_branch" not in listed_names(built.tooling, config, handle)
+
+
 @pytest.mark.parametrize(
     ("head_is_own", "expected"),
     [

@@ -50,7 +50,7 @@ from lamplighter.adapters.builtin_tools import (
     command_env,
     system_web,
 )
-from lamplighter.adapters.coding_tools import CodingTools
+from lamplighter.adapters.coding_tools import CodingTools, Pushing, PushPlace
 from lamplighter.adapters.container import AsRoot, ContainerExecutor
 from lamplighter.adapters.git_remote import GitRemote
 from lamplighter.adapters.git_workspace import GitRepo, GitWorkspace, git_problem
@@ -1414,7 +1414,9 @@ def coding_build(
         code.max_steps, code.max_seconds, code.max_tokens, code.max_micro_dollars
     )
     runner = tests_runner(config, code, clock, workspace)
-    shown = copy_tooling(clock, system_web(), workspace, runner, rules)
+    remote = code_remote(code, secrets, on_new_secret)
+    pushes = functools.partial(pushing_of, code, workspace, remote, rules)
+    shown = copy_tooling(clock, system_web(), workspace, runner, rules, pushes)
 
     def joined(
         each: Config, blobs: BlobStore, handle: WorkspaceHandle
@@ -1429,16 +1431,42 @@ def coding_build(
         rules,
         limits,
         joined,
-        copy_tooling(clock, closed_web(), workspace, runner, rules),
+        # A private session sends nothing off this Mac, so it has no push.
+        copy_tooling(clock, closed_web(), workspace, runner, rules, _no_pushes),
         functools.partial(git_problem, code.git),
         runner.clear_left,
         ReviewStartParts(
-            code_remote(code, secrets, on_new_secret),
+            remote,
             runner,
             {repo.name: repo.github for repo in code.repos if repo.github},
         ),
         {repo.name: repo.default_branch for repo in code.repos},
     )
+
+
+def pushing_of(
+    code: CodeSettings,
+    workspace: GitWorkspace,
+    remote: GitRemote,
+    rules: Mapping[str, TestRules],
+    handle: WorkspaceHandle,
+) -> Pushing | None:
+    """Give where a coding copy's pushes go, or None for a copy with no push.
+
+    A copy of a repository with a remote can push, by `[code] author`,
+    which the settings ask for whenever a repository has a remote.
+    """
+    (repo,) = (repo for repo in code.repos if repo.name == handle.repo)
+    if repo.remote is None or code.author is None:
+        return None
+    place = PushPlace(
+        repo.name, repo.remote, handle.workspace_id, handle.base, code.author
+    )
+    return Pushing(workspace, remote, rules[repo.name], place)
+
+
+def _no_pushes(handle: WorkspaceHandle) -> None:
+    del handle
 
 
 def code_remote(
@@ -1545,13 +1573,15 @@ def copy_tooling(
     workspace: GitWorkspace,
     runner: TestRunner,
     rules: Mapping[str, TestRules],
+    pushes: Callable[[WorkspaceHandle], Pushing | None],
 ) -> Callable[[Config, BlobStore, WorkspaceHandle], CopyTooling | Failure]:
     """Build the tools of a run in one copy, on the config it is given.
 
     The built-in tools work in the copy and its scratch folder in place of
     the work folder's, behind the copy's wall, and undo puts back the
     copy's paths. Beside them, `run_tests` runs the repository's tests on
-    the copy's newest save, by the rules of the copy's repository. A
+    the copy's newest save, by the rules of the copy's repository, and
+    `push_branch` pushes it where `pushes` says, when it says anywhere. A
     review's copy lists only the reads `review_tools` names.
     Closing them closes the three handles they hold on the copy, and they
     are busy while a change of theirs is still being written. When the
@@ -1599,7 +1629,7 @@ def copy_tooling(
             handle.workspace_id,
             rules[handle.repo],
             config.tools.output_cap_chars,
-            None,
+            pushes(handle),
         )
         tooling = Tooling(JoinedTools(built, tests), executor, undoer)
         return CopyTooling(tooling, close, built.is_writing)

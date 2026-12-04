@@ -241,6 +241,12 @@ held_out_uses_per_month = 4
 # name = "notes-app"
 # path = "~/code/notes-app"
 # default_branch = "main"
+# # The repository on GitHub, as https:// with no user and no port. With
+# # it, a review can fetch its pull requests, and push_branch can push a
+# # copy to the branch lamplighter/<copy id> there, after asking you.
+# remote = "https://github.com/example/notes-app.git"
+# # Its owner/name on GitHub, which a review reads the pull request by.
+# github = "example/notes-app"
 # # Run as given, never through a shell.
 # test_command = ["uv", "run", "--frozen", "pytest", "-q"]
 # test_seconds = 900
