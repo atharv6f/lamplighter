@@ -176,6 +176,7 @@ class Served:
                 holders=lambda: self.holders,
                 discard=self._discard,
                 copy_for=self._copy_for,
+                default_branches={"shop": "main"},
             )
         )
         self.terminals = SocketTerminals(

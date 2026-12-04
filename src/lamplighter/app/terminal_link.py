@@ -3,7 +3,7 @@
 import asyncio
 import dataclasses
 import logging
-from collections.abc import AsyncGenerator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
 from contextlib import aclosing
 from dataclasses import dataclass
 from zoneinfo import ZoneInfo
@@ -15,12 +15,14 @@ from lamplighter.adapters.socket_terminal import (
     DiscardAsk,
     Hello,
     HoldersAsk,
+    ReviewAsk,
     SocketChannel,
     StatusAsk,
     TerminalConnection,
     UndoAsk,
 )
 from lamplighter.app.chat import NOT_A_ROOT, PRIVATE_LINE
+from lamplighter.app.code_settings import is_branch_name
 from lamplighter.app.session_kind import session_kind
 from lamplighter.core import (
     JobSessions,
@@ -42,6 +44,7 @@ from lamplighter.ports import (
     Inbox,
     Outbound,
     Outbox,
+    PullAsk,
     WorkspaceAsk,
     WorkspaceRequest,
     is_id,
@@ -62,6 +65,8 @@ CODING_NOT_PRIVATE = (
     " Carry it on without --private, or start a private one with lamplighter"
     " code --private."
 )
+NO_REPOSITORY = "No repository named {repo} is in your code settings."
+NOT_A_BRANCH = "{base!r} is not a branch name git takes."
 HOLDERS_UNKNOWN = (
     "The workspaces are not listed until the service has read which runs"
     " hold them, which it does not do in safe mode."
@@ -75,17 +80,19 @@ class LinkParts:
 
     `is_working(session_id)` says whether a worker of either lane is
     carrying that session on now. `status()` gives the status text.
-    `refusing`, when set, is the text every hello, undo, code, holders and
-    discard ask is refused with, as in safe mode. `jobs` tells a job's session, whose
-    result waiting for a terminal is named to any chat that attaches, with
-    its time in `zone`.
+    `refusing`, when set, is the text every hello, undo, code, review,
+    holders and discard ask is refused with, as in safe mode. `jobs` tells
+    a job's session, whose result waiting for a terminal is named to any
+    chat that attaches, with its time in `zone`.
     `undo` answers a connection that asks for an undo, from its plan to its
     end. `holders()` gives each copy an open run holds, by its id, with that
     run's session, or None while that is not known. `discard` answers a
     connection that asks for a copy to be discarded, to its end.
     `copy_for(workspace_id, private)` gives the ask for an existing copy
     that a new session's first line carries, as the copy's record has it,
-    or the text that refuses it.
+    or the text that refuses it. `default_branches` gives each repository
+    of your code settings its default branch, by its name, which a review
+    is made against when its ask names none.
     """
 
     log: EventLog
@@ -106,6 +113,7 @@ class LinkParts:
     holders: Callable[[], dict[str, str] | None]
     discard: Callable[[TerminalConnection, DiscardAsk], Awaitable[None]]
     copy_for: Callable[[str, bool], Awaitable[WorkspaceAsk | str]]
+    default_branches: Mapping[str, str]
 
 
 class TerminalLink:
@@ -202,8 +210,18 @@ class TerminalLink:
         if isinstance(first, DiscardAsk):
             await self._between(self._parts.discard(connection, first))
             return None
+        return await self._start(connection, first)
+
+    async def _start(
+        self,
+        connection: TerminalConnection,
+        first: Hello | CodeAsk | ReviewAsk | CodeOnAsk,
+    ) -> Failure | None:
+        # The asks that attach a chat to a session.
         if isinstance(first, CodeAsk):
             return await self._code(connection, first)
+        if isinstance(first, ReviewAsk):
+            return await self._review(connection, first)
         if isinstance(first, CodeOnAsk):
             return await self._code_on(connection, first)
         return await self._hello(connection, first)
@@ -246,7 +264,7 @@ class TerminalLink:
                 await connection.refuse(known)
                 return None
             private = known
-        return await self._attach(connection, session_id, private, None)
+        return await self._attach(connection, session_id, private, None, None)
 
     async def _code(
         self, connection: TerminalConnection, ask: CodeAsk
@@ -266,7 +284,28 @@ class TerminalLink:
             job=None,
         )
         workspace = WorkspaceAsk(session_workspace_id(session_id), request)
-        return await self._attach(connection, session_id, ask.private, workspace)
+        return await self._attach(connection, session_id, ask.private, workspace, None)
+
+    async def _review(
+        self, connection: TerminalConnection, ask: ReviewAsk
+    ) -> Failure | None:
+        # The repository is checked here, as its default branch is part of
+        # the ask, and the base, so a name git refuses makes no session;
+        # whether it has a remote and a GitHub name is for the coding lane
+        # to say, as it is for every review. The first line is
+        # put for you, as a review needs no words of yours to start.
+        default = self._parts.default_branches.get(ask.repo)
+        if default is None:
+            await connection.refuse(NO_REPOSITORY.format(repo=ask.repo))
+            return None
+        if ask.base is not None and not is_branch_name(ask.base):
+            await connection.refuse(NOT_A_BRANCH.format(base=ask.base))
+            return None
+        session_id = self._parts.ids.new_id()
+        review = PullAsk(ask.repo, ask.pull, default if ask.base is None else ask.base)
+        workspace = WorkspaceAsk(session_workspace_id(session_id), None, review)
+        first = f"[Review pull request #{ask.pull} of {ask.repo}.]"
+        return await self._attach(connection, session_id, False, workspace, first)
 
     async def _code_on(
         self, connection: TerminalConnection, ask: CodeOnAsk
@@ -278,7 +317,7 @@ class TerminalLink:
             await connection.refuse(copy)
             return None
         session_id = self._parts.ids.new_id()
-        return await self._attach(connection, session_id, ask.private, copy)
+        return await self._attach(connection, session_id, ask.private, copy, None)
 
     async def _attach(
         self,
@@ -286,8 +325,10 @@ class TerminalLink:
         session_id: str,
         private: bool,
         workspace: WorkspaceAsk | None,
+        first: str | None,
     ) -> Failure | None:
-        # `workspace` is the copy the first line typed asks for, if any.
+        # `workspace` is the copy the first line asks for, if any, and
+        # `first` that line's text when the service puts it, not you.
         parts = self._parts
         waiting = await self._results_waiting(session_id)
         if isinstance(waiting, Failure):
@@ -298,7 +339,8 @@ class TerminalLink:
             await connection.refuse(ATTACHED_ELSEWHERE)
             return None
         channel = SocketChannel(session_id, private, connection)
-        attached = _Attached(channel, parts, workspace)
+        put = None if first is None else channel.line(parts.ids.new_id(), first)
+        attached = _Attached(channel, parts, workspace, put)
         self._attached[session_id] = attached
         try:
             lines = (*_first_lines(private), *waiting)
@@ -364,7 +406,10 @@ class TerminalLink:
         # on being carried.
         parts.wake_sender()
         parts.wake_worker()
-        if not parts.is_working(channel.session_id):
+        # A line the service puts starts a run, as one you type would, so the
+        # chat shows no prompt: at a prompt Ctrl-C would leave the chat as
+        # the run starts, not stop it. The run's reply brings the prompt.
+        if not parts.is_working(channel.session_id) and not attached.puts_a_line:
             await channel.show_prompt()
         return await run_intake(
             attached,
@@ -401,19 +446,34 @@ class _Attached:
     # session is not being carried on, so the prompt comes once the run's
     # last message is shown. A coding chat's first message line carries
     # the copy it asks for: that message starts the session's first run.
+    # A review's first line is put by the service, before any you type.
 
     def __init__(
-        self, channel: SocketChannel, parts: LinkParts, workspace: WorkspaceAsk | None
+        self,
+        channel: SocketChannel,
+        parts: LinkParts,
+        workspace: WorkspaceAsk | None,
+        first: Inbound | None,
     ) -> None:
         self.channel = channel
         self._parts = parts
         self._workspace = workspace
+        self._first = first
 
     @property
     def capabilities(self) -> Capabilities:
         return self.channel.capabilities
 
+    @property
+    def puts_a_line(self) -> bool:
+        # Whether a line the service puts is still to be given.
+        return self._first is not None
+
     async def receive(self) -> AsyncGenerator[Inbound]:
+        if self._first is not None:
+            first, self._first = self._first, None
+            yield dataclasses.replace(first, workspace=self._workspace)
+            self._workspace = None
         async with aclosing(self.channel.receive()) as typed:
             async for inbound in typed:
                 if self._workspace is not None and inbound.kind == "message":

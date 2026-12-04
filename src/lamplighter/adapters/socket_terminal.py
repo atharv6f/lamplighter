@@ -98,6 +98,21 @@ class CodeAsk:
 
 
 @dataclass(frozen=True)
+class ReviewAsk:
+    """A first frame that asks for a review of a pull request, on a new session.
+
+    `repo` names a repository of your settings and `pull` the number of a
+    pull request of it, from 1. `base` is the branch the review is made
+    against, or None for the repository's default branch.
+    """
+
+    v: int
+    repo: str
+    pull: int
+    base: str | None
+
+
+@dataclass(frozen=True)
 class CodeOnAsk:
     """A first frame that asks for a coding chat, on a new session, in an existing copy.
 
@@ -133,11 +148,19 @@ class DiscardAsk:
 
 
 type FirstFrame = (
-    Hello | StatusAsk | UndoAsk | CodeAsk | CodeOnAsk | HoldersAsk | DiscardAsk
+    Hello
+    | StatusAsk
+    | UndoAsk
+    | CodeAsk
+    | ReviewAsk
+    | CodeOnAsk
+    | HoldersAsk
+    | DiscardAsk
 )
 
 _UNDO_KEYS = {"v", "type", "session", "run", "and_later", "effect", "all"}
 _CODE_KEYS = {"v", "type", "repo", "base", "private"}
+_REVIEW_KEYS = {"v", "type", "repo", "pull", "base"}
 
 
 def read_peer_uid(connected: socket.socket) -> int | None:
@@ -212,6 +235,13 @@ class SocketChannel:
             or not isinstance(text, str)
         ):
             return None
+        return self._made(native_id, text, None)
+
+    def line(self, native_id: str, text: str) -> Inbound:
+        """Give a message of this chat with `text`, as a line typed now would be.
+
+        The service puts it for the chat, as the first line of a review.
+        """
         return self._made(native_id, text, None)
 
     def _made(self, native_id: str, text: str, command: str | None) -> Inbound:
@@ -546,6 +576,25 @@ def _code_ask(v: int, frame: dict[str, JsonValue]) -> CodeAsk | None:
     return CodeAsk(v, repo, base, private)
 
 
+def _review_ask(v: int, frame: dict[str, JsonValue]) -> ReviewAsk | None:
+    if v != VERSION:
+        # As with a code ask: refused for its version alone.
+        return ReviewAsk(v, "", 1, None)
+    repo, pull, base = frame.get("repo"), frame.get("pull"), frame.get("base")
+    # JSON's true is Python's bool, which is an int: it numbers no pull
+    # request.
+    if (
+        set(frame) != _REVIEW_KEYS
+        or not isinstance(repo, str)
+        or not isinstance(pull, int)
+        or isinstance(pull, bool)
+        or pull < 1
+        or not (base is None or isinstance(base, str))
+    ):
+        return None
+    return ReviewAsk(v, repo, pull, base)
+
+
 def _code_on_ask(v: int, frame: dict[str, JsonValue]) -> CodeOnAsk | None:
     if v != VERSION:
         # As with a code ask: refused for its version alone.
@@ -580,6 +629,7 @@ def _discard_ask(v: int, frame: dict[str, JsonValue]) -> DiscardAsk | None:
 _ASKS: dict[str, Callable[[int, dict[str, JsonValue]], FirstFrame | None]] = {
     "undo_plan": _undo_ask,
     "code": _code_ask,
+    "review": _review_ask,
     "code_on": _code_on_ask,
     "discard": _discard_ask,
 }

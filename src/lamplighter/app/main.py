@@ -150,6 +150,7 @@ from lamplighter.app.code_commands import (
     list_workspaces,
     show_diff,
     start_coding,
+    start_review,
 )
 from lamplighter.app.code_revision import REPO_ROOT, code_revision
 from lamplighter.app.code_settings import CodeSettings, rules_of_repo
@@ -276,6 +277,7 @@ SERVER_HOMES = Path.home() / "Library" / "Caches" / "Lamplighter" / "connectors"
 # How long a write waits for another process that holds the store's lock.
 STORE_TIMEOUT_S = 5.0
 _DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+_PULL_NUMBER = re.compile(r"[1-9][0-9]*")
 _ON_COPY_ALONE = (
     "lamplighter code --workspace takes only --private: the workspace names"
     " its repository and its base."
@@ -371,7 +373,7 @@ def main(argv: Sequence[str] | None = None, secrets: SecretStore | None = None) 
     # Taken out before anything is built, so nothing this process starts
     # can be given it.
     key_in_shell = os.environ.pop(ENV_KEY, None) is not None
-    if args.command in ("config", "chat", "code", "loop"):
+    if args.command in ("config", "chat", "code", "review", "loop"):
         return _without_draft(args, secrets, key_in_shell)
     if args.command in _NO_KEY_NO_STORE:
         return _NO_KEY_NO_STORE[args.command](args)
@@ -461,6 +463,16 @@ def _parser() -> argparse.ArgumentParser:
         "--private",
         action="store_true",
         help="use only models on this Mac, with web access off",
+    )
+    reviewing = commands.add_parser(
+        "review", help="review a pull request of a repository of yours"
+    )
+    reviewing.add_argument("repo", help="the repository's name in your settings")
+    reviewing.add_argument(
+        "pull", type=_pull_number, help="the pull request's number, from 1"
+    )
+    reviewing.add_argument(
+        "--base", help="the branch to review against, if not the default branch"
     )
     store = commands.add_parser("store", help="look after the saved state")
     actions = store.add_subparsers(dest="action", required=True)
@@ -805,6 +817,10 @@ def _without_draft(
     if args.command == "code":
         # Only the service reads the key: the command just talks to it.
         return _code(args, active)
+    if args.command == "review":
+        # As with code, the command just talks to the service.
+        parts = code_parts(active)
+        return asyncio.run(start_review(args.repo, args.pull, args.base, parts))
     return _keyed(args, active, secrets, key_in_shell)
 
 
@@ -852,6 +868,14 @@ def _refused_words(args: argparse.Namespace) -> str | None:
     if args.repo != "list" and args.workspace is None:
         return f"lamplighter code {args.repo} needs a workspace id."
     return None
+
+
+def _pull_number(text: str) -> int:
+    # A whole number from 1 in plain digits, as a pull request is numbered:
+    # `int` alone would also take a sign, spaces and other scripts' digits.
+    if _PULL_NUMBER.fullmatch(text) is None:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a pull request's number")
+    return int(text)
 
 
 def code_parts(config: Config) -> CodeParts:

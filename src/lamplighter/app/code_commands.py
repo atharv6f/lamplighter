@@ -1,4 +1,4 @@
-"""The code commands: a coding chat, and the list, diff and discard of copies."""
+"""The code and review commands, and the list, diff and discard of copies."""
 
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -94,6 +94,24 @@ async def start_coding(
         "repo": repo,
         "base": base,
         "private": private,
+    }
+    return await _coding_chat(ask, parts)
+
+
+async def start_review(repo: str, pull: int, base: str | None, parts: CodeParts) -> int:
+    """Talk to a new review session on pull request `pull` of `repo`.
+
+    `base` is the branch the review is made against, or None for the
+    repository's default branch. The service puts the session's first
+    line, so the review starts with no words of yours. With no service
+    running it is refused, as a coding chat is.
+    """
+    ask: dict[str, JsonValue] = {
+        "v": VERSION,
+        "type": "review",
+        "repo": repo,
+        "pull": pull,
+        "base": base,
     }
     return await _coding_chat(ask, parts)
 

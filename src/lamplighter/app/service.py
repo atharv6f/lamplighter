@@ -488,6 +488,7 @@ class _Service:
             holders=self._holders,
             discard=self._answer_discard,
             copy_for=self._copy_for,
+            default_branches=_default_branches(self._parts.coding),
         )
 
     def _copies_begun(self, workers: WorkerLanes) -> asyncio.Task[None]:
