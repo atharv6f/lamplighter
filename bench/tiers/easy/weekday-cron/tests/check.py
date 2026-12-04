@@ -7,10 +7,10 @@ from pathlib import Path
 
 APP = Path("/app")
 COMMAND = "/usr/local/bin/backup-photos"
-# The check's own fixed time, the start of a whole year, so a schedule
-# tied to some months or days of the month shows up.
+# The check's own fixed time, and four years from it with a 29 February,
+# so a schedule tied to some months or days of the month shows up.
 NOW = datetime(2026, 1, 19)
-DAYS = 365
+DAYS = 4 * 365 + 1
 NAMES = {
     3: ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct",
         "nov", "dec"],
