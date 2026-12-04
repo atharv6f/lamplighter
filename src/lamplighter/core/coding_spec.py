@@ -9,6 +9,7 @@ from lamplighter.core.connector_grant import narrowed_sets
 from lamplighter.core.policy import Rule
 from lamplighter.core.review_text import PULL_REQUEST_READ, review_text
 from lamplighter.core.run_spec import RunSpec
+from lamplighter.core.sub_run_kinds import EXPLORE
 from lamplighter.ports import (
     JsonObject,
     PullAsk,
@@ -108,6 +109,9 @@ def review_spec(
       private run, which sends nothing off this Mac, is granted none;
     - a fork's branch is offered no sub-run, since a child would have the
       shell, which can run the fork's code;
+    - your own branch is offered only the explorer, never the page reader:
+      what a reader brings back is not shown with its hidden characters,
+      and a review only reads and shows them;
     - it has no memory: it neither recalls your facts nor proposes any,
       since all it reads was written by someone else.
     """
@@ -120,9 +124,15 @@ def review_spec(
         rules=(*ASKING_RULES, *spec.rules),
         connector_sets=granted,
         preloaded_sets=tuple(each.name for each in granted),
-        sub_runs=spec.sub_runs if handle.head_is_own else (),
+        sub_runs=_explorer_of(spec.sub_runs) if handle.head_is_own else (),
+        site_names=(),
         memory=None,
     )
+
+
+def _explorer_of(offered: tuple[str, ...]) -> tuple[str, ...]:
+    """Give the explorer alone, if the chat offers it, of the chat's sub-runs."""
+    return tuple(kind for kind in offered if kind == EXPLORE)
 
 
 def _in_copy(

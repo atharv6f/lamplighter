@@ -305,6 +305,18 @@ def test_a_review_of_your_branch_keeps_its_sub_runs_and_a_fork_s_has_none() -> N
     assert reviewed(fork).sub_runs == ()
 
 
+def test_a_review_of_your_branch_is_offered_the_explorer_and_never_the_reader() -> None:
+    # A reader's report would come back without its hidden characters shown.
+    spec = dataclasses.replace(
+        SPEC,
+        connector_sets=GITHUB_SETS,
+        sub_runs=("read_pages", "explore"),
+        site_names=("made-up-docs",),
+    )
+    review = review_spec(spec, REVIEW_HANDLE, REVIEW, LIMITS, WALL)
+    assert (review.sub_runs, review.site_names) == (("explore",), ())
+
+
 def test_a_private_review_is_granted_no_connector() -> None:
     spec = reviewed(dataclasses.replace(REVIEW_HANDLE, private=True))
     assert (spec.connector_sets, spec.preloaded_sets) == ((), ())
