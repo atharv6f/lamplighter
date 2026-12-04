@@ -152,7 +152,7 @@ from tests.service_table.scripted_terminal import (
     use_terminal,
 )
 from tests.sim_bot_api import SimBotApi, Update
-from tests.store_reading import read_saved
+from tests.store_reading import read_saved, read_unsettled
 from tests.test_rollout_rule import RULE_FILE
 from tests.tooling_kit import ENDED_WELL
 from tests.waiting_clock import JumpingClock
@@ -241,7 +241,7 @@ class ServiceWorld:
     def seen(self) -> Seen:
         """Give what the outside saw, but a `/new`, which the service never saves."""
         stays = PROFILE.stays_on_mac
-        session_of = _sessions_by_text(self.saved())
+        session_of = sessions_by_text(self.saved())
         folder = self.folder
         return Seen(
             given=tuple(
@@ -283,8 +283,8 @@ def is_new(update: Update) -> bool:
     return update.body.get("message", {}).get("text") == NEW
 
 
-def _sessions_by_text(saved: Saved) -> dict[str, str]:
-    # Each text you sent, and the session it was taken into.
+def sessions_by_text(saved: Saved) -> dict[str, str]:
+    """Give each text taken into the inbox, and the session it was routed to."""
     return {
         row.inbound.text: row.routed[0] for row in saved.inbox if row.routed is not None
     }
@@ -492,7 +492,7 @@ def run_process(world: ServiceWorld, kills: Sequence[Point] = ()) -> None:
     try:
         ended = loop.run_until_complete(_process(world, clock, parts))
         assert ended == 0, f"the service ended with exit code {ended}"
-        _end_what_is_left(loop)
+        end_what_is_left(loop)
     except (RuntimeError, Killed):
         # A kill stops the loop before the service's task ends, or ends that
         # task with `Killed` when it came at a call that does not wait, in
@@ -582,10 +582,13 @@ async def _stop_when_done(world: ServiceWorld, clock: JumpingClock) -> None:
     signal.raise_signal(signal.SIGTERM)
 
 
-def _end_what_is_left(loop: asyncio.AbstractEventLoop) -> None:
-    # After a polite stop, the clock's own task may still wait, and your
-    # terminal's. The clock's ends once no one sleeps, so there may be none,
-    # and `gather` of nothing needs a loop already running.
+def end_what_is_left(loop: asyncio.AbstractEventLoop) -> None:
+    """End every task a process left after its polite stop, then its generators.
+
+    The clock's own task may still wait, and your terminal's. The clock's
+    ends once no one sleeps, so there may be none, and `gather` of nothing
+    needs a loop already running.
+    """
     left = asyncio.all_tasks(loop)
     for task in left:
         task.cancel()
@@ -759,7 +762,12 @@ def _parts(
             blobs=CountedBlobs(stores.blobs, counter),
         )
         conversations = CountedConversations(SqliteConversations(connection), counter)
-        seen = _TicksSeen(SqliteJobLedger(connection), world, clock)
+        seen = TicksSeen(
+            SqliteJobLedger(connection),
+            world.ticks,
+            lambda: open_now(world.store),
+            clock,
+        )
         jobs = CountedJobs(seen, counter)
         return ServiceStores(counted, conversations, jobs)
 
@@ -882,13 +890,29 @@ def _failure_kept(world: ServiceWorld) -> Callable[[asyncio.Task[None]], None]:
     return kept
 
 
-class _TicksSeen:
-    # The job ledger, telling the world of each tick that returned, with
-    # the horizons and rows it saved, the wall clock at its call, and the
-    # jobs open by the store before it and at it.
+def open_now(store: Path) -> frozenset[str]:
+    """Give the jobs with a run open by the store in `store` now."""
+    return open_jobs(read_unsettled(store))
 
-    def __init__(self, inner: JobLedger, world: ServiceWorld, clock: Clock) -> None:
-        self._inner, self._world, self._clock = inner, world, clock
+
+class TicksSeen:
+    """The job ledger, keeping each tick that returned. Satisfies JobLedger.
+
+    Each tick kept holds the horizons and rows it saved, the wall clock at
+    its call, and the jobs open by the store before it and at it, which
+    `open_now` gives.
+    """
+
+    def __init__(
+        self,
+        inner: JobLedger,
+        ticks: list[SeenTick],
+        open_now: Callable[[], frozenset[str]],
+        clock: Clock,
+    ) -> None:
+        """Pass each call to `inner`, and keep each tick that returned on `ticks`."""
+        self._inner, self._ticks, self._open_now = inner, ticks, open_now
+        self._clock = clock
         # The jobs open when the ticker last read the unsettled rows, which
         # it does just before it plans a tick.
         self._open_at_read: frozenset[str] = frozenset()
@@ -906,10 +930,12 @@ class _TicksSeen:
         removed: Sequence[str],
     ) -> None | Failure:
         wall = utc_text(self._clock.now())
-        open_at_write = open_jobs(self._world.saved())
+        # Only a tick's rows are judged by what was open, so a tick with none
+        # reads nothing: most ticks of a long run write no row.
+        open_at_write = self._open_now() if rows else frozenset[str]()
         recorded = await self._inner.record_tick(rows, horizons, removed)
         if recorded is None:
-            self._world.ticks.append(
+            self._ticks.append(
                 SeenTick(
                     dict(horizons), wall, tuple(rows), self._open_at_read, open_at_write
                 )
@@ -917,8 +943,10 @@ class _TicksSeen:
         return recorded
 
     async def unsettled(self) -> tuple[OccurrenceRow, ...] | Failure:
-        self._open_at_read = open_jobs(self._world.saved())
-        return await self._inner.unsettled()
+        unsettled = await self._inner.unsettled()
+        # No unsettled row, no job open: nothing to read.
+        self._open_at_read = self._open_now() if unsettled else frozenset[str]()
+        return unsettled
 
     async def move(
         self, key: str, state: OccurrenceState, reason: str | None, at: str

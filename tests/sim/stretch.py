@@ -115,7 +115,7 @@ def draw_stretch(seed: int) -> Stretch:
     )
     messages = _messages(draw, places)
     jobs = _jobs(draw)
-    tags = [_tag_of(m.text) for m in messages if m.kind in ("say", "answer_older")]
+    tags = [tag_of(m.text) for m in messages if m.kind in ("say", "answer_older")]
     tags += [job.job_id for job in jobs]
     calls = itertools.count(1)
     turns = tuple(_turn(draw, tag, calls) for tag in tags)
@@ -124,12 +124,13 @@ def draw_stretch(seed: int) -> Stretch:
         for place in places
     )
     turns += tuple(
-        Turn(_tag_of(m.text), (), _answer_text(_tag_of(m.text))) for m in barrier
+        Turn(tag_of(m.text), (), _answer_text(tag_of(m.text))) for m in barrier
     )
     return Stretch(seed, DAYS, zone, terminal_chats, messages, jobs, turns, barrier)
 
 
-def _tag_of(text: str) -> str:
+def tag_of(text: str) -> str:
+    """Give the tag a message or a reply begins with, such as `m7`."""
     return text[1 : text.index("]")]
 
 

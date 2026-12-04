@@ -152,6 +152,21 @@ class SimBotApi:
             twice,
         )
 
+    def answer_to(self, sent: Update, message_id: int, now: datetime) -> None:
+        """Make a message of yours an answer to the bot's message `message_id`.
+
+        You choose what to answer when you send it, so a message queued for
+        later may become an answer to a message the bot shows before then.
+        """
+        assert sent.available_at > now, "a message already sent is as it was"
+        message = sent.body["message"]
+        message["reply_to_message"] = {
+            "message_id": message_id,
+            "from": {"id": 1, "is_bot": True, "first_name": BOT_NAME},
+            "chat": message["chat"],
+            "date": message["date"],
+        }
+
     def press(self, data: str, on_message: int, at: datetime) -> Update:
         """Queue your press, at `at`, of a button whose data is `data` on a message."""
         press_id = f"press-{self._next_press}"

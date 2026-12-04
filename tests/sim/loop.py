@@ -13,6 +13,14 @@ class Deadlock(Exception):
     """Every task waits and no timer is set, so nothing could ever run again."""
 
 
+class Spin(Exception):
+    """The loop took many turns with no time passing, so it would never end.
+
+    A task that never waits on a timer runs on and on at one moment, which
+    on a Mac would hold the service busy forever.
+    """
+
+
 class OtherFileInSimulation(Exception):
     """A part of the simulated service asked the loop to watch a real file."""
 
@@ -23,6 +31,11 @@ class ThreadInSimulation(Exception):
 
 class ProcessInSimulation(Exception):
     """A part of the simulated service tried to start a child process."""
+
+
+# Far more turns than any moment of a stretch takes: the busiest moment of
+# a drawn stretch takes about 50.
+MOST_TURNS_AT_ONE_TIME = 10_000
 
 
 class LoopTime:
@@ -60,6 +73,9 @@ class _JumpingSelector(selectors.BaseSelector):
         # True only while the loop is being built, when it registers its pipe.
         self.takes_new_files = True
         self.refused: Exception | None = None
+        # The turns taken since the time last moved.
+        self._turns_now = 0
+        self._now = time.seconds
 
     def refuse(self, refusal: Exception) -> NoReturn:
         """Raise `refusal` now, and again from the next `select`."""
@@ -94,6 +110,13 @@ class _JumpingSelector(selectors.BaseSelector):
             # Cleared first, so the loop's own shutdown can run after it.
             refused, self.refused = self.refused, None
             raise refused
+        if self._time.seconds != self._now:
+            self._now, self._turns_now = self._time.seconds, 0
+        self._turns_now += 1
+        if self._turns_now > MOST_TURNS_AT_ONE_TIME:
+            # Counted afresh, so the loop's own shutdown can run after it.
+            self._turns_now = 0
+            self.refuse(Spin(f"{MOST_TURNS_AT_ONE_TIME} turns at {self._now} s"))
         ready = self._inner.select(0)
         if ready:
             # A signal is waiting on the pipe, and on a Mac it would be

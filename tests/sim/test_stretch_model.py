@@ -15,7 +15,7 @@ from lamplighter.ports import (
     ToolResultPart,
 )
 from tests.sim.stretch import Call, Stretch, Turn, draw_stretch
-from tests.sim.stretch_model import Choose, choose_for
+from tests.sim.stretch_model import UNPLANNED, Choose, choose_for
 from tests.test_job_runs import row_of
 
 NOTE = Call("call-1", "note", {"n": 1}, "none")
@@ -155,9 +155,55 @@ def test_the_latest_tagged_message_picks_the_turn() -> None:
     assert _calls(choose_for(STRETCH)(request))[0].id == "call-2"
 
 
-def test_a_request_with_no_tag_is_a_mistake() -> None:
+def test_a_message_of_yours_with_no_tag_gets_done() -> None:
+    # As a wrong code typed for a question, after a tagged message.
+    request = _request("[m1] A made-up message.", ["call-1", "call-2"])
+    untagged = Message("user", (TextPart(text="Untagged made-up text."),))
+    reply = Message("assistant", (TextPart(text="[m1] A made-up answer."),))
+    request = ModelRequest(
+        system=request.system,
+        messages=(*request.messages, reply, untagged),
+        tools=(),
+        max_output=1000,
+        cache_hints=(),
+        deadline_ms=60_000,
+        retries=0,
+    )
+    assert _text(choose_for(STRETCH)(request)) == UNPLANNED
+
+
+def test_a_note_of_the_harness_is_not_a_message_of_yours() -> None:
+    # A note of a stopped run joins your side after the tagged message, and
+    # its turn goes on.
+    request = _request("[m1] A made-up message.", ["call-1", "call-2"])
+    last = request.messages[-1]
+    note = TextPart(text="Note from the harness, not from the user: made up.")
+    request = ModelRequest(
+        system=request.system,
+        messages=(*request.messages[:-1], Message("user", (*last.parts, note))),
+        tools=(),
+        max_output=1000,
+        cache_hints=(),
+        deadline_ms=60_000,
+        retries=0,
+    )
+    assert [call.id for call in _calls(choose_for(STRETCH)(request))] == ["call-3"]
+
+
+def test_a_request_with_no_message_of_yours_is_a_mistake() -> None:
+    note = Message("user", (TextPart(text="Note from the harness: made up."),))
+    request = _request("[m1] Unused.")
+    request = ModelRequest(
+        system=request.system,
+        messages=(note,),
+        tools=(),
+        max_output=1000,
+        cache_hints=(),
+        deadline_ms=60_000,
+        retries=0,
+    )
     with pytest.raises(AssertionError, match="run's message"):
-        choose_for(STRETCH)(_request("Untagged made-up text."))
+        choose_for(STRETCH)(request)
 
 
 def _played(choose: Choose, said: str) -> list[ToolCallPart]:
