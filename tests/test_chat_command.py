@@ -46,6 +46,7 @@ from lamplighter.adapters.sqlite import (
     open_database,
 )
 from lamplighter.app import main as main_module
+from lamplighter.app.active_config import NO_CONFIG
 from lamplighter.app.chat import (
     JOB_RUN_WAITS,
     LOCK_HELD,
@@ -61,6 +62,7 @@ from lamplighter.app.chat import (
     run_spec,
 )
 from lamplighter.app.config import Config, load_config
+from lamplighter.app.config_record import config_record
 from lamplighter.app.main import builtin_tooling, chat_parts, main
 from lamplighter.app.own_context import OwnContext
 from lamplighter.app.own_files import ReadSkill
@@ -94,8 +96,10 @@ from lamplighter.ports import (
     TraceCursor,
     TraceSink,
     Usage,
+    config_record_id,
     out_id_for,
 )
+from tests.config_kit import put_in_use
 from tests.footer_kit import not_run_footed, passed
 from tests.model_by_request import (
     Choose,
@@ -107,6 +111,7 @@ from tests.model_samples import PROFILE
 from tests.projector_kit import DOWN
 from tests.redaction_kit import MADE_UP_KEY, NO_SECRETS, keychain_with_key
 from tests.run_history import AT, inbound
+from tests.service_kit import place_of
 from tests.settings_text import with_profile
 from tests.span_checks import log_spans
 from tests.span_count import promised_spans
@@ -120,6 +125,7 @@ from tests.tooling_kit import (
     undoing_tooling_for,
     with_tool_folders,
 )
+from tests.turn_parts_kit import make_active, same_models, same_tooling
 
 # A made-up revision: a commit with a mark for uncommitted changes.
 REVISION = "5" * 40 + "+dirty.0123456789ab"
@@ -159,11 +165,13 @@ def parts_for(
     sink: TraceSink | None = None,
     cursor: TraceCursor | None = None,
 ) -> ChatParts:
+    make_active(config)
     return chat_parts(
         config,
-        model_set(config, ModelByRequest(choose)),
-        undoing_tooling_for(config, StubTools(SystemClock()), answer),
-        undoing_tooling_for(config, StubTools(SystemClock()), answer),
+        place_of(config),
+        same_models(model_set(config, ModelByRequest(choose))),
+        same_tooling(undoing_tooling_for(config, StubTools(SystemClock()), answer)),
+        same_tooling(undoing_tooling_for(config, StubTools(SystemClock()), answer)),
         sink or InMemoryTraceSink(),
         cursor or InMemoryTraceCursor(),
         keyboard.reader,
@@ -185,8 +193,12 @@ def chat_with(
     sink: TraceSink | None = None,
     cursor: TraceCursor | None = None,
     opened: list[Stores] | None = None,
+    changed: Callable[[ChatParts], ChatParts] = lambda parts: parts,
 ) -> tuple[int, str, str]:
-    """Run one chat, with the person playing beside it, and give what it did."""
+    """Run one chat, with the person playing beside it, and give what it did.
+
+    `changed` gives the parts the chat runs on, from those the kit made.
+    """
     screen, errors = Screen(), io.StringIO()
     playing = threading.Thread(target=person, args=(screen,)) if person else None
     if playing:
@@ -208,7 +220,7 @@ def chat_with(
         )
         if opened is not None:
             parts = dataclasses.replace(parts, open_stores=_noted(parts, opened))
-        code = chat(config, session, parts)
+        code = chat(config, session, changed(parts))
     finally:
         watchdog.cancel()
         keyboard.close()
@@ -233,15 +245,17 @@ def _noted(
     return open_stores
 
 
-def test_a_first_start_makes_the_folder_and_answers_each_line(
+def test_a_first_chat_keeps_its_store_private_and_answers_each_line(
     tmp_path: Path,
 ) -> None:
     keyboard = Keyboard()
 
     def person(screen: Screen) -> None:
-        # Each line is typed once the answer before it is shown. A line typed
-        # during a run joins that run, and gets no answer of its own.
-        keyboard.type(b"Hello.\n")
+        # Each line is typed once the prompt or the answer before it is
+        # shown. A line typed during a run joins that run, and gets no
+        # answer of its own.
+        if screen.wait_for("> "):
+            keyboard.type(b"Hello.\n")
         if screen.wait_for(f"{passed('Answer 1.')}\n> "):
             keyboard.type(b"Again.\n")
             screen.wait_for(f"{passed('Answer 2.')}\n> ")
@@ -312,6 +326,17 @@ def test_the_run_spec_gives_one_portable_id_for_one_settings_file_on_two_folders
     assert (here.code_revision, there.code_revision) == (REVISION, "x")
 
 
+def test_the_run_spec_of_a_stored_config_gives_the_id_it_is_stored_under(
+    tmp_path: Path,
+) -> None:
+    # A record can lose a part when it is built to run here, such as a
+    # description of a tool the code no longer has; its runs still name it.
+    config = dataclasses.replace(config_in(tmp_path), stored_as="ab" * 32)
+    tooling = tooling_for(config, StubTools(SystemClock()))(InMemoryBlobStore(10))
+    spec = run_spec(config, tooling, REVISION, private=False)
+    assert spec.portable_config_id == "ab" * 32
+
+
 def test_a_session_given_by_id_is_carried_on_with_no_session_line(
     tmp_path: Path,
 ) -> None:
@@ -327,7 +352,8 @@ def test_a_session_id_that_breaks_the_id_rule_is_refused(tmp_path: Path) -> None
     code, screen, errors = chat_with(tmp_path, typed(b""), session="-rm")
     assert (code, screen) == (1, "")
     assert "breaks the id rule" in errors
-    assert not (tmp_path / "store").exists()
+    # Only the ledger that made the config active is in the store.
+    assert [path.name for path in (tmp_path / "store").iterdir()] == ["loop"]
 
 
 def test_a_second_process_on_the_store_is_refused(tmp_path: Path) -> None:
@@ -340,6 +366,18 @@ def test_a_second_process_on_the_store_is_refused(tmp_path: Path) -> None:
     assert (code, screen, errors) == (1, "", LOCK_HELD + "\n")
     assert not (tmp_path / "store" / "state.db").exists()
     assert LOCK_HELD == "Another lamplighter process is using this store."
+
+
+def test_the_lock_makes_a_missing_store_folder_open_to_you_alone(
+    tmp_path: Path,
+) -> None:
+    # The chat's first start may find no store folder, and it holds your
+    # messages.
+    folder = tmp_path / "store"
+    held = lock_store(folder)
+    assert held is not None
+    os.close(held)
+    assert stat.S_IMODE(folder.stat().st_mode) == 0o700
 
 
 def test_the_lock_is_free_again_once_the_chat_has_ended(tmp_path: Path) -> None:
@@ -537,12 +575,56 @@ def test_a_missing_key_is_said_and_nothing_is_made(
             'dir = "~/.lamplighter"', f'dir = "{tmp_path / "store"}"'
         )
     )
+    put_in_use(settings)
     assert main(["--config", str(settings), "chat"], FakeSecrets({})) == 1
     assert capsys.readouterr().err == (
         "There is no secret named anthropic.\n"
         "security add-generic-password -U -s lamplighter -a anthropic -w\n"
     )
+    # Only the config made active before the chat is in the store.
+    assert [path.name for path in (tmp_path / "store").iterdir()] == ["loop"]
+
+
+def test_a_chat_with_no_config_in_use_says_so_and_makes_nothing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    settings = tmp_path / "lamplighter.toml"
+    settings.write_text(
+        SETTINGS.read_text().replace(
+            'dir = "~/.lamplighter"', f'dir = "{tmp_path / "store"}"'
+        )
+    )
+    assert main(["--config", str(settings), "chat"], keychain_with_key()) == 1
+    assert capsys.readouterr().err == NO_CONFIG + "\n"
     assert not (tmp_path / "store").exists()
+
+
+def test_a_chat_runs_the_config_in_use_when_the_draft_does_not_load(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ran: list[Config] = []
+
+    def no_chat(config: Config, *args: object) -> int:
+        ran.append(config)
+        return 0
+
+    monkeypatch.setattr(main_module, "chat", no_chat)
+    nothing = (tmp_path / "typed").open("w+")
+    monkeypatch.setattr(sys, "stdin", nothing)
+    settings = tmp_path / "lamplighter.toml"
+    text = SETTINGS.read_text().replace(
+        'dir = "~/.lamplighter"', f'dir = "{tmp_path / "store"}"'
+    )
+    settings.write_text(text)
+    in_use = put_in_use(settings)
+    settings.write_text(text.replace("[run]\n", "[run]\nmade_up = 1\n"))
+    try:
+        assert main(["--config", str(settings), "chat"], keychain_with_key()) == 0
+    finally:
+        nothing.close()
+    [config] = ran
+    assert config_record_id(config_record(config)) == in_use
+    assert config.stored_as == in_use
 
 
 def test_the_key_read_at_start_is_the_one_the_stores_scrub(
@@ -569,6 +651,7 @@ def test_the_key_read_at_start_is_the_one_the_stores_scrub(
             'dir = "~/.lamplighter"', f'dir = "{tmp_path / "store"}"'
         )
     )
+    put_in_use(settings)
     try:
         assert main(["--config", str(settings), "chat"], keychain_with_key()) == 0
     finally:
@@ -587,6 +670,7 @@ def test_a_key_in_the_shell_is_taken_out_and_said(
             'dir = "~/.lamplighter"', f'dir = "{tmp_path / "store"}"'
         )
     )
+    put_in_use(settings)
     assert main(["--config", str(settings), "chat"], FakeSecrets({})) == 1
     assert "ANTHROPIC_API_KEY" not in os.environ
     # The key is read first, so its refusal is all that is said.
@@ -745,11 +829,13 @@ def test_the_chat_starts_on_the_real_tools_before_their_folders_exist(
     # folders must be made first. Off macOS the wall is down, and says so.
     config = config_in(tmp_path)
     screen, errors, keyboard = Screen(), io.StringIO(), typed(b"Hello.\n")
+    make_active(config)
     parts = chat_parts(
         config,
-        model_set(config, ModelByRequest(answers)),
-        builtin_tooling(config, SystemClock(), closed_web()),
-        builtin_tooling(config, SystemClock(), closed_web()),
+        place_of(config),
+        same_models(model_set(config, ModelByRequest(answers))),
+        same_tooling(builtin_tooling(config, SystemClock(), closed_web())),
+        same_tooling(builtin_tooling(config, SystemClock(), closed_web())),
         InMemoryTraceSink(),
         InMemoryTraceCursor(),
         keyboard.reader,
@@ -787,11 +873,13 @@ def test_a_tool_whose_schema_the_check_cannot_read_stops_the_start(
     keyboard = typed(b"Hello.\n")
     screen = Screen()
     try:
+        make_active(config)
         parts = chat_parts(
             config,
-            model_set(config, ModelByRequest(answers)),
-            tooling_for(config, tools),
-            tooling_for(config, tools),
+            place_of(config),
+            same_models(model_set(config, ModelByRequest(answers))),
+            same_tooling(tooling_for(config, tools)),
+            same_tooling(tooling_for(config, tools)),
             InMemoryTraceSink(),
             InMemoryTraceCursor(),
             keyboard.reader,
@@ -1034,12 +1122,15 @@ def test_the_last_passes_run_with_the_handlers_in_place_and_the_store_open(
 def test_your_own_folder_reaches_the_front_and_each_skill_left_out_is_said(
     tmp_path: Path,
 ) -> None:
-    skill = ReadSkill("pdf-forms", "Made-up skill.", "Do the made-up thing.\n", (), ())
+    skill = ReadSkill(
+        "pdf-forms", "Made-up skill.", "Do the made-up thing.\n", (), (), ""
+    )
     own = OwnContext(
         instructions="Answer in metric units.\n",
         skills=(skill,),
         refused=("The skill in skills/bad is left out: it has no description.",),
         files=(),
+        tool_descriptions=(),
     )
     config = dataclasses.replace(config_in(tmp_path), own=own)
     seen: list[ModelRequest] = []
@@ -1068,7 +1159,10 @@ def test_the_chat_keeps_the_count_of_the_day_s_runs(tmp_path: Path) -> None:
     keyboard = Keyboard()
 
     def person(screen: Screen) -> None:
-        keyboard.type(b"Hello.\n")
+        # Typed once the first prompt shows, so the screen has it whatever
+        # the load on the machine.
+        if screen.wait_for("> "):
+            keyboard.type(b"Hello.\n")
         if screen.wait_for(f"{passed('Answer 1.')}\n> "):
             keyboard.type(b"Again.\n")
             screen.wait_for("daily_cap.]\n> ")

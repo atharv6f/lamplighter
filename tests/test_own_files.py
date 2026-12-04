@@ -41,11 +41,11 @@ def sha(path: Path) -> str:
 
 
 def test_a_folder_that_does_not_exist_holds_nothing(tmp_path: Path) -> None:
-    assert read(tmp_path / "missing") == OwnFolder(None, None, (), ())
+    assert read(tmp_path / "missing") == OwnFolder(None, None, (), (), (), ())
 
 
 def test_an_empty_folder_holds_nothing(tmp_path: Path) -> None:
-    assert read(tmp_path) == OwnFolder(None, None, (), ())
+    assert read(tmp_path) == OwnFolder(None, None, (), (), (), ())
 
 
 def test_agents_md_is_read_as_it_is_with_its_hash(tmp_path: Path) -> None:
@@ -151,6 +151,7 @@ def test_a_skill_is_read_with_its_references_and_the_hash_of_each_file(
                     sha(place / "references" / "notes.txt"),
                 ),
             ),
+            text=(place / "SKILL.md").read_text(encoding="utf-8"),
         ),
     )
 
@@ -398,3 +399,99 @@ def test_a_skill_folder_that_cannot_be_opened_is_refused(tmp_path: Path) -> None
         assert "cannot be read" in refusal(tmp_path, "locked")
     finally:
         place.chmod(0o700)
+
+
+def write_tool_description(own: Path, file: str, text: str) -> Path:
+    path = own / "tools" / file
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    return path
+
+
+def test_each_tool_description_is_read_with_its_hash(tmp_path: Path) -> None:
+    shell = write_tool_description(tmp_path, "shell.md", "Run one made-up command.")
+    fetch = write_tool_description(tmp_path, "web_fetch.md", "Fetch a made-up page.")
+    found = read(tmp_path)
+    assert found.refused == ()
+    assert found.tool_descriptions == (
+        ("shell", "Run one made-up command."),
+        ("web_fetch", "Fetch a made-up page."),
+    )
+    assert found.tool_files == (
+        ("tools/shell.md", sha(shell)),
+        ("tools/web_fetch.md", sha(fetch)),
+    )
+
+
+@pytest.mark.parametrize(
+    ("file", "data", "reason"),
+    [
+        ("Shell.md", b"Run it.", "its name is not a tool's name and .md"),
+        ("shell.txt", b"Run it.", "its name is not a tool's name and .md"),
+        ("shell.md", b"\xff\xfe", "it is not UTF-8"),
+        ("shell.md", b"x" * 1_001, "it is 1001 characters, over the most of 1000"),
+        (
+            "shell.md",
+            "é".encode() * 2_001,
+            "it is 4002 bytes, over the most of 4000",
+        ),
+    ],
+)
+def test_a_tool_description_that_breaks_a_rule_is_left_out_with_its_line(
+    tmp_path: Path, file: str, data: bytes, reason: str
+) -> None:
+    path = tmp_path / "tools" / file
+    path.parent.mkdir()
+    path.write_bytes(data)
+    found = read(tmp_path)
+    assert found.tool_descriptions == ()
+    assert found.tool_files == ()
+    assert found.refused == (
+        f"The tool description in tools/{file} is left out: {reason}.",
+    )
+
+
+def test_a_tool_description_of_exactly_the_most_characters_is_kept(
+    tmp_path: Path,
+) -> None:
+    write_tool_description(tmp_path, "shell.md", "é" * 1_000)
+    assert read(tmp_path).tool_descriptions == (("shell", "é" * 1_000),)
+
+
+def test_a_tool_description_through_a_link_is_never_followed(tmp_path: Path) -> None:
+    outside = tmp_path / "outside.md"
+    outside.write_text("Planted text.")
+    (tmp_path / "tools").mkdir()
+    os.symlink(outside, tmp_path / "tools" / "shell.md")
+    found = read(tmp_path)
+    assert found.tool_descriptions == ()
+    assert found.refused == (
+        "The tool description in tools/shell.md is left out: it is a symbolic"
+        " link, which is never followed.",
+    )
+
+
+def test_a_tools_that_is_not_a_folder_reads_no_description(tmp_path: Path) -> None:
+    (tmp_path / "tools").write_text("not a folder")
+    found = read(tmp_path)
+    assert found.tool_descriptions == ()
+    assert found.refused == ("No tool description is read: tools is not a folder.",)
+
+
+def test_a_skill_reference_or_tool_description_with_a_hidden_character_is_left_out(
+    tmp_path: Path,
+) -> None:
+    write_skill(tmp_path, "hidden-body", body="Do it.​\n")
+    write_skill(tmp_path, "hidden-note", references={"note.md": "Then‮ stop."})
+    write_tool_description(tmp_path, "shell.md", "Run\x1b[2K one command.")
+    found = read(tmp_path)
+    assert found.skills == ()
+    assert found.tool_descriptions == ()
+    assert [line.split(": ", 1)[1] for line in found.refused] == [
+        "SKILL.md holds the character U+200B: a text may hold no control"
+        " character but a tab or a newline, and no format character.",
+        "references/note.md holds the character U+202E: a text may hold no"
+        " control character but a tab or a newline, and no format character.",
+        "it holds the character U+001B: a text may hold no control character"
+        " but a tab or a newline, and no format character.",
+    ]

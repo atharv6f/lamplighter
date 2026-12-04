@@ -1,10 +1,12 @@
+import dataclasses
 import re
+import tomllib
 from pathlib import Path
 
 import pytest
 
 from lamplighter.app.config import load_config
-from lamplighter.app.model_settings import LocalServer
+from lamplighter.app.model_settings import PLACE, LocalServer, read_model_behaviour
 from lamplighter.core import Route
 from tests.settings_text import GOOD, LOCAL, PRIVATE_ROUTE, with_local
 
@@ -386,3 +388,28 @@ def test_a_model_no_route_names_is_refused(tmp_path: Path) -> None:
     at = GOOD.index("[[routes]]")
     text = GOOD[:at] + LOCAL.lstrip() + "\n" + GOOD[at:]
     refused(tmp_path, text, r"no route names the model 'local'")
+
+
+@pytest.mark.parametrize("field", ["base_url", "server_dir"])
+def test_a_local_entry_without_its_place_is_refused_in_the_settings(
+    tmp_path: Path, field: str
+) -> None:
+    line = next(line for line in LOCAL.splitlines() if line.startswith(field))
+    refused(
+        tmp_path, BOTH.replace(line + "\n", ""), rf"models\[1\]\.{field} is missing"
+    )
+
+
+def test_a_stored_configs_models_are_read_without_where_a_server_is(
+    tmp_path: Path,
+) -> None:
+    config = load_config(write(tmp_path, BOTH))
+    local = next(entry for entry in config.models if entry.local is not None)
+    assert local.local is not None
+    table = tomllib.loads(LOCAL)["models"][0]
+    behaviour = {k: v for k, v in table.items() if k not in PLACE}
+    (read,) = read_model_behaviour([behaviour])
+    assert read.profile == local.profile
+    assert read.local == dataclasses.replace(local.local, base_url="", server_dir="")
+    with pytest.raises(ValueError, match=r"models\[0\]\.base_url says where a server"):
+        read_model_behaviour([table])

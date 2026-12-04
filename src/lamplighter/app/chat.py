@@ -5,15 +5,18 @@ import dataclasses
 import logging
 import os
 import signal
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import NoReturn, TextIO
 
 from lamplighter.adapters import TerminalChannel
 from lamplighter.adapters.socket_terminal import SOCKET_FILE
-from lamplighter.app.config import Config
+from lamplighter.app.built_configs import BuiltConfigs
+from lamplighter.app.config import Config, Place
+from lamplighter.app.config_record import config_record
 from lamplighter.app.ctrl_c import CtrlC
+from lamplighter.app.model_set import ModelSet
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.progress import progress_lines
 from lamplighter.app.single_instance import lock_store
@@ -24,16 +27,19 @@ from lamplighter.core import (
     DailyCaps,
     Deps,
     MemorySettings,
+    Observers,
+    OutOfUse,
     RunningSessions,
     RunSpec,
     TraceProjector,
+    TurnParts,
     Wake,
     config_id,
     drive,
     front_texts,
     pass_to_the_end,
-    portable_config_id,
     project_while_open,
+    run_config_id,
     run_intake,
     session_is_private,
     take,
@@ -48,21 +54,23 @@ from lamplighter.ports import (
     CheckRef,
     Clock,
     Command,
+    ConfigStore,
     EffectLedger,
+    Event,
     EventLog,
     Executor,
     Failure,
-    HealthCheck,
     IdSource,
     Inbox,
     MemoryStore,
-    ModelClient,
     Outbox,
+    RolloutLedger,
     ToolEntry,
     ToolProvider,
     TraceCursor,
     TraceSink,
     Undoer,
+    config_record_id,
     is_id,
 )
 
@@ -161,17 +169,19 @@ class ChatParts:
     only once their folders are, with the store's blobs, and the terminal is
     made only once the session id is known. The chat sends the spans of
     the log to `sink` and keeps how far it got in `cursor`. `code_revision`
-    names the code this process runs, and every run saves it. `models` holds
-    a client for each model entry of the settings, by its name, and
-    `health` the health check of each that runs as a server on this Mac.
-    `private_tooling` builds the same tools with web access closed, for a
-    private session.
+    names the code this process runs, and every run saves it. `models`
+    builds a config's model clients and their health checks. `tooling`
+    builds a config's tools, and `private_tooling` the same tools with web
+    access closed, for a private session. `rollout` is the rollout ledger,
+    read before each turn, for the config a run that starts takes, and
+    before each step of a run, so a run on a config taken out of use ends.
+    `configs` holds each stored config, which `place` turns into settings
+    for this Mac.
     """
 
-    models: Mapping[str, ModelClient]
-    health: Mapping[str, HealthCheck]
-    tooling: Callable[[BlobStore], Tooling]
-    private_tooling: Callable[[BlobStore], Tooling]
+    models: Callable[[Config], ModelSet]
+    tooling: Callable[[Config, BlobStore], Tooling]
+    private_tooling: Callable[[Config, BlobStore], Tooling]
     clock: Clock
     ids: IdSource
     open_stores: Callable[[Path], Stores | Failure]
@@ -181,6 +191,9 @@ class ChatParts:
     sink: TraceSink
     cursor: TraceCursor
     code_revision: str
+    rollout: RolloutLedger
+    configs: ConfigStore
+    place: Place
 
 
 def chat(
@@ -247,18 +260,30 @@ def _open_and_serve(
             return _refused(was_private.message, parts)
         private = private or was_private
         build = parts.private_tooling if private else parts.tooling
-        tooling = build(stores.blobs)
-        check_schemas(tooling.tools)
-        try:
-            check_rules(config.policy.rules, listed(tooling.tools, config.memory))
-        except ValueError as wrong:
-            # A rule that fits no tool, or a tool with a memory tool's name,
-            # is a mistake in the settings file.
-            return _refused(str(wrong), parts)
+        tooling = _checked_tooling(config, build(config, stores.blobs))
+        if isinstance(tooling, Failure):
+            return _refused(tooling.message, parts)
         served = _serve(config, stores, tooling, session_id, private, parts)
         return asyncio.run(served)
     finally:
         stores.close()
+
+
+def _checked_tooling(config: Config, tooling: Tooling) -> Tooling | Failure:
+    """Give `tooling`, or a failure when the settings' rules do not fit its tools.
+
+    Raises ValueError for a tool whose schema the argument check cannot read.
+    """
+    check_schemas(tooling.tools)
+    try:
+        check_rules(config.policy.rules, listed(tooling.tools, config.memory))
+    except ValueError as wrong:
+        # A rule that fits no tool, or a tool with a memory tool's name,
+        # is a mistake in the settings file.
+        return Failure(
+            kind="invalid_input", effect="none", message=str(wrong), source="config"
+        )
+    return tooling
 
 
 async def _was_private(stores: Stores, session_id: str | None) -> bool | Failure:
@@ -298,51 +323,108 @@ async def _serve(
     no_wall = await _wall_is_down(config, tooling.executor)
     if no_wall is not None:
         terminal.show_line(NO_WALL.format(message=no_wall.message))
-    running = RunningSessions()
-    deps = Deps(
-        log=stores.log,
-        inbox=stores.inbox,
-        outbox=stores.outbox,
-        models=parts.models,
-        health=parts.health,
-        tools=tooling.tools,
-        ledger=stores.ledger,
-        blobs=stores.blobs,
-        memory=stores.memory,
-        clock=parts.clock,
-        ids=parts.ids,
-        observers=progress_lines(terminal.show_line),
-        running=running,
-        looks_secret=stores.looks_secret,
-        daily_cap=DailyCaps(
-            stores.log,
-            parts.clock,
-            config.service.daily_dollars,
-            config.service.daily_runs,
-        ),
-        undoer=tooling.undoer,
-        # A chat on a job's session may carry on the job's run, which is
-        # judged by the job's own check.
-        check=tooling.check,
-    )
+    runs = ChatConfigs(stores, private, parts, progress_lines(terminal.show_line))
+    first = runs.start_on(config, tooling)
     projector = TraceProjector(stores.log, parts.sink, parts.cursor)
     failed = await _talk(
-        session_id,
-        run_spec(config, tooling, parts.code_revision, private),
-        deps,
-        terminal,
-        tooling.executor,
-        projector,
+        session_id, first.deps, runs, terminal, runs.kill_all, projector
     )
     return 0 if failed is None else _refused(failed.message, parts)
 
 
+class ChatConfigs:
+    """The spec and parts a chat's runs take on each config, each built once.
+
+    A run takes the config `run_config_id` gives. Every config shares the
+    chat's stores, its running sessions and its daily caps, which are about
+    your day and not about one config. `kill_all` ends the commands of the
+    tools of every config built.
+    """
+
+    def __init__(
+        self,
+        stores: Stores,
+        private: bool,
+        parts: ChatParts,
+        observers: Observers,
+    ) -> None:
+        """Build on `stores` and `parts`, with the web closed when `private`."""
+        self._stores = stores
+        self._private = private
+        self._parts = parts
+        self._observers = observers
+        self._running = RunningSessions()
+        self._caps = DailyCaps(
+            stores.log,
+            parts.clock,
+            parts.place.service.daily_dollars,
+            parts.place.service.daily_runs,
+        )
+        self._toolings: list[Tooling] = []
+        self._built = BuiltConfigs(self._build, parts.configs, parts.place)
+
+    def start_on(self, config: Config, tooling: Tooling) -> TurnParts:
+        """Keep the parts of the config the chat started on, built on `tooling`."""
+        made = self._turn_parts(config, tooling)
+        self._built.keep(made.spec.portable_config_id, made)
+        return made
+
+    async def __call__(self, events: Sequence[Event]) -> TurnParts | Failure:
+        """Give the parts of the next turn of the session whose log is `events`."""
+        config_id = await run_config_id(self._parts.rollout, events, None)
+        if isinstance(config_id, Failure):
+            return config_id
+        return await self._built(config_id)
+
+    def kill_all(self) -> None:
+        """End the commands of every config's tools."""
+        for tooling in self._toolings:
+            tooling.executor.kill_all()
+
+    def _build(self, config: Config) -> TurnParts | Failure:
+        build = self._parts.private_tooling if self._private else self._parts.tooling
+        tooling = _checked_tooling(config, build(config, self._stores.blobs))
+        if isinstance(tooling, Failure):
+            return tooling
+        return self._turn_parts(config, tooling)
+
+    def _turn_parts(self, config: Config, tooling: Tooling) -> TurnParts:
+        self._toolings.append(tooling)
+        parts = self._parts
+        stores = self._stores
+        models = parts.models(config)
+        deps = Deps(
+            log=stores.log,
+            inbox=stores.inbox,
+            outbox=stores.outbox,
+            models=models.clients,
+            health=models.health,
+            tools=tooling.tools,
+            ledger=stores.ledger,
+            blobs=stores.blobs,
+            memory=stores.memory,
+            clock=parts.clock,
+            ids=parts.ids,
+            observers=self._observers,
+            running=self._running,
+            looks_secret=stores.looks_secret,
+            daily_cap=self._caps,
+            undoer=tooling.undoer,
+            out_of_use=OutOfUse(parts.rollout),
+            # A chat on a job's session may carry on the job's run, which is
+            # judged by the job's own check.
+            check=tooling.check,
+        )
+        spec = run_spec(config, tooling, parts.code_revision, self._private)
+        return TurnParts(spec, deps)
+
+
 async def _talk(
     session_id: str,
-    spec: RunSpec,
     deps: Deps,
+    turn_parts: Callable[[Sequence[Event]], Awaitable[TurnParts | Failure]],
     terminal: TerminalChannel,
-    executor: Executor,
+    kill_all: Callable[[], None],
     projector: TraceProjector,
 ) -> Failure | None:
     """Run the intake and the driver, with Ctrl-C handled, until both end.
@@ -367,12 +449,12 @@ async def _talk(
         deps.running,
         stop,
         wake.end_input,
-        lambda: leave_now(terminal, executor),
+        lambda: leave_now(terminal, kill_all),
     )
     loop = asyncio.get_running_loop()
     loop.add_signal_handler(signal.SIGINT, keys.pressed)
     for ending in _ENDINGS:
-        loop.add_signal_handler(ending, _ended_by, ending, executor)
+        loop.add_signal_handler(ending, _ended_by, ending, kill_all)
     projecting = _start_projecting(projector, deps.clock, terminal.show_line)
     try:
         intake = asyncio.ensure_future(
@@ -381,8 +463,8 @@ async def _talk(
         try:
             driven = await drive(
                 session_id,
-                spec,
                 deps,
+                turn_parts,
                 terminal,
                 wake,
                 terminal.show_prompt,
@@ -442,7 +524,7 @@ async def _guarded(work: Awaitable[None], show_line: Callable[[str], None]) -> N
         show_line(PROJECTOR_RAISED)
 
 
-def leave_now(terminal: TerminalChannel, executor: Executor) -> NoReturn:
+def leave_now(terminal: TerminalChannel, kill_all: Callable[[], None]) -> NoReturn:
     """Say so, kill the commands, and leave at once, with no clean-up that could hang.
 
     The saved state needs none: leaving here is the same as a kill, and the
@@ -450,13 +532,13 @@ def leave_now(terminal: TerminalChannel, executor: Executor) -> NoReturn:
     its own, so nothing else would end it.
     """
     terminal.show_line(LEAVING)
-    executor.kill_all()
+    kill_all()
     os._exit(LEAVE_CODE)
 
 
-def _ended_by(ending: signal.Signals, executor: Executor) -> NoReturn:
+def _ended_by(ending: signal.Signals, kill_all: Callable[[], None]) -> NoReturn:
     # The terminal may be gone, so nothing is shown.
-    executor.kill_all()
+    kill_all()
     os._exit(128 + ending)
 
 
@@ -557,6 +639,9 @@ def run_spec(
 ) -> RunSpec:
     """Build the spec every run of this process keeps, with its two config ids.
 
+    The portable id is the id a stored config is kept under, and for one
+    read from the settings file the id its record would be stored under.
+
     `chat` and a trial of the bench both build their spec here, so one
     settings file gives one front and one tool list in both. `private` says
     the runs may use only models whose calls stay on this Mac. The spec is
@@ -586,16 +671,10 @@ def run_spec(
             check,
             max_repairs,
         ),
-        portable_config_id=portable_config_id(
-            config.models,
-            config.routes,
-            run,
-            tools,
-            tool_settings,
-            config.context,
-            own.files,
-            config.policy,
-            config.memory,
+        portable_config_id=(
+            config_record_id(config_record(config))
+            if config.stored_as is None
+            else config.stored_as
         ),
         code_revision=code_revision,
         models=tuple(entry.named() for entry in config.models),
@@ -618,6 +697,7 @@ def run_spec(
         work_dir=os.path.realpath(config.tools.work_dir),
         kind="chat",
         memory=config.memory if config.memory.enabled else None,
+        tool_descriptions=own.tool_descriptions,
         check=check,
         max_repairs=max_repairs,
         wake=None,

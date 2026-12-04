@@ -1,0 +1,5 @@
+Outage log, made-up IT team
+
+Wednesday 8 July: the file server files-02 stopped taking writes at
+14:10, because its disk was full. Old backups were moved off it, and it
+took writes again at 15:25. Nothing saved before 14:10 was lost.

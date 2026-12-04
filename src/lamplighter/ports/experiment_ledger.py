@@ -19,7 +19,7 @@ type Answer = Literal["right", "wrong"]
 
 @dataclass(frozen=True, slots=True)
 class SettingsFile:
-    """A settings file a plan names, and the SHA-256 of its bytes."""
+    """A settings file or stored config a plan names, and the SHA-256 of its bytes."""
 
     path: str
     sha256: str

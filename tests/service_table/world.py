@@ -49,7 +49,7 @@ from lamplighter.adapters import (
 )
 from lamplighter.adapters.builtin_tools import BuiltinUndoer
 from lamplighter.adapters.file_trace_cursor import FileTraceCursor
-from lamplighter.adapters.in_memory import InMemoryTraceSink
+from lamplighter.adapters.in_memory import InMemoryConfigStore, InMemoryTraceSink
 from lamplighter.adapters.socket_terminal import (
     SOCKET_FILE,
     SocketTerminals,
@@ -61,14 +61,17 @@ from lamplighter.adapters.sqlite import (
     open_database,
 )
 from lamplighter.adapters.telegram import TelegramChannel
+from lamplighter.app.bench_settings import read_rollout_rule
 from lamplighter.app.chat import Tooling
 from lamplighter.app.check_parts import CHECKS_FOLDER
 from lamplighter.app.config import Config
+from lamplighter.app.config_record import refused_config
 from lamplighter.app.job_ticker import JOBS_FILE, run_limits
 from lamplighter.app.main import stores_on
 from lamplighter.app.owner import Owner, write_owner, zone_of
 from lamplighter.app.service import ServiceParts, ServiceStores, run_service
 from lamplighter.app.single_instance import lock_store
+from lamplighter.app.skill_proposal import SkillProposals
 from lamplighter.core.policy import PolicySettings
 from lamplighter.ports import (
     END_STATES,
@@ -132,7 +135,7 @@ from tests.port_counter import (
 )
 from tests.real_folder import RealFolder, new_folder
 from tests.redaction_kit import NO_SECRETS
-from tests.service_kit import PID, REVISION, ZONE, service_config
+from tests.service_kit import PID, REVISION, ZONE, in_use, place_of, service_config
 from tests.service_table.counted_telegram import CountedTelegram, sending
 from tests.service_table.fetched_pages import FetchedPages
 from tests.service_table.scenarios import (
@@ -144,6 +147,7 @@ from tests.service_table.scenarios import (
 from tests.service_table.scripted_terminal import Frame, TerminalYou, use_terminal
 from tests.sim_bot_api import SimBotApi, Update
 from tests.store_reading import read_saved
+from tests.test_rollout_rule import RULE_FILE
 from tests.tooling_kit import ENDED_WELL
 from tests.waiting_clock import JumpingClock
 
@@ -772,7 +776,7 @@ def _parts(
         )
 
     model = ModelByRequest(world.scenario.choose, clock, world.scenario.model_seconds)
-    models = model_set(config, CountedModel(_Asked(model, world), counter))
+    counted_model = CountedModel(_Asked(model, world), counter)
     made = WorldTools(world.made, clock)
     tracked.tools.append(made)
     lying = LyingTools(made, world.lie)
@@ -794,13 +798,19 @@ def _parts(
         undoer = BuiltinUndoer(config.tools.work_dir, blobs)
         return Tooling(on_folder, counted, CountedUndoer(undoer, counter), check)
 
+    # The settings' config is the one in use, and no scenario stores
+    # another, so every run takes the same models and tools.
+    rollout = in_use(config)
+    configs = InMemoryConfigStore(refused_config)
     return ServiceParts(
-        models=models.clients,
-        health=models.health,
-        tooling=tooling,
-        private_tooling=tooling,
+        models=lambda each: model_set(each, counted_model),
+        tooling=lambda _, blobs: tooling(blobs),
+        private_tooling=lambda _, blobs: tooling(blobs),
         job_tools=lambda ledger, zone: JobProposals(
             world.store, zone, run_limits(config), ledger
+        ),
+        skill_tools=SkillProposals(
+            rollout, configs, clock, world.ids, REVISION, str(world.store)
         ),
         clock=clock,
         ids=world.ids,
@@ -814,6 +824,10 @@ def _parts(
         cursor=CountedCursor(FileTraceCursor(world.store, CURSOR_TARGET), counter),
         code_revision=REVISION,
         pid=PID,
+        rollout=rollout,
+        rollout_rule=read_rollout_rule(RULE_FILE),
+        configs=configs,
+        place=place_of(config),
     )
 
 
@@ -909,6 +923,11 @@ class _TicksSeen:
         self, start: str, end: str
     ) -> tuple[OccurrenceRow, ...] | Failure:
         return await self._inner.due_between(start, end)
+
+    async def ended_between(
+        self, start: str, end: str
+    ) -> tuple[OccurrenceRow, ...] | Failure:
+        return await self._inner.ended_between(start, end)
 
     async def of_session(self, session_id: str) -> OccurrenceRow | None | Failure:
         return await self._inner.of_session(session_id)

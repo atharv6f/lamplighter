@@ -3,6 +3,7 @@
 import asyncio
 import dataclasses
 import io
+import os
 import shlex
 import socket
 from collections.abc import Callable
@@ -41,6 +42,7 @@ from lamplighter.app.bench_trial import (
 )
 from lamplighter.app.chat import Tooling, chat, run_spec
 from lamplighter.app.config import Config, load_config
+from lamplighter.app.config_record import config_record
 from lamplighter.app.main import builtin_tooling, chat_parts, trial_parts, trial_store
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.work_bounds import MOST_DEPTH, MOST_ENTRIES, MOST_STATED_BYTES
@@ -61,15 +63,19 @@ from lamplighter.ports import (
     ToolResultPart,
     Usage,
     canonical_json,
+    config_record_id,
 )
 from tests.builtin_kit import Counted
+from tests.config_kit import SKILL, with_skill
 from tests.memory_kit import item
 from tests.model_by_request import ModelByRequest, assistant_turns, model_set
 from tests.own_folder_guard import MADE_UP_OWN
 from tests.redaction_kit import MADE_UP_KEY, NO_SECRETS, made_up_key
 from tests.run_history import inbound
+from tests.service_kit import place_of
 from tests.terminal_kit import Screen, typed
 from tests.tooling_kit import with_tool_folders
+from tests.turn_parts_kit import make_active, same_models, same_tooling
 
 SETTINGS = Path(__file__).parents[1] / "lamplighter.toml"
 REVISION = "5" * 40
@@ -187,6 +193,7 @@ class Trial:
             user=(1001, 1001),
             trial_folder=self.folder,
             settings=self.settings,
+            config=None,
             shell_path="/usr/local/bin:/usr/bin:/bin",
             budget_micro_dollars=BUDGET,
             planned_portable_id="",
@@ -603,11 +610,13 @@ def test_the_prompt_front_is_that_of_a_chat_on_the_same_settings_file(
     config = with_tool_folders(load_config(trial.settings), tmp_path / "chat")
     in_chat = playing(DONE)
     screen, errors = Screen(), io.StringIO()
+    make_active(config)
     parts = chat_parts(
         config,
-        model_set(config, in_chat),
-        builtin_tooling(config, SystemClock(), closed_web()),
-        builtin_tooling(config, SystemClock(), closed_web()),
+        place_of(config),
+        same_models(model_set(config, in_chat)),
+        same_tooling(builtin_tooling(config, SystemClock(), closed_web())),
+        same_tooling(builtin_tooling(config, SystemClock(), closed_web())),
         InMemoryTraceSink(),
         InMemoryTraceCursor(),
         typed(b"Hello.\n").reader,
@@ -643,6 +652,78 @@ def test_a_trial_of_the_local_first_config_moves_up_and_names_both_models(
     assert (len(local.requests), len(frontier.requests)) == (1, 1)
     assert (record.models_called, record.escalated) == (("local", "frontier"), True)
     assert (record.run_reason, record.gradable) == ("done", True)
+
+
+# A stored config.
+
+LOAD_SKILL = ScriptedReply(
+    (ToolCallPart(id="s1", name="load_skill", arguments={"name": "read-first"}),),
+    "tool_calls",
+    USAGE,
+)
+
+
+def _stored(trial: Trial, record: JsonObject) -> Path:
+    # Where a run set keeps its copy, beside its settings copy.
+    path = trial.settings.with_name("config.json")
+    path.write_text(canonical_json(record), encoding="utf-8")
+    return path
+
+
+def _with_skill(trial: Trial) -> JsonObject:
+    return with_skill(config_record(load_config(trial.settings)))
+
+
+def test_a_stored_config_gives_the_trial_its_skill_with_nothing_in_the_work_folder(
+    tmp_path: Path,
+) -> None:
+    trial = Trial(tmp_path)
+    record = _with_skill(trial)
+    model = playing(LOAD_SKILL, DONE)
+    found = trial.run(model, config=_stored(trial, record))
+    assert (found.gradable, found.run_reason) == (True, "done")
+    assert found.portable_config_id == config_record_id(record)
+    results = [
+        part
+        for message in model.requests[1].messages
+        for part in message.parts
+        if isinstance(part, ToolResultPart)
+    ]
+    assert len(results) == 1
+    assert "Read the whole of the made-up log" in canonical_json(results[0])
+    assert list(trial.work.iterdir()) == []
+    # The settings alone have no skill, so the skill came from the record.
+    assert load_config(trial.settings).own.loadable() == ()
+
+
+def test_a_stored_config_runs_in_the_trials_folders_under_its_stored_id(
+    tmp_path: Path,
+) -> None:
+    trial = Trial(tmp_path)
+    record = _with_skill(trial)
+    config = trial_config(trial.request(config=_stored(trial, record)))
+    box = trial.folder / "box"
+    assert (config.tools.work_dir, config.tools.scratch_dir) == (
+        os.path.realpath(box / "work"),
+        os.path.realpath(box / "scratch"),
+    )
+    assert config.tools.shell_path == "/usr/local/bin:/usr/bin:/bin"
+    assert config.stored_as == config_record_id(record)
+    assert [skill.name for skill in config.own.loadable()] == ["read-first"]
+
+
+def test_a_stored_config_that_is_not_the_planned_one_makes_no_model_call(
+    tmp_path: Path,
+) -> None:
+    trial = Trial(tmp_path)
+    record = _with_skill(trial)
+    planned = config_record_id(record)
+    other = with_skill(record, text=SKILL.replace("whole", "all"))
+    model = playing(DONE)
+    found = trial.run(model, config=_stored(trial, other), planned_portable_id=planned)
+    assert (found.gradable, found.infra_reason) == (False, "config_mismatch")
+    assert found.portable_config_id == config_record_id(other)
+    assert model.requests == []
 
 
 def test_a_chat_s_commands_are_copied_first_and_a_trial_s_are_not(

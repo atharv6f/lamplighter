@@ -29,6 +29,7 @@ PATHS = HarborPaths(
 HARNESS = HarnessAgentSpec(
     kind="harness",
     settings="/made-up/bench/run_sets/made-up--baseline/settings.toml",
+    config=None,
     shell_path="/usr/bin:/bin",
     budget_micro_dollars=30_000_000,
     portable_config_id="d" * 64,
@@ -74,7 +75,9 @@ def _as_json(file: object) -> object:
     return json.loads(json.dumps(file))
 
 
-def test_the_harness_gets_the_shared_folder_the_closed_network_and_six_values() -> None:
+def test_the_harness_gets_the_shared_folder_the_closed_network_and_seven_values() -> (
+    None
+):
     expected = {
         **_common(JOB),
         "environment": {
@@ -87,6 +90,7 @@ def test_the_harness_gets_the_shared_folder_the_closed_network_and_six_values() 
                 "import_path": "made_up_shim.agent:Agent",
                 "kwargs": {
                     "settings": HARNESS.settings,
+                    "config": None,
                     "shell_path": "/usr/bin:/bin",
                     "budget_micro_dollars": 30_000_000,
                     "portable_config_id": "d" * 64,
@@ -97,6 +101,16 @@ def test_the_harness_gets_the_shared_folder_the_closed_network_and_six_values() 
         ],
     }
     assert _as_json(job_file(JOB, PATHS)) == expected
+
+
+def test_a_stored_config_is_given_to_the_harness_beside_its_settings() -> None:
+    record = "/made-up/bench/run_sets/made-up--baseline/config.json"
+    stored = dataclasses.replace(JOB, agent=dataclasses.replace(HARNESS, config=record))
+    agents = job_file(stored, PATHS)["agents"]
+    assert isinstance(agents, list) and isinstance(agents[0], dict)
+    kwargs = agents[0]["kwargs"]
+    assert isinstance(kwargs, dict)
+    assert (kwargs["config"], kwargs["settings"]) == (record, HARNESS.settings)
 
 
 def test_the_reference_solution_gets_the_shared_folder_the_network_and_its_user() -> (
@@ -182,6 +196,7 @@ def test_every_other_change_is_another_job() -> None:
             )
             for name, value in (
                 ("settings", "/made-up/other.toml"),
+                ("config", "/made-up/bench/run_sets/made-up--baseline/config.json"),
                 ("shell_path", "/bin"),
                 ("portable_config_id", "e" * 64),
                 ("code_revision", "6" * 40),

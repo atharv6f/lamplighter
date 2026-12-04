@@ -12,6 +12,7 @@ from lamplighter.core.policy import (
     PRIVATE_OUTWARD,
     PROTECTED_PATH,
     RESERVED_IDS,
+    SHADOW_RUN,
     STANDING_CHANGE,
     STANDING_FLAGS,
     TAINTED_OUTWARD,
@@ -32,6 +33,7 @@ PROTECTED = (CHECKOUT, STORE)
 CLEAN = PolicyContext(tainted=False, private=False, work_dir=WORK, protected=PROTECTED)
 TAINTED = PolicyContext(tainted=True, private=False, work_dir=WORK, protected=PROTECTED)
 PRIVATE = PolicyContext(tainted=False, private=True, work_dir=WORK, protected=PROTECTED)
+SHADOW = dataclasses.replace(CLEAN, shadow=True)
 READS = Rule(id="reads", decision="allow", action_class="read")
 FILE_CHANGES = Rule(
     id="file_changes", decision="allow", action_class="reversible_write"
@@ -44,7 +46,8 @@ CLASSES: tuple[ActionClass, ...] = (
     "irreversible",
     "external_message",
 )
-STRICTNESS = {"allow": 0, "ask": 1, "deny": 2}
+# A skip is a fixed step no table reaches, so no rule makes it looser.
+STRICTNESS = {"allow": 0, "ask": 1, "deny": 2, "skipped": 2}
 
 
 def action(
@@ -142,6 +145,37 @@ def test_a_call_that_is_not_outward_is_not_asked_for_taint() -> None:
     assert found == Decision("allow", "file_changes", "rule file_changes")
 
 
+# A shadow run, which is a rehearsal.
+
+SKIPPED = Decision("skipped", SHADOW_RUN, "this run is a rehearsal")
+ALLOW_ALL = (Rule(id="everything", decision="allow"),)
+
+
+@pytest.mark.parametrize("action_class", [c for c in CLASSES if c != "read"])
+def test_a_change_in_a_shadow_run_is_skipped_whatever_the_table_says(
+    action_class: ActionClass,
+) -> None:
+    found = decide(action("some_tool", action_class), SHADOW, ALLOW_ALL)
+    assert found == SKIPPED
+
+
+def test_an_outward_read_in_a_shadow_run_is_skipped() -> None:
+    assert decide(fetch(), SHADOW, ALLOW_ALL) == SKIPPED
+
+
+def test_a_read_in_a_shadow_run_follows_the_table() -> None:
+    read = action("read_file", "read")
+    assert decide(read, SHADOW, SHIPPED) == Decision("allow", "reads", "rule reads")
+    assert decide(read, SHADOW, ()).decision == "ask"
+
+
+def test_protected_and_private_come_before_the_shadow_step() -> None:
+    protected = action(target=f"{STORE}/x")
+    assert decide(protected, SHADOW, ALLOW_ALL).rule_id == PROTECTED_PATH
+    private = dataclasses.replace(SHADOW, private=True)
+    assert decide(fetch(), private, ALLOW_ALL).rule_id == PRIVATE_OUTWARD
+
+
 # The standing rules.
 
 
@@ -164,7 +198,7 @@ ALLOW_JOBS = (Rule(id="jobs", decision="allow", tool="propose_job"),)
 FLAGS = Decision(
     "deny",
     STANDING_FLAGS,
-    "a proposed job must carry this session's private and outside marks",
+    "a proposed job or skill must carry this session's private and outside marks",
 )
 
 
@@ -185,7 +219,9 @@ def test_a_job_whose_marks_are_not_the_session_s_is_denied() -> None:
 
 def test_a_job_the_table_allows_or_asks_about_always_asks() -> None:
     asking = Decision(
-        "ask", STANDING_CHANGE, "a job runs on its own, so it always asks"
+        "ask",
+        STANDING_CHANGE,
+        "a job or a skill outlasts this session, so it always asks",
     )
     ask_jobs = (Rule(id="jobs", decision="ask", tool="propose_job"),)
     for rules in (ALLOW_JOBS, ask_jobs, ()):
@@ -198,7 +234,8 @@ def test_a_job_from_a_tainted_session_asks_and_says_why() -> None:
     assert found == Decision(
         "ask",
         TAINTED_STANDING,
-        "this session has read text from outside, and this call sets up a job",
+        "this session has read text from outside, and this call sets up a job"
+        " or a skill",
     )
 
 
@@ -453,6 +490,7 @@ def random_context(rng: random.Random, made: Action) -> PolicyContext:
         work_dir=WORK,
         protected=PROTECTED,
         standing=made.tool == "propose_job",
+        shadow=rng.random() < 0.2,
     )
 
 
@@ -463,8 +501,9 @@ def plain(made: Action) -> bool:
 
 def check_laws(made: Action, context: PolicyContext, rules: Sequence[Rule]) -> None:
     found = decide(made, context, rules)
-    # Every action gets one of the three.
+    # Every action gets one of the four, and only a rehearsal skips.
     assert found.decision in STRICTNESS
+    assert (found.decision == "skipped") <= context.shadow
     # The same inputs give the same decision.
     assert decide(made, context, rules) == found
     # The rule id is the table's or a reserved one.
@@ -476,6 +515,8 @@ def check_laws(made: Action, context: PolicyContext, rules: Sequence[Rule]) -> N
     # No table loosens a fixed rule, or reads a line it cannot.
     assert made.action_class == "read" or not in_protected(made.target, WORK, PROTECTED)
     assert not (made.outward and (context.private or context.tainted))
+    # A rehearsal does nothing but a read that stays on this Mac.
+    assert not context.shadow or (made.action_class == "read" and not made.outward)
     rule = next(rule for rule in rules if rule.id == found.rule_id)
     assert rule.command is None or plain(made)
 

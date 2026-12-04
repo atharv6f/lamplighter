@@ -108,6 +108,7 @@ SPEC = RunSpec(
     work_dir=WORK_DIR,
     kind="chat",
     memory=None,
+    tool_descriptions=(),
     check=CLAIMS_REF,
     max_repairs=0,
     wake=None,
@@ -224,6 +225,7 @@ class History:
         run_id: str = "run-1",
         config_id: str = CONFIG,
         private: bool = False,
+        portable_config_id: str = PORTABLE,
         trigger: str = "message",
         attempt: int = 0,
     ) -> "History":
@@ -232,6 +234,7 @@ class History:
         self.run_id, self.step = run_id, None
         started = {
             "config_id": config_id,
+            "portable_config_id": portable_config_id,
             "trigger": trigger,
             "attempt": attempt,
             "private": private,

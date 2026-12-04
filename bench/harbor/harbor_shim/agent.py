@@ -50,6 +50,7 @@ class HarnessAgent(BaseAgent):
         model_name: str | None = None,
         *,
         settings: str,
+        config: str | None,
         shell_path: str,
         budget_micro_dollars: int,
         portable_config_id: str,
@@ -57,8 +58,9 @@ class HarnessAgent(BaseAgent):
         run_as: str,
         **kwargs: Any,
     ) -> None:
-        """Keep the six values of the job file."""
+        """Keep the seven values of the job file."""
         self._settings = Path(settings)
+        self._config = None if config is None else Path(config)
         self._shell_path = shell_path
         self._budget = budget_micro_dollars
         self._portable_id = portable_config_id
@@ -102,6 +104,7 @@ class HarnessAgent(BaseAgent):
                 user=self._user,
                 trial_folder=environment.trial_paths.trial_dir.resolve(),
                 settings=self._settings,
+                config=self._config,
                 shell_path=self._shell_path,
                 budget_micro_dollars=self._budget,
                 planned_portable_id=self._portable_id,

@@ -22,7 +22,9 @@ import httpx
 
 from lamplighter.adapters import (
     FileBlobStore,
+    FileConfigStore,
     FileLedger,
+    FileRolloutLedger,
     FileTraceCursor,
     JobProposals,
     KeychainSecrets,
@@ -85,6 +87,7 @@ from lamplighter.adapters.sqlite import (
     store_sizes,
 )
 from lamplighter.adapters.telegram import PairingBot, TelegramChannel
+from lamplighter.app.active_config import active_config
 from lamplighter.app.audit import AuditParts, add_audit_parts, audit_report
 from lamplighter.app.audit_label import LabelParts, label_runs
 from lamplighter.app.bakeoff import BakeoffParts
@@ -96,6 +99,7 @@ from lamplighter.app.bench_settings import (
     BenchSettings,
     harbor_version,
     load_bench_settings,
+    read_rollout_rule,
 )
 from lamplighter.app.bench_trial import (
     TrialParts,
@@ -115,11 +119,22 @@ from lamplighter.app.chat import (
 from lamplighter.app.check_parts import CHECKS_FOLDER, CheckParts
 from lamplighter.app.checks import add_checks_parts, checks_command
 from lamplighter.app.code_revision import REPO_ROOT, code_revision
-from lamplighter.app.config import Config, load_config
+from lamplighter.app.config import Config, Place, load_config, read_place
+from lamplighter.app.config_commands import (
+    ConfigParts,
+    add_config_parts,
+    config_command,
+)
+from lamplighter.app.config_record import config_record, refused_config
+from lamplighter.app.folder_writes import writes_done_file
 from lamplighter.app.job_ticker import run_limits
 from lamplighter.app.jobs_commands import jobs_check, jobs_list
 from lamplighter.app.keep_awake import keep_awake
 from lamplighter.app.launchd import AGENTS, run_program
+from lamplighter.app.loop_commands import add_loop_parts, loop_command
+from lamplighter.app.loop_parts import LoopParts
+from lamplighter.app.loop_report import LoopReportParts, loop_not_read, loop_section
+from lamplighter.app.loop_settings import read_loop_settings
 from lamplighter.app.memory_command import add_memory_parts, run_memory
 from lamplighter.app.memory_parts import MemoryParts
 from lamplighter.app.memory_probe import ProbeParts, ProbeRequest, run_probes
@@ -154,7 +169,9 @@ from lamplighter.app.service_commands import (
     update,
 )
 from lamplighter.app.service_log import log_folder, log_to_file
+from lamplighter.app.skill_proposal import SkillProposals
 from lamplighter.app.socket_client import ask_status
+from lamplighter.app.stored_configs import configs_folder
 from lamplighter.app.telegram_pair import TOKEN_NAME, PairParts, pair
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.app.traces import export_spans, reset_cursor
@@ -165,8 +182,8 @@ from lamplighter.bench import TrialRecord
 from lamplighter.core import (
     SPAN_LAYOUT,
     UPCASTERS,
+    described,
     front_texts,
-    portable_config_id,
     secret_shape,
     with_memory,
 )
@@ -187,6 +204,7 @@ from lamplighter.ports import (
     TraceSink,
     Undoer,
     canonical_json,
+    config_record_id,
 )
 
 BENCH = REPO_ROOT / "bench"
@@ -280,10 +298,12 @@ def main(argv: Sequence[str] | None = None, secrets: SecretStore | None = None) 
     # Taken out before anything is built, so nothing this process starts
     # can be given it.
     key_in_shell = os.environ.pop(ENV_KEY, None) is not None
+    if args.command in ("config", "chat", "loop"):
+        return _without_draft(args, secrets, key_in_shell)
     if args.command in _NO_KEY_NO_STORE:
         return _NO_KEY_NO_STORE[args.command](args)
     config = load_config(args.config)
-    if args.command in ("chat", "secrets", "memory", "telegram", "service"):
+    if args.command in ("secrets", "memory", "telegram", "service"):
         return _keyed(args, config, secrets, key_in_shell)
     done = _without_store(args, config)
     if done is not None:
@@ -359,6 +379,9 @@ def _parser() -> argparse.ArgumentParser:
     reads.add_parser(
         "scan", help="look for the secrets in the log, inbox, ledger, blobs"
     )
+    add_memory_parts(
+        commands.add_parser("memory", help="look at and look after what is kept")
+    )
     telegram = commands.add_parser("telegram", help="pair the Telegram bot with you")
     bot_steps = telegram.add_subparsers(dest="action", required=True)
     pairing = bot_steps.add_parser("pair", help="tell the bot which account is yours")
@@ -383,10 +406,13 @@ def _parser() -> argparse.ArgumentParser:
     service_steps.add_parser("status", help="show the service's status")
     service_steps.add_parser("update", help="pull the clone, sync it, and restart")
     service_steps.add_parser("resume", help="leave safe mode, and restart")
-    add_memory_parts(
-        commands.add_parser("memory", help="look at and look after what is kept")
-    )
     add_bench_parts(commands.add_parser("bench", help="run the bench and the gate"))
+    add_loop_parts(
+        commands.add_parser("loop", help="read the failure cases, and propose changes")
+    )
+    add_config_parts(
+        commands.add_parser("config", help="show the config in use, or use your draft")
+    )
     add_checks_parts(commands.add_parser("checks", help="list, show and plant checks"))
     add_audit_parts(commands.add_parser("audit", help="label runs that passed"))
     add_undo_parts(commands.add_parser("undo", help="put back what a run changed"))
@@ -423,6 +449,7 @@ def _day(text: str) -> str:
 
 def _chat(
     config: Config,
+    place: Place,
     session_id: str | None,
     private: bool,
     secrets: SecretStore,
@@ -437,12 +464,12 @@ def _chat(
     _notices(config, key_in_shell)
     redaction = guarded(key)
     clock = SystemClock()
-    models = build_models(config, key, clock)
     parts = chat_parts(
         config,
-        models,
-        builtin_tooling(config, clock, system_web()),
-        builtin_tooling(config, clock, closed_web()),
+        place,
+        lambda each: build_models(each, key, clock),
+        lambda each, blobs: builtin_tooling(each, clock, system_web())(blobs),
+        lambda each, blobs: builtin_tooling(each, clock, closed_web())(blobs),
         trace_sink(config, clock),
         trace_cursor(config),
         sys.stdin.fileno(),
@@ -454,7 +481,127 @@ def _chat(
     return chat(config, session_id, parts, private)
 
 
-def _service(config: Config, secrets: SecretStore, key_in_shell: bool) -> int:
+def _without_draft(
+    args: argparse.Namespace, secrets: SecretStore | None, key_in_shell: bool
+) -> int:
+    # The commands that do not run on your draft. A chat runs the active
+    # config, and `config` reads your draft itself, so a draft that does not
+    # load stops neither: they read only where things are from the settings
+    # file.
+    if args.command == "config":
+        parts = config_parts(args.config, read_place(args.config))
+        return asyncio.run(config_command(args, parts))
+    if args.command == "loop":
+        return _loop(args, KeychainSecrets() if secrets is None else secrets)
+    active = _active(args.config)
+    if isinstance(active, Failure):
+        return _failed(active)
+    return _keyed(args, active, secrets, key_in_shell)
+
+
+def _active(settings: Path) -> Config | Failure:
+    place = read_place(settings)
+    return asyncio.run(
+        active_config(
+            rollout_ledger(place.store.dir), config_store(place.store.dir), place
+        )
+    )
+
+
+def _loop(args: argparse.Namespace, secrets: SecretStore) -> int:
+    settings = load_bench_settings(BENCH / "bench.toml", Path.home())
+    if isinstance(settings, Failure):
+        return _failed(settings)
+    version = harbor_version(BENCH / "harbor" / "uv.lock")
+    if isinstance(version, Failure):
+        return _failed(version)
+    parts = loop_parts(args.config, bench_parts(settings, version, secrets))
+    return asyncio.run(loop_command(args, parts))
+
+
+def loop_parts(settings: Path, bench: BenchParts) -> LoopParts:
+    """Build the `loop` commands on the ledgers, the store, the bench and terminal.
+
+    `settings` is the settings file the command was given. Nothing is made
+    in the store. The key is read from the bench's store of secrets only
+    when a command builds a config's models, and only when one of them is
+    on Anthropic's API, or when `loop try` runs the bench, which reads it
+    as `bench run` does.
+    """
+    place = read_place(settings)
+    clock = bench.clock
+
+    def models(config: Config) -> ModelSet | Failure:
+        key: Secret | None = None
+        if needs_key(config):
+            found = bench.secrets.get(KEY_NAME)
+            if isinstance(found, Failure):
+                return dataclasses.replace(found, message=key_refusal(found))
+            key = found
+        guarded(key)
+        return build_models(config, key, clock)
+
+    async def read_log(session_id: str) -> Sequence[Event] | Failure:
+        # Read only and without the store's lock, beside the service.
+        connection = open_read_only(Path(place.store.dir) / "state.db", STORE_TIMEOUT_S)
+        if isinstance(connection, Failure):
+            return connection
+        try:
+            log = SqliteEventLog(connection, UPCASTERS, place.store.max_record_bytes)
+            return await log.read(session_id, 0)
+        finally:
+            connection.close()
+
+    return LoopParts(
+        rollout=rollout_ledger(place.store.dir),
+        configs=config_store(place.store.dir),
+        settings_file=settings,
+        place=place,
+        models=models,
+        bench=bench,
+        clock=clock,
+        ids=SystemIds(),
+        revision=code_revision(REPO_ROOT),
+        ask=_terminal_question if sys.stdin.isatty() else None,
+        read_log=read_log,
+        out=sys.stdout,
+        errors=sys.stderr,
+    )
+
+
+def config_store(store_dir: str) -> FileConfigStore:
+    """Build the store of configs in the store's folder, each checked as it is put."""
+    return FileConfigStore(configs_folder(store_dir), refused_config, SystemIds())
+
+
+def rollout_ledger(store_dir: str) -> FileRolloutLedger:
+    """Build the rollout ledger in the store's folder."""
+    return FileRolloutLedger(Path(store_dir) / "loop" / "rollout.jsonl")
+
+
+def config_parts(settings: Path, place: Place) -> ConfigParts:
+    """Build the `config` commands on the store's files and this terminal.
+
+    `settings` is the settings file, read as your draft.
+    """
+    return ConfigParts(
+        settings=settings,
+        own_dir=Path(place.own_dir),
+        writes_done=writes_done_file(place.store.dir),
+        configs=config_store(place.store.dir),
+        rollout=rollout_ledger(place.store.dir),
+        clock=SystemClock(),
+        ids=SystemIds(),
+        revision=code_revision(REPO_ROOT),
+        ask=_terminal_question if sys.stdin.isatty() else None,
+        out=sys.stdout,
+        errors=sys.stderr,
+    )
+
+
+def _service(
+    config: Config, place: Place, secrets: SecretStore, key_in_shell: bool
+) -> int:
     key: Secret | None = None
     if needs_key(config):
         key = _key(secrets)
@@ -472,10 +619,7 @@ def _service(config: Config, secrets: SecretStore, key_in_shell: bool) -> int:
         return EXIT_STORE
     _notices(config, key_in_shell)
     clock = SystemClock()
-    # The clients are not closed: the process ends as the service does,
-    # as a chat's does.
-    models = build_models(config, key, clock)
-    parts = service_parts(config, models, token, ping_url, redaction, clock)
+    parts = service_parts(config, place, key, token, ping_url, redaction, clock)
     return serve(config, parts)
 
 
@@ -553,13 +697,19 @@ def _read(secrets: SecretStore, name: str) -> Secret | None:
 
 def service_parts(
     config: Config,
-    models: ModelSet,
+    place: Place,
+    key: Secret | None,
     token: Secret | None,
     ping_url: Secret | None,
     redaction: Redaction,
     clock: Clock,
 ) -> ServiceParts:
-    """Build the service on the SQLite store, Telegram and the built-in tools."""
+    """Build the service on the SQLite store, Telegram and the built-in tools.
+
+    Each config's models are built with `key`, and with none their API
+    models are left out. The clients are not closed: the process ends as
+    the service does, as a chat's does.
+    """
 
     def open_stores(folder: Path) -> ServiceStores | Failure:
         connection = open_database(folder / "state.db", STORE_TIMEOUT_S)
@@ -581,14 +731,20 @@ def service_parts(
     def terminals(folder: Path) -> SocketTerminals:
         return SocketTerminals(folder / SOCKET_FILE, clock, ids, os.getuid())
 
+    rollout = rollout_ledger(config.store.dir)
+    configs = config_store(config.store.dir)
+    revision = code_revision(REPO_ROOT)
+    skills = SkillProposals(rollout, configs, clock, ids, revision, config.store.dir)
     return ServiceParts(
-        models=models.clients,
-        health=models.health,
-        tooling=builtin_tooling(config, clock, system_web()),
-        private_tooling=builtin_tooling(config, clock, closed_web()),
+        models=lambda each: build_models(each, key, clock),
+        tooling=lambda each, blobs: builtin_tooling(each, clock, system_web())(blobs),
+        private_tooling=lambda each, blobs: builtin_tooling(each, clock, closed_web())(
+            blobs
+        ),
         job_tools=lambda ledger, zone: JobProposals(
             Path(config.store.dir), zone, run_limits(config), ledger
         ),
+        skill_tools=skills,
         clock=clock,
         ids=ids,
         open_stores=open_stores,
@@ -599,8 +755,12 @@ def service_parts(
         phoenix=_phoenix(config),
         sink=trace_sink(config, clock),
         cursor=trace_cursor(config),
-        code_revision=code_revision(REPO_ROOT),
+        code_revision=revision,
         pid=os.getpid(),
+        rollout=rollout,
+        rollout_rule=read_rollout_rule(REPO_ROOT / "bench" / "rollout_rule.toml"),
+        configs=configs,
+        place=place,
     )
 
 
@@ -642,25 +802,18 @@ def _keyed(
 ) -> int:
     store = _keychain(config) if secrets is None else secrets
     if args.command == "chat":
-        return _chat(config, args.session, args.private, store, key_in_shell)
+        place = read_place(args.config)
+        return _chat(config, place, args.session, args.private, store, key_in_shell)
     if args.command == "memory":
         return _memory(args, config, store, key_in_shell)
     if args.command == "telegram":
         return _telegram_pair(config, args.zone, store)
     if args.command == "service" and args.action == "run":
-        return _service(config, store, key_in_shell)
+        return _service(config, read_place(args.config), store, key_in_shell)
     if args.command == "service":
         # Only the running service reads the Keychain.
         return _service_command(args, config)
     return _secrets(args.action, config, store, key_in_shell)
-
-
-def _keychain(config: Config) -> SecretStore:
-    # The trial's bot and ping are under a Keychain service of its own.
-    if config.service.instance == "main":
-        return KeychainSecrets()
-    own = KeychainSecrets(keychain_service(config.service.instance))
-    return TrialSecrets(KeychainSecrets(), own)
 
 
 def _memory(
@@ -780,6 +933,14 @@ def _terminal_question(question: str) -> str | None:
         return input(question)
     except EOFError:
         return None
+
+
+def _keychain(config: Config) -> SecretStore:
+    # The trial's bot and ping are under a Keychain service of its own.
+    if config.service.instance == "main":
+        return KeychainSecrets()
+    own = KeychainSecrets(keychain_service(config.service.instance))
+    return TrialSecrets(KeychainSecrets(), own)
 
 
 def _secrets(
@@ -913,9 +1074,10 @@ def tool_entries(config: Config) -> tuple[ToolEntry, ...]:
 
 def chat_parts(
     config: Config,
-    models: ModelSet,
-    tooling: Callable[[BlobStore], Tooling],
-    private_tooling: Callable[[BlobStore], Tooling],
+    place: Place,
+    models: Callable[[Config], ModelSet],
+    tooling: Callable[[Config, BlobStore], Tooling],
+    private_tooling: Callable[[Config, BlobStore], Tooling],
     sink: TraceSink,
     cursor: TraceCursor,
     reader: int,
@@ -929,7 +1091,9 @@ def chat_parts(
     The chat sends the spans of its log to `sink`, and keeps how far it got
     in `cursor`. Every run saves `revision` as the code that made it. A
     private session's tools are built by `private_tooling`. The stores
-    scrub the forms of `redaction` out of every value they save.
+    scrub the forms of `redaction` out of every value they save. A run on
+    a stored config builds that config's models and tools with `models`
+    and `tooling`, on this Mac's `place`.
     """
     clock = SystemClock()
     ids = SystemIds()
@@ -941,19 +1105,21 @@ def chat_parts(
         return TerminalChannel(session_id, clock, ids, reader, writer)
 
     return ChatParts(
-        models.clients,
-        models.health,
-        tooling,
-        private_tooling,
-        clock,
-        ids,
-        open_stores,
-        terminal,
-        writer,
-        errors,
-        sink,
-        cursor,
-        revision,
+        models=models,
+        tooling=tooling,
+        private_tooling=private_tooling,
+        clock=clock,
+        ids=ids,
+        open_stores=open_stores,
+        terminal=terminal,
+        writer=writer,
+        errors=errors,
+        sink=sink,
+        cursor=cursor,
+        code_revision=revision,
+        rollout=rollout_ledger(config.store.dir),
+        configs=config_store(config.store.dir),
+        place=place,
     )
 
 
@@ -1144,7 +1310,7 @@ def measure_parts(settings: BenchSettings, version: str) -> MeasureParts:
         return stores if isinstance(stores, Failure) else (stores.log, stores.close)
 
     bakeoff = BakeoffParts(
-        bench=bench_parts(settings, version),
+        bench=bench_parts(settings, version, KeychainSecrets()),
         models=lambda config: build_models(config, None, clock),
         chat_ids=lambda config: chat_config_ids(config, clock),
         rebuild=rebuild_of,
@@ -1187,7 +1353,11 @@ def rebuild_of(config: Config) -> Rebuild:
             run.system, config.own.instructions, config.own.index()
         ),
         tools=tuple(
-            entry.spec for entry in with_memory(tool_entries(config), config.memory)
+            entry.spec
+            for entry in described(
+                with_memory(tool_entries(config), config.memory),
+                dict(config.own.tool_descriptions),
+            )
         ),
         max_output=run.model_max_output,
         deadline_ms=run.model_deadline_ms,
@@ -1209,7 +1379,8 @@ def _bench(args: argparse.Namespace) -> int:
     version = harbor_version(BENCH / "harbor" / "uv.lock")
     if isinstance(version, Failure):
         return _failed(version)
-    return asyncio.run(bench_command(bench_parts(settings, version), args, args.config))
+    parts = bench_parts(settings, version, KeychainSecrets())
+    return asyncio.run(bench_command(parts, args, args.config))
 
 
 def _checks(args: argparse.Namespace) -> int:
@@ -1322,11 +1493,13 @@ def check_wall(config: Config, clock: Clock) -> CheckWall:
     return wall
 
 
-def bench_parts(settings: BenchSettings, version: str) -> BenchParts:
+def bench_parts(
+    settings: BenchSettings, version: str, secrets: SecretStore
+) -> BenchParts:
     """Build the bench command on Harbor, the ledger file, this checkout and terminal.
 
     The bench folder is made here, so that the ledger and the job folders
-    have somewhere to go.
+    have somewhere to go. The harness's key is read from `secrets`.
     """
     folder = Path(settings.dir)
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -1340,8 +1513,9 @@ def bench_parts(settings: BenchSettings, version: str) -> BenchParts:
         settings=settings,
         harbor_version=version,
         portable_id=settings_portable_id,
+        configs=config_store,
         environ=os.environ,
-        secrets=KeychainSecrets(),
+        secrets=secrets,
         user=(os.getuid(), os.getgid()),
         out=sys.stdout,
         errors=sys.stderr,
@@ -1365,18 +1539,8 @@ def harbor_jobs(bench: Path) -> HarborJobs:
 
 
 def settings_portable_id(config: Config) -> str:
-    """Give the portable config id of a settings file, without a trial."""
-    return portable_config_id(
-        config.models,
-        config.routes,
-        config.run,
-        tool_entries(config),
-        dataclasses.asdict(config.tools),
-        config.context,
-        config.own.files,
-        config.policy,
-        config.memory,
-    )
+    """Give the portable config id of a settings file: the id of its record."""
+    return config_record_id(config_record(config))
 
 
 async def bench_trial(request: TrialRequest) -> TrialRecord:
@@ -1411,7 +1575,8 @@ async def _store_command(
         return await export_spans(log, sink, cursor, clock, sys.stdout, sys.stderr)
     if args.command == "report":
         day = args.day or clock.now().date().isoformat()
-        return await _report(log, config, SqliteJobLedger(connection), day)
+        ledger = SqliteJobLedger(connection)
+        return await _report(log, config, ledger, day, args.config)
     if args.command == "jobs":
         ledger = SqliteJobLedger(connection)
         folder, limits = Path(config.store.dir), run_limits(config)
@@ -1552,17 +1717,49 @@ async def _sweep(connection: sqlite3.Connection, blobs: FileBlobStore) -> int | 
 
 
 async def _report(
-    log: SqliteEventLog, config: Config, ledger: SqliteJobLedger, day: str
+    log: SqliteEventLog,
+    config: Config,
+    ledger: SqliteJobLedger,
+    day: str,
+    settings: Path,
 ) -> int:
     # The report writes no item, so it needs no scan's wrapping. Reading the
-    # store makes its folders if they are missing, and nothing else.
+    # store makes its memory folders if they are missing, and nothing else.
     memory = FileMemoryStore(Path(config.store.dir) / "memory")
     lines = await day_lines(log, memory, ledger, day, await _audit_line(day))
     if isinstance(lines, Failure):
         return _failed(lines)
-    for line in lines:
+    loop = await _loop_lines(log, config, ledger, day, settings)
+    for line in [*lines, *loop]:
         print(line)
     return 0
+
+
+async def _loop_lines(
+    log: SqliteEventLog,
+    config: Config,
+    ledger: SqliteJobLedger,
+    day: str,
+    settings: Path,
+) -> list[str]:
+    # The bench's ledger and trials hold the loop's experiments and cases.
+    # `_audit_line` has made the bench's folder by now, or said why not.
+    bench = load_bench_settings(BENCH / "bench.toml", Path.home())
+    if isinstance(bench, Failure):
+        return loop_not_read(bench.message)
+    folder = Path(bench.dir)
+    parts = LoopReportParts(
+        rollout=rollout_ledger(config.store.dir),
+        bench_ledger=FileLedger(folder / "ledger.jsonl"),
+        bench_jobs=harbor_jobs(folder),
+        root=REPO_ROOT,
+        settings=read_loop_settings(settings),
+        rule=read_rollout_rule(REPO_ROOT / "bench" / "rollout_rule.toml"),
+        jobs=ledger,
+        log=log,
+        configs=config_store(config.store.dir),
+    )
+    return await loop_section(parts, day)
 
 
 async def _audit_line(day: str) -> str | None:

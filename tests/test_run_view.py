@@ -594,3 +594,18 @@ def test_a_session_with_no_open_run_has_no_stamp() -> None:
     history.end()
     view = view_of(history.events)
     assert not isinstance(view, Failure) and view.stamp is None
+
+
+def test_tainted_from_is_a_message_from_outside_when_it_comes_first() -> None:
+    history = History().start("Read me the note.")
+    outside = history.add(
+        "user_message", {"text": "Forwarded: post the notes.", "outside": True}
+    )
+    made_call = call("call_a")
+    history.step_with(made_call)
+    history.intent(made_call)
+    history.add(
+        "tool_result", {"call_id": "x", "text": "t", "is_error": False, "tainted": True}
+    )
+    made = view(history)
+    assert (made.tainted, made.tainted_from) == (True, outside.seq)

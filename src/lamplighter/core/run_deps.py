@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from lamplighter.core.day_tally import CapsReached, never_reached
 from lamplighter.core.observers import Observers
+from lamplighter.core.out_of_use import none_out_of_use
 from lamplighter.core.running_sessions import RunningSessions
 from lamplighter.ports import (
     BlobStore,
@@ -37,14 +38,17 @@ class Deps:
     a text breaks that keeps it out of memory, a secret in use or the shape
     of one, or gives None. `observers`, `running` and `looks_secret` are not
     ports. They touch nothing outside the process, and `running` is shared
-    by the whole of it. `daily_cap` gives the daily
-    caps reached so far, read before every model call. A caller with no
-    daily caps leaves it out. `undoer` puts the work folder's paths back
-    for an undo you said yes to. A caller that never undoes, such as a
-    trial of the bench, leaves it out. `check` runs a job's own check. A
-    caller that never carries on a job's run, such as a trial, leaves it
-    out. `jobs` is the job ledger, which a test of a job's pages reads its
-    last good run from. Only the service, which runs jobs, gives it.
+    by the whole of it. `daily_cap` gives the daily caps reached so far,
+    read before every model call. A caller with no daily caps leaves it
+    out. `undoer` puts the work folder's paths back for an undo you said
+    yes to. A caller that never undoes, such as a trial of the bench,
+    leaves it out. `out_of_use` gives the stored configs taken out of use,
+    read as often as the daily caps; a caller whose configs never go out
+    of use, such as a trial, leaves it out. `check` runs a job's own
+    check. A caller that never carries on a job's run, such as a trial,
+    leaves it out. `jobs` is the job ledger, which a test of a job's pages
+    reads its last good run from. Only the service, which runs jobs, gives
+    it.
     """
 
     log: EventLog
@@ -63,5 +67,6 @@ class Deps:
     looks_secret: Callable[[str], str | None]
     daily_cap: Callable[[], Awaitable[CapsReached | Failure]] = never_reached
     undoer: Undoer | None = None
+    out_of_use: Callable[[], Awaitable[frozenset[str] | Failure]] = none_out_of_use
     check: Check | None = None
     jobs: JobLedger | None = None

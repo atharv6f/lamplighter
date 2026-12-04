@@ -6,7 +6,9 @@ from lamplighter.adapters.fake_check import FakeCheck, HeldCheck
 from lamplighter.adapters.fake_executor import FakeExecutor
 from lamplighter.adapters.fake_secrets import FakeSecrets
 from lamplighter.adapters.file_blob_store import BlobTotals, FileBlobStore
+from lamplighter.adapters.file_config_store import FileConfigStore
 from lamplighter.adapters.file_ledger import FileLedger
+from lamplighter.adapters.file_rollout_ledger import FileRolloutLedger
 from lamplighter.adapters.file_trace_cursor import FileTraceCursor
 from lamplighter.adapters.job_proposal import JobProposals
 from lamplighter.adapters.keychain import KeychainSecrets
@@ -36,8 +38,10 @@ __all__ = [
     "CountingIds",
     "FakeCheck",
     "FakeExecutor",
+    "FileConfigStore",
     "HeldCheck",
     "FileLedger",
+    "FileRolloutLedger",
     "MadeUpWorld",
     "WorldTools",
     "ScriptedChannel",

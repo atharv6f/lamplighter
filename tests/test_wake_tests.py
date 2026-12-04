@@ -198,13 +198,15 @@ def test_a_saved_wake_answer_leads_to_the_run_and_nothing_new_to_routing() -> No
     assert not isinstance(rows, Failure)
     view = view_of(())
     assert not isinstance(view, Failure)
-    caps = CapsReached(None, None)
-    move = next_move(view, rows, WAKING, TOOLS, AT, caps)
+    caps = CapsReached(None, None, half_spent=False)
+    move = next_move(view, rows, WAKING, TOOLS, AT, caps, frozenset())
     assert isinstance(move, WakeTest)
     assert move.test == WAKING.wake
     tested = dataclasses.replace(view, wake_checks=frozenset({ROW_EVENT}))
-    assert isinstance(next_move(tested, rows, WAKING, TOOLS, AT, caps), StartRun)
+    assert isinstance(
+        next_move(tested, rows, WAKING, TOOLS, AT, caps, frozenset()), StartRun
+    )
     # Nothing new carries the message's id, which routes the message.
     used_up = dataclasses.replace(tested, last_seq=2, event_ids={ROW_EVENT: 2})
-    routed = next_move(used_up, rows, WAKING, TOOLS, AT, caps)
+    routed = next_move(used_up, rows, WAKING, TOOLS, AT, caps, frozenset())
     assert routed == FinishRouting(((rows[0].inbox_id, 2),))

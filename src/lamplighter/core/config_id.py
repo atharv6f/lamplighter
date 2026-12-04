@@ -1,6 +1,5 @@
-"""Two hashes over the settings that shape a run: one for this machine, one for any."""
+"""The hash over the settings that shape a run on this machine."""
 
-import dataclasses
 import hashlib
 from collections.abc import Sequence
 
@@ -73,53 +72,6 @@ def config_id(
             "memory": memory,
             "check": check,
             "max_repairs": max_repairs,
-        }
-    )
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
-
-
-# Where a config runs and not what it is: each trial of the bench has its
-# own folders, and two machines have their own command PATH.
-_PLACE_SETTINGS = ("work_dir", "scratch_dir", "shell_path")
-
-
-def portable_config_id(
-    models: Sequence[object],
-    routes: Sequence[Route],
-    run: RunSettings,
-    tools: Sequence[ToolEntry],
-    tool_settings: JsonObject,
-    context: ContextSettings,
-    own_files: OwnFiles,
-    policy: PolicySettings,
-    memory: MemorySettings,
-) -> str:
-    """Give one hash that names the same settings on any machine, as 64 hex characters.
-
-    It is `config_id` without the wall, the private flag, the two tool
-    folders, the command PATH and the path of your own folder. So one
-    settings file gives one id on this Mac and in every trial of the bench,
-    where each trial has a work folder of its own. What your own folder
-    holds is kept: it changes what the model reads.
-    """
-    kept = {
-        key: value for key, value in tool_settings.items() if key not in _PLACE_SETTINGS
-    }
-    text = saved_json(
-        {
-            "models": models,
-            "routes": routes,
-            "run": run,
-            "tools": tools,
-            "tool_settings": kept,
-            "context": {
-                key: value
-                for key, value in dataclasses.asdict(context).items()
-                if key != "own_dir"
-            },
-            "own_files": own_files,
-            "policy": policy,
-            "memory": memory,
         }
     )
     return hashlib.sha256(text.encode("utf-8")).hexdigest()

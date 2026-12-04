@@ -297,6 +297,22 @@ def test_the_model_sees_each_result_and_the_tool_list() -> None:
     asyncio.run(scenario())
 
 
+def test_the_model_reads_your_own_description_of_a_tool() -> None:
+    async def scenario() -> None:
+        model = ModelByRequest(three_steps)
+        loop = in_memory(model)
+        await ask(loop)
+        own = (("wait", "Pause for a made-up while."), ("gone_tool", "Made-up."))
+        await run_turn(SESSION, replace(SPEC, tool_descriptions=own), loop.deps)
+        listed = {spec.name: spec.description for spec in model.requests[0].tools}
+        assert listed["wait"] == "Pause for a made-up while."
+        assert "gone_tool" not in listed
+        coded = {e.spec.name: e.spec.description for e in loop.tools.list_tools()}
+        assert listed["current_time"] == coded["current_time"]
+
+    asyncio.run(scenario())
+
+
 def test_the_deadline_is_the_time_the_run_has_left_when_that_is_less() -> None:
     async def scenario() -> None:
         clock = JumpingClock()

@@ -9,7 +9,7 @@ from lamplighter.core.policy import Rule
 from lamplighter.core.route_table import NamedModel, Route
 from lamplighter.ports import CLAIMS, CLAIMS_CHECK_HASH, CheckRef, JsonObject
 
-type RunKind = Literal["chat", "trial"]
+type RunKind = Literal["chat", "trial", "shadow"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,8 +72,9 @@ class RunSpec:
     the skills index. `context` is how each prompt is built and kept inside
     its model's limit.
 
-    `portable_config_id` names the same settings on any machine, without
-    the wall and the folders, and `code_revision` names the code that runs:
+    `portable_config_id` is the id of the stored config's record, which
+    names the same behaviour on any machine, without the wall and the
+    folders, and `code_revision` names the code that runs:
     a commit, a commit with a mark for uncommitted changes, or `unknown`.
     Both are saved on `run_started`, so a run can be traced to the config
     and the code that made it.
@@ -82,10 +83,15 @@ class RunSpec:
     `approval_ms` how long a question to you stays open. `protected` are
     the absolute paths no change may touch, and `work_dir` the folder a
     relative target is joined to. `kind` says whether you answer the
-    questions at a chat, or the bench answers them in a trial.
+    questions at a chat, or the bench answers them in a trial, or the run
+    is a shadow rehearsal of a candidate config, which changes nothing.
 
     `memory` is the memory settings when memory is on, and None when it is
     off. With it on, a session's first run saves the memory index it gets.
+
+    `tool_descriptions` are your own texts for tools, as pairs of a tool's
+    name and its text, each put in place of the code's description in the
+    list of tools the model reads.
 
     `check` judges a job's run: the job's own check, with the hash its
     file had at the claim, or `CLAIMS_REF`. Every other run, a chat's, a
@@ -127,6 +133,7 @@ class RunSpec:
     work_dir: str
     kind: RunKind
     memory: MemorySettings | None
+    tool_descriptions: tuple[tuple[str, str], ...]
     check: CheckRef
     max_repairs: int
     wake: CheckRef | WakePages | None

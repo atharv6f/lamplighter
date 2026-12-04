@@ -16,8 +16,8 @@ import sys
 from pathlib import Path
 
 from lamplighter.adapters import KeychainSecrets, SystemClock
-from lamplighter.app.config import load_config
-from lamplighter.app.main import build_models, guarded, service_parts
+from lamplighter.app.config import load_config, read_place
+from lamplighter.app.main import guarded, service_parts
 from lamplighter.app.secrets import ENV_KEY, KEY_NAME, key_refusal
 from lamplighter.app.service import serve
 from lamplighter.app.service_log import log_to_file
@@ -64,8 +64,9 @@ def main() -> int:
         print(unlogged, file=sys.stderr)
         return 1
     clock = SystemClock()
-    models = build_models(config, key, clock)
-    return serve(config, service_parts(config, models, None, None, redaction, clock))
+    place = read_place(settings)
+    parts = service_parts(config, place, key, None, None, redaction, clock)
+    return serve(config, parts)
 
 
 if __name__ == "__main__":

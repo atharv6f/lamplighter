@@ -1,8 +1,9 @@
 """The split comes from a seed, and stays put when names or their order change."""
 
+import hashlib
 import random
 
-from lamplighter.bench import Split, split
+from lamplighter.bench import Split, split, split_added
 from lamplighter.ports import Failure
 
 SEED = "lamplighter-bench-split"
@@ -155,3 +156,20 @@ def test_the_open_places_go_to_the_largest_remainders() -> None:
 def test_a_group_one_task_short_of_its_places_is_refused() -> None:
     refused = split(SEED, {"only": [f"made-up-{n}" for n in range(9)]})
     assert isinstance(refused, Failure)
+
+
+def test_an_added_group_gives_a_third_to_dev_by_hash() -> None:
+    names = [f"made-up-{n}" for n in range(7)]
+    found = split_added(SEED, names)
+    ordered = sorted(
+        names, key=lambda name: hashlib.sha256(f"{SEED}:{name}".encode()).hexdigest()
+    )
+    assert found == Split(tuple(sorted(ordered[:2])), tuple(sorted(ordered[2:])))
+
+
+def test_an_added_group_splits_the_same_in_any_order() -> None:
+    names = [f"made-up-{n}" for n in range(9)]
+    shuffled = list(names)
+    random.Random(3).shuffle(shuffled)
+    assert split_added(SEED, shuffled) == split_added(SEED, names)
+    assert len(split_added(SEED, names).dev) == 3

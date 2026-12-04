@@ -35,6 +35,7 @@ from lamplighter.bench.gate import (
     compare,
 )
 from lamplighter.bench.gate_rule import GateGuards, GateRule, gate_rule, rule_hash
+from lamplighter.bench.guard import guard_down
 from lamplighter.bench.interval import T_THOUSANDTHS, half_width_bp, mean_bp
 from lamplighter.bench.outcome import (
     OutcomeKind,
@@ -55,7 +56,7 @@ from lamplighter.bench.run_set import (
     run_set,
 )
 from lamplighter.bench.sign_flip import SignCounts, sign_counts
-from lamplighter.bench.split import DEV_PLACES, Split, split
+from lamplighter.bench.split import DEV_PLACES, Split, split, split_added
 from lamplighter.bench.task_rules import (
     GROUPS,
     PINNED_IMAGE,
@@ -104,6 +105,7 @@ __all__ = [
     "Split",
     "TaskFile",
     "split",
+    "split_added",
     "TaskForm",
     "task_faults",
     "task_set_hash",
@@ -137,6 +139,7 @@ __all__ = [
     "TrialResult",
     "check_outcome",
     "compare",
+    "guard_down",
     "gate_rule",
     "half_width_bp",
     "harness_outcome",

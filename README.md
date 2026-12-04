@@ -234,6 +234,7 @@ The bench needs Docker. It runs [Harbor](https://pypi.org/project/harbor/) 0.27.
 uv run lamplighter bench tasks                                  # list and check the tasks and the split
 uv run lamplighter bench check                                  # the reference solution must pass, doing nothing must fail
 uv run lamplighter bench plan NAME --candidate FILE             # plan an experiment: this settings file against FILE
+uv run lamplighter bench plan NAME --baseline-config ID --candidate-config ID  # two stored configs, run where this settings file says
 uv run lamplighter bench run --experiment NAME  # run both sides, then the gate
 uv run lamplighter bench run NAME               # one run set on the dev tasks, outside any experiment
 uv run lamplighter bench ledger                                 # one line per row; --experiment NAME for its rows in full

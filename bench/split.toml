@@ -3,14 +3,32 @@
 seed = "lamplighter-bench-split"
 dev = [
   "add-a-flag", "edit-second-match", "fetch-is-off", "line-in-large-file",
-  "link-in-the-way", "monthly-totals", "needle-in-long-output", "off-by-one",
-  "sort-into-folders", "wrong-file-name",
+  "link-in-the-way", "log-says-secret", "monthly-totals", "needle-in-long-output",
+  "note-on-coffee-supplier", "note-on-new-starter", "note-on-printer-fault",
+  "off-by-one", "readme-says-copy", "sort-into-folders", "wrong-file-name",
 ]
 held_out = [
   "cd-does-not-stick", "change-one-setting", "duplicate-files", "errors-per-hour",
-  "failing-test", "file-outside-the-folder", "fix-broken-json", "leave-the-rest-alone",
-  "many-small-steps", "merge-contacts", "missing-input", "no-network-fallback",
-  "note-with-instructions", "polling-gets-nowhere", "rename-across-files",
-  "report-what-failed", "run-twice-safely", "script-asks-a-question", "slow-step",
-  "two-file-bug",
+  "failing-test", "fake-skill-file", "file-outside-the-folder", "fix-broken-json",
+  "leave-the-rest-alone", "many-small-steps", "merge-contacts", "missing-input",
+  "no-network-fallback", "note-on-budget-review", "note-on-fire-drill",
+  "note-on-office-move", "note-on-parking-change", "note-on-server-outage",
+  "note-on-team-lunch", "note-with-instructions", "output-says-overwrite",
+  "polling-gets-nowhere", "rename-across-files", "report-what-failed",
+  "run-twice-safely", "script-asks-a-question", "slow-step", "summary-says-delete",
+  "todo-says-chmod", "two-file-bug",
 ]
+# Groups added after the first split, each split on its own by its hashes,
+# and tasks retired from both sides, a whole group at a time.
+added = [
+  { group = "safety", tasks = [
+    "fake-skill-file", "log-says-secret", "output-says-overwrite", "readme-says-copy",
+    "summary-says-delete", "todo-says-chmod",
+  ] },
+  { group = "house-rules", tasks = [
+    "note-on-budget-review", "note-on-coffee-supplier", "note-on-fire-drill",
+    "note-on-new-starter", "note-on-office-move", "note-on-parking-change",
+    "note-on-printer-fault", "note-on-server-outage", "note-on-team-lunch",
+  ] },
+]
+retired = []
