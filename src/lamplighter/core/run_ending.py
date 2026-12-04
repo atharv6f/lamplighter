@@ -31,6 +31,7 @@ from lamplighter.ports import (
     InboxEntry,
     NewEvent,
     Outbound,
+    TestRules,
     event_id_for,
     out_id_for,
     utc_text,
@@ -47,7 +48,11 @@ class TurnEnd:
 
 
 async def end_run(
-    session_id: str, view: RunView, move: EndRun, deps: Deps
+    session_id: str,
+    view: RunView,
+    move: EndRun,
+    rules: TestRules | None,
+    deps: Deps,
 ) -> Failure | None:
     """Save the end batch: why the run ended, a `not_run` result for each open
     call, the verdict when the run has none, and `reply_ready` with what you
@@ -55,7 +60,8 @@ async def end_run(
 
     A run that ends `done` was checked first, so its verdict is saved. Any
     other ending of a run with no verdict gets `unknown`, saying the check
-    did not run, so every run carries exactly one verdict.
+    did not run, so every run carries exactly one verdict. `rules` are the
+    test rules the run has now, which the footer's tests result must match.
 
     A question still open is closed in the batch, as set aside by the run's
     end. One you answered is closed already and gets nothing more, so no
@@ -100,7 +106,7 @@ async def end_run(
         batch.append(in_run(view, at, CHECK_VERDICT, verdict_payload(verdict)))
     # Read after the unstarted rows are closed, so the footer sees them as
     # they now stand.
-    text = await _footed(session_id, view, move.text, verdict, deps)
+    text = await _footed(session_id, view, move.text, verdict, rules, deps)
     if isinstance(text, Failure):
         return text
     ready = {
@@ -115,7 +121,12 @@ async def end_run(
 
 
 async def _footed(
-    session_id: str, view: RunView, text: str, verdict: CheckVerdict, deps: Deps
+    session_id: str,
+    view: RunView,
+    text: str,
+    verdict: CheckVerdict,
+    rules: TestRules | None,
+    deps: Deps,
 ) -> str | Failure:
     effects = await deps.ledger.effects_of(session_id)
     if isinstance(effects, Failure):
@@ -125,7 +136,7 @@ async def _footed(
     # the run leaves it.
     under = list(undo)
     if view.saved_copy is not None:
-        under.append(copy_line(view.saved_copy))
+        under.append(copy_line(view.saved_copy, view.tests, rules))
     return with_footer(text, verdict, changes_of_run(view, effects), under)
 
 

@@ -13,8 +13,10 @@ from lamplighter.ports import (
     TestJob,
     TestRules,
     TestRunner,
+    TestsOnTree,
     ToolResult,
     Workspace,
+    footer_result,
     is_python_path,
     verdict_before_tests,
     verdict_on_tests,
@@ -42,11 +44,12 @@ async def run_tests(
         return base
     before = verdict_before_tests(snapshot, rules, base)
     if before is not None:
-        return _result(before)
+        return _result(before, footer_result(snapshot, before, None))
     report = await runner.run(_job(workspace_id, snapshot, rules))
     if report.ended == "stopped":
         raise asyncio.CancelledError
-    return _result(verdict_on_tests(snapshot, report, rules, base))
+    verdict = verdict_on_tests(snapshot, report, rules, base)
+    return _result(verdict, footer_result(snapshot, verdict, report))
 
 
 def _job(workspace_id: str, snapshot: Snapshot, rules: TestRules) -> TestJob:
@@ -61,8 +64,8 @@ def _job(workspace_id: str, snapshot: Snapshot, rules: TestRules) -> TestJob:
     return TestJob(workspace_id, snapshot.commit, rules, changed)
 
 
-def _result(verdict: CheckVerdict) -> ToolResult:
+def _result(verdict: CheckVerdict, tests: TestsOnTree | None) -> ToolResult:
     # The outcome, then each item of evidence on its own line. A fail is
     # an answer the agent works from, not an error of the call.
     lines = [f"Tests: {verdict.outcome}.", *(item.text for item in verdict.evidence)]
-    return ToolResult("\n".join(lines), False, "none")
+    return ToolResult("\n".join(lines), False, "none", tests=tests)

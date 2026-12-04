@@ -22,8 +22,10 @@ from lamplighter.ports import (
     Failure,
     Snapshot,
     Stamp,
+    TestsOnTree,
     TextPart,
     Usage,
+    to_plain,
 )
 from tests.run_history import CONFIG, History, call, unparsed
 
@@ -662,14 +664,14 @@ def test_the_open_run_s_newest_save_is_its_saved_copy() -> None:
     added = ChangedFile(path="a.py", status="added", added=3, removed=0, size=9)
     changed = Snapshot("d" * 40, "u" * 40, (added,), 3, 1, "", False, None, ())
     history.add("workspace_saved", saved_payload("w1", changed, None))
-    assert view(history).saved_copy == SavedCopy("w1", 1, 3, 1, None, None)
+    assert view(history).saved_copy == SavedCopy("w1", "u" * 40, 1, 3, 1, None, None)
 
 
 def test_a_failed_save_keeps_why() -> None:
     history = History().start()
     gone = Failure(kind="conflict", effect="none", message="Gone.", source="w")
     history.add("workspace_saved", saved_payload("w1", gone, None))
-    assert view(history).saved_copy == SavedCopy("w1", 0, 0, 0, None, "Gone.")
+    assert view(history).saved_copy == SavedCopy("w1", None, 0, 0, 0, None, "Gone.")
 
 
 @pytest.mark.parametrize("name", ["problem", "failed"])
@@ -688,3 +690,59 @@ def test_a_save_whose_reason_is_not_text_is_a_broken_log() -> None:
     history.add("workspace_saved", payload)
     made = view_of(history.events)
     assert isinstance(made, Failure) and made.kind == "fatal"
+
+
+# The session's newest tests verdict, which the footer names.
+
+TESTS = TestsOnTree("u" * 40, "ab" * 32, "pass", True, ("notes/a.py 3",), 1)
+
+
+def ran_tests(history: History, tests: TestsOnTree, call_id: str) -> None:
+    """Add a run_tests call and its result, which holds `tests`."""
+    made = call(call_id)
+    history.request()
+    history.reply(made, reason="tool_calls")
+    history.intent(made, "read")
+    payload = {"call_id": call_id, "text": "Tests: pass.", "is_error": False}
+    history.add("tool_result", {**payload, "tests": to_plain(tests)}, 10)
+
+
+def test_a_session_with_no_tests_has_no_verdict() -> None:
+    history = History().start()
+    history.ran(call())
+    assert view(history).tests is None
+
+
+def test_the_newest_tests_verdict_of_the_session_is_kept_across_runs() -> None:
+    history = History().start()
+    older = dataclasses.replace(TESTS, tree="o" * 40)
+    ran_tests(history, older, "call_a")
+    ran_tests(history, TESTS, "call_b")
+    history.ran(call("call_c"))
+    history.answered()
+    assert view(history).tests == TESTS
+    history.start(native_id="m2", run_id="run-2")
+    assert view(history).tests == TESTS
+
+
+def test_a_tests_result_made_longer_by_the_scrub_is_still_read() -> None:
+    # The log's scrub of secrets can make a saved text longer than any
+    # cap it was made under, so a long one is read as it is.
+    history = History().start()
+    long = dataclasses.replace(TESTS, missed=("x" * 20_000,))
+    ran_tests(history, long, "call_a")
+    assert view(history).tests == long
+
+
+def test_a_tests_result_of_the_wrong_shape_is_a_broken_log() -> None:
+    history = History().start()
+    made = call("call_a")
+    history.request()
+    history.reply(made, reason="tool_calls")
+    history.intent(made, "read")
+    plain = to_plain(TESTS)
+    assert isinstance(plain, dict)
+    broken = {**plain, "missed_files": "one"}
+    payload = {"call_id": "call_a", "text": "Tests: pass.", "is_error": False}
+    history.add("tool_result", {**payload, "tests": broken}, 10)
+    assert isinstance(view_of(history.events), Failure)

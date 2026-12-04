@@ -2,12 +2,18 @@
 
 import asyncio
 import dataclasses
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
 from lamplighter.adapters import ScriptedBreak
-from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryWorkspace
+from lamplighter.adapters.coding_tools import CodingTools
+from lamplighter.adapters.in_memory import (
+    InMemoryBlobStore,
+    InMemoryTestRunner,
+    InMemoryWorkspace,
+)
 from lamplighter.core.route_table import Route
 from lamplighter.core.run_ending import TurnEnd
 from lamplighter.core.run_spec import RunSpec
@@ -20,6 +26,9 @@ from lamplighter.ports import (
     Event,
     Failure,
     Snapshot,
+    TestJob,
+    TestReport,
+    ToolCallPart,
     WorkspaceHandle,
     WorkspaceInfo,
     from_stored,
@@ -27,7 +36,7 @@ from lamplighter.ports import (
 from tests.ladder_kit import DOWN, FRONTIER, LADDER, LOCAL, SteeredHealth
 from tests.loop_kit import Loop, in_memory, in_order
 from tests.model_by_request import ModelByRequest
-from tests.question_kit import DONE
+from tests.question_kit import DONE, asks
 from tests.run_history import SESSION, SPEC, inbound
 from tests.test_run_turn import FailingLog, ask
 from tests.workspace_kit import (
@@ -426,3 +435,104 @@ def test_a_write_that_fails_anywhere_leaves_one_save_before_the_end(
     events = asyncio.run(scenario())
     assert types_of(events).count("workspace_saved") == 1
     assert ends_with_a_save(events)
+
+
+PASSED = TestReport("exited", 0, "1 passed in 0.10s", None, 100)
+
+
+def ran_in_copy(
+    folder: Path, report_of: Callable[[TestJob], TestReport | None]
+) -> tuple[tuple[Event, ...], InMemoryTestRunner]:
+    """Run a turn in a copy whose model calls run_tests once, then is done."""
+    workspace = InMemoryWorkspace(folder, REPOS, {"shop": CODE_RULES})
+    handle = copy_of(workspace)
+    runner = InMemoryTestRunner(report_of)
+    tools = CodingTools(workspace, runner, ONE, CODE_RULES, 30_000)
+    tests = ToolCallPart(id="t1", name="run_tests", arguments={})
+    loop = in_memory(ModelByRequest(in_order(asks(tests), DONE)), tools=tools)
+    spec = dataclasses.replace(in_copy(handle), tests=CODE_RULES)
+    Path(handle.folder, "shop", "sale.py").write_text("RATE = 2\nCAP = 9\n")
+
+    async def scenario() -> tuple[Event, ...]:
+        await ask(loop)
+        deps = dataclasses.replace(loop.deps, workspace=workspace)
+        await run_turn(SESSION, spec, deps)
+        return await loop.events(SESSION)
+
+    return asyncio.run(scenario()), runner
+
+
+def test_run_tests_runs_on_a_save_made_first_and_the_footer_names_its_verdict(
+    tmp_path: Path,
+) -> None:
+    events, runner = ran_in_copy(tmp_path, lambda job: PASSED)
+    kinds = types_of(events)
+    # The save comes between the reply that asks for the tests and the call.
+    saved_at = kinds.index("workspace_saved")
+    assert kinds[saved_at - 1] == "model_response"
+    assert kinds[saved_at + 1] == "tool_intent"
+    tree = events[saved_at].payload["tree"]
+    (job,) = runner.jobs
+    assert job.commit == events[saved_at].payload["commit"]
+    # The end's own save has the same tree, so the verdict is on it too.
+    saved = one(events, "tool_result").payload["tests"]
+    assert isinstance(saved, dict) and saved["tree"] == tree
+    assert kinds.count("workspace_saved") == 2
+    text = one(events, "reply_ready").payload["text"]
+    assert isinstance(text, str)
+    line = f"[Workspace {ONE}: 1 file, +2 -0. Tests: pass on this snapshot.]"
+    assert text.endswith(f"\n{line}")
+
+
+def test_a_change_after_the_tests_leaves_the_end_s_save_untested(
+    tmp_path: Path,
+) -> None:
+    def changed_after(job: TestJob) -> TestReport:
+        # Stands in for a change the agent makes after the tests ran.
+        Path(tmp_path, "copies", ONE, "shop", "sale.py").write_text("RATE = 3\n")
+        return PASSED
+
+    events, _ = ran_in_copy(tmp_path, changed_after)
+    trees = [
+        event.payload["tree"] for event in events if event.type == "workspace_saved"
+    ]
+    assert len(trees) == 2 and trees[0] != trees[1]
+    text = one(events, "reply_ready").payload["text"]
+    assert isinstance(text, str)
+    assert text.endswith("Tests: not run on this snapshot.]")
+
+
+def test_a_run_the_model_step_ends_names_the_tests_on_its_save(
+    tmp_path: Path,
+) -> None:
+    workspace = InMemoryWorkspace(tmp_path, REPOS, {"shop": CODE_RULES})
+    handle = copy_of(workspace)
+    tools = CodingTools(
+        workspace, InMemoryTestRunner(lambda job: PASSED), ONE, CODE_RULES, 30_000
+    )
+    tests = ToolCallPart(id="t1", name="run_tests", arguments={})
+    broken = Failure(kind="invalid_input", effect="none", message="Bad.", source="m")
+    local = ModelByRequest(in_order(asks(tests), ScriptedBreak((), broken)))
+    loop = in_memory(local, tools=tools)
+    spec = dataclasses.replace(
+        LADDER, workspace=handle, work_dir=handle.folder, tests=CODE_RULES
+    )
+    Path(handle.folder, "shop", "sale.py").write_text("RATE = 2\n")
+
+    async def scenario() -> tuple[Event, ...]:
+        await ask(loop)
+        deps = dataclasses.replace(
+            loop.deps,
+            models={LOCAL: local, FRONTIER: ModelByRequest(in_order(DONE))},
+            health={FRONTIER: SteeredHealth(DOWN)},
+            workspace=workspace,
+        )
+        await run_turn(SESSION, spec, deps)
+        return await loop.events(SESSION)
+
+    events = asyncio.run(scenario())
+    ready = one(events, "reply_ready").payload
+    assert ready["run_detail"] == "model_invalid_input"
+    text = ready["text"]
+    assert isinstance(text, str)
+    assert text.endswith("Tests: pass on this snapshot.]")

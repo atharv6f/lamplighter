@@ -23,6 +23,7 @@ from lamplighter.ports import (
     Failure,
     InboxEntry,
     Outbound,
+    TestRules,
     turned_away_out_id,
     workspace_notice_out_id,
 )
@@ -140,6 +141,7 @@ async def end_without_copy(
     rows: Sequence[InboxEntry],
     move: EndRun,
     spec: RunSpec,
+    rules: TestRules | None,
     deps: Deps,
 ) -> TurnEnd | Failure:
     """End the session's open run as `move` says, with no turn in its copy.
@@ -147,17 +149,19 @@ async def end_without_copy(
     Each call that had started is answered first, with nothing that looks
     at the copy: a read as cut off; a change from its ledger row, its
     outcome unknown when the row has none; a sub-run from its child's
-    report, the child stopped and carried to its end on tools that are
-    gone, as when its tools cannot be built again. `spec` is the session's
-    outside a copy: the child's spec is made from it with the run's own
-    config id, so the child ends for its stop and not for new settings,
-    and only its kind is read besides, to send the run's last reply, as no
-    new call is decided. The copy is saved then, as at the end of every
-    run in one, through `deps.workspace`, or kept as not saved when coding
-    is off and `deps` has none. The run
-    then ends through the same two writes as any run's end, so a kill
-    between them is carried on by `close_ended`. Its pending stops are used up with it,
-    and its other rows stay pending for the session's next turn.
+    report, the child stopped and carried to its end on tools that are gone,
+    as when its tools cannot be built again. `spec` is the session's outside a
+    copy: the child's spec is made from it with the run's own config id, so
+    the child ends for its stop and not for new settings, and only its kind
+    is read besides, to send the run's last reply, as no new call is
+    decided. `rules` are the test rules of the copy's repository, which a
+    tests result must match for the footer to name it, and None when coding
+    is off. The copy is saved then, as at the end of every run
+    in one, through `deps.workspace`, or kept as not saved when coding is off
+    and `deps` has none. The run then ends through the same two writes as any
+    run's end, so a kill between them is carried on by `close_ended`. Its
+    pending stops are used up with it, and its other rows stay pending for the
+    session's next turn.
     """
     view = view_of(events)
     if isinstance(view, Failure):
@@ -176,7 +180,7 @@ async def end_without_copy(
         view = await _view_now(session_id, deps)
         if isinstance(view, Failure):
             return view
-    ended = await end_run(session_id, view, move, deps)
+    ended = await end_run(session_id, view, move, rules, deps)
     if ended is not None:
         return ended
     view = await _view_now(session_id, deps)

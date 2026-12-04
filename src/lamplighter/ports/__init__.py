@@ -322,6 +322,7 @@ from lamplighter.ports.test_runner import (
 from lamplighter.ports.tests_verdict import (
     change_problems,
     check_id_of_tests,
+    footer_result,
     lines_not_run,
     rules_hash,
     summary_counts_failures,
@@ -330,6 +331,7 @@ from lamplighter.ports.tests_verdict import (
 )
 from lamplighter.ports.tool_provider import (
     Plan,
+    TestsOnTree,
     ToolEffect,
     ToolEntry,
     ToolProvider,
@@ -410,6 +412,7 @@ __all__ = [
     "summary_counts_failures",
     "rules_hash",
     "lines_not_run",
+    "footer_result",
     "change_problems",
     "TestRunner",
     "TestReport",
@@ -626,6 +629,7 @@ __all__ = [
     "ToolEffect",
     "ToolEntry",
     "ToolResult",
+    "TestsOnTree",
     "ToolProvider",
     "Outbound",
     "ApprovalAsk",

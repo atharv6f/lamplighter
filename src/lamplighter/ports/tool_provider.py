@@ -1,12 +1,13 @@
 """The port the core calls to list the tools, run reads, and plan and apply changes."""
 
 from dataclasses import dataclass
-from typing import Literal, Protocol
+from typing import ClassVar, Literal, Protocol
 
 from lamplighter.ports.effect_ledger import ActionClass
 from lamplighter.ports.failure import Failure
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.model import ToolSpec
+from lamplighter.ports.verdict import CheckOutcome
 
 type ToolEffect = Literal["none", "done"]
 
@@ -61,6 +62,31 @@ class Plan:
 
 
 @dataclass(frozen=True, slots=True)
+class TestsOnTree:
+    """What a run of the tests check said of the snapshot whose tree is `tree`.
+
+    Only what a reply's footer names, so a saved one stays small.
+    `rules_hash` is the hash of the test rules it ran under, so a result
+    under rules changed since is not named. `started` is False when the
+    change broke a rule, so the test command never started; tests that
+    started may still have not run, as the outcome then says. `missed`
+    names, as "path 41-44", the first few changed files with function lines
+    no test ran, and `missed_files` counts all of them. `missed` is None
+    when no line was seen, as when the recorder was off.
+    """
+
+    # A class whose name starts with Test is not a test, and says so.
+    __test__: ClassVar[bool] = False
+
+    tree: str
+    rules_hash: str
+    outcome: CheckOutcome
+    started: bool
+    missed: tuple[str, ...] | None
+    missed_files: int
+
+
+@dataclass(frozen=True, slots=True)
 class ToolResult:
     """What a tool gave back: a text, whether it says something went wrong, and
     whether the call changed anything.
@@ -68,12 +94,16 @@ class ToolResult:
     `effect` is "none" when the call changed nothing, and "done" when it
     changed something or may have. `undo` is the undo recipe when it is
     known only after the call, as a command's is, and None keeps the plan's.
+    `tests` is what a tool that ran the tests check found, which the
+    harness keeps beside the result for the reply's footer. The model
+    reads only the text.
     """
 
     text: str
     is_error: bool
     effect: ToolEffect
     undo: JsonObject | None = None
+    tests: TestsOnTree | None = None
 
 
 class ToolProvider(Protocol):

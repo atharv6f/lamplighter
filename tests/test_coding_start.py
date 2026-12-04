@@ -9,8 +9,10 @@ from pathlib import Path
 import pytest
 
 from lamplighter.adapters import ScriptedReply, ScriptedTool, ScriptedTools
-from lamplighter.adapters.in_memory import InMemoryWorkspace
+from lamplighter.adapters.coding_tools import CodingTools
+from lamplighter.adapters.in_memory import InMemoryTestRunner, InMemoryWorkspace
 from lamplighter.adapters.made_up_world import MadeUpWorld, WorldTools
+from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.core.coding_refusal import TURNED_AWAY
 from lamplighter.core.coding_spec import CodingLimits, coding_spec
 from lamplighter.core.coding_start import (
@@ -47,6 +49,7 @@ from lamplighter.ports import (
     NewEvent,
     Outbound,
     Outbox,
+    TestReport,
     TextPart,
     ToolCallPart,
     ToolResult,
@@ -1148,7 +1151,7 @@ def test_a_kill_between_the_two_writes_of_the_end_ends_the_run_once(
         view = view_of(await made.events("sess-a"))
         assert not isinstance(view, Failure)
         move = EndRun("failed", "workspace", "notice", "This coding run ended: x.")
-        assert await end_run("sess-a", view, move, made.loop.deps) is None
+        assert await end_run("sess-a", view, move, None, made.loop.deps) is None
         await made.say(chat("n2", "sess-a", "telegram", AT_2))
         await made.work_until(lambda: False, most_s=60)
 
@@ -1292,3 +1295,42 @@ def test_a_stop_waits_while_a_started_call_needs_its_copy(tmp_path: Path) -> Non
     # stop waits for the next try.
     assert ends_of(asyncio.run(loop.events("sess-a"))) == []
     assert len(workspace.tried_at) == 2
+
+
+def test_a_run_its_copy_turned_away_names_the_tests_on_its_last_save(
+    tmp_path: Path,
+) -> None:
+    clock = JumpingClock()
+    workspace = FailingWorkspace(tmp_path / "copies", [], clock)
+    report = TestReport("exited", 0, "1 passed in 0.10s", None, 100)
+    coding = CodingTools(
+        workspace, InMemoryTestRunner(lambda job: report), ONE, CODE_RULES, 30_000
+    )
+    tools = JoinedTools(WorldTools(MadeUpWorld(texts={}), clock), coding)
+    tests = ToolCallPart(id="t1", name="run_tests", arguments={})
+    played = in_order(asks(tests), asks(put("notes", "made-up", "c2")), DONE)
+    loop = in_memory(ModelByRequest(played), clock, tools)
+    made = Service(
+        loop,
+        spec=ASKING,
+        coding=parts_of(workspace),
+        copies=copies_of(CopyPorts(loop.deps)),
+    )
+
+    async def scenario() -> None:
+        await waiting(made)
+        # The copy cannot be had again, so the run ends with no turn in it.
+        workspace.failures.extend(unavailable(n) for n in range(4))
+        await made.say(yes_to(made, "sess-a"))
+        ended = closing("Made-up fault 3.")
+        await made.work_until(lambda: said(made, ended) > 0, most_s=3600)
+
+    asyncio.run(scenario())
+    events = asyncio.run(made.events("sess-a"))
+    assert ends_of(events) == [("failed", "workspace")]
+    (ready,) = [event for event in events if event.type == "reply_ready"]
+    text = ready.payload["text"]
+    assert isinstance(text, str)
+    assert text.endswith(
+        f"[Workspace {ONE}: 0 files, +0 -0. Tests: pass on this snapshot.]"
+    )

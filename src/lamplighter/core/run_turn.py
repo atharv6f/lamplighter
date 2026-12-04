@@ -261,7 +261,7 @@ async def _carry_out(
                 session_id, view, move.call, move.harness, seen, deps
             )
         case RunCheck() | FinishUndo() | EndRun():
-            return await _closing_move(session_id, view, move, deps)
+            return await _closing_move(session_id, view, move, spec, deps)
         case MarkWorkspace() | SaveWorkspace():
             return await _copy_move(session_id, view, move, spec, deps)
         case Idle() | CloseRun() | Wait() | CarryChild():
@@ -269,7 +269,11 @@ async def _carry_out(
 
 
 async def _closing_move(
-    session_id: str, view: RunView, move: RunCheck | FinishUndo | EndRun, deps: Deps
+    session_id: str,
+    view: RunView,
+    move: RunCheck | FinishUndo | EndRun,
+    spec: RunSpec,
+    deps: Deps,
 ) -> Failure | None:
     # The moves that close a piece of work: a run's check and end, or an undo.
     match move:
@@ -278,7 +282,7 @@ async def _closing_move(
         case FinishUndo():
             return await finish_undo(session_id, view, move.pending, deps)
         case EndRun():
-            return await end_run(session_id, view, move, deps)
+            return await end_run(session_id, view, move, spec.tests, deps)
 
 
 async def _row_move(
@@ -364,7 +368,7 @@ async def _end_in_copy(
     # save still holds, as no call has run after it.
     if spec.workspace is not None and not view.copy_saved:
         return await save_workspace(session_id, view, spec.workspace.workspace_id, deps)
-    return await end_run(session_id, view, ending, deps)
+    return await end_run(session_id, view, ending, spec.tests, deps)
 
 
 async def _routing_move(

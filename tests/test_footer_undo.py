@@ -231,7 +231,7 @@ def ended_text(undo: Undoing, earlier: int, reply_seq: int) -> str:
     seed(undo.loop, undo.history.events[earlier:])
     undo.command(lambda work: (work / "a.txt").write_bytes(NEW), reply_seq=reply_seq)
     move = EndRun(reason="done", detail="", kind="reply", text="Done.")
-    assert run(end_run(SESSION, open_view(undo), move, undo.deps)) is None
+    assert run(end_run(SESSION, open_view(undo), move, None, undo.deps)) is None
     [ready] = undo.of_type("reply_ready")[-1:]
     text = ready.payload["text"]
     assert isinstance(text, str)

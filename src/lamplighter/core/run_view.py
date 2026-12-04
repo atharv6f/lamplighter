@@ -49,6 +49,7 @@ from lamplighter.ports import (
     Failure,
     JsonObject,
     Stamp,
+    TestsOnTree,
     ToolCallPart,
     Usage,
     from_stored,
@@ -236,12 +237,13 @@ type ContextFailure = FailedCompaction | ContextTooLarge
 class SavedCopy:
     """The newest save of the open run's copy, as its footer line tells it.
 
-    `problem` says why the copy's tree was refused, and `failed` why no
-    save could be made. With either there is no snapshot, and the counts
-    are 0.
+    `tree` is the saved tree's id. `problem` says why the copy's tree was
+    refused, and `failed` why no save could be made. With either there is
+    no snapshot: `tree` is None and the counts are 0.
     """
 
     workspace_id: str
+    tree: str | None
     file_count: int
     added: int
     removed: int
@@ -283,7 +285,8 @@ class RunView:
     holds text you did not type, such as a forwarded message, or a run of
     it started in a copy marked tainted, and `tainted_from` is the seq of
     the first such event, or None. `workspace_marks` are the marks the
-    session's `workspace_marked` events put on its copy.
+    session's `workspace_marked` events put on its copy. `tests` is the
+    newest tests result a tool result of the session holds, in any run.
     `your_words` are the seq and the text of each of your messages in the
     session, oldest first. `stamp` is when the open run's first message was
     sent and seen, for its reply. `open_requests` is the number of the
@@ -316,6 +319,7 @@ class RunView:
     tainted: bool = False
     tainted_from: int | None = None
     workspace_marks: frozenset[WorkspaceMark] = frozenset()
+    tests: TestsOnTree | None = None
     your_words: tuple[tuple[int, str], ...] = ()
     open_requests: int = 0
     memory_snapshot: str | None = None
@@ -404,6 +408,7 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
             tainted=tainted_from is not None,
             tainted_from=tainted_from,
             workspace_marks=_workspace_marks(events),
+            tests=_newest_tests(events),
             your_words=_your_words(events),
             open_requests=sum(not request.closed for request in requests.values()),
             memory_snapshot=_memory_snapshot(events),
@@ -433,6 +438,15 @@ def _workspace_marks(events: Sequence[Event]) -> frozenset[WorkspaceMark]:
         for event in events
         if event.type == WORKSPACE_MARKED
     )
+
+
+def _newest_tests(events: Sequence[Event]) -> TestsOnTree | None:
+    # Read with no rule on its texts' lengths: the log's scrub of secrets
+    # can make a saved text longer, and the footer makes each one line.
+    for event in reversed(events):
+        if event.type == TOOL_RESULT and "tests" in event.payload:
+            return from_stored(TestsOnTree, event.payload["tests"])
+    return None
 
 
 def _open_run_start(events: Sequence[Event]) -> int | None:
@@ -472,6 +486,7 @@ def _run_view(
         tainted=base.tainted,
         tainted_from=base.tainted_from,
         workspace_marks=base.workspace_marks,
+        tests=base.tests,
         your_words=base.your_words,
         open_requests=base.open_requests,
         memory_snapshot=base.memory_snapshot,
@@ -819,6 +834,7 @@ def _tokens(usage: Usage | None) -> int:
 def _saved_copy(event: Event) -> SavedCopy:
     return SavedCopy(
         workspace_id=_text(event, "workspace_id"),
+        tree=_text_or_none(event, "tree"),
         file_count=_whole(event, "file_count"),
         added=_whole(event, "added"),
         removed=_whole(event, "removed"),

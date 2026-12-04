@@ -13,6 +13,7 @@ from lamplighter.ports.json_text import canonical_json
 from lamplighter.ports.plain import to_plain
 from lamplighter.ports.test_rules import TestRules
 from lamplighter.ports.test_runner import LinesSeen, TestEnd, TestReport
+from lamplighter.ports.tool_provider import TestsOnTree
 from lamplighter.ports.verdict import (
     MOST_EVIDENCE,
     MOST_EVIDENCE_CHARS,
@@ -40,6 +41,13 @@ _FAILED = re.compile(r"\b[1-9]\d* (?:failed|errors?)\b")
 _HUNK = re.compile(r"@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 # How git writes a byte inside a quoted path, besides three octal digits.
 _ESCAPES = {"a": 7, "b": 8, "t": 9, "n": 10, "v": 11, "f": 12, "r": 13}
+# The most files with lines no test ran that a footer names, the most
+# characters of each and of its path, and the mark of a cut, so what is
+# saved for it stays small.
+_MOST_MISSED_NAMED = 3
+_MOST_MISSED_CHARS = 200
+_MOST_PATH_CHARS = 120
+_CUT = " …"
 # Why tests that did not exit on their own give no answer.
 _ENDED: dict[TestEnd, str] = {
     "timed_out": "The tests timed out after {seconds} seconds.",
@@ -151,18 +159,42 @@ def lines_not_run(snapshot: Snapshot, seen: Sequence[LinesSeen] | None) -> str |
     A changed line is one the diff adds; a line past a cut diff is not
     known, so it is never listed.
     """
-    if not seen:
+    missed = _missed(snapshot, seen)
+    if missed is None:
         return None
-    changed = _changed_lines(snapshot.diff_text)
-    missed: list[str] = []
-    for item in sorted(seen, key=lambda item: item.path):
-        lines = set(item.lines) & changed.get(item.path, set())
-        left = sorted(lines - set(item.ran))
-        if left:
-            missed.append(f"{_shown(item.path)} {_ranges(left)}")
     if not missed:
         return "Every changed function line ran."
-    return f"Changed lines no test ran: {'; '.join(missed)}."
+    named = "; ".join(f"{path} {', '.join(spans)}" for path, spans in missed)
+    return f"Changed lines no test ran: {named}."
+
+
+def footer_result(
+    snapshot: Snapshot, verdict: CheckVerdict, report: TestReport | None
+) -> TestsOnTree | None:
+    """Give what the verdict says of the snapshot's tree, for a reply's footer.
+
+    `report` is None when a broken rule kept the tests from starting. None
+    when the save was refused, as it then has no tree. The lines no test
+    ran are named only for tests that ran to their end, as the verdict
+    names them only then.
+    """
+    if snapshot.tree is None:
+        return None
+    missed = None
+    if report is not None and report.ended == "exited":
+        missed = _missed(snapshot, report.seen)
+    named = None
+    if missed is not None:
+        kept = missed[:_MOST_MISSED_NAMED]
+        named = tuple(_short(path, spans) for path, spans in kept)
+    return TestsOnTree(
+        tree=snapshot.tree,
+        rules_hash=verdict.check_hash,
+        outcome=verdict.outcome,
+        started=report is not None,
+        missed=named,
+        missed_files=0 if missed is None else len(missed),
+    )
 
 
 def summary_counts_failures(tail: str) -> bool:
@@ -345,15 +377,51 @@ def _unquoted(text: str) -> str:
     return raw.decode("utf-8", "surrogateescape")
 
 
-def _ranges(lines: Sequence[int]) -> str:
-    # 41, 42, 43, 44 and 60 are written `41-44, 60`.
+def _missed(
+    snapshot: Snapshot, seen: Sequence[LinesSeen] | None
+) -> list[tuple[str, list[str]]] | None:
+    # Each file with changed function lines no test ran, by path: its path
+    # as shown and its spans. Empty when every one ran, None when no line
+    # was seen.
+    if not seen:
+        return None
+    changed = _changed_lines(snapshot.diff_text)
+    missed: list[tuple[str, list[str]]] = []
+    for item in sorted(seen, key=lambda item: item.path):
+        lines = set(item.lines) & changed.get(item.path, set())
+        left = sorted(lines - set(item.ran))
+        if left:
+            missed.append((_shown(item.path), _spans(left)))
+    return missed
+
+
+def _short(path: str, spans: Sequence[str]) -> str:
+    # A file's path and spans in at most `_MOST_MISSED_CHARS`. A cut falls
+    # between whole spans and is marked, so no number is cut short into a
+    # line that was not missed. A path too long is cut and marked first.
+    whole = f"{path} {', '.join(spans)}"
+    if len(whole) <= _MOST_MISSED_CHARS:
+        return whole
+    if len(path) > _MOST_PATH_CHARS:
+        path = path[: _MOST_PATH_CHARS - 1] + "…"
+    kept = path
+    for number, span in enumerate(spans):
+        longer = f"{kept} {span}" if number == 0 else f"{kept}, {span}"
+        if len(longer) + len(_CUT) > _MOST_MISSED_CHARS:
+            return kept + _CUT
+        kept = longer
+    return kept
+
+
+def _spans(lines: Sequence[int]) -> list[str]:
+    # 41, 42, 43, 44 and 60 are written `41-44` and `60`.
     spans: list[list[int]] = []
     for number in lines:
         if spans and number == spans[-1][1] + 1:
             spans[-1][1] = number
         else:
             spans.append([number, number])
-    return ", ".join(f"{a}" if a == b else f"{a}-{b}" for a, b in spans)
+    return [f"{a}" if a == b else f"{a}-{b}" for a, b in spans]
 
 
 def _shown(path: str) -> str:

@@ -358,12 +358,16 @@ class CodingStarts:
 
     async def _end(self, asked: _Asked, move: EndRun) -> TurnEnd | Failure:
         # The run's copy is saved as it ends, through the workspace when
-        # coding is on.
-        deps = asked.deps
+        # coding is on, and the footer checks a tests result against the
+        # rules of the copy's repository.
+        deps, rules = asked.deps, None
         if not isinstance(self._parts, NoCoding):
             deps = replace(deps, workspace=self._parts.workspace)
+            ask = asked_workspace(asked.events, asked.rows)
+            if ask is not None:
+                rules = self._parts.rules.get(ask.request.repo)
         return await end_without_copy(
-            asked.session_id, asked.events, asked.rows, move, asked.spec, deps
+            asked.session_id, asked.events, asked.rows, move, asked.spec, rules, deps
         )
 
     async def _used_up(self, asked: _Asked) -> HeldBack | Failure:

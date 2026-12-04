@@ -15,7 +15,9 @@ from lamplighter.ports import (
     TestEnd,
     TestReport,
     TestRules,
+    TestsOnTree,
     TreeEntry,
+    footer_result,
     lines_not_run,
     rules_hash,
     summary_counts_failures,
@@ -390,3 +392,96 @@ def test_a_note_too_long_for_one_item_is_cut() -> None:
     assert len(new.text) == MOST_EVIDENCE_CHARS
     assert new.text.startswith("New test files no check ran: tests/test_x")
     assert new.text.endswith(" …")
+
+
+SEEN = (
+    LinesSeen("shop/search.py", (2, 3, 4, 5, 6, 43, 44), (2, 4)),
+    LinesSeen("shop/café.py", (1,), ()),
+    LinesSeen("shop/my file.py", (1,), ()),
+    LinesSeen("shop/café x.py", (1,), ()),
+)
+
+
+def test_the_footer_keeps_the_first_files_and_counts_them_all() -> None:
+    saved = snapshot(added("shop/search.py"), diff_text=DIFF)
+    report = dataclasses.replace(PASSED, seen=SEEN)
+    verdict = judged(saved, report=report)
+    assert footer_result(saved, verdict, report) == TestsOnTree(
+        tree="d" * 40,
+        rules_hash=rules_hash(CODE_RULES),
+        outcome=verdict.outcome,
+        started=True,
+        missed=("shop/café x.py 1", "shop/café.py 1", "shop/my file.py 1"),
+        missed_files=4,
+    )
+
+
+def footer_entry(path: str, lines: tuple[int, ...]) -> str:
+    """Give the footer's entry for one file whose added `lines` no test ran."""
+    top = max(lines)
+    diff = f"+++ b/{path}\n@@ -0,0 +1,{top} @@\n" + "+a\n" * top
+    saved = snapshot(added(path), diff_text=diff)
+    report = dataclasses.replace(PASSED, seen=(LinesSeen(path, lines, ()),))
+    tests = footer_result(saved, judged(saved, report=report), report)
+    assert tests is not None and tests.missed is not None
+    (entry,) = tests.missed
+    return entry
+
+
+def test_a_long_list_of_lines_is_cut_between_whole_spans_and_marked() -> None:
+    lines = (*range(10, 101, 10), *range(1000, 1300, 7))
+    entry = footer_entry("shop/pricing/discounts.py", lines)
+    assert len(entry) <= 200
+    assert entry.endswith(", 1147 …")
+    named = entry.removeprefix("shop/pricing/discounts.py ").removesuffix(" …")
+    assert all(int(span) in lines for span in named.split(", "))
+
+
+def test_a_span_is_never_cut_inside() -> None:
+    lines = tuple(n for start in range(41, 2000, 10) for n in (start, start + 1))
+    entry = footer_entry("shop/a.py", lines)
+    assert len(entry) <= 200 and entry.endswith(" …")
+    for span in entry.removeprefix("shop/a.py ").removesuffix(" …").split(", "):
+        first, last = span.split("-")
+        assert int(last) == int(first) + 1
+
+
+def test_a_long_path_is_cut_and_marked_and_its_lines_still_named() -> None:
+    path = "shop/" + "a" * 300 + ".py"
+    assert footer_entry(path, (1,)) == path[:119] + "… 1"
+
+
+def test_a_short_entry_is_kept_whole() -> None:
+    assert footer_entry("shop/a.py", (3, 4, 5, 9)) == "shop/a.py 3-5, 9"
+    # One of 200 characters exactly, its path past the path's cap.
+    path = "shop/" + "a" * 190 + ".py"
+    assert footer_entry(path, (1,)) == f"{path} 1"
+
+
+def test_tests_that_did_not_end_on_their_own_name_no_lines() -> None:
+    saved = snapshot(added("shop/search.py"), diff_text=DIFF)
+    report = TestReport("timed_out", None, "", SEEN, 600_000)
+    tests = footer_result(saved, judged(saved, report=report), report)
+    assert tests is not None
+    assert (tests.outcome, tests.started, tests.missed, tests.missed_files) == (
+        "unknown",
+        True,
+        None,
+        0,
+    )
+
+
+def test_a_broken_rule_is_kept_as_no_test_run() -> None:
+    saved = snapshot(modified("tests/test_prices.py"))
+    verdict = verdict_before_tests(saved, CODE_RULES, BASE)
+    assert verdict is not None
+    tests = footer_result(saved, verdict, None)
+    assert tests is not None
+    assert (tests.outcome, tests.started, tests.missed) == ("fail", False, None)
+
+
+def test_a_refused_save_keeps_nothing_for_the_footer() -> None:
+    saved = snapshot(problem="The tree holds a link that leaves it at a.")
+    verdict = verdict_before_tests(saved, CODE_RULES, BASE)
+    assert verdict is not None
+    assert footer_result(saved, verdict, None) is None
