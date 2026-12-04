@@ -47,9 +47,11 @@ def test_a_kill_that_meets_another_call_is_a_stale_plan(calls: list[str]) -> Non
     assert played.as_met == _kill(3, calls[2])
 
 
-def test_a_kill_never_met_keeps_its_name_and_is_not_stale() -> None:
-    plan = _kill(10_000, "outbox.made_up")
-    assert play(_STRETCH, plan) == Played([], plan, [])
+def test_a_kill_never_met_is_a_stale_plan_and_left_out_of_it() -> None:
+    played = play(_STRETCH, _kill(10_000, "outbox.made_up"))
+    assert played == Played(
+        [], FaultPlan(1, ()), ["stale plan: the kill at write 10000 was never met"]
+    )
 
 
 def _save(folder: Path, name: str, stretch: Stretch, plan: FaultPlan) -> None:
@@ -92,10 +94,11 @@ _PROBLEM = "jobs_once: occurrence o-1 ran twice"
 _DRAWN_STRETCH = replace(_STRETCH, seed=_SEED)
 
 
-def _as_met(plan: FaultPlan) -> FaultPlan:
-    # A run's plan as it met it differs from the plan given, so a test sees
-    # which of the two is saved.
-    return replace(plan, faults=tuple(replace(f, target="met") for f in plan.faults))
+def _as_met(plan: FaultPlan, run: int) -> FaultPlan:
+    # Each run names its plan as met by its number, so a test sees which
+    # run's plan is saved.
+    met = tuple(replace(fault, target=f"met-{run}") for fault in plan.faults)
+    return replace(plan, faults=met)
 
 
 def _drawn_stretch(seed: int) -> Stretch:
@@ -120,34 +123,37 @@ def new(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return folder
 
 
-def _played(problems: list[str], plan: FaultPlan) -> Played:
-    return Played(problems, _as_met(plan), [])
+def _played(problems: list[str], plan: FaultPlan, run: int) -> Played:
+    return Played(problems, _as_met(plan, run), [])
 
 
 def test_a_seed_that_breaks_no_rule_saves_nothing(
     new: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def passes(stretch: Stretch, plan: FaultPlan) -> Played:
-        return _played([], plan)
+        return _played([], plan, 1)
 
     monkeypatch.setattr(seeds, "play", passes)
     assert seed_failure(_SEED) is None
     assert not new.exists()
 
 
-def _fails_with_needed(stretch: Stretch, plan: FaultPlan) -> Played:
-    # Found by its time, since the plan shrunk is the one the run met.
-    needed = any(fault.at == _NEEDED.at for fault in plan.faults)
-    return _played([_PROBLEM] if needed else [], plan)
-
-
-def test_a_failing_seed_saves_its_plan_shrunk_as_its_run_met_it(
+def test_a_failing_seed_saves_its_plan_shrunk_as_its_last_run_met_it(
     new: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(seeds, "play", _fails_with_needed)
+    runs: list[FaultPlan] = []
+
+    def fails_with_needed(stretch: Stretch, plan: FaultPlan) -> Played:
+        # Found by its time, since the plan shrunk is the one a run met.
+        runs.append(plan)
+        needed = any(fault.at == _NEEDED.at for fault in plan.faults)
+        return _played([_PROBLEM] if needed else [], plan, len(runs))
+
+    monkeypatch.setattr(seeds, "play", fails_with_needed)
     report = seed_failure(_SEED)
     path = new / f"{_SEED}-jobs_once.json"
-    saved = _as_met(FaultPlan(_SEED, (_NEEDED,)))
+    # The last run plays the shrunk plan again, and names it as it met it.
+    saved = _as_met(FaultPlan(_SEED, (_NEEDED,)), len(runs))
     assert read_found(path.read_text()) == (_DRAWN_STRETCH, saved)
     assert report == "\n".join(
         [
@@ -170,7 +176,7 @@ def test_a_seed_whose_calm_run_fails_saves_the_empty_plan(
         return calm, []
 
     def fails(stretch: Stretch, plan: FaultPlan) -> Played:
-        return _played(calm, plan)
+        return _played(calm, plan, 1)
 
     def not_drawn(seed: int, stretch: Stretch, points: Sequence[str]) -> FaultPlan:
         raise AssertionError("a plan drawn over a calm run that failed")
@@ -193,9 +199,10 @@ def test_a_shrunk_plan_that_passes_when_played_again_is_not_kept(
 
     def first_two_fail(stretch: Stretch, plan: FaultPlan) -> Played:
         runs.append(plan)
-        return _played([_PROBLEM] if len(runs) <= 2 else [], plan)
+        return _played([_PROBLEM] if len(runs) <= 2 else [], plan, len(runs))
 
     monkeypatch.setattr(seeds, "play", first_two_fail)
     assert seed_failure(_SEED) is not None
     saved = read_found((new / f"{_SEED}-jobs_once.json").read_text())
-    assert saved == (_DRAWN_STRETCH, _as_met(_DRAWN))
+    # The first run's plan, as that run met it.
+    assert saved == (_DRAWN_STRETCH, _as_met(_DRAWN, 1))

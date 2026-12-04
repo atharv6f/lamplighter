@@ -215,6 +215,8 @@ MISSING = object()
         ("size", "long"),
         ("target", 7),
         ("at", 10.0**9),
+        ("at", True),
+        ("size", False),
     ],
     ids=[
         "missing field",
@@ -225,6 +227,8 @@ MISSING = object()
         "size not a number",
         "target not text",
         "out of order",
+        "at true",
+        "size false",
     ],
 )
 def test_a_saved_plan_that_no_longer_fits_fails_loudly(
@@ -232,6 +236,24 @@ def test_a_saved_plan_that_no_longer_fits_fails_loudly(
 ) -> None:
     with pytest.raises(ValueError):
         read_plan(_saved(field, value))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "5",
+        '{"seed": 1, "faults": null}',
+        '{"seed": "x", "faults": []}',
+        '{"seed": true, "faults": []}',
+        '{"seed": 1, "faults": [["kind", "at", "side", "target", "size"]]}',
+    ],
+    ids=["no object", "faults null", "seed text", "seed true", "fault a list"],
+)
+def test_a_saved_plan_of_the_wrong_shape_fails_with_a_value_error(text: str) -> None:
+    # A wrong shape must name itself as a plan that does not fit, not fail
+    # as a bug elsewhere, so the saved plans' test can say which file.
+    with pytest.raises(ValueError):
+        read_plan(text)
 
 
 def test_every_timed_fault_falls_in_the_stretch() -> None:

@@ -2,7 +2,9 @@
 
 import json
 import re
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -30,36 +32,43 @@ def test_a_saved_file_is_named_after_its_seed_and_rule(tmp_path: Path) -> None:
     assert read_found(path.read_text()) == (stretch, plan)
 
 
-def _changed(change: str) -> str:
-    stretch = draw_stretch(2)
-    data = json.loads(found_json(stretch, draw_plan(2, stretch, _POINTS)))
+def _renamed(data: dict[str, Any]) -> None:
     message = data["stretch"]["messages"][0]
-    if change == "renamed":
-        message["when_s"] = message.pop("at_s")
-    elif change == "true for a number":
-        data["stretch"]["days"] = True
-    elif change == "unknown kind":
-        message["kind"] = "shout"
-    elif change == "text for a list":
-        data["stretch"]["jobs"] = "none"
-    else:
-        fault = {"kind": "flood", "at": 1.0, "side": None, "target": None, "size": None}
-        data["plan"]["faults"] = [fault]
-    return json.dumps(data)
+    message["when_s"] = message.pop("at_s")
+
+
+def _true_for_a_number(data: dict[str, Any]) -> None:
+    data["stretch"]["days"] = True
+
+
+def _unknown_kind(data: dict[str, Any]) -> None:
+    data["stretch"]["messages"][0]["kind"] = "shout"
+
+
+def _text_for_a_list(data: dict[str, Any]) -> None:
+    data["stretch"]["jobs"] = "none"
+
+
+def _unknown_fault(data: dict[str, Any]) -> None:
+    fault = {"kind": "flood", "at": 1.0, "side": None, "target": None, "size": None}
+    data["plan"]["faults"] = [fault]
 
 
 @pytest.mark.parametrize(
     ("change", "reason"),
     [
-        ("renamed", "where ['at_s', 'kind', 'place', 'text'] belong"),
-        ("true for a number", "not a whole number: True"),
-        ("unknown kind", "'shout' is none of"),
-        ("text for a list", "not a list: 'none'"),
-        ("unknown fault", "flood"),
+        (_renamed, "where ['at_s', 'kind', 'place', 'text'] belong"),
+        (_true_for_a_number, "not a whole number: True"),
+        (_unknown_kind, "'shout' is none of"),
+        (_text_for_a_list, "not a list: 'none'"),
+        (_unknown_fault, "flood"),
     ],
 )
 def test_a_file_the_code_has_moved_on_from_fails_with_the_reason(
-    change: str, reason: str
+    change: Callable[[dict[str, Any]], None], reason: str
 ) -> None:
+    stretch = draw_stretch(2)
+    data = json.loads(found_json(stretch, draw_plan(2, stretch, _POINTS)))
+    change(data)
     with pytest.raises(ValueError, match=re.escape(reason)):
-        read_found(_changed(change))
+        read_found(json.dumps(data))

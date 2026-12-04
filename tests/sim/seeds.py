@@ -4,7 +4,8 @@ A kill names the call the calm run made at its write. A drawn plan's names
 hold only up to its first kill met, which moves every later write's
 number, so a drawn run does not check them. A saved plan carries the
 names its own run met, so playing it again must meet the same: a kill
-that meets another call is a stale plan, from code that has moved on.
+that meets another call, or is never met, is a stale plan, from code
+that has moved on.
 """
 
 import shutil
@@ -25,7 +26,8 @@ from tests.sim.stretch import Stretch, draw_stretch
 class Played:
     """What one run of a stretch and plan broke, and its plan named as the run met it.
 
-    `stale` holds a line for each kill that met another call than its name.
+    `stale` holds a line for each kill that met another call than its
+    name, or was never met. `as_met` leaves out the kills never met.
     """
 
     problems: list[str]
@@ -40,7 +42,7 @@ def play(stretch: Stretch, plan: FaultPlan) -> Played:
         outside = new_outside(stretch, root)
         simulate(outside, plan)
         return Played(
-            stretch_problems(outside), _as_met(plan, outside), _stale(outside)
+            stretch_problems(outside), _as_met(plan, outside), _stale(plan, outside)
         )
     finally:
         shutil.rmtree(root)
@@ -112,22 +114,30 @@ def saved_failures(paths: Iterable[Path]) -> list[str]:
 
 
 def _as_met(plan: FaultPlan, outside: Outside) -> FaultPlan:
-    # Each kill met is named by the call its run made at its write.
+    # Each kill met is named by the call its run made at its write. A kill
+    # never met did nothing in its run, so it is left out.
     named = {kill: _met_call(kill.at, outside) for kill in outside.kills_met}
     faults = tuple(
         replace(fault, target=named[fault]) if fault in named else fault
         for fault in plan.faults
+        if fault.kind != "kill" or fault in named
     )
     return FaultPlan(plan.seed, faults)
 
 
-def _stale(outside: Outside) -> list[str]:
-    return [
+def _stale(plan: FaultPlan, outside: Outside) -> list[str]:
+    met = [
         f"stale plan: the kill at write {int(kill.at)} names {kill.target},"
         f" and the run met {_met_call(kill.at, outside)} there"
         for kill in outside.kills_met
         if kill.target != _met_call(kill.at, outside)
     ]
+    never = [
+        f"stale plan: the kill at write {int(fault.at)} was never met"
+        for fault in plan.faults
+        if fault.kind == "kill" and fault not in outside.kills_met
+    ]
+    return met + never
 
 
 def _met_call(at: float, outside: Outside) -> str:
