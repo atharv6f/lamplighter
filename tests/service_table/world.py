@@ -144,7 +144,12 @@ from tests.service_table.scenarios import (
     ServiceScenario,
     your_texts,
 )
-from tests.service_table.scripted_terminal import Frame, TerminalYou, use_terminal
+from tests.service_table.scripted_terminal import (
+    Frame,
+    TerminalYou,
+    at_socket,
+    use_terminal,
+)
 from tests.sim_bot_api import SimBotApi, Update
 from tests.store_reading import read_saved
 from tests.test_rollout_rule import RULE_FILE
@@ -771,7 +776,7 @@ def _parts(
             path,
             clock,
             world.ids,
-            lambda: use_terminal(path, clock, you),
+            lambda: use_terminal(at_socket(path), clock, you),
             _failure_kept(world),
         )
 

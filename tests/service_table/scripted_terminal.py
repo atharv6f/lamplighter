@@ -11,13 +11,14 @@ reply, which goes only to a terminal, is seen. When there is a run you
 want undone, you then ask for its undo, as `lamplighter undo` does, and
 say yes to the plan shown, until an undo ends.
 
-The socket is the real one the service opens, so its frames are the
-ones a chat in its own process reads.
+You reach the service through `connect`: the real socket it opens, so
+its frames are the ones a chat in its own process reads, or the
+connection in memory of `MemoryTerminals`, with the same frames.
 """
 
 import asyncio
 import re
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -27,6 +28,11 @@ from lamplighter.core.undo_offer import CUT_OFF, NOTHING_IN_SCOPE, UNDONE
 from lamplighter.ports import Clock, JsonValue
 
 type Frame = dict[str, JsonValue]
+# Opens a connection to the service, or fails with an OSError when no
+# service takes one.
+type Connect = Callable[
+    [], Awaitable[tuple[asyncio.StreamReader, asyncio.StreamWriter]]
+]
 
 OPEN_EVERY_S = 600.0
 # How long you wait with nothing new shown before you leave a job's session.
@@ -55,31 +61,40 @@ class TerminalYou:
     undo_ended: list[str] = field(default_factory=list[str])
 
 
-async def use_terminal(path: Path, clock: Clock, you: TerminalYou) -> None:
+def at_socket(path: Path) -> Connect:
+    """Connect to the service's socket file at `path`."""
+
+    async def connect() -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
+        return await asyncio.open_unix_connection(path, limit=MAX_LINE_BYTES)
+
+    return connect
+
+
+async def use_terminal(connect: Connect, clock: Clock, you: TerminalYou) -> None:
     """Open a chat at once and every ten minutes after, until the process ends."""
     while True:
-        await _open_chat(path, clock, you)
+        await _open_chat(connect, clock, you)
         await clock.sleep(OPEN_EVERY_S)
 
 
-async def _open_chat(path: Path, clock: Clock, you: TerminalYou) -> None:
-    attached = await _attach(path, you.session_id)
+async def _open_chat(connect: Connect, clock: Clock, you: TerminalYou) -> None:
+    attached = await _attach(connect, you.session_id)
     if attached is None:
         return
     _, writer, first = attached
     you.session_id = str(first["session"])
     await _leave(writer)
     for session_id in _waiting_sessions(first):
-        await _read_session(path, clock, you, session_id)
+        await _read_session(connect, clock, you, session_id)
     wanted = you.to_undo()
     if wanted is not None:
-        await _undo(path, you, *wanted)
+        await _undo(connect, you, *wanted)
 
 
 async def _read_session(
-    path: Path, clock: Clock, you: TerminalYou, session_id: str
+    connect: Connect, clock: Clock, you: TerminalYou, session_id: str
 ) -> None:
-    attached = await _attach(path, session_id)
+    attached = await _attach(connect, session_id)
     if attached is None:
         return
     reader, writer, _ = attached
@@ -90,12 +105,12 @@ async def _read_session(
 
 
 async def _attach(
-    path: Path, session_id: str | None
+    connect: Connect, session_id: str | None
 ) -> tuple[asyncio.StreamReader, asyncio.StreamWriter, Frame] | None:
     # The connection and its `attached` frame, or None when the service is
     # not there or ends the connection first, as it does when it stops.
     try:
-        reader, writer = await asyncio.open_unix_connection(path, limit=MAX_LINE_BYTES)
+        reader, writer = await connect()
     except OSError:
         return None
     hello: Frame = {
@@ -114,12 +129,12 @@ async def _attach(
     return reader, writer, first
 
 
-async def _undo(path: Path, you: TerminalYou, session_id: str, run: int) -> None:
+async def _undo(connect: Connect, you: TerminalYou, session_id: str, run: int) -> None:
     # Ask for the run's undo and say yes to the plan shown. The connection
     # ends with the undo's end, or with nothing when the service stops or
     # is killed meanwhile, and then you ask again at your next chat.
     try:
-        reader, writer = await asyncio.open_unix_connection(path, limit=MAX_LINE_BYTES)
+        reader, writer = await connect()
     except OSError:
         return
     ask: Frame = {
