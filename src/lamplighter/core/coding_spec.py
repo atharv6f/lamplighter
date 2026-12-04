@@ -4,12 +4,12 @@ import dataclasses
 import hashlib
 from dataclasses import dataclass
 
-from lamplighter.core.coding_text import coding_text
+from lamplighter.core.coding_text import REVIEW_ADVICE, coding_text
 from lamplighter.core.connector_grant import narrowed_sets
 from lamplighter.core.policy import Rule
 from lamplighter.core.review_text import PULL_REQUEST_READ, review_text
 from lamplighter.core.run_spec import RunSpec
-from lamplighter.core.sub_run_kinds import EXPLORE
+from lamplighter.core.sub_run_kinds import EXPLORE, REVIEW
 from lamplighter.ports import (
     CheckRef,
     JsonObject,
@@ -87,9 +87,16 @@ def coding_spec(
     from all of these and that text, so a coding run found open after a
     restart is carried on only in the same copy under the same rules. Its
     portable config id stays the chat's: `[code]` is a setting of this
-    Mac, as the work folder is, so it is in the full id alone.
+    Mac, as the work folder is, so it is in the full id alone. A run that
+    may start sub-runs is offered a reviewer of its change as well, and
+    its text says when to call it.
     """
-    return _in_copy(spec, handle, rules, limits, wall, coding_text(handle, rules))
+    text = coding_text(handle, rules)
+    if not spec.sub_runs:
+        return _in_copy(spec, handle, rules, limits, wall, text)
+    text = f"{text}\n\n{REVIEW_ADVICE}"
+    copy = _in_copy(spec, handle, rules, limits, wall, text)
+    return dataclasses.replace(copy, sub_runs=(*spec.sub_runs, REVIEW))
 
 
 def job_coding_spec(

@@ -256,7 +256,8 @@ class SavedCopy:
     holds the diff's text, or is None when there is none. `problem` says
     why the copy's tree was refused, and `failed` why no save could be
     made. With either there is no snapshot: `commit` and `tree` are None,
-    there are no files and the counts are 0.
+    there are no files and the counts are 0. `diff_cut` says the diff's
+    text holds only the first part of the change.
     """
 
     workspace_id: str
@@ -269,6 +270,7 @@ class SavedCopy:
     diff: BlobHandle | None
     problem: str | None
     failed: str | None
+    diff_cut: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -1003,6 +1005,7 @@ def _saved_copy(event: Event) -> SavedCopy:
         diff=None if diff is None else from_stored(BlobHandle, diff),
         problem=_text_or_none(event, "problem"),
         failed=_text_or_none(event, "failed"),
+        diff_cut=event.payload.get("diff_cut") is True,
     )
 
 

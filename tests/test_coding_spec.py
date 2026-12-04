@@ -13,7 +13,7 @@ from lamplighter.core.coding_spec import (
     job_coding_spec,
     review_spec,
 )
-from lamplighter.core.coding_text import coding_text
+from lamplighter.core.coding_text import REVIEW_ADVICE, coding_text
 from lamplighter.core.connector_grant import GrantedSet
 from lamplighter.core.harness_texts import AUTHORITY_ORDER
 from lamplighter.core.memory_settings import MemorySettings
@@ -324,8 +324,22 @@ def test_a_review_of_your_branch_is_offered_the_explorer_and_never_the_reader() 
 
 def test_a_coding_run_keeps_the_chat_s_reader_and_its_sites() -> None:
     spec = coding_spec(OFFERS_READER, HANDLE, CODE_RULES, LIMITS, WALL)
-    assert spec.sub_runs == ("read_pages", "explore")
+    # It is offered a reviewer of its change as well.
+    assert spec.sub_runs == ("read_pages", "explore", "review")
     assert spec.site_names == ("made-up-docs",)
+    # Its text says when to call it, after the copy's own text.
+    copy_text = coding_text(HANDLE, CODE_RULES)
+    assert f"{copy_text}\n\n{REVIEW_ADVICE}" in spec.system_texts
+    # A chat that may start no sub-run gets no reviewer, and no word of one.
+    none = coding_spec(
+        dataclasses.replace(OFFERS_READER, sub_runs=()),
+        HANDLE,
+        CODE_RULES,
+        LIMITS,
+        WALL,
+    )
+    assert none.sub_runs == ()
+    assert REVIEW_ADVICE not in " ".join(none.system_texts)
 
 
 def test_a_private_review_is_granted_no_connector() -> None:

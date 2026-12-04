@@ -6,6 +6,13 @@ from lamplighter.ports import TestRules, WorkspaceHandle, name_key, protected_pa
 
 # How much of the base commit's id the text shows, as git shortens one.
 BASE_CHARS = 12
+# The paragraph a run offered a reviewer reads after the text. A job's run
+# has no one to read its change before its reply, so it asks a fresh pair
+# of eyes once.
+REVIEW_ADVICE = (
+    "Before the last reply of a scheduled job, call review_change once and"
+    " weigh what it says."
+)
 
 
 def coding_text(handle: WorkspaceHandle, rules: TestRules) -> str:

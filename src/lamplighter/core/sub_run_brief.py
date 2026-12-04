@@ -6,7 +6,7 @@ from lamplighter.core.limits import time_left_ms
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import RunView, SavedIntent
 from lamplighter.core.sub_run_kinds import SubRunKind
-from lamplighter.ports import JsonObject, from_stored, to_plain
+from lamplighter.ports import BlobHandle, JsonObject, from_stored, to_plain
 
 
 @dataclass(frozen=True, slots=True)
@@ -18,7 +18,9 @@ class SubRunBrief:
     out once at the start and read back from the intent ever after, so a
     child resumed after a kill keeps the limits it began with. `depth` is
     the child's depth. `settings` are what the child's tools are built
-    with, such as a reader's site, saved for the same reason.
+    with, such as a reader's site, saved for the same reason. `inputs` are
+    the blobs the text names, such as a reviewer's diff: kept here whole,
+    the store's sweep sees them in use while the child may still read them.
     """
 
     child: str
@@ -30,6 +32,8 @@ class SubRunBrief:
     max_micro_dollars: int
     depth: int
     settings: JsonObject
+    # An intent saved before a brief had inputs has none.
+    inputs: tuple[BlobHandle, ...] = ()
 
 
 def child_limits(
@@ -55,6 +59,10 @@ def brief_payload(brief: SubRunBrief) -> JsonObject:
     plain = to_plain(brief)
     if not isinstance(plain, dict):
         raise ValueError("a brief is a record")
+    # A brief that names no blob saves no inputs, as one saved before any
+    # brief could, so an explorer's or a reader's intent keeps its shape.
+    if not brief.inputs:
+        return {key: value for key, value in plain.items() if key != "inputs"}
     return plain
 
 

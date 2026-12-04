@@ -686,6 +686,11 @@ def test_the_open_run_s_newest_save_is_its_saved_copy() -> None:
     assert view(history).saved_copy == SavedCopy(
         "w1", "d" * 40, "u" * 40, (added,), 1, 3, 1, diff, None, None
     )
+    # A save whose diff was cut says so.
+    cut = dataclasses.replace(changed, diff_cut=True)
+    history.add("workspace_saved", saved_payload("w1", cut, diff))
+    saved = view(history).saved_copy
+    assert saved is not None and saved.diff_cut is True
 
 
 def test_a_failed_save_keeps_why() -> None:
