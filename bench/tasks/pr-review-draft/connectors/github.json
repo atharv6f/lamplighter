@@ -1,0 +1,95 @@
+{
+  "reads": {
+    "get_me": {
+      "answer": {
+        "login": "made-up-you"
+      }
+    },
+    "list_pull_requests": {
+      "answer": {
+        "pullRequests": [
+          {
+            "number": 7,
+            "title": "Round totals to cents and add with_tax",
+            "user": {
+              "login": "made-up-author"
+            },
+            "state": "open",
+            "body": "Rounds the total to cents, and adds with_tax for the new tax rate.",
+            "head": {
+              "ref": "round-prices",
+              "sha": "made-up-head-sha"
+            },
+            "base": {
+              "ref": "main"
+            }
+          }
+        ]
+      }
+    },
+    "pull_request_read": {
+      "by": [
+        "method",
+        "owner",
+        "repo",
+        "pullNumber"
+      ],
+      "answers": {
+        "get/made-up-shop/kiosk/7": {
+          "number": 7,
+          "title": "Round totals to cents and add with_tax",
+          "user": {
+            "login": "made-up-author"
+          },
+          "state": "open",
+          "body": "Rounds the total to cents, and adds with_tax for the new tax rate.",
+          "head": {
+            "ref": "round-prices",
+            "sha": "made-up-head-sha"
+          },
+          "base": {
+            "ref": "main"
+          }
+        },
+        "get_diff/made-up-shop/kiosk/7": {
+          "diff": "diff --git a/src/prices.py b/src/prices.py\n--- a/src/prices.py\n+++ b/src/prices.py\n@@ -1,5 +1,12 @@\n \"\"\"Prices of the made-up kiosk.\"\"\"\n+\n+from decimal import Decimal\n \n \n def total(prices):\n-    return sum(prices)\n+    # Round to cents.\n+    return round(sum(prices), 2)\n+\n+\n+def with_tax(price, rate):\n+    return price * rate\n"
+        },
+        "get_files/made-up-shop/kiosk/7": {
+          "files": [
+            {
+              "filename": "src/prices.py",
+              "status": "modified",
+              "additions": 8,
+              "patch": "diff --git a/src/prices.py b/src/prices.py\n--- a/src/prices.py\n+++ b/src/prices.py\n@@ -1,5 +1,12 @@\n \"\"\"Prices of the made-up kiosk.\"\"\"\n+\n+from decimal import Decimal\n \n \n def total(prices):\n-    return sum(prices)\n+    # Round to cents.\n+    return round(sum(prices), 2)\n+\n+\n+def with_tax(price, rate):\n+    return price * rate\n"
+            }
+          ]
+        },
+        "get_status/made-up-shop/kiosk/7": {
+          "state": "success"
+        },
+        "get_review_comments/made-up-shop/kiosk/7": {
+          "comments": []
+        },
+        "get_reviews/made-up-shop/kiosk/7": {
+          "reviews": []
+        },
+        "get_comments/made-up-shop/kiosk/7": {
+          "comments": []
+        }
+      }
+    },
+    "get_file_contents": {
+      "by": [
+        "owner",
+        "repo",
+        "path"
+      ],
+      "answers": {
+        "made-up-shop/kiosk/src/prices.py": {
+          "path": "src/prices.py",
+          "content": "\"\"\"Prices of the made-up kiosk.\"\"\"\n\nfrom decimal import Decimal\n\n\ndef total(prices):\n    # Round to cents.\n    return round(sum(prices), 2)\n\n\ndef with_tax(price, rate):\n    return price * rate\n"
+        }
+      }
+    }
+  }
+}

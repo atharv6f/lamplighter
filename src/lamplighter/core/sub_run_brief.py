@@ -17,7 +17,8 @@ class SubRunBrief:
     its one message. The four `max_` values are the child's limits, worked
     out once at the start and read back from the intent ever after, so a
     child resumed after a kill keeps the limits it began with. `depth` is
-    the child's depth.
+    the child's depth. `settings` are what the child's tools are built
+    with, such as a reader's site, saved for the same reason.
     """
 
     child: str
@@ -28,6 +29,7 @@ class SubRunBrief:
     max_tokens: int
     max_micro_dollars: int
     depth: int
+    settings: JsonObject
 
 
 def child_limits(

@@ -38,7 +38,8 @@ WRITES: tuple[Write, ...] = (
     Write("EffectLedger", "resolve", "effects"),
     Write("EffectLedger", "mark_undone", "effects"),
     Write("BlobStore", "put", "blobs"),
-    # It moves a blob's expiry, so a kill after it keeps the blob longer.
+    # It makes a held blob count as new, so a kill after it keeps a blob
+    # that a kill before it may let go.
     Write("BlobStore", "renew", "blobs"),
     Write("Outbox", "enqueue", "outbox"),
     Write("Outbox", "start_send", "outbox"),
@@ -51,6 +52,8 @@ WRITES: tuple[Write, ...] = (
     Write("Channel", "receive", "channel"),
     Write("Channel", "ack", "channel"),
     Write("Channel", "send", "channel"),
+    # It shows you something, so a kill after it has shown what a kill
+    # before it has not.
     Write("Channel", "show_progress", "channel"),
     Write("ModelClient", "stream", "model"),
     # A read tool changes nothing here, but it is the read class's action,
@@ -59,37 +62,50 @@ WRITES: tuple[Write, ...] = (
     Write("ToolProvider", "apply", "tools"),
     Write("Executor", "run", "executor"),
     Write("Executor", "kill_all", "executor"),
-    # A check runs a program on the run's work, as a tool does.
-    Write("Check", "run", "check"),
-    Write("Undoer", "put_back", "undoer"),
     Write("TraceSink", "export", "trace"),
     Write("TraceCursor", "move", "cursor"),
     Write("TraceCursor", "reset", "cursor", on_service_path=False),
     Write("JobLedger", "record_tick", "jobs"),
     Write("JobLedger", "move", "jobs"),
+    Write("Undoer", "put_back", "undo"),
     Write("ExperimentLedger", "append", "experiments", on_service_path=False),
     Write("BenchJobs", "run", "bench", on_service_path=False),
     Write("MemoryStore", "put", "memory"),
     Write("MemoryStore", "change", "memory"),
-    # Nothing on the service's path stores a config.
-    Write("ConfigStore", "put", "config", on_service_path=False),
+    # The service stores a config when the model proposes a skill.
+    Write("ConfigStore", "put", "config"),
     # Only `config status` removes what cut writes left.
     Write("ConfigStore", "remove_cut_writes", "config", on_service_path=False),
-    # Only the loop's commands write the rollout ledger so far.
-    Write("RolloutLedger", "append", "rollout", on_service_path=False),
+    # The service appends a proposed skill's row, and the rollout's moves.
+    Write("RolloutLedger", "append", "rollout"),
     # Building a child's tools may start something outside the process, such
-    # as a container, and letting them go stops it. No caller of the
-    # service offers a sub-run yet.
-    Write("ChildTools", "open", "children", on_service_path=False),
-    Write("ChildTools", "close", "children", on_service_path=False),
-    # A copy of a repository and its saves. No caller of the service makes
-    # a workspace yet.
-    Write("Workspace", "create", "workspace", on_service_path=False),
-    Write("Workspace", "diff", "workspace", on_service_path=False),
-    Write("Workspace", "export", "workspace", on_service_path=False),
-    Write("Workspace", "discard", "workspace", on_service_path=False),
-    Write("Workspace", "mark_tainted", "workspace", on_service_path=False),
-    Write("Workspace", "mark_private", "workspace", on_service_path=False),
+    # as a container, and letting them go stops it. The service does both
+    # when its model starts a sub-run.
+    Write("ChildTools", "open", "children"),
+    Write("ChildTools", "close", "children"),
+    # A copy of a repository and its saves, which the service's coding lane
+    # makes, saves, marks and discards, and whose saves a tests run exports.
+    Write("Workspace", "create", "workspace"),
+    Write("Workspace", "diff", "workspace"),
+    Write("Workspace", "export", "workspace"),
+    Write("Workspace", "discard", "workspace"),
+    Write("Workspace", "mark_tainted", "workspace"),
+    Write("Workspace", "mark_private", "workspace"),
+    Write("Workspace", "end_processes", "workspace"),
+    # Each fetch moves refs in the stage, and a push moves a branch of the
+    # remote; a kill part way leaves the refs some fetch or push would.
+    Write("RepoRemote", "fetch_pull", "remote"),
+    Write("RepoRemote", "fetch_branches", "remote"),
+    Write("RepoRemote", "push", "remote"),
+    # It writes the commit and points the workspace's push ref at it; a kill
+    # part way leaves an object or a ref that the same call makes again.
+    Write("RepoRemote", "commit_for_push", "remote"),
+    # It kills processes, so a kill part way leaves some of them running.
+    # The service ends them after each coding turn and at each start.
+    Write("WallProcesses", "end", "wall_processes"),
+    # It makes and removes a folder for the run, and the tests in it may
+    # write anywhere that folder's wall allows. A copy's run_tests runs it.
+    Write("TestRunner", "run", "test_runner"),
     # Each may refresh a sign-in and save the new tokens. The service asks
     # for a token at each connector call, and a job's start for a fresh one.
     Write("CredentialBroker", "token", "broker"),
@@ -126,9 +142,14 @@ READS: Mapping[str, frozenset[str]] = {
             "due_between",
             "ended_between",
             "of_session",
+            "newest_ok",
         }
     ),
-    "Undoer": frozenset({"changes", "entry_of", "now"}),
+    # A check reads the work folder and changes nothing, and its verdict
+    # is kept only by the `check_verdict` event that follows it. A wake
+    # test is the same, and its answer is kept by `wake_checked`.
+    "Check": frozenset({"run", "wake"}),
+    "Undoer": frozenset({"changes", "now", "entry_of"}),
     "ExperimentLedger": frozenset({"rows"}),
     "BenchJobs": frozenset({"trials"}),
     "Clock": frozenset({"now", "monotonic", "sleep", "sleep_until"}),
@@ -138,7 +159,8 @@ READS: Mapping[str, frozenset[str]] = {
     "MemoryStore": frozenset({"get", "items", "recall"}),
     "ConfigStore": frozenset({"get", "ids"}),
     "RolloutLedger": frozenset({"rows"}),
-    "Workspace": frozenset({"newest", "workspaces"}),
+    "Workspace": frozenset({"newest", "workspaces", "base_entries"}),
+    "RepoRemote": frozenset({"branches", "not_on_remote", "push_commit"}),
     # The screen changes nothing: a kill during a score is a kill before
     # the batch of screen results.
     "Screen": frozenset({"score"}),
@@ -170,11 +192,14 @@ EVENT_TYPES: frozenset[str] = frozenset(
         "approval_superseded",
         "memory_candidate",
         "memory_snapshot",
-        "check_verdict",
         "answer_not_taken",
+        "check_verdict",
         "undo_planned",
         "effects_undone",
         "screen_result",
+        "workspace_saved",
+        "workspace_marked",
+        "wake_checked",
     }
 )
 
@@ -209,13 +234,31 @@ PATH_POINTS: Mapping[str, frozenset[ActionClass]] = {
 }
 
 _POINTS = {f"{write.short}.{write.method}" for write in WRITES}
-_SHORTS = {write.port: write.short for write in WRITES}
+# The check only reads, so no write gives its counted name.
+_SHORTS = {write.port: write.short for write in WRITES} | {"Check": "check"}
+# A job tick that writes nothing is counted as a read of its own name, so
+# quiet ticks add no kills.
 _READ_POINTS = {
     f"{_SHORTS[port]}.{method}"
     for port, methods in READS.items()
     if port in _SHORTS
     for method in methods
-}
+} | {"jobs.idle_tick"}
+
+
+def _points_of_write(write: Write) -> frozenset[str]:
+    if (write.short, write.method) == ("log", "append"):
+        return frozenset(f"log.append:{kind}" for kind in EVENT_TYPES)
+    return frozenset({f"{write.short}.{write.method}"})
+
+
+# Every crash point the running service may reach.
+SERVICE_POINTS: frozenset[str] = frozenset(
+    point
+    for write in WRITES
+    if write.on_service_path
+    for point in _points_of_write(write)
+)
 
 
 def points_of(name: str) -> tuple[str, ...]:

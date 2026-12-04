@@ -2,6 +2,7 @@
 
 import asyncio
 import dataclasses
+import hashlib
 import logging
 from collections.abc import Coroutine, Mapping
 from datetime import datetime, timedelta
@@ -28,10 +29,11 @@ from lamplighter.app.job_ticker import (
     job_settings,
     job_spec,
 )
-from lamplighter.core import UPCASTERS, GrantedSet
+from lamplighter.core import CLAIMS_REF, MAX_REPAIRS, UPCASTERS, GrantedSet, WakePages
 from lamplighter.ports import (
     JOBS_CHANNEL,
     USER_MESSAGE,
+    CheckRef,
     DeliveryReceipt,
     Failure,
     Freshness,
@@ -452,6 +454,112 @@ def test_a_kill_after_a_sign_in_notice_still_refuses_with_its_reason(
     assert len(notices(jobs)) == 1
 
 
+CHECKED = EVERY + 'check = "notes-tidy"\n'
+WOKEN = EVERY + 'wake_test = "is-new"\n'
+SCRIPT = b"#!/bin/sh\nexit 0\n"
+
+
+def with_check(folder: Path, name: str) -> None:
+    (folder / "checks").mkdir(exist_ok=True)
+    (folder / "checks" / f"{name}.sh").write_bytes(SCRIPT)
+
+
+def test_a_claim_keeps_the_hash_of_the_job_s_check_and_runs(tmp_path: Path) -> None:
+    jobs = Jobs(tmp_path)
+    with_check(tmp_path, "notes-tidy")
+    jobs.write(HEAD + CHECKED)
+    started(jobs)
+    jobs.at(5)
+    jobs.tick()
+    (row,) = jobs.rows()
+    assert row.state == "running"
+    assert row.check_hash == hashlib.sha256(SCRIPT).hexdigest()
+    assert row.wake_hash is None
+    pending = run(jobs.inbox.pending())
+    assert not isinstance(pending, Failure) and len(pending) == 1
+
+
+@pytest.mark.parametrize(("text", "name"), [(CHECKED, "notes-tidy"), (WOKEN, "is-new")])
+def test_a_job_whose_check_is_not_there_is_refused_and_says_so(
+    tmp_path: Path, text: str, name: str
+) -> None:
+    jobs = Jobs(tmp_path)
+    jobs.write(HEAD + text)
+    started(jobs)
+    jobs.at(5)
+    jobs.tick()
+    (row,) = jobs.rows()
+    assert (row.state, row.reason) == ("refused", "check_missing")
+    assert run(jobs.inbox.pending()) == ()
+    due = run(jobs.outbox.due())
+    assert not isinstance(due, Failure)
+    (notice,) = due
+    assert notice.out_id == job_notice_out_id(
+        row.session_id or "", row.key, "check_missing"
+    )
+    assert notice.text == (
+        f"Job notes, due 07:40: not run, because its check {name} is not in the"
+        " checks folder, or cannot be read."
+    )
+
+
+def test_a_check_added_after_its_claim_still_leaves_the_row_refused(
+    tmp_path: Path,
+) -> None:
+    jobs = Jobs(tmp_path)
+    jobs.write(HEAD + CHECKED)
+    started(jobs)
+    move = jobs.ledger.move
+
+    async def killed(*args: Any) -> None | Failure:
+        jobs.ledger.move = move  # type: ignore[method-assign]  # one kill only
+        raise Killed
+
+    jobs.ledger.move = killed  # type: ignore[method-assign]  # a kill
+    jobs.at(5)
+    with pytest.raises(Killed):
+        run(jobs.ticker.tick())
+    # The check was added while the service was down: the claim said it
+    # was not there, and the notice went out.
+    with_check(tmp_path, "notes-tidy")
+    jobs.tick()
+    first, *_ = sorted(jobs.rows(), key=lambda found: found.due_at)
+    assert (first.state, first.reason) == ("refused", "check_missing")
+    assert run(jobs.inbox.session_of(JOBS_CHANNEL, first.key)) is None
+
+
+def test_a_private_job_whose_check_is_gone_says_so_with_the_model_down(
+    tmp_path: Path,
+) -> None:
+    jobs = Jobs(tmp_path, up=False)
+    jobs.write(HEAD + PRIVATE + 'check = "diary-tidy"\n')
+    started(jobs)
+    jobs.at(5)
+    jobs.tick()
+    (row,) = jobs.rows()
+    # Waiting for the model would not help: the check is still gone after.
+    assert (row.state, row.reason) == ("refused", "check_missing")
+    assert jobs.health.asked == 0
+
+
+def test_a_check_that_cannot_be_read_is_told_once_and_refused(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.WARNING)
+    jobs = Jobs(tmp_path)
+    # A folder where the check was cannot be read as one.
+    (tmp_path / "checks" / "notes-tidy.sh").mkdir(parents=True)
+    jobs.write(HEAD + CHECKED)
+    started(jobs)
+    jobs.at(5)
+    jobs.tick()
+    jobs.at(5)
+    jobs.tick()
+    assert [row.reason for row in jobs.rows()] == ["check_missing"] * 2
+    told = [r.getMessage() for r in caplog.records if "notes-tidy.sh" in r.getMessage()]
+    assert len(told) == 1
+
+
 def test_a_private_job_with_the_local_model_up_runs(tmp_path: Path) -> None:
     jobs = Jobs(tmp_path)
     jobs.write(HEAD + PRIVATE)
@@ -554,7 +662,7 @@ def test_a_run_that_ended_and_was_delivered_settles_ok(tmp_path: Path) -> None:
     (row,) = jobs.rows()
     session = row.session_id or ""
     # The run as the worker would save it, with its reply sent.
-    history = History(session).start()
+    history = History(session).start(trigger="job")
     history.request()
     ready = history.ready()
     history.end()
@@ -664,6 +772,15 @@ def test_a_job_s_budgets_never_pass_the_run_settings_now_in_force(
     assert (settings.run.max_seconds, settings.run.max_micro_dollars) == (30, 200_000)
 
 
+def test_a_job_s_run_is_offered_no_sub_run(tmp_path: Path) -> None:
+    # Its check sees only its own session's changes, never a child's.
+    config = service_config(tmp_path)
+    tooling = tooling_for(config, StubTools(FakeClock()))(InMemoryBlobStore(MOST))
+    assert run_spec(config, tooling, "rev", False).sub_runs != ()
+    spec = job_spec(config, job_row(), tooling, tooling, "rev", False)
+    assert (spec.sub_runs, spec.max_sub_runs, spec.site_names) == ((), 0, ())
+
+
 class OneTool(StubTools):
     """The stub tools with only their first entry listed, so a spec tells them apart."""
 
@@ -682,13 +799,19 @@ def test_a_private_job_runs_on_the_private_tools(tmp_path: Path) -> None:
     ):
         row = job_row(*fields)
         spec = job_spec(config, row, tooling, private_tooling, "rev", False)
-        expected = run_spec(job_settings(config, row), each, "rev", private)
+        settings = job_settings(config, row)
+        expected = run_spec(settings, each, "rev", private, max_repairs=MAX_REPAIRS)
         assert (spec.config_id, spec.private) == (expected.config_id, private)
     # A session made private keeps the job's run private too.
     row = job_row()
     spec = job_spec(config, row, tooling, private_tooling, "rev", True)
-    expected = run_spec(job_settings(config, row), private_tooling, "rev", True)
+    settings = job_settings(config, row)
+    expected = run_spec(settings, private_tooling, "rev", True, max_repairs=MAX_REPAIRS)
     assert (spec.config_id, spec.private) == (expected.config_id, True)
+    # A job's run may be repaired, so its config id is not a chat's.
+    assert spec.max_repairs == MAX_REPAIRS
+    chat = run_spec(settings, private_tooling, "rev", True)
+    assert chat.config_id != spec.config_id
     # The two tools differ, so the check above tells them apart.
     ordinary = run_spec(config, tooling, "rev", True)
     assert (
@@ -710,7 +833,9 @@ def test_a_job_naming_no_connector_tool_is_granted_no_set_of_the_chat(
     assert spec.connector_sets == ()
     assert (
         spec.config_id
-        == run_spec(job_settings(config, row), plain, "rev", False).config_id
+        == run_spec(
+            job_settings(config, row), plain, "rev", False, max_repairs=MAX_REPAIRS
+        ).config_id
     )
 
 
@@ -733,5 +858,78 @@ def test_a_job_is_granted_only_the_tools_it_names_with_their_sets_loaded(
         dataclasses.replace(plain, connectors=only),
         "rev",
         False,
+        max_repairs=MAX_REPAIRS,
     )
     assert spec.config_id == expected.config_id
+
+
+def test_a_job_s_run_names_its_check_with_the_hash_kept_at_the_claim(
+    tmp_path: Path,
+) -> None:
+    config = service_config(tmp_path)
+    tooling = tooling_for(config, StubTools(FakeClock()))(InMemoryBlobStore(MOST))
+    plain = job_row()
+    checked = dataclasses.replace(
+        job_row('check = "notes-tidy"'), v=2, check_hash="c" * 64
+    )
+    claims = job_spec(config, plain, tooling, tooling, "rev", False)
+    spec = job_spec(config, checked, tooling, tooling, "rev", False)
+    assert claims.check == CLAIMS_REF
+    assert spec.check == CheckRef("notes-tidy", "c" * 64)
+    # Another check, or another version of it, is another config.
+    assert spec.config_id != claims.config_id
+    newer = dataclasses.replace(checked, check_hash="d" * 64)
+    assert job_spec(config, newer, tooling, tooling, "rev", False).config_id not in (
+        spec.config_id,
+        claims.config_id,
+    )
+
+
+def test_a_session_whose_check_was_missing_still_gets_a_spec(tmp_path: Path) -> None:
+    # The row was refused, but your reply to its notice runs in its session.
+    config = service_config(tmp_path)
+    tooling = tooling_for(config, StubTools(FakeClock()))(InMemoryBlobStore(MOST))
+    refused = dataclasses.replace(
+        job_row('check = "notes-tidy"'),
+        v=2,
+        check_hash="missing",
+        state="refused",
+        reason="check_missing",
+    )
+    assert job_spec(config, refused, tooling, tooling, "rev", False).check == (
+        CLAIMS_REF
+    )
+
+
+def test_a_job_s_run_names_its_wake_test_with_the_hash_kept_at_the_claim(
+    tmp_path: Path,
+) -> None:
+    config = service_config(tmp_path)
+    tooling = tooling_for(config, StubTools(FakeClock()))(InMemoryBlobStore(MOST))
+    woken = dataclasses.replace(
+        job_row('wake_test = "notes-new"'), v=2, wake_hash="b" * 64
+    )
+    spec = job_spec(config, woken, tooling, tooling, "rev", False)
+    plain = job_spec(config, job_row(), tooling, tooling, "rev", False)
+    assert spec.wake == CheckRef("notes-new", "b" * 64)
+    assert plain.wake is None
+    # It decides whether a run starts, not how a run behaves.
+    assert spec.config_id == plain.config_id
+    # A row whose test was missing is refused, and so has no test to run.
+    missing = dataclasses.replace(woken, wake_hash="missing", state="refused")
+    assert job_spec(config, missing, tooling, tooling, "rev", False).wake is None
+
+
+def test_a_job_that_wakes_on_page_changes_names_its_pages_in_order(
+    tmp_path: Path,
+) -> None:
+    config = service_config(tmp_path)
+    tooling = tooling_for(config, StubTools(FakeClock()))(InMemoryBlobStore(MOST))
+    pages = 'wake_on_change = ["https://example.com/b", "https://example.com/a"]'
+    row = job_row(pages)
+    spec = job_spec(config, row, tooling, tooling, "rev", False)
+    plain = job_spec(config, job_row(), tooling, tooling, "rev", False)
+    urls = ("https://example.com/b", "https://example.com/a")
+    # With the job's hash at the claim, so an edit is compared with no older run.
+    assert spec.wake == WakePages(urls, row.job_hash)
+    assert spec.config_id == plain.config_id

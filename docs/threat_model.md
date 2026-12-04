@@ -50,6 +50,7 @@ The bottom line: assume an attacker's text reaches the model and changes what th
 | `read_output`, the rest of a long result | Yes | Yes, and wrapped |
 | `read_file`, `search_files` | Yes | Yes |
 | `read_only_shell`, `shell`: a command's output | Yes | Yes |
+| `run_tests`: the output of your tests on a coding session's copy | Yes | No. It is your tests run on the agent's own change, and a copy that outside text may have written is marked when that text is read |
 | Text you paste into the chat, such as an email or a log | Yes | No. It arrives as your own message, and a terminal cannot tell a paste from typing |
 | `recall` of a memory first proposed after outside text was read, which you approved | Yes | Yes, and its text is wrapped. Such a memory is never put in the prompt at the start of a session |
 | An email body, a file in Downloads | No tool reads them yet | When a tool does, its entry marks it |

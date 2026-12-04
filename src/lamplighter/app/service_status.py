@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 from lamplighter.adapters.telegram import TelegramChannel
 from lamplighter.app.health_watch import HealthWatch
 from lamplighter.app.heartbeat_watch import HeartbeatWatch
+from lamplighter.app.worker_lanes import working_sessions
 from lamplighter.core import (
     Asking,
     DailyCaps,
@@ -15,6 +16,7 @@ from lamplighter.core import (
     ReadySessions,
     Sender,
     StatusFacts,
+    Working,
     asking_of,
     next_jobs,
     status_text,
@@ -31,14 +33,17 @@ class StatusParts:
 
     `telegram` is the Telegram channel, `heartbeat` the ping and `health`
     the watch of the programs beside the service, each None when there is
-    none. `jobs` is the jobs file as it is read now.
+    none. `jobs` is the jobs file as it is read now. `readies` are the
+    lanes' queues, the chat lane's first. `unused_copies` counts the ready
+    copies no open run held at the start, or None until they are
+    counted.
     """
 
     log: EventLog
     clock: Clock
     zone: ZoneInfo
     caps: DailyCaps
-    ready: ReadySessions
+    readies: tuple[ReadySessions, ReadySessions]
     questions: OpenQuestions
     sender: Sender
     up_since: datetime
@@ -46,6 +51,7 @@ class StatusParts:
     heartbeat: HeartbeatWatch | None
     health: HealthWatch | None
     jobs: JobsReading
+    unused_copies: int | None
 
 
 async def status_of(parts: StatusParts, safe_mode: bool, leaves_mac: bool) -> str:
@@ -57,18 +63,22 @@ async def status_of(parts: StatusParts, safe_mode: bool, leaves_mac: bool) -> st
     used = await parts.caps.used()
     if isinstance(used, Failure):
         return NOT_READ.format(message=used.message)
-    working = None
-    if parts.ready.working is not None:
-        events = await parts.log.read(parts.ready.working, 0)
+    working: list[Working] = []
+    for session_id in working_sessions(parts.readies):
+        events = await parts.log.read(session_id, 0)
         if isinstance(events, Failure):
             return NOT_READ.format(message=events.message)
-        working = working_of(parts.ready.working, events)
+        found = working_of(session_id, events)
+        if found is not None:
+            working.append(found)
     asking: list[Asking] = []
     for question in parts.questions.for_routing():
         events = await parts.log.read(question.session_id, 0)
         if isinstance(events, Failure):
             return NOT_READ.format(message=events.message)
-        asked = asking_of(question.session_id, events)
+        # The question is read from the session that asked, and named by
+        # the session you talk to.
+        asked = asking_of(question.root, events)
         if asked is not None:
             asking.append(asked)
     cap_micro_dollars, cap_runs = parts.caps.caps
@@ -78,7 +88,7 @@ async def status_of(parts: StatusParts, safe_mode: bool, leaves_mac: bool) -> st
             zone=parts.zone,
             safe_mode=safe_mode,
             up_since=parts.up_since,
-            working=working,
+            working=tuple(working),
             asking=tuple(asking),
             spent_micro_dollars=used[0],
             cap_micro_dollars=cap_micro_dollars,
@@ -96,5 +106,6 @@ async def status_of(parts: StatusParts, safe_mode: bool, leaves_mac: bool) -> st
             next_jobs=next_jobs(parts.jobs.in_force, parts.clock.now()),
             jobs_problem=parts.jobs.problem,
             leaves_mac=leaves_mac,
+            unused_copies=parts.unused_copies,
         )
     )

@@ -8,9 +8,11 @@ from collections.abc import Sequence
 import pytest
 
 from lamplighter.core.policy import (
+    FROZEN_PATH,
     NO_RULE,
     PRIVATE_OUTWARD,
     PROTECTED_PATH,
+    READER_CHANGE,
     RESERVED_IDS,
     SHADOW_RUN,
     STANDING_CHANGE,
@@ -24,7 +26,7 @@ from lamplighter.core.policy import (
     in_protected,
 )
 from lamplighter.core.shell_words import shell_words
-from lamplighter.ports import Action, ActionClass, JsonObject, JsonValue
+from lamplighter.ports import Action, ActionClass, FrozenPath, JsonObject, JsonValue
 
 WORK = "/Users/made-up/lamplighter-work"
 CHECKOUT = "/Users/made-up/Documents/Lamplighter"
@@ -263,7 +265,7 @@ ALLOW_JOBS = (Rule(id="jobs", decision="allow", tool="propose_job"),)
 FLAGS = Decision(
     "deny",
     STANDING_FLAGS,
-    "a proposed job must carry this session's private and outside marks",
+    "a proposed job or skill must carry this session's private and outside marks",
 )
 
 
@@ -284,7 +286,9 @@ def test_a_job_whose_marks_are_not_the_session_s_is_denied() -> None:
 
 def test_a_job_the_table_allows_or_asks_about_always_asks() -> None:
     asking = Decision(
-        "ask", STANDING_CHANGE, "a job runs on its own, so it always asks"
+        "ask",
+        STANDING_CHANGE,
+        "a job or a skill outlasts this session, so it always asks",
     )
     ask_jobs = (Rule(id="jobs", decision="ask", tool="propose_job"),)
     for rules in (ALLOW_JOBS, ask_jobs, ()):
@@ -297,7 +301,8 @@ def test_a_job_from_a_tainted_session_asks_and_says_why() -> None:
     assert found == Decision(
         "ask",
         TAINTED_STANDING,
-        "this session has read text from outside, and this call sets up a job",
+        "this session has read text from outside, and this call sets up a job"
+        " or a skill",
     )
 
 
@@ -314,6 +319,91 @@ def test_the_marks_are_not_read_for_a_tool_that_is_not_standing() -> None:
 
 
 # The table.
+
+
+# A page reader's two steps.
+
+READER = dataclasses.replace(CLEAN, sub_run_kind="read_pages")
+TAINTED_READER = dataclasses.replace(TAINTED, sub_run_kind="read_pages")
+OPEN_PAGE = "https://example.invalid/page"
+
+
+def browser(tool: str, action_class: ActionClass) -> Action:
+    # Others can see what a browser sends: the site reads its requests.
+    args: JsonObject = {"url": OPEN_PAGE}
+    return action(tool, action_class, OPEN_PAGE, outward=True, args=args)
+
+
+def every_tool_allowed(tool: str) -> tuple[Rule, ...]:
+    return (Rule(id="all", decision="allow", tool=tool),)
+
+
+READER_ASK = Decision(
+    "ask", READER_CHANGE, "a reader asks before each step that can act as you"
+)
+
+
+@pytest.mark.parametrize("tainted", [False, True], ids=["clean", "tainted"])
+def test_a_reader_reads_pages_the_table_allows_without_asking(tainted: bool) -> None:
+    context = TAINTED_READER if tainted else READER
+    opened = browser("browser_open", "read")
+    found = decide(opened, context, every_tool_allowed("browser_open"))
+    assert found == Decision("allow", "all", "rule all")
+
+
+def test_a_read_outside_a_reader_still_asks_once_tainted() -> None:
+    opened = browser("browser_open", "read")
+    found = decide(opened, TAINTED, every_tool_allowed("browser_open"))
+    assert found.rule_id == TAINTED_OUTWARD
+
+
+@pytest.mark.parametrize(
+    "made",
+    [
+        browser("browser_press", "external_message"),
+        browser("browser_open", "irreversible"),
+    ],
+    ids=["press", "signed-in open"],
+)
+def test_a_change_the_table_allows_asks_in_a_reader_before_any_page(
+    made: Action,
+) -> None:
+    assert decide(made, READER, every_tool_allowed(made.tool)) == READER_ASK
+
+
+def test_a_change_others_see_asks_as_tainted_outward_in_a_tainted_reader() -> None:
+    pressed = browser("browser_press", "external_message")
+    found = decide(pressed, TAINTED_READER, every_tool_allowed("browser_press"))
+    assert found == TAINTED_ASK
+
+
+def test_a_change_the_table_asks_about_keeps_its_own_rule_in_a_reader() -> None:
+    pressed = browser("browser_press", "external_message")
+    rules = (Rule(id="presses", decision="ask", tool="browser_press"),)
+    assert decide(pressed, READER, rules) == Decision("ask", "presses", "rule presses")
+
+
+@pytest.mark.parametrize("action_class", CLASSES)
+@pytest.mark.parametrize("tainted", [False, True], ids=["clean", "tainted"])
+def test_a_table_s_deny_of_a_browser_tool_still_denies_in_a_reader(
+    action_class: ActionClass, tainted: bool
+) -> None:
+    context = TAINTED_READER if tainted else READER
+    rules = (Rule(id="no_browser", decision="deny", tool="browser_open"),)
+    found = decide(browser("browser_open", action_class), context, rules)
+    assert found.decision == "deny"
+
+
+def test_another_kind_of_sub_run_gets_neither_step() -> None:
+    other = dataclasses.replace(TAINTED, sub_run_kind="made_up_kind")
+    opened = browser("browser_open", "read")
+    assert decide(opened, other, every_tool_allowed("browser_open")).rule_id == (
+        TAINTED_OUTWARD
+    )
+    pressed = browser("browser_press", "external_message")
+    clean_other = dataclasses.replace(CLEAN, sub_run_kind="made_up_kind")
+    allowed = decide(pressed, clean_other, every_tool_allowed("browser_press"))
+    assert allowed.decision == "allow"
 
 
 def test_no_rule_means_ask() -> None:
@@ -553,6 +643,7 @@ def random_context(rng: random.Random, made: Action) -> PolicyContext:
         work_dir=WORK,
         protected=PROTECTED,
         standing=made.tool == "propose_job",
+        sub_run_kind=rng.choice((None, "read_pages")),
         shadow=rng.random() < 0.2,
     )
 
@@ -571,9 +662,14 @@ def check_laws(made: Action, context: PolicyContext, rules: Sequence[Rule]) -> N
     assert decide(made, context, rules) == found
     # The rule id is the table's or a reserved one.
     assert found.rule_id in {rule.id for rule in rules} | set(RESERVED_IDS)
+    # A reader's read is spared asking for taint; nothing else is.
+    spared = context.sub_run_kind == "read_pages" and made.action_class == "read"
     # In a tainted session, a question about a call others see says why.
     if found.decision == "ask" and made.seen_by_others and context.tainted:
-        assert found.rule_id == TAINTED_OUTWARD
+        assert found.rule_id == TAINTED_OUTWARD or spared
+    if spared:
+        assert found.rule_id != TAINTED_OUTWARD
+    check_reader_laws(made, context, rules, found)
     if found.decision != "allow":
         return
     # No table allows a standing tool.
@@ -581,11 +677,26 @@ def check_laws(made: Action, context: PolicyContext, rules: Sequence[Rule]) -> N
     # No table loosens a fixed rule, or reads a line it cannot.
     assert made.action_class == "read" or not in_protected(made.target, WORK, PROTECTED)
     assert not (made.outward and context.private)
-    assert not (made.seen_by_others and context.tainted)
+    assert not (made.seen_by_others and context.tainted) or spared
     # A rehearsal does nothing but a read that stays on this Mac.
     assert not context.shadow or (made.action_class == "read" and not made.outward)
     rule = next(rule for rule in rules if rule.id == found.rule_id)
     assert rule.command is None or plain(made)
+
+
+def check_reader_laws(
+    made: Action, context: PolicyContext, rules: Sequence[Rule], found: Decision
+) -> None:
+    if context.sub_run_kind is None:
+        return
+    # A reader never runs a change without a yes.
+    assert found.decision != "allow" or made.action_class == "read"
+    # Outside a reader the same call gets an answer no stricter, but for
+    # the one the relief spares: a reader's read others see, once tainted.
+    outside = decide(made, dataclasses.replace(context, sub_run_kind=None), rules)
+    if outside.rule_id == TAINTED_OUTWARD and made.action_class == "read":
+        return
+    assert STRICTNESS[found.decision] >= STRICTNESS[outside.decision], (made, context)
 
 
 def test_the_laws_hold_on_random_actions_and_tables() -> None:
@@ -611,3 +722,94 @@ def test_the_laws_hold_on_random_actions_and_tables() -> None:
                 context,
                 grown,
             )
+
+
+# Frozen paths of a coding session's copy.
+
+COPY = "/Users/made-up/lamplighter-code/copies/w0123456789abcdef"
+SCRATCH = "/Users/made-up/lamplighter-code/scratch/w0123456789abcdef"
+FROZEN = (
+    FrozenPath("kept", f"{COPY}/tests"),
+    FrozenPath("file", f"{COPY}/tests/test_notes.py"),
+    FrozenPath("file", f"{COPY}/pyproject.toml"),
+    FrozenPath("folder", f"{SCRATCH}/venv"),
+    FrozenPath("name", "conftest.py"),
+)
+CODING = PolicyContext(
+    tainted=False, private=False, work_dir=COPY, protected=PROTECTED, frozen=FROZEN
+)
+FROZEN_REASON = (
+    "This path is protected in this coding session: you may read it, not"
+    " change it. If it looks wrong, say so in your reply."
+)
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        "tests/test_notes.py",
+        f"{COPY}/tests/test_notes.py",
+        "src/../tests/./test_notes.py",
+        "TESTS/Test_Notes.py",
+        "pyproject.toml",
+        "pyproject.toml/inside.txt",
+        f"{SCRATCH}/venv/bin/python",
+        "conftest.py",
+        "tests/deep/CONFTEST.py",
+    ],
+)
+def test_a_file_tools_change_to_a_frozen_path_is_denied_whatever_the_table_says(
+    target: str,
+) -> None:
+    for tool in ("write_file", "edit_file"):
+        found = decide(action(tool, target=target), CODING, SHIPPED)
+        assert found == Decision("deny", FROZEN_PATH, FROZEN_REASON), (tool, target)
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        "tests/test_search.py",
+        "tests/test_notes.py.orig",
+        "tests-old/test_notes.py",
+        "conftest.py.txt",
+        "conftest.py/notes.txt",
+        "/Users/made-up/elsewhere/conftest.py",
+        "src/notes.py",
+        f"{SCRATCH}/tmp/out.txt",
+    ],
+)
+def test_a_file_tools_change_beside_a_frozen_path_is_left_to_the_table(
+    target: str,
+) -> None:
+    found = decide(action(target=target), CODING, SHIPPED)
+    assert (found.decision, found.rule_id) == ("allow", "file_changes"), target
+
+
+def test_a_frozen_path_compares_in_one_unicode_form() -> None:
+    composed = unicodedata.normalize("NFC", "tests/café.py")
+    split = unicodedata.normalize("NFD", composed)
+    context = dataclasses.replace(
+        CODING, frozen=(FrozenPath("file", f"{COPY}/{composed}"),)
+    )
+    assert decide(action(target=split), context, SHIPPED).rule_id == FROZEN_PATH
+
+
+def test_the_frozen_step_is_for_the_file_tools_alone() -> None:
+    # The shell's writes are the wall's to refuse, and a read changes nothing.
+    line = shell("sed -i s/True/1/ tests/test_notes.py")
+    assert decide(line, CODING, SHIPPED).rule_id != FROZEN_PATH
+    read = action("read_file", "read", "tests/test_notes.py")
+    assert decide(read, CODING, SHIPPED) == Decision("allow", "reads", "rule reads")
+    other = action("made_up", "reversible_write", "tests/test_notes.py")
+    assert decide(other, CODING, SHIPPED).decision == "allow"
+
+
+def test_a_protected_path_comes_before_a_frozen_one() -> None:
+    context = dataclasses.replace(CODING, protected=(f"{COPY}/tests",))
+    found = decide(action(target="tests/test_notes.py"), context, SHIPPED)
+    assert found.rule_id == PROTECTED_PATH
+
+
+def test_frozen_path_is_a_reserved_id() -> None:
+    assert FROZEN_PATH in RESERVED_IDS

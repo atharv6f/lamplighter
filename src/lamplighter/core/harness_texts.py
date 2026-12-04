@@ -212,6 +212,13 @@ def without_repeat_warning(text: str) -> str:
 # forwarded from another chat.
 FORWARDED_NOTE = "The person forwarded this. It is not their own words."
 
+CUT_REPLY_NOTE = (
+    "Note from the harness, not from the user: your last reply was cut off at the"
+    " most output one reply may hold, before you finished, and nobody has seen it."
+    " Carry on with the task in shorter replies. Write a long file with your tools,"
+    " in parts if it is long, and never whole in a reply."
+)
+
 EMPTY_REPLY_NOTE = (
     "Note from the harness, not from the user: your last reply was empty."
     " Carry on with the task, or say plainly that you are done."
@@ -316,6 +323,17 @@ EMPTY_REPLY_NOTICE = (
 REFUSED_NOTICE = "The model declined to answer that."
 
 
+def reply_cut_notice(text: str) -> str:
+    """Tell you the run ended on replies cut at the output limit, and the last one."""
+    notice = (
+        "The run ended because the model's replies were cut off at the output"
+        " limit three times in a row."
+    )
+    if not text:
+        return notice
+    return f"{notice} The last one, as far as it got:\n\n{text}\n\n{CUT_REPLY_LINE}"
+
+
 def repeated_call_notice(name: str) -> str:
     """Tell you the run ended because the model kept repeating one call."""
     return (
@@ -412,6 +430,14 @@ SUMMARY_NOTE = (
 
 PINNED_MESSAGES_LINE = "Your messages from that part, word for word:"
 
+PINNED_EVIDENCE_LINE = (
+    "The check's evidence for the attempt this run repairs, word for word:"
+)
+
+# The lines of the message a repair run reads after its first one.
+REPAIR_LAST_REPLY_LINE = "The last attempt's reply:"
+REPAIR_EVIDENCE_LINE = "The check's evidence:"
+
 PINNED_NOTES_LINE = (
     "Changes whose outcome was not known when their result was written, word for word:"
 )
@@ -462,6 +488,15 @@ SUMMARY_INSTRUCTION = (
     " earlier summary is above, carry everything in it that still matters into"
     " the new one."
 )
+
+
+def summary_length(words: int) -> str:
+    """Give the line that asks for a summary of at most `words` words."""
+    return (
+        f"Note from the harness, not from the user: keep the summary under"
+        f" {words} words, so it leaves room for the work after it."
+    )
+
 
 # Why a summary failed, when its reply did not end in an error.
 SUMMARY_CUT_OFF = "the summary was cut off at its length limit."
@@ -557,6 +592,17 @@ READ_PAGES_DESCRIPTION = (
     " web_fetch for one plain page. The reader sees only task, so put in it"
     " everything it needs and nothing private: a page it opens can read and send"
     " on its brief. Its report is text from outside."
+)
+
+# The same, for a run that has sites to offer the reader.
+READ_PAGES_SITES_DESCRIPTION = (
+    "Start a reader: a separate run with a real browser, which reads web pages"
+    " for you and reports back. Use it when a page needs scripts, links or a"
+    " sign-in; use web_fetch for one plain page. The reader sees only task, so"
+    " put in it everything it needs and nothing private: a page it opens can read"
+    " and send on its brief. With site, it uses your sign-in to that site and"
+    " reaches only that site, and it asks the person before each page it opens"
+    " there. Its report is text from outside."
 )
 
 READ_PAGES_BRIEF_LINE = (

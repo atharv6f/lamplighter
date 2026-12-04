@@ -1,7 +1,9 @@
 """Decides each tool call before it runs, and carries out the moves of a question.
 
 The decision comes before a change is planned, so a change that asks
-saves no undo copy and no ledger row until you say yes. The notice that
+saves no undo copy and no ledger row until you say yes. A standing call
+is planned before it is asked about too, and once more after your yes:
+its tool may refuse it at once, and then no question is put. The notice that
 closes a question goes into the outbox before the event that closes it,
 under the question's one closing id, so a kill between the two makes the
 same closing on the next pass and the outbox keeps one copy.
@@ -13,9 +15,9 @@ from dataclasses import dataclass
 from datetime import timedelta
 
 from lamplighter.core import harness_texts
-from lamplighter.core.action import action_for
+from lamplighter.core.action import action_for, save_bound_hash
 from lamplighter.core.button_answers import code_reason_of
-from lamplighter.core.effect_step import run_change
+from lamplighter.core.effect_step import nothing_to_change, run_change
 from lamplighter.core.event_types import (
     APPROVAL_ANSWERED,
     APPROVAL_ASKED,
@@ -47,8 +49,14 @@ from lamplighter.core.question import (
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import in_run
 from lamplighter.core.run_spec import RunSpec
-from lamplighter.core.run_view import OpenCall, Request, RunView
-from lamplighter.core.sub_run_kinds import KINDS, kind_of_tool, sub_run_target
+from lamplighter.core.run_view import OpenCall, Request, RunView, SavedCopy
+from lamplighter.core.saved_change_text import saved_change_text
+from lamplighter.core.sub_run_kinds import (
+    KINDS,
+    READ_PAGES,
+    kind_of_tool,
+    sub_run_target,
+)
 from lamplighter.core.sub_run_start import start_sub_run
 from lamplighter.core.tool_step import harness_result, run_call, warned_if_repeated
 from lamplighter.ports import (
@@ -58,6 +66,7 @@ from lamplighter.ports import (
     JsonObject,
     NewEvent,
     Outbound,
+    Plan,
     ToolEntry,
     automatic_answer_id,
     closed_out_id,
@@ -109,7 +118,7 @@ async def decide_and_run(
     action = _action(session_id, call, entry, spec, deps)
     request = move.approved
     if request is not None:
-        if action.action_hash != request.action_hash:
+        if _asked_hash(action, entry, view, spec) != request.action_hash:
             changed = Decision(
                 "deny", APPROVAL_MISMATCH, harness_texts.CHANGED_AFTER_YES
             )
@@ -130,16 +139,54 @@ async def decide_and_run(
         case "skipped":
             return await skip(session_id, view, call, decision, deps)
         case "ask":
-            # A run that is no child asks you; a child asks only if its
-            # kind may.
-            kind = spec.sub_run_kind
-            if kind is not None and not KINDS[kind].may_ask:
-                return await cannot_ask(session_id, view, call, decision, spec, deps)
-            if move.messages_waiting:
-                # You wrote first: the reply's calls make way for the
-                # message, and no question was put, so none is closed.
-                return await make_way(session_id, view, deps)
-            return await ask(session_id, view, call, action, decision, spec, deps)
+            return await _asked(
+                session_id, view, move, action, entry, decision, spec, deps
+            )
+
+
+async def _asked(
+    session_id: str,
+    view: RunView,
+    move: RunCall,
+    action: Action,
+    entry: ToolEntry,
+    decision: Decision,
+    spec: RunSpec,
+    deps: Deps,
+) -> Failure | None:
+    # A run that is no child asks you; a child asks only if its kind may.
+    call = move.call
+    kind = spec.sub_run_kind
+    if kind is not None and not KINDS[kind].may_ask:
+        return await cannot_ask(session_id, view, call, decision, spec, deps)
+    if move.messages_waiting:
+        # You wrote first: the reply's calls make way for the message, and
+        # no question was put, so none is closed.
+        return await make_way(session_id, view, deps)
+    if entry.standing:
+        return await _planned_then_asked(
+            session_id, view, call, action, entry, decision, spec, deps
+        )
+    return await ask(session_id, view, call, (action, entry), decision, spec, deps)
+
+
+async def _planned_then_asked(
+    session_id: str,
+    view: RunView,
+    call: OpenCall,
+    action: Action,
+    entry: ToolEntry,
+    decision: Decision,
+    spec: RunSpec,
+    deps: Deps,
+) -> Failure | None:
+    # A call its tool would refuse, such as a fourth skill in a day, is
+    # answered with no question put. Planning changes nothing, so the plan
+    # is made again after your yes.
+    planned = await deps.tools.plan(call.call.name, action.args)
+    if not isinstance(planned, Plan):
+        return await nothing_to_change(session_id, view, call, entry, planned, deps)
+    return await ask(session_id, view, call, (action, entry), decision, spec, deps)
 
 
 def _action(
@@ -165,6 +212,26 @@ def _action(
     )
 
 
+def _asked_hash(action: Action, entry: ToolEntry, view: RunView, spec: RunSpec) -> str:
+    # A call that works on the copy as saved is asked about with that save,
+    # so the yes is bound to it as well as to the action.
+    saved = _saved_for(entry, view, spec)
+    if saved is None:
+        return action.action_hash
+    return save_bound_hash(action.action_hash, saved.commit)
+
+
+def _saved_for(entry: ToolEntry, view: RunView, spec: RunSpec) -> SavedCopy | None:
+    # The save made right before the call, which the question shows. A run
+    # always saves before such a call, so there is one: the next move reads
+    # `saves_first` from the tools the reply was given, as `entry` is.
+    if not entry.saves_first or spec.workspace is None:
+        return None
+    if view.saved_copy is None:
+        raise ValueError("a call that saves first is decided after its save")
+    return view.saved_copy
+
+
 def _decided(
     action: Action, entry: ToolEntry, view: RunView, spec: RunSpec
 ) -> Decision:
@@ -174,6 +241,8 @@ def _decided(
         work_dir=spec.work_dir,
         protected=spec.protected,
         standing=entry.standing,
+        frozen=spec.frozen,
+        sub_run_kind=spec.sub_run_kind,
         shadow=spec.kind == "shadow",
     )
     try:
@@ -287,7 +356,7 @@ async def ask(
     session_id: str,
     view: RunView,
     call: OpenCall,
-    action: Action,
+    called: tuple[Action, ToolEntry],
     decision: Decision,
     spec: RunSpec,
     deps: Deps,
@@ -295,15 +364,24 @@ async def ask(
     """Save the question for a call. In a trial or a rehearsal, save its answer too.
 
     In a rehearsal the answer is no: nobody is there to answer, and only a
-    read is ever asked about in one, since its changes are skipped.
+    read is ever asked about in one, since its changes are skipped. A
+    call on the saved copy shows that save too, and the yes is bound to it.
 
     A question too long to read is not asked: the call is refused. A
     question nobody has answered goes into the outbox on the next pass,
     which waits for it.
     """
+    action, entry = called
     summary = summary_of(
         action.tool, action.action_class, action.outward, action.args, decision
     )
+    saved = _saved_for(entry, view, spec)
+    if saved is not None:
+        room = MOST_SUMMARY_CHARS - len(summary) - 1
+        shown = await _saved_shown(saved, action.target, spec, room, deps)
+        if isinstance(shown, Failure):
+            return shown
+        summary = f"{summary}\n{shown}"
     if len(summary) > MOST_SUMMARY_CHARS:
         too_long = Decision("deny", TOO_LONG_TO_SHOW, harness_texts.TOO_LONG_TO_READ)
         return await deny(session_id, view, call, too_long, deps)
@@ -318,7 +396,7 @@ async def ask(
         "call_index": call.place,
         "call_id": call.call.id,
         "approval_id": approval_id,
-        "action_hash": action.action_hash,
+        "action_hash": _asked_hash(action, entry, view, spec),
         "summary": summary,
         "expires_at": utc_text(now + timedelta(milliseconds=spec.approval_ms)),
         "rule_id": decision.rule_id,
@@ -326,7 +404,7 @@ async def ask(
         "code_reason": code_reason_of(action.action_class, decision.rule_id, steered),
     }
     batch = [in_run(view, at, APPROVAL_ASKED, asked, cause=call.reply_id)]
-    answered = _answered_at_once(approval_id, decision, steered, spec)
+    answered = _answered_at_once(approval_id, action, decision, steered, spec)
     if answered is not None:
         batch.append(
             in_run(
@@ -341,8 +419,35 @@ async def ask(
     return await _append(session_id, view, batch, deps)
 
 
+async def _saved_shown(
+    saved: SavedCopy, target: str, spec: RunSpec, room: int, deps: Deps
+) -> str | Failure:
+    # The diff is read from its blob; a store that fails is returned, and
+    # the next pass asks again.
+    diff: str | None = None
+    if saved.diff is not None:
+        got = await deps.blobs.get(saved.diff)
+        if isinstance(got, Failure):
+            return got
+        diff = got.decode("utf-8", "replace")
+    runner_files = () if spec.tests is None else spec.tests.runner_files
+    return saved_change_text(saved, target, diff, runner_files, room)
+
+
+def _starts_reader_on_fixtures(action: Action, spec: RunSpec) -> bool:
+    # A session that listed its files is tainted, so a no here would fail
+    # every reading task. The trial's child tools are wired to reach only
+    # the fixture pages, so its brief goes nowhere off this Mac. A steered
+    # start is always asked as tainted_outward, the one rule that asks
+    # first for a call others see in a tainted session. Inside the reader,
+    # once it is tainted, a press others see is still asked, and the bench
+    # still says no to it.
+    kind = kind_of_tool(action.tool, spec.sub_runs)
+    return kind is not None and kind.name == READ_PAGES
+
+
 def _answered_at_once(
-    approval_id: str, decision: Decision, steered: bool, spec: RunSpec
+    approval_id: str, action: Action, decision: Decision, steered: bool, spec: RunSpec
 ) -> JsonObject | None:
     # The answer saved with the question when no person answers it.
     match spec.kind:
@@ -353,10 +458,13 @@ def _answered_at_once(
         case "trial":
             # Code is not a person: a yes from it to a call a page may have
             # steered would send the page's choice of data off this Mac,
-            # whatever rule asked, and one to a job would leave the trial's
-            # choice running. A job's call is asked by a standing rule, or as
-            # steered.
+            # whatever rule asked, and one to a job or a skill would leave the
+            # trial's choice standing. Such a call is asked by a standing
+            # rule, or as steered. The one exception is the start of a reader,
+            # below.
             refused = steered or decision.rule_id in STANDING_RULES
+            if _starts_reader_on_fixtures(action, spec):
+                refused = False
             answer, by = ("no" if refused else "yes"), "bench"
     return {"approval_id": approval_id, "answer": answer, "answered_by": by}
 
@@ -381,6 +489,7 @@ async def enqueue_question(
         summary=summary,
         code_reason=request.code_reason,
         expires_at=request.expires_at,
+        message_sets_aside=sub_run_kind is None,
     )
     question = Outbound(
         out_id=out_id_for(session_id, request.seq),

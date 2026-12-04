@@ -31,14 +31,22 @@ FIXED_PROGRAMS = {
     "app/screen_python.py": {"/usr/bin/env"},
     "app/screen_server.py": {"/bin/sh"},
 }
+# Files that start only the program a setting names, such as `[browser]
+# docker`, which the person writes and no model can. Each start there must
+# take its program from this one attribute.
+SET_PROGRAMS = {
+    "adapters/browser/docker_runner.py": "self._docker",
+    "app/sign_in_window.py": "window.node",
+}
+
 # Files that start a connector server's own command, which your mapping
 # file names: the launcher puts the server's wall in front of it, and the
 # bench's made-up server, which signs in to nothing, runs as the bench runs.
 SERVER_STARTS = {"adapters/mcp_stdio.py"}
-# The file that starts the git your `[code]` table names, for a
+# The file that starts the git and uv your `[code]` table names, for a
 # copy's own steps outside its wall: each call's words are the adapter's,
 # so no command the model wrote reaches it.
-CODE_STARTS = {"adapters/git_workspace/stage_git.py"}
+CODE_STARTS = {"adapters/own_process.py"}
 # The starts whose first word can be read: a list written in the call.
 NAMED_STARTS = {"subprocess.run", "subprocess.Popen"}
 OS_STARTS = {"fork", "forkpty", "posix_spawn", "posix_spawnp", "system", "popen"}
@@ -120,6 +128,7 @@ def test_only_the_runner_and_the_files_of_fixed_programs_start_a_process() -> No
     assert starters == {
         "adapters/command_run.py",
         *FIXED_PROGRAMS,
+        *SET_PROGRAMS,
         *SERVER_STARTS,
         *CODE_STARTS,
     }
@@ -131,6 +140,25 @@ def test_a_file_of_fixed_programs_starts_only_the_programs_it_names() -> None:
         started = programs_started(trees[name])
         assert started, name
         assert set(started) <= programs, (name, started)
+
+
+def program_of(first: ast.expr) -> ast.expr:
+    # `subprocess.run` takes the program as the first word of its list, and
+    # `create_subprocess_exec` as its own first argument.
+    return first.elts[0] if isinstance(first, ast.List) else first
+
+
+def test_a_file_of_a_set_program_starts_only_that_program() -> None:
+    trees = sources()
+    for name, program in SET_PROGRAMS.items():
+        firsts = [
+            ast.unparse(program_of(node.args[0]))
+            for node in ast.walk(trees[name])
+            if isinstance(node, ast.Call)
+            and ast.unparse(node.func).startswith(("subprocess.", "asyncio.create_sub"))
+        ]
+        assert firsts, name
+        assert set(firsts) == {program}, (name, firsts)
 
 
 def test_only_the_wall_calls_the_runner() -> None:

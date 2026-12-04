@@ -3,7 +3,7 @@
 import stat
 from pathlib import Path
 
-from lamplighter.adapters.git_workspace.remove_tree import remove_tree
+from lamplighter.adapters.remove_tree import remove_tree
 
 
 def test_a_folder_the_agent_locked_is_removed(tmp_path: Path) -> None:

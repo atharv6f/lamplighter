@@ -82,9 +82,85 @@ class UndoAsk:
     all: bool
 
 
-type FirstFrame = Hello | StatusAsk | UndoAsk
+@dataclass(frozen=True)
+class CodeAsk:
+    """A first frame that asks for a coding chat on a new session.
+
+    `repo` names a repository of your settings, and `base` a branch or a
+    commit of it, or is None for its default branch. `private` keeps the
+    session, and so its copy, on this Mac.
+    """
+
+    v: int
+    repo: str
+    base: str | None
+    private: bool
+
+
+@dataclass(frozen=True)
+class ReviewAsk:
+    """A first frame that asks for a review of a pull request, on a new session.
+
+    `repo` names a repository of your settings and `pull` the number of a
+    pull request of it, from 1. `base` is the branch the review is made
+    against, or None for the repository's default branch.
+    """
+
+    v: int
+    repo: str
+    pull: int
+    base: str | None
+
+
+@dataclass(frozen=True)
+class CodeOnAsk:
+    """A first frame that asks for a coding chat, on a new session, in an existing copy.
+
+    `workspace` names the copy, and `private` keeps the new session on this
+    Mac.
+    """
+
+    v: int
+    workspace: str
+    private: bool
+
+
+@dataclass(frozen=True)
+class HoldersAsk:
+    """A first frame that asks which session's open run holds each copy."""
+
+    v: int
+
+
+@dataclass(frozen=True)
+class DiscardAsk:
+    """A first frame that asks the service to discard the copy `workspace` names.
+
+    `commit` and `problem` are those of the copy's newest save as you were
+    shown it, both None when it had no save, so a copy saved again since
+    is not discarded on a yes you gave before.
+    """
+
+    v: int
+    workspace: str
+    commit: str | None
+    problem: str | None
+
+
+type FirstFrame = (
+    Hello
+    | StatusAsk
+    | UndoAsk
+    | CodeAsk
+    | ReviewAsk
+    | CodeOnAsk
+    | HoldersAsk
+    | DiscardAsk
+)
 
 _UNDO_KEYS = {"v", "type", "session", "run", "and_later", "effect", "all"}
+_CODE_KEYS = {"v", "type", "repo", "base", "private"}
+_REVIEW_KEYS = {"v", "type", "repo", "pull", "base"}
 
 
 def read_peer_uid(connected: socket.socket) -> int | None:
@@ -159,6 +235,13 @@ class SocketChannel:
             or not isinstance(text, str)
         ):
             return None
+        return self._made(native_id, text, None)
+
+    def line(self, native_id: str, text: str) -> Inbound:
+        """Give a message of this chat with `text`, as a line typed now would be.
+
+        The service puts it for the chat, as the first line of a review.
+        """
         return self._made(native_id, text, None)
 
     def _made(self, native_id: str, text: str, command: str | None) -> Inbound:
@@ -242,7 +325,7 @@ class TerminalConnection:
         return self._writer.is_closing()
 
     async def first(self) -> FirstFrame | None:
-        """Give the first frame: a hello, a status or an undo_plan, else None."""
+        """Give the first frame as its type names it, or None when it does not read."""
         frame = await self.read_frame()
         if frame is None:
             return None
@@ -251,9 +334,13 @@ class TerminalConnection:
             return None
         if frame.get("type") == "status" and set(frame) == {"v", "type"}:
             return StatusAsk(v)
-        if frame.get("type") == "undo_plan":
-            return _undo_ask(v, frame)
-        if frame.get("type") != "hello":
+        if frame.get("type") == "holders" and set(frame) == {"v", "type"}:
+            return HoldersAsk(v)
+        kind = frame.get("type")
+        ask = _ASKS.get(kind) if isinstance(kind, str) else None
+        if ask is not None:
+            return ask(v, frame)
+        if kind != "hello":
             return None
         if v != VERSION:
             # Another version's hello may hold other fields: it is refused
@@ -285,6 +372,16 @@ class TerminalConnection:
     async def answer_status(self, text: str) -> None:
         """Give the status text, and end the connection."""
         await self.write({"type": "status", "text": text})
+        await self.close()
+
+    async def answer_holders(self, holders: dict[str, str]) -> None:
+        """Give each copy an open run holds, by its id, with that run's session."""
+        held: dict[str, JsonValue] = dict(holders)
+        await self.write({"type": "holders", "holders": held})
+
+    async def answer_discard(self, text: str) -> None:
+        """Say the copy is discarded, and end the connection."""
+        await self.write({"type": "discarded", "text": text})
         await self.close()
 
     async def show_undo(self, text: str, plan_hash: str) -> bool:
@@ -461,6 +558,81 @@ def _undo_ask(v: int, frame: dict[str, JsonValue]) -> UndoAsk | None:
     ):
         return None
     return UndoAsk(v, session, run, and_later, effect, every)
+
+
+def _code_ask(v: int, frame: dict[str, JsonValue]) -> CodeAsk | None:
+    if v != VERSION:
+        # Another version's ask may hold other fields: it is refused for
+        # its version alone.
+        return CodeAsk(v, "", None, False)
+    repo, base, private = frame.get("repo"), frame.get("base"), frame.get("private")
+    if (
+        set(frame) != _CODE_KEYS
+        or not isinstance(repo, str)
+        or not (base is None or isinstance(base, str))
+        or not isinstance(private, bool)
+    ):
+        return None
+    return CodeAsk(v, repo, base, private)
+
+
+def _review_ask(v: int, frame: dict[str, JsonValue]) -> ReviewAsk | None:
+    if v != VERSION:
+        # As with a code ask: refused for its version alone.
+        return ReviewAsk(v, "", 1, None)
+    repo, pull, base = frame.get("repo"), frame.get("pull"), frame.get("base")
+    # JSON's true is Python's bool, which is an int: it numbers no pull
+    # request.
+    if (
+        set(frame) != _REVIEW_KEYS
+        or not isinstance(repo, str)
+        or not isinstance(pull, int)
+        or isinstance(pull, bool)
+        or pull < 1
+        or not (base is None or isinstance(base, str))
+    ):
+        return None
+    return ReviewAsk(v, repo, pull, base)
+
+
+def _code_on_ask(v: int, frame: dict[str, JsonValue]) -> CodeOnAsk | None:
+    if v != VERSION:
+        # As with a code ask: refused for its version alone.
+        return CodeOnAsk(v, "", False)
+    workspace, private = frame.get("workspace"), frame.get("private")
+    if (
+        set(frame) != {"v", "type", "workspace", "private"}
+        or not isinstance(workspace, str)
+        or not isinstance(private, bool)
+    ):
+        return None
+    return CodeOnAsk(v, workspace, private)
+
+
+def _discard_ask(v: int, frame: dict[str, JsonValue]) -> DiscardAsk | None:
+    if v != VERSION:
+        # As with a code ask: refused for its version alone.
+        return DiscardAsk(v, "", None, None)
+    workspace = frame.get("workspace")
+    commit, problem = frame.get("commit"), frame.get("problem")
+    if (
+        set(frame) != {"v", "type", "workspace", "commit", "problem"}
+        or not isinstance(workspace, str)
+        or not (commit is None or isinstance(commit, str))
+        or not (problem is None or isinstance(problem, str))
+    ):
+        return None
+    return DiscardAsk(v, workspace, commit, problem)
+
+
+# The first frames with fields of their own, each read by its own reader.
+_ASKS: dict[str, Callable[[int, dict[str, JsonValue]], FirstFrame | None]] = {
+    "undo_plan": _undo_ask,
+    "code": _code_ask,
+    "review": _review_ask,
+    "code_on": _code_on_ask,
+    "discard": _discard_ask,
+}
 
 
 async def _within(work: Awaitable[None], clock: Clock) -> bool:

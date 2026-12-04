@@ -1,6 +1,6 @@
 """The rules of one repository's tests: what runs, and what a change may not touch."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import ClassVar, Literal
 
 type RepoEnv = Literal["uv", "none"]
@@ -43,3 +43,19 @@ class TestRules:
     record: tuple[str, ...]
     max_lines: int | None
     max_files: int | None
+
+
+def review_rules(rules: TestRules) -> TestRules:
+    """Give a review's rules: these, with nothing protected and nothing capped.
+
+    The pull request is someone else's change, tests included, so its
+    copy freezes none of its paths and its tests run as it has them.
+    """
+    return replace(
+        rules,
+        protected=(),
+        runner_files=(),
+        modules=(),
+        max_lines=None,
+        max_files=None,
+    )

@@ -31,6 +31,7 @@ _AGENTS_FAILURES = frozenset(
         "repeated_call",
         "refused",
         "empty_reply",
+        "reply_cut",
         "model_invalid_input",
         "model_too_large",
     }
@@ -50,6 +51,7 @@ _MODEL_OUTAGES: dict[str, InfraReason] = {
 _ADDED: dict[str, JsonValue] = {
     "models_called": [],
     "escalated": False,
+    "least_micro_dollars": None,
     "screen": None,
 }
 # The version of the record with the screen's counts.
@@ -92,10 +94,11 @@ class TrialRecord:
     were built. `infra_reason` is set exactly when `gradable` is false, and
     `left_out_of_bounds` only ever on a gradable trial. `models_called` and
     `escalated` are the run summary's; a record written before they were
-    kept reads as no model named and no escalation. `screen` counts the
-    screen results of the trial's run and of its sub-runs; it is None
-    exactly in a record of the first version, written before they were
-    counted.
+    kept reads as no model named and no escalation. So is
+    `least_micro_dollars`, which reads as None from such a record.
+    `screen` counts the screen results of the trial's run and of its
+    sub-runs; it is None exactly in a record of the first version,
+    written before they were counted.
     """
 
     portable_config_id: str | None
@@ -118,6 +121,7 @@ class TrialRecord:
     exported_events: int | None
     models_called: tuple[str, ...] = ()
     escalated: bool = False
+    least_micro_dollars: int | None = None
     screen: ScreenCounts | None = NO_SCREEN
     v: int = VERSION
 
@@ -187,6 +191,7 @@ def read_record(text: str) -> TrialRecord | None:
         record.tool_calls,
         record.ms,
         record.micro_dollars or 0,
+        record.least_micro_dollars or 0,
         record.exported_events or 0,
         *(record.tokens.uncached, record.tokens.read),
         *(record.tokens.written, record.tokens.output),

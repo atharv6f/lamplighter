@@ -4,7 +4,13 @@ import dataclasses
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 
-from lamplighter.adapters import ScriptedReply, ScriptedTool, ScriptedTools
+from lamplighter.adapters import (
+    MadeUpWorld,
+    ScriptedReply,
+    ScriptedTool,
+    ScriptedTools,
+    WorldTools,
+)
 from lamplighter.app.child_tools import ChildToolsMap, OpenedChild
 from lamplighter.core import Deps, RunningSessions, RunSpec, run_turn
 from lamplighter.core.approval_step import Waiting
@@ -12,6 +18,7 @@ from lamplighter.core.harness_texts import READER_SYSTEM
 from lamplighter.core.run_ending import TurnEnd
 from lamplighter.ports import (
     ChildStart,
+    Clock,
     Event,
     Failure,
     JsonObject,
@@ -24,6 +31,7 @@ from lamplighter.ports import (
 )
 from tests.loop_kit import Loop, in_memory
 from tests.model_by_request import ModelByRequest, assistant_turns, check_request
+from tests.question_kit import Joined
 from tests.run_history import SESSION, SPEC, inbound
 
 TASK = "Find the price of the made-up lamp on http://shop.invalid/lamp."
@@ -57,6 +65,10 @@ def says(text: str) -> ScriptedReply:
 PARENT_TURNS = (reads("read_pages", {"task": TASK}), says(ANSWER))
 CHILD_TURNS = (reads("browser_open", {"url": "http://shop.invalid/lamp"}), says(REPORT))
 
+POSTED: JsonObject = {"to": "shop", "text": "Is the made-up lamp in stock?"}
+# A child that reads the page, then posts: its post is what it asks you for.
+POSTING_CHILD_TURNS = (CHILD_TURNS[0], reads("post", POSTED, "call_p"), says(REPORT))
+
 
 def is_child(request: ModelRequest) -> bool:
     return READER_SYSTEM in request.system
@@ -82,6 +94,11 @@ def page_tools(text: str = PAGE) -> ScriptedTools:
 
     tool = ScriptedTool(OPEN_SPEC, open_page, taints=True, outward=True, outside=True)
     return ScriptedTools([tool])
+
+
+def posting_tools(world: MadeUpWorld, clock: Clock) -> Joined:
+    """The page to read, and the made-up world's `post` beside it."""
+    return Joined(WorldTools(world, clock), page_tools())
 
 
 @dataclass
@@ -152,3 +169,19 @@ def of_type(events: Sequence[Event], kind: str) -> list[Event]:
 def fresh(deps: Deps) -> Deps:
     """The same stores in a new process: nothing held in memory survives."""
     return dataclasses.replace(deps, running=RunningSessions())
+
+
+@dataclass
+class ChildLoop(Loop):
+    """A loop whose deps build each child's tools, for the tests of the service."""
+
+    children: Children = field(default_factory=Children)
+
+    @property
+    def deps(self) -> Deps:
+        return dataclasses.replace(super().deps, child_tools=self.children.map())
+
+
+def child_loop(loop: Loop, children: Children | None = None) -> ChildLoop:
+    kept = {name.name: getattr(loop, name.name) for name in dataclasses.fields(loop)}
+    return ChildLoop(**kept, children=children or Children())

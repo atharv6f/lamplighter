@@ -45,7 +45,10 @@ def prompt(model: str, request: ModelRequest) -> dict[str, JsonValue]:
     for message in request.messages:
         messages += _messages(message)
     body: dict[str, JsonValue] = {"model": model, "messages": messages}
-    if request.tools:
+    # llama.cpp still shows the tools and their call format to the model when
+    # told `"tool_choice": "none"`, and only stops reading calls, so a model
+    # may still write a call as text. A request with no tools shows neither.
+    if request.tools and request.calls_allowed:
         body["tools"] = [
             {
                 "type": "function",

@@ -108,6 +108,22 @@ def test_a_removed_value_is_gone_and_removing_it_again_is_fine(
     assert store.remove("made_up") is None
 
 
+# Only the real Keychain can be locked: the fake has no lock to test.
+@pytest.mark.sandbox
+def test_a_remove_of_a_locked_keychain_gives_none_only_when_the_value_is_gone(
+    tmp_path: Path,
+) -> None:
+    security = "/usr/bin/security"
+    for store in throwaway_keychain(tmp_path):
+        path = str(tmp_path / "made-up.keychain-db")
+        subprocess.run([security, "lock-keychain", path], check=True)
+        removed = store.remove("made_up")
+        subprocess.run([security, "unlock-keychain", "-p", "made-up", path], check=True)
+        left = store.get("made_up")
+        assert (removed is None) == isinstance(left, Failure), (removed, left)
+        assert MADE_UP not in repr(removed)
+
+
 @pytest.mark.parametrize("name", ["", "Made_up", "made-up", "made_up\n", "m" * 65])
 def test_a_name_that_breaks_the_pattern_is_neither_saved_nor_removed(
     store: SecretStore, name: str

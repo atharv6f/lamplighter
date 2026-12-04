@@ -1,26 +1,60 @@
-"""Lists and reads the files of the bench's tasks and its split, as git lists them."""
+"""Lists and reads the files of one of the bench's task sets, as git lists them."""
 
 import os
 import stat
+from dataclasses import dataclass
 from pathlib import Path
 
 from lamplighter.app.git_output import git_output
-from lamplighter.bench import TaskFile
+from lamplighter.bench import TaskFile, TaskForm
 from lamplighter.ports import Failure
 
 SOURCE = "task_files"
-TASKS = "bench/tasks"
-SPLIT = "bench/split.toml"
 
 
-def task_files(root: Path) -> list[TaskFile] | Failure:
-    """Give every file under `bench/tasks` and `bench/split.toml`, tracked or new.
+@dataclass(frozen=True, slots=True)
+class TaskSet:
+    """Where one set of tasks lives in the checkout, from its root.
+
+    `split` is the gate's split file. A tier has none: it is a set to
+    measure with, never to gate with, so every task of it runs in every
+    run set, and a run set of it names the tier where a gate run set
+    names its side of the split. `form` is what its tasks' task.toml says.
+    """
+
+    name: str
+    folder: str
+    split: str | None
+    form: TaskForm
+
+
+# The shipped run limit is 1,200 seconds, and the long-run configs' is
+# 3,600. Harbor's timeout is a backstop 300 seconds behind each.
+_SHORT = 1500.0
+_LONG = 3900.0
+GATE = TaskSet("gate", "bench/tasks", "bench/split.toml", TaskForm(None, _SHORT))
+# Easiest first. Each tier is a set of its own, so a run set and its
+# money stop cover one tier. Hard and very hard run under the long configs.
+TIERS = tuple(
+    TaskSet(name, f"bench/tiers/{name}", None, TaskForm(name, timeout))
+    for name, timeout in (
+        ("easy", _SHORT),
+        ("moderate", _SHORT),
+        ("hard", _LONG),
+        ("very-hard", _LONG),
+    )
+)
+TASK_SETS = {task_set.name: task_set for task_set in (GATE, *TIERS)}
+
+
+def task_files(root: Path, task_set: TaskSet) -> list[TaskFile] | Failure:
+    """Give every file of the task set's folder and split file, tracked or new.
 
     What `.gitignore` leaves out is not listed, nor is a tracked file that
     was deleted. Each path is from `root`, with forward slashes. A symbolic
     link is read as a link, with the text it points to, and never followed.
     """
-    listed = _listed(root, "--cached", "--others", "--exclude-standard")
+    listed = _listed(root, task_set, "--cached", "--others", "--exclude-standard")
     if isinstance(listed, Failure):
         return listed
     files: list[TaskFile] = []
@@ -35,17 +69,18 @@ def task_files(root: Path) -> list[TaskFile] | Failure:
     return files
 
 
-def ignored_task_files(root: Path) -> list[str] | Failure:
-    """Give the files under `bench/tasks` that `.gitignore` leaves out.
+def ignored_task_files(root: Path, task_set: TaskSet) -> list[str] | Failure:
+    """Give the files of the task set that `.gitignore` leaves out.
 
     Such a file would drop out of the task set hash without a word, so any
     one of them is a fault of the task set.
     """
-    return _listed(root, "--others", "--ignored", "--exclude-standard")
+    return _listed(root, task_set, "--others", "--ignored", "--exclude-standard")
 
 
-def _listed(root: Path, *which: str) -> list[str] | Failure:
-    found = git_output(root, "ls-files", *which, "-z", "--", TASKS, SPLIT)
+def _listed(root: Path, task_set: TaskSet, *which: str) -> list[str] | Failure:
+    paths = [path for path in (task_set.folder, task_set.split) if path is not None]
+    found = git_output(root, "ls-files", *which, "-z", "--", *paths)
     if found is None:
         return _unavailable(f"git could not list the task files in {root}.")
     try:

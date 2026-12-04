@@ -1,6 +1,6 @@
 """What the `loop` commands are built on, and what each reads before it acts."""
 
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TextIO
@@ -10,10 +10,12 @@ from lamplighter.app.bench_parts import BenchParts, task_view
 from lamplighter.app.config import Config, Place
 from lamplighter.app.folder_writes import draft_differs, write_owed, writes_done_file
 from lamplighter.app.model_set import ModelSet
+from lamplighter.app.task_files import GATE
 from lamplighter.ports import (
     BenchJobs,
     Clock,
     ConfigStore,
+    Event,
     Failure,
     IdSource,
     LedgerRow,
@@ -35,7 +37,8 @@ class LoopParts:
     happen. `models` builds the model clients of a config, or says why it
     cannot: only a command that calls a model reads the key. `ask` prints
     a question and gives the line typed, or None when the input ends; it
-    is None when there is no terminal.
+    is None when there is no terminal. `read_log` reads one session's
+    events from the store's log, beside the service that writes it.
     """
 
     rollout: RolloutLedger
@@ -48,6 +51,7 @@ class LoopParts:
     ids: IdSource
     revision: str
     ask: Callable[[str], str | None] | None
+    read_log: Callable[[str], Awaitable[Sequence[Event] | Failure]]
     out: TextIO
     errors: TextIO
 
@@ -103,7 +107,7 @@ async def read_cases(
     `root` is the checkout, whose task set says which tasks are held out.
     What cannot be read is said instead.
     """
-    view = task_view(root)
+    view = task_view(root, GATE)
     if isinstance(view, Failure):
         return view.message
     if view.split is None:

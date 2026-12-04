@@ -91,6 +91,13 @@ class ModelRequest:
     Every tool call in `messages` already has its result. `deadline_ms` is how
     long the whole call may take, with retries and waits included. `retries`
     is how many more attempts may be made after the first.
+
+    With `calls_allowed` False the adapter asks for a reply with no tool
+    call, in the way its server keeps to best: a setting where the server
+    has one, or else by leaving the tools out. The model, not the adapter,
+    keeps to it, so a caller still checks the reply. `tools` still lists
+    the tools, so a request that only forbids calls is built as the
+    requests around it are.
     """
 
     system: tuple[str, ...]
@@ -100,6 +107,7 @@ class ModelRequest:
     cache_hints: tuple[CacheHint, ...]
     deadline_ms: int
     retries: int
+    calls_allowed: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -158,7 +166,8 @@ class UsageEvent:
 class StopEvent:
     """The reply is complete.
 
-    `provider_reason` keeps the provider's own word for the log.
+    `provider_reason` keeps the provider's own word for the log, with the
+    category of a refusal after it in brackets when the provider gives one.
     `model_reported` is the model name the server gave. `skipped` counts the
     wire events the adapter did not know and passed over.
     """

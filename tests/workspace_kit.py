@@ -7,7 +7,9 @@ from typing import Any
 
 from lamplighter.adapters.in_memory import MadeUpRepo
 from lamplighter.ports import (
+    Event,
     Failure,
+    PullHeads,
     Snapshot,
     TestRules,
     WorkspaceHandle,
@@ -31,6 +33,8 @@ SHOP_DISCOUNT = {
     "shop/discount.py": b"def off(price):\n    return price * 0.9\n",
 }
 
+# A fork's change, which only a pull request brings.
+SHOP_FORK = {**SHOP_MAIN, "shop/shipping.py": b"FLAT_FEE = 5\n"}
 # A branch with a conftest.py of its own beside the code.
 SHOP_FIXTURES = {
     **SHOP_MAIN,
@@ -71,6 +75,20 @@ REVIEW_RULES = TestRules(
 
 NOW = "2026-11-29T10:00:00.000Z"
 LATER = "2026-11-29T10:05:00.000Z"
+
+
+def review_request(heads: PullHeads, pull: int) -> WorkspaceRequest:
+    """Ask for a review's copy at a fetched pull request's head, on its merge base."""
+    return WorkspaceRequest(
+        repo="shop",
+        base=heads.merge_base,
+        head=heads.head,
+        mode="review",
+        pull=pull,
+        private=False,
+        head_is_own=heads.head_is_own,
+        job=None,
+    )
 
 
 def code_request(base: str | None = None, job: str | None = None) -> WorkspaceRequest:
@@ -123,3 +141,41 @@ def files_in(folder: Path) -> dict[str, bytes]:
         and not path.is_symlink()
         and path.relative_to(folder).parts[0] != ".git"
     }
+
+
+# What a run's end batch and its close may write after the run's last save.
+_END_TYPES = {
+    "limit_hit",
+    "cancelled",
+    "approval_superseded",
+    "check_verdict",
+    "reply_ready",
+    "run_end",
+}
+
+
+def ends_with_a_save(events: tuple[Event, ...]) -> bool:
+    """Say whether the log's newest run saves its copy just before its end.
+
+    After its last `workspace_saved` come only the end batch, whose
+    `reply_ready` it must come before, and `run_end`, with a result for
+    each call closed as not run.
+    """
+    kinds = [event.type for event in events]
+    if "workspace_saved" not in kinds:
+        return False
+    last = len(kinds) - 1 - kinds[::-1].index("workspace_saved")
+    after = events[last + 1 :]
+    ended_after = any(event.type == "reply_ready" for event in after)
+    return (
+        kinds[-1] == "run_end"
+        and ended_after
+        and all(
+            event.type in _END_TYPES
+            or (
+                event.type == "tool_result"
+                and event.payload.get("harness") == "not_run"
+            )
+            for event in after
+        )
+    )

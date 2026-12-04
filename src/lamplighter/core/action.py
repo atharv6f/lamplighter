@@ -56,3 +56,14 @@ def action_hash(tool: str, arguments: JsonObject, target: str) -> str:
     """
     text = canonical_json(["action", tool, saved_json(arguments), target])
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def save_bound_hash(action_hash: str, commit: str | None) -> str:
+    """Give the hash a yes is bound to for a call on a saved copy: the action
+    and the save's commit.
+
+    So a yes to a push of one save never pushes another. A save with no
+    commit binds the yes to that too.
+    """
+    text = canonical_json(["saved", action_hash, commit])
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()

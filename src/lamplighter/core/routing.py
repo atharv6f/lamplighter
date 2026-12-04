@@ -7,8 +7,9 @@ from lamplighter.core.harness_texts import MEMORY_UNREAD_NOTICE
 from lamplighter.core.memory_snapshot import snapshot_payload
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import in_run
-from lamplighter.core.run_spec import RunSpec
+from lamplighter.core.run_spec import CLAIMS_REF, RunSpec
 from lamplighter.core.run_view import RunView, view_of
+from lamplighter.core.session_copy import kept_handle
 from lamplighter.core.user_message import user_message_payload
 from lamplighter.ports import (
     JOBS_CHANNEL,
@@ -66,28 +67,35 @@ async def use_up_with_no_run(
     new_session: bool,
     deps: Deps,
 ) -> Failure | None:
-    """Use up rows that came with no run open: stops, or a press.
+    """Use up rows that came with no run open: stops, a press, or messages refused.
 
     A new session gets its `session_started` first, so each row has a seq
-    to be routed to.
+    to be routed to. A message already saved in the log, by a run that a
+    kill cut off before its rows were marked, is routed to its own seq.
     """
     seq = view.last_seq
     if new_session:
-        started = _session_started(rows[0].inbound, utc_text(deps.clock.now()))
+        started = session_started(rows[0].inbound, utc_text(deps.clock.now()))
         saved = await deps.log.append(session_id, (started,), view.last_seq)
         if isinstance(saved, Failure):
             return saved
         seq = saved
-    return await finish_routing(session_id, [(row.inbox_id, seq) for row in rows], deps)
+    routes = [(row.inbox_id, _saved_at(view, row.inbound, seq)) for row in rows]
+    return await finish_routing(session_id, routes, deps)
+
+
+def _saved_at(view: RunView, inbound: Inbound, otherwise: int) -> int:
+    saved = inbound_event_id(inbound.channel, inbound.native_id)
+    return view.event_ids.get(saved, otherwise)
 
 
 def _trigger(first: Inbound, spec: RunSpec) -> str:
-    # What started the run: a rehearsal of a job, a job, a parent run's
-    # call, or your message.
+    # What started the run: a rehearsal of a job, a job, a repair of a
+    # job's run, a parent run's call, or your message.
     if spec.kind == "shadow":
         return "shadow"
     if first.channel == JOBS_CHANNEL:
-        return "job"
+        return "job" if first.repair is None else "repair"
     if first.sub_run is not None:
         return "sub_run"
     return "message"
@@ -111,11 +119,16 @@ async def start_run(
     loses only the notice: the snapshot records the failure.
     """
     first = messages[0].inbound
+    from_job = first.channel == JOBS_CHANNEL
+    # The spec's check judges only a run its job's own brief starts: any
+    # other run in a job's session, such as your reply, gets the claim
+    # check, so a job's script never judges what you asked yourself.
+    check = spec.check if from_job else CLAIMS_REF
     run_id = deps.ids.new_id()
     at = utc_text(deps.clock.now())
     batch: list[NewEvent] = []
     if new_session:
-        batch.append(_session_started(first, at))
+        batch.append(session_started(first, at))
     snapshot = await _snapshot(view, spec, deps, run_id, at)
     if snapshot is not None:
         batch.append(snapshot)
@@ -124,8 +137,11 @@ async def start_run(
         "portable_config_id": spec.portable_config_id,
         "code_revision": spec.code_revision,
         "trigger": _trigger(first, spec),
+        "attempt": 0 if first.repair is None else first.repair.attempt,
+        "check": {"name": check.name, "hash": check.hash},
         "wall": spec.wall,
         "private": spec.private,
+        **_run_workspace(first, spec),
     }
     if spec.preloaded_sets:
         # Their servers' own descriptions are in the run's first request,
@@ -211,9 +227,12 @@ async def take_messages(
     return saved if isinstance(saved, Failure) else None
 
 
-def _session_started(inbound: Inbound, at: str) -> NewEvent:
-    # A child's session names the call that started it, so its questions
-    # and notices go where its parent's do.
+def session_started(inbound: Inbound, at: str) -> NewEvent:
+    """Give the first event of a new session, which names where it came from.
+
+    A child's session names the call that started it, so its questions and
+    notices go where its parent's do.
+    """
     payload: dict[str, JsonValue] = {
         "channel": inbound.channel,
         "conversation": inbound.conversation,
@@ -226,6 +245,26 @@ def _session_started(inbound: Inbound, at: str) -> NewEvent:
         payload=payload,
         at=at,
     )
+
+
+def _run_workspace(first: Inbound, spec: RunSpec) -> dict[str, JsonValue]:
+    # Each run of a coding session names its copy, with the marks the copy
+    # had when the run began. The first run also keeps the ask its copy was
+    # made from, so each later run asks for the same one: for a review, the
+    # ask with its fetched request, which may be a row this run does not
+    # start with, as when a stop came between.
+    # A first message that asks for a copy waits for a turn with one, so
+    # only a later message can ask with none, which no channel sends.
+    if first.workspace is not None and spec.workspace is None:
+        raise ValueError("a message that asks for a copy needs the copy's spec")
+    if spec.workspace is None:
+        return {}
+    kept: dict[str, JsonValue] = {"workspace": kept_handle(spec.workspace)}
+    if first.workspace is not None:
+        if spec.asked is None or spec.asked.request is None:
+            raise ValueError("a copy's first run keeps the request it was made from")
+        kept["asked"] = to_plain(spec.asked)
+    return kept
 
 
 def _event_id(inbound: Inbound) -> str:

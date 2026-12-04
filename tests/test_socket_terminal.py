@@ -31,12 +31,14 @@ from lamplighter.adapters.socket_terminal import (
     MAX_PATH_BYTES,
     SOCKET_FILE,
     WRITE_BOUND_S,
+    DiscardAsk,
     SocketTerminals,
     TerminalConnection,
     UndoAsk,
     read_peer_uid,
 )
-from lamplighter.app.chat import PRIVATE_LINE
+from lamplighter.app.chat import NOT_A_ROOT, PRIVATE_LINE
+from lamplighter.app.config import Instance
 from lamplighter.app.safe_mode import SAFE_NOTICE
 from lamplighter.app.terminal_link import (
     ATTACHED_ELSEWHERE,
@@ -45,12 +47,14 @@ from lamplighter.app.terminal_link import (
     OTHER_VERSION,
     LinkParts,
     TerminalLink,
+    other_version,
 )
 from lamplighter.core import OpenQuestions, RunningSessions, SessionChannels
 from lamplighter.core.event_types import SESSION_STARTED
 from lamplighter.core.job_sessions import JobSessions
 from lamplighter.ports import (
     RUN_STARTED,
+    SUB_RUN_CHANNEL,
     Accepted,
     ApprovalAsk,
     DeliveryReceipt,
@@ -60,6 +64,7 @@ from lamplighter.ports import (
     JsonValue,
     NewEvent,
     Outbound,
+    WorkspaceAsk,
     job_session_id,
     out_id_for,
     utc_text,
@@ -126,12 +131,22 @@ class Served:
 
     folder: Path
     refusing: str | None = None
+    instance: Instance = "main"
     peer_uid: int = field(default_factory=os.getuid)
     # Its sleeps wait until a test moves it, as the bounds of a write do.
     clock: WaitingClock = field(default_factory=WaitingClock)
     working: set[str] = field(default_factory=lambda: set[str]())
     # Each undo asked for, which the link hands on whole.
     undo_asks: list[UndoAsk] = field(default_factory=lambda: list[UndoAsk]())
+    # Each copy an open run holds, or None while that is not known.
+    holders: dict[str, str] | None = None
+    # Each discard asked for, which the link hands on whole.
+    discard_asks: list[DiscardAsk] = field(default_factory=lambda: list[DiscardAsk]())
+    # Each existing copy asked for, by id and privacy, and the answer to give.
+    copy_asks: list[tuple[str, bool]] = field(
+        default_factory=lambda: list[tuple[str, bool]]()
+    )
+    copy: WorkspaceAsk | str = "Made-up refusal of the copy."
     worker_woken: int = 0
     sender_woken: int = 0
 
@@ -161,6 +176,11 @@ class Served:
                 jobs=JobSessions(self.jobs),
                 zone=ZoneInfo("Pacific/Chatham"),
                 undo=self._undo,
+                holders=lambda: self.holders,
+                discard=self._discard,
+                copy_for=self._copy_for,
+                default_branches={"shop": "main"},
+                instance=self.instance,
             )
         )
         self.terminals = SocketTerminals(
@@ -177,6 +197,14 @@ class Served:
     async def _undo(self, connection: TerminalConnection, ask: UndoAsk) -> None:
         self.undo_asks.append(ask)
         await connection.end_undo(UNDO_TEXT)
+
+    async def _discard(self, connection: TerminalConnection, ask: DiscardAsk) -> None:
+        self.discard_asks.append(ask)
+        await connection.answer_discard(f"Made-up discard of {ask.workspace}.")
+
+    async def _copy_for(self, workspace_id: str, private: bool) -> WorkspaceAsk | str:
+        self.copy_asks.append((workspace_id, private))
+        return self.copy
 
     def _wake_sender(self) -> None:
         self.sender_woken += 1
@@ -417,6 +445,34 @@ def test_a_session_on_telegram_is_refused(short_tmp: Path) -> None:
     scene(served, play())
 
 
+def test_a_terminal_cannot_attach_to_a_sub_runs_child(short_tmp: Path) -> None:
+    # Nothing the child says is shown but in its root's chat.
+    served = Served(short_tmp)
+    child = "c" + "1" * 24
+    parent: JsonValue = {
+        "session_id": TERM,
+        "run_id": "r1",
+        "intent_seq": 3,
+        "kind": "read_pages",
+        "depth": 1,
+    }
+
+    async def play() -> None:
+        await served.started(TERM, "terminal", private=False)
+        at = utc_text(served.clock.now())
+        payload: dict[str, JsonValue] = {"channel": SUB_RUN_CHANNEL, "parent": parent}
+        started = NewEvent(SESSION_STARTED, 1, payload, at)
+        assert not isinstance(await served.log.append(child, [started], 0), Failure)
+        chat = await connect(served)
+        assert await chat.hello(child) == {
+            "type": "refused",
+            "text": NOT_A_ROOT.format(id=child, root=TERM),
+        }
+        assert served.link.channel_of(child) is None
+
+    scene(served, play())
+
+
 def test_a_private_session_gets_the_private_line_and_its_lines_are_private(
     short_tmp: Path,
 ) -> None:
@@ -590,6 +646,33 @@ def test_a_question_waiting_is_shown_again_to_a_chat_that_attaches(
             "maybe_duplicate": True,
         }
         assert await chat.read() == {"type": "prompt"}
+
+    scene(served, play())
+
+
+def test_a_childs_question_waiting_is_shown_again_to_its_roots_chat(
+    short_tmp: Path,
+) -> None:
+    # The root waits on its sub-run's child, whose question is in the
+    # child's rows of the outbox.
+    served = Served(short_tmp)
+    question = dataclasses.replace(QUESTION, session_id="c" + "1" * 24)
+
+    async def play() -> None:
+        await served.started(TERM, "terminal", private=False)
+        assert await served.outbox.enqueue(question) is None
+        assert await served.outbox.start_send(QUESTION_ID) is None
+        receipt = DeliveryReceipt(at=utc_text(served.clock.now()))
+        assert await served.outbox.mark_sent(QUESTION_ID, receipt) is None
+        served.questions.put(TERM, "terminal", question)
+        chat = await connect(served)
+        await chat.hello(TERM)
+        assert await chat.read() == {
+            "type": "show",
+            "kind": "approval_request",
+            "text": "Run it?",
+            "maybe_duplicate": True,
+        }
 
     scene(served, play())
 
@@ -890,3 +973,23 @@ def test_in_safe_mode_an_undo_is_refused(short_tmp: Path) -> None:
 
     scene(served, play())
     assert served.undo_asks == []
+
+
+def test_a_chat_of_another_version_is_told_how_to_update_the_trial(
+    short_tmp: Path,
+) -> None:
+    served = Served(short_tmp, instance="trial")
+    hello: Frame = {"v": 0, "type": "hello", "session": None, "private": False}
+    told = other_version("trial")
+    assert told == (
+        "The service runs a different version of this program. Run lamplighter"
+        " service update, then lamplighter --config"
+        " ~/lamplighter-service/trial.toml service restart."
+    )
+
+    async def play() -> None:
+        chat = await connect(served)
+        await chat.write(hello)
+        assert await chat.read() == {"type": "refused", "text": told}
+
+    scene(served, play())

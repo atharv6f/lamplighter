@@ -9,25 +9,34 @@ from typing import Any, Literal
 
 import pytest
 
+from lamplighter.adapters.in_memory import InMemoryEventLog
 from lamplighter.core.conversation_routing import OpenQuestion, RouteDeps, route
 from lamplighter.core.intake import (
+    CODE_USAGE,
     NEW_SESSION,
+    NO_REPOSITORY,
     NOT_OPEN,
+    REVIEW_USAGE,
     ChatIntake,
     run_safe_intake,
     take_from_chat,
 )
 from lamplighter.core.running_sessions import RunningSessions
+from lamplighter.core.session_roots import SessionRoots
 from lamplighter.ports import (
     ApprovalAsk,
     DeliveryReceipt,
     Failure,
     Inbound,
     Outbound,
+    PullAsk,
     Sender,
+    WorkspaceAsk,
+    WorkspaceRequest,
     approval_code,
     out_id_for,
     session_id_for,
+    session_workspace_id,
 )
 from tests.contract.stores import KINDS, Stores
 from tests.fake_clock import FakeClock
@@ -86,7 +95,7 @@ class Setting:
 
     stores: Stores
     questions: list[OpenQuestion] = field(default_factory=lambda: [])
-    working: dict[str, str] = field(default_factory=lambda: {})
+    working: dict[str, tuple[str, ...]] = field(default_factory=lambda: {})
 
     def __post_init__(self) -> None:
         self.outbox = self.stores.outbox()
@@ -99,7 +108,7 @@ class Setting:
             inbox=self.inbox,
             conversations=self.conversations,
             open_questions=lambda: self.questions,
-            working_session=self.working.get,
+            working_for=lambda channel: self.working.get(channel, ()),
         )
 
 
@@ -193,7 +202,7 @@ def test_a_press_of_a_question_never_asked_is_dropped(setting: Setting) -> None:
 def test_a_typed_code_goes_to_its_questions_session_even_a_jobs(
     setting: Setting,
 ) -> None:
-    setting.questions.append(OpenQuestion(CHANNEL, JOB_SESSION, ask()))
+    setting.questions.append(OpenQuestion(CHANNEL, JOB_SESSION, ask(), JOB_SESSION))
     run(current_is(setting, "sess-current"))
     code = approval_code(APPROVAL)
     assert routed_to(setting, chat("m:5550123:1", f" \t{code}\t ")) == JOB_SESSION
@@ -211,7 +220,7 @@ def test_a_typed_code_goes_to_its_questions_session_even_a_jobs(
 def test_text_that_is_not_exactly_the_code_is_not_the_code(
     setting: Setting, text: str
 ) -> None:
-    setting.questions.append(OpenQuestion(CHANNEL, JOB_SESSION, ask()))
+    setting.questions.append(OpenQuestion(CHANNEL, JOB_SESSION, ask(), JOB_SESSION))
     run(current_is(setting, "sess-current"))
     typed = text.format(code=approval_code(APPROVAL))
     assert routed_to(setting, chat("m:5550123:1", typed)) == "sess-current"
@@ -222,8 +231,8 @@ def test_a_code_reaches_only_a_question_that_needs_one_on_this_channel(
 ) -> None:
     setting.questions.extend(
         [
-            OpenQuestion(CHANNEL, JOB_SESSION, ask(needs_code=False)),
-            OpenQuestion("terminal", "sess-terminal", ask()),
+            OpenQuestion(CHANNEL, JOB_SESSION, ask(needs_code=False), JOB_SESSION),
+            OpenQuestion("terminal", "sess-terminal", ask(), "sess-terminal"),
         ]
     )
     run(current_is(setting, "sess-current"))
@@ -234,7 +243,7 @@ def test_a_code_reaches_only_a_question_that_needs_one_on_this_channel(
 def test_a_code_forwarded_or_given_as_a_command_is_not_the_code(
     setting: Setting,
 ) -> None:
-    setting.questions.append(OpenQuestion(CHANNEL, JOB_SESSION, ask()))
+    setting.questions.append(OpenQuestion(CHANNEL, JOB_SESSION, ask(), JOB_SESSION))
     run(current_is(setting, "sess-current"))
     code = approval_code(APPROVAL)
     forwarded = chat("m:5550123:1", code, outside=True)
@@ -247,8 +256,8 @@ def test_two_open_questions_with_one_code_match_neither(setting: Setting) -> Non
     first, second = _two_ids_with_one_code()
     setting.questions.extend(
         [
-            OpenQuestion(CHANNEL, JOB_SESSION, ask(first)),
-            OpenQuestion(CHANNEL, "sess-job-two", ask(second)),
+            OpenQuestion(CHANNEL, JOB_SESSION, ask(first), JOB_SESSION),
+            OpenQuestion(CHANNEL, "sess-job-two", ask(second), "sess-job-two"),
         ]
     )
     run(current_is(setting, "sess-current"))
@@ -274,7 +283,7 @@ def test_a_reply_to_a_message_shown_goes_to_that_messages_session(
     setting: Setting,
 ) -> None:
     # Even a stop: the message it replies to names its run over the one working.
-    setting.working[CHANNEL] = JOB_SESSION
+    setting.working[CHANNEL] = (JOB_SESSION,)
     run(a_reply_shown(setting, "sess-earlier", "m:5550123:70"))
     run(a_message_saved(setting, "sess-other", "m:5550123:70"))
     run(current_is(setting, "sess-current"))
@@ -305,15 +314,27 @@ def test_a_reply_to_a_message_nobody_knows_goes_to_the_current_session(
 def test_a_stop_nothing_else_places_goes_to_the_run_that_is_working(
     setting: Setting,
 ) -> None:
-    setting.working[CHANNEL] = JOB_SESSION
+    setting.working[CHANNEL] = (JOB_SESSION,)
     run(current_is(setting, "sess-current"))
     assert routed_to(setting, command("m:5550123:3", "stop")) == JOB_SESSION
     replying = command("m:5550123:4", "stop", reply_to="m:5550123:99")
     assert routed_to(setting, replying) == JOB_SESSION
 
 
+def test_a_stop_goes_to_the_chat_s_own_run_when_two_are_working(
+    setting: Setting,
+) -> None:
+    # One run in each lane: a job's in the chat lane, the chat's own in the
+    # coding lane.
+    setting.working[CHANNEL] = (JOB_SESSION, "sess-current")
+    run(current_is(setting, "sess-current"))
+    assert routed_to(setting, command("m:5550123:3", "stop")) == "sess-current"
+    setting.working[CHANNEL] = (JOB_SESSION, "sess-other")
+    assert routed_to(setting, command("m:5550123:4", "stop")) == JOB_SESSION
+
+
 def test_a_message_is_never_sent_to_the_working_run(setting: Setting) -> None:
-    setting.working[CHANNEL] = JOB_SESSION
+    setting.working[CHANNEL] = (JOB_SESSION,)
     run(current_is(setting, "sess-current"))
     assert routed_to(setting, chat("m:5550123:3", "stop please")) == "sess-current"
 
@@ -321,7 +342,7 @@ def test_a_message_is_never_sent_to_the_working_run(setting: Setting) -> None:
 def test_a_stop_with_no_run_working_goes_to_the_current_session(
     setting: Setting,
 ) -> None:
-    setting.working["terminal"] = "sess-terminal"
+    setting.working["terminal"] = ("sess-terminal",)
     run(current_is(setting, "sess-current"))
     assert routed_to(setting, command("m:5550123:3", "stop")) == "sess-current"
 
@@ -376,15 +397,23 @@ def intake_of(setting: Setting, told: Told, woken: list[int]) -> ChatIntake:
     async def status() -> str:
         return "Made-up status."
 
+    async def workspaces() -> str:
+        return "Made-up workspaces."
+
+    log = InMemoryEventLog({}, 20_000)
     return ChatIntake(
         # The intake of a chat calls only ack on its channel.
         channel=AckingChannel(told),  # pyright: ignore[reportArgumentType]
         inbox=setting.inbox,
+        log=log,
         routes=setting.deps(),
         running=RunningSessions(),
         wake=lambda: woken.append(1),
         tell=told.tell,
         status=status,
+        workspaces=workspaces,
+        roots=SessionRoots(log),
+        default_branches={"shop": "main"},
     )
 
 
@@ -419,6 +448,137 @@ def test_new_saves_a_new_current_session_then_confirms_then_says_so(
     assert pending_sessions(setting) == [("m:5550123:6", fresh)]
 
 
+def coding(native_id: str, text: str) -> Inbound:
+    return chat(native_id, text, "command", command="code")
+
+
+def test_code_starts_a_new_current_session_whose_first_message_asks_for_a_copy(
+    setting: Setting,
+) -> None:
+    run(current_is(setting, "sess-current"))
+    asked = coding("m:5550123:5", "/code shop Add a discount\nto the cart.")
+    events, woken = take_all(setting, [asked])
+    assert events == ["ack m:5550123:5"] and woken == 1
+    fresh = session_id_for(CHANNEL, "m:5550123:5")
+    assert run(setting.conversations.current(CHANNEL, CHAT)) == fresh
+    (row,) = run(setting.inbox.pending())
+    assert (row.inbound.conversation, row.inbound.kind) == (fresh, "message")
+    assert (row.inbound.text, row.inbound.command) == (
+        "Add a discount\nto the cart.",
+        None,
+    )
+    assert row.inbound.workspace == WorkspaceAsk(
+        session_workspace_id(fresh),
+        WorkspaceRequest(
+            repo="shop",
+            base=None,
+            head=None,
+            mode="code",
+            pull=None,
+            private=False,
+            head_is_own=True,
+            job=None,
+        ),
+    )
+    # Given again, as after a kill: the same session, and the row kept once.
+    take_all(setting, [asked])
+    assert run(setting.conversations.current(CHANNEL, CHAT)) == fresh
+    assert len(run(setting.inbox.pending())) == 1
+
+
+def test_a_private_code_asks_for_a_private_copy(setting: Setting) -> None:
+    asked = dataclasses.replace(
+        coding("m:5550123:5", "/code shop Add a discount."), private=True
+    )
+    take_all(setting, [asked])
+    (row,) = run(setting.inbox.pending())
+    assert row.inbound.private
+    assert row.inbound.workspace is not None
+    assert row.inbound.workspace.request.private
+
+
+@pytest.mark.parametrize("text", ["/code", "/code shop", "/code  shop  "])
+def test_code_with_no_repository_or_task_says_how_to_write_it(
+    setting: Setting, text: str
+) -> None:
+    run(current_is(setting, "sess-current"))
+    events, woken = take_all(setting, [coding("m:5550123:5", text)])
+    assert events == ["ack m:5550123:5", f"tell {CODE_USAGE}"]
+    assert pending_sessions(setting) == [] and woken == 0
+    assert run(setting.conversations.current(CHANNEL, CHAT)) == "sess-current"
+
+
+def reviewing(native_id: str, text: str) -> Inbound:
+    return chat(native_id, text, "command", command="review")
+
+
+def test_review_starts_a_new_current_session_whose_first_message_asks_for_it(
+    setting: Setting,
+) -> None:
+    run(current_is(setting, "sess-current"))
+    asked = reviewing("m:5550123:5", "/review@made_up_lamp_bot shop 42")
+    events, woken = take_all(setting, [asked])
+    assert events == ["ack m:5550123:5"] and woken == 1
+    fresh = session_id_for(CHANNEL, "m:5550123:5")
+    assert run(setting.conversations.current(CHANNEL, CHAT)) == fresh
+    (row,) = run(setting.inbox.pending())
+    assert (row.inbound.conversation, row.inbound.kind) == (fresh, "message")
+    assert (row.inbound.text, row.inbound.command) == (
+        "[Review pull request #42 of shop.]",
+        None,
+    )
+    # No request yet: the pull request's commits are known once fetched.
+    assert row.inbound.workspace == WorkspaceAsk(
+        session_workspace_id(fresh), None, PullAsk("shop", 42, "main")
+    )
+    # Given again, as after a kill: the same session, and the row kept once.
+    take_all(setting, [asked])
+    assert run(setting.conversations.current(CHANNEL, CHAT)) == fresh
+    assert len(run(setting.inbox.pending())) == 1
+
+
+def test_a_private_review_stays_private(setting: Setting) -> None:
+    asked = dataclasses.replace(
+        reviewing("m:5550123:5", "/review shop 7"), private=True
+    )
+    take_all(setting, [asked])
+    (row,) = run(setting.inbox.pending())
+    assert row.inbound.private
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "/review",
+        "/review shop",
+        "/review shop 0",
+        "/review shop 042",
+        "/review shop -4",
+        "/review shop forty",
+        "/review shop \u0664\u0662",
+        "/review shop 42 now",
+    ],
+)
+def test_review_of_another_shape_says_how_to_write_it(
+    setting: Setting, text: str
+) -> None:
+    run(current_is(setting, "sess-current"))
+    events, woken = take_all(setting, [reviewing("m:5550123:5", text)])
+    assert events == ["ack m:5550123:5", f"tell {REVIEW_USAGE}"]
+    assert pending_sessions(setting) == [] and woken == 0
+    assert run(setting.conversations.current(CHANNEL, CHAT)) == "sess-current"
+
+
+def test_review_of_a_repository_not_in_your_settings_says_so(
+    setting: Setting,
+) -> None:
+    run(current_is(setting, "sess-current"))
+    events, woken = take_all(setting, [reviewing("m:5550123:5", "/review cafe 42")])
+    assert events == ["ack m:5550123:5", f"tell {NO_REPOSITORY.format(repo='cafe')}"]
+    assert pending_sessions(setting) == [] and woken == 0
+    assert run(setting.conversations.current(CHANNEL, CHAT)) == "sess-current"
+
+
 def test_status_answers_then_confirms_and_saves_nothing(setting: Setting) -> None:
     events, woken = take_all(setting, [command("m:5550123:5", "status")])
     assert events == ["tell Made-up status.", "ack m:5550123:5"]
@@ -427,7 +587,7 @@ def test_status_answers_then_confirms_and_saves_nothing(setting: Setting) -> Non
 
 
 def test_a_stop_is_routed_then_saved_and_raises_the_flag(setting: Setting) -> None:
-    setting.working[CHANNEL] = JOB_SESSION
+    setting.working[CHANNEL] = (JOB_SESSION,)
     told = Told()
     intake = intake_of(setting, told, [])
 

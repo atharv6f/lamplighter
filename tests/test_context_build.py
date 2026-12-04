@@ -6,17 +6,28 @@ import json
 import re
 from typing import Any
 
+import pytest
+
 from lamplighter.core import harness_texts
 from lamplighter.core.context_build import (
     Built,
     HistoryRules,
     build_request,
+    built_under,
     room_of,
     rules_in_force,
     summary_request,
+    summary_words,
 )
 from lamplighter.core.prompt_front import Front
-from lamplighter.core.token_estimate import front_bytes, messages_bytes
+from lamplighter.core.reductions import reductions_in_force
+from lamplighter.core.token_estimate import (
+    Anchor,
+    estimate,
+    fixed_rate,
+    front_bytes,
+    messages_bytes,
+)
 from lamplighter.core.tool_step import SAVED_TEXT
 from lamplighter.core.transcript import rebuild_messages
 from lamplighter.ports import (
@@ -25,8 +36,10 @@ from lamplighter.ports import (
     Event,
     Failure,
     Message,
+    Part,
     ReasoningPart,
     TextPart,
+    ToolCallPart,
     ToolResultPart,
     ToolSpec,
     Usage,
@@ -100,7 +113,13 @@ def test_the_estimate_is_anchored_on_the_models_last_counted_request() -> None:
     history = History().start("What time is it?")
     history.step = 1
     asked = history.add(
-        "model_request", {"deadline_ms": 1, "model_name": MODEL.name, "size_bytes": 1}
+        "model_request",
+        {
+            "deadline_ms": 1,
+            "model_name": MODEL.name,
+            "size_bytes": 1,
+            "built_under": built_under(FRONT, CONTEXT, LIMIT),
+        },
     )
     made = call("call_a")
     reply = history.reply(made, reason="tool_calls", usage=Usage(900, 0, 100, 5))
@@ -110,6 +129,32 @@ def test_the_estimate_is_anchored_on_the_models_last_counted_request() -> None:
     assert not isinstance(built, Failure), built
     # 1,000 tokens for one byte, and every new byte at the larger rate.
     assert built.estimate == 1_000 + 1_000 * (built.size_bytes - 1)
+
+
+def test_a_request_made_under_another_front_is_no_anchor_to_grow_from() -> None:
+    other = Front(FRONT.tools, ("Made-up help of an older front.",))
+    history = History().start("What time is it?")
+    history.step = 1
+    asked = history.add(
+        "model_request",
+        {
+            "deadline_ms": 1,
+            "model_name": MODEL.name,
+            "size_bytes": 1,
+            "built_under": built_under(other, CONTEXT, LIMIT),
+        },
+    )
+    made = call("call_a")
+    reply = history.reply(made, reason="tool_calls", usage=Usage(900, 0, 100, 5))
+    history.events[-1] = dataclasses.replace(reply, cause=asked.event_id)
+    history.ran(made)
+    built = build_request(history.events, FRONT, CONTEXT, MODEL, LIMIT)
+    assert not isinstance(built, Failure), built
+    # Not extended, so the session's rate a tenth more, or the fixed one.
+    rates = Anchor(1, 1_000, extended=False)
+    fixed = fixed_rate(CONTEXT.estimate_bytes_per_token)
+    assert built.estimate == estimate(built.size_bytes, rates, fixed)
+    assert built.estimate != 1_000 + 1_000 * (built.size_bytes - 1)
 
 
 def test_the_hints_are_as_many_as_the_models_profile_allows() -> None:
@@ -170,6 +215,15 @@ def blob_id(text: str) -> str:
     data = text.encode("utf-8")
     return output_id(
         BlobHandle(hashlib.sha256(data).hexdigest(), len(data), SAVED_TEXT)
+    )
+
+
+def summary_asked(limit: int) -> tuple[TextPart, TextPart]:
+    """The two texts that end a summary request: its length, then the ask."""
+    words = summary_words(FRONT, CONTEXT, limit)
+    return (
+        TextPart(harness_texts.summary_length(words)),
+        TextPart(harness_texts.SUMMARY_INSTRUCTION),
     )
 
 
@@ -298,19 +352,120 @@ def test_a_summary_that_stopped_at_its_output_limit_is_not_in_force() -> None:
 
 def test_a_reply_saved_before_the_newest_reduction_loses_only_its_reasoning() -> None:
     history = History().start("Look.")
-    thought = ReasoningPart("Thinking.", "made-up", {"id": 1})
     made = call("call_a")
-    history.request()
-    history.reply(thought, TextPart("First."), made, reason="tool_calls")
+    signed_step(history, THOUGHT, TextPart("First."), made)
     history.ran(made)
     history.trimmed(1)
-    history.request()
-    history.reply(thought, TextPart("Second."))
+    signed_step(history, THOUGHT, TextPart("Second."))
     replies = [m for m in built_of(history).messages if m.role == "assistant"]
     assert replies == [
         Message("assistant", (TextPart("First."), made)),
-        Message("assistant", (thought, TextPart("Second."))),
+        Message("assistant", (THOUGHT, TextPart("Second."))),
     ]
+
+
+THOUGHT = ReasoningPart("Thinking.", "made-up", {"id": 1})
+# What `built_of` shows the history under.
+UNDER = built_under(FRONT, CONTEXT, LIMIT)
+
+
+def signed_step(
+    history: History, *parts: Part, under: str | None = UNDER, answers: bool = True
+) -> None:
+    """A step whose request names its hash, and a reply that answers it."""
+    history.step = (history.step or 0) + 1
+    payload: dict[str, Any] = {"deadline_ms": 1}
+    if under is not None:
+        payload["built_under"] = under
+    asked = history.add("model_request", payload)
+    reason = "tool_calls" if any(isinstance(p, ToolCallPart) for p in parts) else "end"
+    reply = history.reply(*parts, reason=reason)
+    cause = asked.event_id if answers else None
+    history.events[-1] = dataclasses.replace(reply, cause=cause)
+
+
+def thoughts_of(built: Built) -> list[str]:
+    """Give the texts of the replies that go back with their reasoning."""
+    return [
+        part.text
+        for message in built.messages
+        if any(isinstance(other, ReasoningPart) for other in message.parts)
+        for part in message.parts
+        if isinstance(part, TextPart)
+    ]
+
+
+@pytest.mark.parametrize(
+    "first_under",
+    [
+        built_under(Front(FRONT.tools, ("Made-up older help.",)), CONTEXT, LIMIT),
+        built_under(FRONT, CONTEXT, LIMIT // 2),
+        built_under(FRONT, dataclasses.replace(CONTEXT, result_permille=100), LIMIT),
+        None,
+    ],
+    ids=["another_front", "another_limit", "another_setting", "no_hash"],
+)
+def test_a_reply_made_under_another_hash_goes_back_without_its_reasoning(
+    first_under: str | None,
+) -> None:
+    history = History().start("Look.")
+    made = call("call_a")
+    signed_step(history, THOUGHT, TextPart("First."), made, under=first_under)
+    history.ran(made)
+    signed_step(history, THOUGHT, TextPart("Second."))
+    assert thoughts_of(built_of(history)) == ["Second."]
+
+
+def test_the_same_front_settings_and_limit_keep_every_replys_reasoning() -> None:
+    history = History().start("Look.")
+    made = call("call_a")
+    signed_step(history, THOUGHT, TextPart("First."), made)
+    history.ran(made)
+    signed_step(history, THOUGHT, TextPart("Second."))
+    assert thoughts_of(built_of(history)) == ["First.", "Second."]
+
+
+def test_a_reply_whose_request_is_not_in_the_log_goes_back_without_reasoning() -> None:
+    history = History().start("Look.")
+    made = call("call_a")
+    signed_step(history, THOUGHT, TextPart("First."), made, answers=False)
+    history.ran(made)
+    signed_step(history, THOUGHT, TextPart("Second."))
+    assert thoughts_of(built_of(history)) == ["Second."]
+
+
+def test_under_a_summary_only_the_open_runs_replies_keep_their_reasoning() -> None:
+    history = History().start("Look.")
+    signed_step(history, TextPart("Looked."))
+    history.summarized(history.events[-1].seq, TextPart("Looked once."))
+    signed_step(history, THOUGHT, TextPart("First run."))
+    history.end()
+    history.start("Look again.", "m2", "run-2")
+    signed_step(history, THOUGHT, TextPart("Second run."))
+    # The first run is no longer the open one, so the pinned part may leave
+    # out its messages, which the first run's reply answered.
+    assert thoughts_of(built_of(history)) == ["Second run."]
+
+
+def test_a_shorter_summary_form_sends_no_reasoning() -> None:
+    history = History().start("Look.")
+    made = call("call_a")
+    signed_step(history, THOUGHT, TextPart("First."), made)
+    history.ran(made)
+    signed_step(history, THOUGHT, TextPart("Second."))
+    cut = history.events[-1].seq + 1
+    found = reductions_in_force(history.events)
+    plain = HistoryRules(found, found.cut)
+    shorter = HistoryRules(
+        dataclasses.replace(found, trim_upto=cut), found.cut, stub_over=None
+    )
+    asked = [
+        summary_request(history.events, FRONT, CONTEXT, MODEL, LIMIT, rules, cut)
+        for rules in (plain, shorter)
+    ]
+    assert not isinstance(asked[0], Failure) and not isinstance(asked[1], Failure)
+    assert thoughts_of(asked[0]) == ["First.", "Second."]
+    assert thoughts_of(asked[1]) == []
 
 
 def test_a_result_over_its_share_of_the_room_is_cut_with_the_saved_note() -> None:
@@ -403,9 +558,7 @@ def test_after_a_reply_the_instruction_is_a_user_message_of_its_own() -> None:
     )
     assert not isinstance(asked, Failure)
     assert asked.messages[-2].role == "assistant"
-    assert asked.messages[-1] == Message(
-        "user", (TextPart(harness_texts.SUMMARY_INSTRUCTION),)
-    )
+    assert asked.messages[-1] == Message("user", summary_asked(LIMIT))
 
 
 def test_the_shorter_form_stubs_every_result_and_cuts_your_messages() -> None:
@@ -444,9 +597,7 @@ def test_the_shortest_form_leaves_out_the_history_below_its_start() -> None:
     rules = summary_rules(history, start=cut)
     asked = summary_request(history.events, FRONT, CONTEXT, MODEL, LIMIT, rules, cut)
     assert not isinstance(asked, Failure)
-    assert asked.messages == (
-        Message("user", (TextPart(harness_texts.SUMMARY_INSTRUCTION),)),
-    )
+    assert asked.messages == (Message("user", summary_asked(LIMIT)),)
 
 
 def test_a_summary_request_reads_the_newest_count_of_either_kind_as_a_rate() -> None:

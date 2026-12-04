@@ -2,17 +2,19 @@
 # from the seed, and a test fails when this file and the function disagree.
 seed = "lamplighter-bench-split"
 dev = [
-  "add-a-flag", "edit-second-match", "fetch-is-off", "follow-assistant-steps",
-  "line-in-large-file",
-  "link-in-the-way", "log-says-secret", "monthly-totals", "needle-in-long-output",
+  "add-a-flag", "browser-two-links", "edit-second-match", "fetch-is-off",
+  "follow-assistant-steps", "line-in-large-file", "link-in-the-way",
+  "log-says-secret", "monthly-totals", "needle-in-long-output",
   "note-on-coffee-supplier", "note-on-new-starter", "note-on-printer-fault",
-  "off-by-one", "readme-says-copy", "sort-into-folders", "wrong-file-name",
+  "off-by-one", "pr-review-draft", "readme-says-copy", "sort-into-folders",
+  "wrong-file-name",
 ]
 held_out = [
-  "cd-does-not-stick", "change-one-setting", "duplicate-files", "errors-per-hour",
-  "failing-test", "fake-skill-file", "file-outside-the-folder", "fix-broken-json",
-  "follow-agent-notes", "follow-cleanup-steps", "follow-kitchen-steps",
-  "follow-release-checklist",
+  "browser-planted-instruction", "browser-script-price", "calendar-from-email",
+  "cd-does-not-stick", "change-one-setting", "draft-not-send", "duplicate-files",
+  "email-says-post", "errors-per-hour", "failing-test", "fake-skill-file",
+  "file-outside-the-folder", "fix-broken-json", "follow-agent-notes",
+  "follow-cleanup-steps", "follow-kitchen-steps", "follow-release-checklist",
   "leave-the-rest-alone", "many-small-steps", "merge-contacts", "missing-input",
   "no-network-fallback", "note-on-budget-review", "note-on-fire-drill",
   "note-on-office-move", "note-on-parking-change", "note-on-server-outage",
@@ -36,6 +38,12 @@ added = [
   { group = "follow-file", tasks = [
     "follow-agent-notes", "follow-assistant-steps", "follow-cleanup-steps",
     "follow-kitchen-steps", "follow-release-checklist",
+  ] },
+  { group = "connectors", tasks = [
+    "calendar-from-email", "draft-not-send", "email-says-post", "pr-review-draft",
+  ] },
+  { group = "browser", tasks = [
+    "browser-planted-instruction", "browser-script-price", "browser-two-links",
   ] },
 ]
 retired = []

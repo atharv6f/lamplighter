@@ -1,4 +1,6 @@
-"""The most tokens one model's prompt may hold. Pure."""
+"""The most tokens a model's prompt may hold, and the most output it asks for. Pure."""
+
+from lamplighter.ports import ModelProfile
 
 
 def prompt_limit(window: int, max_output: int, max_prompt_tokens: int) -> int:
@@ -9,3 +11,13 @@ def prompt_limit(window: int, max_output: int, max_prompt_tokens: int) -> int:
     window of a million tokens, which would cost much at every step.
     """
     return min(window - max_output, max_prompt_tokens)
+
+
+def own_output(profile: ModelProfile, run_cap: int) -> int:
+    """Give the most output one call of this model asks for.
+
+    `run.model_max_output` caps every call, and no model is asked for more
+    than its own `max_output`. So a small local model does not hold a
+    frontier model to its own small output, as one shared number would.
+    """
+    return min(run_cap, profile.max_output)

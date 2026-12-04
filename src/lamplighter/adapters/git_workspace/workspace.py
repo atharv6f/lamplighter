@@ -17,39 +17,52 @@ from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from pathlib import Path
 
-from lamplighter.adapters.git_workspace.locks import held
-from lamplighter.adapters.git_workspace.remove_tree import remove_tree
-from lamplighter.adapters.git_workspace.stage_git import OPTIONS, GitResult, StageGit
-from lamplighter.adapters.git_workspace.wall_files import Unread, read_regular
+from lamplighter.adapters.durable_files import sync_folder, write_durably
+from lamplighter.adapters.file_lock import held
+from lamplighter.adapters.git_workspace import uv_env
+from lamplighter.adapters.git_workspace.command_end import ended
+from lamplighter.adapters.remove_tree import remove_tree
+from lamplighter.adapters.stage import make_root, make_stage, stage_lock, stage_path
+from lamplighter.adapters.stage_git import OPTIONS, ProcessEnd, StageGit
+from lamplighter.adapters.uv_offline import cache_lock, clone, sync_command
+from lamplighter.adapters.wall_files import Unread, read_regular
 from lamplighter.ports import (
     LINK_MODE,
     MOST_FROZEN,
     SAVE_GIT,
     SNAPSHOT,
+    VENV,
     ChangedFile,
     ChangeStatus,
     Command,
     CopyWall,
-    ExecResult,
     Executor,
     Failure,
     FrozenPath,
+    JsonValue,
     Snapshot,
     TestRules,
     TreeEntry,
+    WallProcesses,
     WorkspaceHandle,
     WorkspaceInfo,
+    WorkspaceMode,
     WorkspaceRequest,
     frozen_set,
     is_above,
+    is_plain_python,
+    is_python_path,
     is_runner_name,
     is_under,
     protected_paths,
+    review_rules,
+    to_plain,
     tree_problem,
 )
 
 _SOURCE = "GitWorkspace"
-_RECORD_VERSION = 1
+# The second version keeps the test rules the copy was made under.
+_RECORD_VERSION = 2
 _SAVE_SCRIPT = (Path(__file__).parent / "save_script.sh").read_text()
 # A save's own time limit, and the most output of it that is kept.
 _SAVE_MS = 300_000
@@ -57,7 +70,6 @@ _CAPTURE = 65_536
 _MOST_PACK_BYTES = 50 * 1024 * 1024
 _MOST_COMMIT_BYTES = 64
 _MOST_DIFF_BYTES = 4 * 1024 * 1024
-_LAST_LINES = 20
 _HEX40 = re.compile(r"[0-9a-f]{40}")
 # What git names a file that is not there.
 _ZERO = "0" * 40
@@ -79,7 +91,8 @@ class GitRepo:
     """One of your repositories as the workspace copies it.
 
     `path` is the folder that holds its `.git`, and `rules` its tests'
-    rules, whose protected paths and runner names are frozen in a copy.
+    rules, whose protected paths and runner names are frozen in a code
+    copy. A review's copy freezes none of them.
     """
 
     name: str
@@ -104,7 +117,7 @@ class _Record:
     private: bool
     created_at: str
     last_save: _Save | None
-    frozen: tuple[FrozenPath, ...]
+    rules: JsonValue
 
 
 class GitWorkspace:
@@ -121,16 +134,23 @@ class GitWorkspace:
         root: str,
         repos: Mapping[str, GitRepo],
         git: str,
+        uv: str,
         path: str,
         walls: Callable[[CopyWall], Executor],
+        processes: WallProcesses,
     ) -> None:
-        """Keep copies under `root`, running the git at `git` with `path` as PATH."""
+        """Keep copies under `root`, running `git` and `uv` with `path` as PATH.
+
+        `processes` ends what a command left behind a copy's wall.
+        """
         self._root = Path(root)
         self._repos = repos
         self._git_program = git
+        self._uv = uv
         self._path = path
-        self._git = StageGit(git, str(self._root / "home-git"), path)
+        self._git = StageGit(git, str(self._root / "home-git"), path, _SOURCE)
         self._walls = walls
+        self._processes = processes
         self._executors: dict[str, Executor] = {}
 
     async def create(
@@ -145,14 +165,51 @@ class GitWorkspace:
             if isinstance(found, Failure):
                 return found
             if found is not None:
-                if found.state != "ready" or found.request != request:
+                if found.state != "ready":
+                    return _conflict(f"Workspace {workspace_id} was discarded.")
+                if found.request != request:
                     return _conflict(f"Workspace {workspace_id} has another request.")
-                return _with_marks(found)
-            # A folder with no record was never handed out.
+                return self._still_fits(found)
+            # A folder with no record was never handed out. What its
+            # commands left goes first: the new copy's wall has the same
+            # marker and folders, so it would take them in.
+            left = await self._end_left(workspace_id)
+            if left is not None:
+                return left
             removed = self._remove_folders(workspace_id)
             if removed is not None:
                 return removed
             return await self._create(workspace_id, request, now)
+
+    def _still_fits(self, record: _Record) -> WorkspaceHandle | Failure:
+        """Give a record's handle, if its repository's test rules are as they were.
+
+        The frozen set was worked out under the rules the copy was made
+        with. Under other rules it would leave a path unfrozen that the
+        tests now take from the base, or freeze one they no longer do.
+        """
+        repo = self._repos.get(record.request.repo)
+        if repo is None:
+            return _invalid(f"No repository is named {record.request.repo}.")
+        if to_plain(_rules_for(repo, record.request.mode)) != record.rules:
+            return _conflict(
+                f"The test rules of {repo.name} changed after workspace"
+                f" {record.workspace_id} was made. Discard it and start again."
+            )
+        return _with_marks(record)
+
+    def wall_of(self, handle: WorkspaceHandle) -> CopyWall:
+        """Give the wall of a run in the copy a handle names, with its marker.
+
+        Not part of the port: the app builds a run's executor from it, as
+        this adapter builds the executors of its own commands.
+        """
+        return CopyWall(
+            handle.folder,
+            handle.scratch,
+            handle.frozen,
+            self._marker(handle.workspace_id),
+        )
 
     async def diff(self, workspace_id: str, now: str) -> Snapshot | Failure:
         """Save the copy as a snapshot, and give its change from the base."""
@@ -189,6 +246,20 @@ class GitWorkspace:
             record.handle.repo, record.handle.base, record.last_save.commit
         )
 
+    async def base_entries(self, workspace_id: str) -> tuple[TreeEntry, ...] | Failure:
+        """Give the entries of the copy's base tree, less its folders."""
+        record = self._read(workspace_id)
+        if isinstance(record, Failure):
+            return record
+        if record is None:
+            return _unknown(workspace_id)
+        # A discard keeps no branch at the base, so a later gc may take it.
+        if record.state != "ready":
+            return _conflict(f"Workspace {workspace_id} was discarded.")
+        stage = self._stage(record.handle.repo)
+        found = await self._entries(stage, record.handle.base, folders=False)
+        return found if isinstance(found, Failure) else tuple(found)
+
     async def export(
         self, workspace_id: str, commit: str, dest: str, rules: TestRules
     ) -> None | Failure:
@@ -211,17 +282,7 @@ class GitWorkspace:
             return snapshot
         if isinstance(base, Failure):
             return base
-        chosen = _exported(snapshot, base, rules)
-        blobs = await self._blobs(stage, [entry.sha for entry in chosen])
-        if isinstance(blobs, Failure):
-            return blobs
-        try:
-            _write_tree(dest, chosen, blobs)
-        except OSError as error:
-            # The folder is yours, so a full disk or a change made in it
-            # while the export wrote stops it.
-            return _unavailable(f"The export into {dest} stopped: {error.strerror}.")
-        return None
+        return await self._write_entries(stage, _exported(snapshot, base, rules), dest)
 
     async def discard(self, workspace_id: str) -> None | Failure:
         """Remove the copy, its scratch and its branches, and keep the record."""
@@ -233,10 +294,40 @@ class GitWorkspace:
                 return record or _unknown(workspace_id)
             if record.state == "ready":
                 self._write(replace(record, state="discarded"))
+            elif not os.path.lexists(self._marker(workspace_id)):
+                # The wall's marker goes last, once the gc is done and no
+                # process is left, so with no marker there is nothing more
+                # to do. The service asks again for every discarded copy at
+                # each start.
+                return None
             executor = self._executors.pop(workspace_id, None)
             if executor is not None:
                 executor.kill_all()
-            return await self._finish_discard(record)
+            # Before the copy goes, so nothing left behind writes in it as
+            # it is removed. The copy is removed all the same when some may
+            # still run, since its folders move out of the wall's reach.
+            left = await self._end_left(workspace_id)
+            finished = await self._finish_discard(record)
+            if finished is not None:
+                return finished
+            if left is not None:
+                # The wall's files stay, so the next discard, as each start
+                # of the service runs one, ends them again.
+                told = f"Workspace {workspace_id} is discarded, but {left.message}"
+                return replace(left, effect="done", message=told)
+            # Last, so a marker left means a step a kill, a failure or a
+            # process still running cut off.
+            self._remove_wall_files(workspace_id)
+            return None
+
+    async def end_processes(self, workspace_id: str) -> None | Failure:
+        """Kill every process left behind the copy's wall."""
+        if not os.path.lexists(self._marker(workspace_id)):
+            return None
+        # Under the lock, so a discard does not take the wall's files away
+        # while the kills look for the processes by them.
+        async with held(self._lock_of(workspace_id)):
+            return await self._end_left(workspace_id)
 
     async def mark_tainted(self, workspace_id: str) -> None | Failure:
         """Mark the workspace as read by a run that read text from outside."""
@@ -273,25 +364,36 @@ class GitWorkspace:
         repo = self._repos.get(request.repo)
         if repo is None:
             return _invalid(f"No repository is named {request.repo}.")
-        if request.mode != "code" or request.head is not None:
-            return _invalid("A review's workspace cannot be made by this harness yet.")
         async with held(self._stage_lock(repo.name)):
             refreshed = await self._refresh(repo)
         if isinstance(refreshed, Failure):
             return refreshed
-        base = await self._resolve_base(repo, request.base)
-        if isinstance(base, Failure):
-            return base
+        if request.mode == "review":
+            commits = await self._review_commits(workspace_id, request)
+        else:
+            commits = await self._code_commits(repo, request)
+        if isinstance(commits, Failure):
+            return commits
+        base, head = commits
+        rules = _rules_for(repo, request.mode)
         folder, scratch = self._folders(workspace_id)
-        frozen = await self._frozen(repo, base, folder, scratch)
+        frozen = await self._frozen(repo, head, rules, folder, scratch)
         if isinstance(frozen, Failure):
             return frozen
-        made = await self._make_copy(workspace_id, repo, base)
+        # The sync runs a project's build, and a fork's build is never run,
+        # even behind the copy's wall: a review of a fork gets no venv.
+        with_env = repo.rules.env == "uv" and (
+            request.mode == "code" or request.head_is_own
+        )
+        inputs = await self._env_inputs(repo, base) if with_env else None
+        if isinstance(inputs, Failure):
+            return inputs
+        made = await self._make_copy(workspace_id, repo, base, head)
+        if made is None and inputs is not None:
+            stamp = uv_env.stamp_of(inputs)
+            made = await self._make_env(workspace_id, repo, base, head, frozen, stamp)
         if isinstance(made, Failure):
-            # A folder left here shows as unfinished, and the next create
-            # removes it again before it starts.
-            self._remove_folders(workspace_id)
-            return made
+            return await self._undo_create(workspace_id, made)
         handle = WorkspaceHandle(
             workspace_id=workspace_id,
             repo=repo.name,
@@ -299,12 +401,13 @@ class GitWorkspace:
             scratch=scratch,
             branch=_branch(workspace_id),
             base=base,
-            head=base,
+            head=head,
             mode=request.mode,
             pull=request.pull,
             tainted=False,
             private=request.private,
             head_is_own=request.head_is_own,
+            frozen=frozen,
         )
         record = _Record(
             workspace_id,
@@ -315,16 +418,57 @@ class GitWorkspace:
             request.private,
             now,
             None,
-            frozen,
+            to_plain(rules),
         )
         # The record is written last: a copy with no record is never handed out.
         self._write(record)
         return handle
 
+    async def _code_commits(
+        self, repo: GitRepo, request: WorkspaceRequest
+    ) -> tuple[str, str] | Failure:
+        """Give a code copy's base and head: one commit of your branches."""
+        if request.head is not None:
+            return _invalid("A copy in code mode starts at its base, with no head.")
+        base = await self._resolve_base(repo, request.base)
+        return base if isinstance(base, Failure) else (base, base)
+
+    async def _review_commits(
+        self, workspace_id: str, request: WorkspaceRequest
+    ) -> tuple[str, str] | Failure:
+        """Give a review copy's base and head, from the pull request's fetch.
+
+        The head must be the one fetched for this workspace, and the base a
+        commit of the base branch fetched with it, so a review never starts
+        from a commit the remote did not give for it.
+        """
+        stage = self._stage(request.repo)
+        pulled = f"refs/lamplighter/pulls/{workspace_id}"
+        fetched = await self._git.run(stage, ["rev-parse", "-q", "--verify", pulled])
+        if isinstance(fetched, Failure):
+            return fetched
+        head = fetched.out.decode().strip()
+        if fetched.code != 0 or request.head != head:
+            return _invalid("The head is not the pull request's head fetched for it.")
+        base = request.base
+        if base is None or _HEX40.fullmatch(base) is None:
+            return _invalid("A review's base is a commit of the fetched base branch.")
+        remote = f"refs/lamplighter/remote/{workspace_id}"
+        under = await self._git.run(
+            stage, ["merge-base", "--is-ancestor", base, remote]
+        )
+        if isinstance(under, Failure):
+            return under
+        if under.code != 0:
+            return _invalid(
+                f"The base {base} is not a commit of the fetched base branch."
+            )
+        return base, head
+
     async def _refresh(self, repo: GitRepo) -> None | Failure:
         stage = self._stage(repo.name)
         if not os.path.isdir(stage):
-            started = await self._init_stage(stage)
+            started = await make_stage(self._git, stage)
             if started is not None:
                 return started
         fetched = await self._run(
@@ -338,25 +482,6 @@ class GitWorkspace:
             "+refs/remotes/*:refs/source/remotes/*",
         )
         return fetched if isinstance(fetched, Failure) else None
-
-    async def _init_stage(self, stage: str) -> Failure | None:
-        """Make the stage beside its place and move it in, so a kill leaves none."""
-        part = f"{stage}.part"
-        if not remove_tree(part):
-            return _unavailable(f"The folder {part} could not be removed.")
-        started = await self._run(part, "init", "-q", "--bare", part)
-        if isinstance(started, Failure):
-            return started
-        # Only these keys, so nothing git or you add by default is in it.
-        _write_durably(
-            os.path.join(part, "config"),
-            b"[core]\n\trepositoryformatversion = 0\n\tbare = true\n"
-            b"[uploadpack]\n\tallowAnySHA1InWant = true\n"
-            b"[gc]\n\tauto = 0\n",
-        )
-        os.rename(part, stage)
-        _sync_folder(os.path.dirname(stage))
-        return None
 
     async def _resolve_base(self, repo: GitRepo, base: str | None) -> str | Failure:
         stage = self._stage(repo.name)
@@ -397,7 +522,7 @@ class GitWorkspace:
         return named.out.decode().strip()
 
     async def _frozen(
-        self, repo: GitRepo, head: str, folder: str, scratch: str
+        self, repo: GitRepo, head: str, rules: TestRules, folder: str, scratch: str
     ) -> tuple[FrozenPath, ...] | Failure:
         entries = await self._entries(self._stage(repo.name), head, folders=True)
         if isinstance(entries, Failure):
@@ -405,7 +530,7 @@ class GitWorkspace:
         problem = tree_problem(entries)
         if problem is not None:
             return _invalid(problem)
-        frozen = frozen_set(entries, repo.rules, folder, scratch)
+        frozen = frozen_set(entries, rules, folder, scratch)
         if len(frozen) > MOST_FROZEN:
             return _invalid(
                 f"The protected paths hold more than {MOST_FROZEN:,} files."
@@ -413,7 +538,7 @@ class GitWorkspace:
         return frozen
 
     async def _make_copy(
-        self, workspace_id: str, repo: GitRepo, head: str
+        self, workspace_id: str, repo: GitRepo, base: str, head: str
     ) -> None | Failure:
         folder, scratch = self._folders(workspace_id)
         copy_git = os.path.join(folder, ".git")
@@ -432,12 +557,13 @@ class GitWorkspace:
         made = await self._make_scratch(workspace_id, copy_git)
         if isinstance(made, Failure):
             return made
-        # The base's commit and tree, where the save reads them: in the
-        # harness's own git folder, which the agent's wall keeps as it is.
+        # The head's tree, which the save starts from, and the base, its
+        # parent, where the save reads them: in the harness's own git
+        # folder, which the agent's wall keeps as it is.
         save_git = os.path.join(scratch, SAVE_GIT)
         stage = self._stage(repo.name)
         fetched = await self._run(
-            save_git, "fetch", "-q", "--no-tags", "--depth=1", stage, head
+            save_git, "fetch", "-q", "--no-tags", "--depth=1", stage, base, head
         )
         if isinstance(fetched, Failure):
             return fetched
@@ -456,7 +582,7 @@ class GitWorkspace:
         )
         env = {**self._copy_env(scratch), "GIT_DIR": copy_git, "GIT_WORK_TREE": folder}
         ran = await checkout.run(_command(command, folder, env))
-        return _ended(ran, "The copy's checkout")
+        return ended(ran, "The copy's checkout")
 
     async def _make_scratch(self, workspace_id: str, copy_git: str) -> None | Failure:
         _, scratch = self._folders(workspace_id)
@@ -477,6 +603,136 @@ class GitWorkspace:
         )
         Path(self._marker(workspace_id)).touch()
         return None
+
+    # The uv environment.
+
+    async def _env_inputs(
+        self, repo: GitRepo, base: str
+    ) -> dict[str, bytes | None] | Failure:
+        """Give the base's files that decide what a fill fetches, `uv.lock` first.
+
+        Each is a file at the top of the base's tree, or None, and a base
+        with no `uv.lock` is refused.
+        """
+        stage = self._stage(repo.name)
+        args = ["ls-tree", "-z", "--full-tree", base, "--", *uv_env.INPUTS]
+        listed = await self._run(stage, *args)
+        if isinstance(listed, Failure):
+            return listed
+        files = {
+            e.path: e.sha
+            for e in _tree_entries(listed.out)
+            if e.mode in ("100644", "100755")
+        }
+        if uv_env.LOCK not in files:
+            return _invalid("The repository's env is uv and its base has no uv.lock.")
+        blobs = await self._blobs(stage, list(files.values()))
+        if isinstance(blobs, Failure):
+            return blobs
+        return {
+            name: blobs[files[name]] if name in files else None
+            for name in uv_env.INPUTS
+        }
+
+    async def _make_env(
+        self,
+        workspace_id: str,
+        repo: GitRepo,
+        base: str,
+        head: str,
+        frozen: tuple[FrozenPath, ...],
+        stamp: str,
+    ) -> Failure | None:
+        """Sync the copy's venv offline, behind its wall, from a clone of the cache.
+
+        The cache is filled from the base. The sync reads the head's own
+        lock in the copy, behind its wall.
+        """
+        _, scratch = self._folders(workspace_id)
+        cache = str(self._root / "cache" / repo.name)
+        into = os.path.join(scratch, "uv-cache")
+        # Its own lock, so no fill changes the cache while it is copied and
+        # two creates never fill it at once, while saves and discards of the
+        # repository's other copies, which take the stage's lock, go on.
+        async with held(cache_lock(cache)):
+            ready = None
+            if not uv_env.holds(cache, stamp):
+                ready = await self._fill(repo, base, cache, stamp)
+            if ready is None:
+                ready = await clone(cache, into, _SOURCE)
+        if ready is not None:
+            return ready
+        synced = await self._sync(workspace_id, frozen, into)
+        removed = self._set_aside_and_remove(into, f"uv-cache-{workspace_id}")
+        if synced is not None and head != base:
+            # A review's sync builds the pull request's project from its own
+            # files, which may ask for packages the cache filled from the
+            # base lacks, or not build at all: a refill would not help. The
+            # cache is right for the base, so it is kept; the copy goes on
+            # with no venv, and the tests' own sync says they could not run.
+            if not remove_tree(os.path.join(scratch, VENV)):
+                return _unavailable("The copy's venv could not be removed.")
+        elif synced is not None:
+            async with held(cache_lock(cache)):
+                uv_env.forget(cache)
+            return replace(
+                synced, message=f"{synced.message} The cache is filled again next time."
+            )
+        return removed or await self._keep_out_of_saves(repo, head, workspace_id)
+
+    async def _sync(
+        self, workspace_id: str, frozen: tuple[FrozenPath, ...], cache: str
+    ) -> Failure | None:
+        folder, scratch = self._folders(workspace_id)
+        # The sync writes the venv, which every other wall of the copy freezes.
+        venv = FrozenPath("folder", os.path.join(scratch, VENV))
+        sync_wall = self._walls(
+            CopyWall(
+                folder,
+                scratch,
+                tuple(rule for rule in frozen if rule != venv),
+                self._marker(workspace_id),
+            )
+        )
+        command = sync_command(self._uv, folder, cache, self._copy_env(scratch))
+        return ended(await sync_wall.run(command), "The sync of the copy's venv")
+
+    async def _keep_out_of_saves(
+        self, repo: GitRepo, head: str, workspace_id: str
+    ) -> Failure | None:
+        """Leave out of every save what the sync wrote in the copy.
+
+        An editable install by setuptools writes `<name>.egg-info` beside
+        the code. The agent did not write it, so no snapshot holds it. The
+        save's own git folder is frozen, so the agent cannot change the list.
+        """
+        entries = await self._entries(self._stage(repo.name), head, folders=True)
+        if isinstance(entries, Failure):
+            return entries
+        folder, scratch = self._folders(workspace_id)
+        made = uv_env.made_in(folder, (entry.path for entry in entries))
+        info = Path(scratch, SAVE_GIT, "info")
+        info.mkdir(exist_ok=True)
+        (info / "exclude").write_text(uv_env.exclude_lines(made), encoding="utf-8")
+        return None
+
+    async def _fill(
+        self, repo: GitRepo, base: str, cache: str, stamp: str
+    ) -> Failure | None:
+        """Fill the cache from an export of the base, outside every wall."""
+        place = str(self._root / "checks" / f"fill-{repo.name}")
+        if not remove_tree(place):
+            return _unavailable(f"The folder {place} could not be removed.")
+        tree = os.path.join(place, "tree")
+        Path(tree).mkdir(parents=True)
+        entries = await self._entries(self._stage(repo.name), base, folders=False)
+        if isinstance(entries, Failure):
+            return entries
+        written = await self._write_entries(self._stage(repo.name), entries, tree)
+        filled = written or await uv_env.fill(self._uv, tree, cache, stamp, self._path)
+        if not remove_tree(place):
+            return filled or _unavailable(f"The folder {place} could not be removed.")
+        return filled
 
     # Save.
 
@@ -501,11 +757,11 @@ class GitWorkspace:
             "GIT_COMMITTER_NAME": _HARNESS[0],
             "GIT_COMMITTER_EMAIL": _HARNESS[1],
         }
-        argv = ("/bin/bash", "-c", _SAVE_SCRIPT, "save", handle.base, date)
+        argv = ("/bin/bash", "-c", _SAVE_SCRIPT, "save", handle.head, handle.base, date)
         ran = await self._save_wall(record).run(_command(argv, handle.folder, env))
-        ended = _ended(ran, "The save")
-        if ended is not None:
-            return ended
+        failed = ended(ran, "The save")
+        if failed is not None:
+            return failed
         return await self._take_in(record, snap)
 
     async def _take_in(self, record: _Record, snap: str) -> _Save | Failure:
@@ -582,10 +838,11 @@ class GitWorkspace:
         assert not isinstance(raw, Failure) and not isinstance(counts, Failure)
         assert not isinstance(patch, Failure) and not isinstance(tree, Failure)
         changes = _raw_changes(raw.out)
-        sizes = await self._sizes(stage, [sha for _, _, sha in changes])
+        sizes = await self._sizes(stage, [sha for _, _, sha, _ in changes])
         if isinstance(sizes, Failure):
             return sizes
         lines = _numstat(counts.out)
+        ordered = sorted(changes, key=lambda c: c[0].encode())
         files = tuple(
             ChangedFile(
                 path=path,
@@ -594,8 +851,11 @@ class GitWorkspace:
                 removed=lines[path][1],
                 size=0 if status == "deleted" else sizes[sha],
             )
-            for path, status, sha in sorted(changes, key=lambda c: c[0].encode())
+            for path, status, sha, _ in ordered
         )
+        not_plain = await self._not_plain_python(stage, ordered)
+        if isinstance(not_plain, Failure):
+            return not_plain
         text, cut = _cut(patch.out)
         return Snapshot(
             commit=commit,
@@ -606,6 +866,25 @@ class GitWorkspace:
             diff_text=text,
             diff_cut=cut,
             problem=None,
+            not_plain_python=not_plain,
+        )
+
+    async def _not_plain_python(
+        self, stage: str, changes: Sequence[tuple[str, ChangeStatus, str, str]]
+    ) -> tuple[str, ...] | Failure:
+        """Give the Python files added or changed that are links or not plain Python."""
+        python = [
+            (path, sha, mode)
+            for path, status, sha, mode in changes
+            if status != "deleted" and is_python_path(path)
+        ]
+        blobs = await self._blobs(stage, [sha for _, sha, _ in python])
+        if isinstance(blobs, Failure):
+            return blobs
+        return tuple(
+            path
+            for path, sha, mode in python
+            if mode == LINK_MODE or not is_plain_python(blobs[sha])
         )
 
     async def _sizes(self, stage: str, shas: Sequence[str]) -> dict[str, int] | Failure:
@@ -666,6 +945,19 @@ class GitWorkspace:
             for e in entries
         ]
 
+    async def _write_entries(
+        self, stage: str, entries: Sequence[TreeEntry], dest: str
+    ) -> Failure | None:
+        blobs = await self._blobs(stage, [entry.sha for entry in entries])
+        if isinstance(blobs, Failure):
+            return blobs
+        try:
+            _write_tree(dest, entries, blobs)
+        except OSError as error:
+            # A folder of yours can fill the disk, or change while it is written.
+            return _unavailable(f"The export into {dest} stopped: {error.strerror}.")
+        return None
+
     async def _blobs(
         self, stage: str, shas: Sequence[str]
     ) -> dict[str, bytes] | Failure:
@@ -701,14 +993,38 @@ class GitWorkspace:
             )
         if isinstance(deleted, Failure):
             return deleted
-        removed = self._remove_folders(workspace_id)
+        removed = self._remove_copy_folders(workspace_id)
         if removed is not None:
             return removed
         # Git's own grace for loose objects: a save taken in and not yet
-        # named, or a push's commit, must not vanish.
+        # named, or a push's commit, must not vanish. The stage runs no gc
+        # of its own, so this one is the only one.
         async with held(self._stage_lock(repo)):
             cleaned = await self._run(stage, "gc", "--quiet")
-        return cleaned if isinstance(cleaned, Failure) else None
+        if isinstance(cleaned, Failure):
+            return cleaned
+        return None
+
+    async def _undo_create(self, workspace_id: str, made: Failure) -> Failure:
+        """Remove what a create that failed made, once its processes are ended.
+
+        The folders left show as unfinished, and the next create removes
+        them before it starts. While processes may still run, they stay,
+        so that create, and each start of the service, ends them again.
+        """
+        left = await self._end_left(workspace_id)
+        if left is not None:
+            return replace(made, message=f"{made.message} {left.message}")
+        self._remove_folders(workspace_id)
+        return made
+
+    async def _end_left(self, workspace_id: str) -> None | Failure:
+        marker = self._marker(workspace_id)
+        # The marker is made before the wall's first command, so with no
+        # marker no wall was ever up, or a discard took it down.
+        if not os.path.lexists(marker):
+            return None
+        return await self._processes.end(marker)
 
     async def _mark(
         self, workspace_id: str, marked: Callable[[_Record], _Record]
@@ -726,8 +1042,10 @@ class GitWorkspace:
     # Places, records and git.
 
     def _make_folders(self) -> None:
-        for name in ("records", "repos", "copies", "scratch", "walls", "home-git"):
-            (self._root / name).mkdir(parents=True, exist_ok=True)
+        make_root(str(self._root))
+        folders = ("records", "copies", "scratch", "walls", "cache")
+        for name in (*folders, "home-git"):
+            (self._root / name).mkdir(exist_ok=True)
 
     def _folders(self, workspace_id: str) -> tuple[str, str]:
         return (
@@ -739,26 +1057,36 @@ class GitWorkspace:
         return str(self._root / "walls" / workspace_id)
 
     def _stage(self, repo: str) -> str:
-        return str(self._root / "repos" / f"{repo}.git")
+        return stage_path(str(self._root), repo)
 
+    # A workspace's lock is always taken before its stage's, never the other
+    # way, so two writers cannot each hold one and wait for the other.
     def _stage_lock(self, repo: str) -> str:
-        return str(self._root / "repos" / f"{repo}.lock")
+        return stage_lock(str(self._root), repo)
 
     def _lock_of(self, workspace_id: str) -> str:
         return str(self._root / "records" / f"{workspace_id}.lock")
 
     def _remove_folders(self, workspace_id: str) -> Failure | None:
+        removed = self._remove_copy_folders(workspace_id)
+        if removed is None:
+            self._remove_wall_files(workspace_id)
+        return removed
+
+    def _remove_copy_folders(self, workspace_id: str) -> Failure | None:
         for kind, place in zip(
             ("copy", "scratch"), self._folders(workspace_id), strict=True
         ):
             removed = self._set_aside_and_remove(place, f"{kind}-{workspace_id}")
             if removed is not None:
                 return removed
-        # The marker, and the profiles a wall wrote beside it.
-        walls = self._root / "walls"
-        for path in [walls / workspace_id, *walls.glob(f"{workspace_id}.*")]:
-            path.unlink(missing_ok=True)
         return None
+
+    def _remove_wall_files(self, workspace_id: str) -> None:
+        # The profiles a wall wrote beside the marker, then the marker.
+        walls = self._root / "walls"
+        for path in [*walls.glob(f"{workspace_id}.*"), walls / workspace_id]:
+            path.unlink(missing_ok=True)
 
     def _set_aside_and_remove(self, place: str, name: str) -> Failure | None:
         """Move a folder of the copy out of every wall's reach, then remove it.
@@ -791,7 +1119,7 @@ class GitWorkspace:
             wall = CopyWall(
                 handle.folder,
                 handle.scratch,
-                tuple(rule for rule in record.frozen if rule != pack_folder),
+                tuple(rule for rule in handle.frozen if rule != pack_folder),
                 self._marker(record.workspace_id),
             )
             found = self._executors[record.workspace_id] = self._walls(wall)
@@ -806,6 +1134,12 @@ class GitWorkspace:
             "GIT_CONFIG_NOSYSTEM": "1",
             "GIT_CONFIG_GLOBAL": "/dev/null",
             "GIT_TERMINAL_PROMPT": "0",
+            # uv in the copy uses only the venv the sync made, and never
+            # reaches the network or a cache.
+            "UV_PROJECT_ENVIRONMENT": os.path.join(scratch, VENV),
+            "UV_OFFLINE": "1",
+            "UV_NO_CACHE": "1",
+            "UV_PYTHON_DOWNLOADS": "never",
         }
 
     def _read(self, workspace_id: str) -> _Record | None | Failure:
@@ -828,13 +1162,13 @@ class GitWorkspace:
         data = json.dumps(_record_json(record), sort_keys=True).encode()
         # A new file and a rename, each made durable, so a kill leaves the
         # old record or the new one and never half of one.
-        _write_durably(str(part), data)
+        write_durably(str(part), data)
         os.replace(part, path)
-        _sync_folder(str(records))
+        sync_folder(str(records))
 
     async def _run(
         self, git_dir: str, *args: str, stdin: bytes | None = None
-    ) -> GitResult | Failure:
+    ) -> ProcessEnd | Failure:
         """Run the stage's git, and give `unavailable` for a non-zero exit."""
         ran = await self._git.run(git_dir, args, stdin)
         if isinstance(ran, Failure) or ran.code == 0:
@@ -855,39 +1189,6 @@ def _command(argv: Sequence[str], cwd: str, env: Mapping[str, str]) -> Command:
         wall_ms=_SAVE_MS,
         capture_bytes=_CAPTURE,
     )
-
-
-def _ended(ran: ExecResult | Failure, what: str) -> Failure | None:
-    """Give `unavailable` for a command in a copy that did not end with 0."""
-    if isinstance(ran, Failure):
-        return ran
-    if ran.exit_code == 0:
-        return None
-    lines = ran.output.decode("utf-8", "replace").splitlines()[-_LAST_LINES:]
-    how = "ran out of time" if ran.timed_out else f"ended with {ran.exit_code}"
-    return Failure(
-        kind="unavailable",
-        effect="none",
-        message=f"{what} {how}.",
-        source=_SOURCE,
-        detail={"output": "\n".join(lines)},
-    )
-
-
-def _write_durably(path: str, data: bytes) -> None:
-    with open(path, "wb") as written:
-        written.write(data)
-        written.flush()
-        os.fsync(written.fileno())
-
-
-def _sync_folder(path: str) -> None:
-    """Make a rename in the folder durable, so a power cut cannot undo it."""
-    folder = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
-    try:
-        os.fsync(folder)
-    finally:
-        os.close(folder)
 
 
 def _megabytes(size: int) -> int:
@@ -953,13 +1254,14 @@ def _batch(read: bytes) -> dict[str, bytes]:
     return found
 
 
-def _raw_changes(raw: bytes) -> list[tuple[str, ChangeStatus, str]]:
-    """Give each path `diff --raw -z` lists, its status and its new blob."""
+def _raw_changes(raw: bytes) -> list[tuple[str, ChangeStatus, str, str]]:
+    """Give each path `diff --raw -z` lists, its status, its new blob and mode."""
     parts = raw.split(b"\0")
-    changes: list[tuple[str, ChangeStatus, str]] = []
+    changes: list[tuple[str, ChangeStatus, str, str]] = []
     for at in range(0, len(parts) - 1, 2):
         fields = parts[at].decode().lstrip(":").split(" ")
-        changes.append((_text(parts[at + 1]), _STATUS[fields[4][0]], fields[3]))
+        status = _STATUS[fields[4][0]]
+        changes.append((_text(parts[at + 1]), status, fields[3], fields[1]))
     return changes
 
 
@@ -975,6 +1277,11 @@ def _numstat(counts: bytes) -> dict[str, tuple[int | None, int | None]]:
             None if removed == b"-" else int(removed),
         )
     return lines
+
+
+def _rules_for(repo: GitRepo, mode: WorkspaceMode) -> TestRules:
+    """Give the rules a copy is made under: a review's protect nothing."""
+    return review_rules(repo.rules) if mode == "review" else repo.rules
 
 
 def _cut(patch: bytes) -> tuple[str, bool]:
@@ -1081,18 +1388,23 @@ def _unfinished(workspace_id: str) -> WorkspaceInfo:
 
 
 def _record_json(record: _Record) -> dict[str, object]:
+    handle = asdict(record.handle)
+    # The frozen set is kept beside the handle as pairs, which read back as
+    # they were written.
+    del handle["frozen"]
     return {
         "v": _RECORD_VERSION,
         "workspace_id": record.workspace_id,
         "request": asdict(record.request),
-        "handle": asdict(record.handle),
+        "handle": handle,
         "state": record.state,
         "tainted": record.tainted,
         "private": record.private,
         "job": record.request.job,
         "created_at": record.created_at,
         "last_save": None if record.last_save is None else asdict(record.last_save),
-        "frozen": [[rule.how, rule.path] for rule in record.frozen],
+        "frozen": [[rule.how, rule.path] for rule in record.handle.frozen],
+        "rules": record.rules,
     }
 
 
@@ -1100,21 +1412,22 @@ def _record_of(data: dict[str, object]) -> _Record:
     if data["v"] != _RECORD_VERSION or data["state"] not in ("ready", "discarded"):
         raise ValueError("not a record this adapter wrote")
     last = data["last_save"]
+    frozen = tuple(FrozenPath(how, path) for how, path in data["frozen"])  # pyright: ignore
     return _Record(
         workspace_id=str(data["workspace_id"]),
         request=WorkspaceRequest(**data["request"]),  # pyright: ignore
-        handle=WorkspaceHandle(**data["handle"]),  # pyright: ignore
+        handle=WorkspaceHandle(**data["handle"], frozen=frozen),  # pyright: ignore
         state=str(data["state"]),
         tainted=data["tainted"] is True,
         private=data["private"] is True,
         created_at=str(data["created_at"]),
         last_save=None if last is None else _Save(**last),  # pyright: ignore
-        frozen=tuple(FrozenPath(how, path) for how, path in data["frozen"]),  # pyright: ignore
+        rules=data["rules"],  # pyright: ignore
     )
 
 
 def _refused(problem: str) -> Snapshot:
-    return Snapshot(None, None, (), 0, 0, "", False, problem)
+    return Snapshot(None, None, (), 0, 0, "", False, problem, ())
 
 
 def _unknown(workspace_id: str) -> Failure:

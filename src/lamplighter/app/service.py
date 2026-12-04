@@ -8,11 +8,13 @@ import signal
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import timedelta
+from functools import partial
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from lamplighter.adapters.heartbeat_ping import HeartbeatPing
 from lamplighter.adapters.socket_terminal import (
+    DiscardAsk,
     SocketTerminals,
     TerminalConnection,
     UndoAsk,
@@ -28,8 +30,15 @@ from lamplighter.app.chat import (
     listed,
     run_spec,
 )
-from lamplighter.app.child_tools import ChildToolsMap
+from lamplighter.app.child_tools import ChildToolsMap, OpenChild
+from lamplighter.app.children import session_children
+from lamplighter.app.coding_parts import CodingBuild, CopyTooling, CopyToolings
 from lamplighter.app.config import Config, Place
+from lamplighter.app.copies_at_start import (
+    end_left_processes,
+    finish_discards,
+    log_unused,
+)
 from lamplighter.app.health_watch import HealthWatch
 from lamplighter.app.heartbeat_file import last_alive
 from lamplighter.app.heartbeat_watch import HeartbeatWatch
@@ -39,23 +48,35 @@ from lamplighter.app.model_set import ModelSet
 from lamplighter.app.owner import Owner, read_owner, zone_of
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.progress import session_progress_lines
-from lamplighter.app.read_child import read_only_child
 from lamplighter.app.rollout_parts import RolloutParts
 from lamplighter.app.rollout_ticker import RolloutTicker
-from lamplighter.app.safe_mode import SAFE_NOTICE, clear_starts, count_start
+from lamplighter.app.safe_mode import clear_starts, count_start, safe_notice
+from lamplighter.app.service_code_on import RUNS_NOT_READ as COPY_RUNS_NOT_READ
+from lamplighter.app.service_code_on import copy_ask
+from lamplighter.app.service_discard import RUNS_NOT_READ, answer_discard
+from lamplighter.app.service_revision import write_service_revision
 from lamplighter.app.service_status import StatusParts, status_of
 from lamplighter.app.service_undo import answer_undo
 from lamplighter.app.single_instance import lock_store
-from lamplighter.app.terminal_link import LinkParts, TerminalLink
+from lamplighter.app.terminal_link import HOLDERS_UNKNOWN, LinkParts, TerminalLink
 from lamplighter.app.ticker import TickerParts, run_ticker
 from lamplighter.app.tool_folders import make_tool_folders
+from lamplighter.app.visible_results import VisibleResults
+from lamplighter.app.worker_lanes import WorkerLanes, working_sessions
 from lamplighter.core import (
+    CHAT_LANE,
+    CODE_LANE,
     NO_CONFIG,
     ChatIntake,
+    CodingParts,
     ConfigRunParts,
+    CopyDeps,
+    CopyParts,
     DailyCaps,
     Deps,
     JobSessions,
+    Lane,
+    NoCoding,
     OpenQuestions,
     OutOfUse,
     ReadySessions,
@@ -67,6 +88,8 @@ from lamplighter.core import (
     Sender,
     SenderParts,
     SessionChannels,
+    SessionLanes,
+    SessionRoots,
     TraceProjector,
     UndoDeps,
     Worker,
@@ -75,6 +98,7 @@ from lamplighter.core import (
     run_chat_intake,
     run_safe_intake,
     undo_deps,
+    workspaces_text,
 )
 from lamplighter.ports import (
     BlobStore,
@@ -92,6 +116,8 @@ from lamplighter.ports import (
     ToolProvider,
     TraceCursor,
     TraceSink,
+    WorkspaceAsk,
+    WorkspaceHandle,
     rollout_state,
 )
 
@@ -139,7 +165,8 @@ class ServiceParts:
     config's models and tools, once for each config a run takes. `configs`
     holds the stored configs, each built to run where `place` says.
     `job_tools(ledger, zone)` gives the tool that proposes a job, on the
-    store's ledger and your zone, or None when none is set. `open_stores`
+    store's ledger and your zone, or None when none is set. `skill_tools`
+    is the tool that proposes a skill. `open_stores`
     opens the stores once the folder is locked. `telegram_token` is the bot's token
     from the Keychain, or None when it could not be read, and
     `telegram(token, owner)` makes the Telegram channel. `terminals(folder)`
@@ -150,16 +177,21 @@ class ServiceParts:
     read for the config each run starts on, before each step of a run and
     while a run is parked, so a run on a config taken out of use ends.
     `rollout_rule` is the rollout's rule from the checkout, or why it could
-    not be read. `screen_agents` keeps the screen's launchd agents serving
-    the configs in use, at each tick out of safe mode, or is None where
-    there are none. `screen_sweep` sweeps the screen's datasets once a day,
-    at a tick out of safe mode, or is None in a service built without it.
+    not be read. `coding` is what coding sessions are built from, or why
+    there are none.
+    `reader` builds the reader's tools of a config, and gives None for a
+    config with no browser. `screen_agents` keeps the screen's launchd
+    agents serving the configs in use, at each tick out of safe mode, or
+    is None where there are none. `screen_sweep` sweeps the screen's
+    datasets once a day, at a tick out of safe mode, or is None in a
+    service built without it.
     """
 
     models: Callable[[Config], ModelSet]
     tooling: Callable[[Config, BlobStore], Tooling]
     private_tooling: Callable[[Config, BlobStore], Tooling]
     job_tools: Callable[[JobLedger, str | None], ToolProvider]
+    skill_tools: ToolProvider
     clock: Clock
     ids: IdSource
     open_stores: Callable[[Path], ServiceStores | Failure]
@@ -172,10 +204,12 @@ class ServiceParts:
     cursor: TraceCursor
     code_revision: str
     pid: int
+    coding: CodingBuild | NoCoding
     rollout: RolloutLedger
     rollout_rule: RolloutRule | Failure
     configs: ConfigStore
     place: Place
+    reader: Callable[[Config], OpenChild | None]
     screen_agents: Callable[[float], Awaitable[None]] | None = None
     screen_sweep: Callable[[float], Awaitable[None]] | None = None
 
@@ -223,6 +257,9 @@ async def run_service(config: Config, parts: ServiceParts) -> int:
         safe = count_start(folder, parts.clock.now(), parts.pid)
         if isinstance(safe, Failure):
             return _store_failed(safe)
+        written = write_service_revision(folder, parts.code_revision)
+        if written is not None:
+            return _store_failed(written)
         opened = parts.open_stores(folder)
         if isinstance(opened, Failure):
             return _store_failed(opened)
@@ -282,10 +319,24 @@ def _telegram(owner: Owner | None, parts: ServiceParts) -> TelegramChannel | Non
     return parts.telegram(token, owner)
 
 
-def _with_job_tools(tooling: Tooling, jobs: ToolProvider) -> Tooling:
-    # The job tool writes only the store's jobs file, so it needs no wall,
-    # and undo never puts that file back. The undoer stays the tools' own.
-    return replace(tooling, tools=JoinedTools(tooling.tools, jobs))
+def session_toolings(
+    parts: ServiceParts, config: Config, blobs: BlobStore, jobs: ToolProvider
+) -> tuple[Tooling, Tooling]:
+    """Give the tools of an ordinary session and of a private one, on `config`.
+
+    Both may propose a job, with `jobs`. Only an ordinary one may propose a
+    skill, since a candidate's text goes to the bench's hosted model and to
+    the proposer.
+    """
+    ordinary = _with_store_tools(parts.tooling(config, blobs), jobs)
+    private = _with_store_tools(parts.private_tooling(config, blobs), jobs)
+    return _with_store_tools(ordinary, parts.skill_tools), private
+
+
+def _with_store_tools(tooling: Tooling, tools: ToolProvider) -> Tooling:
+    # These tools write only the store, so they need no wall, and undo
+    # never puts back what they wrote. The undoer stays the tools' own.
+    return replace(tooling, tools=JoinedTools(tooling.tools, tools))
 
 
 def _zone(owner: Owner) -> ZoneInfo:
@@ -334,7 +385,10 @@ class _Service:
         self._models = parts.models(config)
         # Every tooling made for a config, whose commands a stop ends.
         self._toolings: list[Tooling] = []
-        # Gives a config's parts, by its id, once the worker is made.
+        # The tools kept in each copy, shown and private, once the workers
+        # are made with coding sessions on. A stop ends their commands too.
+        self._copies: tuple[CopyToolings, CopyToolings] | None = None
+        # Gives a config's parts, by its id, once the workers are made.
         self._config_parts_of: BuiltConfigs[ConfigRunParts] | None = None
         self._up_at = parts.clock.monotonic()
         self._up_since = parts.clock.now()
@@ -347,16 +401,30 @@ class _Service:
         )
         self._job_sessions = JobSessions(opened.jobs)
         self._channels = SessionChannels(stores.log, self._job_sessions)
-        self._ready = ReadySessions()
+        # The queue of each lane: chats and coding sessions run at once.
+        self._readies: tuple[ReadySessions, ReadySessions] = (
+            ReadySessions(),
+            ReadySessions(),
+        )
         self._questions = OpenQuestions()
         self._running = RunningSessions()
         # Made only outside safe mode, where something may run.
-        self._worker: Worker | None = None
-        # The parts an undo uses, made with the worker when its tools have
-        # an undoer. A connection can come before the worker is made, so an
-        # undo waits for it.
+        self._workers: WorkerLanes | None = None
+        # Coding as the workers were made with it, the git checked: a git
+        # that refuses coding sessions refuses a discard too.
+        self._coding: CodingBuild | NoCoding = parts.coding
+        # The parts an undo uses, made with the workers when their tools have
+        # an undoer. A connection can come before the workers are made, so an
+        # undo waits for them.
         self._undo: UndoDeps | None = None
-        self._worker_made = asyncio.Event()
+        self._workers_made = asyncio.Event()
+        # Set once the workers have noted the runs a kill left open, which
+        # hold their copies from before this start. Never set in safe mode.
+        self._open_runs_noted = False
+        # Ready copies no open run held at the start, for the status, or
+        # None from when the step that counts them is begun until it ends.
+        # Safe mode begins none, and says nothing of the copies.
+        self._unused_copies: int | None = 0
         # Made at the start, when it is known whether it is in safe mode.
         self._link: TerminalLink | None = None
         self._safe = False
@@ -385,6 +453,7 @@ class _Service:
                 rule=parts.rollout_rule,
                 tell=self._told_taken,
                 zone=self._zone,
+                instance=self._config.service.instance,
             )
         )
         self._jobs = JobTicker(self._job_parts())
@@ -440,27 +509,108 @@ class _Service:
             ids=self._parts.ids,
             wake_worker=self._wake_worker,
             wake_sender=self._sender.wake.wake,
-            is_working=lambda session_id: self._ready.working == session_id,
+            is_working=lambda session_id: session_id in working_sessions(self._readies),
             status=lambda: self._status(safe, leaves_mac=False),
-            refusing=SAFE_NOTICE if safe else None,
+            refusing=self._safe_notice() if safe else None,
             jobs=self._job_sessions,
             zone=self._zone,
             undo=self._answer_undo,
+            holders=self._holders,
+            discard=self._answer_discard,
+            copy_for=self._copy_for,
+            default_branches=_default_branches(self._parts.coding),
+            instance=self._config.service.instance,
         )
 
+    def _copies_begun(self, workers: WorkerLanes) -> asyncio.Task[None]:
+        self._unused_copies = None
+        return asyncio.ensure_future(self._copies_counted(workers))
+
+    async def _copies_counted(self, workers: WorkerLanes) -> None:
+        # In the coding lane between its turns, as every write in a copy
+        # is, so no turn works in a copy as it goes and the holders are
+        # read as they are then. The rest of the service runs meanwhile.
+        counted = partial(self._copies_at_start, workers)
+        self._unused_copies = await workers.code.between_turns(counted)
+
+    async def _copies_at_start(self, workers: WorkerLanes) -> int | None:
+        # The count of ready copies no open run holds, or None when the
+        # copies could not be read.
+        coding = self._coding
+        if isinstance(coding, NoCoding):
+            return 0
+        for problem in await coding.clear_test_runs():
+            _log.warning("A tests run left by the last service: %s", problem)
+        infos = await coding.workspace.workspaces()
+        if isinstance(infos, Failure):
+            _log.warning("The workspaces could not be read at start: %s", infos.message)
+            return None
+        await end_left_processes(coding.workspace, infos)
+        await finish_discards(coding.workspace, infos)
+        return log_unused(infos, workers.holders())
+
+    def _holders(self) -> dict[str, str] | None:
+        # Each copy an open run holds, with its session, or None while that
+        # is not known: before the open runs are noted, and in safe mode.
+        workers = self._workers
+        if not self._open_runs_noted or workers is None:
+            return None
+        return workers.holders()
+
+    async def _workspaces(self) -> str:
+        coding = self._parts.coding
+        if isinstance(coding, NoCoding):
+            return coding.reason
+        holders = self._holders()
+        if holders is None:
+            return HOLDERS_UNKNOWN
+        infos = await coding.workspace.workspaces()
+        if isinstance(infos, Failure):
+            _log.warning("The workspaces could not be listed: %s", infos.message)
+            return f"The workspaces could not be listed: {infos.message}"
+        return workspaces_text(infos, holders)
+
+    def _safe_notice(self) -> str:
+        return safe_notice(self._config.service.instance)
+
     async def _answer_undo(self, connection: TerminalConnection, ask: UndoAsk) -> None:
-        await self._worker_made.wait()
-        worker, undo = self._worker, self._undo
-        if worker is None:
-            raise ValueError("the worker is made before it is said to be")
+        await self._workers_made.wait()
+        workers, undo = self._workers, self._undo
+        if workers is None:
+            raise ValueError("the workers are made before they are said to be")
         if undo is None:
             await connection.refuse(NO_UNDOER)
             return
-        await answer_undo(connection, ask, worker, undo)
+        await answer_undo(connection, ask, workers, undo)
+
+    async def _answer_discard(
+        self, connection: TerminalConnection, ask: DiscardAsk
+    ) -> None:
+        await self._workers_made.wait()
+        workers, coding = self._workers, self._coding
+        if workers is None:
+            raise ValueError("the workers are made before they are said to be")
+        if isinstance(coding, NoCoding):
+            await connection.refuse(coding.reason)
+            return
+        if not self._open_runs_noted:
+            # A run a kill left open may hold the copy, and is not known yet.
+            await connection.refuse(RUNS_NOT_READ)
+            return
+        await answer_discard(connection, ask, workers, coding.workspace)
+
+    async def _copy_for(self, workspace_id: str, private: bool) -> WorkspaceAsk | str:
+        coding, holders = self._coding, self._holders()
+        if isinstance(coding, NoCoding):
+            return coding.reason
+        if holders is None:
+            # A run a kill left open may hold the copy, and is not known yet.
+            return COPY_RUNS_NOT_READ
+        return await copy_ask(coding.workspace, holders, workspace_id, private)
 
     def _wake_worker(self) -> None:
-        if self._worker is not None:
-            self._worker.wake.wake()
+        if self._workers is not None:
+            self._workers.wake()
 
     def _pick(self, channel: str, session_id: str) -> Channel | None:
         if channel == "telegram":
@@ -475,10 +625,10 @@ class _Service:
             "socket": asyncio.ensure_future(_failure_of(link.until_failed())),
         }
         if self._telegram is not None:
-            await _notice(self._telegram, SAFE_NOTICE)
+            await _notice(self._telegram, self._safe_notice())
             intake = self._intake(self._telegram, True)
             tasks["intake"] = asyncio.ensure_future(
-                run_safe_intake(intake, SAFE_NOTICE)
+                run_safe_intake(intake, self._safe_notice())
             )
         try:
             return await self._until_stopped(tasks)
@@ -486,18 +636,19 @@ class _Service:
             await _cancel(tasks.values(), self._parts.clock)
 
     async def _serving(self, link: TerminalLink, terminals: SocketTerminals) -> int:
-        built = self._built(link)
+        built = self._built(link, await _checked(self._parts.coding))
         if isinstance(built, int):
             return built
-        worker = built
+        workers = built
         # The sender's own first round sends again what a kill cut off: the
         # outbox gives the oldest rows first, so they still go before any new.
-        marked = await worker.mark_unfinished()
+        marked = await workers.mark_unfinished()
         if marked is None:
+            self._open_runs_noted = True
             marked = await self._jobs.begin()
         if marked is not None:
             return _store_failed(marked)
-        tasks = self._tasks(worker, link)
+        tasks = self._tasks(workers, link)
         try:
             ended = await self._until_stopped(tasks)
             if ended != 0:
@@ -511,13 +662,18 @@ class _Service:
             await _cancel(tasks.values(), self._parts.clock)
             await _close_connectors(self._toolings, self._parts.clock)
 
-    def _built(self, link: TerminalLink) -> Worker | int:
-        # The worker, or the exit code when the settings name tool folders
+    def _built(
+        self, link: TerminalLink, coding: CodingBuild | NoCoding
+    ) -> WorkerLanes | int:
+        # The workers, or the exit code when the settings name tool folders
         # the service cannot use.
         refused = make_tool_folders(self._config.tools)
         if refused is not None:
             _log.error("The tools cannot start: %s", refused)
             return EXIT_CRASH
+        self._coding = coding
+        if not isinstance(coding, NoCoding):
+            self._copies = self._copy_toolings(coding)
         first = self._config_parts(self._config, self._models, link)
 
         def build(config: Config) -> ConfigRunParts:
@@ -528,35 +684,104 @@ class _Service:
         self._config_parts_of = built
 
         configs = RunConfigs(self._parts.rollout, built)
-        worker = Worker(
-            WorkerParts(
-                deps=first.deps,
-                run_parts=configs,
-                rehearsal_parts=configs.rehearsal,
-                jobs=self._job_sessions,
-                settled=self._jobs.settled,
-                ready=self._ready,
-                questions=self._questions,
-                channels=self._channels,
-                sender=self._sender,
-                pick=self._pick,
-                zone=self._zone,
+        lanes = SessionLanes(first.deps.log)
+
+        def worker(lane: Lane, ready: ReadySessions) -> Worker:
+            return Worker(
+                WorkerParts(
+                    deps=first.deps,
+                    run_parts=configs,
+                    rehearsal_parts=configs.rehearsal,
+                    jobs=self._job_sessions,
+                    settled=self._jobs.settled,
+                    ready=ready,
+                    questions=self._questions,
+                    channels=self._channels,
+                    sender=self._sender,
+                    pick=self._pick,
+                    zone=self._zone,
+                    coding=_shared(coding),
+                    lane=lane,
+                    lanes=lanes,
+                )
             )
+
+        chat_ready, code_ready = self._readies
+        workers = WorkerLanes(
+            worker(CHAT_LANE, chat_ready), worker(CODE_LANE, code_ready)
         )
-        self._worker = worker
+        self._workers = workers
         # Undo puts back the work folder, which is the place's and not a
         # config's, and makes up for a connector change over the links that
-        # every config shares, so the first config's undoers serve every run.
+        # every config shares, so the first config's undoers serve every run
+        # outside a copy. They refuse a change made in a coding session's
+        # copy, as one in another folder.
         self._undo = undo_deps(first.deps)
-        self._worker_made.set()
-        return worker
+        self._workers_made.set()
+        return workers
+
+    def _copy_toolings(self, coding: CodingBuild) -> tuple[CopyToolings, CopyToolings]:
+        # The shown and the private tools of each copy, with the store's
+        # tools as a session's tools have them, but a review's, so a run in
+        # a copy can call each tool its spec lists: both may propose a job,
+        # and only the shown one a skill.
+        blobs = self._opened.stores.blobs
+        jobs = self._parts.job_tools(self._opened.jobs, self._owner_zone)
+        skills = self._parts.skill_tools
+
+        def with_store(
+            build: Callable[
+                [Config, BlobStore, WorkspaceHandle], CopyTooling | Failure
+            ],
+            tools: Sequence[ToolProvider],
+        ) -> Callable[[Config, WorkspaceHandle], CopyTooling | Failure]:
+            def made(config: Config, handle: WorkspaceHandle) -> CopyTooling | Failure:
+                copy = build(config, blobs, handle)
+                if isinstance(copy, Failure):
+                    return copy
+                if handle.mode == "review":
+                    # A review sets up no job and no skill: it only reads,
+                    # and what it reads, connectors' answers too, shows its
+                    # hidden characters.
+                    shown = VisibleResults(copy.tooling.tools)
+                    return replace(copy, tooling=replace(copy.tooling, tools=shown))
+                tooling = copy.tooling
+                for each in tools:
+                    tooling = _with_store_tools(tooling, each)
+                return replace(copy, tooling=tooling)
+
+            return made
+
+        shown = CopyToolings(with_store(coding.tooling, (jobs, skills)))
+        private = CopyToolings(with_store(coding.private_tooling, (jobs,)))
+        return shown, private
+
+    def _copy_parts(
+        self, config_id: str, config: Config, models: ModelSet, link: TerminalLink
+    ) -> CopyParts | None:
+        # The ports of a run on `config` in a copy, or None with no coding.
+        if self._copies is None:
+            return None
+        shown, private = self._copies
+        # A child of a coding run explores its copy, and reads pages as any
+        # run's child does. A review's spec offers it only the explorer.
+        reader = self._parts.reader(config)
+
+        def ports(copies: CopyToolings, handle: WorkspaceHandle) -> CopyDeps | Failure:
+            tooling = copies.of(config_id, config, handle)
+            if isinstance(tooling, Failure):
+                return tooling
+            deps = self._deps(tooling, models, link, reader)
+            return CopyDeps(deps, tooling.executor.wall())
+
+        return CopyParts(partial(ports, shown), partial(ports, private))
 
     async def _active_local_models(self) -> Mapping[str, HealthCheck] | Failure:
         # A private job's first run takes the active config, so that
         # config's models on this Mac decide whether the job may start.
         built = self._config_parts_of
         if built is None:
-            raise ValueError("a job starts only once the worker is made")
+            raise ValueError("a job starts only once the workers are made")
         rows = await self._parts.rollout.rows()
         if isinstance(rows, Failure):
             return rows
@@ -576,8 +801,7 @@ class _Service:
         parts = self._parts
         stores = self._opened.stores
         jobs = parts.job_tools(self._opened.jobs, self._owner_zone)
-        tooling = _with_job_tools(parts.tooling(config, stores.blobs), jobs)
-        private = _with_job_tools(parts.private_tooling(config, stores.blobs), jobs)
+        tooling, private = session_toolings(parts, config, stores.blobs, jobs)
         self._toolings.extend((tooling, private))
         for each in (tooling, private):
             check_schemas(each.tools)
@@ -606,15 +830,23 @@ class _Service:
         def spec_of_rehearsal(row: OccurrenceRow) -> RunSpec:
             return dataclasses.replace(spec_of_job(row, False), kind="shadow")
 
+        reader = parts.reader(config)
         return ConfigRunParts(
-            deps=self._deps(tooling, models, link),
-            private_deps=self._deps(private, models, link),
+            deps=self._deps(tooling, models, link, reader),
+            private_deps=self._deps(private, models, link, reader),
             spec=specs.__getitem__,
             job_spec=spec_of_job,
             shadow_spec=spec_of_rehearsal,
+            copies=self._copy_parts(chats.portable_config_id, config, models, link),
         )
 
-    def _deps(self, tooling: Tooling, models: ModelSet, link: TerminalLink) -> Deps:
+    def _deps(
+        self,
+        tooling: Tooling,
+        models: ModelSet,
+        link: TerminalLink,
+        reader: OpenChild | None,
+    ) -> Deps:
         parts = self._parts
         stores = self._opened.stores
         return Deps(
@@ -635,20 +867,27 @@ class _Service:
             looks_secret=stores.looks_secret,
             daily_cap=self._caps,
             undoer=tooling.undoer,
-            child_tools=ChildToolsMap(read_only_child(tooling.tools)),
             screen=models.screen,
             compensator=tooling.connectors.compensator,
             out_of_use=OutOfUse(parts.rollout),
+            child_tools=ChildToolsMap(session_children(tooling.tools, reader)),
+            check=tooling.check,
+            jobs=self._opened.jobs,
         )
 
     def _tasks(
-        self, worker: Worker, link: TerminalLink
+        self, workers: WorkerLanes, link: TerminalLink
     ) -> dict[str, asyncio.Task[Failure | None]]:
         parts = self._parts
         projector = TraceProjector(self._opened.stores.log, parts.sink, parts.cursor)
         tasks: dict[str, asyncio.Task[Failure | None]] = {
             "sender": asyncio.ensure_future(self._sender.run()),
-            "worker": asyncio.ensure_future(_failure_of(worker.run())),
+            "chat worker": asyncio.ensure_future(_failure_of(workers.chat.run())),
+            # Begun before the coding lane's worker, so it takes the lane
+            # first: the copies are seen to before any coding turn, as a
+            # turn a kill cut off may wait long on its model.
+            "copies": self._copies_begun(workers),
+            "coding worker": asyncio.ensure_future(_failure_of(workers.code.run())),
             "projector": asyncio.ensure_future(_projecting(projector, parts.clock)),
             "socket": asyncio.ensure_future(_failure_of(link.until_failed())),
         }
@@ -660,24 +899,28 @@ class _Service:
 
     def _intake(self, telegram: TelegramChannel, safe: bool) -> ChatIntake:
         stores = self._opened.stores
-        worker = self._worker
+        workers = self._workers
         routes = RouteDeps(
             outbox=stores.outbox,
             inbox=stores.inbox,
             conversations=self._opened.conversations,
             open_questions=self._questions.for_routing,
-            working_session=(
-                (lambda channel: None) if worker is None else worker.working_session
+            working_for=(
+                (lambda channel: ()) if workers is None else workers.working_for
             ),
         )
         return ChatIntake(
             channel=telegram,
             inbox=stores.inbox,
+            log=stores.log,
             routes=routes,
             running=self._running,
-            wake=(lambda: None) if worker is None else worker.wake.wake,
+            wake=(lambda: None) if workers is None else workers.wake,
             tell=telegram.tell,
             status=lambda: self._status(safe, leaves_mac=True),
+            workspaces=self._workspaces,
+            roots=SessionRoots(stores.log),
+            default_branches=_default_branches(self._parts.coding),
         )
 
     def _ticker_parts(self, safe: bool) -> TickerParts:
@@ -753,7 +996,7 @@ class _Service:
                 clock=self._parts.clock,
                 zone=self._zone,
                 caps=self._caps,
-                ready=self._ready,
+                readies=self._readies,
                 questions=self._questions,
                 sender=self._sender,
                 up_since=self._up_since,
@@ -761,6 +1004,7 @@ class _Service:
                 heartbeat=self._heartbeat,
                 health=self._health,
                 jobs=self._jobs.reading,
+                unused_copies=self._unused_copies,
             ),
             safe,
             leaves_mac,
@@ -826,10 +1070,14 @@ class _Service:
         # No line comes in after this, from Telegram or from a chat.
         await terminals.close()
         # Closing a connection does not end the task that answers it, so
-        # an undo waiting for a turn would begin once the worker ends.
+        # an undo or a discard waiting for a turn would begin once the
+        # workers end.
         if self._link is not None:
-            await self._link.end_undos()
-        await _cancel((tasks["worker"],), clock)
+            await self._link.end_asks_between_turns()
+        # The copies' start step waits for the coding lane, so it ends with
+        # it; a discard it cut off is finished at the next start.
+        workers = (tasks["chat worker"], tasks["coding worker"], tasks["copies"])
+        await _cancel(workers, clock)
         _kill_all(self._toolings)
         self._sender.stop()
         sender = tasks["sender"]
@@ -851,6 +1099,12 @@ def _watched(parts: ServiceParts, first: ModelSet) -> dict[str, HealthCheck]:
     for name, check in models:
         checks["Local model" if len(models) == 1 else f"Local model {name}"] = check
     return checks
+
+
+def _default_branches(coding: CodingBuild | NoCoding) -> Mapping[str, str]:
+    # With coding sessions off, no repository is known, so every review
+    # is refused as one of a repository not in your settings.
+    return coding.default_branches if isinstance(coding, CodingBuild) else {}
 
 
 async def _failure_of(work: Awaitable[Failure]) -> Failure | None:
@@ -890,6 +1144,33 @@ async def _cancel(tasks: Iterable[asyncio.Task[Failure | None]], clock: Clock) -
         _log.warning("%d tasks did not end when cancelled, and are left.", left)
 
 
+def _kill_all(toolings: Iterable[Tooling]) -> None:
+    # An executor's kill ends every command any `run` in this process
+    # started, so this reaches the commands of each copy's tools too.
+    for tooling in toolings:
+        tooling.executor.kill_all()
+
+
+def _shared(coding: CodingBuild | NoCoding) -> CodingParts | NoCoding:
+    # What the coding runs on every config share: a copy's tools are each
+    # config's own, and come with the config's parts.
+    if isinstance(coding, NoCoding):
+        return coding
+    return CodingParts(coding.workspace, coding.rules, coding.limits, coding.review)
+
+
+async def _checked(coding: CodingBuild | NoCoding) -> CodingBuild | NoCoding:
+    # The git is asked once, at the start: one without the fix refuses
+    # every coding session, saying what is wrong with it.
+    if isinstance(coding, NoCoding):
+        return coding
+    problem = await coding.git_problem()
+    if problem is None:
+        return coding
+    _log.error("Coding sessions are refused: %s", problem)
+    return NoCoding(problem)
+
+
 async def _close_connectors(toolings: Sequence[Tooling], clock: Clock) -> None:
     # Every server's session closes at once, at most `CLOSE_BOUND_S`.
     closing = [asyncio.ensure_future(each.connectors.close()) for each in toolings]
@@ -908,8 +1189,3 @@ async def _close_connectors(toolings: Sequence[Tooling], clock: Clock) -> None:
         each.connectors.kill()
     for task in closing:
         task.cancel()
-
-
-def _kill_all(toolings: Iterable[Tooling]) -> None:
-    for tooling in toolings:
-        tooling.executor.kill_all()

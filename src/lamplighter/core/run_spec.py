@@ -9,17 +9,46 @@ from lamplighter.core.memory_settings import MemorySettings
 from lamplighter.core.policy import Rule
 from lamplighter.core.route_table import NamedModel, Route
 from lamplighter.core.screen_settings import ScreenSettings
-from lamplighter.ports import JsonObject
+from lamplighter.ports import (
+    CLAIMS,
+    CLAIMS_CHECK_HASH,
+    CheckRef,
+    FrozenPath,
+    JsonObject,
+    TestRules,
+    WorkspaceAsk,
+    WorkspaceHandle,
+)
 
 type RunKind = Literal["chat", "trial", "shadow"]
 
 
 @dataclass(frozen=True, slots=True)
+class WakePages:
+    """The pages whose change wakes a job, in the order of its file.
+
+    `job_hash` is the hash of the job as its occurrence was claimed. Only
+    a good run of the same job, unedited, gives pages to compare with.
+    """
+
+    urls: tuple[str, ...]
+    job_hash: str
+
+
+# The claim check, named as a check that is a file would be: it has no
+# file, so its hash is the hash of its rules.
+CLAIMS_REF = CheckRef(CLAIMS, CLAIMS_CHECK_HASH)
+
+
+@dataclass(frozen=True, slots=True)
 class RunSettings:
-    """The nine run settings from the settings file.
+    """The ten run settings from the settings file.
 
     The four `max_` values are the run's limits: model calls, seconds of
     model and tool calls, tokens, and millionths of a dollar.
+    `ladder_share_permille` is the share, in thousandths, of the steps and
+    seconds a model below the top of its ladder may use before the run
+    moves up.
     """
 
     system: str
@@ -31,6 +60,7 @@ class RunSettings:
     model_deadline_ms: int
     model_retries: int
     cancel_bound_ms: int
+    ladder_share_permille: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,8 +73,10 @@ class RunSpec:
     limits: model calls, seconds of model and tool calls, tokens, and
     millionths of a dollar. `model_deadline_ms` bounds one model call with
     its retries, and `cancel_bound_ms` is how long a call that is being cut
-    short gets to stop. `wall` is the executor's record of its wall, saved
-    on `run_started` too, because the hash cannot be read back.
+    short gets to stop. `ladder_share_permille` is the share of the steps
+    and seconds left at a choice that a model below the top of its ladder
+    may use before the run moves up. `wall` is the executor's record of its
+    wall, saved on `run_started` too, because the hash cannot be read back.
 
     `models` are the model entries of the settings, each with its profile
     and its prices, and `routes` the rule table, in the order of the file.
@@ -53,9 +85,9 @@ class RunSpec:
     never carried on as one.
 
     `system_texts` are the system texts of the front, in their order: the
-    system prompt, the order of authority, your standing instructions and
-    the skills index. `context` is how each prompt is built and kept inside
-    its model's limit.
+    system prompt, the order of authority, a coding run's text about its
+    copy, your standing instructions and the skills index. `context` is how
+    each prompt is built and kept inside its model's limit.
 
     `portable_config_id` is the id of the stored config's record, which
     names the same behaviour on any machine, without the wall and the
@@ -71,6 +103,14 @@ class RunSpec:
     questions at a chat, or the bench answers them in a trial, or the run
     is a shadow rehearsal of a candidate config, which changes nothing.
 
+    In a coding session, `workspace` is the handle of the copy the run
+    works in, `asked` the ask it was made from, `frozen` the paths of the
+    copy that the file tools may read and not change, and `tests` the
+    repository's test rules. Outside one they are None, None, empty and
+    None. A child of a coding run works in the
+    same copy with the same `frozen` and `tests`, and its `workspace` is
+    None, since only the root saves the copy.
+
     `memory` is the memory settings when memory is on, and None when it is
     off. With it on, a session's first run saves the memory index it gets.
 
@@ -78,11 +118,18 @@ class RunSpec:
     name and its text, each put in place of the code's description in the
     list of tools the model reads.
 
+    `max_record_bytes` is the most one saved record of the store may hold,
+    which a review's reply, grown as its hidden characters are shown, is
+    kept to fit. It is in no config id, as it changes only where such a
+    reply is cut.
+
     `sub_runs` are the kinds of sub-run this run may start, each through
     its tool, at most `max_sub_runs` times, and a sub-run's report is cut
     to `sub_run_output_cap` characters. `sub_run_kind` is the kind of a
     child's run, and None for a run that is no child. `depth` is 0 for a
     run that is no child, and one more than its parent's for a child.
+    `site_names` are the sites a reader may be started with, as the app
+    read them; the core reads no browser settings of its own.
 
     `connector_sets` are the sets of connector tools the run is granted,
     each with its granted tools, by name. A run lists a set's tools only
@@ -93,6 +140,22 @@ class RunSpec:
     `screen` is the screen's settings when the screen is on, and None when
     it is off. With it on, every tainting result is read by the screen
     before a model sees it.
+
+    `check` judges a job's run: the job's own check, with the hash its
+    file had at the claim, or `CLAIMS_REF`. Every other run, a chat's, a
+    trial's and your reply in a job's session, is judged by the claim
+    check whatever the spec says, so a job's script never judges what you
+    asked for yourself.
+
+    `max_repairs` is how many repairs a failed check of a job's run may
+    start: `MAX_REPAIRS` for a job's spec, 0 for every other. Only a run a
+    job's brief or a repair started is ever repaired.
+
+    `wake` is the wake test of a job's run, run before the run starts: its
+    script, with the hash its file had at the claim, or the pages whose
+    change wakes it. It is None for a run with none. It is not in the
+    config id: it decides whether a run starts, and nothing of how a run
+    behaves once it has.
     """
 
     config_id: str
@@ -111,6 +174,7 @@ class RunSpec:
     model_deadline_ms: int
     model_retries: int
     cancel_bound_ms: int
+    ladder_share_permille: int
     wall: JsonObject
     rules: tuple[Rule, ...]
     approval_ms: int
@@ -119,11 +183,20 @@ class RunSpec:
     kind: RunKind
     memory: MemorySettings | None
     tool_descriptions: tuple[tuple[str, str], ...]
+    max_record_bytes: int
+    check: CheckRef
+    max_repairs: int
+    wake: CheckRef | WakePages | None
     sub_runs: tuple[str, ...] = ()
     max_sub_runs: int = 0
     sub_run_output_cap: int = 0
     sub_run_kind: str | None = None
     depth: int = 0
+    workspace: WorkspaceHandle | None = None
+    asked: WorkspaceAsk | None = None
+    frozen: tuple[FrozenPath, ...] = ()
+    tests: TestRules | None = None
+    site_names: tuple[str, ...] = ()
     connector_sets: tuple[GrantedSet, ...] = ()
     preloaded_sets: tuple[str, ...] = ()
     screen: ScreenSettings | None = None

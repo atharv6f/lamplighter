@@ -3,7 +3,7 @@
 import os
 from pathlib import Path
 
-from lamplighter.adapters.git_workspace.wall_files import Unread, read_regular
+from lamplighter.adapters.wall_files import Unread, read_regular
 
 
 def test_a_plain_file_within_the_cap_is_read(tmp_path: Path) -> None:

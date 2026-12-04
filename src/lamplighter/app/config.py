@@ -7,10 +7,18 @@ import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Literal, cast
 
+from lamplighter.adapters.browser import BrowserSettings
 from lamplighter.adapters.builtin_tools import ToolSettings
+from lamplighter.app.browser_settings import (
+    BrowserPlace,
+    check_browser_cap,
+    read_browser,
+    read_browser_place,
+)
 from lamplighter.app.code_revision import REPO_ROOT
+from lamplighter.app.code_settings import CodeSettings, read_code
 from lamplighter.app.hidden_text import hidden_in
 from lamplighter.app.model_settings import (
     ModelEntry,
@@ -23,6 +31,7 @@ from lamplighter.app.model_settings import (
 from lamplighter.app.own_context import OwnContext, own_context
 from lamplighter.app.policy_settings import read_policy
 from lamplighter.app.protected import checked_checkout
+from lamplighter.app.run_offers import offers_of
 from lamplighter.core import (
     DEFAULT_SCREEN,
     SCREEN_HOME,
@@ -37,7 +46,7 @@ from lamplighter.core import (
     check_screen,
     in_protected,
 )
-from lamplighter.ports import from_plain
+from lamplighter.ports import JsonValue, from_plain
 
 # Folders a sync tool may copy while SQLite has the file open, which can
 # damage it. The first two are the folders iCloud's "Desktop and Documents"
@@ -55,6 +64,14 @@ _RECORD_ROOM = 65_536
 # Small letters only: Phoenix reads some words with capitals in an address
 # as one of its own ids, and then never finds the project.
 _PROJECT = re.compile(r"[a-z][a-z0-9_-]{0,63}")
+# The service's instances: yours, and the trial that tests run on. A free
+# name would need rules against the names of the other launchd agents, for
+# a use nobody has.
+type Instance = Literal["main", "trial"]
+INSTANCES: tuple[Instance, ...] = ("main", "trial")
+# How you call the trial's commands, from any folder: its settings are in
+# the service clone it shares with yours.
+_TRIAL_COMMAND = "lamplighter --config ~/lamplighter-service/trial.toml"
 _RANGES = {
     "shell_max_seconds": (1, 3_600),
     "output_cap_chars": (26_000, 200_000),
@@ -122,13 +139,17 @@ class CheckSettings:
 
 @dataclass(frozen=True, slots=True)
 class ServiceSettings:
-    """What bounds the service in one UTC day: dollars on model calls, and runs.
+    """What bounds the service in one UTC day, and which instance it is.
 
-    Neither is part of the config id: they bound the service, not a run.
+    The caps are dollars on model calls, and runs. `instance` is `main`,
+    yours, or `trial`, a second service with its own store, bot and launchd
+    agent, for tests on this Mac. None of the three is part of the config
+    id: they bound where and how much the service runs, not what a run does.
     """
 
     daily_dollars: float
     daily_runs: int
+    instance: Instance = "main"
 
 
 @dataclass(frozen=True, slots=True)
@@ -164,6 +185,12 @@ class Config:
 
     `stored_as` is the id of the stored config this was built from, and
     None for one read from the settings file and your own folder.
+    `browser` is the browser's section, or None for a settings file with
+    none, which offers no page reader.
+
+    `code` is where coding runs and the repositories it may copy, None
+    when the settings have no `[code]`. Like `checks`, it is a place
+    setting and not part of a stored config.
     """
 
     models: tuple[ModelEntry, ...]
@@ -181,7 +208,9 @@ class Config:
     checks: CheckSettings
     service: ServiceSettings
     stored_as: str | None
+    browser: BrowserSettings | None
     sub_runs: SubRunSettings
+    code: CodeSettings | None
     screen: ScreenSettings = DEFAULT_SCREEN
 
     @property
@@ -208,9 +237,10 @@ def load_config(path: Path) -> Config:
     setting, a run or tool setting out of its range, a trace setting that
     is empty or badly formed, a folder that is not allowed, a model or
     route that breaks a rule of the table, a context or memory setting out
-    of its range, an own folder whose files break a rule of `own_context`, or a
-    policy section `read_policy` refuses. A wrong settings file is a
-    mistake to fix before anything runs.
+    of its range, an own folder whose files break a rule of `own_context`, a
+    policy section `read_policy` refuses, or a browser section that
+    `read_browser` refuses or whose result cap is over the tools' cap. A
+    wrong settings file is a mistake to fix before anything runs.
     """
     plain = _settings_plain(path)
     if "model" in plain or "prices" in plain:
@@ -225,9 +255,13 @@ def load_config(path: Path) -> Config:
     if "policy" not in plain:
         raise ValueError("policy: the section is missing")
     policy = read_policy(plain.pop("policy"))
+    browser = _browser_of(plain.pop("browser", None))
     # The loop's limits are read by `loop try` alone, from this file, and
     # are no part of how a run behaves.
     plain.pop("loop", None)
+    code_table = plain.pop("code", None)
+    if "service" in plain:
+        plain["service"] = with_instance(plain["service"])
     sections = from_plain(_Sections, plain)
     check_run(sections.run)
     check_table(models, routes, sections.run.model_max_output)
@@ -240,6 +274,8 @@ def load_config(path: Path) -> Config:
         sections.store, dir=str(store_folder(sections.store.dir, home))
     )
     tools = tool_settings(sections.tools, home)
+    if browser is not None:
+        check_browser_cap(browser, tools.output_cap_chars)
     context = context_settings(sections.context, home)
     checks = CheckSettings(
         str(_tool_folder("checks.scratch_dir", sections.checks.scratch_dir, home))
@@ -247,12 +283,19 @@ def load_config(path: Path) -> Config:
     settings_dir = str(path.resolve().parent)
     checkout = str(checked_checkout(REPO_ROOT))
     check_across(store, tools, context, checks, (settings_dir, checkout))
+    apart = _code_apart(store.dir, tools.work_dir, tools.scratch_dir, checks)
+    code = read_code(code_table, home, apart, _code_protected(settings_dir, checkout))
     on_ladders = {name for route in routes for name in route.models}
     profiles = {
         entry.name: entry.profile for entry in models if entry.name in on_ladders
     }
     own = own_context(
-        profiles, sections.run, tools, context, sections.memory, sections.sub_runs
+        profiles,
+        sections.run,
+        tools,
+        context,
+        sections.memory,
+        offers_of(sections.sub_runs, browser),
     )
     return Config(
         models,
@@ -270,9 +313,15 @@ def load_config(path: Path) -> Config:
         checks,
         sections.service,
         None,
+        browser,
         sections.sub_runs,
+        code,
         screen,
     )
+
+
+def _browser_of(table: object) -> BrowserSettings | None:
+    return None if table is None else read_browser(table)
 
 
 @dataclass(frozen=True, slots=True)
@@ -282,9 +331,11 @@ class Place:
     `servers` says where each local model's server is, by the model's
     name. `work_dir`, `scratch_dir` and `shell_path` are the tools' place,
     and `own_dir` your own folder, each filled in as `load_config` fills
-    it. `checks` and `service` are as in `Config`: neither is part of a
-    stored config. `settings_dir` and `checkout` are as in `Config`.
-    `screen_server_dir` is the folder of the screen server's program.
+    it. `checks`, `service` and `code` are as in `Config`: none is part
+    of a stored config. `settings_dir` and `checkout` are as in `Config`.
+    `browser` is where the browser's programs are, or None for a settings
+    file with no browser. `screen_server_dir` is the folder of the screen
+    server's program.
     """
 
     store: StoreSettings
@@ -298,6 +349,8 @@ class Place:
     service: ServiceSettings
     settings_dir: str
     checkout: str
+    code: CodeSettings | None
+    browser: BrowserPlace | None
     screen_server_dir: str = DEFAULT_SCREEN.server_dir
 
 
@@ -306,7 +359,8 @@ def read_place(path: Path) -> Place:
 
     Raises ValueError as `load_config` does for the store, the traces, the
     local servers, the tool folders, the command PATH, your own folder's
-    path, the checks' scratch folder and the service's daily caps.
+    path, the checks' scratch folder, the service's daily caps, `[code]`
+    and where the browser's programs are.
     The tables that say how a run behaves are your draft and are not
     read, so a draft whose behaviour does not load stops no run of the
     config in use. A hidden character anywhere in the file still stops
@@ -333,22 +387,31 @@ def read_place(path: Path) -> Place:
     checks_dir = _tool_folder(
         "checks.scratch_dir", _place_text(plain, "checks", "scratch_dir"), home
     )
-    service = from_plain(ServiceSettings, plain.get("service"))
+    service = from_plain(ServiceSettings, with_instance(plain.get("service")))
     check_service(service)
     servers = read_server_places(plain.get("models"))
     check_screen_ports(servers)
+    store = dataclasses.replace(store, dir=str(store_folder(store.dir, home)))
+    checks = CheckSettings(str(checks_dir))
+    apart = _code_apart(store.dir, str(work_dir), str(scratch_dir), checks)
+    settings_dir = str(path.resolve().parent)
+    checkout = str(checked_checkout(REPO_ROOT))
     return Place(
-        store=dataclasses.replace(store, dir=str(store_folder(store.dir, home))),
+        store=store,
         traces=traces,
         servers=servers,
         work_dir=str(work_dir),
         scratch_dir=str(scratch_dir),
         shell_path=shell_path,
         own_dir=str(own_dir),
-        checks=CheckSettings(str(checks_dir)),
+        checks=checks,
         service=service,
-        settings_dir=str(path.resolve().parent),
-        checkout=str(checked_checkout(REPO_ROOT)),
+        settings_dir=settings_dir,
+        checkout=checkout,
+        code=read_code(
+            plain.get("code"), home, apart, _code_protected(settings_dir, checkout)
+        ),
+        browser=_browser_place_of(plain.get("browser")),
         screen_server_dir=_screen_server_dir(plain.get("screen")),
     )
 
@@ -413,6 +476,10 @@ def _screen_server_dir(table: object) -> str:
     return folder
 
 
+def _browser_place_of(table: object) -> BrowserPlace | None:
+    return None if table is None else read_browser_place(table)
+
+
 def _settings_plain(path: Path) -> dict[str, Any]:
     with path.open("rb") as file:
         plain: dict[str, Any] = tomllib.load(file)
@@ -448,6 +515,11 @@ def check_run(run: RunSettings) -> None:
             raise ValueError(f"{name} must be at least 1, not {value}")
     if run.model_retries < 0:
         raise ValueError(f"run.model_retries must not be negative: {run.model_retries}")
+    if not 1 <= run.ladder_share_permille <= 1_000:
+        raise ValueError(
+            "run.ladder_share_permille must be from 1 to 1,000, not"
+            f" {run.ladder_share_permille}"
+        )
 
 
 def check_service(service: ServiceSettings) -> None:
@@ -461,6 +533,29 @@ def check_service(service: ServiceSettings) -> None:
         raise ValueError(
             f"service.daily_runs must be from 1 to 10,000, not {service.daily_runs}"
         )
+
+
+def with_instance(service: JsonValue) -> JsonValue:
+    """Give the `[service]` table with its instance, `main` when it is not given.
+
+    Raises ValueError for an instance that is neither `main` nor `trial`.
+    Anything else in the table is left for `from_plain` to judge.
+    """
+    if not isinstance(service, dict):
+        return service
+    instance = service.get("instance", "main")
+    if instance not in INSTANCES:
+        raise ValueError("[service] instance must be main or trial.")
+    return {**service, "instance": instance}
+
+
+def command_of(instance: Instance) -> str:
+    """Give how you call an instance's commands, for a line that says what to type.
+
+    A line that named only `lamplighter` would act on your instance, so
+    the trial's lines name its settings.
+    """
+    return "lamplighter" if instance == "main" else _TRIAL_COMMAND
 
 
 def check_traces(traces: TraceSettings) -> None:
@@ -604,6 +699,23 @@ def check_across(
             f"store.max_record_bytes must be at least {least}: 8 times"
             " tools.output_cap_chars, and 65,536"
         )
+
+
+def _code_apart(
+    store_dir: str, work_dir: str, scratch_dir: str, checks: CheckSettings
+) -> dict[str, str]:
+    # A command of a run may write in a tool folder or a check's, so no
+    # copy or source may lie in one, and none of them in `code.dir`.
+    return {
+        "store.dir": store_dir,
+        "tools.work_dir": work_dir,
+        "tools.scratch_dir": scratch_dir,
+        "checks.scratch_dir": checks.scratch_dir,
+    }
+
+
+def _code_protected(settings_dir: str, checkout: str) -> dict[str, str]:
+    return {"the settings file's folder": settings_dir, "the checkout": checkout}
 
 
 def _check_protected(folders: dict[str, Path], protected: tuple[str, str]) -> None:

@@ -1,6 +1,6 @@
 """The tools of each sub-run's child in this process, built once and let go once."""
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 
 from lamplighter.ports import ChildStart, Failure, ToolProvider
@@ -15,6 +15,27 @@ class OpenedChild:
 
 
 type OpenChild = Callable[[ChildStart], Awaitable[OpenedChild | Failure]]
+
+
+def by_kind(builders: Mapping[str, OpenChild]) -> OpenChild:
+    """Give the builder that builds each child's tools with its kind's builder.
+
+    A kind with no builder here, such as a reader in a process with no
+    browser, gets a failure, and its parent's call says so.
+    """
+
+    async def open_child(start: ChildStart) -> OpenedChild | Failure:
+        builder = builders.get(start.kind)
+        if builder is None:
+            return Failure(
+                kind="unavailable",
+                effect="none",
+                message=f"No tools for a {start.kind} sub-run are built here.",
+                source="child_tools",
+            )
+        return await builder(start)
+
+    return open_child
 
 
 class ChildToolsMap:
@@ -47,3 +68,8 @@ class ChildToolsMap:
         opened = self._open.pop(child_session_id, None)
         if opened is not None:
             await opened.close()
+
+    async def close_all(self) -> None:
+        """Let go of every child's tools this process still holds."""
+        for child_session_id in list(self._open):
+            await self.close(child_session_id)

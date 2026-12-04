@@ -4,6 +4,7 @@ import asyncio
 import dataclasses
 import json
 
+from lamplighter.adapters import MadeUpWorld
 from lamplighter.core import TurnEnd
 from lamplighter.core.approval_step import Waiting
 from lamplighter.core.child_spec import child_spec
@@ -21,6 +22,7 @@ from lamplighter.ports import (
     SUB_RUN_CHANNEL,
     Event,
     Failure,
+    FrozenPath,
     Inbound,
     Sender,
     event_id_for,
@@ -29,12 +31,14 @@ from lamplighter.ports import (
 )
 from tests.loop_kit import Loop, in_memory, stop_now
 from tests.model_by_request import ModelByRequest
-from tests.run_history import SESSION, inbound
+from tests.run_history import SESSION
 from tests.sub_run_kit import (
     ANSWER,
     CHILD_TURNS,
     PARENT_SPEC,
     PARENT_TURNS,
+    POSTED,
+    POSTING_CHILD_TURNS,
     REPORT,
     TASK,
     Children,
@@ -43,6 +47,7 @@ from tests.sub_run_kit import (
     deps_with,
     of_type,
     parent_loop,
+    posting_tools,
     reads,
     says,
     turn,
@@ -79,7 +84,9 @@ async def _a_reader_reports_to_its_parent_and_sends_nothing_itself() -> None:
         "max_tokens": 600_000,
         "max_micro_dollars": 600_000,
         "depth": 1,
+        "settings": {"site": None},
     }
+    assert [start.settings for start in children.opened] == [{"site": None}]
     (result,) = results
     assert result.cause == intent.event_id
     assert json.loads(str(result.payload["text"])) == {
@@ -244,6 +251,8 @@ async def _tools_that_cannot_be_built_answer_the_call_and_use_up_the_brief() -> 
     assert await loop.pending() == ()
     native_id = event_id_for(SESSION, intent.seq)
     assert await loop.inbox.session_of(SUB_RUN_CHANNEL, native_id) == SESSION
+    # The brief is the parent's, so it is used up with nothing said.
+    assert [out.kind for out in await loop.due()] == ["reply"]
 
 
 def test_a_stop_for_the_parent_stops_the_child_and_then_the_parent() -> None:
@@ -277,15 +286,11 @@ def test_a_childs_question_is_its_parents_wait_and_its_answer_goes_to_the_child(
 
 
 async def _a_childs_question_is_its_parents_wait_and_its_answer_goes_to_it() -> None:
-    # Your own message is outside text here, so the parent is tainted: its
-    # call is asked, and the child starts tainted, so its outward read asks.
-    loop = parent_loop()
-    outside = dataclasses.replace(inbound("m1", "Forwarded: the lamp."), outside=True)
-    assert not isinstance(await loop.inbox.accept(outside), Failure)
-    deps = deps_with(loop, Children())
-    waited = await turn(deps)
-    assert isinstance(waited, Waiting) and waited.question.session_id == SESSION
-    await _say_yes(loop, SESSION, "y1")
+    # The child reads a page, which taints it, then asks before it posts.
+    loop = parent_loop(child=POSTING_CHILD_TURNS)
+    await ask(loop)
+    world = MadeUpWorld()
+    deps = deps_with(loop, Children(tools=posting_tools(world, loop.clock)))
     waited = await turn(deps)
     assert isinstance(waited, Waiting)
     _, intent, _ = await _started_and_reported(loop)
@@ -300,9 +305,11 @@ async def _a_childs_question_is_its_parents_wait_and_its_answer_goes_to_it() -> 
     await _say_yes(loop, SESSION, "y2")
     still = await turn(deps)
     assert isinstance(still, Waiting) and still.question.session_id == child
+    assert world.posted == []
     await _say_yes(loop, child, "y3")
     ended = await turn(deps)
     assert isinstance(ended, TurnEnd) and ended.reason == "done"
+    assert world.posted == [(POSTED["to"], POSTED["text"])]
     # The parent takes the yes it was sent as a message, once the child is done.
     assert await loop.pending() == ()
 
@@ -336,6 +343,11 @@ def test_a_child_spec_is_the_same_for_the_same_parent_and_brief() -> None:
     assert child_spec(changed, brief).config_id != first.config_id
     longer = dataclasses.replace(brief, max_seconds=101)
     assert child_spec(PARENT_SPEC, longer).config_id != first.config_id
+    signed_in = dataclasses.replace(brief, settings={"site": "shop"})
+    assert child_spec(PARENT_SPEC, signed_in).config_id != first.config_id
+    frozen = (FrozenPath("file", "/made-up/copy/tests/test_notes.py"),)
+    coding = dataclasses.replace(PARENT_SPEC, frozen=frozen)
+    assert child_spec(coding, brief).frozen == frozen
 
 
 def test_a_child_has_no_memory_even_when_its_parent_does() -> None:
@@ -362,6 +374,7 @@ def _brief() -> SubRunBrief:
                 "max_tokens": 1000,
                 "max_micro_dollars": 50,
                 "depth": 1,
+                "settings": {"site": None},
             }
         },
     )

@@ -16,6 +16,7 @@ from lamplighter.adapters.in_memory import (
     InMemoryJobLedger,
     InMemoryRolloutLedger,
 )
+from lamplighter.app.config import Instance
 from lamplighter.app.rollout_notices import (
     code_changed_notice,
     shadow_notice,
@@ -139,6 +140,7 @@ class Rollout:
         *rows: RolloutRow,
         revision: str = REVISION,
         rule: RolloutRule | Failure | None = None,
+        instance: Instance = "main",
     ) -> None:
         self.ledger = Ledger(*rows)
         self.jobs = InMemoryJobLedger()
@@ -161,6 +163,7 @@ class Rollout:
                 rule=the_rule() if rule is None else rule,
                 tell=self.tell,
                 zone=ZONE,
+                instance=instance,
             )
         )
         # The failure of the next sends to Telegram, one each, which are
@@ -236,12 +239,20 @@ def test_a_candidate_whose_gate_ran_on_other_code_is_taken_off_and_you_are_told(
         why="code_changed",
     )
     assert SECOND in rollout_state(rollout.rows()).out_of_use
-    assert rollout.told == [code_changed_notice(SECOND)]
+    assert rollout.told == [code_changed_notice(SECOND, "main")]
     assert rollout.told[0] == (
         f"Candidate {SECOND[:8]} was taken off your jobs: the code changed since"
         f" its gate. Nothing else changed. lamplighter loop try {SECOND[:8]} runs"
         " the gate on the new code."
     )
+
+
+def test_the_trial_s_notice_names_the_trial_s_command() -> None:
+    rollout = Rollout(
+        *past_the_gate(), shadow(SECOND), revision=OTHER_REVISION, instance="trial"
+    )
+    assert run(rollout.ticker.tick()) is None
+    assert rollout.told == [code_changed_notice(SECOND, "trial")]
 
 
 def test_with_no_candidate_in_rollout_a_tick_does_nothing() -> None:

@@ -3,7 +3,12 @@
 import dataclasses
 
 from lamplighter.core import harness_texts
-from lamplighter.core.context_build import room_of
+from lamplighter.core.context_build import (
+    built_under,
+    room_of,
+    summary_share,
+    summary_words,
+)
 from lamplighter.core.context_plan import (
     Compact,
     PlanInput,
@@ -111,12 +116,12 @@ def test_with_no_place_above_the_cut_the_request_is_too_large() -> None:
 
 def test_a_message_in_the_middle_of_a_run_is_never_a_place_for_a_cut() -> None:
     history = History().start("Look.")
-    # One step, then a long message of yours inside the run: the only place
-    # above the first message is the step's reply, below the message.
-    reply = step(history, "Seen.")
+    # Steps, then a long message of yours inside the run: the newest place
+    # is the last step's reply, below the message, and never the message.
+    replies = [step(history, "r" * 500) for _ in range(14)]
     history.said("w" * 20_000, "m2")
-    plan = plan_context(history.events, given(window=40_000))
-    assert isinstance(plan, Compact) and plan.cut == reply
+    plan = plan_context(history.events, given(limit=13_000, window=40_000))
+    assert isinstance(plan, Compact) and plan.cut == replies[-1]
 
 
 def test_a_trim_that_leaves_too_much_gives_way_to_a_compaction() -> None:
@@ -126,10 +131,14 @@ def test_a_trim_that_leaves_too_much_gives_way_to_a_compaction() -> None:
     plan = plan_context(history.events, given())
     assert isinstance(plan, Compact)
     assert plan.cut in places
-    room = room_of(FRONT, CONTEXT, LIMIT)
-    assert plan.max_output == min(CONTEXT.summary_max_output, room // 8, 1_000)
-    last = plan.request.messages[-1].parts[-1]
-    assert last == TextPart(harness_texts.SUMMARY_INSTRUCTION)
+    # The step's own allowance, which the window holds: a model that
+    # reasons spends part of it before the summary's text.
+    assert plan.max_output == 1_000
+    words = summary_words(FRONT, CONTEXT, LIMIT)
+    assert plan.request.messages[-1].parts[-2:] == (
+        TextPart(harness_texts.summary_length(words)),
+        TextPart(harness_texts.SUMMARY_INSTRUCTION),
+    )
 
 
 def test_a_trim_must_bring_the_request_to_the_after_mark_not_just_the_limit() -> None:
@@ -154,11 +163,17 @@ def test_the_recent_part_is_measured_without_the_reasoning_it_will_lose() -> Non
     for n in range(4):
         step(history, f"{n}" * 1_800)
     thought = ReasoningPart("t" * 1_800, "made-up", {})
+    under = built_under(FRONT, CONTEXT, LIMIT)
     places: list[int] = []
     for _ in range(3):
         made = call(f"call_{len(history.events)}")
-        history.request()
-        places.append(history.reply(thought, made, reason="tool_calls").seq)
+        history.step = (history.step or 0) + 1
+        asked = history.add("model_request", {"deadline_ms": 1, "built_under": under})
+        reply = history.reply(thought, made, reason="tool_calls")
+        # The reply answers a request built under the plan's own hash, so
+        # the step's request sends its reasoning.
+        history.events[-1] = dataclasses.replace(reply, cause=asked.event_id)
+        places.append(reply.seq)
         history.ran(made, "Seen.")
     plan = plan_context(history.events, given())
     # With their reasoning the three steps are over the share; without it,
@@ -222,6 +237,11 @@ def test_a_summary_request_that_fits_only_in_its_shortest_form() -> None:
     assert "0" * 3_000 not in said
     assert "8" * 3_000 in said
     assert plan.request.estimate + plan.max_output <= 12_000
+    # The call gets what the window leaves, up to the step's own, and that
+    # holds at least the summary's share.
+    assert plan.max_output == min(1_000, 12_000 - plan.request.estimate)
+    share = summary_share(FRONT, CONTEXT, LIMIT)
+    assert plan.max_output >= min(share, 1_000)
 
 
 def test_a_refusal_as_too_large_forces_one_compaction_whatever_the_estimate() -> None:
@@ -316,9 +336,9 @@ def test_with_a_summary_in_force_the_last_form_carries_that_summary_alone() -> N
     plan = plan_context(history.events, given(window=12_000))
     assert isinstance(plan, Compact)
     shown = [p for m in plan.request.messages for p in m.parts]
-    assert len(shown) == 2
+    assert len(shown) == 3
     assert isinstance(shown[0], TextPart) and "Looked once." in shown[0].text
-    assert shown[1] == TextPart(harness_texts.SUMMARY_INSTRUCTION)
+    assert shown[2] == TextPart(harness_texts.SUMMARY_INSTRUCTION)
 
 
 def test_the_summary_request_shows_the_results_whole_when_that_fits() -> None:
@@ -332,3 +352,67 @@ def test_the_summary_request_shows_the_results_whole_when_that_fits() -> None:
     assert [text for text in results(plan) if len(text) == 1_800] == [
         f"{n}" * 1_800 for n in range(3)
     ]
+
+
+def many_at_once(history: History, count: int, size: int) -> int:
+    """Add a step whose one reply makes `count` calls, each with a result of `size`."""
+    made = [call(f"call_{len(history.events)}_{n}") for n in range(count)]
+    history.request()
+    reply = history.reply(TextPart("Reading them all."), *made, reason="tool_calls")
+    for n, each in enumerate(made):
+        history.ran(each, f"{n % 10}" * size)
+    return reply.seq
+
+
+def test_the_results_of_one_reply_share_one_results_room() -> None:
+    history = History().start("Look.")
+    step(history, "Seen.")
+    # Twelve results of 900 characters: each fits a result's share alone,
+    # and all twelve are far over the limit together.
+    many_at_once(history, 12, 900)
+    plan = plan_context(history.events, given())
+    assert isinstance(plan, Send), plan
+    room = room_of(FRONT, CONTEXT, LIMIT)
+    share_bytes = room * CONTEXT.result_permille // 1_000 * 2
+    shown = results(plan)[-12:]
+    assert all(text != f"{n % 10}" * 900 for n, text in enumerate(shown))
+    assert sum(len(text) for text in shown) <= share_bytes + 12 * 200
+
+
+def test_a_reply_with_one_call_keeps_the_whole_results_share() -> None:
+    history = History().start("Look.")
+    room = room_of(FRONT, CONTEXT, LIMIT)
+    fits = room * CONTEXT.result_permille // 1_000 * 2 - 10
+    step(history, "r" * fits)
+    plan = plan_context(history.events, given())
+    assert isinstance(plan, Send)
+    assert results(plan)[-1] == "r" * fits
+
+
+def test_no_summary_is_asked_for_when_what_stays_cannot_fit_beside_it() -> None:
+    history = History().start("Look.")
+    for _ in range(30):
+        step(history, "r" * 500)
+    # The newest step's own text, kept word for word, is over the limit.
+    history.request()
+    history.reply(TextPart("w" * 9_000), call("call_last"), reason="tool_calls")
+    history.ran(call("call_last"), "Seen.")
+    plan = plan_context(history.events, given())
+    assert isinstance(plan, TooLarge), plan
+
+
+def test_small_results_of_a_reply_leave_their_room_to_a_large_one() -> None:
+    history = History().start("Look.")
+    room = room_of(FRONT, CONTEXT, LIMIT)
+    share_bytes = room * CONTEXT.result_permille // 1_000 * 2
+    made = [call(f"call_{n}") for n in range(4)]
+    history.request()
+    history.reply(TextPart("Reading them all."), *made, reason="tool_calls")
+    for each in made[:3]:
+        history.ran(each, "small")
+    # Under a quarter each, this one would be cut. The small ones use
+    # little, so it keeps what they leave and stays whole.
+    history.ran(made[3], "L" * (share_bytes - 200))
+    plan = plan_context(history.events, given())
+    assert isinstance(plan, Send), plan
+    assert results(plan)[-4:] == ["small"] * 3 + ["L" * (share_bytes - 200)]

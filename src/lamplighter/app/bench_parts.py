@@ -14,7 +14,7 @@ from lamplighter.app.bench_settings import BenchSettings, read_rule
 from lamplighter.app.code_revision import UNKNOWN, code_revision
 from lamplighter.app.config import Config, load_config, read_place
 from lamplighter.app.config_record import config_from_record, record_of
-from lamplighter.app.task_files import ignored_task_files, task_files
+from lamplighter.app.task_files import TaskSet, ignored_task_files, task_files
 from lamplighter.app.task_set_view import TaskSetView, task_set_view
 from lamplighter.bench import GateRule
 from lamplighter.core import ScreenSettings
@@ -73,6 +73,9 @@ class BenchParts:
     process's user id and group id, which a command in a task's container
     runs as. `screen_fault` gives why a side's screen could not be served
     on a port, and `serve_screen` serves it while its run set runs.
+    `sweep` removes what readers of ended trials left, for a config with a
+    browser, before a job of its trials starts, and says on the stream it
+    is given what it could not remove.
     """
 
     jobs: BenchJobs
@@ -90,6 +93,7 @@ class BenchParts:
     user: tuple[int, int]
     screen_fault: Callable[[int, ScreenSettings], str | None]
     serve_screen: ServeScreen
+    sweep: Callable[[Config, TextIO], Awaitable[None]]
     out: TextIO
     errors: TextIO
 
@@ -131,15 +135,15 @@ class LoadedSettings:
         return self.path if self.record is None else self.record
 
 
-def task_view(root: Path) -> TaskSetView | Failure:
-    """Read the checkout's task files and give what they hold, faults and all."""
-    files = task_files(root)
+def task_view(root: Path, task_set: TaskSet) -> TaskSetView | Failure:
+    """Read one task set's files in the checkout and give what they hold, faults too."""
+    files = task_files(root, task_set)
     if isinstance(files, Failure):
         return files
-    ignored = ignored_task_files(root)
+    ignored = ignored_task_files(root, task_set)
     if isinstance(ignored, Failure):
         return ignored
-    return task_set_view(files, ignored)
+    return task_set_view(files, ignored, task_set)
 
 
 def loaded(parts: BenchParts, path: Path) -> LoadedSettings | str:

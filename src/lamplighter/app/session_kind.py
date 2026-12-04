@@ -1,0 +1,40 @@
+"""Whether a session is a coding session, and whether its next run is private."""
+
+from dataclasses import dataclass
+
+from lamplighter.core import asked_workspace, session_is_private
+from lamplighter.ports import EventLog, Failure, Inbox
+
+
+@dataclass(frozen=True)
+class SessionKind:
+    """What a chat that attaches to a session must know of it.
+
+    `coding` says its first run, or the line that will start it, asks for
+    a copy. `private` says its runs are private, or its next one will be.
+    """
+
+    coding: bool
+    private: bool
+
+
+async def session_kind(
+    log: EventLog, inbox: Inbox, session_id: str
+) -> SessionKind | Failure:
+    """Read a session's kind from its events and its own lines not yet routed.
+
+    The lines are read first: routing saves a run's first event before it
+    takes the line out of the inbox, so a line gone by then is in the
+    events read after, and none is missed.
+    """
+    pending = await inbox.pending()
+    if isinstance(pending, Failure):
+        return pending
+    rows = [row for row in pending if row.inbound.conversation == session_id]
+    events = await log.read(session_id, 0)
+    if isinstance(events, Failure):
+        return events
+    return SessionKind(
+        coding=asked_workspace(events, rows) is not None,
+        private=session_is_private(events) or any(row.inbound.private for row in rows),
+    )

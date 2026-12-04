@@ -4,7 +4,9 @@ No clock, no store, no network and no random number: the same events,
 front, settings, model and limit always give the same request, byte for
 byte. The history is rebuilt by the transcript's rules, with the reductions in
 force on top: the summary message, the stubs of a trim, the cut of a
-result too large for its share, and no reasoning before a reduction.
+result too large for its share, and a reply's reasoning only in a request
+that starts with the whole of the one it answered, since the provider
+signs reasoning with what came before it.
 """
 
 import hashlib
@@ -18,6 +20,7 @@ from lamplighter.core.cache_hints import hints_for
 from lamplighter.core.context_settings import ContextSettings
 from lamplighter.core.event_types import (
     EFFECTS_UNDONE,
+    MODEL_REQUEST,
     MODEL_RESPONSE,
     READ_VERSION,
     TOOL_RESULT,
@@ -25,9 +28,17 @@ from lamplighter.core.event_types import (
 from lamplighter.core.pinned import pinned_text
 from lamplighter.core.prompt_front import Front
 from lamplighter.core.reductions import Reductions, reductions_in_force
+from lamplighter.core.repair_context import RepairShown
 from lamplighter.core.reply import Reply
-from lamplighter.core.reply_shape import as_sent_back, is_empty, is_whole, tool_calls
+from lamplighter.core.reply_shape import (
+    as_sent_back,
+    is_cut,
+    is_empty,
+    is_whole,
+    tool_calls,
+)
 from lamplighter.core.result_fit import fit
+from lamplighter.core.result_share import result_levels
 from lamplighter.core.route_table import NamedModel
 from lamplighter.core.screen_note import hit_results, with_screen_note
 from lamplighter.core.token_estimate import (
@@ -58,6 +69,7 @@ from lamplighter.ports import (
     ToolResultPart,
     from_stored,
     output_id,
+    to_plain,
 )
 
 _SOURCE = "context_build"
@@ -88,6 +100,7 @@ class Built:
     """
 
     front: Front
+    built_under: str
     messages: tuple[Message, ...]
     cache_hints: tuple[CacheHint, ...]
     size_bytes: int
@@ -118,13 +131,15 @@ class HistoryRules:
     than `stub_over` characters, is not an unknown outcome and does not
     answer `load_skill`; with `stub_over` None every such result is stubbed.
     With `cut_yours` a message of yours over a result's share is cut as a
-    result is.
+    result is. `repair` is what a repair run is shown of the attempt it
+    repairs, or None for any other run.
     """
 
     reductions: Reductions
     start: int
     stub_over: int | None = STUB_OVER_CHARS
     cut_yours: bool = False
+    repair: RepairShown | None = None
 
 
 def rules_in_force(events: Sequence[Event]) -> HistoryRules:
@@ -137,6 +152,34 @@ def room_of(front: Front, context: ContextSettings, limit: int) -> int:
     """Give what the history may hold: the limit less the front at the fixed rate."""
     fixed = fixed_rate(context.estimate_bytes_per_token)
     return limit - tokens_at(fixed, front_bytes(front.tools, front.system))
+
+
+def built_under(front: Front, context: ContextSettings, limit: int) -> str:
+    """Give a hash of what the history is shown under, saved on each request.
+
+    The front, the settings and the limit decide every cut, stub and
+    pinned text of the messages. The provider signs a reply's reasoning
+    with all that came before it, so the builder sends that reasoning back
+    only under the same hash.
+    """
+    shown = {"front": to_plain(front), "context": to_plain(context), "limit": limit}
+    plain = json.dumps(shown, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(plain.encode("utf-8")).hexdigest()
+
+
+def summary_share(front: Front, context: ContextSettings, limit: int) -> int:
+    """Give the tokens a summary may take: an eighth of the room, or the cap."""
+    return min(context.summary_max_output, room_of(front, context, limit) // 8)
+
+
+def summary_words(front: Front, context: ContextSettings, limit: int) -> int:
+    """Give the words a summary is asked to stay under.
+
+    The share is counted at the fixed rate and eight bytes a word, which
+    most text is under, so a summary that keeps to them stays inside it.
+    """
+    share = summary_share(front, context, limit)
+    return share * context.estimate_bytes_per_token // 8
 
 
 def build_request(
@@ -168,20 +211,14 @@ def build_with(
     rules: HistoryRules,
 ) -> Built | Failure:
     """Give the request with the history shown by `rules`, as `build_request` does."""
-    walk = _Walk(events, events, front, context, limit, rules)
+    under = built_under(front, context, limit)
+    extends_after = _extends_after(events, under, rules)
+    walk = _Walk(events, events, front, context, limit, rules, extends_after)
     failed = walk.run()
     if failed is not None:
         return failed
-    # A step's request extends every step's request since the newest
-    # reduction it is built with. With a summary in force, a new run's
-    # messages join the pinned part and may push older ones out of it, so
-    # then it extends only the requests of its own run.
-    extends_after = rules.reductions.newest
-    if rules.reductions.summary is not None:
-        extends_after = max(extends_after, _newest_run_start(events))
-    return _built(
-        events, front, context, model, walk, tuple(walk.messages), extends_after
-    )
+    messages = tuple(walk.messages)
+    return _built(events, front, under, context, model, walk, messages, extends_after)
 
 
 def summary_request(
@@ -195,34 +232,61 @@ def summary_request(
 ) -> Built | Failure:
     """Give the request for a summary of the history below `cut`, shown by `rules`.
 
-    `SUMMARY_INSTRUCTION` ends it: one more text of the last message when
+    The line that asks for at most `summary_words` words, then
+    `SUMMARY_INSTRUCTION`, end it: two more texts of the last message when
     that is on the user side, and one more user message after a reply.
     """
     below = [event for event in events if event.seq < cut]
-    walk = _Walk(below, events, front, context, limit, rules)
+    under = built_under(front, context, limit)
+    extends_after = _extends_after(events, under, rules)
+    if rules != rules_in_force(events):
+        # A shorter form changes the history the replies below the cut
+        # answered, so none of them keeps its reasoning.
+        extends_after = max(extends_after, cut)
+    walk = _Walk(below, events, front, context, limit, rules, extends_after)
     failed = walk.run()
     if failed is not None:
         return failed
     messages = walk.messages
-    instruction = TextPart(harness_texts.SUMMARY_INSTRUCTION)
+    words = summary_words(front, context, limit)
+    asked = (
+        TextPart(harness_texts.summary_length(words)),
+        TextPart(harness_texts.SUMMARY_INSTRUCTION),
+    )
     if messages and messages[-1].role == "user":
         last = messages[-1]
-        messages[-1] = Message("user", (*last.parts, instruction))
+        messages[-1] = Message("user", (*last.parts, *asked))
     else:
-        messages.append(Message("user", (instruction,)))
+        messages.append(Message("user", asked))
     # The anchor is read from the whole log, as for the step's request. A
     # summary request extends no request, so only the session's rate is read.
-    return _built(events, front, context, model, walk, tuple(messages), None)
+    return _built(events, front, under, context, model, walk, tuple(messages), None)
 
 
-def _newest_run_start(events: Sequence[Event]) -> int:
-    starts = (event.seq for event in reversed(events) if event.type == RUN_STARTED)
-    return next(starts, 0)
+def _extends_after(events: Sequence[Event], under: str, rules: HistoryRules) -> int:
+    # A step's request extends every step's request since the newest
+    # reduction it is built with. With a summary in force, the pinned part
+    # keeps every message of yours in the open run and may leave out
+    # those of the runs before it, so a new run changes what the older replies
+    # answered: then it extends only the requests of its own run. And it
+    # extends no request built under another hash, or saved before the
+    # hash was.
+    after = rules.reductions.newest
+    if rules.reductions.summary is not None:
+        starts = (e.seq for e in reversed(events) if e.type == RUN_STARTED)
+        after = max(after, next(starts, 0))
+    other = (
+        event.seq
+        for event in reversed(events)
+        if event.type == MODEL_REQUEST and event.payload.get("built_under") != under
+    )
+    return max(after, next(other, 0))
 
 
 def _built(
     events: Sequence[Event],
     front: Front,
+    under: str,
     context: ContextSettings,
     model: NamedModel,
     walk: "_Walk",
@@ -235,6 +299,7 @@ def _built(
     fixed = fixed_rate(context.estimate_bytes_per_token)
     return Built(
         front=front,
+        built_under=under,
         messages=messages,
         cache_hints=hints,
         size_bytes=size,
@@ -258,8 +323,15 @@ class _Walk:
         context: ContextSettings,
         limit: int,
         rules: HistoryRules,
+        extends_after: int,
     ) -> None:
         self.events = events
+        # A reply keeps its reasoning only when the request it answered was
+        # saved after this seq.
+        self.extends_after = extends_after
+        self.asked_at = {
+            event.event_id: event.seq for event in whole if event.type == MODEL_REQUEST
+        }
         # The pinned part reads the whole log, so a summary request shows
         # the summary message as the step's request does.
         self.whole = whole
@@ -268,6 +340,10 @@ class _Walk:
         self.fixed = fixed_rate(context.estimate_bytes_per_token)
         self.room = room_of(front, context, limit)
         self.cap_tokens = self.room * context.result_permille // 1_000
+        self.levels = result_levels(events, self.fixed, self.cap_tokens)
+        # What each result of the newest whole reply may keep. Set at each
+        # whole reply, from the levels of all its results together.
+        self.result_cap = self.cap_tokens
         self.messages: list[Message] = []
         self.results: list[Part] = []
         self.texts: list[Part] = []
@@ -322,6 +398,11 @@ class _Walk:
             )
         most = self.room * self.context.pinned_user_permille // 1_000
         pinned = pinned_text(self.whole, found.cut, most, self.fixed)
+        repair = self.rules.repair
+        if repair is not None:
+            # The evidence stays in every request of the repair, after any
+            # compaction, so the model never loses what it must fix.
+            pinned = f"{pinned}\n{repair.evidence}" if pinned else repair.evidence
         text = f"{harness_texts.SUMMARY_NOTE}\n<summary>\n{summary}\n</summary>"
         return f"{text}\n{pinned}" if pinned else text
 
@@ -332,7 +413,7 @@ class _Walk:
         added: list[Part] = []
         place = False
         if event.type == USER_MESSAGE:
-            added.append(TextPart(self._yours(event)))
+            added.extend(self._message(event))
             place = self.after_start and not self.open
         elif event.type == TOOL_RESULT:
             added.append(self._result(event))
@@ -360,17 +441,29 @@ class _Walk:
             if self.open:
                 raise ValueError("a reply follows a call with no result")
             self.open = [(call.id, call.name) for call in tool_calls(reply)]
+            self.result_cap = self.levels.get(event.seq, self.cap_tokens)
             self._close_user_side()
             message = as_sent_back(reply.message)
-            if event.seq < self.rules.reductions.newest:
+            # A reply whose request is not in the log answered something
+            # unknown, so it goes back with no reasoning.
+            asked_at = self.asked_at.get(event.cause or "", 0)
+            if asked_at <= self.extends_after:
                 kept = (p for p in message.parts if not isinstance(p, ReasoningPart))
                 message = Message(message.role, tuple(kept))
             self.messages.append(message)
+            if is_cut(reply):
+                # The model is asked again after a cut, so it is told why.
+                self.texts.append(TextPart(harness_texts.CUT_REPLY_NOTE))
             return list(message.parts), True
         if is_empty(reply):
             # The empty reply is never sent back, so its note joins the user
             # message that the empty reply answered.
-            note = TextPart(harness_texts.EMPTY_REPLY_NOTE)
+            text = (
+                harness_texts.CUT_REPLY_NOTE
+                if is_cut(reply)
+                else harness_texts.EMPTY_REPLY_NOTE
+            )
+            note = TextPart(text)
             self.texts.append(note)
             return [note], False
         return [], False
@@ -394,7 +487,7 @@ class _Walk:
             text = harness_texts.stub(name, len(part.text), output_id(named.handle))
             return replace(part, text=text)
         tainted = event.payload.get("tainted") is True
-        text = self._within_share(part.text, tainted)
+        text = self._within_share(part.text, tainted, self.result_cap)
         if event.seq in self.hits:
             # After the wrapper, the repeat warning and any cut. A stub has
             # none, since the text it is about is not in the prompt.
@@ -408,20 +501,29 @@ class _Walk:
         unsettled = event.payload.get("harness") in harness_texts.UNSETTLED_REASONS
         return len(text) > over and not unsettled and name != _LOAD_SKILL
 
+    def _message(self, event: Event) -> list[Part]:
+        # A repair's first message is followed by what it is told of the
+        # attempt it repairs, on the same side, before the model's turn.
+        parts: list[Part] = [TextPart(self._yours(event))]
+        repair = self.rules.repair
+        if repair is not None and event.seq == repair.first_message:
+            parts.append(TextPart(repair.check_message))
+        return parts
+
     def _yours(self, event: Event) -> str:
         text = shown_text(event.payload)
         if not self.rules.cut_yours:
             return text
-        return self._within_share(text, is_outside(event.payload))
+        return self._within_share(text, is_outside(event.payload), self.cap_tokens)
 
-    def _within_share(self, text: str, wrapped: bool) -> str:
+    def _within_share(self, text: str, wrapped: bool, cap_tokens: int) -> str:
         # The cap is at the fixed rate and the text's own bytes per
         # character, so the same text is cut at the same place at every step.
         size = len(text.encode("utf-8"))
-        if tokens_at(self.fixed, size) <= self.cap_tokens:
+        if tokens_at(self.fixed, size) <= cap_tokens:
             return text
         inner, wrapper, warned = _unwrapped(text) if wrapped else (text, None, "")
-        cap_bytes = self.cap_tokens * self.context.estimate_bytes_per_token
+        cap_bytes = cap_tokens * self.context.estimate_bytes_per_token
         inner_size = max(1, len(inner.encode("utf-8")))
         cut = fit(inner, max(0, cap_bytes * len(inner) // inner_size - _NOTE_CHARS))
         if cut is None:

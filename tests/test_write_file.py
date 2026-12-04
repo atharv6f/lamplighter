@@ -4,6 +4,8 @@ import asyncio
 import os
 import stat
 import threading
+from collections.abc import Callable
+from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -382,6 +384,38 @@ def test_check_cannot_tell_while_the_write_is_at_work_and_a_cancel_waits_for_it(
     assert during is None
     assert result == done("Wrote 4 bytes to a.txt.")
     assert after is True
+
+
+class _JobsInPlace(ThreadPoolExecutor):
+    # Runs each job at once on the loop's thread, so its future is done
+    # before the loop turns again, as the service table's processes do.
+
+    def submit[**P, T](
+        self, fn: Callable[P, T], /, *args: P.args, **kwargs: P.kwargs
+    ) -> Future[T]:
+        ran: Future[T] = Future()
+        ran.set_result(fn(*args, **kwargs))
+        return ran
+
+
+def test_a_change_is_no_longer_at_work_once_its_apply_returns(work: Path) -> None:
+    # A process killed right after the apply must leave nothing listed for
+    # the next one, which checks the file to settle the change.
+    (work / "a.txt").write_text("one\n")
+    tools = tools_on(work)
+    arguments = {"path": "a.txt", "content": "two\n"}
+    plan = planned(tools, "write_file", **arguments)
+    assert plan.probe is not None
+    probe = plan.probe
+
+    async def scene() -> tuple[bool, bool | None]:
+        asyncio.get_running_loop().set_default_executor(_JobsInPlace())
+        await tools.apply("write_file", arguments, plan)
+        # No await between the two, so no callback of the loop runs.
+        writing = tools.is_writing()
+        return writing, await tools.check(probe)
+
+    assert asyncio.run(scene()) == (False, True)
 
 
 def test_a_second_change_to_a_file_is_refused_while_the_first_is_at_work(

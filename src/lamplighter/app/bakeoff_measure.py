@@ -58,7 +58,8 @@ class MeasureParts:
 
     `http` gives a new client for the bake-off's own requests. `footprint`
     gives a reader of the footprint of the process that listens on
-    127.0.0.1 at a port, or the Failure of finding none. `pressure` reads
+    127.0.0.1 at a port and every process under it, or the Failure of
+    finding none. `pressure` reads
     the Mac's memory pressure level. `keep_awake` keeps the Mac awake until
     the function it gives is called.
     """
@@ -106,6 +107,7 @@ class CandidateNotes:
 async def run(parts: MeasureParts, settings: Path, model: str, notes: Path) -> int:
     """Measure the candidate the entry names, and write its row, or nothing."""
     bakeoff = parts.bakeoff
+    revision = bakeoff.bench.revision()
     found = await ready(bakeoff, settings, model)
     if isinstance(found, Failure):
         return bakeoff.refuse(found.message)
@@ -122,7 +124,7 @@ async def run(parts: MeasureParts, settings: Path, model: str, notes: Path) -> i
         hard=written.hard,
         criteria=to_plain(measures),
     )
-    answer = await append_step(bakeoff, bakeoff.bench.ids.new_id(), body)
+    answer = await append_step(bakeoff, bakeoff.bench.ids.new_id(), body, revision)
     if answer is not None:
         return bakeoff.refuse(answer.message)
     usable = measures.usable_replies

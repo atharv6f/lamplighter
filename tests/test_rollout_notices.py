@@ -1,10 +1,13 @@
-"""The rollout's notices take their numbers from the rule file."""
+"""The rollout's notices: the rule file's numbers, the instance's commands."""
 
 import dataclasses
+from datetime import datetime
 
 from lamplighter.app.rollout_notices import (
+    code_changed_notice,
     ready_notice,
     share_notice,
+    wait_notice,
     withdrawn_notice,
 )
 from lamplighter.ports import ReportWhy
@@ -15,9 +18,26 @@ SHOWN = SECOND[:8]
 
 
 def test_a_ready_candidate_is_named_with_the_commands_to_promote_it() -> None:
-    assert ready_notice(SECOND) == (
+    assert ready_notice(SECOND, "main") == (
         f"Candidate {SHOWN} is ready. At the Mac: lamplighter loop show {SHOWN},"
         f" then lamplighter loop promote {SHOWN}."
+    )
+
+
+def test_the_trial_s_notices_name_the_trial_s_commands() -> None:
+    # Typed as said, a plain `lamplighter` would act on your own service.
+    trial = "lamplighter --config ~/lamplighter-service/trial.toml"
+    assert ready_notice(SECOND, "trial") == (
+        f"Candidate {SHOWN} is ready. At the Mac: {trial} loop show {SHOWN},"
+        f" then {trial} loop promote {SHOWN}."
+    )
+    assert code_changed_notice(SECOND, "trial").endswith(
+        f" {trial} loop try {SHOWN} runs the gate on the new code."
+    )
+    at = datetime(2026, 12, 1, 9, 30)
+    assert wait_notice(SECOND, at, "trial") == (
+        f"Candidate {SHOWN} will be promoted at 09:30 on 2026-12-01 unless you"
+        f" type {trial} loop withdraw at the Mac."
     )
 
 

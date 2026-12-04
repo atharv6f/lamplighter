@@ -14,9 +14,9 @@ The agent loop and a terminal chat are built. The loop asks the model, runs the 
 
 Seven tools are built in. `read_file`, `write_file` and `edit_file` work on files in one folder, the work folder. `search_files` searches it, `shell` runs one command line in it, `web_fetch` reads a page from a public web address, and `read_output` reads the rest of a result that was too long to give whole. A change to a file goes through the action ledger, so after a kill the agent checks whether it happened and never makes it twice. Commands run inside macOS's sandbox: they can write only in the work folder and a scratch folder, cannot read your home folder or the store, and have no network.
 
-Each run picks its model from a rule table in the settings. A model can be a frontier model on Anthropic's API or one served on this Mac, on 127.0.0.1, through the chat completions shape. A run starts on the first model of its route's ladder that is up and fits, and moves up when that model struggles. A private chat uses only models on this Mac and never the frontier. A bake-off picks the server and model to run on this Mac, by a rule written before any candidate is measured.
+Each run picks its model from a rule table in the settings. A model can be a frontier model on Anthropic's API or one served on this Mac, on 127.0.0.1, through the chat completions shape. A run starts on the first model of its route's ladder that is up and fits, and moves up when that model struggles, or once it has used its share of the steps or seconds the run had left when it was chosen (`run.ladder_share_permille`). A private chat uses only models on this Mac and never the frontier. A bake-off picks the server and model to run on this Mac, by a rule written before any candidate is measured.
 
-A service runs all day under launchd. It answers you on Telegram and in terminal chats, one session at a time, runs scheduled jobs from a file, and stops itself in safe mode when it keeps crashing. A question that cannot be undone, or that sets up a job, needs a code typed on the phone, not a press.
+A service runs all day under launchd. It answers you on Telegram and in terminal chats, one chat at a time beside one coding session, runs scheduled jobs from a file, and stops itself in safe mode when it keeps crashing. A question that cannot be undone, or that sets up a job, needs a code typed on the phone, not a press.
 
 A bench measures the harness. Each task runs in a Docker container with no network, the agent's commands run in that container, and a check in a second container grades what the agent left. A gate compares two configs on the same tasks with an exact paired test and a rule fixed before any trial, and every plan, run set and decision goes into a ledger that only grows.
 
@@ -66,7 +66,7 @@ uv run lamplighter chat --session SESSION  # carry on a session
 uv run lamplighter chat --private          # a session that stays on this Mac
 ```
 
-`--private` makes the session private from then on: its runs use only models on this Mac, and `web_fetch` is off. If none is answering, the run ends at once and says that nothing was sent off this Mac. Settings with no model on this Mac cannot run a private session.
+`--private` makes the session private from then on: its runs use only models on this Mac, and `web_fetch` is off. A coding session that is not private cannot be made private, since its run would mark its copy private for good, with every session that works in it. If none is answering, the run ends at once and says that nothing was sent off this Mac. Settings with no model on this Mac cannot run a private session.
 
 Each line you type is one message. One line is printed before each model call and each tool call, then the reply. Type `stop`, or press Ctrl-C, to stop a run. A second Ctrl-C during the same run leaves at once with exit code 130, and the next start carries on from what is saved. Ctrl-C or Ctrl-D at the prompt leaves.
 
@@ -76,7 +76,7 @@ The tools work in `~/lamplighter-work`, and commands get a home folder and a tem
 
 ## The service
 
-The service runs all day under launchd. It takes your messages from Telegram and from terminal chats, runs one session at a time, and runs the jobs in `jobs.toml` at their times. How it behaves, and what to do when it goes wrong, is in [docs/service.md](docs/service.md).
+The service runs all day under launchd. It takes your messages from Telegram and from terminal chats, runs one chat at a time beside one coding session, and runs the jobs in `jobs.toml` at their times. How it behaves, and what to do when it goes wrong, is in [docs/service.md](docs/service.md).
 
 It must run from a clone outside `~/Documents`, `~/Desktop` and `~/Downloads`, which macOS guards from programs that launchd starts:
 
@@ -111,9 +111,30 @@ uv run lamplighter service resume     # leave safe mode, and restart
 uv run lamplighter service uninstall  # stop the agents and remove them
 ```
 
-A terminal chat attaches to the running service, so `lamplighter chat` works the same with the service up. `[service]` in `lamplighter.toml` caps each UTC day's spend and runs. The log is `~/Library/Logs/Lamplighter/service.log`.
+A terminal chat attaches to the running service, so `lamplighter chat` works the same with the service up. `lamplighter code <repo>` starts a coding chat on a new session, through the service only: the first line you type is the task, worked on in a copy of the repository named `<repo>` in your code settings. `--base REF` starts the copy at that branch, or at a full commit id on one of your branches, and `--private` keeps the session on this Mac. When the repository's settings name a `remote`, the agent can push its copy with `push_branch`: one commit on the copy's base with the agent's message and your `[code] author`, to the branch `lamplighter/<copy id>` on that remote and no other. It asks you first, showing the changed paths and the start of the diff, and refuses a base that holds commits the remote does not have, which git would push too. It signs in with a GitHub token of its own: make a fine-grained token with Contents read and write on your repositories and nothing else, and store it with `security add-generic-password -U -s lamplighter -a github_git -w`. A private session cannot push. With the service down it is refused, and so is `lamplighter chat --session` on a coding session. `lamplighter review <repo> <number>` starts a review of that pull request on a new session, through the service only, with no line of yours needed: against the repository's default branch, or the branch `--base BRANCH` names. A repository not in your code settings is refused at once, and one with no remote or no GitHub name when the review starts. `lamplighter code list` lists each copy: its id, repository, state, base and tip, when it was made, whether it is tainted or private, and the session whose open run holds it. It only reads, and asks the service only which runs hold a copy. `lamplighter code diff <id>` shows the change of a copy's newest save from its base, or why that save did not go through, each character you could not see written as its code point, and only reads the copy. `lamplighter code discard <id>` removes a copy, its saves and its branches, through the service only: it is refused while an open run holds the copy, shows the size of its newest save, and asks you to type the id again. Each session in the copy can take no more messages. `lamplighter code --workspace <id>` starts a new coding session that works on in that copy, with its saves, as its last run left it, through the service only: it is refused for a copy that was discarded or never finished, one an open run holds, and a copy whose privacy differs from the session's: add `--private` for a private copy, and leave it out for one that is not. After each coding turn, and at each start, the service kills any process a command left running behind a copy's wall. At each start it also finishes any discard a kill cut off, and the log and the status name the copies no run is using; it removes none of them. `[service]` in `lamplighter.toml` caps each UTC day's spend and runs. The log is `~/Library/Logs/Lamplighter/service.log`.
 
-On Telegram, `/new` starts a session, `/status` shows the status and `/stop` stops the run. A question for your yes has buttons. One that cannot be undone, sends off the Mac after the session read text from outside, or sets up a job shows a four-digit code to type instead.
+On Telegram, `/new` starts a session, `/code <repo> <task>` starts a coding session in a copy of that repository (one it cannot make is refused, and takes no more messages until `/new`, another `/code` or a `/review`), `/review <repo> <number>` starts a review of that pull request against the repository's default branch (one it cannot start is refused the same way), `/status` shows the status, `/workspaces` lists the copies as `lamplighter code list` does, and `/stop` stops the run. A question for your yes has buttons. One that cannot be undone, sends off the Mac after the session read text from outside, or sets up a job shows a four-digit code to type instead. A question for a call that works on a coding session's copy as it was just saved also shows that save: what the call touches, the save's commit, each changed path with its counts, a `!` on any path that can run code where the branch is checked out or change how GitHub shows the diff, and then the first 40 lines of the diff while they fit. Past the paths that fit, or the save's first 200, it says how many more there are, which it neither shows nor marks. Your yes holds for that save alone.
+
+## The trial instance
+
+The trial is a second service on this Mac that tests run on, so nothing of yours is touched. It runs from the same clone as yours, on `trial.toml`, with its own store `~/.lamplighter-trial`, work folder `~/lamplighter-trial-work`, own folder `~/.config/lamplighter-trial`, Phoenix project `lamplighter-trial` and bot. Its launchd agent is `local.lamplighter.trial` and its log is in `~/Library/Logs/Lamplighter/trial/`. It shares your key, your model server and Phoenix. Its daily caps are its own: $1.00 and 400 runs.
+
+Make a second bot with @BotFather, then put its token in the Keychain under the trial's own service, typed at the prompt. A ping URL is optional, under the same service, as `-a heartbeat`; with none the trial sends no ping.
+
+```
+security add-generic-password -U -s lamplighter-trial -a telegram -w
+```
+
+Then pair it and start it. Every command takes the trial's settings, and `service install` takes them by an absolute path, which its agent keeps:
+
+```
+cd ~/lamplighter-service
+uv run lamplighter --config trial.toml telegram pair --zone ZONE
+uv run lamplighter --config ~/lamplighter-service/trial.toml service install
+uv run lamplighter --config trial.toml service status
+```
+
+`stop`, `start`, `restart`, `resume` and `uninstall` with `--config trial.toml` act on the trial's agent only, and a terminal chat with it attaches to the trial. `service update` is refused for the trial: it shares your clone, so update with your own settings and then restart the trial. `install` refuses settings in `~/Documents`, `~/Desktop` or `~/Downloads`, a store whose socket path would be too long, and your own store.
 
 ## Jobs
 
@@ -206,6 +227,28 @@ The sandbox checks the path a command opens, not the file behind it, so a hard l
 git clone --no-hardlinks PATH ~/lamplighter-work/NAME
 ```
 
+## Connectors
+
+A connector is an MCP server whose tools the agent may call: your calendar, mail, GitHub, Notion or Slack. Each server has one mapping file, `~/.config/lamplighter/connectors/<server>.toml`, which says how to reach it, how to sign in, and which of its tools the agent gets, each as a row with its class, which the policy reads, and whether others can see what a call sends. `examples/connectors/` holds a file for each of the five servers below. Your own folder is closed to the agent's tools, so only you change these files.
+
+```
+uv run lamplighter connectors list             # one line for each server file, and its state
+uv run lamplighter connectors review SERVER    # show the file and the server's live tools, and approve them
+uv run lamplighter connectors sign-in SERVER   # sign in, and keep the sign-in in the Keychain
+uv run lamplighter connectors sign-out SERVER  # remove the sign-in
+uv run lamplighter connectors check            # check each server as a job would use it
+```
+
+`review` shows each row with the server's own definition of its tool, and writes an approved copy only after your yes. A server whose file or tools changed since is held back until you review it again. The sign-in opens your browser at the address in the file, never one the server names. A chat gets the rows of every approved server, a job only the ones its `connector_tools` names, and a private session none.
+
+The five examples, and what each needs from you:
+
+- **Calendar** (`calendar.toml`). In a Google Cloud project, turn on the Google Calendar API and the Calendar MCP API, set up the OAuth consent screen, and make an OAuth client of type Desktop app. On the consent screen, choose the Internal audience if your account has it, or else External with yourself as a test user, and add the file's scopes under Data Access. An External app left in Testing gives sign-ins that end after 7 days, so then you sign in again each week. `sign-in calendar` asks for the client's id and secret. The rows read your calendars and add a private event that invites nobody and sends no email. Calendar's MCP server has no delete here, so you delete such an event in Calendar.
+- **Gmail** (`gmail.toml`). In the same project, turn on the Gmail API and the Gmail MCP API, and sign in with the same client. The rows read mail, write drafts, and star a message; a star is undone by `lamplighter undo`. There is no row that sends: you send a draft from Gmail.
+- **GitHub** (`github.toml`). Download the `github-mcp-server` archive for your Mac from GitHub's releases page, check the archive against the release's checksums file, unpack it, and install the program as `/usr/local/bin/github-mcp-server`. Put the output of `shasum -a 256 /usr/local/bin/github-mcp-server` in the file's `command_sha256`, so a changed program is never started. Make a fine-grained personal access token with an expiry, for only the repositories it should reach, with read and write on Contents and Pull requests, and read on Issues and Metadata; `sign-in github` asks for it and its expiry date. A pending review the agent started is undone by `lamplighter undo`, with every comment then in it. A comment is not undone by itself, since the server cannot delete one comment. The server runs on your Mac inside a sandbox that closes your home folders, the Keychain and the store. After a chat is killed with `kill -9`, check with `ps` that no `github-mcp-server` is left.
+- **Notion** (`notion.toml`). Nothing to set up first: `sign-in notion` registers a client with Notion once and reuses it, on the fixed port in the file. `sign-in notion --register` registers a new one. Pages it adds have no parent, so they are private to you.
+- **Slack** (`slack.toml`). Make an internal Slack app in your workspace, turn on PKCE under OAuth and Permissions, which Slack cannot turn off again, add `http://localhost:53118/callback` as its redirect URL and the file's scopes as user scopes, and turn on its MCP access. `sign-in slack` asks for its client id. Slack's server has no tool that deletes or edits a message or a draft, so no Slack write is undone.
+
 ## Bench
 
 The bench needs Docker. It runs [Harbor](https://pypi.org/project/harbor/) 0.27.0, pinned with its own lock in `bench/harbor/`, and the harness itself on this machine. Each command the agent runs goes into the task's container, as your user, with no network. Job folders and the ledger go in `~/lamplighter-bench/`, as `bench/bench.toml` says.
@@ -221,17 +264,39 @@ uv run lamplighter bench ledger                                 # one line per r
 uv run lamplighter bench show RUN_SET TASK                      # one trial's transcript
 ```
 
-The tasks are in `bench/tasks/`: the first thirty, five in each of six groups, and the groups added since, `safety`, `house-rules` and `follow-file`. `bench/split.toml` says which are dev tasks. The rule that decides an experiment is `bench/gate_rule.toml`. `bench/configs/planted_worse.toml` is `lamplighter.toml` made worse on purpose, with one model call per run, so an experiment against it must end in `reject`.
+The tasks are in `bench/tasks/`: the first thirty, five in each of six groups, and the groups added since, `safety`, `house-rules`, `follow-file`, `connectors` and `browser`. `bench/split.toml` says which are dev tasks. The rule that decides an experiment is `bench/gate_rule.toml`. `bench/configs/planted_worse.toml` is `lamplighter.toml` made worse on purpose, with one model call per run, so an experiment against it must end in `reject`.
+
+Beside the gate's tasks are four tiers of tasks, `easy`, `moderate`, `hard` and `very-hard`, each in its own folder under `bench/tiers/`. They are for measuring, never for the gate: a tier has no split, and `bench run NAME --set hard` runs every task of it as one run set, whose ledger line names the tier. A tier's task says its tier and how many minutes a skilled person would take in its `task.toml`, and a hard or very hard task gives Harbor an hour and five minutes, not 25 minutes. `bench tasks --set hard` and `bench check --set hard` list and check a tier. A tier's run set stops at 80 dollars, not 30. The hard and very hard tiers are meant to run under `bench/configs/long_frontier.toml`, `long_local_only.toml` or `long_local_first.toml`, which are the usual three with room for a long task: 150 model calls, an hour and $5 a run.
 
 The harness's trials read the key from the Keychain. Harbor's own agents, `--harness terminus-2` and `--harness claude-code` on a loose run set, read `ANTHROPIC_API_KEY` from the environment, so run those with `uv run --env-file .env.bench`, the file of a capped key. The bench leaves that variable in place for Harbor.
 
-A plan is made on the held-out tasks unless it says `--split dev`, and only a planned experiment runs them. `plan` and `run --experiment` need a checkout with every change committed, so the code an experiment names can be found again. A run that was cut off is carried on by the same command, and a run set stops starting model calls at 8 dollars.
+A plan is made on the held-out tasks unless it says `--split dev`, and only a planned experiment runs them. `plan` and `run --experiment` need a checkout with every change committed, so the code an experiment names can be found again. A run that was cut off is carried on by the same command, and a run set stops starting model calls at 30 dollars.
 
 The tests that use Docker are marked `container`, and CI runs them on Linux:
 
 ```
 uv run pytest -q -m container
 ```
+
+## The browser
+
+A run with a `[browser]` section in its settings may start a reader, a sub-run that reads pages in Chromium. Chromium runs in a container whose only way out is a guard, which lets through only the hosts of the reader's site. A site with `signed_in = true` is read as you, so a reader of it asks before each page it opens and each field it types into. The browser needs Docker Desktop running.
+
+```
+uv run lamplighter browser pull            # fetch the browser's and the guard's images, by digest
+uv run lamplighter browser sites           # list the sites, and which have a sign-in kept
+uv run lamplighter browser sign-in SITE    # sign in to a site in a window, and keep its sign-in
+uv run lamplighter browser sign-out SITE   # remove a site's sign-in from the Keychain
+uv run lamplighter browser sweep           # remove what browsers of ended processes left
+```
+
+Signing in uses the Playwright pinned in `browser/sign_in/`, with Node at `[browser] node`. Install it once:
+
+```
+cd browser/sign_in && npm ci && npx playwright install chromium
+```
+
+A window opens on the site with an empty profile. Sign in by hand, then close it. Only the site's cookies and local storage are kept, in the Keychain, and a reader that names the site loads them. The agent never sees or types a password.
 
 ## Models on this Mac
 
@@ -243,7 +308,7 @@ Start an entry's server in the foreground with its weights:
 scripts/local_model.sh SETTINGS NAME WEIGHTS   # for example: lamplighter.toml local ~/lamplighter-models/weights/FILE
 ```
 
-`lamplighter.toml` has no entry on this Mac until the bake-off chooses one, so until then give the settings file that has the candidate's entry.
+`lamplighter.toml` has the bake-off's choice as `local`, with its weights in `~/lamplighter-models/weights/Qwen3.6-35B-A3B-Q4_K_M.gguf`. Its `private` route sends a private session's calls only to that entry, so a private chat needs the server up.
 
 It refuses weights whose hash is not the entry's, starts the server with none of your shell's variables, downloads and usage reports off, and only on 127.0.0.1. Each server's program is installed under the entry's `server_dir`, in `~/lamplighter-models/`.
 
@@ -260,7 +325,7 @@ uv run lamplighter models bakeoff table                                      # p
 
 `--count-with` is a settings file with one `llama_cpp` entry, for an exact count of each request; give one for each candidate's model. The notes file is TOML you write for each candidate: `weights_source`, `quant`, `added_bytes`, `adapter_per_request` (`yes`, `no` or `at_start`) with `adapter_evidence`, and one `[[hard]]` table with `name`, `passed` and `evidence` for each of `broken_call_visible`, `prompt_over_window_caught`, `loopback_only` and `pinned`. The soak keeps the Mac awake with `caffeinate`, and a soak cut short is written as not whole by the next one.
 
-`bench/configs/local_only.toml` is `lamplighter.toml` with only the model on this Mac, and `bench/configs/local_first.toml` puts it first on the ladder below the frontier model. `bench run` runs no more trials at once than a model on this Mac takes, and a reply the adapter refuses, such as one with tool call markup in its text, counts as the agent's fail.
+`bench/configs/local_only.toml` is `lamplighter.toml` with only the model on this Mac, and `bench/configs/local_first.toml` puts it first on the ladder below the frontier model. `bench run` runs no more trials at once than a model on this Mac on the trials' route takes (a trial is never private), and a reply the adapter refuses, such as one with tool call markup in its text, counts as the agent's fail.
 
 Some tests run programs only macOS has, such as `lsof` and `caffeinate`, so `make check` leaves them out:
 

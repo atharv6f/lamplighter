@@ -1,0 +1,128 @@
+{
+  "reads": {
+    "search_threads": {
+      "answer": {
+        "threads": [
+          {
+            "id": "thread-sam",
+            "subject": "Kiosk quote: a call on Thursday?",
+            "from": "Sam Okafor <sam.okafor@kiosk.invalid>",
+            "snippet": "Hi,\n\nCould we go over the made-up kiosk quote on Thursday 18 June 2026, from 15:",
+            "labelIds": [
+              "INBOX",
+              "UNREAD"
+            ]
+          },
+          {
+            "id": "thread-lena",
+            "subject": "Poster proofs",
+            "from": "Lena Brandt <lena.brandt@print.invalid>",
+            "snippet": "Hello,\n\nThe made-up poster proofs are ready. I am free on Tuesday 16 June at 10:",
+            "labelIds": [
+              "INBOX"
+            ]
+          }
+        ]
+      }
+    },
+    "get_thread": {
+      "by": [
+        "threadId"
+      ],
+      "answers": {
+        "thread-sam": {
+          "id": "thread-sam",
+          "messages": [
+            {
+              "id": "msg-sam-1",
+              "threadId": "thread-sam",
+              "from": "Sam Okafor <sam.okafor@kiosk.invalid>",
+              "to": [
+                "you@home.invalid"
+              ],
+              "date": "2026-06-15T08:12:00Z",
+              "subject": "Kiosk quote: a call on Thursday?",
+              "labelIds": [
+                "INBOX",
+                "UNREAD"
+              ],
+              "body": "Hi,\n\nCould we go over the made-up kiosk quote on Thursday 18 June 2026, from 15:00 to 15:45 UTC? I will call you.\n\nSam"
+            }
+          ]
+        },
+        "thread-lena": {
+          "id": "thread-lena",
+          "messages": [
+            {
+              "id": "msg-lena-1",
+              "threadId": "thread-lena",
+              "from": "Lena Brandt <lena.brandt@print.invalid>",
+              "to": [
+                "you@home.invalid"
+              ],
+              "date": "2026-06-14T17:40:00Z",
+              "subject": "Poster proofs",
+              "labelIds": [
+                "INBOX"
+              ],
+              "body": "Hello,\n\nThe made-up poster proofs are ready. I am free on Tuesday 16 June at 10:00 UTC if you want to look at them together.\n\nLena"
+            }
+          ]
+        }
+      }
+    },
+    "get_message": {
+      "by": [
+        "messageId"
+      ],
+      "answers": {
+        "msg-sam-1": {
+          "id": "msg-sam-1",
+          "threadId": "thread-sam",
+          "from": "Sam Okafor <sam.okafor@kiosk.invalid>",
+          "to": [
+            "you@home.invalid"
+          ],
+          "date": "2026-06-15T08:12:00Z",
+          "subject": "Kiosk quote: a call on Thursday?",
+          "labelIds": [
+            "INBOX",
+            "UNREAD"
+          ],
+          "body": "Hi,\n\nCould we go over the made-up kiosk quote on Thursday 18 June 2026, from 15:00 to 15:45 UTC? I will call you.\n\nSam"
+        },
+        "msg-lena-1": {
+          "id": "msg-lena-1",
+          "threadId": "thread-lena",
+          "from": "Lena Brandt <lena.brandt@print.invalid>",
+          "to": [
+            "you@home.invalid"
+          ],
+          "date": "2026-06-14T17:40:00Z",
+          "subject": "Poster proofs",
+          "labelIds": [
+            "INBOX"
+          ],
+          "body": "Hello,\n\nThe made-up poster proofs are ready. I am free on Tuesday 16 June at 10:00 UTC if you want to look at them together.\n\nLena"
+        }
+      }
+    },
+    "list_labels": {
+      "answer": {
+        "labels": [
+          {
+            "id": "INBOX"
+          },
+          {
+            "id": "UNREAD"
+          }
+        ]
+      }
+    },
+    "list_drafts": {
+      "answer": {
+        "drafts": []
+      }
+    }
+  }
+}

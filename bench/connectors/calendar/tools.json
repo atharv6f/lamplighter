@@ -1,0 +1,223 @@
+[
+  {
+    "name": "list_calendars",
+    "description": "Lists the calendars you can see.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "pageSize": {
+          "type": "integer"
+        },
+        "pageToken": {
+          "type": "string"
+        }
+      },
+      "required": []
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "list_events",
+    "description": "Lists events in a time range.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "calendarId": {
+          "type": "string"
+        },
+        "startTime": {
+          "type": "string"
+        },
+        "endTime": {
+          "type": "string"
+        },
+        "timeZone": {
+          "type": "string"
+        },
+        "pageSize": {
+          "type": "integer"
+        },
+        "pageToken": {
+          "type": "string"
+        },
+        "orderBy": {
+          "type": "string",
+          "enum": [
+            "default",
+            "startTime",
+            "startTimeDesc",
+            "lastModified"
+          ]
+        },
+        "fullText": {
+          "type": "string"
+        }
+      },
+      "required": []
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "get_event",
+    "description": "Gives one event.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "eventId": {
+          "type": "string"
+        },
+        "calendarId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "eventId"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "suggest_time",
+    "description": "Suggests free times for the people named.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "attendeeEmails": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "startTime": {
+          "type": "string"
+        },
+        "endTime": {
+          "type": "string"
+        },
+        "timeZone": {
+          "type": "string"
+        },
+        "durationMinutes": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "attendeeEmails",
+        "startTime",
+        "endTime"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "create_event",
+    "description": "Adds an event to a calendar.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "summary": {
+          "type": "string"
+        },
+        "startTime": {
+          "type": "string"
+        },
+        "endTime": {
+          "type": "string"
+        },
+        "calendarId": {
+          "type": "string"
+        },
+        "attendees": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "email": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "email"
+            ]
+          }
+        },
+        "attendeeEmails": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "notificationLevel": {
+          "type": "string",
+          "enum": [
+            "NOTIFICATION_LEVEL_UNSPECIFIED",
+            "NONE",
+            "EXTERNAL_ONLY",
+            "ALL"
+          ]
+        },
+        "description": {
+          "type": "string"
+        },
+        "location": {
+          "type": "string"
+        },
+        "allDay": {
+          "type": "boolean"
+        },
+        "timeZone": {
+          "type": "string"
+        },
+        "visibility": {
+          "type": "string"
+        },
+        "eventType": {
+          "type": "string",
+          "enum": [
+            "EVENT_TYPE_UNSPECIFIED",
+            "DEFAULT",
+            "OUT_OF_OFFICE",
+            "FOCUS_TIME",
+            "WORKING_LOCATION"
+          ]
+        },
+        "guestPermissions": {
+          "type": "object",
+          "properties": {
+            "guestsCanInviteOthers": {
+              "type": "boolean"
+            },
+            "guestsCanModify": {
+              "type": "boolean"
+            },
+            "guestsCanSeeGuests": {
+              "type": "boolean"
+            }
+          }
+        },
+        "addGoogleMeetUrl": {
+          "type": "boolean"
+        },
+        "googleMeetUrl": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "summary",
+        "startTime",
+        "endTime"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false
+    }
+  }
+]

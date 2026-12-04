@@ -11,6 +11,7 @@ from lamplighter.adapters.in_memory import InMemoryEventLog
 from lamplighter.app.bench_run import run_loose
 from lamplighter.app.capture_sources import EXPORTED_EVENTS
 from lamplighter.app.screen_inputs import GatheredInputs, InputSources, gather_inputs
+from lamplighter.app.task_files import GATE
 from lamplighter.bench import HARNESS, TrialRecord
 from lamplighter.core import RunSpan
 from lamplighter.ports import Event, Failure, Job, TrialFacts, saved_json, to_plain
@@ -59,7 +60,7 @@ class World:
         if record is not None:
             self.bench.record = record
         loose = run_loose(
-            self.bench.parts(), RUN_SET, HARNESS, (), self.bench.baseline, ""
+            self.bench.parts(), RUN_SET, HARNESS, (), self.bench.baseline, "", GATE
         )
         assert asyncio.run(loose) == 0
         self.trials = self.listed()

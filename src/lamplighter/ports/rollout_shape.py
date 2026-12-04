@@ -238,9 +238,12 @@ def _proposer_fault(proposer: Proposer) -> str | None:
     counts = (proposer.input_tokens, proposer.output_tokens, proposer.micro_dollars)
     if min(counts) < 0:
         return "a proposer's count under 0"
-    if proposer.kind == "you":
-        by_hand = proposer.model is None and counts == (0, 0, 0)
-        return None if by_hand else "a change by hand with a model call"
+    if proposer.kind != "model":
+        # Your change calls no model. The agent's skill is written in a run
+        # of its own, whose events hold the model and the cost, so the row
+        # names neither: they are the run's, not the loop's.
+        no_call = proposer.model is None and counts == (0, 0, 0)
+        return None if no_call else f"a change by {proposer.kind} with a model call"
     if proposer.model is None or not 1 <= len(proposer.model) <= _MOST_MODEL:
         return "a proposer's model of the wrong form"
     return None

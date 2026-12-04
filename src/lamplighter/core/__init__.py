@@ -8,6 +8,14 @@ from lamplighter.core.audit_packet import packet_text
 from lamplighter.core.audit_report import audit_lines, iso_week
 from lamplighter.core.audit_sample import PassedRun, PassedRuns, audit_sample
 from lamplighter.core.chat_session import Wake, drive
+from lamplighter.core.coding_spec import CodingLimits
+from lamplighter.core.coding_start import (
+    NO_CODE_SETTINGS,
+    CodingParts,
+    CopyDeps,
+    CopyParts,
+    NoCoding,
+)
 from lamplighter.core.config_id import config_id
 from lamplighter.core.connector_grant import (
     GrantedSet,
@@ -19,6 +27,7 @@ from lamplighter.core.connector_grant import (
 from lamplighter.core.context_settings import ContextSettings
 from lamplighter.core.conversation_routing import RouteDeps
 from lamplighter.core.cost import Prices, cost_micro_dollars
+from lamplighter.core.counted import counted
 from lamplighter.core.day_report import DayReport
 from lamplighter.core.day_tally import DailyCaps
 from lamplighter.core.delivery import deliver_due
@@ -55,9 +64,12 @@ from lamplighter.core.intake import (
     take,
 )
 from lamplighter.core.job_runs import (
+    MAX_REPAIRS,
+    Repair,
     Settled,
     job_inbound,
     job_of,
+    repair_inbound,
     result_waiting_line,
     run_is_open,
     settle,
@@ -109,6 +121,7 @@ from lamplighter.core.memory_settings import MemorySettings
 from lamplighter.core.memory_source import source_lines
 from lamplighter.core.memory_text import normal
 from lamplighter.core.memory_tools import memory_specs, with_memory
+from lamplighter.core.model_choice import route_for
 from lamplighter.core.observers import (
     ModelCallEnded,
     ModelCallStarted,
@@ -136,7 +149,7 @@ from lamplighter.core.probe_grade import (
 )
 from lamplighter.core.projector_loop import pass_to_the_end, project_while_open
 from lamplighter.core.prompt_front import Front, SkillEntry, front_texts, skills_index
-from lamplighter.core.prompt_limit import prompt_limit
+from lamplighter.core.prompt_limit import own_output, prompt_limit
 from lamplighter.core.proposer import (
     EARLIER_SHOWN,
     MOST_CASES,
@@ -155,6 +168,8 @@ from lamplighter.core.question import CLASS_WORDS, escaped
 from lamplighter.core.recovery import UnfinishedSession, UnfinishedWork, unfinished_work
 from lamplighter.core.rehearsals import rehearsal_of, shadow_inbound
 from lamplighter.core.reply import Reply, fold_reply
+from lamplighter.core.review_start import ReviewStartParts
+from lamplighter.core.review_tools import review_tools
 from lamplighter.core.rollout_rule import RolloutRule, rollout_rule, rollout_rule_hash
 from lamplighter.core.route_step import ask_health
 from lamplighter.core.route_table import NamedModel, Route, RouteWhen
@@ -170,7 +185,7 @@ from lamplighter.core.run_configs import (
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_ending import TurnEnd
 from lamplighter.core.run_spans import SPAN_LAYOUT
-from lamplighter.core.run_spec import RunSettings, RunSpec
+from lamplighter.core.run_spec import CLAIMS_REF, RunSettings, RunSpec, WakePages
 from lamplighter.core.run_summary import RunSummary, run_summary
 from lamplighter.core.run_tools import run_tools
 from lamplighter.core.run_turn import run_turn
@@ -250,8 +265,12 @@ from lamplighter.core.screen_units import ResultRow
 from lamplighter.core.secret_shapes import secret_shape
 from lamplighter.core.sender import Sender, SenderParts
 from lamplighter.core.session_channels import SessionChannels
+from lamplighter.core.session_copy import asked_workspace
 from lamplighter.core.session_front import session_front
+from lamplighter.core.session_lanes import CHAT_LANE, CODE_LANE, Lane, SessionLanes
 from lamplighter.core.session_privacy import session_is_private
+from lamplighter.core.session_roots import SessionRoots
+from lamplighter.core.shadow_actions import WantedAction, wanted_actions
 from lamplighter.core.shadow_report import (
     SHADOW_BUDGET,
     Rehearsal,
@@ -276,12 +295,13 @@ from lamplighter.core.status_text import (
     Asking,
     Health,
     StatusFacts,
+    Working,
     asking_of,
     next_jobs,
     status_text,
     working_of,
 )
-from lamplighter.core.sub_run_kinds import EXPLORE, READ_TOOLS
+from lamplighter.core.sub_run_kinds import EXPLORE, READ_PAGES, READ_TOOLS
 from lamplighter.core.sub_run_settings import (
     DEFAULT_SUB_RUNS,
     SubRunSettings,
@@ -311,6 +331,7 @@ from lamplighter.core.usable_reply import ReplyReason, ReplyVerdict, judge_reply
 from lamplighter.core.wilson import wilson_bounds, wilson_text
 from lamplighter.core.worker import Worker, WorkerParts
 from lamplighter.core.worker_queue import ReadySessions
+from lamplighter.core.workspace_list import workspaces_text
 
 __all__ = [
     "DEFAULT_SCREEN",
@@ -358,13 +379,22 @@ __all__ = [
     "spent_data",
     "survey_days",
     "tainted_results",
+    "NO_CODE_SETTINGS",
+    "CodingLimits",
+    "CodingParts",
+    "ReviewStartParts",
+    "CopyDeps",
+    "CopyParts",
+    "NoCoding",
+    "CLASS_WORDS",
     "DEFAULT_SUB_RUNS",
     "EXPLORE",
+    "READ_PAGES",
     "READ_TOOLS",
     "SubRunSettings",
     "offered_sub_runs",
     "run_tools",
-    "CLASS_WORDS",
+    "review_tools",
     "CONFIG_CHARS",
     "Case",
     "CaseSource",
@@ -468,6 +498,9 @@ __all__ = [
     "job_inbound",
     "result_waiting_line",
     "run_is_open",
+    "MAX_REPAIRS",
+    "Repair",
+    "repair_inbound",
     "settle",
     "NO_JOBS",
     "JobsReading",
@@ -518,6 +551,8 @@ __all__ = [
     "RunSettings",
     "RunSpec",
     "GrantedSet",
+    "WakePages",
+    "CLAIMS_REF",
     "RunningSessions",
     "ToolCallEnded",
     "ToolCallStarted",
@@ -528,6 +563,7 @@ __all__ = [
     "UnfinishedSession",
     "UnfinishedWork",
     "cost_micro_dollars",
+    "counted",
     "deliver_due",
     "drive",
     "fold_reply",
@@ -541,6 +577,8 @@ __all__ = [
     "project_while_open",
     "rebuild_messages",
     "session_is_private",
+    "asked_workspace",
+    "route_for",
     "run_intake",
     "in_protected",
     "run_turn",
@@ -559,6 +597,7 @@ __all__ = [
     "fixed_rate",
     "front_bytes",
     "front_texts",
+    "own_output",
     "prompt_limit",
     "skills_index",
     "tokens_at",
@@ -572,6 +611,7 @@ __all__ = [
     "memory_specs",
     "secret_shape",
     "with_memory",
+    "workspaces_text",
     "described",
     "Asking",
     "Health",
@@ -584,7 +624,13 @@ __all__ = [
     "Sender",
     "SenderParts",
     "SessionChannels",
+    "CHAT_LANE",
+    "CODE_LANE",
+    "Lane",
+    "SessionLanes",
+    "SessionRoots",
     "StatusFacts",
+    "Working",
     "Worker",
     "WorkerParts",
     "asking_of",
@@ -620,4 +666,6 @@ __all__ = [
     "narrowed_sets",
     "server_of",
     "sets_too_large",
+    "WantedAction",
+    "wanted_actions",
 ]

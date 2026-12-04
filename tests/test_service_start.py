@@ -15,7 +15,8 @@ from lamplighter.adapters.telegram import TelegramChannel
 from lamplighter.adapters.telegram.text import REPEAT_LINE
 from lamplighter.app import service as service_module
 from lamplighter.app.chat import Connectors, Tooling
-from lamplighter.app.config import Config
+from lamplighter.app.child_tools import OpenedChild
+from lamplighter.app.config import Config, load_config
 from lamplighter.app.heartbeat_file import HEARTBEAT_FILE, write_heartbeat
 from lamplighter.app.owner import Owner
 from lamplighter.app.safe_mode import STARTS_FILE
@@ -30,12 +31,19 @@ from lamplighter.app.service import (
     run_service,
     serve,
 )
+from lamplighter.app.service_revision import (
+    SERVICE_REVISION_FILE,
+    service_revision,
+    write_service_revision,
+)
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.ticker import SETTLED_S, TICK_S
-from lamplighter.core.harness_texts import EXPLORE_SYSTEM
+from lamplighter.core.harness_texts import EXPLORE_SYSTEM, READER_SYSTEM
 from lamplighter.ports import (
     BlobStore,
+    ChildStart,
     Failure,
+    JsonObject,
     ModelRequest,
     Secret,
     TextPart,
@@ -43,16 +51,21 @@ from lamplighter.ports import (
 )
 from tests.fake_bot_api import MadeUpToken
 from tests.model_by_request import assistant_turns
+from tests.no_reader import only_reader
 from tests.service_kit import (
     PID,
     Served,
     ended,
+    in_use,
+    place_of,
     sent_starting,
     served,
     stop_politely,
     until,
     until_in_time,
 )
+from tests.settings_text import with_browser
+from tests.stub_tools import StubTools
 from tests.waiting_clock import settle
 
 AGAIN = f"{REPEAT_LINE}\nAnswer 1."
@@ -79,6 +92,24 @@ def test_a_message_on_telegram_is_answered_and_a_polite_stop_exits_0(
     assert len(made.model.requests) == 1
     # A polite stop outside safe mode empties the count of starts.
     assert starts_in(made.folder) == []
+    # The revision it ran is left for `loop try` to read.
+    assert service_revision(made.folder) == made.parts.code_revision
+
+
+def test_a_revision_that_cannot_be_saved_exits_74_before_the_stores_open(
+    short_tmp: Path,
+) -> None:
+    made = served(short_tmp)
+    (made.folder / SERVICE_REVISION_FILE).mkdir()
+
+    def never_opened(folder: Path) -> Failure:
+        raise AssertionError("the stores were opened")
+
+    parts = dataclasses.replace(made.parts, open_stores=never_opened)
+    assert serve(made.config, parts) == EXIT_STORE
+    # The start was counted first, so a start that keeps failing here
+    # still brings safe mode.
+    assert [line.split(" ")[1] for line in starts_in(made.folder)] == [str(PID)]
 
 
 def test_a_store_another_process_holds_exits_75_and_is_not_counted(
@@ -87,11 +118,14 @@ def test_a_store_another_process_holds_exits_75_and_is_not_counted(
     made = served(short_tmp)
     held = lock_store(made.folder)
     assert held is not None
+    # The service that holds the store started on its own revision.
+    assert write_service_revision(made.folder, "9" * 40) is None
     try:
         assert asyncio.run(run_service(made.config, made.parts)) == EXIT_LOCK_HELD
     finally:
         os.close(held)
     assert starts_in(made.folder) == []
+    assert service_revision(made.folder) == "9" * 40
     assert made.api.calls == []
 
 
@@ -383,3 +417,47 @@ def test_a_run_of_the_service_can_start_an_explorer(short_tmp: Path) -> None:
     # The child's report reached the parent, so its tools were built.
     parent = made.model.requests[-1]
     assert "Found it." in str(parent.messages[-1])
+
+
+def _reads_a_site(request: ModelRequest) -> ScriptedReply:
+    # The parent starts one reader of the docs site, whose report it answers with.
+    if READER_SYSTEM in request.system:
+        return ScriptedReply((TextPart(text="Read it."),), "end")
+    if assistant_turns(request) == 0:
+        arguments: JsonObject = {"task": "Look.", "site": "docs"}
+        call = ToolCallPart(id="c1", name="read_pages", arguments=arguments)
+        return ScriptedReply((call,), "tool_calls")
+    return ScriptedReply((TextPart(text="Answer 1."),), "end")
+
+
+def test_a_run_of_the_service_can_start_a_reader_of_a_site(short_tmp: Path) -> None:
+    starts: list[ChildStart] = []
+    closed: list[str] = []
+
+    async def close() -> None:
+        closed.append("reader")
+
+    async def reader(start: ChildStart) -> OpenedChild | Failure:
+        starts.append(start)
+        return OpenedChild(StubTools(made.clock), close)
+
+    made = served(short_tmp, _reads_a_site)
+    settings = short_tmp / "settings" / "browser.toml"
+    settings.parent.mkdir()
+    settings.write_text(with_browser())
+    made.config = dataclasses.replace(
+        made.config, browser=load_config(settings).browser
+    )
+    made.parts = dataclasses.replace(
+        made.parts,
+        reader=only_reader(reader),
+        rollout=in_use(made.config),
+        place=place_of(made.config),
+    )
+    assert asyncio.run(answered_then_stopped(made)) == 0
+    # The reader was built for the site its parent named, and its report
+    # reached the parent.
+    assert [start.settings["site"] for start in starts] == ["docs"]
+    assert closed == ["reader"]
+    parent = made.model.requests[-1]
+    assert "Read it." in str(parent.messages[-1])

@@ -15,9 +15,10 @@ holds the bench between a check and the start row it allows.
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 from lamplighter.app.bench_commands import plan_experiment
-from lamplighter.app.bench_parts import task_view
+from lamplighter.app.bench_parts import revision_fault, task_view
 from lamplighter.app.bench_run import run_experiment
 from lamplighter.app.bench_settings import read_rollout_rule
 from lamplighter.app.gate_screen import (
@@ -31,7 +32,9 @@ from lamplighter.app.loop_settings import (
     LoopSettings,
     read_loop_settings,
 )
+from lamplighter.app.service_revision import service_revision
 from lamplighter.app.stored_configs import LEAST_PREFIX
+from lamplighter.app.task_files import GATE
 from lamplighter.bench import GateDecision, RunSet, guard_down
 from lamplighter.core import (
     LOOP_EXPERIMENT,
@@ -60,6 +63,7 @@ from lamplighter.ports import (
     RunSetRow,
     SplitName,
     StartRow,
+    TagRow,
     from_plain,
     from_stored,
     rollout_state,
@@ -70,6 +74,11 @@ from lamplighter.ports import (
 
 # The fewest held-out tasks below full passes with which a keep can happen.
 ROOM_NEEDED = 4
+AT_SERVICE_REVISION = "The bench must run at the service's code revision."
+# An agent's skill is made with no type. The gate reads none, but it
+# takes a skill only once you have named the failures it is for, as every
+# other candidate was made for its type.
+UNTYPED = "Give it a type that has bench tasks first, or promote it with --unmeasured."
 # How much of an id a message shows, as `loop failures` shows it.
 SHOWN = 12
 # How much of the code revision an experiment's name holds.
@@ -193,6 +202,12 @@ async def _chosen(parts: LoopParts, named: str, revision: str) -> _Try | str:
     refused = _rollout_fault(read.rows, state, found, revision)
     if refused is not None:
         return refused
+    refused = service_revision_fault(parts, revision)
+    if refused is not None:
+        return refused
+    # After the refusals a type cannot cure, so a retype is never in vain.
+    if candidate_type(read.rows, found) is None:
+        return UNTYPED
     dev, held_out = experiment_names(candidate, revision)
     active = found.body.parent
     changes_screen = found.body.surface == "settings" and found.body.target == "screen"
@@ -252,7 +267,7 @@ async def _read(parts: LoopParts) -> _Read | str:
     gate = parts.bench.rule()
     if isinstance(gate, Failure):
         return gate.message
-    view = task_view(parts.bench.root)
+    view = task_view(parts.bench.root, GATE)
     if isinstance(view, Failure):
         return view.message
     if view.faults or view.split is None:
@@ -269,6 +284,19 @@ async def _read(parts: LoopParts) -> _Read | str:
         trials_per_task=gate.trials_per_task,
         month=month_of(utc_text(parts.clock.now())),
     )
+
+
+def candidate_type(rows: Sequence[RolloutRow], found: CandidateRow) -> str | None:
+    """Give a candidate's failure type: its latest tag's, or else its own.
+
+    None for an agent's skill that was never given one.
+    """
+    tags = [
+        row.body.failure_type
+        for row in rows
+        if isinstance(row, TagRow) and row.body.candidate == found.body.candidate
+    ]
+    return tags[-1] if tags else found.body.failure_type
 
 
 def named_candidate(rows: Sequence[RolloutRow], named: str) -> CandidateRow | str:
@@ -307,6 +335,33 @@ def _rollout_fault(
         return (
             f"{candidate[:SHOWN]} went through the gate at this code revision"
             " already. A second look on the same held-out set is not allowed."
+        )
+    return None
+
+
+def service_revision_fault(parts: LoopParts, revision: str) -> str | None:
+    """Say why the gate cannot run at the checkout's `revision`, or None.
+
+    The checkout must be clean, as every experiment's must, and at the
+    code the service last started on: the service withdraws a candidate
+    whose gate was at other code, so a try at another revision would be
+    paid for and then thrown away.
+    """
+    unusable = revision_fault(revision, clean=True)
+    if unusable is not None:
+        return unusable
+    running = service_revision(Path(parts.place.store.dir))
+    if isinstance(running, Failure):
+        return running.message
+    if running is None:
+        return (
+            "The service has not started on this store, so its code revision is"
+            " not known. Start it, then try again."
+        )
+    if running != revision:
+        return (
+            f"{AT_SERVICE_REVISION} This checkout is at {revision[:SHOWN]}, and"
+            f" the service at {running[:SHOWN]}."
         )
     return None
 

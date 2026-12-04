@@ -89,6 +89,7 @@ def test_an_explorer_reads_with_four_tools_and_reports(tmp_path: Path) -> None:
         "max_tokens": 400_000,
         "max_micro_dollars": 300_000,
         "depth": 1,
+        "settings": {},
     }
     # An explorer sends nothing off this Mac, so its call is no outward one.
     assert intent.payload["outward"] is False
@@ -171,7 +172,12 @@ def test_only_tools_lists_and_runs_the_named_tools_alone(tmp_path: Path) -> None
 
 def test_the_read_child_builds_tools_for_an_explorer_alone(tmp_path: Path) -> None:
     open_child = read_only_child(tools_on(_work(tmp_path)))
-    reader = ChildStart(child_session_id="c" + "1" * 24, kind="read_pages", depth=1)
+    reader = ChildStart(
+        child_session_id="c" + "1" * 24,
+        kind="read_pages",
+        depth=1,
+        settings={"site": None},
+    )
     explorer = dataclasses.replace(reader, kind="explore")
 
     async def both() -> tuple[OpenedChild | Failure, OpenedChild | Failure]:

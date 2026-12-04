@@ -585,3 +585,78 @@ def test_after_a_compaction_the_task_is_pinned_and_the_approved_call_is_recent()
     result = built.messages[-1].parts[0]
     assert isinstance(result, ToolResultPart)
     assert result.text == "Wrote notes.txt, once you approved it."
+
+
+def test_only_the_summary_call_asks_for_no_tool_call() -> None:
+    async def scenario() -> None:
+        model = ModelByRequest(Reader(24))
+        await asked(reading(model))
+        summaries = [r for r in model.requests if is_summary(r)]
+        steps = [r for r in model.requests if not is_summary(r)]
+        assert summaries and steps
+        assert all(not r.calls_allowed and r.tools for r in summaries)
+        assert all(r.calls_allowed for r in steps)
+
+    asyncio.run(scenario())
+
+
+class Gulper:
+    """Reads twelve pages in one reply, then answers. Sums up when asked."""
+
+    def __call__(self, request: ModelRequest) -> ScriptedReply | ScriptedBreak:
+        if is_summary(request):
+            return ScriptedReply((TextPart(SUMMARY),), "end", counted(request))
+        # Each result is cut to almost nothing here, so they are counted
+        # rather than read.
+        answered = [
+            part
+            for message in request.messages
+            for part in message.parts
+            if isinstance(part, ToolResultPart)
+        ]
+        if len(answered) == 12:
+            return ScriptedReply((TextPart("Read them all."),), "end", counted(request))
+        calls = tuple(
+            ToolCallPart(id=f"p{n}", name="page", arguments={"n": n})
+            for n in range(1, 13)
+        )
+        return ScriptedReply(calls, "tool_calls", counted(request))
+
+
+def test_a_reply_of_many_calls_whose_results_overflow_together_ends_well() -> None:
+    async def scenario() -> None:
+        loop = reading(ModelByRequest(Gulper()))
+        ended = await asked(loop)
+        assert isinstance(ended, TurnEnd) and ended.reason == "done", ended
+        kinds = types(await loop.events(SESSION))
+        assert "context_too_large" not in kinds
+        assert "compaction_request" not in kinds
+
+    asyncio.run(scenario())
+
+
+def test_each_model_on_the_ladder_is_asked_for_its_own_most_output() -> None:
+    async def scenario() -> None:
+        local = ModelByRequest(Refuser(2))
+        frontier = ModelByRequest(Reader(3))
+        loop = reading(local)
+        # The local model can write less than the run's cap; the frontier
+        # model can write more.
+        small = dataclasses.replace(LADDER.models[0].profile, max_output=600)
+        models = (dataclasses.replace(LADDER.models[0], profile=small),) + tuple(
+            LADDER.models[1:]
+        )
+        spec = dataclasses.replace(LADDER, context=SMALL.context, models=models)
+        assert spec.model_max_output > 600
+        assert LADDER.models[1].profile.max_output >= spec.model_max_output
+        deps = dataclasses.replace(loop.deps, models={LOCAL: local, FRONTIER: frontier})
+        accepted = await loop.inbox.accept(inbound("n1", "Read the book."))
+        assert not isinstance(accepted, Failure), accepted
+        ended = await run_turn(SESSION, spec, deps)
+        assert isinstance(ended, TurnEnd) and ended.reason == "done", ended
+        assert local.requests and frontier.requests
+        steps = [r for r in local.requests if not is_summary(r)]
+        assert {r.max_output for r in steps} == {600}
+        assert {r.max_output for r in frontier.requests} == {spec.model_max_output}
+
+    asyncio.run(scenario())

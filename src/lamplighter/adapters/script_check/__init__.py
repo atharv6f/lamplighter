@@ -10,7 +10,6 @@ from lamplighter.adapters.script_check.measured import (
     write_measured,
 )
 from lamplighter.adapters.script_check.script import (
-    MOST_SCRIPT_BYTES,
     Script,
     read_script,
     script_path,
@@ -18,7 +17,6 @@ from lamplighter.adapters.script_check.script import (
 )
 
 __all__ = [
-    "MOST_SCRIPT_BYTES",
     "CheckWall",
     "Counts",
     "Labels",

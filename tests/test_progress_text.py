@@ -61,6 +61,11 @@ def test_the_finished_line_gives_the_end_time_and_the_steps() -> None:
     )
 
 
+def test_a_run_of_one_step_says_step() -> None:
+    ended = [*SECOND, event(9, RUN_END, "r2", "2026-11-26T08:00:05.000Z")]
+    assert finished_line(ended, "r2", ZONE) == "Finished at 13:45 after 1 step."
+
+
 def test_a_compaction_counts_as_a_step() -> None:
     compacted = [
         *SECOND,

@@ -7,14 +7,23 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from lamplighter.adapters.drive import replace_flushed
+from lamplighter.app.config import Instance, command_of
+from lamplighter.app.service_log import LOG_FILE, log_folder
 from lamplighter.ports import Failure, FailureEffect, is_time_text, utc_text
 
 STARTS_FILE = "starts"
-SAFE_NOTICE = (
-    "The service crashed again and again, so it is in safe mode. It runs nothing"
-    " until you type lamplighter service resume on the Mac. Its log is"
-    " ~/Library/Logs/Lamplighter/service.log."
-)
+
+
+def safe_notice(instance: Instance) -> str:
+    """Give the notice of safe mode: what to type to leave it, and where the log is."""
+    return (
+        "The service crashed again and again, so it is in safe mode. It runs"
+        f" nothing until you type {command_of(instance)} service resume on the"
+        f" Mac. Its log is ~/{log_folder(instance) / LOG_FILE}."
+    )
+
+
+SAFE_NOTICE = safe_notice("main")
 # A start this long ago no longer counts. Five in this time is a crash
 # every few minutes, which three in ten minutes would never see.
 _KEPT_FOR = timedelta(hours=1)

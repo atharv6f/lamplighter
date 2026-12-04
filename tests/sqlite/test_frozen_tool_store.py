@@ -1,4 +1,4 @@
-"""Eleven frozen stores of tool calls, as the loop wrote them, must read the same now.
+"""Nineteen frozen stores of tool calls, as the loop wrote them, read the same now.
 
 Each holds every event the loop writes for reads and changes, and an effect
 row in each state the ledger can reach, as `tests/frozen_tool_samples.py`
@@ -7,16 +7,21 @@ a failed tool its failure kind, the second before a run saved its
 portable config id and its code revision, the third before runs had
 routes, the fourth before a model request saved its size, and the fifth
 before a result marked its outside text and an intent said whether it is
-outward, the sixth before an intent saved the decision that let its call
-run, the seventh before a run saved its check's verdict or a reply its
-stamp, the eighth before a reply saved its stamp, and the ninth before a
-run saved its verdict, so each is read back row for row and read up
-through the upcasters. The eighth and the ninth were made on two lines of
-work at once, one with verdicts and one with stamps. The tenth was made
-after both, at layout version 5, before an intent and its action said
-whether others can see what the call sends. The eleventh was made after
-that, at the same layout version, and is compared with what this code
-writes today.
+outward. The sixth was made before an intent saved the decision that let
+its call run, and the seventh after. The eighth saved the hash of what a
+request's history was shown under, but had none of the fifth's flags or the
+seventh's decisions, and the ninth had both. The tenth saved when a reply's
+first text came, the eleventh a run's check verdict, the twelfth a reply's
+stamp, and the thirteenth the stamp and the hash. The fourteenth saved
+verdicts and stamps, and the fifteenth those and the first text, but
+neither the hash. The sixteenth saved verdicts, stamps and the hash but no
+first text, and the seventeenth verdicts, stamps and whether others can see
+what each call sends, but neither the first text nor the hash. These were
+made on lines of work built side by side, so each is read back row for row
+and read up through the upcasters. The eighteenth has all of them but
+whether others can see a call, and reads as this code would write it with
+that left out. The nineteenth was made after all of them, at layout
+version 6, and is compared with what this code writes today.
 """
 
 import dataclasses
@@ -42,8 +47,10 @@ from lamplighter.adapters.sqlite import (
     SqliteOutbox,
 )
 from lamplighter.core import MODEL_REQUEST, ROUTE_DECIDED, UPCASTERS
-from lamplighter.core.event_types import READ_VERSION
+from lamplighter.core.event_types import READ_VERSION, REPLY_READY
 from lamplighter.ports import (
+    CLAIMS,
+    CLAIMS_CHECK_HASH,
     RUN_STARTED,
     USER_MESSAGE,
     Action,
@@ -53,7 +60,6 @@ from lamplighter.ports import (
     EventLog,
     Failure,
     Inbox,
-    Outbound,
     Outbox,
 )
 from tests.fake_clock import FakeClock
@@ -68,16 +74,31 @@ WITH_ROUTES = STORES / "version_2_routes.sql"
 WITH_CONTEXT = STORES / "version_2_context.sql"
 WITH_FLAGS = STORES / "version_2_flags.sql"
 WITH_DECISIONS = STORES / "version_2_decisions.sql"
+WITH_HASH = STORES / "version_2_built_under.sql"
+WITH_DECISIONS_AND_HASH = STORES / "version_2_decisions_and_built_under.sql"
+WITH_FIRST_TEXT = STORES / "version_3_tools.sql"
 WITH_VERDICTS = STORES / "version_3_verdicts.sql"
 WITH_STAMPS = STORES / "version_4_stamps.sql"
-WITH_BOTH = STORES / "version_5_verdicts_and_stamps.sql"
+WITH_STAMPS_AND_HASH = STORES / "version_4_stamps_and_built_under.sql"
+WITH_VERDICTS_AND_STAMPS = STORES / "version_5_verdicts_and_stamps.sql"
+WITH_FIRST_TEXT_VERDICTS_AND_STAMPS = (
+    STORES / "version_6_first_text_verdicts_and_stamps.sql"
+)
+WITH_VERDICTS_STAMPS_AND_HASH = STORES / "version_6_verdicts_stamps_and_built_under.sql"
 WITH_SEEN = STORES / "version_5_seen_by_others.sql"
+WITH_ALL = STORES / "version_6_first_text_verdicts_stamps_and_built_under.sql"
+WITH_ALL_AND_SEEN = STORES / "version_6_seen_by_others.sql"
 # What the upcasters add to each event type, from each version it was saved at.
 ADDED: dict[tuple[str, int], dict[str, object]] = {
     (RUN_STARTED, 1): {"private": False},
+    (RUN_STARTED, 2): {"check": {"name": CLAIMS, "hash": CLAIMS_CHECK_HASH}},
+    (RUN_STARTED, 3): {"attempt": 0},
     (MODEL_REQUEST, 1): {"model_name": None},
     (MODEL_REQUEST, 2): {"size_bytes": None, "estimate": None, "blobs": []},
+    (MODEL_REQUEST, 3): {"built_under": None},
     (USER_MESSAGE, 1): {"outside": False, "job_id": None},
+    (USER_MESSAGE, 2): {"repair": None},
+    (REPLY_READY, 1): {"held": False, "repair": False, "own_text": None},
 }
 # The fields an upcaster takes from the event's own time, by the same key.
 FROM_AT = {(USER_MESSAGE, 1): ("sent_at", "received_at")}
@@ -225,22 +246,59 @@ def test_the_frozen_tool_store_with_routes_reads_back_what_its_rows_hold(
 @pytest.mark.parametrize(
     ("text", "raised"),
     [
-        (FIRST, 5 + 8 + 5),
-        (WITH_MODEL, 5 + 8 + 5),
-        (WITH_REVISION, 5 + 8 + 5),
-        (WITH_ROUTES, 8 + 5),
-        (WITH_CONTEXT, 5),
+        (FIRST, 5 + 8 + 5 + 4),
+        (WITH_MODEL, 5 + 8 + 5 + 4),
+        (WITH_REVISION, 5 + 8 + 5 + 4),
+        # Every store's five run_started are raised, since none holds its
+        # check, and its four reply_ready, since none says it was held.
+        (WITH_ROUTES, 5 + 8 + 5 + 4),
+        # Every store before the hash has its eight model_request raised.
+        (WITH_CONTEXT, 5 + 8 + 5 + 4),
+        (WITH_FLAGS, 5 + 8 + 5 + 4),
+        (WITH_DECISIONS, 5 + 8 + 5 + 4),
+        (WITH_HASH, 5 + 5 + 4),
+        (WITH_DECISIONS_AND_HASH, 5 + 5 + 4),
+        (WITH_VERDICTS, 5 + 8 + 5 + 4),
+        (WITH_STAMPS, 5 + 8 + 5 + 4),
+        (WITH_STAMPS_AND_HASH, 5 + 5 + 4),
+        (WITH_VERDICTS_AND_STAMPS, 5 + 8 + 5 + 4),
+        (WITH_FIRST_TEXT, 5 + 8 + 5 + 4),
+        (WITH_FIRST_TEXT_VERDICTS_AND_STAMPS, 5 + 8 + 5 + 4),
+        (WITH_SEEN, 5 + 8 + 5 + 4),
+        # Each of its events is at today's version already, so none is raised.
+        (WITH_VERDICTS_STAMPS_AND_HASH, 0),
     ],
-    ids=["first", "model", "revision", "routes", "context"],
+    ids=[
+        "first",
+        "model",
+        "revision",
+        "routes",
+        "sizes",
+        "flags",
+        "decisions",
+        "hash",
+        "decisions_and_hash",
+        "verdicts",
+        "stamps",
+        "stamps_and_hash",
+        "verdicts_and_stamps",
+        "first_text",
+        "first_text_verdicts_and_stamps",
+        "seen",
+        "verdicts_stamps_and_hash",
+    ],
 )
 def test_an_older_store_reads_up_with_only_the_fields_each_upcaster_adds(
     tmp_path: Path, text: Path, raised: int
 ) -> None:
     # Before routes, each run was an ordinary one, on the one model of the
     # settings, which had no name. Before sizes, a request had no size, no
-    # estimate and no blob of its own. Before the times of a message were
-    # kept, each of its five messages was your own words, sent and seen
-    # when saved. Nothing else of an event changes.
+    # estimate and no blob of its own. Before the hash, a request named
+    # nothing its history was shown under. Before the times of a message
+    # were kept, each of its five messages was your own words, sent and seen
+    # when saved. Before repairs, each run was a first attempt, no message
+    # started a repair, and every reply was sent. Nothing else of an event
+    # changes.
     connection = frozen(tmp_path, text)
     found = 0
     for session in SESSIONS:
@@ -337,35 +395,101 @@ def before_seen_by_others(expected: Sequence[object]) -> list[object]:
     return [*events, *expected[4:]]
 
 
-def test_the_frozen_tool_store_with_verdicts_reads_as_this_code_would_write_it(
+def test_the_frozen_tool_store_with_the_hash_reads_back_what_its_rows_hold(
     tmp_path: Path,
 ) -> None:
-    connection = frozen(tmp_path, WITH_VERDICTS)
-    written, actions = fakes()
-    expected = before_seen_by_others(written)
-    from_file = run(
-        everything(
-            SqliteEventLog(connection, UPCASTERS, LIMIT),
-            SqliteInbox(connection, LIMIT),
-            SqliteOutbox(connection, FakeClock(), LIMIT),
-            SqliteEffectLedger(connection, FakeClock(), LIMIT),
-            actions,
-        )
-    )
-    # Its replies were saved before a reply had a stamp, and read without
-    # one, and its intents before they said who sees a call; everything
-    # else is as this code writes it.
-    *same, due = from_file
-    *expected_same, expected_due = expected
-    assert same == expected_same
-    assert isinstance(due, tuple) and isinstance(expected_due, tuple)
-    rows = cast(tuple[Outbound, ...], due)
-    assert all(row.stamp is None for row in rows)
-    unstamped = [
-        dataclasses.replace(row, stamp=None)
-        for row in cast(tuple[Outbound, ...], expected_due)
-    ]
-    assert list(rows) == unstamped
+    connection = frozen(tmp_path, WITH_HASH)
+    log = SqliteEventLog(connection, {}, LIMIT)
+    intents = 0
+    for session in SESSIONS:
+        read = run(log.read(session, 0))
+        assert not isinstance(read, Failure), read
+        assert list(read) == rows_as_events(connection, session)
+        for event in read:
+            # It was written by code that had no flags and no decisions.
+            assert "outside" not in event.payload and "outward" not in event.payload
+            assert "decision" not in event.payload
+            intents += event.type == "tool_intent"
+    assert intents > 0
+
+
+@pytest.mark.parametrize(
+    "text",
+    [WITH_DECISIONS_AND_HASH, WITH_STAMPS_AND_HASH],
+    ids=["decisions_and_hash", "stamps_and_hash"],
+)
+def test_a_store_with_the_hash_but_no_verdicts_reads_back_what_its_rows_hold(
+    tmp_path: Path, text: Path
+) -> None:
+    connection = frozen(tmp_path, text)
+    log = SqliteEventLog(connection, {}, LIMIT)
+    ended = 0
+    for session in SESSIONS:
+        read = run(log.read(session, 0))
+        assert not isinstance(read, Failure), read
+        assert list(read) == rows_as_events(connection, session)
+        # It was written before a run saved its check's verdict.
+        assert "check_verdict" not in {event.type for event in read}
+        ended += sum(event.type == "run_end" for event in read)
+    assert ended == 4
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        WITH_VERDICTS,
+        WITH_VERDICTS_AND_STAMPS,
+        WITH_FIRST_TEXT_VERDICTS_AND_STAMPS,
+        WITH_SEEN,
+    ],
+    ids=["verdicts", "verdicts_and_stamps", "first_text_verdicts_and_stamps", "seen"],
+)
+def test_a_store_with_verdicts_but_no_hash_reads_back_what_its_rows_hold(
+    tmp_path: Path, text: Path
+) -> None:
+    connection = frozen(tmp_path, text)
+    log = SqliteEventLog(connection, {}, LIMIT)
+    asked = 0
+    for session in SESSIONS:
+        read = run(log.read(session, 0))
+        assert not isinstance(read, Failure), read
+        assert list(read) == rows_as_events(connection, session)
+        for event in read:
+            if event.type == MODEL_REQUEST:
+                # It was written before a request saved the hash.
+                asked += 1
+                assert event.v == 3 and "built_under" not in event.payload
+    assert asked == 8
+
+
+def test_the_frozen_tool_store_with_first_text_reads_back_what_its_rows_hold(
+    tmp_path: Path,
+) -> None:
+    connection = frozen(tmp_path, WITH_FIRST_TEXT)
+    log = SqliteEventLog(connection, {}, LIMIT)
+    for session in SESSIONS:
+        read = run(log.read(session, 0))
+        assert not isinstance(read, Failure), read
+        assert list(read) == rows_as_events(connection, session)
+        # It was written before a run saved its check's verdict, and before
+        # a request saved the hash.
+        assert "check_verdict" not in {event.type for event in read}
+        for event in read:
+            assert "built_under" not in event.payload
+
+
+def test_the_store_with_verdicts_stamps_and_hash_reads_back_what_its_rows_hold(
+    tmp_path: Path,
+) -> None:
+    connection = frozen(tmp_path, WITH_VERDICTS_STAMPS_AND_HASH)
+    log = SqliteEventLog(connection, {}, LIMIT)
+    for session in SESSIONS:
+        read = run(log.read(session, 0))
+        assert not isinstance(read, Failure), read
+        assert list(read) == rows_as_events(connection, session)
+        # It was written before a reply saved when its first text came.
+        for event in read:
+            assert "first_text_ms" not in event.payload
 
 
 def test_the_frozen_tool_store_with_stamps_reads_back_what_its_rows_hold(
@@ -400,10 +524,10 @@ def read_through_this_code(
     return from_file
 
 
-def test_the_frozen_tool_store_with_both_reads_as_this_code_would_write_it(
+def test_the_frozen_tool_store_with_all_reads_as_this_code_would_write_it(
     tmp_path: Path,
 ) -> None:
-    connection = frozen(tmp_path, WITH_BOTH)
+    connection = frozen(tmp_path, WITH_ALL)
     written, actions = fakes()
     # Its intents were saved before they said who sees a call.
     expected = before_seen_by_others(written)
@@ -418,9 +542,31 @@ def test_the_frozen_tool_store_with_both_reads_as_this_code_would_write_it(
 def test_the_frozen_tool_store_with_seen_by_others_reads_as_this_code_writes_it(
     tmp_path: Path,
 ) -> None:
-    connection = frozen(tmp_path, WITH_SEEN)
+    connection = frozen(tmp_path, WITH_ALL_AND_SEEN)
     expected, actions = fakes()
     assert read_through_this_code(connection, actions) == expected
+
+
+@pytest.mark.parametrize(
+    "text", [WITH_SEEN, WITH_ALL_AND_SEEN], ids=["seen", "all_and_seen"]
+)
+def test_a_store_with_seen_by_others_saves_it_on_each_intent_and_action(
+    tmp_path: Path, text: Path
+) -> None:
+    connection = frozen(tmp_path, text)
+    intents = [
+        json.loads(payload)
+        for (payload,) in connection.execute(
+            "SELECT payload FROM events WHERE type = 'tool_intent'"
+        )
+    ]
+    actions = [
+        json.loads(action)
+        for (action,) in connection.execute("SELECT action FROM effects")
+    ]
+    # Every made-up tool here keeps what it is sent on this machine.
+    for saved in (intents, actions):
+        assert saved and all(each["seen_by_others"] is False for each in saved)
 
 
 def test_the_third_store_saves_both_ids_and_the_revision_on_each_run(
@@ -466,10 +612,18 @@ def test_the_second_store_saves_the_model_and_the_provider_on_each_request(
         WITH_CONTEXT,
         WITH_FLAGS,
         WITH_DECISIONS,
+        WITH_HASH,
+        WITH_DECISIONS_AND_HASH,
         WITH_VERDICTS,
         WITH_STAMPS,
-        WITH_BOTH,
+        WITH_STAMPS_AND_HASH,
+        WITH_VERDICTS_AND_STAMPS,
+        WITH_FIRST_TEXT,
+        WITH_FIRST_TEXT_VERDICTS_AND_STAMPS,
+        WITH_VERDICTS_STAMPS_AND_HASH,
         WITH_SEEN,
+        WITH_ALL,
+        WITH_ALL_AND_SEEN,
     ],
     ids=[
         "first",
@@ -479,10 +633,18 @@ def test_the_second_store_saves_the_model_and_the_provider_on_each_request(
         "with_context",
         "with_flags",
         "with_decisions",
+        "with_hash",
+        "with_decisions_and_hash",
         "with_verdicts",
         "with_stamps",
-        "with_both",
+        "with_stamps_and_hash",
+        "with_verdicts_and_stamps",
+        "with_first_text",
+        "with_first_text_verdicts_and_stamps",
+        "with_verdicts_stamps_and_hash",
         "with_seen",
+        "with_all",
+        "with_all_and_seen",
     ],
 )
 def test_it_holds_every_tool_payload_and_an_effect_in_each_state(
@@ -540,7 +702,25 @@ def test_the_seventh_store_saves_the_decision_and_its_rule_on_each_intent(
 
 
 @pytest.mark.parametrize(
-    "text", [WITH_VERDICTS, WITH_BOTH, WITH_SEEN], ids=["eighth", "tenth", "eleventh"]
+    "text",
+    [
+        WITH_VERDICTS,
+        WITH_VERDICTS_AND_STAMPS,
+        WITH_FIRST_TEXT_VERDICTS_AND_STAMPS,
+        WITH_VERDICTS_STAMPS_AND_HASH,
+        WITH_SEEN,
+        WITH_ALL,
+        WITH_ALL_AND_SEEN,
+    ],
+    ids=[
+        "verdicts",
+        "verdicts_and_stamps",
+        "first_text_verdicts_and_stamps",
+        "verdicts_stamps_and_hash",
+        "seen",
+        "all",
+        "all_and_seen",
+    ],
 )
 def test_a_store_with_verdicts_saves_one_before_each_reply_with_its_footer(
     tmp_path: Path, text: Path
@@ -559,7 +739,27 @@ def test_a_store_with_verdicts_saves_one_before_each_reply_with_its_footer(
 
 
 @pytest.mark.parametrize(
-    "text", [WITH_STAMPS, WITH_BOTH, WITH_SEEN], ids=["ninth", "tenth", "eleventh"]
+    "text",
+    [
+        WITH_STAMPS,
+        WITH_STAMPS_AND_HASH,
+        WITH_VERDICTS_AND_STAMPS,
+        WITH_FIRST_TEXT_VERDICTS_AND_STAMPS,
+        WITH_VERDICTS_STAMPS_AND_HASH,
+        WITH_SEEN,
+        WITH_ALL,
+        WITH_ALL_AND_SEEN,
+    ],
+    ids=[
+        "stamps",
+        "stamps_and_hash",
+        "verdicts_and_stamps",
+        "first_text_verdicts_and_stamps",
+        "verdicts_stamps_and_hash",
+        "seen",
+        "all",
+        "all_and_seen",
+    ],
 )
 def test_a_store_with_stamps_stamps_each_reply_and_no_notice(
     tmp_path: Path, text: Path
@@ -572,3 +772,59 @@ def test_a_store_with_stamps_stamps_each_reply_and_no_notice(
     replies = [row for row in saved if row["kind"] == "reply"]
     assert replies and all(row["stamp"]["sent_at"] for row in replies)
     assert all(row.get("stamp") is None for row in saved if row["kind"] != "reply")
+
+
+def test_the_ninth_store_saves_the_decision_and_the_hash(tmp_path: Path) -> None:
+    connection = frozen(tmp_path, WITH_DECISIONS_AND_HASH)
+    rows = connection.execute(
+        "SELECT type, v, payload FROM events"
+        " WHERE type IN ('tool_intent', 'model_request')"
+    )
+    found = [(kind, v, json.loads(payload)) for kind, v, payload in rows]
+    intents = [payload for kind, _, payload in found if kind == "tool_intent"]
+    requests = [(v, payload) for kind, v, payload in found if kind == "model_request"]
+    assert intents and all(intent["decision"] == "allow" for intent in intents)
+    assert len(requests) == 8
+    assert all(v == 4 and payload["built_under"] for v, payload in requests)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [WITH_STAMPS_AND_HASH, WITH_VERDICTS_STAMPS_AND_HASH, WITH_ALL, WITH_ALL_AND_SEEN],
+    ids=["stamps_and_hash", "verdicts_stamps_and_hash", "all", "all_and_seen"],
+)
+def test_a_store_with_the_hash_saves_it_on_each_request(
+    tmp_path: Path, text: Path
+) -> None:
+    connection = frozen(tmp_path, text)
+    requests = [
+        (v, json.loads(payload))
+        for v, payload in connection.execute(
+            "SELECT v, payload FROM events WHERE type = 'model_request'"
+        )
+    ]
+    assert len(requests) == 8
+    assert all(v == 4 and payload["built_under"] for v, payload in requests)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [WITH_FIRST_TEXT, WITH_FIRST_TEXT_VERDICTS_AND_STAMPS, WITH_ALL, WITH_ALL_AND_SEEN],
+    ids=["first_text", "first_text_verdicts_and_stamps", "all", "all_and_seen"],
+)
+def test_a_store_with_first_text_saves_it_on_each_text_reply(
+    tmp_path: Path, text: Path
+) -> None:
+    connection = frozen(tmp_path, text)
+    rows = connection.execute(
+        "SELECT payload FROM events WHERE type = 'model_response'"
+    )
+    replies = [json.loads(payload) for (payload,) in rows]
+    texts = [
+        reply
+        for reply in replies
+        if any(part["kind"] == "text" for part in reply["message"]["parts"])
+    ]
+    assert texts and len(texts) < len(replies)
+    for reply in replies:
+        assert (reply in texts) == isinstance(reply.get("first_text_ms"), int)

@@ -4,16 +4,22 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from lamplighter.ports.failure import Failure
+from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.tool_provider import ToolProvider
 
 
 @dataclass(frozen=True, slots=True)
 class ChildStart:
-    """What a child's tools are built for: its session, its kind and its depth."""
+    """What a child's tools are built for: its session, kind, depth and settings.
+
+    `settings` are the kind's own, saved when the child was started: for a
+    reader, `{"site": <name or null>}`.
+    """
 
     child_session_id: str
     kind: str
     depth: int
+    settings: JsonObject
 
 
 class ChildTools(Protocol):
@@ -22,8 +28,9 @@ class ChildTools(Protocol):
     Callers can rely on this:
 
     - `open` gives a provider whose `list_tools` holds exactly the kind's
-      tools, or a Failure. It is safe to repeat: a second `open` for the
-      same child gives a provider for the same state.
+      tools, built for the start's `settings`, or a Failure. It is safe to
+      repeat: a second `open` for the same child gives a provider for the
+      same state.
     - `close` lets go of what `open` built for the child. A `close` of a
       child that was never opened, or is closed already, does nothing.
     - What a process built and did not let go of before it was killed is

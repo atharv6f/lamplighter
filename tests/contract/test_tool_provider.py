@@ -2,10 +2,11 @@
 
 import asyncio
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -15,19 +16,32 @@ from lamplighter.adapters import (
     ScriptedTools,
     WorldTools,
 )
+from lamplighter.adapters.browser.provider import BrowserTools
+from lamplighter.adapters.coding_tools import CodingTools, Pushing, PushPlace
+from lamplighter.adapters.in_memory import (
+    InMemoryRepoRemote,
+    InMemoryTestRunner,
+    InMemoryWorkspace,
+    MadeUpStage,
+)
 from lamplighter.core.arguments_check import unsupported
 from lamplighter.ports import (
     Failure,
     JsonObject,
     Plan,
+    TestReport,
     ToolProvider,
     ToolResult,
     ToolSpec,
 )
 from tests.builtin_kit import tools_on
+from tests.fake_playwright import FakeBrowsers, FakePage
 from tests.stub_tools import StubTools
+from tests.test_browser_run_lines import SETTINGS
 from tests.test_mcp_provider import SLOW_LIMIT, Built, NotesServer
 from tests.waiting_clock import WaitingClock, settle
+from tests.workspace_kit import CODE_RULES, NOW, REPOS, code_request, run, saved
+from tests.workspace_kit import made as made_copy
 
 type Call = tuple[str, JsonObject]
 
@@ -78,6 +92,10 @@ class ToolKind:
     outward: tuple[str, ...] = field(default=())
     outside: tuple[str, ...] = field(default=())
     seen_by_others: tuple[str, ...] = field(default=())
+    saves_first: tuple[str, ...] = field(default=())
+    # False for a provider whose changes have no probe, cannot be held by
+    # the clock, and give no value when cancelled, as the browser's do.
+    probes_and_holds: bool = True
 
 
 def _echo_spec(name: str) -> ToolSpec:
@@ -139,6 +157,9 @@ def _world(folder: Path, clock: WaitingClock) -> Made:
 
 
 HOLD_S = 5
+# Made up: the fake remote reaches nothing.
+PUSH_REMOTE = "https://github.com/example/shop.git"
+PUSH_AUTHOR = "A Made-up Coder <coder@example.com>"
 
 
 def _builtin(folder: Path, clock: WaitingClock) -> Made:
@@ -181,6 +202,165 @@ def _builtin(folder: Path, clock: WaitingClock) -> Made:
         elsewhere=tools_on(other.resolve()),
         disturb=disturb,
         hold=hold,
+    )
+
+
+def _coding(folder: Path, clock: WaitingClock) -> Made:
+    workspace = InMemoryWorkspace(folder, REPOS, {"shop": CODE_RULES})
+    handle = made_copy(run(workspace.create("w1", code_request(), NOW)))
+    Path(handle.folder, "shop/prices.py").write_text(
+        "def total(items):\n    return 0\n"
+    )
+    saved(run(workspace.diff("w1", NOW)))
+    runner = InMemoryTestRunner(
+        lambda job: TestReport("exited", 0, "1 passed", None, 5)
+    )
+    tools = CodingTools(workspace, runner, "w1", CODE_RULES, 30_000, None)
+    return Made(tools, lambda: sorted(handle_files(handle.folder)), clock)
+
+
+class HeldRemote(InMemoryRepoRemote):
+    """The fake remote, keeping each push, whose push can wait on the clock."""
+
+    def __init__(self, clock: WaitingClock, stage: MadeUpStage) -> None:
+        super().__init__(REPOS, {"shop": {}}, True, stage)
+        self.clock = clock
+        self.held = False
+        self.pushes: list[tuple[str, str]] = []
+
+    async def push(self, repo: str, commit: str, workspace_id: str) -> str | Failure:
+        if self.held:
+            await self.clock.sleep(HOLD_S)
+        pushed = await super().push(repo, commit, workspace_id)
+        if not isinstance(pushed, Failure):
+            self.pushes.append((workspace_id, pushed))
+        return pushed
+
+
+def _off_loop[T](work: Coroutine[Any, Any, T]) -> T:
+    # Some tests make the provider, or disturb it, while their own loop
+    # runs. The fake workspace never waits, so its work runs to its end
+    # on a loop of its own, in a thread.
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(asyncio.run, work).result()
+
+
+def _pushing_copy(
+    workspace: InMemoryWorkspace, remote: HeldRemote, workspace_id: str
+) -> CodingTools:
+    handle = made_copy(_off_loop(workspace.create(workspace_id, code_request(), NOW)))
+    Path(handle.folder, "shop/prices.py").write_text(
+        "def total(items):\n    return 0\n"
+    )
+    saved(_off_loop(workspace.diff(workspace_id, NOW)))
+    place = PushPlace("shop", PUSH_REMOTE, workspace_id, handle.base, PUSH_AUTHOR)
+    pushing = Pushing(workspace, remote, CODE_RULES, place)
+    runner = InMemoryTestRunner(
+        lambda job: TestReport("exited", 0, "1 passed", None, 5)
+    )
+    return CodingTools(workspace, runner, workspace_id, CODE_RULES, 30_000, pushing)
+
+
+def _coding_push(folder: Path, clock: WaitingClock) -> Made:
+    stage = MadeUpStage()
+    workspace = InMemoryWorkspace(folder, REPOS, {"shop": CODE_RULES}, stage)
+    remote = HeldRemote(clock, stage)
+    tools = _pushing_copy(workspace, remote, "w1")
+    elsewhere = _pushing_copy(workspace, remote, "w2")
+
+    def disturb() -> None:
+        # The copy is saved again, with another change.
+        copy = folder / "copies" / "w1" / "shop" / "prices.py"
+        copy.write_text("def total(items):\n    return 1\n")
+        saved(_off_loop(workspace.diff("w1", NOW)))
+
+    def hold() -> None:
+        remote.held = True
+
+    return Made(
+        tools,
+        lambda: list(remote.pushes),
+        clock,
+        elsewhere=elsewhere,
+        disturb=disturb,
+        hold=hold,
+    )
+
+
+def handle_files(folder: str) -> list[tuple[str, bytes]]:
+    """Give each file under `folder` with its bytes, to see that nothing changed."""
+    root = Path(folder)
+    return [
+        (path.relative_to(root).as_posix(), path.read_bytes())
+        for path in root.rglob("*")
+        if path.is_file()
+    ]
+
+
+# The browser's presses have no probe, so its changes are held to their
+# rules in its own tests, and only its reads here.
+BROWSER_TOOLS = (
+    "browser_back",
+    "browser_find",
+    "browser_follow",
+    "browser_look",
+    "browser_open",
+    "browser_press",
+    "browser_type",
+)
+_SHOP = "http://shop.fixture.invalid/"
+_SLOW = "http://slow.fixture.invalid/"
+
+
+_BROWSER_PAGES = {
+    _SHOP: FakePage(
+        _SHOP, "Made-up shop", '- heading "Made-up" [ref=e2]\n- button "Buy" [ref=e3]'
+    ),
+    _SLOW: FakePage(_SLOW, "Made-up slow page", "", slow=True),
+}
+_PRESS: JsonObject = {
+    "ref": "e3",
+    "element": "Buy",
+    "within": "",
+    "page": _SHOP,
+    "fields": [],
+}
+
+
+def _browser(folder: Path, clock: WaitingClock) -> Made:
+    del folder
+    browsers = FakeBrowsers(_BROWSER_PAGES)
+    tools = BrowserTools(SETTINGS, None, browsers.open, clock)
+    # A press needs a page, so the shop is open before the suite's calls.
+    # A suite's make may run inside its loop, and the made-up browser never
+    # waits, so the open is run to its end in one step, with no loop.
+    opening = tools.call("browser_open", {"url": _SHOP})
+    with pytest.raises(StopIteration):
+        opening.send(None)
+
+    def snapshot() -> object:
+        # What the sites would hold of a change: each press and typing. A
+        # started browser is not a change to any site.
+        return [
+            (ref, dict(made.values))
+            for made in browsers.started
+            for ref in made.pressed
+        ] + [made.values for made in browsers.started if made.values]
+
+    def disturb() -> None:
+        # The page's script names the button anew, so a press planned for
+        # "Buy" no longer matches it.
+        browsers.session.current = FakePage(
+            _SHOP, "Made-up shop", '- button "Buy now" [ref=e3]'
+        )
+
+    elsewhere = FakeBrowsers(_BROWSER_PAGES)
+    return Made(
+        tools,
+        snapshot,
+        clock,
+        elsewhere=BrowserTools(SETTINGS, None, elsewhere.open, clock),
+        disturb=disturb,
     )
 
 
@@ -249,6 +429,37 @@ KINDS = {
         ),
     ),
 }
+KINDS["browser"] = ToolKind(
+    make=_browser,
+    read=("browser_open", {"url": _SHOP}),
+    bad=("browser_look", {"part": "two"}),
+    slow=("browser_open", {"url": _SLOW}),
+    change=Change(
+        call=("browser_press", _PRESS),
+        held=("browser_press", _PRESS),
+        hold_s=0,
+        stubborn=("browser_press", _PRESS),
+    ),
+    probes_and_holds=False,
+    taints=BROWSER_TOOLS,
+    outward=(
+        "browser_back",
+        "browser_follow",
+        "browser_open",
+        "browser_press",
+        "browser_type",
+    ),
+    outside=BROWSER_TOOLS,
+    seen_by_others=(
+        "browser_back",
+        "browser_follow",
+        "browser_open",
+        "browser_press",
+        "browser_type",
+    ),
+)
+
+
 KINDS["mcp"] = ToolKind(
     make=_mcp,
     read=("notes__list_notes", {"limit": 2}),
@@ -259,7 +470,26 @@ KINDS["mcp"] = ToolKind(
     outside=("notes__add_note", "notes__list_notes"),
     seen_by_others=("notes__add_note",),
 )
+KINDS["coding"] = ToolKind(
+    make=_coding,
+    read=("run_tests", {}),
+    bad=("run_tests", {"only": "tests/test_prices.py"}),
+    saves_first=("run_tests",),
+)
+PUSH: Call = ("push_branch", {"message": "Round the total"})
+KINDS["coding_push"] = ToolKind(
+    make=_coding_push,
+    read=("run_tests", {}),
+    bad=("run_tests", {"only": "tests/test_prices.py"}),
+    change=Change(call=PUSH, held=PUSH, hold_s=HOLD_S, stubborn=PUSH),
+    outward=("push_branch",),
+    seen_by_others=("push_branch",),
+    saves_first=("push_branch", "run_tests"),
+)
 WITH_CHANGES = {name: kind for name, kind in KINDS.items() if kind.change}
+WITH_PROBES = {
+    name: kind for name, kind in WITH_CHANGES.items() if kind.probes_and_holds
+}
 SLOW_READS = {name: kind for name, kind in KINDS.items() if kind.slow}
 
 
@@ -270,6 +500,11 @@ def kind(request: pytest.FixtureRequest) -> ToolKind:
 
 @pytest.fixture(params=list(WITH_CHANGES.values()), ids=list(WITH_CHANGES))
 def changing(request: pytest.FixtureRequest) -> ToolKind:
+    return request.param
+
+
+@pytest.fixture(params=list(WITH_PROBES.values()), ids=list(WITH_PROBES))
+def probing(request: pytest.FixtureRequest) -> ToolKind:
     return request.param
 
 
@@ -312,6 +547,8 @@ def test_exactly_the_listed_tools_have_each_flag(
     assert {entry.spec.name for entry in entries if entry.outside} == set(kind.outside)
     seen = {entry.spec.name for entry in entries if entry.seen_by_others}
     assert seen == set(kind.seen_by_others)
+    saved = {entry.spec.name for entry in entries if entry.saves_first}
+    assert saved == set(kind.saves_first)
     # Only what leaves this Mac can be seen by someone else.
     assert seen <= set(kind.outward)
 
@@ -433,10 +670,10 @@ def test_apply_after_the_world_changed_refuses_and_changes_nothing(
 
 
 def test_check_says_false_before_the_apply_and_true_after(
-    changing: ToolKind, tmp_path: Path
+    probing: ToolKind, tmp_path: Path
 ) -> None:
-    made = changing.make(tmp_path, WaitingClock())
-    change = _change(changing).call
+    made = probing.make(tmp_path, WaitingClock())
+    change = _change(probing).call
 
     async def scene() -> tuple[bool | None, bool | None]:
         plan = await _planned(made, change)
@@ -457,11 +694,11 @@ def test_check_cannot_tell_for_a_probe_of_an_unknown_kind(
 
 
 def test_check_cannot_tell_for_a_probe_made_in_another_place(
-    changing: ToolKind, tmp_path: Path
+    probing: ToolKind, tmp_path: Path
 ) -> None:
-    made = changing.make(tmp_path, WaitingClock())
+    made = probing.make(tmp_path, WaitingClock())
     assert made.elsewhere is not None
-    plan = asyncio.run(_planned(made, _change(changing).call))
+    plan = asyncio.run(_planned(made, _change(probing).call))
     assert plan.probe is not None
     assert asyncio.run(made.elsewhere.check(plan.probe)) is None
 
@@ -481,12 +718,12 @@ def test_apply_of_a_plan_made_in_another_place_refuses_and_changes_nothing(
 
 
 def test_check_cannot_tell_while_the_apply_of_its_change_is_at_work(
-    changing: ToolKind, tmp_path: Path
+    probing: ToolKind, tmp_path: Path
 ) -> None:
-    change = _change(changing)
+    change = _change(probing)
 
     async def scene() -> tuple[bool | None, bool | None]:
-        made = changing.make(tmp_path, WaitingClock())
+        made = probing.make(tmp_path, WaitingClock())
         plan = await _planned(made, change.held)
         assert plan.probe is not None
         made.hold()
@@ -502,12 +739,12 @@ def test_check_cannot_tell_while_the_apply_of_its_change_is_at_work(
 
 
 def test_a_cancelled_apply_that_goes_on_still_answers_truly(
-    changing: ToolKind, tmp_path: Path
+    probing: ToolKind, tmp_path: Path
 ) -> None:
-    change = _change(changing)
+    change = _change(probing)
 
     async def scene() -> None:
-        made = changing.make(tmp_path, WaitingClock())
+        made = probing.make(tmp_path, WaitingClock())
         before = made.snapshot()
         plan = await _planned(made, change.stubborn)
         made.hold()

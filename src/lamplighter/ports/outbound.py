@@ -5,7 +5,7 @@ from typing import Literal
 
 # Why a question is answered only by typing its code, not by a press: the
 # change cannot be undone, the session has read text from outside, or the
-# change sets up a job that runs on its own.
+# change sets up a job or a skill that outlasts the session.
 type CodeReason = Literal["cannot_undo", "outside_text", "standing_change"]
 
 
@@ -14,13 +14,16 @@ class ApprovalAsk:
     """What a channel needs to show a question as buttons.
 
     `code_reason` is set for a question that only its code answers, and
-    says why. `expires_at` is in the saved time form.
+    says why. `expires_at` is in the saved time form. `message_sets_aside`
+    is False for a sub-run's child's question, which a message to your
+    session does not set aside.
     """
 
     approval_id: str
     summary: str
     code_reason: CodeReason | None
     expires_at: str
+    message_sets_aside: bool = True
 
     @property
     def needs_code(self) -> bool:

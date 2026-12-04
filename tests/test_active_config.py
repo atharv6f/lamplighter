@@ -17,7 +17,7 @@ from lamplighter.app.config_record import (
 from lamplighter.ports import Failure, JsonObject, config_record_id
 from tests.config_kit import changed, made_up_record, settings_file
 from tests.rollout_kit import override
-from tests.settings_text import GOOD, with_local
+from tests.settings_text import GOOD, with_browser, with_local
 from tests.test_own_files import write_skill, write_tool_description
 
 
@@ -248,3 +248,32 @@ def test_a_stored_config_that_is_gone_is_said(tmp_path: Path) -> None:
     )
     assert isinstance(found, Failure)
     assert "is stored" in found.message
+
+
+def test_a_record_with_a_browser_runs_with_this_macs_programs(tmp_path: Path) -> None:
+    config = load_config(settings_file(tmp_path / "there", with_browser()))
+    assert config.browser is not None
+    here = with_browser().replace("/opt/made-up/bin/node", "/usr/local/bin/node")
+    run = config_from_record(
+        config_record(config), read_place(settings_file(tmp_path / "here", here))
+    )
+    assert run.browser == dataclasses.replace(
+        config.browser, node="/usr/local/bin/node"
+    )
+
+
+def test_a_record_with_a_browser_does_not_run_where_none_is_set(
+    tmp_path: Path,
+) -> None:
+    record = made_up_record(tmp_path / "there", with_browser())
+    place = read_place(settings_file(tmp_path / "here"))
+    assert place.browser is None
+    with pytest.raises(ValueError, match=r"no \[browser\] section"):
+        config_from_record(record, place)
+
+
+def test_a_place_with_a_browser_runs_a_record_without_one(tmp_path: Path) -> None:
+    record = made_up_record(tmp_path / "there")
+    place = read_place(settings_file(tmp_path / "here", with_browser()))
+    assert place.browser is not None
+    assert config_from_record(record, place).browser is None

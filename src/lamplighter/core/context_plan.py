@@ -15,6 +15,7 @@ from lamplighter.core.context_build import (
     room_of,
     rules_in_force,
     summary_request,
+    summary_share,
 )
 from lamplighter.core.context_settings import ContextSettings
 from lamplighter.core.event_types import COMPACTION, CONTEXT_TRIMMED, MODEL_RESPONSE
@@ -25,6 +26,7 @@ from lamplighter.core.reductions import (
     reductions_in_force,
     summary_of,
 )
+from lamplighter.core.repair_context import RepairShown
 from lamplighter.core.reply import Reply
 from lamplighter.core.route_table import NamedModel
 from lamplighter.core.token_estimate import fixed_rate, tokens_at
@@ -48,7 +50,14 @@ class Trim:
 
 @dataclass(frozen=True, slots=True)
 class Compact:
-    """Ask the model for a summary of the history below `cut`, with `request`."""
+    """Ask the model for a summary of the history below `cut`, with `request`.
+
+    `max_output` is the call's whole output allowance: the step's own, or
+    what the window leaves when that is less. The summary's length is asked
+    for in the request, in words, and not set by this limit: a model that
+    reasons spends part of the limit on that, and a limit as small as the
+    summary's share can leave no room for the text.
+    """
 
     cut: int
     request: Built
@@ -70,8 +79,11 @@ type Plan = Send | Trim | Compact | TooLarge
 class PlanInput:
     """What the plan reads beside the events: the front, the settings and the model.
 
-    `limit` is the model's limit, and `step_output` the run's
-    `model_max_output`, which a summary's output is kept under too.
+    `limit` is the model's limit, and `step_output` the most output its
+    step's call asks for: the run's `model_max_output`, or the model's own
+    most when that is less. A summary call is given it as a step is.
+    `repair` is what a repair run is shown of the attempt it repairs: its
+    events then start at the repair's `run_started`.
     """
 
     front: Front
@@ -79,6 +91,7 @@ class PlanInput:
     model: NamedModel
     limit: int
     step_output: int
+    repair: RepairShown | None = None
 
 
 def plan_context(events: Sequence[Event], given: PlanInput) -> Plan | Failure:
@@ -115,7 +128,7 @@ def plan_context(events: Sequence[Event], given: PlanInput) -> Plan | Failure:
         if trimmed.estimate <= _after_mark(given):
             return Trim(cut, trimmed)
     places = [place for place in built.places if found.cut < place <= cut]
-    compact = _compaction(events, given, found, cut, places)
+    compact = _helpful_compaction(events, given, found, cut, places)
     return too_large if compact is None else compact
 
 
@@ -126,6 +139,7 @@ def _build(
         rules = rules_in_force(events)
     except ValueError:
         return _does_not_fit()
+    rules = replace(rules, repair=given.repair)
     if reductions is not None:
         rules = replace(rules, reductions=reductions)
     return build_with(
@@ -190,6 +204,46 @@ def _recent_cut(
     return cut
 
 
+def _helpful_compaction(
+    events: Sequence[Event],
+    given: PlanInput,
+    found: Reductions,
+    cut: int,
+    places: Sequence[int],
+) -> Compact | Failure | None:
+    """Give the compaction at `cut`, or None when none fits or none would help.
+
+    A summary does not help when what stays word for word does not fit
+    beside it: the summary call would be paid for and the run would still
+    stop.
+    """
+    summed = _after_a_summary(events, given, found, cut)
+    if isinstance(summed, Failure):
+        return summed
+    if summed > given.limit:
+        return None
+    return _compaction(events, given, found, cut, places)
+
+
+def _after_a_summary(
+    events: Sequence[Event], given: PlanInput, found: Reductions, cut: int
+) -> int | Failure:
+    """Give the estimate of the next step's request once a summary cut at `cut`.
+
+    The summary stands in at the longest it may be, so the estimate is on
+    the safe side, and every reply then loses its reasoning, as after any
+    reduction.
+    """
+    share = summary_share(given.front, given.context, given.limit)
+    longest = "x" * (share * given.context.estimate_bytes_per_token)
+    summed = replace(found, cut=cut, summary=longest, newest=_after_all(events))
+    rules = HistoryRules(summed, cut, repair=given.repair)
+    built = build_with(
+        events, given.front, given.context, given.model, given.limit, rules
+    )
+    return built if isinstance(built, Failure) else built.estimate
+
+
 def _after_all(events: Sequence[Event]) -> int:
     # The seq of a reduction saved after every event so far.
     return (events[-1].seq if events else 0) + 1
@@ -221,12 +275,17 @@ def _compaction(
     place before the cut, since the instruction alone asks the model to
     sum up nothing.
     """
-    room = room_of(given.front, given.context, given.limit)
-    most = min(given.context.summary_max_output, room // 8, given.step_output)
+    share = min(
+        summary_share(given.front, given.context, given.limit), given.step_output
+    )
     window = given.model.profile.window
-    plain = HistoryRules(found, found.cut)
+    plain = HistoryRules(found, found.cut, repair=given.repair)
     shorter = HistoryRules(
-        replace(found, trim_upto=cut), found.cut, stub_over=None, cut_yours=True
+        replace(found, trim_upto=cut),
+        found.cut,
+        stub_over=None,
+        cut_yours=True,
+        repair=given.repair,
     )
     forms = [plain, shorter]
     shown = [p for p in places if p < cut or found.summary is not None]
@@ -237,8 +296,11 @@ def _compaction(
         )
         if isinstance(request, Failure):
             return request
-        if request.estimate + most <= window:
-            return Compact(cut, request, most)
+        # A form fits when the window leaves at least the summary's share,
+        # and the call is given the rest, up to the step's own, to reason in.
+        allowed = min(given.step_output, window - request.estimate)
+        if allowed >= share:
+            return Compact(cut, request, allowed)
     return None
 
 

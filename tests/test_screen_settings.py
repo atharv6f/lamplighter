@@ -8,7 +8,7 @@ import pytest
 
 from lamplighter.app.config import read_place
 from lamplighter.app.config_record import config_from_record, refused_config
-from lamplighter.core import DEFAULT_SCREEN, ScreenSettings
+from lamplighter.core import CLAIMS_REF, DEFAULT_SCREEN, ScreenSettings
 from lamplighter.core.config_id import config_id
 from lamplighter.ports import Failure, JsonObject, config_record_id
 from tests.config_kit import changed, loaded, made_up_record, settings_file
@@ -233,10 +233,13 @@ def test_the_config_id_is_unchanged_while_the_screen_is_off(tmp_path: Path) -> N
             (),
             config.policy,
             config.memory,
-            (),
-            (),
             config.sub_runs,
             (),
+            None,
+            (),
+            (),
+            CLAIMS_REF,
+            0,
             **more,
         )
 

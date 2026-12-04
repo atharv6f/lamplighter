@@ -5,9 +5,11 @@ are and lets a test act after each one, as a process the agent left
 running could.
 """
 
+import fcntl
 import json
 import os
 import shutil
+import stat
 import subprocess
 from collections.abc import Callable
 from dataclasses import replace
@@ -15,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from lamplighter.adapters import SystemClock
+from lamplighter.adapters import FakeWallProcesses, SystemClock
 from lamplighter.adapters.git_workspace import GitRepo, GitWorkspace, workspace
 from lamplighter.ports import (
     Command,
@@ -24,8 +26,10 @@ from lamplighter.ports import (
     Failure,
     JsonObject,
     Snapshot,
+    TestRules,
+    WallProcesses,
 )
-from tests.contract.workspaces import GIT, made_up_source
+from tests.contract.workspaces import GIT, UV, made_up_source
 from tests.direct_executor import DirectExecutor
 from tests.workspace_kit import (
     CODE_RULES,
@@ -44,6 +48,7 @@ from tests.workspace_kit import (
 )
 
 ONE = "w" + "1" * 16
+TWO = "w" + "2" * 16
 PATH = os.environ.get("PATH", "/usr/bin:/bin")
 
 
@@ -80,8 +85,16 @@ class Shop:
         self.made_walls: list[AfterEachCommand] = []
         self.after: Callable[[CopyWall], None] = lambda _: None
         repo = GitRepo("shop", str(self.source), "main", CODE_RULES)
+        self.processes: WallProcesses = FakeWallProcesses()
         self.workspace = GitWorkspace(
-            str(self.root), {"shop": repo}, GIT, PATH, self._wall
+            str(self.root), {"shop": repo}, GIT, UV, PATH, self._wall, self.processes
+        )
+
+    def reopened(self, rules: TestRules) -> GitWorkspace:
+        """Give a workspace on the same root, as after a restart, under `rules`."""
+        repo = GitRepo("shop", str(self.source), "main", rules)
+        return GitWorkspace(
+            str(self.root), {"shop": repo}, GIT, UV, PATH, self._wall, self.processes
         )
 
     def _wall(self, wall: CopyWall) -> AfterEachCommand:
@@ -491,6 +504,22 @@ def test_the_wall_of_a_save_freezes_the_protected_paths(shop: Shop) -> None:
     assert save.marker == str(shop.root / "walls" / ONE)
 
 
+def test_a_runs_wall_is_the_copy_its_frozen_set_and_its_marker(shop: Shop) -> None:
+    handle = made(run(shop.workspace.create(ONE, code_request(), NOW)))
+    wall = shop.workspace.wall_of(handle)
+    assert (wall.work, wall.scratch) == (handle.folder, handle.scratch)
+    assert wall.frozen == handle.frozen
+    # The marker is the one the copy's own commands were walled with.
+    assert wall.marker == shop.walls[0].marker == str(shop.root / "walls" / ONE)
+
+
+def test_the_copies_folder_is_yours_alone(shop: Shop) -> None:
+    shop.root.mkdir(mode=0o755)
+    shop.root.chmod(0o755)
+    made(run(shop.workspace.create(ONE, code_request(), NOW)))
+    assert stat.S_IMODE(shop.root.stat().st_mode) == 0o700
+
+
 def test_an_unreadable_record_is_unavailable_and_keeps_the_folders(
     shop: Shop,
 ) -> None:
@@ -506,10 +535,15 @@ def test_a_copy_with_no_record_is_unfinished_and_made_again(shop: Shop) -> None:
     left = shop.root / "copies" / ONE
     left.mkdir(parents=True)
     (left / "half.txt").write_text("a create cut off\n")
+    # A file a wall of the cut-off copy wrote beside its marker.
+    walls = shop.root / "walls"
+    walls.mkdir(parents=True, exist_ok=True)
+    (walls / f"{ONE}.left").write_text("")
     (info,) = listed(run(shop.workspace.workspaces()))
     assert (info.workspace_id, info.state) == (ONE, "unfinished")
     handle = made(run(shop.workspace.create(ONE, code_request(), NOW)))
     assert files_in(Path(handle.folder)) == SHOP_MAIN
+    assert not (walls / f"{ONE}.left").exists()
 
 
 def test_two_saves_of_one_tree_at_one_time_are_one_commit(shop: Shop) -> None:
@@ -561,6 +595,63 @@ def test_discard_deletes_the_branch_and_the_marker(shop: Shop) -> None:
     assert run(shop.workspace.discard(ONE)) is None
     assert shop.stage("for-each-ref", f"refs/heads/lamplighter/{ONE}") == ""
     assert not (shop.root / "walls" / ONE).exists()
+    assert list((shop.root / "walls").iterdir()) == []
+
+
+def test_a_second_discard_runs_no_git_once_nothing_is_left(shop: Shop) -> None:
+    made(run(shop.workspace.create(ONE, code_request(), NOW)))
+    assert run(shop.workspace.discard(ONE)) is None
+    # A git that always fails shows that none is run.
+    repo = GitRepo("shop", str(shop.source), "main", CODE_RULES)
+    failing = GitWorkspace(
+        str(shop.root),
+        {"shop": repo},
+        "/usr/bin/false",
+        UV,
+        PATH,
+        lambda wall: AfterEachCommand(wall, lambda _: None),
+        FakeWallProcesses(),
+    )
+    assert run(failing.discard(ONE)) is None
+
+
+def test_a_second_discard_finishes_what_a_kill_left(shop: Shop) -> None:
+    made(run(shop.workspace.create(ONE, code_request(), NOW)))
+    assert run(shop.workspace.discard(ONE)) is None
+    # As if killed before the wall's marker, which goes last, was removed.
+    (shop.root / "walls" / ONE).write_text("")
+    assert run(shop.workspace.discard(ONE)) is None
+    assert list((shop.root / "walls").iterdir()) == []
+
+
+def test_a_gc_that_failed_is_run_again_by_the_next_discard(
+    shop: Shop, tmp_path: Path
+) -> None:
+    handle = made(run(shop.workspace.create(ONE, code_request(), NOW)))
+    edit(handle.folder, "shop/tax.py", b"RATE = 0.2\n")
+    saved(run(shop.workspace.diff(ONE, LATER)))
+    # A git whose gc fails, and that runs the real git for all else.
+    no_gc = tmp_path / "git-with-no-gc"
+    no_gc.write_text(
+        f'#!/bin/sh\nfor arg; do [ "$arg" = gc ] && exit 1; done\nexec {GIT} "$@"\n'
+    )
+    no_gc.chmod(0o755)
+    repo = GitRepo("shop", str(shop.source), "main", CODE_RULES)
+    failing = GitWorkspace(
+        str(shop.root),
+        {"shop": repo},
+        str(no_gc),
+        UV,
+        PATH,
+        lambda wall: AfterEachCommand(wall, lambda _: None),
+        FakeWallProcesses(),
+    )
+    found = failed(run(failing.discard(ONE)))
+    assert found.kind == "unavailable"
+    assert not Path(handle.folder).exists()
+    # The marker stays, so the discard is not taken as done.
+    assert (shop.root / "walls" / ONE).exists()
+    assert run(shop.workspace.discard(ONE)) is None
     assert list((shop.root / "walls").iterdir()) == []
 
 
@@ -654,3 +745,112 @@ def test_an_id_that_could_lead_out_is_refused(shop: Shop) -> None:
 def test_a_review_cannot_be_made_yet(shop: Shop) -> None:
     review = replace(code_request(), mode="review", head="a" * 40, pull=7)
     assert failed(run(shop.workspace.create(ONE, review, NOW))).kind == "invalid_input"
+
+
+def test_a_create_under_changed_test_rules_is_a_conflict(shop: Shop) -> None:
+    first = made(run(shop.workspace.create(ONE, code_request(), NOW)))
+    same = shop.reopened(CODE_RULES)
+    assert run(same.create(ONE, code_request(), LATER)) == first
+    for changed in (
+        replace(CODE_RULES, protected=(*CODE_RULES.protected, "README.md")),
+        replace(CODE_RULES, runner_files=()),
+        replace(CODE_RULES, command=("python", "-m", "unittest")),
+    ):
+        refused = failed(run(shop.reopened(changed).create(ONE, code_request(), LATER)))
+        assert refused.kind == "conflict", changed
+        assert "test rules of shop changed" in refused.message
+    assert Path(first.folder).is_dir()
+
+
+def test_a_record_keeps_the_frozen_set_and_the_rules_beside_the_handle(
+    shop: Shop,
+) -> None:
+    handle = made(run(shop.workspace.create(ONE, code_request(), NOW)))
+    record = json.loads((shop.root / "records" / f"{ONE}.json").read_text())
+    assert record["v"] == 2
+    assert "frozen" not in record["handle"]
+    assert record["frozen"] == [[rule.how, rule.path] for rule in handle.frozen]
+    assert record["rules"]["protected"] == list(CODE_RULES.protected)
+
+
+class WatchedEnds:
+    """Notes each end of a wall's processes: was the copy there, and its lock held."""
+
+    def __init__(self, copy: Path, lock: Path) -> None:
+        self.copy = copy
+        self.lock = lock
+        self.seen: list[tuple[str, bool]] = []
+        self.locked: list[bool] = []
+
+    async def end(self, marker: str) -> None | Failure:
+        self.seen.append((marker, self.copy.exists()))
+        self.locked.append(_is_locked(self.lock))
+        return None
+
+
+def _is_locked(path: Path) -> bool:
+    with path.open("a") as file:
+        try:
+            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+        fcntl.flock(file, fcntl.LOCK_UN)
+        return False
+
+
+def test_a_discard_ends_the_wall_s_processes_before_the_copy_goes(shop: Shop) -> None:
+    handle = made(run(shop.workspace.create(ONE, code_request(), NOW)))
+    watched = WatchedEnds(Path(handle.folder), shop.root / "records" / f"{ONE}.lock")
+    shop.processes = watched
+    assert run(shop.reopened(CODE_RULES).discard(ONE)) is None
+    assert watched.seen == [(str(shop.root / "walls" / ONE), True)]
+
+
+def test_ending_a_copy_s_processes_holds_its_lock(shop: Shop) -> None:
+    handle = made(run(shop.workspace.create(ONE, code_request(), NOW)))
+    watched = WatchedEnds(Path(handle.folder), shop.root / "records" / f"{ONE}.lock")
+    shop.processes = watched
+    assert run(shop.reopened(CODE_RULES).end_processes(ONE)) is None
+    # So a discard cannot take the wall's files away under the kills.
+    assert watched.locked == [True]
+
+
+def test_a_copy_never_made_has_no_processes_to_look_for(shop: Shop) -> None:
+    made(run(shop.workspace.create(ONE, code_request(), NOW)))
+    watched = WatchedEnds(shop.root / "copies" / TWO, shop.root / "records" / "x")
+    shop.processes = watched
+    assert run(shop.reopened(CODE_RULES).end_processes(TWO)) is None
+    assert watched.seen == []
+    # Nor a lock file for an id no create named.
+    assert not (shop.root / "records" / f"{TWO}.lock").exists()
+
+
+def test_ending_a_copy_s_processes_ends_them_by_its_marker(shop: Shop) -> None:
+    made(run(shop.workspace.create(ONE, code_request(), NOW)))
+    made(run(shop.workspace.create(TWO, code_request(), NOW)))
+    fake = FakeWallProcesses()
+    shop.processes = fake
+    one, two = (str(shop.root / "walls" / name) for name in (ONE, TWO))
+    fake.start(one)
+    fake.start(two)
+    assert run(shop.reopened(CODE_RULES).end_processes(ONE)) is None
+    assert fake.running == {two: 1}
+
+
+def test_base_entries_keep_links_and_programs_as_the_base_has_them(shop: Shop) -> None:
+    # Your branch, with a link and a program at its tip. A base with a
+    # nested repository is never made, so it has no entries to give.
+    source = str(shop.source)
+    os.symlink("../README.md", shop.source / "shop" / "readme")
+    (shop.source / "run.sh").write_text("#!/bin/sh\n")
+    (shop.source / "run.sh").chmod(0o755)
+    copy_git(source, "add", "shop/readme", "run.sh")
+    who = ("-c", "user.name=Made Up", "-c", "user.email=made@up.example")
+    copy_git(source, *who, "commit", "-qm", "A link and a program")
+    made(run(shop.workspace.create(ONE, code_request(), NOW)))
+    entries = run(shop.workspace.base_entries(ONE))
+    assert not isinstance(entries, Failure), entries
+    found = {entry.path: entry for entry in entries}
+    link = found["shop/readme"]
+    assert (link.kind, link.mode, link.target) == ("blob", "120000", "../README.md")
+    assert (found["run.sh"].mode, found["run.sh"].target) == ("100755", None)

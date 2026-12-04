@@ -446,6 +446,7 @@ def test_a_coding_wall_reads_each_profile_from_a_file_beside_its_marker(
     assert read.read_text() == texts[list(PROFILES).index("read_only")]
     named = {Path(path).read_text() for path in Path(marker).parent.glob("w1.*.sb")}
     assert named == set(texts)
+    assert Path(f"{marker}.twin").read_bytes() == b""
     assert wall.wall()["profile_sha256"] == texts_sha256(texts)
     assert wall.wall()["profile_sha256"] != profiles_sha256(2)
 
@@ -520,6 +521,16 @@ def test_a_frozen_path_names_the_real_folder_and_not_where_a_link_leads(
     real = os.path.realpath(folders.work)
     assert f'(literal "{real}/tests/t.py")' in text
     assert "elsewhere" not in text
+
+
+def test_a_twin_that_cannot_be_made_stops_the_wall(folders: Folders) -> None:
+    wall = coding_executor(folders, ())
+    (folders.state.parent / "walls" / "w1.twin").mkdir()
+    failed = asyncio.run(wall.run(command(folders.work, "/usr/bin/true")))
+    assert isinstance(failed, Failure)
+    assert failed.kind == "unavailable"
+    assert failed.message.startswith("The wall's twin")
+    assert folders.calls() == []
 
 
 def test_a_profile_that_cannot_be_written_stops_the_wall(folders: Folders) -> None:

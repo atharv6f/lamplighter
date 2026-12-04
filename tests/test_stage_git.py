@@ -11,11 +11,11 @@ from pathlib import Path
 
 import pytest
 
-from lamplighter.adapters.git_workspace import stage_git
-from lamplighter.adapters.git_workspace.stage_git import (
+from lamplighter.adapters import own_process, stage_git
+from lamplighter.adapters.own_process import ProcessEnd
+from lamplighter.adapters.stage_git import (
     EMPTY_TREE,
     OPTIONS,
-    GitResult,
     StageGit,
 )
 from lamplighter.ports import Failure
@@ -34,7 +34,8 @@ def recorder(tmp_path: Path) -> tuple[StageGit, Path]:
     program = tmp_path / "git"
     program.write_text(RECORDER.format(python=sys.executable, log=str(log)))
     program.chmod(stat.S_IRWXU)
-    return StageGit(str(program), str(tmp_path / "home"), "/usr/bin:/bin"), log
+    git = StageGit(str(program), str(tmp_path / "home"), "/usr/bin:/bin", "StageTest")
+    return git, log
 
 
 def test_every_call_closes_each_door_and_reads_none_of_your_config(
@@ -42,7 +43,7 @@ def test_every_call_closes_each_door_and_reads_none_of_your_config(
 ) -> None:
     git, log = recorder(tmp_path)
     ended = asyncio.run(git.run("/stage.git", ["status"]))
-    assert isinstance(ended, GitResult) and ended.code == 0
+    assert isinstance(ended, ProcessEnd) and ended.code == 0
     call = json.loads(log.read_text())
     assert call["argv"] == [
         "--git-dir=/stage.git",
@@ -90,21 +91,25 @@ def test_a_call_that_sets_an_option_of_its_own_is_refused(tmp_path: Path) -> Non
 
 
 def test_a_url_of_the_network_is_refused_without_a_try(tmp_path: Path) -> None:
-    git = StageGit(GIT, str(tmp_path), "/usr/bin:/bin")
+    git = StageGit(GIT, str(tmp_path), "/usr/bin:/bin", "StageTest")
     stage = str(tmp_path / "stage.git")
     subprocess.run([GIT, "init", "-q", "--bare", stage], check=True)
     ended = asyncio.run(
         git.run(stage, ["fetch", "https://example.invalid/shop.git", "main"])
     )
-    assert isinstance(ended, GitResult) and ended.code != 0
+    assert isinstance(ended, ProcessEnd) and ended.code != 0
     assert "transport 'https' not allowed" in ended.error_line()
 
 
 def test_a_git_that_is_not_there_is_unavailable(tmp_path: Path) -> None:
-    git = StageGit(str(tmp_path / "no-git"), str(tmp_path), "/usr/bin:/bin")
+    git = StageGit(
+        str(tmp_path / "no-git"), str(tmp_path), "/usr/bin:/bin", "StageTest"
+    )
     ended = asyncio.run(git.run(str(tmp_path), ["status"]))
     assert isinstance(ended, Failure) and ended.kind == "unavailable"
-    assert ended.message.startswith("git could not be started")
+    # The failure names the adapter that ran git.
+    assert ended.source == "StageTest"
+    assert ended.message.startswith("git status could not be started")
 
 
 def test_a_call_past_its_time_is_killed_and_unavailable(
@@ -116,7 +121,7 @@ def test_a_call_past_its_time_is_killed_and_unavailable(
     program.write_text(f"#!/bin/sh\nsleep 30 &\necho $! > {child}\nsleep 30\n")
     program.chmod(stat.S_IRWXU)
     monkeypatch.setattr(stage_git, "SECONDS", 0.5)
-    git = StageGit(str(program), str(tmp_path), "/usr/bin:/bin")
+    git = StageGit(str(program), str(tmp_path), "/usr/bin:/bin", "StageTest")
     ended = asyncio.run(asyncio.wait_for(git.run(str(tmp_path), ["fetch"]), 10))
     assert isinstance(ended, Failure) and ended.kind == "unavailable"
     assert ended.message == "git fetch ran past 0.5 seconds."
@@ -134,7 +139,7 @@ def test_a_stopped_git_is_asked_to_end_before_it_is_killed(
     )
     program.chmod(stat.S_IRWXU)
     monkeypatch.setattr(stage_git, "SECONDS", 0.5)
-    git = StageGit(str(program), str(tmp_path), "/usr/bin:/bin")
+    git = StageGit(str(program), str(tmp_path), "/usr/bin:/bin", "StageTest")
     ended = asyncio.run(asyncio.wait_for(git.run(str(tmp_path), ["fetch"]), 10))
     assert isinstance(ended, Failure) and ended.kind == "unavailable"
     assert asked.exists()
@@ -150,8 +155,8 @@ def test_a_git_that_will_not_end_is_killed_after_the_grace(
     )
     program.chmod(stat.S_IRWXU)
     monkeypatch.setattr(stage_git, "SECONDS", 0.5)
-    monkeypatch.setattr(stage_git, "GRACE_SECONDS", 0.5)
-    git = StageGit(str(program), str(tmp_path), "/usr/bin:/bin")
+    monkeypatch.setattr(own_process, "GRACE_SECONDS", 0.5)
+    git = StageGit(str(program), str(tmp_path), "/usr/bin:/bin", "StageTest")
     started = time.monotonic()
     ended = asyncio.run(asyncio.wait_for(git.run(str(tmp_path), ["fetch"]), 10))
     assert isinstance(ended, Failure) and ended.kind == "unavailable"
@@ -166,7 +171,7 @@ def test_a_cancelled_call_stops_git(
     child = tmp_path / "child"
     program.write_text(f"#!/bin/sh\nsleep 30 &\necho $! > {child}\nwait\n")
     program.chmod(stat.S_IRWXU)
-    git = StageGit(str(program), str(tmp_path), "/usr/bin:/bin")
+    git = StageGit(str(program), str(tmp_path), "/usr/bin:/bin", "StageTest")
 
     async def cancel_once_started() -> None:
         call = asyncio.ensure_future(git.run(str(tmp_path), ["fetch"]))
@@ -191,8 +196,8 @@ def test_a_cancel_during_the_stop_goes_on_only_once_git_is_killed(
     )
     program.chmod(stat.S_IRWXU)
     monkeypatch.setattr(stage_git, "SECONDS", 0.2)
-    monkeypatch.setattr(stage_git, "GRACE_SECONDS", 1)
-    git = StageGit(str(program), str(tmp_path), "/usr/bin:/bin")
+    monkeypatch.setattr(own_process, "GRACE_SECONDS", 1)
+    git = StageGit(str(program), str(tmp_path), "/usr/bin:/bin", "StageTest")
     gone_at_cancel: list[bool] = []
 
     async def cancel_during_the_grace() -> None:
@@ -224,8 +229,8 @@ def alive(pid: int, within: float = 2) -> bool:
 
 
 def test_an_error_line_is_the_first_line_git_wrote() -> None:
-    assert GitResult(1, b"", b"fatal: one\nhint: two\n").error_line() == "fatal: one"
-    assert GitResult(3, b"", b"").error_line() == "git exited with 3"
+    assert ProcessEnd(1, b"", b"fatal: one\nhint: two\n").error_line() == "fatal: one"
+    assert ProcessEnd(3, b"", b"").error_line() == "it exited with 3"
 
 
 def test_the_options_are_set_in_pairs() -> None:

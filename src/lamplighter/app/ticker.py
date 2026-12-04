@@ -23,7 +23,7 @@ class TickerParts:
 
     `folder` is the store's. `up_at` is the `monotonic` reading at the
     start. `safe_mode` keeps the count of starts as it is. `woken` is
-    called after a gap, so the worker and the sender look again at once.
+    called after a gap, so the workers and the sender look again at once.
     Each of `watchers` is called at every tick, last, with the tick's
     `monotonic` reading, and keeps its own pace: the heartbeat ping and the
     health watch. `jobs` is the jobs part of the tick, None in safe mode,

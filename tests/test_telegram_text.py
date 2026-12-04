@@ -1,5 +1,6 @@
 """What a message to you looks like on Telegram: lengths, parts, stamps, questions."""
 
+import dataclasses
 from datetime import date
 from zoneinfo import ZoneInfo
 
@@ -181,7 +182,7 @@ def test_a_question_has_yes_and_no_buttons() -> None:
 WHYS: list[tuple[CodeReason, str]] = [
     ("cannot_undo", "This cannot be undone"),
     ("outside_text", "This session has read text from outside"),
-    ("standing_change", "This sets up a job that runs on its own"),
+    ("standing_change", "This sets up a job or a skill that outlasts this session"),
 ]
 
 
@@ -230,3 +231,16 @@ def test_a_question_of_the_longest_summary_is_one_message(reason: CodeReason) ->
         expires_at="2026-11-27T21:00:00.000Z",
     )
     assert units(question_of(asked, True, ZONE, TODAY).text) <= MOST_UNITS
+
+
+def test_a_childs_question_does_not_say_a_message_sets_it_aside() -> None:
+    plain = dataclasses.replace(ask("Open a made-up page?"), message_sets_aside=False)
+    assert question_of(plain, False, ZONE, TODAY).text == (
+        "Open a made-up page?\nPress Yes to run it once, or No. It closes at 10:45."
+    )
+    coded = dataclasses.replace(plain, code_reason="outside_text")
+    assert question_of(coded, False, ZONE, TODAY).text == (
+        "Open a made-up page?\nThis session has read text from outside. To run it"
+        f" once, type {approval_code(APPROVAL)}. Press No to refuse. It closes at"
+        " 10:45."
+    )

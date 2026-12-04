@@ -14,7 +14,6 @@ from pathlib import Path
 
 from lamplighter.adapters import flush_folder, shown, write_flushed
 from lamplighter.adapters.script_check import (
-    MOST_SCRIPT_BYTES,
     read_script,
     remove_folder,
     write_script,
@@ -27,8 +26,8 @@ from lamplighter.app.planted_cases import (
     planted_folder,
     read_cases,
 )
-from lamplighter.app.unseen_character import unseen_character
 from lamplighter.app.work_tree import Tree, read_work_file, read_work_folder
+from lamplighter.ports import MOST_SCRIPT_BYTES, hidden_character
 
 YES = "yes"
 NOTHING_ADDED = "Nothing was added."
@@ -57,7 +56,7 @@ async def _add(parts: CheckParts, name: str, path: str) -> int:
         text = data.decode("utf-8")
     except UnicodeDecodeError:
         return parts.refuse(f"{shown(path)} is not UTF-8 text.")
-    fault = unseen_character(text)
+    fault = hidden_character(text)
     if fault is not None:
         return parts.refuse(f"{shown(path)} holds {fault}, so it is not added.")
     print(f"The script {shown(path)}, to add as the check {name}:", file=parts.out)
@@ -82,7 +81,7 @@ async def _plant_from(parts: CheckParts, name: str, path: str) -> int:
     if isinstance(tree, str):
         return parts.refuse(tree)
     for inner in (*tree.folders, *(file for file, _ in tree.files)):
-        fault = unseen_character(inner, allowed="")
+        fault = hidden_character(inner, allowed="")
         if fault is not None:
             return parts.refuse(
                 f"A name in {shown(path)} holds {fault}. {NOTHING_ADDED}"
@@ -134,12 +133,12 @@ def _shown_cases(
 
 def _case_fault(case: Case) -> str | None:
     """Say which text of the case would not show as itself, if any."""
-    fault = unseen_character(case.result.reply)
+    fault = hidden_character(case.result.reply)
     if fault is not None:
         return f"The reply of {case.name} holds {fault}."
     for change in case.result.changes:
         for text in (change.tool, change.target, change.command or ""):
-            fault = unseen_character(text, allowed="")
+            fault = hidden_character(text, allowed="")
             if fault is not None:
                 return f"Change {change.effect_id} of {case.name} holds {fault}."
     return None

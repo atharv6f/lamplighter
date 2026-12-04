@@ -1,0 +1,253 @@
+"""The terminals in memory: the service's own answer to a chat, with no socket file.
+
+Each test runs on the jumping loop, which refuses any real file, with the
+service's link to the terminal answering, as in the socket's own tests.
+"""
+
+import asyncio
+import json
+from collections.abc import Awaitable, Callable
+from pathlib import Path
+
+import pytest
+
+from lamplighter.adapters.socket_terminal import MAX_LINE_BYTES, TerminalConnection
+from lamplighter.ports import Failure
+from tests.service_table.scripted_terminal import TerminalYou, use_terminal
+from tests.sim.loop import LoopTime, VirtualLoop
+from tests.sim.memory_terminal import MemoryTerminals
+from tests.test_socket_terminal import QUESTION, TERM, Chat, Frame, Served
+
+type Play = Callable[[MemoryTerminals], Awaitable[None]]
+
+
+async def _chat(terminals: MemoryTerminals) -> Chat:
+    return Chat(*await terminals.connect())
+
+
+def _scene(
+    served: Served,
+    play: Play,
+    handle: Callable[[TerminalConnection], Awaitable[None]] | None = None,
+) -> None:
+    """Take chats in memory, on the jumping loop, while `play` runs, then close."""
+    terminals = MemoryTerminals(served.clock, served.ids)
+
+    async def whole() -> None:
+        opened = await terminals.open(handle or served.link.handle)
+        assert opened is None
+        try:
+            await play(terminals)
+        finally:
+            await terminals.close()
+
+    asyncio.run(whole(), loop_factory=lambda: VirtualLoop(LoopTime()))
+
+
+async def _attached(terminals: MemoryTerminals) -> Chat:
+    chat = await _chat(terminals)
+    attached = await chat.hello(TERM)
+    assert attached == {"type": "attached", "session": TERM, "lines": []}
+    assert await chat.read() == {"type": "prompt"}
+    return chat
+
+
+def test_a_chat_attaches_and_its_line_is_saved_before_the_ack(tmp_path: Path) -> None:
+    served = Served(tmp_path)
+
+    async def play(terminals: MemoryTerminals) -> None:
+        chat = await _attached(terminals)
+        await chat.write({"type": "line", "id": "line-1", "text": "Hello."})
+        assert await chat.read() == {"type": "ack", "id": "line-1"}
+        assert [row.text for row in await served.pending()] == ["Hello."]
+
+    _scene(served, play)
+
+
+def test_no_chat_connects_before_open_or_after_close(tmp_path: Path) -> None:
+    served = Served(tmp_path)
+    terminals = MemoryTerminals(served.clock, served.ids)
+
+    async def play() -> None:
+        with pytest.raises(OSError):
+            await terminals.connect()
+        assert await terminals.open(served.link.handle) is None
+        await terminals.connect()
+        await terminals.close()
+        with pytest.raises(OSError):
+            await terminals.connect()
+
+    asyncio.run(play(), loop_factory=lambda: VirtualLoop(LoopTime()))
+
+
+def test_close_ends_every_open_chat(tmp_path: Path) -> None:
+    served = Served(tmp_path)
+
+    async def play(terminals: MemoryTerminals) -> None:
+        chats = [await _attached(terminals), await _chat(terminals)]
+        await terminals.close()
+        assert [await chat.read() for chat in chats] == [None, None]
+        # The service reads the end too, and lets the session go.
+        await asyncio.sleep(1)
+        assert served.link.channel_of(TERM) is None
+
+    _scene(served, play)
+
+
+def test_a_connection_is_closed_once_its_handle_returns(tmp_path: Path) -> None:
+    served = Served(tmp_path)
+    handed: list[TerminalConnection] = []
+
+    async def handle(connection: TerminalConnection) -> None:
+        handed.append(connection)
+        await connection.write({"type": "line", "text": "Made-up line."})
+
+    async def play(terminals: MemoryTerminals) -> None:
+        chat = await _chat(terminals)
+        # What the service wrote comes first, then the end.
+        assert await chat.read() == {"type": "line", "text": "Made-up line."}
+        assert await chat.read() is None
+        assert [connection.closed for connection in handed] == [True]
+
+    _scene(served, play, handle)
+
+
+def test_a_chat_that_closes_with_no_bye_frees_its_session(tmp_path: Path) -> None:
+    served = Served(tmp_path)
+
+    async def play(terminals: MemoryTerminals) -> None:
+        chat = await _attached(terminals)
+        chat.writer.close()
+        await chat.writer.wait_closed()
+        await asyncio.sleep(1)
+        assert served.link.channel_of(TERM) is None
+        await _attached(terminals)
+
+    _scene(served, play)
+
+
+def test_a_refusal_is_read_before_the_end(tmp_path: Path) -> None:
+    served = Served(tmp_path)
+
+    async def play(terminals: MemoryTerminals) -> None:
+        chat = await _chat(terminals)
+        await chat.write({"v": 2, "type": "hello"})
+        refused = await chat.read()
+        assert refused is not None and refused["type"] == "refused"
+        assert await chat.read() is None
+
+    _scene(served, play)
+
+
+def test_a_line_one_byte_over_the_longest_ends_the_chat(tmp_path: Path) -> None:
+    served = Served(tmp_path)
+    head = len(json.dumps({"type": "line", "id": "line-1", "text": ""}))
+
+    async def play(terminals: MemoryTerminals) -> None:
+        chat = await _attached(terminals)
+        longest = "x" * (MAX_LINE_BYTES - head)
+        await chat.write({"type": "line", "id": "line-1", "text": longest})
+        assert await chat.read() == {"type": "ack", "id": "line-1"}
+        await chat.write({"type": "line", "id": "line-2", "text": longest + "x"})
+        assert await chat.read() is None
+        assert [row.native_id for row in await served.pending()] == ["line-1"]
+
+    _scene(served, play)
+
+
+def test_the_scripted_terminal_attaches_in_memory(tmp_path: Path) -> None:
+    served = Served(tmp_path)
+    you = TerminalYou(shown=lambda session_id, frame: None)
+
+    async def play(terminals: MemoryTerminals) -> None:
+        using = asyncio.ensure_future(
+            use_terminal(terminals.connect, served.clock, you)
+        )
+        await asyncio.sleep(1)
+        assert not using.done()
+        using.cancel()
+
+    _scene(served, play)
+    # The service gave you a session of your own, and you left it.
+    assert you.session_id is not None
+    assert served.link.channel_of(you.session_id) is None
+
+
+def test_a_write_after_the_close_is_dropped(tmp_path: Path) -> None:
+    served = Served(tmp_path)
+    errors: list[dict[str, object]] = []
+
+    async def play(terminals: MemoryTerminals) -> None:
+        asyncio.get_running_loop().set_exception_handler(
+            lambda loop, context: errors.append(context)
+        )
+        chat = await _attached(terminals)
+        chat.writer.close()
+        chat.writer.write(b'{"type": "line", "id": "line-1", "text": "Late."}\n')
+        await asyncio.sleep(1)
+        assert served.link.channel_of(TERM) is None
+
+    _scene(served, play)
+    assert errors == []
+    assert asyncio.run(served.pending()) == []
+
+
+def test_a_send_after_the_chat_has_gone_may_have_gone(tmp_path: Path) -> None:
+    served = Served(tmp_path)
+
+    async def play(terminals: MemoryTerminals) -> None:
+        chat = await _attached(terminals)
+        channel = served.link.channel_of(TERM)
+        assert channel is not None
+        # The service is busy saving a line, so it has not read the end.
+        served.inbox.held = asyncio.Event()
+        await chat.write({"type": "line", "id": "line-1", "text": "Hello."})
+        await asyncio.sleep(1)
+        chat.writer.close()
+        await asyncio.sleep(1)
+        failed = await channel.send(QUESTION)
+        assert isinstance(failed, Failure)
+        assert (failed.kind, failed.effect) == ("unavailable", "unknown")
+        served.inbox.held.set()
+
+    _scene(served, play)
+
+
+def test_what_a_side_wrote_before_its_close_is_read_before_the_end(
+    tmp_path: Path,
+) -> None:
+    served = Served(tmp_path)
+    read: list[Frame | None] = []
+
+    async def handle(connection: TerminalConnection) -> None:
+        read.append(await connection.read_frame())
+        read.append(await connection.read_frame())
+
+    async def play(terminals: MemoryTerminals) -> None:
+        chat = await _chat(terminals)
+        # No turn of the loop between the write and the close.
+        chat.writer.write(b'{"type": "bye"}\n')
+        chat.writer.close()
+        await asyncio.sleep(1)
+
+    _scene(served, play, handle)
+    assert read == [{"type": "bye"}, None]
+
+
+def test_a_write_to_a_side_that_has_gone_breaks_the_pipe(tmp_path: Path) -> None:
+    served = Served(tmp_path)
+
+    async def handle(connection: TerminalConnection) -> None:
+        pass
+
+    async def play(terminals: MemoryTerminals) -> None:
+        chat = await _chat(terminals)
+        assert await chat.read() is None
+        chat.writer.write(b'{"type": "bye"}\n')
+        with pytest.raises(ConnectionResetError):
+            await chat.writer.drain()
+        assert chat.writer.is_closing()
+        with pytest.raises(BrokenPipeError):
+            await chat.writer.wait_closed()
+
+    _scene(served, play, handle)

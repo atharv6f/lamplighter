@@ -12,6 +12,7 @@ from lamplighter.app.bench_commands import plan_experiment
 from lamplighter.app.bench_run import run_experiment, run_loose
 from lamplighter.app.bench_screen import screen_fault, serve_side
 from lamplighter.app.single_instance import lock_store
+from lamplighter.app.task_files import GATE
 from lamplighter.app.training_server import Served
 from lamplighter.bench import HARNESS
 from lamplighter.core import ScreenSettings
@@ -86,7 +87,7 @@ def _experiment(bench: Bench) -> int:
 def _loose(bench: Bench, harness: str) -> int:
     parts = bench.parts()
     return asyncio.run(
-        run_loose(parts, "made-up-loose", harness, (), bench.baseline, "")
+        run_loose(parts, "made-up-loose", harness, (), bench.baseline, "", GATE)
     )
 
 

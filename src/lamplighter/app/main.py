@@ -15,15 +15,16 @@ import sqlite3
 import sys
 import tempfile
 import time
-from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
+from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping, Sequence
 from datetime import date
 from pathlib import Path
 from secrets import randbelow
-from typing import TextIO
+from typing import TextIO, cast
 
 import httpx
 
 from lamplighter.adapters import (
+    FakeBroker,
     FileBlobStore,
     FileConfigStore,
     FileLedger,
@@ -38,6 +39,19 @@ from lamplighter.adapters import (
 )
 from lamplighter.adapters.anthropic import AnthropicModel
 from lamplighter.adapters.broker import OAuthBroker, ServerSignIn, SignInParts
+from lamplighter.adapters.browser import (
+    BrowserSettings,
+    BrowserTools,
+    DockerRunner,
+    Fixture,
+    Leftovers,
+    Live,
+    ReaderPlace,
+    Swept,
+    browser_opener,
+    site_hosts,
+    sweep_browsers,
+)
 from lamplighter.adapters.builtin_tools import (
     BuiltinTools,
     BuiltinUndoer,
@@ -50,7 +64,10 @@ from lamplighter.adapters.builtin_tools import (
     command_env,
     system_web,
 )
+from lamplighter.adapters.coding_tools import CodingTools, Pushing, PushPlace
 from lamplighter.adapters.container import AsRoot, ContainerExecutor
+from lamplighter.adapters.git_remote import GitRemote
+from lamplighter.adapters.git_workspace import GitRepo, GitWorkspace, git_problem
 from lamplighter.adapters.harbor_jobs import HarborJobs, HarborPaths
 from lamplighter.adapters.heartbeat_ping import PING_NAME, HeartbeatPing, has_ping_form
 from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryEventLog
@@ -83,7 +100,12 @@ from lamplighter.adapters.redacting import (
     scrubbing_excepthook,
 )
 from lamplighter.adapters.script_check import CheckWall, ScriptCheck
-from lamplighter.adapters.seatbelt import SeatbeltExecutor, server_wall
+from lamplighter.adapters.seatbelt import (
+    CodingWall,
+    SeatbeltExecutor,
+    SeatbeltWallProcesses,
+    server_wall,
+)
 from lamplighter.adapters.socket_terminal import (
     MAX_LINE_BYTES,
     SOCKET_FILE,
@@ -106,6 +128,7 @@ from lamplighter.adapters.sqlite import (
     store_sizes,
 )
 from lamplighter.adapters.telegram import PairingBot, TelegramChannel
+from lamplighter.adapters.test_runner import WallTestRunner
 from lamplighter.app.active_config import active_config
 from lamplighter.app.audit import AuditParts, add_audit_parts, audit_report
 from lamplighter.app.audit_label import LabelParts, label_runs
@@ -113,6 +136,7 @@ from lamplighter.app.bakeoff import BakeoffParts
 from lamplighter.app.bakeoff_command import add_bakeoff_parts, bakeoff_command
 from lamplighter.app.bakeoff_measure import MeasureParts
 from lamplighter.app.bench_commands import add_bench_parts, bench_command
+from lamplighter.app.bench_connectors import BenchFakes, TrialLinks
 from lamplighter.app.bench_parts import BenchParts, ServeScreen
 from lamplighter.app.bench_screen import screen_fault, serve_side
 from lamplighter.app.bench_settings import (
@@ -127,6 +151,14 @@ from lamplighter.app.bench_trial import (
     TrialStore,
     run_trial,
 )
+from lamplighter.app.browser_cmd import (
+    BrowserParts,
+    browser_pull,
+    browser_sign_in,
+    browser_sign_out,
+    browser_sites,
+    browser_sweep,
+)
 from lamplighter.app.capture_set import Rebuild
 from lamplighter.app.chat import (
     OFF_THIS_MAC,
@@ -136,10 +168,23 @@ from lamplighter.app.chat import (
     Tooling,
     chat,
     run_spec,
+    service_frame_bytes,
 )
-from lamplighter.app.check_parts import CheckParts
+from lamplighter.app.check_parts import CHECKS_FOLDER, CheckParts
 from lamplighter.app.checks import add_checks_parts, checks_command
+from lamplighter.app.child_tools import OpenChild, OpenedChild
+from lamplighter.app.code_commands import (
+    CodeParts,
+    code_on_copy,
+    discard_workspace,
+    list_workspaces,
+    show_diff,
+    start_coding,
+    start_review,
+)
 from lamplighter.app.code_revision import REPO_ROOT, code_revision
+from lamplighter.app.code_settings import CodeSettings, rules_of_repo
+from lamplighter.app.coding_parts import CodingBuild, CopyTooling
 from lamplighter.app.config import Config, Place, load_config, read_place
 from lamplighter.app.config_commands import (
     ConfigParts,
@@ -177,12 +222,14 @@ from lamplighter.app.memory_probe import ProbeParts, ProbeRequest, run_probes
 from lamplighter.app.memory_watch import pressure_level, server_footprint
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.models_command import entry_field, list_models
+from lamplighter.app.only_tools import OnlyTools
 from lamplighter.app.open_url import open_in_browser
 from lamplighter.app.owner import Owner, zone_of
 from lamplighter.app.probe_set import load_probe_set
 from lamplighter.app.prompt_stop import stops_at_ctrl_c
 from lamplighter.app.protected import env_notice
 from lamplighter.app.report import audit_line, audit_not_checked, day_lines
+from lamplighter.app.run_offers import offers_of
 from lamplighter.app.screen_adapters import KeptAdapter, kept_adapters
 from lamplighter.app.screen_agents import ScreenAgents
 from lamplighter.app.screen_commands import (
@@ -216,6 +263,7 @@ from lamplighter.app.service_commands import (
     BOOTOUT_S,
     Mac,
     install,
+    install_trial,
     local_model,
     restart,
     resume,
@@ -225,33 +273,44 @@ from lamplighter.app.service_commands import (
     uninstall,
     update,
 )
-from lamplighter.app.service_log import LOG_FOLDER, log_to_file
+from lamplighter.app.service_log import log_folder, log_to_file
+from lamplighter.app.sign_in_window import Window
 from lamplighter.app.single_instance import lock_store
+from lamplighter.app.skill_proposal import SkillProposals
 from lamplighter.app.socket_client import ask_status
 from lamplighter.app.stored_configs import configs_folder
 from lamplighter.app.telegram_pair import TOKEN_NAME, PairParts, pair
+from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.app.traces import export_spans, reset_cursor
 from lamplighter.app.training_server import Served, ServerStart
+from lamplighter.app.trial_secrets import TrialSecrets, keychain_service
 from lamplighter.app.undo import UndoParts, add_undo_parts, undo_command
 from lamplighter.app.weights_hash import weights_hash
 from lamplighter.bench import TrialRecord
 from lamplighter.core import (
+    NO_CODE_SETTINGS,
     RUN_PORTS,
     SCREEN_HOME,
     SPAN_LAYOUT,
     UPCASTERS,
+    CodingLimits,
+    NoCoding,
+    ReviewStartParts,
     ScreenSettings,
     described,
     front_texts,
     granted_sets,
-    offered_sub_runs,
+    review_tools,
     run_tools,
     secret_shape,
 )
 from lamplighter.ports import (
     BlobStore,
     Check,
+    ChildStart,
     Clock,
+    ConnectorServer,
+    CopyWall,
     Event,
     EventLog,
     Executor,
@@ -263,11 +322,15 @@ from lamplighter.ports import (
     SecretStore,
     ServerTransport,
     SignIn,
+    StdioServer,
+    TestRules,
+    TestRunner,
     ToolEntry,
     ToolProvider,
     TraceCursor,
     TraceSink,
     Undoer,
+    WorkspaceHandle,
     canonical_json,
     config_record_id,
 )
@@ -279,6 +342,15 @@ SERVER_HOMES = Path.home() / "Library" / "Caches" / "Lamplighter" / "connectors"
 # How long a write waits for another process that holds the store's lock.
 STORE_TIMEOUT_S = 5.0
 _DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+_PULL_NUMBER = re.compile(r"[1-9][0-9]*")
+_ON_COPY_ALONE = (
+    "lamplighter code --workspace takes only --private: the workspace names"
+    " its repository and its base."
+)
+_NOTHING_NAMED = (
+    "lamplighter code needs a repository's name, list, diff, discard,"
+    " or --workspace ID."
+)
 _log = logging.getLogger(__name__)
 
 
@@ -389,12 +461,13 @@ def main(argv: Sequence[str] | None = None, secrets: SecretStore | None = None) 
     # Taken out before anything is built, so nothing this process starts
     # can be given it.
     key_in_shell = os.environ.pop(ENV_KEY, None) is not None
-    if args.command in ("config", "chat", "loop"):
+    if args.command in ("config", "chat", "code", "review", "loop"):
         return _without_draft(args, secrets, key_in_shell)
     if args.command in _NO_KEY_NO_STORE:
         return _NO_KEY_NO_STORE[args.command](args)
     config = load_config(args.config)
-    if args.command in ("secrets", "memory", "telegram", "service", "connectors"):
+    keyed = ("secrets", "memory", "telegram", "service", "connectors", "browser")
+    if args.command in keyed:
         return _keyed(args, config, secrets, key_in_shell)
     done = _without_store(args, config)
     if done is not None:
@@ -450,6 +523,45 @@ def _parser() -> argparse.ArgumentParser:
         "--private",
         action="store_true",
         help="use only models on this Mac, with web access off, from now on",
+    )
+    coding = commands.add_parser(
+        "code", help="change a repository of yours, in a copy, through the service"
+    )
+    coding.add_argument(
+        "repo",
+        nargs="?",
+        help=(
+            "the repository's name in your settings; or list, to list the"
+            " workspaces; or diff, to show one's newest change; or discard,"
+            " to remove one"
+        ),
+    )
+    coding.add_argument(
+        "workspace", nargs="?", help="the workspace's id, for diff and discard"
+    )
+    coding.add_argument(
+        "--base", help="a branch, or a full commit id on one of your branches"
+    )
+    coding.add_argument(
+        "--workspace",
+        dest="on_copy",
+        metavar="ID",
+        help="work on in this existing workspace, in place of a repository",
+    )
+    coding.add_argument(
+        "--private",
+        action="store_true",
+        help="use only models on this Mac, with web access off",
+    )
+    reviewing = commands.add_parser(
+        "review", help="review a pull request of a repository of yours"
+    )
+    reviewing.add_argument("repo", help="the repository's name in your settings")
+    reviewing.add_argument(
+        "pull", type=_pull_number, help="the pull request's number, from 1"
+    )
+    reviewing.add_argument(
+        "--base", help="the branch to review against, if not the default branch"
     )
     store = commands.add_parser("store", help="look after the saved state")
     actions = store.add_subparsers(dest="action", required=True)
@@ -517,7 +629,21 @@ def _parser() -> argparse.ArgumentParser:
     add_screen_parts(
         commands.add_parser("screen", help="make, train and test the screen")
     )
+    _add_browser_parts(
+        commands.add_parser("browser", help="pull, list and sign in to the sites")
+    )
     return parser
+
+
+def _add_browser_parts(browser: argparse.ArgumentParser) -> None:
+    actions = browser.add_subparsers(dest="action", required=True)
+    actions.add_parser("pull", help="fetch the browser's and the guard's images")
+    actions.add_parser("sites", help="list the sites, and which have a sign-in")
+    sign_in = actions.add_parser("sign-in", help="sign in to a site in a window")
+    sign_in.add_argument("site")
+    sign_out = actions.add_parser("sign-out", help="remove a site's sign-in")
+    sign_out.add_argument("site")
+    actions.add_parser("sweep", help="remove what browsers of ended processes left")
 
 
 def _add_connectors_parts(connectors: argparse.ArgumentParser) -> None:
@@ -758,6 +884,9 @@ def _chat(
     redaction = guarded(key)
     clock = SystemClock()
     connectors = ProcessConnectors(secrets, redaction.add)
+    browsers = _reader_place(config, secrets, clock)
+    if browsers is not None:
+        sweep_leftovers(browsers, sys.stderr)
     parts = chat_parts(
         config,
         place,
@@ -774,6 +903,7 @@ def _chat(
         sys.stdout,
         sys.stderr,
         code_revision(REPO_ROOT),
+        config_readers(browsers),
         redaction,
     )
     return chat(config, session_id, parts, private)
@@ -794,7 +924,85 @@ def _without_draft(
     active = _active(args.config)
     if isinstance(active, Failure):
         return _failed(active)
+    if args.command == "code":
+        # Only the service reads the key: the command just talks to it.
+        return _code(args, active)
+    if args.command == "review":
+        # As with code, the command just talks to the service.
+        parts = code_parts(active)
+        return asyncio.run(start_review(args.repo, args.pull, args.base, parts))
     return _keyed(args, active, secrets, key_in_shell)
+
+
+def _code(args: argparse.Namespace, config: Config) -> int:
+    # `repo` is a repository's name, or one of the command's own words.
+    parts = code_parts(config)
+    if args.on_copy is not None:
+        # A positional workspace id comes only after a repository word, so
+        # checking the repository covers it.
+        if args.repo is not None or args.base is not None:
+            print(_ON_COPY_ALONE, file=sys.stderr)
+            return 2
+        return asyncio.run(code_on_copy(args.on_copy, args.private, parts))
+    if args.repo is None:
+        print(_NOTHING_NAMED, file=sys.stderr)
+        return 2
+    if args.repo not in ("list", "diff", "discard"):
+        if args.workspace is not None:
+            print(
+                f"lamplighter code {args.repo} takes no workspace id.", file=sys.stderr
+            )
+            return 2
+        return asyncio.run(start_coding(args.repo, args.base, args.private, parts))
+    refused = _refused_words(args)
+    if refused is not None:
+        print(refused, file=sys.stderr)
+        return 2
+    if config.code is None:
+        print(NO_CODE_SETTINGS, file=sys.stderr)
+        return 1
+    workspace = code_workspace(config, config.code, SystemClock())
+    if args.repo == "list":
+        return asyncio.run(list_workspaces(workspace, parts))
+    if args.repo == "diff":
+        return asyncio.run(show_diff(workspace, args.workspace, parts))
+    return asyncio.run(discard_workspace(workspace, args.workspace, parts))
+
+
+def _refused_words(args: argparse.Namespace) -> str | None:
+    # Why the words given do not fit `code list`, `diff` or `discard`, or None.
+    if args.base is not None or args.private:
+        return f"lamplighter code {args.repo} takes no --base or --private."
+    if args.repo == "list" and args.workspace is not None:
+        return "lamplighter code list takes no workspace id."
+    if args.repo != "list" and args.workspace is None:
+        return f"lamplighter code {args.repo} needs a workspace id."
+    return None
+
+
+def _pull_number(text: str) -> int:
+    # A whole number from 1 in plain digits, as a pull request is numbered:
+    # `int` alone would also take a sign, spaces and other scripts' digits.
+    if _PULL_NUMBER.fullmatch(text) is None:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a pull request's number")
+    return int(text)
+
+
+def code_parts(config: Config) -> CodeParts:
+    """Build the code command on this terminal and the service's socket."""
+    clock, ids = SystemClock(), SystemIds()
+
+    def terminal(session_id: str) -> TerminalChannel:
+        return TerminalChannel(session_id, clock, ids, sys.stdin.fileno(), sys.stdout)
+
+    return CodeParts(
+        socket=Path(config.store.dir) / SOCKET_FILE,
+        terminal=terminal,
+        writer=sys.stdout,
+        errors=sys.stderr,
+        frame_bytes=service_frame_bytes(config),
+        ask=_terminal_question,
+    )
 
 
 def _active(settings: Path) -> Config | Failure:
@@ -839,6 +1047,17 @@ def loop_parts(settings: Path, bench: BenchParts) -> LoopParts:
         guarded(key)
         return build_models(config, key, clock)
 
+    async def read_log(session_id: str) -> Sequence[Event] | Failure:
+        # Read only and without the store's lock, beside the service.
+        connection = open_read_only(Path(place.store.dir) / "state.db", STORE_TIMEOUT_S)
+        if isinstance(connection, Failure):
+            return connection
+        try:
+            log = SqliteEventLog(connection, UPCASTERS, place.store.max_record_bytes)
+            return await log.read(session_id, 0)
+        finally:
+            connection.close()
+
     return LoopParts(
         rollout=rollout_ledger(place.store.dir),
         configs=config_store(place.store.dir),
@@ -850,6 +1069,7 @@ def loop_parts(settings: Path, bench: BenchParts) -> LoopParts:
         ids=SystemIds(),
         revision=code_revision(REPO_ROOT),
         ask=_terminal_question if sys.stdin.isatty() else None,
+        read_log=read_log,
         out=sys.stdout,
         errors=sys.stderr,
     )
@@ -903,21 +1123,45 @@ def _service(
     os.umask(0o077)
     # From here on, every log line and traceback is scrubbed of all three.
     redaction = guarded(key, token, ping_url)
-    unlogged = log_to_file(Path.home() / LOG_FOLDER, redaction)
+    unlogged = log_to_file(Path.home() / log_folder(config.service.instance), redaction)
     if unlogged is not None:
         print(unlogged, file=sys.stderr)
         return EXIT_STORE
     _notices(config, key_in_shell)
     clock = SystemClock()
+    browsers = _reader_place(config, secrets, clock)
+    if browsers is not None:
+        sweep_leftovers(browsers, sys.stderr)
     parts = service_parts(
-        config, place, key, secrets, token, ping_url, redaction, clock
+        config,
+        place,
+        key,
+        secrets,
+        token,
+        ping_url,
+        redaction,
+        clock,
+        config_readers(browsers),
     )
-    parts = dataclasses.replace(
+    return serve(config, with_screen_jobs(parts, place, settings, clock))
+
+
+def with_screen_jobs(
+    parts: ServiceParts, place: Place, settings: Path, clock: Clock
+) -> ServiceParts:
+    """Give your instance's service the screen's jobs: its agents and its sweep.
+
+    The trial shares your instance's screen agents and datasets, as it
+    shares its model server, so its service gets neither. Two services
+    each restarting the agents for their own configs would undo each other.
+    """
+    if place.service.instance != "main":
+        return parts
+    return dataclasses.replace(
         parts,
         screen_agents=screen_agents(place),
         screen_sweep=screen_sweep(settings, clock),
     )
-    return serve(config, parts)
 
 
 def _service_command(args: argparse.Namespace, config: Config) -> int:
@@ -929,8 +1173,11 @@ def _service_command(args: argparse.Namespace, config: Config) -> int:
         time.sleep,
         sys.stdout,
         sys.stderr,
+        config.service.instance,
     )
     store = Path(config.store.dir)
+    if args.action == "install" and mac.instance == "trial":
+        return _install_trial(mac, store, args)
     if args.action == "install":
         return _install(mac, config, args)
     if args.action == "status":
@@ -963,6 +1210,15 @@ def _install(mac: Mac, config: Config, args: argparse.Namespace) -> int:
     return install(mac, model)
 
 
+def _install_trial(mac: Mac, store: Path, args: argparse.Namespace) -> int:
+    if args.model is not None or args.weights is not None:
+        print(
+            "The trial shares your instance's model: install it there.", file=sys.stderr
+        )
+        return 2
+    return install_trial(mac, args.config, store)
+
+
 def _phoenix(config: Config) -> PhoenixHealth | None:
     # Watched only on this Mac, where its launchd agent keeps it running.
     if local_address(config.traces.phoenix_url) is None:
@@ -989,6 +1245,7 @@ def service_parts(
     ping_url: Secret | None,
     redaction: Redaction,
     clock: Clock,
+    readers: Callable[[Config], OpenChild | None],
 ) -> ServiceParts:
     """Build the service on the SQLite store, Telegram and the tools.
 
@@ -996,7 +1253,8 @@ def service_parts(
     models are left out. The clients are not closed: the process ends as
     the service does, as a chat's does. Its chats that are not private get
     your reviewed connectors too, whose sign-ins the broker reads from
-    `secrets`.
+    `secrets`. `readers` builds each config's reader tools, and gives
+    None for a config with no browser.
     """
 
     def open_stores(folder: Path) -> ServiceStores | Failure:
@@ -1020,6 +1278,10 @@ def service_parts(
     def terminals(folder: Path) -> SocketTerminals:
         return SocketTerminals(folder / SOCKET_FILE, clock, ids, os.getuid())
 
+    rollout = rollout_ledger(config.store.dir)
+    configs = config_store(config.store.dir)
+    revision = code_revision(REPO_ROOT)
+    skills = SkillProposals(rollout, configs, clock, ids, revision, config.store.dir)
     return ServiceParts(
         models=lambda each: build_models(each, key, clock),
         tooling=lambda each, blobs: connectors.joined(
@@ -1031,6 +1293,7 @@ def service_parts(
         job_tools=lambda ledger, zone: JobProposals(
             Path(config.store.dir), zone, run_limits(config), ledger
         ),
+        skill_tools=skills,
         clock=clock,
         ids=ids,
         open_stores=open_stores,
@@ -1041,12 +1304,14 @@ def service_parts(
         phoenix=_phoenix(config),
         sink=trace_sink(config, clock),
         cursor=trace_cursor(config),
-        code_revision=code_revision(REPO_ROOT),
+        code_revision=revision,
         pid=os.getpid(),
-        rollout=rollout_ledger(config.store.dir),
+        coding=coding_build(config, clock, connectors, secrets, redaction.add),
+        rollout=rollout,
         rollout_rule=read_rollout_rule(REPO_ROOT / "bench" / "rollout_rule.toml"),
-        configs=config_store(config.store.dir),
+        configs=configs,
         place=place,
+        reader=readers,
     )
 
 
@@ -1069,6 +1334,7 @@ def _telegram_pair(config: Config, zone: str, secrets: SecretStore) -> int:
         ask=lambda question: input(f"{question} "),
         out=sys.stdout,
         errors=sys.stderr,
+        instance=config.service.instance,
     )
     return asyncio.run(pair(Path(config.store.dir), zone, parts))
 
@@ -1085,10 +1351,13 @@ def _keyed(
     secrets: SecretStore | None,
     key_in_shell: bool,
 ) -> int:
-    store = KeychainSecrets() if secrets is None else secrets
+    store = _keychain(config) if secrets is None else secrets
     if args.command == "connectors":
         # No key is read: the connectors' own sign-ins are their secrets.
         return asyncio.run(_connectors(args, config, store))
+    if args.command == "browser":
+        # No key is read either: a site's sign-in is the browser's secret.
+        return _browser(args, config, store)
     if args.command == "chat":
         place = read_place(args.config)
         return _chat(config, place, args.session, args.private, store, key_in_shell)
@@ -1197,7 +1466,8 @@ def probe_parts(key: Secret, clock: Clock) -> ProbeParts:
     """Build what a probe run is built from: new stores, the wall, the models.
 
     Each attempt's stores are a chat's, with the key scrubbed from every
-    value, and its web access is closed: a fetch reaches nothing.
+    value, and its web access is closed: a fetch reaches nothing, and no
+    reader is built, so a reader's start fails as a fetch does.
     """
     redaction = guarded(key)
 
@@ -1222,6 +1492,14 @@ def _terminal_question(question: str) -> str | None:
         return input(question)
     except EOFError:
         return None
+
+
+def _keychain(config: Config) -> SecretStore:
+    # The trial's bot and ping are under a Keychain service of its own.
+    if config.service.instance == "main":
+        return KeychainSecrets()
+    own = KeychainSecrets(keychain_service(config.service.instance))
+    return TrialSecrets(KeychainSecrets(), own)
 
 
 def _secrets(
@@ -1284,8 +1562,11 @@ def builtin_tooling(
     """Build the built-in tools behind the wall, once their folders are made.
 
     `web` is how `web_fetch` reaches the web, or the closed access that
-    reaches nothing.
+    reaches nothing. A job's check runs on the same work folder, behind
+    the check's own wall.
     """
+    checks_dir = str(Path(config.store.dir) / CHECKS_FOLDER)
+    wall = check_wall(config, clock)
 
     def build(blobs: BlobStore) -> Tooling:
         tools = config.tools
@@ -1295,7 +1576,258 @@ def builtin_tooling(
         skills = config.own.loadable()
         copies = FolderCopies(tools.work_dir, blobs)
         built = BuiltinTools(tools, blobs, executor, clock, web, skills, copies=copies)
-        return Tooling(built, executor, BuiltinUndoer(tools.work_dir, blobs))
+        undoer = BuiltinUndoer(tools.work_dir, blobs)
+        scratch = config.checks.scratch_dir
+        check = ScriptCheck(checks_dir, tools.work_dir, scratch, wall, SystemIds())
+        return Tooling(built, executor, undoer, check)
+
+    return build
+
+
+def coding_build(
+    config: Config,
+    clock: Clock,
+    connectors: "ProcessConnectors",
+    secrets: SecretStore,
+    on_new_secret: Callable[[Secret], None],
+) -> CodingBuild | NoCoding:
+    """Build the parts of coding sessions from `[code]`, or say why there are none.
+
+    The git the settings name is asked for its version by the service, once,
+    at its start: a git without the fix refuses every coding session. The
+    shown tools in a copy have your connectors, as a config's shown tools
+    do, and the private ones do not. A review's start fetches from each
+    repository's remote with the token `secrets` hold, which
+    `on_new_secret` hears of first.
+    """
+    code = config.code
+    if code is None:
+        return NoCoding(NO_CODE_SETTINGS)
+    rules = {repo.name: rules_of_repo(repo, code) for repo in code.repos}
+    workspace = code_workspace(config, code, clock)
+    limits = CodingLimits(
+        code.max_steps, code.max_seconds, code.max_tokens, code.max_micro_dollars
+    )
+    runner = tests_runner(config, code, clock, workspace)
+    remote = code_remote(code, secrets, on_new_secret)
+    pushes = functools.partial(pushing_of, code, workspace, remote, rules)
+    shown = copy_tooling(clock, system_web(), workspace, runner, rules, pushes)
+
+    def joined(
+        each: Config, blobs: BlobStore, handle: WorkspaceHandle
+    ) -> CopyTooling | Failure:
+        copy = shown(each, blobs, handle)
+        if isinstance(copy, Failure):
+            return copy
+        return dataclasses.replace(copy, tooling=connectors.joined(each, copy.tooling))
+
+    return CodingBuild(
+        workspace,
+        rules,
+        limits,
+        joined,
+        # A private session sends nothing off this Mac, so it has no push.
+        copy_tooling(clock, closed_web(), workspace, runner, rules, _no_pushes),
+        functools.partial(git_problem, code.git),
+        runner.clear_left,
+        ReviewStartParts(
+            remote,
+            runner,
+            {repo.name: repo.github for repo in code.repos if repo.github},
+        ),
+        {repo.name: repo.default_branch for repo in code.repos},
+    )
+
+
+def pushing_of(
+    code: CodeSettings,
+    workspace: GitWorkspace,
+    remote: GitRemote,
+    rules: Mapping[str, TestRules],
+    handle: WorkspaceHandle,
+) -> Pushing | None:
+    """Give where a coding copy's pushes go, or None for a copy with no push.
+
+    A copy of a repository with a remote can push, by `[code] author`,
+    which the settings ask for whenever a repository has a remote.
+    """
+    (repo,) = (repo for repo in code.repos if repo.name == handle.repo)
+    if repo.remote is None or code.author is None:
+        return None
+    place = PushPlace(
+        repo.name, repo.remote, handle.workspace_id, handle.base, code.author
+    )
+    return Pushing(workspace, remote, rules[repo.name], place)
+
+
+def _no_pushes(handle: WorkspaceHandle) -> None:
+    del handle
+
+
+def code_remote(
+    code: CodeSettings, secrets: SecretStore, on_new_secret: Callable[[Secret], None]
+) -> GitRemote:
+    """Build the remote of each repository in `code` that names one.
+
+    It fetches into the stages under the copies' folder, which the
+    workspace makes its copies from, running git as a copy's commands do.
+    """
+    remotes = {repo.name: repo.remote for repo in code.repos if repo.remote}
+    return GitRemote(
+        code.dir,
+        remotes,
+        code.git,
+        copy_path(code),
+        sys.executable,
+        secrets,
+        on_new_secret,
+    )
+
+
+def code_workspace(config: Config, code: CodeSettings, clock: Clock) -> GitWorkspace:
+    """Build the copies of the repositories in `code`, each behind its own wall."""
+    repos = {
+        repo.name: GitRepo(
+            repo.name, repo.path, repo.default_branch, rules_of_repo(repo, code)
+        )
+        for repo in code.repos
+    }
+
+    def walls(wall: CopyWall) -> Executor:
+        return copy_executor(config, clock, wall)
+
+    return GitWorkspace(
+        code.dir,
+        repos,
+        code.git,
+        code.uv,
+        copy_path(code),
+        walls,
+        SeatbeltWallProcesses(clock),
+    )
+
+
+def tests_runner(
+    config: Config, code: CodeSettings, clock: Clock, workspace: GitWorkspace
+) -> WallTestRunner:
+    """Build the runner of the repositories' tests, each run behind a wall of its own.
+
+    Its runs are under the copies' folder, beside the copies, with their
+    markers among the copies' walls. A run's id is random hex, which no
+    copy's id is, so a run never takes a copy's marker.
+    """
+
+    def walls(wall: CopyWall, loopback: bool) -> Executor:
+        # TODO: open loopback, less the ports of the Mac's own services,
+        # to the walls of the repositories that ask for it, as for a copy's
+        # wall. Worth doing once the Mac's wall is shown to keep those
+        # ports shut; until then no wall has the network.
+        del loopback
+        return copy_executor(config, clock, wall)
+
+    return WallTestRunner(
+        code.dir,
+        workspace,
+        walls,
+        SeatbeltWallProcesses(clock),
+        code.uv,
+        copy_path(code),
+        SystemIds(),
+        clock,
+    )
+
+
+def copy_path(code: CodeSettings) -> str:
+    """Give the PATH of the commands the workspace runs in a copy.
+
+    git and uv find their own helpers beside them, and the rest is the
+    system's. uv's folder is added only when a repository asks for uv, as
+    only then is `code.uv` checked to be an absolute path: a relative one
+    would put a folder of the copy on the PATH, ahead of the system's tools.
+    """
+    folders = [str(Path(code.git).parent)]
+    if any(repo.env == "uv" for repo in code.repos):
+        folders.append(str(Path(code.uv).parent))
+    return ":".join(dict.fromkeys((*folders, "/usr/bin", "/bin")))
+
+
+def copy_executor(config: Config, clock: Clock, wall: CopyWall) -> SeatbeltExecutor:
+    """Build the executor behind one copy's wall: its folders, frozen set and marker.
+
+    It reaches no network, not even this Mac's own.
+    """
+    coding = CodingWall(wall.frozen, None, wall.marker)
+    return SeatbeltExecutor(
+        wall.work, wall.scratch, config.store.dir, config.protected, clock, coding
+    )
+
+
+def copy_tooling(
+    clock: Clock,
+    web: WebAccess,
+    workspace: GitWorkspace,
+    runner: TestRunner,
+    rules: Mapping[str, TestRules],
+    pushes: Callable[[WorkspaceHandle], Pushing | None],
+) -> Callable[[Config, BlobStore, WorkspaceHandle], CopyTooling | Failure]:
+    """Build the tools of a run in one copy, on the config it is given.
+
+    The built-in tools work in the copy and its scratch folder in place of
+    the work folder's, behind the copy's wall, and undo puts back the
+    copy's paths. Beside them, `run_tests` runs the repository's tests on
+    the copy's newest save, by the rules of the copy's repository, and
+    `push_branch` pushes it where `pushes` says, when it says anywhere. A
+    review's copy lists only the reads `review_tools` names.
+    Closing them closes the three handles they hold on the copy, and they
+    are busy while a change of theirs is still being written. When the
+    copy's folder cannot be opened, as when it is gone, they are
+    `unavailable`, with every handle already opened closed.
+    """
+
+    def build(
+        config: Config, blobs: BlobStore, handle: WorkspaceHandle
+    ) -> CopyTooling | Failure:
+        tools = dataclasses.replace(
+            config.tools, work_dir=handle.folder, scratch_dir=handle.scratch
+        )
+        executor = copy_executor(config, clock, workspace.wall_of(handle))
+        skills = config.own.loadable()
+        with contextlib.ExitStack() as opened:
+            try:
+                copies = FolderCopies(handle.folder, blobs)
+                opened.callback(copies.close)
+                built = BuiltinTools(
+                    tools, blobs, executor, clock, web, skills, copies=copies
+                )
+                opened.callback(built.close)
+                undoer = BuiltinUndoer(handle.folder, blobs)
+                opened.callback(undoer.close)
+            except OSError as error:
+                # Leaving the block closes what was opened before the error.
+                return Failure(
+                    kind="unavailable",
+                    effect="none",
+                    message=f"The copy's folder cannot be opened: {error.strerror}.",
+                    source="workspace",
+                )
+            close = opened.pop_all().close
+        if handle.mode == "review":
+            # A review reads its copy and changes nothing, so it lists no
+            # tool that writes and runs no tests.
+            reads = OnlyTools(built, review_tools(handle))
+            return CopyTooling(
+                Tooling(reads, executor, undoer), close, built.is_writing
+            )
+        tests = CodingTools(
+            workspace,
+            runner,
+            handle.workspace_id,
+            rules[handle.repo],
+            config.tools.output_cap_chars,
+            pushes(handle),
+        )
+        tooling = Tooling(JoinedTools(built, tests), executor, undoer)
+        return CopyTooling(tooling, close, built.is_writing)
 
     return build
 
@@ -1477,6 +2009,7 @@ def chat_parts(
     writer: TextIO,
     errors: TextIO,
     revision: str,
+    readers: Callable[[Config], OpenChild | None],
     redaction: Redaction,
 ) -> ChatParts:
     """Build a chat on the SQLite store and a terminal that reads `reader`.
@@ -1487,6 +2020,8 @@ def chat_parts(
     scrub the forms of `redaction` out of every value they save. A run on
     a stored config builds that config's models and tools with `models`
     and `tooling`, on this Mac's `place`.
+    `readers` builds each config's reader tools, and gives None for a
+    config with no browser.
     """
     clock = SystemClock()
     ids = SystemIds()
@@ -1513,7 +2048,190 @@ def chat_parts(
         rollout=rollout_ledger(config.store.dir),
         configs=config_store(config.store.dir),
         place=place,
+        reader=readers,
     )
+
+
+# Each Docker command of a reader's start and close waits at most this long.
+_DOCKER_SECONDS = 20
+# An image is fetched once, and may be some hundreds of megabytes.
+_PULL_SECONDS = 1_800
+# The most a sign-in window stays open.
+_SIGN_IN_SECONDS = 30 * 60
+
+
+def _reader_place(
+    config: Config, secrets: SecretStore, clock: Clock
+) -> ReaderPlace | None:
+    # The one place every browser of this process is started from, with
+    # one Docker runner, one list of leftovers and one run token.
+    if config.browser is None:
+        return None
+    return reader_place(config.browser, secrets, Path(config.store.dir), clock)
+
+
+def reader_place(
+    browser: BrowserSettings, secrets: SecretStore, store_dir: Path, clock: Clock
+) -> ReaderPlace:
+    """Give what every browser of this process starts with.
+
+    The run token is new for each process, so the sweep of a later
+    process with the same id knows these containers are not its own. The
+    guard's lines of each browser go to `browser/<name>.jsonl` in the
+    store's folder.
+    """
+    ids = SystemIds()
+    logs = store_dir / "browser"
+    return ReaderPlace(
+        settings=browser,
+        mode=Live(None, browser.refused_networks),
+        docker=DockerRunner(browser.docker, str(Path.home()), clock, _DOCKER_SECONDS),
+        leftovers=Leftovers(),
+        clock=clock,
+        ids=ids,
+        owner=os.getpid(),
+        token=ids.new_id(),
+        client_version=importlib.metadata.version("lamplighter"),
+        log_path=lambda unique: logs / f"{unique}.jsonl",
+        secrets=secrets,
+    )
+
+
+def reader_tools(place: ReaderPlace) -> OpenChild:
+    """Give the builder of a reader's tools, for the site its start names.
+
+    A reader of a site reaches only that site's hosts, and an open reader
+    the public web. A site the settings no longer have, as when a child
+    is carried on after the settings changed, gives a failure, which ends
+    the child or answers its parent's call.
+    """
+
+    async def open_reader(start: ChildStart) -> OpenedChild | Failure:
+        name = start.settings.get("site")
+        site = next((s for s in place.settings.sites if s.name == name), None)
+        if name is not None and site is None:
+            return Failure(
+                kind="invalid_input",
+                effect="none",
+                message=f"The settings have no site named {name}.",
+                source="main",
+            )
+        hosts = None if site is None else site_hosts(site)
+        mode = Live(hosts, place.settings.refused_networks)
+        opener = browser_opener(dataclasses.replace(place, mode=mode), site)
+        tools = BrowserTools(place.settings, site, opener, place.clock)
+        return OpenedChild(tools, tools.close)
+
+    return open_reader
+
+
+def fixture_reader(place: ReaderPlace) -> OpenChild:
+    """Give the builder of a trial's reader, which reads only the place's pages.
+
+    A trial's reader names no site, since the trial offers none, so it
+    loads no sign-in and the Keychain in the place is never read.
+    """
+
+    async def open_reader(start: ChildStart) -> OpenedChild:
+        opener = browser_opener(place, None)
+        tools = BrowserTools(place.settings, None, opener, place.clock)
+        return OpenedChild(tools, tools.close)
+
+    return open_reader
+
+
+def _browser(args: argparse.Namespace, config: Config, secrets: SecretStore) -> int:
+    if config.browser is None:
+        print("The settings have no [browser] section.", file=sys.stderr)
+        return 1
+    parts = browser_parts(config.browser, secrets, SystemClock())
+    if args.action == "pull":
+        return browser_pull(parts)
+    if args.action == "sites":
+        return browser_sites(parts)
+    if args.action == "sign-in":
+        return browser_sign_in(args.site, parts)
+    if args.action == "sign-out":
+        return browser_sign_out(args.site, parts)
+    return browser_sweep(parts)
+
+
+def browser_parts(
+    browser: BrowserSettings, secrets: SecretStore, clock: Clock
+) -> BrowserParts:
+    """Build what the browser commands need, for the browser of these settings.
+
+    The sign-in window runs the Playwright pinned in this checkout's
+    `browser/sign_in`, which `npm ci` installs there.
+    """
+    home = str(Path.home())
+    cli = REPO_ROOT / "browser" / "sign_in" / "node_modules" / "playwright" / "cli.js"
+    return BrowserParts(
+        settings=browser,
+        secrets=secrets,
+        pulling=DockerRunner(browser.docker, home, clock, _PULL_SECONDS),
+        docker=DockerRunner(browser.docker, home, clock, _DOCKER_SECONDS),
+        window=Window(browser.node, cli, home, _SIGN_IN_SECONDS),
+        owner=os.getpid(),
+        token=SystemIds().new_id(),
+        out=sys.stdout,
+        errors=sys.stderr,
+    )
+
+
+def config_readers(
+    place: ReaderPlace | None,
+) -> Callable[[Config], OpenChild | None]:
+    """Give the builder of each config's reader tools, None for one with no browser.
+
+    Every config's browsers start from the one place of this process, with
+    its one Docker runner, list of leftovers and run token, and each with
+    that config's own browser settings. A config has a browser only when
+    these settings have one, so `place` is None only when no config has.
+    """
+
+    def readers(config: Config) -> OpenChild | None:
+        if place is None or config.browser is None:
+            return None
+        return reader_tools(dataclasses.replace(place, settings=config.browser))
+
+    return readers
+
+
+def sweep_leftovers(place: ReaderPlace, errors: TextIO) -> None:
+    """Remove what earlier processes' browsers left, and say what stays.
+
+    It runs before any run starts, so nothing of this process exists yet.
+    A leftover that stays does not stop the start: it is a stopped
+    container or an empty network, and the next start tries again.
+    """
+    swept = asyncio.run(sweep_browsers(place.docker, place.owner, place.token))
+    _say_leftovers(swept, errors)
+
+
+async def sweep_before_trials(config: Config, errors: TextIO) -> None:
+    """Remove what readers of ended trials left, for a config with a browser.
+
+    A bench run runs it before each job: a trial's process killed with a
+    reader open leaves the reader's network, and Docker has room for only
+    some dozens. This process has no browser, so nothing of its own is
+    removed.
+    """
+    if config.browser is None:
+        return
+    home = str(Path.home())
+    docker = DockerRunner(config.browser.docker, home, SystemClock(), _DOCKER_SECONDS)
+    swept = await sweep_browsers(docker, os.getpid(), SystemIds().new_id())
+    _say_leftovers(swept, errors)
+
+
+def _say_leftovers(swept: Swept, errors: TextIO) -> None:
+    if swept.failed:
+        errors.write(
+            "The browser's leftovers could not all be removed:"
+            f" {', '.join(swept.failed)}. The next start of chat, the service"
+            " or a bench run tries again.\n"
+        )
 
 
 def sqlite_stores(
@@ -1607,10 +2325,12 @@ def trial_parts(key: Secret, revision: str) -> TrialParts:
     """Build the parts of a trial on the real stores, the container and the model.
 
     Web access is closed in a trial: every fetch gets the tool's own result
-    for a name that cannot be found. The stores scrub the key out of every
-    value, as a chat's do. The bench's ledger file and run sets folder are
-    protected in it, so the settings are read here too, and a file that
-    cannot be read raises ValueError, as the trial's own copy does.
+    for a name that cannot be found, and a reader reaches only the pages
+    the trial gives it, through a guard that opens no connection. The
+    stores scrub the key out of every value, as a chat's do. The bench's
+    ledger file and run sets folder are protected in it, so the settings
+    are read here too, and a file that cannot be read raises ValueError,
+    as the trial's own copy does.
     """
     bench = load_bench_settings(BENCH / "bench.toml", Path.home())
     if isinstance(bench, Failure):
@@ -1639,6 +2359,20 @@ def trial_parts(key: Secret, revision: str) -> TrialParts:
     def models(config: Config) -> ModelSet:
         return build_models(config, key, clock)
 
+    def reader(browser: BrowserSettings, pages: Path, log: Path) -> OpenChild:
+        # Every browser of the trial logs to its one file. Each line is
+        # written whole and flushed at once to a file opened to append, so
+        # two readers' lines do not mix.
+        def log_path(unique: str) -> Path:
+            return log
+
+        place = dataclasses.replace(
+            reader_place(browser, KeychainSecrets(), log.parent, clock),
+            mode=Fixture(pages),
+            log_path=log_path,
+        )
+        return fixture_reader(place)
+
     return TrialParts(
         clock=clock,
         ids=SystemIds(),
@@ -1648,7 +2382,67 @@ def trial_parts(key: Secret, revision: str) -> TrialParts:
         tools=tools,
         models=models,
         protected=(str(folder / "ledger.jsonl"), str(folder / "run_sets")),
+        reader=reader,
+        fakes=bench_fakes(),
+        links=bench_links,
     )
+
+
+def bench_fakes() -> BenchFakes:
+    """Give where the bench's made-up connector servers are, run by this Python."""
+    return BenchFakes(
+        sys.executable, BENCH / "connectors", REPO_ROOT / "examples" / "connectors"
+    )
+
+
+def bench_links(servers: tuple[ConnectorServer, ...], homes: Path) -> TrialLinks:
+    """Reach a trial's made-up servers, each run unwalled from its folder in `homes`.
+
+    The made-up server is this repo's own code, as the bench is, and every
+    one has no sign-in, so the broker is never asked for a token.
+    """
+    version = importlib.metadata.version("lamplighter")
+    clock = SystemClock()
+    links = {
+        server.name: ServerLink(
+            server.name,
+            server.hashes,
+            _bench_start(server, homes),
+            clock,
+            # Its live tools are read from the same file as the approved
+            # ones, so none is ever held back.
+            lambda name, text: None,
+            version,
+        )
+        for server in servers
+    }
+
+    async def ready() -> str | None:
+        for server in servers:
+            opened = await links[server.name].ready(None, server.timeout_seconds)
+            if isinstance(opened, SessionFailure | Failure):
+                return f"The made-up {server.name} server: {opened.message}"
+        return None
+
+    async def close() -> None:
+        for link in links.values():
+            await link.close()
+
+    provider = McpToolProvider(servers, links, FakeBroker({}), clock)
+    return TrialLinks(provider, ready, close)
+
+
+def _bench_start(
+    server: ConnectorServer, homes: Path
+) -> Callable[[Secret | None], Awaitable[StdioTransport | SessionFailure | Failure]]:
+    launcher = Launcher(
+        server.name,
+        cast(StdioServer, server.transport),
+        server.sign_in,
+        str(homes),
+        lambda program, folder: (),
+    )
+    return launcher.start
 
 
 def _models(args: argparse.Namespace) -> int:
@@ -2009,15 +2803,22 @@ def measure_parts(settings: BenchSettings, version: str) -> MeasureParts:
     )
 
 
-def chat_config_ids(config: Config, clock: Clock) -> frozenset[str]:
+def chat_config_ids(config: Config, clock: Clock) -> frozenset[str] | Failure:
     """Give the config ids a chat with no connector sets saves, private and not.
 
     The tools are built as `chat` builds them, with blobs in memory, only
     to be listed and hashed. A chat granted connector sets saves another
     id, so the bake-off passes over its runs, counted in
     `runs_passed_over`: `rebuild_of` lists none of their tools, and those
-    tools change with each review.
+    tools change with each review. The tools' folders are made first, as
+    `chat` makes them, because the tools open the work folder when they
+    are built.
     """
+    refused = make_tool_folders(config.tools)
+    if refused is not None:
+        return Failure(
+            kind="invalid_input", effect="none", message=refused, source="settings"
+        )
     found: set[str] = set()
     for web, private in ((system_web(), False), (closed_web(), True)):
         blobs = InMemoryBlobStore(config.store.max_blob_bytes)
@@ -2029,6 +2830,7 @@ def chat_config_ids(config: Config, clock: Clock) -> frozenset[str]:
 def rebuild_of(config: Config) -> Rebuild:
     """Give what a request takes from the settings beside its messages."""
     run = config.run
+    offers = offers_of(config.sub_runs, config.browser)
     return Rebuild(
         system_texts=front_texts(
             run.system, config.own.instructions, config.own.index()
@@ -2039,8 +2841,9 @@ def rebuild_of(config: Config) -> Rebuild:
                 run_tools(
                     tool_entries(config),
                     config.memory,
-                    offered_sub_runs(config.sub_runs),
+                    offers.kinds,
                     config.tools.output_cap_chars,
+                    offers.site_names,
                 ),
                 dict(config.own.tool_descriptions),
             )
@@ -2138,7 +2941,7 @@ def check_parts(config: Config, settings: BenchSettings) -> CheckParts:
     """
     folder = Path(settings.dir)
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-    checks_dir = Path(config.store.dir) / "checks"
+    checks_dir = Path(config.store.dir) / CHECKS_FOLDER
     clock = SystemClock()
     ids = SystemIds()
     wall = check_wall(config, clock)
@@ -2208,6 +3011,7 @@ def bench_parts(
             Path(os.path.expanduser(SCREEN_HOME)), port, screen
         ),
         serve_screen=bench_screen(SystemClock()),
+        sweep=sweep_before_trials,
         out=sys.stdout,
         errors=sys.stderr,
     )
@@ -2227,7 +3031,7 @@ def harbor_jobs(bench: Path) -> HarborJobs:
         HarborPaths(
             start_script=harbor / "start.sh",
             bench=bench,
-            tasks=BENCH / "tasks",
+            checkout=REPO_ROOT,
             compose=harbor / "no_network.yaml",
             agent_class="harbor_shim.agent:HarnessAgent",
             reference_class="harbor_shim.reference:ReferenceAsCommandUser",
@@ -2496,6 +3300,7 @@ async def _loop_lines(
         rule=read_rollout_rule(REPO_ROOT / "bench" / "rollout_rule.toml"),
         jobs=ledger,
         log=log,
+        configs=config_store(config.store.dir),
     )
     return await loop_section(parts, day)
 

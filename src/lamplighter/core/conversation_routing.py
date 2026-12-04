@@ -26,27 +26,34 @@ from lamplighter.ports import (
 
 @dataclass(frozen=True, slots=True)
 class OpenQuestion:
-    """A question that is open now, in a session whose messages go to `channel`."""
+    """A question that is open now, in a session whose messages go to `channel`.
+
+    `session_id` is the session that asked, which a code is sent to, and
+    `root` the session you talk to: the same one, or the parent of the
+    sub-run's child that asked.
+    """
 
     channel: str
     session_id: str
     ask: ApprovalAsk
+    root: str
 
 
 @dataclass(frozen=True, slots=True)
 class RouteDeps:
     """What the routing reads.
 
-    `open_questions` gives the questions open now. `working_session` gives
-    the session the worker is running, when it is a chat of the channel or
-    a job, or None.
+    `open_questions` gives the questions open now. `working_for(channel)`
+    gives the sessions the workers are running whose messages go to the
+    channel, a chat's or a job's: the chat lane's first, then the coding
+    lane's.
     """
 
     outbox: Outbox
     inbox: Inbox
     conversations: Conversations
     open_questions: Callable[[], Sequence[OpenQuestion]]
-    working_session: Callable[[str], str | None]
+    working_for: Callable[[str], tuple[str, ...]]
 
 
 async def route(inbound: Inbound, deps: RouteDeps) -> Inbound | None | Failure:
@@ -87,11 +94,13 @@ async def _placed(inbound: Inbound, deps: RouteDeps) -> str | None | Failure:
         found = await deps.inbox.session_of(inbound.channel, inbound.reply_to)
         if found is not None:
             return found
-    if is_stop(inbound):
-        working = deps.working_session(inbound.channel)
-        if working is not None:
-            return working
-    return await deps.conversations.current(inbound.channel, inbound.conversation)
+    current = await deps.conversations.current(inbound.channel, inbound.conversation)
+    if isinstance(current, Failure) or not is_stop(inbound):
+        return current
+    # A stop is for a run going on: the chat's own when it is one of them,
+    # else the first, which can be a job's, never a chat's current one.
+    working = deps.working_for(inbound.channel)
+    return working[0] if working and current not in working else current
 
 
 def _code_session(inbound: Inbound, questions: Sequence[OpenQuestion]) -> str | None:

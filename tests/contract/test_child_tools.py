@@ -11,8 +11,12 @@ from lamplighter.app.child_tools import ChildToolsMap, OpenedChild
 from lamplighter.core.no_child_tools import NoChildTools
 from lamplighter.ports import ChildStart, ChildTools, Failure
 
-START = ChildStart(child_session_id="c" + "1" * 24, kind="read_pages", depth=1)
-OTHER = ChildStart(child_session_id="c" + "2" * 24, kind="read_pages", depth=1)
+START = ChildStart(
+    child_session_id="c" + "1" * 24, kind="read_pages", depth=1, settings={"site": None}
+)
+OTHER = ChildStart(
+    child_session_id="c" + "2" * 24, kind="read_pages", depth=1, settings={"site": None}
+)
 
 
 @dataclass

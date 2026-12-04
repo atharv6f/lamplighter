@@ -6,7 +6,7 @@ check that ends a run, and a stop comes before every check that spends.
 """
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from lamplighter.core.arguments_check import problems
 from lamplighter.core.button_answers import (
@@ -36,7 +36,9 @@ from lamplighter.core.harness_texts import (
     limit_notice,
     model_failed_notice,
     repeated_call_notice,
+    reply_cut_notice,
 )
+from lamplighter.core.ladder_share import share_used
 from lamplighter.core.limits import (
     LimitHit,
     first_limit_reached,
@@ -48,6 +50,7 @@ from lamplighter.core.repeat_rule import ends_the_run
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import (
     final_text,
+    is_cut,
     is_empty,
     is_refused,
     is_whole,
@@ -55,7 +58,7 @@ from lamplighter.core.reply_shape import (
 )
 from lamplighter.core.route_signals import ending_signal
 from lamplighter.core.route_step import is_private, profiles
-from lamplighter.core.run_spec import RunSpec
+from lamplighter.core.run_spec import RunSpec, WakePages
 from lamplighter.core.run_view import (
     Answer,
     ContextTooLarge,
@@ -66,21 +69,29 @@ from lamplighter.core.run_view import (
     Request,
     RunReason,
     RunView,
+    WorkspaceMark,
 )
 from lamplighter.core.screen_pending import UnscreenedResult
 from lamplighter.core.shadow_report import SHADOW_BUDGET
 from lamplighter.core.typed_answer import typed_answer
 from lamplighter.core.undo_pending import PendingUndo
 from lamplighter.ports import (
+    JOBS_CHANNEL,
+    CheckRef,
     ErrorEvent,
     Failure,
     Inbound,
     InboxEntry,
+    StopEvent,
     ToolEntry,
     inbound_event_id,
 )
 
 STOP_COMMAND = "stop"
+
+
+# The replies in a row cut at the output limit that end a run.
+CUTS_IN_A_ROW = 3
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,7 +110,19 @@ class FinishUndo:
 
 @dataclass(frozen=True, slots=True)
 class Idle:
-    """Nothing to do: no open run and no waiting row."""
+    """Nothing to do: no open run, and no waiting row this turn can take.
+
+    A session's first message that asks for a copy is taken only by a
+    turn with one, so it waits when the turn has none.
+    """
+
+
+@dataclass(frozen=True, slots=True)
+class WakeTest:
+    """Run the job's wake test before its message starts a run, and save its answer."""
+
+    row: InboxEntry
+    test: CheckRef | WakePages
 
 
 @dataclass(frozen=True, slots=True)
@@ -159,13 +182,24 @@ class AnswerCall:
 
 @dataclass(frozen=True, slots=True)
 class EndRun:
-    """Save the end batch of a run: why it ended, and what you are told."""
+    """Save the end batch of a run: why it ended, and what you are told.
+
+    `repair` says a repair of the job's attempt follows this end, and
+    `held` that the reply is saved and not sent, since that repair answers
+    instead.
+    """
 
     reason: RunReason
     detail: str
     kind: MessageKind
     text: str
     limit: LimitHit | None = None
+    repair: bool = False
+    held: bool = False
+
+
+# The end of a run you stopped.
+STOPPED = EndRun("cancelled", "", "notice", STOPPED_NOTICE)
 
 
 @dataclass(frozen=True, slots=True)
@@ -206,6 +240,21 @@ class CarryChild:
 
     call: OpenCall
     stop_pending: bool
+
+
+@dataclass(frozen=True, slots=True)
+class MarkWorkspace:
+    """Put `mark` on the copy's record, then save `workspace_marked`."""
+
+    mark: WorkspaceMark
+
+
+@dataclass(frozen=True, slots=True)
+class SaveWorkspace:
+    """Save the copy as a snapshot, then `workspace_saved`.
+
+    Before the run ends, and before a call of a tool that saves first.
+    """
 
 
 @dataclass(frozen=True, slots=True)
@@ -256,7 +305,13 @@ class ScreenResults:
 
 @dataclass(frozen=True, slots=True)
 class CallModel:
-    """Ask the model for the next reply."""
+    """Ask the model for the next reply, after moving up on `signal` when one is given.
+
+    The signal stands only for this move. When no model above is up or
+    fits, the run's model is asked as it would have been.
+    """
+
+    signal: Signal | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -271,6 +326,7 @@ type Move = (
     FinishRouting
     | FinishUndo
     | Idle
+    | WakeTest
     | DropStops
     | DropPress
     | StartRun
@@ -281,6 +337,8 @@ type Move = (
     | SettleEffect
     | RunCall
     | CarryChild
+    | MarkWorkspace
+    | SaveWorkspace
     | SaveAnswer
     | UseUp
     | SetAside
@@ -331,11 +389,17 @@ def next_move(
     if view.pending_undo is not None:
         return FinishUndo(view.pending_undo)
     if view.run_id is None:
-        return _with_no_run(view, rows)
+        return _with_no_run(view, rows, spec)
     if view.ending is not None:
+        # The end batch decided what follows: a stop that came after it is
+        # used up, and a repair it saved still runs.
         stops = tuple(row for row in rows if is_stop(row.inbound))
         return CloseRun(view.ending, stops)
-    return _in_open_run(view, rows, spec, entries, now, caps, out_of_use)
+    # A job's brief, or a repair's, waits for a run of its own, so the open
+    # run sees it as no message waiting: it sets no question aside.
+    yours = [row for row in rows if not _is_job_brief(row)]
+    move = _in_open_run(view, yours, spec, entries, now, caps, out_of_use)
+    return _in_copy(view, spec, entries, move)
 
 
 def is_answer(row: InboxEntry, request: Request, open_requests: int) -> Answer | None:
@@ -373,20 +437,34 @@ def _event_id(inbound: Inbound) -> str:
     return inbound_event_id(inbound.channel, inbound.native_id)
 
 
-def _with_no_run(view: RunView, rows: Sequence[InboxEntry]) -> Move:
+def _with_no_run(view: RunView, rows: Sequence[InboxEntry], spec: RunSpec) -> Move:
     if not rows:
         return Idle()
     if _is_press(rows[0]):
         # A press never starts a run.
         return DropPress(rows[0], new_session=not view.session_exists)
+    wake = _wake_test(view, rows[0], spec)
+    if wake is not None:
+        return wake
     leading_stop = is_stop(rows[0].inbound)
+    if _is_job_brief(rows[0]):
+        # A job's brief, or a repair's, starts a run of its own.
+        return StartRun((rows[0],), new_session=not view.session_exists)
     front: list[InboxEntry] = []
     for row in rows:
         if is_stop(row.inbound) != leading_stop or _is_press(row):
             break
+        if _is_job_brief(row):
+            break
         front.append(row)
     if leading_stop:
         return DropStops(tuple(front), new_session=not view.session_exists)
+    asks_a_copy = front[0].inbound.workspace is not None
+    if asks_a_copy and not view.had_run and spec.workspace is None:
+        # A coding session's first message came in while a chat's turn,
+        # which has no copy, used up the session's earlier stop. It waits
+        # for the coding lane's turn.
+        return Idle()
     return StartRun(tuple(front), new_session=not view.session_exists)
 
 
@@ -398,9 +476,32 @@ def _config_end(
     # config changed.
     if view.portable_config_id in out_of_use:
         return EndRun("failed", "config_reverted", "notice", CONFIG_REVERTED_NOTICE)
-    if view.config_id != spec.config_id:
+    if view.config_id != spec.config_id or view.first_attempt_config_id not in (
+        None,
+        spec.config_id,
+    ):
+        # A repair carries on its job's first attempt, so it too runs only
+        # under the settings that attempt ran under.
         return EndRun("failed", "config_changed", "notice", CONFIG_CHANGED_NOTICE)
     return None
+
+
+def _is_job_brief(row: InboxEntry) -> bool:
+    return row.inbound.channel == JOBS_CHANNEL
+
+
+def _wake_test(view: RunView, row: InboxEntry, spec: RunSpec) -> WakeTest | None:
+    # Only the job's own message is tested, and only once: an answer of
+    # nothing new uses the message up, and any other lets the run start. A
+    # repair follows an attempt that ran, so it is never tested.
+    inbound = row.inbound
+    if spec.wake is None or inbound.channel != JOBS_CHANNEL:
+        return None
+    if inbound.repair is not None:
+        return None
+    if _event_id(inbound) in view.wake_checks:
+        return None
+    return WakeTest(row, spec.wake)
 
 
 def _in_open_run(
@@ -426,7 +527,7 @@ def _in_open_run(
     if config_end is not None:
         return config_end
     if stop_pending:
-        return EndRun("cancelled", "", "notice", STOPPED_NOTICE)
+        return STOPPED
     if rows and _is_press(rows[0]) and (first is None or first.request is None):
         # No question is open, so the press answers nothing.
         return UseUp(rows[0], None, "closed")
@@ -437,6 +538,43 @@ def _in_open_run(
     if hit is not None:
         return _limit_end(hit)
     return _before_the_call(view, rows, spec, caps)
+
+
+def _in_copy(
+    view: RunView, spec: RunSpec, entries: Mapping[str, ToolEntry], move: Move
+) -> Move:
+    # Only the root of a coding session has a copy in its spec: a child
+    # works in its parent's copy and cannot write it. An effect begun and a
+    # child started are carried on first, as nothing may come before them.
+    handle = spec.workspace
+    if handle is None or isinstance(move, (SettleEffect, CarryChild)):
+        return move
+    # The record is marked before the next call can write the copy, so a
+    # session that starts on it later knows what may have written it.
+    if view.tainted and not handle.tainted and "tainted" not in view.workspace_marks:
+        return MarkWorkspace("tainted")
+    if spec.private and not handle.private and "private" not in view.workspace_marks:
+        return MarkWorkspace("private")
+    # Each run ends with a save of the copy as its last call left it, so a
+    # stop or a failure still leaves a snapshot to look at. An end the
+    # model step makes on its own saves first there, so every end batch
+    # comes after a save, and a run's close needs neither a save nor a mark.
+    if isinstance(move, EndRun) and not view.copy_saved:
+        return SaveWorkspace()
+    # A tool that works on the copy as it is, such as the tests, is given
+    # a save made after the last call that may have written it.
+    if (
+        isinstance(move, RunCall)
+        and _saves_first(move, entries)
+        and not view.copy_saved
+    ):
+        return SaveWorkspace()
+    return move
+
+
+def _saves_first(move: RunCall, entries: Mapping[str, ToolEntry]) -> bool:
+    entry = entries.get(move.call.call.name)
+    return entry is not None and entry.saves_first
 
 
 def _ending_move(
@@ -451,6 +589,10 @@ def _ending_move(
         # The check runs after the last action and before the reply is
         # final. A stop waits for it: the reply is already whole.
         return RunCheck(ending)
+    if stop_pending:
+        # A stop asks for no more work, so no repair follows: the reply is
+        # sent with its failed check, and the stop is used up by the end.
+        ending = replace(ending, repair=False, held=False)
     return _or_escalate(view, spec, ending, stop_pending, caps, out_of_use)
 
 
@@ -623,8 +765,11 @@ def _before_the_call(
     # saved, and the notice answers it. Only a run with no model call yet
     # is held to the runs cap: it is the one that is one too many. A
     # rehearsal is held to half of the dollars cap instead of either. The
-    # screen reads last, after every row that ends the run or takes a
-    # message, so its notes are in the first request that holds a result.
+    # screen reads after every row that ends the run or takes a message,
+    # so its notes are in the first request that holds a result.
+    late = _late_answer(view, rows)
+    if late is not None:
+        return UseUp(late, None, "late")
     messages = tuple(row for row in rows if row.inbound.kind == "message")
     if messages:
         return TakeMessages(messages)
@@ -637,7 +782,20 @@ def _before_the_call(
         return EndRun("limit", "daily_cap", "notice", daily_runs_notice(caps.runs))
     if spec.screen is not None and view.unscreened:
         return ScreenResults(view.unscreened)
+    if share_used(view, spec):
+        return CallModel("share_used")
     return CallModel()
+
+
+def _late_answer(view: RunView, rows: Sequence[InboxEntry]) -> InboxEntry | None:
+    # A child's run is opened by its parent's brief, and every other row
+    # from the parent is a stop, so a message in its open run is your
+    # answer. It was routed while the question was open, and once the
+    # question has closed, as a second yes or one after the deadline,
+    # it answers nothing and never reaches the child's model.
+    if view.parent_session is None:
+        return None
+    return next((row for row in rows if row.inbound.kind == "message"), None)
 
 
 _SHADOW_BUDGET_END = EndRun("limit", SHADOW_BUDGET, "notice", SHADOW_BUDGET_NOTICE)
@@ -717,6 +875,21 @@ def _why_no_summary(failure: FailedCompaction) -> str:
     return SUMMARY_EMPTY
 
 
+def _done_end(view: RunView, spec: RunSpec, text: str) -> EndRun:
+    # Only a job's own attempt is repaired: a run that answers your reply in
+    # its session has the job's spec too. An attempt that took a message of
+    # yours answers you, so its reply is sent even when a repair follows.
+    verdict = view.verdict
+    repair = (
+        view.trigger in ("job", "repair")
+        and verdict is not None
+        and verdict.outcome == "fail"
+        and view.attempt < spec.max_repairs
+    )
+    held = repair and not view.took_yours
+    return EndRun("done", "", "reply", text, repair=repair, held=held)
+
+
 def _what_the_reply_leads_to(view: RunView, spec: RunSpec) -> EndRun | None:
     last = view.last_reply
     if last is None:
@@ -726,6 +899,8 @@ def _what_the_reply_leads_to(view: RunView, spec: RunSpec) -> EndRun | None:
         # nothing now.
         return None
     reply = last.reply
+    if is_cut(reply):
+        return _after_a_cut(view, reply)
     if isinstance(reply.end, ErrorEvent):
         if reply.end.failure.kind == "too_large" and (
             view.forced_compaction or view.newest_compaction > last.seq
@@ -737,17 +912,31 @@ def _what_the_reply_leads_to(view: RunView, spec: RunSpec) -> EndRun | None:
         some_arrived = bool(reply.message.parts)
         return _after_a_failed_call(view, spec, reply.end.failure, some_arrived)
     if is_whole(reply):
-        if tool_calls(reply):
-            return None
-        text = final_text(reply)
-        if reply.end.reason in ("max_output", "other"):
-            text = f"{text}\n\n{CUT_REPLY_LINE}"
-        return EndRun("done", "", "reply", text)
+        return None if tool_calls(reply) else _done_end(view, spec, _shown(reply))
     if is_refused(reply):
         return EndRun("failed", "refused", "notice", REFUSED_NOTICE)
     if is_empty(reply) and view.bad_streak >= 2:
         return EndRun("failed", "empty_reply", "notice", EMPTY_REPLY_NOTICE)
     return None
+
+
+def _shown(reply: Reply) -> str:
+    # A reply that stopped for a reason the server did not name may be
+    # whole or not, so it is sent with a line saying it may be cut.
+    text = final_text(reply)
+    if isinstance(reply.end, StopEvent) and reply.end.reason == "other":
+        return f"{text}\n\n{CUT_REPLY_LINE}"
+    return text
+
+
+def _after_a_cut(view: RunView, reply: Reply) -> EndRun | None:
+    # A reply cut at the output limit is no answer, so the model is asked
+    # again, told it was cut, until the third cut in a row. That end moves
+    # the run up when a model is above, as a model that cannot finish may.
+    if view.cut_streak < CUTS_IN_A_ROW:
+        return None
+    notice = reply_cut_notice(final_text(reply))
+    return EndRun("failed", "reply_cut", "notice", notice)
 
 
 def _after_a_failed_call(

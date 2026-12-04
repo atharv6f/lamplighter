@@ -24,7 +24,7 @@ from lamplighter.app.model_settings import ModelEntry
 from lamplighter.core import ContextSettings, Prices, Route, RunSettings, SubRunSettings
 from lamplighter.ports import ModelProfile
 from tests.redaction_kit import made_up_key
-from tests.settings_text import GOOD, with_local
+from tests.settings_text import GOOD, with_browser, with_local
 
 SETTINGS = Path(__file__).parents[1] / "lamplighter.toml"
 
@@ -120,6 +120,7 @@ def test_the_run_settings_are_read(tmp_path: Path) -> None:
         model_deadline_ms=600_000,
         model_retries=2,
         cancel_bound_ms=800,
+        ladder_share_permille=500,
     )
 
 
@@ -160,6 +161,8 @@ def test_settings_cannot_be_changed_once_read(tmp_path: Path) -> None:
         ("max_micro_dollars = 1_000_000\n", "max_micro_dollars = 0\n"),
         ("model_deadline_ms = 600_000\n", "model_deadline_ms = 0\n"),
         ("cancel_bound_ms = 800\n", "cancel_bound_ms = 0\n"),
+        ("ladder_share_permille = 500\n", "ladder_share_permille = 0\n"),
+        ("ladder_share_permille = 500\n", "ladder_share_permille = 1_001\n"),
         ("model_retries = 2\n", "model_retries = -1\n"),
         ('system = "You are a made-up helper."', 'system = "  "'),
         ("cancel_bound_ms = 800\n", ""),
@@ -372,7 +375,23 @@ def test_the_settings_file_in_the_repo_names_the_model_and_its_prices() -> None:
         cache_write=5_000_000,
         output=20_000_000,
     )
-    assert config.routes == (Route("default", "always", ("frontier",)),)
+    assert config.routes == (
+        Route("private", "private", ("local",)),
+        Route("default", "always", ("frontier",)),
+    )
+
+
+def test_the_settings_file_in_the_repo_keeps_a_private_session_on_this_mac() -> None:
+    config = load_config(SETTINGS)
+    (local,) = [entry for entry in config.models if entry.name == "local"]
+    assert local.profile.adapter == "openai_chat"
+    assert local.profile.stays_on_mac
+    assert local.local is not None
+    assert local.local.base_url == "http://127.0.0.1:9931"
+    assert local.local.server == "llama.cpp b12835"
+    assert local.local.weights_sha256.startswith("4ac6a06bce55")
+    assert local.prices is None
+    assert config.routes[0] == Route("private", "private", ("local",))
 
 
 def test_the_settings_file_in_the_repo_keeps_the_store_out_of_the_checkout() -> None:
@@ -415,14 +434,15 @@ def test_the_builder_gives_a_client_for_the_model_in_the_settings() -> None:
         assert {name: client.profile for name, client in models.clients.items()} == {
             entry.name: entry.profile for entry in config.models
         }
-        # Anthropic answers for its own health, so no model there is checked.
-        assert models.health == {}
+        # Anthropic answers for its own health, so only the model on this Mac
+        # is checked.
+        assert models.health == {"local": models.clients["local"]}
     finally:
         asyncio.run(closed(models))
 
 
 def test_the_anthropic_client_reads_nothing_from_the_environment(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     made: list[bool] = []
 
@@ -432,13 +452,18 @@ def test_the_anthropic_client_reads_nothing_from_the_environment(
             super().__init__(trust_env=trust_env)
 
     monkeypatch.setattr(main_module.httpx, "AsyncClient", Noted)
-    models = build_models(load_config(SETTINGS), made_up_key(), SystemClock())
+    # Settings with the frontier model alone, so the one client made is its.
+    models = build_models(
+        load_config(write(tmp_path, GOOD)), made_up_key(), SystemClock()
+    )
     asyncio.run(closed(models))
     assert made == [False]
 
 
-def test_with_no_key_the_builder_leaves_the_anthropic_models_out() -> None:
-    models = build_models(load_config(SETTINGS), None, SystemClock())
+def test_with_no_key_the_builder_leaves_the_anthropic_models_out(
+    tmp_path: Path,
+) -> None:
+    models = build_models(load_config(write(tmp_path, GOOD)), None, SystemClock())
     try:
         assert models.clients == {}
     finally:
@@ -704,6 +729,42 @@ def test_a_daily_cap_at_the_edge_of_its_range_is_taken(
     assert (service.daily_dollars, service.daily_runs) == (float(dollars), int(runs))
 
 
+def test_a_settings_file_with_no_browser_offers_no_reader(tmp_path: Path) -> None:
+    assert load_config(write(tmp_path, GOOD)).browser is None
+
+
+def test_the_browser_section_is_read_with_where_its_programs_are(
+    tmp_path: Path,
+) -> None:
+    browser = load_config(write(tmp_path, with_browser())).browser
+    assert browser is not None
+    assert (browser.docker, browser.node) == (
+        "/usr/local/bin/docker",
+        "/opt/made-up/bin/node",
+    )
+    assert [site.name for site in browser.sites] == ["docs", "mail"]
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "said"),
+    [
+        ("result_cap_chars = 12_000", "result_cap_chars = 30_000", "at most tools"),
+        ("restarts = 2", "restarts = 6", "browser.restarts must be"),
+        ('node = "/opt/made-up/bin/node"\n', "", "browser.node is missing"),
+    ],
+)
+def test_a_browser_section_that_breaks_a_rule_stops_the_load(
+    tmp_path: Path, old: str, new: str, said: str
+) -> None:
+    capped = with_browser().replace(
+        "output_cap_chars = 30_000", "output_cap_chars = 26_000"
+    )
+    text = capped.replace(old, new)
+    assert text != capped
+    with pytest.raises(ValueError, match=said):
+        load_config(write(tmp_path, text))
+
+
 def test_the_sub_runs_section_is_read_as_written(tmp_path: Path) -> None:
     assert load_config(write(tmp_path, GOOD)).sub_runs == SubRunSettings(max_per_run=4)
 
@@ -729,3 +790,29 @@ def test_the_most_sub_runs_of_a_run_is_kept_in_its_range(
     else:
         with pytest.raises(ValueError, match="sub_runs.max_per_run"):
             load_config(write(tmp_path, text))
+
+
+# The service's instance.
+
+
+def test_the_instance_is_yours_when_the_settings_do_not_name_one(
+    tmp_path: Path,
+) -> None:
+    assert "instance" not in GOOD
+    assert load_config(write(tmp_path, GOOD)).service.instance == "main"
+
+
+@pytest.mark.parametrize("instance", ["main", "trial"])
+def test_the_instance_is_read_as_written(tmp_path: Path, instance: str) -> None:
+    text = GOOD.replace("[service]\n", f'[service]\ninstance = "{instance}"\n')
+    assert load_config(write(tmp_path, text)).service.instance == instance
+
+
+@pytest.mark.parametrize("instance", ['"service"', '"Trial"', '""', "1"])
+def test_an_instance_that_is_neither_main_nor_trial_is_refused(
+    tmp_path: Path, instance: str
+) -> None:
+    text = GOOD.replace("[service]\n", f"[service]\ninstance = {instance}\n")
+    with pytest.raises(ValueError) as refused:
+        load_config(write(tmp_path, text))
+    assert str(refused.value) == "[service] instance must be main or trial."

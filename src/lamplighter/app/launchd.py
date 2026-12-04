@@ -7,7 +7,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, TypedDict
 
-from lamplighter.app.service_log import LOG_FOLDER
+from lamplighter.app.config import Instance
+from lamplighter.app.service_log import log_folder
 from lamplighter.core import Serving
 
 # The service first, so a start brings it up with the others beside it.
@@ -84,24 +85,54 @@ def _quiet(folder: Path | None, seconds: float) -> _RunOptions:
     }
 
 
-def label(agent: str) -> str:
+def agents_of(instance: Instance) -> tuple[str, ...]:
+    """Give the agents an instance installs: yours has them all, the trial its service.
+
+    The trial shares your instance's model server and Phoenix.
+    """
+    return AGENTS if instance == "main" else ("service",)
+
+
+def unit(instance: Instance, agent: str) -> str:
+    """Give the name launchd knows an instance's agent by, the last word of its label.
+
+    Your instance's agents keep their own names. The trial's only agent is
+    its service, which takes the instance's name, so its label differs.
+    """
+    return agent if instance == "main" else instance
+
+
+def label(unit: str) -> str:
     """Give the label of an agent: a reverse-domain name that is no real domain."""
-    return f"local.lamplighter.{agent}"
+    return f"local.lamplighter.{unit}"
 
 
-def plist_path(home: Path, agent: str) -> Path:
+def plist_path(home: Path, unit: str) -> Path:
     """Give where the agent's plist is written."""
-    return home / LAUNCH_AGENTS / f"{label(agent)}.plist"
+    return home / LAUNCH_AGENTS / f"{label(unit)}.plist"
 
 
-def out_log(home: Path, agent: str) -> Path:
+def out_log(home: Path, instance: Instance, agent: str) -> Path:
     """Give the file that takes the agent's standard output and errors."""
-    return home / LOG_FOLDER / f"{agent}.out.log"
+    return home / log_folder(instance) / f"{agent}.out.log"
 
 
 def service_program(clone: Path) -> list[str]:
-    """Give the service's arguments: the clone's own `lamplighter service run`."""
+    """Give the service's arguments: the clone's own `lamplighter service run`.
+
+    It reads the clone's `lamplighter.toml`, since the agent starts in the clone.
+    """
     return [str(clone / ".venv" / "bin" / "lamplighter"), "service", "run"]
+
+
+def trial_program(clone: Path, settings: Path) -> list[str]:
+    """Give the trial service's arguments: the clone's `lamplighter`, on `settings`.
+
+    `settings` is an absolute path, so the agent reads the same file
+    wherever it starts.
+    """
+    lamplighter = str(clone / ".venv" / "bin" / "lamplighter")
+    return [lamplighter, "--config", str(settings), "service", "run"]
 
 
 def phoenix_program(clone: Path) -> list[str]:
@@ -126,17 +157,17 @@ def screen_program(clone: Path, serving: Serving) -> list[str]:
 
 
 def agent_plist(
-    agent: str, program: Sequence[str], clone: Path, home: Path
+    instance: Instance, agent: str, program: Sequence[str], clone: Path, home: Path
 ) -> dict[str, object]:
-    """Give the agent's plist as the values `plistlib` writes.
+    """Give the instance's agent's plist as the values `plistlib` writes.
 
     It starts at login and comes back after a crash, but not after an exit
     of 0, which is a polite stop. Its output goes to its own file outside
     Documents, and relative paths start from the clone.
     """
-    log = str(out_log(home, agent))
+    log = str(out_log(home, instance, agent))
     return {
-        "Label": label(agent),
+        "Label": label(unit(instance, agent)),
         "ProgramArguments": list(program),
         "WorkingDirectory": str(clone),
         "RunAtLoad": True,
@@ -159,24 +190,24 @@ def bootstrap_line(uid: int, plist: Path) -> list[str]:
     return ["launchctl", "bootstrap", f"gui/{uid}", str(plist)]
 
 
-def bootout_line(uid: int, agent: str) -> list[str]:
+def bootout_line(uid: int, unit: str) -> list[str]:
     """Give the line that stops an agent and unloads it."""
-    return ["launchctl", "bootout", f"gui/{uid}/{label(agent)}"]
+    return ["launchctl", "bootout", f"gui/{uid}/{label(unit)}"]
 
 
-def print_line(uid: int, agent: str) -> list[str]:
+def print_line(uid: int, unit: str) -> list[str]:
     """Give the line that shows a loaded agent, and fails for one not loaded."""
-    return ["launchctl", "print", f"gui/{uid}/{label(agent)}"]
+    return ["launchctl", "print", f"gui/{uid}/{label(unit)}"]
 
 
-def start_line(uid: int, agent: str) -> list[str]:
+def start_line(uid: int, unit: str) -> list[str]:
     """Give the line that starts a loaded agent that is not running."""
-    return ["launchctl", "kickstart", f"gui/{uid}/{label(agent)}"]
+    return ["launchctl", "kickstart", f"gui/{uid}/{label(unit)}"]
 
 
-def kickstart_line(uid: int, agent: str) -> list[str]:
+def kickstart_line(uid: int, unit: str) -> list[str]:
     """Give the line that kills a running agent and starts it again."""
-    return ["launchctl", "kickstart", "-k", f"gui/{uid}/{label(agent)}"]
+    return ["launchctl", "kickstart", "-k", f"gui/{uid}/{label(unit)}"]
 
 
 def state_in(printed: str) -> str:

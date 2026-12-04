@@ -6,7 +6,8 @@ from dataclasses import dataclass
 from typing import Literal
 
 from lamplighter.core.shell_words import command_matches, shell_words
-from lamplighter.ports import Action, ActionClass
+from lamplighter.core.sub_run_kinds import READ_PAGES
+from lamplighter.ports import Action, ActionClass, FrozenPath
 
 type Verdict = Literal["allow", "ask", "deny"]
 # A decision may also skip the action: a shadow run's change is recorded
@@ -15,11 +16,14 @@ type DecisionValue = Verdict | Literal["skipped"]
 
 # The ids the policy itself gives. No rule of a table may take one.
 PROTECTED_PATH = "protected_path"
+FROZEN_PATH = "frozen_path"
 PRIVATE_OUTWARD = "private_outward"
 TAINTED_OUTWARD = "tainted_outward"
 STANDING_FLAGS = "standing_flags"
 TAINTED_STANDING = "tainted_standing"
 STANDING_CHANGE = "standing_change"
+# A change a page reader makes may act as you on the site, so it always asks.
+READER_CHANGE = "reader_change"
 SHADOW_RUN = "shadow_run"
 # The two rules the standing step asks with. A standing tool that others
 # can see, in a tainted session, is asked by tainted_outward first.
@@ -30,11 +34,13 @@ APPROVAL_MISMATCH = "approval_mismatch"
 TOO_LONG_TO_SHOW = "too_long_to_show"
 RESERVED_IDS = (
     PROTECTED_PATH,
+    FROZEN_PATH,
     PRIVATE_OUTWARD,
     TAINTED_OUTWARD,
     STANDING_FLAGS,
     TAINTED_STANDING,
     STANDING_CHANGE,
+    READER_CHANGE,
     SHADOW_RUN,
     NO_RULE,
     POLICY_ERROR,
@@ -46,6 +52,12 @@ _STRICTNESS: dict[Verdict, int] = {"allow": 0, "ask": 1, "deny": 2}
 # there, such as a hook, runs on the next git command.
 _GIT_FOLDER = ".git"
 _FILE_TOOLS = ("write_file", "edit_file")
+# The words go back to the model, which may have meant no harm: a test that
+# looks wrong is worth saying so, not working around.
+_FROZEN_REASON = (
+    "This path is protected in this coding session: you may read it, not"
+    " change it. If it looks wrong, say so in your reply."
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,8 +92,12 @@ class PolicyContext:
     `private` that nothing in it may leave this machine. `protected` are
     the absolute paths no change may touch, and `work_dir` the folder a
     relative target is joined to. `standing` says the call's tool sets up
-    something that runs on its own later. `shadow` says the run is a
-    rehearsal of a candidate config, in which nothing is changed or sent.
+    something that outlasts the session, such as a job or a skill.
+    `frozen` are the paths of a coding session's copy that the file tools
+    may read and not change, and is empty outside one. `sub_run_kind` is
+    the kind of the sub-run whose child makes the call, or None outside
+    one. `shadow` says the run is a rehearsal of a candidate config, in
+    which nothing is changed or sent.
     """
 
     tainted: bool
@@ -89,6 +105,8 @@ class PolicyContext:
     work_dir: str
     protected: tuple[str, ...]
     standing: bool = False
+    frozen: tuple[FrozenPath, ...] = ()
+    sub_run_kind: str | None = None
     shadow: bool = False
 
 
@@ -105,16 +123,24 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
     """Give the decision on one action. It reads nothing but its arguments.
 
     The fixed rules come first: a change to a protected path is refused,
-    and so is an outward action in a private session. In a shadow run a
-    change or an outward action is skipped. A standing action whose marks
-    are not the session's is refused. Then the table gives its answer. In
-    a tainted session, an action others can see that the table allows or
-    asks about asks as `tainted_outward`, so its question always says why.
+    and so is a file tool's change to a frozen one and an outward action
+    in a private session. In a shadow run a change or an outward action is
+    skipped. A standing action whose marks are not the session's is
+    refused. Then the table gives its answer. In a tainted session, an
+    action others can see that the table allows or asks about asks as
+    `tainted_outward`, so its question always says why.
     A standing one the table allows or asks about always asks. No table can
     make either looser.
+
+    In a page reader, a read is spared `tainted_outward`: every page it
+    reads taints it, and its reads are the pages it was started to read.
+    Each of its changes the table allows asks as `reader_change` instead,
+    since a press or a typing on a site may act as you there.
     """
     if action.action_class != "read" and _protected_target(action, context):
         return Decision("deny", PROTECTED_PATH, f"{action.target} is a protected path")
+    if action.tool in _FILE_TOOLS and _frozen_target(action.target, context):
+        return Decision("deny", FROZEN_PATH, _FROZEN_REASON)
     if action.outward and context.private:
         return Decision(
             "deny",
@@ -127,10 +153,18 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
         return Decision(
             "deny",
             STANDING_FLAGS,
-            "a proposed job must carry this session's private and outside marks",
+            "a proposed job or skill must carry this session's private and outside"
+            " marks",
         )
     found = _from_table(action, rules)
-    if action.seen_by_others and context.tainted and found.decision != "deny":
+    reader = context.sub_run_kind == READ_PAGES
+    spared = reader and action.action_class == "read"
+    if (
+        action.seen_by_others
+        and context.tainted
+        and found.decision != "deny"
+        and not spared
+    ):
         return Decision(
             "ask",
             TAINTED_OUTWARD,
@@ -139,12 +173,18 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
         )
     if context.standing and found.decision != "deny":
         return _standing_ask(context)
+    if reader and action.action_class != "read" and found.decision == "allow":
+        return Decision(
+            "ask", READER_CHANGE, "a reader asks before each step that can act as you"
+        )
     return found
 
 
 def _marks_match(action: Action, context: PolicyContext) -> bool:
     # A job run later keeps the marks of the session that made it, so a
     # private session's job stays private and a tainted one's starts tainted.
+    # A skill's candidate keeps the outside mark, so the loop treats its
+    # text as from outside.
     return (
         action.args.get("private") is context.private
         and action.args.get("outside") is context.tainted
@@ -156,9 +196,14 @@ def _standing_ask(context: PolicyContext) -> Decision:
         return Decision(
             "ask",
             TAINTED_STANDING,
-            "this session has read text from outside, and this call sets up a job",
+            "this session has read text from outside, and this call sets up a job or a"
+            " skill",
         )
-    return Decision("ask", STANDING_CHANGE, "a job runs on its own, so it always asks")
+    return Decision(
+        "ask",
+        STANDING_CHANGE,
+        "a job or a skill outlasts this session, so it always asks",
+    )
 
 
 def in_protected(path: str, work_dir: str, protected: Sequence[str]) -> bool:
@@ -182,6 +227,26 @@ def _protected_target(action: Action, context: PolicyContext) -> bool:
     work = _absolute(context.work_dir)
     below = parts[len(work) :] if parts[: len(work)] == work else parts
     return _GIT_FOLDER in below
+
+
+def _frozen_target(target: str, context: PolicyContext) -> bool:
+    # The shell is not checked here: the copy's wall refuses its writes, and
+    # the wall sees the path a link leads to, which this text cannot. A
+    # kept folder is not either, since no file tool renames or removes one.
+    parts = _parts(target, context.work_dir)
+    work = _absolute(context.work_dir)
+    # A frozen name holds in the work folder alone; a target outside it is
+    # the file tool's own to refuse, with its own reason.
+    in_work = parts[: len(work)] == work
+    for rule in context.frozen:
+        if rule.how == "name" and in_work and parts[-1:] == _absolute(rule.path):
+            return True
+        # A frozen file the head lacks may not be made, as a folder either.
+        if rule.how in ("file", "folder"):
+            front = _absolute(rule.path)
+            if parts[: len(front)] == front:
+                return True
+    return False
 
 
 def _from_table(action: Action, rules: Sequence[Rule]) -> Decision:

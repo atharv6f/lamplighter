@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import cast
 
 from lamplighter.adapters import CountingIds, JobProposals, ScriptedReply
+from lamplighter.adapters.browser import BrowserSettings
 from lamplighter.adapters.in_memory import (
     InMemoryConfigStore,
     InMemoryRolloutLedger,
@@ -26,12 +27,16 @@ from lamplighter.adapters.sqlite import (
 )
 from lamplighter.adapters.telegram import TelegramChannel
 from lamplighter.app.bench_settings import read_rollout_rule
+from lamplighter.app.browser_settings import BrowserPlace
 from lamplighter.app.config import Config, Place, load_config
 from lamplighter.app.config_record import config_record, refused_config
 from lamplighter.app.job_ticker import run_limits
 from lamplighter.app.main import stores_on
+from lamplighter.app.model_settings import ServerPlace
 from lamplighter.app.owner import Owner, write_owner, zone_of
 from lamplighter.app.service import ServiceParts, ServiceStores
+from lamplighter.app.skill_proposal import SkillProposals
+from lamplighter.core import NO_CODE_SETTINGS, NoCoding
 from lamplighter.ports import (
     Accepted,
     Failure,
@@ -49,6 +54,7 @@ from tests.fake_bot_api import OWNER_ID, FakeBotApi, MadeUpToken
 from tests.fake_clock import FakeClock
 from tests.model_by_request import Choose, ModelByRequest, assistant_turns, model_set
 from tests.model_samples import PROFILE
+from tests.no_reader import no_reader
 from tests.redaction_kit import NO_SECRETS
 from tests.rollout_kit import override
 from tests.settings_text import with_profile
@@ -98,6 +104,11 @@ class HeldModel(ModelByRequest):
         self._held = False
         if self._released is not None:
             self._released.set()
+
+    def hold_again(self) -> None:
+        """Hold the next calls, as at the start, in a new event loop."""
+        self._held = True
+        self._released = None
 
     async def stream(self, request: ModelRequest) -> AsyncGenerator[ModelEvent]:
         self.begun += 1
@@ -153,7 +164,11 @@ def place_of(config: Config) -> Place:
     return Place(
         store=config.store,
         traces=config.traces,
-        servers={},
+        servers={
+            entry.name: ServerPlace(entry.local.base_url, entry.local.server_dir)
+            for entry in config.models
+            if entry.local is not None
+        },
         work_dir=tools.work_dir,
         scratch_dir=tools.scratch_dir,
         shell_path=tools.shell_path,
@@ -162,7 +177,15 @@ def place_of(config: Config) -> Place:
         service=config.service,
         settings_dir=config.settings_dir,
         checkout=config.checkout,
+        code=config.code,
+        browser=_browser_place(config.browser),
     )
+
+
+def _browser_place(browser: BrowserSettings | None) -> BrowserPlace | None:
+    if browser is None:
+        return None
+    return BrowserPlace(browser.docker, browser.node, browser.refused_networks)
 
 
 def in_use(config: Config) -> InMemoryRolloutLedger:
@@ -224,6 +247,9 @@ def served(
     def terminals(at: Path) -> SocketTerminals:
         return SocketTerminals(at / SOCKET_FILE, clock, ids, os.getuid())
 
+    rollout = in_use(config)
+    configs = InMemoryConfigStore(refused_config)
+    skills = SkillProposals(rollout, configs, clock, ids, REVISION, str(folder))
     parts = ServiceParts(
         models=lambda each: model_set(each, model),
         tooling=lambda each, blobs: undoing_tooling_for(each, StubTools(clock))(blobs),
@@ -233,6 +259,7 @@ def served(
         job_tools=lambda ledger, zone: JobProposals(
             folder, zone, run_limits(config), ledger
         ),
+        skill_tools=skills,
         clock=clock,
         ids=ids,
         open_stores=open_stores,
@@ -245,10 +272,12 @@ def served(
         cursor=InMemoryTraceCursor(),
         code_revision=REVISION,
         pid=PID,
-        rollout=in_use(config),
+        coding=NoCoding(NO_CODE_SETTINGS),
+        rollout=rollout,
         rollout_rule=read_rollout_rule(RULE_FILE),
-        configs=InMemoryConfigStore(refused_config),
+        configs=configs,
         place=place_of(config),
+        reader=no_reader,
     )
     return Served(config, folder, clock, api, model, parts, inboxes)
 

@@ -14,7 +14,14 @@ from lamplighter.adapters import ScriptedReply
 from lamplighter.adapters.builtin_tools import WebAccess
 from lamplighter.core import TurnEnd, Waiting, run_turn
 from lamplighter.core.run_spec import RunSpec
-from lamplighter.ports import Event, Failure, TextPart, ToolCallPart, Usage
+from lamplighter.ports import (
+    Event,
+    Failure,
+    FrozenPath,
+    TextPart,
+    ToolCallPart,
+    Usage,
+)
 from tests.builtin_kit import NO_WEB, PAGE_ADDRESS, PAGE_URL, tools_on
 from tests.loop_kit import Loop, in_memory, in_order
 from tests.model_by_request import ModelByRequest
@@ -159,3 +166,45 @@ def test_a_change_to_a_guarded_file_or_to_git_is_refused_before_it_is_planned(
     assert of(events, "tool_intent") == []
     assert check_file.read_text() == "made-up = true\n"
     assert (work / ".git" / "config").read_text() == "[core]\n"
+
+
+def test_a_coding_runs_file_tools_cannot_change_a_frozen_test_but_may_add_one(
+    tmp_path: Path,
+) -> None:
+    work = tmp_path / "copy"
+    (work / "tests").mkdir(parents=True)
+    test_file = work / "tests" / "test_notes.py"
+    test_file.write_text("def test_made_up():\n    assert True\n")
+    edit = {"path": "tests/test_notes.py", "old_text": "True", "new_text": "1"}
+    runner = {"path": "tests/conftest.py", "content": "import sys\n"}
+    added = {"path": "tests/test_search.py", "content": "def test_new(): ...\n"}
+    loop = on_folder(
+        work,
+        calls(
+            ToolCallPart(id="e1", name="edit_file", arguments=edit),
+            ToolCallPart(id="w1", name="write_file", arguments=runner),
+            ToolCallPart(id="w2", name="write_file", arguments=added),
+        ),
+        web=NO_WEB,
+    )
+    frozen = (
+        FrozenPath("kept", str(work / "tests")),
+        FrozenPath("file", str(test_file)),
+        FrozenPath("name", "conftest.py"),
+    )
+
+    async def scenario() -> tuple[Event, ...]:
+        accepted = await loop.inbox.accept(inbound("m1", "Make the tests pass."))
+        assert not isinstance(accepted, Failure), accepted
+        spec = dataclasses.replace(spec_on(work), frozen=frozen)
+        assert isinstance(await run_turn(SESSION, spec, loop.deps), TurnEnd)
+        return await loop.events(SESSION)
+
+    events = asyncio.run(scenario())
+    results = {str(e.payload["call_id"]): e.payload for e in of(events, "tool_result")}
+    assert results["e1"]["rule_id"] == results["w1"]["rule_id"] == "frozen_path"
+    assert results["e1"]["harness"] == results["w1"]["harness"] == "denied"
+    assert "harness" not in results["w2"]
+    assert test_file.read_text() == "def test_made_up():\n    assert True\n"
+    assert not (work / "tests" / "conftest.py").exists()
+    assert (work / "tests" / "test_search.py").exists()

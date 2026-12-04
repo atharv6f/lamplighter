@@ -1,5 +1,6 @@
 """Loads the bench's own settings, its two rules and the pinned Harbor version."""
 
+import dataclasses
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -17,11 +18,14 @@ class BenchSettings:
 
     `dir` holds the job folders and the ledger, with `~` filled in.
     `shell_path` is the PATH a command gets in a task's container.
+    `run_set_max_micro_dollars` stops a run set of the gate's tasks, and
+    `tier_run_set_max_micro_dollars` one of a tier's.
     """
 
     dir: str
     shell_path: str
     run_set_max_micro_dollars: int
+    tier_run_set_max_micro_dollars: int
     concurrent_trials: int
 
 
@@ -38,15 +42,17 @@ def load_bench_settings(path: Path, home: Path) -> BenchSettings | Failure:
         settings = from_plain(BenchSettings, plain)
     except ValueError as error:
         return _refused(f"{path} does not have the expected form: {error}.")
-    if settings.run_set_max_micro_dollars < 1 or settings.concurrent_trials < 1:
-        return _refused(f"{path}: the stop and the trials at a time must be 1 or more.")
-    if settings.dir.startswith("~/"):
-        return BenchSettings(
-            str(home / settings.dir[2:]),
-            settings.shell_path,
-            settings.run_set_max_micro_dollars,
-            settings.concurrent_trials,
+    counts = (
+        settings.run_set_max_micro_dollars,
+        settings.tier_run_set_max_micro_dollars,
+        settings.concurrent_trials,
+    )
+    if min(counts) < 1:
+        return _refused(
+            f"{path}: the stops and the trials at a time must be 1 or more."
         )
+    if settings.dir.startswith("~/"):
+        return dataclasses.replace(settings, dir=str(home / settings.dir[2:]))
     if not settings.dir.startswith("/"):
         return _refused(f"{path}: dir must start with ~/ or /, not {settings.dir!r}.")
     return settings

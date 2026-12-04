@@ -3,6 +3,7 @@ import json
 from typing import Any
 
 from lamplighter.adapters.anthropic.request import (
+    front_of,
     render_count_request,
     render_request,
 )
@@ -18,7 +19,6 @@ from lamplighter.ports import (
 from tests.model_samples import BROKEN_TOOL_CALL, REQUEST, TOOL, TOOL_CALL
 
 SEALED = {"type": "thinking", "thinking": "", "signature": "bWFkZS11cA=="}
-OWN_REASONING = ReasoningPart(text="", made_by="anthropic", opaque=SEALED)
 FOREIGN_REASONING = ReasoningPart(text="", made_by="scripted", opaque={"sealed": "x"})
 
 SMALL = ModelRequest(
@@ -30,6 +30,16 @@ SMALL = ModelRequest(
     deadline_ms=1_000,
     retries=0,
 )
+
+
+def own_reasoning(front: str, block: Any = SEALED) -> ReasoningPart:
+    return ReasoningPart(
+        text="", made_by="anthropic", opaque={"block": block, "front": front}
+    )
+
+
+# Reasoning made by a call with SMALL's model, system text and tools.
+OWN_REASONING = own_reasoning(front_of("made-up-1", SMALL))
 
 
 def body(request: ModelRequest) -> Any:
@@ -86,6 +96,18 @@ def test_an_empty_system_and_no_tools_are_left_out() -> None:
     bare = body(dataclasses.replace(SMALL, system=()))
     assert "system" not in bare
     assert "tools" not in bare
+
+
+def test_a_request_that_allows_no_call_keeps_its_tools_and_says_none() -> None:
+    allowed = body(REQUEST)
+    none = body(dataclasses.replace(REQUEST, calls_allowed=False))
+    assert "tool_choice" not in allowed
+    assert none["tool_choice"] == {"type": "none"}
+    assert none["tools"] == allowed["tools"]
+
+
+def test_no_choice_is_sent_for_a_request_with_no_tools() -> None:
+    assert "tool_choice" not in body(dataclasses.replace(SMALL, calls_allowed=False))
 
 
 def test_the_output_limit_and_the_model_are_sent_and_the_reply_is_streamed() -> None:
@@ -220,3 +242,115 @@ def test_a_message_left_with_no_content_is_not_sent() -> None:
         "And now?",
     ]
     assert "cache_control" not in json.dumps(messages)
+
+
+def test_the_front_changes_with_the_model_the_system_texts_or_the_tools() -> None:
+    front = front_of("made-up-1", SMALL)
+    assert front_of("made-up-1", SMALL) == front
+    assert front_of("made-up-2", SMALL) != front
+    assert front_of("made-up-1", dataclasses.replace(SMALL, system=("Hi.",))) != front
+    assert front_of("made-up-1", dataclasses.replace(SMALL, tools=(TOOL,))) != front
+
+
+def test_the_front_changes_with_a_tool_s_description_schema_or_place() -> None:
+    other = dataclasses.replace(TOOL, name="other_tool")
+    both = dataclasses.replace(SMALL, tools=(TOOL, other))
+    front = front_of("made-up-1", both)
+    reworded = dataclasses.replace(TOOL, description="Something else.")
+    reshaped = dataclasses.replace(TOOL, arguments_schema={"type": "object"})
+    for changed in ((reworded, other), (reshaped, other), (other, TOOL)):
+        assert front_of("made-up-1", dataclasses.replace(SMALL, tools=changed)) != front
+
+
+def test_the_front_does_not_change_with_the_messages_or_the_settings() -> None:
+    front = front_of("made-up-1", SMALL)
+    assert front_of("made-up-1", with_parts(TextPart(text="Yes."))) == front
+    hinted = dataclasses.replace(SMALL, cache_hints=(CacheHint("system", 0),))
+    assert front_of("made-up-1", hinted) == front
+    longer = dataclasses.replace(SMALL, max_output=10, deadline_ms=9, retries=3)
+    assert front_of("made-up-1", longer) == front
+
+
+def test_reasoning_made_under_other_tools_is_left_out() -> None:
+    request = dataclasses.replace(
+        with_parts(OWN_REASONING, TextPart(text="Yes.")), tools=(TOOL,)
+    )
+    blocks = body(request)["messages"][1]["content"]
+    assert blocks == [{"type": "text", "text": "Yes."}]
+
+
+def test_reasoning_made_for_another_model_is_left_out() -> None:
+    request = with_parts(OWN_REASONING, TextPart(text="Yes."))
+    sent = json.loads(render_request("made-up-2", request))
+    assert sent["messages"][1]["content"] == [{"type": "text", "text": "Yes."}]
+
+
+def test_reasoning_saved_without_a_front_is_left_out() -> None:
+    unmarked = ReasoningPart(text="", made_by="anthropic", opaque=SEALED)
+    blocks = body(with_parts(unmarked, TextPart(text="Yes.")))["messages"][1]
+    assert blocks["content"] == [{"type": "text", "text": "Yes."}]
+
+
+def answer(reasoning: ReasoningPart, text: str) -> tuple[Message, Message]:
+    return (
+        Message(role="assistant", parts=(reasoning, TextPart(text=text))),
+        Message(role="user", parts=(TextPart(text="Go on."),)),
+    )
+
+
+def test_all_reasoning_up_to_the_last_left_out_goes_and_later_reasoning_stays() -> None:
+    # The API takes a block only when every block before it was sent too, so
+    # current reasoning before the last stale one cannot be kept either.
+    current = front_of("made-up-1", SMALL)
+    first = own_reasoning(current, {**SEALED, "signature": "Zmlyc3Q="})
+    stale = own_reasoning("made-up-other-front")
+    last = own_reasoning(current, {**SEALED, "signature": "bGFzdA=="})
+    messages = (
+        *SMALL.messages,
+        *answer(first, "One."),
+        *answer(stale, "Two."),
+        *answer(last, "Three."),
+    )
+    sent = body(dataclasses.replace(SMALL, messages=messages))["messages"]
+    assert [message["content"][0] for message in sent[1::2]] == [
+        {"type": "text", "text": "One."},
+        {"type": "text", "text": "Two."},
+        {**SEALED, "signature": "bGFzdA=="},
+    ]
+
+
+def test_a_counting_request_leaves_out_the_same_reasoning() -> None:
+    request = dataclasses.replace(
+        with_parts(OWN_REASONING, TextPart(text="Yes.")), tools=(TOOL,)
+    )
+    counting = json.loads(render_count_request("made-up-1", request))
+    assert counting["messages"] == body(request)["messages"]
+    assert b"signature" not in render_count_request("made-up-1", request)
+
+
+def test_a_message_that_held_only_stale_reasoning_is_not_sent() -> None:
+    request = dataclasses.replace(
+        with_parts(own_reasoning("made-up-other-front")), tools=(TOOL,)
+    )
+    assert [message["role"] for message in body(request)["messages"]] == ["user"]
+
+
+def test_back_to_back_user_texts_go_as_one_block_with_a_blank_line_between() -> None:
+    # The API would run two text blocks together, "one" and "two" as "onetwo".
+    result = ToolResultPart(call_id="call_1", text="done", is_error=False)
+    sent = Message(
+        role="user",
+        parts=(result, TextPart(text="one"), TextPart(text="two")),
+    )
+    request = dataclasses.replace(SMALL, messages=(sent,))
+    content = body(request)["messages"][0]["content"]
+    assert [block["type"] for block in content] == ["tool_result", "text"]
+    assert content[1]["text"] == "one\n\ntwo"
+
+
+def test_the_model_s_own_text_blocks_go_back_as_they_came() -> None:
+    blocks = body(with_parts(TextPart(text="one"), TextPart(text="two")))
+    assert blocks["messages"][1]["content"] == [
+        {"type": "text", "text": "one"},
+        {"type": "text", "text": "two"},
+    ]

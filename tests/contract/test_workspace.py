@@ -8,7 +8,14 @@ from pathlib import Path
 
 import pytest
 
-from lamplighter.ports import ChangedFile, Workspace
+from lamplighter.ports import (
+    ChangedFile,
+    Failure,
+    FrozenPath,
+    Workspace,
+    WorkspaceRequest,
+)
+from tests.contract.remotes import FORK, OWN
 from tests.contract.workspaces import KINDS, WorkspaceKind
 from tests.workspace_kit import (
     CODE_RULES,
@@ -18,12 +25,14 @@ from tests.workspace_kit import (
     REVIEW_RULES,
     SHOP_DISCOUNT,
     SHOP_FIXTURES,
+    SHOP_FORK,
     SHOP_MAIN,
     code_request,
     failed,
     files_in,
     listed,
     made,
+    review_request,
     run,
     saved,
 )
@@ -66,6 +75,39 @@ def test_create_copies_the_default_branch_into_a_folder_of_its_own(
     assert (handle.repo, handle.mode, handle.tainted) == ("shop", "code", False)
 
 
+def test_create_gives_the_copys_frozen_set_from_the_heads_tree(
+    workspace: Workspace,
+) -> None:
+    handle = made(run(workspace.create(ONE, code_request(), NOW)))
+    copy, scratch = handle.folder, handle.scratch
+    # The rules protect `tests` and `pyproject.toml`, and `-m pytest` the
+    # top-level `pytest.py` and `pytest/`. The base has only `tests`.
+    wanted = {
+        FrozenPath("kept", f"{copy}/tests"),
+        FrozenPath("file", f"{copy}/tests/test_prices.py"),
+        FrozenPath("file", f"{copy}/pyproject.toml"),
+        FrozenPath("file", f"{copy}/pytest.py"),
+        FrozenPath("file", f"{copy}/pytest"),
+        FrozenPath("folder", f"{scratch}/.save-git"),
+        FrozenPath("folder", f"{scratch}/.snapshot"),
+        FrozenPath("folder", f"{scratch}/venv"),
+        FrozenPath("name", "conftest.py"),
+        FrozenPath("name", "sitecustomize.py"),
+        FrozenPath("name", "usercustomize.py"),
+    }
+    assert set(handle.frozen) == wanted and len(handle.frozen) == len(wanted)
+
+
+def test_the_frozen_set_is_the_bases_not_the_copys_after_an_edit(
+    workspace: Workspace,
+) -> None:
+    first = made(run(workspace.create(ONE, code_request(), NOW)))
+    edit(first.folder, "tests/test_more.py", b"def test_more():\n    pass\n")
+    saved(run(workspace.diff(ONE, LATER)))
+    again = made(run(workspace.create(ONE, code_request(), LATER)))
+    assert again.frozen == first.frozen
+
+
 def test_create_from_a_named_branch_copies_that_branch(workspace: Workspace) -> None:
     handle = made(run(workspace.create(ONE, code_request(base="discount"), NOW)))
     assert files_in(Path(handle.folder)) == SHOP_DISCOUNT
@@ -96,6 +138,45 @@ def test_diff_gives_each_changed_file_and_its_line_counts(
     assert not snapshot.diff_cut
 
 
+def test_an_empty_file_added_gives_some_diff_text(workspace: Workspace) -> None:
+    handle = made(run(workspace.create(ONE, code_request(), NOW)))
+    edit(handle.folder, "shop/empty.py", b"")
+    snapshot = saved(run(workspace.diff(ONE, LATER)))
+    assert snapshot.files == (ChangedFile("shop/empty.py", "added", 0, 0, 0),)
+    assert snapshot.diff_text != ""
+
+
+def test_a_save_lists_the_python_files_that_are_not_plain_utf8(
+    workspace: Workspace,
+) -> None:
+    handle = made(run(workspace.create(ONE, code_request(), NOW)))
+    edit(handle.folder, "shop/latin.py", b"# -*- coding: latin-1 -*-\nX = '\xe9'\n")
+    edit(handle.folder, "shop/bad.py", b"X = '\xff'\n")
+    edit(handle.folder, "shop/LOUD.PY", b"\xfe\n")
+    edit(handle.folder, "shop/fine.py", b"# coding: utf-8\nX = '\xc3\xa9'\n")
+    run_it = Path(handle.folder, "shop/run.py")
+    run_it.write_bytes(b"\xfd\n")
+    run_it.chmod(0o755)
+    # Python reads the file a link leads to, here one the diff shows as a
+    # text file, and a file that became a link is one too.
+    edit(handle.folder, "shop/notes.txt", b"# coding: utf-7\n")
+    os.symlink("notes.txt", Path(handle.folder, "shop/link.py"))
+    Path(handle.folder, "shop/prices.py").unlink()
+    os.symlink("fine.py", Path(handle.folder, "shop/prices.py"))
+    Path(handle.folder, "tests/test_prices.py").unlink()
+    snapshot = saved(run(workspace.diff(ONE, LATER)))
+    # Not a file that is not Python, or one deleted.
+    assert snapshot.not_plain_python == (
+        "shop/LOUD.PY",
+        "shop/bad.py",
+        "shop/latin.py",
+        "shop/link.py",
+        "shop/prices.py",
+        "shop/run.py",
+    )
+    assert run(workspace.newest(ONE)) == snapshot
+
+
 def test_newest_gives_the_last_save_and_changes_nothing(workspace: Workspace) -> None:
     handle = made(run(workspace.create(ONE, code_request(), NOW)))
     edit(handle.folder, "shop/tax.py", b"RATE = 0.2\n")
@@ -104,6 +185,39 @@ def test_newest_gives_the_last_save_and_changes_nothing(workspace: Workspace) ->
     assert run(workspace.newest(ONE)) == snapshot
     assert run(workspace.newest(ONE)) == snapshot
     assert Path(handle.folder, "shop/tax.py").read_bytes() == b"RATE = 0.3\n"
+
+
+def test_base_entries_are_the_base_s_files_and_not_the_agent_s(
+    workspace: Workspace,
+) -> None:
+    handle = made(run(workspace.create(ONE, code_request(), NOW)))
+    edit(handle.folder, "shop/tax.py", b"RATE = 0.2\n")
+    saved(run(workspace.diff(ONE, LATER)))
+    entries = run(workspace.base_entries(ONE))
+    assert not isinstance(entries, Failure), entries
+    assert sorted(entry.path for entry in entries) == sorted(SHOP_MAIN)
+    assert {entry.kind for entry in entries} == {"blob"}
+
+
+def test_base_entries_of_a_review_are_the_base_s_and_not_the_head_s(
+    kind: WorkspaceKind,
+) -> None:
+    heads = kind.fetch_pull(ONE, OWN)
+    made(run(kind.workspace.create(ONE, review_request(heads, OWN), NOW)))
+    entries = run(kind.workspace.base_entries(ONE))
+    assert not isinstance(entries, Failure), entries
+    # The head adds shop/discount.py, which the base does not have.
+    assert sorted(entry.path for entry in entries) == sorted(SHOP_MAIN)
+
+
+def test_base_entries_of_an_id_never_made_is_a_conflict(workspace: Workspace) -> None:
+    assert failed(run(workspace.base_entries(ONE))).kind == "conflict"
+
+
+def test_base_entries_of_a_discarded_copy_is_a_conflict(workspace: Workspace) -> None:
+    made(run(workspace.create(ONE, code_request(), NOW)))
+    assert run(workspace.discard(ONE)) is None
+    assert failed(run(workspace.base_entries(ONE))).kind == "conflict"
 
 
 def test_a_save_with_no_change_lists_no_file(workspace: Workspace) -> None:
@@ -199,7 +313,11 @@ def test_a_second_create_with_another_request_is_a_conflict(
 def test_a_create_after_a_discard_is_a_conflict(workspace: Workspace) -> None:
     made(run(workspace.create(ONE, code_request(), NOW)))
     assert run(workspace.discard(ONE)) is None
-    assert failed(run(workspace.create(ONE, code_request(), LATER))).kind == "conflict"
+    refused = failed(run(workspace.create(ONE, code_request(), LATER)))
+    assert (refused.kind, refused.message) == (
+        "conflict",
+        f"Workspace {ONE} was discarded.",
+    )
 
 
 def test_a_create_after_a_mark_gives_the_marks(workspace: Workspace) -> None:
@@ -239,6 +357,51 @@ def test_discard_removes_the_folders_and_twice_is_once(workspace: Workspace) -> 
     assert run(workspace.discard(ONE)) is None
     assert not Path(handle.folder).exists()
     assert not Path(handle.scratch).exists()
+
+
+def test_a_discard_that_leaves_a_process_running_ends_it_when_run_again(
+    kind: WorkspaceKind,
+) -> None:
+    workspace = kind.workspace
+    handle = made(run(workspace.create(ONE, code_request(), NOW)))
+    kind.leave_undying(ONE)
+    told = failed(run(workspace.discard(ONE)))
+    assert (told.kind, told.effect) == ("unavailable", "done")
+    assert told.message.startswith(f"Workspace {ONE} is discarded, but ")
+    assert not Path(handle.folder).exists()
+    assert not Path(handle.scratch).exists()
+    assert failed(run(workspace.discard(ONE))).effect == "done"
+    kind.let_end(ONE)
+    assert run(workspace.discard(ONE)) is None
+    # Once none is left, nothing is left to end.
+    kind.leave_undying(ONE)
+    assert run(workspace.discard(ONE)) is None
+
+
+def test_processes_of_a_copy_never_made_end_at_once(workspace: Workspace) -> None:
+    assert run(workspace.end_processes(ONE)) is None
+
+
+def test_processes_that_outlive_the_kills_give_unavailable(
+    kind: WorkspaceKind,
+) -> None:
+    made(run(kind.workspace.create(ONE, code_request(), NOW)))
+    kind.leave_undying(ONE)
+    assert failed(run(kind.workspace.end_processes(ONE))).kind == "unavailable"
+
+
+def test_a_create_begun_again_waits_for_the_processes_left_to_end(
+    kind: WorkspaceKind,
+) -> None:
+    left = kind.leave_unfinished(ONE)
+    kind.leave_undying(ONE)
+    assert failed(run(kind.workspace.create(ONE, code_request(), NOW))).kind == (
+        "unavailable"
+    )
+    # Not removed: the new copy would be in reach of what still runs.
+    assert left.is_dir()
+    kind.let_end(ONE)
+    made(run(kind.workspace.create(ONE, code_request(), NOW)))
 
 
 def test_a_discard_of_an_unknown_id_is_a_conflict(workspace: Workspace) -> None:
@@ -455,3 +618,84 @@ def test_a_refused_create_makes_no_folder(workspace: Workspace) -> None:
     assert failed(run(workspace.create(TWO, request, NOW))).kind == "invalid_input"
     shown = listed(run(workspace.workspaces()))
     assert [info.workspace_id for info in shown] == [ONE]
+
+
+def test_a_review_copy_holds_the_pull_request_s_head_on_its_merge_base(
+    kind: WorkspaceKind,
+) -> None:
+    heads = kind.fetch_pull(ONE, FORK)
+    request = review_request(heads, FORK)
+    handle = made(run(kind.workspace.create(ONE, request, NOW)))
+    assert files_in(Path(handle.folder)) == SHOP_FORK
+    assert (handle.base, handle.head) == (heads.merge_base, heads.head)
+    assert (handle.mode, handle.pull, handle.head_is_own) == ("review", FORK, False)
+    # The same request gives the same copy, as a review's start tried again.
+    assert made(run(kind.workspace.create(ONE, request, NOW))) == handle
+
+
+def test_a_review_copy_freezes_none_of_the_pull_request_s_paths(
+    kind: WorkspaceKind,
+) -> None:
+    heads = kind.fetch_pull(ONE, OWN)
+    handle = made(run(kind.workspace.create(ONE, review_request(heads, OWN), NOW)))
+    # Only the harness's own folders in the scratch are frozen: the tests
+    # and runner files the pull request has are its own to show.
+    assert not [rule for rule in handle.frozen if rule.how == "name"]
+    assert all(rule.path.startswith(handle.scratch) for rule in handle.frozen)
+
+
+def test_a_review_s_change_is_the_pull_request_s(kind: WorkspaceKind) -> None:
+    heads = kind.fetch_pull(ONE, OWN)
+    made(run(kind.workspace.create(ONE, review_request(heads, OWN), NOW)))
+    snapshot = saved(run(kind.workspace.diff(ONE, LATER)))
+    assert [(f.path, f.status) for f in snapshot.files] == [
+        ("shop/discount.py", "added")
+    ]
+
+
+def refused(workspace: Workspace, request: WorkspaceRequest) -> str:
+    """Create `ONE` from `request`, see it refused, and give the words."""
+    outcome = failed(run(workspace.create(ONE, request, NOW)))
+    assert outcome.kind == "invalid_input", outcome
+    return outcome.message
+
+
+def test_a_head_never_fetched_for_the_workspace_is_refused(
+    kind: WorkspaceKind,
+) -> None:
+    # Fetched for another workspace: nothing was fetched for this one.
+    heads = kind.fetch_pull(TWO, OWN)
+    assert "head" in refused(kind.workspace, review_request(heads, OWN))
+
+
+def test_a_head_other_than_the_fetched_one_is_refused(kind: WorkspaceKind) -> None:
+    heads = kind.fetch_pull(ONE, OWN)
+    other = dataclasses.replace(review_request(heads, OWN), head=heads.merge_base)
+    assert "head" in refused(kind.workspace, other)
+
+
+def test_a_review_s_base_off_the_fetched_base_branch_is_refused(
+    kind: WorkspaceKind,
+) -> None:
+    heads = kind.fetch_pull(ONE, OWN)
+    request = review_request(heads, OWN)
+    # The pull request's own head comes after main, so it is not on main.
+    assert "base" in refused(
+        kind.workspace, dataclasses.replace(request, base=heads.head)
+    )
+
+
+def test_a_review_s_base_by_name_is_refused(kind: WorkspaceKind) -> None:
+    heads = kind.fetch_pull(ONE, OWN)
+    request = review_request(heads, OWN)
+    # A name or a short id could resolve to another commit than the one
+    # the review was fetched with, so only the full commit id is taken.
+    for base in ("main", "refs/heads/main", heads.merge_base[:12]):
+        assert "base" in refused(
+            kind.workspace, dataclasses.replace(request, base=base)
+        )
+
+
+def test_a_code_copy_takes_no_head(workspace: Workspace) -> None:
+    with_head = dataclasses.replace(code_request(), head="a" * 40)
+    assert "head" in refused(workspace, with_head)

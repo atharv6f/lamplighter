@@ -15,6 +15,7 @@ import pytest
 from lamplighter.adapters.telegram import BotInfo, TelegramChannel
 from lamplighter.adapters.telegram import channel as channel_module
 from lamplighter.adapters.telegram.channel import TAKEN_NOTICE
+from lamplighter.adapters.telegram.text import FILE_LINE
 from lamplighter.adapters.telegram.updates import ONLY_TEXT
 from lamplighter.ports import (
     ApprovalAsk,
@@ -471,6 +472,20 @@ def test_a_long_reply_is_a_first_part_and_then_the_whole_text_in_a_file() -> Non
     assert len(set(receipt.native_ids)) == 2
 
 
+def test_a_long_text_told_is_a_first_part_and_then_the_whole_text_in_a_file() -> None:
+    text = "a" * 3000 + "\n\n" + "b" * 2000
+
+    async def scenario(channel: TelegramChannel, api: FakeBotApi) -> Any:
+        await channel.tell(text)
+        return api.calls[0], api.calls[1]
+
+    first, filed = run(scenario)
+    assert first.method == "sendMessage"
+    assert first.body["text"] == "a" * 3000 + f"\n\n{FILE_LINE}"
+    assert filed.method == "sendDocument"
+    assert text.encode() in filed.content
+
+
 FILE_FAILURES: list[tuple[Plan, str]] = [
     (lambda api: api.refuse("sendDocument", 400), "invalid_input"),
     (
@@ -668,6 +683,24 @@ def test_progress_is_one_message_per_run_edited_as_it_works() -> None:
         ("sendMessage", "Reading."),
         ("editMessageText", "Writing."),
         ("sendMessage", "Reading."),
+    ]
+
+
+def test_progress_that_has_not_changed_is_not_sent_again() -> None:
+    # Telegram refuses an edit that changes nothing, so it would only warn.
+    async def scenario(channel: TelegramChannel, api: FakeBotApi) -> list[Any]:
+        for text in ("Reading.", "Reading.", "Writing.", "Writing.", "Writing."):
+            await channel.show_progress("run-1", text)
+        return [(call.method, call.body.get("text")) for call in api.calls]
+
+    def plan(api: FakeBotApi) -> None:
+        api.refuse("editMessageText", 429)
+
+    # The refused edit is tried again, since the message still shows the old line.
+    assert run(scenario, plan) == [
+        ("sendMessage", "Reading."),
+        ("editMessageText", "Writing."),
+        ("editMessageText", "Writing."),
     ]
 
 

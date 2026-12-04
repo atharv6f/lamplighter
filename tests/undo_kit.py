@@ -180,7 +180,7 @@ def undoing(
 
 
 def seed(loop: Loop, events: Sequence[Event]) -> None:
-    """Save events built by hand in the log, as the loop would have.
+    """Save events built by hand in their session's log, as the loop would have.
 
     They go right after the seq before the first of them, so a history can
     be seeded in parts.
@@ -199,7 +199,7 @@ def seed(loop: Loop, events: Sequence[Event]) -> None:
         )
         for event in events
     ]
-    saved = run(loop.log.append(SESSION, batch, events[0].seq - 1))
+    saved = run(loop.log.append(events[0].session_id, batch, events[0].seq - 1))
     assert not isinstance(saved, Failure), saved
 
 

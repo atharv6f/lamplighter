@@ -10,6 +10,8 @@ from lamplighter.app.single_instance import lock_store
 from lamplighter.ports import Check, Clock, ExperimentLedger, IdSource
 
 STOP_THE_SERVICE = "Stop the service first: lamplighter service stop service."
+# The store's folder of checks, `<name>.sh` each.
+CHECKS_FOLDER = "checks"
 
 
 @dataclass(frozen=True, slots=True)

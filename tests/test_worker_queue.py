@@ -113,6 +113,20 @@ def test_nothing_ready_gives_none() -> None:
     assert ReadySessions().next_session(lambda _sid, at: Place(OTHER, at)) is None
 
 
+def test_a_session_passed_over_is_not_given_and_stays_ready() -> None:
+    ready = ReadySessions()
+    ready.mark_ready("sess-a", EARLY)
+    ready.mark_ready("sess-b", LATER)
+
+    def place(_sid: str, at: str) -> Place:
+        return Place(OTHER, at)
+
+    assert ready.next_session(place, lambda sid: sid == "sess-a") == "sess-b"
+    assert ready.next_session(place, lambda _sid: True) is None
+    assert ready.is_ready("sess-a")
+    assert ready.next_session(place) == "sess-a"
+
+
 # Parked sessions.
 
 

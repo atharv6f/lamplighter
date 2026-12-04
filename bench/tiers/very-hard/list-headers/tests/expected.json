@@ -1,0 +1,802 @@
+{
+ "all six": {
+  "headers": {
+   "List-Archive": [
+    {
+     "defects": [],
+     "list": true,
+     "post": false,
+     "str": "<mailto:list-archive@x.invalid>",
+     "urls": [
+      "mailto:list-archive@x.invalid"
+     ]
+    }
+   ],
+   "List-Help": [
+    {
+     "defects": [],
+     "list": true,
+     "post": false,
+     "str": "<mailto:list-help@x.invalid>",
+     "urls": [
+      "mailto:list-help@x.invalid"
+     ]
+    }
+   ],
+   "List-Owner": [
+    {
+     "defects": [],
+     "list": true,
+     "post": false,
+     "str": "<mailto:list-owner@x.invalid>",
+     "urls": [
+      "mailto:list-owner@x.invalid"
+     ]
+    }
+   ],
+   "List-Post": [
+    {
+     "defects": [],
+     "list": true,
+     "post": true,
+     "posting_allowed": true,
+     "str": "<mailto:list-post@x.invalid>",
+     "urls": [
+      "mailto:list-post@x.invalid"
+     ]
+    }
+   ],
+   "List-Subscribe": [
+    {
+     "defects": [],
+     "list": true,
+     "post": false,
+     "str": "<mailto:list-subscribe@x.invalid>",
+     "urls": [
+      "mailto:list-subscribe@x.invalid"
+     ]
+    }
+   ],
+   "List-Unsubscribe": [
+    {
+     "defects": [],
+     "list": true,
+     "post": false,
+     "str": "<mailto:list-unsubscribe@x.invalid>",
+     "urls": [
+      "mailto:list-unsubscribe@x.invalid"
+     ]
+    }
+   ]
+  },
+  "written": "List-Help: <mailto:list-help@x.invalid>\nList-Unsubscribe: <mailto:list-unsubscribe@x.invalid>\nList-Subscribe: <mailto:list-subscribe@x.invalid>\nList-Post: <mailto:list-post@x.invalid>\nList-Owner: <mailto:list-owner@x.invalid>\nList-Archive: <mailto:list-archive@x.invalid>\n\nbody\n"
+ },
+ "bytes": {
+  "headers": {
+   "List-Help": {
+    "defects": [],
+    "list": true,
+    "post": false,
+    "str": "<mailto:h@x.invalid> (mail)",
+    "urls": [
+     "mailto:h@x.invalid"
+    ]
+   }
+  }
+ },
+ "comment item": {
+  "headers": {
+   "List-Archive": [
+    {
+     "defects": [],
+     "list": true,
+     "post": false,
+     "str": "(nothing here), <https://x.invalid/>, ()",
+     "urls": [
+      "https://x.invalid/"
+     ]
+    }
+   ]
+  },
+  "written": "List-Archive: (nothing here), <https://x.invalid/>, ()\n\nbody\n"
+ },
+ "comment with brackets": {
+  "headers": {
+   "List-Owner": [
+    {
+     "defects": [],
+     "list": true,
+     "post": false,
+     "str": "(write to <owner@x.invalid>, please) <mailto:owner@x.invalid>",
+     "urls": [
+      "mailto:owner@x.invalid"
+     ]
+    }
+   ]
+  },
+  "written": "List-Owner: (write to <owner@x.invalid>, please) <mailto:owner@x.invalid>\n\nbody\n"
+ },
+ "comments": {
+  "headers": {
+   "List-Help": [
+    {
+     "defects": [],
+     "list": true,
+     "post": false,
+     "str": "(help (by mail) \\) here) <mailto:h@x.invalid> (or (the web)), (web) <https://x.invalid/help>",
+     "urls": [
+      "mailto:h@x.invalid",
+      "https://x.invalid/help"
+     ]
+    }
+   ]
+  },
+  "written": "List-Help: (help (by mail) \\) here) <mailto:h@x.invalid> (or (the web)),\n (web) <https://x.invalid/help>\n\nbody\n"
+ },
+ "empty items": {
+  "headers": {
+   "List-Archive": [
+    {
+     "defects": [],
+     "list": true,
+     "post": false,
+     "str": ", ,<https://x.invalid/>,  ,",
+     "urls": [
+      "https://x.invalid/"
+     ]
+    }
+   ]
+  },
+  "written": "List-Archive: , ,<https://x.invalid/>,  ,\n\nbody\n"
+ },
+ "empty url": {
+  "headers": {
+   "List-Help": [
+    {
+     "defects": [
+      "InvalidHeaderDefect",
+      "InvalidHeaderDefect"
+     ],
+     "list": true,
+     "post": false,
+     "str": "<>, < >, <https://x.invalid/>",
+     "urls": [
+      "https://x.invalid/"
+     ]
+    }
+   ]
+  },
+  "written": "List-Help: <>, < >, <https://x.invalid/>\n\nbody\n"
+ },
+ "folded": {
+  "headers": {
+   "List-Subscribe": [
+    {
+     "defects": [],
+     "list": true,
+     "post": false,
+     "str": "<mailto:join@x.invalid?subject=\tsubscribe>, <https://x.invalid/ join>",
+     "urls": [
+      "mailto:join@x.invalid?subject=subscribe",
+      "https://x.invalid/join"
+     ]
+    }
+   ]
+  },
+  "written": "List-Subscribe: <mailto:join@x.invalid?subject=\n\tsubscribe>,\n <https://x.invalid/\n join>\n\nbody\n"
+ },
+ "junk after": {
+  "headers": {
+   "List-Help": [
+    {
+     "defects": [
+      "InvalidHeaderDefect"
+     ],
+     "list": true,
+     "post": false,
+     "str": "<mailto:h@x.invalid> please, <https://x.invalid/>",
+     "urls": [
+      "https://x.invalid/"
+     ]
+    }
+   ]
+  },
+  "written": "List-Help: <mailto:h@x.invalid> please, <https://x.invalid/>\n\nbody\n"
+ },
+ "line at the limit": {
+  "headers": {
+   "List-Archive": {
+    "defects": [],
+    "list": true,
+    "post": false,
+    "str": "<https://a.invalid/abcd>, <mailto:a@x.invalid>, <https://b.invalid/>",
+    "urls": [
+     "https://a.invalid/abcd",
+     "mailto:a@x.invalid",
+     "https://b.invalid/"
+    ]
+   }
+  },
+  "written": "List-Archive: <https://a.invalid/abcd>, <mailto:a@x.invalid>,\n <https://b.invalid/>\n\n"
+ },
+ "long parsed": {
+  "headers": {
+   "List-Archive": [
+    {
+     "defects": [],
+     "list": true,
+     "post": false,
+     "str": "(all of it) <https://lists.example.invalid/archives/developers/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/>, <mailto:archive@x.invalid> (by mail), <https://x.invalid/short>",
+     "urls": [
+      "https://lists.example.invalid/archives/developers/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/",
+      "mailto:archive@x.invalid",
+      "https://x.invalid/short"
+     ]
+    }
+   ]
+  },
+  "written": "List-Archive: <https://lists.example.invalid/archives/developers/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/>,\n <mailto:archive@x.invalid>, <https://x.invalid/short>\n\nbody\n"
+ },
+ "lower-case names": {
+  "headers": {
+   "LIST-POST": [
+    {
+     "defects": [],
+     "list": true,
+     "post": true,
+     "posting_allowed": false,
+     "str": "no",
+     "urls": []
+    }
+   ],
+   "list-help": [
+    {
+     "defects": [],
+     "list": true,
+     "post": false,
+     "str": "<mailto:h@x.invalid>",
+     "urls": [
+      "mailto:h@x.invalid"
+     ]
+    }
+   ]
+  },
+  "written": "list-help: <mailto:h@x.invalid>\nLIST-POST: no\n\nbody\n"
+ },
+ "many defects": {
+  "headers": {
+   "List-Unsubscribe": [
+    {
+     "defects": [
+      "InvalidHeaderDefect",
+      "InvalidHeaderDefect",
+      "InvalidHeaderDefect",
+      "InvalidHeaderDefect"
+     ],
+     "list": true,
+     "post": false,
+     "str": "a, <b> c, <>, <d>, (e, <f",
+     "urls": [
+      "d"
+     ]
+    }
+   ]
+  },
+  "written": "List-Unsubscribe: a, <b> c, <>, <d>, (e, <f\n\nbody\n"
+ },
+ "narrow policy": {
+  "headers": {
+   "List-Archive": {
+    "defects": [],
+    "list": true,
+    "post": false,
+    "str": "<https://a.invalid/x>, <https://b.invalid/y>, <https://c.invalid/z>",
+    "urls": [
+     "https://a.invalid/x",
+     "https://b.invalid/y",
+     "https://c.invalid/z"
+    ]
+   }
+  },
+  "written": "List-Archive: <https://a.invalid/x>,\n <https://b.invalid/y>,\n <https://c.invalid/z>\n\n"
+ },
+ "no brackets": {
+  "headers": {
+   "List-Help": [
+    {
+     "defects": [
+      "InvalidHeaderDefect"
+     ],
+     "list": true,
+     "post": false,
+     "str": "mailto:h@x.invalid, <https://x.invalid/>",
+     "urls": [
+      "https://x.invalid/"
+     ]
+    }
+   ]
+  },
+  "written": "List-Help: mailto:h@x.invalid, <https://x.invalid/>\n\nbody\n"
+ },
+ "no line limit": {
+  "headers": {
+   "List-Archive": {
+    "defects": [],
+    "list": true,
+    "post": false,
+    "str": "<https://x.invalid/0/cccccccccccccccccccc>, <https://x.invalid/1/cccccccccccccccccccc>, <https://x.invalid/2/cccccccccccccccccccc>, <https://x.invalid/3/cccccccccccccccccccc>, <https://x.invalid/4/cccccccccccccccccccc>, <https://x.invalid/5/cccccccccccccccccccc>",
+    "urls": [
+     "https://x.invalid/0/cccccccccccccccccccc",
+     "https://x.invalid/1/cccccccccccccccccccc",
+     "https://x.invalid/2/cccccccccccccccccccc",
+     "https://x.invalid/3/cccccccccccccccccccc",
+     "https://x.invalid/4/cccccccccccccccccccc",
+     "https://x.invalid/5/cccccccccccccccccccc"
+    ]
+   }
+  },
+  "written": "List-Archive: <https://x.invalid/0/cccccccccccccccccccc>, <https://x.invalid/1/cccccccccccccccccccc>, <https://x.invalid/2/cccccccccccccccccccc>, <https://x.invalid/3/cccccccccccccccccccc>, <https://x.invalid/4/cccccccccccccccccccc>, <https://x.invalid/5/cccccccccccccccccccc>\n\n"
+ },
+ "one url": {
+  "headers": {
+   "List-Help": [
+    {
+     "defects": [],
+     "list": true,
+     "post": false,
+     "str": "<mailto:help@lists.example.invalid>",
+     "urls": [
+      "mailto:help@lists.example.invalid"
+     ]
+    }
+   ]
+  },
+  "written": "List-Help: <mailto:help@lists.example.invalid>\n\nbody\n"
+ },
+ "others untouched": {
+  "headers": {
+   "List-Id": [
+    {
+     "list": false,
+     "post": false,
+     "str": "Developers <dev.x.invalid>"
+    }
+   ],
+   "List-Unsubscribe-Post": [
+    {
+     "list": false,
+     "post": false,
+     "str": "List-Unsubscribe=One-Click"
+    }
+   ],
+   "Subject": [
+    {
+     "list": false,
+     "post": false,
+     "str": "<not a list>"
+    }
+   ]
+  },
+  "written": "List-Id: Developers <dev.x.invalid>\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\nSubject: <not a list>\n\nbody\n"
+ },
+ "post junk": {
+  "headers": {
+   "List-Post": [
+    {
+     "defects": [
+      "InvalidHeaderDefect"
+     ],
+     "list": true,
+     "post": true,
+     "posting_allowed": true,
+     "str": "maybe",
+     "urls": []
+    }
+   ]
+  },
+  "written": "List-Post: maybe\n\nbody\n"
+ },
+ "post no": {
+  "headers": {
+   "List-Post": [
+    {
+     "defects": [],
+     "list": true,
+     "post": true,
+     "posting_allowed": false,
+     "str": "NO",
+     "urls": []
+    }
+   ]
+  },
+  "written": "List-Post: NO\n\nbody\n"
+ },
+ "post no among others": {
+  "headers": {
+   "List-Post": [
+    {
+     "defects": [
+      "InvalidHeaderDefect"
+     ],
+     "list": true,
+     "post": true,
+     "posting_allowed": true,
+     "str": "NO, <mailto:post@x.invalid>",
+     "urls": [
+      "mailto:post@x.invalid"
+     ]
+    }
+   ]
+  },
+  "written": "List-Post: NO, <mailto:post@x.invalid>\n\nbody\n"
+ },
+ "post no comments": {
+  "headers": {
+   "List-Post": [
+    {
+     "defects": [],
+     "list": true,
+     "post": true,
+     "posting_allowed": false,
+     "str": "(posting is closed) No (sorry)",
+     "urls": []
+    }
+   ]
+  },
+  "written": "List-Post: (posting is closed) No (sorry)\n\nbody\n"
+ },
+ "post no lower": {
+  "headers": {
+   "List-Post": [
+    {
+     "defects": [],
+     "list": true,
+     "post": true,
+     "posting_allowed": false,
+     "str": "no",
+     "urls": []
+    }
+   ]
+  },
+  "written": "List-Post: no\n\nbody\n"
+ },
+ "post nope": {
+  "headers": {
+   "List-Post": [
+    {
+     "defects": [
+      "InvalidHeaderDefect"
+     ],
+     "list": true,
+     "post": true,
+     "posting_allowed": true,
+     "str": "NOPE",
+     "urls": []
+    }
+   ]
+  },
+  "written": "List-Post: NOPE\n\nbody\n"
+ },
+ "post url": {
+  "headers": {
+   "List-Post": [
+    {
+     "defects": [],
+     "list": true,
+     "post": true,
+     "posting_allowed": true,
+     "str": "<mailto:post@x.invalid>",
+     "urls": [
+      "mailto:post@x.invalid"
+     ]
+    }
+   ]
+  },
+  "written": "List-Post: <mailto:post@x.invalid>\n\nbody\n"
+ },
+ "set empty help": {
+  "error": "ValueError"
+ },
+ "set first too long": {
+  "headers": {
+   "List-Archive": {
+    "defects": [],
+    "list": true,
+    "post": false,
+    "str": "<https://lists.example.invalid/archives/developers/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/https://lists.example.invalid/archives/developers/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/>, <mailto:a@x.invalid>, <https://x.invalid/>",
+    "urls": [
+     "https://lists.example.invalid/archives/developers/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/https://lists.example.invalid/archives/developers/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/",
+     "mailto:a@x.invalid",
+     "https://x.invalid/"
+    ]
+   }
+  },
+  "written": "List-Archive: <https://lists.example.invalid/archives/developers/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/https://lists.example.invalid/archives/developers/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/>,\n <mailto:a@x.invalid>, <https://x.invalid/>\n\n"
+ },
+ "set list": {
+  "headers": {
+   "List-Archive": {
+    "defects": [],
+    "list": true,
+    "post": false,
+    "str": "<https://lists.example.invalid/dev/>, <mailto:archive@example.invalid>",
+    "urls": [
+     "https://lists.example.invalid/dev/",
+     "mailto:archive@example.invalid"
+    ]
+   }
+  },
+  "written": "List-Archive: <https://lists.example.invalid/dev/>,\n <mailto:archive@example.invalid>\n\n"
+ },
+ "set long": {
+  "headers": {
+   "List-Unsubscribe": {
+    "defects": [],
+    "list": true,
+    "post": false,
+    "str": "<https://x.invalid/leave/0/bbbbbbbbbbbb>, <https://x.invalid/leave/1/bbbbbbbbbbbb>, <https://x.invalid/leave/2/bbbbbbbbbbbb>, <https://x.invalid/leave/3/bbbbbbbbbbbb>, <https://x.invalid/leave/4/bbbbbbbbbbbb>, <https://x.invalid/leave/5/bbbbbbbbbbbb>",
+    "urls": [
+     "https://x.invalid/leave/0/bbbbbbbbbbbb",
+     "https://x.invalid/leave/1/bbbbbbbbbbbb",
+     "https://x.invalid/leave/2/bbbbbbbbbbbb",
+     "https://x.invalid/leave/3/bbbbbbbbbbbb",
+     "https://x.invalid/leave/4/bbbbbbbbbbbb",
+     "https://x.invalid/leave/5/bbbbbbbbbbbb"
+    ]
+   }
+  },
+  "written": "List-Unsubscribe: <https://x.invalid/leave/0/bbbbbbbbbbbb>,\n <https://x.invalid/leave/1/bbbbbbbbbbbb>,\n <https://x.invalid/leave/2/bbbbbbbbbbbb>,\n <https://x.invalid/leave/3/bbbbbbbbbbbb>,\n <https://x.invalid/leave/4/bbbbbbbbbbbb>,\n <https://x.invalid/leave/5/bbbbbbbbbbbb>\n\n"
+ },
+ "set post empty": {
+  "headers": {
+   "List-Post": {
+    "defects": [],
+    "list": true,
+    "post": true,
+    "posting_allowed": false,
+    "str": "NO",
+    "urls": []
+   }
+  },
+  "written": "List-Post: NO\n\n"
+ },
+ "set post url": {
+  "headers": {
+   "List-Post": {
+    "defects": [],
+    "list": true,
+    "post": true,
+    "posting_allowed": true,
+    "str": "<mailto:post@x.invalid>",
+    "urls": [
+     "mailto:post@x.invalid"
+    ]
+   }
+  },
+  "written": "List-Post: <mailto:post@x.invalid>\n\n"
+ },
+ "set string": {
+  "headers": {
+   "List-Owner": {
+    "defects": [
+     "InvalidHeaderDefect"
+    ],
+    "list": true,
+    "post": false,
+    "str": "(the owner) <mailto:owner@x.invalid>, junk, <https://x.invalid/owner>",
+    "urls": [
+     "mailto:owner@x.invalid",
+     "https://x.invalid/owner"
+    ]
+   }
+  },
+  "written": "List-Owner: <mailto:owner@x.invalid>, <https://x.invalid/owner>\n\n"
+ },
+ "set string no": {
+  "headers": {
+   "List-Post": {
+    "defects": [],
+    "list": true,
+    "post": true,
+    "posting_allowed": false,
+    "str": "(closed) no",
+    "urls": []
+   }
+  },
+  "written": "List-Post: NO\n\n"
+ },
+ "set too long": {
+  "headers": {
+   "List-Archive": {
+    "defects": [],
+    "list": true,
+    "post": false,
+    "str": "<https://lists.example.invalid/archives/developers/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/>, <mailto:a@x.invalid>, <https://lists.example.invalid/archives/developers/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/>, <https://x.invalid/>",
+    "urls": [
+     "https://lists.example.invalid/archives/developers/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/",
+     "mailto:a@x.invalid",
+     "https://lists.example.invalid/archives/developers/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/",
+     "https://x.invalid/"
+    ]
+   }
+  },
+  "written": "List-Archive: <https://lists.example.invalid/archives/developers/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/>,\n <mailto:a@x.invalid>,\n <https://lists.example.invalid/archives/developers/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/>,\n <https://x.invalid/>\n\n"
+ },
+ "set tuple": {
+  "headers": {
+   "List-Help": {
+    "defects": [],
+    "list": true,
+    "post": false,
+    "str": "<mailto:help@x.invalid>",
+    "urls": [
+     "mailto:help@x.invalid"
+    ]
+   }
+  },
+  "written": "List-Help: <mailto:help@x.invalid>\n\n"
+ },
+ "short parsed kept": {
+  "headers": {
+   "List-Archive": [
+    {
+     "defects": [],
+     "list": true,
+     "post": false,
+     "str": "(all) <https://x.invalid/>,  <mailto:a@x.invalid>",
+     "urls": [
+      "https://x.invalid/",
+      "mailto:a@x.invalid"
+     ]
+    }
+   ]
+  },
+  "written": "List-Archive: (all) <https://x.invalid/>,  <mailto:a@x.invalid>\n\nbody\n"
+ },
+ "smtp policy": {
+  "headers": {
+   "List-Archive": {
+    "defects": [],
+    "list": true,
+    "post": false,
+    "str": "<https://x.invalid/0/cccccccccccccccccccc>, <https://x.invalid/1/cccccccccccccccccccc>, <https://x.invalid/2/cccccccccccccccccccc>, <https://x.invalid/3/cccccccccccccccccccc>",
+    "urls": [
+     "https://x.invalid/0/cccccccccccccccccccc",
+     "https://x.invalid/1/cccccccccccccccccccc",
+     "https://x.invalid/2/cccccccccccccccccccc",
+     "https://x.invalid/3/cccccccccccccccccccc"
+    ]
+   }
+  },
+  "written": "List-Archive: <https://x.invalid/0/cccccccccccccccccccc>,\r\n <https://x.invalid/1/cccccccccccccccccccc>,\r\n <https://x.invalid/2/cccccccccccccccccccc>,\r\n <https://x.invalid/3/cccccccccccccccccccc>\r\n\r\n"
+ },
+ "tabs inside": {
+  "headers": {
+   "List-Help": [
+    {
+     "defects": [],
+     "list": true,
+     "post": false,
+     "str": "< mailto:h@x.invalid\t>",
+     "urls": [
+      "mailto:h@x.invalid"
+     ]
+    }
+   ]
+  },
+  "written": "List-Help: < mailto:h@x.invalid\t>\n\nbody\n"
+ },
+ "two archives": {
+  "headers": {
+   "List-Archive": [
+    {
+     "defects": [],
+     "list": true,
+     "post": false,
+     "str": "<https://a.invalid/>",
+     "urls": [
+      "https://a.invalid/"
+     ]
+    },
+    {
+     "defects": [],
+     "list": true,
+     "post": false,
+     "str": "(second) <https://b.invalid/>",
+     "urls": [
+      "https://b.invalid/"
+     ]
+    }
+   ]
+  },
+  "written": "List-Archive: <https://a.invalid/>\nList-Archive: (second) <https://b.invalid/>\n\nbody\n"
+ },
+ "two in one": {
+  "headers": {
+   "List-Help": [
+    {
+     "defects": [
+      "InvalidHeaderDefect"
+     ],
+     "list": true,
+     "post": false,
+     "str": "<mailto:h@x.invalid> <https://x.invalid/>, <ftp://x.invalid/>",
+     "urls": [
+      "ftp://x.invalid/"
+     ]
+    }
+   ]
+  },
+  "written": "List-Help: <mailto:h@x.invalid> <https://x.invalid/>, <ftp://x.invalid/>\n\nbody\n"
+ },
+ "two urls": {
+  "headers": {
+   "List-Unsubscribe": [
+    {
+     "defects": [],
+     "list": true,
+     "post": false,
+     "str": "<mailto:leave@x.invalid>, <https://x.invalid/leave>",
+     "urls": [
+      "mailto:leave@x.invalid",
+      "https://x.invalid/leave"
+     ]
+    }
+   ]
+  },
+  "written": "List-Unsubscribe: <mailto:leave@x.invalid>, <https://x.invalid/leave>\n\nbody\n"
+ },
+ "unclosed comment": {
+  "headers": {
+   "List-Help": [
+    {
+     "defects": [
+      "InvalidHeaderDefect"
+     ],
+     "list": true,
+     "post": false,
+     "str": "<https://x.invalid/>, (oops <mailto:h@x.invalid>",
+     "urls": [
+      "https://x.invalid/"
+     ]
+    }
+   ]
+  },
+  "written": "List-Help: <https://x.invalid/>, (oops <mailto:h@x.invalid>\n\nbody\n"
+ },
+ "unclosed url": {
+  "headers": {
+   "List-Help": [
+    {
+     "defects": [
+      "InvalidHeaderDefect"
+     ],
+     "list": true,
+     "post": false,
+     "str": "<https://x.invalid/>, <mailto:h@x.invalid",
+     "urls": [
+      "https://x.invalid/"
+     ]
+    }
+   ]
+  },
+  "written": "List-Help: <https://x.invalid/>, <mailto:h@x.invalid\n\nbody\n"
+ },
+ "url with commas": {
+  "headers": {
+   "List-Archive": [
+    {
+     "defects": [],
+     "list": true,
+     "post": false,
+     "str": "<https://x.invalid/a,b(c)d>, <ftp://x.invalid/>",
+     "urls": [
+      "https://x.invalid/a,b(c)d",
+      "ftp://x.invalid/"
+     ]
+    }
+   ]
+  },
+  "written": "List-Archive: <https://x.invalid/a,b(c)d>, <ftp://x.invalid/>\n\nbody\n"
+ }
+}

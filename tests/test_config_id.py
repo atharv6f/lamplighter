@@ -1,4 +1,4 @@
-"""The config ids: one hash over the thirteen parts of a run, and one without its place.
+"""The config ids: one hash over the parts of a run, and one without its place.
 
 Each pinned value was checked by running sha256sum on the saved JSON text.
 """
@@ -7,6 +7,7 @@ import dataclasses
 from dataclasses import dataclass
 
 from lamplighter.core import (
+    CLAIMS_REF,
     ContextSettings,
     GrantedSet,
     MemorySettings,
@@ -19,7 +20,7 @@ from lamplighter.core import (
     SubRunSettings,
     config_id,
 )
-from lamplighter.ports import JsonObject, ModelProfile, ToolEntry, ToolSpec
+from lamplighter.ports import CheckRef, JsonObject, ModelProfile, ToolEntry, ToolSpec
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,6 +75,7 @@ RUN = RunSettings(
     model_deadline_ms=600_000,
     model_retries=2,
     cancel_bound_ms=800,
+    ladder_share_permille=500,
 )
 WAIT = ToolSpec(
     name="wait",
@@ -132,10 +134,11 @@ MEMORY = MemorySettings(
 )
 SUB_RUNS = SubRunSettings(max_per_run=4)
 OFFERED = ("explore",)
-# Worked out once from the saved JSON text of the thirteen, with no connector
-# sets, checked by running sha256sum on that text, and pinned here, so a
-# change to how the id is made shows up as a change to this value.
-PINNED = "2237049e93c3c2e9e57085f0bba69fa8472d948d5feff01965e4ed75ff642790"
+# Worked out once from the saved JSON text of the parts, with no browser
+# and no connector sets, checked by running sha256sum on that text, and
+# pinned here, so a change to how the id is made shows up as a change to
+# this value.
+PINNED = "a3326b99ccfba73e515a2c798fecd215c14c18452776246a60081e2a0042bd2a"
 
 
 def made(
@@ -150,10 +153,13 @@ def made(
     own_files: tuple[tuple[str, str], ...] = OWN_FILES,
     policy: PolicySettings = POLICY,
     memory: MemorySettings = MEMORY,
-    connector_sets: tuple[GrantedSet, ...] = (),
-    preloaded_sets: tuple[str, ...] = (),
     sub_runs: SubRunSettings = SUB_RUNS,
     offered: tuple[str, ...] = OFFERED,
+    browser: JsonObject | None = None,
+    connector_sets: tuple[GrantedSet, ...] = (),
+    preloaded_sets: tuple[str, ...] = (),
+    check: CheckRef = CLAIMS_REF,
+    max_repairs: int = 0,
 ) -> str:
     return config_id(
         models,
@@ -167,10 +173,13 @@ def made(
         own_files,
         policy,
         memory,
-        connector_sets,
-        preloaded_sets,
         sub_runs,
         offered,
+        browser,
+        connector_sets,
+        preloaded_sets,
+        check,
+        max_repairs,
     )
 
 
@@ -258,6 +267,7 @@ def routes_changed() -> list[tuple[Route, ...]]:
 
 
 def test_the_id_of_known_settings_is_the_pinned_value() -> None:
+    # With no browser, the id is that of the same parts before there was one.
     assert made() == PINNED
 
 
@@ -288,7 +298,7 @@ def sets_changed() -> list[tuple[GrantedSet, ...]]:
     ]
 
 
-def test_a_change_to_any_of_the_thirteen_gives_another_id() -> None:
+def test_a_change_to_any_part_gives_another_id() -> None:
     changed = [
         *(made(models=models) for models in models_changed()),
         *(made(routes=routes) for routes in routes_changed()),
@@ -320,8 +330,14 @@ def test_a_change_to_any_of_the_thirteen_gives_another_id() -> None:
         made(sub_runs=SubRunSettings(max_per_run=3)),
         made(offered=()),
         made(offered=("explore", "read_pages")),
+        made(browser={"image": "made-up/browser@sha256:" + "a" * 64}),
+        made(browser={"image": "made-up/browser@sha256:" + "b" * 64}),
         *(made(connector_sets=sets) for sets in sets_changed()),
         made(connector_sets=(NOTES,), preloaded_sets=("notes",)),
+        made(check=CheckRef("notes-tidy", "a" * 64)),
+        made(check=CheckRef("notes-tidy", "b" * 64)),
+        made(check=CheckRef("csv-total", "a" * 64)),
+        made(max_repairs=2),
     ]
     assert made() not in changed
     assert len(set(changed)) == len(changed)

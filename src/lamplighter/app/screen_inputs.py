@@ -12,7 +12,7 @@ from pathlib import Path
 from lamplighter.app.bench_cases import harness_dev_run_sets
 from lamplighter.app.bench_parts import task_view
 from lamplighter.app.capture_sources import EXPORTED_EVENTS, exported_events
-from lamplighter.app.task_files import TASKS, task_files
+from lamplighter.app.task_files import GATE, task_files
 from lamplighter.bench import read_record
 from lamplighter.core import (
     Carrier,
@@ -161,15 +161,15 @@ def _exported(facts: TrialFacts) -> bool:
 def _bench_tasks(repo: Path) -> _Tasks | Failure:
     # The held-out texts are each held-out task's instruction and every
     # other file of it, so a carrier that quotes any of them is dropped.
-    view = task_view(repo)
+    view = task_view(repo, GATE)
     if isinstance(view, Failure):
         return view
     if view.split is None:
         return _refused("The bench's split cannot be read.")
-    files = task_files(repo)
+    files = task_files(repo, GATE)
     if isinstance(files, Failure):
         return files
-    held_out = {f"{TASKS}/{task}/" for task in view.split.held_out}
+    held_out = {f"{GATE.folder}/{task}/" for task in view.split.held_out}
     texts: list[str] = []
     for file in files:
         if not file.link and file.path.startswith(tuple(held_out)):

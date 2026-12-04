@@ -8,12 +8,13 @@ import signal
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import NoReturn, TextIO
+from typing import NoReturn, TextIO, cast
 
 from lamplighter.adapters import TerminalChannel
 from lamplighter.adapters.socket_terminal import SOCKET_FILE
 from lamplighter.app.built_configs import BuiltConfigs
-from lamplighter.app.child_tools import ChildToolsMap
+from lamplighter.app.child_tools import ChildToolsMap, OpenChild
+from lamplighter.app.children import session_children
 from lamplighter.app.config import Config, Place
 from lamplighter.app.config_record import config_record
 from lamplighter.app.ctrl_c import CtrlC
@@ -21,11 +22,13 @@ from lamplighter.app.held_back import HeldBackNotices
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.policy_settings import check_rules
 from lamplighter.app.progress import progress_lines
-from lamplighter.app.read_child import read_only_child
+from lamplighter.app.run_offers import offers_of
+from lamplighter.app.session_kind import SessionKind, session_kind
 from lamplighter.app.single_instance import lock_store
 from lamplighter.app.socket_client import attach
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.core import (
+    CLAIMS_REF,
     DailyCaps,
     Deps,
     GrantedSet,
@@ -33,6 +36,7 @@ from lamplighter.core import (
     OutOfUse,
     RunningSessions,
     RunSpec,
+    SessionRoots,
     TraceProjector,
     TurnParts,
     Wake,
@@ -40,21 +44,21 @@ from lamplighter.core import (
     described,
     drive,
     front_texts,
-    offered_sub_runs,
     pass_to_the_end,
     project_while_open,
     run_config_id,
     run_intake,
     run_tools,
-    session_is_private,
     sets_too_large,
     take,
     unfinished_work,
     unsupported,
-    with_memory,
 )
 from lamplighter.ports import (
+    JOBS_CHANNEL,
     BlobStore,
+    Check,
+    CheckRef,
     Clock,
     Command,
     Compensator,
@@ -67,6 +71,7 @@ from lamplighter.ports import (
     Failure,
     IdSource,
     Inbox,
+    JsonObject,
     MemoryStore,
     Outbox,
     RolloutLedger,
@@ -77,11 +82,17 @@ from lamplighter.ports import (
     Undoer,
     config_record_id,
     is_id,
+    to_plain,
 )
 
 _log = logging.getLogger(__name__)
 
 LOCK_HELD = "Another lamplighter process is using this store."
+JOB_RUN_WAITS = (
+    "A job's run waits to start in this session, and only the service starts"
+    " it, with the job's own check and budgets. Start the service with"
+    " lamplighter service start service, then run this chat again."
+)
 UNSETTLED = (
     "Actions whose outcome is not known: {n}."
     " List them with: lamplighter store sessions"
@@ -93,6 +104,15 @@ NO_WALL = (
 WAITING = (
     "Session {id} has unfinished work."
     " Carry it on with: lamplighter chat --session {id}"
+)
+CODING_NEEDS_SERVICE = (
+    "Session {id} is a coding session, and only the running service carries"
+    " one on, in its copy. Start it with lamplighter service start, then"
+    " carry the session on with: lamplighter chat --session {id}"
+)
+NOT_A_ROOT = (
+    "Session {id} is a sub-run of session {root}, which carries it on."
+    " Carry that one on with: lamplighter chat --session {root}"
 )
 PRIVATE_LINE = (
     "This session is private: only models on this Mac are used, and web access is off."
@@ -123,6 +143,11 @@ _FIRST_COMMAND_MS = 5_000
 # A frame from the service holds a saved record, and a byte of it takes at
 # most six in JSON, as a control character's escape.
 _ESCAPED_BYTES = 8
+
+
+def service_frame_bytes(config: Config) -> int:
+    """Give the longest frame the service may send a chat attached to it."""
+    return _ESCAPED_BYTES * config.store.max_record_bytes
 
 
 @dataclass(frozen=True)
@@ -183,12 +208,16 @@ class Tooling:
 
     `undoer` puts back what the tools did in the work folder, for an undo
     you said yes to. Tools that never undo, such as a test's, leave it out.
+    `check` runs a job's own check on the work folder, for a job's run
+    that the service or a chat on its session carries on. Tools that never
+    run a job's session, such as a trial's, leave it out.
     `connectors` is what the tools hold of your connectors, none by default.
     """
 
     tools: ToolProvider
     executor: Executor
     undoer: Undoer | None = None
+    check: Check | None = None
     connectors: Connectors = Connectors()
 
 
@@ -209,6 +238,8 @@ class ChatParts:
     before each step of a run, so a run on a config taken out of use ends.
     `configs` holds each stored config, which `place` turns into settings
     for this Mac.
+    `reader` builds the reader's tools of a config, and gives None for a
+    config with no browser.
     """
 
     models: Callable[[Config], ModelSet]
@@ -226,6 +257,7 @@ class ChatParts:
     rollout: RolloutLedger
     configs: ConfigStore
     place: Place
+    reader: Callable[[Config], OpenChild | None]
 
 
 def chat(
@@ -253,7 +285,7 @@ def chat(
             parts.terminal,
             parts.writer,
             parts.errors,
-            _ESCAPED_BYTES * config.store.max_record_bytes,
+            service_frame_bytes(config),
         )
     )
     if attached is not None:
@@ -285,18 +317,36 @@ def _open_and_serve(
         refused = make_tool_folders(config.tools)
         if refused is not None:
             return _refused(refused, parts)
+        not_a_root = asyncio.run(_not_a_root(stores, session_id))
+        if not_a_root is not None:
+            return _refused(not_a_root, parts)
         # Read before the tools are built, so a private session never gets
         # the web, even for a moment.
-        was_private = asyncio.run(_was_private(stores, session_id))
-        if isinstance(was_private, Failure):
-            return _refused(was_private.message, parts)
-        private = private or was_private
+        kind = asyncio.run(_kind_of(stores, session_id))
+        if isinstance(kind, Failure):
+            return _refused(kind.message, parts)
+        if kind.coding:
+            # A chat of its own has no coding lane, so it would carry the
+            # session on outside its copy.
+            return _refused(CODING_NEEDS_SERVICE.format(id=session_id), parts)
+        private = private or kind.private
         build = parts.private_tooling if private else parts.tooling
         tooling = build(config, stores.blobs)
         served = _serve(config, stores, tooling, session_id, private, parts)
         return asyncio.run(served)
     finally:
         stores.close()
+
+
+async def _not_a_root(stores: Stores, session_id: str | None) -> str | None:
+    # A child runs only inside its root's pass, under its own spec, so a
+    # chat never carries one on by itself.
+    if session_id is None:
+        return None
+    root = await SessionRoots(stores.log).root_of(session_id)
+    if isinstance(root, Failure):
+        return root.message
+    return None if root == session_id else NOT_A_ROOT.format(id=session_id, root=root)
 
 
 def _checked_tooling(config: Config, tooling: Tooling) -> Tooling | Failure:
@@ -316,11 +366,10 @@ def _checked_tooling(config: Config, tooling: Tooling) -> Tooling | Failure:
     return tooling
 
 
-async def _was_private(stores: Stores, session_id: str | None) -> bool | Failure:
+async def _kind_of(stores: Stores, session_id: str | None) -> SessionKind | Failure:
     if session_id is None:
-        return False
-    events = await stores.log.read(session_id, 0)
-    return events if isinstance(events, Failure) else session_is_private(events)
+        return SessionKind(coding=False, private=False)
+    return await session_kind(stores.log, stores.inbox, session_id)
 
 
 async def _serve(
@@ -353,6 +402,9 @@ async def _served(
     waiting = await _waiting_elsewhere(stores, session_id)
     if isinstance(waiting, Failure):
         return _refused(waiting.message, parts)
+    refusal = await _job_run_waits(stores, session_id)
+    if refusal is not None:
+        return _refused(refusal, parts)
     unsettled, others = waiting
     for line in (*config.own.refused, *tooling.connectors.left_out):
         parts.errors.write(line + "\n")
@@ -485,7 +537,12 @@ class ChatConfigs:
             undoer=tooling.undoer,
             compensator=tooling.connectors.compensator,
             out_of_use=OutOfUse(parts.rollout),
-            child_tools=ChildToolsMap(read_only_child(tooling.tools)),
+            child_tools=ChildToolsMap(
+                session_children(tooling.tools, parts.reader(config))
+            ),
+            # A chat on a job's session may carry on the job's run, which is
+            # judged by the job's own check.
+            check=tooling.check,
             screen=models.screen,
         )
         spec, too_large = fitted_spec(
@@ -494,7 +551,8 @@ class ChatConfigs:
         )
         for line in too_large:
             self._say(line)
-        return TurnParts(spec, deps)
+        # A chat carries on no coding session, so it makes no copy.
+        return TurnParts(spec, deps, None)
 
 
 async def _talk(
@@ -536,7 +594,14 @@ async def _talk(
     projecting = _start_projecting(projector, deps.clock, terminal.show_line)
     try:
         intake = asyncio.ensure_future(
-            run_intake(terminal, deps.inbox, deps.running, wake.wake, wake.end_input)
+            run_intake(
+                terminal,
+                deps.inbox,
+                deps.log,
+                deps.running,
+                wake.wake,
+                wake.end_input,
+            )
         )
         try:
             driven = await drive(
@@ -643,12 +708,34 @@ async def _waiting_elsewhere(
     due = await stores.outbox.due()
     if isinstance(due, Failure):
         return due
-    waiting = (
-        {open_.session.session_id for open_ in work.sessions}
-        | {row.inbound.conversation for row in pending}
-        | {out.session_id for out in due}
-    )
+    roots = SessionRoots(stores.log)
+    # Each is named by its root, which is the session a chat carries on.
+    found = [
+        *[await roots.root_of(open_.session.session_id) for open_ in work.sessions],
+        *[await roots.root_of_row(row.inbound) for row in pending],
+        *[await roots.root_of(out.session_id) for out in due],
+    ]
+    failed = next((root for root in found if isinstance(root, Failure)), None)
+    if failed is not None:
+        return failed
+    waiting = {root for root in found if not isinstance(root, Failure)}
     return unsettled, sorted(waiting - {session_id})
+
+
+async def _job_run_waits(stores: Stores, session_id: str | None) -> str | None:
+    # Why the chat may not start on this session, or None. A chat's spec is
+    # its own, so the run a job's brief started here would be judged by the
+    # claim check under the chat's budgets.
+    if session_id is None:
+        return None
+    pending = await stores.inbox.pending()
+    if isinstance(pending, Failure):
+        return pending.message
+    waits = any(
+        row.inbound.conversation == session_id and row.inbound.channel == JOBS_CHANNEL
+        for row in pending
+    )
+    return JOB_RUN_WAITS if waits else None
 
 
 async def _wall_is_down(config: Config, executor: Executor) -> Failure | None:
@@ -673,11 +760,13 @@ def listed(tools: ToolProvider, config: Config) -> dict[str, ToolEntry]:
     Memory's tools and each offered sub-run's are with them. Raises
     ValueError when two of them share a name.
     """
+    offers = offers_of(config.sub_runs, config.browser)
     entries = run_tools(
         tools.list_tools(),
         config.memory,
-        offered_sub_runs(config.sub_runs),
+        offers.kinds,
         config.tools.output_cap_chars,
+        offers.site_names,
     )
     return {entry.spec.name: entry for entry in entries}
 
@@ -699,7 +788,12 @@ def check_schemas(tools: ToolProvider) -> None:
 
 
 def run_spec(
-    config: Config, tooling: Tooling, code_revision: str, private: bool
+    config: Config,
+    tooling: Tooling,
+    code_revision: str,
+    private: bool,
+    check: CheckRef = CLAIMS_REF,
+    max_repairs: int = 0,
 ) -> RunSpec:
     """Build the spec every run of this process keeps, with its two config ids.
 
@@ -711,13 +805,18 @@ def run_spec(
     the runs may use only models whose calls stay on this Mac. The spec is
     a chat's, with the protected paths of the settings: a trial puts its
     own kind and adds its own paths, neither of which is in a config id.
+    `check` is the claim check but for a job's run, which names its own,
+    and `max_repairs` is 0 but for a job's run, which may be repaired.
     """
     run = config.run
     wall = tooling.executor.wall()
     tools = tooling.tools.list_tools()
     tool_settings = dataclasses.asdict(config.tools)
     own = config.own
-    offered = offered_sub_runs(config.sub_runs)
+    offers = offers_of(config.sub_runs, config.browser)
+    browser = (
+        None if config.browser is None else cast(JsonObject, to_plain(config.browser))
+    )
     return RunSpec(
         config_id=config_id(
             config.models,
@@ -731,10 +830,13 @@ def run_spec(
             own.files,
             config.policy,
             config.memory,
+            config.sub_runs,
+            offers.kinds,
+            browser,
             tooling.connectors.sets,
             tooling.connectors.preloaded,
-            config.sub_runs,
-            offered,
+            check,
+            max_repairs,
             config.screen,
         ),
         portable_config_id=(
@@ -756,6 +858,7 @@ def run_spec(
         model_deadline_ms=run.model_deadline_ms,
         model_retries=run.model_retries,
         cancel_bound_ms=run.cancel_bound_ms,
+        ladder_share_permille=run.ladder_share_permille,
         wall=wall,
         rules=config.policy.rules,
         approval_ms=config.policy.approval_minutes * 60_000,
@@ -764,12 +867,17 @@ def run_spec(
         kind="chat",
         memory=config.memory if config.memory.enabled else None,
         tool_descriptions=own.tool_descriptions,
-        sub_runs=offered,
+        max_record_bytes=config.store.max_record_bytes,
+        sub_runs=offers.kinds,
         max_sub_runs=config.sub_runs.max_per_run,
+        site_names=offers.site_names,
         sub_run_output_cap=config.tools.output_cap_chars,
         screen=config.screen if config.screen.enabled else None,
         connector_sets=tooling.connectors.sets,
         preloaded_sets=tooling.connectors.preloaded,
+        check=check,
+        max_repairs=max_repairs,
+        wake=None,
     )
 
 
@@ -779,9 +887,14 @@ def fitted_spec(spec: RunSpec, tools: ToolProvider) -> tuple[RunSpec, tuple[str,
     Its tools stay in the config id, so the same settings and servers give
     the same id and the same sets left out.
     """
-    listed = described(
-        with_memory(tools.list_tools(), spec.memory), dict(spec.tool_descriptions)
+    provided = run_tools(
+        tools.list_tools(),
+        spec.memory,
+        spec.sub_runs,
+        spec.sub_run_output_cap,
+        spec.site_names,
     )
+    listed = described(provided, dict(spec.tool_descriptions))
     too_large = sets_too_large(spec, listed)
     kept = tuple(each for each in spec.connector_sets if each.name not in too_large)
     return dataclasses.replace(spec, connector_sets=kept), tuple(too_large.values())

@@ -104,7 +104,9 @@ def ledger_line(row: LedgerRow) -> str:
         case StartRow():
             what = f"{row.body.side} starts on {row.body.split}"
         case RunSetRow():
-            what = run_set_line(from_stored(RunSet, row.body.run_set))
+            found = from_stored(RunSet, row.body.run_set)
+            # The split tells a tier's run set from a gate side's.
+            what = f"on {found.split}, {run_set_line(found)}"
         case DecisionRow():
             decision = from_plain(GateDecision, row.body.decision)
             what = f"{decision.outcome}, because {decision.why}"

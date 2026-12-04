@@ -33,9 +33,37 @@ cache_read = 200_000
 cache_write = 5_000_000
 output = 20_000_000
 
+# The model on this Mac, served on 127.0.0.1 by scripts/local_model.sh.
+# The bake-off chose it on 3 December 2026: llama.cpp b12835 with
+# Qwen3.6-35B-A3B at Q4_K_M, from lmstudio-community's GGUF files. The
+# weights are the file whose hash is below; the start script refuses others.
+[[models]]
+name = "local"
+adapter = "openai_chat"
+model = "local"
+base_url = "http://127.0.0.1:9931"
+window = 65_536
+max_output = 16_000
+tool_calls = true
+cache_hints = 0
+count_error_permille = 0
+concurrent_requests = 2
+weights_sha256 = "4ac6a06bce551257267f49ad2226f8671a22519ccc1a4dde9d5b433d1f2a410d"
+server = "llama.cpp b12835"
+server_dir = "~/lamplighter-models/llama.cpp-b12835"
+count = "llama_cpp"
+call_markers = ["<tool_call>", "<function="]
+
 # The rule table. The first route whose `when` holds is the run's, and the
 # last must hold always. Each route lists its models weakest first: a run
 # starts as low as it can and moves up only when the model struggles.
+# A private session's calls stay on this Mac. If no model here can take
+# one, the run stops and says so; it never moves to the frontier model.
+[[routes]]
+id = "private"
+when = "private"
+models = ["local"]
+
 [[routes]]
 id = "default"
 when = "always"
@@ -67,14 +95,20 @@ max_seconds = 1_200
 max_tokens = 4_000_000
 # The most the run may cost, in micro-dollars. 1_000_000 is $1.00.
 max_micro_dollars = 1_000_000
-# The most output tokens one model call may ask for. It must not be above
-# model.max_output.
+# The most output tokens one model call may ask for. Each call asks for this
+# or its model's own max_output, whichever is less, and this must not be
+# above the largest max_output of the models.
 model_max_output = 16_000
 # How long one model call may take with its retries: ten minutes.
 model_deadline_ms = 600_000
 model_retries = 2
 # How long a model call or a tool call that is being cut short gets to stop.
 cancel_bound_ms = 800
+# The share, in thousandths, of the steps and seconds a model below the top
+# of its ladder may use before the run moves up. A run moves up when its model
+# fails, and one that keeps working without finishing never fails, so without
+# a share the model above would never be tried. 1_000 turns the share off.
+ladder_share_permille = 500
 
 # The built-in tools. They work in one folder, and commands run in a sandbox
 # that may write only there and in the scratch folder.
@@ -146,7 +180,7 @@ action_class = "reversible_write"
 # folder, the scratch folder or the store, nor inside one, nor hold one.
 own_dir = "~/.config/lamplighter"
 # The most the prompt may hold, for any model. A model's own limit is this
-# or its window less run.model_max_output, whichever is smaller.
+# or its window less the output its calls ask for, whichever is smaller.
 max_prompt_tokens = 100_000
 # The share of the room, in thousandths, kept word for word after a
 # reduction: the recent part. The room is the limit less the front: the
@@ -154,13 +188,16 @@ max_prompt_tokens = 100_000
 keep_recent_permille = 250
 # After a reduction the estimate must be at most this share of the room.
 after_reduction_permille = 500
-# The most one tool result may take of the room, in thousandths. A longer
-# one is cut in the prompt, and the whole stays readable.
+# The most one tool result may take of the room, in thousandths. The results
+# of one reply share it, so many calls at once bring in no more than one: the
+# small ones whole, and the rest each cut to an even part of what they leave.
+# The whole of a cut result stays readable.
 result_permille = 250
 # The most your older messages may take of the room in the pinned part.
 pinned_user_permille = 125
 # The most a summary may be, in tokens. It is also cut to an eighth of the
-# room, and to run.model_max_output.
+# room. The summary call asks for that length in words, and is given the
+# output a step of its model gets, since its reasoning counts too.
 summary_max_output = 8_000
 # The fewest bytes a token is taken to cover, for text whose count is not
 # known yet. Anthropic puts its tokenizer at about 2.5 characters a token,
@@ -178,6 +215,45 @@ enabled = true
 max_index_tokens = 2_000
 recall_max = 10
 max_per_run = 10
+
+# The browser. Only a reader sub-run has it, and it runs in a container
+# whose only way out is the guard. Docker Desktop must be running for a
+# reader's browser to start.
+[browser]
+# The images, by digest. `lamplighter browser pull` fetches them.
+image = "mcr.microsoft.com/playwright/mcp@sha256:2dfc17e08e8db54678ec965ce9ffb4100be0aa68135774d761bac9035ceb6668"
+guard_image = "python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3"
+# The most characters of one browser result, from 2,000 to 30,000 and never
+# more than [tools] output_cap_chars. A longer page is given in parts, and
+# browser_look with a part number gives the next one.
+result_cap_chars = 20_000
+# How long a page may take to load, in seconds, from 5 to 120.
+page_seconds = 30
+# How long one click or one typing may take, in milliseconds, from 500 to 30000.
+action_ms = 5_000
+# The most minutes one browser container lives, from 5 to 720.
+life_minutes = 60
+# The most megabytes the guard passes for one browser, both ways, from 10 to 2000.
+net_cap_mb = 200
+# The most times one reader's browser is started again, from 0 to 5.
+# A start that failed counts as well.
+restarts = 2
+# Chromium's own sandbox inside the container. Set false only if Chromium's
+# sandbox is found not to work inside Docker on this Mac.
+chromium_sandbox = true
+# Where the Docker and Node programs are on this Mac. Not part of the config record.
+docker = "/usr/local/bin/docker"
+node = "/opt/homebrew/bin/node"
+# IPv4 ranges the guard refuses although they are public, such as a VPN's
+# inside ranges or this home's own public address. Not part of the config record.
+refused_networks = []
+
+# A site: a name, the origins a reader with this site may reach, and
+# whether you sign in to it by hand. A reader without a site reaches the
+# public web and holds no sign-in. Example, made up:
+# [browser.sites.shop]
+# origins = ["https://shop.example", "https://cdn.shop.example"]
+# signed_in = true
 
 # Where spans go. Phoenix runs on this Mac: start it with scripts/phoenix/start.sh.
 [service]

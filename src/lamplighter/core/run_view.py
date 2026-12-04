@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 
+from lamplighter.core.attempts import Attempt, attempt_of, earlier_attempts
 from lamplighter.core.event_types import (
     APPROVAL_ANSWERED,
     APPROVAL_ASKED,
@@ -26,13 +27,16 @@ from lamplighter.core.event_types import (
     SESSION_STARTED,
     TOOL_INTENT,
     TOOL_RESULT,
+    WORKSPACE_MARKED,
+    WORKSPACE_SAVED,
 )
 from lamplighter.core.harness_texts import without_repeat_warning
-from lamplighter.core.model_choice import Signal
+from lamplighter.core.model_choice import LastChoice, Signal
 from lamplighter.core.reductions import forced_compaction, summary_of
 from lamplighter.core.reply import Reply
-from lamplighter.core.reply_shape import is_whole, tool_calls
+from lamplighter.core.reply_shape import is_cut, is_whole, tool_calls
 from lamplighter.core.route_signals import standing_signal
+from lamplighter.core.run_spec import CLAIMS_REF
 from lamplighter.core.screen_pending import UnscreenedResult, unscreened_results
 from lamplighter.core.session_privacy import session_is_private
 from lamplighter.core.taint import holds_outside_text
@@ -43,12 +47,17 @@ from lamplighter.ports import (
     RUN_END,
     RUN_STARTED,
     USER_MESSAGE,
+    WAKE_CHECKED,
+    BlobHandle,
+    ChangedFile,
+    CheckRef,
     CheckVerdict,
     CodeReason,
     Event,
     Failure,
     JsonObject,
     Stamp,
+    TestsOnTree,
     ToolCallPart,
     Usage,
     from_stored,
@@ -62,9 +71,11 @@ type RunReason = Literal["done", "limit", "cancelled", "failed"]
 type MessageKind = Literal["reply", "notice"]
 
 type Answer = Literal["yes", "no"]
+type WorkspaceMark = Literal["tainted", "private"]
 
 _REASONS: tuple[RunReason, ...] = ("done", "limit", "cancelled", "failed")
 _KINDS: tuple[MessageKind, ...] = ("reply", "notice")
+_MARKS: tuple[WorkspaceMark, ...] = ("tainted", "private")
 _ANSWERS: tuple[Answer, ...] = ("yes", "no")
 _CLOSINGS = (APPROVAL_ANSWERED, APPROVAL_EXPIRED, APPROVAL_SUPERSEDED)
 _CODE_REASONS = ("cannot_undo", "outside_text", "standing_change")
@@ -193,12 +204,16 @@ class RouteFact:
 
     `position` is the model's place on the route's ladder as the settings
     write it, and `seq` the sequence number of the `route_decided` event.
+    `step` and `used_ms` are the run's steps and milliseconds when the
+    choice was made, so what the model has used since can be told.
     """
 
     route_id: str
     model: str
     position: int
     seq: int
+    step: int
+    used_ms: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -210,6 +225,7 @@ class Ending:
     kind: MessageKind
     run_reason: RunReason
     run_detail: str
+    held: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -231,6 +247,31 @@ type ContextFailure = FailedCompaction | ContextTooLarge
 
 
 @dataclass(frozen=True, slots=True)
+class SavedCopy:
+    """The newest save of the open run's copy, as its footer line and a
+    question tell it.
+
+    `commit` and `tree` are the snapshot's ids. `files` are the first
+    changed paths the save lists, and `file_count` counts them all. `diff`
+    holds the diff's text, or is None when there is none. `problem` says
+    why the copy's tree was refused, and `failed` why no save could be
+    made. With either there is no snapshot: `commit` and `tree` are None,
+    there are no files and the counts are 0.
+    """
+
+    workspace_id: str
+    commit: str | None
+    tree: str | None
+    files: tuple[ChangedFile, ...]
+    file_count: int
+    added: int
+    removed: int
+    diff: BlobHandle | None
+    problem: str | None
+    failed: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class RunView:
     """What the session's events say about its open run, and nothing else.
 
@@ -246,11 +287,17 @@ class RunView:
     run is not held to it. With none, it is
     the prompt plus the output of the session's last reply whose counts
     split the prompt. The estimate is on the safe side, so it may be above
-    the next prompt's true count. It is None when neither is saved. `route`
+    the next prompt's true count. It is None when neither is saved. A
+    repair run reads only its own events for it, since its model is shown
+    nothing of the attempt before it, and every other run reads none of a
+    repair's, since a repair's requests held only its own run. After a
+    repair it may then be below the next prompt, by the repair's own
+    events, and the context step measures the prompt itself. `route`
     is the run's last choice, and `signal` the one standing since it.
-    `bad_streak` and the repeat rule count only what came after that
-    choice, so a model the run has just moved to starts with the chances
-    the first one had.
+    `bad_streak`, `cut_streak` and the repeat rule count only what came
+    after that choice, so a model the run has just moved to starts with the
+    chances the first one had. `cut_streak` counts the newest replies in a
+    row that stopped at the output limit with no tool call.
 
     A summary call counts as a step, and its reply's time, tokens and cost
     are used as a step's are. `context_failure` is the run's newest event
@@ -261,48 +308,81 @@ class RunView:
     seq of the run's newest `compaction`, or 0.
 
     `tainted` says a tool result or a message of the session, in any run,
-    holds text you did not type, such as a forwarded message, and
-    `tainted_from` is the seq of the first such event, or None.
+    holds text you did not type, such as a forwarded message, or a run of
+    it started in a copy marked tainted, and `tainted_from` is the seq of
+    the first such event, or None. `workspace_marks` are the marks the
+    session's `workspace_marked` events put on its copy. `tests` is the
+    newest tests result a tool result of the session holds, in any run.
     `your_words` are the seq and the text of each of your messages in the
-    session, oldest first. `stamp` is when the open run's first message was
-    sent and seen, for its reply. `open_requests` is the number of the
-    session's questions that no event has closed yet. `memory_snapshot` is
-    the text of the session's first `memory_snapshot`, in any run, or None
-    when it has none. `memory_count` is how many facts the open run has
-    proposed for memory. `verdict` is the open run's saved
+    session, oldest first. `memory_snapshot` is the text of the session's
+    first `memory_snapshot`, in any run, or None when it has none.
+    `memory_count` is how many facts the open run has proposed for memory.
+    `stamp` is when the open run's first message was sent and seen, for
+    its reply. `open_requests` is the number of the session's questions
+    that no event has closed yet. `check` is the check the open run saved
+    at its start, which judges it, and `verdict` its saved
     `check_verdict`, which a run has at most one of. `pending_undo` is the
     undo saved at your yes whose `effects_undone` is not saved yet.
     `unscreened` are the session's tainting results that no model has seen
     and the screen has not read, oldest first.
+    `had_run` says a run of the session has started, open or ended.
     `run_number` is the open run's place among the session's runs, counted
     from 1, as the footer and `undo` name it. `portable_config_id` is the
     stored config the open run started on, as its `run_started` saved it.
+
+    `wake_checks` are the ids of the job's messages whose wake test has
+    been run, so a test whose answer is saved is never run again.
+
+    `trigger` and `attempt` are what started the open run, as its
+    `run_started` saved them: a job's brief is attempt 0, and a repair of
+    it 1 or 2. `took_yours` says the run took a message of yours, which is
+    no job's brief. `first_attempt_config_id` is, for a repair, the config
+    id the job's first attempt saved, since a repair carries on that run
+    and never one under other settings. It is None for any other run.
+    `repaired_choice` is, for a repair, the last choice of a model of the
+    attempt it repairs, from which its own first choice moves up, or None
+    when that attempt made none. `earlier` are, for a repair, the chain's
+    attempts before it, oldest first, which its reply reports and its
+    footer covers. It is empty for any other run.
 
     `parent_session` is the session of the run whose call started this
     session, when it is a sub-run's child, and None otherwise.
     `sub_runs_started` is how many sub-runs the open run has started. The
     tokens and money of each child whose report is saved count in the open
     run's `used_tokens` and `used_micro_dollars`, so a parent's limits hold
-    over its children too.
+    over its children too. `copy_saved` says the open run has a
+    `workspace_saved` after its last result of a call that may have run,
+    and `saved_copy` is the open run's newest save, or None.
     """
 
     last_seq: int
     session_exists: bool
     event_ids: Mapping[str, int]
     parent_session: str | None = None
+    wake_checks: frozenset[str] = frozenset()
     session_private: bool = False
     tainted: bool = False
     tainted_from: int | None = None
+    workspace_marks: frozenset[WorkspaceMark] = frozenset()
+    tests: TestsOnTree | None = None
     your_words: tuple[tuple[int, str], ...] = ()
     open_requests: int = 0
     memory_snapshot: str | None = None
     session_size: int | None = None
     unscreened: tuple[UnscreenedResult, ...] = ()
+    had_run: bool = False
     pending_undo: PendingUndo | None = None
     run_id: str | None = None
     run_number: int = 0
     config_id: str | None = None
     portable_config_id: str | None = None
+    check: CheckRef = CLAIMS_REF
+    trigger: str = "message"
+    attempt: int = 0
+    took_yours: bool = False
+    repaired_choice: LastChoice | None = None
+    earlier: tuple[Attempt, ...] = ()
+    first_attempt_config_id: str | None = None
     step: int = 0
     used_ms: int = 0
     used_tokens: int = 0
@@ -310,6 +390,7 @@ class RunView:
     open_calls: tuple[OpenCall, ...] = ()
     last_reply: LastReply | None = None
     bad_streak: int = 0
+    cut_streak: int = 0
     calls: tuple[CallRecord, ...] = ()
     ending: Ending | None = None
     route: RouteFact | None = None
@@ -321,6 +402,8 @@ class RunView:
     verdict: CheckVerdict | None = None
     stamp: Stamp | None = None
     sub_runs_started: int = 0
+    copy_saved: bool = False
+    saved_copy: SavedCopy | None = None
 
 
 @dataclass
@@ -337,6 +420,7 @@ class _Tally:
     whole_at: str = ""
     whole: Reply | None = None
     bad_streak: int = 0
+    cut_streak: int = 0
     first_call: int = 0
     ending: Ending | None = None
     route: RouteFact | None = None
@@ -345,6 +429,8 @@ class _Tally:
     memory_count: int = 0
     verdict: CheckVerdict | None = None
     sub_runs_started: int = 0
+    copy_saved: bool = False
+    saved_copy: SavedCopy | None = None
 
 
 def view_of(events: Sequence[Event]) -> RunView | Failure:
@@ -373,13 +459,17 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
             session_exists=bool(events),
             event_ids={event.event_id: event.seq for event in events},
             parent_session=_parent_session(events),
+            wake_checks=_wake_checks(events),
             session_private=session_is_private(events),
             tainted=tainted_from is not None,
             tainted_from=tainted_from,
+            workspace_marks=_workspace_marks(events),
+            tests=_newest_tests(events),
             your_words=_your_words(events),
             open_requests=sum(not request.closed for request in requests.values()),
             memory_snapshot=_memory_snapshot(events),
-            session_size=_session_size(events, start),
+            session_size=_session_size(*_outside_repairs(events)),
+            had_run=any(event.type == RUN_STARTED for event in events),
             pending_undo=pending_undo(events),
             unscreened=unscreened_results(events),
         )
@@ -389,7 +479,18 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
         # No run starts after the open one, so every start counts up to it.
         number = sum(1 for event in events if event.type == RUN_STARTED)
         view = _run_view(base, run, forced_compaction(events), requests)
-        return dataclasses.replace(view, run_number=number)
+        if view.trigger != "repair":
+            return dataclasses.replace(view, run_number=number)
+        # A repair's model reads only its own run, so the attempt's requests
+        # say nothing of the size of the repair's.
+        return dataclasses.replace(
+            view,
+            run_number=number,
+            first_attempt_config_id=_first_attempt_config_id(events),
+            session_size=_session_size(run, 0),
+            repaired_choice=_repaired_choice(events, view.attempt - 1),
+            earlier=earlier_attempts(events, view.attempt),
+        )
     except ValueError:
         return Failure(
             kind="fatal",
@@ -397,6 +498,47 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
             message="An event of the session does not fit its type.",
             source=_SOURCE,
         )
+
+
+def _workspace_marks(events: Sequence[Event]) -> frozenset[WorkspaceMark]:
+    return frozenset(
+        _one_of(_MARKS, event, "mark")
+        for event in events
+        if event.type == WORKSPACE_MARKED
+    )
+
+
+def _newest_tests(events: Sequence[Event]) -> TestsOnTree | None:
+    # Read with no rule on its texts' lengths: the log's scrub of secrets
+    # can make a saved text longer, and the footer makes each one line.
+    for event in reversed(events):
+        if event.type == TOOL_RESULT and "tests" in event.payload:
+            return from_stored(TestsOnTree, event.payload["tests"])
+    return None
+
+
+def _wake_checks(events: Sequence[Event]) -> frozenset[str]:
+    found: set[str] = set()
+    for event in events:
+        if event.type == WAKE_CHECKED:
+            row_event = event.payload.get("row_event")
+            if not isinstance(row_event, str):
+                raise ValueError("a wake check names no message")
+            found.add(row_event)
+    return frozenset(found)
+
+
+def _outside_repairs(events: Sequence[Event]) -> tuple[list[Event], int | None]:
+    # A repair's requests were built from its own run alone, so they say
+    # nothing of the size of the whole log any other run is shown. Given
+    # with the open run's start among the events kept.
+    repairs = {
+        event.run_id
+        for event in events
+        if event.type == RUN_STARTED and event.payload.get("trigger") == "repair"
+    }
+    kept = [event for event in events if event.run_id not in repairs]
+    return kept, _open_run_start(kept)
 
 
 def _open_run_start(events: Sequence[Event]) -> int | None:
@@ -432,17 +574,25 @@ def _run_view(
         session_exists=base.session_exists,
         event_ids=base.event_ids,
         parent_session=base.parent_session,
+        wake_checks=base.wake_checks,
         session_private=base.session_private,
         tainted=base.tainted,
         tainted_from=base.tainted_from,
+        workspace_marks=base.workspace_marks,
+        tests=base.tests,
         your_words=base.your_words,
         open_requests=base.open_requests,
         memory_snapshot=base.memory_snapshot,
         session_size=base.session_size,
         unscreened=base.unscreened,
+        had_run=True,
         run_id=tally.run_id,
         config_id=tally.config_id,
         portable_config_id=portable if isinstance(portable, str) else None,
+        check=_check_of(first),
+        trigger=_text(first, "trigger"),
+        attempt=attempt_of(first),
+        took_yours=any(_is_yours(event) for event in run),
         step=tally.step,
         used_ms=tally.used_ms,
         used_tokens=tally.used_tokens,
@@ -450,6 +600,7 @@ def _run_view(
         open_calls=_open_calls(tally, calls, intents, requests),
         last_reply=tally.last_reply,
         bad_streak=tally.bad_streak,
+        cut_streak=tally.cut_streak,
         calls=tuple(calls),
         ending=tally.ending,
         route=tally.route,
@@ -461,7 +612,54 @@ def _run_view(
         verdict=tally.verdict,
         stamp=_stamp_of(run),
         sub_runs_started=tally.sub_runs_started,
+        copy_saved=tally.copy_saved,
+        saved_copy=tally.saved_copy,
     )
+
+
+def _check_of(started: Event) -> CheckRef:
+    # Every `run_started` read holds its check, by the upcaster for older
+    # ones, so one without is a bug.
+    found = started.payload.get("check")
+    if not isinstance(found, dict):
+        raise ValueError("a run_started holds no check")
+    name, hashed = found.get("name"), found.get("hash")
+    if not isinstance(name, str) or not isinstance(hashed, str):
+        raise ValueError("a run_started holds a check that is not a name and a hash")
+    return CheckRef(name, hashed)
+
+
+def _repaired_choice(events: Sequence[Event], attempt: int) -> LastChoice | None:
+    # The attempt a repair repairs is the run of the job's chain one before
+    # it. A run of yours in the session has attempt 0 too, but is no job's.
+    runs = {
+        event.run_id
+        for event in events
+        if event.type == RUN_STARTED
+        and event.payload.get("trigger") in ("job", "repair")
+        and attempt_of(event) == attempt
+    }
+    found: LastChoice | None = None
+    for event in events:
+        if event.type == ROUTE_DECIDED and event.run_id in runs:
+            found = LastChoice(_text(event, "route_id"), _whole(event, "position"))
+    return found
+
+
+def _first_attempt_config_id(events: Sequence[Event]) -> str:
+    # A repair's row is put only after the job's first attempt ended, so a
+    # repair with none before it is a broken log.
+    for event in events:
+        if event.type == RUN_STARTED and event.payload.get("trigger") == "job":
+            found = event.payload.get("config_id")
+            if isinstance(found, str):
+                return found
+    raise ValueError("a repair runs in a session with no first attempt")
+
+
+def _is_yours(event: Event) -> bool:
+    # A message of the run that is no job's brief came from you.
+    return event.type == USER_MESSAGE and event.payload.get("job_id") is None
 
 
 def _stamp_of(run: Sequence[Event]) -> Stamp | None:
@@ -513,15 +711,24 @@ def _count(
         if place is not None:
             intents.setdefault(place, []).append(_saved_intent(event))
     elif event.type == TOOL_RESULT:
-        tally.used_ms += event.duration_ms or 0
-        _count_child(tally, event)
-        place = _unanswered(tally, calls, _text(event, "call_id"))
-        if place is not None:
-            calls[place] = dataclasses.replace(
-                calls[place], result=without_repeat_warning(_text(event, "text"))
-            )
+        _count_result(tally, calls, event)
     else:
         _count_mark(tally, event)
+
+
+def _count_result(tally: _Tally, calls: list[CallRecord], event: Event) -> None:
+    tally.used_ms += event.duration_ms or 0
+    # A result of a call that was not run is only ever written for a call
+    # that never started, so it changed nothing. The end batch writes one
+    # for each open call, after the save, which needs no second save.
+    if event.payload.get("harness") != "not_run":
+        tally.copy_saved = False
+    _count_child(tally, event)
+    place = _unanswered(tally, calls, _text(event, "call_id"))
+    if place is not None:
+        calls[place] = dataclasses.replace(
+            calls[place], result=without_repeat_warning(_text(event, "text"))
+        )
 
 
 def _count_child(tally: _Tally, event: Event) -> None:
@@ -540,16 +747,20 @@ def _count_child(tally: _Tally, event: Event) -> None:
 
 def _count_mark(tally: _Tally, event: Event) -> None:
     # The events that mark where the run is: its choice, its verdict, its
-    # ending, how many facts it has proposed for memory, and the time its
-    # screening took, which the first event of each batch carries.
+    # ending, how many facts it has proposed for memory, its copy's save,
+    # and the time its screening took, which the first event of each batch
+    # carries.
     if event.type == ROUTE_DECIDED:
         tally.route = RouteFact(
             route_id=_text(event, "route_id"),
             model=_text(event, "model"),
             position=_whole(event, "position"),
             seq=event.seq,
+            step=tally.step,
+            used_ms=tally.used_ms,
         )
         tally.bad_streak = 0
+        tally.cut_streak = 0
     elif event.type == CHECK_VERDICT:
         # Every run carries exactly one verdict, so a second is a broken log.
         if tally.verdict is not None:
@@ -565,11 +776,15 @@ def _count_mark(tally: _Tally, event: Event) -> None:
             kind=_one_of(_KINDS, event, "kind"),
             run_reason=_one_of(_REASONS, event, "run_reason"),
             run_detail=_text(event, "run_detail"),
+            held=event.payload.get("held") is True,
         )
     elif event.type == MEMORY_CANDIDATE:
         tally.memory_count += 1
     elif event.type == SCREEN_RESULT:
         tally.used_ms += event.duration_ms or 0
+    elif event.type == WORKSPACE_SAVED:
+        tally.copy_saved = True
+        tally.saved_copy = _saved_copy(event)
 
 
 def _count_reply(
@@ -581,6 +796,7 @@ def _count_reply(
     reply = from_stored(Reply, event.payload)
     _count_use(tally, event, reply)
     tally.last_reply = LastReply(reply=reply, event_id=event.event_id, seq=event.seq)
+    tally.cut_streak = tally.cut_streak + 1 if is_cut(reply) else 0
     if not is_whole(reply):
         tally.bad_streak += 1
         return
@@ -766,6 +982,35 @@ def _tokens(usage: Usage | None) -> int:
         return 0
     counts = (usage.input_uncached, usage.cache_read, usage.cache_write, usage.output)
     return sum(count or 0 for count in counts)
+
+
+def _saved_copy(event: Event) -> SavedCopy:
+    files = event.payload.get("files")
+    if not isinstance(files, list):
+        raise ValueError(f"{event.type} has no list of files")
+    diff = event.payload.get("diff")
+    return SavedCopy(
+        workspace_id=_text(event, "workspace_id"),
+        commit=_text_or_none(event, "commit"),
+        tree=_text_or_none(event, "tree"),
+        files=tuple(from_stored(ChangedFile, file) for file in files),
+        file_count=_whole(event, "file_count"),
+        added=_whole(event, "added"),
+        removed=_whole(event, "removed"),
+        diff=None if diff is None else from_stored(BlobHandle, diff),
+        problem=_text_or_none(event, "problem"),
+        failed=_text_or_none(event, "failed"),
+    )
+
+
+def _text_or_none(event: Event, name: str) -> str | None:
+    # A missing field is a broken log: only null says there is none.
+    if name not in event.payload:
+        raise ValueError(f"{event.type} has no field {name}")
+    value = event.payload[name]
+    if value is not None and not isinstance(value, str):
+        raise ValueError(f"{event.type} has a field {name} that is not text")
+    return value
 
 
 def _text(event: Event, name: str) -> str:

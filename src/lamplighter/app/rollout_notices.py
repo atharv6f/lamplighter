@@ -4,6 +4,7 @@ from datetime import datetime
 from fractions import Fraction
 from typing import Literal
 
+from lamplighter.app.config import Instance, command_of
 from lamplighter.core import RolloutRule
 from lamplighter.ports import ReportStage, ReportWhy
 
@@ -28,26 +29,27 @@ def share_notice(candidate: str, share_permille: int) -> str:
     )
 
 
-def code_changed_notice(candidate: str) -> str:
+def code_changed_notice(candidate: str, instance: Instance) -> str:
     """Tell you a candidate was taken off your jobs because the code changed."""
     shown = candidate[:SHOWN]
     return (
         f"Candidate {shown} was taken off your jobs: the code changed since its"
-        f" gate. Nothing else changed. lamplighter loop try {shown} runs the gate"
-        " on the new code."
+        f" gate. Nothing else changed. {command_of(instance)} loop try {shown}"
+        " runs the gate on the new code."
     )
 
 
-def ready_notice(candidate: str) -> str:
+def ready_notice(candidate: str, instance: Instance) -> str:
     """Tell you a candidate's share report is within limits, for you to promote."""
     shown = candidate[:SHOWN]
+    command = command_of(instance)
     return (
-        f"Candidate {shown} is ready. At the Mac: lamplighter loop show {shown},"
-        f" then lamplighter loop promote {shown}."
+        f"Candidate {shown} is ready. At the Mac: {command} loop show {shown},"
+        f" then {command} loop promote {shown}."
     )
 
 
-def wait_notice(candidate: str, promote_after: datetime) -> str:
+def wait_notice(candidate: str, promote_after: datetime, instance: Instance) -> str:
     """Tell you when the wait will promote a candidate, unless you withdraw it.
 
     `promote_after` is in your zone.
@@ -55,7 +57,7 @@ def wait_notice(candidate: str, promote_after: datetime) -> str:
     return (
         f"Candidate {candidate[:SHOWN]} will be promoted at"
         f" {promote_after:%H:%M} on {promote_after:%Y-%m-%d} unless you type"
-        " lamplighter loop withdraw at the Mac."
+        f" {command_of(instance)} loop withdraw at the Mac."
     )
 
 

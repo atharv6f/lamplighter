@@ -4,7 +4,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
-from lamplighter.core.prompt_limit import prompt_limit
+from lamplighter.core.prompt_limit import own_output, prompt_limit
 from lamplighter.core.route_table import Route
 from lamplighter.ports import ModelProfile
 
@@ -15,6 +15,8 @@ type Signal = Literal[
     "refused",
     "model_failed",
     "too_large",
+    "check_failed",
+    "share_used",
 ]
 type ChoiceReason = Literal["start", "skipped"] | Signal
 
@@ -24,9 +26,10 @@ class ModelCall:
     """What the next call of a run needs from a model.
 
     `size` is the session's last known prompt size in tokens, on the safe
-    side, or None in a new session. `max_output` is the most output the run
-    asks for in one call, and `max_prompt_tokens` the cap on every model's
-    limit. A model fits when its limit holds `size`.
+    side, or None in a new session. `max_output` is the run's cap on one
+    call's output, which each model takes down to its own most, and
+    `max_prompt_tokens` the cap on every model's limit. A model fits when
+    its limit holds `size`.
     """
 
     private: bool
@@ -61,13 +64,25 @@ class Choice:
 
 
 @dataclass(frozen=True, slots=True)
+class LastChoice:
+    """Where a run's last choice was: its route, and its place on that ladder."""
+
+    route_id: str
+    position: int
+
+
+@dataclass(frozen=True, slots=True)
 class Keep:
     """Use the model of the last choice, and write nothing."""
 
 
 @dataclass(frozen=True, slots=True)
 class NoModel:
-    """No model the rules allow is up. `ladder` holds the names left after the veto."""
+    """No model the rules allow is up.
+
+    `ladder` holds the names left after the veto, or for a repair the names
+    it may take, so the notice names only models that were asked.
+    """
 
     route_id: str
     ladder: tuple[str, ...]
@@ -112,15 +127,7 @@ def choose(
     route = route_for(routes, call.private)
     ladder = allowed(route, models, call.private)
     if state.position is None:
-        up = [(place, name) for place, name in ladder if state.health.get(name, True)]
-        fitting = [
-            entry for entry in up if _fits(models[entry[1]], entry[1], call, state)
-        ]
-        if not up:
-            return NoModel(route.id, tuple(name for _, name in ladder))
-        place, name = (fitting or up)[0]
-        reason = "start" if place == ladder[0][0] else "skipped"
-        return Choice(route.id, name, place, reason)
+        return _start(route, ladder, models, call, state)
     if state.signal is None:
         return Keep()
     current = models[route.models[state.position]].window
@@ -131,6 +138,52 @@ def choose(
             continue
         return Choice(route.id, name, place, state.signal)
     return Keep()
+
+
+def choose_repair(
+    routes: Sequence[Route],
+    models: Mapping[str, ModelProfile],
+    call: ModelCall,
+    repaired: LastChoice | None,
+    health: Mapping[str, bool],
+) -> Choice | NoModel:
+    """Give a repair run's first model: one up from the attempt it repairs.
+
+    `repaired` is the last choice of that attempt. On the same route as
+    now, the repair takes the first name above it that fits, or else the
+    name at its place when the veto left it and it fits, with the reason
+    `check_failed`, and with neither no model. So a repair at the top
+    keeps its model, and never names one the veto struck. On another
+    route, or with no choice to start from, it starts as any run does.
+    """
+    route = route_for(routes, call.private)
+    ladder = allowed(route, models, call.private)
+    fresh = RouteState(None, None, health)
+    if repaired is None or repaired.route_id != route.id:
+        return _start(route, ladder, models, call, fresh)
+    above = [entry for entry in ladder if entry[0] > repaired.position]
+    same = [entry for entry in ladder if entry[0] == repaired.position]
+    for place, name in (*above, *same):
+        if _fits(models[name], name, call, fresh):
+            return Choice(route.id, name, place, "check_failed")
+    # A name below the attempt's may be up, but a repair never moves down.
+    return NoModel(route.id, tuple(name for _, name in (*same, *above)))
+
+
+def _start(
+    route: Route,
+    ladder: Sequence[tuple[int, str]],
+    models: Mapping[str, ModelProfile],
+    call: ModelCall,
+    state: RouteState,
+) -> Choice | NoModel:
+    up = [(place, name) for place, name in ladder if state.health.get(name, True)]
+    fitting = [entry for entry in up if _fits(models[entry[1]], entry[1], call, state)]
+    if not up:
+        return NoModel(route.id, tuple(name for _, name in ladder))
+    place, name = (fitting or up)[0]
+    reason = "start" if place == ladder[0][0] else "skipped"
+    return Choice(route.id, name, place, reason)
 
 
 def has_model_above(
@@ -148,5 +201,6 @@ def has_model_above(
 
 
 def _fits(profile: ModelProfile, name: str, call: ModelCall, state: RouteState) -> bool:
-    limit = prompt_limit(profile.window, call.max_output, call.max_prompt_tokens)
+    output = own_output(profile, call.max_output)
+    limit = prompt_limit(profile.window, output, call.max_prompt_tokens)
     return state.health.get(name, True) and limit >= (call.size or 0)

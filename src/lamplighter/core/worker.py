@@ -1,4 +1,4 @@
-"""The service's one worker: carries on one ready session at a time, chats first."""
+"""A worker of the service: one ready session of its lane at a time, chats first."""
 
 import asyncio
 import logging
@@ -8,7 +8,16 @@ from zoneinfo import ZoneInfo
 
 from lamplighter.core.approval_step import Waiting
 from lamplighter.core.chat_session import Wake
+from lamplighter.core.coding_start import (
+    CodingParts,
+    CodingStarts,
+    CodingTurn,
+    HeldBack,
+    NoCoding,
+)
 from lamplighter.core.job_sessions import JobSessions
+from lamplighter.core.next_move import is_stop
+from lamplighter.core.not_taken import late_notice
 from lamplighter.core.open_questions import OpenQuestions
 from lamplighter.core.progress_text import finished_line, open_run_id, working_line
 from lamplighter.core.recovery import unfinished_work
@@ -22,7 +31,9 @@ from lamplighter.core.run_turn import run_turn
 from lamplighter.core.run_view import view_of
 from lamplighter.core.sender import Sender
 from lamplighter.core.session_channels import SessionChannels
+from lamplighter.core.session_lanes import Lane, SessionLanes
 from lamplighter.core.session_privacy import session_is_private
+from lamplighter.core.session_roots import SessionRoots
 from lamplighter.core.worker_queue import (
     SHADOW,
     UNDO,
@@ -37,6 +48,7 @@ from lamplighter.ports import (
     Event,
     Failure,
     Inbound,
+    InboxEntry,
     OccurrenceRow,
     job_session_id,
     utc_text,
@@ -64,7 +76,10 @@ class WorkerParts:
     start. A job's session has `settled(row)` called after each of its
     turns.
     `pick` gives the channel to show a session's progress through, as the
-    sender's does. `zone` is the one your times are shown in.
+    sender's does. `zone` is the one your times are shown in. `coding` is
+    what a coding session's runs are built with, or why no copy can be
+    made. `lane` is the lane whose sessions this worker carries on, as
+    `lanes`, which every worker shares, tells each session's.
     """
 
     deps: Deps
@@ -82,6 +97,9 @@ class WorkerParts:
     sender: Sender
     pick: Callable[[str, str], Channel | None]
     zone: ZoneInfo
+    coding: CodingParts | NoCoding
+    lane: Lane
+    lanes: SessionLanes
 
 
 class Worker:
@@ -89,9 +107,13 @@ class Worker:
 
     Callers can rely on this:
 
-    - One session is carried on at a time, and the next is picked by the
-      queue's rules each time, from the inbox as it is then.
-    - A session with a message waiting is ready, even a parked one.
+    - It carries on only the sessions of its lane, as `lanes` tells them
+      at each pick, and a child's work in its root's lane. A session the
+      other lane is carrying on is never picked. One session is carried on
+      at a time, and the next is picked by the queue's rules each time,
+      from the inbox as it is then.
+    - A session with a message waiting is ready, even a parked one, but
+      for a coding session held back as below.
     - A run that waits for your answer parks its session until the
       question closes or a message comes, and its question is put in the
       map of open questions. A question this process has not shown is
@@ -100,12 +122,21 @@ class Worker:
       the next pick, so its run ends then and not when its question closes.
     - A session whose undo a kill cut off is carried on before any other,
       so its undo is finished first.
+    - A coding session's turn runs in its copy. One whose copy cannot be
+      had now is held back, and one whose copy cannot be had at all is
+      closed, as `CodingStarts` says.
+    - A sub-run's child is never carried on by itself: its rows and its
+      open run make its root ready, whose pass carries it. A root that
+      waits on its child's question is woken only by a row for that child
+      or a stop, so a message to it waits for the child without the root
+      being carried on again and again. A child's row that is left when
+      its root's turn is over answers nothing, and is used up.
     - A shadow session is carried on after every other, and never before
       its job's session has started. It shows no progress
       and settles nothing, and your /stop on its job's channel reaches it.
       One whose rollout left the shadow stage before it started has its
       brief used up, with no run.
-    - `between_turns` runs its work while no session is carried on.
+    - `between_turns` runs its work while no session of its lane is carried on.
     - The sender is woken after every turn.
     - A `Failure` from a store, or from choosing a turn's config, ends `run`
       and is returned.
@@ -123,18 +154,26 @@ class Worker:
         self._due: dict[str, str] = {}
         # The sessions found at the start with an undo not finished.
         self._undoing: set[str] = set()
+        # The child whose question each parked root waits on.
+        self._child_asking: dict[str, str] = {}
+        self._roots = SessionRoots(parts.deps.log)
         # The occurrence each shadow session seen rehearses, by session.
         self._rehearsing: dict[str, str] = {}
         # The stored config of each parked session's run, by session.
         self._parked_configs: dict[str, str] = {}
         # Held for each turn, and by work that must not run during one.
         self._turn = asyncio.Lock()
+        self._coding = CodingStarts(parts.coding, parts.ready)
         self.wake = Wake()
 
     def working_session(self, channel: str) -> str | None:
         """Give the session being carried on, when its messages are of `channel`."""
         working = self._parts.ready.working
         return working if self._working_channel == channel else None
+
+    def holders(self) -> dict[str, str]:
+        """Give each copy an open run of this lane holds, with that run's session."""
+        return self._coding.holders()
 
     async def mark_unfinished(self) -> Failure | None:
         """Make ready each session with a run or undo open, or an effect unsettled."""
@@ -143,25 +182,63 @@ class Worker:
             return work
         now = utc_text(self._parts.deps.clock.now())
         for open_ in work.sessions:
-            session_id = open_.session.session_id
-            # A job's brief is no longer pending, so its due time is read
-            # from its row, which places it after every other session.
-            job = await self._parts.jobs.row_of(session_id)
-            if isinstance(job, Failure):
-                return job
-            if job is not None:
-                self._due[session_id] = job.due_at
-            rehearsed = await self._rehearsed(session_id)
-            if isinstance(rehearsed, Failure):
-                return rehearsed
-            undoing = await self._undo_pending(session_id)
-            if isinstance(undoing, Failure):
-                return undoing
-            if undoing:
-                self._undoing.add(session_id)
-            self._parts.ready.mark_ready(session_id, now)
+            failed = await self._mark_open(open_.session.session_id, now)
+            if failed is not None:
+                return failed
         for effect in work.other_effects:
-            self._parts.ready.mark_ready(effect.action.session_id, now)
+            root = await self._roots.root_of(effect.action.session_id)
+            if isinstance(root, Failure):
+                return root
+            mine = await self._is_mine(root, ())
+            if isinstance(mine, Failure):
+                return mine
+            if mine:
+                self._parts.ready.mark_ready(root, now)
+        return None
+
+    async def _mark_open(self, session_id: str, now: str) -> Failure | None:
+        # Makes ready a session with a run or an undo open, or its root.
+        root = await self._roots.root_of(session_id)
+        if isinstance(root, Failure):
+            return root
+        mine = await self._is_mine(root, ())
+        if isinstance(mine, Failure):
+            return mine
+        if not mine:
+            return None
+        if root != session_id:
+            # A child's open run is carried by its root's pass, and the
+            # root has its own run open, which places it.
+            self._parts.ready.mark_ready(root, now)
+            return None
+        noted = await self._note_open_root(session_id)
+        if noted is None:
+            self._parts.ready.mark_ready(session_id, now)
+        return noted
+
+    async def _note_open_root(self, session_id: str) -> Failure | None:
+        # What a root with a run or an undo open needs known after a restart.
+        # A job's brief is no longer pending, so its due time is read from
+        # its row, which places it after every other session.
+        job = await self._parts.jobs.row_of(session_id)
+        if isinstance(job, Failure):
+            return job
+        if job is not None:
+            self._due[session_id] = job.due_at
+        events = await self._parts.deps.log.read(session_id, 0)
+        if isinstance(events, Failure):
+            return events
+        # A shadow session's first message names the occurrence it
+        # rehearses, so it is known again after a restart.
+        key = rehearsed_key(events)
+        if key is not None:
+            self._rehearsing[session_id] = key
+        undoing = _undo_pending(events)
+        if isinstance(undoing, Failure):
+            return undoing
+        if undoing:
+            self._undoing.add(session_id)
+        self._coding.note_open(session_id, events)
         return None
 
     async def between_turns[T](self, work: Callable[[], Awaitable[T]]) -> T:
@@ -169,28 +246,8 @@ class Worker:
         async with self._turn:
             return await work()
 
-    async def _rehearsed(self, session_id: str) -> None | Failure:
-        # A shadow session's first message names the occurrence it
-        # rehearses, so it is known again after a restart.
-        events = await self._parts.deps.log.read(session_id, 0)
-        if isinstance(events, Failure):
-            return events
-        key = rehearsed_key(events)
-        if key is not None:
-            self._rehearsing[session_id] = key
-        return None
-
-    async def _undo_pending(self, session_id: str) -> bool | Failure:
-        events = await self._parts.deps.log.read(session_id, 0)
-        if isinstance(events, Failure):
-            return events
-        view = view_of(events)
-        if isinstance(view, Failure):
-            return view
-        return view.pending_undo is not None
-
     async def run(self) -> Failure:
-        """Carry sessions on, one at a time, until a store fails."""
+        """Carry its lane's sessions on, one at a time, until a store fails."""
         clock = self._parts.deps.clock
         while True:
             self.wake.clear()
@@ -201,12 +258,16 @@ class Worker:
                 if not self.wake.raised:
                     await self.wake.wait_at_most(LOOK_S, clock)
                 continue
-            async with self._turn:
-                failed = await self._carry_on(*picked)
+            session_id, entries = picked
+            try:
+                async with self._turn:
+                    failed = await self._carry_on(session_id, entries)
+            finally:
+                self._parts.lanes.release(session_id)
             if failed is not None:
                 return failed
 
-    async def _pick(self) -> tuple[str, Sequence[Inbound]] | None | Failure:
+    async def _pick(self) -> tuple[str, Sequence[InboxEntry]] | None | Failure:
         ready = self._parts.ready
         now = utc_text(self._parts.deps.clock.now())
         ready.wake_parked(now)
@@ -216,29 +277,95 @@ class Worker:
         pending = await self._parts.deps.inbox.pending()
         if isinstance(pending, Failure):
             return pending
-        rows: dict[str, list[Inbound]] = {}
-        for entry in pending:
-            session_id = entry.inbound.conversation
-            rows.setdefault(session_id, []).append(entry.inbound)
-            if entry.inbound.channel == JOBS_CHANNEL:
-                # A brief is sent at its occurrence's due time.
-                self._due[session_id] = entry.inbound.sent_at
-            elif entry.inbound.channel == SHADOW_CHANNEL:
-                self._rehearsing[session_id] = entry.inbound.native_id
-            # A pending row is work for its session, even a parked one.
-            ready.mark_ready(session_id, now)
+        rows = await self._lane_rows(pending)
+        if isinstance(rows, Failure):
+            return rows
+        for session_id, waiting in rows.items():
+            # A pending row is work for its session, even a parked one, but
+            # for one that waits on its child, and for a coding session that
+            # cannot have its copy yet.
+            wakes = any(self._wakes(session_id, row.inbound) for row in waiting)
+            if wakes and not self._coding.holds_back(
+                session_id, _own(session_id, waiting)
+            ):
+                ready.mark_ready(session_id, now)
         held = await self._hold_early_rehearsals(rows)
         if held is not None:
             return held
-        found = ready.next_session(
-            lambda session_id, ready_at: self._place(
-                session_id, rows.get(session_id, ()), ready_at
+        found = await self._next_of_lane(rows)
+        if isinstance(found, Failure) or found is None:
+            return found
+        return found, rows.get(found, ())
+
+    async def _lane_rows(
+        self, pending: Sequence[InboxEntry]
+    ) -> dict[str, list[InboxEntry]] | Failure:
+        # The pending rows of this lane's roots, by root, oldest first. A
+        # child's row is its root's.
+        by_root: dict[str, list[InboxEntry]] = {}
+        for entry in pending:
+            root = await self._roots.root_of_row(entry.inbound)
+            if isinstance(root, Failure):
+                return root
+            by_root.setdefault(root, []).append(entry)
+        rows: dict[str, list[InboxEntry]] = {}
+        for root, entries in by_root.items():
+            mine = await self._is_mine(root, _own(root, entries))
+            if isinstance(mine, Failure):
+                return mine
+            if not mine:
+                continue
+            rows[root] = entries
+            for entry in entries:
+                if entry.inbound.channel == JOBS_CHANNEL:
+                    # A brief is sent at its occurrence's due time.
+                    self._due[root] = entry.inbound.sent_at
+                elif entry.inbound.channel == SHADOW_CHANNEL:
+                    self._rehearsing[root] = entry.inbound.native_id
+        return rows
+
+    async def _next_of_lane(
+        self, rows: Mapping[str, Sequence[InboxEntry]]
+    ) -> str | None | Failure:
+        # The ready session to carry on next, claimed for this lane. One
+        # made ready while its lane could not be told, and told since as the
+        # other lane's, is dropped: its rows make it ready in its own lane.
+        # One the other lane is carrying on is passed over and stays ready;
+        # it is picked within a look once that turn is over.
+        lanes = self._parts.lanes
+        while True:
+            found = self._parts.ready.next_session(
+                lambda session_id, ready_at: self._place(
+                    session_id,
+                    [row.inbound for row in rows.get(session_id, ())],
+                    ready_at,
+                ),
+                lanes.is_carried,
             )
-        )
-        return None if found is None else (found, rows.get(found, ()))
+            if found is None:
+                return None
+            # Claimed before the read below, so the other lane cannot take
+            # it meanwhile. Its rows, if any, were read above, which keeps
+            # its lane once told, so no rows are needed to tell it now.
+            lanes.claim(found)
+            mine = await self._is_mine(found, ())
+            if mine is True:
+                return found
+            lanes.release(found)
+            if isinstance(mine, Failure):
+                return mine
+            self._parts.ready.drop(found)
+
+    async def _is_mine(self, root: str, rows: Sequence[InboxEntry]) -> bool | Failure:
+        lane = await self._parts.lanes.lane(root, rows)
+        return lane if isinstance(lane, Failure) else lane == self._parts.lane
+
+    def _wakes(self, root: str, inbound: Inbound) -> bool:
+        child = self._child_asking.get(root)
+        return child is None or inbound.conversation == child or is_stop(inbound)
 
     async def _hold_early_rehearsals(
-        self, rows: Mapping[str, Sequence[Inbound]]
+        self, rows: Mapping[str, Sequence[InboxEntry]]
     ) -> Failure | None:
         # The tick puts a rehearsal's brief just before its job's, and a
         # kill can come between the two. A rehearsal waits until its job's
@@ -277,7 +404,7 @@ class Worker:
         return place_of(rows, self._due.get(session_id), ready_at)
 
     async def _carry_on(
-        self, session_id: str, rows: Sequence[Inbound]
+        self, session_id: str, entries: Sequence[InboxEntry]
     ) -> Failure | None:
         parts = self._parts
         events = await parts.deps.log.read(session_id, 0)
@@ -292,27 +419,67 @@ class Worker:
         job = await parts.jobs.row_of(session_id)
         if isinstance(job, Failure):
             return job
+        rows = [entry.inbound for entry in entries]
         private = session_is_private(events) or any(row.private for row in rows)
         turn = await parts.run_parts(events, job, private)
         if isinstance(turn, Failure):
             return turn
-        name = await self._channel_name(session_id, rows)
-        if isinstance(name, Failure):
-            return name
-        progress = None if private else self._progress_channel(session_id, name)
-        turned = await self._turn_shown(
-            session_id, turn.spec, turn.deps, name, progress
+        coding = await self._coding.turn_of(
+            session_id,
+            events,
+            _own(session_id, entries),
+            turn.spec,
+            turn.deps,
+            turn.copies,
         )
-        if not isinstance(turned, Failure):
-            # A turn finishes a pending undo before anything else.
-            self._undoing.discard(session_id)
-        if isinstance(turned, TurnEnd):
-            # Its run is over, so its due time places nothing any more.
+        if isinstance(coding, Failure):
+            return coding
+        if isinstance(coding, HeldBack):
+            # A notice that the session cannot have its copy may be due.
+            parts.sender.wake.wake()
+            failed = None
+        elif isinstance(coding, TurnEnd):
+            # Its open run was ended with no turn in its copy.
+            self._coding.after_turn(session_id, coding)
             self._due.pop(session_id, None)
-        failed = await self._after(session_id, turned)
+            failed = await self._finish_shown(session_id, rows)
+            if failed is None:
+                failed = await self._after(session_id, coding)
+        else:
+            failed = await self._take_turn(
+                session_id, rows, turn.spec, turn.deps, coding
+            )
         if failed is not None or job is None:
             return failed
         return await parts.settled(job)
+
+    async def _take_turn(
+        self,
+        session_id: str,
+        rows: Sequence[Inbound],
+        spec: RunSpec,
+        deps: Deps,
+        coding: CodingTurn | None,
+    ) -> Failure | None:
+        # One turn of the session, in its copy when `coding` names one.
+        if coding is not None:
+            spec, deps = coding.spec, coding.deps
+        name = await self._channel_name(session_id, rows)
+        if isinstance(name, Failure):
+            return name
+        progress = None if spec.private else self._progress_channel(session_id, name)
+        turned = await self._turn_shown(session_id, spec, deps, name, progress)
+        if coding is not None:
+            await self._coding.end_processes(coding)
+        if not isinstance(turned, Failure):
+            # A turn finishes a pending undo before anything else.
+            self._undoing.discard(session_id)
+            self._coding.after_turn(session_id, turned)
+        if isinstance(turned, TurnEnd) or turned is None:
+            # Its run is over, or none was left to run, as when a wake test
+            # found nothing new: its due time places nothing any more.
+            self._due.pop(session_id, None)
+        return await self._after(session_id, turned)
 
     async def _rehearse(
         self, session_id: str, events: Sequence[Event], key: str
@@ -370,6 +537,22 @@ class Worker:
                 self._shown_runs[session_id] = showing.shown
         return turned
 
+    async def _finish_shown(
+        self, session_id: str, rows: Sequence[Inbound]
+    ) -> Failure | None:
+        # A run whose progress was shown, ended with no turn, shows its end
+        # as a turn that ends it would.
+        shown = self._shown_runs.pop(session_id, None)
+        if shown is None:
+            return None
+        name = await self._channel_name(session_id, rows)
+        if isinstance(name, Failure):
+            return name
+        progress = self._progress_channel(session_id, name)
+        if progress is not None:
+            await _Progress(session_id, progress, self._parts, shown).finish()
+        return None
+
     async def _channel_name(
         self, session_id: str, rows: Sequence[Inbound]
     ) -> str | None | Failure:
@@ -396,6 +579,11 @@ class Worker:
             _log.error("Session %s failed: %s", session_id[:8], turned.kind)
             return turned
         parts.sender.wake.wake()
+        asking = None if not isinstance(turned, Waiting) else turned.question.session_id
+        self._child_asking.pop(session_id, None)
+        used = await self._use_up_children_rows(session_id, asking)
+        if used is not None:
+            return used
         if isinstance(turned, Waiting):
             return await self._park(session_id, turned)
         parts.questions.remove(session_id)
@@ -404,9 +592,46 @@ class Worker:
         parts.ready.drop(session_id)
         return None
 
+    async def _use_up_children_rows(
+        self, root: str, asking: str | None
+    ) -> Failure | None:
+        # Once its root's turn is over, a child's row answers nothing, but
+        # the row of the child whose question is open may be its answer.
+        # Your answer is told so under the root before it is used up: a
+        # kill between the two puts the same notice again, which the
+        # outbox keeps once. A row from the parent is used up silently.
+        deps = self._parts.deps
+        pending = await deps.inbox.pending()
+        if isinstance(pending, Failure):
+            return pending
+        for entry in pending:
+            child = entry.inbound.conversation
+            if child in (root, asking):
+                continue
+            found = await self._roots.root_of_row(entry.inbound)
+            if isinstance(found, Failure):
+                return found
+            if found != root:
+                continue
+            events = await deps.log.read(child, 0)
+            if isinstance(events, Failure):
+                return events
+            notice = late_notice(root, entry.inbound, events)
+            told = None if notice is None else await deps.outbox.enqueue(notice)
+            if isinstance(told, Failure):
+                return told
+            seq = events[-1].seq if events else 0
+            marked = await deps.inbox.mark_routed(entry.inbox_id, child, seq)
+            if isinstance(marked, Failure):
+                return marked
+        return None
+
     async def _park(self, session_id: str, waiting: Waiting) -> Failure | None:
         parts = self._parts
         parts.ready.park(session_id, waiting.until)
+        asking = waiting.question.session_id
+        if asking != session_id:
+            self._child_asking[session_id] = asking
         if waiting.portable_config_id is not None:
             self._parked_configs[session_id] = waiting.portable_config_id
         name = await parts.channels.channel_of(session_id)
@@ -414,7 +639,7 @@ class Worker:
             return name
         if name is not None:
             parts.questions.put(session_id, name, waiting.question)
-        rows = await parts.deps.outbox.rows_of(session_id)
+        rows = await parts.deps.outbox.rows_of(asking)
         if isinstance(rows, Failure):
             return rows
         if any(
@@ -425,6 +650,19 @@ class Worker:
             # has not got to yet would still be due.
             return await parts.sender.show_again(waiting.question)
         return None
+
+
+def _own(session_id: str, rows: Sequence[InboxEntry]) -> list[InboxEntry]:
+    # The rows of the session itself, not its child's: a child's rows are
+    # its root's run's to carry, so they never start or end a copy's turn.
+    return [row for row in rows if row.inbound.conversation == session_id]
+
+
+def _undo_pending(events: Sequence[Event]) -> bool | Failure:
+    view = view_of(events)
+    if isinstance(view, Failure):
+        return view
+    return view.pending_undo is not None
 
 
 class _Progress:

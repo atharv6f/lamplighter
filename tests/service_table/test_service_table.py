@@ -1,0 +1,453 @@
+"""The crash table on the running service: a kill before and after every write.
+
+Each scenario of the chat path's table runs here on the whole service,
+over Telegram: your message waits on Telegram, the service takes it, runs
+the tool call, asks for your yes when the policy says so, and shows its
+reply, and the world stops it politely once all is done. The service's own
+scenarios add an update given twice, a long reply, `/new`, a compaction, a
+stop and a polite stop part way. The default run plays each scenario with
+no kill, checks it, and checks that its writes reach every cell on a tool
+call's path and every point the scenario is for. Under `sim`, each write of each
+calm run is killed in turn on each side, a new process starts 11 minutes
+later and carries on, and the checker reads what is left. Under `crash`,
+each process after such a kill is killed again at each of its writes.
+`--part i/n` keeps the cells whose place is i modulo n.
+"""
+
+from collections.abc import Iterator, Sequence
+
+import pytest
+
+from lamplighter.core.button_answers import TYPED_NOTICE
+from lamplighter.core.undo_plan import UNDO_TOOL
+from lamplighter.ports import Effect, session_id_for
+from tests.crash_points import PATH_POINTS, SERVICE_POINTS
+from tests.crash_table.cells import SIDES, Cell, cells_of, in_order, in_part
+from tests.faults.hook import Point
+from tests.invariants import Saved, problems
+from tests.real_folder import snapshot
+from tests.service_table.scenarios import (
+    JOB_ON_TIME,
+    LONG_RUN,
+    NEW_SESSION,
+    PRIVATE_JOB_REFUSED,
+    REPAIR_CAPPED,
+    REPAIRED,
+    SCENARIOS,
+    SPENT_FOR_THE_DAY,
+    SPENT_FOR_THE_RUN,
+    TWICE_AND_LONG,
+    TYPED_YES,
+    UNDONE_AT_THE_TERMINAL,
+    WAKE_TESTED,
+    WOKEN_BY_A_PAGE,
+    ServiceScenario,
+)
+from tests.service_table.world import (
+    ServiceWorld,
+    is_done,
+    is_new,
+    native_id,
+    played,
+    remove,
+    undo_line,
+)
+
+NAMES = [scenario.name for scenario in SCENARIOS]
+
+
+def wrong_in(world: ServiceWorld) -> list[str]:
+    """Give each rule the world breaks, and say if work was left undone."""
+    done = [] if is_done(world) else ["went_quiet: work was left undone"]
+    saved = world.saved()
+    checked = problems(saved, world.seen(), world.expected())
+    spun = [] if world.spun is None else [world.spun]
+    kept = spun + world.terminal_wrong + world.wake_wrong + new_kept(world, saved)
+    return done + kept + checked + folder_wrong(world, saved) + undo_wrong(world, saved)
+
+
+def folder_wrong(world: ServiceWorld, saved: Saved) -> list[str]:
+    """The work folder holds the seed with each change the ledger says stands.
+
+    A change undone no longer stands, so after an undo the file is the
+    seed's again.
+    """
+    if world.folder is None:
+        return []
+    return world.folder.wrong({row.effect_id: row for row in saved.effects})
+
+
+def undo_wrong(world: ServiceWorld, saved: Saved) -> list[str]:
+    """Each change of the run you undid that happened is undone, when you undo one.
+
+    The run is the one its reply's undo line named, and it is its session's
+    only run, so every change of that session counts.
+    """
+    named = undo_line(world)
+    if not world.scenario.undoes or named is None:
+        return []
+    session_id, _ = named
+    return [
+        f"row {row.effect_id} of {row.action.tool} is {row.state} after its undo"
+        for row in saved.effects
+        if row.action.session_id == session_id
+        and row.action.tool != UNDO_TOOL
+        and _happened(row)
+    ]
+
+
+def _happened(row: Effect) -> bool:
+    if row.state == "resolved" and row.resolution is not None:
+        return row.resolution.happened
+    return row.state == "done"
+
+
+def new_kept(world: ServiceWorld, saved: Saved) -> list[str]:
+    """Each message after a `/new` is taken into the session the `/new` began."""
+    session_of = {
+        row.inbound.native_id: row.routed[0]
+        for row in saved.inbox
+        if row.routed is not None
+    }
+    wrong: list[str] = []
+    current: str | None = None
+    for update in world.api.updates:
+        if is_new(update):
+            current = session_id_for("telegram", native_id(update))
+        elif current is not None and session_of.get(native_id(update)) != current:
+            wrong.append(
+                f"new_kept: {native_id(update)} is not in the session /new began"
+            )
+    return wrong
+
+
+_CALM: dict[str, ServiceWorld] = {}
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _remove_calm_worlds() -> Iterator[None]:
+    yield
+    for world in _CALM.values():
+        remove(world)
+    _CALM.clear()
+
+
+def calm(scenario: ServiceScenario) -> ServiceWorld:
+    """Give the scenario's run with no kill, played once per test process."""
+    if scenario.name not in _CALM:
+        _CALM[scenario.name] = played(scenario)
+    return _CALM[scenario.name]
+
+
+def every_cell() -> list[Cell]:
+    """Give every cell the calm runs reach, in one fixed order."""
+    return in_order(
+        {
+            cell
+            for scenario in SCENARIOS
+            for found in cells_of(calm(scenario).passed, scenario.action_class)
+            for cell in found
+        }
+    )
+
+
+def kills_of(scenario: ServiceScenario, part: str) -> list[Point]:
+    """Give each point to kill the scenario at, in the part asked for."""
+    passed = calm(scenario).passed
+    table = every_cell()
+    return [
+        (write.number, side)
+        for write, reached in zip(
+            passed, cells_of(passed, scenario.action_class), strict=True
+        )
+        if in_part(part, reached[0], table)
+        for side in SIDES
+    ]
+
+
+@pytest.mark.parametrize("scenario", SCENARIOS, ids=NAMES)
+def test_with_no_kill_each_scenario_ends_clean(scenario: ServiceScenario) -> None:
+    world = calm(scenario)
+    assert wrong_in(world) == []
+    assert world.processes == 1 + scenario.stops
+    assert {name for name, _ in world.made.changed} == scenario.changes
+    reached = {point for write in world.passed for point in write.points}
+    assert sorted(scenario.reaches - reached) == []
+
+
+def test_an_update_given_twice_is_taken_once_and_a_long_reply_has_its_file() -> None:
+    world = calm(TWICE_AND_LONG)
+    assert world.api.given_again
+    assert len(world.saved().inbox) == 1
+    assert world.api.files == 1
+
+
+def test_after_new_the_next_message_starts_a_session_of_its_own() -> None:
+    world = calm(NEW_SESSION)
+    first, new, then = world.api.updates
+    session_of = {
+        row.inbound.native_id: row.routed[0]
+        for row in world.saved().inbox
+        if row.routed is not None
+    }
+    assert set(session_of) == {native_id(first), native_id(then)}
+    assert session_of[native_id(then)] == session_id_for("telegram", native_id(new))
+    assert session_of[native_id(first)] != session_of[native_id(then)]
+
+
+def test_the_long_run_is_stopped_and_the_next_carries_on_past_a_polite_stop() -> None:
+    world = calm(LONG_RUN)
+    assert world.stop_typed and world.stopped
+    # The reply ends with the line of its check's verdict.
+    assert world.shown[-1].text.partition("\n\n")[0] == "Hi."
+
+
+def test_the_job_runs_once_and_its_reply_is_shown_with_its_time() -> None:
+    world = calm(JOB_ON_TIME)
+    (row,) = world.saved().occurrences
+    assert (row.job_id, row.state, row.mode) == ("notes", "ok", "on_time")
+    (reply,) = [out for out in world.shown if out.text.startswith("Read them.")]
+    assert reply.stamp is not None
+    assert (reply.stamp.job_id, reply.stamp.sent_at) == ("notes", row.due_at)
+
+
+def _attempts_of(world: ServiceWorld) -> tuple[str, list[tuple[object, ...]]]:
+    # The job's one row, and each attempt's trigger, number and end.
+    (row,) = world.saved().occurrences
+    events = world.saved().events[row.session_id or ""]
+    starts = [e for e in events if e.type == "run_started"]
+    ends = [e for e in events if e.type == "run_end"]
+    return f"{row.state} {row.reason}", [
+        (start.payload["trigger"], start.payload["attempt"], end.payload["reason"])
+        for start, end in zip(starts, ends, strict=True)
+    ]
+
+
+def test_a_failed_attempt_is_held_and_its_repair_s_reply_is_shown() -> None:
+    world = calm(REPAIRED)
+    assert _attempts_of(world) == (
+        "ok None",
+        [("job", 0, "done"), ("repair", 1, "done")],
+    )
+    assert world.check is not None
+    assert [result.reply for _, result in world.check.calls] == [
+        "Read them.",
+        "Read them again.",
+    ]
+    # The first attempt's reply was held, so only the repair's is shown.
+    replies = [out.text for out in world.shown if out.text.startswith("Read them")]
+    assert [text.partition("\n\n")[0] for text in replies] == ["Read them again."]
+
+
+def test_a_repair_that_meets_the_day_s_cap_refuses_the_time() -> None:
+    world = calm(REPAIR_CAPPED)
+    assert _attempts_of(world) == (
+        "refused daily_cap",
+        [("job", 0, "done"), ("repair", 1, "limit")],
+    )
+    assert not [out for out in world.shown if out.text.startswith("Read them")]
+
+
+def test_a_wake_test_skips_the_time_it_found_nothing_new_and_runs_the_next() -> None:
+    world = calm(WAKE_TESTED)
+    saved = world.saved()
+    first, second = sorted(saved.occurrences, key=lambda row: row.due_at)
+    assert (first.state, first.reason) == ("skipped", "nothing_new")
+    assert (second.state, second.reason) == ("ok", None)
+    # The skipped time saved only its test's answer, and asked no model.
+    skipped = saved.events[first.session_id or ""]
+    assert [event.type for event in skipped] == ["session_started", "wake_checked"]
+    ran = saved.events[second.session_id or ""]
+    assert [e.payload["result"] for e in ran if e.type == "wake_checked"] == ["wake"]
+    (reply,) = [out for out in world.shown if out.text.startswith("Read them.")]
+    assert reply.session_id == second.session_id
+    assert world.check is not None
+    assert [due_at for _, _, due_at in world.check.wake_calls] == [
+        "2026-11-26T07:40:00.000Z",
+        "2026-11-26T07:50:00.000Z",
+    ]
+
+
+def test_a_job_woken_by_its_page_runs_once_and_skips_the_same_page() -> None:
+    world = calm(WOKEN_BY_A_PAGE)
+    saved = world.saved()
+    first, second = sorted(saved.occurrences, key=lambda row: row.due_at)
+    assert (first.state, first.reason) == ("ok", None)
+    assert (second.state, second.reason) == ("skipped", "nothing_new")
+    (url,) = WOKEN_BY_A_PAGE.pages
+    assert world.fetched == [url, url]
+    checks = [
+        event.payload
+        for row in (first, second)
+        for event in saved.events[row.session_id or ""]
+        if event.type == "wake_checked"
+    ]
+    assert [check["result"] for check in checks] == ["wake", "nothing_new"]
+    assert checks[0]["pages"] == checks[1]["pages"]
+    (reply,) = [out for out in world.shown if out.text.startswith("Read them.")]
+    assert reply.session_id == first.session_id
+
+
+def test_a_private_job_with_no_local_model_is_refused_and_its_notice_read() -> None:
+    world = calm(PRIVATE_JOB_REFUSED)
+    (row,) = world.saved().occurrences
+    assert (row.state, row.reason, row.deliver_to) == (
+        "refused",
+        "local_model_down",
+        "terminal",
+    )
+    # Shown once in all, and that once at the terminal, so never on Telegram.
+    (notice,) = [out for out in world.shown if out.session_id == row.session_id]
+    assert world.shown_at_terminal == [notice]
+    assert notice.kind == "notice"
+    assert notice.text.startswith("Job notes, due 07:40: not run")
+
+
+def test_the_run_undone_at_the_terminal_puts_the_file_back() -> None:
+    world = calm(UNDONE_AT_THE_TERMINAL)
+    assert world.folder is not None and world.terminal is not None
+    assert snapshot(world.folder.work) == {"pot.txt": b"hot\n"}
+    assert world.terminal.undo_ended == [
+        "Undo finished: 1 put back, 0 left as they are."
+    ]
+    states = sorted((row.action.tool, row.state) for row in world.saved().effects)
+    assert states == [("undo", "done"), ("write_file", "undone")]
+
+
+def test_a_yes_typed_to_a_question_with_buttons_runs_nothing() -> None:
+    world = calm(TYPED_YES)
+    assert TYPED_NOTICE in [out.text for out in world.shown]
+    assert world.made.started == []
+
+
+@pytest.mark.parametrize(
+    ("scenario", "detail"),
+    [(SPENT_FOR_THE_DAY, "daily_cap"), (SPENT_FOR_THE_RUN, "micro_dollars")],
+    ids=["day", "run"],
+)
+def test_a_run_past_a_spend_cap_ends_before_its_next_model_call(
+    scenario: ServiceScenario, detail: str
+) -> None:
+    world = calm(scenario)
+    (ended,) = [e for e in world.saved().every_event() if e.type == "run_end"]
+    assert ended.payload == {"reason": "limit", "detail": detail}
+    assert len(world.requests) == 1
+
+
+def test_every_cell_on_a_calls_path_is_reached_by_some_scenario() -> None:
+    expected = {
+        (point, action_class)
+        for point, reaching in PATH_POINTS.items()
+        for action_class in reaching
+    }
+    assert sorted(expected - set(every_cell())) == []
+
+
+# The service's points that no scenario here reaches yet, and why.
+NOT_YET: dict[str, str] = {
+    "outbox.mark_failed": "no scenario has Telegram refuse a send",
+    "outbox.give_up": "no scenario has Telegram refuse a send",
+    "executor.run": "no made-up tool runs a command",
+    "log.append:context_trimmed": "no scenario's prompt is past its model's limit",
+    "log.append:context_too_large": "no scenario's prompt is past its model's limit",
+    "log.append:approval_superseded": "no scenario writes while a question is open",
+    "blobs.renew": "no scenario copies a folder",
+    "log.append:memory_candidate": "no scenario's model calls a memory tool",
+    "memory.put": "no scenario's model calls a memory tool",
+    "memory.change": "no scenario's model calls a memory tool",
+    "config.put": "no scenario's model proposes a skill",
+    "rollout.append": "no scenario proposes a skill or has a candidate config",
+    "broker.token": "no scenario's service has a connector",
+    "broker.renew": "no scenario's service has a connector",
+    "broker.ensure_fresh": "no scenario's service has a connector",
+    "secrets.put": "no scenario's service has a connector",
+    "compensator.compensate": "no scenario's service has a connector",
+    "children.open": "no scenario's model starts a sub-run",
+    "children.close": "no scenario's model starts a sub-run",
+    "log.append:workspace_marked": "no scenario's service has code settings",
+    "log.append:workspace_saved": "no scenario's service has code settings",
+    "remote.commit_for_push": "no scenario's service has code settings",
+    "remote.fetch_branches": "no scenario's service has code settings",
+    "remote.fetch_pull": "no scenario's service has code settings",
+    "remote.push": "no scenario's service has code settings",
+    "test_runner.run": "no scenario's service has code settings",
+    "wall_processes.end": "no scenario's service has code settings",
+    "workspace.create": "no scenario's service has code settings",
+    "workspace.diff": "no scenario's service has code settings",
+    "workspace.discard": "no scenario's service has code settings",
+    "log.append:screen_result": "no scenario's service has the screen on",
+    "workspace.end_processes": "no scenario's service has code settings",
+    "workspace.export": "no scenario's service has code settings",
+    "workspace.mark_private": "no scenario's service has code settings",
+    "workspace.mark_tainted": "no scenario's service has code settings",
+}
+
+
+def test_every_point_of_the_service_is_reached_or_named_as_not_yet() -> None:
+    reached = {cell[0] for cell in every_cell()}
+    assert sorted(SERVICE_POINTS - reached - set(NOT_YET)) == []
+    # A point a scenario has come to reach leaves the list.
+    assert sorted(reached & set(NOT_YET)) == []
+
+
+def test_the_service_takes_telegram_s_updates_at_writes_of_its_own() -> None:
+    # A kill between the poll that gives an update and its ack is what a
+    # message lost or saved twice would come from, so both must be points.
+    reached = {cell[0] for cell in every_cell()}
+    assert {"channel.receive", "channel.ack", "conversations.set_current"} <= reached
+
+
+def _killed(scenario: ServiceScenario, kills: Sequence[Point]) -> list[str]:
+    world = played(scenario, kills)
+    try:
+        wrong = landed_wrong(scenario, world, kills[0][0]) + wrong_in(world)
+        return [f"{scenario.name} {kills}: {line}" for line in wrong]
+    finally:
+        remove(world)
+
+
+def landed_wrong(
+    scenario: ServiceScenario, world: ServiceWorld, number: int
+) -> list[str]:
+    """The first kill landed on the write it was planned for.
+
+    A kill is planned by its number in the run with no kill. Up to it, a
+    killed run must pass the same writes in the same order, or the kill
+    lands on another write and the one planned is never killed.
+    """
+    planned = [write.call for write in calm(scenario).passed[:number]]
+    passed = [write.call for write in world.passed[:number]]
+    if passed == planned:
+        return []
+    return [f"landed: the writes up to {number} were {passed}, not {planned}"]
+
+
+@pytest.mark.sim
+@pytest.mark.parametrize("scenario", SCENARIOS, ids=NAMES)
+def test_a_kill_at_any_write_keeps_every_rule(
+    scenario: ServiceScenario, request: pytest.FixtureRequest
+) -> None:
+    part = str(request.config.getoption("--part"))
+    wrong = [
+        line
+        for point in kills_of(scenario, part)
+        for line in _killed(scenario, [point])
+    ]
+    assert wrong == []
+
+
+@pytest.mark.crash
+@pytest.mark.parametrize("scenario", SCENARIOS, ids=NAMES)
+def test_a_second_kill_in_the_recovery_keeps_every_rule(
+    scenario: ServiceScenario, request: pytest.FixtureRequest
+) -> None:
+    part = str(request.config.getoption("--part"))
+    wrong: list[str] = []
+    for first in kills_of(scenario, part):
+        once = played(scenario, [first])
+        later = [write.number for write in once.passed if write.number > first[0]]
+        remove(once)
+        for number in later:
+            for side in SIDES:
+                wrong += _killed(scenario, [first, (number, side)])
+    assert wrong == []
