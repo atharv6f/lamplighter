@@ -101,6 +101,7 @@ SPEC = RunSpec(
     model_deadline_ms=600_000,
     model_retries=2,
     cancel_bound_ms=800,
+    ladder_share_permille=500,
     wall=WALL,
     rules=ALLOW_ALL,
     approval_ms=1_800_000,

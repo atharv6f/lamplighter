@@ -16,6 +16,7 @@ type Signal = Literal[
     "model_failed",
     "too_large",
     "check_failed",
+    "share_used",
 ]
 type ChoiceReason = Literal["start", "skipped"] | Signal
 

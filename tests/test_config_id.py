@@ -75,6 +75,7 @@ RUN = RunSettings(
     model_deadline_ms=600_000,
     model_retries=2,
     cancel_bound_ms=800,
+    ladder_share_permille=500,
 )
 WAIT = ToolSpec(
     name="wait",
@@ -137,7 +138,7 @@ OFFERED = ("explore",)
 # and no connector sets, checked by running sha256sum on that text, and
 # pinned here, so a change to how the id is made shows up as a change to
 # this value.
-PINNED = "277d8f1b74eed2ac3294148fe491fa2cfe434071d4103f375ddc3e299578edea"
+PINNED = "6b27881ead215d0c4b71e27dfa777f68a8db4aa0be0eb723d10c883432cdbe2c"
 
 
 def made(

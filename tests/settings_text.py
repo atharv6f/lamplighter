@@ -59,6 +59,11 @@ model_max_output = 1_000
 model_deadline_ms = 600_000
 model_retries = 2
 cancel_bound_ms = 800
+# The share, in thousandths, of the steps and seconds a model below the top
+# of its ladder may use before the run moves up. A run moves up when its model
+# fails, and one that keeps working without finishing never fails, so without
+# a share the model above would never be tried. 1_000 turns the share off.
+ladder_share_permille = 500
 
 [tools]
 work_dir = "~/made-up-work"

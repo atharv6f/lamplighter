@@ -284,7 +284,9 @@ def test_the_last_choice_of_the_run_is_its_route() -> None:
     history.step_with(TextPart(text="Empty enough."), reason="end")
     moved = history.chose("frontier", 1, "empty_reply")
     made = view(history)
-    assert made.route == RouteFact("default", "frontier", 1, moved.seq)
+    # The choice keeps the steps and time the run had used when it was made.
+    used = made.used_ms
+    assert made.route == RouteFact("default", "frontier", 1, moved.seq, 1, used)
     assert made.last_reply is not None
     assert made.last_reply.seq == moved.seq - 1
 
