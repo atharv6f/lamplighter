@@ -147,11 +147,13 @@ class _Checks:
             return _unknown(
                 f"the process list failed: {os.strerror(ctypes.get_errno())}"
             )
-        return list(pids[:count])
+        # Pid 0 is the kernel, which no wall starts and no check answers for.
+        return [pid for pid in pids[:count] if pid > 0]
 
     def _may_read(self, pid: int, path: bytes) -> bool | None | Failure:
-        # True when allowed, False when denied, and None for a process that
-        # is gone or is another user's, which no kill here could reach.
+        # True when allowed, False when denied, and None for a process gone
+        # meanwhile. Any other error leaves the process unknown, and so the
+        # whole look.
         answer = self._library.sandbox_check(
             pid,
             b"file-read-data",
@@ -161,19 +163,9 @@ class _Checks:
         if answer >= 0:
             return answer == 0
         code = ctypes.get_errno()
-        if code == errno.ESRCH or (code == errno.EPERM and not _is_ours(pid)):
+        if code == errno.ESRCH:
             return None
         return _unknown(f"the sandbox's check failed: {os.strerror(code)}")
-
-
-def _is_ours(pid: int) -> bool:
-    # A signal of 0 is sent to nothing: it asks only whether a kill would
-    # be allowed. A process gone meanwhile is not ours either.
-    try:
-        os.kill(pid, 0)
-    except (ProcessLookupError, PermissionError):
-        return False
-    return True
 
 
 def _kill(pid: int) -> None:

@@ -7,6 +7,8 @@ has no such processes, so a test of them on it could not fail.
 """
 
 import asyncio
+import ctypes
+import errno
 import os
 import shutil
 import signal
@@ -14,7 +16,7 @@ import subprocess
 import time
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 import pytest
 
@@ -363,3 +365,154 @@ def test_a_machine_without_the_sandbox_library_gives_unavailable(
     ended = asyncio.run(SeatbeltWallProcesses(FakeClock()).end("/walls/w1"))
     assert isinstance(ended, Failure)
     assert (ended.kind, ended.effect) == ("unavailable", "none")
+
+
+# The real adapter's reading of each answer, on any machine: a stand-in
+# library answers in its place, and sets the error the way libSystem does.
+
+OWN = os.getpid()
+LEFT = 4242
+WALLS = b"/walls"
+MARKER = b"/walls/w1"
+TWIN = b"/walls/w1.twin"
+
+
+class StandInLibrary:
+    """Answers the process list and the sandbox's check from tables.
+
+    `answers` maps a process and a path to the check's return value and
+    error. A pair not in it is allowed, as for a process in no sandbox.
+    """
+
+    def __init__(
+        self,
+        pids: list[int],
+        answers: dict[tuple[int, bytes], tuple[int, int]],
+        count: int | None = None,
+    ) -> None:
+        self.pids = pids
+        self.answers = answers
+        self.count = count
+        self.undying: set[int] = set()
+
+    def proc_listallpids(
+        self, buffer: ctypes.Array[ctypes.c_int] | None, size: int
+    ) -> int:
+        if buffer is None:
+            return len(self.pids)
+        for at, pid in enumerate(self.pids):
+            buffer[at] = pid
+        if self.count is not None:
+            ctypes.set_errno(errno.ENOMEM)
+            return self.count
+        return len(self.pids)
+
+    def sandbox_check(
+        self, pid: int, operation: bytes, flags: int, path: ctypes.c_char_p
+    ) -> int:
+        answer, error = self.answers.get((pid, path.value or b""), (0, 0))
+        ctypes.set_errno(error)
+        return answer
+
+
+BEHIND = {(LEFT, WALLS): (1, 0)}
+
+
+def stand_in_end(
+    monkeypatch: pytest.MonkeyPatch, library: StandInLibrary
+) -> tuple[None | Failure, list[int]]:
+    """Run `end` on the stand-in, and give its outcome and the ids it killed.
+
+    A kill takes the process off the stand-in's list, but an undying one.
+    """
+    import lamplighter.adapters.seatbelt.wall_processes as module
+
+    killed: list[int] = []
+
+    def kill(pid: int) -> None:
+        killed.append(pid)
+        if pid not in library.undying:
+            library.pids.remove(pid)
+
+    def opened(cls: type[Any]) -> Any:
+        return cls(library, 0)
+
+    # The adapter's own reading of answers, given the stand-in for the
+    # library it would open, which only its internal class can be handed.
+    # No path here is a link, so each is its own real path.
+    checks = module._Checks  # pyright: ignore[reportPrivateUsage]
+    monkeypatch.setattr(checks, "opened", classmethod(opened))
+    monkeypatch.setattr(module, "_kill", kill)
+    ended = asyncio.run(SeatbeltWallProcesses(FakeClock()).end(MARKER.decode()))
+    return ended, killed
+
+
+def test_the_stand_in_finds_a_process_that_reads_the_marker_and_twin_alone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # 77 may read the folder too, 88 the marker alone, and 66 the twin
+    # alone, behind a wall that closes the folder.
+    others = {
+        (88, TWIN): (1, 0),
+        (88, WALLS): (1, 0),
+        (66, MARKER): (1, 0),
+        (66, WALLS): (1, 0),
+    }
+    library = StandInLibrary([OWN, LEFT, 77, 88, 66], {**BEHIND, **others})
+    assert stand_in_end(monkeypatch, library) == (None, [LEFT])
+
+
+def test_a_check_that_denies_this_process_the_folder_gives_unavailable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    library = StandInLibrary([OWN, LEFT], {**BEHIND, (OWN, WALLS): (1, 0)})
+    ended, killed = stand_in_end(monkeypatch, library)
+    assert isinstance(ended, Failure)
+    assert (ended.kind, ended.effect) == ("unavailable", "unknown")
+    assert "denies this process" in ended.message
+    assert killed == []
+
+
+def test_a_process_gone_before_its_check_is_passed_over(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    gone = {(99, MARKER): (-1, errno.ESRCH)}
+    library = StandInLibrary([OWN, 99, LEFT], {**BEHIND, **gone})
+    assert stand_in_end(monkeypatch, library) == (None, [LEFT])
+
+
+@pytest.mark.parametrize("error", [errno.EPERM, errno.EINVAL])
+def test_a_check_that_fails_otherwise_gives_unavailable(
+    monkeypatch: pytest.MonkeyPatch, error: int
+) -> None:
+    library = StandInLibrary([OWN, 99], {(99, TWIN): (-1, error)})
+    ended, _ = stand_in_end(monkeypatch, library)
+    assert isinstance(ended, Failure)
+    assert (ended.kind, ended.effect) == ("unavailable", "unknown")
+    assert os.strerror(error) in ended.message
+
+
+def test_a_process_list_that_fails_gives_unavailable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    library = StandInLibrary([OWN, LEFT], BEHIND, count=-1)
+    ended, killed = stand_in_end(monkeypatch, library)
+    assert isinstance(ended, Failure)
+    assert "process list failed" in ended.message
+    assert killed == []
+
+
+def test_the_kernel_is_never_asked_about(monkeypatch: pytest.MonkeyPatch) -> None:
+    library = StandInLibrary([0, OWN], {(0, MARKER): (-1, errno.EPERM)})
+    assert stand_in_end(monkeypatch, library) == (None, [])
+
+
+def test_the_stand_in_gives_unavailable_for_a_process_no_kill_ends(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    library = StandInLibrary([OWN, LEFT], BEHIND)
+    library.undying.add(LEFT)
+    ended, killed = stand_in_end(monkeypatch, library)
+    assert isinstance(ended, Failure)
+    assert "1 still ran" in ended.message
+    assert set(killed) == {LEFT} and len(killed) > 1
