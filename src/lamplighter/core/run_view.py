@@ -195,12 +195,16 @@ class RouteFact:
 
     `position` is the model's place on the route's ladder as the settings
     write it, and `seq` the sequence number of the `route_decided` event.
+    `step` and `used_ms` are the run's steps and milliseconds when the
+    choice was made, so what the model has used since can be told.
     """
 
     route_id: str
     model: str
     position: int
     seq: int
+    step: int
+    used_ms: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -664,6 +668,8 @@ def _count_mark(tally: _Tally, event: Event) -> None:
             model=_text(event, "model"),
             position=_whole(event, "position"),
             seq=event.seq,
+            step=tally.step,
+            used_ms=tally.used_ms,
         )
         tally.bad_streak = 0
         tally.cut_streak = 0

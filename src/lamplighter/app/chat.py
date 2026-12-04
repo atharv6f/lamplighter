@@ -842,6 +842,7 @@ def run_spec(
         model_deadline_ms=run.model_deadline_ms,
         model_retries=run.model_retries,
         cancel_bound_ms=run.cancel_bound_ms,
+        ladder_share_permille=run.ladder_share_permille,
         wall=wall,
         rules=config.policy.rules,
         approval_ms=config.policy.approval_minutes * 60_000,
