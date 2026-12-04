@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+from lamplighter.core.counted import counted
 from lamplighter.core.event_types import (
     COMPACTION_REQUEST,
     MODEL_REQUEST,
@@ -46,7 +47,9 @@ def finished_line(events: Sequence[Event], run_id: str, zone: ZoneInfo) -> str:
     run = [event for event in events if event.run_id == run_id]
     ended = [event.at for event in run if event.type == RUN_END]
     at = ended[-1] if ended else run[-1].at
-    return f"Finished at {_clock_time(at, zone)} after {steps_in(run)} steps."
+    return (
+        f"Finished at {_clock_time(at, zone)} after {counted(steps_in(run), 'step')}."
+    )
 
 
 def steps_in(run: Sequence[Event]) -> int:

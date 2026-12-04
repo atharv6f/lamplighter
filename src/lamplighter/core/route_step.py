@@ -13,6 +13,7 @@ from lamplighter.core.model_choice import (
     Signal,
     allowed,
     choose,
+    choose_repair,
     route_for,
 )
 from lamplighter.core.run_deps import Deps
@@ -55,6 +56,8 @@ async def route_step(
     the run. With a choice already made and no signal, the answer is Keep
     and nothing is asked. Otherwise the health of each model left on the
     ladder is asked, all at once, and a Choice is saved before it is given.
+    A repair's first choice moves one up from the attempt it repairs, and
+    is saved even when it names the same model, so the log says why.
     """
     signal = given or view.signal
     if view.route is not None and signal is None:
@@ -73,9 +76,15 @@ async def route_step(
         spec.model_max_output,
         spec.context.max_prompt_tokens,
     )
-    position = None if view.route is None else view.route.position
     up = {name: answer == "up" for name, answer in answers.items()}
-    answer = choose(spec.routes, known, call, RouteState(position, signal, up))
+    if view.route is None and view.trigger == "repair":
+        # A failed check moves the job's next attempt one model up. A
+        # repair runs only under its first attempt's settings, so the place
+        # the attempt chose names a place on the same ladder.
+        answer = choose_repair(spec.routes, known, call, view.repaired_choice, up)
+    else:
+        position = None if view.route is None else view.route.position
+        answer = choose(spec.routes, known, call, RouteState(position, signal, up))
     if not isinstance(answer, Choice):
         return answer
     payload: JsonObject = {

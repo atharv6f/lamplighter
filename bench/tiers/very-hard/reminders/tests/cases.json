@@ -1,0 +1,12071 @@
+[
+ [
+  {
+   "args": [
+    "zone",
+    "Europe/London"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 0",
+    "--at",
+    "07:45",
+    "--on-date",
+    "2026-10-25"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T19:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T19:10:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T18:40:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T19:40:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-25T00:40:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-25T00:50:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-02T00:50:00Z"
+   ],
+   "code": 0,
+   "out": "2026-10-25 07:45 GMT  #1 Pay rent 0\n"
+  },
+  {
+   "args": [
+    "add",
+    "Call Mum 9",
+    "--at",
+    "01:30",
+    "--every",
+    "week",
+    "--on",
+    "mon,sun"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-02T01:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-02T02:30:00Z"
+   ],
+   "code": 0,
+   "out": "2026-11-02 01:30 GMT  #2 Call Mum 9\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-03T01:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-03T02:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-03T01:59:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-03T02:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-02T01:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "America/New_York"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Call Mum 0",
+    "--at",
+    "17:30",
+    "--on-date",
+    "2026-11-01"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 1",
+    "--at",
+    "03:15",
+    "--on-date",
+    "2026-03-08"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-27T07:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "list"
+   ],
+   "code": 0,
+   "out": "#1 Call Mum 0: {'kind': 'once', 'date': '2026-11-01', 'at': '17:30'}\n#2 Pay rent 1: {'kind': 'once', 'date': '2026-03-08', 'at': '03:15'}\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-07T07:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-07T07:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-07T07:31:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-07T07:41:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Bins out 10",
+    "--at",
+    "06:45",
+    "--every",
+    "week",
+    "--on",
+    "fri"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "add",
+    "Water plants 11",
+    "--at",
+    "01:15",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "4\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-07T08:26:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-07T09:56:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-07T10:11:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 2,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Australia/Lord_Howe"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Call Mum 0",
+    "--at",
+    "03:00",
+    "--on-date",
+    "2026-04-04"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Take tablets 1",
+    "--at",
+    "01:30",
+    "--every",
+    "week",
+    "--on",
+    "wed,tue,fri"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "add",
+    "Call Mum 2",
+    "--at",
+    "02:15",
+    "--every",
+    "month",
+    "--day",
+    "29"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-03T09:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-03T10:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-03T10:59:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-03T11:59:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-03T12:09:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-03T12:19:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-03T12:34:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Take tablets 11",
+    "--at",
+    "01:00",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "4\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-13T12:34:00Z"
+   ],
+   "code": 0,
+   "out": "2026-04-04 03:00 +11  #1 Call Mum 0\n2026-04-29 02:15 +1030  #3 Call Mum 2\n2026-05-13 01:00 +1030  #4 Take tablets 11 (39 missed)\n2026-05-13 01:30 +1030  #2 Take tablets 1 (16 missed)\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-13T12:33:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-13T12:34:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-13T13:33:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Asia/Kolkata"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Water plants 0",
+    "--at",
+    "05:30",
+    "--on-date",
+    "2026-06-02"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Call Mum 1",
+    "--at",
+    "11:45",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-19T21:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Stretch 4",
+    "--at",
+    "01:45",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-19T20:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-20T19:30:00Z"
+   ],
+   "code": 0,
+   "out": "2026-02-20 11:45 IST  #2 Call Mum 1\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-20T21:00:00Z"
+   ],
+   "code": 0,
+   "out": "2026-02-21 01:45 IST  #3 Stretch 4\n"
+  },
+  {
+   "args": [
+    "list"
+   ],
+   "code": 0,
+   "out": "#1 Water plants 0: {'kind': 'once', 'date': '2026-06-02', 'at': '05:30'}\n#2 Call Mum 1: {'kind': 'day', 'at': '11:45'}\n#3 Stretch 4: {'kind': 'day', 'at': '01:45'}\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-20T21:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-20T21:31:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-22T22:31:00Z"
+   ],
+   "code": 0,
+   "out": "2026-02-22 11:45 IST  #2 Call Mum 1 (1 missed)\n2026-02-23 01:45 IST  #3 Stretch 4 (1 missed)\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-22T23:16:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-22T23:46:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-22T23:47:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Europe/Berlin"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Bins out 0",
+    "--at",
+    "14:30",
+    "--every",
+    "week",
+    "--on",
+    "thu,wed"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-23T19:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-23T19:59:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Water plants 4",
+    "--at",
+    "03:00",
+    "--every",
+    "month",
+    "--day",
+    "28"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T18:59:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T19:14:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T20:13:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Take tablets 8",
+    "--at",
+    "02:00",
+    "--every",
+    "week",
+    "--on",
+    "tue,sun,thu"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T20:23:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T21:22:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Take tablets 11",
+    "--at",
+    "19:00",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "4\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T22:22:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "America/Santiago"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Bins out 0",
+    "--at",
+    "00:00",
+    "--on-date",
+    "2026-04-03"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Call Mum 1",
+    "--at",
+    "01:30",
+    "--every",
+    "month",
+    "--day",
+    "15"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-03T21:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-03T21:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "list"
+   ],
+   "code": 0,
+   "out": "#1 Bins out 0: {'kind': 'once', 'date': '2026-04-03', 'at': '00:00'}\n#2 Call Mum 1: {'kind': 'month', 'day': 15, 'at': '01:30'}\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-03T21:45:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-03T22:45:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 2,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-03T22:46:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-03T22:56:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-03T23:11:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-04T00:11:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-04T00:56:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-04T00:57:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-04T01:12:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Pacific/Chatham"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Water plants 0",
+    "--at",
+    "03:15",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Bins out 1",
+    "--at",
+    "04:00",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "add",
+    "Take tablets 2",
+    "--at",
+    "03:00",
+    "--every",
+    "week",
+    "--on",
+    "tue,wed"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-26T08:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-26T08:01:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-26T09:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-26T08:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-26T09:29:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-26T10:28:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-26T11:13:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-26T11:28:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-26T12:27:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-26T12:42:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-26T12:42:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-26T12:42:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-26T12:57:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-26T13:12:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-26T18:12:00Z"
+   ],
+   "code": 0,
+   "out": "2026-09-27 04:00 +1345  #2 Bins out 1\n2026-09-27 04:15 +1345  #1 Water plants 0\n"
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "UTC"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Stretch 0",
+    "--at",
+    "11:15",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Stretch 1",
+    "--at",
+    "11:30",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-10T21:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-10T21:15:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-10T22:45:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-10T23:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "list"
+   ],
+   "code": 0,
+   "out": "#2 Stretch 1: {'kind': 'day', 'at': '11:30'}\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-10T23:45:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-10T23:55:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "list"
+   ],
+   "code": 0,
+   "out": "#2 Stretch 1: {'kind': 'day', 'at': '11:30'}\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-10T23:54:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-11T00:09:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-11T00:54:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Europe/London"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Bins out 0",
+    "--at",
+    "22:00",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Water plants 1",
+    "--at",
+    "01:30",
+    "--on-date",
+    "2026-03-30"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T19:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T19:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T20:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T20:40:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Bins out 7",
+    "--at",
+    "01:30",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T21:40:00Z"
+   ],
+   "code": 0,
+   "out": "2026-10-24 22:00 BST  #1 Bins out 0\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T22:39:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T21:39:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T21:54:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 2,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "America/New_York"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Bins out 0",
+    "--at",
+    "23:30",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Take tablets 1",
+    "--at",
+    "03:15",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-23T06:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-23T06:59:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-12-02T06:59:00Z"
+   ],
+   "code": 0,
+   "out": "2026-12-01 03:15 EST  #2 Take tablets 1 (39 missed)\n2026-12-01 23:30 EST  #1 Bins out 0 (39 missed)\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-12-02T07:09:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-12-02T07:39:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-12-02T08:38:00Z"
+   ],
+   "code": 0,
+   "out": "2026-12-02 03:15 EST  #2 Take tablets 1\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-12-02T09:08:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-12-02T09:18:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-12-02T09:28:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-12-03T08:28:00Z"
+   ],
+   "code": 0,
+   "out": "2026-12-02 23:30 EST  #1 Bins out 0\n2026-12-03 03:15 EST  #2 Take tablets 1\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-12-03T13:28:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-12-03T13:28:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-12-03T13:29:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-12-03T14:59:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Bins out 17",
+    "--at",
+    "02:00",
+    "--every",
+    "week",
+    "--on",
+    "wed"
+   ],
+   "code": 0,
+   "out": "3\n"
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Australia/Lord_Howe"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Take tablets 0",
+    "--at",
+    "00:30",
+    "--every",
+    "week",
+    "--on",
+    "thu,sat"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 1",
+    "--at",
+    "00:00",
+    "--every",
+    "week",
+    "--on",
+    "thu,tue,sat"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "add",
+    "Bins out 2",
+    "--at",
+    "02:45",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-04T09:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-04T08:59:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-04T09:58:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Call Mum 7",
+    "--at",
+    "18:45",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "4\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-14T09:58:00Z"
+   ],
+   "code": 0,
+   "out": "2026-05-14 00:00 +1030  #2 Pay rent 1 (16 missed)\n2026-05-14 00:30 +1030  #1 Take tablets 0 (10 missed)\n2026-05-14 02:45 +1030  #3 Bins out 2 (39 missed)\n2026-05-14 18:45 +1030  #4 Call Mum 7 (39 missed)\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-22T09:58:00Z"
+   ],
+   "code": 0,
+   "out": "2026-05-21 00:00 +1030  #2 Pay rent 1 (2 missed)\n2026-05-21 00:30 +1030  #1 Take tablets 0 (1 missed)\n2026-05-22 02:45 +1030  #3 Bins out 2 (7 missed)\n2026-05-22 18:45 +1030  #4 Call Mum 7 (7 missed)\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-22T10:28:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-22T10:29:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-30T10:29:00Z"
+   ],
+   "code": 0,
+   "out": "2026-05-30 00:00 +1030  #2 Pay rent 1 (3 missed)\n2026-05-30 00:30 +1030  #1 Take tablets 0 (2 missed)\n2026-05-30 02:45 +1030  #3 Bins out 2 (7 missed)\n2026-05-30 18:45 +1030  #4 Call Mum 7 (7 missed)\n"
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-30T10:39:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-30T11:09:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Asia/Kolkata"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Bins out 0",
+    "--at",
+    "12:00",
+    "--every",
+    "week",
+    "--on",
+    "sun,thu,fri"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 1",
+    "--at",
+    "23:45",
+    "--every",
+    "week",
+    "--on",
+    "thu"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "add",
+    "Call Mum 2",
+    "--at",
+    "12:15",
+    "--every",
+    "week",
+    "--on",
+    "tue,wed"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-12-26T18:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-12-26T19:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-12-26T19:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Bins out 7",
+    "--at",
+    "02:45",
+    "--on-date",
+    "2026-06-01"
+   ],
+   "code": 0,
+   "out": "4\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-12-26T19:10:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "list"
+   ],
+   "code": 0,
+   "out": "#1 Bins out 0: {'kind': 'week', 'on': ['sun', 'thu', 'fri'], 'at': '12:00'}\n#2 Pay rent 1: {'kind': 'week', 'on': ['thu'], 'at': '23:45'}\n#3 Call Mum 2: {'kind': 'week', 'on': ['tue', 'wed'], 'at': '12:15'}\n#4 Bins out 7: {'kind': 'once', 'date': '2026-06-01', 'at': '02:45'}\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-12-25T18:10:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-12-25T18:25:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-12-25T19:24:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2027-02-03T19:24:00Z"
+   ],
+   "code": 0,
+   "out": "2027-01-28 23:45 IST  #2 Pay rent 1 (4 missed)\n2027-01-31 12:00 IST  #1 Bins out 0 (15 missed)\n2027-02-03 12:15 IST  #3 Call Mum 2 (11 missed)\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2027-02-03T19:25:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Bins out 15",
+    "--at",
+    "20:00",
+    "--every",
+    "month",
+    "--day",
+    "31"
+   ],
+   "code": 0,
+   "out": "5\n"
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Europe/Berlin"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Take tablets 0",
+    "--at",
+    "03:00",
+    "--every",
+    "month",
+    "--day",
+    "1"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Stretch 1",
+    "--at",
+    "02:00",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "add",
+    "Take tablets 2",
+    "--at",
+    "03:00",
+    "--every",
+    "month",
+    "--day",
+    "29"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "add",
+    "Bins out 3",
+    "--at",
+    "02:45",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "4\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T22:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T22:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T23:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T23:10:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-25T22:10:00Z"
+   ],
+   "code": 0,
+   "out": "2026-10-25 02:00 CEST  #2 Stretch 1\n2026-10-25 02:45 CEST  #4 Bins out 3\n"
+  },
+  {
+   "args": [
+    "add",
+    "Stretch 10",
+    "--at",
+    "03:00",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "5\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-02T22:10:00Z"
+   ],
+   "code": 0,
+   "out": "2026-10-29 03:00 CET  #3 Take tablets 2\n2026-11-01 03:00 CET  #1 Take tablets 0\n2026-11-02 02:00 CET  #2 Stretch 1 (7 missed)\n2026-11-02 02:45 CET  #4 Bins out 3 (7 missed)\n2026-11-02 03:00 CET  #5 Stretch 10 (7 missed)\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-03T03:10:00Z"
+   ],
+   "code": 0,
+   "out": "2026-11-03 02:00 CET  #2 Stretch 1\n2026-11-03 02:45 CET  #4 Bins out 3\n2026-11-03 03:00 CET  #5 Stretch 10\n"
+  },
+  {
+   "args": [
+    "add",
+    "Call Mum 13",
+    "--at",
+    "02:30",
+    "--on-date",
+    "2026-03-30"
+   ],
+   "code": 0,
+   "out": "6\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-03T08:10:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-03T09:10:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "America/Santiago"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 0",
+    "--at",
+    "22:30",
+    "--every",
+    "week",
+    "--on",
+    "fri"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-03T21:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-03T21:10:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-03T21:40:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-03T21:10:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-03T22:40:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "list"
+   ],
+   "code": 0,
+   "out": "#1 Pay rent 0: {'kind': 'week', 'on': ['fri'], 'at': '22:30'}\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-03T22:50:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-03T23:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-03T22:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Pacific/Chatham"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Take tablets 0",
+    "--at",
+    "02:15",
+    "--every",
+    "month",
+    "--day",
+    "15"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Water plants 1",
+    "--at",
+    "03:45",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-03T08:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-13T08:00:00Z"
+   ],
+   "code": 0,
+   "out": "2026-04-15 02:15 +1245  #1 Take tablets 0\n2026-05-13 03:45 +1245  #2 Water plants 1 (39 missed)\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-13T08:15:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-13T09:14:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-13T10:13:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Water plants 8",
+    "--at",
+    "02:15",
+    "--every",
+    "month",
+    "--day",
+    "28"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-13T10:28:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-13T10:43:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-13T10:44:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-13T11:44:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Water plants 14",
+    "--at",
+    "02:00",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "4\n"
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 2,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-13T12:14:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "add",
+    "Water plants 0",
+    "--at",
+    "10:00",
+    "--every",
+    "week",
+    "--on",
+    "tue"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-06T00:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "list"
+   ],
+   "code": 0,
+   "out": "#1 Water plants 0: {'kind': 'week', 'on': ['tue'], 'at': '10:00'}\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-06T00:59:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-06T02:29:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-06T03:29:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-06T04:14:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-06T09:14:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-12-16T09:14:00Z"
+   ],
+   "code": 0,
+   "out": "2026-12-15 10:00 UTC  #1 Water plants 0 (5 missed)\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-12-17T10:14:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 10",
+    "--at",
+    "02:15",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-12-17T10:44:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-12-17T12:14:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-12-17T12:29:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Europe/London"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Water plants 0",
+    "--at",
+    "03:00",
+    "--every",
+    "month",
+    "--day",
+    "28"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Water plants 1",
+    "--at",
+    "02:30",
+    "--on-date",
+    "2026-03-30"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T22:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-01T22:00:00Z"
+   ],
+   "code": 0,
+   "out": "2026-10-28 03:00 GMT  #1 Water plants 0\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-01T23:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-01T23:10:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-01T23:11:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-01T23:10:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-01T23:11:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-01T23:26:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-04T00:26:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-04T01:11:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-04T01:41:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-04T02:11:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "America/New_York"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Water plants 0",
+    "--at",
+    "08:30",
+    "--on-date",
+    "2026-10-31"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Bins out 1",
+    "--at",
+    "00:00",
+    "--every",
+    "month",
+    "--day",
+    "29"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 2",
+    "--at",
+    "05:00",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-01T00:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-01T00:59:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-01T01:59:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-01T02:44:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Call Mum 9",
+    "--at",
+    "02:00",
+    "--every",
+    "week",
+    "--on",
+    "sat"
+   ],
+   "code": 0,
+   "out": "4\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-01T03:29:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-01T03:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-01T04:15:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-01T04:25:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-01T05:10:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-01T05:25:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-01T05:26:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-12-11T05:26:00Z"
+   ],
+   "code": 0,
+   "out": "2026-11-29 00:00 EST  #2 Bins out 1\n2026-12-05 02:00 EST  #4 Call Mum 9 (4 missed)\n2026-12-10 05:00 EST  #3 Pay rent 2 (39 missed)\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-12-11T05:36:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Australia/Lord_Howe"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 0",
+    "--at",
+    "14:45",
+    "--on-date",
+    "2026-04-04"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Take tablets 1",
+    "--at",
+    "23:00",
+    "--every",
+    "week",
+    "--on",
+    "mon,fri"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "add",
+    "Bins out 2",
+    "--at",
+    "02:45",
+    "--every",
+    "week",
+    "--on",
+    "sat,fri,sun"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-03T12:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-05T13:30:00Z"
+   ],
+   "code": 0,
+   "out": "2026-10-04 02:45 +11  #3 Bins out 2\n2026-10-05 23:00 +11  #2 Take tablets 1\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-06T14:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-06T15:15:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-06T15:25:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-06T16:10:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-06T17:40:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-06T17:40:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-06T17:41:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Call Mum 13",
+    "--at",
+    "12:45",
+    "--every",
+    "month",
+    "--day",
+    "30"
+   ],
+   "code": 0,
+   "out": "4\n"
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Water plants 15",
+    "--at",
+    "01:00",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "5\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-06T17:11:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-06T17:11:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 18",
+    "--at",
+    "02:00",
+    "--on-date",
+    "2026-04-06"
+   ],
+   "code": 0,
+   "out": "6\n"
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Asia/Kolkata"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Call Mum 0",
+    "--at",
+    "14:15",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 1",
+    "--at",
+    "13:00",
+    "--every",
+    "week",
+    "--on",
+    "tue,thu,mon"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 2",
+    "--at",
+    "04:00",
+    "--every",
+    "month",
+    "--day",
+    "29"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-06-30T18:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-06-30T18:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-06-30T18:59:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-07-01T17:59:00Z"
+   ],
+   "code": 0,
+   "out": "2026-07-01 14:15 IST  #1 Call Mum 0\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-07-01T18:29:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-07-09T18:29:00Z"
+   ],
+   "code": 0,
+   "out": "2026-07-09 13:00 IST  #2 Pay rent 1 (3 missed)\n2026-07-09 14:15 IST  #1 Call Mum 0 (7 missed)\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-07-10T17:29:00Z"
+   ],
+   "code": 0,
+   "out": "2026-07-10 14:15 IST  #1 Call Mum 0\n"
+  },
+  {
+   "args": [
+    "add",
+    "Water plants 11",
+    "--at",
+    "23:45",
+    "--every",
+    "month",
+    "--day",
+    "15"
+   ],
+   "code": 0,
+   "out": "4\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-08-19T17:29:00Z"
+   ],
+   "code": 0,
+   "out": "2026-07-29 04:00 IST  #3 Pay rent 2\n2026-08-15 23:45 IST  #4 Water plants 11 (1 missed)\n2026-08-18 13:00 IST  #2 Pay rent 1 (16 missed)\n2026-08-19 14:15 IST  #1 Call Mum 0 (39 missed)\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-08-19T18:29:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Europe/Berlin"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 0",
+    "--at",
+    "09:15",
+    "--on-date",
+    "2026-10-25"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-20T01:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 3",
+    "--at",
+    "02:30",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-21T02:00:00Z"
+   ],
+   "code": 0,
+   "out": "2026-03-21 02:30 CET  #2 Pay rent 3 (1 missed)\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-30T02:00:00Z"
+   ],
+   "code": 0,
+   "out": "2026-04-30 02:30 CEST  #2 Pay rent 3 (39 missed)\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-30T03:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-30T03:01:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-30T04:31:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Water plants 9",
+    "--at",
+    "00:45",
+    "--every",
+    "month",
+    "--day",
+    "30"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-30T04:32:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-06-09T04:32:00Z"
+   ],
+   "code": 0,
+   "out": "2026-05-30 00:45 CEST  #3 Water plants 9\n2026-06-09 02:30 CEST  #2 Pay rent 3 (39 missed)\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-06-08T03:32:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "America/Santiago"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Stretch 0",
+    "--at",
+    "02:00",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Bins out 1",
+    "--at",
+    "00:00",
+    "--every",
+    "month",
+    "--day",
+    "30"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "add",
+    "Water plants 2",
+    "--at",
+    "00:00",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-27T03:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-27T02:59:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-27T03:44:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-26T02:44:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-25T01:44:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-27T02:44:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-27T02:54:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-06T02:54:00Z"
+   ],
+   "code": 0,
+   "out": "2026-04-30 00:00 -04  #2 Bins out 1 (1 missed)\n2026-05-05 00:00 -04  #3 Water plants 2 (38 missed)\n2026-05-05 02:00 -04  #1 Stretch 0 (39 missed)\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-06T02:55:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-06T02:54:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-06T03:24:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-06T04:24:00Z"
+   ],
+   "code": 0,
+   "out": "2026-05-06 00:00 -04  #3 Water plants 2\n"
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Pacific/Chatham"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Take tablets 0",
+    "--at",
+    "19:15",
+    "--every",
+    "month",
+    "--day",
+    "15"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Bins out 1",
+    "--at",
+    "02:00",
+    "--every",
+    "week",
+    "--on",
+    "wed,thu,sun"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "add",
+    "Water plants 2",
+    "--at",
+    "03:00",
+    "--every",
+    "week",
+    "--on",
+    "sat,sun"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "add",
+    "Stretch 3",
+    "--at",
+    "15:00",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "4\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-17T14:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-17T15:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-17T15:29:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-19T16:29:00Z"
+   ],
+   "code": 0,
+   "out": "2026-09-19 15:00 +1245  #4 Stretch 3 (1 missed)\n2026-09-20 02:00 +1245  #2 Bins out 1\n2026-09-20 03:00 +1245  #3 Water plants 2 (1 missed)\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-19T16:39:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-19T17:09:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-29T17:09:00Z"
+   ],
+   "code": 0,
+   "out": "2026-10-15 19:15 +1345  #1 Take tablets 0\n2026-10-25 03:00 +1345  #3 Water plants 2 (9 missed)\n2026-10-29 02:00 +1345  #2 Bins out 1 (16 missed)\n2026-10-29 15:00 +1345  #4 Stretch 3 (39 missed)\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-29T22:09:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-29T22:19:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-29T23:49:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "UTC"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Stretch 0",
+    "--at",
+    "03:00",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Bins out 1",
+    "--at",
+    "04:15",
+    "--on-date",
+    "2026-06-01"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "add",
+    "Call Mum 2",
+    "--at",
+    "04:15",
+    "--on-date",
+    "2026-05-31"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 3",
+    "--at",
+    "20:30",
+    "--every",
+    "week",
+    "--on",
+    "fri"
+   ],
+   "code": 0,
+   "out": "4\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-01-30T00:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-01-30T00:01:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-11T00:01:00Z"
+   ],
+   "code": 0,
+   "out": "2026-03-06 20:30 UTC  #4 Pay rent 3 (5 missed)\n2026-03-10 03:00 UTC  #1 Stretch 0 (39 missed)\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-12T01:01:00Z"
+   ],
+   "code": 0,
+   "out": "2026-03-11 03:00 UTC  #1 Stretch 0\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-12T01:11:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-13T00:11:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-13T01:11:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-13T02:11:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "list"
+   ],
+   "code": 0,
+   "out": "#2 Bins out 1: {'kind': 'once', 'date': '2026-06-01', 'at': '04:15'}\n#3 Call Mum 2: {'kind': 'once', 'date': '2026-05-31', 'at': '04:15'}\n#4 Pay rent 3: {'kind': 'week', 'on': ['fri'], 'at': '20:30'}\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-13T02:56:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Bins out 16",
+    "--at",
+    "06:45",
+    "--on-date",
+    "2026-06-01"
+   ],
+   "code": 0,
+   "out": "5\n"
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Europe/London"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Call Mum 0",
+    "--at",
+    "13:30",
+    "--every",
+    "week",
+    "--on",
+    "fri"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Take tablets 1",
+    "--at",
+    "15:15",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "add",
+    "Stretch 2",
+    "--at",
+    "02:15",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-28T22:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-28T22:10:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-28T22:40:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-28T23:40:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-05T23:40:00Z"
+   ],
+   "code": 0,
+   "out": "2026-04-05 02:15 BST  #3 Stretch 2 (7 missed)\n2026-04-05 15:15 BST  #2 Take tablets 1 (7 missed)\n"
+  },
+  {
+   "args": [
+    "list"
+   ],
+   "code": 0,
+   "out": "#2 Take tablets 1: {'kind': 'day', 'at': '15:15'}\n#3 Stretch 2: {'kind': 'day', 'at': '02:15'}\n"
+  },
+  {
+   "args": [
+    "list"
+   ],
+   "code": 0,
+   "out": "#2 Take tablets 1: {'kind': 'day', 'at': '15:15'}\n#3 Stretch 2: {'kind': 'day', 'at': '02:15'}\n"
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 2,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-06T00:25:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-06T00:55:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-06T01:25:00Z"
+   ],
+   "code": 0,
+   "out": "2026-04-06 02:15 BST  #3 Stretch 2\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-06T00:55:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-07T01:55:00Z"
+   ],
+   "code": 0,
+   "out": "2026-04-06 15:15 BST  #2 Take tablets 1\n2026-04-07 02:15 BST  #3 Stretch 2\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-07T06:55:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "America/New_York"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 0",
+    "--at",
+    "10:00",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Stretch 1",
+    "--at",
+    "01:00",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-07T01:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-07T00:59:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-07T02:29:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Water plants 6",
+    "--at",
+    "00:30",
+    "--every",
+    "month",
+    "--day",
+    "1"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-07T03:29:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-07T08:29:00Z"
+   ],
+   "code": 0,
+   "out": "2026-03-07 01:00 EST  #2 Stretch 1\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-07T08:39:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-07T08:38:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-07T09:23:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-07T10:08:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Australia/Lord_Howe"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Bins out 0",
+    "--at",
+    "21:45",
+    "--every",
+    "month",
+    "--day",
+    "31"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Call Mum 1",
+    "--at",
+    "01:30",
+    "--every",
+    "month",
+    "--day",
+    "30"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 2",
+    "--at",
+    "02:45",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-26T15:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Call Mum 5",
+    "--at",
+    "01:30",
+    "--every",
+    "month",
+    "--day",
+    "31"
+   ],
+   "code": 0,
+   "out": "4\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-26T15:15:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-26T16:45:00Z"
+   ],
+   "code": 0,
+   "out": "2026-03-27 02:45 +11  #3 Pay rent 2\n"
+  },
+  {
+   "args": [
+    "add",
+    "Take tablets 8",
+    "--at",
+    "03:45",
+    "--every",
+    "week",
+    "--on",
+    "tue,sun"
+   ],
+   "code": 0,
+   "out": "5\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-26T17:45:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-26T18:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-26T19:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-26T18:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Asia/Kolkata"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Take tablets 0",
+    "--at",
+    "20:15",
+    "--every",
+    "week",
+    "--on",
+    "sat,sun"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 1",
+    "--at",
+    "15:45",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-05T21:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Call Mum 4",
+    "--at",
+    "23:45",
+    "--on-date",
+    "2026-06-02"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-05T21:15:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-05T22:15:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-05T23:15:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Bins out 8",
+    "--at",
+    "04:00",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "4\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-05T23:45:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-05T22:45:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-05T23:44:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-06T01:14:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-06T02:44:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-06T02:45:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-06T04:15:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Europe/Berlin"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Stretch 0",
+    "--at",
+    "20:45",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Call Mum 1",
+    "--at",
+    "02:00",
+    "--on-date",
+    "2026-03-30"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-16T01:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-16T01:45:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-16T02:15:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-16T02:14:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-16T01:14:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-16T06:14:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-16T06:15:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-16T07:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-16T07:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "list"
+   ],
+   "code": 0,
+   "out": "#2 Call Mum 1: {'kind': 'once', 'date': '2026-03-30', 'at': '02:00'}\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-16T08:29:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-16T09:14:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "list"
+   ],
+   "code": 0,
+   "out": "#2 Call Mum 1: {'kind': 'once', 'date': '2026-03-30', 'at': '02:00'}\n"
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "America/Santiago"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Stretch 0",
+    "--at",
+    "23:00",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-06T01:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-06T01:45:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-06T02:15:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-06T03:15:00Z"
+   ],
+   "code": 0,
+   "out": "2026-09-05 23:00 -04  #1 Stretch 0\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-06T03:25:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-08T04:25:00Z"
+   ],
+   "code": 0,
+   "out": "2026-09-07 23:00 -03  #1 Stretch 0 (1 missed)\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-08T05:55:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Bins out 9",
+    "--at",
+    "20:45",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "list"
+   ],
+   "code": 0,
+   "out": "#1 Stretch 0: {'kind': 'day', 'at': '23:00'}\n#2 Bins out 9: {'kind': 'day', 'at': '20:45'}\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-08T07:25:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-10T08:25:00Z"
+   ],
+   "code": 0,
+   "out": "2026-09-09 20:45 -03  #2 Bins out 9 (1 missed)\n2026-09-09 23:00 -03  #1 Stretch 0 (1 missed)\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-10T08:26:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Pacific/Chatham"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Call Mum 0",
+    "--at",
+    "17:15",
+    "--every",
+    "week",
+    "--on",
+    "fri,sat,sun"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Take tablets 1",
+    "--at",
+    "09:30",
+    "--on-date",
+    "2026-09-27"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-26T14:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "list"
+   ],
+   "code": 0,
+   "out": "#1 Call Mum 0: {'kind': 'week', 'on': ['fri', 'sat', 'sun'], 'at': '17:15'}\n#2 Take tablets 1: {'kind': 'once', 'date': '2026-09-27', 'at': '09:30'}\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-26T14:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-26T15:15:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-26T15:15:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-26T14:15:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-26T15:14:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "list"
+   ],
+   "code": 0,
+   "out": "#1 Call Mum 0: {'kind': 'week', 'on': ['fri', 'sat', 'sun'], 'at': '17:15'}\n#2 Take tablets 1: {'kind': 'once', 'date': '2026-09-27', 'at': '09:30'}\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-26T20:14:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-26T20:59:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "add",
+    "Take tablets 0",
+    "--at",
+    "16:45",
+    "--on-date",
+    "2026-05-31"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Stretch 1",
+    "--at",
+    "23:45",
+    "--on-date",
+    "2026-06-01"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-07-05T00:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-07-05T00:45:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-07-05T00:44:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-07-05T01:14:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "list"
+   ],
+   "code": 0,
+   "out": "#1 Take tablets 0: {'kind': 'once', 'date': '2026-05-31', 'at': '16:45'}\n#2 Stretch 1: {'kind': 'once', 'date': '2026-06-01', 'at': '23:45'}\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-07-05T02:44:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-07-05T03:29:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-07-05T03:44:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-07-05T08:44:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-07-05T09:14:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-07-05T09:29:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "list"
+   ],
+   "code": 0,
+   "out": "#1 Take tablets 0: {'kind': 'once', 'date': '2026-05-31', 'at': '16:45'}\n#2 Stretch 1: {'kind': 'once', 'date': '2026-06-01', 'at': '23:45'}\n"
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Europe/London"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Water plants 0",
+    "--at",
+    "02:00",
+    "--on-date",
+    "2026-10-25"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Bins out 1",
+    "--at",
+    "01:30",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "add",
+    "Stretch 2",
+    "--at",
+    "01:30",
+    "--on-date",
+    "2026-10-25"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-20T01:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-20T01:45:00Z"
+   ],
+   "code": 0,
+   "out": "2026-03-20 01:30 GMT  #2 Bins out 1\n"
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-20T01:55:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-20T02:05:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-20T02:04:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 2,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-20T02:14:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-20T03:13:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-20T04:12:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "America/New_York"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Stretch 0",
+    "--at",
+    "07:30",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 1",
+    "--at",
+    "22:45",
+    "--every",
+    "month",
+    "--day",
+    "29"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-27T07:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Stretch 4",
+    "--at",
+    "11:00",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-27T08:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-27T08:10:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-27T08:40:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-27T09:39:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-27T09:09:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-27T09:39:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-27T10:38:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-27T10:37:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Australia/Lord_Howe"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 0",
+    "--at",
+    "00:30",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Stretch 1",
+    "--at",
+    "02:00",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "add",
+    "Take tablets 2",
+    "--at",
+    "02:15",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-03T09:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-03T10:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-03T10:01:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-04T09:01:00Z"
+   ],
+   "code": 0,
+   "out": "2026-10-04 00:30 +1030  #1 Pay rent 0\n2026-10-04 02:30 +11  #2 Stretch 1\n2026-10-04 02:45 +11  #3 Take tablets 2\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-04T09:31:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-03T08:31:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-03T10:01:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-03T10:11:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-11T10:11:00Z"
+   ],
+   "code": 0,
+   "out": "2026-10-11 00:30 +11  #1 Pay rent 0 (6 missed)\n2026-10-11 02:00 +11  #2 Stretch 1 (6 missed)\n2026-10-11 02:15 +11  #3 Take tablets 2 (6 missed)\n"
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-11T10:41:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-13T11:41:00Z"
+   ],
+   "code": 0,
+   "out": "2026-10-13 02:00 +11  #2 Stretch 1 (1 missed)\n2026-10-13 02:15 +11  #3 Take tablets 2 (1 missed)\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-13T11:56:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Asia/Kolkata"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Bins out 0",
+    "--at",
+    "23:45",
+    "--every",
+    "week",
+    "--on",
+    "sun,tue"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-27T21:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-27T21:10:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-27T21:25:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 5",
+    "--at",
+    "14:00",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-27T22:10:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-27T22:55:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-28T21:55:00Z"
+   ],
+   "code": 0,
+   "out": "2026-03-28 14:00 IST  #2 Pay rent 5\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-28T21:56:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-28T22:06:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-28T22:16:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-28T23:16:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-28T23:31:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Stretch 14",
+    "--at",
+    "01:30",
+    "--every",
+    "month",
+    "--day",
+    "15"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "add",
+    "Stretch 15",
+    "--at",
+    "12:00",
+    "--every",
+    "month",
+    "--day",
+    "29"
+   ],
+   "code": 0,
+   "out": "4\n"
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Europe/Berlin"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Stretch 0",
+    "--at",
+    "04:00",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Stretch 1",
+    "--at",
+    "02:00",
+    "--every",
+    "week",
+    "--on",
+    "fri,mon,sun"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-28T22:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-28T22:01:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-28T22:02:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-07T22:02:00Z"
+   ],
+   "code": 0,
+   "out": "2026-05-04 02:00 CEST  #2 Stretch 1 (16 missed)\n2026-05-07 04:00 CEST  #1 Stretch 0 (39 missed)\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-06T21:02:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-06T22:01:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "list"
+   ],
+   "code": 0,
+   "out": "#1 Stretch 0: {'kind': 'day', 'at': '04:00'}\n#2 Stretch 1: {'kind': 'week', 'on': ['fri', 'mon', 'sun'], 'at': '02:00'}\n"
+  },
+  {
+   "args": [
+    "add",
+    "Take tablets 10",
+    "--at",
+    "04:00",
+    "--every",
+    "week",
+    "--on",
+    "sun"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "add",
+    "Call Mum 11",
+    "--at",
+    "02:15",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "4\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-06T22:11:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "America/Santiago"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Take tablets 0",
+    "--at",
+    "20:00",
+    "--on-date",
+    "2026-09-05"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Bins out 1",
+    "--at",
+    "03:45",
+    "--every",
+    "week",
+    "--on",
+    "thu,sat,fri"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-06T01:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-06T01:45:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-14T01:45:00Z"
+   ],
+   "code": 0,
+   "out": "2026-09-12 03:45 -03  #2 Bins out 1 (2 missed)\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-14T02:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-14T02:31:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-14T03:01:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-14T02:01:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 10",
+    "--at",
+    "01:15",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-14T01:01:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Pacific/Chatham"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Stretch 0",
+    "--at",
+    "03:30",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Water plants 1",
+    "--at",
+    "11:45",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 2",
+    "--at",
+    "03:30",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-26T08:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-26T08:15:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-26T09:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 7",
+    "--at",
+    "03:45",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "4\n"
+  },
+  {
+   "args": [
+    "list"
+   ],
+   "code": 0,
+   "out": "#1 Stretch 0: {'kind': 'day', 'at': '03:30'}\n#2 Water plants 1: {'kind': 'day', 'at': '11:45'}\n#3 Pay rent 2: {'kind': 'day', 'at': '03:30'}\n#4 Pay rent 7: {'kind': 'day', 'at': '03:45'}\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-26T09:15:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "list"
+   ],
+   "code": 0,
+   "out": "#1 Stretch 0: {'kind': 'day', 'at': '03:30'}\n#2 Water plants 1: {'kind': 'day', 'at': '11:45'}\n#3 Pay rent 2: {'kind': 'day', 'at': '03:30'}\n#4 Pay rent 7: {'kind': 'day', 'at': '03:45'}\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-26T08:15:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-26T08:25:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Take tablets 13",
+    "--at",
+    "15:30",
+    "--every",
+    "week",
+    "--on",
+    "thu,sat,mon"
+   ],
+   "code": 0,
+   "out": "5\n"
+  },
+  {
+   "args": [
+    "list"
+   ],
+   "code": 0,
+   "out": "#1 Stretch 0: {'kind': 'day', 'at': '03:30'}\n#2 Water plants 1: {'kind': 'day', 'at': '11:45'}\n#3 Pay rent 2: {'kind': 'day', 'at': '03:30'}\n#4 Pay rent 7: {'kind': 'day', 'at': '03:45'}\n#5 Take tablets 13: {'kind': 'week', 'on': ['thu', 'sat', 'mon'], 'at': '15:30'}\n"
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "UTC"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Stretch 0",
+    "--at",
+    "06:45",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Stretch 1",
+    "--at",
+    "09:30",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "add",
+    "Bins out 2",
+    "--at",
+    "03:45",
+    "--every",
+    "week",
+    "--on",
+    "wed,mon,sun"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-01-25T00:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-01-25T00:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-01-25T00:45:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-01-25T00:15:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-01-25T01:45:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-01-25T01:45:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-01-25T01:55:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-01-25T03:25:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-01-25T04:55:00Z"
+   ],
+   "code": 0,
+   "out": "2026-01-25 03:45 UTC  #3 Bins out 2\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-01-25T05:54:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 2,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-01-25T06:39:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-01-25T07:09:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-01-25T07:24:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Europe/London"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Stretch 0",
+    "--at",
+    "09:15",
+    "--every",
+    "month",
+    "--day",
+    "1"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 1",
+    "--at",
+    "15:30",
+    "--every",
+    "week",
+    "--on",
+    "mon"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "add",
+    "Stretch 2",
+    "--at",
+    "01:30",
+    "--on-date",
+    "2026-03-29"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 3",
+    "--at",
+    "01:30",
+    "--on-date",
+    "2026-10-24"
+   ],
+   "code": 0,
+   "out": "4\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-28T19:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-29T18:00:00Z"
+   ],
+   "code": 0,
+   "out": "2026-03-29 02:30 BST  #3 Stretch 2\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-29T19:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-29T19:45:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Water plants 9",
+    "--at",
+    "01:00",
+    "--every",
+    "month",
+    "--day",
+    "1"
+   ],
+   "code": 0,
+   "out": "5\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-29T20:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Bins out 11",
+    "--at",
+    "01:00",
+    "--every",
+    "month",
+    "--day",
+    "29"
+   ],
+   "code": 0,
+   "out": "6\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-29T22:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-29T22:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-30T21:30:00Z"
+   ],
+   "code": 0,
+   "out": "2026-03-30 15:30 BST  #2 Pay rent 1\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-01T22:30:00Z"
+   ],
+   "code": 0,
+   "out": "2026-04-01 01:00 BST  #5 Water plants 9\n2026-04-01 09:15 BST  #1 Stretch 0\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-01T22:40:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-01T22:55:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "America/New_York"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Water plants 0",
+    "--at",
+    "03:15",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-27T07:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-27T07:01:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-27T07:16:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-27T08:16:00Z"
+   ],
+   "code": 0,
+   "out": "2026-02-27 03:15 EST  #1 Water plants 0\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-27T08:31:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-01T09:31:00Z"
+   ],
+   "code": 0,
+   "out": "2026-03-01 03:15 EST  #1 Water plants 0 (1 missed)\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-01T10:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-01T10:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Bins out 10",
+    "--at",
+    "01:00",
+    "--every",
+    "week",
+    "--on",
+    "wed"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-01T10:15:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-01T10:45:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-03T11:45:00Z"
+   ],
+   "code": 0,
+   "out": "2026-03-03 03:15 EST  #1 Water plants 0 (1 missed)\n"
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-04T12:45:00Z"
+   ],
+   "code": 0,
+   "out": "2026-03-04 01:00 EST  #2 Bins out 10\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-05T13:45:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Australia/Lord_Howe"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Stretch 0",
+    "--at",
+    "03:15",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Take tablets 1",
+    "--at",
+    "02:00",
+    "--every",
+    "week",
+    "--on",
+    "tue,mon,sat"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-26T15:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-26T15:10:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-26T16:40:00Z"
+   ],
+   "code": 0,
+   "out": "2026-03-27 03:15 +11  #1 Stretch 0\n"
+  },
+  {
+   "args": [
+    "add",
+    "Call Mum 6",
+    "--at",
+    "10:00",
+    "--every",
+    "week",
+    "--on",
+    "mon"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-26T17:25:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-26T17:55:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-28T18:55:00Z"
+   ],
+   "code": 0,
+   "out": "2026-03-28 02:00 +11  #2 Take tablets 1\n2026-03-29 03:15 +11  #1 Stretch 0 (1 missed)\n"
+  },
+  {
+   "args": [
+    "list"
+   ],
+   "code": 0,
+   "out": "#1 Stretch 0: {'kind': 'day', 'at': '03:15'}\n#2 Take tablets 1: {'kind': 'week', 'on': ['tue', 'mon', 'sat'], 'at': '02:00'}\n#3 Call Mum 6: {'kind': 'week', 'on': ['mon'], 'at': '10:00'}\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-28T19:25:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Asia/Kolkata"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Take tablets 0",
+    "--at",
+    "07:00",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Take tablets 1",
+    "--at",
+    "17:00",
+    "--every",
+    "month",
+    "--day",
+    "30"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "add",
+    "Stretch 2",
+    "--at",
+    "05:00",
+    "--every",
+    "month",
+    "--day",
+    "29"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "add",
+    "Water plants 3",
+    "--at",
+    "07:30",
+    "--on-date",
+    "2026-06-01"
+   ],
+   "code": 0,
+   "out": "4\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-07-16T00:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-07-16T00:45:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-07-16T01:30:00Z"
+   ],
+   "code": 0,
+   "out": "2026-07-16 07:00 IST  #1 Take tablets 0\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-07-16T02:29:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-07-17T01:29:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-07-17T01:59:00Z"
+   ],
+   "code": 0,
+   "out": "2026-07-17 07:00 IST  #1 Take tablets 0\n"
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-07-17T02:58:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-07-17T03:13:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-07-17T04:13:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-07-17T04:43:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-07-17T05:28:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 2,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Europe/Berlin"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Take tablets 0",
+    "--at",
+    "02:45",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Take tablets 1",
+    "--at",
+    "17:45",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T22:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T23:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T23:40:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-25T00:10:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-25T05:10:00Z"
+   ],
+   "code": 0,
+   "out": "2026-10-25 02:45 CEST  #1 Take tablets 0\n"
+  },
+  {
+   "args": [
+    "add",
+    "Bins out 8",
+    "--at",
+    "01:30",
+    "--every",
+    "week",
+    "--on",
+    "thu"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-25T05:25:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-25T05:26:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "list"
+   ],
+   "code": 0,
+   "out": "#1 Take tablets 0: {'kind': 'day', 'at': '02:45'}\n#2 Take tablets 1: {'kind': 'day', 'at': '17:45'}\n#3 Bins out 8: {'kind': 'week', 'on': ['thu'], 'at': '01:30'}\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-25T05:36:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-25T05:37:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "America/Santiago"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Bins out 0",
+    "--at",
+    "23:00",
+    "--every",
+    "month",
+    "--day",
+    "31"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Stretch 1",
+    "--at",
+    "01:45",
+    "--every",
+    "week",
+    "--on",
+    "mon"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-08-28T04:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-08-28T04:45:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-08-28T03:45:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-08-28T04:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-08-28T05:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-08-28T05:45:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-08-28T06:15:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-08-28T07:15:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-08-28T08:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Pacific/Chatham"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 0",
+    "--at",
+    "03:00",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Call Mum 1",
+    "--at",
+    "02:15",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "add",
+    "Water plants 2",
+    "--at",
+    "14:30",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-26T11:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-26T11:10:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-27T10:10:00Z"
+   ],
+   "code": 0,
+   "out": "2026-09-27 02:15 +1245  #2 Call Mum 1\n2026-09-27 04:00 +1345  #1 Pay rent 0\n2026-09-27 14:30 +1345  #3 Water plants 2\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-27T11:10:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-27T11:25:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-29T12:25:00Z"
+   ],
+   "code": 0,
+   "out": "2026-09-29 02:15 +1345  #2 Call Mum 1 (1 missed)\n2026-09-29 03:00 +1345  #1 Pay rent 0 (1 missed)\n2026-09-29 14:30 +1345  #3 Water plants 2 (1 missed)\n"
+  },
+  {
+   "args": [
+    "list"
+   ],
+   "code": 0,
+   "out": "#1 Pay rent 0: {'kind': 'day', 'at': '03:00'}\n#2 Call Mum 1: {'kind': 'day', 'at': '02:15'}\n#3 Water plants 2: {'kind': 'day', 'at': '14:30'}\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-29T12:35:00Z"
+   ],
+   "code": 0,
+   "out": "2026-09-30 02:15 +1345  #2 Call Mum 1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Bins out 12",
+    "--at",
+    "03:30",
+    "--on-date",
+    "2026-09-27"
+   ],
+   "code": 0,
+   "out": "4\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-29T13:20:00Z"
+   ],
+   "code": 0,
+   "out": "2026-09-30 03:00 +1345  #1 Pay rent 0\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-29T13:35:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-29T13:45:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-30T14:45:00Z"
+   ],
+   "code": 0,
+   "out": "2026-09-30 14:30 +1345  #3 Water plants 2\n2026-10-01 02:15 +1345  #2 Call Mum 1\n2026-10-01 03:00 +1345  #1 Pay rent 0\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-30T14:55:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "UTC"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 0",
+    "--at",
+    "23:30",
+    "--every",
+    "month",
+    "--day",
+    "1"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-12-18T18:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-12-18T19:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-12-18T18:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-12-18T18:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-12-18T20:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-12-26T20:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-12-26T20:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-12-26T20:31:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2027-01-03T20:31:00Z"
+   ],
+   "code": 0,
+   "out": "2027-01-01 23:30 UTC  #1 Pay rent 0\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2027-01-03T21:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Europe/London"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Water plants 0",
+    "--at",
+    "12:30",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-20T01:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-22T02:00:00Z"
+   ],
+   "code": 0,
+   "out": "2026-03-21 12:30 GMT  #1 Water plants 0 (1 missed)\n"
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-22T02:15:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-22T03:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-22T03:10:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-24T04:10:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Take tablets 9",
+    "--at",
+    "02:00",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-24T04:09:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-25T05:09:00Z"
+   ],
+   "code": 0,
+   "out": "2026-03-25 02:00 GMT  #2 Take tablets 9\n"
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 2,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "America/New_York"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Water plants 0",
+    "--at",
+    "03:15",
+    "--on-date",
+    "2026-10-31"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Water plants 1",
+    "--at",
+    "01:15",
+    "--on-date",
+    "2026-11-01"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-07T01:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-07T01:10:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-07T01:55:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-07T01:25:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "list"
+   ],
+   "code": 0,
+   "out": "#1 Water plants 0: {'kind': 'once', 'date': '2026-10-31', 'at': '03:15'}\n#2 Water plants 1: {'kind': 'once', 'date': '2026-11-01', 'at': '01:15'}\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-07T01:55:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-07T00:55:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-07T01:55:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-07T02:25:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-08T03:25:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Australia/Lord_Howe"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Take tablets 0",
+    "--at",
+    "00:30",
+    "--every",
+    "week",
+    "--on",
+    "mon,wed"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Take tablets 1",
+    "--at",
+    "02:15",
+    "--every",
+    "month",
+    "--day",
+    "29"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-03T09:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-03T14:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-03T14:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-03T14:40:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-02T13:40:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-02T12:40:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-02T13:25:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-02T13:35:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-10T13:35:00Z"
+   ],
+   "code": 0,
+   "out": "2026-04-08 00:30 +1030  #1 Take tablets 0 (1 missed)\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-10T15:05:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-10T15:50:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-10T16:05:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-18T16:05:00Z"
+   ],
+   "code": 0,
+   "out": "2026-04-15 00:30 +1030  #1 Take tablets 0 (1 missed)\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-18T17:35:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "list"
+   ],
+   "code": 0,
+   "out": "#1 Take tablets 0: {'kind': 'week', 'on': ['mon', 'wed'], 'at': '00:30'}\n#2 Take tablets 1: {'kind': 'month', 'day': 29, 'at': '02:15'}\n"
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Asia/Kolkata"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Water plants 0",
+    "--at",
+    "17:15",
+    "--on-date",
+    "2026-06-01"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Call Mum 1",
+    "--at",
+    "10:00",
+    "--every",
+    "week",
+    "--on",
+    "mon,wed"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "add",
+    "Water plants 2",
+    "--at",
+    "21:00",
+    "--every",
+    "week",
+    "--on",
+    "mon,sun,thu"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "add",
+    "Stretch 3",
+    "--at",
+    "01:30",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "4\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-20T18:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-20T19:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-21T00:00:00Z"
+   ],
+   "code": 0,
+   "out": "2026-11-21 01:30 IST  #4 Stretch 3\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-19T23:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-22T00:00:00Z"
+   ],
+   "code": 0,
+   "out": "2026-11-22 01:30 IST  #4 Stretch 3\n"
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Take tablets 11",
+    "--at",
+    "06:30",
+    "--on-date",
+    "2026-06-01"
+   ],
+   "code": 0,
+   "out": "5\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-21T23:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-22T00:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-20T23:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-20T23:45:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-21T01:15:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-23T02:15:00Z"
+   ],
+   "code": 0,
+   "out": "2026-11-22 21:00 IST  #3 Water plants 2\n2026-11-23 01:30 IST  #4 Stretch 3\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2027-01-02T02:15:00Z"
+   ],
+   "code": 0,
+   "out": "2026-12-30 10:00 IST  #2 Call Mum 1 (11 missed)\n2026-12-31 21:00 IST  #3 Water plants 2 (16 missed)\n2027-01-02 01:30 IST  #4 Stretch 3 (39 missed)\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2027-01-02T01:45:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Europe/Berlin"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Bins out 0",
+    "--at",
+    "02:00",
+    "--every",
+    "week",
+    "--on",
+    "tue,sun,sat"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Water plants 1",
+    "--at",
+    "03:45",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 2",
+    "--at",
+    "02:45",
+    "--every",
+    "week",
+    "--on",
+    "wed,tue,sat"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "add",
+    "Call Mum 3",
+    "--at",
+    "04:00",
+    "--every",
+    "month",
+    "--day",
+    "1"
+   ],
+   "code": 0,
+   "out": "4\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T19:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Stretch 6",
+    "--at",
+    "07:00",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "5\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T19:45:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T20:45:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T21:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T23:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "list"
+   ],
+   "code": 0,
+   "out": "#2 Water plants 1: {'kind': 'day', 'at': '03:45'}\n#3 Pay rent 2: {'kind': 'week', 'on': ['wed', 'tue', 'sat'], 'at': '02:45'}\n#4 Call Mum 3: {'kind': 'month', 'day': 1, 'at': '04:00'}\n#5 Stretch 6: {'kind': 'day', 'at': '07:00'}\n"
+  },
+  {
+   "args": [
+    "add",
+    "Call Mum 13",
+    "--at",
+    "01:00",
+    "--every",
+    "month",
+    "--day",
+    "29"
+   ],
+   "code": 0,
+   "out": "6\n"
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "America/Santiago"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Water plants 0",
+    "--at",
+    "23:45",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 1",
+    "--at",
+    "23:30",
+    "--every",
+    "week",
+    "--on",
+    "sun"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "add",
+    "Take tablets 2",
+    "--at",
+    "00:30",
+    "--every",
+    "month",
+    "--day",
+    "15"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-06T01:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-07T00:00:00Z"
+   ],
+   "code": 0,
+   "out": "2026-09-05 23:45 -04  #1 Water plants 0\n"
+  },
+  {
+   "args": [
+    "add",
+    "Take tablets 6",
+    "--at",
+    "23:45",
+    "--every",
+    "week",
+    "--on",
+    "mon,thu,wed"
+   ],
+   "code": 0,
+   "out": "4\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-07T00:59:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-07T01:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 9",
+    "--at",
+    "00:30",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "5\n"
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 10",
+    "--at",
+    "01:30",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "6\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-07T02:30:00Z"
+   ],
+   "code": 0,
+   "out": "2026-09-06 23:30 -03  #2 Pay rent 1\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-07T03:00:00Z"
+   ],
+   "code": 0,
+   "out": "2026-09-06 23:45 -03  #1 Water plants 0\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-07T03:10:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-07T03:10:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-07T04:10:00Z"
+   ],
+   "code": 0,
+   "out": "2026-09-07 00:30 -03  #5 Pay rent 9\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-07T05:09:00Z"
+   ],
+   "code": 0,
+   "out": "2026-09-07 01:30 -03  #6 Pay rent 10\n"
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Pacific/Chatham"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Call Mum 0",
+    "--at",
+    "04:00",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-26T08:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-28T09:00:00Z"
+   ],
+   "code": 0,
+   "out": "2026-09-28 04:00 +1345  #1 Call Mum 0 (1 missed)\n"
+  },
+  {
+   "args": [
+    "add",
+    "Take tablets 4",
+    "--at",
+    "03:00",
+    "--on-date",
+    "2026-09-26"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-28T09:01:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-28T10:01:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-28T10:31:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-28T12:01:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-28T12:46:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-29T11:46:00Z"
+   ],
+   "code": 0,
+   "out": "2026-09-29 04:00 +1345  #1 Call Mum 0\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-07T11:46:00Z"
+   ],
+   "code": 0,
+   "out": "2026-10-07 04:00 +1345  #1 Call Mum 0 (7 missed)\n"
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "UTC"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 0",
+    "--at",
+    "08:00",
+    "--every",
+    "month",
+    "--day",
+    "1"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-06-24T18:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-06-24T18:10:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-06-24T19:10:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-06-24T19:11:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-06-24T19:41:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-08-03T19:41:00Z"
+   ],
+   "code": 0,
+   "out": "2026-08-01 08:00 UTC  #1 Pay rent 0 (1 missed)\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-08-03T20:41:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-08-03T20:42:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-08-03T20:52:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-08-04T01:52:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-08-04T02:51:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-08-04T03:06:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-08-05T02:06:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-08-05T02:51:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-08-05T03:21:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Europe/London"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 0",
+    "--at",
+    "05:15",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 1",
+    "--at",
+    "00:00",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-16T01:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-16T02:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T02:00:00Z"
+   ],
+   "code": 0,
+   "out": "2026-10-23 05:15 BST  #1 Pay rent 0 (7 missed)\n2026-10-24 00:00 BST  #2 Pay rent 1 (7 missed)\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T02:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-12-03T02:30:00Z"
+   ],
+   "code": 0,
+   "out": "2026-12-02 05:15 GMT  #1 Pay rent 0 (39 missed)\n2026-12-03 00:00 GMT  #2 Pay rent 1 (39 missed)\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-12-03T02:29:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-12-03T03:29:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-12-03T03:39:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-12-03T04:39:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2027-01-12T04:39:00Z"
+   ],
+   "code": 0,
+   "out": "2027-01-11 05:15 GMT  #1 Pay rent 0 (39 missed)\n2027-01-12 00:00 GMT  #2 Pay rent 1 (39 missed)\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2027-01-12T09:39:00Z"
+   ],
+   "code": 0,
+   "out": "2027-01-12 05:15 GMT  #1 Pay rent 0\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2027-01-12T10:24:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2027-01-13T11:24:00Z"
+   ],
+   "code": 0,
+   "out": "2027-01-13 00:00 GMT  #2 Pay rent 1\n2027-01-13 05:15 GMT  #1 Pay rent 0\n"
+  },
+  {
+   "args": [
+    "add",
+    "Stretch 16",
+    "--at",
+    "21:00",
+    "--on-date",
+    "2026-03-29"
+   ],
+   "code": 0,
+   "out": "3\n"
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "America/New_York"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Stretch 0",
+    "--at",
+    "01:30",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-27T07:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-27T08:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-27T08:40:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-27T09:39:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-27T09:40:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-27T09:39:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-27T08:39:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Stretch 9",
+    "--at",
+    "04:00",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-27T09:09:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-27T09:09:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-27T08:09:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-02-27T08:10:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Australia/Lord_Howe"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Call Mum 0",
+    "--at",
+    "20:00",
+    "--on-date",
+    "2026-10-05"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Call Mum 1",
+    "--at",
+    "02:15",
+    "--every",
+    "week",
+    "--on",
+    "mon,tue,sat"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "add",
+    "Take tablets 2",
+    "--at",
+    "02:00",
+    "--on-date",
+    "2026-04-04"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-03T09:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-02T08:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-02T10:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-02T10:01:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-10T10:01:00Z"
+   ],
+   "code": 0,
+   "out": "2026-10-05 20:00 +11  #1 Call Mum 0\n2026-10-10 02:15 +11  #2 Call Mum 1 (2 missed)\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-10T10:31:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-10T10:46:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-10T11:45:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-10T12:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-10T12:59:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Asia/Kolkata"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Stretch 0",
+    "--at",
+    "07:30",
+    "--every",
+    "week",
+    "--on",
+    "thu,wed,fri"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Stretch 1",
+    "--at",
+    "11:00",
+    "--every",
+    "month",
+    "--day",
+    "1"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "add",
+    "Bins out 2",
+    "--at",
+    "08:15",
+    "--on-date",
+    "2026-06-02"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-07-19T18:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Stretch 5",
+    "--at",
+    "15:30",
+    "--every",
+    "week",
+    "--on",
+    "sat"
+   ],
+   "code": 0,
+   "out": "4\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-07-19T18:59:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-07-19T20:29:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-07-21T21:29:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-07-21T21:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-07-20T20:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-07-20T22:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-07-20T22:10:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Call Mum 13",
+    "--at",
+    "15:00",
+    "--on-date",
+    "2026-06-01"
+   ],
+   "code": 0,
+   "out": "5\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-07-20T23:40:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-07-21T00:39:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-07-21T00:49:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-07-21T02:19:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Europe/Berlin"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 0",
+    "--at",
+    "02:15",
+    "--every",
+    "month",
+    "--day",
+    "15"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 1",
+    "--at",
+    "03:00",
+    "--every",
+    "month",
+    "--day",
+    "1"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "add",
+    "Bins out 2",
+    "--at",
+    "13:00",
+    "--every",
+    "week",
+    "--on",
+    "tue,sun,fri"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 3",
+    "--at",
+    "12:00",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "4\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T19:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T19:15:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T20:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T20:15:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T21:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T21:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T22:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T22:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T23:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T23:45:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-25T01:15:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-26T00:15:00Z"
+   ],
+   "code": 0,
+   "out": "2026-10-25 12:00 CET  #4 Pay rent 3\n2026-10-25 13:00 CET  #3 Bins out 2\n"
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "America/Santiago"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Bins out 0",
+    "--at",
+    "01:45",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Water plants 1",
+    "--at",
+    "01:45",
+    "--every",
+    "month",
+    "--day",
+    "15"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "add",
+    "Take tablets 2",
+    "--at",
+    "05:00",
+    "--every",
+    "week",
+    "--on",
+    "sat,sun,thu"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "add",
+    "Bins out 3",
+    "--at",
+    "01:00",
+    "--on-date",
+    "2026-09-05"
+   ],
+   "code": 0,
+   "out": "4\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-04T21:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-14T21:00:00Z"
+   ],
+   "code": 0,
+   "out": "2026-04-15 01:45 -04  #2 Water plants 1\n2026-05-14 01:45 -04  #1 Bins out 0 (39 missed)\n2026-05-14 05:00 -04  #3 Take tablets 2 (16 missed)\n"
+  },
+  {
+   "args": [
+    "add",
+    "Take tablets 7",
+    "--at",
+    "00:30",
+    "--every",
+    "week",
+    "--on",
+    "sun"
+   ],
+   "code": 0,
+   "out": "5\n"
+  },
+  {
+   "args": [
+    "add",
+    "Stretch 8",
+    "--at",
+    "18:15",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "6\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-14T22:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-14T22:59:00Z"
+   ],
+   "code": 0,
+   "out": "2026-05-14 18:15 -04  #6 Stretch 8\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-14T23:14:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-14T23:14:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-06-23T23:14:00Z"
+   ],
+   "code": 0,
+   "out": "2026-06-15 01:45 -04  #2 Water plants 1 (1 missed)\n2026-06-21 00:30 -04  #5 Take tablets 7 (5 missed)\n2026-06-21 05:00 -04  #3 Take tablets 2 (16 missed)\n2026-06-23 01:45 -04  #1 Bins out 0 (39 missed)\n2026-06-23 18:15 -04  #6 Stretch 8 (39 missed)\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-06-23T23:59:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-06-24T00:14:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-06-24T00:44:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Pacific/Chatham"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 0",
+    "--at",
+    "03:45",
+    "--every",
+    "month",
+    "--day",
+    "30"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Take tablets 1",
+    "--at",
+    "04:00",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-04T08:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-04T08:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-14T08:00:00Z"
+   ],
+   "code": 0,
+   "out": "2026-04-30 03:45 +1245  #1 Pay rent 0\n2026-05-14 04:00 +1245  #2 Take tablets 1 (39 missed)\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-14T08:59:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-14T08:58:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-22T08:58:00Z"
+   ],
+   "code": 0,
+   "out": "2026-05-22 04:00 +1245  #2 Take tablets 1 (7 missed)\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-22T09:28:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Bins out 10",
+    "--at",
+    "03:30",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "add",
+    "Water plants 11",
+    "--at",
+    "02:00",
+    "--every",
+    "month",
+    "--day",
+    "30"
+   ],
+   "code": 0,
+   "out": "4\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-22T10:28:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-05-22T11:28:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "UTC"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Bins out 0",
+    "--at",
+    "16:45",
+    "--every",
+    "month",
+    "--day",
+    "29"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Take tablets 1",
+    "--at",
+    "13:15",
+    "--every",
+    "week",
+    "--on",
+    "thu,sat,fri"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 2",
+    "--at",
+    "13:45",
+    "--every",
+    "month",
+    "--day",
+    "29"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-07-02T18:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-07-02T18:01:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-07-02T19:01:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-07-02T19:31:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-07-02T19:41:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-07-03T20:41:00Z"
+   ],
+   "code": 0,
+   "out": "2026-07-03 13:15 UTC  #2 Take tablets 1\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-07-02T19:41:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-08-11T19:41:00Z"
+   ],
+   "code": 0,
+   "out": "2026-07-29 13:45 UTC  #3 Pay rent 2\n2026-08-08 13:15 UTC  #2 Take tablets 1 (15 missed)\n"
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Europe/London"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Call Mum 0",
+    "--at",
+    "08:30",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Stretch 1",
+    "--at",
+    "00:30",
+    "--on-date",
+    "2026-03-29"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "add",
+    "Take tablets 2",
+    "--at",
+    "06:30",
+    "--every",
+    "week",
+    "--on",
+    "wed,fri,thu"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "add",
+    "Bins out 3",
+    "--at",
+    "02:00",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "4\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T19:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T19:15:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T20:15:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T21:15:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-01T21:15:00Z"
+   ],
+   "code": 0,
+   "out": "2026-10-30 06:30 GMT  #3 Take tablets 2 (2 missed)\n2026-11-01 02:00 GMT  #4 Bins out 3 (7 missed)\n2026-11-01 08:30 GMT  #1 Call Mum 0 (7 missed)\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-01T22:45:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-01T23:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-01T23:45:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-02T00:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-02T01:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-02T06:00:00Z"
+   ],
+   "code": 0,
+   "out": "2026-11-02 02:00 GMT  #4 Bins out 3\n"
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "America/New_York"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 0",
+    "--at",
+    "02:00",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Bins out 1",
+    "--at",
+    "04:30",
+    "--every",
+    "month",
+    "--day",
+    "31"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 2",
+    "--at",
+    "00:00",
+    "--every",
+    "month",
+    "--day",
+    "15"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-31T00:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-31T23:00:00Z"
+   ],
+   "code": 0,
+   "out": "2026-10-31 02:00 EDT  #1 Pay rent 0\n2026-10-31 04:30 EDT  #2 Bins out 1\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-01T00:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-31T23:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-31T23:45:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-03T00:45:00Z"
+   ],
+   "code": 0,
+   "out": "2026-11-02 02:00 EST  #1 Pay rent 0 (1 missed)\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-03T01:44:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-11-03T02:43:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "list"
+   ],
+   "code": 0,
+   "out": "#1 Pay rent 0: {'kind': 'day', 'at': '02:00'}\n#2 Bins out 1: {'kind': 'month', 'day': 31, 'at': '04:30'}\n#3 Pay rent 2: {'kind': 'month', 'day': 15, 'at': '00:00'}\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-12-13T02:43:00Z"
+   ],
+   "code": 0,
+   "out": "2026-11-15 00:00 EST  #3 Pay rent 2\n2026-11-30 04:30 EST  #2 Bins out 1\n2026-12-12 02:00 EST  #1 Pay rent 0 (39 missed)\n"
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Australia/Lord_Howe"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Take tablets 0",
+    "--at",
+    "01:00",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Call Mum 1",
+    "--at",
+    "02:15",
+    "--every",
+    "week",
+    "--on",
+    "mon,thu"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 2",
+    "--at",
+    "08:30",
+    "--on-date",
+    "2026-10-04"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-03T09:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-03T09:40:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-03T10:40:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-03T11:40:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-03T12:40:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-03T14:10:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-05T15:10:00Z"
+   ],
+   "code": 0,
+   "out": "2026-10-04 08:30 +11  #3 Pay rent 2\n2026-10-05 02:15 +11  #2 Call Mum 1\n2026-10-06 01:00 +11  #1 Take tablets 0 (2 missed)\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-05T16:10:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-05T16:11:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-05T16:21:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-05T17:20:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-13T17:20:00Z"
+   ],
+   "code": 0,
+   "out": "2026-10-12 02:15 +11  #2 Call Mum 1 (1 missed)\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-13T17:50:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-13T18:35:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Asia/Kolkata"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Stretch 0",
+    "--at",
+    "12:45",
+    "--every",
+    "month",
+    "--day",
+    "29"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-06-30T21:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-06-30T21:59:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-06-30T22:44:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-07-08T22:44:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-08-17T22:44:00Z"
+   ],
+   "code": 0,
+   "out": "2026-07-29 12:45 IST  #1 Stretch 0\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-08-17T23:14:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-08-18T00:14:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "list"
+   ],
+   "code": 0,
+   "out": "#1 Stretch 0: {'kind': 'month', 'day': 29, 'at': '12:45'}\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-08-18T00:15:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-27T00:15:00Z"
+   ],
+   "code": 0,
+   "out": "2026-08-29 12:45 IST  #1 Stretch 0\n"
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Europe/Berlin"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Call Mum 0",
+    "--at",
+    "23:30",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-28T19:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-28T18:59:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-28T19:44:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-28T18:44:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-28T18:59:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-28T19:58:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-28T20:08:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-28T21:38:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-28T22:38:00Z"
+   ],
+   "code": 0,
+   "out": "2026-03-28 23:30 CET  #1 Call Mum 0\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-29T00:08:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-29T00:53:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "America/Santiago"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Call Mum 0",
+    "--at",
+    "01:15",
+    "--every",
+    "week",
+    "--on",
+    "sat,thu"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-04T22:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-04T22:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-04T22:40:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-03T21:40:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-03T23:10:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-04T22:10:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-04T23:10:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-04T23:25:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-04T23:55:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-05T00:54:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-05T01:04:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-04T00:04:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Pacific/Chatham"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Take tablets 0",
+    "--at",
+    "02:00",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-26T11:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-26T12:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Call Mum 4",
+    "--at",
+    "08:30",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-26T13:30:00Z"
+   ],
+   "code": 0,
+   "out": "2026-09-27 02:00 +1245  #1 Take tablets 0\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-26T15:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-26T15:59:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-26T16:59:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-26T17:29:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-26T17:44:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 2,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "add",
+    "Pay rent 0",
+    "--at",
+    "13:15",
+    "--every",
+    "month",
+    "--day",
+    "28"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Call Mum 1",
+    "--at",
+    "10:00",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-06-16T00:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-06-16T00:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "list"
+   ],
+   "code": 0,
+   "out": "#1 Pay rent 0: {'kind': 'month', 'day': 28, 'at': '13:15'}\n#2 Call Mum 1: {'kind': 'day', 'at': '10:00'}\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-06-16T00:31:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-06-16T00:41:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-06-16T01:40:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Stretch 8",
+    "--at",
+    "09:00",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-06-16T03:10:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-06-16T03:10:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-06-16T03:11:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-06-17T02:11:00Z"
+   ],
+   "code": 0,
+   "out": "2026-06-16 09:00 UTC  #3 Stretch 8\n2026-06-16 10:00 UTC  #2 Call Mum 1\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-06-17T01:11:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-06-17T01:56:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-06-17T01:55:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Water plants 16",
+    "--at",
+    "13:30",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "4\n"
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Europe/London"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Call Mum 0",
+    "--at",
+    "19:45",
+    "--on-date",
+    "2026-10-25"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Call Mum 1",
+    "--at",
+    "02:15",
+    "--on-date",
+    "2026-10-24"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "add",
+    "Water plants 2",
+    "--at",
+    "05:45",
+    "--on-date",
+    "2026-10-25"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 3",
+    "--at",
+    "02:45",
+    "--on-date",
+    "2026-10-25"
+   ],
+   "code": 0,
+   "out": "4\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-24T19:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-25T18:00:00Z"
+   ],
+   "code": 0,
+   "out": "2026-10-25 02:45 GMT  #4 Pay rent 3\n2026-10-25 05:45 GMT  #3 Water plants 2\n"
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 2,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-25T18:59:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-25T19:09:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-25T19:10:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-26T00:10:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-25T23:10:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-25T23:20:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 2,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-26T00:20:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-27T01:20:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "America/New_York"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Call Mum 0",
+    "--at",
+    "00:30",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Take tablets 1",
+    "--at",
+    "06:45",
+    "--every",
+    "week",
+    "--on",
+    "sun"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "add",
+    "Bins out 2",
+    "--at",
+    "03:30",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-23T06:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-25T07:00:00Z"
+   ],
+   "code": 0,
+   "out": "2026-10-24 03:30 EDT  #3 Bins out 2 (1 missed)\n2026-10-25 00:30 EDT  #1 Call Mum 0 (1 missed)\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-26T08:00:00Z"
+   ],
+   "code": 0,
+   "out": "2026-10-25 06:45 EDT  #2 Take tablets 1\n2026-10-26 00:30 EDT  #1 Call Mum 0\n2026-10-26 03:30 EDT  #3 Bins out 2 (1 missed)\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-26T08:10:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 2,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-26T08:20:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "list"
+   ],
+   "code": 0,
+   "out": "#2 Take tablets 1: {'kind': 'week', 'on': ['sun'], 'at': '06:45'}\n#3 Bins out 2: {'kind': 'day', 'at': '03:30'}\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-26T08:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-26T10:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-10-26T10:45:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "list"
+   ],
+   "code": 0,
+   "out": "#2 Take tablets 1: {'kind': 'week', 'on': ['sun'], 'at': '06:45'}\n#3 Bins out 2: {'kind': 'day', 'at': '03:30'}\n"
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Australia/Lord_Howe"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Take tablets 0",
+    "--at",
+    "02:30",
+    "--on-date",
+    "2026-10-05"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Water plants 1",
+    "--at",
+    "01:15",
+    "--every",
+    "week",
+    "--on",
+    "fri"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "add",
+    "Call Mum 2",
+    "--at",
+    "02:00",
+    "--every",
+    "week",
+    "--on",
+    "sun,fri,sat"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-03T09:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-03T10:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-03T10:29:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-03T10:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-03T15:30:00Z"
+   ],
+   "code": 0,
+   "out": "2026-04-04 02:00 +11  #3 Call Mum 2\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-03T16:29:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 11",
+    "--at",
+    "01:00",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "4\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-03T16:29:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-03T16:59:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 2,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-03T17:14:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Asia/Kolkata"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 0",
+    "--at",
+    "22:45",
+    "--every",
+    "month",
+    "--day",
+    "1"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-08-25T00:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "list"
+   ],
+   "code": 0,
+   "out": "#1 Pay rent 0: {'kind': 'month', 'day': 1, 'at': '22:45'}\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-08-26T01:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-08-26T01:01:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-08-26T01:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-08-26T01:10:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-08-26T01:09:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-08-26T01:08:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-08-26T01:53:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-08-26T02:53:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-08-26T03:03:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-08-26T04:33:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Europe/Berlin"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 0",
+    "--at",
+    "18:30",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Water plants 1",
+    "--at",
+    "03:15",
+    "--every",
+    "month",
+    "--day",
+    "15"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-28T22:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-28T21:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-28T21:01:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-28T22:01:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "list"
+   ],
+   "code": 0,
+   "out": "#2 Water plants 1: {'kind': 'month', 'day': 15, 'at': '03:15'}\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-28T22:02:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-28T23:32:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-03-29T22:32:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Call Mum 12",
+    "--at",
+    "02:45",
+    "--every",
+    "month",
+    "--day",
+    "30"
+   ],
+   "code": 0,
+   "out": "3\n"
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "America/Santiago"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Stretch 0",
+    "--at",
+    "21:30",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Bins out 1",
+    "--at",
+    "00:30",
+    "--on-date",
+    "2026-09-06"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "add",
+    "Bins out 2",
+    "--at",
+    "23:15",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "add",
+    "Call Mum 3",
+    "--at",
+    "22:30",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "4\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-05T00:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-04T23:59:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-07T00:59:00Z"
+   ],
+   "code": 0,
+   "out": "2026-04-05 21:30 -04  #1 Stretch 0 (1 missed)\n2026-04-05 22:30 -04  #4 Call Mum 3 (1 missed)\n2026-04-05 23:15 -04  #3 Bins out 2 (1 missed)\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-07T01:58:00Z"
+   ],
+   "code": 0,
+   "out": "2026-04-06 21:30 -04  #1 Stretch 0\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-07T06:58:00Z"
+   ],
+   "code": 0,
+   "out": "2026-04-06 22:30 -04  #4 Call Mum 3\n2026-04-06 23:15 -04  #3 Bins out 2\n"
+  },
+  {
+   "args": [
+    "add",
+    "Stretch 10",
+    "--at",
+    "00:30",
+    "--every",
+    "week",
+    "--on",
+    "tue"
+   ],
+   "code": 0,
+   "out": "5\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-07T07:08:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-07T08:08:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-07T08:23:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-07T08:24:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-04-07T09:54:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ],
+ [
+  {
+   "args": [
+    "zone",
+    "Pacific/Chatham"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Call Mum 0",
+    "--at",
+    "02:45",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Call Mum 1",
+    "--at",
+    "02:30",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "add",
+    "Call Mum 2",
+    "--at",
+    "14:00",
+    "--on-date",
+    "2026-09-27"
+   ],
+   "code": 0,
+   "out": "3\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-17T14:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "add",
+    "Bins out 5",
+    "--at",
+    "19:15",
+    "--every",
+    "day"
+   ],
+   "code": 0,
+   "out": "4\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-16T13:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-16T13:01:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-16T13:01:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-16T12:01:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-16T13:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-16T13:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-16T13:45:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-16T15:15:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-17T16:15:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-25T16:15:00Z"
+   ],
+   "code": 0,
+   "out": "2026-09-25 19:15 +1245  #4 Bins out 5 (7 missed)\n2026-09-26 02:30 +1245  #2 Call Mum 1 (7 missed)\n2026-09-26 02:45 +1245  #1 Call Mum 0 (7 missed)\n"
+  }
+ ],
+ [
+  {
+   "args": [
+    "add",
+    "Stretch 0",
+    "--at",
+    "10:45",
+    "--every",
+    "month",
+    "--day",
+    "15"
+   ],
+   "code": 0,
+   "out": "1\n"
+  },
+  {
+   "args": [
+    "add",
+    "Pay rent 1",
+    "--at",
+    "03:45",
+    "--every",
+    "month",
+    "--day",
+    "29"
+   ],
+   "code": 0,
+   "out": "2\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-19T21:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "rm",
+    "1"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-19T21:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "list"
+   ],
+   "code": 0,
+   "out": "#2 Pay rent 1: {'kind': 'month', 'day': 29, 'at': '03:45'}\n"
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-19T22:00:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-19T22:30:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-19T22:40:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-19T23:39:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-19T23:49:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-19T23:59:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-20T01:29:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  },
+  {
+   "args": [
+    "tick",
+    "--now",
+    "2026-09-20T02:14:00Z"
+   ],
+   "code": 0,
+   "out": ""
+  }
+ ]
+]

@@ -10,9 +10,11 @@ from dataclasses import dataclass
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+from lamplighter.core.attempts import attempt_of
+from lamplighter.core.counted import counted
 from lamplighter.core.event_types import APPROVAL_EXPIRED, CHECK_VERDICT, REPLY_READY
 from lamplighter.core.progress_text import open_run_id
-from lamplighter.core.run_view import attempt_of, view_of
+from lamplighter.core.run_view import view_of
 from lamplighter.ports import (
     JOBS_CHANNEL,
     NOTHING_NEW,
@@ -104,7 +106,8 @@ def repair_inbound(row: OccurrenceRow, repair: Repair) -> Inbound:
     line = (
         f"[Repair {repair.attempt} of {MAX_REPAIRS} for scheduled job {job.id},"
         f" due {due:%Y-%m-%d %H:%M} {zone.key}. The check {job.check} failed on"
-        " the last attempt. Do the task again from the brief. The same check"
+        " the last attempt. Its evidence and the last reply follow this message."
+        " Do the task again from the brief. The same check"
         " will judge the new result.]"
     )
     return dataclasses.replace(
@@ -123,7 +126,7 @@ def first_line(row: OccurrenceRow, job: ScheduledJob, zone: ZoneInfo) -> str:
     return (
         f"[Scheduled job {job.id}, due {due:%Y-%m-%d %H:%M} {zone.key}, run at"
         f" {run_at:%H:%M} {mode}. Nobody is watching. A question for a yes waits"
-        f" up to {job.wait_hours} hours.]"
+        f" up to {counted(job.wait_hours, 'hour')}.]"
     )
 
 

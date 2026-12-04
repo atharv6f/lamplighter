@@ -383,6 +383,14 @@ SUMMARY_NOTE = (
 
 PINNED_MESSAGES_LINE = "Your messages from that part, word for word:"
 
+PINNED_EVIDENCE_LINE = (
+    "The check's evidence for the attempt this run repairs, word for word:"
+)
+
+# The lines of the message a repair run reads after its first one.
+REPAIR_LAST_REPLY_LINE = "The last attempt's reply:"
+REPAIR_EVIDENCE_LINE = "The check's evidence:"
+
 PINNED_NOTES_LINE = (
     "Changes whose outcome was not known when their result was written, word for word:"
 )
@@ -433,6 +441,15 @@ SUMMARY_INSTRUCTION = (
     " earlier summary is above, carry everything in it that still matters into"
     " the new one."
 )
+
+
+def summary_length(words: int) -> str:
+    """Give the line that asks for a summary of at most `words` words."""
+    return (
+        f"Note from the harness, not from the user: keep the summary under"
+        f" {words} words, so it leaves room for the work after it."
+    )
+
 
 # Why a summary failed, when its reply did not end in an error.
 SUMMARY_CUT_OFF = "the summary was cut off at its length limit."

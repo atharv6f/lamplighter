@@ -390,6 +390,7 @@ class History:
                 "run_detail": detail,
                 "held": held,
                 "repair": repair,
+                "own_text": text if repair else None,
             },
         )
 

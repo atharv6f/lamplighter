@@ -36,6 +36,10 @@ OUTSIDE = (
     "The service must run from a folder outside Documents, Desktop and"
     " Downloads, such as ~/lamplighter-service."
 )
+NOT_LOADED = (
+    "The service is not loaded, so there was nothing to restart."
+    " lamplighter service start starts it."
+)
 # A launchd agent that runs code from these fails with no prompt.
 _PROTECTED = ("Documents", "Desktop", "Downloads")
 # `bootout` can return before the agent has stopped, and a `bootstrap`
@@ -185,10 +189,18 @@ def start(mac: Mac, agent: str | None) -> int:
 def restart(mac: Mac) -> int:
     """Kill the service and start it again at once."""
     # The kill is the service's polite stop, which launchd may wait for.
-    if not _ran(mac, kickstart_line(mac.uid, "service"), seconds=BOOTOUT_S):
+    line = kickstart_line(mac.uid, "service")
+    ran = mac.run(line, None, BOOTOUT_S)
+    if ran.status == 0:
+        mac.out.write("The service was started again.\n")
+        return 0
+    # launchd answers a kill of an agent it does not hold with a bare status
+    # number, so the plain reason is given instead.
+    if not _is_loaded(mac, "service"):
+        mac.err.write(f"{NOT_LOADED}\n")
         return 1
-    mac.out.write("The service was started again.\n")
-    return 0
+    _said_failed(mac, line, ran, BOOTOUT_S)
+    return 1
 
 
 def status(mac: Mac, store: Path, answered: str | None) -> int:

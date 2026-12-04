@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 
+from lamplighter.core.attempts import Attempt, attempt_of, earlier_attempts
 from lamplighter.core.event_types import (
     APPROVAL_ANSWERED,
     APPROVAL_ASKED,
@@ -24,7 +25,7 @@ from lamplighter.core.event_types import (
     TOOL_RESULT,
 )
 from lamplighter.core.harness_texts import without_repeat_warning
-from lamplighter.core.model_choice import Signal
+from lamplighter.core.model_choice import LastChoice, Signal
 from lamplighter.core.reductions import forced_compaction, summary_of
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import is_whole, tool_calls
@@ -241,7 +242,12 @@ class RunView:
     run is not held to it. With none, it is
     the prompt plus the output of the session's last reply whose counts
     split the prompt. The estimate is on the safe side, so it may be above
-    the next prompt's true count. It is None when neither is saved. `route`
+    the next prompt's true count. It is None when neither is saved. A
+    repair run reads only its own events for it, since its model is shown
+    nothing of the attempt before it, and every other run reads none of a
+    repair's, since a repair's requests held only its own run. After a
+    repair it may then be below the next prompt, by the repair's own
+    events, and the context step measures the prompt itself. `route`
     is the run's last choice, and `signal` the one standing since it.
     `bad_streak` and the repeat rule count only what came after that
     choice, so a model the run has just moved to starts with the chances
@@ -275,6 +281,11 @@ class RunView:
     no job's brief. `first_attempt_config_id` is, for a repair, the config
     id the job's first attempt saved, since a repair carries on that run
     and never one under other settings. It is None for any other run.
+    `repaired_choice` is, for a repair, the last choice of a model of the
+    attempt it repairs, from which its own first choice moves up, or None
+    when that attempt made none. `earlier` are, for a repair, the chain's
+    attempts before it, oldest first, which its reply reports and its
+    footer covers. It is empty for any other run.
     """
 
     last_seq: int
@@ -293,6 +304,8 @@ class RunView:
     trigger: str = "message"
     attempt: int = 0
     took_yours: bool = False
+    repaired_choice: LastChoice | None = None
+    earlier: tuple[Attempt, ...] = ()
     first_attempt_config_id: str | None = None
     step: int = 0
     used_ms: int = 0
@@ -359,7 +372,7 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
             session_private=session_is_private(events),
             tainted=any(holds_outside_text(event) for event in events),
             open_requests=sum(not request.closed for request in requests.values()),
-            session_size=_session_size(events, start),
+            session_size=_session_size(*_outside_repairs(events)),
             pending_undo=pending_undo(events),
         )
         if start is None:
@@ -368,12 +381,17 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
         # No run starts after the open one, so every start counts up to it.
         number = sum(1 for event in events if event.type == RUN_STARTED)
         view = _run_view(base, run, forced_compaction(events), requests)
+        if view.trigger != "repair":
+            return dataclasses.replace(view, run_number=number)
+        # A repair's model reads only its own run, so the attempt's requests
+        # say nothing of the size of the repair's.
         return dataclasses.replace(
             view,
             run_number=number,
-            first_attempt_config_id=_first_attempt_config_id(events)
-            if view.trigger == "repair"
-            else None,
+            first_attempt_config_id=_first_attempt_config_id(events),
+            session_size=_session_size(run, 0),
+            repaired_choice=_repaired_choice(events, view.attempt - 1),
+            earlier=earlier_attempts(events, view.attempt),
         )
     except ValueError:
         return Failure(
@@ -393,6 +411,19 @@ def _wake_checks(events: Sequence[Event]) -> frozenset[str]:
                 raise ValueError("a wake check names no message")
             found.add(row_event)
     return frozenset(found)
+
+
+def _outside_repairs(events: Sequence[Event]) -> tuple[list[Event], int | None]:
+    # A repair's requests were built from its own run alone, so they say
+    # nothing of the size of the whole log any other run is shown. Given
+    # with the open run's start among the events kept.
+    repairs = {
+        event.run_id
+        for event in events
+        if event.type == RUN_STARTED and event.payload.get("trigger") == "repair"
+    }
+    kept = [event for event in events if event.run_id not in repairs]
+    return kept, _open_run_start(kept)
 
 
 def _open_run_start(events: Sequence[Event]) -> int | None:
@@ -468,6 +499,23 @@ def _check_of(started: Event) -> CheckRef:
     return CheckRef(name, hashed)
 
 
+def _repaired_choice(events: Sequence[Event], attempt: int) -> LastChoice | None:
+    # The attempt a repair repairs is the run of the job's chain one before
+    # it. A run of yours in the session has attempt 0 too, but is no job's.
+    runs = {
+        event.run_id
+        for event in events
+        if event.type == RUN_STARTED
+        and event.payload.get("trigger") in ("job", "repair")
+        and attempt_of(event) == attempt
+    }
+    found: LastChoice | None = None
+    for event in events:
+        if event.type == ROUTE_DECIDED and event.run_id in runs:
+            found = LastChoice(_text(event, "route_id"), _whole(event, "position"))
+    return found
+
+
 def _first_attempt_config_id(events: Sequence[Event]) -> str:
     # A repair's row is put only after the job's first attempt ended, so a
     # repair with none before it is a broken log.
@@ -477,18 +525,6 @@ def _first_attempt_config_id(events: Sequence[Event]) -> str:
             if isinstance(found, str):
                 return found
     raise ValueError("a repair runs in a session with no first attempt")
-
-
-def attempt_of(started: Event) -> int:
-    """Give the attempt a `run_started` saved: 0 for a job's brief or a run of yours.
-
-    Read through the upcasters, every one holds it, so one without it is
-    a broken log and raises ValueError.
-    """
-    found = started.payload.get("attempt")
-    if not isinstance(found, int) or isinstance(found, bool) or found < 0:
-        raise ValueError("a run_started holds no attempt")
-    return found
 
 
 def _is_yours(event: Event) -> bool:

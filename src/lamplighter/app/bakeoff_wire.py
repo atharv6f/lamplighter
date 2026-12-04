@@ -29,6 +29,9 @@ from lamplighter.bench import FirstToken, Speeds
 from lamplighter.core import problems
 from lamplighter.ports import Clock, Failure, JsonObject, JsonValue, Verdict
 
+# vLLM's server refuses a body that does not say it is JSON.
+_JSON = {"content-type": "application/json"}
+
 _PATH = "/v1/chat/completions"
 _DELTAS = ("content", "reasoning_content", "reasoning", "tool_calls")
 # A made-up paragraph. Each copy is numbered, so no two lines are the same.
@@ -54,7 +57,8 @@ class Timed:
 
     The two times are from the start to the first and to the last event
     that carried a delta. `timings` is what `llama-server` says of its own
-    speed, or empty.
+    speed, or empty. Each of its fractions is kept as whole thousandths,
+    under its name with `_milli` added, because a row holds no float.
     """
 
     first_ms: float
@@ -191,7 +195,9 @@ class Wire:
     async def posted(self, body: dict[str, JsonValue]) -> dict[str, Any] | Failure:
         """Send one request that is not streamed, and give its answer."""
         try:
-            response = await self._http.post(self._url, content=json.dumps(body))
+            response = await self._http.post(
+                self._url, content=json.dumps(body), headers=_JSON
+            )
         except httpx.HTTPError as error:
             return _failed(f"The request did not complete: {error!r}.")
         if response.status_code != 200:
@@ -218,7 +224,7 @@ class Wire:
         start = self._clock.monotonic()
         try:
             async with self._http.stream(
-                "POST", self._url, content=json.dumps(body)
+                "POST", self._url, content=json.dumps(body), headers=_JSON
             ) as response:
                 if response.status_code != 200:
                     await response.aread()
@@ -254,7 +260,7 @@ class _Seen:
         if isinstance(data.get("usage"), dict):
             self.usage = data["usage"]
         if isinstance(data.get("timings"), dict):
-            self.timings = data["timings"]
+            self.timings = _in_thousandths(data["timings"])
 
     def timed(self, start: float) -> Timed | Failure:
         prompt = self.usage.get("prompt_tokens")
@@ -270,6 +276,15 @@ class _Seen:
             completion_tokens=completion,
             timings=self.timings,
         )
+
+
+def _in_thousandths(timings: dict[str, Any]) -> dict[str, Any]:
+    return {
+        f"{key}_milli" if type(value) is float else key: (
+            round(value * 1000) if type(value) is float else value
+        )
+        for key, value in timings.items()
+    }
 
 
 def _per_second(tokens: int, ms: float) -> int:
