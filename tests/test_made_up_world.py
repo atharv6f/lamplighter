@@ -84,6 +84,81 @@ def test_a_launch_has_no_probe_and_no_undo() -> None:
     assert world.launched == ["rocket"]
 
 
+def test_a_post_goes_out_once_with_no_probe_and_no_undo() -> None:
+    world = MadeUpWorld()
+    tools = tools_on(world)
+    arguments = {"to": "ana", "text": "Hi."}
+    assert tools.target("post", arguments) == "ana"
+    plan = asyncio.run(tools.plan("post", arguments))
+    assert plan == Plan(target="ana", probe=None, undo=None)
+    assert isinstance(plan, Plan)
+    result = asyncio.run(tools.apply("post", arguments, plan))
+    assert result == ToolResult("Posted to ana.", False, "done")
+    assert world.posted == [("ana", "Hi.")]
+    assert world.changed == [("post", '{"text":"Hi.","to":"ana"}')]
+    entries = {entry.spec.name: entry for entry in tools.list_tools()}
+    assert entries["post"].outward
+    assert entries["post"].action_class == "external_message"
+
+
+def test_a_post_with_a_plan_for_someone_else_is_refused_unsent() -> None:
+    world = MadeUpWorld()
+    tools = tools_on(world)
+    plan = asyncio.run(tools.plan("post", {"to": "ana", "text": "Hi."}))
+    assert isinstance(plan, Plan)
+    result = asyncio.run(tools.apply("post", {"to": "bo", "text": "Hi."}, plan))
+    assert isinstance(result, Failure) and result.kind == "invalid_input"
+    assert world.posted == []
+
+
+def test_a_booking_has_a_probe_and_no_undo_then_takes_the_slot() -> None:
+    world = MadeUpWorld()
+    tools = tools_on(world)
+    assert tools.target("book", {"slot": "noon"}) == "noon"
+    plan = asyncio.run(tools.plan("book", {"slot": "noon"}))
+    probe = {"kind": "booking", "v": 1, "world": "world-1", "slot": "noon"}
+    assert plan == Plan(target="noon", probe=probe, undo=None)
+    assert isinstance(plan, Plan)
+    assert asyncio.run(tools.check(probe)) is False
+    result = asyncio.run(tools.apply("book", {"slot": "noon"}, plan))
+    assert result == ToolResult("Booked noon.", False, "done")
+    assert world.booked == {"noon"}
+    assert asyncio.run(tools.check(probe)) is True
+    entries = {entry.spec.name: entry for entry in tools.list_tools()}
+    assert entries["book"].action_class == "compensable"
+
+
+def test_a_slot_taken_is_refused_in_the_plan_and_in_a_late_apply() -> None:
+    world = MadeUpWorld(booked={"noon"})
+    tools = tools_on(world)
+    planned = asyncio.run(tools.plan("book", {"slot": "noon"}))
+    assert planned == ToolResult("The slot noon is taken.", True, "none")
+    plan = asyncio.run(tools.plan("book", {"slot": "dusk"}))
+    assert isinstance(plan, Plan)
+    world.booked.add("dusk")
+    late = asyncio.run(tools.apply("book", {"slot": "dusk"}, plan))
+    assert isinstance(late, ToolResult) and late.is_error and late.effect == "none"
+    assert world.changed == []
+
+
+def test_a_booking_made_in_another_world_is_neither_checked_nor_applied() -> None:
+    plan = asyncio.run(tools_on(MadeUpWorld()).plan("book", {"slot": "noon"}))
+    assert isinstance(plan, Plan) and plan.probe is not None
+    other = MadeUpWorld(name="world-2")
+    tools = tools_on(other)
+    assert asyncio.run(tools.check(plan.probe)) is None
+    result = asyncio.run(tools.apply("book", {"slot": "noon"}, plan))
+    assert isinstance(result, Failure) and result.kind == "invalid_input"
+    assert other.booked == set()
+
+
+def test_a_booking_probe_with_no_slot_name_cannot_be_told() -> None:
+    tools = tools_on(MadeUpWorld(booked={"noon"}))
+    for slot in (["noon"], 7, None):
+        probe = {"kind": "booking", "v": 1, "world": "world-1", "slot": slot}
+        assert asyncio.run(tools.check(probe)) is None, slot
+
+
 def test_a_shaky_put_cannot_say_whether_it_wrote() -> None:
     for lands in (True, False):
         world = MadeUpWorld()

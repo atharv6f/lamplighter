@@ -41,14 +41,17 @@ class MadeUpWorld:
     """What the made-up tools read and change.
 
     `name` stands for the work folder: a probe made in one world is not
-    checked in another. `started` notes each call and apply as it starts,
-    and `changed` each change as it happens, both as the tool's name and
-    its arguments in canonical JSON.
+    checked in another. `posted` holds each message sent, as who it went
+    to and its text, and `booked` each slot taken. `started` notes each
+    call and apply as it starts, and `changed` each change as it happens,
+    both as the tool's name and its arguments in canonical JSON.
     """
 
     name: str = "world-1"
     texts: dict[str, str] = field(default_factory=dict[str, str])
     launched: list[str] = field(default_factory=list[str])
+    posted: list[tuple[str, str]] = field(default_factory=list[tuple[str, str]])
+    booked: set[str] = field(default_factory=set[str])
     started: list[tuple[str, str]] = field(default_factory=list[tuple[str, str]])
     changed: list[tuple[str, str]] = field(default_factory=list[tuple[str, str]])
 
@@ -87,9 +90,17 @@ def _entry(
 
 _ENTRIES = (
     _entry("big", "read", {"size": {"type": "integer", "minimum": 1}}, ("size",)),
+    _entry("book", "compensable", {"slot": {"type": "string"}}, ("slot",)),
     _entry("launch", "irreversible", {"what": {"type": "string"}}, ("what",)),
     _entry("note", "read", {"n": {"type": "integer"}}, ("n",)),
     _entry("page", "read", {}, (), taints=True, outside=True),
+    _entry(
+        "post",
+        "external_message",
+        {"to": {"type": "string"}, "text": {"type": "string"}},
+        ("to", "text"),
+        outward=True,
+    ),
     _entry("put", "reversible_write", _TEXT_ARGUMENTS, ("name", "text")),
     _entry(
         "shaky_put",
@@ -101,6 +112,8 @@ _ENTRIES = (
     _entry("stubborn_put", "reversible_write", _TEXT_ARGUMENTS, ("name", "text")),
 )
 _PUTS = ("put", "shaky_put", "slow_put", "stubborn_put")
+# The argument each tool that is not a put names its target by.
+_TARGETS = {"launch": "what", "post": "to", "book": "slot"}
 
 
 def text_hash(text: str | None) -> str | None:
@@ -120,7 +133,9 @@ class WorldTools:
     `note`, `big` and `page` are reads. `put` changes a named text, with a
     probe and a saved copy. `slow_put` waits first, `stubborn_put` waits and
     ignores a cancel, and `shaky_put` may or may not write and then cannot
-    say. `launch` adds to a list and has no probe and no undo.
+    say. `launch` adds to a list and has no probe and no undo. `post` sends
+    a message out, with no probe and no undo. `book` takes a slot, with a
+    probe and no undo: it can be cancelled, but not by this world.
     """
 
     def __init__(self, world: MadeUpWorld, clock: Clock) -> None:
@@ -135,8 +150,8 @@ class WorldTools:
         return _ENTRIES
 
     def target(self, name: str, arguments: JsonObject) -> str:
-        """Give what a launch launches, the name a put writes, or `.` for a read."""
-        key = {"launch": "what"}.get(name, "name" if name in _PUTS else None)
+        """Give what a change changes, as its target argument, or `.` for a read."""
+        key = _TARGETS.get(name, "name" if name in _PUTS else None)
         value = arguments.get(key) if key is not None else None
         return value if isinstance(value, str) else "."
 
@@ -171,6 +186,10 @@ class WorldTools:
             if not isinstance(what, str):
                 return ToolResult("launch needs what.", True, "none")
             return Plan(target=what, probe=None, undo=None)
+        if name == "post":
+            return _post_plan(arguments)
+        if name == "book":
+            return self._book_plan(arguments)
         if name not in _PUTS:
             return _refused(name, "is not a change")
         named, text = arguments.get("name"), arguments.get("text")
@@ -205,15 +224,14 @@ class WorldTools:
         self._world.started.append((name, canonical_json(arguments)))
         if name == "launch":
             return self._launch(arguments, plan)
+        if name == "post":
+            return self._post(arguments, plan)
+        if name == "book":
+            return self._book(arguments, plan)
         if name not in _PUTS or plan.probe is None:
             return _refused(name, "is not a change with a probe")
         if not self._fits(arguments, plan.probe):
-            return Failure(
-                kind="invalid_input",
-                effect="none",
-                message="The plan is not for these arguments in this world.",
-                source=_SOURCE,
-            )
+            return _wrong_plan()
         key = canonical_json(plan.probe)
         self._at_work.append(key)
         work = self._put(name, arguments, plan.probe)
@@ -225,8 +243,13 @@ class WorldTools:
             self._at_work.remove(key)
 
     async def check(self, probe: JsonObject) -> bool | None:
-        """Say whether a text holds what the probe's change put there."""
-        if probe.get("kind") != "text_hash" or probe.get("world") != self._world.name:
+        """Say whether the probe's change is in the world: a text, or a slot taken."""
+        if probe.get("world") != self._world.name:
+            return None
+        if probe.get("kind") == "booking":
+            slot = probe.get("slot")
+            return slot in self._world.booked if isinstance(slot, str) else None
+        if probe.get("kind") != "text_hash":
             return None
         if canonical_json(probe) in self._at_work:
             return None
@@ -246,6 +269,42 @@ class WorldTools:
             and isinstance(text, str)
             and probe.get("after") == text_hash(text)
         )
+
+    def _book_plan(self, arguments: JsonObject) -> Plan | ToolResult:
+        slot = arguments.get("slot")
+        if not isinstance(slot, str):
+            return ToolResult("book needs a slot.", True, "none")
+        if slot in self._world.booked:
+            return ToolResult(f"The slot {slot} is taken.", True, "none")
+        probe: JsonObject = {
+            "kind": "booking",
+            "v": 1,
+            "world": self._world.name,
+            "slot": slot,
+        }
+        return Plan(target=slot, probe=probe, undo=None)
+
+    def _book(self, arguments: JsonObject, plan: Plan) -> ToolResult | Failure:
+        if plan.probe is None or plan.probe.get("world") != self._world.name:
+            return _wrong_plan()
+        if plan.probe.get("slot") != arguments.get("slot"):
+            return _wrong_plan()
+        if plan.target in self._world.booked:
+            message = (
+                f"The slot {plan.target} was taken since the plan. Nothing was booked."
+            )
+            return ToolResult(message, True, "none")
+        self._world.booked.add(plan.target)
+        self._world.changed.append(("book", canonical_json(arguments)))
+        return _said(f"Booked {plan.target}.", "done")
+
+    def _post(self, arguments: JsonObject, plan: Plan) -> ToolResult | Failure:
+        text = arguments.get("text")
+        if plan.target != arguments.get("to") or not isinstance(text, str):
+            return _wrong_plan()
+        self._world.posted.append((plan.target, text))
+        self._world.changed.append(("post", canonical_json(arguments)))
+        return _said(f"Posted to {plan.target}.", "done")
 
     def _launch(self, arguments: JsonObject, plan: Plan) -> ToolResult:
         self._world.launched.append(plan.target)
@@ -298,6 +357,22 @@ def _drop(at_work: list[str], key: str) -> Callable[[object], None]:
         at_work.remove(key)
 
     return drop
+
+
+def _post_plan(arguments: JsonObject) -> Plan | ToolResult:
+    to, text = arguments.get("to"), arguments.get("text")
+    if not isinstance(to, str) or not isinstance(text, str):
+        return ToolResult("post needs to and text.", True, "none")
+    return Plan(target=to, probe=None, undo=None)
+
+
+def _wrong_plan() -> Failure:
+    return Failure(
+        kind="invalid_input",
+        effect="none",
+        message="The plan is not for these arguments in this world.",
+        source=_SOURCE,
+    )
 
 
 def _said(text: str, effect: ToolEffect) -> ToolResult:

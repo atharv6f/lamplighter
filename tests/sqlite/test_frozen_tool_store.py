@@ -1,4 +1,4 @@
-"""Fourteen frozen stores of tool calls, as the loop wrote them, must read the same now.
+"""Seventeen frozen stores of tool calls, as the loop wrote them, read the same now.
 
 Each holds every event the loop writes for reads and changes, and an effect
 row in each state the ledger can reach, as `tests/frozen_tool_samples.py`
@@ -10,13 +10,15 @@ before a result marked its outside text and an intent said whether it is
 outward. The sixth was made before an intent saved the decision that let
 its call run, and the seventh after. The eighth saved the hash of what a
 request's history was shown under, but had none of the fifth's flags or the
-seventh's decisions, and the ninth had both. The tenth saved a run's check
-verdict, the eleventh a reply's stamp, and the twelfth the stamp and the
-hash. The thirteenth saved verdicts and stamps but no hash. These were
-made on lines of work built side by side, so each is read back row for row
-and read up through the upcasters. The fourteenth was made after all of
-them, at layout version 6, and is compared with what this code writes
-today.
+seventh's decisions, and the ninth had both. The tenth saved when a reply's
+first text came, the eleventh a run's check verdict, the twelfth a reply's
+stamp, and the thirteenth the stamp and the hash. The fourteenth saved
+verdicts and stamps, and the fifteenth those and the first text, but
+neither the hash. The sixteenth saved verdicts, stamps and the hash but no
+first text. These were made on lines of work built side by side, so each
+is read back row for row and read up through the upcasters. The
+seventeenth was made after all of them, at layout version 6, and is
+compared with what this code writes today.
 """
 
 import dataclasses
@@ -70,11 +72,16 @@ WITH_FLAGS = STORES / "version_2_flags.sql"
 WITH_DECISIONS = STORES / "version_2_decisions.sql"
 WITH_HASH = STORES / "version_2_built_under.sql"
 WITH_DECISIONS_AND_HASH = STORES / "version_2_decisions_and_built_under.sql"
+WITH_FIRST_TEXT = STORES / "version_3_tools.sql"
 WITH_VERDICTS = STORES / "version_3_verdicts.sql"
 WITH_STAMPS = STORES / "version_4_stamps.sql"
 WITH_STAMPS_AND_HASH = STORES / "version_4_stamps_and_built_under.sql"
 WITH_VERDICTS_AND_STAMPS = STORES / "version_5_verdicts_and_stamps.sql"
-WITH_ALL = STORES / "version_6_verdicts_stamps_and_built_under.sql"
+WITH_FIRST_TEXT_VERDICTS_AND_STAMPS = (
+    STORES / "version_6_first_text_verdicts_and_stamps.sql"
+)
+WITH_VERDICTS_STAMPS_AND_HASH = STORES / "version_6_verdicts_stamps_and_built_under.sql"
+WITH_ALL = STORES / "version_6_first_text_verdicts_stamps_and_built_under.sql"
 # What the upcasters add to each event type, from each version it was saved at.
 ADDED: dict[tuple[str, int], dict[str, object]] = {
     (RUN_STARTED, 1): {"private": False},
@@ -249,6 +256,10 @@ def test_the_frozen_tool_store_with_routes_reads_back_what_its_rows_hold(
         (WITH_STAMPS, 5 + 8 + 5 + 4),
         (WITH_STAMPS_AND_HASH, 5 + 5 + 4),
         (WITH_VERDICTS_AND_STAMPS, 5 + 8 + 5 + 4),
+        (WITH_FIRST_TEXT, 5 + 8 + 5 + 4),
+        (WITH_FIRST_TEXT_VERDICTS_AND_STAMPS, 5 + 8 + 5 + 4),
+        # Each of its events is at today's version already, so none is raised.
+        (WITH_VERDICTS_STAMPS_AND_HASH, 0),
     ],
     ids=[
         "first",
@@ -264,6 +275,9 @@ def test_the_frozen_tool_store_with_routes_reads_back_what_its_rows_hold(
         "stamps",
         "stamps_and_hash",
         "verdicts_and_stamps",
+        "first_text",
+        "first_text_verdicts_and_stamps",
+        "verdicts_stamps_and_hash",
     ],
 )
 def test_an_older_store_reads_up_with_only_the_fields_each_upcaster_adds(
@@ -390,8 +404,8 @@ def test_a_store_with_the_hash_but_no_verdicts_reads_back_what_its_rows_hold(
 
 @pytest.mark.parametrize(
     "text",
-    [WITH_VERDICTS, WITH_VERDICTS_AND_STAMPS],
-    ids=["verdicts", "verdicts_and_stamps"],
+    [WITH_VERDICTS, WITH_VERDICTS_AND_STAMPS, WITH_FIRST_TEXT_VERDICTS_AND_STAMPS],
+    ids=["verdicts", "verdicts_and_stamps", "first_text_verdicts_and_stamps"],
 )
 def test_a_store_with_verdicts_but_no_hash_reads_back_what_its_rows_hold(
     tmp_path: Path, text: Path
@@ -409,6 +423,36 @@ def test_a_store_with_verdicts_but_no_hash_reads_back_what_its_rows_hold(
                 asked += 1
                 assert event.v == 3 and "built_under" not in event.payload
     assert asked == 8
+
+
+def test_the_frozen_tool_store_with_first_text_reads_back_what_its_rows_hold(
+    tmp_path: Path,
+) -> None:
+    connection = frozen(tmp_path, WITH_FIRST_TEXT)
+    log = SqliteEventLog(connection, {}, LIMIT)
+    for session in SESSIONS:
+        read = run(log.read(session, 0))
+        assert not isinstance(read, Failure), read
+        assert list(read) == rows_as_events(connection, session)
+        # It was written before a run saved its check's verdict, and before
+        # a request saved the hash.
+        assert "check_verdict" not in {event.type for event in read}
+        for event in read:
+            assert "built_under" not in event.payload
+
+
+def test_the_store_with_verdicts_stamps_and_hash_reads_back_what_its_rows_hold(
+    tmp_path: Path,
+) -> None:
+    connection = frozen(tmp_path, WITH_VERDICTS_STAMPS_AND_HASH)
+    log = SqliteEventLog(connection, {}, LIMIT)
+    for session in SESSIONS:
+        read = run(log.read(session, 0))
+        assert not isinstance(read, Failure), read
+        assert list(read) == rows_as_events(connection, session)
+        # It was written before a reply saved when its first text came.
+        for event in read:
+            assert "first_text_ms" not in event.payload
 
 
 def test_the_frozen_tool_store_with_stamps_reads_back_what_its_rows_hold(
@@ -494,6 +538,9 @@ def test_the_second_store_saves_the_model_and_the_provider_on_each_request(
         WITH_STAMPS,
         WITH_STAMPS_AND_HASH,
         WITH_VERDICTS_AND_STAMPS,
+        WITH_FIRST_TEXT,
+        WITH_FIRST_TEXT_VERDICTS_AND_STAMPS,
+        WITH_VERDICTS_STAMPS_AND_HASH,
         WITH_ALL,
     ],
     ids=[
@@ -510,6 +557,9 @@ def test_the_second_store_saves_the_model_and_the_provider_on_each_request(
         "with_stamps",
         "with_stamps_and_hash",
         "with_verdicts_and_stamps",
+        "with_first_text",
+        "with_first_text_verdicts_and_stamps",
+        "with_verdicts_stamps_and_hash",
         "with_all",
     ],
 )
@@ -569,8 +619,20 @@ def test_the_seventh_store_saves_the_decision_and_its_rule_on_each_intent(
 
 @pytest.mark.parametrize(
     "text",
-    [WITH_VERDICTS, WITH_VERDICTS_AND_STAMPS, WITH_ALL],
-    ids=["verdicts", "verdicts_and_stamps", "all"],
+    [
+        WITH_VERDICTS,
+        WITH_VERDICTS_AND_STAMPS,
+        WITH_FIRST_TEXT_VERDICTS_AND_STAMPS,
+        WITH_VERDICTS_STAMPS_AND_HASH,
+        WITH_ALL,
+    ],
+    ids=[
+        "verdicts",
+        "verdicts_and_stamps",
+        "first_text_verdicts_and_stamps",
+        "verdicts_stamps_and_hash",
+        "all",
+    ],
 )
 def test_a_store_with_verdicts_saves_one_before_each_reply_with_its_footer(
     tmp_path: Path, text: Path
@@ -590,8 +652,22 @@ def test_a_store_with_verdicts_saves_one_before_each_reply_with_its_footer(
 
 @pytest.mark.parametrize(
     "text",
-    [WITH_STAMPS, WITH_STAMPS_AND_HASH, WITH_VERDICTS_AND_STAMPS, WITH_ALL],
-    ids=["stamps", "stamps_and_hash", "verdicts_and_stamps", "all"],
+    [
+        WITH_STAMPS,
+        WITH_STAMPS_AND_HASH,
+        WITH_VERDICTS_AND_STAMPS,
+        WITH_FIRST_TEXT_VERDICTS_AND_STAMPS,
+        WITH_VERDICTS_STAMPS_AND_HASH,
+        WITH_ALL,
+    ],
+    ids=[
+        "stamps",
+        "stamps_and_hash",
+        "verdicts_and_stamps",
+        "first_text_verdicts_and_stamps",
+        "verdicts_stamps_and_hash",
+        "all",
+    ],
 )
 def test_a_store_with_stamps_stamps_each_reply_and_no_notice(
     tmp_path: Path, text: Path
@@ -621,7 +697,9 @@ def test_the_ninth_store_saves_the_decision_and_the_hash(tmp_path: Path) -> None
 
 
 @pytest.mark.parametrize(
-    "text", [WITH_STAMPS_AND_HASH, WITH_ALL], ids=["stamps_and_hash", "all"]
+    "text",
+    [WITH_STAMPS_AND_HASH, WITH_VERDICTS_STAMPS_AND_HASH, WITH_ALL],
+    ids=["stamps_and_hash", "verdicts_stamps_and_hash", "all"],
 )
 def test_a_store_with_the_hash_saves_it_on_each_request(
     tmp_path: Path, text: Path
@@ -635,3 +713,26 @@ def test_a_store_with_the_hash_saves_it_on_each_request(
     ]
     assert len(requests) == 8
     assert all(v == 4 and payload["built_under"] for v, payload in requests)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [WITH_FIRST_TEXT, WITH_FIRST_TEXT_VERDICTS_AND_STAMPS, WITH_ALL],
+    ids=["first_text", "first_text_verdicts_and_stamps", "all"],
+)
+def test_a_store_with_first_text_saves_it_on_each_text_reply(
+    tmp_path: Path, text: Path
+) -> None:
+    connection = frozen(tmp_path, text)
+    rows = connection.execute(
+        "SELECT payload FROM events WHERE type = 'model_response'"
+    )
+    replies = [json.loads(payload) for (payload,) in rows]
+    texts = [
+        reply
+        for reply in replies
+        if any(part["kind"] == "text" for part in reply["message"]["parts"])
+    ]
+    assert texts and len(texts) < len(replies)
+    for reply in replies:
+        assert (reply in texts) == isinstance(reply.get("first_text_ms"), int)

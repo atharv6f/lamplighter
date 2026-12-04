@@ -1,0 +1,203 @@
+"""Every port call that changes something, which a test may kill just before or after.
+
+A crash point is a write: a call to a port method that changes something,
+or that is a tool's or the model's action. A kill before a read is the same
+as a kill after the write before it, so reads are listed only so a test can
+tell that every member of every port was thought about. A point's name is
+the port's short name and the method, such as `effects.begin`. The event
+log has one point per event type, such as `log.append:tool_intent`.
+"""
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+
+from lamplighter.ports import ActionClass
+
+
+@dataclass(frozen=True, slots=True)
+class Write:
+    """One port method that changes something.
+
+    `port` is the Protocol's name, and `short` the name a crash point starts
+    with. `on_service_path` is false for a write only the bench or a command
+    makes, which the service never reaches.
+    """
+
+    port: str
+    method: str
+    short: str
+    on_service_path: bool = True
+
+
+WRITES: tuple[Write, ...] = (
+    Write("EventLog", "append", "log"),
+    Write("Inbox", "accept", "inbox"),
+    Write("Inbox", "mark_routed", "inbox"),
+    Write("EffectLedger", "begin", "effects"),
+    Write("EffectLedger", "finish", "effects"),
+    Write("EffectLedger", "resolve", "effects"),
+    Write("EffectLedger", "mark_undone", "effects"),
+    Write("BlobStore", "put", "blobs"),
+    # It makes a held blob count as new, so a kill after it keeps a blob
+    # that a kill before it may let go.
+    Write("BlobStore", "renew", "blobs"),
+    Write("Outbox", "enqueue", "outbox"),
+    Write("Outbox", "start_send", "outbox"),
+    Write("Outbox", "mark_sent", "outbox"),
+    Write("Outbox", "mark_failed", "outbox"),
+    Write("Outbox", "give_up", "outbox"),
+    Write("Conversations", "set_current", "conversations"),
+    # For Telegram, the next `getUpdates` inside `receive` is what tells
+    # Telegram that an update is confirmed, so it is killed like a write.
+    Write("Channel", "receive", "channel"),
+    Write("Channel", "ack", "channel"),
+    Write("Channel", "send", "channel"),
+    # It shows you something, so a kill after it has shown what a kill
+    # before it has not.
+    Write("Channel", "show_progress", "channel"),
+    Write("ModelClient", "stream", "model"),
+    # A read tool changes nothing here, but it is the read class's action,
+    # and it may taint the session, which a kill after it must not lose.
+    Write("ToolProvider", "call", "tools"),
+    Write("ToolProvider", "apply", "tools"),
+    Write("Executor", "run", "executor"),
+    Write("Executor", "kill_all", "executor"),
+    Write("TraceSink", "export", "trace"),
+    Write("TraceCursor", "move", "cursor"),
+    Write("TraceCursor", "reset", "cursor", on_service_path=False),
+    Write("JobLedger", "record_tick", "jobs"),
+    Write("JobLedger", "move", "jobs"),
+    Write("Undoer", "put_back", "undo"),
+    Write("ExperimentLedger", "append", "experiments", on_service_path=False),
+    Write("BenchJobs", "run", "bench", on_service_path=False),
+)
+
+READS: Mapping[str, frozenset[str]] = {
+    "EventLog": frozenset({"read", "sessions", "tail"}),
+    "Inbox": frozenset({"pending", "session_of"}),
+    "EffectLedger": frozenset({"unresolved", "effects_of"}),
+    "BlobStore": frozenset({"get", "exists"}),
+    "Outbox": frozenset({"due", "session_of", "session_of_approval", "rows_of"}),
+    "Conversations": frozenset({"current"}),
+    "Channel": frozenset({"capabilities"}),
+    "ModelClient": frozenset({"profile", "count_tokens"}),
+    "ToolProvider": frozenset({"list_tools", "plan", "check", "target"}),
+    "Executor": frozenset({"wall"}),
+    "TraceSink": frozenset({"leaves_this_mac"}),
+    "TraceCursor": frozenset({"read"}),
+    "JobLedger": frozenset(
+        {
+            "horizons",
+            "newest_due",
+            "unsettled",
+            "rows",
+            "due_between",
+            "of_session",
+            "newest_ok",
+        }
+    ),
+    # A check reads the work folder and changes nothing, and its verdict
+    # is kept only by the `check_verdict` event that follows it. A wake
+    # test is the same, and its answer is kept by `wake_checked`.
+    "Check": frozenset({"run", "wake"}),
+    "Undoer": frozenset({"changes", "now", "entry_of"}),
+    "ExperimentLedger": frozenset({"rows"}),
+    "BenchJobs": frozenset({"trials"}),
+    "Clock": frozenset({"now", "monotonic", "sleep", "sleep_until"}),
+    "IdSource": frozenset({"new_id"}),
+    "SecretStore": frozenset({"get"}),
+    "HealthCheck": frozenset({"health"}),
+}
+
+# Each event type `EventLog.append` may be given. A batch reaches the point
+# of every type it holds.
+EVENT_TYPES: frozenset[str] = frozenset(
+    {
+        "session_started",
+        "run_started",
+        "user_message",
+        "model_request",
+        "model_response",
+        "tool_intent",
+        "tool_result",
+        "limit_hit",
+        "cancelled",
+        "reply_ready",
+        "run_end",
+        "route_decided",
+        "context_trimmed",
+        "compaction_request",
+        "compaction",
+        "context_too_large",
+        "approval_asked",
+        "approval_answered",
+        "approval_expired",
+        "approval_superseded",
+        "answer_not_taken",
+        "check_verdict",
+        "undo_planned",
+        "effects_undone",
+        "wake_checked",
+    }
+)
+
+ALL_CLASSES: frozenset[ActionClass] = frozenset(
+    {"read", "reversible_write", "compensable", "irreversible", "external_message"}
+)
+_CHANGES = ALL_CLASSES - {"read"}
+
+# The points on a tool call's path, from the reply that names the call to
+# the result that answers it, and the classes whose path reaches each. The
+# question's points are those of a call that asks for your yes, and
+# `effects.resolve` is reached when a change with a probe cannot say
+# whether it happened.
+PATH_POINTS: Mapping[str, frozenset[ActionClass]] = {
+    "log.append:model_response": ALL_CLASSES,
+    "tools.call": frozenset({"read"}),
+    "effects.begin": _CHANGES,
+    "log.append:tool_intent": ALL_CLASSES,
+    "log.append:approval_asked": ALL_CLASSES,
+    "outbox.enqueue": ALL_CLASSES,
+    "outbox.start_send": ALL_CLASSES,
+    "channel.send": ALL_CLASSES,
+    "outbox.mark_sent": ALL_CLASSES,
+    "inbox.accept": ALL_CLASSES,
+    "log.append:approval_answered": ALL_CLASSES,
+    "inbox.mark_routed": ALL_CLASSES,
+    "log.append:approval_expired": ALL_CLASSES,
+    "tools.apply": _CHANGES,
+    "effects.finish": _CHANGES,
+    "effects.resolve": frozenset({"reversible_write", "compensable"}),
+    "log.append:tool_result": ALL_CLASSES,
+}
+
+_POINTS = {f"{write.short}.{write.method}" for write in WRITES}
+
+
+def _points_of_write(write: Write) -> frozenset[str]:
+    if (write.short, write.method) == ("log", "append"):
+        return frozenset(f"log.append:{kind}" for kind in EVENT_TYPES)
+    return frozenset({f"{write.short}.{write.method}"})
+
+
+# Every crash point the running service may reach.
+SERVICE_POINTS: frozenset[str] = frozenset(
+    point
+    for write in WRITES
+    if write.on_service_path
+    for point in _points_of_write(write)
+)
+
+
+def points_of(name: str) -> tuple[str, ...]:
+    """Give the crash points a counted call reaches: none for a read.
+
+    A counted call is named by its point, then a space and a detail, such as
+    `tools.apply put`. A call of the log's `append` names the types of its
+    batch, such as `log.append run_started,user_message`, and reaches the
+    point of each.
+    """
+    point, _, detail = name.partition(" ")
+    if point == "log.append":
+        return tuple(f"log.append:{kind}" for kind in detail.split(","))
+    return (point,) if point in _POINTS else ()

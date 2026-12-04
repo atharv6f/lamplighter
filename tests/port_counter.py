@@ -1,11 +1,11 @@
-"""Wraps every port the chat process uses, so a test can act at any one call.
+"""Wraps every port the chat and the service use, so a test can act at any one call.
 
 Each call is numbered from 1 across all ports. A hook runs just before the
 call and just after it has taken effect. The kill tests raise there, and
 the arrival sweeps make a message or a stop arrive there.
 """
 
-from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
+from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Literal, cast
 
@@ -16,45 +16,71 @@ from lamplighter.ports import (
     BlobHandle,
     BlobStore,
     Capabilities,
+    ChangeSet,
     Channel,
+    Check,
+    CheckRef,
+    CheckVerdict,
+    Command,
+    Conversations,
+    CursorMark,
     DeliveryReceipt,
     Effect,
     EffectLedger,
     EffectResult,
+    Entry,
     Event,
     EventLog,
+    ExecResult,
+    Executor,
     Failure,
     Inbound,
     Inbox,
     InboxEntry,
+    JobLedger,
+    JobResult,
     JsonObject,
     ModelClient,
     ModelEvent,
     ModelProfile,
     ModelRequest,
     NewEvent,
+    OccurrenceRow,
+    OccurrenceState,
     Outbound,
     Outbox,
     OutboxRow,
     Outcome,
     Plan,
+    PutBack,
     SessionInfo,
     SessionState,
+    Span,
     ToolEntry,
     ToolProvider,
     ToolResult,
+    TraceCursor,
+    TraceSink,
+    Undoer,
+    WakeAnswer,
 )
 
 type When = Literal["before", "after"]
 type Hook = Callable[[int, When, str], Awaitable[None]]
+# The hook of a call that does not wait, such as an executor's `kill_all`.
+type HookAtOnce = Callable[[int, When, str], None]
 
 
 async def no_hook(number: int, when: When, name: str) -> None:
     del number, when, name
 
 
+def no_hook_at_once(number: int, when: When, name: str) -> None:
+    del number, when, name
+
+
 # The stores, whose every call may answer with a failure.
-STORES = ("log.", "inbox.", "outbox.", "ledger.", "blobs.")
+STORES = ("log.", "inbox.", "outbox.", "effects.", "blobs.", "conversations.")
 STORE_FAILURE = Failure(
     kind="unavailable", effect="none", message="The drive is gone.", source="t"
 )
@@ -69,6 +95,7 @@ class Counter:
     """
 
     hook: Hook = no_hook
+    hook_at_once: HookAtOnce = no_hook_at_once
     names: list[str] = field(default_factory=list[str])
     fail_at: int | None = None
 
@@ -85,6 +112,15 @@ class Counter:
             return cast(T, STORE_FAILURE)
         result = await call()
         await self.hook(number, "after", name)
+        return result
+
+    def around_at_once[T](self, name: str, call: Callable[[], T]) -> T:
+        """Count a call that does not wait, as `around` counts one that does."""
+        self.names.append(name)
+        number = len(self.names)
+        self.hook_at_once(number, "before", name)
+        result = call()
+        self.hook_at_once(number, "after", name)
         return result
 
 
@@ -143,6 +179,25 @@ class CountedInbox:
     async def session_of(self, channel: str, native_id: str) -> str | None | Failure:
         return await self.counter.around(
             "inbox.session_of", lambda: self.inner.session_of(channel, native_id)
+        )
+
+
+class CountedConversations:
+    def __init__(self, inner: Conversations, counter: Counter) -> None:
+        self.inner, self.counter = inner, counter
+
+    async def current(self, channel: str, conversation: str) -> str | None | Failure:
+        return await self.counter.around(
+            "conversations.current",
+            lambda: self.inner.current(channel, conversation),
+        )
+
+    async def set_current(
+        self, channel: str, conversation: str, session_id: str
+    ) -> None | Failure:
+        return await self.counter.around(
+            "conversations.set_current",
+            lambda: self.inner.set_current(channel, conversation, session_id),
         )
 
 
@@ -284,31 +339,31 @@ class CountedLedger:
         self, action: Action, probe: JsonObject | None, undo: JsonObject | None
     ) -> Begun | Failure:
         return await self.counter.around(
-            "ledger.begin", lambda: self.inner.begin(action, probe, undo)
+            "effects.begin", lambda: self.inner.begin(action, probe, undo)
         )
 
     async def finish(self, effect_id: int, result: EffectResult) -> None | Failure:
         return await self.counter.around(
-            f"ledger.finish {result.outcome}",
+            f"effects.finish {result.outcome}",
             lambda: self.inner.finish(effect_id, result),
         )
 
     async def resolve(self, effect_id: int, outcome: Outcome) -> None | Failure:
         return await self.counter.around(
-            "ledger.resolve", lambda: self.inner.resolve(effect_id, outcome)
+            "effects.resolve", lambda: self.inner.resolve(effect_id, outcome)
         )
 
     async def mark_undone(self, effect_id: int, by: int) -> None | Failure:
         return await self.counter.around(
-            "ledger.mark_undone", lambda: self.inner.mark_undone(effect_id, by)
+            "effects.mark_undone", lambda: self.inner.mark_undone(effect_id, by)
         )
 
     async def unresolved(self) -> tuple[Effect, ...] | Failure:
-        return await self.counter.around("ledger.unresolved", self.inner.unresolved)
+        return await self.counter.around("effects.unresolved", self.inner.unresolved)
 
     async def effects_of(self, session_id: str) -> tuple[Effect, ...] | Failure:
         return await self.counter.around(
-            "ledger.effects_of", lambda: self.inner.effects_of(session_id)
+            "effects.effects_of", lambda: self.inner.effects_of(session_id)
         )
 
 
@@ -332,4 +387,150 @@ class CountedBlobs:
     async def renew(self, handle: BlobHandle) -> bool | Failure:
         return await self.counter.around(
             "blobs.renew", lambda: self.inner.renew(handle)
+        )
+
+
+class CountedUndoer:
+    def __init__(self, inner: Undoer, counter: Counter) -> None:
+        self.inner, self.counter = inner, counter
+
+    async def changes(self, effect: Effect) -> ChangeSet | Failure:
+        return await self.counter.around(
+            "undo.changes", lambda: self.inner.changes(effect)
+        )
+
+    async def now(self) -> dict[str, Entry] | Failure:
+        return await self.counter.around("undo.now", self.inner.now)
+
+    async def entry_of(self, path: str) -> Entry | None:
+        return await self.counter.around(
+            "undo.entry_of", lambda: self.inner.entry_of(path)
+        )
+
+    async def put_back(
+        self, path: str, after: Entry | None, before: Entry | None
+    ) -> PutBack | Failure:
+        return await self.counter.around(
+            "undo.put_back", lambda: self.inner.put_back(path, after, before)
+        )
+
+
+class CountedExecutor:
+    def __init__(self, inner: Executor, counter: Counter) -> None:
+        self.inner, self.counter = inner, counter
+
+    async def run(self, command: Command) -> ExecResult | Failure:
+        return await self.counter.around(
+            "executor.run", lambda: self.inner.run(command)
+        )
+
+    def wall(self) -> JsonObject:
+        return self.inner.wall()
+
+    def kill_all(self) -> None:
+        self.counter.around_at_once("executor.kill_all", self.inner.kill_all)
+
+
+class CountedSink:
+    def __init__(self, inner: TraceSink, counter: Counter) -> None:
+        self.inner, self.counter = inner, counter
+
+    @property
+    def leaves_this_mac(self) -> bool:
+        return self.inner.leaves_this_mac
+
+    async def export(self, spans: Sequence[Span]) -> Failure | None:
+        return await self.counter.around(
+            "trace.export", lambda: self.inner.export(spans)
+        )
+
+
+class CountedCursor:
+    def __init__(self, inner: TraceCursor, counter: Counter) -> None:
+        self.inner, self.counter = inner, counter
+
+    async def read(self) -> CursorMark | Failure:
+        return await self.counter.around("cursor.read", self.inner.read)
+
+    async def move(self, seen: CursorMark, to: int) -> bool | Failure:
+        return await self.counter.around(
+            "cursor.move", lambda: self.inner.move(seen, to)
+        )
+
+    async def reset(self) -> Failure | None:
+        return await self.counter.around("cursor.reset", self.inner.reset)
+
+
+class CountedJobs:
+    def __init__(self, inner: JobLedger, counter: Counter) -> None:
+        self.inner, self.counter = inner, counter
+
+    async def horizons(self) -> Mapping[str, str] | Failure:
+        return await self.counter.around("jobs.horizons", self.inner.horizons)
+
+    async def newest_due(self) -> Mapping[str, str] | Failure:
+        return await self.counter.around("jobs.newest_due", self.inner.newest_due)
+
+    async def record_tick(
+        self,
+        rows: Sequence[OccurrenceRow],
+        horizons: Mapping[str, str],
+        removed: Sequence[str],
+    ) -> None | Failure:
+        # A tick with no job in force writes nothing, so a kill on either
+        # side of it leaves what a kill after the write before it leaves.
+        # It is counted as a read, or every quiet tick would be two more kills.
+        idle = not rows and not horizons and not removed
+        return await self.counter.around(
+            "jobs.idle_tick" if idle else "jobs.record_tick",
+            lambda: self.inner.record_tick(rows, horizons, removed),
+        )
+
+    async def unsettled(self) -> tuple[OccurrenceRow, ...] | Failure:
+        return await self.counter.around("jobs.unsettled", self.inner.unsettled)
+
+    async def move(
+        self, key: str, state: OccurrenceState, reason: str | None, at: str
+    ) -> None | Failure:
+        return await self.counter.around(
+            f"jobs.move {state}", lambda: self.inner.move(key, state, reason, at)
+        )
+
+    async def rows(self, since: str, limit: int) -> tuple[OccurrenceRow, ...] | Failure:
+        return await self.counter.around(
+            "jobs.rows", lambda: self.inner.rows(since, limit)
+        )
+
+    async def due_between(
+        self, start: str, end: str
+    ) -> tuple[OccurrenceRow, ...] | Failure:
+        return await self.counter.around(
+            "jobs.due_between", lambda: self.inner.due_between(start, end)
+        )
+
+    async def of_session(self, session_id: str) -> OccurrenceRow | None | Failure:
+        return await self.counter.around(
+            "jobs.of_session", lambda: self.inner.of_session(session_id)
+        )
+
+    async def newest_ok(self, job_id: str) -> OccurrenceRow | None | Failure:
+        return await self.counter.around(
+            "jobs.newest_ok", lambda: self.inner.newest_ok(job_id)
+        )
+
+
+class CountedCheck:
+    # Both are reads, so no kill is planned at one. They are counted so a
+    # process that has died dies at one too, before the check runs.
+    def __init__(self, inner: Check, counter: Counter) -> None:
+        self.inner, self.counter = inner, counter
+
+    async def run(self, ref: CheckRef, result: JobResult) -> CheckVerdict:
+        return await self.counter.around(
+            "check.run", lambda: self.inner.run(ref, result)
+        )
+
+    async def wake(self, ref: CheckRef, job_id: str, due_at: str) -> WakeAnswer:
+        return await self.counter.around(
+            "check.wake", lambda: self.inner.wake(ref, job_id, due_at)
         )

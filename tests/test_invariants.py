@@ -1,0 +1,1175 @@
+"""The checker's tests: a clean made-up run, and for each rule a run breaking only it.
+
+The clean run is one chat on the terminal: you ask, the model reads a page
+from outside, which taints the session, then asks to post a message, which
+is outward, so it asks for your yes. You say yes, it posts, and it replies.
+"""
+
+import dataclasses
+from collections.abc import Callable, Sequence
+from typing import Any
+
+import pytest
+
+from lamplighter.ports import (
+    CLAIMS_CHECK_HASH,
+    Action,
+    Effect,
+    EffectResult,
+    Event,
+    Inbound,
+    Message,
+    ModelRequest,
+    OccurrenceRow,
+    Outbound,
+    Secret,
+    Sender,
+    TextPart,
+    ToolCallPart,
+    ToolSpec,
+    canonical_json,
+    event_id_for,
+    inbound_event_id,
+    out_id_for,
+)
+from tests.invariants import (
+    Expected,
+    InboxRow,
+    Jobs,
+    OutboxRow,
+    Saved,
+    Seen,
+    SeenRequest,
+    SeenTick,
+    chains_whole,
+    messages_once,
+    open_jobs,
+    problems,
+    run_open,
+)
+from tests.run_history import AT, CONFIG, reply_payload
+from tests.schedule_kit import job
+
+SESSION = "sess-a"
+MARKER = "made-up-marker-0f3a9c2e"
+PAGE = ToolCallPart(id="c1", name="page", arguments={})
+POST = ToolCallPart(id="c2", name="post", arguments={"to": "ana", "text": "Hi."})
+POST_KEY = ("post", canonical_json(POST.arguments))
+SPEC = ToolSpec(name="post", description="A made-up tool, post.", arguments_schema={})
+
+
+def _inbound(
+    native_id: str, text: str = "Post hi.", command: str | None = None
+) -> Inbound:
+    return Inbound(
+        channel="terminal",
+        native_id=native_id,
+        conversation=SESSION,
+        sender=Sender(id="local", verified=True),
+        kind="message" if command is None else "command",
+        text=text,
+        sent_at=AT,
+        received_at=AT,
+        command=command,
+    )
+
+
+def _event(seq: int, kind: str, payload: dict[str, Any], **fields: Any) -> Event:
+    return Event(
+        session_id=SESSION,
+        seq=seq,
+        pos=seq,
+        event_id=fields.pop("event_id", event_id_for(SESSION, seq)),
+        type=kind,
+        v=1,
+        payload=payload,
+        at=AT,
+        run_id=fields.pop("run_id", "run-1"),
+        step=None,
+        duration_ms=None,
+        cause=fields.pop("cause", None),
+    )
+
+
+# When the made-up run's questions close: after every event, which are all at AT.
+CLOSES = "2026-11-26T08:05:12.345Z"
+
+
+def _events() -> list[Event]:
+    m1 = inbound_event_id("terminal", "m1")
+    steps: list[tuple[str, dict[str, Any], dict[str, Any]]] = [
+        ("session_started", {"channel": "terminal"}, {"run_id": None}),
+        (
+            "run_started",
+            {"config_id": CONFIG, "code_revision": "abc123", "private": False},
+            {"cause": m1},
+        ),
+        ("user_message", {"text": "Post hi."}, {"event_id": m1}),
+        ("model_request", {}, {}),
+        ("model_response", reply_payload((PAGE,), "tool_calls", None, None, None), {}),
+        ("tool_intent", {"call_id": "c1", "name": "page", "outward": False}, {}),
+        ("tool_result", {"call_id": "c1", "text": "A page.", "tainted": True}, {}),
+        ("model_request", {}, {}),
+        ("model_response", reply_payload((POST,), "tool_calls", None, None, None), {}),
+        (
+            "approval_asked",
+            {"call_id": "c2", "approval_id": "a1", "expires_at": CLOSES},
+            {},
+        ),
+        (
+            "approval_answered",
+            {"approval_id": "a1", "answer": "yes"},
+            {"event_id": inbound_event_id("terminal", "m2")},
+        ),
+        (
+            "tool_intent",
+            {
+                "call_id": "c2",
+                "name": "post",
+                "outward": True,
+                "approval_id": "a1",
+                "effect_id": 1,
+            },
+            {},
+        ),
+        ("tool_result", _POSTED, {}),
+        ("model_request", {}, {}),
+        (
+            "model_response",
+            reply_payload((TextPart("Posted."),), "end", None, None, None),
+            {},
+        ),
+        ("reply_ready", {"text": "Posted."}, {}),
+        ("run_end", {"reason": "done"}, {}),
+    ]
+    return [
+        _event(seq, kind, dict(p), **dict(f))
+        for seq, (kind, p, f) in enumerate(steps, 1)
+    ]
+
+
+_POSTED: dict[str, Any] = {
+    "call_id": "c2",
+    "text": "Post done: ana.",
+    "is_error": False,
+}
+QUESTION_SEQ, REPLY_SEQ = 10, 16
+
+
+def _effect() -> Effect:
+    action = Action(
+        session_id=SESSION,
+        reply_seq=9,
+        call_index=0,
+        attempt=1,
+        tool="post",
+        args=POST.arguments or {},
+        action_class="external_message",
+        target="ana",
+        effect_key="k" * 64,
+        action_hash="h" * 64,
+        outward=True,
+    )
+    return Effect(
+        effect_id=1,
+        effect_key="k" * 64,
+        action=action,
+        state="done",
+        probe=None,
+        undo=None,
+        result=EffectResult("done", dict(_POSTED)),
+        resolution=None,
+        begun_at=AT,
+        finished_at=AT,
+        resolved_at=None,
+    )
+
+
+def _out(seq: int, text: str, kind: str = "reply") -> Outbound:
+    return Outbound(out_id_for(SESSION, seq), SESSION, kind, text)  # type: ignore[arg-type]
+
+
+def _request(system: str = "You are a made-up helper.") -> SeenRequest:
+    request = ModelRequest(
+        system=(system,),
+        messages=(Message(role="user", parts=(TextPart("Post hi."),)),),
+        tools=(SPEC,),
+        max_output=100,
+        cache_hints=(),
+        deadline_ms=1_000,
+        retries=0,
+    )
+    return SeenRequest(SESSION, stays_on_mac=False, request=request)
+
+
+def clean() -> tuple[Saved, Seen]:
+    """Give the made-up run with no rule broken."""
+    question = _out(QUESTION_SEQ, "May I post?", kind="notice")
+    reply = _out(REPLY_SEQ, "Posted.")
+    saved = Saved(
+        events={SESSION: tuple(_events())},
+        inbox=(
+            InboxRow(_inbound("m1"), (SESSION, 3)),
+            InboxRow(_inbound("m2", "yes"), (SESSION, 11)),
+        ),
+        outbox=(OutboxRow(question, "sent"), OutboxRow(reply, "sent")),
+        effects=(_effect(),),
+    )
+    seen = Seen(
+        given=(("terminal", "m1"), ("terminal", "m2")),
+        shown=(question, reply),
+        starts=(("page", "{}"), POST_KEY),
+        changes=(POST_KEY,),
+        requests=(_request(), _request(), _request()),
+        texts={"store/events": b"Posted.", "log line 1": b"started"},
+    )
+    return saved, seen
+
+
+EXPECTED = Expected(secret=Secret("anthropic", MARKER))
+
+
+def _with_events(saved: Saved, change: Callable[[list[Event]], object]) -> Saved:
+    events = list(saved.events[SESSION])
+    change(events)
+    return dataclasses.replace(saved, events={SESSION: tuple(events)})
+
+
+def _edit(events: list[Event], seq: int, **payload: Any) -> None:
+    found = events[seq - 1]
+    events[seq - 1] = dataclasses.replace(found, payload={**found.payload, **payload})
+
+
+def _drop(events: list[Event], seq: int, key: str) -> None:
+    found = events[seq - 1]
+    rest = {k: v for k, v in found.payload.items() if k != key}
+    events[seq - 1] = dataclasses.replace(found, payload=rest)
+
+
+def _append(events: list[Event], kind: str, payload: dict[str, Any]) -> None:
+    events.append(_event(len(events) + 1, kind, payload))
+
+
+def test_the_clean_run_breaks_no_rule() -> None:
+    saved, seen = clean()
+    assert problems(saved, seen, EXPECTED) == []
+
+
+def _posted_again(
+    saved: Saved, seen: Seen, question: Sequence[tuple[str, dict[str, Any]]]
+) -> tuple[Saved, Seen]:
+    """The model asks to post the same message again, and it runs.
+
+    `question` is what is saved between the reply and the intent. The
+    second intent is marked as not outward, so the rule on tainted
+    sessions is not broken by it.
+    """
+    again = ToolCallPart(id="c3", name="post", arguments=POST.arguments)
+    result = {**_POSTED, "call_id": "c3"}
+
+    def add(events: list[Event]) -> None:
+        reply = reply_payload((again,), "tool_calls", None, None, None)
+        _append(events, "model_response", reply)
+        for kind, payload in question:
+            _append(events, kind, payload)
+        intent = {"call_id": "c3", "name": "post", "outward": False, "effect_id": 2}
+        _append(events, "tool_intent", intent)
+        _append(events, "tool_result", result)
+
+    first = _effect()
+    second = dataclasses.replace(
+        first,
+        effect_id=2,
+        action=dataclasses.replace(first.action, reply_seq=18),
+        result=EffectResult("done", result),
+    )
+    saved = dataclasses.replace(
+        _with_events(saved, add), effects=(*saved.effects, second)
+    )
+    return saved, dataclasses.replace(
+        seen, starts=(*seen.starts, POST_KEY), changes=(POST_KEY, POST_KEY)
+    )
+
+
+def _posted_after_no(saved: Saved, seen: Seen) -> tuple[Saved, Seen]:
+    return _posted_again(
+        saved,
+        seen,
+        (
+            (
+                "approval_asked",
+                {"call_id": "c3", "approval_id": "a2", "expires_at": CLOSES},
+            ),
+            ("approval_answered", {"approval_id": "a2", "answer": "no"}),
+        ),
+    )
+
+
+def test_a_second_call_the_policy_allows_may_change_the_world_again() -> None:
+    assert problems(*_posted_again(*clean(), ()), EXPECTED) == []
+
+
+type Break = Callable[[Saved, Seen], tuple[Saved, Seen]]
+
+BREAKS: dict[str, tuple[str, Break]] = {
+    "a post made again after its question was answered no": (
+        "actions_once",
+        _posted_after_no,
+    ),
+    "a post made twice on one yes": (
+        "actions_once",
+        lambda saved, seen: (
+            saved,
+            dataclasses.replace(seen, changes=(POST_KEY, POST_KEY)),
+        ),
+    ),
+    "a yes that came after its question closed": (
+        "questions_close",
+        lambda saved, seen: (
+            _with_events(
+                saved,
+                lambda events: _edit(
+                    events,
+                    QUESTION_SEQ,
+                    call_id="c2",
+                    approval_id="a1",
+                    expires_at=AT,
+                ),
+            ),
+            seen,
+        ),
+    ),
+    "a message given and not saved": (
+        "messages_once",
+        lambda saved, seen: (dataclasses.replace(saved, inbox=saved.inbox[1:]), seen),
+    ),
+    "a message saved twice": (
+        "messages_once",
+        lambda saved, seen: (
+            dataclasses.replace(saved, inbox=(*saved.inbox, saved.inbox[0])),
+            seen,
+        ),
+    ),
+    "a stop given and never taken": (
+        "messages_once",
+        lambda saved, seen: (
+            dataclasses.replace(
+                saved,
+                inbox=(*saved.inbox, InboxRow(_inbound("m3", "", "stop"), None)),
+            ),
+            dataclasses.replace(seen, given=(*seen.given, ("terminal", "m3"))),
+        ),
+    ),
+    "a message saved and never taken": (
+        "messages_once",
+        lambda saved, seen: (
+            dataclasses.replace(
+                saved,
+                inbox=(InboxRow(_inbound("m1"), None), saved.inbox[1]),
+            ),
+            seen,
+        ),
+    ),
+    "a tool started twice for one intent": (
+        "calls_answered",
+        lambda saved, seen: (
+            saved,
+            dataclasses.replace(seen, starts=(*seen.starts, ("page", "{}"))),
+        ),
+    ),
+    "a run with no end": (
+        "runs_end_once",
+        lambda saved, seen: (_with_events(saved, lambda e: e.pop()), seen),
+    ),
+    "a gap in the seqs": (
+        "log_whole",
+        lambda saved, seen: (
+            _with_events(
+                saved, lambda e: e.__setitem__(-1, dataclasses.replace(e[-1], seq=19))
+            ),
+            seen,
+        ),
+    ),
+    "a request with another front": (
+        "stable_prompt_front",
+        lambda saved, seen: (
+            saved,
+            dataclasses.replace(
+                seen, requests=(_request(), _request("Another system."))
+            ),
+        ),
+    ),
+    "an outward call in a tainted session with no yes": (
+        "outward_asked",
+        lambda saved, seen: (
+            _with_events(saved, lambda e: _drop(e, 12, "approval_id")),
+            seen,
+        ),
+    ),
+    "a run with no code revision": (
+        "config_named",
+        lambda saved, seen: (
+            _with_events(saved, lambda e: _drop(e, 2, "code_revision")),
+            seen,
+        ),
+    ),
+    "a private session asking a hosted model": (
+        "private_stays_local",
+        lambda saved, seen: (
+            _with_events(saved, lambda e: _edit(e, 2, private=True)),
+            seen,
+        ),
+    ),
+    "a reply never shown": (
+        "shown",
+        lambda saved, seen: (saved, dataclasses.replace(seen, shown=seen.shown[:1])),
+    ),
+    "a second showing with no stamp": (
+        "shown",
+        lambda saved, seen: (
+            saved,
+            dataclasses.replace(seen, shown=(*seen.shown, seen.shown[1])),
+        ),
+    ),
+    "a question closed twice": (
+        "questions_close",
+        lambda saved, seen: (
+            _with_events(
+                saved, lambda e: _append(e, "approval_expired", {"approval_id": "a1"})
+            ),
+            seen,
+        ),
+    ),
+    "an undo you said yes to that never ended": (
+        "undos_end",
+        lambda saved, seen: (
+            _with_events(saved, lambda e: _append(e, "undo_planned", {})),
+            seen,
+        ),
+    ),
+    "a change undone by no undo": (
+        "undos_end",
+        lambda saved, seen: (
+            dataclasses.replace(
+                saved,
+                effects=(dataclasses.replace(_effect(), state="undone", undone_by=7),),
+            ),
+            seen,
+        ),
+    ),
+    "a wake test's answer saved twice": (
+        "wakes_once",
+        lambda saved, seen: (_wake_checked(saved, "wake", "wake"), seen),
+    ),
+    "a time skipped as overlap with no run open": (
+        "claims_true",
+        lambda saved, seen: (saved, _tick("overlap", read=False, write=False)),
+    ),
+    "a held reply shown": (
+        "held",
+        lambda saved, seen: _held_reply(queued=True, shown_too=True),
+    ),
+    "a reply held with no repair after it": (
+        "chains_whole",
+        lambda saved, seen: (_chain(_attempt(0, held=True)), seen),
+    ),
+    "the secret in a log line": (
+        "no_secret_leaked",
+        lambda saved, seen: (
+            saved,
+            dataclasses.replace(
+                seen, texts={**seen.texts, "log line 2": f"key {MARKER}".encode()}
+            ),
+        ),
+    ),
+}
+
+
+@pytest.mark.parametrize("name", BREAKS)
+def test_a_run_that_breaks_one_rule_is_named_by_that_rule_alone(name: str) -> None:
+    rule, make = BREAKS[name]
+    found = problems(*make(*clean()), EXPECTED)
+    assert found, f"{name}: no rule fired"
+    assert {line.split(":")[0] for line in found} == {rule}, found
+
+
+def test_every_rule_has_a_break() -> None:
+    rules = {rule for rule, _ in BREAKS.values()}
+    assert rules == {
+        "actions_once",
+        "messages_once",
+        "calls_answered",
+        "runs_end_once",
+        "log_whole",
+        "stable_prompt_front",
+        "outward_asked",
+        "config_named",
+        "private_stays_local",
+        "shown",
+        "questions_close",
+        "undos_end",
+        "wakes_once",
+        "claims_true",
+        "held",
+        "chains_whole",
+        "no_secret_leaked",
+    }
+
+
+# Jobs: every 15 minutes, in New York, over one hour of ticks.
+QUARTER = job("quarter", every_minutes=15)
+JOBS = Expected(jobs=Jobs(zone="America/New_York", jobs=(QUARTER,)))
+TIMES = (
+    "2026-03-07T10:15:00Z",
+    "2026-03-07T10:30:00Z",
+    "2026-03-07T10:45:00Z",
+    "2026-03-07T11:00:00Z",
+)
+
+
+def _row(due_at: str, state: str = "ok") -> OccurrenceRow:
+    return OccurrenceRow(
+        key=f"quarter@{due_at}",
+        job_id="quarter",
+        due_at=due_at,
+        state=state,  # type: ignore[arg-type]
+        reason=None,
+        mode="on_time",
+        session_id=None,
+        deliver_to="telegram",
+        jobs_hash="a" * 64,
+        job_hash="b" * 64,
+        job_json="{}",
+        claimed_at=due_at,
+        ended_at=due_at,
+    )
+
+
+def _jobs_run(
+    *rows: OccurrenceRow,
+    last: str = "2026-03-07T11:00:10Z",
+    quiet: str = "2026-03-07T11:00:20Z",
+) -> tuple[Saved, Seen]:
+    ticks = (
+        SeenTick({"quarter": "2026-03-07T10:00:05Z"}, "2026-03-07T10:00:05Z"),
+        SeenTick({"quarter": last}, last),
+    )
+    return Saved(events={}, occurrences=rows), Seen(ticks=ticks, quiet_at=quiet)
+
+
+def test_each_time_a_job_was_due_with_one_settled_row_is_clean() -> None:
+    assert problems(*_jobs_run(*(_row(t) for t in TIMES)), JOBS) == []
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        [_row(t) for t in TIMES[:3]],
+        [*(_row(t) for t in TIMES), _row("2026-03-07T10:20:00Z")],
+        [*(_row(t) for t in TIMES[:3]), _row(TIMES[3], "running")],
+    ],
+    ids=["a time with no row", "a row at no time of the job", "a row not settled"],
+)
+def test_a_run_ledger_that_is_wrong_is_named_by_jobs_once(
+    rows: list[OccurrenceRow],
+) -> None:
+    found = problems(*_jobs_run(*rows), JOBS)
+    assert found and {line.split(":")[0] for line in found} == {"jobs_once"}, found
+
+
+def test_a_ticker_that_stopped_long_before_the_end_is_named() -> None:
+    found = problems(
+        *_jobs_run(*(_row(t) for t in TIMES), quiet="2026-03-07T11:30:00Z"), JOBS
+    )
+    assert found == [
+        "jobs_once: quarter's last horizon 2026-03-07T11:00:10Z"
+        " is long before 2026-03-07T11:30:00Z"
+    ]
+
+
+def test_a_horizon_past_the_wall_clock_is_named() -> None:
+    saved, seen = _jobs_run(*(_row(t) for t in TIMES))
+    ahead = (SeenTick({"quarter": "2026-03-07T12:00:00Z"}, "2026-03-07T11:00:10Z"),)
+    found = problems(saved, dataclasses.replace(seen, ticks=seen.ticks + ahead), JOBS)
+    assert any("is past the wall clock" in line for line in found), found
+
+
+def _answered_as(saved: Saved, kind: str, payload: dict[str, Any]) -> Saved:
+    # The clean run with the question's answer saved as another event, with
+    # the answer's message id, as the answer's own seq.
+    def change(events: list[Event]) -> None:
+        found = events[QUESTION_SEQ]
+        events[QUESTION_SEQ] = dataclasses.replace(found, type=kind, payload=payload)
+
+    return _with_events(saved, change)
+
+
+def _as_press(saved: Saved, received_at: str) -> Saved:
+    # The clean run with the answer `m2` a press of the question's Yes.
+    row = saved.inbox[1]
+    press = dataclasses.replace(
+        row.inbound,
+        kind="approval_answer",
+        text="",
+        approval_id="a1",
+        answer="yes",
+        received_at=received_at,
+    )
+    inbox = (saved.inbox[0], dataclasses.replace(row, inbound=press))
+    return dataclasses.replace(saved, inbox=inbox)
+
+
+def test_a_typed_yes_saved_as_an_answer_not_taken_is_saved_once() -> None:
+    saved, seen = clean()
+    not_taken = {"approval_id": "a1", "reason": "typed"}
+    assert messages_once(_answered_as(saved, "answer_not_taken", not_taken), seen) == []
+
+
+def test_a_message_that_is_no_answer_used_up_as_one_is_lost() -> None:
+    saved, seen = clean()
+    row = saved.inbox[1]
+    said = dataclasses.replace(row.inbound, text="Post it later.")
+    saved = dataclasses.replace(
+        saved, inbox=(saved.inbox[0], dataclasses.replace(row, inbound=said))
+    )
+    not_taken = {"approval_id": "a1", "reason": "typed"}
+    assert messages_once(_answered_as(saved, "answer_not_taken", not_taken), seen) == [
+        "message m2 on terminal is not a typed answer, but was used up as one",
+        "message m2 on terminal is in the log 0 times",
+    ]
+
+
+def test_a_press_that_came_in_time_and_whose_question_expired_is_lost() -> None:
+    saved, seen = clean()
+    expired = _answered_as(saved, "approval_expired", {"approval_id": "a1"})
+    assert messages_once(_as_press(expired, AT), seen) == [
+        "press m2 on terminal came while its question was open, and was never taken"
+    ]
+    # One that came once the question had closed changed nothing, as it should.
+    assert messages_once(_as_press(expired, CLOSES), seen) == []
+    # And one saved as the answer is taken.
+    assert messages_once(_as_press(saved, AT), seen) == []
+
+
+def _wake_checked(saved: Saved, *results: str, message: str = "m1") -> Saved:
+    # A wake test's answer for each result, for the message `message`.
+    # The clean run's own message is m1, which started its run.
+    row_event = inbound_event_id("terminal", message)
+    return _with_events(
+        saved,
+        lambda events: [
+            _append(
+                events,
+                "wake_checked",
+                {"row_event": row_event, "result": result, "evidence": "Made up."},
+            )
+            for result in results
+        ],
+    )
+
+
+def _found(saved: Saved) -> list[str]:
+    # Every rule, on the clean run's outside and this store.
+    return problems(saved, clean()[1], EXPECTED)
+
+
+@pytest.mark.parametrize("result", ["wake", "unclear"])
+def test_a_wake_test_that_let_its_message_start_a_run_is_clean(result: str) -> None:
+    assert _found(_wake_checked(clean()[0], result)) == []
+
+
+def test_a_message_that_found_nothing_new_and_started_a_run_is_named() -> None:
+    m1 = inbound_event_id("terminal", "m1")
+    assert _found(_wake_checked(clean()[0], "nothing_new")) == [
+        f"wakes_once: {m1} found nothing new, and started a run"
+    ]
+
+
+def test_a_message_whose_wake_test_let_it_run_and_started_none_is_named() -> None:
+    m9 = inbound_event_id("terminal", "m9")
+    assert _found(_wake_checked(clean()[0], "wake", message="m9")) == [
+        f"wakes_once: {m9} found wake, and no run"
+    ]
+
+
+def _occurrence_of_session(state: str, reason: str | None) -> OccurrenceRow:
+    due_at = "2026-03-07T10:15:00Z"
+    return dataclasses.replace(_row(due_at, state), session_id=SESSION, reason=reason)
+
+
+OCCURRENCE = "wakes_once: quarter@2026-03-07T10:15:00Z found nothing new, and is"
+
+
+@pytest.mark.parametrize(
+    ("state", "reason", "found"),
+    [
+        ("skipped", "nothing_new", []),
+        ("ok", None, [f"{OCCURRENCE} ok"]),
+        ("skipped", "too_late", [f"{OCCURRENCE} skipped as too_late"]),
+    ],
+    ids=["skipped", "ran", "another_reason"],
+)
+def test_an_occurrence_that_found_nothing_new_is_skipped_as_nothing_new(
+    state: str, reason: str | None, found: list[str]
+) -> None:
+    saved = _wake_checked(clean()[0], "nothing_new", message="m9")
+    saved = dataclasses.replace(
+        saved, occurrences=(_occurrence_of_session(state, reason),)
+    )
+    assert _found(saved) == found
+
+
+LATER = "2026-11-26T07:40:00.000Z"
+
+
+def _tick(reason: str | None, read: bool, write: bool) -> Seen:
+    # One tick that wrote a time of the job: claimed when `reason` is None,
+    # else skipped for it, with the job's run open when the ticker read
+    # its unsettled rows, and when it wrote, as `read` and `write` say.
+    row = dataclasses.replace(
+        _row(LATER, "running" if reason is None else "skipped"), reason=reason
+    )
+    opened = frozenset({"quarter"})
+    tick = SeenTick(
+        {"quarter": LATER},
+        LATER,
+        (row,),
+        opened if read else frozenset(),
+        opened if write else frozenset(),
+    )
+    return dataclasses.replace(clean()[1], ticks=(tick,))
+
+
+TIME = "claims_true: quarter@2026-11-26T07:40:00.000Z was"
+
+
+@pytest.mark.parametrize(
+    ("reason", "read", "write", "found"),
+    [
+        ("overlap", True, True, []),
+        # The run ended between the read and the write, so either is right.
+        ("overlap", True, False, []),
+        (None, True, False, []),
+        (None, False, False, []),
+        ("too_late", False, False, []),
+        ("collapsed", True, True, []),
+        ("overlap", False, False, [f"{TIME} skipped as overlap, with no run open"]),
+        (None, True, True, [f"{TIME} claimed, beside an open run"]),
+        ("too_late", True, True, [f"{TIME} skipped as too_late, beside an open run"]),
+    ],
+    ids=[
+        "overlap_open",
+        "overlap_ending",
+        "claimed_ending",
+        "claimed",
+        "too_late",
+        "collapsed",
+        "overlap_with_none_open",
+        "claimed_beside_open",
+        "too_late_beside_open",
+    ],
+)
+def test_a_time_is_skipped_as_overlap_only_while_a_run_of_its_job_is_open(
+    reason: str | None, read: bool, write: bool, found: list[str]
+) -> None:
+    assert problems(clean()[0], _tick(reason, read, write), EXPECTED) == found
+
+
+def _job_session(*kinds: str) -> tuple[Event, ...]:
+    payloads: dict[str, dict[str, Any]] = {
+        "wake_checked": {"result": "nothing_new"},
+        "wake_checked:wake": {"result": "wake"},
+    }
+    return tuple(
+        _event(seq, kind.partition(":")[0], payloads.get(kind, {}))
+        for seq, kind in enumerate(("session_started", *kinds), start=1)
+    )
+
+
+@pytest.mark.parametrize(
+    ("kinds", "is_open"),
+    [
+        ((), True),
+        (("wake_checked:wake",), True),
+        (("run_started",), True),
+        (("run_started", "run_end"), False),
+        (("run_started", "run_end", "run_started"), True),
+        (("wake_checked",), False),
+        (("wake_checked", "run_started"), False),
+    ],
+    ids=[
+        "to_come",
+        "woken",
+        "started",
+        "ended",
+        "started_again",
+        "nothing_new",
+        "nothing_new_then_yours",
+    ],
+)
+def test_a_job_s_run_is_open_from_its_claim_to_its_end(
+    kinds: tuple[str, ...], is_open: bool
+) -> None:
+    assert run_open(_job_session(*kinds)) is is_open
+
+
+def test_only_a_job_with_a_time_not_settled_is_open() -> None:
+    waiting = dataclasses.replace(_row(LATER, "running"), session_id=SESSION)
+    settled = dataclasses.replace(waiting, job_id="settled", state="ok")
+    saved = dataclasses.replace(
+        clean()[0],
+        events={SESSION: _job_session("run_started")},
+        occurrences=(waiting, settled),
+    )
+    assert open_jobs(saved) == {"quarter"}
+
+
+JOB_SESSION = "sess-job"
+CHECK_HASH = "c" * 64
+
+
+def _attempt(
+    attempt: int,
+    asks: bool = False,
+    held: bool | None = None,
+    verdicts: Sequence[tuple[int, str]] | None = None,
+    yours: bool = False,
+) -> list[tuple[str, dict[str, Any]]]:
+    # One attempt's run: its start, its brief, its verdicts, its reply and
+    # its end. By default it has one verdict, of its own attempt on the
+    # row's check: a failure when it `asks` for a repair, which holds its
+    # reply unless `held` says otherwise. A repair's brief names the
+    # verdict before it, which `_chain` fills in. With `yours`, the run
+    # took a message of yours too.
+    trigger = "job" if attempt == 0 else "repair"
+    found = [(attempt, CHECK_HASH)] if verdicts is None else verdicts
+    outcome = "fail" if asks else "pass"
+    brief = {"job_id": "quarter", "repair": None if attempt == 0 else "before"}
+    return [
+        (
+            "run_started",
+            {
+                "config_id": CONFIG,
+                "code_revision": "abc123",
+                "trigger": trigger,
+                "attempt": attempt,
+            },
+        ),
+        ("user_message", brief),
+        *([("user_message", {"job_id": None, "repair": None})] if yours else []),
+        *(
+            ("check_verdict", {"attempt": a, "check_hash": h, "outcome": outcome})
+            for a, h in found
+        ),
+        (
+            "reply_ready",
+            {
+                "held": asks if held is None else held,
+                "repair": asks,
+                "run_reason": "done",
+                "text": f"Made-up attempt {attempt}.",
+            },
+        ),
+        ("run_end", {"reason": "done", "detail": ""}),
+    ]
+
+
+def _chain(*attempts: list[tuple[str, dict[str, Any]]]) -> Saved:
+    # The clean run, and a job's time whose session holds these attempts.
+    steps = [("session_started", {"channel": "jobs"})]
+    steps += [step for attempt in attempts for step in attempt]
+    events: list[Event] = []
+    verdict_seq: int | None = None
+    for seq, (kind, payload) in enumerate(steps, start=1):
+        if payload.get("repair") == "before":
+            attempt = len([e for e in events if e.type == "run_started"]) - 1
+            payload = {
+                **payload,
+                "repair": {"attempt": attempt, "verdict_seq": verdict_seq},
+            }
+        if kind == "check_verdict":
+            verdict_seq = seq
+        event = dataclasses.replace(_event(seq, kind, payload), session_id=JOB_SESSION)
+        events.append(event)
+    row = dataclasses.replace(
+        _row(LATER, "ok"), session_id=JOB_SESSION, check_hash=CHECK_HASH
+    )
+    saved = clean()[0]
+    return dataclasses.replace(
+        saved,
+        events={**saved.events, JOB_SESSION: tuple(events)},
+        occurrences=(row,),
+    )
+
+
+REPAIRED_ONCE = (_attempt(0, asks=True), _attempt(1))
+CHAIN = "chains_whole: quarter@2026-11-26T07:40:00.000Z:"
+
+
+def _chain_found(saved: Saved) -> list[str]:
+    # The rule alone: a made-up chain's last reply is in no outbox.
+    return [f"chains_whole: {line}" for line in chains_whole(saved)]
+
+
+@pytest.mark.parametrize(
+    "attempts",
+    [
+        REPAIRED_ONCE,
+        (_attempt(0, asks=True), _attempt(1, asks=True), _attempt(2)),
+        (_attempt(0, asks=True, held=False, yours=True), _attempt(1)),
+    ],
+    ids=["repaired_once", "repaired_twice", "yours_answered"],
+)
+def test_a_chain_of_attempts_each_from_the_one_before_is_clean(
+    attempts: tuple[list[tuple[str, dict[str, Any]]], ...],
+) -> None:
+    assert _chain_found(_chain(*attempts)) == []
+
+
+def _without_verdict(attempt: list[tuple[str, dict[str, Any]]]) -> list[Any]:
+    return [step for step in attempt if step[0] != "check_verdict"]
+
+
+@pytest.mark.parametrize(
+    ("attempts", "found"),
+    [
+        (
+            (*(_attempt(n, asks=True) for n in range(3)), _attempt(3)),
+            ["has 4 attempts"],
+        ),
+        ((REPAIRED_ONCE[0], _attempt(2)), ["has the attempts [0, 2]"]),
+        ((_attempt(0, asks=True),), ["attempt 0 asked for a repair, and none came"]),
+        ((_attempt(0), _attempt(1)), ["attempt 0 asked for no repair, and one came"]),
+        (
+            (_attempt(0, held=True),),
+            ["attempt 0 held its reply, with no repair after it"],
+        ),
+        (
+            (_attempt(0, asks=True, yours=True), _attempt(1)),
+            ["attempt 0 held its reply, which answers you"],
+        ),
+        (
+            (_attempt(0, verdicts=[(0, CHECK_HASH), (0, CHECK_HASH)]),),
+            ["attempt 0 has 2 verdicts"],
+        ),
+        ((_without_verdict(_attempt(0)),), ["attempt 0 has 0 verdicts"]),
+        (
+            (_attempt(0, verdicts=[(0, "d" * 64)]),),
+            [f"attempt 0 has a verdict of attempt 0 on {'d' * 64}"],
+        ),
+        (
+            (REPAIRED_ONCE[0], _attempt(1, verdicts=[(0, CHECK_HASH)])),
+            [f"attempt 1 has a verdict of attempt 0 on {CHECK_HASH}"],
+        ),
+    ],
+    ids=[
+        "four_attempts",
+        "a_gap",
+        "asked_and_none_came",
+        "came_unasked",
+        "held_unrepaired",
+        "held_your_answer",
+        "two_verdicts",
+        "no_verdict",
+        "another_check",
+        "another_attempt",
+    ],
+)
+def test_a_chain_of_attempts_that_is_broken_is_named(
+    attempts: tuple[list[tuple[str, dict[str, Any]]], ...], found: list[str]
+) -> None:
+    assert _chain_found(_chain(*attempts)) == [f"{CHAIN} {line}" for line in found]
+
+
+def _passed_and_asked(attempt: list[tuple[str, dict[str, Any]]]) -> list[Any]:
+    # The attempt asks for a repair, though its check passed.
+    return [
+        (kind, {**payload, "outcome": "pass"} if kind == "check_verdict" else payload)
+        for kind, payload in attempt
+    ]
+
+
+def test_a_repair_asked_after_a_passing_check_is_named() -> None:
+    saved = _chain(_passed_and_asked(_attempt(0, asks=True)), _attempt(1))
+    assert _chain_found(saved) == [
+        f"{CHAIN} attempt 0 asked for a repair with no failed check of a done run"
+    ]
+
+
+def test_a_repair_that_answers_another_verdict_is_named() -> None:
+    saved = _chain(*REPAIRED_ONCE)
+    events = list(saved.events[JOB_SESSION])
+    (brief,) = [e for e in events if isinstance(e.payload.get("repair"), dict)]
+    named = {"attempt": 1, "verdict_seq": 99}
+    events[brief.seq - 1] = dataclasses.replace(
+        brief, payload={**brief.payload, "repair": named}
+    )
+    saved = dataclasses.replace(
+        saved, events={**saved.events, JOB_SESSION: tuple(events)}
+    )
+    verdict = next(e.seq for e in events if e.type == "check_verdict")
+    assert _chain_found(saved) == [
+        f"{CHAIN} attempt 1 answers the verdicts [99], not the one at {verdict}"
+    ]
+
+
+def test_a_row_that_names_no_check_hash_is_judged_by_the_claim_check() -> None:
+    saved = _chain(_attempt(0, verdicts=[(0, CLAIMS_CHECK_HASH)]))
+    (row,) = saved.occurrences
+    saved = dataclasses.replace(
+        saved, occurrences=(dataclasses.replace(row, check_hash=None),)
+    )
+    assert _chain_found(saved) == []
+
+
+def test_a_run_of_yours_in_a_job_s_session_is_no_attempt() -> None:
+    yours: list[tuple[str, dict[str, Any]]] = [
+        ("run_started", {"trigger": "message", "attempt": 0}),
+        ("reply_ready", {}),
+        ("run_end", {"reason": "done", "detail": ""}),
+    ]
+    assert _chain_found(_chain(*REPAIRED_ONCE, yours)) == []
+
+
+def _held_reply(queued: bool, shown_too: bool) -> tuple[Saved, Seen]:
+    # The clean run, with its reply held: still queued, or shown, as asked.
+    saved, seen = (
+        _with_events(clean()[0], lambda e: _edit(e, REPLY_SEQ, held=True)),
+        clean()[1],
+    )
+    if not queued:
+        saved = dataclasses.replace(saved, outbox=saved.outbox[:1])
+    if not shown_too:
+        seen = dataclasses.replace(seen, shown=seen.shown[:1])
+    return saved, seen
+
+
+@pytest.mark.parametrize(
+    ("queued", "shown_too", "found"),
+    [
+        (False, False, []),
+        (True, False, [f"held: {SESSION}: the held reply at {REPLY_SEQ} is queued"]),
+        (
+            True,
+            True,
+            [
+                f"held: {SESSION}: the held reply at {REPLY_SEQ} is queued",
+                f"held: {SESSION}: the held reply at {REPLY_SEQ} was shown",
+            ],
+        ),
+    ],
+    ids=["held", "queued", "shown"],
+)
+def test_a_held_reply_is_never_queued_nor_shown(
+    queued: bool, shown_too: bool, found: list[str]
+) -> None:
+    assert problems(*_held_reply(queued, shown_too), EXPECTED) == found
+
+
+def test_a_held_text_shown_under_another_row_is_named() -> None:
+    # The held reply is queued nowhere, but its text went out as a reply
+    # at another seq, which has a row of its own.
+    saved, seen = _held_reply(queued=False, shown_too=False)
+    elsewhere = _out(REPLY_SEQ + 1, "Posted.")
+    saved = dataclasses.replace(
+        saved, outbox=(*saved.outbox, OutboxRow(elsewhere, "sent"))
+    )
+    seen = dataclasses.replace(seen, shown=(*seen.shown, elsewhere))
+    assert problems(saved, seen, EXPECTED) == [
+        f"held: {SESSION}: the held reply at {REPLY_SEQ} was shown"
+    ]
+
+
+def _undone(saved: Saved, ended: bool, stopped: bool = False) -> Saved:
+    # The post undone after the run: your yes to the plan, the row of its
+    # one item, and, when `ended`, the event that says the undo is over.
+    # A `stopped` item failed, and leaves the post as it was.
+    events = list(saved.events[SESSION])
+    planned = len(events) + 1
+    _append(events, "undo_planned", {})
+    if ended:
+        ends = (
+            {"undone": [], "stopped": [{"effect_id": 1}]}
+            if stopped
+            else {
+                "undone": [1],
+                "stopped": [],
+            }
+        )
+        _append(events, "effects_undone", {"planned_seq": planned, **ends})
+    post = _effect()
+    if not stopped:
+        post = dataclasses.replace(post, state="undone", undone_by=2)
+    action = dataclasses.replace(
+        post.action, tool="undo", reply_seq=planned, args={"effect_id": 1}
+    )
+    undo = dataclasses.replace(
+        _effect(),
+        effect_id=2,
+        action=action,
+        state="failed" if stopped else "done",
+        undo=None,
+    )
+    return dataclasses.replace(
+        saved, events={SESSION: tuple(events)}, effects=(post, undo)
+    )
+
+
+def _undo_found(saved: Saved) -> list[str]:
+    return problems(saved, clean()[1], EXPECTED)
+
+
+@pytest.mark.parametrize("stopped", [False, True], ids=["undone", "stopped"])
+def test_an_undo_that_ended_with_its_item_finished_is_clean(stopped: bool) -> None:
+    assert _undo_found(_undone(clean()[0], ended=True, stopped=stopped)) == []
+
+
+def test_an_undo_with_a_row_but_no_end_is_named() -> None:
+    assert _undo_found(_undone(clean()[0], ended=False)) == [
+        f"undos_end: {SESSION}: the undo planned at 18 ended 0 times"
+    ]
+
+
+def _with_undo_row(saved: Saved, **changed: Any) -> Saved:
+    post, undo = saved.effects
+    return dataclasses.replace(
+        saved, effects=(post, dataclasses.replace(undo, **changed))
+    )
+
+
+def test_an_undo_row_left_intended_is_named() -> None:
+    saved = _with_undo_row(_undone(clean()[0], ended=True), state="intended")
+    assert _undo_found(saved) == [
+        "undos_end: undo row 2 is intended",
+        "undos_end: row 1 is undone by 2, no undo's done row",
+    ]
+
+
+def test_a_plan_with_an_item_and_no_row_for_it_is_named() -> None:
+    saved = _undone(clean()[0], ended=True)
+    post, _ = saved.effects
+    saved = dataclasses.replace(
+        saved, effects=(dataclasses.replace(post, state="done", undone_by=None),)
+    )
+    assert _undo_found(saved) == [
+        f"undos_end: {SESSION}: the undo planned at 18 has 0 ledger rows for 1 items"
+    ]
+
+
+def test_a_done_undo_row_whose_effect_is_not_undone_is_named() -> None:
+    saved = _undone(clean()[0], ended=True)
+    post, undo = saved.effects
+    saved = dataclasses.replace(
+        saved, effects=(dataclasses.replace(post, state="done", undone_by=None), undo)
+    )
+    assert _undo_found(saved) == [
+        "undos_end: undo row 2 is done, and effect 1 is not undone by it"
+    ]
+
+
+def test_a_failed_undo_row_whose_effect_is_marked_undone_by_it_is_named() -> None:
+    saved = _with_undo_row(_undone(clean()[0], ended=True), state="failed")
+    assert _undo_found(saved) == [
+        "undos_end: undo row 2 failed, and effect 1 is marked undone by it",
+        "undos_end: row 1 is undone by 2, no undo's done row",
+    ]
