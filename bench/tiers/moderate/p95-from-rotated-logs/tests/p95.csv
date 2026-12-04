@@ -1,0 +1,8 @@
+endpoint,requests,p95_ms
+DELETE /api/photos,186,78
+GET /api/albums,185,171
+GET /api/export,1,7000
+GET /api/photos,195,112
+GET /api/search,180,936
+GET /healthz,174,4
+POST /api/upload,172,1098

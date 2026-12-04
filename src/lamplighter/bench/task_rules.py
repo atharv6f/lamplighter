@@ -10,6 +10,7 @@ import posixpath
 import re
 import tomllib
 from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
 
 from lamplighter.bench.task_set import TaskFile
 
@@ -35,7 +36,23 @@ _CHECK_COPY = re.compile(r"(?<![\w.-])/tests/([\w./-]+)")
 _MADE_OPEN = re.compile(r"mkdir -p -m 755 (/[\w./-]+)")
 
 
-def task_faults(name: str, files: Iterable[TaskFile]) -> tuple[str, ...]:
+@dataclass(frozen=True, slots=True)
+class TaskForm:
+    """What one set's task.toml must say beyond what every task's says.
+
+    `tier` is None for the gate's tasks. A tier's task names its tier and a
+    skilled person's time in minutes, as Terminal-Bench 2's tasks do, so the
+    first guess at the tier can be set beside the measured pass rate.
+    `agent_timeout_sec` is Harbor's backstop behind the run's own limit.
+    """
+
+    tier: str | None
+    agent_timeout_sec: float
+
+
+def task_faults(
+    name: str, files: Iterable[TaskFile], form: TaskForm
+) -> tuple[str, ...]:
     """Give each rule the task's files break, as a line a person can read.
 
     `name` is the task's folder, and each path is from inside it.
@@ -50,7 +67,7 @@ def task_faults(name: str, files: Iterable[TaskFile]) -> tuple[str, ...]:
     text = {
         path: f.data.decode("utf-8", errors="replace") for path, f in by_path.items()
     }
-    faults.extend(_task_toml_faults(name, text["task.toml"]))
+    faults.extend(_task_toml_faults(name, text["task.toml"], form))
     faults.extend(_dockerfile_faults(text["environment/Dockerfile"], by_path))
     faults.extend(_check_faults(text["tests/test.sh"], by_path))
     faults.extend(_installer_faults(text))
@@ -65,7 +82,7 @@ def task_faults(name: str, files: Iterable[TaskFile]) -> tuple[str, ...]:
     return tuple(faults)
 
 
-def _task_toml_faults(name: str, text: str) -> list[str]:
+def _task_toml_faults(name: str, text: str, form: TaskForm) -> list[str]:
     try:
         parsed = tomllib.loads(text)
     except tomllib.TOMLDecodeError:
@@ -78,12 +95,15 @@ def _task_toml_faults(name: str, text: str) -> list[str]:
     group = metadata.get("group")
     if group not in GROUPS:
         return [f"task.toml's group {group!r} is not one of the six."]
+    tiered = _tier_metadata(metadata, form.tier)
+    if isinstance(tiered, str):
+        return [tiered]
     expected = {
         "schema_version": "1.4",
         "artifacts": ["/app"],
         "task": {"name": f"lamplighter-bench/{name}", "description": free[0]},
-        "metadata": {"group": group, "drawn_from": free[1]},
-        "agent": {"timeout_sec": 1500.0},
+        "metadata": {"group": group, "drawn_from": free[1], **tiered},
+        "agent": {"timeout_sec": form.agent_timeout_sec},
         "verifier": {"timeout_sec": 300.0, "environment_mode": "separate"},
         "environment": {"build_timeout_sec": 600.0, "cpus": 1, "memory_mb": 1024},
     }
@@ -95,6 +115,18 @@ def _task_toml_faults(name: str, text: str) -> list[str]:
     if differ:
         return [f"task.toml differs from the fixed form in {', '.join(differ)}."]
     return []
+
+
+def _tier_metadata(
+    metadata: Mapping[str, object], tier: str | None
+) -> dict[str, object] | str:
+    if tier is None:
+        return {}
+    minutes = metadata.get("expert_time_estimate_min")
+    # A bool is an int to Python, and true minutes would be no estimate.
+    if type(minutes) is not int or minutes < 1:
+        return "task.toml needs a whole number expert_time_estimate_min above 0."
+    return {"difficulty": tier, "expert_time_estimate_min": minutes}
 
 
 def _dockerfile_faults(text: str, by_path: Mapping[str, TaskFile]) -> list[str]:

@@ -29,6 +29,7 @@ from lamplighter.core.intake import (
     run_safe_intake,
     take,
 )
+from lamplighter.core.model_choice import route_for
 from lamplighter.core.observers import (
     ModelCallEnded,
     ModelCallStarted,
@@ -128,6 +129,7 @@ __all__ = [
     "project_while_open",
     "rebuild_messages",
     "session_is_private",
+    "route_for",
     "run_intake",
     "in_protected",
     "run_turn",
