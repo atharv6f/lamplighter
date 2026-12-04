@@ -14,6 +14,7 @@ from lamplighter.adapters.sqlite import (
     SqliteInbox,
     SqliteOutbox,
 )
+from lamplighter.adapters.sqlite.database import LAYOUT_VERSION
 from lamplighter.core import UPCASTERS, rebuild_messages
 from lamplighter.ports import (
     Begun,
@@ -98,7 +99,7 @@ def test_the_frozen_session_rebuilds_into_its_transcript(tmp_path: Path) -> None
     )
 
 
-def test_the_frozen_version_1_store_becomes_version_2_with_an_empty_outbox(
+def test_the_frozen_version_1_store_becomes_the_newest_with_an_empty_outbox(
     tmp_path: Path,
 ) -> None:
     path = tmp_path / "state.db"
@@ -106,6 +107,6 @@ def test_the_frozen_version_1_store_becomes_version_2_with_an_empty_outbox(
     built.executescript(FROZEN.read_text())
     built.close()
     connection = opened(path)
-    assert connection.execute("PRAGMA user_version").fetchone() == (2,)
+    assert connection.execute("PRAGMA user_version").fetchone() == (LAYOUT_VERSION,)
     assert run(SqliteOutbox(connection, FakeClock(), LIMIT).due()) == ()
     assert connection.execute("SELECT count(*) FROM outbox").fetchone() == (0,)

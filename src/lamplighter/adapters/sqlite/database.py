@@ -14,7 +14,7 @@ from lamplighter.ports import Failure
 # The letters LAMP read as one number, so a file of another program is never
 # mistaken for a store.
 APPLICATION_ID = 1279348048
-LAYOUT_VERSION = 2
+LAYOUT_VERSION = 3
 
 # SQLite's WAL page describes a bug, fixed in 3.51.3, that can damage a file
 # when two connections write or checkpoint at the same instant. A retention
@@ -97,6 +97,35 @@ OUTBOX_LAYOUT = (
   WHERE state IN ('pending', 'sending')""",
 )
 
+# What layout version 3 added to version 2: the run ledger of the jobs and
+# each job's horizon. The states are not listed in a CHECK, as for effects.
+JOBS_LAYOUT = (
+    """CREATE TABLE occurrences (
+  key         TEXT    PRIMARY KEY,
+  job_id      TEXT    NOT NULL,
+  due_at      TEXT    NOT NULL,
+  state       TEXT    NOT NULL,
+  reason      TEXT,
+  mode        TEXT,
+  session_id  TEXT,
+  deliver_to  TEXT    NOT NULL,
+  jobs_hash   TEXT    NOT NULL,
+  job_hash    TEXT    NOT NULL,
+  job_json    TEXT    NOT NULL,
+  claimed_at  TEXT    NOT NULL,
+  ended_at    TEXT,
+  v           INTEGER NOT NULL CHECK (v >= 1)
+) STRICT""",
+    """CREATE INDEX occurrences_open ON occurrences (due_at, key)
+  WHERE state IN ('running', 'waiting')""",
+    "CREATE INDEX occurrences_due ON occurrences (due_at, key)",
+    "CREATE INDEX occurrences_job ON occurrences (job_id, due_at)",
+    """CREATE TABLE horizons (
+  job_id  TEXT PRIMARY KEY,
+  at      TEXT NOT NULL
+) STRICT""",
+)
+
 # Each setting, the value it is set to, and what reading it back must give.
 # Only journal_mode is kept in the file. The others belong to the connection,
 # so they are set on every open, here and nowhere else.
@@ -112,8 +141,8 @@ def open_database(path: Path, timeout_s: float) -> sqlite3.Connection | Failure:
 
     `timeout_s` is how long a write waits for another process that holds the
     write lock. A file of another program is refused before anything is
-    written to it. A store at layout version 1 is brought to version 2 in
-    one transaction. The connection may only be used on the thread that
+    written to it. A store at an older layout is brought to the newest, one
+    step per transaction. The connection may only be used on the thread that
     opened it, and every adapter shares it.
     """
     if sqlite3.sqlite_version_info < OLDEST_SQLITE:
@@ -176,10 +205,11 @@ def _prepare(connection: sqlite3.Connection, timeout_s: float) -> Failure | None
         created = write(connection, _SOURCE, _create_layout)
         if isinstance(created, Failure):
             return created
-    elif identity[1] == 1:
-        moved = write(connection, _SOURCE, _version_1_to_2)
-        if isinstance(moved, Failure):
-            return moved
+    else:
+        for step in _STEPS[identity[1] - 1 :]:
+            moved = write(connection, _SOURCE, step)
+            if isinstance(moved, Failure):
+                return moved
     # Clears the write-ahead log, so rows that a killed retention command
     # deleted do not stay readable there past this start. A busy answer means
     # another process is at work, and is not an error.
@@ -247,7 +277,7 @@ def _create_layout(connection: sqlite3.Connection) -> bool:
     # Read again under the write lock: another process may have just made it.
     if _table_count(connection) > 0:
         return False
-    for statement in (*LAYOUT, *OUTBOX_LAYOUT):
+    for statement in (*LAYOUT, *OUTBOX_LAYOUT, *JOBS_LAYOUT):
         connection.execute(statement)
     connection.execute(f"PRAGMA application_id = {APPLICATION_ID}")
     connection.execute(f"PRAGMA user_version = {LAYOUT_VERSION}")
@@ -265,6 +295,21 @@ def _version_1_to_2(connection: sqlite3.Connection) -> bool:
         connection.execute(statement)
     connection.execute("PRAGMA user_version = 2")
     return True
+
+
+def _version_2_to_3(connection: sqlite3.Connection) -> bool:
+    # As the first step: the version is read again under the write lock.
+    (version,) = connection.execute("PRAGMA user_version").fetchone()
+    if version != 2:
+        return False
+    for statement in JOBS_LAYOUT:
+        connection.execute(statement)
+    connection.execute("PRAGMA user_version = 3")
+    return True
+
+
+# The step that brings each version to the next, by the version it starts at.
+_STEPS = (_version_1_to_2, _version_2_to_3)
 
 
 def _table_count(connection: sqlite3.Connection) -> int:

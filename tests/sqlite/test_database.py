@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from lamplighter.adapters.sqlite import database, open_database
-from lamplighter.adapters.sqlite.database import APPLICATION_ID, LAYOUT
+from lamplighter.adapters.sqlite.database import APPLICATION_ID, LAYOUT, LAYOUT_VERSION
 from tests.sqlite.helpers import failure_of, opened
 
 
@@ -24,9 +24,9 @@ def test_a_new_store_is_made_with_its_layout_and_settings(tmp_path: Path) -> Non
             "SELECT name FROM sqlite_schema WHERE type = 'table'"
         )
     }
-    assert {"events", "effects", "inbox", "outbox"} <= tables
+    assert {"events", "effects", "inbox", "outbox", "occurrences", "horizons"} <= tables
     assert connection.execute("PRAGMA application_id").fetchone() == (APPLICATION_ID,)
-    assert connection.execute("PRAGMA user_version").fetchone() == (2,)
+    assert connection.execute("PRAGMA user_version").fetchone() == (LAYOUT_VERSION,)
     assert connection.execute("PRAGMA journal_mode").fetchone() == ("wal",)
     assert connection.execute("PRAGMA synchronous").fetchone() == (2,)
     assert connection.execute("PRAGMA fullfsync").fetchone() == (1,)
@@ -62,7 +62,7 @@ def test_a_second_open_finds_the_store_and_sets_the_connection_settings_again(
 
 def test_a_store_written_by_newer_code_is_refused(tmp_path: Path) -> None:
     connection = opened(tmp_path / "state.db")
-    connection.execute("PRAGMA user_version = 3")
+    connection.execute(f"PRAGMA user_version = {LAYOUT_VERSION + 1}")
     connection.close()
     failure = failure_of(open_database(tmp_path / "state.db", 0.2))
     assert failure.kind == "needs_user"
@@ -252,22 +252,22 @@ def outbox_tables(connection: sqlite3.Connection) -> int:
     return count
 
 
-def test_a_version_1_store_gains_the_outbox_and_becomes_version_2(
+def test_a_version_1_store_gains_the_outbox_and_every_later_step(
     tmp_path: Path,
 ) -> None:
     path = tmp_path / "state.db"
     version_1_store(path)
     connection = opened(path)
-    assert connection.execute("PRAGMA user_version").fetchone() == (2,)
+    assert connection.execute("PRAGMA user_version").fetchone() == (LAYOUT_VERSION,)
     assert outbox_tables(connection) == 2
     assert connection.execute("SELECT count(*) FROM outbox").fetchone() == (0,)
     connection.close()
     again = opened(path)
-    assert again.execute("PRAGMA user_version").fetchone() == (2,)
+    assert again.execute("PRAGMA user_version").fetchone() == (LAYOUT_VERSION,)
     assert outbox_tables(again) == 2
 
 
-def test_two_opens_of_one_version_1_file_at_once_both_end_at_version_2(
+def test_two_opens_of_one_version_1_file_at_once_both_end_at_the_newest(
     tmp_path: Path,
 ) -> None:
     path = tmp_path / "state.db"
@@ -293,7 +293,7 @@ def test_two_opens_of_one_version_1_file_at_once_both_end_at_version_2(
         thread.join()
     assert all(isinstance(result, sqlite3.Connection) for result in results), results
     check = opened(path)
-    assert check.execute("PRAGMA user_version").fetchone() == (2,)
+    assert check.execute("PRAGMA user_version").fetchone() == (LAYOUT_VERSION,)
     assert outbox_tables(check) == 2
 
 
@@ -312,5 +312,26 @@ def test_the_step_from_version_1_reads_the_version_again_under_the_lock(
 
     monkeypatch.setattr(database, "_identity", as_seen_before)
     connection = opened(path)
-    assert connection.execute("PRAGMA user_version").fetchone() == (2,)
+    assert connection.execute("PRAGMA user_version").fetchone() == (LAYOUT_VERSION,)
     assert outbox_tables(connection) == 2
+
+
+def test_a_version_2_store_gains_the_run_ledger_and_keeps_its_rows(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "state.db"
+    version_1_store(path)
+    connection = sqlite3.connect(path)
+    for statement in database.OUTBOX_LAYOUT:
+        connection.execute(statement)
+    connection.execute(
+        "INSERT INTO inbox (channel, native_id, inbound) VALUES ('a', 'b', '{}')"
+    )
+    connection.execute("PRAGMA user_version = 2")
+    connection.commit()
+    connection.close()
+    moved = opened(path)
+    assert moved.execute("PRAGMA user_version").fetchone() == (3,)
+    assert moved.execute("SELECT count(*) FROM inbox").fetchone() == (1,)
+    assert moved.execute("SELECT count(*) FROM occurrences").fetchone() == (0,)
+    assert moved.execute("SELECT count(*) FROM horizons").fetchone() == (0,)

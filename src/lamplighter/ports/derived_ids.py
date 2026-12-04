@@ -49,6 +49,15 @@ def closed_out_id(session_id: str, seq: int) -> str:
     return _hash(["closed", session_id, seq])
 
 
+def job_session_id(key: str) -> str:
+    """Give the session of one occurrence of a job, from its key.
+
+    A tick that runs again after a kill names the same session, so the run
+    it starts is the one the ledger's row points to.
+    """
+    return _hash(["job_session", key])
+
+
 def bench_answer_id(approval_id: str) -> str:
     """Give the event id of the bench's answer to one question in a trial."""
     return _hash(["bench_answer", approval_id])

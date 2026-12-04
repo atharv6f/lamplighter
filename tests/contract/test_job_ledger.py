@@ -1,0 +1,290 @@
+"""The promises of the run ledger port, checked on the SQLite ledger and the fake."""
+
+import asyncio
+import dataclasses
+from collections.abc import Coroutine, Mapping
+from typing import Any
+
+import pytest
+
+from lamplighter.ports import (
+    Failure,
+    JobLedger,
+    OccurrenceRow,
+    OccurrenceState,
+    job_session_id,
+)
+from tests.contract.stores import Stores
+
+AT = "2026-11-30T06:30:15.000Z"
+LATER = "2026-11-30T06:41:02.000Z"
+
+
+def run[T](call: Coroutine[Any, Any, T]) -> T:
+    return asyncio.run(call)
+
+
+def row(
+    key: str = "morning-notes@2026-11-30T06:30:00Z",
+    state: OccurrenceState = "running",
+    reason: str | None = None,
+) -> OccurrenceRow:
+    job_id, _, instant = key.partition("@")
+    due = instant.replace("Z", ".000Z")
+    claimed = state == "running"
+    return OccurrenceRow(
+        key=key,
+        job_id=job_id,
+        due_at=due,
+        state=state,
+        reason=reason,
+        mode="on_time" if claimed else None,
+        session_id=job_session_id(key) if claimed else None,
+        deliver_to="telegram",
+        jobs_hash="a" * 64,
+        job_hash="b" * 64,
+        job_json='{"id":"' + job_id + '"}',
+        claimed_at=AT,
+        ended_at=None if claimed else AT,
+    )
+
+
+def skipped(key: str, reason: str = "collapsed") -> OccurrenceRow:
+    return row(key, "skipped", reason)
+
+
+def ok[T](result: T | Failure) -> T:
+    assert not isinstance(result, Failure), result
+    return result
+
+
+def failure_of(result: object) -> Failure:
+    assert isinstance(result, Failure), f"expected a failure, got {result!r}"
+    return result
+
+
+def tick(
+    ledger: JobLedger,
+    rows: list[OccurrenceRow],
+    horizons: Mapping[str, str] | None = None,
+    removed: tuple[str, ...] = (),
+) -> None | Failure:
+    return run(ledger.record_tick(rows, horizons or {}, removed))
+
+
+@pytest.fixture
+def ledger(stores: Stores) -> JobLedger:
+    return stores.job_ledger()
+
+
+def test_a_new_ledger_has_no_rows_and_no_horizons(ledger: JobLedger) -> None:
+    assert ok(run(ledger.horizons())) == {}
+    assert ok(run(ledger.newest_due())) == {}
+    assert ok(run(ledger.unsettled())) == ()
+    assert ok(run(ledger.rows("", 10))) == ()
+
+
+def test_a_tick_writes_its_rows_and_horizons_and_reads_them_back(
+    ledger: JobLedger,
+) -> None:
+    claimed = row("hourly@2026-11-30T07:00:00Z")
+    gone = skipped("hourly@2026-11-30T06:00:00Z")
+    assert tick(ledger, [gone, claimed], {"hourly": LATER}) is None
+    assert ok(run(ledger.horizons())) == {"hourly": LATER}
+    assert ok(run(ledger.unsettled())) == (claimed,)
+    assert ok(run(ledger.rows("", 10))) == (claimed, gone)
+    assert ok(run(ledger.newest_due())) == {"hourly": claimed.due_at}
+
+
+def test_a_tick_moves_a_horizon_on_and_removes_the_ones_named(
+    ledger: JobLedger,
+) -> None:
+    tick(ledger, [], {"a": AT, "b": AT})
+    tick(ledger, [], {"a": LATER}, removed=("b",))
+    assert ok(run(ledger.horizons())) == {"a": LATER}
+
+
+def test_a_key_already_saved_makes_the_whole_tick_a_conflict(
+    ledger: JobLedger,
+) -> None:
+    first = row("a@2026-11-30T06:00:00Z")
+    tick(ledger, [first], {"a": AT})
+    other = row("b@2026-11-30T06:00:00Z")
+    found = failure_of(tick(ledger, [other, first], {"a": LATER, "b": LATER}))
+    assert found.kind == "conflict"
+    # Nothing of the call is written: not the new row, nor any horizon.
+    assert ok(run(ledger.rows("", 10))) == (first,)
+    assert ok(run(ledger.horizons())) == {"a": AT}
+
+
+def test_a_key_given_twice_in_one_tick_is_a_conflict_and_writes_nothing(
+    ledger: JobLedger,
+) -> None:
+    twice = row("a@2026-11-30T06:00:00Z")
+    found = failure_of(tick(ledger, [twice, twice], {"a": AT}))
+    assert found.kind == "conflict"
+    assert ok(run(ledger.rows("", 10))) == ()
+    assert ok(run(ledger.horizons())) == {}
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        row(state="ok"),
+        row(state="waiting"),
+        dataclasses.replace(row(), mode=None),
+        dataclasses.replace(row(), session_id=None),
+        dataclasses.replace(row(), ended_at=AT),
+        dataclasses.replace(row(), reason="collapsed"),
+        skipped("a@2026-11-30T06:00:00Z", reason="late"),
+        dataclasses.replace(skipped("a@2026-11-30T06:00:00Z"), mode="catch_up"),
+        dataclasses.replace(skipped("a@2026-11-30T06:00:00Z"), ended_at=None),
+        dataclasses.replace(row(), key="other@2026-11-30T06:30:00Z"),
+        dataclasses.replace(row(), due_at="2026-11-30 06:30"),
+        dataclasses.replace(row(), job_hash="nope"),
+        dataclasses.replace(row(), session_id="not an id"),
+    ],
+)
+def test_a_row_a_tick_may_not_write_is_refused_and_nothing_is_written(
+    ledger: JobLedger, wrong: OccurrenceRow
+) -> None:
+    good = row("b@2026-11-30T06:00:00Z")
+    found = failure_of(tick(ledger, [good, wrong], {"b": AT}))
+    assert found.kind == "invalid_input"
+    assert ok(run(ledger.rows("", 10))) == ()
+    assert ok(run(ledger.horizons())) == {}
+
+
+def test_a_horizon_that_is_not_a_saved_time_is_refused(ledger: JobLedger) -> None:
+    found = failure_of(tick(ledger, [], {"a": "2026-11-30"}))
+    assert found.kind == "invalid_input"
+
+
+@pytest.mark.parametrize(
+    "end", ["ok", "failed", "delivery_failed", "refused", "expired"]
+)
+def test_an_unsettled_row_moves_to_each_end_and_leaves_the_unsettled(
+    ledger: JobLedger, end: OccurrenceState
+) -> None:
+    claimed = row()
+    tick(ledger, [claimed])
+    assert run(ledger.move(claimed.key, end, "limit:steps", LATER)) is None
+    (saved,) = ok(run(ledger.rows("", 10)))
+    assert (saved.state, saved.reason, saved.ended_at) == (end, "limit:steps", LATER)
+    assert ok(run(ledger.unsettled())) == ()
+
+
+def test_running_and_waiting_move_to_each_other_and_stay_unsettled(
+    ledger: JobLedger,
+) -> None:
+    claimed = row()
+    tick(ledger, [claimed])
+    assert run(ledger.move(claimed.key, "waiting", None, LATER)) is None
+    assert [r.state for r in ok(run(ledger.unsettled()))] == ["waiting"]
+    assert run(ledger.move(claimed.key, "running", None, LATER)) is None
+    assert ok(run(ledger.unsettled())) == (claimed,)
+
+
+def test_a_move_to_the_state_a_row_has_changes_nothing_an_end_state_too(
+    ledger: JobLedger,
+) -> None:
+    claimed = row()
+    tick(ledger, [claimed])
+    assert run(ledger.move(claimed.key, "running", None, LATER)) is None
+    assert run(ledger.move(claimed.key, "ok", None, LATER)) is None
+    # A second settler with another reason and time changes nothing.
+    assert run(ledger.move(claimed.key, "ok", "other", AT)) is None
+    (saved,) = ok(run(ledger.rows("", 10)))
+    assert (saved.state, saved.reason, saved.ended_at) == ("ok", None, LATER)
+
+
+@pytest.mark.parametrize(
+    ("first", "then"),
+    [
+        ("ok", "failed"),
+        ("ok", "running"),
+        ("expired", "waiting"),
+        ("refused", "ok"),
+    ],
+)
+def test_a_move_out_of_an_end_state_is_refused(
+    ledger: JobLedger, first: OccurrenceState, then: OccurrenceState
+) -> None:
+    claimed = row()
+    tick(ledger, [claimed])
+    run(ledger.move(claimed.key, first, None, LATER))
+    found = failure_of(run(ledger.move(claimed.key, then, None, LATER)))
+    assert found.kind == "invalid_input"
+    (saved,) = ok(run(ledger.rows("", 10)))
+    assert saved.state == first
+
+
+def test_a_skipped_row_moves_nowhere_and_an_unsettled_one_never_to_skipped(
+    ledger: JobLedger,
+) -> None:
+    gone, claimed = skipped("a@2026-11-30T06:00:00Z"), row()
+    tick(ledger, [gone, claimed])
+    moves: tuple[tuple[str, OccurrenceState], ...] = (
+        (gone.key, "running"),
+        (gone.key, "ok"),
+        (claimed.key, "skipped"),
+    )
+    for key, to in moves:
+        found = failure_of(run(ledger.move(key, to, None, LATER)))
+        assert found.kind == "invalid_input"
+    assert run(ledger.move(gone.key, "skipped", None, LATER)) is None
+
+
+def test_a_move_of_a_key_never_saved_or_with_a_bad_time_is_refused(
+    ledger: JobLedger,
+) -> None:
+    assert (
+        failure_of(run(ledger.move("a@x", "ok", None, LATER))).kind == "invalid_input"
+    )
+    claimed = row()
+    tick(ledger, [claimed])
+    bad = failure_of(run(ledger.move(claimed.key, "ok", None, "later")))
+    assert bad.kind == "invalid_input"
+
+
+def test_unsettled_rows_come_oldest_first(ledger: JobLedger) -> None:
+    late = row("a@2026-11-30T09:00:00Z")
+    early_b = row("b@2026-11-30T07:00:00Z")
+    early_a = row("a@2026-11-30T07:00:00Z")
+    tick(ledger, [late, early_b, early_a])
+    assert [r.key for r in ok(run(ledger.unsettled()))] == [
+        early_a.key,
+        early_b.key,
+        late.key,
+    ]
+
+
+def test_rows_since_a_time_come_newest_first_up_to_the_limit(
+    ledger: JobLedger,
+) -> None:
+    keys = [f"a@2026-11-{day}T06:00:00Z" for day in ("27", "28", "29", "30")]
+    tick(ledger, [skipped(key) for key in keys])
+    newest = ok(run(ledger.rows("2026-11-28T00:00:00.000Z", 2)))
+    assert [r.key for r in newest] == [keys[3], keys[2]]
+    assert [r.key for r in ok(run(ledger.rows("2026-11-28T06:00:00.000Z", 9)))] == [
+        keys[3],
+        keys[2],
+        keys[1],
+    ]
+
+
+def test_newest_due_names_every_job_that_ever_had_a_row(ledger: JobLedger) -> None:
+    tick(
+        ledger,
+        [
+            skipped("a@2026-11-29T06:00:00Z"),
+            row("a@2026-11-30T06:00:00Z"),
+            skipped("b@2026-11-01T06:00:00Z"),
+        ],
+        {"a": AT, "b": AT},
+    )
+    tick(ledger, [], {}, removed=("b",))
+    assert ok(run(ledger.newest_due())) == {
+        "a": "2026-11-30T06:00:00.000Z",
+        "b": "2026-11-01T06:00:00.000Z",
+    }

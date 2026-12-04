@@ -1,0 +1,457 @@
+"""The jobs file's reader: every refusal of the spec's table, and the defaults."""
+
+import pytest
+
+from lamplighter.ports import (
+    Failure,
+    JobLimits,
+    JobsFile,
+    ScheduledJob,
+    job_hash,
+    job_json,
+    read_jobs_file,
+)
+
+ID_RULE = (
+    "id must be 1 to 40 characters of a to z, 0 to 9 and -, starting with a letter"
+)
+DAYS_RULE = (
+    "days must be a list of 1 to 7 different days of mon, tue, wed, thu, fri, sat, sun"
+)
+LIMITS = JobLimits(max_steps=30, max_seconds=600, max_micro_dollars=1_000_000)
+HEAD = 'v = 1\nzone = "Pacific/Auckland"\n'
+ONCE_RULE = "once must be a local time YYYY-MM-DD HH:MM, in the years 2000 to 2999"
+JOB = '[[jobs]]\nid = "morning-notes"\ntimes = ["07:30"]\nbrief = "Read my notes."\n'
+
+
+def read(text: str) -> JobsFile:
+    found = read_jobs_file(text.encode(), LIMITS)
+    assert not isinstance(found, Failure), found
+    return found
+
+
+def problem(text: str | bytes) -> str:
+    data = text.encode() if isinstance(text, str) else text
+    found = read_jobs_file(data, LIMITS)
+    assert isinstance(found, Failure), found
+    assert found.kind == "invalid_input"
+    return found.message
+
+
+def one_job(*lines: str) -> str:
+    return HEAD + "[[jobs]]\n" + "".join(line + "\n" for line in lines)
+
+
+def test_the_spec_s_example_reads_with_every_default_filled_in() -> None:
+    text = (
+        HEAD
+        + JOB
+        + 'days = ["fri", "mon"]\n'
+        + '[[jobs]]\nid = "tidy-downloads"\nevery_minutes = 360\n'
+        + 'brief = "  List old files.  "\nchannel = "terminal"\ncatch_up_hours = 0\n'
+    )
+    found = read(text)
+    assert found.zone == "Pacific/Auckland"
+    assert found.jobs == (
+        ScheduledJob(
+            id="morning-notes",
+            times=("07:30",),
+            days=("mon", "fri"),
+            every_minutes=None,
+            once=None,
+            brief="Read my notes.",
+            channel="telegram",
+            private=False,
+            outside=False,
+            catch_up_hours=12,
+            wait_hours=12,
+            max_steps=30,
+            max_seconds=600,
+            max_micro_dollars=1_000_000,
+            enabled=True,
+        ),
+        ScheduledJob(
+            id="tidy-downloads",
+            times=None,
+            days=None,
+            every_minutes=360,
+            once=None,
+            brief="List old files.",
+            channel="terminal",
+            private=False,
+            outside=False,
+            catch_up_hours=0,
+            wait_hours=12,
+            max_steps=30,
+            max_seconds=600,
+            max_micro_dollars=1_000_000,
+            enabled=True,
+        ),
+    )
+    assert len(found.hash) == 64
+
+
+def test_a_times_job_with_no_days_runs_every_day_and_its_times_are_sorted() -> None:
+    (job,) = read(one_job('id = "a"', 'times = ["23:00", "01:05"]', 'brief = "x"')).jobs
+    assert job.times == ("01:05", "23:00")
+    assert job.days == ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+
+
+def test_a_file_with_no_jobs_has_none() -> None:
+    assert read(HEAD).jobs == ()
+
+
+def test_budgets_and_dollars_become_the_job_s_own() -> None:
+    (job,) = read(
+        one_job(
+            'id = "a"',
+            "every_minutes = 60",
+            'brief = "x"',
+            "max_steps = 5",
+            "max_seconds = 60",
+            "max_dollars = 0.2500009",
+        )
+    ).jobs
+    assert (job.max_steps, job.max_seconds, job.max_micro_dollars) == (5, 60, 250_000)
+
+
+@pytest.mark.parametrize(
+    ("text", "line"),
+    [
+        ("v = 1\nzone = \n", "jobs.toml: not valid TOML near line 2."),
+        (b"v = 1\n\xff\n", "jobs.toml: top level: the file is not UTF-8."),
+        ('zone = "UTC"\n', "jobs.toml: top level: v must be 1."),
+        ('v = 2\nzone = "UTC"\n', "jobs.toml: top level: v must be 1."),
+        ('v = true\nzone = "UTC"\n', "jobs.toml: top level: v must be 1."),
+        (
+            "v = 1\n",
+            "jobs.toml: top level: zone must be a time zone name, and not localtime.",
+        ),
+        (
+            'v = 1\nzone = "localtime"\n',
+            "jobs.toml: top level: zone must be a time zone name, and not localtime.",
+        ),
+        (
+            'v = 1\nzone = "Mars/Olympus"\n',
+            "jobs.toml: top level: zone must be a time zone name, and not localtime.",
+        ),
+        (
+            'v = 1\nzone = "/etc/passwd"\n',
+            "jobs.toml: top level: zone must be a time zone name, and not localtime.",
+        ),
+        (
+            'v = 1\nzone = "UTC"\njobs = 3\n',
+            "jobs.toml: top level: jobs must be a list of tables.",
+        ),
+        (
+            'v = 1\nzone = "UTC"\njob = []\n',
+            "jobs.toml: top level: job is not a key of the jobs file.",
+        ),
+    ],
+)
+def test_each_top_level_refusal(text: str | bytes, line: str) -> None:
+    assert problem(text) == line
+
+
+@pytest.mark.parametrize(
+    ("lines", "where", "what"),
+    [
+        (('times = ["07:30"]', 'brief = "x"'), "job 1", "id is required"),
+        (
+            ('id = "Morning"', 'times = ["07:30"]', 'brief = "x"'),
+            "job 1",
+            ID_RULE,
+        ),
+        (
+            ('id = "1st"', 'times = ["07:30"]', 'brief = "x"'),
+            "job 1",
+            ID_RULE,
+        ),
+        (
+            (f'id = "{"a" * 41}"', 'times = ["07:30"]', 'brief = "x"'),
+            "job 1",
+            ID_RULE,
+        ),
+        (
+            ('id = "a"', "times = []", 'brief = "x"'),
+            'job "a"',
+            "times must be a list of 1 to 24 different times HH:MM, 00:00 to 23:59",
+        ),
+        (
+            ('id = "a"', 'times = ["24:00"]', 'brief = "x"'),
+            'job "a"',
+            "times must be a list of 1 to 24 different times HH:MM, 00:00 to 23:59",
+        ),
+        (
+            ('id = "a"', 'times = ["7:30"]', 'brief = "x"'),
+            'job "a"',
+            "times must be a list of 1 to 24 different times HH:MM, 00:00 to 23:59",
+        ),
+        (
+            ('id = "a"', 'times = ["07:30", "07:30"]', 'brief = "x"'),
+            'job "a"',
+            "times must be a list of 1 to 24 different times HH:MM, 00:00 to 23:59",
+        ),
+        (
+            (
+                'id = "a"',
+                "times = ["
+                + ", ".join(f'"{h:02d}:00"' for h in range(24))
+                + ', "00:30"]',
+                'brief = "x"',
+            ),
+            'job "a"',
+            "times must be a list of 1 to 24 different times HH:MM, 00:00 to 23:59",
+        ),
+        (
+            ('id = "a"', 'times = ["07:30"]', 'days = ["mon", "mon"]', 'brief = "x"'),
+            'job "a"',
+            DAYS_RULE,
+        ),
+        (
+            ('id = "a"', 'times = ["07:30"]', 'days = ["Mon"]', 'brief = "x"'),
+            'job "a"',
+            DAYS_RULE,
+        ),
+        (
+            ('id = "a"', 'times = ["07:30"]', "days = []", 'brief = "x"'),
+            'job "a"',
+            DAYS_RULE,
+        ),
+        (
+            ('id = "a"', "every_minutes = 4", 'brief = "x"'),
+            'job "a"',
+            "every_minutes must be a whole number from 5 to 1440",
+        ),
+        (
+            ('id = "a"', "every_minutes = 1441", 'brief = "x"'),
+            'job "a"',
+            "every_minutes must be a whole number from 5 to 1440",
+        ),
+        (
+            ('id = "a"', "every_minutes = 60.0", 'brief = "x"'),
+            'job "a"',
+            "every_minutes must be a whole number from 5 to 1440",
+        ),
+        (
+            ('id = "a"', "every_minutes = true", 'brief = "x"'),
+            'job "a"',
+            "every_minutes must be a whole number from 5 to 1440",
+        ),
+        (
+            ('id = "a"', "every_minutes = 7", 'brief = "x"'),
+            'job "a"',
+            "every_minutes must divide 1440",
+        ),
+        (
+            ('id = "a"', 'once = "9999-12-31 23:59"', 'brief = "x"'),
+            'job "a"',
+            ONCE_RULE,
+        ),
+        (
+            ('id = "a"', 'once = "1999-12-31 23:59"', 'brief = "x"'),
+            'job "a"',
+            ONCE_RULE,
+        ),
+        (
+            ('id = "a"', 'once = "2026-12-01 0\u0663:00"', 'brief = "x"'),
+            'job "a"',
+            ONCE_RULE,
+        ),
+        (
+            ('id = "a"', 'once = "2026-02-30 09:00"', 'brief = "x"'),
+            'job "a"',
+            ONCE_RULE,
+        ),
+        (
+            ('id = "a"', 'once = "2026-12-01T09:00"', 'brief = "x"'),
+            'job "a"',
+            ONCE_RULE,
+        ),
+        (
+            ('id = "a"', "once = 2026-12-01 09:00:00", 'brief = "x"'),
+            'job "a"',
+            ONCE_RULE,
+        ),
+        (('id = "a"', 'times = ["07:30"]'), 'job "a"', "brief is required"),
+        (
+            ('id = "a"', 'times = ["07:30"]', 'brief = "   "'),
+            'job "a"',
+            "brief must be 1 to 4,000 characters, spaces at both ends not counted",
+        ),
+        (
+            ('id = "a"', 'times = ["07:30"]', f'brief = "{"x" * 4001}"'),
+            'job "a"',
+            "brief must be 1 to 4,000 characters, spaces at both ends not counted",
+        ),
+        (
+            ('id = "a"', 'times = ["07:30"]', 'brief = "x"', 'channel = "email"'),
+            'job "a"',
+            "channel must be telegram or terminal",
+        ),
+        (
+            ('id = "a"', 'times = ["07:30"]', 'brief = "x"', "private = 1"),
+            'job "a"',
+            "private must be true or false",
+        ),
+        (
+            ('id = "a"', 'times = ["07:30"]', 'brief = "x"', 'outside = "no"'),
+            'job "a"',
+            "outside must be true or false",
+        ),
+        (
+            ('id = "a"', 'times = ["07:30"]', 'brief = "x"', "catch_up_hours = 169"),
+            'job "a"',
+            "catch_up_hours must be a whole number from 0 to 168",
+        ),
+        (
+            ('id = "a"', 'times = ["07:30"]', 'brief = "x"', "catch_up_hours = true"),
+            'job "a"',
+            "catch_up_hours must be a whole number from 0 to 168",
+        ),
+        (
+            ('id = "a"', 'times = ["07:30"]', 'brief = "x"', "catch_up_hours = -1"),
+            'job "a"',
+            "catch_up_hours must be a whole number from 0 to 168",
+        ),
+        (
+            ('id = "a"', 'times = ["07:30"]', 'brief = "x"', "wait_hours = 0"),
+            'job "a"',
+            "wait_hours must be a whole number from 1 to 24",
+        ),
+        (
+            ('id = "a"', 'times = ["07:30"]', 'brief = "x"', "wait_hours = 25"),
+            'job "a"',
+            "wait_hours must be a whole number from 1 to 24",
+        ),
+        (
+            ('id = "a"', 'times = ["07:30"]', 'brief = "x"', "max_steps = 31"),
+            'job "a"',
+            "max_steps must be a whole number from 1 to 30",
+        ),
+        (
+            ('id = "a"', 'times = ["07:30"]', 'brief = "x"', "max_seconds = 0"),
+            'job "a"',
+            "max_seconds must be a whole number from 1 to 600",
+        ),
+        (
+            ('id = "a"', 'times = ["07:30"]', 'brief = "x"', "max_dollars = 0"),
+            'job "a"',
+            "max_dollars must be a number above 0 and at most 1",
+        ),
+        (
+            ('id = "a"', 'times = ["07:30"]', 'brief = "x"', "max_dollars = 1.5"),
+            'job "a"',
+            "max_dollars must be a number above 0 and at most 1",
+        ),
+        (
+            ('id = "a"', 'times = ["07:30"]', 'brief = "x"', "max_dollars = nan"),
+            'job "a"',
+            "max_dollars must be a number above 0 and at most 1",
+        ),
+        (
+            ('id = "a"', 'times = ["07:30"]', 'brief = "x"', "max_dollars = inf"),
+            'job "a"',
+            "max_dollars must be a number above 0 and at most 1",
+        ),
+        (
+            ('id = "a"', 'times = ["07:30"]', 'brief = "x"', "enabled = 0"),
+            'job "a"',
+            "enabled must be true or false",
+        ),
+        (
+            ('id = "a"', 'times = ["07:30"]', 'brief = "x"', "check = true"),
+            'job "a"',
+            "check is not a key of a job",
+        ),
+        (
+            ('id = "a"', 'brief = "x"'),
+            'job "a"',
+            "exactly one of times, every_minutes and once must be set",
+        ),
+        (
+            ('id = "a"', 'times = ["07:30"]', "every_minutes = 60", 'brief = "x"'),
+            'job "a"',
+            "exactly one of times, every_minutes and once must be set",
+        ),
+        (
+            ('id = "a"', "every_minutes = 60", 'days = ["mon"]', 'brief = "x"'),
+            'job "a"',
+            "days is only allowed with times",
+        ),
+        (
+            ('id = "a"', 'times = ["07:30"]', 'brief = "x"', "private = true"),
+            'job "a"',
+            'private = true needs channel = "terminal"',
+        ),
+    ],
+)
+def test_each_refusal_of_a_job(lines: tuple[str, ...], where: str, what: str) -> None:
+    assert problem(one_job(*lines)) == f"jobs.toml: {where}: {what}."
+
+
+def test_the_first_problem_in_file_order_is_the_one_reported() -> None:
+    text = (
+        HEAD
+        + '[[jobs]]\nid = "a"\nevery_minutes = 7\nbrief = ""\n'
+        + '[[jobs]]\nid = "b"\nwait_hours = 0\n'
+    )
+    assert problem(text) == 'jobs.toml: job "a": every_minutes must divide 1440.'
+
+
+def test_an_id_used_twice_is_refused_after_every_job_reads() -> None:
+    assert problem(HEAD + JOB + JOB) == (
+        'jobs.toml: job "morning-notes": id is used by another job.'
+    )
+
+
+def test_a_private_job_to_the_terminal_reads() -> None:
+    (job,) = read(
+        one_job(
+            'id = "a"',
+            'once = "2026-12-01 09:00"',
+            'brief = "x"',
+            "private = true",
+            'channel = "terminal"',
+        )
+    ).jobs
+    assert job.private
+
+
+def test_the_hash_is_of_the_bytes_and_moves_with_them() -> None:
+    assert read(HEAD + JOB).hash != read(HEAD + JOB + "\n").hash
+
+
+def test_the_job_s_json_holds_every_field_sorted_with_its_zone() -> None:
+    (job,) = read(HEAD + JOB).jobs
+    text = job_json(job, "Pacific/Auckland")
+    assert text == (
+        '{"brief":"Read my notes.","catch_up_hours":12,"channel":"telegram",'
+        '"days":["mon","tue","wed","thu","fri","sat","sun"],"enabled":true,'
+        '"every_minutes":null,"id":"morning-notes","max_micro_dollars":1000000,'
+        '"max_seconds":600,"max_steps":30,"once":null,"outside":false,'
+        '"private":false,"times":["07:30"],"wait_hours":12,'
+        '"zone":"Pacific/Auckland"}'
+    )
+    assert len(job_hash(text)) == 64
+    assert job_hash(text) != job_hash(job_json(job, "UTC"))
+
+
+def test_an_order_of_days_and_times_in_the_file_does_not_change_the_job() -> None:
+    first = read(
+        one_job(
+            'id = "a"',
+            'times = ["09:00", "07:30"]',
+            'days = ["fri", "mon"]',
+            'brief = "x"',
+        )
+    )
+    second = read(
+        one_job(
+            'id = "a"',
+            'times = ["07:30", "09:00"]',
+            'days = ["mon", "fri"]',
+            'brief = "x"',
+        )
+    )
+    assert first.jobs == second.jobs

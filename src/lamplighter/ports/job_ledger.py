@@ -1,0 +1,208 @@
+"""The port for the run ledger: one row for every occurrence of every job."""
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import Literal, Protocol
+
+from lamplighter.ports.failure import Failure
+from lamplighter.ports.jobs_file import DeliverTo
+from lamplighter.ports.value_rules import is_hash, is_id, is_time_text
+
+type OccurrenceState = Literal[
+    "running",
+    "waiting",
+    "ok",
+    "failed",
+    "delivery_failed",
+    "refused",
+    "skipped",
+    "expired",
+]
+type OccurrenceMode = Literal["on_time", "catch_up"]
+
+UNSETTLED: tuple[OccurrenceState, ...] = ("running", "waiting")
+END_STATES: tuple[OccurrenceState, ...] = (
+    "ok",
+    "failed",
+    "delivery_failed",
+    "refused",
+    "skipped",
+    "expired",
+)
+SKIP_REASONS = ("collapsed", "overlap", "too_late")
+# The end states a settled row may move to. `skipped` is written only by a
+# tick, with its row.
+SETTLED_STATES: tuple[OccurrenceState, ...] = (
+    "ok",
+    "failed",
+    "delivery_failed",
+    "refused",
+    "expired",
+)
+
+
+@dataclass(frozen=True, slots=True)
+class OccurrenceRow:
+    """One occurrence of a job and how it went.
+
+    `key` is the job's id and the instant, `due_at` the instant in the saved
+    time form. A claimed row has its `mode` and `session_id`. A row written
+    `skipped` has neither, and its `ended_at` is its `claimed_at`. `reason`
+    says why a row was skipped, refused or failed. `job_json` is the job as
+    it was when the row was written, and `job_hash` its hash, so every run
+    of the occurrence is built from the same job.
+    """
+
+    key: str
+    job_id: str
+    due_at: str
+    state: OccurrenceState
+    reason: str | None
+    mode: OccurrenceMode | None
+    session_id: str | None
+    deliver_to: DeliverTo
+    jobs_hash: str
+    job_hash: str
+    job_json: str
+    claimed_at: str
+    ended_at: str | None
+    v: int = 1
+
+
+class JobLedger(Protocol):
+    """Every occurrence of every job, and each job's horizon.
+
+    A job's horizon is the latest wall time the scheduler has looked at for
+    it, in the saved time form. Callers can rely on this:
+
+    - `record_tick` writes all its rows, its horizons and its removals in
+      one transaction, forced to the drive before it returns. A kill leaves
+      all of it or none of it.
+    - A key is written at most once. A row whose key is already saved, or
+      is given twice in one call, makes the whole call a `conflict`, and
+      nothing of it is written.
+    - A tick writes a row only as `running`, claimed with its mode and
+      session, or as `skipped`, with one of its three reasons. Any other
+      row is `invalid_input`, and nothing of the call is written.
+    - A move to the state the row already has changes nothing and succeeds,
+      an end state included, so two callers that settle the same row do
+      not clash. `running` and `waiting` move to each other and to every
+      end state but `skipped`. Any other move, out of an end state or of a
+      key that is not saved, is `invalid_input`.
+    - `unsettled` gives every row in `running` or `waiting`, oldest
+      `due_at` first, then by key.
+    - `rows` gives the rows with `due_at` at or after `since`, newest first,
+      then by key, at most `limit` of them.
+    - `newest_due` gives the newest `due_at` of each job id the ledger has
+      ever held a row for.
+    - An expected failure is returned, never raised.
+    """
+
+    async def horizons(self) -> Mapping[str, str] | Failure:
+        """Give each job's horizon, by job id."""
+        ...
+
+    async def newest_due(self) -> Mapping[str, str] | Failure:
+        """Give the newest `due_at` of each job id that has a row."""
+        ...
+
+    async def record_tick(
+        self,
+        rows: Sequence[OccurrenceRow],
+        horizons: Mapping[str, str],
+        removed: Sequence[str],
+    ) -> None | Failure:
+        """Write one tick's rows, set its horizons and remove the ones named."""
+        ...
+
+    async def unsettled(self) -> tuple[OccurrenceRow, ...] | Failure:
+        """Give every row that is `running` or `waiting`, oldest first."""
+        ...
+
+    async def move(
+        self, key: str, state: OccurrenceState, reason: str | None, at: str
+    ) -> None | Failure:
+        """Move a row to a new state, with the reason and time of an end state."""
+        ...
+
+    async def rows(self, since: str, limit: int) -> tuple[OccurrenceRow, ...] | Failure:
+        """Give the rows due at or after `since`, newest first."""
+        ...
+
+
+def check_tick_rows(
+    rows: Sequence[OccurrenceRow], horizons: Mapping[str, str], source: str
+) -> Failure | None:
+    """Give `invalid_input` when a tick's rows or horizons break the port's rules.
+
+    A key given twice in the rows is the caller's mistake too, and is a
+    `conflict` as a key already saved is.
+    """
+    keys = [row.key for row in rows]
+    if len(set(keys)) != len(keys):
+        return Failure(
+            kind="conflict",
+            effect="none",
+            message="One tick holds two rows with the same key.",
+            source=source,
+        )
+    for row in rows:
+        wrong = _wrong_tick_row(row)
+        if wrong is not None:
+            return _invalid(f"The row {row.key!r} {wrong}.", source)
+    for job_id, at in horizons.items():
+        if not job_id or not is_time_text(at):
+            return _invalid(f"The horizon of {job_id!r} is not a saved time.", source)
+    return None
+
+
+def check_move(
+    before: OccurrenceState | None, after: OccurrenceState, at: str, source: str
+) -> Failure | None:
+    """Give `invalid_input` for a move the states forbid. None for one they allow.
+
+    `before` is None for a key that is not saved. A move to the state the
+    row has is allowed, and changes nothing.
+    """
+    if before is None:
+        return _invalid("No row has this key.", source)
+    if not is_time_text(at):
+        return _invalid("The time of a move must be a saved time.", source)
+    if before == after:
+        return None
+    if before in UNSETTLED and (after in UNSETTLED or after in SETTLED_STATES):
+        return None
+    return _invalid(f"A row cannot move from {before} to {after}.", source)
+
+
+def _wrong_tick_row(row: OccurrenceRow) -> str | None:
+    fields = _wrong_fields(row)
+    if fields is not None:
+        return fields
+    if row.state == "running":
+        claimed = row.mode is not None and row.session_id is not None
+        if not claimed or row.reason is not None or row.ended_at is not None:
+            return "is claimed without its mode and session, or with an end"
+        return None
+    if row.state == "skipped":
+        bare = row.mode is None and row.session_id is None
+        if not bare or row.reason not in SKIP_REASONS or row.ended_at != row.claimed_at:
+            return "is skipped without its reason, or with a mode or session"
+        return None
+    return f"is written by a tick as {row.state}"
+
+
+def _wrong_fields(row: OccurrenceRow) -> str | None:
+    if not row.job_id or not row.key.startswith(f"{row.job_id}@"):
+        return "has a key that does not start with its job id"
+    if not is_time_text(row.due_at) or not is_time_text(row.claimed_at):
+        return "has a time that is not a saved time"
+    if not is_hash(row.jobs_hash) or not is_hash(row.job_hash):
+        return "has a hash that is not 64 hex characters"
+    if row.session_id is not None and not is_id(row.session_id):
+        return "has a session id that breaks the id rule"
+    return None
+
+
+def _invalid(message: str, source: str) -> Failure:
+    return Failure(kind="invalid_input", effect="none", message=message, source=source)

@@ -24,18 +24,56 @@ class WaitingClock:
     Sleepers wake one at a time, the earliest first, with the event loop
     given turns between each, so two sleepers wake in time order as they
     would on a real clock. A sleep of zero or less returns after one turn.
+    `sleep_until` waits on the wall clock, and its sleepers join the same
+    order, those with one time in the order they began. `step_wall` moves
+    the wall clock alone, as a machine whose time is set: it wakes the
+    `sleep_until` sleepers whose time it passes, and no `sleep`.
     """
 
     def __init__(self) -> None:
         self.seconds = 0.0
+        self.wall_step = timedelta()
         self._sleepers: list[tuple[float, int, asyncio.Future[None]]] = []
+        self._wall_sleepers: list[tuple[datetime, int, asyncio.Future[None]]] = []
         self._made = 0
 
     def monotonic(self) -> float:
         return self.seconds
 
     def now(self) -> datetime:
-        return START + timedelta(seconds=self.seconds)
+        return START + timedelta(seconds=self.seconds) + self.wall_step
+
+    async def sleep_until(self, when: datetime) -> None:
+        if when <= self.now():
+            await asyncio.sleep(0)
+            return
+        woken = asyncio.get_running_loop().create_future()
+        self._made += 1
+        self._wall_sleepers.append((when, self._made, woken))
+        await woken
+
+    async def step_wall(self, seconds: float) -> None:
+        """Move the wall clock alone, back or forward, and wake who it passes."""
+        await settle()
+        self.wall_step += timedelta(seconds=seconds)
+        await self._wake_wall_sleepers()
+
+    async def _wake_wall_sleepers(self) -> None:
+        while True:
+            # The same sum as `_next_wake`, so a sleeper it names is due here.
+            base = START + self.wall_step
+            due = [
+                s
+                for s in self._wall_sleepers
+                if (s[0] - base).total_seconds() <= self.seconds
+            ]
+            if not due:
+                return
+            first = min(due, key=lambda s: (s[0], s[1]))
+            self._wall_sleepers.remove(first)
+            if not first[2].done():
+                first[2].set_result(None)
+            await settle()
 
     async def sleep(self, seconds: float) -> None:
         if seconds <= 0:
@@ -48,22 +86,39 @@ class WaitingClock:
 
     @property
     def sleepers(self) -> int:
-        """How many sleeps are waiting now."""
-        return sum(1 for _, _, woken in self._sleepers if not woken.done())
+        """How many sleeps are waiting now, of both kinds."""
+        live = [*self._sleepers, *self._wall_sleepers]
+        return sum(1 for _, _, woken in live if not woken.done())
 
     async def advance(self, seconds: float) -> None:
         """Move time on, waking each sleeper whose time has come, in order."""
         target = self.seconds + seconds
         await settle()
-        while self._sleepers and self._sleepers[0][0] <= target:
-            wake_at, _, woken = heapq.heappop(self._sleepers)
-            if woken.done():
-                continue
+        while True:
+            wake_at = self._next_wake()
+            if wake_at is None or wake_at > target:
+                break
             self.seconds = max(self.seconds, wake_at)
-            woken.set_result(None)
-            await settle()
+            await self._wake_wall_sleepers()
+            while self._sleepers and self._sleepers[0][0] <= self.seconds:
+                _, _, woken = heapq.heappop(self._sleepers)
+                if not woken.done():
+                    woken.set_result(None)
+                    await settle()
         self.seconds = target
+        await self._wake_wall_sleepers()
         await settle()
+
+    def _next_wake(self) -> float | None:
+        # The monotonic reading at which the next sleeper of either kind wakes.
+        times = [at for at, _, woken in self._sleepers if not woken.done()]
+        base = START + self.wall_step
+        times.extend(
+            (when - base).total_seconds()
+            for when, _, woken in self._wall_sleepers
+            if not woken.done()
+        )
+        return min(times, default=None)
 
 
 class JumpingClock(WaitingClock):
@@ -92,6 +147,10 @@ class JumpingClock(WaitingClock):
                 return
             await self.advance(wake_at - self.seconds)
 
+    async def sleep_until(self, when: datetime) -> None:
+        if self._keeper is None or self._keeper.done():
+            self._keeper = asyncio.ensure_future(self._keep_time())
+        await super().sleep_until(when)
+
     def _earliest(self) -> float | None:
-        live = [wake_at for wake_at, _, woken in self._sleepers if not woken.done()]
-        return min(live, default=None)
+        return self._next_wake()
