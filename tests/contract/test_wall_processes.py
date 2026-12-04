@@ -101,6 +101,7 @@ class SeatbeltKind:
         self.root = root
         self.processes = SeatbeltWallProcesses(SystemClock())
         self.started: list[int] = []
+        self.sleeping: list[subprocess.Popen[bytes]] = []
         for folder in ("work", "scratch/home", "scratch/tmp", "state", "walls"):
             (root / folder).mkdir(parents=True)
 
@@ -146,6 +147,9 @@ class SeatbeltKind:
     def end_all(self) -> None:
         for pid in self.started:
             _kill_if_running(pid)
+        for sleeping in self.sleeping:
+            sleeping.kill()
+            sleeping.wait()
         shutil.rmtree(self.root, ignore_errors=True)
 
 
@@ -261,6 +265,25 @@ def test_a_process_behind_an_ordinary_wall_is_left_running(
     assert is_alive_here(ordinary)
 
 
+def sandboxed_sleep(seatbelt: SeatbeltKind, profile: str) -> subprocess.Popen[bytes]:
+    """Start a sleep in a sandbox of `profile`, once the sandbox holds it."""
+    ready = seatbelt.root / f"ready-{len(seatbelt.sleeping)}"
+    sleeping = subprocess.Popen(
+        [
+            "/usr/bin/sandbox-exec",
+            "-p",
+            profile,
+            "/bin/sh",
+            "-c",
+            f"touch {ready} && exec /bin/sleep 300",
+        ]
+    )
+    seatbelt.sleeping.append(sleeping)
+    # sandbox-exec puts itself in the sandbox before it runs the shell.
+    _written(ready)
+    return sleeping
+
+
 @pytest.mark.sandbox
 def test_a_process_in_a_sandbox_that_reads_everything_is_left_running(
     seatbelt: SeatbeltKind,
@@ -269,23 +292,44 @@ def test_a_process_in_a_sandbox_that_reads_everything_is_left_running(
     # folder, so free to read the marker too.
     marker = seatbelt.marker("w1")
     seatbelt.leave(marker)
-    broad = subprocess.Popen(
-        [
-            "/usr/bin/sandbox-exec",
-            "-p",
-            "(version 1) (allow default)",
-            "/bin/sleep",
-            "300",
-        ]
+    broad = sandboxed_sleep(seatbelt, "(version 1) (allow default)")
+    assert end(seatbelt, marker) is None
+    assert broad.poll() is None
+
+
+@pytest.mark.sandbox
+def test_a_process_given_the_marker_file_alone_is_left_running(
+    seatbelt: SeatbeltKind,
+) -> None:
+    # As an app is that was given the file through an Open panel: in a
+    # sandbox that closes the folder and opens the marker alone.
+    marker = seatbelt.marker("w1")
+    seatbelt.leave(marker)
+    walls = seatbelt.root / "walls"
+    given = sandboxed_sleep(
+        seatbelt,
+        f'(version 1) (allow default) (deny file-read* (subpath "{walls}"))'
+        f' (allow file-read* (literal "{marker}"))',
     )
-    try:
-        # sandbox-exec puts itself in the sandbox, then becomes the sleep.
-        time.sleep(0.5)
-        assert end(seatbelt, marker) is None
-        assert broad.poll() is None
-    finally:
-        broad.kill()
-        broad.wait()
+    assert end(seatbelt, marker) is None
+    assert given.poll() is None
+
+
+@pytest.mark.sandbox
+def test_a_check_that_answers_wrongly_gives_unavailable(
+    seatbelt: SeatbeltKind, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # With a filter that is not the path's, the check cannot say that this
+    # process may read the folder, so no answer of it can be trusted.
+    import lamplighter.adapters.seatbelt.wall_processes as module
+
+    marker = seatbelt.marker("w1")
+    left = int(seatbelt.leave(marker))
+    monkeypatch.setattr(module, "_FILTER_PATH", 99)
+    ended = end(seatbelt, marker)
+    assert isinstance(ended, Failure)
+    assert (ended.kind, ended.effect) == ("unavailable", "unknown")
+    assert is_alive_here(left)
 
 
 @pytest.mark.sandbox

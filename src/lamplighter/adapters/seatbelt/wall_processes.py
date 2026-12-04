@@ -2,18 +2,21 @@
 
 Apple's sandbox answers, for a running process, whether its profile lets
 it read a path. Every wall's read rule closes the home folders, and each
-coding wall opens its own marker alone, so of the walls only that one may
-read the marker. But a process outside every sandbox may read anything,
-and Apple's own sandboxed helpers, such as Spotlight's, may read the
-whole home folder, marker and all. So a process counts as behind the wall
-only when it may read the marker and may not read the folder the marker
-is in, which only a rule for the marker alone allows.
+coding wall opens its own marker and the marker's twin path alone, so of
+the walls only that one may read them. But a process outside every
+sandbox may read anything, and Apple's own sandboxed helpers, such as
+Spotlight's, may read the whole home folder. So a process counts as
+behind the wall only when it may read the marker and its twin and may not
+read the folder they are in. An app given the marker file alone, as
+through an Open panel, may not read the twin, where no file is.
 """
 
 import ctypes
+import errno
 import os
 import signal
 
+from lamplighter.adapters.seatbelt.coding_wall import marker_twin
 from lamplighter.ports import END_WITHIN_S, Clock, Failure, FailureEffect
 
 _SOURCE = "WallProcesses/seatbelt"
@@ -21,10 +24,12 @@ _SOURCE = "WallProcesses/seatbelt"
 _LIBRARY = "/usr/lib/libSystem.B.dylib"
 # From the sandbox's own header: the check's argument is a path.
 _FILTER_PATH = 1
-# Asks that a denied check is not written to the system log: every process
-# that may not read the marker would be.
-_NO_REPORT = 0x40000000
 _LOOK_AGAIN_S = 0.05
+
+
+# What a look asks of each process: may it read the marker, the twin and
+# the folder they are in, and the answer of a process behind the wall.
+_Asks = tuple[tuple[bytes, bool], ...]
 
 
 class SeatbeltWallProcesses:
@@ -36,16 +41,27 @@ class SeatbeltWallProcesses:
 
     async def end(self, marker: str) -> None | Failure:
         """Kill every process behind the wall of `marker`, until none is left."""
-        library = _library()
-        if library is None:
+        checks = _Checks.opened()
+        if checks is None:
             return _unavailable(
                 "The processes behind a wall can be found only on macOS.", "none"
             )
         # The wall's rule names the marker's real path, so the check must.
-        path = os.path.realpath(marker).encode()
+        real = os.path.realpath(marker)
+        folder = os.path.dirname(real).encode()
+        asks = (
+            (real.encode(), True),
+            (marker_twin(real).encode(), True),
+            (folder, False),
+        )
+        unanswered = checks.unanswered(folder)
+        if unanswered is not None:
+            return unanswered
         deadline = self._clock.monotonic() + END_WITHIN_S
         while True:
-            found = _behind(library, path)
+            found = checks.behind(asks)
+            if isinstance(found, Failure):
+                return found
             if not found:
                 return None
             if self._clock.monotonic() >= deadline:
@@ -59,46 +75,105 @@ class SeatbeltWallProcesses:
             await self._clock.sleep(_LOOK_AGAIN_S)
 
 
-def _library() -> ctypes.CDLL | None:
-    # Missing anywhere but macOS, which is an answer, not a bug.
-    try:
-        library = ctypes.CDLL(_LIBRARY)
-    except OSError:
+class _Checks:
+    """The process list and the sandbox's check, from libSystem."""
+
+    def __init__(self, library: ctypes.CDLL, no_report: int) -> None:
+        self._library = library
+        self._no_report = no_report
+
+    @classmethod
+    def opened(cls) -> "_Checks | None":
+        # Missing anywhere but macOS, which is an answer, not a bug.
+        try:
+            library = ctypes.CDLL(_LIBRARY, use_errno=True)
+            # Asks that a denied check is not written to the system log,
+            # as every process that may not read the marker would be. The
+            # header gives it as a value the library holds, not a number.
+            no_report = ctypes.c_int.in_dll(library, "SANDBOX_CHECK_NO_REPORT")
+        except (OSError, ValueError):
+            return None
+        library.proc_listallpids.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        library.proc_listallpids.restype = ctypes.c_int
+        # The check takes more arguments after these three, as C's `...`
+        # does: ctypes passes the rest as such once the fixed ones are named.
+        library.sandbox_check.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
+        library.sandbox_check.restype = ctypes.c_int
+        return cls(library, no_report.value)
+
+    def unanswered(self, folder: bytes) -> Failure | None:
+        """Give a failure when the check is wrong about this process.
+
+        The harness is outside every sandbox, so it may read the folder. A
+        check that says otherwise, as one with a wrong flag would, tells
+        nothing, and its silence must not look like a wall with none left.
+        """
+        answer = self._may_read(os.getpid(), folder)
+        if isinstance(answer, Failure):
+            return answer
+        if answer is not True:
+            return _unknown("the sandbox's check denies this process its reads")
         return None
-    library.proc_listallpids.argtypes = [ctypes.c_void_p, ctypes.c_int]
-    library.proc_listallpids.restype = ctypes.c_int
-    # The check takes more arguments after these three, as C's `...` does:
-    # ctypes passes the rest as such once the fixed ones are named.
-    library.sandbox_check.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
-    library.sandbox_check.restype = ctypes.c_int
-    return library
+
+    def behind(self, asks: _Asks) -> list[int] | Failure:
+        """Give the ids of the processes that answer each ask as the wall's do."""
+        pids = self._all_pids()
+        if isinstance(pids, Failure):
+            return pids
+        found: list[int] = []
+        for pid in pids:
+            is_behind = self._is_behind(pid, asks)
+            if isinstance(is_behind, Failure):
+                return is_behind
+            if is_behind:
+                found.append(pid)
+        return found
+
+    def _is_behind(self, pid: int, asks: _Asks) -> bool | Failure:
+        for path, wall_answer in asks:
+            answer = self._may_read(pid, path)
+            if isinstance(answer, Failure):
+                return answer
+            if answer is not wall_answer:
+                return False
+        return True
+
+    def _all_pids(self) -> list[int] | Failure:
+        # Room for some more than were counted, as processes start meanwhile.
+        room = self._library.proc_listallpids(None, 0) + 64
+        pids = (ctypes.c_int * room)()
+        count = self._library.proc_listallpids(pids, ctypes.sizeof(pids))
+        if count < 0:
+            return _unknown(
+                f"the process list failed: {os.strerror(ctypes.get_errno())}"
+            )
+        return list(pids[:count])
+
+    def _may_read(self, pid: int, path: bytes) -> bool | None | Failure:
+        # True when allowed, False when denied, and None for a process that
+        # is gone or is another user's, which no kill here could reach.
+        answer = self._library.sandbox_check(
+            pid,
+            b"file-read-data",
+            _FILTER_PATH | self._no_report,
+            ctypes.c_char_p(path),
+        )
+        if answer >= 0:
+            return answer == 0
+        code = ctypes.get_errno()
+        if code == errno.ESRCH or (code == errno.EPERM and not _is_ours(pid)):
+            return None
+        return _unknown(f"the sandbox's check failed: {os.strerror(code)}")
 
 
-def _behind(library: ctypes.CDLL, marker: bytes) -> list[int]:
-    # The ids of the processes that may read `marker` and not its folder.
-    folder = os.path.dirname(marker)
-    return [
-        pid
-        for pid in _all_pids(library)
-        if _may_read(library, pid, marker) and not _may_read(library, pid, folder)
-    ]
-
-
-def _all_pids(library: ctypes.CDLL) -> list[int]:
-    # Room for some more than were counted, as processes start meanwhile.
-    room = library.proc_listallpids(None, 0) + 64
-    pids = (ctypes.c_int * room)()
-    count = library.proc_listallpids(pids, ctypes.sizeof(pids))
-    return list(pids[: max(count, 0)])
-
-
-def _may_read(library: ctypes.CDLL, pid: int, path: bytes) -> bool:
-    # 0 means allowed, 1 denied, and -1 that the process is gone or is not
-    # this user's to ask about.
-    allowed = library.sandbox_check(
-        pid, b"file-read-data", _FILTER_PATH | _NO_REPORT, ctypes.c_char_p(path)
-    )
-    return allowed == 0
+def _is_ours(pid: int) -> bool:
+    # A signal of 0 is sent to nothing: it asks only whether a kill would
+    # be allowed. A process gone meanwhile is not ours either.
+    try:
+        os.kill(pid, 0)
+    except (ProcessLookupError, PermissionError):
+        return False
+    return True
 
 
 def _kill(pid: int) -> None:
@@ -109,6 +184,12 @@ def _kill(pid: int) -> None:
         os.kill(pid, signal.SIGKILL)
     except (ProcessLookupError, PermissionError):
         return
+
+
+def _unknown(why: str) -> Failure:
+    return _unavailable(
+        f"Which processes are behind a wall cannot be told: {why}.", "unknown"
+    )
 
 
 def _unavailable(message: str, effect: FailureEffect) -> Failure:

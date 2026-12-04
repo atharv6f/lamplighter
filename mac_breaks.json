@@ -3,9 +3,9 @@
  "breaks": [
   {
    "name": "no kill",
-   "file": "src/lamplighter/adapters/seatbelt/wall_processes.py",
    "old": "        os.kill(pid, signal.SIGKILL)\n",
    "new": "        pass\n",
+   "file": "src/lamplighter/adapters/seatbelt/wall_processes.py",
    "tests": [
     "tests/contract/test_wall_processes.py",
     "-m",
@@ -14,9 +14,31 @@
   },
   {
    "name": "sandboxed instead of folder check",
+   "old": "    def _is_behind(self, pid: int, asks: _Asks) -> bool | Failure:\n",
+   "new": "    def _is_behind(self, pid: int, asks: _Asks) -> bool | Failure:\n        if self._library.sandbox_check(pid, None, 0) <= 0:\n            return False\n        asks = asks[:2]\n",
    "file": "src/lamplighter/adapters/seatbelt/wall_processes.py",
-   "old": " and not _may_read(library, pid, folder)",
-   "new": " and library.sandbox_check(pid, None, 0x40000000) > 0",
+   "tests": [
+    "tests/contract/test_wall_processes.py",
+    "-m",
+    "sandbox"
+   ]
+  },
+  {
+   "name": "no twin ask",
+   "old": "            (marker_twin(real).encode(), True),\n",
+   "new": "",
+   "file": "src/lamplighter/adapters/seatbelt/wall_processes.py",
+   "tests": [
+    "tests/contract/test_wall_processes.py",
+    "-m",
+    "sandbox"
+   ]
+  },
+  {
+   "name": "no twin rule",
+   "file": "src/lamplighter/adapters/seatbelt/coding_wall.py",
+   "old": " (literal {twin}))",
+   "new": ")",
    "tests": [
     "tests/contract/test_wall_processes.py",
     "-m",
@@ -25,9 +47,9 @@
   },
   {
    "name": "marker not resolved",
+   "old": "real = os.path.realpath(marker)",
+   "new": "real = marker",
    "file": "src/lamplighter/adapters/seatbelt/wall_processes.py",
-   "old": "path = os.path.realpath(marker).encode()",
-   "new": "path = marker.encode()",
    "tests": [
     "tests/contract/test_wall_processes.py",
     "-m",
@@ -36,21 +58,32 @@
   },
   {
    "name": "never gives up",
-   "file": "src/lamplighter/adapters/seatbelt/wall_processes.py",
    "old": "            if self._clock.monotonic() >= deadline:",
    "new": "            if False:",
+   "timeout": 150,
+   "file": "src/lamplighter/adapters/seatbelt/wall_processes.py",
    "tests": [
     "tests/contract/test_wall_processes.py",
     "-m",
     "sandbox"
-   ],
-   "timeout": 120
+   ]
   },
   {
    "name": "gives None with some left",
-   "file": "src/lamplighter/adapters/seatbelt/wall_processes.py",
    "old": "                return _unavailable(\n                    f\"After",
    "new": "                return None\n                return _unavailable(\n                    f\"After",
+   "file": "src/lamplighter/adapters/seatbelt/wall_processes.py",
+   "tests": [
+    "tests/contract/test_wall_processes.py",
+    "-m",
+    "sandbox"
+   ]
+  },
+  {
+   "name": "no sanity check",
+   "old": "        if answer is not True:\n",
+   "new": "        if False:\n",
+   "file": "src/lamplighter/adapters/seatbelt/wall_processes.py",
    "tests": [
     "tests/contract/test_wall_processes.py",
     "-m",
@@ -59,9 +92,9 @@
   },
   {
    "name": "unsandboxed children counted",
+   "old": "    def _is_behind(self, pid: int, asks: _Asks) -> bool | Failure:\n",
+   "new": "    def _is_behind(self, pid: int, asks: _Asks) -> bool | Failure:\n        if __import__(\"subprocess\").run([\"ps\", \"-o\", \"ppid=\", \"-p\", str(pid)], capture_output=True, text=True).stdout.strip() == str(os.getpid()):\n            return True\n",
    "file": "src/lamplighter/adapters/seatbelt/wall_processes.py",
-   "old": " and not _may_read(library, pid, folder)",
-   "new": " and (not _may_read(library, pid, folder) or __import__(\"subprocess\").run([\"ps\", \"-o\", \"ppid=\", \"-p\", str(pid)], capture_output=True, text=True).stdout.strip() == str(os.getpid()))",
    "tests": [
     "tests/contract/test_wall_processes.py",
     "-m",

@@ -26,8 +26,10 @@ def rules(*frozen: FrozenPath, loopback: tuple[int, ...] | None = None) -> list[
     return coding_rules(wall(*frozen, loopback=loopback), (WORK, SCRATCH)).split("\n")
 
 
-def test_the_marker_alone_is_opened_to_reads() -> None:
-    assert rules() == [f'(allow file-read* (literal "{MARKER}"))']
+def test_the_marker_and_its_twin_alone_are_opened_to_reads() -> None:
+    assert rules() == [
+        f'(allow file-read* (literal "{MARKER}") (literal "{MARKER}.twin"))'
+    ]
 
 
 def test_a_frozen_file_and_folder_are_closed_to_writes() -> None:

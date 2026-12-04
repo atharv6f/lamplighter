@@ -16,7 +16,6 @@ class FakeWallProcesses:
         """Start with no process in any wall."""
         self.running: dict[str, int] = {}
         self.undying: set[str] = set()
-        self.ended: list[str] = []
 
     def start(self, marker: str) -> None:
         """Put one more process behind the wall of `marker`."""
@@ -24,7 +23,6 @@ class FakeWallProcesses:
 
     async def end(self, marker: str) -> None | Failure:
         """End the processes of the wall of `marker`, but in an undying wall."""
-        self.ended.append(marker)
         if marker in self.undying and self.running.get(marker):
             return Failure(
                 kind="unavailable",
