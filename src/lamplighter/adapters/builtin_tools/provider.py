@@ -200,14 +200,22 @@ class BuiltinTools:
         root = self._work.root
         _AT_WORK.setdefault(root, []).append(at_work)
         thread = asyncio.get_running_loop().run_in_executor(None, job)
-        thread.add_done_callback(lambda _: _ended(root, at_work))
-        while True:
-            # Python cannot stop a thread. Letting the cancel through would
-            # let a check run while the thread may still rename the file.
-            try:
-                return await asyncio.shield(thread)
-            except asyncio.CancelledError:
-                continue
+        try:
+            while True:
+                # Python cannot stop a thread. Letting the cancel through
+                # would let a check run while the thread may still rename
+                # the file.
+                try:
+                    return await asyncio.shield(thread)
+                except asyncio.CancelledError:
+                    continue
+        finally:
+            # Only the thread's end, or the loop's own end, leaves the loop
+            # above. The change leaves the list before the caller goes on,
+            # so a check right after it can answer. A done callback could
+            # run later than that, or never, if the loop stops first, and
+            # the change would then stay listed for as long as the process.
+            _ended(root, at_work)
 
 
 def _ended(root: str, at_work: tuple[str, str]) -> None:
