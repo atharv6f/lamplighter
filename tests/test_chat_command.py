@@ -872,6 +872,7 @@ def test_the_run_spec_carries_the_wall_and_its_id_covers_every_part(
         ("explore",),
     )
     assert spec.memory == config.memory
+    assert spec.max_record_bytes == config.store.max_record_bytes
     moved = dataclasses.replace(
         config, tools=dataclasses.replace(config.tools, work_dir="/made-up/moved")
     )

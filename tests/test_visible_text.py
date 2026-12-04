@@ -2,7 +2,9 @@
 
 import pytest
 
-from lamplighter.ports import visible_text
+from lamplighter.ports import visible_text, visible_within
+
+NOTE = "[cut]"
 
 
 def test_plain_text_tabs_newlines_and_spaces_stay_as_they_are() -> None:
@@ -33,3 +35,27 @@ def test_a_hidden_character_is_shown_as_its_code_point(hidden: str, shown: str) 
 
 def test_a_hidden_character_is_shown_and_not_taken_out() -> None:
     assert visible_text("test_​prices.py") == "test_⟨U+200B⟩prices.py"
+
+
+def test_a_shown_text_within_its_bytes_is_kept_whole() -> None:
+    # "a⟨U+200B⟩b" is 14 UTF-8 bytes: each angle bracket is 3.
+    assert visible_within("a\u200bb", 14, NOTE) == "a⟨U+200B⟩b"
+
+
+def test_a_shown_text_past_its_bytes_is_cut_and_ends_with_the_note() -> None:
+    cut = visible_within("abcdefgh\u200b", 9, NOTE)
+    assert cut == "abcd" + NOTE
+    assert len(cut.encode("utf-8")) <= 9
+
+
+@pytest.mark.parametrize("room", range(13))
+def test_a_cut_inside_a_shown_code_point_drops_all_of_it(room: int) -> None:
+    # A shown zero-width space is 12 bytes. Each room after "x" short of
+    # all 12 keeps "x" alone, never a part of the shown code point.
+    cut = visible_within("x\u200b" + "y" * 10, 1 + room + len(NOTE), NOTE)
+    assert cut == ("x⟨U+200B⟩" if room == 12 else "x") + NOTE
+
+
+def test_a_cut_inside_a_character_of_several_bytes_drops_all_of_it() -> None:
+    # "é" is 2 bytes, so 2 bytes of room keep "a" and half of it.
+    assert visible_within("aé\u200b", 2 + len(NOTE), NOTE) == "a" + NOTE

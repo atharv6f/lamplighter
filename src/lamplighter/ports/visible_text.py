@@ -1,5 +1,6 @@
 """Shows every character a reader could not see, as its code point, in a text."""
 
+import re
 import unicodedata
 
 # Unicode categories that never show as what they are: controls, format
@@ -25,6 +26,8 @@ _IGNORABLE = (
     (0xE0000, 0xE0FFF),
 )
 _KEPT = frozenset({"\t", "\n", " "})
+# The start of a shown code point that a cut left without its end.
+_PART_SHOWN = re.compile(r"⟨(U(\+[0-9A-F]{0,6})?)?\Z")
 
 
 def visible_text(text: str) -> str:
@@ -35,6 +38,24 @@ def visible_text(text: str) -> str:
     taken out: in a change someone else wrote, it is itself a finding.
     """
     return "".join(_shown(character) for character in text)
+
+
+def visible_within(text: str, most_bytes: int, note: str) -> str:
+    """Give `visible_text(text)`, cut to at most `most_bytes` UTF-8 bytes with `note`.
+
+    Each hidden character grows to several, so a shown text can outgrow a
+    record or a blob its own text fits in. Past `most_bytes` it is cut
+    before the last character that would not fit whole, a shown code point
+    counting as one, and `note` ends it. `most_bytes` is at least the
+    size of `note`.
+    """
+    shown = visible_text(text)
+    if len(shown.encode("utf-8")) <= most_bytes:
+        return shown
+    room = most_bytes - len(note.encode("utf-8"))
+    kept = shown.encode("utf-8")[:room].decode("utf-8", errors="ignore")
+    # A cut inside a shown code point drops what is left of it.
+    return _PART_SHOWN.sub("", kept) + note
 
 
 def _shown(character: str) -> str:

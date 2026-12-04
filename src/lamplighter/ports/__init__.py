@@ -371,7 +371,7 @@ from lamplighter.ports.verdict import (
     is_check_name,
     verdict_problems,
 )
-from lamplighter.ports.visible_text import visible_text
+from lamplighter.ports.visible_text import visible_text, visible_within
 from lamplighter.ports.wall_processes import END_WITHIN_S, WallProcesses
 from lamplighter.ports.workspace import (
     ChangedFile,
@@ -429,6 +429,7 @@ __all__ = [
     "RepoEnv",
     "TestRules",
     "visible_text",
+    "visible_within",
     "ChangedFile",
     "ChangeStatus",
     "Snapshot",

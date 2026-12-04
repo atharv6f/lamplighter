@@ -225,6 +225,20 @@ def test_a_coding_session_runs_in_its_copy_on_the_coding_spec(tmp_path: Path) ->
     assert ends_with_a_save(events)
 
 
+def test_a_coding_run_s_reply_is_sent_as_the_model_wrote_it(tmp_path: Path) -> None:
+    made, _, shown, _ = coding_service(tmp_path)
+    shown.reply = ScriptedReply((TextPart(text="Done.\u200b"),), "end", USAGE)
+
+    async def scenario() -> None:
+        await made.say(coding_chat("n1", "sess-a"))
+        await made.work_until(lambda: bool(made.phone.sent))
+
+    asyncio.run(scenario())
+    (reply,) = made.phone.sent
+    # Only a review's reply is shown so: your own copy's words are yours.
+    assert reply.text.startswith("Done.\u200b\n")
+
+
 def _listed(workspace: InMemoryWorkspace) -> tuple[WorkspaceInfo, ...]:
     listed = asyncio.run(workspace.workspaces())
     assert not isinstance(listed, Failure), listed

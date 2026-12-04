@@ -60,6 +60,7 @@ from lamplighter.app.single_instance import lock_store
 from lamplighter.app.terminal_link import HOLDERS_UNKNOWN, LinkParts, TerminalLink
 from lamplighter.app.ticker import TickerParts, run_ticker
 from lamplighter.app.tool_folders import make_tool_folders
+from lamplighter.app.visible_results import VisibleResults
 from lamplighter.app.worker_lanes import WorkerLanes, working_sessions
 from lamplighter.core import (
     CHAT_LANE,
@@ -698,9 +699,14 @@ class _Service:
         ) -> Callable[[Config, WorkspaceHandle], CopyTooling | Failure]:
             def made(config: Config, handle: WorkspaceHandle) -> CopyTooling | Failure:
                 copy = build(config, blobs, handle)
-                if isinstance(copy, Failure) or handle.mode == "review":
-                    # A review sets up no job: it only reads.
+                if isinstance(copy, Failure):
                     return copy
+                if handle.mode == "review":
+                    # A review sets up no job: it only reads, and what it
+                    # reads, connectors' answers too, shows its hidden
+                    # characters.
+                    shown = VisibleResults(copy.tooling.tools)
+                    return replace(copy, tooling=replace(copy.tooling, tools=shown))
                 return replace(copy, tooling=_with_job_tools(copy.tooling, jobs))
 
             return made

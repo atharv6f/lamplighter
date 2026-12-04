@@ -5,6 +5,9 @@ import dataclasses
 from collections.abc import Awaitable, Callable, Mapping
 from pathlib import Path
 
+import pytest
+
+from lamplighter.adapters import ScriptedReply
 from lamplighter.adapters.in_memory import (
     InMemoryRepoRemote,
     InMemoryTestRunner,
@@ -24,6 +27,7 @@ from lamplighter.core.review_start import (
     ReviewStartParts,
 )
 from lamplighter.core.review_text import review_text
+from lamplighter.core.run_turn import CUT_REPLY
 from lamplighter.core.session_copy import kept_handle
 from lamplighter.ports import (
     RUN_END,
@@ -33,15 +37,17 @@ from lamplighter.ports import (
     Inbound,
     PullAsk,
     PullHeads,
+    TextPart,
     WorkspaceAsk,
     WorkspaceHandle,
     WorkspaceRequest,
     from_stored,
     inbound_event_id,
     review_rules,
+    visible_text,
 )
 from tests.contract.remotes import FORK, OWN
-from tests.loop_kit import in_memory, in_order
+from tests.loop_kit import MAX_RECORD_BYTES, in_memory, in_order
 from tests.model_by_request import ModelByRequest
 from tests.question_kit import DONE, asks, put, scene_of
 from tests.run_history import SPEC
@@ -49,6 +55,7 @@ from tests.test_coding_start import (
     LIMITS,
     ONE,
     PASSED,
+    USAGE,
     CopyPorts,
     FailingPorts,
     Service,
@@ -205,6 +212,66 @@ def test_a_review_s_run_has_the_review_spec(tmp_path: Path) -> None:
     system = model.requests[0].system
     assert review_text(review.ask, GITHUB) in system
     assert not any(text.startswith("You are working in a copy") for text in system)
+
+
+def test_a_review_s_reply_shows_each_hidden_character(tmp_path: Path) -> None:
+    made, _, _, shown = review_service(tmp_path)
+    shown.reply = ScriptedReply((TextPart(text="Fine.\u200b"),), "end", USAGE)
+
+    async def scenario() -> None:
+        await made.say(review_row())
+        await made.work_until(lambda: bool(made.phone.sent))
+
+    asyncio.run(scenario())
+    (reply,) = made.phone.sent
+    assert reply.text.startswith("Fine.⟨U+200B⟩")
+
+
+# Half of what a record holds once 65,536 bytes are left for the footer:
+# a shown text saves as JSON to at most twice its bytes.
+HALF_RECORD = (MAX_RECORD_BYTES - 65_536) // 2
+
+
+@pytest.mark.parametrize("hidden", [10_000, 30_000])
+def test_a_review_s_reply_that_grows_too_large_is_cut_with_a_note(
+    tmp_path: Path, hidden: int
+) -> None:
+    # Each zero-width space is 3 bytes and grows to 12 once shown. The
+    # shown reply keeps to half the record's room, or to the reply's own
+    # size when that is larger, so it still fits in a record.
+    made, _, _, shown = review_service(tmp_path)
+    shown.reply = ScriptedReply((TextPart(text="\u200b" * hidden),), "end", USAGE)
+
+    async def scenario() -> None:
+        await made.say(review_row())
+        await made.work_until(lambda: bool(made.phone.sent))
+
+    asyncio.run(scenario())
+    (reply,) = made.phone.sent
+    # The sent reply adds the run's footers after the note.
+    kept, footers = reply.text.split(CUT_REPLY)
+    assert kept.startswith("⟨U+200B⟩") and footers.startswith("\n\n[Check:")
+    room = max(HALF_RECORD, 3 * hidden) - len(CUT_REPLY.encode("utf-8"))
+    # The cut drops only whole shown code points, of 12 bytes each.
+    assert room - 12 < len(kept.encode("utf-8")) <= room
+
+
+def test_a_long_review_reply_with_a_hidden_character_keeps_its_end(
+    tmp_path: Path,
+) -> None:
+    # Longer than 65,536 bytes once shown, and still within what a record
+    # holds: nothing of it is cut.
+    text = "a" * (HALF_RECORD - 100) + "\u200b Last finding."
+    made, _, _, shown = review_service(tmp_path)
+    shown.reply = ScriptedReply((TextPart(text=text),), "end", USAGE)
+
+    async def scenario() -> None:
+        await made.say(review_row())
+        await made.work_until(lambda: bool(made.phone.sent))
+
+    asyncio.run(scenario())
+    (reply,) = made.phone.sent
+    assert reply.text.startswith(visible_text(text) + "\n\n[Check:")
 
 
 def test_a_review_of_a_repository_with_no_github_name_ends_with_a_notice(

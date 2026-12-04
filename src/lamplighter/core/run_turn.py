@@ -76,9 +76,14 @@ from lamplighter.ports import (
     ToolEntry,
     ToolSpec,
     utc_text,
+    visible_within,
 )
 
 _SOURCE = "run_turn"
+# Room in a record for what `reply_ready` holds besides the reply: the
+# footer and the run's detail. The same room a tool's result is given.
+_REPLY_ROOM = 65_536
+CUT_REPLY = "\n[Cut here: the reply grew as its hidden characters were shown.]"
 
 
 async def run_turn(
@@ -113,6 +118,9 @@ async def run_turn(
     - A second call for a session this process is already running returns
       `conflict` and writes nothing.
     - A run uses one config id from its start to its end.
+    - A review's reply, a run in a copy of mode `review`, is sent with each
+      hidden character shown as its code point. It is cut, with a note, only
+      when the shown reply could outgrow a record of the store.
     - An exception out of it is a bug.
     """
     if not deps.running.begin(session_id):
@@ -282,7 +290,7 @@ async def _closing_move(
         case FinishUndo():
             return await finish_undo(session_id, view, move.pending, deps)
         case EndRun():
-            return await end_run(session_id, view, move, spec.tests, deps)
+            return await _end_in_copy(session_id, view, move, spec, deps)
 
 
 async def _row_move(
@@ -361,14 +369,29 @@ async def _escalate(
 async def _end_in_copy(
     session_id: str, view: RunView, ending: EndRun, spec: RunSpec, deps: Deps
 ) -> Failure | None:
-    # The model step ends a run within its own move, where `next_move`
-    # cannot put the save first. So a run in a copy saves it here, and the
-    # next pass asks for a model again: it ends the run with the copy
-    # saved, or goes on with a model that has come up since, for which the
-    # save still holds, as no call has run after it.
+    # Every end of a run in this file goes through here. `next_move` puts a copy's save
+    # before an end it gives, but the model step ends a run within its own
+    # move, where it cannot. So a run in a copy saves it here, and the next
+    # pass asks for a model again: it ends the run with the copy saved, or
+    # goes on with a model that has come up since, for which the save
+    # still holds, as no call has run after it.
     if spec.workspace is not None and not view.copy_saved:
         return await save_workspace(session_id, view, spec.workspace.workspace_id, deps)
-    return await end_run(session_id, view, ending, spec.tests, deps)
+    return await end_run(session_id, view, _shown(ending, spec), spec.tests, deps)
+
+
+def _shown(ending: EndRun, spec: RunSpec) -> EndRun:
+    # A review's reply may quote the pull request, which is someone else's,
+    # so each hidden character in it is shown, as in what the review read.
+    if spec.workspace is None or spec.workspace.mode != "review":
+        return ending
+    # A shown text saves as JSON to at most twice its bytes, as it keeps no
+    # control character but a newline and a tab. So a reply within half the
+    # record's room still fits. One larger than that is kept to its own
+    # size, at which it saves no larger than the model's reply did.
+    half = (spec.max_record_bytes - _REPLY_ROOM) // 2
+    most = max(half, len(ending.text.encode("utf-8")))
+    return replace(ending, text=visible_within(ending.text, most, CUT_REPLY))
 
 
 async def _routing_move(

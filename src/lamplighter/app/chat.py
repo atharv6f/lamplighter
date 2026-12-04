@@ -808,6 +808,7 @@ def run_spec(
         kind="chat",
         memory=config.memory if config.memory.enabled else None,
         tool_descriptions=own.tool_descriptions,
+        max_record_bytes=config.store.max_record_bytes,
         sub_runs=offered,
         max_sub_runs=config.sub_runs.max_per_run,
         sub_run_output_cap=config.tools.output_cap_chars,

@@ -45,6 +45,7 @@ from lamplighter.ports import (
     PullHeads,
     TextPart,
     ToolCallPart,
+    ToolResult,
     WorkspaceAsk,
     WorkspaceHandle,
     WorkspaceRequest,
@@ -452,17 +453,30 @@ def test_a_run_in_a_copy_can_call_the_job_tool_its_spec_lists(
 
 
 class ListedTools:
-    """A model that answers at once, noting the tools each request lists."""
+    """A model that reads the time once, then answers, noting what is listed."""
 
     def __init__(self) -> None:
         self.listed: list[set[str]] = []
 
     def __call__(self, request: ModelRequest) -> ScriptedReply:
         self.listed.append({tool.name for tool in request.tools})
+        if assistant_turns(request) == 0:
+            call = ToolCallPart(id="c1", name="current_time", arguments={})
+            return ScriptedReply((call,), "tool_calls", USAGE)
         return answers(request)
 
 
-def test_a_review_s_run_in_the_service_lists_no_job_tool(
+class HiddenTime(StubTools):
+    """Stub tools whose time comes with a character no one can see."""
+
+    async def call(self, name: str, arguments: JsonObject) -> ToolResult | Failure:
+        found = await super().call(name, arguments)
+        if isinstance(found, Failure):
+            return found
+        return dataclasses.replace(found, text=found.text + "\u200b")
+
+
+def test_a_review_s_run_in_the_service_reads_shown_text_and_lists_no_job_tool(
     short_tmp: Path, tmp_path: Path
 ) -> None:
     # A review's copy at a pull request fetched for it, as its start makes.
@@ -492,9 +506,18 @@ def test_a_review_s_run_in_the_service_lists_no_job_tool(
         tmp_path / "copies", repos, {"shop": CODE_RULES}, stage
     )
     github = {"shop": "made-up-owner/shop"}
+
+    def hidden_time(
+        config: Config, blobs: BlobStore, handle: WorkspaceHandle
+    ) -> CopyTooling:
+        del config, blobs
+        tooling = Tooling(HiddenTime(made.clock), CopyExecutor(Path(handle.folder)))
+        return CopyTooling(tooling, lambda: None, lambda: False)
+
     reviewing = dataclasses.replace(
         coding,
         workspace=workspace,
+        tooling=hidden_time,
         review=dataclasses.replace(coding.review, github=github),
     )
     made = dataclasses.replace(
@@ -511,9 +534,15 @@ def test_a_review_s_run_in_the_service_lists_no_job_tool(
     assert asyncio.run(scene()) == 0
     # The copy's own tools are listed, and the job tool every other run in
     # a copy lists is not.
-    (listed,) = model.listed
-    assert listed and "propose_job" not in listed
-    assert coded.shown.made
+    first, _ = model.listed
+    assert "current_time" in first and "propose_job" not in first
+    # What the copy's tool gave is saved, and read, with the character shown.
+    (result,) = [
+        event for event in every_event(made.folder) if event.type == TOOL_RESULT
+    ]
+    text = result.payload["text"]
+    assert isinstance(text, str) and text.endswith("⟨U+200B⟩")
+    assert "\u200b" not in text
 
 
 def runs_started(folder: Path) -> list[Event]:

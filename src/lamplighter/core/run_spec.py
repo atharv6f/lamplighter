@@ -91,6 +91,11 @@ class RunSpec:
     name and its text, each put in place of the code's description in the
     list of tools the model reads.
 
+    `max_record_bytes` is the most one saved record of the store may hold,
+    which a review's reply, grown as its hidden characters are shown, is
+    kept to fit. It is in no config id, as it changes only where such a
+    reply is cut.
+
     `sub_runs` are the kinds of sub-run this run may start, each through
     its tool, at most `max_sub_runs` times, and a sub-run's report is cut
     to `sub_run_output_cap` characters. `sub_run_kind` is the kind of a
@@ -128,6 +133,7 @@ class RunSpec:
     kind: RunKind
     memory: MemorySettings | None
     tool_descriptions: tuple[tuple[str, str], ...]
+    max_record_bytes: int
     sub_runs: tuple[str, ...] = ()
     max_sub_runs: int = 0
     sub_run_output_cap: int = 0
