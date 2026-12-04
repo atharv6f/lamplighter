@@ -15,11 +15,14 @@ from lamplighter.adapters import (
     ScriptedTools,
     WorldTools,
 )
+from lamplighter.adapters.coding_tools import CodingTools
+from lamplighter.adapters.in_memory import InMemoryTestRunner, InMemoryWorkspace
 from lamplighter.core.arguments_check import unsupported
 from lamplighter.ports import (
     Failure,
     JsonObject,
     Plan,
+    TestReport,
     ToolProvider,
     ToolResult,
     ToolSpec,
@@ -28,6 +31,8 @@ from tests.builtin_kit import tools_on
 from tests.stub_tools import StubTools
 from tests.test_mcp_provider import SLOW_LIMIT, Built, NotesServer
 from tests.waiting_clock import WaitingClock, settle
+from tests.workspace_kit import CODE_RULES, NOW, REPOS, code_request, run, saved
+from tests.workspace_kit import made as made_copy
 
 type Call = tuple[str, JsonObject]
 
@@ -78,6 +83,7 @@ class ToolKind:
     outward: tuple[str, ...] = field(default=())
     outside: tuple[str, ...] = field(default=())
     seen_by_others: tuple[str, ...] = field(default=())
+    saves_first: tuple[str, ...] = field(default=())
 
 
 def _echo_spec(name: str) -> ToolSpec:
@@ -184,6 +190,30 @@ def _builtin(folder: Path, clock: WaitingClock) -> Made:
     )
 
 
+def _coding(folder: Path, clock: WaitingClock) -> Made:
+    workspace = InMemoryWorkspace(folder, REPOS, {"shop": CODE_RULES})
+    handle = made_copy(run(workspace.create("w1", code_request(), NOW)))
+    Path(handle.folder, "shop/prices.py").write_text(
+        "def total(items):\n    return 0\n"
+    )
+    saved(run(workspace.diff("w1", NOW)))
+    runner = InMemoryTestRunner(
+        lambda job: TestReport("exited", 0, "1 passed", None, 5)
+    )
+    tools = CodingTools(workspace, runner, "w1", CODE_RULES, 30_000)
+    return Made(tools, lambda: sorted(handle_files(handle.folder)), clock)
+
+
+def handle_files(folder: str) -> list[tuple[str, bytes]]:
+    """Give each file under `folder` with its bytes, to see that nothing changed."""
+    root = Path(folder)
+    return [
+        (path.relative_to(root).as_posix(), path.read_bytes())
+        for path in root.rglob("*")
+        if path.is_file()
+    ]
+
+
 def _mcp(folder: Path, clock: WaitingClock) -> Made:
     del folder
     built = Built(NotesServer(), ["made-up-token-1"], clock)
@@ -259,6 +289,12 @@ KINDS["mcp"] = ToolKind(
     outside=("notes__add_note", "notes__list_notes"),
     seen_by_others=("notes__add_note",),
 )
+KINDS["coding"] = ToolKind(
+    make=_coding,
+    read=("run_tests", {}),
+    bad=("run_tests", {"only": "tests/test_prices.py"}),
+    saves_first=("run_tests",),
+)
 WITH_CHANGES = {name: kind for name, kind in KINDS.items() if kind.change}
 SLOW_READS = {name: kind for name, kind in KINDS.items() if kind.slow}
 
@@ -312,6 +348,8 @@ def test_exactly_the_listed_tools_have_each_flag(
     assert {entry.spec.name for entry in entries if entry.outside} == set(kind.outside)
     seen = {entry.spec.name for entry in entries if entry.seen_by_others}
     assert seen == set(kind.seen_by_others)
+    saved = {entry.spec.name for entry in entries if entry.saves_first}
+    assert saved == set(kind.saves_first)
     # Only what leaves this Mac can be seen by someone else.
     assert seen <= set(kind.outward)
 

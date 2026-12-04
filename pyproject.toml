@@ -91,6 +91,7 @@ modules = [
     "lamplighter.adapters.anthropic",
     "lamplighter.adapters.broker",
     "lamplighter.adapters.builtin_tools",
+    "lamplighter.adapters.coding_tools",
     "lamplighter.adapters.container",
     "lamplighter.adapters.git_workspace",
     "lamplighter.adapters.harbor_jobs",

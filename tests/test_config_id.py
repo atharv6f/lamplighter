@@ -135,7 +135,7 @@ OFFERED = ("explore",)
 # Worked out once from the saved JSON text of the thirteen, with no connector
 # sets, checked by running sha256sum on that text, and pinned here, so a
 # change to how the id is made shows up as a change to this value.
-PINNED = "2237049e93c3c2e9e57085f0bba69fa8472d948d5feff01965e4ed75ff642790"
+PINNED = "ba8cddb31cb563bf7f26ab80eb3e2565a219433c6308787b8f5aa5f08f89d855"
 
 
 def made(

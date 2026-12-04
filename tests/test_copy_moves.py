@@ -1,6 +1,7 @@
 """The loop's moves on a coding session's copy: when it is marked, and when saved."""
 
 import dataclasses
+from collections.abc import Mapping
 
 from lamplighter.core.day_tally import NONE_REACHED
 from lamplighter.core.next_move import (
@@ -20,7 +21,13 @@ from lamplighter.core.next_move import (
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import RunView, view_of
 from lamplighter.core.save_step import saved_payload
-from lamplighter.ports import InboxEntry, Snapshot, TextPart, WorkspaceHandle
+from lamplighter.ports import (
+    InboxEntry,
+    Snapshot,
+    TextPart,
+    ToolEntry,
+    WorkspaceHandle,
+)
 from tests.run_history import (
     AT,
     SPEC,
@@ -57,11 +64,14 @@ SAVED = saved_payload(
 
 
 def move(
-    history: History, spec: RunSpec = IN_COPY, rows: tuple[InboxEntry, ...] = ()
+    history: History,
+    spec: RunSpec = IN_COPY,
+    rows: tuple[InboxEntry, ...] = (),
+    tools: Mapping[str, ToolEntry] = TOOLS,
 ) -> Move:
     made = view_of(history.events)
     assert isinstance(made, RunView), made
-    return next_move(made, rows, spec, TOOLS, AT, NONE_REACHED, frozenset())
+    return next_move(made, rows, spec, tools, AT, NONE_REACHED, frozenset())
 
 
 def answered() -> History:
@@ -245,3 +255,51 @@ def test_a_tainted_result_marks_the_copy_before_the_reply_s_next_call() -> None:
     assert move(history) == MarkWorkspace("tainted")
     marked(history, "tainted")
     assert isinstance(move(history), RunCall)
+
+
+# The save before a tool that works on the copy as it is.
+
+# The stub's `wait`, as a tool that saves first.
+SAVING = {**TOOLS, "wait": dataclasses.replace(TOOLS["wait"], saves_first=True)}
+
+
+def asked_for(*calls: str) -> History:
+    """A run in the copy whose reply asks for these calls of `wait`."""
+    history = History().start(config_id=IN_COPY.config_id)
+    history.request()
+    history.reply(*(call(each) for each in calls), reason="tool_calls")
+    return history
+
+
+def test_a_tool_that_saves_first_gets_a_save_before_its_call() -> None:
+    assert move(asked_for("call_a"), tools=SAVING) == SaveWorkspace()
+
+
+def test_a_tool_that_does_not_save_first_is_called_at_once() -> None:
+    assert isinstance(move(asked_for("call_a")), RunCall)
+
+
+def test_after_the_save_the_tool_is_called() -> None:
+    history = asked_for("call_a")
+    saved(history)
+    assert isinstance(move(history, tools=SAVING), RunCall)
+
+
+def test_a_read_run_again_after_a_kill_is_not_saved_again() -> None:
+    history = asked_for("call_a")
+    saved(history)
+    history.intent(call("call_a"), "read")
+    found = move(history, tools=SAVING)
+    assert isinstance(found, RunCall)
+    assert found.call.intents
+
+
+def test_a_second_call_after_the_first_s_result_is_saved_again() -> None:
+    history = asked_for("call_a", "call_b")
+    saved(history)
+    history.ran(call("call_a"))
+    assert move(history, tools=SAVING) == SaveWorkspace()
+
+
+def test_a_tool_that_saves_first_in_no_copy_is_called_at_once() -> None:
+    assert isinstance(move(asked_for("call_a"), SPEC, tools=SAVING), RunCall)

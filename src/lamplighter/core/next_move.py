@@ -225,7 +225,10 @@ class MarkWorkspace:
 
 @dataclass(frozen=True, slots=True)
 class SaveWorkspace:
-    """Save the copy as a snapshot, then `workspace_saved`, before the run ends."""
+    """Save the copy as a snapshot, then `workspace_saved`.
+
+    Before the run ends, and before a call of a tool that saves first.
+    """
 
 
 @dataclass(frozen=True, slots=True)
@@ -350,7 +353,7 @@ def next_move(
         stops = tuple(row for row in rows if is_stop(row.inbound))
         return CloseRun(view.ending, stops)
     move = _in_open_run(view, rows, spec, entries, now, caps, out_of_use)
-    return _in_copy(view, spec, move)
+    return _in_copy(view, spec, entries, move)
 
 
 def is_answer(row: InboxEntry, request: Request, open_requests: int) -> Answer | None:
@@ -460,7 +463,9 @@ def _in_open_run(
     return _before_the_call(view, rows, spec, caps)
 
 
-def _in_copy(view: RunView, spec: RunSpec, move: Move) -> Move:
+def _in_copy(
+    view: RunView, spec: RunSpec, entries: Mapping[str, ToolEntry], move: Move
+) -> Move:
     # Only the root of a coding session has a copy in its spec: a child
     # works in its parent's copy and cannot write it. An effect begun and a
     # child started are carried on first, as nothing may come before them.
@@ -479,7 +484,20 @@ def _in_copy(view: RunView, spec: RunSpec, move: Move) -> Move:
     # comes after a save, and a run's close needs neither a save nor a mark.
     if isinstance(move, EndRun) and not view.copy_saved:
         return SaveWorkspace()
+    # A tool that works on the copy as it is, such as the tests, is given
+    # a save made after the last call that may have written it.
+    if (
+        isinstance(move, RunCall)
+        and _saves_first(move, entries)
+        and not view.copy_saved
+    ):
+        return SaveWorkspace()
     return move
+
+
+def _saves_first(move: RunCall, entries: Mapping[str, ToolEntry]) -> bool:
+    entry = entries.get(move.call.call.name)
+    return entry is not None and entry.saves_first
 
 
 def _ending_move(

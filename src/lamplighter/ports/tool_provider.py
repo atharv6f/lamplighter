@@ -30,7 +30,8 @@ class ToolEntry:
     seen by no one else: a search sent to a service that already holds
     what it searches. `standing` says a call sets up something that runs
     on its own later, such as a job, so it always asks and no table can
-    allow it.
+    allow it. `saves_first` says that in a coding session the copy is
+    saved before the call, so the call works on the copy as it is then.
     """
 
     spec: ToolSpec
@@ -41,6 +42,7 @@ class ToolEntry:
     outside: bool
     seen_by_others: bool
     standing: bool = False
+    saves_first: bool = False
 
 
 @dataclass(frozen=True, slots=True)
