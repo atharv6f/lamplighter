@@ -30,10 +30,12 @@ from lamplighter.app.coding_parts import CodingBuild, CopyTooling
 from lamplighter.app.config import Config, load_config
 from lamplighter.app.connector_approval import copy_path as reviewed_path
 from lamplighter.app.connector_file import mapping_path
+from lamplighter.app.job_ticker import run_limits
 from lamplighter.core import NO_CODE_SETTINGS, CodingLimits, NoCoding
 from lamplighter.ports import (
     BlobStore,
     Clock,
+    CodingJobLimits,
     Command,
     CopyWall,
     Failure,
@@ -644,3 +646,18 @@ def test_the_build_clears_the_tests_runs_left_in_the_copies_folder(
     assert asyncio.run(cleared()) == ()
     assert not left.exists()
     assert ends.ends == [str(Path(config.code.dir) / "walls" / "0123456789abcdef")]
+
+
+def test_a_job_may_code_in_each_repository_up_to_code_s_limits(
+    tmp_path: Path,
+) -> None:
+    config = coded(tmp_path, "2.56.1")
+    limits = run_limits(config)
+    run = config.run
+    assert (limits.max_steps, limits.max_seconds, limits.max_micro_dollars) == (
+        run.max_steps,
+        run.max_seconds,
+        run.max_micro_dollars,
+    )
+    assert limits.coding == CodingJobLimits(("shop",), 30, 900, 700_000)
+    assert run_limits(dataclasses.replace(config, code=None)).coding is None

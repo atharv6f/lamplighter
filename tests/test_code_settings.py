@@ -13,13 +13,12 @@ import pytest
 from lamplighter.app.code_settings import (
     CodeRepo,
     CodeSettings,
-    is_branch_name,
     read_code,
     rules_of_repo,
 )
 from lamplighter.app.config import read_place
 from lamplighter.app.config_record import config_from_record, config_record
-from lamplighter.ports import TestRules
+from lamplighter.ports import TestRules, is_branch_name
 from tests.config_kit import loaded, settings_file
 from tests.settings_text import GOOD
 

@@ -5,6 +5,7 @@ import json
 import pytest
 
 from lamplighter.ports import (
+    CodingJobLimits,
     Failure,
     JobLimits,
     JobsFile,
@@ -737,3 +738,109 @@ def test_an_order_of_days_and_times_in_the_file_does_not_change_the_job() -> Non
         )
     )
     assert first.jobs == second.jobs
+
+
+CODING = JobLimits(
+    max_steps=30,
+    max_seconds=600,
+    max_micro_dollars=1_000_000,
+    coding=CodingJobLimits(
+        repos=("shop",), max_steps=80, max_seconds=1_800, max_micro_dollars=3_000_000
+    ),
+)
+CODE_JOB = JOB + 'code = "shop"\n'
+
+
+def read_coding(text: str) -> JobsFile | Failure:
+    return read_jobs_file(text.encode(), CODING)
+
+
+def test_a_coding_job_reads_its_repository_and_base_and_keeps_them_in_its_json() -> (
+    None
+):
+    found = read_coding(HEAD + CODE_JOB + 'base = "release/2.0"\n')
+    assert not isinstance(found, Failure), found
+    (job,) = found.jobs
+    assert (job.code, job.base) == ("shop", "release/2.0")
+    text = job_json(job, "UTC")
+    assert '"base":"release/2.0","brief"' in text
+    assert '"code":"shop"' in text
+    assert job_from_json(text) == (job, "UTC")
+
+
+def test_a_coding_job_with_no_base_keeps_a_null_base_in_its_json() -> None:
+    found = read_coding(HEAD + CODE_JOB)
+    assert not isinstance(found, Failure), found
+    (job,) = found.jobs
+    assert job.base is None
+    text = job_json(job, "UTC")
+    assert '"base":null' in text
+    assert job_from_json(text) == (job, "UTC")
+
+
+def test_a_job_that_does_not_code_has_the_text_it_had_before() -> None:
+    (job,) = read(HEAD + JOB).jobs
+    text = job_json(job, "UTC")
+    assert (job.code, job.base) == (None, None)
+    assert '"code"' not in text and '"base"' not in text
+    assert job_from_json(text) == (job, "UTC")
+
+
+def test_a_coding_job_s_budgets_default_to_and_are_bounded_by_code_s() -> None:
+    found = read_coding(HEAD + CODE_JOB)
+    assert not isinstance(found, Failure), found
+    (job,) = found.jobs
+    assert (job.max_steps, job.max_seconds, job.max_micro_dollars) == (
+        80,
+        1_800,
+        3_000_000,
+    )
+    # Past the run settings' 30 steps, within [code]'s 80.
+    within = read_coding(HEAD + CODE_JOB + "max_steps = 50\nmax_dollars = 2.5\n")
+    assert not isinstance(within, Failure), within
+    over = read_coding(HEAD + CODE_JOB + "max_steps = 81\n")
+    assert isinstance(over, Failure)
+    assert over.message == (
+        'jobs.toml: job "morning-notes": max_steps must be a whole number from 1 to 80.'
+    )
+    # A job that does not code keeps the run settings' bounds.
+    plain = read_coding(HEAD + JOB + "max_steps = 50\n")
+    assert isinstance(plain, Failure)
+    assert "from 1 to 30" in plain.message
+
+
+@pytest.mark.parametrize(
+    ("lines", "limits", "what"),
+    [
+        (CODE_JOB, LIMITS, "code needs a [code] table in the settings"),
+        (
+            JOB + 'code = "garden"\n',
+            CODING,
+            "code must be the name of a repository in [[code.repos]]",
+        ),
+        (
+            JOB + "code = 3\n",
+            CODING,
+            "code must be the name of a repository in [[code.repos]]",
+        ),
+        (JOB + 'base = "main"\n', CODING, "base is only allowed with code"),
+        (
+            CODE_JOB + 'base = "two words"\n',
+            CODING,
+            "base must be a branch name git takes",
+        ),
+        (CODE_JOB + 'base = "-main"\n', CODING, "base must be a branch name git takes"),
+        (CODE_JOB + 'check = "claims"\n', CODING, "a job with code may not have check"),
+        (
+            CODE_JOB + 'check = "notes-tidy"\n',
+            CODING,
+            "a job with code may not have check",
+        ),
+    ],
+)
+def test_each_wrong_repository_or_base_is_refused(
+    lines: str, limits: JobLimits, what: str
+) -> None:
+    found = read_jobs_file((HEAD + lines).encode(), limits)
+    assert isinstance(found, Failure), found
+    assert found.message == f'jobs.toml: job "morning-notes": {what}.'

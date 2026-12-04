@@ -44,6 +44,7 @@ from lamplighter.ports import (
     MISSING_CHECK,
     CheckRef,
     Clock,
+    CodingJobLimits,
     EventLog,
     Failure,
     HealthCheck,
@@ -444,9 +445,20 @@ def _local_minute(at: str, zone: str) -> str:
 
 
 def run_limits(config: Config) -> JobLimits:
-    """Give the run settings' limits, which a job's own budgets may not pass."""
+    """Give the limits a job's own budgets may not pass, and what it may code in.
+
+    A job that codes is bounded by `[code]`'s limits, one that does not by
+    the run settings'.
+    """
     run = config.run
-    return JobLimits(run.max_steps, run.max_seconds, run.max_micro_dollars)
+    code = config.code
+    coding = None
+    if code is not None:
+        repos = tuple(repo.name for repo in code.repos)
+        coding = CodingJobLimits(
+            repos, code.max_steps, code.max_seconds, code.max_micro_dollars
+        )
+    return JobLimits(run.max_steps, run.max_seconds, run.max_micro_dollars, coding)
 
 
 def job_settings(config: Config, row: OccurrenceRow) -> Config:

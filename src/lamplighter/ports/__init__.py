@@ -185,6 +185,7 @@ from lamplighter.ports.job_ledger import (
 from lamplighter.ports.job_result import Change, JobResult, group_of
 from lamplighter.ports.jobs_file import (
     WEEKDAYS,
+    CodingJobLimits,
     DeliverTo,
     JobLimits,
     JobsFile,
@@ -374,7 +375,13 @@ from lamplighter.ports.undoer import (
     on_the_way,
 )
 from lamplighter.ports.upcast import upcast
-from lamplighter.ports.value_rules import is_hash, is_id, is_job_id, is_time_text
+from lamplighter.ports.value_rules import (
+    is_branch_name,
+    is_hash,
+    is_id,
+    is_job_id,
+    is_time_text,
+)
 from lamplighter.ports.verdict import (
     CLAIMS,
     CLAIMS_CHECK_HASH,
@@ -568,8 +575,10 @@ __all__ = [
     "Strength",
     "is_check_name",
     "is_job_id",
+    "is_branch_name",
     "verdict_problems",
     "JobLedger",
+    "CodingJobLimits",
     "JobLimits",
     "JobsFile",
     "OccurrenceMode",

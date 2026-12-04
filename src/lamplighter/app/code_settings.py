@@ -18,7 +18,7 @@ from typing import Any, Literal, cast
 from urllib.parse import urlsplit
 
 from lamplighter.core import in_protected
-from lamplighter.ports import TestRules, from_plain
+from lamplighter.ports import TestRules, from_plain, is_branch_name
 
 # The folders a sync tool may copy, which would copy the copies too. The
 # last holds Dropbox's, Google Drive's and OneDrive's folders.
@@ -191,24 +191,6 @@ def _modules(command: tuple[str, ...]) -> tuple[str, ...]:
         elif part.startswith("-m") and len(part) > 2:
             found.append(part[2:])
     return tuple(dict.fromkeys(name.split(".")[0] for name in found if name))
-
-
-def is_branch_name(name: str) -> bool:
-    """Say whether git takes `name` as a branch, by `check-ref-format --branch`.
-
-    `@` alone is refused too, though git takes it, since in a revision `@`
-    means HEAD and so names no branch of its own.
-    """
-    if name in ("", "@", "HEAD") or name.startswith("-") or name.endswith((".", "/")):
-        return False
-    if any(text in name for text in ("..", "@{", "//")):
-        return False
-    if any(ord(c) < 0x20 or ord(c) == 0x7F or c in " ~^:?*[\\" for c in name):
-        return False
-    return all(
-        part and not part.startswith(".") and not part.endswith(".lock")
-        for part in name.split("/")
-    )
 
 
 def _filled(
