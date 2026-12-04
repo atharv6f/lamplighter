@@ -31,14 +31,14 @@ class HarborPaths:
     """Where the Harbor adapter finds what it is given, all as full paths.
 
     `bench` holds a folder per run set under `run_sets/` and Harbor's job
-    folders under `jobs/`. The three classes are import paths, as Harbor
-    takes them, of the shim's agent, its reference solution agent and its
-    environment.
+    folders under `jobs/`. `checkout` holds each job's task folder. The
+    three classes are import paths, as Harbor takes them, of the shim's
+    agent, its reference solution agent and its environment.
     """
 
     start_script: Path
     bench: Path
-    tasks: Path
+    checkout: Path
     compose: Path
     agent_class: str
     reference_class: str
@@ -66,7 +66,12 @@ def job_file(job: Job, paths: HarborPaths) -> JsonObject:
         "override_error_policy": _INFRA,
         "environment": environment,
         "agents": [_agent(job.agent, paths)],
-        "datasets": [{"path": str(paths.tasks), "task_names": list(job.tasks)}],
+        "datasets": [
+            {
+                "path": str(paths.checkout / job.task_folder),
+                "task_names": list(job.tasks),
+            }
+        ],
     }
 
 

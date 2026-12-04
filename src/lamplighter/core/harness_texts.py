@@ -415,6 +415,15 @@ SUMMARY_INSTRUCTION = (
     " the new one."
 )
 
+
+def summary_length(words: int) -> str:
+    """Give the line that asks for a summary of at most `words` words."""
+    return (
+        f"Note from the harness, not from the user: keep the summary under"
+        f" {words} words, so it leaves room for the work after it."
+    )
+
+
 # Why a summary failed, when its reply did not end in an error.
 SUMMARY_CUT_OFF = "the summary was cut off at its length limit."
 SUMMARY_CALLED_A_TOOL = "the model called a tool instead of writing a summary."

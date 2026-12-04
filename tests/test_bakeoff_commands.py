@@ -324,6 +324,23 @@ def test_a_capture_folder_inside_a_checkout_is_refused(tmp_path: Path) -> None:
     assert bakeoff.model.counted == []
 
 
+def test_a_capture_whose_tool_folders_cannot_be_made_writes_nothing(
+    tmp_path: Path,
+) -> None:
+    bakeoff = Bakeoff(tmp_path)
+    chat_log(bakeoff)
+    bakeoff.chat_ids = Failure(
+        kind="invalid_input",
+        effect="none",
+        message="tools.work_dir is reached through a made-up link.",
+        source="settings",
+    )
+    assert captured(bakeoff, tmp_path) == 1
+    assert "tools.work_dir is reached through a made-up link." in bakeoff.said()
+    assert not bakeoff.captures().exists()
+    assert bakeoff.log_closed == 0
+
+
 # The words of the command.
 
 
