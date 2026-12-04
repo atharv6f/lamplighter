@@ -379,13 +379,16 @@ NOTES_TIDY = CheckFile("notes-tidy", outcomes={FIRST_TRY: "fail", SECOND_TRY: "p
 
 def _attempt_or_hi(first: ScriptedReply) -> Choose:
     # A repair's brief starts with its own line, and the attempt before it
-    # with the job's, so each attempt is told by its first words.
+    # with the job's, so each attempt is told by its first words. A repair
+    # starts fresh from its brief, which the check's message then follows,
+    # so its brief is not the last text it is shown.
     def choose(request: ModelRequest) -> ScriptedReply | ScriptedBreak:
         check_request(request)
+        briefs = [t for t in your_texts(request) if t.endswith(f"\n{BRIEF}")]
+        if any(brief.startswith("[Repair ") for brief in briefs):
+            return text(SECOND_TRY)
         said, _ = last_said(request)
-        if not said.endswith(f"\n{BRIEF}"):
-            return text("Hello.")
-        return text(SECOND_TRY) if said.startswith("[Repair ") else first
+        return first if said.endswith(f"\n{BRIEF}") else text("Hello.")
 
     return choose
 
