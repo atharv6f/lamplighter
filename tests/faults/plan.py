@@ -10,7 +10,7 @@ import json
 import random
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass
-from typing import Literal
+from typing import Literal, TypeGuard, cast
 
 from lamplighter.core import MAX_REPAIRS
 from tests.sim.stretch import DAY_S, Stretch
@@ -280,23 +280,32 @@ def read_plan(text: str) -> FaultPlan:
     as a field or a kind renamed, so every field is checked.
     """
     data = json.loads(text)
+    _require(isinstance(data, dict), f"a plan is no object: {data!r}")
     _require(set(data) == {"seed", "faults"}, f"a plan's fields: {sorted(data)}")
-    faults = tuple(_read_fault(item) for item in data["faults"])
+    seed, items = data["seed"], data["faults"]
+    # JSON's true and false are no numbers here, though Python's are.
+    if isinstance(seed, bool) or not isinstance(seed, int):
+        raise ValueError(f"no seed: {seed!r}")
+    _require(isinstance(items, list), f"the faults are no list: {items!r}")
+    faults = tuple(_read_fault(item) for item in items)
     ats = [fault.at for fault in faults]
     _require(ats == sorted(ats), "the faults are not in order")
-    return FaultPlan(data["seed"], faults)
+    return FaultPlan(seed, faults)
 
 
-def _read_fault(item: dict[str, object]) -> Fault:
+def _read_fault(item: object) -> Fault:
+    if not isinstance(item, dict):
+        raise ValueError(f"a fault is no object: {item!r}")
+    item = cast(dict[str, object], item)
     _require(set(item) == set(Fault.__slots__), f"a fault's fields: {sorted(item)}")
     kinds: list[FaultKind] = [kind for kind in KINDS if kind == item["kind"]]
     sides: list[Side | None] = [side for side in _SIDES if side == item["side"]]
     at, target, size = item["at"], item["target"], item["size"]
     _require(len(kinds) == 1, f"no fault kind {item['kind']!r}")
     _require(len(sides) == 1, f"no side {item['side']!r}")
-    if not isinstance(at, int | float):
+    if not _is_number(at):
         raise ValueError(f"`at` is no number: {at!r}")
-    if not (size is None or isinstance(size, int | float)):
+    if not (size is None or _is_number(size)):
         raise ValueError(f"`size` is no number: {size!r}")
     if not (target is None or isinstance(target, str)):
         raise ValueError(f"`target` is no text: {target!r}")
@@ -304,6 +313,10 @@ def _read_fault(item: dict[str, object]) -> Fault:
 
 
 _SIDES: tuple[Side | None, ...] = ("before", "after", None)
+
+
+def _is_number(value: object) -> TypeGuard[int | float]:
+    return isinstance(value, int | float) and not isinstance(value, bool)
 
 
 def _require(holds: bool, problem: str) -> None:

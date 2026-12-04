@@ -155,5 +155,27 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      # Each shard plays eight drawn stretches of seeds of the pull request's
+      # number, so a run again after a fix plays the same ones. The number
+      # comes in through `env`, as GitHub's advice on script injection says,
+      # though a number is safe.
+      - id: seeds
+        env:
+          PR: ${{ github.event.pull_request.number }}
+          SHARD: ${{ matrix.shard }}
+        run: |
+          start=$(( (PR * 4 + SHARD) * 8 ))
+          echo "range=$start:$((start + 8))" >> "$GITHUB_OUTPUT"
       - run: uv sync --locked
-      - run: uv run pytest -q -n 4 -m sim tests/crash_table tests/service_table tests/sim --part "${{ matrix.shard }}/4"
+      - run: >-
+          uv run pytest -q -n 4 -m sim tests/crash_table tests/service_table tests/sim
+          --part "${{ matrix.shard }}/4" --seeds "${{ steps.seeds.outputs.range }}"
+      # A failing seed saves its shrunk plan here, to be moved into
+      # tests/sim/found with the fix.
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shrunk-plans-${{ matrix.shard }}
+          path: tests/sim/found/new/
+          if-no-files-found: ignore
+          retention-days: 30

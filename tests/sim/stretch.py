@@ -22,8 +22,6 @@ type Answer = Literal["yes", "no", "none", "late", "wrong"]
 
 DAYS = 2
 DAY_S = 24 * 3600.0
-# The drawn stretches the simulation's CI job runs, by seed from 0.
-CI_SEEDS = 10
 ZONES = ("Pacific/Auckland", "America/New_York")
 ANSWERS: tuple[Answer, ...] = ("yes", "no", "none", "late", "wrong")
 # The made-up world's tools, one of each action class.

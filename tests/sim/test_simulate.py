@@ -6,8 +6,7 @@ to look at; the drawn ones are the stretches the seeds give.
 """
 
 import dataclasses
-import shutil
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -18,11 +17,17 @@ from tests.service_table.scripted_terminal import Frame
 from tests.service_table.world import open_now
 from tests.sim import service_parts, simulate
 from tests.sim.clock import START
-from tests.sim.made_up_stretches import HOUR_S, asking, new_root
-from tests.sim.outside import Outside, is_quiet, new_outside
+from tests.sim.made_up_stretches import HOUR_S, asking
+from tests.sim.outside import (
+    WORK_S,
+    Outside,
+    deadline,
+    is_quiet,
+    new_outside,
+    stretch_end,
+)
 from tests.sim.simulate import LOOK_S, run_calm, stretch_problems
 from tests.sim.stretch import (
-    CI_SEEDS,
     Call,
     Message,
     Stretch,
@@ -194,25 +199,52 @@ def test_an_answer_to_an_older_reply_goes_to_its_session(root: Path) -> None:
     assert _session_id(saved, said[2].text) != first
 
 
+def test_a_job_s_question_after_the_stretch_s_end_is_said_no_to(root: Path) -> None:
+    # Jobs that ask on every run, with an answer you never give, can hold
+    # a question open at every moment, so the world never goes quiet. A
+    # question asked after the stretch's end is said no to at once, and
+    # does not move the deadline. Here job-1 asks in the stretch, and its
+    # question keeps the world busy past the time job-2 asks, after it.
+    jobs = (
+        _job("job-1", every_minutes=15, daily_at=None),
+        # 08:00 UTC, two hours after your last word at 06:00.
+        _job("job-2", every_minutes=None, daily_at="21:00"),
+    )
+    stretch = asking([("telegram", "book", "yes")], jobs=jobs)
+    books = {
+        f"job-{n}": Call(f"call-{8 + n}", "book", {"slot": f"slot-{n}"}, "none")
+        for n in (1, 2)
+    }
+    turns = tuple(
+        Turn(t.tag, ((books[t.tag],),), t.text) if t.tag in books else t
+        for t in stretch.turns
+    )
+    outside = _played(dataclasses.replace(stretch, turns=turns), root)
+    saved = outside.saved()
+    end = stretch_end(outside.stretch)
+    asked = of(saved.every_event(), "approval_asked")
+    before = [e for e in asked if datetime.fromisoformat(e.at) <= end]
+    [after] = [e for e in asked if datetime.fromisoformat(e.at) > end]
+    assert ("approval_answered", "no") in _closings(saved.events[after.session_id])
+    closes = max(datetime.fromisoformat(str(e.payload["expires_at"])) for e in before)
+    work = timedelta(seconds=WORK_S + outside.down_s)
+    assert deadline(outside) == closes + work
+
+
+def _job(job_id: str, every_minutes: int | None, daily_at: str | None) -> StretchJob:
+    return StretchJob(
+        job_id=job_id,
+        every_minutes=every_minutes,
+        daily_at=daily_at,
+        catch_up_hours=0,
+        private=False,
+        check=None,
+        brief=f"[{job_id}] A made-up chore.",
+    )
+
+
 def test_the_first_drawn_stretch_runs_calm_with_no_rule_broken(root: Path) -> None:
     _played(draw_stretch(0), root)
-
-
-@pytest.mark.sim
-def test_the_drawn_stretches_run_calm_with_no_rule_broken(
-    request: pytest.FixtureRequest,
-) -> None:
-    # Each stretch takes some tens of seconds, so CI splits them with
-    # `--part`, as it splits the crash tables' cells.
-    index, count = (int(n) for n in str(request.config.getoption("--part")).split("/"))
-    wrong: list[str] = []
-    for seed in range(index, CI_SEEDS, count):
-        root = new_root()
-        outside = new_outside(draw_stretch(seed), root)
-        run_calm(outside)
-        wrong += [f"seed {seed}: {line}" for line in stretch_problems(outside)]
-        shutil.rmtree(root)
-    assert wrong == []
 
 
 def test_a_failure_of_yours_at_telegram_is_a_problem(root: Path) -> None:

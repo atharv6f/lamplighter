@@ -28,6 +28,22 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         help="Run only the crash table's cells whose place is i modulo n, as i/n.",
     )
     parser.addoption(
+        "--seeds",
+        default="0:10",
+        help="Play the drawn stretches of seeds start to end - 1, as start:end.",
+    )
+    parser.addoption(
+        "--seed",
+        type=int,
+        default=None,
+        help="Play the drawn stretch of this one seed, in place of --seeds.",
+    )
+    parser.addoption(
+        "--plan",
+        default=None,
+        help="Play this saved stretch and plan, not those in tests/sim/found.",
+    )
+    parser.addoption(
         "--split",
         default="0/1",
         help="Run only the tests whose id's checksum is i modulo n, as i/n.",

@@ -96,7 +96,7 @@ def simulate(outside: Outside, plan: FaultPlan) -> None:
         outside.endings.append(ending)
         if ending == "killed":
             assert kill is not None and kill.size is not None
-            kills.popleft()
+            outside.kills_met.append(kills.popleft())
             _down(outside, kill.size)
         elif ending == "stopped":
             stopped = stops.popleft()
