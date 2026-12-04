@@ -49,6 +49,31 @@ def read_saved(folder: Path) -> Saved:
         connection.close()
 
 
+def read_unsettled(folder: Path) -> Saved:
+    """Give only the store's unsettled job rows and their sessions' events.
+
+    It is enough to tell which jobs have a run open, and on a long run it
+    reads far less than `read_saved`.
+    """
+    path = (folder / "state.db").resolve()
+    connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True, isolation_level=None)
+    try:
+        return _at_once(_read_unsettled(connection))
+    finally:
+        connection.close()
+
+
+async def _read_unsettled(connection: sqlite3.Connection) -> Saved:
+    log = SqliteEventLog(connection, UPCASTERS, MOST_RECORD_BYTES)
+    rows = _found(await SqliteJobLedger(connection).unsettled())
+    events = {
+        row.session_id: _found(await log.read(row.session_id, 0))
+        for row in rows
+        if row.session_id is not None
+    }
+    return Saved(events=events, occurrences=rows)
+
+
 async def _read(connection: sqlite3.Connection) -> Saved:
     log = SqliteEventLog(connection, UPCASTERS, MOST_RECORD_BYTES)
     ledger = SqliteEffectLedger(connection, FakeClock(), MOST_RECORD_BYTES)

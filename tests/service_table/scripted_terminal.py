@@ -78,13 +78,13 @@ async def use_terminal(connect: Connect, clock: Clock, you: TerminalYou) -> None
 
 
 async def _open_chat(connect: Connect, clock: Clock, you: TerminalYou) -> None:
-    attached = await _attach(connect, you.session_id)
+    attached = await attach(connect, you.session_id)
     if attached is None:
         return
     _, writer, first = attached
     you.session_id = str(first["session"])
-    await _leave(writer)
-    for session_id in _waiting_sessions(first):
+    await leave(writer)
+    for session_id in waiting_sessions(first):
         await _read_session(connect, clock, you, session_id)
     wanted = you.to_undo()
     if wanted is not None:
@@ -94,21 +94,24 @@ async def _open_chat(connect: Connect, clock: Clock, you: TerminalYou) -> None:
 async def _read_session(
     connect: Connect, clock: Clock, you: TerminalYou, session_id: str
 ) -> None:
-    attached = await _attach(connect, session_id)
+    attached = await attach(connect, session_id)
     if attached is None:
         return
     reader, writer, _ = attached
-    while (frame := await _next_frame(reader, clock)) is not None:
+    while (frame := await next_frame(reader, clock)) is not None:
         if frame.get("type") == "show":
             you.shown(session_id, frame)
-    await _leave(writer)
+    await leave(writer)
 
 
-async def _attach(
+async def attach(
     connect: Connect, session_id: str | None
 ) -> tuple[asyncio.StreamReader, asyncio.StreamWriter, Frame] | None:
-    # The connection and its `attached` frame, or None when the service is
-    # not there or ends the connection first, as it does when it stops.
+    """Attach to `session_id`, or a new session for None, as a chat does.
+
+    Gives the connection and its `attached` frame, or None when the service
+    is not there or ends the connection first, as it does when it stops.
+    """
     try:
         reader, writer = await connect()
     except OSError:
@@ -170,16 +173,16 @@ def _is_undo_end(kind: JsonValue, text: str) -> bool:
     return kind == "refused" and text == NOTHING_IN_SCOPE
 
 
-def _waiting_sessions(first: Frame) -> list[str]:
+def waiting_sessions(first: Frame) -> list[str]:
+    """Give each job's session that the `attached` frame says has a result waiting."""
     lines = first.get("lines")
     assert isinstance(lines, list)
     found = (_WAITING.search(line) for line in lines if isinstance(line, str))
     return [match.group(1) for match in found if match is not None]
 
 
-async def _next_frame(reader: asyncio.StreamReader, clock: Clock) -> Frame | None:
-    # The next frame, or None at the end of the connection or once a minute
-    # has passed on the clock with none.
+async def next_frame(reader: asyncio.StreamReader, clock: Clock) -> Frame | None:
+    """Give the next frame, or None at the end or once a minute passes with none."""
     read = asyncio.ensure_future(read_frame(reader))
     quiet = asyncio.ensure_future(clock.sleep(READ_S))
     try:
@@ -192,6 +195,7 @@ async def _next_frame(reader: asyncio.StreamReader, clock: Clock) -> Frame | Non
     return read.result()
 
 
-async def _leave(writer: asyncio.StreamWriter) -> None:
+async def leave(writer: asyncio.StreamWriter) -> None:
+    """Say bye and close the connection, as a chat does when you leave."""
     await write_frame(writer, {"type": "bye"})
     writer.close()
