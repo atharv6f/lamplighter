@@ -28,7 +28,7 @@ from tests.sim.outside import Outside, barrier_from, new_outside, put_outside_fa
 from tests.sim.simulate import stretch_problems
 from tests.sim.stretch import Stretch, StretchJob
 from tests.sim.stretch_model import turn_step
-from tests.sim_bot_api import Offline, Refusal
+from tests.sim_bot_api import Asleep, Offline, Refusal
 
 _DOWN = (
     Fault("offline", 100.0, target="silent", size=50.0),
@@ -132,6 +132,7 @@ def test_telegram_s_faults_are_put_in_its_world(root: Path) -> None:
             Fault("telegram", 20.0, target="409"),
             Fault("offline", 30.0, target="refused", size=40.0),
             Fault("lie", 40.0, target="call-1"),
+            Fault("sleep", 50.0, size=60.0),
         ),
     )
     at = START + timedelta(seconds=10.0)
@@ -142,6 +143,7 @@ def test_telegram_s_faults_are_put_in_its_world(root: Path) -> None:
     assert outside.api.offline == [
         Offline(at + timedelta(seconds=20.0), 40.0, "refused")
     ]
+    assert outside.api.asleep == [Asleep(at + timedelta(seconds=40.0), 60.0)]
 
 
 def test_your_last_word_comes_after_every_fault(root: Path) -> None:
@@ -292,7 +294,12 @@ def test_a_long_outage_loses_what_telegram_drops(root: Path) -> None:
 
 @pytest.mark.parametrize(
     ("kind", "target"),
-    [("offline", "refused"), ("model_down", None), ("failure", "outbox")],
+    [
+        ("offline", "refused"),
+        ("model_down", None),
+        ("failure", "outbox"),
+        ("sleep", None),
+    ],
 )
 def test_your_last_word_waits_out_a_fault_past_the_stretch_s_end(
     root: Path, kind: FaultKind, target: str | None

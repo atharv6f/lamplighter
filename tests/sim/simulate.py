@@ -42,6 +42,7 @@ from tests.sim.outside import (
     quiet_now,
 )
 from tests.sim.service_parts import Opened, service_parts
+from tests.sim.time_faults import TimeFaults, last_wake
 
 # The kinds of fault that end a process at their time, as a polite stop.
 _STOPS: tuple[FaultKind, ...] = ("stop", "long_outage")
@@ -71,14 +72,16 @@ def run_calm(outside: Outside) -> None:
 def simulate(outside: Outside, plan: FaultPlan) -> None:
     """Run processes, each ended by the plan's next kill or stop, until all is done.
 
-    The plan's faults that a call meets, and those of Telegram and the
-    network, are the world's through every process, and your last word
-    comes once every fault with a time is past. A long outage is a stop
-    with the service down for its length. A kill whose write was passed
+    The plan's faults that a call meets, those of Telegram and the
+    network, and the Mac's sleeps and steps of its clock, are the world's
+    through every process, and your last word comes once every fault with
+    a time is past. A long outage is a stop with the service down for its
+    length. A kill whose write was passed
     before its process could reach it, or a stop whose time passed while
     the service was down, is not met.
     """
     outside.faults = CallFaults(plan.faults)
+    outside.time_faults = TimeFaults(plan.faults)
     put_outside_faults(outside, plan.faults)
     barrier_from(outside, _all_past(plan))
     kills = deque(fault for fault in plan.faults if fault.kind == "kill")
@@ -110,10 +113,11 @@ def simulate(outside: Outside, plan: FaultPlan) -> None:
 
 
 def _all_past(plan: FaultPlan) -> float:
-    # The true seconds by which every fault that lasts a while has ended.
+    # The true seconds by which every fault that lasts a while has ended:
+    # those above, and the Mac's sleeps, which may follow one another.
     # Every other fault's time falls in the stretch's days, before your
     # last word, and is a moment, or a write's count for a kill.
-    ends = [0.0]
+    ends = [last_wake(plan.faults)]
     for fault in plan.faults:
         if fault.kind in _LASTING:
             assert fault.size is not None, fault
@@ -140,8 +144,18 @@ def _drop_passed(outside: Outside, kills: deque[Fault], stops: deque[Fault]) -> 
 
 
 def _down(outside: Outside, seconds: float) -> None:
-    outside.time.advance(seconds)
-    outside.down_s += seconds
+    # The service is down for `seconds` of the true time, or until the
+    # Mac wakes from a sleep that runs past them, as launchd starts nothing
+    # on a Mac asleep. The sleeps and steps due in that while are played at
+    # their times.
+    clock = outside.clock
+    started = clock.monotonic()
+    end = started + seconds
+    while (at := outside.time_faults.next_at()) is not None and at < end:
+        outside.time.advance(max(0.0, at - clock.monotonic()))
+        outside.time_faults.play_due(clock)
+    outside.time.advance(max(0.0, end - clock.monotonic()))
+    outside.down_s += clock.monotonic() - started
 
 
 def _resume_wait(outside: Outside) -> float:
@@ -222,10 +236,21 @@ async def _process(
     outside: Outside, parts: ServiceParts, stop_at: float | None, endings: list[Ending]
 ) -> int:
     watcher = asyncio.ensure_future(_stop_at_an_end(outside, stop_at, endings))
+    # The world's sleeps and steps come while the process lives.
+    times = asyncio.ensure_future(outside.time_faults.play(outside.clock))
+    times.add_done_callback(lambda task: _kept_failure(outside, task))
     try:
         return await run_service(outside.config, parts)
     finally:
         watcher.cancel()
+        times.cancel()
+
+
+def _kept_failure(outside: Outside, task: asyncio.Task[None]) -> None:
+    # Nothing awaits the task that plays the faults of time, so its
+    # failure is kept as a problem: asyncio would only log it.
+    if not task.cancelled() and task.exception() is not None:
+        outside.wrong.append(f"the faults of time failed: {task.exception()!r}")
 
 
 async def _stop_at_an_end(
@@ -263,5 +288,5 @@ async def _until_an_end(outside: Outside, stop_at: float | None) -> Ending:
         if is_quiet(outside):
             quiet_now(outside)
             return "quiet"
-        if clock.now() >= deadline(outside):
+        if outside.true_clock.now() >= deadline(outside):
             return "deadline"

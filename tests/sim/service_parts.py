@@ -143,7 +143,7 @@ def service_parts(
     def telegram(secret: Secret, owner: Owner) -> TelegramChannel:
         zone = zone_of(owner.zone)
         assert not isinstance(zone, Failure), zone
-        transport = outside.api.transport(clock, alive)
+        transport = outside.api.transport(outside.true_clock, alive)
         channel = CountedTelegram(
             secret, owner.telegram_user_id, zone, clock, transport, counter
         )
@@ -282,7 +282,7 @@ class _YouInMemory(MemoryTerminals):
         assert opened is None
         outside = self._outside
         self._using = asyncio.ensure_future(
-            use_terminal(self.connect, outside.clock, outside.you)
+            use_terminal(self.connect, outside.true_clock, outside.you)
         )
         self._using.add_done_callback(self._ended)
         return None

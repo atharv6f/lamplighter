@@ -1,4 +1,4 @@
-"""The made-up Telegram's faults: its errors, a network that is down, its 24 hour drop.
+"""The made-up Telegram's faults: its errors, a network down, a sleep, its 24 hour drop.
 
 Each test calls it as the service does, through the Telegram adapter's
 own `BotApi`, on the jumping loop, so a wait takes no real time and the
@@ -18,7 +18,7 @@ from lamplighter.ports import Failure, JsonValue, Secret
 from tests.fake_bot_api import TOKEN
 from tests.sim.clock import START, SimClock
 from tests.sim.loop import LoopTime, VirtualLoop
-from tests.sim_bot_api import KEPT_S, Offline, Refusal, SimBotApi
+from tests.sim_bot_api import KEPT_S, Asleep, Offline, Refusal, SimBotApi
 
 SEND: dict[str, JsonValue] = {"chat_id": 1, "text": "Made-up reply."}
 # The service polls with a timeout of 50 seconds, and reads for 10 more.
@@ -143,6 +143,63 @@ def test_a_poll_the_network_goes_down_under_waits_out_its_read_timeout(
         # Its connection was open, so it hears nothing more, from either.
         assert (failed.kind, failed.effect) == ("unavailable", "none")
         assert clock.now() == START + _at(POLL_READ_S)
+
+    _run(api, scene)
+
+
+def _sleep_at(at_s: float, seconds: float) -> Callable[[SimClock], None]:
+    # Sleeps the Mac at `at_s` on the loop, as the simulation plays a sleep.
+    def arm(clock: SimClock) -> None:
+        asyncio.get_running_loop().call_later(at_s, clock.sleep_machine, seconds)
+
+    return arm
+
+
+def test_a_poll_the_mac_sleeps_under_times_out_on_the_time_awake() -> None:
+    # Asleep from 20 seconds for an hour, under a poll held for 50. Telegram
+    # gives your message at 100 seconds to that poll while the Mac sleeps,
+    # which never hears it, so the poll fails once it has been awake for
+    # its read timeout: 20 seconds before the sleep and 40 after.
+    api = SimBotApi(asleep=[Asleep(START + _at(20), 3600)])
+    api.message("Made-up message in the night.", START + _at(100))
+
+    async def scene(bot: BotApi, clock: SimClock) -> None:
+        _sleep_at(20, 3600)(clock)
+        failed = await _poll(bot)
+        assert isinstance(failed, Failure) and failed.kind == "unavailable"
+        assert clock.now() == START + _at(3600 + POLL_READ_S)
+        assert _texts(await _poll(bot)) == ["Made-up message in the night."]
+
+    _run(api, scene)
+
+
+def test_a_silent_network_s_connect_timeout_counts_the_time_awake() -> None:
+    # The Mac sleeps 5 seconds into a new call's wait for its connection,
+    # and the call waits 5 seconds more once awake.
+    api = SimBotApi(
+        offline=[Offline(START, 7200, "silent")],
+        asleep=[Asleep(START + _at(5), 100)],
+    )
+
+    async def scene(bot: BotApi, clock: SimClock) -> None:
+        _sleep_at(5, 100)(clock)
+        failed = await _send(bot)
+        assert isinstance(failed, Failure) and failed.kind == "unavailable"
+        assert clock.now() == START + _at(110)
+
+    _run(api, scene)
+
+
+def test_a_poll_after_a_sleep_is_answered() -> None:
+    # A sleep breaks only a poll open across it.
+    api = SimBotApi(asleep=[Asleep(START + _at(20), 3600)])
+    api.message("Made-up message in the night.", START + _at(100))
+
+    async def scene(bot: BotApi, clock: SimClock) -> None:
+        _sleep_at(20, 3600)(clock)
+        await asyncio.sleep(30)
+        assert _texts(await _poll(bot)) == ["Made-up message in the night."]
+        assert clock.now() == START + _at(3600 + 30)
 
     _run(api, scene)
 
