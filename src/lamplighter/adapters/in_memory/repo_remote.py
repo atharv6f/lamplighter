@@ -3,6 +3,7 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+from lamplighter.adapters.in_memory.made_up_stage import MadeUpStage
 from lamplighter.adapters.in_memory.workspace import MadeUpRepo, commit_of_files
 from lamplighter.ports import Failure, PullHeads
 
@@ -43,11 +44,17 @@ class InMemoryRepoRemote:
         repos: Mapping[str, MadeUpRepo],
         pulls: Mapping[str, Mapping[int, MadeUpPull]],
         signed_in: bool = True,
+        stage: MadeUpStage | None = None,
     ) -> None:
-        """Serve the made-up `repos` and their `pulls`, by repository and number."""
+        """Serve the made-up `repos` and their `pulls`, by repository and number.
+
+        Each fetched pull request is kept in `stage`, which a fake
+        workspace given the same stage makes a review's copy from.
+        """
         self._repos = repos
         self._pulls = pulls
         self.signed_in = signed_in
+        self._stage = MadeUpStage() if stage is None else stage
         self._pushed: dict[str, dict[str, str]] = {}
 
     async def fetch_pull(
@@ -65,7 +72,9 @@ class InMemoryRepoRemote:
             return _invalid(f"The branch {base_branch} of {repo} is not there.")
         head = commit_of_files(made_up.branches[pull.head_branch])
         base = tips[base_branch]
-        return PullHeads(head, base_branch, base, base, head in tips.values())
+        heads = PullHeads(head, base_branch, base, base, head in tips.values())
+        self._stage.pulls[(repo, workspace_id)] = heads
+        return heads
 
     async def fetch_branches(self, repo: str) -> Mapping[str, str] | Failure:
         """Give the remote's branch tips, as a fetch into the cache would."""

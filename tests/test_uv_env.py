@@ -15,7 +15,8 @@ from typing import Any
 
 import pytest
 
-from lamplighter.adapters import FakeWallProcesses, SystemClock
+from lamplighter.adapters import FakeSecrets, FakeWallProcesses, SystemClock
+from lamplighter.adapters.git_remote import GitRemote
 from lamplighter.adapters.git_workspace import GitRepo, GitWorkspace
 from lamplighter.adapters.git_workspace.uv_env import (
     exclude_lines,
@@ -30,7 +31,9 @@ from lamplighter.ports import (
     Failure,
     FrozenPath,
     JsonObject,
+    PullHeads,
 )
+from tests.contract.remotes import remote_with_a_pull
 from tests.contract.workspaces import GIT, UV, made_up_source
 from tests.direct_executor import DirectExecutor
 from tests.workspace_kit import (
@@ -40,6 +43,7 @@ from tests.workspace_kit import (
     code_request,
     failed,
     made,
+    review_request,
     run,
     saved,
 )
@@ -65,10 +69,14 @@ with open({log!r}, "a") as log:
     log.write(json.dumps({{"argv": sys.argv[1:], "cwd": os.getcwd(),
                           "env": dict(os.environ)}}) + "\\n")
 syncing = "--offline" in sys.argv
+venv_bin = os.path.join(os.environ["UV_PROJECT_ENVIRONMENT"], "bin")
+if syncing:
+    # A sync that fails part way leaves part of a venv behind.
+    os.makedirs(venv_bin, exist_ok=True)
 if os.path.exists({fail!r}) or (syncing and os.path.exists({fail!r} + "-sync")):
     print("a made-up uv failure")
     sys.exit(2)
-os.makedirs(os.path.join(os.environ["UV_PROJECT_ENVIRONMENT"], "bin"), exist_ok=True)
+os.makedirs(venv_bin, exist_ok=True)
 if syncing:
     # As setuptools' editable install does, beside the code.
     os.makedirs("shop.egg-info", exist_ok=True)
@@ -441,3 +449,65 @@ def test_only_new_paths_are_found_and_each_new_folder_stands_for_its_files(
 def test_an_exclude_line_names_its_path_and_no_other() -> None:
     lines = exclude_lines(["a*b", "#c", "d ", "e\nf", "x/[y]"])
     assert lines == "/a\\*b\n/\\#c\n/d\\ \n/x/\\[y\\]\n"
+
+
+def fetched_pull(shop: UvShop, origin: Path, workspace_id: str) -> PullHeads:
+    """Fetch pull request 4 of `origin` for `workspace_id`, a branch of the shop."""
+    remote = GitRemote(
+        str(shop.root),
+        {"shop": origin.as_uri()},
+        GIT,
+        PATH,
+        sys.executable,
+        FakeSecrets({}),
+        lambda _: None,
+    )
+    heads = run(remote.fetch_pull("shop", 4, "main", workspace_id))
+    assert isinstance(heads, PullHeads) and heads.head_is_own
+    return heads
+
+
+def test_a_review_of_your_own_branch_keeps_its_new_files_in_the_snapshot(
+    shop: UvShop, tmp_path: Path
+) -> None:
+    main = {"pyproject.toml": PYPROJECT, "uv.lock": LOCK, "shop.py": b"X = 1\n"}
+    head = {**main, "extra.py": b"Y = 2\n"}
+    heads = fetched_pull(shop, remote_with_a_pull(tmp_path, main, head), ONE)
+    handle = made(run(shop.workspace.create(ONE, review_request(heads, 4), NOW)))
+    # What the sync wrote is left out; the pull request's own file is not.
+    assert Path(handle.folder, "shop.egg-info", "PKG-INFO").exists()
+    snapshot = saved(run(shop.workspace.diff(ONE, LATER)))
+    assert [f.path for f in snapshot.files] == ["extra.py"]
+
+
+def test_a_review_whose_own_lock_fails_to_sync_is_made_with_no_venv(
+    shop: UvShop, tmp_path: Path
+) -> None:
+    main = {"pyproject.toml": PYPROJECT, "uv.lock": LOCK, "shop.py": b"X = 1\n"}
+    head = {**main, "uv.lock": LOCK + b"# a package the cache lacks\n"}
+    heads = fetched_pull(shop, remote_with_a_pull(tmp_path, main, head), ONE)
+    Path(f"{shop.fail}-sync").touch()
+    handle = made(run(shop.workspace.create(ONE, review_request(heads, 4), NOW)))
+    assert not Path(handle.scratch, "venv").exists()
+    # The cache is right for the base, so it is kept: the next copy of
+    # main syncs from it with no new fill.
+    Path(f"{shop.fail}-sync").unlink()
+    made(run(shop.workspace.create(TWO, code_request(), NOW)))
+    assert len(shop.fills()) == 1
+
+
+def test_a_review_whose_build_fails_is_made_with_no_venv(
+    shop: UvShop, tmp_path: Path
+) -> None:
+    # The lock is the base's, so the stamps alone would call for a refill.
+    # The stand-in's sync fails as a build of this setup.py would, and a
+    # refill could not help, so the cache is kept.
+    main = {"pyproject.toml": PYPROJECT, "uv.lock": LOCK, "shop.py": b"X = 1\n"}
+    head = {**main, "setup.py": b"this does not build\n"}
+    heads = fetched_pull(shop, remote_with_a_pull(tmp_path, main, head), ONE)
+    Path(f"{shop.fail}-sync").touch()
+    handle = made(run(shop.workspace.create(ONE, review_request(heads, 4), NOW)))
+    assert not Path(handle.scratch, "venv").exists()
+    Path(f"{shop.fail}-sync").unlink()
+    made(run(shop.workspace.create(TWO, code_request(), NOW)))
+    assert len(shop.fills()) == 1

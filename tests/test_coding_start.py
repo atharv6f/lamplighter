@@ -465,9 +465,7 @@ def test_a_copy_that_cannot_be_made_ends_the_rows_with_one_notice(
     asyncio.run(scenario())
     notice, turned_away = made.phone.sent
     assert notice.out_id == workspace_notice_out_id("sess-a")
-    assert notice.text == refusal(
-        "The base or the head is not a commit of the repository."
-    )
+    assert notice.text == refusal("The base is not a commit of the repository.")
     # You are told the later message was not read, as the session may be
     # your chat's current one.
     assert turned_away.out_id == turned_away_out_id("sess-a", "telegram", "n2")
@@ -512,7 +510,7 @@ def test_a_kill_before_a_turned_away_notice_is_put_loses_neither(
 
     assert isinstance(asyncio.run(scenario()), Failure)
     assert notices(made) == [
-        refusal("The base or the head is not a commit of the repository."),
+        refusal("The base is not a commit of the repository."),
         TURNED_AWAY,
     ]
     assert asyncio.run(made.loop.inbox.pending()) == ()

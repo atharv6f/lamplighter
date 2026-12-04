@@ -16,12 +16,14 @@ type WorkspaceState = Literal["ready", "discarded", "unfinished"]
 class WorkspaceRequest:
     """What a row asks for: a repository, a base, and for a review the head.
 
-    `base` is a branch of your repository, a commit of one, or None for its
-    default branch. `head` is None in code mode, where the copy starts at
-    the base. In review mode it is the fetched head of pull request
-    `pull`, and `head_is_own` says a branch of the repository itself holds
-    it. `private` says the copy may reach no model off this Mac, and `job`
-    names the job whose workspace this is, or is None.
+    `base` is a branch of your repository, a commit of one, or None for
+    its default branch; in review mode it is the merge base, a commit of
+    the base branch fetched with the pull request. `head` is None in code
+    mode, where the copy starts at the base. In review mode it is the
+    fetched head of pull request `pull`, and `head_is_own` says a branch
+    of the repository itself holds it. `private` says the copy may reach
+    no model off this Mac, and `job` names the job whose workspace this
+    is, or is None.
     """
 
     repo: str
@@ -128,7 +130,8 @@ class Workspace(Protocol):
     - `create` leaves the source repository as it was: its branches,
       files, index and `.git`. It never writes there.
     - `create` gives the copy's frozen set on its handle: the set of
-      `frozen_set` over the head's tree and the repository's test rules.
+      `frozen_set` over the head's tree and the repository's test rules,
+      or in review mode `review_rules` of them, which protect nothing.
       A create of an id whose record was made under other test rules
       gives `conflict`, since its frozen set no longer fits them.
     - `create` with an id that has a `ready` record gives that record's
@@ -141,21 +144,28 @@ class Workspace(Protocol):
       what it made, and leaves that in place while some may still run.
       Two ids give two folders and two branches.
     - A repository not in the settings, a base that is not a commit of
-      your repository's branches (in review mode, of the fetched base
-      branch), a head that does not resolve, or a base with no `uv.lock`
-      for a repository whose env is uv, is `invalid_input`.
+      your repository's branches (in review mode, of the base branch
+      fetched for the workspace), a head in code mode, a head in review
+      mode other than the pull request's head fetched for the workspace,
+      or a base with no `uv.lock` for a copy that gets a venv, below, is
+      `invalid_input`.
     - For a repository whose env is uv, `create` gives the copy a venv in
-      its scratch, synced offline behind the copy's wall. The packages
+      its scratch, synced offline behind the copy's wall; in review mode
+      only when `head_is_own`, so a fork's change gets none. The packages
       are fetched, with the network and outside a wall, only from an
       export of the base, and only when the base's lock, its
       `pyproject.toml` or its `.python-version` differ from the last fill.
-      The sync's own files in the copy are in no snapshot.
+      The sync's own files in the copy are in no snapshot. When a review's
+      head is not its base, its sync builds the pull request's own project,
+      which may need packages the cache lacks or not build at all: when it
+      fails, the copy is made with no venv and the cache is kept, so the
+      tests' own sync says they could not run.
     - `diff` saves the copy as a snapshot and gives the change from the
       base. The snapshot holds the files of the copy as they are on disk,
-      though an adapter may leave out those that a `.gitignore` in the
-      copy names; nothing in the copy's `.git` is read to make it, and no
-      ignore file outside the copy. The stage's branch
-      moves only to a snapshot whose tree passed the tree check. A
+      though an adapter may leave out a file the head does not have that
+      a `.gitignore` in the copy names; nothing in the copy's `.git` is
+      read to make it, and no ignore file outside the copy. The stage's
+      branch moves only to a snapshot whose tree passed the tree check. A
       refused tree gives a snapshot with `problem` set and no commit, and
       the branch stays where it was.
     - `newest` gives the outcome of the newest save and changes nothing:

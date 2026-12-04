@@ -8,7 +8,14 @@ from pathlib import Path
 
 import pytest
 
-from lamplighter.ports import ChangedFile, Failure, FrozenPath, Workspace
+from lamplighter.ports import (
+    ChangedFile,
+    Failure,
+    FrozenPath,
+    Workspace,
+    WorkspaceRequest,
+)
+from tests.contract.remotes import FORK, OWN
 from tests.contract.workspaces import KINDS, WorkspaceKind
 from tests.workspace_kit import (
     CODE_RULES,
@@ -18,12 +25,14 @@ from tests.workspace_kit import (
     REVIEW_RULES,
     SHOP_DISCOUNT,
     SHOP_FIXTURES,
+    SHOP_FORK,
     SHOP_MAIN,
     code_request,
     failed,
     files_in,
     listed,
     made,
+    review_request,
     run,
     saved,
 )
@@ -188,6 +197,17 @@ def test_base_entries_are_the_base_s_files_and_not_the_agent_s(
     assert not isinstance(entries, Failure), entries
     assert sorted(entry.path for entry in entries) == sorted(SHOP_MAIN)
     assert {entry.kind for entry in entries} == {"blob"}
+
+
+def test_base_entries_of_a_review_are_the_base_s_and_not_the_head_s(
+    kind: WorkspaceKind,
+) -> None:
+    heads = kind.fetch_pull(ONE, OWN)
+    made(run(kind.workspace.create(ONE, review_request(heads, OWN), NOW)))
+    entries = run(kind.workspace.base_entries(ONE))
+    assert not isinstance(entries, Failure), entries
+    # The head adds shop/discount.py, which the base does not have.
+    assert sorted(entry.path for entry in entries) == sorted(SHOP_MAIN)
 
 
 def test_base_entries_of_an_id_never_made_is_a_conflict(workspace: Workspace) -> None:
@@ -598,3 +618,84 @@ def test_a_refused_create_makes_no_folder(workspace: Workspace) -> None:
     assert failed(run(workspace.create(TWO, request, NOW))).kind == "invalid_input"
     shown = listed(run(workspace.workspaces()))
     assert [info.workspace_id for info in shown] == [ONE]
+
+
+def test_a_review_copy_holds_the_pull_request_s_head_on_its_merge_base(
+    kind: WorkspaceKind,
+) -> None:
+    heads = kind.fetch_pull(ONE, FORK)
+    request = review_request(heads, FORK)
+    handle = made(run(kind.workspace.create(ONE, request, NOW)))
+    assert files_in(Path(handle.folder)) == SHOP_FORK
+    assert (handle.base, handle.head) == (heads.merge_base, heads.head)
+    assert (handle.mode, handle.pull, handle.head_is_own) == ("review", FORK, False)
+    # The same request gives the same copy, as a review's start tried again.
+    assert made(run(kind.workspace.create(ONE, request, NOW))) == handle
+
+
+def test_a_review_copy_freezes_none_of_the_pull_request_s_paths(
+    kind: WorkspaceKind,
+) -> None:
+    heads = kind.fetch_pull(ONE, OWN)
+    handle = made(run(kind.workspace.create(ONE, review_request(heads, OWN), NOW)))
+    # Only the harness's own folders in the scratch are frozen: the tests
+    # and runner files the pull request has are its own to show.
+    assert not [rule for rule in handle.frozen if rule.how == "name"]
+    assert all(rule.path.startswith(handle.scratch) for rule in handle.frozen)
+
+
+def test_a_review_s_change_is_the_pull_request_s(kind: WorkspaceKind) -> None:
+    heads = kind.fetch_pull(ONE, OWN)
+    made(run(kind.workspace.create(ONE, review_request(heads, OWN), NOW)))
+    snapshot = saved(run(kind.workspace.diff(ONE, LATER)))
+    assert [(f.path, f.status) for f in snapshot.files] == [
+        ("shop/discount.py", "added")
+    ]
+
+
+def refused(workspace: Workspace, request: WorkspaceRequest) -> str:
+    """Create `ONE` from `request`, see it refused, and give the words."""
+    outcome = failed(run(workspace.create(ONE, request, NOW)))
+    assert outcome.kind == "invalid_input", outcome
+    return outcome.message
+
+
+def test_a_head_never_fetched_for_the_workspace_is_refused(
+    kind: WorkspaceKind,
+) -> None:
+    # Fetched for another workspace: nothing was fetched for this one.
+    heads = kind.fetch_pull(TWO, OWN)
+    assert "head" in refused(kind.workspace, review_request(heads, OWN))
+
+
+def test_a_head_other_than_the_fetched_one_is_refused(kind: WorkspaceKind) -> None:
+    heads = kind.fetch_pull(ONE, OWN)
+    other = dataclasses.replace(review_request(heads, OWN), head=heads.merge_base)
+    assert "head" in refused(kind.workspace, other)
+
+
+def test_a_review_s_base_off_the_fetched_base_branch_is_refused(
+    kind: WorkspaceKind,
+) -> None:
+    heads = kind.fetch_pull(ONE, OWN)
+    request = review_request(heads, OWN)
+    # The pull request's own head comes after main, so it is not on main.
+    assert "base" in refused(
+        kind.workspace, dataclasses.replace(request, base=heads.head)
+    )
+
+
+def test_a_review_s_base_by_name_is_refused(kind: WorkspaceKind) -> None:
+    heads = kind.fetch_pull(ONE, OWN)
+    request = review_request(heads, OWN)
+    # A name or a short id could resolve to another commit than the one
+    # the review was fetched with, so only the full commit id is taken.
+    for base in ("main", "refs/heads/main", heads.merge_base[:12]):
+        assert "base" in refused(
+            kind.workspace, dataclasses.replace(request, base=base)
+        )
+
+
+def test_a_code_copy_takes_no_head(workspace: Workspace) -> None:
+    with_head = dataclasses.replace(code_request(), head="a" * 40)
+    assert "head" in refused(workspace, with_head)

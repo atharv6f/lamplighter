@@ -13,6 +13,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from lamplighter.adapters.in_memory.made_up_stage import MadeUpStage
 from lamplighter.ports import (
     LINK_MODE,
     NOTES_FOLDER,
@@ -33,6 +34,7 @@ from lamplighter.ports import (
     is_under,
     name_key,
     protected_paths,
+    review_rules,
     tree_problem,
 )
 
@@ -79,15 +81,19 @@ class InMemoryWorkspace:
         root: Path,
         repos: Mapping[str, MadeUpRepo],
         rules: Mapping[str, TestRules],
+        stage: MadeUpStage | None = None,
     ) -> None:
         """Keep copies under `root`, of the made-up `repos` by their names.
 
         `rules` are each repository's test rules, by its name, as the
-        settings give them, and give a copy its frozen set.
+        settings give them, and give a copy its frozen set. `stage` holds
+        the pull requests a fake remote fetched, the only heads a review's
+        copy is made at.
         """
         self._root = root
         self._repos = repos
         self._rules = rules
+        self._stage = MadeUpStage() if stage is None else stage
         self._records: dict[str, _Record] = {}
         # The ids whose wall is up, each id whose processes were ended, and
         # what the next end gives, so a test can see the ends and make one
@@ -114,10 +120,14 @@ class InMemoryWorkspace:
         repo = self._repos.get(request.repo)
         if repo is None:
             return _invalid(f"No repository is named {request.repo}.")
-        base = self._commit_named(repo, request.base)
-        head = base if request.head is None else self._commit_named(repo, request.head)
-        if base is None or head is None:
-            return _invalid("The base or the head is not a commit of the repository.")
+        if request.mode == "review":
+            commits = self._review_commits(workspace_id, request)
+        else:
+            commits = self._code_commits(repo, request)
+        if isinstance(commits, Failure):
+            return commits
+        base, head = commits
+        rules = self._rules[request.repo]
         folder, scratch = self._folders(workspace_id)
         # A copy a create left unfinished: the new copy would take in what
         # its commands left running.
@@ -144,7 +154,7 @@ class InMemoryWorkspace:
             head_is_own=request.head_is_own,
             frozen=frozen_set(
                 _entries(self._commits[head]),
-                self._rules[request.repo],
+                rules if request.mode == "code" else review_rules(rules),
                 str(folder),
                 str(scratch),
             ),
@@ -282,6 +292,30 @@ class InMemoryWorkspace:
             self._root / "copies" / workspace_id,
             self._root / "scratch" / workspace_id,
         )
+
+    def _code_commits(
+        self, repo: MadeUpRepo, request: WorkspaceRequest
+    ) -> tuple[str, str] | Failure:
+        if request.head is not None:
+            return _invalid("A copy in code mode starts at its base, with no head.")
+        base = self._commit_named(repo, request.base)
+        if base is None:
+            return _invalid("The base is not a commit of the repository.")
+        return base, base
+
+    def _review_commits(
+        self, workspace_id: str, request: WorkspaceRequest
+    ) -> tuple[str, str] | Failure:
+        # Each made-up branch is one commit with no history, so the only
+        # commit of the fetched base branch is its tip, the merge base.
+        fetched = self._stage.pulls.get((request.repo, workspace_id))
+        if fetched is None or request.head != fetched.head:
+            return _invalid("The head is not the pull request's head fetched for it.")
+        if request.base != fetched.merge_base:
+            return _invalid(
+                f"The base {request.base} is not a commit of the fetched base branch."
+            )
+        return fetched.merge_base, fetched.head
 
     def _commit_named(self, repo: MadeUpRepo, name: str | None) -> str | None:
         branch = repo.default_branch if name is None else name

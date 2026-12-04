@@ -312,7 +312,7 @@ from lamplighter.ports.rollout_state import (
     rollout_state,
 )
 from lamplighter.ports.secret_store import NAME_PATTERN, Secret, SecretStore
-from lamplighter.ports.test_rules import RepoEnv, TestRules
+from lamplighter.ports.test_rules import RepoEnv, TestRules, review_rules
 from lamplighter.ports.test_runner import (
     LinesSeen,
     TestEnd,
@@ -411,6 +411,7 @@ __all__ = [
     "verdict_on_tests",
     "check_id_of_tests",
     "summary_counts_failures",
+    "review_rules",
     "rules_hash",
     "lines_not_run",
     "footer_result",

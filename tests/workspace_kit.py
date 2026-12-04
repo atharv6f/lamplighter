@@ -9,6 +9,7 @@ from lamplighter.adapters.in_memory import MadeUpRepo
 from lamplighter.ports import (
     Event,
     Failure,
+    PullHeads,
     Snapshot,
     TestRules,
     WorkspaceHandle,
@@ -32,6 +33,8 @@ SHOP_DISCOUNT = {
     "shop/discount.py": b"def off(price):\n    return price * 0.9\n",
 }
 
+# A fork's change, which only a pull request brings.
+SHOP_FORK = {**SHOP_MAIN, "shop/shipping.py": b"FLAT_FEE = 5\n"}
 # A branch with a conftest.py of its own beside the code.
 SHOP_FIXTURES = {
     **SHOP_MAIN,
@@ -72,6 +75,20 @@ REVIEW_RULES = TestRules(
 
 NOW = "2026-11-29T10:00:00.000Z"
 LATER = "2026-11-29T10:05:00.000Z"
+
+
+def review_request(heads: PullHeads, pull: int) -> WorkspaceRequest:
+    """Ask for a review's copy at a fetched pull request's head, on its merge base."""
+    return WorkspaceRequest(
+        repo="shop",
+        base=heads.merge_base,
+        head=heads.head,
+        mode="review",
+        pull=pull,
+        private=False,
+        head_is_own=heads.head_is_own,
+        job=None,
+    )
 
 
 def code_request(base: str | None = None, job: str | None = None) -> WorkspaceRequest:

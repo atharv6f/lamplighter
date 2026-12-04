@@ -1,34 +1,36 @@
 """Each workspace adapter the contract tests run on, built over the made-up repos."""
 
+import asyncio
 import hashlib
-import os
 import shutil
 import subprocess
+import sys
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from lamplighter.adapters import FakeWallProcesses, SystemClock
+from lamplighter.adapters import FakeSecrets, FakeWallProcesses, SystemClock
+from lamplighter.adapters.git_remote import GitRemote
 from lamplighter.adapters.git_workspace import GitRepo, GitWorkspace
-from lamplighter.adapters.in_memory import InMemoryWorkspace, MadeUpRepo
-from lamplighter.ports import CopyWall, Executor, Failure, Workspace
+from lamplighter.adapters.in_memory import (
+    InMemoryRepoRemote,
+    InMemoryWorkspace,
+    MadeUpPull,
+    MadeUpRepo,
+    MadeUpStage,
+)
+from lamplighter.ports import (
+    CopyWall,
+    Executor,
+    Failure,
+    PullHeads,
+    RepoRemote,
+    Workspace,
+)
+from tests.contract.made_up_git import GIT, MADE_UP, UV
+from tests.contract.remotes import FORK, OWN, made_up_remote
 from tests.direct_executor import DirectExecutor
-from tests.workspace_kit import CODE_RULES
-
-GIT = shutil.which("git") or "/usr/bin/git"
-UV = shutil.which("uv") or "/opt/homebrew/bin/uv"
-# The made-up commits' author and dates, so a source is the same each time.
-MADE_UP = {
-    "GIT_CONFIG_NOSYSTEM": "1",
-    "GIT_CONFIG_GLOBAL": "/dev/null",
-    "GIT_AUTHOR_NAME": "Sam Example",
-    "GIT_AUTHOR_EMAIL": "sam@example.invalid",
-    "GIT_COMMITTER_NAME": "Sam Example",
-    "GIT_COMMITTER_EMAIL": "sam@example.invalid",
-    "GIT_AUTHOR_DATE": "@1764400000 +0000",
-    "GIT_COMMITTER_DATE": "@1764400000 +0000",
-    "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
-}
+from tests.workspace_kit import CODE_RULES, SHOP_FORK
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,6 +42,9 @@ class WorkspaceKind:
     leaves a process behind a copy's wall that no kill ends, and
     `let_end` lets the next kill end it. `leave_unfinished` leaves the
     folder of a copy whose create was killed part way, and gives it.
+    `fetch_pull` fetches the shop's pull request of that number against
+    main for a workspace's id, as a review's start does, with the
+    remote that shares the workspace's stage.
     """
 
     workspace: Workspace
@@ -47,9 +52,23 @@ class WorkspaceKind:
     leave_undying: Callable[[str], None]
     let_end: Callable[[str], None]
     leave_unfinished: Callable[[str], Path]
+    fetch_pull: Callable[[str, int], PullHeads]
 
 
 def _in_memory(root: Path, repos: Mapping[str, MadeUpRepo]) -> WorkspaceKind:
+    # The fork's head is a branch of the made-up shop, so a copy can be
+    # made of it; the remote does not list it.
+    shop = MadeUpRepo({**repos["shop"].branches, "fork-7": SHOP_FORK})
+    repos = {**repos, "shop": shop}
+    pulls = {
+        OWN: MadeUpPull("discount", own=True),
+        FORK: MadeUpPull("fork-7", own=False),
+    }
+    # The remote records what it fetched for each workspace id on the
+    # stage, and the workspace checks a review's commits against it.
+    stage = MadeUpStage()
+    remote = InMemoryRepoRemote(repos, {"shop": pulls}, stage=stage)
+
     def source_hash(name: str) -> str:
         digest = hashlib.sha256()
         for branch, files in sorted(repos[name].branches.items()):
@@ -58,7 +77,7 @@ def _in_memory(root: Path, repos: Mapping[str, MadeUpRepo]) -> WorkspaceKind:
         return digest.hexdigest()
 
     rules = {name: replace(CODE_RULES, repo=name) for name in repos}
-    workspace = InMemoryWorkspace(root, repos, rules)
+    workspace = InMemoryWorkspace(root, repos, rules, stage)
 
     def leave_undying(workspace_id: str) -> None:
         workspace.end_failure = Failure(
@@ -77,9 +96,19 @@ def _in_memory(root: Path, repos: Mapping[str, MadeUpRepo]) -> WorkspaceKind:
         workspace.walls_up.add(workspace_id)
         return folder
 
+    def fetch_pull(workspace_id: str, number: int) -> PullHeads:
+        return fetched(remote, workspace_id, number)
+
     return WorkspaceKind(
-        workspace, source_hash, leave_undying, let_end, leave_unfinished
+        workspace, source_hash, leave_undying, let_end, leave_unfinished, fetch_pull
     )
+
+
+def fetched(remote: RepoRemote, workspace_id: str, number: int) -> PullHeads:
+    """Fetch the shop's pull request `number` against main, or fail the test."""
+    heads = asyncio.run(remote.fetch_pull("shop", number, "main", workspace_id))
+    assert isinstance(heads, PullHeads), heads
+    return heads
 
 
 def made_up_source(folder: Path, repo: MadeUpRepo) -> None:
@@ -147,12 +176,29 @@ def _git_kind(root: Path, repos: Mapping[str, MadeUpRepo]) -> WorkspaceKind:
         (root / "walls" / workspace_id).touch()
         return folder
 
+    def fetch_pull(workspace_id: str, number: int) -> PullHeads:
+        # The remote is made at the first fetch, as few tests need one.
+        origin = root.parent / "remote.git"
+        if not origin.exists():
+            made_up_remote(root.parent / "remote-work", origin)
+        remote = GitRemote(
+            str(root),
+            {"shop": origin.as_uri()},
+            GIT,
+            MADE_UP["PATH"],
+            sys.executable,
+            FakeSecrets({}),
+            lambda _: None,
+        )
+        return fetched(remote, workspace_id, number)
+
     return WorkspaceKind(
         workspace,
         lambda name: tree_hash(sources / name),
         leave_undying,
         let_end,
         leave_unfinished,
+        fetch_pull,
     )
 
 

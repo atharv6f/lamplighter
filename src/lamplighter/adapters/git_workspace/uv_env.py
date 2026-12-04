@@ -99,7 +99,7 @@ async def fill(uv: str, tree: str, cache: str, stamp: str, path: str) -> Failure
 
 
 def made_in(copy: str, tracked: Iterable[str]) -> list[str]:
-    """Give each path on disk in the copy that the base's tree lacks.
+    """Give each path on disk in the copy that the head's tree lacks.
 
     A path inside a new folder is not given: the folder stands for it.
     The copy's own `.git` is the agent's, and never given.

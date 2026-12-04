@@ -9,11 +9,9 @@ from lamplighter.adapters import FakeSecrets
 from lamplighter.adapters.git_remote import GitRemote
 from lamplighter.adapters.in_memory import InMemoryRepoRemote, MadeUpPull, MadeUpRepo
 from lamplighter.ports import RepoRemote
-from tests.contract.workspaces import GIT, MADE_UP
-from tests.workspace_kit import SHOP_DISCOUNT, SHOP_MAIN
+from tests.contract.made_up_git import GIT, MADE_UP
+from tests.workspace_kit import SHOP_DISCOUNT, SHOP_FORK, SHOP_MAIN
 
-# A fork's change, which only a pull request brings.
-SHOP_FORK = {**SHOP_MAIN, "shop/tax.py": b"RATE = 0.2\n"}
 # A pull request from a branch of the shop, and one from a fork.
 OWN, FORK = 4, 7
 # Made up. Over `file://` git asks for no sign-in, so it is never used.
@@ -65,7 +63,10 @@ def made_up_remote(work: Path, remote: Path) -> None:
     """
     work.mkdir(parents=True)
     _run(work, "init", "-q", "-b", "main")
-    _commit(work, SHOP_MAIN, "The main branch")
+    # Another message than the made-up source's main, so the remote's
+    # main is another commit with the same files, as a clone that has
+    # moved on would have.
+    _commit(work, SHOP_MAIN, "The remote's main branch")
     # A fetch from a URL follows annotated tags unless told not to.
     _run(work, "tag", "-a", "-m", "The first release", "v1")
     for branch, files in (("discount", SHOP_DISCOUNT), ("fork-7", SHOP_FORK)):
@@ -77,12 +78,31 @@ def made_up_remote(work: Path, remote: Path) -> None:
     _run(remote, "update-ref", "-d", "refs/heads/fork-7")
 
 
+def remote_with_a_pull(
+    tmp_path: Path, main: Mapping[str, bytes], head: Mapping[str, bytes]
+) -> Path:
+    """Make a bare remote whose pull request 4 is `head`, a branch from `main`.
+
+    Every file is committed, even one a `.gitignore` names, as `git add
+    -f` would.
+    """
+    work, origin = tmp_path / "remote-work", tmp_path / "remote.git"
+    work.mkdir()
+    _run(work, "init", "-q", "-b", "main")
+    _commit(work, main, "The main branch")
+    _run(work, "switch", "-q", "-c", "pull")
+    _commit(work, head, "The pull branch")
+    _run(work, "clone", "-q", "--bare", str(work), str(origin))
+    _run(origin, "update-ref", "refs/pull/4/head", "refs/heads/pull")
+    return origin
+
+
 def _commit(work: Path, files: Mapping[str, bytes], message: str) -> None:
     _run(work, "rm", "-q", "-r", "--ignore-unmatch", ".")
     for path, data in files.items():
         (work / path).parent.mkdir(parents=True, exist_ok=True)
         (work / path).write_bytes(data)
-    _run(work, "add", "-A")
+    _run(work, "add", "-f", "-A")
     _run(work, "commit", "-q", "-m", message)
 
 
