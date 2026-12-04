@@ -30,7 +30,13 @@ from lamplighter.core.prompt_front import Front
 from lamplighter.core.reductions import Reductions, reductions_in_force
 from lamplighter.core.repair_context import RepairShown
 from lamplighter.core.reply import Reply
-from lamplighter.core.reply_shape import as_sent_back, is_empty, is_whole, tool_calls
+from lamplighter.core.reply_shape import (
+    as_sent_back,
+    is_cut,
+    is_empty,
+    is_whole,
+    tool_calls,
+)
 from lamplighter.core.result_fit import fit
 from lamplighter.core.result_share import result_levels
 from lamplighter.core.route_table import NamedModel
@@ -440,11 +446,19 @@ class _Walk:
                 kept = (p for p in message.parts if not isinstance(p, ReasoningPart))
                 message = Message(message.role, tuple(kept))
             self.messages.append(message)
+            if is_cut(reply):
+                # The model is asked again after a cut, so it is told why.
+                self.texts.append(TextPart(harness_texts.CUT_REPLY_NOTE))
             return list(message.parts), True
         if is_empty(reply):
             # The empty reply is never sent back, so its note joins the user
             # message that the empty reply answered.
-            note = TextPart(harness_texts.EMPTY_REPLY_NOTE)
+            text = (
+                harness_texts.CUT_REPLY_NOTE
+                if is_cut(reply)
+                else harness_texts.EMPTY_REPLY_NOTE
+            )
+            note = TextPart(text)
             self.texts.append(note)
             return [note], False
         return [], False

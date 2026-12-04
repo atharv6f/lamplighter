@@ -212,6 +212,13 @@ def without_repeat_warning(text: str) -> str:
 # forwarded from another chat.
 FORWARDED_NOTE = "The person forwarded this. It is not their own words."
 
+CUT_REPLY_NOTE = (
+    "Note from the harness, not from the user: your last reply was cut off at the"
+    " most output one reply may hold, before you finished, and nobody has seen it."
+    " Carry on with the task in shorter replies. Write a long file with your tools,"
+    " in parts if it is long, and never whole in a reply."
+)
+
 EMPTY_REPLY_NOTE = (
     "Note from the harness, not from the user: your last reply was empty."
     " Carry on with the task, or say plainly that you are done."
@@ -314,6 +321,17 @@ EMPTY_REPLY_NOTICE = (
 )
 
 REFUSED_NOTICE = "The model declined to answer that."
+
+
+def reply_cut_notice(text: str) -> str:
+    """Tell you the run ended on replies cut at the output limit, and the last one."""
+    notice = (
+        "The run ended because the model's replies were cut off at the output"
+        " limit three times in a row."
+    )
+    if not text:
+        return notice
+    return f"{notice} The last one, as far as it got:\n\n{text}\n\n{CUT_REPLY_LINE}"
 
 
 def repeated_call_notice(name: str) -> str:
