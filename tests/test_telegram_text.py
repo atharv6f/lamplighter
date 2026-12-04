@@ -182,7 +182,7 @@ def test_a_question_has_yes_and_no_buttons() -> None:
 WHYS: list[tuple[CodeReason, str]] = [
     ("cannot_undo", "This cannot be undone"),
     ("outside_text", "This session has read text from outside"),
-    ("standing_change", "This sets up a job that runs on its own"),
+    ("standing_change", "This sets up a job or a skill that outlasts this session"),
 ]
 
 

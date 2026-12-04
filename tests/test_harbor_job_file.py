@@ -20,7 +20,7 @@ from lamplighter.ports import (
 PATHS = HarborPaths(
     start_script=Path("/made-up/repo/bench/harbor/start.sh"),
     bench=Path("/made-up/bench"),
-    tasks=Path("/made-up/repo/bench/tasks"),
+    checkout=Path("/made-up/repo"),
     compose=Path("/made-up/repo/bench/harbor/no_network.yaml"),
     agent_class="made_up_shim.agent:Agent",
     reference_class="made_up_shim.reference:Reference",
@@ -43,6 +43,7 @@ JOB = Job(
     concurrent_trials=4,
     network=False,
     agent=HARNESS,
+    task_folder="bench/tiers/hard",
 )
 POLICY = {
     "TrialInfraError": {
@@ -63,7 +64,7 @@ def _common(job: Job) -> dict[str, JsonValue]:
         "override_error_policy": POLICY,
         "datasets": [
             {
-                "path": "/made-up/repo/bench/tasks",
+                "path": "/made-up/repo/bench/tiers/hard",
                 "task_names": ["change-one-port", "count-the-lines"],
             }
         ],

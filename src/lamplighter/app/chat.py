@@ -27,6 +27,7 @@ from lamplighter.app.single_instance import lock_store
 from lamplighter.app.socket_client import attach
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.core import (
+    CLAIMS_REF,
     DailyCaps,
     Deps,
     GrantedSet,
@@ -54,7 +55,10 @@ from lamplighter.core import (
     unsupported,
 )
 from lamplighter.ports import (
+    JOBS_CHANNEL,
     BlobStore,
+    Check,
+    CheckRef,
     Clock,
     Command,
     Compensator,
@@ -84,6 +88,11 @@ from lamplighter.ports import (
 _log = logging.getLogger(__name__)
 
 LOCK_HELD = "Another lamplighter process is using this store."
+JOB_RUN_WAITS = (
+    "A job's run waits to start in this session, and only the service starts"
+    " it, with the job's own check and budgets. Start the service with"
+    " lamplighter service start service, then run this chat again."
+)
 UNSETTLED = (
     "Actions whose outcome is not known: {n}."
     " List them with: lamplighter store sessions"
@@ -189,12 +198,16 @@ class Tooling:
 
     `undoer` puts back what the tools did in the work folder, for an undo
     you said yes to. Tools that never undo, such as a test's, leave it out.
+    `check` runs a job's own check on the work folder, for a job's run
+    that the service or a chat on its session carries on. Tools that never
+    run a job's session, such as a trial's, leave it out.
     `connectors` is what the tools hold of your connectors, none by default.
     """
 
     tools: ToolProvider
     executor: Executor
     undoer: Undoer | None = None
+    check: Check | None = None
     connectors: Connectors = Connectors()
 
 
@@ -376,6 +389,9 @@ async def _served(
     waiting = await _waiting_elsewhere(stores, session_id)
     if isinstance(waiting, Failure):
         return _refused(waiting.message, parts)
+    refusal = await _job_run_waits(stores, session_id)
+    if refusal is not None:
+        return _refused(refusal, parts)
     unsettled, others = waiting
     for line in (*config.own.refused, *tooling.connectors.left_out):
         parts.errors.write(line + "\n")
@@ -511,6 +527,9 @@ class ChatConfigs:
             child_tools=ChildToolsMap(
                 session_children(tooling.tools, parts.reader(config))
             ),
+            # A chat on a job's session may carry on the job's run, which is
+            # judged by the job's own check.
+            check=tooling.check,
         )
         spec, too_large = fitted_spec(
             run_spec(config, tooling, parts.code_revision, self._private),
@@ -688,6 +707,22 @@ async def _waiting_elsewhere(
     return unsettled, sorted(waiting - {session_id})
 
 
+async def _job_run_waits(stores: Stores, session_id: str | None) -> str | None:
+    # Why the chat may not start on this session, or None. A chat's spec is
+    # its own, so the run a job's brief started here would be judged by the
+    # claim check under the chat's budgets.
+    if session_id is None:
+        return None
+    pending = await stores.inbox.pending()
+    if isinstance(pending, Failure):
+        return pending.message
+    waits = any(
+        row.inbound.conversation == session_id and row.inbound.channel == JOBS_CHANNEL
+        for row in pending
+    )
+    return JOB_RUN_WAITS if waits else None
+
+
 async def _wall_is_down(config: Config, executor: Executor) -> Failure | None:
     """Run one command, which brings on the wall's self-test, and say if it failed."""
     first = Command(
@@ -738,7 +773,12 @@ def check_schemas(tools: ToolProvider) -> None:
 
 
 def run_spec(
-    config: Config, tooling: Tooling, code_revision: str, private: bool
+    config: Config,
+    tooling: Tooling,
+    code_revision: str,
+    private: bool,
+    check: CheckRef = CLAIMS_REF,
+    max_repairs: int = 0,
 ) -> RunSpec:
     """Build the spec every run of this process keeps, with its two config ids.
 
@@ -750,6 +790,8 @@ def run_spec(
     the runs may use only models whose calls stay on this Mac. The spec is
     a chat's, with the protected paths of the settings: a trial puts its
     own kind and adds its own paths, neither of which is in a config id.
+    `check` is the claim check but for a job's run, which names its own,
+    and `max_repairs` is 0 but for a job's run, which may be repaired.
     """
     run = config.run
     wall = tooling.executor.wall()
@@ -778,6 +820,8 @@ def run_spec(
             browser,
             tooling.connectors.sets,
             tooling.connectors.preloaded,
+            check,
+            max_repairs,
         ),
         portable_config_id=(
             config_record_id(config_record(config))
@@ -812,6 +856,9 @@ def run_spec(
         sub_run_output_cap=config.tools.output_cap_chars,
         connector_sets=tooling.connectors.sets,
         preloaded_sets=tooling.connectors.preloaded,
+        check=check,
+        max_repairs=max_repairs,
+        wake=None,
     )
 
 

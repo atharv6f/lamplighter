@@ -20,6 +20,7 @@ JOB = Job(
     concurrent_trials=2,
     network=False,
     agent=RunnerAgentSpec(kind="runner", name="oracle", model=None, options={}),
+    task_folder="tasks",
 )
 
 
@@ -51,7 +52,7 @@ def bench(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Bench:
     paths = HarborPaths(
         start_script=stand.start_script,
         bench=folder,
-        tasks=tmp_path / "tasks",
+        checkout=tmp_path,
         compose=tmp_path / "no_network.yaml",
         agent_class="made_up.agent:Agent",
         reference_class="made_up.reference:Reference",

@@ -27,11 +27,17 @@ class RunSummary:
     `reason` and `detail` are those of its `run_end`, or None while it has
     not ended. A summary call is a step, and its reply is summed with the
     others. A reply with a token count missing adds nothing to `tokens`.
-    `micro_dollars` is None when a reply had no price. `models_called` are
-    the names of the models it asked, in the order it first asked each.
-    `escalated` says it moved up its ladder on a signal and then asked the
-    model it moved to. `output_fault` is what the adapter's end checks
-    found in its last reply, such as `call_markup`, or None.
+    `micro_dollars` is None when a reply had no price, so a comparison of
+    costs never takes a part for the whole. `least_micro_dollars` is what
+    the replies with a price cost: the least the run spent, which a money
+    stop adds up. A reply with no price may be a call to a local model, or
+    one that failed before it was billed.
+
+    `models_called` are the names of the models it asked, in the order it
+    first asked each. `escalated` says it moved up its ladder on a signal
+    and then asked the model it moved to. `output_fault` is what the
+    adapter's end checks found in its last reply, such as `call_markup`,
+    or None.
     """
 
     run_id: str
@@ -41,6 +47,7 @@ class RunSummary:
     tool_calls: int
     tokens: TokenCounts
     micro_dollars: int | None
+    least_micro_dollars: int
     models_called: tuple[str, ...]
     escalated: bool
     output_fault: str | None
@@ -62,8 +69,7 @@ def run_summary(events: Iterable[Event]) -> RunSummary | None:
 
 
 def _summed(run_id: str, events: list[Event]) -> RunSummary:
-    steps = tool_calls = uncached = read = written = output = cost = 0
-    priced = True
+    steps = tool_calls = uncached = read = written = output = 0
     reason: str | None = None
     detail: str | None = None
     for event in events:
@@ -81,9 +87,12 @@ def _summed(run_id: str, events: list[Event]) -> RunSummary:
                 read += counts.read
                 written += counts.written
                 output += counts.output
-            replied = saved_cost(event.payload)
-            priced = priced and replied is not None
-            cost += replied or 0
+    costs = [
+        saved_cost(event.payload)
+        for event in events
+        if event.type in (MODEL_RESPONSE, COMPACTION)
+    ]
+    known = [cost for cost in costs if cost is not None]
     return RunSummary(
         run_id=run_id,
         reason=reason,
@@ -91,7 +100,8 @@ def _summed(run_id: str, events: list[Event]) -> RunSummary:
         steps=steps,
         tool_calls=tool_calls,
         tokens=TokenCounts(uncached, read, written, output),
-        micro_dollars=cost if priced else None,
+        micro_dollars=sum(known) if len(known) == len(costs) else None,
+        least_micro_dollars=sum(known),
         models_called=_models_called(events),
         escalated=_escalated(events),
         output_fault=_output_fault(events),

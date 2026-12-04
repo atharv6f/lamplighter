@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from lamplighter.core import harness_texts
+from lamplighter.core.attempts_report import attempts_report
 from lamplighter.core.check_step import not_run_verdict, verdict_payload
 from lamplighter.core.effect_step import close_unstarted
 from lamplighter.core.event_types import (
@@ -17,7 +18,7 @@ from lamplighter.core.event_types import (
 from lamplighter.core.footer_undo import undo_lines
 from lamplighter.core.next_move import EndRun
 from lamplighter.core.reply_footer import with_footer
-from lamplighter.core.run_changes import changes_of_run
+from lamplighter.core.run_changes import changes_of_chain
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import in_run, open_run_id
 from lamplighter.core.run_spec import RunSpec
@@ -95,11 +96,12 @@ async def end_run(
     if verdict is None:
         if move.reason == "done":
             raise ValueError("a run ends done only after its check")
-        verdict = not_run_verdict(move.reason, move.detail)
-        batch.append(in_run(view, at, CHECK_VERDICT, verdict_payload(verdict)))
+        verdict = not_run_verdict(view.check, move.reason, move.detail)
+        payload = verdict_payload(verdict, view.attempt)
+        batch.append(in_run(view, at, CHECK_VERDICT, payload))
     # Read after the unstarted rows are closed, so the footer sees them as
     # they now stand.
-    text = await _footed(session_id, view, move.text, verdict, deps)
+    text = await _footed(session_id, view, move, verdict, deps)
     if isinstance(text, Failure):
         return text
     ready = {
@@ -107,6 +109,12 @@ async def end_run(
         "kind": move.kind,
         "run_reason": move.reason,
         "run_detail": move.detail,
+        "held": move.held,
+        "repair": move.repair,
+        # A reply a repair follows keeps its own text apart from the
+        # footer and any report, for that repair to be told it and, when
+        # held, for the report of a later repair to bring back.
+        "own_text": move.text if move.repair else None,
     }
     batch.append(in_run(view, at, REPLY_READY, ready))
     saved = await deps.log.append(session_id, batch, view.last_seq)
@@ -114,13 +122,19 @@ async def end_run(
 
 
 async def _footed(
-    session_id: str, view: RunView, text: str, verdict: CheckVerdict, deps: Deps
+    session_id: str, view: RunView, move: EndRun, verdict: CheckVerdict, deps: Deps
 ) -> str | Failure:
+    # A repair's reply reports the attempts before it, whatever its end,
+    # and its footer covers what every attempt of the chain changed.
     effects = await deps.ledger.effects_of(session_id)
     if isinstance(effects, Failure):
         return effects
     undo = await undo_lines(session_id, view, effects, deps.undoer)
-    return with_footer(text, verdict, changes_of_run(view, effects), undo)
+    text = move.text
+    if view.earlier:
+        report = attempts_report(view.earlier, effects, move.reason == "done")
+        text = f"{text}\n\n{report}"
+    return with_footer(text, verdict, changes_of_chain(view, effects), undo)
 
 
 async def close_run(
@@ -138,14 +152,15 @@ async def close_run(
     is in no outbox. Each write is a no-op when it is made a second time.
     A sub-run's child enqueues nothing: its reply is its parent's report.
     A rehearsal's reply goes to no outbox: it is in its log, as every
-    reply is, and nobody is sent it.
+    reply is, and nobody is sent it. A held reply is not enqueued either:
+    it stays in the log, and the repair that follows it answers instead.
     """
     run_id = open_run_id(view)
     for stop in stops:
         marked = await deps.inbox.mark_routed(stop.inbox_id, session_id, ending.seq)
         if isinstance(marked, Failure):
             return marked
-    if view.parent_session is None and spec.kind != "shadow":
+    if view.parent_session is None and not ending.held and spec.kind != "shadow":
         queued = await _enqueue_ending(session_id, view, ending, deps)
         if queued is not None:
             return queued

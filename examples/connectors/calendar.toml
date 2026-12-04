@@ -1,0 +1,67 @@
+# Google Calendar, through Google's own MCP server. Copy this file to
+# ~/.config/lamplighter/connectors/calendar.toml, then follow the README's
+# steps for Calendar: review it, and sign in with your own OAuth client.
+v = 1
+
+[server]
+transport = "http"
+# The address for a client that cannot show a form: it leaves out every
+# tool that would need one, `delete_event` among them.
+url = "https://calendarmcp.googleapis.com/mcp/v1self"
+
+[server.sign_in]
+kind = "oauth"
+issuer = "https://accounts.google.com"
+authorization_endpoint = "https://accounts.google.com/o/oauth2/v2/auth"
+token_endpoint = "https://oauth2.googleapis.com/token"
+revocation_endpoint = "https://oauth2.googleapis.com/revoke"
+resource = "https://calendarmcp.googleapis.com/mcp/v1self"
+scopes = [
+  "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
+  "https://www.googleapis.com/auth/calendar.events.freebusy",
+  "https://www.googleapis.com/auth/calendar.events",
+]
+client = "typed"
+client_secret = true
+redirect_port = 0
+# Google gives a refresh token only for offline access, and asks again so
+# a second sign-in gets one too.
+extra_authorization = { access_type = "offline", prompt = "consent" }
+
+[[set]]
+name = "calendar"
+about = "Read your calendar, and add events that invite nobody."
+
+[[tool]]
+name = "list_calendars"
+class = "read"
+seen_by_others = false
+
+[[tool]]
+name = "list_events"
+class = "read"
+seen_by_others = false
+
+[[tool]]
+name = "get_event"
+class = "read"
+seen_by_others = false
+
+[[tool]]
+name = "suggest_time"
+class = "read"
+seen_by_others = false
+
+# Every Calendar write emails the attendees by default, so this row can
+# invite nobody and sends no email. Its event is private, of the plain
+# kind, with no meeting link: an out-of-office or working-location event
+# is shown to others, and an out-of-office one may decline meetings. The
+# server has no delete here, so an event it adds is not undone: you
+# delete it in Calendar.
+[[tool]]
+name = "add_event"
+server_tool = "create_event"
+class = "irreversible"
+seen_by_others = false
+drop = ["attendees", "attendeeEmails", "guestPermissions", "addGoogleMeetUrl", "googleMeetUrl"]
+fixed = { calendarId = "primary", notificationLevel = "NONE", visibility = "private", eventType = "DEFAULT" }

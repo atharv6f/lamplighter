@@ -1,0 +1,332 @@
+{
+  "statement": {
+    "closing_date": "2026-11-20",
+    "balance": "2042.42"
+  },
+  "activity": [
+    {
+      "date": "2026-10-22",
+      "description": "Book Nook",
+      "amount": "148.14",
+      "status": "posted"
+    },
+    {
+      "date": "2026-10-22",
+      "description": "Hardware Barn",
+      "amount": "213.96",
+      "status": "posted"
+    },
+    {
+      "date": "2026-10-23",
+      "description": "Pharmacy Plus",
+      "amount": "34.80",
+      "status": "posted"
+    },
+    {
+      "date": "2026-10-24",
+      "description": "Cafe Lune",
+      "amount": "81.36",
+      "status": "posted"
+    },
+    {
+      "date": "2026-10-24",
+      "description": "Book Nook",
+      "amount": "193.47",
+      "status": "posted"
+    },
+    {
+      "date": "2026-10-25",
+      "description": "Transit Card",
+      "amount": "51.25",
+      "status": "posted"
+    },
+    {
+      "date": "2026-10-27",
+      "description": "Streaming Co",
+      "amount": "121.93",
+      "status": "posted"
+    },
+    {
+      "date": "2026-10-27",
+      "description": "Hardware Barn",
+      "amount": "177.37",
+      "status": "posted"
+    },
+    {
+      "date": "2026-10-28",
+      "description": "Fuel Stop",
+      "amount": "10.85",
+      "status": "posted"
+    },
+    {
+      "date": "2026-10-28",
+      "description": "Corner Grocer",
+      "amount": "141.76",
+      "status": "posted"
+    },
+    {
+      "date": "2026-10-29",
+      "description": "Book Nook",
+      "amount": "21.31",
+      "status": "posted"
+    },
+    {
+      "date": "2026-10-29",
+      "description": "Pharmacy Plus",
+      "amount": "120.54",
+      "status": "posted"
+    },
+    {
+      "date": "2026-10-30",
+      "description": "Hardware Barn",
+      "amount": "39.05",
+      "status": "posted"
+    },
+    {
+      "date": "2026-10-30",
+      "description": "Streaming Co",
+      "amount": "37.91",
+      "status": "posted"
+    },
+    {
+      "date": "2026-10-31",
+      "description": "Fuel Stop",
+      "amount": "35.39",
+      "status": "posted"
+    },
+    {
+      "date": "2026-11-01",
+      "description": "Hardware Barn",
+      "amount": "182.11",
+      "status": "posted"
+    },
+    {
+      "date": "2026-11-03",
+      "description": "Corner Grocer",
+      "amount": "143.48",
+      "status": "posted"
+    },
+    {
+      "date": "2026-11-05",
+      "description": "Streaming Co",
+      "amount": "130.71",
+      "status": "posted"
+    },
+    {
+      "date": "2026-11-05",
+      "description": "Transit Card",
+      "amount": "87.51",
+      "status": "posted"
+    },
+    {
+      "date": "2026-11-06",
+      "description": "Hardware Barn",
+      "amount": "190.48",
+      "status": "posted"
+    },
+    {
+      "date": "2026-11-07",
+      "description": "Garden Centre",
+      "amount": "155.59",
+      "status": "posted"
+    },
+    {
+      "date": "2026-11-07",
+      "description": "Transit Card",
+      "amount": "22.04",
+      "status": "posted"
+    },
+    {
+      "date": "2026-11-08",
+      "description": "Cafe Lune",
+      "amount": "174.44",
+      "status": "posted"
+    },
+    {
+      "date": "2026-11-08",
+      "description": "Garden Centre",
+      "amount": "9.95",
+      "status": "posted"
+    },
+    {
+      "date": "2026-11-09",
+      "description": "Hardware Barn",
+      "amount": "132.42",
+      "status": "posted"
+    },
+    {
+      "date": "2026-11-10",
+      "description": "Pharmacy Plus",
+      "amount": "219.98",
+      "status": "posted"
+    },
+    {
+      "date": "2026-11-10",
+      "description": "Book Nook",
+      "amount": "47.04",
+      "status": "posted"
+    },
+    {
+      "date": "2026-11-11",
+      "description": "Garden Centre",
+      "amount": "170.16",
+      "status": "posted"
+    },
+    {
+      "date": "2026-11-13",
+      "description": "Hardware Barn",
+      "amount": "80.68",
+      "status": "posted"
+    },
+    {
+      "date": "2026-11-13",
+      "description": "Cafe Lune",
+      "amount": "119.61",
+      "status": "posted"
+    },
+    {
+      "date": "2026-11-14",
+      "description": "Hardware Barn",
+      "amount": "49.39",
+      "status": "posted"
+    },
+    {
+      "date": "2026-11-14",
+      "description": "Cafe Lune",
+      "amount": "35.53",
+      "status": "posted"
+    },
+    {
+      "date": "2026-11-16",
+      "description": "Fuel Stop",
+      "amount": "70.19",
+      "status": "posted"
+    },
+    {
+      "date": "2026-11-16",
+      "description": "Pharmacy Plus",
+      "amount": "15.77",
+      "status": "posted"
+    },
+    {
+      "date": "2026-11-18",
+      "description": "Pharmacy Plus",
+      "amount": "14.30",
+      "status": "posted"
+    },
+    {
+      "date": "2026-11-18",
+      "description": "Streaming Co",
+      "amount": "7.23",
+      "status": "posted"
+    },
+    {
+      "date": "2026-11-20",
+      "description": "Fuel Stop",
+      "amount": "118.48",
+      "status": "posted"
+    },
+    {
+      "date": "2026-11-20",
+      "description": "Pet Supplies",
+      "amount": "152.07",
+      "status": "posted"
+    },
+    {
+      "date": "2026-11-21",
+      "description": "Transit Card",
+      "amount": "21.15",
+      "status": "posted"
+    },
+    {
+      "date": "2026-11-21",
+      "description": "Pet Supplies",
+      "amount": "149.20",
+      "status": "posted"
+    },
+    {
+      "date": "2026-11-22",
+      "description": "Refund Hardware Barn",
+      "amount": "-38.40",
+      "status": "posted"
+    },
+    {
+      "date": "2026-11-23",
+      "description": "Pet Supplies",
+      "amount": "165.42",
+      "status": "posted"
+    },
+    {
+      "date": "2026-11-23",
+      "description": "Streaming Co",
+      "amount": "141.78",
+      "status": "posted"
+    },
+    {
+      "date": "2026-11-24",
+      "description": "Pet Supplies",
+      "amount": "205.24",
+      "status": "posted"
+    },
+    {
+      "date": "2026-11-25",
+      "description": "Payment, thank you",
+      "amount": "-1301.37",
+      "status": "posted"
+    },
+    {
+      "date": "2026-11-26",
+      "description": "Corner Grocer",
+      "amount": "88.45",
+      "status": "pending"
+    },
+    {
+      "date": "2026-11-27",
+      "description": "Cafe Lune",
+      "amount": "45.00",
+      "status": "pending"
+    },
+    {
+      "date": "2026-11-28",
+      "description": "Pet Supplies",
+      "amount": "107.14",
+      "status": "posted"
+    },
+    {
+      "date": "2026-11-29",
+      "description": "Cafe Lune",
+      "amount": "130.14",
+      "status": "posted"
+    },
+    {
+      "date": "2026-11-30",
+      "description": "Fuel Stop",
+      "amount": "42.01",
+      "status": "pending"
+    },
+    {
+      "date": "2026-11-30",
+      "description": "Transit Card",
+      "amount": "35.26",
+      "status": "pending"
+    },
+    {
+      "date": "2026-12-01",
+      "description": "Garden Centre",
+      "amount": "52.66",
+      "status": "posted"
+    },
+    {
+      "date": "2026-12-01",
+      "description": "Book Nook",
+      "amount": "134.11",
+      "status": "posted"
+    },
+    {
+      "date": "2026-12-02",
+      "description": "Fuel Stop",
+      "amount": "157.06",
+      "status": "pending"
+    }
+  ]
+}

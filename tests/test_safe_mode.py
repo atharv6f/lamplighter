@@ -1,12 +1,16 @@
 """The count of recent starts, and when it puts the service in safe mode."""
 
 import asyncio
+import dataclasses
+import json
 import stat
+from collections.abc import Mapping
 from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
 
+from lamplighter.adapters.socket_terminal import SOCKET_FILE, VERSION
 from lamplighter.adapters.sqlite import SqliteInbox, open_database
 from lamplighter.app.heartbeat_file import HEARTBEAT_FILE, last_alive, write_heartbeat
 from lamplighter.app.safe_mode import (
@@ -17,8 +21,10 @@ from lamplighter.app.safe_mode import (
     count_start,
     is_safe,
     kept_starts,
+    safe_notice,
 )
 from lamplighter.app.service import run_service
+from lamplighter.app.terminal_link import other_version
 from lamplighter.app.ticker import SETTLED_S, TICK_S
 from lamplighter.core import SAFE_LINE
 from lamplighter.ports import Failure, InboxEntry, utc_text
@@ -213,3 +219,65 @@ async def pending(made: Served) -> tuple[InboxEntry, ...]:
         connection.close()
     assert not isinstance(rows, Failure)
     return rows
+
+
+def test_the_trial_s_safe_mode_says_how_to_resume_the_trial() -> None:
+    assert (
+        safe_notice("main")
+        == SAFE_NOTICE
+        == (
+            "The service crashed again and again, so it is in safe mode. It runs"
+            " nothing until you type lamplighter service resume on the Mac. Its log"
+            " is ~/Library/Logs/Lamplighter/service.log."
+        )
+    )
+    assert safe_notice("trial") == (
+        "The service crashed again and again, so it is in safe mode. It runs"
+        " nothing until you type lamplighter --config"
+        " ~/lamplighter-service/trial.toml service resume on the Mac. Its log"
+        " is ~/Library/Logs/Lamplighter/trial/service.log."
+    )
+
+
+def test_the_trial_in_safe_mode_sends_the_trial_s_notice(short_tmp: Path) -> None:
+    made = safe_start(short_tmp)
+    service = dataclasses.replace(made.config.service, instance="trial")
+    config = dataclasses.replace(made.config, service=service)
+    notice = safe_notice("trial")
+
+    hello = {"v": VERSION, "type": "hello", "session": None, "private": False}
+    old = {"v": 0, "type": "status"}
+    answered: list[object] = []
+
+    async def scene() -> int:
+        running = asyncio.ensure_future(run_service(config, made.parts))
+        await until(lambda: notice in made.api.sent_texts(), "say safe mode")
+        made.api.message("Hello.")
+        await until_in_time(
+            lambda: made.api.sent_texts().count(notice) == 2,
+            made.clock,
+            "answer the message",
+        )
+        for frame in (hello, old):
+            answered.append(await _answer(made.folder / SOCKET_FILE, frame))
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scene()) == 0
+    assert SAFE_NOTICE not in made.api.sent_texts()
+    assert answered == [
+        {"type": "refused", "text": notice},
+        {"type": "refused", "text": other_version("trial")},
+    ]
+
+
+async def _answer(path: Path, frame: Mapping[str, object]) -> object:
+    # One frame to the service's socket, and its first answer.
+    reader, writer = await asyncio.open_unix_connection(path)
+    try:
+        writer.write(json.dumps(frame).encode() + b"\n")
+        await writer.drain()
+        return json.loads(await reader.readuntil(b"\n"))
+    finally:
+        writer.close()
+        await writer.wait_closed()

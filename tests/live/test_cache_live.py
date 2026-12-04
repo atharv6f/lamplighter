@@ -2,7 +2,7 @@
 
 The default test run leaves these out. Run each by hand:
 
-    uv run pytest -m live -s tests/live/test_cache_live.py::NAME
+    uv run --env-file .env pytest -m live -s tests/live/test_cache_live.py::NAME
 
 Each runs the real loop in memory on the settings' frontier model, with a
 made-up front and a made-up tool that reads pages of made-up text. A
@@ -12,30 +12,48 @@ rate. The real model takes over at the first reduction, or when the
 script runs out, and answers every summary call. Once the reduction a
 test is about is saved, the tool says there are no more pages, so the run
 ends soon after it. Each test prints what it measured and what its calls
-cost, and every run stops at its own money limit.
+cost, and every run stops at its own money limit. A call the API's safety
+check refuses fails the test, with the place it was saved.
 
 - `test_three_steps`: three runs of one step each. The second and third
   replies must read at least the front from the cache. About 3 cents.
 - `test_after_a_trim` and `test_after_a_compaction`: a limit of 12,000
   tokens, and a step right after the reduction, in a tool loop whose
   newest reply lost its reasoning to it. Both must be accepted and whole.
-  About 10 to 45 cents each, by how many steps the real model takes to
-  reach the limit, and never more than 60 cents. The real estimate counts
-  most text high, so the history must grow past the real count first.
+  Two short scripted steps, then the real model reads pages. For the
+  trim, pages of 4,000 characters grow the history to the limit, in
+  about 4 steps and 15 cents. The real estimate counts most text high,
+  so the history must grow past the real count first. For the summary,
+  the step after the first live reply that reasons is answered as the
+  API answers a prompt over its limit, so the loop sums up at once and
+  makes the step again: about 4 live calls and 10 cents. Each stops at
+  $1.
 - `test_compaction`: a made-up history of about 60,000 tokens is summed
-  up. The summary must be whole and under its cap, and the next step must
-  read the front from the cache. About 30 to 50 cents.
+  up. The summary must be whole and the request after it must fit, and
+  the next step must read the front from the cache. Its words against
+  the words asked for are printed, not checked. About 30 to 50 cents.
+
+A long scripted reply is kept out of every history the real model reads
+before a summary: five of 3,000 characters were refused by the API's
+check for reasoning written out as text, though two of 200 were not.
+
+A cache read is measured by the hints, not by a count of the front: no
+hint comes before the end of the system text, so any read of the cache
+reads the whole front. A count of the front alone takes
+in some of the API's own wrapping, which the cache does not count.
 """
 
 import asyncio
 import dataclasses
 import random
-from collections.abc import AsyncGenerator, Sequence
+import re
+from collections.abc import AsyncGenerator, Callable, Sequence
 from pathlib import Path
 
 import pytest
 
 from lamplighter.adapters import (
+    ScriptedBreak,
     ScriptedModel,
     ScriptedReply,
     ScriptedTool,
@@ -49,24 +67,25 @@ from lamplighter.core.event_types import (
     COMPACTION,
     CONTEXT_TOO_LARGE,
     CONTEXT_TRIMMED,
+    MODEL_REQUEST,
     MODEL_RESPONSE,
 )
 from lamplighter.core.reductions import summary_of
 from lamplighter.core.reply import Reply
-from lamplighter.core.reply_shape import is_whole
+from lamplighter.core.reply_shape import is_whole, tool_calls
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.ports import (
     ErrorEvent,
     Event,
     Failure,
     JsonObject,
-    Message,
     ModelClient,
     ModelEvent,
     ModelProfile,
     ModelRequest,
     ReasoningPart,
     Secret,
+    StopEvent,
     TextPart,
     ToolCallPart,
     ToolResult,
@@ -87,11 +106,17 @@ FRONT_TEXT = "You read made-up reports for a made-up office.\n" + "\n".join(
     f"Rule {n}: when a report has {n} pages, say so before reading page {n}."
     for n in range(1, 61)
 )
+# The ask names work to do, the main lines of each page and a sum of its
+# numbers, and never asks the model to write out how it thinks: the API's
+# safety check refuses a request that reads as asking for its reasoning in
+# the reply's text. The sum is there so the model has something to think
+# about, and a reply before a reduction has reasoning to lose.
 ASK = (
     "Read the pages of the made-up report with read_page, page 1 first, one"
-    " page per reply, until it says there are no more pages. Before each call,"
-    " think about what the page before it said. Then tell me in one line how"
-    " many pages you read."
+    " page per reply, until it says there are no more pages. In each reply,"
+    " copy out the main lines of the page before, then read the next one."
+    " At the end, tell me in one line how many pages you read and the sum"
+    " of all the numbers on them."
 )
 READ_PAGE = ToolSpec(
     "read_page",
@@ -102,42 +127,34 @@ READ_PAGE = ToolSpec(
         "required": ["page"],
     },
 )
+# Each page names how many there are, so the model reads on rather than
+# deciding the report has ended.
+PAGES = 60
 NO_MORE = "There are no more pages. Answer now."
 REDUCTIONS = (CONTEXT_TRIMMED, COMPACTION)
 # Replies of the scripted model report no input counts, so they are never
 # an anchor and the estimate reads them at the fixed rate.
 NOT_COUNTED = Usage(None, None, None, 5)
-# Made-up words of two or three syllables, which a tokenizer splits more
-# finely than common words, so the real count is nearer the estimate.
-SYLLABLES = [
-    "ka",
-    "ve",
-    "ri",
-    "to",
-    "mu",
-    "sel",
-    "dra",
-    "pon",
-    "wix",
-    "tal",
-    "gor",
-    "nev",
-    "lim",
-    "baz",
-    "ush",
-    "ore",
-]
+# The made-up report is plain English sentences about a made-up office,
+# like the text a real session holds.
+TEAMS = ["The north office", "The audit team", "The front desk", "The night shift"]
+DID = ["filed", "checked", "stamped", "sorted", "counted", "sent back"]
+THINGS = ["forms", "invoices", "folders", "receipts", "memos", "ledgers"]
+WHEN = ["before noon", "on Tuesday", "for the third quarter", "after the review"]
 
 
 def prose(seed: int, size: int) -> str:
     rng = random.Random(seed)
-    words: list[str] = []
+    sentences: list[str] = []
     length = 0
     while length < size:
-        word = "".join(rng.choice(SYLLABLES) for _ in range(rng.randint(2, 3)))
-        words.append(word)
-        length += len(word) + 1
-    return " ".join(words)[:size]
+        sentence = (
+            f"{rng.choice(TEAMS)} {rng.choice(DID)} {rng.randint(2, 999)}"
+            f" {rng.choice(THINGS)} {rng.choice(WHEN)}."
+        )
+        sentences.append(sentence)
+        length += len(sentence) + 1
+    return " ".join(sentences)[:size]
 
 
 def is_summary(request: ModelRequest) -> bool:
@@ -150,7 +167,7 @@ def seed_steps(count: int, notes: int) -> list[ScriptedReply]:
     return [
         ScriptedReply(
             (
-                TextPart(f"Notes on page {page - 1}: " + prose(-page, notes)),
+                TextPart(f"Main lines of page {page - 1}: " + prose(-page, notes)),
                 ToolCallPart(f"seed_{page}", "read_page", {"page": page}),
             ),
             "tool_calls",
@@ -223,8 +240,60 @@ class Played:
             return ToolResult(text=NO_MORE, is_error=False, effect="none")
         page = arguments.get("page")
         number = page if isinstance(page, int) else 0
-        text = f"Page {number}: " + prose(number, self._page_size)
+        text = f"Page {number} of {PAGES}: " + prose(number, self._page_size)
         return ToolResult(text=text, is_error=False, effect="none")
+
+
+# The API's answer to a prompt over its limit, played by the test.
+TOO_LARGE = Failure(
+    kind="too_large", effect="none", message="The prompt is too long.", source="test"
+)
+# Live replies with no reasoning before a forced test stops reading: every
+# first live step so far had some.
+MOST_TRIES = 4
+
+
+class RefusedOnce(Played):
+    """A session whose step after the first live tool call that reasons is too large.
+
+    The loop answers that failure with a summary and the same step again,
+    as it would for a real prompt over the API's limit, so the reply that
+    reasoned loses its reasoning to the summary. Only a whole reply that
+    calls a tool counts, since only that one is kept for the step after.
+    The tool says there are no more pages after the summary, or once
+    `MOST_TRIES` live calls have been made with none that counts.
+    """
+
+    def __init__(self, live: ModelClient) -> None:
+        super().__init__(live, seed_steps(2, 200), 2_000, COMPACTION)
+        self.reasoned: Reply | None = None
+        self.again: ModelRequest | None = None
+
+    async def stream(self, request: ModelRequest) -> AsyncGenerator[ModelEvent]:
+        found = replies(await self.events())
+        newest = found[-1][1] if found else None
+        if self.reasoned is None and newest is not None and reasons_to_call(newest):
+            self.reasoned = newest
+            refused = ScriptedBreak((), TOO_LARGE)
+            played = ScriptedModel(self.profile, [refused], random.Random(0))
+            async for event in played.stream(request):
+                yield event
+            return
+        later = self.reasoned is not None and self.again is None
+        if later and not is_summary(request):
+            self.again = request
+        async for event in super().stream(request):
+            yield event
+
+    async def _read_page(self, arguments: JsonObject) -> ToolResult:
+        if self.reasoned is None and self.live_calls >= MOST_TRIES:
+            return ToolResult(text=NO_MORE, is_error=False, effect="none")
+        return await super()._read_page(arguments)
+
+
+def reasons_to_call(reply: Reply) -> bool:
+    reasoned = any(isinstance(part, ReasoningPart) for part in reply.message.parts)
+    return reasoned and is_whole(reply) and bool(tool_calls(reply))
 
 
 @pytest.fixture
@@ -258,21 +327,9 @@ def replies(events: Sequence[Event]) -> list[tuple[Event, Reply]]:
     ]
 
 
-async def front_tokens(client: ModelClient) -> int:
-    """Count the front alone: a request with it, less the same request without it."""
-    asked = ModelRequest(
-        system=(FRONT_TEXT,),
-        messages=(Message("user", (TextPart("Hi."),)),),
-        tools=(READ_PAGE,),
-        max_output=100,
-        cache_hints=(),
-        deadline_ms=60_000,
-        retries=2,
-    )
-    whole = await client.count_tokens(asked)
-    without = await client.count_tokens(dataclasses.replace(asked, system=(), tools=()))
-    assert isinstance(whole, int) and isinstance(without, int), (whole, without)
-    return whole - without
+def reads_the_front(read: int | None) -> bool:
+    """Say whether a cache read took in the front, as the docstring explains."""
+    return isinstance(read, int) and read > 0
 
 
 def show(events: Sequence[Event], played: Played) -> None:
@@ -290,6 +347,19 @@ def show(events: Sequence[Event], played: Played) -> None:
     print(
         f"reductions {kinds}, live calls {played.live_calls}, cost ${total / 1e6:.4f}"
     )
+
+
+def no_refusal(events: Sequence[Event]) -> None:
+    """Fail plainly when the API's safety check refused a call, whatever the test."""
+    for event in events:
+        if event.type not in (MODEL_RESPONSE, COMPACTION):
+            continue
+        end = from_stored(Reply, event.payload).end
+        if isinstance(end, StopEvent) and end.reason == "refused":
+            pytest.fail(
+                f"the model refused the call saved at seq {event.seq}:"
+                f" {end.provider_reason}"
+            )
 
 
 def around(events: Sequence[Event], kind: str) -> tuple[Reply, Reply]:
@@ -311,16 +381,39 @@ def check_accepted(reply: Reply) -> None:
     assert is_whole(reply), reply
 
 
-def check_summary(events: Sequence[Event], played: Played) -> Event:
-    """Check the first compaction holds a summary that stopped under its cap."""
+def check_summary(events: Sequence[Event], played: Played, limit: int) -> Event:
+    """Check the first compaction holds a summary the next request fits under.
+
+    The length is asked for in words, not cut, so a model may write past
+    it. The words against the ask are printed as a measurement. The test
+    holds the summary to what the plan relies on: it is whole, it ended
+    under the call's allowance, and the request built on it fits under the
+    limit with no further reduction.
+    """
     summary = next((event for event in events if event.type == COMPACTION), None)
     assert summary is not None, "inconclusive: the run saved no compaction"
     reply = from_stored(Reply, summary.payload)
     asked = played.summary_asks[0]
     output = reply.usage.output if reply.usage else None
     print(f"summary: cap {asked.max_output}, output {output}, end {reply.end}")
-    assert summary_of(reply) is not None, reply
+    text = summary_of(reply)
+    assert text is not None, reply
     assert isinstance(output, int) and output <= asked.max_output
+    length = asked.messages[-1].parts[-2]
+    assert isinstance(length, TextPart), length
+    found = re.search(r"under (\d+) words", length.text)
+    assert found is not None, length.text
+    words, wanted = len(text.split()), int(found.group(1))
+    size = len(text.encode("utf-8"))
+    print(f"summary words {words}, asked under {wanted} ({words / wanted:.2f}x)")
+    print(f"summary bytes {size}, {size / words:.1f} a word")
+    later = [event for event in events if event.seq > summary.seq]
+    built = next((event for event in later if event.type == MODEL_REQUEST), None)
+    assert built is not None, "no request after the summary"
+    estimate = built.payload.get("estimate")
+    print(f"the request after the summary: estimate {estimate}, limit {limit}")
+    assert isinstance(estimate, int) and estimate <= limit, (estimate, limit)
+    assert all(event.seq > built.seq for event in later if event.type in REDUCTIONS)
     return summary
 
 
@@ -331,7 +424,7 @@ def reasoning_lost(reply: Reply) -> int:
 
 
 def test_three_steps(config: Config, anthropic_key: Secret) -> None:
-    async def measured() -> tuple[tuple[Event, ...], int, Played]:
+    async def measured() -> tuple[tuple[Event, ...], Played]:
         models = build_models(config, anthropic_key, SystemClock())
         try:
             live = models.clients[config.default_model().name]
@@ -339,46 +432,45 @@ def test_three_steps(config: Config, anthropic_key: Secret) -> None:
             spec = spec_for(config, config.context.max_prompt_tokens, 5, 200_000)
             for number, word in enumerate(("one", "two", "three")):
                 await played.run(spec, f"Say {word}. Use no tool.", f"m{number}")
-            return await played.events(), await front_tokens(live), played
-        finally:
-            await models.close()
-
-    events, front, played = asyncio.run(measured())
-    show(events, played)
-    read = [
-        reply.usage.cache_read if reply.usage else None for _, reply in replies(events)
-    ]
-    print(f"front {front} tokens, cache reads {read}")
-    assert len(read) == 3
-    assert all(isinstance(n, int) and n >= front for n in read[1:]), (front, read)
-
-
-def at_twelve_thousand(
-    config: Config,
-    anthropic_key: Secret,
-    seed: list[ScriptedReply],
-    page: int,
-    stop_on: str,
-) -> tuple[tuple[Event, ...], Played]:
-    async def measured() -> tuple[tuple[Event, ...], Played]:
-        models = build_models(config, anthropic_key, SystemClock())
-        try:
-            live = models.clients[config.default_model().name]
-            played = Played(live, seed, page, stop_on)
-            await played.run(spec_for(config, 12_000, 40, 600_000), ASK, "m1")
             return await played.events(), played
         finally:
             await models.close()
 
     events, played = asyncio.run(measured())
     show(events, played)
+    no_refusal(events)
+    read = [
+        reply.usage.cache_read if reply.usage else None for _, reply in replies(events)
+    ]
+    print(f"cache reads {read}")
+    assert len(read) == 3
+    assert all(reads_the_front(n) for n in read[1:]), read
+
+
+def at_twelve_thousand[P: Played](
+    config: Config, anthropic_key: Secret, session: Callable[[ModelClient], P]
+) -> tuple[tuple[Event, ...], P]:
+    async def measured() -> tuple[tuple[Event, ...], P]:
+        models = build_models(config, anthropic_key, SystemClock())
+        try:
+            played = session(models.clients[config.default_model().name])
+            await played.run(spec_for(config, 12_000, 40, 1_000_000), ASK, "m1")
+            return await played.events(), played
+        finally:
+            await models.close()
+
+    events, played = asyncio.run(measured())
+    show(events, played)
+    no_refusal(events)
     return events, played
 
 
 def test_after_a_trim(config: Config, anthropic_key: Secret) -> None:
     # Large results, which a trim stubs.
     events, _ = at_twelve_thousand(
-        config, anthropic_key, seed_steps(2, 200), 4_000, CONTEXT_TRIMMED
+        config,
+        anthropic_key,
+        lambda live: Played(live, seed_steps(2, 200), 4_000, CONTEXT_TRIMMED),
     )
     before, after = around(events, CONTEXT_TRIMMED)
     assert reasoning_lost(before), "inconclusive: the reply before had no reasoning"
@@ -386,39 +478,51 @@ def test_after_a_trim(config: Config, anthropic_key: Secret) -> None:
 
 
 def test_after_a_compaction(config: Config, anthropic_key: Secret) -> None:
-    # Short results, which no trim stubs, and long notes, which only a
-    # summary can take out.
-    events, played = at_twelve_thousand(
-        config, anthropic_key, seed_steps(5, 2_000), 480, COMPACTION
-    )
-    check_summary(events, played)
-    before, after = around(events, COMPACTION)
-    assert reasoning_lost(before), "inconclusive: the reply before had no reasoning"
-    check_accepted(after)
+    # The test, not the history's growth, picks the reply whose reasoning
+    # the summary drops: a model asked for no long text reasons on its
+    # first live steps, and long text of any kind was refused by the API's
+    # check for reasoning written out.
+    events, played = at_twelve_thousand(config, anthropic_key, RefusedOnce)
+    reasoned = played.reasoned
+    assert reasoned is not None, "inconclusive: no live tool call had reasoning"
+    check_summary(events, played, 12_000)
+    again = played.again
+    assert again is not None, "no step after the summary"
+    parts = [part for message in again.messages for part in message.parts]
+    kept = {part.id for part in parts if isinstance(part, ToolCallPart)}
+    calls = {part.id for part in tool_calls(reasoned)}
+    assert calls and calls <= kept, "the reply that reasoned was not kept"
+    assert not any(isinstance(part, ReasoningPart) for part in parts), parts
+    summary = next(event for event in events if event.type == COMPACTION)
+    after = [reply for event, reply in replies(events) if event.seq > summary.seq]
+    assert after, "no reply after the summary"
+    check_accepted(after[0])
 
 
 def test_compaction(config: Config, anthropic_key: Secret) -> None:
     # About 200,000 characters of notes, all scripted, so the summary call
     # is the first live call and the step after it the second.
-    async def measured() -> tuple[tuple[Event, ...], int, Played]:
+    limit = config.context.max_prompt_tokens
+
+    async def measured() -> tuple[tuple[Event, ...], Played]:
         models = build_models(config, anthropic_key, SystemClock())
         try:
             live = models.clients[config.default_model().name]
             played = Played(live, seed_steps(80, 3_000), 300, COMPACTION)
-            limit = config.context.max_prompt_tokens
             await played.run(spec_for(config, limit, 100, 1_000_000), ASK, "m1")
-            return await played.events(), await front_tokens(live), played
+            return await played.events(), played
         finally:
             await models.close()
 
-    events, front, played = asyncio.run(measured())
+    events, played = asyncio.run(measured())
     show(events, played)
+    no_refusal(events)
     asked = next(event for event in events if event.type == "compaction_request")
     print(f"summary request estimate {asked.payload.get('estimate')}")
-    summary = check_summary(events, played)
+    summary = check_summary(events, played, limit)
     after = [reply for event, reply in replies(events) if event.seq > summary.seq]
     assert after, "no step after the summary"
     check_accepted(after[0])
     read = after[0].usage.cache_read if after[0].usage else None
-    print(f"front {front} tokens, the step after the summary read {read}")
-    assert isinstance(read, int) and read >= front
+    print(f"the step after the summary read {read}")
+    assert reads_the_front(read), read

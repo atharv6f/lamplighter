@@ -187,6 +187,6 @@ def test_a_trial_is_given_its_tasks_own_folder(tmp_path: Path) -> None:
     facts = trial(tmp_path, "NotesItsTask")
     given = Path((Path(facts.folder) / "task_folder.txt").read_text())
     # Harbor's copy of the task or the task itself: the folder that holds
-    # the task's files, where a task's pages are.
+    # the task's files, where a task's pages and connector data are.
     assert given.name == TASK
     assert (given / "task.toml").is_file() and (given / "environment").is_dir()

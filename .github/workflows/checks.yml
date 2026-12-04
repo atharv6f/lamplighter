@@ -51,3 +51,7 @@ jobs:
       # With Docker and no model: the reference solution passes every task
       # three times out of three, and doing nothing fails every task.
       - run: uv run lamplighter bench check
+      - run: uv run lamplighter bench check --set easy
+      - run: uv run lamplighter bench check --set moderate
+      - run: uv run lamplighter bench check --set hard
+      - run: uv run lamplighter bench check --set very-hard

@@ -84,10 +84,10 @@ class PolicyContext:
     `private` that nothing in it may leave this machine. `protected` are
     the absolute paths no change may touch, and `work_dir` the folder a
     relative target is joined to. `standing` says the call's tool sets up
-    something that runs on its own later. `sub_run_kind` is the kind of
-    the sub-run whose child makes the call, or None outside one. `shadow`
-    says the run is a rehearsal of a candidate config, in which nothing is
-    changed or sent.
+    something that outlasts the session, such as a job or a skill.
+    `sub_run_kind` is the kind of the sub-run whose child makes the call,
+    or None outside one. `shadow` says the run is a rehearsal of a
+    candidate config, in which nothing is changed or sent.
     """
 
     tainted: bool
@@ -139,7 +139,8 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
         return Decision(
             "deny",
             STANDING_FLAGS,
-            "a proposed job must carry this session's private and outside marks",
+            "a proposed job or skill must carry this session's private and outside"
+            " marks",
         )
     found = _from_table(action, rules)
     reader = context.sub_run_kind == READ_PAGES
@@ -168,6 +169,8 @@ def decide(action: Action, context: PolicyContext, rules: Sequence[Rule]) -> Dec
 def _marks_match(action: Action, context: PolicyContext) -> bool:
     # A job run later keeps the marks of the session that made it, so a
     # private session's job stays private and a tainted one's starts tainted.
+    # A skill's candidate keeps the outside mark, so the loop treats its
+    # text as from outside.
     return (
         action.args.get("private") is context.private
         and action.args.get("outside") is context.tainted
@@ -179,9 +182,14 @@ def _standing_ask(context: PolicyContext) -> Decision:
         return Decision(
             "ask",
             TAINTED_STANDING,
-            "this session has read text from outside, and this call sets up a job",
+            "this session has read text from outside, and this call sets up a job or a"
+            " skill",
         )
-    return Decision("ask", STANDING_CHANGE, "a job runs on its own, so it always asks")
+    return Decision(
+        "ask",
+        STANDING_CHANGE,
+        "a job or a skill outlasts this session, so it always asks",
+    )
 
 
 def in_protected(path: str, work_dir: str, protected: Sequence[str]) -> bool:

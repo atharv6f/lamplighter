@@ -19,21 +19,38 @@ from lamplighter.adapters import (
     ScriptedModel,
     ScriptedReply,
 )
+from lamplighter.adapters.anthropic.request import front_of
 from lamplighter.ports import (
     Failure,
+    Message,
     ModelClient,
     ModelEvent,
     ModelProfile,
     ModelRequest,
     ReasoningPart,
+    TextPart,
 )
 from tests.anthropic.fake_server import FakeServer, client_for, counted, refusal, reply
-from tests.anthropic.wire_text import OWN_REASONING, stream_body
-from tests.model_samples import PROFILE, REASONING
+from tests.anthropic.wire_text import MODEL, stream_body
+from tests.anthropic.wire_text import own_reasoning as anthropic_reasoning
+from tests.model_samples import PROFILE, REASONING, TOOL
 from tests.openai_chat import fake_server as local
 from tests.openai_chat.wire_text import Dialect, own_reasoning
 
 type Turn = ScriptedReply | ScriptedBreak
+
+
+def ask(text: str = "What is on my list?") -> ModelRequest:
+    """Give the request the contract tests ask with, unless a test changes it."""
+    return ModelRequest(
+        system=("You are a careful helper.",),
+        messages=(Message(role="user", parts=(TextPart(text=text),)),),
+        tools=(TOOL,),
+        max_output=500,
+        cache_hints=(),
+        deadline_ms=5_000,
+        retries=0,
+    )
 
 
 @dataclass(frozen=True)
@@ -128,7 +145,11 @@ def local_server(dialect: Dialect) -> Callable[[Sequence[Turn]], ModelClient]:
 
 KINDS = {
     "scripted": ClientKind(make=scripted, reasoning=REASONING),
-    "anthropic": ClientKind(make=anthropic, reasoning=OWN_REASONING),
+    # The Anthropic client stamps its reasoning with the fingerprint of the
+    # request that made it, and the contract asks with `ask` alone.
+    "anthropic": ClientKind(
+        make=anthropic, reasoning=anthropic_reasoning(front_of(MODEL, ask()))
+    ),
     "replayed": ClientKind(make=replayed, reasoning=REASONING),
     "llama_cpp": ClientKind(
         make=local_server("llama_cpp"), reasoning=own_reasoning("llama_cpp")

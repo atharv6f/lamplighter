@@ -7,7 +7,7 @@ from lamplighter.core.harness_texts import MEMORY_UNREAD_NOTICE
 from lamplighter.core.memory_snapshot import snapshot_payload
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import in_run
-from lamplighter.core.run_spec import RunSpec
+from lamplighter.core.run_spec import CLAIMS_REF, RunSpec
 from lamplighter.core.run_view import RunView, view_of
 from lamplighter.core.user_message import user_message_payload
 from lamplighter.ports import (
@@ -73,7 +73,7 @@ async def use_up_with_no_run(
     """
     seq = view.last_seq
     if new_session:
-        started = _session_started(rows[0].inbound, utc_text(deps.clock.now()))
+        started = session_started(rows[0].inbound, utc_text(deps.clock.now()))
         saved = await deps.log.append(session_id, (started,), view.last_seq)
         if isinstance(saved, Failure):
             return saved
@@ -82,12 +82,12 @@ async def use_up_with_no_run(
 
 
 def _trigger(first: Inbound, spec: RunSpec) -> str:
-    # What started the run: a rehearsal of a job, a job, a parent run's
-    # call, or your message.
+    # What started the run: a rehearsal of a job, a job, a repair of a
+    # job's run, a parent run's call, or your message.
     if spec.kind == "shadow":
         return "shadow"
     if first.channel == JOBS_CHANNEL:
-        return "job"
+        return "job" if first.repair is None else "repair"
     if first.sub_run is not None:
         return "sub_run"
     return "message"
@@ -111,11 +111,16 @@ async def start_run(
     loses only the notice: the snapshot records the failure.
     """
     first = messages[0].inbound
+    from_job = first.channel == JOBS_CHANNEL
+    # The spec's check judges only a run its job's own brief starts: any
+    # other run in a job's session, such as your reply, gets the claim
+    # check, so a job's script never judges what you asked yourself.
+    check = spec.check if from_job else CLAIMS_REF
     run_id = deps.ids.new_id()
     at = utc_text(deps.clock.now())
     batch: list[NewEvent] = []
     if new_session:
-        batch.append(_session_started(first, at))
+        batch.append(session_started(first, at))
     snapshot = await _snapshot(view, spec, deps, run_id, at)
     if snapshot is not None:
         batch.append(snapshot)
@@ -124,6 +129,8 @@ async def start_run(
         "portable_config_id": spec.portable_config_id,
         "code_revision": spec.code_revision,
         "trigger": _trigger(first, spec),
+        "attempt": 0 if first.repair is None else first.repair.attempt,
+        "check": {"name": check.name, "hash": check.hash},
         "wall": spec.wall,
         "private": spec.private,
     }
@@ -211,7 +218,8 @@ async def take_messages(
     return saved if isinstance(saved, Failure) else None
 
 
-def _session_started(inbound: Inbound, at: str) -> NewEvent:
+def session_started(inbound: Inbound, at: str) -> NewEvent:
+    """Give the first event of a new session, which names where it came from."""
     # A child's session names the call that started it, so its questions
     # and notices go where its parent's do.
     payload: dict[str, JsonValue] = {

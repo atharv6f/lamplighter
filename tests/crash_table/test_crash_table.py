@@ -13,8 +13,8 @@ from collections.abc import Iterator, Sequence
 import pytest
 
 from lamplighter.core.undo_plan import NOT_KNOWN, UNDO_TOOL
-from lamplighter.ports import ActionClass
 from tests.crash_points import ALL_CLASSES, PATH_POINTS
+from tests.crash_table.cells import SIDES, Cell, cells_of, in_order, in_part
 from tests.crash_table.scenarios import SCENARIOS
 from tests.crash_table.world import (
     ClassScenario,
@@ -23,38 +23,10 @@ from tests.crash_table.world import (
     played,
     remove,
 )
-from tests.faults.hook import Passed, Point
+from tests.faults.hook import Point
 from tests.invariants import Expected, problems
 
-type Cell = tuple[str, ActionClass | None]
-
-SIDES = ("before", "after")
 NAMES = [scenario.name for scenario in SCENARIOS]
-
-
-def cells_of(passed: Sequence[Passed], action_class: ActionClass) -> list[list[Cell]]:
-    """Give the cells each write reaches.
-
-    A point from the reply that names the call to the result that answers
-    it is on the call's path, and its cell carries the class. Any
-    other point is a cell of its own, with no class.
-    """
-    found: list[list[Cell]] = []
-    on_path = answered = False
-    for write in passed:
-        # A scenario's first reply names its one call, and its later
-        # replies name none.
-        if "log.append:model_response" in write.points and not answered:
-            on_path = True
-        found.append(
-            [
-                (point, action_class if on_path and point in PATH_POINTS else None)
-                for point in write.points
-            ]
-        )
-        if "log.append:tool_result" in write.points:
-            on_path, answered = False, True
-    return found
 
 
 def wrong_in(world: FolderWorld) -> list[str]:
@@ -81,7 +53,7 @@ def undo_wrong(world: FolderWorld) -> list[str]:
         and row.result is not None
         and row.result.output.get("why") != NOT_KNOWN
     ]
-    # A done undo marks its booking undone, which `undos_once` checks.
+    # A done undo marks its booking undone, which `undos_end` checks.
     tried = {str(row.action.args.get("effect_id")) for row in undos}
     return wrong + [
         f"undo_ended: row {row.effect_id} of book is {row.state}, and its undo"
@@ -114,30 +86,26 @@ def calm(scenario: ClassScenario) -> FolderWorld:
 
 def every_cell() -> list[Cell]:
     """Give every cell the calm runs reach, in one fixed order."""
-    found = {
-        cell
-        for scenario in SCENARIOS
-        for cells in cells_of(calm(scenario).passed, scenario.action_class)
-        for cell in cells
-    }
-    return sorted(found, key=lambda cell: (cell[0], cell[1] or ""))
-
-
-def in_part(part: str, cell: Cell) -> bool:
-    """Say whether the cell is in the part `i/n` of the table."""
-    place, _, count = part.partition("/")
-    if not 0 <= int(place) < int(count):
-        raise pytest.UsageError(f"--part {part} names no part: i must be 0 to n - 1")
-    return every_cell().index(cell) % int(count) == int(place)
+    return in_order(
+        {
+            cell
+            for scenario in SCENARIOS
+            for found in cells_of(calm(scenario).passed, scenario.action_class)
+            for cell in found
+        }
+    )
 
 
 def kills_of(scenario: ClassScenario, part: str) -> list[Point]:
     """Give each point to kill the scenario at, in the part asked for."""
-    cells = cells_of(calm(scenario).passed, scenario.action_class)
+    passed = calm(scenario).passed
+    table = every_cell()
     return [
         (write.number, side)
-        for write, reached in zip(calm(scenario).passed, cells, strict=True)
-        if in_part(part, reached[0])
+        for write, reached in zip(
+            passed, cells_of(passed, scenario.action_class), strict=True
+        )
+        if in_part(part, reached[0], table)
         for side in SIDES
     ]
 

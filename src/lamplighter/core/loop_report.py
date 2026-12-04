@@ -38,7 +38,8 @@ class LoopFacts:
     rows written before then. `settled` is the share's occurrences
     settled before then, read only while a candidate is in share with no
     share report. `untagged` counts the failure cases with no type, or
-    says why they could not be read.
+    says why they could not be read. `unmeasured` names the unmeasured
+    skills in use, or says why they could not be read.
     `month` is the day's UTC month, as `YYYY-MM`.
     """
 
@@ -46,6 +47,7 @@ class LoopFacts:
     ledger: Sequence[LedgerRow]
     settled: Sequence[ShareRun]
     untagged: int | str
+    unmeasured: Sequence[str] | str
     month: str
     rule: RolloutRule
     limits: LoopLimits
@@ -65,14 +67,23 @@ def loop_lines(facts: LoopFacts) -> list[str]:
         f" refresh of {facts.rule.held_out_uses_per_refresh}.",
         f"  Loop spend this month: ${spent / _MICRO_DOLLARS:,.2f} of"
         f" ${limits.month_dollars}.",
-        f"  Failure cases not tagged: {_untagged(facts.untagged)}.",
+        f"  Failure cases not tagged: {_untagged(facts.untagged)}. Unmeasured"
+        f" skills in use: {_unmeasured(facts.unmeasured)}.",
     ]
 
 
 def _untagged(untagged: int | str) -> str:
-    if isinstance(untagged, str):
-        return f"could not be read: {untagged.rstrip('.')}"
-    return str(untagged)
+    return _not_read(untagged) if isinstance(untagged, str) else str(untagged)
+
+
+def _unmeasured(unmeasured: Sequence[str] | str) -> str:
+    if isinstance(unmeasured, str):
+        return _not_read(unmeasured)
+    return ", ".join(unmeasured) or "none"
+
+
+def _not_read(why: str) -> str:
+    return f"could not be read: {why.rstrip('.')}"
 
 
 def _in_use(rows: Sequence[RolloutRow]) -> str:

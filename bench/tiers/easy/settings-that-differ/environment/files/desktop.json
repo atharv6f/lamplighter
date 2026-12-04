@@ -1,0 +1,61 @@
+{
+    "display": {
+        "night_shift_from": "21:00",
+        "night_shift_to": "22:30",
+        "dark_mode": false,
+        "scale": 1.50,
+        "brightness": 1.5
+    },
+    "editor": {
+        "cursor_blink_ms": 250,
+        "font_size": 30,
+        "ruler_columns": [],
+        "font_family": "keep both",
+        "word_wrap": false,
+        "tab_width": 15,
+        "line_numbers": false,
+        "theme": "personal"
+    },
+    "sync": {
+        "enabled": false,
+        "interval_minutes": 30,
+        "folder": "~/Sync",
+        "retry_count": 250,
+        "conflict_policy": "ask",
+        "max_wait_seconds": 300
+    },
+    "mail": {
+        "mark_read_after_seconds": 45,
+        "send_delay_seconds": 10,
+        "default_account": "/Volumes/Backup",
+        "check_every_minutes": 250,
+        "signature": "Sent from Caf\u00e9 du Coin"
+    },
+    "backup": {
+        "exclude": [],
+        "destination": "/Volumes/Backup",
+        "keep_monthly": 12,
+        "compress": true,
+        "keep_weekly": 30,
+        "keep_daily": 250
+    },
+    "power": {
+        "wake_for_network": false,
+        "sleep_after_minutes": 500,
+        "disk_sleep_minutes": 250,
+        "low_power_below_percent": 60
+    },
+    "notifications": {
+        "quiet_from": "06:45",
+        "sound": false,
+        "quiet_to": "06:45",
+        "badge_count": 45,
+        "preview": false
+    },
+    "keyboard": {
+        "repeat_delay_ms": 60,
+        "repeat_rate": 15,
+        "caps_is_control": false,
+        "layout": "Mono Sans"
+    }
+}

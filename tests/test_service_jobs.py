@@ -2,19 +2,36 @@
 
 import asyncio
 import dataclasses
+import hashlib
+import json
+import re
 import sqlite3
 from pathlib import Path
 
-from lamplighter.adapters import FakeSecrets, ScriptedReply
-from lamplighter.adapters.in_memory import InMemoryJobLedger
+from lamplighter.adapters import (
+    FakeCheck,
+    FakeSecrets,
+    HeldCheck,
+    ScriptedReply,
+    ScriptedTool,
+    ScriptedTools,
+)
+from lamplighter.adapters.in_memory import InMemoryBlobStore, InMemoryJobLedger
 from lamplighter.adapters.sqlite import SqliteEventLog, SqliteJobLedger, open_database
+from lamplighter.app.chat import Tooling
+from lamplighter.app.config import Config
 from lamplighter.app.job_ticker import JOBS_FILE, LAST_GOOD_FILE, PROBLEM_NOTICE
 from lamplighter.app.main import service_parts
-from lamplighter.app.service import run_service
+from lamplighter.app.service import run_service, session_toolings
+from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.core import UPCASTERS
 from lamplighter.ports import (
+    NOTHING_NEW,
     RUN_STARTED,
     USER_MESSAGE,
+    BlobStore,
+    CheckOutcome,
+    CheckRef,
     Event,
     Failure,
     JobLedger,
@@ -22,14 +39,17 @@ from lamplighter.ports import (
     ModelRequest,
     OccurrenceRow,
     Plan,
+    TextPart,
     ToolProvider,
     ToolResult,
+    ToolSpec,
 )
 from tests.fake_clock import FakeClock
 from tests.footer_kit import passed
 from tests.no_reader import no_reader
 from tests.redaction_kit import NO_SECRETS
 from tests.service_kit import (
+    USAGE,
     ZONE,
     Served,
     answers,
@@ -100,8 +120,9 @@ def test_a_job_runs_at_its_time_and_its_reply_reaches_telegram_stamped(
 
     made = served(short_tmp, answered)
     assert asyncio.run(scene(made)) == 0
-    # The service's runs may propose a job.
+    # The service's runs may propose a job, and an ordinary one a skill.
     assert offered and all("propose_job" in names for names in offered)
+    assert all("propose_skill" in names for names in offered)
     # Chatham, the owner's zone, is 13 hours and 45 minutes ahead in summer.
     (reply,) = sent_starting(made.api, "Answer 1.")
     assert reply == passed("Answer 1.") + "\n\n(job notes, due 21:25)"
@@ -118,6 +139,207 @@ def test_a_job_runs_at_its_time_and_its_reply_reaches_telegram_stamped(
     assert started.payload["trigger"] == "job"
     assert brief.payload["job_id"] == "notes"
     assert str(brief.payload["text"]).endswith("\nRead my made-up notes.")
+
+
+SCRIPT = b"#!/bin/sh\nexit 1\n"
+
+
+def by_attempt(request: ModelRequest) -> ScriptedReply:
+    """Answer each attempt with its number, from the repair line it starts with.
+
+    A repair's history starts at its own message, so that line is first,
+    and the check's message follows it.
+    """
+    (first, *rest) = request.messages[0].parts
+    text = first.text if isinstance(first, TextPart) else ""
+    found = re.match(r"\[Repair (\d) of 2", text)
+    if found is not None:
+        told = rest[0].text if rest and isinstance(rest[0], TextPart) else ""
+        assert json.loads(told)["from"] == "check"
+    attempt = int(found.group(1)) if found else 0
+    return ScriptedReply((TextPart(text=f"Answer {attempt + 1}."),), "end", USAGE)
+
+
+def test_a_job_s_run_is_judged_by_the_check_it_names_as_claimed(
+    short_tmp: Path,
+) -> None:
+    made = served(short_tmp, by_attempt)
+    # It fails every attempt, so the last repair's reply is sent with it.
+    fails: dict[str, CheckOutcome] = {f"Answer {n}.": "fail" for n in (1, 2, 3)}
+    held = HeldCheck(hashlib.sha256(SCRIPT).hexdigest(), fails)
+    check = FakeCheck({"notes-tidy": held})
+    built = made.parts.tooling
+
+    def checking(each: Config, blobs: BlobStore) -> Tooling:
+        return dataclasses.replace(built(each, blobs), check=check)
+
+    parts = dataclasses.replace(made.parts, tooling=checking)
+
+    async def scene() -> int:
+        (made.folder / "checks").mkdir()
+        (made.folder / "checks" / "notes-tidy.sh").write_bytes(SCRIPT)
+        (made.folder / JOBS_FILE).write_text(JOBS + 'check = "notes-tidy"\n')
+        running = asyncio.ensure_future(run_service(made.config, parts))
+        await until_in_time(
+            lambda: bool(sent_starting(made.api, "Answer 3.")), made.clock, "run it"
+        )
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scene()) == 0
+    assert [ref for ref, _ in check.calls] == [CheckRef("notes-tidy", held.hash)] * 3
+    assert all(result.job_id == "notes" for _, result in check.calls)
+    (reply,) = sent_starting(made.api, "Answer 3.")
+    # The one reply that reaches you reports the two attempts it follows.
+    assert reply == (
+        "Answer 3.\n\n[Earlier attempts of this job:]"
+        "\n[First attempt: fail. The reply was judged fail.]"
+        "\n[Repair 1: fail. The reply was judged fail.]"
+        "\n\n[Check: fail, notes-tidy, necessary only, not measured,"
+        " read the reply.]\n[The reply was judged fail.]\n\n(job notes, due 21:25)"
+    )
+
+
+def test_a_job_whose_check_fails_once_is_repaired_and_only_the_repair_is_sent(
+    short_tmp: Path,
+) -> None:
+    made = served(short_tmp, by_attempt)
+    held = HeldCheck(hashlib.sha256(SCRIPT).hexdigest(), {"Answer 1.": "fail"})
+    check = FakeCheck({"notes-tidy": held})
+    built = made.parts.tooling
+
+    def checking(each: Config, blobs: BlobStore) -> Tooling:
+        return dataclasses.replace(built(each, blobs), check=check)
+
+    parts = dataclasses.replace(made.parts, tooling=checking)
+
+    async def scene() -> int:
+        (made.folder / "checks").mkdir()
+        (made.folder / "checks" / "notes-tidy.sh").write_bytes(SCRIPT)
+        (made.folder / JOBS_FILE).write_text(JOBS + 'check = "notes-tidy"\n')
+        running = asyncio.ensure_future(run_service(made.config, parts))
+        await until_in_time(
+            lambda: bool(sent_starting(made.api, "Answer 2.")), made.clock, "repair"
+        )
+        # A tick or two more, so the sent reply settles the occurrence.
+        for _ in range(40):
+            await made.clock.advance(1.0)
+            await asyncio.sleep(0.002)
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scene()) == 0
+    # The failed attempt was held: its reply never reached Telegram, and
+    # the repair's reply says what became of it.
+    assert sent_starting(made.api, "Answer 1.") == []
+    (reply,) = sent_starting(made.api, "Answer 2.")
+    assert "\n\n[Earlier attempts of this job:]\n[First attempt: fail." in reply
+    assert [result.attempt for _, result in check.calls] == [0, 1]
+    (row,) = ledger_rows(made.folder)
+    assert (row.state, row.reason) == ("ok", None)
+    events = session_events(made.folder, row.session_id or "")
+    started = [e.payload for e in events if e.type == RUN_STARTED]
+    assert [(p["trigger"], p["attempt"]) for p in started] == [
+        ("job", 0),
+        ("repair", 1),
+    ]
+
+
+def test_a_job_whose_wake_test_finds_nothing_new_is_skipped_unseen(
+    short_tmp: Path,
+) -> None:
+    made = served(short_tmp)
+    due = "2026-11-26T07:40:00.000Z"
+    held = HeldCheck(hashlib.sha256(SCRIPT).hexdigest(), {}, {due: "nothing_new"})
+    check = FakeCheck({"notes-new": held})
+    built = made.parts.tooling
+
+    def checking(each: Config, blobs: BlobStore) -> Tooling:
+        return dataclasses.replace(built(each, blobs), check=check)
+
+    parts = dataclasses.replace(made.parts, tooling=checking)
+
+    async def scene() -> int:
+        (made.folder / "checks").mkdir()
+        (made.folder / "checks" / "notes-new.sh").write_bytes(SCRIPT)
+        (made.folder / JOBS_FILE).write_text(JOBS + 'wake_test = "notes-new"\n')
+        running = asyncio.ensure_future(run_service(made.config, parts))
+        await until_in_time(lambda: bool(check.wake_calls), made.clock, "test it")
+        # A tick or two more, so the turn's end settles the occurrence.
+        for _ in range(40):
+            await made.clock.advance(1.0)
+            await asyncio.sleep(0.002)
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scene()) == 0
+    (row,) = ledger_rows(made.folder)
+    assert (row.key, row.state, row.reason) == (
+        "notes@2026-11-26T07:40:00Z",
+        "skipped",
+        "nothing_new",
+    )
+    ((ref, job_id, due_at),) = check.wake_calls
+    assert (ref, job_id, due_at) == (CheckRef("notes-new", held.hash), "notes", due)
+    # No run started, so no model was asked and nothing was sent.
+    events = session_events(made.folder, row.session_id or "")
+    assert [event.type for event in events] == ["session_started", "wake_checked"]
+    assert made.model.begun == 0
+    assert sent_starting(made.api, "") == []
+
+
+PAGE = "https://example.com/made-up-notes"
+FETCH = ToolSpec(
+    name="web_fetch",
+    description="Fetch a made-up page.",
+    arguments_schema={"type": "object", "properties": {"url": {"type": "string"}}},
+)
+
+
+def test_a_job_runs_when_its_page_is_new_and_not_again_for_the_same_page(
+    short_tmp: Path,
+) -> None:
+    made = served(short_tmp)
+    fetched: list[str] = []
+
+    async def fetch(arguments: JsonObject) -> ToolResult:
+        fetched.append(str(arguments.get("url")))
+        return ToolResult("URL: made-up\n\nTwo notes.", is_error=False, effect="none")
+
+    built = made.parts.tooling
+
+    def fetching(each: Config, blobs: BlobStore) -> Tooling:
+        tools = ScriptedTools([ScriptedTool(FETCH, fetch)])
+        return dataclasses.replace(built(each, blobs), tools=tools)
+
+    parts = dataclasses.replace(made.parts, tooling=fetching)
+
+    async def scene() -> int:
+        (made.folder / JOBS_FILE).write_text(JOBS + f'wake_on_change = ["{PAGE}"]\n')
+        running = asyncio.ensure_future(run_service(made.config, parts))
+        # The first occurrence has no good run to compare with, so it runs;
+        # the next, five minutes on, finds the same page and is skipped.
+        await until_in_time(lambda: len(fetched) == 2, made.clock, "fetch twice")
+        # A tick or two more, so the turn's end settles the occurrence.
+        for _ in range(40):
+            await made.clock.advance(1.0)
+            await asyncio.sleep(0.002)
+        stop_politely()
+        return await ended(running)
+
+    assert asyncio.run(scene()) == 0
+    assert fetched == [PAGE, PAGE]
+    assert len(sent_starting(made.api, "Answer 1.")) == 1
+    skipped, ran = ledger_rows(made.folder)
+    assert (ran.state, skipped.state, skipped.reason) == ("ok", "skipped", NOTHING_NEW)
+    checks = [
+        event.payload
+        for row in (ran, skipped)
+        for event in session_events(made.folder, row.session_id or "")
+        if event.type == "wake_checked"
+    ]
+    assert [check["result"] for check in checks] == ["wake", "nothing_new"]
+    assert checks[0]["pages"] == checks[1]["pages"]
 
 
 # Once a day at 03:00 UTC, which is 16:45 in the owner's zone, so it does
@@ -226,3 +448,19 @@ def test_main_builds_the_job_tool_on_the_store_with_the_run_limits(
     assert (
         (store / JOBS_FILE).read_text().startswith('v = 1\nzone = "Pacific/Auckland"\n')
     )
+
+
+def test_only_an_ordinary_session_may_propose_a_skill(short_tmp: Path) -> None:
+    made = served(short_tmp)
+    assert make_tool_folders(made.config.tools) is None
+    jobs = made.parts.job_tools(InMemoryJobLedger(), "UTC")
+    blobs = InMemoryBlobStore(made.config.store.max_blob_bytes)
+    ordinary, private = session_toolings(made.parts, made.config, blobs, jobs)
+
+    def names(tooling: Tooling) -> set[str]:
+        return {entry.spec.name for entry in tooling.tools.list_tools()}
+
+    assert {"propose_job", "propose_skill"} <= names(ordinary)
+    # A candidate's text would leave this Mac, for the bench and the proposer.
+    assert "propose_job" in names(private)
+    assert "propose_skill" not in names(private)

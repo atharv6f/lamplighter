@@ -18,6 +18,19 @@ SHADOW_CHANNEL = "shadow"
 
 
 @dataclass(frozen=True, slots=True)
+class RepairOf:
+    """Which repair of a job's occurrence a brief starts, and the verdict it answers.
+
+    `attempt` is 1 for the first repair. `verdict_seq` is the seq, in the
+    occurrence's session, of the `check_verdict` that failed the attempt
+    before it.
+    """
+
+    attempt: int
+    verdict_seq: int
+
+
+@dataclass(frozen=True, slots=True)
 class Sender:
     """Who sent a message, as the channel names them, and whether it is you."""
 
@@ -54,10 +67,11 @@ class Inbound:
     `outside` is set when the text is not your own words, such as a
     forwarded message. `reply_to` is the native id, in the same channel, of
     the message this one answers. `private` is set for a line typed into a
-    private chat at the terminal. `sub_run` is set on the rows a parent
-    run puts for its child: the call that started the child. A row saved
-    before these existed reads as your own words, answering nothing, not
-    private, and no child's.
+    private chat at the terminal. `repair` is set only on a job's brief
+    that repairs an attempt whose check failed. `sub_run` is set on the
+    rows a parent run puts for its child: the call that started the child.
+    A row saved before these existed reads as your own words, answering
+    nothing, not private, no repair and no child's.
     """
 
     channel: str
@@ -76,4 +90,5 @@ class Inbound:
     reply_to: str | None = None
     private: bool = False
     sub_run: SubRunOrigin | None = None
+    repair: RepairOf | None = None
     v: int = 1

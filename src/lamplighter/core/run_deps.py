@@ -10,6 +10,7 @@ from lamplighter.core.out_of_use import none_out_of_use
 from lamplighter.core.running_sessions import RunningSessions
 from lamplighter.ports import (
     BlobStore,
+    Check,
     ChildTools,
     Clock,
     Compensator,
@@ -19,6 +20,7 @@ from lamplighter.ports import (
     HealthCheck,
     IdSource,
     Inbox,
+    JobLedger,
     MemoryStore,
     ModelClient,
     Outbox,
@@ -48,7 +50,11 @@ class Deps:
     up for a connector's change in such an undo, and a process with no
     connectors leaves it out. `out_of_use` gives the stored configs taken
     out of use, read as often as the daily caps; a caller whose configs
-    never go out of use, such as a trial, leaves it out.
+    never go out of use, such as a trial, leaves it out. `check` runs a
+    job's own check. A caller that never carries on a job's run, such as
+    a trial, leaves it out. `jobs` is the job ledger, which a test of a
+    job's pages reads its last good run from. Only the service, which
+    runs jobs, gives it.
     """
 
     log: EventLog
@@ -70,3 +76,5 @@ class Deps:
     child_tools: ChildTools = NO_CHILD_TOOLS
     compensator: Compensator | None = None
     out_of_use: Callable[[], Awaitable[frozenset[str] | Failure]] = none_out_of_use
+    check: Check | None = None
+    jobs: JobLedger | None = None

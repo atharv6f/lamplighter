@@ -33,9 +33,9 @@ AS_ROOT = RunnerAgentSpec("runner", "oracle", None, {})
 def checked(
     tmp_path: Path, agent: AgentSpec, task: str, tasks: Path = TASKS
 ) -> TrialFacts:
-    paths = dataclasses.replace(harbor_paths(tmp_path / "bench"), tasks=tasks)
+    paths = dataclasses.replace(harbor_paths(tmp_path / "bench"), checkout=tasks.parent)
     jobs = HarborJobs(paths)
-    job = Job("made-up--reference", (task,), 1, 1, False, agent)
+    job = Job("made-up--reference", (task,), 1, 1, False, agent, tasks.name)
     assert asyncio.run(jobs.run(job)) is None
     found = asyncio.run(jobs.trials(job.run_set))
     assert not isinstance(found, Failure), found

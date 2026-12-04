@@ -19,7 +19,14 @@ from lamplighter.ports.blob_check import (
 )
 from lamplighter.ports.blob_store import BlobHandle, BlobStore
 from lamplighter.ports.channel import Capabilities, Channel
-from lamplighter.ports.check import Check, CheckRef
+from lamplighter.ports.check import (
+    MOST_SCRIPT_BYTES,
+    MOST_WAKE_EVIDENCE_CHARS,
+    Check,
+    CheckRef,
+    WakeAnswer,
+    WakeResult,
+)
 from lamplighter.ports.child_tools import ChildStart, ChildTools
 from lamplighter.ports.clock import Clock, utc_text
 from lamplighter.ports.compensator import Compensated, Compensator
@@ -93,6 +100,7 @@ from lamplighter.ports.event_log import (
     RUN_STARTED,
     UNDO_PLANNED,
     USER_MESSAGE,
+    WAKE_CHECKED,
     Event,
     EventLog,
     NewEvent,
@@ -139,12 +147,14 @@ from lamplighter.ports.experiment_ledger import (
 )
 from lamplighter.ports.failure import Failure, FailureEffect, FailureKind
 from lamplighter.ports.health import HealthCheck
+from lamplighter.ports.hidden_text import hidden_character
 from lamplighter.ports.id_source import IdSource
 from lamplighter.ports.inbound import (
     JOBS_CHANNEL,
     SHADOW_CHANNEL,
     SUB_RUN_CHANNEL,
     Inbound,
+    RepairOf,
     Sender,
     SubRunOrigin,
 )
@@ -155,7 +165,10 @@ from lamplighter.ports.inbox_check import (
     unknown_inbox_row,
 )
 from lamplighter.ports.job_ledger import (
+    CHECKED_ROW_VERSION,
     END_STATES,
+    MISSING_CHECK,
+    NOTHING_NEW,
     JobLedger,
     OccurrenceMode,
     OccurrenceRow,
@@ -421,6 +434,10 @@ __all__ = [
     "Check",
     "CheckOutcome",
     "CheckRef",
+    "MOST_SCRIPT_BYTES",
+    "MOST_WAKE_EVIDENCE_CHARS",
+    "WakeAnswer",
+    "WakeResult",
     "CheckVerdict",
     "Evidence",
     "EvidenceKind",
@@ -454,6 +471,9 @@ __all__ = [
     "WEEKDAYS",
     "DeliverTo",
     "END_STATES",
+    "MISSING_CHECK",
+    "NOTHING_NEW",
+    "CHECKED_ROW_VERSION",
     "check_move",
     "check_tick_rows",
     "AgentSpec",
@@ -571,6 +591,7 @@ __all__ = [
     "ModelEvent",
     "ModelProfile",
     "HealthCheck",
+    "hidden_character",
     "ModelRequest",
     "NewEvent",
     "Outcome",
@@ -581,6 +602,7 @@ __all__ = [
     "EFFECTS_UNDONE",
     "ReasoningEvent",
     "ReasoningPart",
+    "RepairOf",
     "Sender",
     "SubRunOrigin",
     "SessionInfo",
@@ -594,6 +616,7 @@ __all__ = [
     "ToolResultPart",
     "ToolSpec",
     "USER_MESSAGE",
+    "WAKE_CHECKED",
     "ANSWER_NOT_TAKEN",
     "APPROVAL_ANSWERED",
     "Upcaster",

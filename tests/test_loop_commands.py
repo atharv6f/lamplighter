@@ -26,6 +26,7 @@ from lamplighter.app.loop_commands import (
 from lamplighter.app.loop_parts import LoopParts, read_known
 from lamplighter.app.main import main
 from lamplighter.app.model_set import ModelSet
+from lamplighter.app.task_files import GATE
 from lamplighter.bench import HARNESS
 from lamplighter.core import case_id, trial_run
 from lamplighter.ports import (
@@ -46,6 +47,7 @@ from lamplighter.ports import (
 from tests.bench_kit import Bench
 from tests.config_kit import file_store, settings_file
 from tests.settings_text import GOOD
+from tests.test_loop_try import no_log
 from tests.test_transcript import END, event, replied, result, said
 
 RUN_SET = "made-up-loose"
@@ -70,7 +72,7 @@ class Loop:
         self.failing = self.dev()[0]
         self.bench.passes = lambda job, task, n: task != self.failing
         parts = self.bench.parts()
-        loose = run_loose(parts, RUN_SET, HARNESS, (), self.bench.baseline, "")
+        loose = run_loose(parts, RUN_SET, HARNESS, (), self.bench.baseline, "", GATE)
         assert asyncio.run(loose) == 0
         self.rollout = InMemoryRolloutLedger()
         store = tmp_path / "store"
@@ -147,6 +149,7 @@ class Loop:
             ids=self.ids,
             revision="5" * 40,
             ask=None,
+            read_log=no_log,
             out=self.out,
             errors=self.errors,
         )
@@ -239,7 +242,13 @@ def test_a_run_that_read_outside_text_is_marked(loop: Loop) -> None:
 def test_a_run_set_of_another_harness_is_not_read(loop: Loop) -> None:
     # A baseline harness saves no events, so its failed trials are no cases.
     loose = run_loose(
-        loop.bench.parts(), "made-up-other", "terminus-2", (), loop.bench.baseline, ""
+        loop.bench.parts(),
+        "made-up-other",
+        "terminus-2",
+        (),
+        loop.bench.baseline,
+        "",
+        GATE,
     )
     assert asyncio.run(loose) == 0
     assert loop.failures() == 0

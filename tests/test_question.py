@@ -101,15 +101,19 @@ def test_the_class_words(action_class: str, outward: bool, words: str) -> None:
             Decision(
                 "ask",
                 TAINTED_STANDING,
-                "this session has read text from outside, and this call sets up a job",
+                "this session has read text from outside, and this call sets up a job"
+                " or a skill",
             ),
-            "This session has read text from outside, and this sets up a job.",
+            "This session has read text from outside, and this sets up a job or a"
+            " skill.",
         ),
         (
             Decision(
-                "ask", STANDING_CHANGE, "a job runs on its own, so it always asks"
+                "ask",
+                STANDING_CHANGE,
+                "a job or a skill outlasts this session, so it always asks",
             ),
-            "A job runs on its own, so it always asks.",
+            "A job or a skill outlasts this session, so it always asks.",
         ),
         (
             Decision(

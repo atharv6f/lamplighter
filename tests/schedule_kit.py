@@ -35,6 +35,9 @@ def job(
         max_seconds=600,
         max_micro_dollars=1_000_000,
         enabled=enabled,
+        check="claims",
+        wake_test=None,
+        wake_on_change=None,
     )
 
 

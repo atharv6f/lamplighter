@@ -1,0 +1,87 @@
+[
+  {
+    "name": "notion-search",
+    "description": "Searches your workspace.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string"
+        },
+        "query_type": {
+          "type": "string",
+          "enum": [
+            "internal",
+            "user"
+          ]
+        }
+      },
+      "required": [
+        "query"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "notion-fetch",
+    "description": "Gives a page by its address or id.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "notion-create-pages",
+    "description": "Adds pages. With no parent each is private.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "parent": {
+          "type": "object",
+          "properties": {
+            "page_id": {
+              "type": "string"
+            }
+          }
+        },
+        "pages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "properties": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  }
+                }
+              },
+              "content": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "required": [
+        "pages"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false
+    }
+  }
+]

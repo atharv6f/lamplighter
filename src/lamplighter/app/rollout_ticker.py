@@ -112,7 +112,7 @@ class RolloutTicker:
                 approved_by=Approval(kind="rule", rule="code_changed"),
                 why="code_changed",
             )
-            notice = code_changed_notice(rollout.candidate)
+            notice = code_changed_notice(rollout.candidate, self._parts.instance)
             return await append_move(self._parts, withdrawn, notice)
         if rollout.stage == "gate_passed":
             shadow = ShadowMove(

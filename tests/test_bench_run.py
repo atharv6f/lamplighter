@@ -9,6 +9,7 @@ import pytest
 
 from lamplighter.adapters import FakeSecrets
 from lamplighter.app.bench_commands import plan_experiment
+from lamplighter.app.bench_lines import ledger_line
 from lamplighter.app.bench_parts import (
     AS_ROOT,
     CHANGED_DURING,
@@ -20,6 +21,7 @@ from lamplighter.app.bench_parts import (
 )
 from lamplighter.app.bench_run import STALE_PLAN, run_experiment, run_loose
 from lamplighter.app.config import load_config
+from lamplighter.app.task_files import GATE, TASK_SETS
 from lamplighter.bench import (
     HARNESS,
     ConfigLadder,
@@ -41,8 +43,7 @@ from lamplighter.ports import (
     TrialFacts,
     from_plain,
 )
-from tests.bench_kit import USER, Bench, git, harness_record
-from tests.settings_text import with_local
+from tests.bench_kit import HARD_TASKS, USER, Bench, git, harness_record
 from tests.test_bench_trial import quick_settings
 
 NAME = "made-up"
@@ -78,7 +79,7 @@ def _loose(
     bench: Bench, name: str = "made-up-loose", harness: str = HARNESS, *tasks: str
 ) -> int:
     parts = bench.parts()
-    return asyncio.run(run_loose(parts, name, harness, tasks, bench.baseline, ""))
+    return asyncio.run(run_loose(parts, name, harness, tasks, bench.baseline, "", GATE))
 
 
 def _decision(bench: Bench) -> GateDecision:
@@ -588,7 +589,7 @@ class _ChangingLedger:
 
 def test_a_checkout_that_changed_before_the_job_starts_no_job(bench: Bench) -> None:
     parts = dataclasses.replace(bench.parts(), ledger=_ChangingLedger(bench))
-    loose = run_loose(parts, "made-up-loose", HARNESS, (), bench.baseline, "")
+    loose = run_loose(parts, "made-up-loose", HARNESS, (), bench.baseline, "", GATE)
     assert asyncio.run(loose) == 1
     assert bench.said() == CHANGED_DURING + "\n"
     assert bench.jobs.jobs == []
@@ -597,33 +598,46 @@ def test_a_checkout_that_changed_before_the_job_starts_no_job(bench: Bench) -> N
 # Trials at once, against the servers on this Mac.
 
 
-def _local_in_routes(text: str, requests: str) -> str:
-    return with_local(text).replace(
-        "concurrent_requests = 2", f"concurrent_requests = {requests}"
-    )
+def _local_on_the_ladder(requests: str) -> str:
+    """Give the repo's settings with the local model first on the default route."""
+    text = quick_settings()
+    ladder = 'when = "always"\nmodels = ["frontier"]'
+    assert text.count(ladder) == 1 and text.count("concurrent_requests = 2") == 1
+    return text.replace(
+        ladder, 'when = "always"\nmodels = ["local", "frontier"]'
+    ).replace("concurrent_requests = 2", f"concurrent_requests = {requests}")
 
 
-def _frontier_only() -> str:
+def _local_only_when_private() -> str:
     return quick_settings()
 
 
+def _frontier_of_one() -> str:
+    # Each trial runs in its own process, so the frontier model's own limit
+    # holds within a trial and never across them.
+    text = quick_settings()
+    assert text.count("concurrent_requests = 4") == 1
+    return text.replace("concurrent_requests = 4", "concurrent_requests = 1")
+
+
 def _local_of_two() -> str:
-    return _local_in_routes(quick_settings(), "2")
+    return _local_on_the_ladder("2")
 
 
 def _local_of_eight() -> str:
-    return _local_in_routes(quick_settings(), "8")
+    return _local_on_the_ladder("8")
 
 
 @pytest.mark.parametrize(
     ("settings", "at_once"),
     [
-        (_frontier_only, 4),
+        (_local_only_when_private, 4),
+        (_frontier_of_one, 4),
         (_local_of_two, 2),
         (_local_of_eight, 4),
     ],
 )
-def test_no_more_trials_run_at_once_than_a_local_model_on_a_route_takes(
+def test_no_more_trials_run_at_once_than_a_local_model_on_their_route_takes(
     bench: Bench, settings: Callable[[], str], at_once: int
 ) -> None:
     bench.baseline.write_text(settings())
@@ -635,7 +649,7 @@ def test_no_more_trials_run_at_once_than_a_local_model_on_a_route_takes(
 
 
 def test_an_experiment_side_runs_at_its_own_settings_pace(bench: Bench) -> None:
-    bench.candidate.write_text(_local_in_routes(quick_settings(), "1"))
+    bench.candidate.write_text(_local_on_the_ladder("1"))
     assert _plan(bench) == 0
     assert _experiment(bench) == 0
     paces = [job.concurrent_trials for job in bench.jobs.jobs]
@@ -654,7 +668,7 @@ def test_a_run_set_row_names_the_models_and_ladders_of_its_settings(
     )
     assert found.ladders == (
         ConfigLadder("private", ("local",)),
-        ConfigLadder("default", ("frontier",)),
+        ConfigLadder("default", ("local", "frontier")),
     )
 
 
@@ -665,12 +679,10 @@ def test_each_side_names_the_ladders_of_its_own_settings(bench: Bench) -> None:
     ladders = [
         from_plain(RunSet, row.body.run_set).ladders for row in _run_set_rows(bench)
     ]
+    private = ConfigLadder("private", ("local",))
     assert ladders == [
-        (ConfigLadder("default", ("frontier",)),),
-        (
-            ConfigLadder("private", ("local",)),
-            ConfigLadder("default", ("frontier",)),
-        ),
+        (private, ConfigLadder("default", ("frontier",))),
+        (private, ConfigLadder("default", ("local", "frontier"))),
     ]
 
 
@@ -705,3 +717,54 @@ def test_a_decision_reads_run_sets_kept_before_their_ladders(bench: Bench) -> No
     parts = dataclasses.replace(bench.parts(), ledger=_OlderLedger(bench))
     assert asyncio.run(run_experiment(parts, NAME, bench.baseline)) == 0
     assert bench.kinds() == WHOLE
+
+
+# A tier: a set to measure with, run whole, with its own folder and stop.
+
+
+def _tier(bench: Bench, *tasks: str, tier: str = "hard") -> int:
+    parts = bench.parts()
+    task_set = TASK_SETS[tier]
+    return asyncio.run(
+        run_loose(parts, "made-up-hard", HARNESS, tasks, bench.baseline, "", task_set)
+    )
+
+
+def test_a_tier_runs_whole_from_its_own_folder_under_its_own_stop(
+    bench: Bench,
+) -> None:
+    assert _tier(bench) == 0
+    (job,) = bench.jobs.jobs
+    assert (job.tasks, job.task_folder) == (HARD_TASKS, "bench/tiers/hard")
+    agent = job.agent
+    assert isinstance(agent, HarnessAgentSpec)
+    assert agent.budget_micro_dollars == 80_000_000
+    (row,) = _run_set_rows(bench)
+    found = from_plain(RunSet, row.body.run_set)
+    assert found.split == "hard"
+    assert {trial.task for trial in found.trials} == set(HARD_TASKS)
+    assert " on hard, made-up-hard: 6 passed" in ledger_line(row)
+
+
+def test_a_gate_run_set_keeps_the_gates_folder_and_stop(bench: Bench) -> None:
+    assert _loose(bench) == 0
+    (job,) = bench.jobs.jobs
+    assert job.task_folder == "bench/tasks"
+    agent = job.agent
+    assert isinstance(agent, HarnessAgentSpec)
+    assert agent.budget_micro_dollars == 30_000_000
+    (row,) = _run_set_rows(bench)
+    assert from_plain(RunSet, row.body.run_set).split == "dev"
+
+
+def test_a_tier_with_no_task_starts_no_job(bench: Bench) -> None:
+    assert _tier(bench, tier="easy") == 1
+    assert bench.said() == "There is no task.\n"
+    assert bench.jobs.jobs == []
+    assert bench.rows() == []
+
+
+def test_a_tier_takes_only_its_own_tasks(bench: Bench) -> None:
+    assert _tier(bench, "code-one") == 1
+    assert "There is no task named code-one." in bench.errors.getvalue()
+    assert bench.jobs.jobs == []

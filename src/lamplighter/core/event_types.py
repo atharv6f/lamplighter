@@ -8,6 +8,7 @@ from lamplighter.ports import (
     RUN_STARTED,
     UNDO_PLANNED,
     USER_MESSAGE,
+    WAKE_CHECKED,
 )
 
 SESSION_STARTED = "session_started"
@@ -34,15 +35,15 @@ CHECK_VERDICT = "check_verdict"
 # written by newer code, and old code never guesses at its meaning.
 READ_VERSION = {
     SESSION_STARTED: 1,
-    RUN_STARTED: 2,
-    USER_MESSAGE: 2,
-    MODEL_REQUEST: 3,
+    RUN_STARTED: 4,
+    USER_MESSAGE: 3,
+    MODEL_REQUEST: 4,
     MODEL_RESPONSE: 1,
     TOOL_INTENT: 1,
     TOOL_RESULT: 1,
     LIMIT_HIT: 1,
     CANCELLED: 1,
-    REPLY_READY: 1,
+    REPLY_READY: 2,
     RUN_END: 1,
     ROUTE_DECIDED: 1,
     CONTEXT_TRIMMED: 1,
@@ -59,4 +60,5 @@ READ_VERSION = {
     UNDO_PLANNED: 1,
     EFFECTS_UNDONE: 1,
     ANSWER_NOT_TAKEN: 1,
+    WAKE_CHECKED: 1,
 }

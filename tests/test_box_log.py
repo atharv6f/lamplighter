@@ -79,5 +79,5 @@ def test_a_log_that_cannot_be_read_is_a_failure(tmp_path: Path) -> None:
     log.mkdir()
     copied = copy_log_into_box(log, box)
     assert isinstance(copied, Failure)
-    assert copied.message.startswith("The reader's request log could not be read:")
+    assert copied.message.startswith("A file for the trial's box could not be read:")
     assert not (box / "work" / ".browser").exists()

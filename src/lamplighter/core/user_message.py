@@ -10,7 +10,8 @@ def user_message_payload(inbound: Inbound) -> JsonObject:
     """Give the payload of the event that saves one arriving message.
 
     A job's brief names its job: the part of its key before the `@`. A
-    rehearsal's brief names it too, and the occurrence's key.
+    rehearsal's brief names it too, and the occurrence's key. A repair's
+    brief names the attempt it is and the verdict it answers.
     """
     from_job = inbound.channel in (JOBS_CHANNEL, SHADOW_CHANNEL)
     payload: JsonObject = {
@@ -19,6 +20,12 @@ def user_message_payload(inbound: Inbound) -> JsonObject:
         "sent_at": inbound.sent_at,
         "received_at": inbound.received_at,
         "job_id": inbound.native_id.partition("@")[0] if from_job else None,
+        "repair": None
+        if inbound.repair is None
+        else {
+            "attempt": inbound.repair.attempt,
+            "verdict_seq": inbound.repair.verdict_seq,
+        },
     }
     if inbound.channel == SHADOW_CHANNEL:
         # A shadow session is told apart, and its occurrence found again

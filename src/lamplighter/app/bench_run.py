@@ -33,6 +33,7 @@ from lamplighter.app.bench_parts import (
 )
 from lamplighter.app.config import Config
 from lamplighter.app.secrets import ENV_KEY, KEY_NAME, key_refusal
+from lamplighter.app.task_files import GATE, TaskSet
 from lamplighter.bench import (
     HARNESS,
     ConfigLadder,
@@ -46,6 +47,7 @@ from lamplighter.bench import (
     rule_hash,
     run_set,
 )
+from lamplighter.core import route_for
 from lamplighter.ports import (
     DecisionBody,
     DecisionRow,
@@ -92,9 +94,13 @@ _SIDES: tuple[Side, ...] = ("baseline", "candidate")
 
 @dataclass(frozen=True, slots=True)
 class _Chosen:
+    task_set: TaskSet
     tasks: tuple[str, ...]
     task_set_hash: str
     trials_per_task: int
+    # What the run set row names its tasks by: the side of the gate's
+    # split, or the tier.
+    split: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -140,11 +146,12 @@ async def run_loose(
     tasks: Sequence[str],
     settings_file: Path,
     note: str,
+    task_set: TaskSet,
 ) -> int:
-    """Run one run set on the dev set, or on some of its tasks, outside any experiment.
+    """Run one run set outside any experiment: the gate's dev set, or a whole tier.
 
     With chosen tasks, no row is written: the run set is not one of the
-    whole dev set.
+    whole set.
     """
     revision = parts.revision()
     refused = _process_fault(parts, harness) or revision_fault(revision, clean=False)
@@ -155,7 +162,7 @@ async def run_loose(
         return parts.refuse(rows.message)
     if any(_loose_name(r) == name for r in rows):
         return parts.refuse(f"A run set named {name} exists.")
-    chosen = _dev_tasks(parts, tasks)
+    chosen = _dev_tasks(parts, tasks, task_set)
     if isinstance(chosen, str):
         return parts.refuse(chosen)
     settings = loaded(parts, settings_file)
@@ -175,8 +182,10 @@ async def run_loose(
     return await _written(parts, job, *found, _Owner("", "", ids), note)
 
 
-def _dev_tasks(parts: BenchParts, tasks: Sequence[str]) -> _Chosen | str:
-    view = task_view(parts.root)
+def _dev_tasks(
+    parts: BenchParts, tasks: Sequence[str], task_set: TaskSet
+) -> _Chosen | str:
+    view = task_view(parts.root, task_set)
     if isinstance(view, Failure):
         return view.message
     rule = parts.rule()
@@ -190,7 +199,8 @@ def _dev_tasks(parts: BenchParts, tasks: Sequence[str]) -> _Chosen | str:
         return f"There is no task named {missing}."
     if any(view.side(task) != "dev" for task in chosen):
         return HELD_OUT
-    return _Chosen(chosen, view.hash, rule.trials_per_task)
+    split = "dev" if task_set.split is not None else task_set.name
+    return _Chosen(task_set, chosen, view.hash, rule.trials_per_task, split)
 
 
 def _loose_job(
@@ -208,7 +218,7 @@ def _loose_job(
         portable_config_id="",
         code_revision=revision,
         task_set_hash=chosen.task_set_hash,
-        split="dev",
+        split=chosen.split,
         trials_per_task=chosen.trials_per_task,
         tasks=chosen.tasks,
         model=model.model,
@@ -221,7 +231,8 @@ def _loose_job(
         # A baseline installs itself, so its container has a network.
         agent = RunnerAgentSpec("runner", harness, model.model, BASELINES[harness])
         pace = _pace(parts, settings.config)
-        return Job(name, chosen.tasks, attempts, pace, True, agent), planned
+        folder = chosen.task_set.folder
+        return Job(name, chosen.tasks, attempts, pace, True, agent, folder), planned
     copy = _settings_copy(parts, name, settings)
     if isinstance(copy, str):
         return copy
@@ -233,7 +244,8 @@ def _loose_job(
         models=_models(copy.config),
         ladders=_ladders(copy.config),
     )
-    return _harness_job(parts, name, chosen.tasks, attempts, copy, revision), planned
+    job = _harness_job(parts, name, chosen, copy, revision)
+    return job, planned
 
 
 def _process_fault(parts: BenchParts, harness: str) -> str | None:
@@ -251,7 +263,7 @@ def _process_fault(parts: BenchParts, harness: str) -> str | None:
 
 
 def _stale(parts: BenchParts, plan: PlanRow, revision: str) -> str | None:
-    view = task_view(parts.root)
+    view = task_view(parts.root, GATE)
     if isinstance(view, Failure):
         return view.message
     rule = parts.rule()
@@ -303,8 +315,11 @@ async def _side(
         models=_models(copy.config),
         ladders=_ladders(copy.config),
     )
-    attempts = plan.body.trials_per_task
-    job = _harness_job(parts, name, plan.body.tasks, attempts, copy, revision)
+    body = plan.body
+    gate = _Chosen(
+        GATE, body.tasks, body.task_set_hash, body.trials_per_task, body.split
+    )
+    job = _harness_job(parts, name, gate, copy, revision)
     found = await _whole(parts, job, planned, copy.config)
     if isinstance(found, int):
         return found
@@ -506,8 +521,7 @@ def _copied(source: Path, copy: Path) -> str | None:
 def _harness_job(
     parts: BenchParts,
     name: str,
-    tasks: tuple[str, ...],
-    attempts: int,
+    chosen: _Chosen,
     copy: LoadedSettings,
     revision: str,
 ) -> Job:
@@ -516,12 +530,28 @@ def _harness_job(
         settings=str(copy.path),
         config=None if copy.record is None else str(copy.record),
         shell_path=parts.settings.shell_path,
-        budget_micro_dollars=parts.settings.run_set_max_micro_dollars,
+        budget_micro_dollars=_run_set_stop(parts, chosen.task_set),
         portable_config_id=copy.portable_id,
         code_revision=revision,
         run_as=parts.user,
     )
-    return Job(name, tasks, attempts, _pace(parts, copy.config), False, agent)
+    return Job(
+        name,
+        chosen.tasks,
+        chosen.trials_per_task,
+        _pace(parts, copy.config),
+        False,
+        agent,
+        chosen.task_set.folder,
+    )
+
+
+def _run_set_stop(parts: BenchParts, task_set: TaskSet) -> int:
+    # A tier's run set has a stop of its own: fifteen trials of a very hard
+    # tier can pass the gate's stop with nothing wrong.
+    if task_set.split is None:
+        return parts.settings.tier_run_set_max_micro_dollars
+    return parts.settings.run_set_max_micro_dollars
 
 
 def _models(config: Config) -> tuple[ConfigModel, ...]:
@@ -535,9 +565,13 @@ def _ladders(config: Config) -> tuple[ConfigLadder, ...]:
 def _pace(parts: BenchParts, config: Config) -> int:
     # A server on this Mac runs only its own number of requests at once and
     # queues the rest, and a trial waiting there spends its seconds idle.
-    # The settings refuse a model no route names, so each one is on a ladder.
+    # A trial is never private, so a model only a private route names is
+    # never asked and does not slow the trials.
+    ladder = route_for(config.routes, private=False).models
     local = [
-        e.profile.concurrent_requests for e in config.models if e.local is not None
+        e.profile.concurrent_requests
+        for e in config.models
+        if e.local is not None and e.name in ladder
     ]
     return min([parts.settings.concurrent_trials, *local])
 

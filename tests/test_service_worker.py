@@ -57,7 +57,7 @@ from tests.question_kit import (
     with_rules,
 )
 from tests.rollout_kit import SECOND as CANDIDATE
-from tests.run_history import MODEL_NAME, SPEC, inbound
+from tests.run_history import CLAIMS_CHECK, MODEL_NAME, SPEC, inbound
 from tests.test_job_runs import SESSION as JOB_SESSION
 from tests.test_job_runs import row_of as job_row
 from tests.waiting_clock import JumpingClock, settle
@@ -67,6 +67,8 @@ SCREEN = Capabilities(buttons=False, edits=False, leaves_mac=False)
 UTC = ZoneInfo("UTC")
 PRIVATE_DONE = ScriptedReply((TextPart(text="Done, privately."),), "end", USAGE)
 MOST_TURNS = 200_000
+# A run a kill left open, as `run_started` saves it.
+OPEN_RUN = {"private": False, "check": CLAIMS_CHECK, "trigger": "message", "attempt": 0}
 
 
 @dataclass
@@ -332,7 +334,7 @@ def test_an_open_run_left_by_a_kill_is_made_ready_at_the_start() -> None:
     async def scenario() -> None:
         at = utc_text(made.loop.clock.now())
         started = NewEvent(SESSION_STARTED, 1, {"channel": "terminal"}, at)
-        cut_off = NewEvent(RUN_STARTED, 2, {"private": False}, at, run_id="r1")
+        cut_off = NewEvent(RUN_STARTED, 4, OPEN_RUN, at, run_id="r1")
         saved = await made.loop.log.append("sess-a", (started, cut_off), 0)
         assert not isinstance(saved, Failure), saved
         assert await made.worker.mark_unfinished() is None
@@ -627,7 +629,7 @@ def test_a_job_s_session_left_open_by_a_kill_still_goes_after_other_work() -> No
         assert await made.ledger.record_tick((row,), {}, ()) is None
         at = utc_text(made.loop.clock.now())
         started = NewEvent(SESSION_STARTED, 1, {"channel": "jobs"}, at)
-        cut_off = NewEvent(RUN_STARTED, 2, {"private": False}, at, run_id="r1")
+        cut_off = NewEvent(RUN_STARTED, 4, OPEN_RUN, at, run_id="r1")
         saved = await made.loop.log.append(JOB_SESSION, (started, cut_off), 0)
         assert not isinstance(saved, Failure), saved
         assert await made.worker.mark_unfinished() is None
@@ -741,7 +743,15 @@ def test_a_rehearsal_left_open_by_a_kill_is_known_at_the_start_and_goes_last() -
         brief = shadow_inbound(row, CANDIDATE)
         at = utc_text(made.loop.clock.now())
         started = NewEvent(SESSION_STARTED, 1, {"channel": "shadow"}, at)
-        cut_off = NewEvent(RUN_STARTED, 2, {"private": False}, at, run_id="r1")
+        # A rehearsal's run start, with no config of its own named.
+        payload = {
+            "trigger": "shadow",
+            "attempt": 0,
+            "private": False,
+            "check": CLAIMS_CHECK,
+        }
+        version = READ_VERSION[RUN_STARTED]
+        cut_off = NewEvent(RUN_STARTED, version, payload, at, run_id="r1")
         message = NewEvent(
             USER_MESSAGE,
             READ_VERSION[USER_MESSAGE],

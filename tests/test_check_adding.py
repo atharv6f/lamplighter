@@ -9,7 +9,7 @@ import pytest
 from lamplighter.adapters.script_check import read_script, script_path
 from lamplighter.app.check_parts import STOP_THE_SERVICE
 from lamplighter.app.single_instance import lock_store
-from lamplighter.app.unseen_character import unseen_character
+from lamplighter.ports import hidden_character
 from tests.planted_kit import CASES, NAME, TOTAL, Planting, planting, put_case
 from tests.test_checks_command import run
 
@@ -79,8 +79,8 @@ def test_a_script_with_a_character_that_hides_is_refused(
 
 def test_tabs_newlines_and_letters_of_any_script_show_as_themselves() -> None:
     # An accent may be its own combining character, which shows.
-    assert unseen_character("echo\t'he\u0301llo, 世界'\n") is None
-    assert unseen_character("a\tb", allowed="") == "the character U+0009 at place 2"
+    assert hidden_character("echo\t'he\u0301llo, 世界'\n") is None
+    assert hidden_character("a\tb", allowed="") == "the character U+0009 at place 2"
 
 
 @pytest.mark.parametrize(
@@ -99,7 +99,7 @@ def test_tabs_newlines_and_letters_of_any_script_show_as_themselves() -> None:
     ],
 )
 def test_each_kind_of_character_that_does_not_show_is_named(character: str) -> None:
-    assert unseen_character(f"6{character}") == (
+    assert hidden_character(f"6{character}") == (
         f"the character U+{ord(character):04X} at place 2"
     )
 

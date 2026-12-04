@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 
+from lamplighter.core.attempts import Attempt, attempt_of, earlier_attempts
 from lamplighter.core.event_types import (
     APPROVAL_ANSWERED,
     APPROVAL_ASKED,
@@ -27,11 +28,12 @@ from lamplighter.core.event_types import (
     TOOL_RESULT,
 )
 from lamplighter.core.harness_texts import without_repeat_warning
-from lamplighter.core.model_choice import Signal
+from lamplighter.core.model_choice import LastChoice, Signal
 from lamplighter.core.reductions import forced_compaction, summary_of
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import is_whole, tool_calls
 from lamplighter.core.route_signals import standing_signal
+from lamplighter.core.run_spec import CLAIMS_REF
 from lamplighter.core.session_privacy import session_is_private
 from lamplighter.core.taint import holds_outside_text
 from lamplighter.core.tick import ON_TIME
@@ -41,6 +43,8 @@ from lamplighter.ports import (
     RUN_END,
     RUN_STARTED,
     USER_MESSAGE,
+    WAKE_CHECKED,
+    CheckRef,
     CheckVerdict,
     CodeReason,
     Event,
@@ -208,6 +212,7 @@ class Ending:
     kind: MessageKind
     run_reason: RunReason
     run_detail: str
+    held: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -244,7 +249,12 @@ class RunView:
     run is not held to it. With none, it is
     the prompt plus the output of the session's last reply whose counts
     split the prompt. The estimate is on the safe side, so it may be above
-    the next prompt's true count. It is None when neither is saved. `route`
+    the next prompt's true count. It is None when neither is saved. A
+    repair run reads only its own events for it, since its model is shown
+    nothing of the attempt before it, and every other run reads none of a
+    repair's, since a repair's requests held only its own run. After a
+    repair it may then be below the next prompt, by the repair's own
+    events, and the context step measures the prompt itself. `route`
     is the run's last choice, and `signal` the one standing since it.
     `bad_streak` and the repeat rule count only what came after that
     choice, so a model the run has just moved to starts with the chances
@@ -260,19 +270,35 @@ class RunView:
 
     `tainted` says a tool result or a message of the session, in any run,
     holds text you did not type, such as a forwarded message, and
-    `tainted_from` is the seq of the first such event, or None.
-    `your_words` are the seq and the text of each of your messages in the
-    session, oldest first. `stamp` is when the open run's first message was
-    sent and seen, for its reply. `open_requests` is the number of the
-    session's questions that no event has closed yet. `memory_snapshot` is
-    the text of the session's first `memory_snapshot`, in any run, or None
-    when it has none. `memory_count` is how many facts the open run has
-    proposed for memory. `verdict` is the open run's saved
-    `check_verdict`, which a run has at most one of. `pending_undo` is the
-    undo saved at your yes whose `effects_undone` is not saved yet.
-    `run_number` is the open run's place among the session's runs, counted
-    from 1, as the footer and `undo` name it. `portable_config_id` is the
-    stored config the open run started on, as its `run_started` saved it.
+    `tainted_from` is the seq of the first such event, or None. `your_words`
+    are the seq and the text of each of your messages in the session,
+    oldest first. `memory_snapshot` is the text of the session's first
+    `memory_snapshot`, in any run, or None when it has none. `memory_count`
+    is how many facts the open run has proposed for memory. `stamp` is
+    when the open run's first message was sent and seen, for its reply.
+    `open_requests` is the number of the session's questions that no event
+    has closed yet. `check` is the check the open run saved at its start,
+    which judges it, and `verdict` its saved `check_verdict`, which a run
+    has at most one of. `pending_undo` is the undo saved at
+    your yes whose `effects_undone` is not saved yet. `run_number` is the
+    open run's place among the session's runs, counted from 1, as the
+    footer and `undo` name it. `portable_config_id` is the stored config
+    the open run started on, as its `run_started` saved it.
+
+    `wake_checks` are the ids of the job's messages whose wake test has
+    been run, so a test whose answer is saved is never run again.
+
+    `trigger` and `attempt` are what started the open run, as its
+    `run_started` saved them: a job's brief is attempt 0, and a repair of
+    it 1 or 2. `took_yours` says the run took a message of yours, which is
+    no job's brief. `first_attempt_config_id` is, for a repair, the config
+    id the job's first attempt saved, since a repair carries on that run
+    and never one under other settings. It is None for any other run.
+    `repaired_choice` is, for a repair, the last choice of a model of the
+    attempt it repairs, from which its own first choice moves up, or None
+    when that attempt made none. `earlier` are, for a repair, the chain's
+    attempts before it, oldest first, which its reply reports and its
+    footer covers. It is empty for any other run.
 
     `parent_session` is the session of the run whose call started this
     session, when it is a sub-run's child, and None otherwise.
@@ -286,6 +312,7 @@ class RunView:
     session_exists: bool
     event_ids: Mapping[str, int]
     parent_session: str | None = None
+    wake_checks: frozenset[str] = frozenset()
     session_private: bool = False
     tainted: bool = False
     tainted_from: int | None = None
@@ -298,6 +325,13 @@ class RunView:
     run_number: int = 0
     config_id: str | None = None
     portable_config_id: str | None = None
+    check: CheckRef = CLAIMS_REF
+    trigger: str = "message"
+    attempt: int = 0
+    took_yours: bool = False
+    repaired_choice: LastChoice | None = None
+    earlier: tuple[Attempt, ...] = ()
+    first_attempt_config_id: str | None = None
     step: int = 0
     used_ms: int = 0
     used_tokens: int = 0
@@ -368,13 +402,14 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
             session_exists=bool(events),
             event_ids={event.event_id: event.seq for event in events},
             parent_session=_parent_session(events),
+            wake_checks=_wake_checks(events),
             session_private=session_is_private(events),
             tainted=tainted_from is not None,
             tainted_from=tainted_from,
             your_words=_your_words(events),
             open_requests=sum(not request.closed for request in requests.values()),
             memory_snapshot=_memory_snapshot(events),
-            session_size=_session_size(events, start),
+            session_size=_session_size(*_outside_repairs(events)),
             pending_undo=pending_undo(events),
         )
         if start is None:
@@ -383,7 +418,18 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
         # No run starts after the open one, so every start counts up to it.
         number = sum(1 for event in events if event.type == RUN_STARTED)
         view = _run_view(base, run, forced_compaction(events), requests)
-        return dataclasses.replace(view, run_number=number)
+        if view.trigger != "repair":
+            return dataclasses.replace(view, run_number=number)
+        # A repair's model reads only its own run, so the attempt's requests
+        # say nothing of the size of the repair's.
+        return dataclasses.replace(
+            view,
+            run_number=number,
+            first_attempt_config_id=_first_attempt_config_id(events),
+            session_size=_session_size(run, 0),
+            repaired_choice=_repaired_choice(events, view.attempt - 1),
+            earlier=earlier_attempts(events, view.attempt),
+        )
     except ValueError:
         return Failure(
             kind="fatal",
@@ -391,6 +437,30 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
             message="An event of the session does not fit its type.",
             source=_SOURCE,
         )
+
+
+def _wake_checks(events: Sequence[Event]) -> frozenset[str]:
+    found: set[str] = set()
+    for event in events:
+        if event.type == WAKE_CHECKED:
+            row_event = event.payload.get("row_event")
+            if not isinstance(row_event, str):
+                raise ValueError("a wake check names no message")
+            found.add(row_event)
+    return frozenset(found)
+
+
+def _outside_repairs(events: Sequence[Event]) -> tuple[list[Event], int | None]:
+    # A repair's requests were built from its own run alone, so they say
+    # nothing of the size of the whole log any other run is shown. Given
+    # with the open run's start among the events kept.
+    repairs = {
+        event.run_id
+        for event in events
+        if event.type == RUN_STARTED and event.payload.get("trigger") == "repair"
+    }
+    kept = [event for event in events if event.run_id not in repairs]
+    return kept, _open_run_start(kept)
 
 
 def _open_run_start(events: Sequence[Event]) -> int | None:
@@ -426,6 +496,7 @@ def _run_view(
         session_exists=base.session_exists,
         event_ids=base.event_ids,
         parent_session=base.parent_session,
+        wake_checks=base.wake_checks,
         session_private=base.session_private,
         tainted=base.tainted,
         tainted_from=base.tainted_from,
@@ -436,6 +507,10 @@ def _run_view(
         run_id=tally.run_id,
         config_id=tally.config_id,
         portable_config_id=portable if isinstance(portable, str) else None,
+        check=_check_of(first),
+        trigger=_text(first, "trigger"),
+        attempt=attempt_of(first),
+        took_yours=any(_is_yours(event) for event in run),
         step=tally.step,
         used_ms=tally.used_ms,
         used_tokens=tally.used_tokens,
@@ -455,6 +530,51 @@ def _run_view(
         stamp=_stamp_of(run),
         sub_runs_started=tally.sub_runs_started,
     )
+
+
+def _check_of(started: Event) -> CheckRef:
+    # Every `run_started` read holds its check, by the upcaster for older
+    # ones, so one without is a bug.
+    found = started.payload.get("check")
+    if not isinstance(found, dict):
+        raise ValueError("a run_started holds no check")
+    name, hashed = found.get("name"), found.get("hash")
+    if not isinstance(name, str) or not isinstance(hashed, str):
+        raise ValueError("a run_started holds a check that is not a name and a hash")
+    return CheckRef(name, hashed)
+
+
+def _repaired_choice(events: Sequence[Event], attempt: int) -> LastChoice | None:
+    # The attempt a repair repairs is the run of the job's chain one before
+    # it. A run of yours in the session has attempt 0 too, but is no job's.
+    runs = {
+        event.run_id
+        for event in events
+        if event.type == RUN_STARTED
+        and event.payload.get("trigger") in ("job", "repair")
+        and attempt_of(event) == attempt
+    }
+    found: LastChoice | None = None
+    for event in events:
+        if event.type == ROUTE_DECIDED and event.run_id in runs:
+            found = LastChoice(_text(event, "route_id"), _whole(event, "position"))
+    return found
+
+
+def _first_attempt_config_id(events: Sequence[Event]) -> str:
+    # A repair's row is put only after the job's first attempt ended, so a
+    # repair with none before it is a broken log.
+    for event in events:
+        if event.type == RUN_STARTED and event.payload.get("trigger") == "job":
+            found = event.payload.get("config_id")
+            if isinstance(found, str):
+                return found
+    raise ValueError("a repair runs in a session with no first attempt")
+
+
+def _is_yours(event: Event) -> bool:
+    # A message of the run that is no job's brief came from you.
+    return event.type == USER_MESSAGE and event.payload.get("job_id") is None
 
 
 def _stamp_of(run: Sequence[Event]) -> Stamp | None:
@@ -557,6 +677,7 @@ def _count_mark(tally: _Tally, event: Event) -> None:
             kind=_one_of(_KINDS, event, "kind"),
             run_reason=_one_of(_REASONS, event, "run_reason"),
             run_detail=_text(event, "run_detail"),
+            held=event.payload.get("held") is True,
         )
     elif event.type == MEMORY_CANDIDATE:
         tally.memory_count += 1

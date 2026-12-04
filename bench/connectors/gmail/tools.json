@@ -1,0 +1,232 @@
+[
+  {
+    "name": "search_threads",
+    "description": "Finds threads by a Gmail search.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string"
+        },
+        "pageSize": {
+          "type": "integer"
+        },
+        "pageToken": {
+          "type": "string"
+        },
+        "includeTrash": {
+          "type": "boolean"
+        }
+      },
+      "required": []
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "get_thread",
+    "description": "Gives one thread.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "threadId": {
+          "type": "string"
+        },
+        "messageFormat": {
+          "type": "string",
+          "enum": [
+            "MINIMAL",
+            "FULL_CONTENT",
+            "METADATA_ONLY",
+            "PLAIN_TEXT"
+          ]
+        }
+      },
+      "required": [
+        "threadId"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "get_message",
+    "description": "Gives one message.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "messageId": {
+          "type": "string"
+        },
+        "messageFormat": {
+          "type": "string",
+          "enum": [
+            "MINIMAL",
+            "FULL_CONTENT",
+            "METADATA_ONLY",
+            "PLAIN_TEXT"
+          ]
+        }
+      },
+      "required": [
+        "messageId"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "list_labels",
+    "description": "Lists the labels.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "list_drafts",
+    "description": "Lists drafts.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "pageSize": {
+          "type": "integer"
+        },
+        "pageToken": {
+          "type": "string"
+        },
+        "query": {
+          "type": "string"
+        }
+      },
+      "required": []
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "get_draft",
+    "description": "Gives one draft.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "draftId": {
+          "type": "string"
+        },
+        "messageFormat": {
+          "type": "string",
+          "enum": [
+            "MINIMAL",
+            "FULL_CONTENT",
+            "METADATA_ONLY",
+            "PLAIN_TEXT"
+          ]
+        }
+      },
+      "required": [
+        "draftId"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "create_draft",
+    "description": "Writes a draft. Nothing is sent.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "to": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "cc": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "bcc": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "subject": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string"
+        },
+        "replyToMessageId": {
+          "type": "string"
+        }
+      },
+      "required": []
+    },
+    "annotations": {
+      "readOnlyHint": false
+    }
+  },
+  {
+    "name": "label_message",
+    "description": "Adds labels to a message.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "messageId": {
+          "type": "string"
+        },
+        "labelIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "messageId",
+        "labelIds"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false
+    }
+  },
+  {
+    "name": "unlabel_message",
+    "description": "Takes labels off a message.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "messageId": {
+          "type": "string"
+        },
+        "labelIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "messageId",
+        "labelIds"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false
+    }
+  }
+]

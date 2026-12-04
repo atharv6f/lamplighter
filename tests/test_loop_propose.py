@@ -27,6 +27,7 @@ from lamplighter.app.loop_propose import propose
 from lamplighter.app.main import BENCH, bench_parts, loop_parts, main
 from lamplighter.app.model_set import ModelSet
 from lamplighter.app.secrets import ADD_KEY, KEY_NAME
+from lamplighter.app.task_files import GATE
 from lamplighter.bench import HARNESS
 from lamplighter.core.harness_texts import PROPOSER_SYSTEM
 from lamplighter.ports import (
@@ -135,7 +136,7 @@ class Proposing(Loop):
     def __init__(self, tmp_path: Path) -> None:
         super().__init__(tmp_path)
         loose = run_loose(
-            self.bench.parts(), AGAIN, HARNESS, (), self.bench.baseline, ""
+            self.bench.parts(), AGAIN, HARNESS, (), self.bench.baseline, "", GATE
         )
         assert asyncio.run(loose) == 0
         for attempt in (1, 2, 3):
@@ -735,7 +736,7 @@ def test_nothing_of_a_held_out_task_reaches_the_proposer(kit: Proposing) -> None
 def add_earlier_candidates(kit: Proposing) -> None:
     """Add earlier tries of the type, each with a marker that must not be sent."""
     model = Proposer("model", "frontier", 1, 1, 1)
-    agent = Proposer("agent", "frontier", 1, 1, 1)
+    agent = Proposer("agent", None, 0, 0, 0)
     you = Proposer("you", None, 0, 0, 0)
 
     def made(
@@ -889,7 +890,7 @@ def test_only_the_ten_newest_usable_cases_are_sent(kit: Proposing) -> None:
     more = ("made-up-loose-third", "made-up-loose-fourth")
     for run_set in more:
         loose = run_loose(
-            kit.bench.parts(), run_set, HARNESS, (), kit.bench.baseline, ""
+            kit.bench.parts(), run_set, HARNESS, (), kit.bench.baseline, "", GATE
         )
         assert asyncio.run(loose) == 0
         for attempt in (1, 2, 3):
