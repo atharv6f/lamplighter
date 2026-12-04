@@ -1,8 +1,10 @@
 """With no fault planned, the wrappers that count calls and play faults change nothing.
 
-Each crash point is a wrapper that counts a call, and each fault met at a
-call is played by a wrapper too. With an empty plan, a stretch's run with
-every wrapper on must give the same lines as its run with none.
+Each crash point is a wrapper that counts a call, and the tools' and the
+checks' faults are played by a wrapper too. With an empty plan, a
+stretch's run with every one of them on must give the same lines as its
+run with none. The model stand-in's own faults are the stand-in's, not
+a wrapper's, and stay.
 """
 
 import shutil
@@ -37,7 +39,7 @@ def test_an_empty_plan_changes_no_line(monkeypatch: pytest.MonkeyPatch) -> None:
         bare, counted_bare = _calm_run(stretch, base / "run")
     finally:
         shutil.rmtree(base)
-    # The bare run must count no write, or a wrapper was left on.
+    # The bare run must count no write, or a store's wrapper was left on.
     assert counted > 0
     assert counted_bare == 0
     assert wrapped == bare, first_difference(wrapped, bare)

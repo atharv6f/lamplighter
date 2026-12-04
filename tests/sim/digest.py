@@ -4,7 +4,8 @@ It plays the seed's stretch with its drawn plan in a new store in
 `<folder>`, which must not yet be there and is taken away after, and
 prints the SHA-256 of the run's lines, in order: every event of every
 session, by session id then seq, with its `at` and `event_id`; every
-outbox row, by `out_id`; and what the outside saw. The same seed in the
+row of the inbox and the outbox, in the store's order; every effect and
+every job's occurrence; and what the outside saw. The same seed in the
 same folder must give the same digest in any process, whatever its
 `PYTHONHASHSEED`: a set iterated where order counts, a read of the real
 clock or a new random id shows up as another digest. The folder counts,
@@ -23,6 +24,7 @@ from typing import cast
 
 from lamplighter.ports import to_plain
 from tests.faults.plan import draw_plan
+from tests.own_folder_guard import guard
 from tests.sim.outside import Outside, new_outside
 from tests.sim.seeds import calm_points
 from tests.sim.simulate import simulate
@@ -43,15 +45,17 @@ def seed_lines(seed: int, root: Path) -> list[str]:
 
 
 def run_lines(outside: Outside) -> list[str]:
-    """Give a run's lines: its saved events and outbox rows, then what the outside saw.
+    """Give a run's lines: what its store holds, then what the outside saw.
 
     Each line is the kind of thing it is, then the thing as JSON with its
     keys sorted.
     """
     saved = outside.saved()
     lines = [line_of("event", event) for event in saved.every_event()]
-    outbox = sorted(saved.outbox, key=lambda row: row.out.out_id)
-    lines += [line_of("outbox", row) for row in outbox]
+    lines += [line_of("inbox", row) for row in saved.inbox]
+    lines += [line_of("outbox", row) for row in saved.outbox]
+    lines += [line_of("effect", effect) for effect in saved.effects]
+    lines += [line_of("occurrence", row) for row in saved.occurrences]
     seen = outside.seen()
     for field in fields(seen):
         value: object = getattr(seen, field.name)
@@ -95,6 +99,9 @@ def line_of(kind: str, value: object) -> str:
 
 def main(arguments: list[str]) -> None:
     """Print the digest of the seed's run, and write its lines to the file if given."""
+    # No conftest runs in this process, so the settings would read your
+    # real own folder into every request: the guard reads a made-up one.
+    guard()
     lines = seed_lines(int(arguments[0]), Path(arguments[1]))
     if len(arguments) > 2:
         Path(arguments[2]).write_text("".join(f"{line}\n" for line in lines))

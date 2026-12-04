@@ -27,10 +27,17 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:
     # One test for each seed, so a run spread over workers spreads them.
+    # `--seed` checks one seed again.
     if "drawn_seed" not in metafunc.fixturenames:
         return
-    start, end = str(metafunc.config.getoption("--seeds")).split(":")
-    metafunc.parametrize("drawn_seed", range(int(start), int(end)))
+    config = metafunc.config
+    one = config.getoption("--seed")
+    if one is not None:
+        seeds = range(int(one), int(one) + 1)
+    else:
+        start, end = str(config.getoption("--seeds")).split(":")
+        seeds = range(int(start), int(end))
+    metafunc.parametrize("drawn_seed", seeds)
 
 
 @pytest.mark.parametrize("seed", DEFAULT_SEEDS)
@@ -56,7 +63,8 @@ def _same_in_two_processes(seed: int, folder: Path) -> None:
     finally:
         shutil.rmtree(base)
     if digests[0] != digests[1]:
-        one, other = ((folder / f"{h}.txt").read_text().splitlines() for h in "12")
+        # Split only at the line ends written, as a text may hold others.
+        one, other = ((folder / f"{h}.txt").read_text().split("\n") for h in "12")
         pytest.fail(f"seed {seed}: {first_difference(one, other)}")
 
 
