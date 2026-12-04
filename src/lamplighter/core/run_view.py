@@ -43,6 +43,8 @@ from lamplighter.ports import (
     RUN_END,
     RUN_STARTED,
     USER_MESSAGE,
+    BlobHandle,
+    ChangedFile,
     CheckVerdict,
     CodeReason,
     Event,
@@ -235,18 +237,25 @@ type ContextFailure = FailedCompaction | ContextTooLarge
 
 @dataclass(frozen=True, slots=True)
 class SavedCopy:
-    """The newest save of the open run's copy, as its footer line tells it.
+    """The newest save of the open run's copy, as its footer line and a
+    question tell it.
 
-    `tree` is the saved tree's id. `problem` says why the copy's tree was
-    refused, and `failed` why no save could be made. With either there is
-    no snapshot: `tree` is None and the counts are 0.
+    `commit` and `tree` are the snapshot's ids. `files` are the first
+    changed paths the save lists, and `file_count` counts them all. `diff`
+    holds the diff's text, or is None when there is none. `problem` says
+    why the copy's tree was refused, and `failed` why no save could be
+    made. With either there is no snapshot: `commit` and `tree` are None,
+    there are no files and the counts are 0.
     """
 
     workspace_id: str
+    commit: str | None
     tree: str | None
+    files: tuple[ChangedFile, ...]
     file_count: int
     added: int
     removed: int
+    diff: BlobHandle | None
     problem: str | None
     failed: str | None
 
@@ -832,12 +841,19 @@ def _tokens(usage: Usage | None) -> int:
 
 
 def _saved_copy(event: Event) -> SavedCopy:
+    files = event.payload.get("files")
+    if not isinstance(files, list):
+        raise ValueError(f"{event.type} has no list of files")
+    diff = event.payload.get("diff")
     return SavedCopy(
         workspace_id=_text(event, "workspace_id"),
+        commit=_text_or_none(event, "commit"),
         tree=_text_or_none(event, "tree"),
+        files=tuple(from_stored(ChangedFile, file) for file in files),
         file_count=_whole(event, "file_count"),
         added=_whole(event, "added"),
         removed=_whole(event, "removed"),
+        diff=None if diff is None else from_stored(BlobHandle, diff),
         problem=_text_or_none(event, "problem"),
         failed=_text_or_none(event, "failed"),
     )

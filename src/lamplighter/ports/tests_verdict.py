@@ -57,6 +57,12 @@ _ENDED: dict[TestEnd, str] = {
 }
 
 
+def is_loadable(path: str) -> bool:
+    """Say whether Python or the system may load the file at `path` as code
+    that no one can read in a diff."""
+    return name_key(path).endswith(_LOADABLE)
+
+
 def check_id_of_tests(repo: str) -> str:
     """Give the check id of a repository's tests."""
     return f"{TESTS_PREFIX}{repo}"
@@ -143,7 +149,7 @@ def change_problems(
         *(
             f"{_shown(f.path)} is code Python can load that no one can read in a diff."
             for f in files
-            if f.status == "added" and name_key(f.path).endswith(_LOADABLE)
+            if f.status == "added" and is_loadable(f.path)
         ),
         *(
             f"{_shown(path)} is not plain UTF-8 Python, so the diff may not show"

@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 
 from lamplighter.core import harness_texts
-from lamplighter.core.action import action_for
+from lamplighter.core.action import action_for, save_bound_hash
 from lamplighter.core.button_answers import code_reason_of
 from lamplighter.core.effect_step import run_change
 from lamplighter.core.event_types import (
@@ -47,7 +47,8 @@ from lamplighter.core.question import (
 from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import in_run
 from lamplighter.core.run_spec import RunSpec
-from lamplighter.core.run_view import OpenCall, Request, RunView
+from lamplighter.core.run_view import OpenCall, Request, RunView, SavedCopy
+from lamplighter.core.saved_change_text import saved_change_text
 from lamplighter.core.sub_run_kinds import KINDS, kind_of_tool, sub_run_target
 from lamplighter.core.sub_run_start import start_sub_run
 from lamplighter.core.tool_step import harness_result, run_call, warned_if_repeated
@@ -109,7 +110,7 @@ async def decide_and_run(
     action = _action(session_id, call, entry, spec, deps)
     request = move.approved
     if request is not None:
-        if action.action_hash != request.action_hash:
+        if _asked_hash(action, entry, view, spec) != request.action_hash:
             changed = Decision(
                 "deny", APPROVAL_MISMATCH, harness_texts.CHANGED_AFTER_YES
             )
@@ -139,7 +140,9 @@ async def decide_and_run(
                 # You wrote first: the reply's calls make way for the
                 # message, and no question was put, so none is closed.
                 return await make_way(session_id, view, deps)
-            return await ask(session_id, view, call, action, decision, spec, deps)
+            return await ask(
+                session_id, view, call, (action, entry), decision, spec, deps
+            )
 
 
 def _action(
@@ -163,6 +166,26 @@ def _action(
         entry.outward,
         entry.seen_by_others,
     )
+
+
+def _asked_hash(action: Action, entry: ToolEntry, view: RunView, spec: RunSpec) -> str:
+    # A call that works on the copy as saved is asked about with that save,
+    # so the yes is bound to it as well as to the action.
+    saved = _saved_for(entry, view, spec)
+    if saved is None:
+        return action.action_hash
+    return save_bound_hash(action.action_hash, saved.commit)
+
+
+def _saved_for(entry: ToolEntry, view: RunView, spec: RunSpec) -> SavedCopy | None:
+    # The save made right before the call, which the question shows. A run
+    # always saves before such a call, so there is one: the next move reads
+    # `saves_first` from the tools the reply was given, as `entry` is.
+    if not entry.saves_first or spec.workspace is None:
+        return None
+    if view.saved_copy is None:
+        raise ValueError("a call that saves first is decided after its save")
+    return view.saved_copy
 
 
 def _decided(
@@ -288,7 +311,7 @@ async def ask(
     session_id: str,
     view: RunView,
     call: OpenCall,
-    action: Action,
+    called: tuple[Action, ToolEntry],
     decision: Decision,
     spec: RunSpec,
     deps: Deps,
@@ -296,15 +319,24 @@ async def ask(
     """Save the question for a call. In a trial or a rehearsal, save its answer too.
 
     In a rehearsal the answer is no: nobody is there to answer, and only a
-    read is ever asked about in one, since its changes are skipped.
+    read is ever asked about in one, since its changes are skipped. A
+    call on the saved copy shows that save too, and the yes is bound to it.
 
     A question too long to read is not asked: the call is refused. A
     question nobody has answered goes into the outbox on the next pass,
     which waits for it.
     """
+    action, entry = called
     summary = summary_of(
         action.tool, action.action_class, action.outward, action.args, decision
     )
+    saved = _saved_for(entry, view, spec)
+    if saved is not None:
+        room = MOST_SUMMARY_CHARS - len(summary) - 1
+        shown = await _saved_shown(saved, action.target, spec, room, deps)
+        if isinstance(shown, Failure):
+            return shown
+        summary = f"{summary}\n{shown}"
     if len(summary) > MOST_SUMMARY_CHARS:
         too_long = Decision("deny", TOO_LONG_TO_SHOW, harness_texts.TOO_LONG_TO_READ)
         return await deny(session_id, view, call, too_long, deps)
@@ -319,7 +351,7 @@ async def ask(
         "call_index": call.place,
         "call_id": call.call.id,
         "approval_id": approval_id,
-        "action_hash": action.action_hash,
+        "action_hash": _asked_hash(action, entry, view, spec),
         "summary": summary,
         "expires_at": utc_text(now + timedelta(milliseconds=spec.approval_ms)),
         "rule_id": decision.rule_id,
@@ -340,6 +372,21 @@ async def ask(
             )
         )
     return await _append(session_id, view, batch, deps)
+
+
+async def _saved_shown(
+    saved: SavedCopy, target: str, spec: RunSpec, room: int, deps: Deps
+) -> str | Failure:
+    # The diff is read from its blob; a store that fails is returned, and
+    # the next pass asks again.
+    diff: str | None = None
+    if saved.diff is not None:
+        got = await deps.blobs.get(saved.diff)
+        if isinstance(got, Failure):
+            return got
+        diff = got.decode("utf-8", "replace")
+    runner_files = () if spec.tests is None else spec.tests.runner_files
+    return saved_change_text(saved, target, diff, runner_files, room)
 
 
 def _answered_at_once(

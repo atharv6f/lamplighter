@@ -15,8 +15,9 @@ from lamplighter.core.run_view import (
     call_key,
     view_of,
 )
-from lamplighter.core.save_step import saved_payload
+from lamplighter.core.save_step import DIFF_TYPE, saved_payload
 from lamplighter.ports import (
+    BlobHandle,
     ChangedFile,
     Event,
     Failure,
@@ -663,15 +664,20 @@ def test_the_open_run_s_newest_save_is_its_saved_copy() -> None:
     history.add("workspace_saved", saved_payload("w1", NOTHING, None))
     added = ChangedFile(path="a.py", status="added", added=3, removed=0, size=9)
     changed = Snapshot("d" * 40, "u" * 40, (added,), 3, 1, "", False, None, ())
-    history.add("workspace_saved", saved_payload("w1", changed, None))
-    assert view(history).saved_copy == SavedCopy("w1", "u" * 40, 1, 3, 1, None, None)
+    diff = BlobHandle("b" * 64, 120, DIFF_TYPE)
+    history.add("workspace_saved", saved_payload("w1", changed, diff))
+    assert view(history).saved_copy == SavedCopy(
+        "w1", "d" * 40, "u" * 40, (added,), 1, 3, 1, diff, None, None
+    )
 
 
 def test_a_failed_save_keeps_why() -> None:
     history = History().start()
     gone = Failure(kind="conflict", effect="none", message="Gone.", source="w")
     history.add("workspace_saved", saved_payload("w1", gone, None))
-    assert view(history).saved_copy == SavedCopy("w1", None, 0, 0, 0, None, "Gone.")
+    assert view(history).saved_copy == SavedCopy(
+        "w1", None, None, (), 0, 0, 0, None, None, "Gone."
+    )
 
 
 @pytest.mark.parametrize("name", ["problem", "failed"])
