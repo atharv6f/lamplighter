@@ -236,6 +236,25 @@ def _with_events(saved: Saved, change: Callable[[list[Event]], object]) -> Saved
     return dataclasses.replace(saved, events={SESSION: tuple(events)})
 
 
+def _saved_twice(saved: Saved) -> Saved:
+    # A second session, whose copy is saved and then saved again at once.
+    other = "s-other"
+    steps = [
+        ("session_started", {"channel": "terminal"}),
+        ("workspace_saved", {"workspace_id": "w1"}),
+        ("workspace_saved", {"workspace_id": "w1"}),
+    ]
+    events = tuple(
+        dataclasses.replace(
+            _event(seq, kind, payload, run_id=None),
+            session_id=other,
+            event_id=event_id_for(other, seq),
+        )
+        for seq, (kind, payload) in enumerate(steps, 1)
+    )
+    return dataclasses.replace(saved, events={**saved.events, other: events})
+
+
 def _edit(events: list[Event], seq: int, **payload: Any) -> None:
     found = events[seq - 1]
     events[seq - 1] = dataclasses.replace(found, payload={**found.payload, **payload})
@@ -434,6 +453,10 @@ BREAKS: dict[str, tuple[str, Break]] = {
             seen,
         ),
     ),
+    "a copy saved twice in a row": (
+        "saves_once",
+        lambda saved, seen: (_saved_twice(saved), seen),
+    ),
     "a request with another front": (
         "stable_prompt_front",
         lambda saved, seen: (
@@ -619,6 +642,7 @@ def test_every_rule_has_a_break() -> None:
         "calls_answered",
         "runs_end_once",
         "log_whole",
+        "saves_once",
         "stable_prompt_front",
         "outward_asked",
         "config_named",

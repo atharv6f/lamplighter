@@ -6,6 +6,7 @@ class scenario reaches: an update Telegram gives twice and a reply too
 long for one message, `/new`, a long run with a compaction, a stop, and
 a polite stop of the service in the run after it, a job at its time, a
 job's repair after its check failed, and one that meets the day's cap, a
+coding job in its own copy, judged by its tests, a
 job's wake test that skips one time and lets the next run, a job woken
 by its page that runs one time and skips the next, a private job
 refused and its notice read at a terminal, a run undone at the terminal,
@@ -19,6 +20,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
 from lamplighter.adapters import ScriptedBreak, ScriptedReply
+from lamplighter.app.code_settings import CodeRepo, CodeSettings
 from lamplighter.app.config import Config
 from lamplighter.core.harness_texts import SUMMARY_INSTRUCTION
 from lamplighter.core.policy import Rule
@@ -402,6 +404,61 @@ REPAIRED = ServiceScenario(
     check_file=NOTES_TIDY,
 )
 
+
+def _with_code(config: Config) -> Config:
+    # A `[code]` table of one made-up repository, whose copies the world
+    # keeps and whose tests always pass.
+    store = config.store.dir
+    repo = CodeRepo(
+        name="shop",
+        path=f"{store}/../shop",
+        default_branch="main",
+        remote=None,
+        github=None,
+        protected=("tests",),
+        runner_files=("conftest.py",),
+        test_command=("python", "-m", "pytest", "-q"),
+        test_seconds=600,
+        env="none",
+        loopback=False,
+        record=(),
+    )
+    code = CodeSettings(
+        dir=f"{store}/../copies",
+        git="/usr/bin/git",
+        uv="/usr/bin/true",
+        author=None,
+        max_lines=400,
+        max_files=20,
+        max_steps=30,
+        max_seconds=900,
+        max_tokens=200_000,
+        max_micro_dollars=700_000,
+        repos=(repo,),
+    )
+    return dataclasses.replace(config, code=code)
+
+
+# A job that codes in the made-up repository: its brief asks for the
+# job's copy, and its run is judged by the repository's tests.
+CODING = ServiceScenario(
+    name="a coding job at its time, in its own copy, judged by its tests",
+    action_class=None,
+    said=(BARRIER,),
+    choose=_job_or_hi,
+    jobs=ONE_JOB + 'code = "shop"\n',
+    settings=_with_code,
+    reaches=frozenset(
+        {
+            "workspace.create",
+            "workspace.diff",
+            "workspace.end_processes",
+            "test_runner.run",
+            "log.append:workspace_saved",
+        }
+    ),
+)
+
 PAGE = "https://example.com/made-up-notes"
 TWICE_ON_A_PAGE = (
     'v = 1\nzone = "UTC"\n[[jobs]]\nid = "notes"\ntimes = ["07:40", "07:50"]\n'
@@ -509,6 +566,7 @@ SCENARIOS: tuple[ServiceScenario, ...] = (
     NEW_SESSION,
     LONG_RUN,
     JOB_ON_TIME,
+    CODING,
     REPAIRED,
     REPAIR_CAPPED,
     WAKE_TESTED,

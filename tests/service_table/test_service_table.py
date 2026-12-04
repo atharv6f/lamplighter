@@ -14,19 +14,21 @@ each process after such a kill is killed again at each of its writes.
 `--part i/n` keeps the cells whose place is i modulo n.
 """
 
+import asyncio
 from collections.abc import Iterator, Sequence
 
 import pytest
 
 from lamplighter.core.button_answers import TYPED_NOTICE
 from lamplighter.core.undo_plan import UNDO_TOOL
-from lamplighter.ports import Effect, session_id_for
+from lamplighter.ports import Effect, Failure, session_id_for
 from tests.crash_points import PATH_POINTS, SERVICE_POINTS
 from tests.crash_table.cells import SIDES, Cell, cells_of, in_order, in_part
 from tests.faults.hook import Point
 from tests.invariants import Saved, problems
 from tests.real_folder import snapshot
 from tests.service_table.scenarios import (
+    CODING,
     JOB_ON_TIME,
     LONG_RUN,
     NEW_SESSION,
@@ -211,6 +213,24 @@ def test_the_job_runs_once_and_its_reply_is_shown_with_its_time() -> None:
     assert (reply.stamp.job_id, reply.stamp.sent_at) == ("notes", row.due_at)
 
 
+def test_the_coding_job_works_in_one_copy_and_its_tests_judge_it() -> None:
+    world = calm(CODING)
+    (row,) = world.saved().occurrences
+    assert (row.job_id, row.state) == ("notes", "ok")
+    assert world.copies is not None
+    copies = asyncio.run(world.copies.workspaces())
+    assert not isinstance(copies, Failure), copies
+    assert [copy.job for copy in copies] == ["notes"]
+    events = world.saved().events[row.session_id or ""]
+    (verdict,) = [e for e in events if e.type == "check_verdict"]
+    assert (verdict.payload["check_id"], verdict.payload["outcome"]) == (
+        "tests:shop",
+        "pass",
+    )
+    (reply,) = [out for out in world.shown if out.text.startswith("Read them.")]
+    assert "Tests: pass on this snapshot." in reply.text
+
+
 def _attempts_of(world: ServiceWorld) -> tuple[str, list[tuple[object, ...]]]:
     # The job's one row, and each attempt's trigger, number and end.
     (row,) = world.saved().occurrences
@@ -364,21 +384,16 @@ NOT_YET: dict[str, str] = {
     "compensator.compensate": "no scenario's service has a connector",
     "children.open": "no scenario's model starts a sub-run",
     "children.close": "no scenario's model starts a sub-run",
-    "log.append:workspace_marked": "no scenario's service has code settings",
-    "log.append:workspace_saved": "no scenario's service has code settings",
-    "remote.commit_for_push": "no scenario's service has code settings",
-    "remote.fetch_branches": "no scenario's service has code settings",
-    "remote.fetch_pull": "no scenario's service has code settings",
-    "remote.push": "no scenario's service has code settings",
-    "test_runner.run": "no scenario's service has code settings",
-    "wall_processes.end": "no scenario's service has code settings",
-    "workspace.create": "no scenario's service has code settings",
-    "workspace.diff": "no scenario's service has code settings",
-    "workspace.discard": "no scenario's service has code settings",
-    "workspace.end_processes": "no scenario's service has code settings",
-    "workspace.export": "no scenario's service has code settings",
-    "workspace.mark_private": "no scenario's service has code settings",
-    "workspace.mark_tainted": "no scenario's service has code settings",
+    "log.append:workspace_marked": "no coding run reads outside text or is private",
+    "remote.commit_for_push": "no coding run pushes",
+    "remote.fetch_branches": "no coding run pushes",
+    "remote.fetch_pull": "no scenario reviews a pull request",
+    "remote.push": "no coding run pushes",
+    "wall_processes.end": "the made-up copies have no wall",
+    "workspace.discard": "no scenario discards a copy",
+    "workspace.export": "the made-up tests runner exports nothing",
+    "workspace.mark_private": "no coding run is private",
+    "workspace.mark_tainted": "no coding run reads outside text",
 }
 
 
