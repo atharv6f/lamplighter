@@ -21,6 +21,7 @@ from lamplighter.core.harness_texts import (
     limit_notice,
     model_failed_notice,
     repeated_call_notice,
+    reply_cut_notice,
 )
 from lamplighter.core.limits import LimitHit
 from lamplighter.core.next_move import (
@@ -46,6 +47,7 @@ from lamplighter.core.shadow_report import SHADOW_BUDGET
 from lamplighter.ports import (
     Failure,
     InboxEntry,
+    Part,
     TextPart,
     ToolEntry,
     Usage,
@@ -289,15 +291,48 @@ def test_a_whole_text_reply_ends_the_run_done_with_its_visible_text() -> None:
     assert move(history) == ended("done", "", "One.\n\nTwo.")
 
 
-@pytest.mark.parametrize("reason", ["max_output", "other"])
-def test_a_text_reply_that_was_cut_says_so(reason: str) -> None:
+def test_a_text_reply_that_stopped_for_no_named_reason_says_it_may_be_cut() -> None:
     history = opened()
     history.request()
-    history.reply(TextPart(text="Half"), reason=reason)  # type: ignore[arg-type]
+    history.reply(TextPart(text="Half"), reason="other")
     history.checked()
     assert move(history) == ended(
         "done", "", "Half\n\n[The reply was cut off before the model finished.]"
     )
+
+
+@pytest.mark.parametrize("cut", [TextPart(text="Half"), REASONING])
+def test_a_reply_cut_at_the_output_limit_asks_again_until_the_third(
+    cut: Part,
+) -> None:
+    history = opened()
+    for _ in range(2):
+        history.request()
+        history.reply(cut, reason="max_output")
+        assert move(history) == CallModel()
+    history.request()
+    history.reply(cut, reason="max_output")
+    text = "Half" if isinstance(cut, TextPart) else ""
+    assert move(history) == ended("failed", "reply_cut", reply_cut_notice(text))
+
+
+def test_a_whole_reply_after_cut_ones_ends_done_with_its_own_text() -> None:
+    history = opened()
+    for _ in range(2):
+        history.request()
+        history.reply(TextPart(text="Half"), reason="max_output")
+    history.request()
+    history.reply(TextPart(text="All of it."))
+    history.checked()
+    assert move(history) == ended("done", "", "All of it.")
+
+
+def test_a_cut_reply_with_a_call_is_not_counted_as_cut() -> None:
+    history = opened()
+    for _ in range(3):
+        history.step_with(call("call_a"), reason="max_output")
+        history.ran(call("call_a"))
+    assert move(history) == CallModel()
 
 
 def test_a_whole_reply_whose_calls_all_have_results_calls_the_model() -> None:
@@ -716,6 +751,16 @@ def test_a_second_empty_reply_below_the_top_moves_the_run_up() -> None:
     history.step_with(reason="end")
     assert move(history, spec=LADDER) == Escalate(
         "empty_reply", ended("failed", "empty_reply", EMPTY_REPLY_NOTICE)
+    )
+
+
+def test_a_third_cut_reply_below_the_top_moves_the_run_up() -> None:
+    history = History().start()
+    history.chose(LOCAL, 0)
+    for _ in range(3):
+        history.step_with(TextPart(text="Half"), reason="max_output")
+    assert move(history, spec=LADDER) == Escalate(
+        "model_failed", ended("failed", "reply_cut", reply_cut_notice("Half"))
     )
 
 

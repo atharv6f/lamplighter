@@ -520,6 +520,28 @@ def test_a_set_too_large_for_any_ladder_s_model_is_not_loaded() -> None:
     assert refused.is_error and "made-up-small can hold" in refused.text
 
 
+def test_a_model_s_limit_leaves_room_for_its_own_output_not_the_run_s_cap() -> None:
+    # The run's cap is for the large model. The small one is asked for no
+    # more than its own 1,000, so it holds what a 25,000 cap would not.
+    large = NamedModel(
+        "made-up-large", replace(PROFILE, window=200_000, max_output=25_000), PRICES
+    )
+    small = NamedModel(
+        "made-up-small", replace(PROFILE, window=30_000, max_output=1_000), PRICES
+    )
+    spec = replace(
+        GRANTED,
+        model_max_output=25_000,
+        models=(*GRANTED.models, large, small),
+        routes=(
+            *GRANTED.routes,
+            Route("small", "always", ("made-up-small", "made-up-large")),
+        ),
+    )
+    listed = tools("x" * 8_000).list_tools()
+    assert not load_answer("notes.read", spec, [], listed).is_error
+
+
 def test_a_load_s_target_names_its_set() -> None:
     wrapped = WithLoadTools(tools(), GRANTED, (), tools().list_tools())
     assert wrapped.target(LOAD_TOOLS, {"set": "notes.read"}) == "load_tools/notes.read"

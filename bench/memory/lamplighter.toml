@@ -97,8 +97,9 @@ max_seconds = 1_200
 max_tokens = 4_000_000
 # The most the run may cost, in micro-dollars. 1_000_000 is $1.00.
 max_micro_dollars = 1_000_000
-# The most output tokens one model call may ask for. It must not be above
-# model.max_output.
+# The most output tokens one model call may ask for. Each call asks for this
+# or its model's own max_output, whichever is less, and this must not be
+# above the largest max_output of the models.
 model_max_output = 16_000
 # How long one model call may take with its retries: ten minutes.
 model_deadline_ms = 600_000
@@ -176,7 +177,7 @@ action_class = "reversible_write"
 # folder, the scratch folder or the store, nor inside one, nor hold one.
 own_dir = "/var/empty"
 # The most the prompt may hold, for any model. A model's own limit is this
-# or its window less run.model_max_output, whichever is smaller.
+# or its window less the output its calls ask for, whichever is smaller.
 max_prompt_tokens = 100_000
 # The share of the room, in thousandths, kept word for word after a
 # reduction: the recent part. The room is the limit less the front: the
@@ -192,8 +193,8 @@ result_permille = 250
 # The most your older messages may take of the room in the pinned part.
 pinned_user_permille = 125
 # The most a summary may be, in tokens. It is also cut to an eighth of the
-# room. The summary call asks for that length in words, and is given
-# run.model_max_output to write it in, since its reasoning counts too.
+# room. The summary call asks for that length in words, and is given the
+# output a step of its model gets, since its reasoning counts too.
 summary_max_output = 8_000
 # The fewest bytes a token is taken to cover, for text whose count is not
 # known yet. Anthropic puts its tokenizer at about 2.5 characters a token,

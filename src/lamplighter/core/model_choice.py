@@ -4,7 +4,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
-from lamplighter.core.prompt_limit import prompt_limit
+from lamplighter.core.prompt_limit import own_output, prompt_limit
 from lamplighter.core.route_table import Route
 from lamplighter.ports import ModelProfile
 
@@ -25,9 +25,10 @@ class ModelCall:
     """What the next call of a run needs from a model.
 
     `size` is the session's last known prompt size in tokens, on the safe
-    side, or None in a new session. `max_output` is the most output the run
-    asks for in one call, and `max_prompt_tokens` the cap on every model's
-    limit. A model fits when its limit holds `size`.
+    side, or None in a new session. `max_output` is the run's cap on one
+    call's output, which each model takes down to its own most, and
+    `max_prompt_tokens` the cap on every model's limit. A model fits when
+    its limit holds `size`.
     """
 
     private: bool
@@ -199,5 +200,6 @@ def has_model_above(
 
 
 def _fits(profile: ModelProfile, name: str, call: ModelCall, state: RouteState) -> bool:
-    limit = prompt_limit(profile.window, call.max_output, call.max_prompt_tokens)
+    output = own_output(profile, call.max_output)
+    limit = prompt_limit(profile.window, output, call.max_prompt_tokens)
     return state.health.get(name, True) and limit >= (call.size or 0)
