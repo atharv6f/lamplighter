@@ -64,6 +64,7 @@ CHANGED = {
     ("store", "dir"): "~/.lamplighter-trial",
     ("tools", "work_dir"): "~/lamplighter-trial-work",
     ("tools", "scratch_dir"): "~/Library/Caches/Lamplighter-trial",
+    ("checks", "scratch_dir"): "~/Library/Caches/Lamplighter-trial-checks",
     ("context", "own_dir"): "~/.config/lamplighter-trial",
     ("traces", "project"): "lamplighter-trial",
     ("service", "instance"): "trial",
