@@ -32,6 +32,7 @@ from lamplighter.core.repair_context import RepairShown
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import as_sent_back, is_empty, is_whole, tool_calls
 from lamplighter.core.result_fit import fit
+from lamplighter.core.result_share import result_levels
 from lamplighter.core.route_table import NamedModel
 from lamplighter.core.token_estimate import (
     estimate,
@@ -332,6 +333,10 @@ class _Walk:
         self.fixed = fixed_rate(context.estimate_bytes_per_token)
         self.room = room_of(front, context, limit)
         self.cap_tokens = self.room * context.result_permille // 1_000
+        self.levels = result_levels(events, self.fixed, self.cap_tokens)
+        # What each result of the newest whole reply may keep. Set at each
+        # whole reply, from the levels of all its results together.
+        self.result_cap = self.cap_tokens
         self.messages: list[Message] = []
         self.results: list[Part] = []
         self.texts: list[Part] = []
@@ -425,6 +430,7 @@ class _Walk:
             if self.open:
                 raise ValueError("a reply follows a call with no result")
             self.open = [(call.id, call.name) for call in tool_calls(reply)]
+            self.result_cap = self.levels.get(event.seq, self.cap_tokens)
             self._close_user_side()
             message = as_sent_back(reply.message)
             # A reply whose request is not in the log answered something
@@ -462,7 +468,8 @@ class _Walk:
             text = harness_texts.stub(name, len(part.text), output_id(named.handle))
             return replace(part, text=text)
         tainted = event.payload.get("tainted") is True
-        return replace(part, text=self._within_share(part.text, tainted))
+        shown = self._within_share(part.text, tainted, self.result_cap)
+        return replace(part, text=shown)
 
     def _stubbed(self, event: Event, name: str, text: str) -> bool:
         over = self.rules.stub_over
@@ -484,16 +491,16 @@ class _Walk:
         text = shown_text(event.payload)
         if not self.rules.cut_yours:
             return text
-        return self._within_share(text, is_outside(event.payload))
+        return self._within_share(text, is_outside(event.payload), self.cap_tokens)
 
-    def _within_share(self, text: str, wrapped: bool) -> str:
+    def _within_share(self, text: str, wrapped: bool, cap_tokens: int) -> str:
         # The cap is at the fixed rate and the text's own bytes per
         # character, so the same text is cut at the same place at every step.
         size = len(text.encode("utf-8"))
-        if tokens_at(self.fixed, size) <= self.cap_tokens:
+        if tokens_at(self.fixed, size) <= cap_tokens:
             return text
         inner, wrapper, warned = _unwrapped(text) if wrapped else (text, None, "")
-        cap_bytes = self.cap_tokens * self.context.estimate_bytes_per_token
+        cap_bytes = cap_tokens * self.context.estimate_bytes_per_token
         inner_size = max(1, len(inner.encode("utf-8")))
         cut = fit(inner, max(0, cap_bytes * len(inner) // inner_size - _NOTE_CHARS))
         if cut is None:
