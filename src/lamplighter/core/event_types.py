@@ -30,6 +30,7 @@ APPROVAL_SUPERSEDED = "approval_superseded"
 MEMORY_SNAPSHOT = "memory_snapshot"
 MEMORY_CANDIDATE = "memory_candidate"
 CHECK_VERDICT = "check_verdict"
+SCREEN_RESULT = "screen_result"
 WORKSPACE_SAVED = "workspace_saved"
 WORKSPACE_MARKED = "workspace_marked"
 
@@ -59,6 +60,7 @@ READ_VERSION = {
     MEMORY_SNAPSHOT: 1,
     MEMORY_CANDIDATE: 1,
     CHECK_VERDICT: 1,
+    SCREEN_RESULT: 1,
     UNDO_PLANNED: 1,
     EFFECTS_UNDONE: 1,
     ANSWER_NOT_TAKEN: 1,

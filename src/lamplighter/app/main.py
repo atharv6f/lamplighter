@@ -15,7 +15,7 @@ import sqlite3
 import sys
 import tempfile
 import time
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping, Sequence
 from datetime import date
 from pathlib import Path
 from secrets import randbelow
@@ -82,7 +82,12 @@ from lamplighter.adapters.mcp_http import HttpTransport
 from lamplighter.adapters.mcp_stdio import StdioTransport
 from lamplighter.adapters.mcp_wire import SessionFailure
 from lamplighter.adapters.memory_files import FileMemoryStore, append_change
-from lamplighter.adapters.openai_chat import OpenAIChatModel, port_owner
+from lamplighter.adapters.mlx_screen import MlxScreen, ScreenServerSpec
+from lamplighter.adapters.openai_chat import (
+    OpenAIChatModel,
+    port_listener,
+    port_owner,
+)
 from lamplighter.adapters.phoenix import PhoenixHealth, PhoenixSink
 from lamplighter.adapters.redacting import (
     RedactingBlobStore,
@@ -132,7 +137,8 @@ from lamplighter.app.bakeoff_command import add_bakeoff_parts, bakeoff_command
 from lamplighter.app.bakeoff_measure import MeasureParts
 from lamplighter.app.bench_commands import add_bench_parts, bench_command
 from lamplighter.app.bench_connectors import BenchFakes, TrialLinks
-from lamplighter.app.bench_parts import BenchParts
+from lamplighter.app.bench_parts import BenchParts, ServeScreen
+from lamplighter.app.bench_screen import screen_fault, serve_side
 from lamplighter.app.bench_settings import (
     BenchSettings,
     harbor_version,
@@ -198,13 +204,14 @@ from lamplighter.app.connector_file import SERVER_NAME, FileLimits, server_names
 from lamplighter.app.connector_review import LinkFor, ReviewParts, review_command
 from lamplighter.app.connector_servers import ReadyServers, ready_servers
 from lamplighter.app.connector_states import states_needing_you
+from lamplighter.app.daily_sweep import DailySweep
 from lamplighter.app.folder_writes import writes_done_file
 from lamplighter.app.held_back import HeldBackNotices
 from lamplighter.app.job_ticker import run_limits
 from lamplighter.app.jobs_commands import jobs_check, jobs_list
 from lamplighter.app.joined_tools import JoinedTools
 from lamplighter.app.keep_awake import keep_awake
-from lamplighter.app.launchd import AGENTS, run_program
+from lamplighter.app.launchd import AGENT_NAMES, Ran, kickstart_line, run_program
 from lamplighter.app.loop_commands import add_loop_parts, loop_command
 from lamplighter.app.loop_parts import LoopParts
 from lamplighter.app.loop_report import LoopReportParts, loop_not_read, loop_section
@@ -223,6 +230,24 @@ from lamplighter.app.prompt_stop import stops_at_ctrl_c
 from lamplighter.app.protected import env_notice
 from lamplighter.app.report import audit_line, audit_not_checked, day_lines
 from lamplighter.app.run_offers import offers_of
+from lamplighter.app.screen_adapters import KeptAdapter, kept_adapters
+from lamplighter.app.screen_agents import ScreenAgents
+from lamplighter.app.screen_commands import (
+    ScreenParts,
+    add_screen_parts,
+    screen_command,
+)
+from lamplighter.app.screen_dataset_job import DatasetParts
+from lamplighter.app.screen_env import run_uv
+from lamplighter.app.screen_fit import FitParts
+from lamplighter.app.screen_fit_run import RunParts
+from lamplighter.app.screen_forget import ForgetParts
+from lamplighter.app.screen_inputs import InputSources
+from lamplighter.app.screen_mark import MarkParts
+from lamplighter.app.screen_python import run_python
+from lamplighter.app.screen_survey import SurveyParts
+from lamplighter.app.screen_sweep import SweptStore, sweep_datasets
+from lamplighter.app.screen_test import ScreenTestParts
 from lamplighter.app.secrets import (
     ENV_KEY,
     KEY_IN_SHELL,
@@ -232,8 +257,10 @@ from lamplighter.app.secrets import (
     key_refusal,
     scan_store,
 )
+from lamplighter.app.served_screens import Screens, served_screens
 from lamplighter.app.service import EXIT_STORE, ServiceParts, ServiceStores, serve
 from lamplighter.app.service_commands import (
+    BOOTOUT_S,
     Mac,
     install,
     install_trial,
@@ -248,23 +275,28 @@ from lamplighter.app.service_commands import (
 )
 from lamplighter.app.service_log import log_folder, log_to_file
 from lamplighter.app.sign_in_window import Window
+from lamplighter.app.single_instance import lock_store
 from lamplighter.app.skill_proposal import SkillProposals
 from lamplighter.app.socket_client import ask_status
 from lamplighter.app.stored_configs import configs_folder
 from lamplighter.app.telegram_pair import TOKEN_NAME, PairParts, pair
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.app.traces import export_spans, reset_cursor
+from lamplighter.app.training_server import Served, ServerStart
 from lamplighter.app.trial_secrets import TrialSecrets, keychain_service
 from lamplighter.app.undo import UndoParts, add_undo_parts, undo_command
 from lamplighter.app.weights_hash import weights_hash
 from lamplighter.bench import TrialRecord
 from lamplighter.core import (
     NO_CODE_SETTINGS,
+    RUN_PORTS,
+    SCREEN_HOME,
     SPAN_LAYOUT,
     UPCASTERS,
     CodingLimits,
     NoCoding,
     ReviewStartParts,
+    ScreenSettings,
     described,
     front_texts,
     granted_sets,
@@ -285,6 +317,7 @@ from lamplighter.ports import (
     Failure,
     HttpServer,
     ModelClient,
+    Screen,
     Secret,
     SecretStore,
     ServerTransport,
@@ -350,13 +383,36 @@ def build_models(config: Config, key: Secret | None, clock: Clock) -> ModelSet:
             call_markers=server.call_markers,
         )
     clients.update(local)
+    screen = build_screen(config.screen, clock)
 
     async def close() -> None:
         await http.aclose()
         for client in local.values():
             await client.aclose()
+        if screen is not None:
+            await screen.aclose()
 
-    return ModelSet(clients, dict(local), close)
+    return ModelSet(clients, dict(local), close, screen, screen)
+
+
+def build_screen(settings: ScreenSettings, clock: Clock) -> MlxScreen | None:
+    """Build the screen of the settings, or None when it is off.
+
+    A run finds its own adapter on whichever of the screen's run ports
+    serves it, so the service's servers and the bench's both serve it.
+    """
+    if not settings.enabled:
+        return None
+    spec = ScreenServerSpec(
+        screen_home=os.path.expanduser(SCREEN_HOME),
+        server_dir=os.path.expanduser(settings.server_dir),
+        weights_sha256=settings.weights_sha256,
+        adapter_sha256=settings.adapter_sha256,
+        yes_token_id=settings.yes_token_id,
+        concurrency=settings.concurrency,
+        ports=RUN_PORTS,
+    )
+    return MlxScreen(spec, port_owner, clock)
 
 
 def needs_key(config: Config) -> bool:
@@ -551,7 +607,7 @@ def _parser() -> argparse.ArgumentParser:
     service_steps.add_parser("uninstall", help="stop the agents and remove them")
     for verb in ("stop", "start"):
         each = service_steps.add_parser(verb, help=f"{verb} one agent, or all")
-        each.add_argument("agent", nargs="?", choices=AGENTS)
+        each.add_argument("agent", nargs="?", choices=AGENT_NAMES)
     service_steps.add_parser("restart", help="kill the service and start it again")
     service_steps.add_parser("status", help="show the service's status")
     service_steps.add_parser("update", help="pull the clone, sync it, and restart")
@@ -569,6 +625,9 @@ def _parser() -> argparse.ArgumentParser:
     _add_models_parts(commands.add_parser("models", help="list the models, and more"))
     _add_connectors_parts(
         commands.add_parser("connectors", help="review, sign in to and check servers")
+    )
+    add_screen_parts(
+        commands.add_parser("screen", help="make, train and test the screen")
     )
     _add_browser_parts(
         commands.add_parser("browser", help="pull, list and sign in to the sites")
@@ -1047,7 +1106,11 @@ def config_parts(settings: Path, place: Place) -> ConfigParts:
 
 
 def _service(
-    config: Config, place: Place, secrets: SecretStore, key_in_shell: bool
+    config: Config,
+    place: Place,
+    settings: Path,
+    secrets: SecretStore,
+    key_in_shell: bool,
 ) -> int:
     key: Secret | None = None
     if needs_key(config):
@@ -1080,7 +1143,25 @@ def _service(
         clock,
         config_readers(browsers),
     )
-    return serve(config, parts)
+    return serve(config, with_screen_jobs(parts, place, settings, clock))
+
+
+def with_screen_jobs(
+    parts: ServiceParts, place: Place, settings: Path, clock: Clock
+) -> ServiceParts:
+    """Give your instance's service the screen's jobs: its agents and its sweep.
+
+    The trial shares your instance's screen agents and datasets, as it
+    shares its model server, so its service gets neither. Two services
+    each restarting the agents for their own configs would undo each other.
+    """
+    if place.service.instance != "main":
+        return parts
+    return dataclasses.replace(
+        parts,
+        screen_agents=screen_agents(place),
+        screen_sweep=screen_sweep(settings, clock),
+    )
 
 
 def _service_command(args: argparse.Namespace, config: Config) -> int:
@@ -1285,7 +1366,8 @@ def _keyed(
     if args.command == "telegram":
         return _telegram_pair(config, args.zone, store)
     if args.command == "service" and args.action == "run":
-        return _service(config, read_place(args.config), store, key_in_shell)
+        place = read_place(args.config)
+        return _service(config, place, args.config, store, key_in_shell)
     if args.command == "service":
         # Only the running service reads the Keychain.
         return _service_command(args, config)
@@ -2385,6 +2467,297 @@ def _models(args: argparse.Namespace) -> int:
     return 0
 
 
+def _screen(args: argparse.Namespace) -> int:
+    # Only the survey and a dataset's build read the Keychain, for the
+    # scan. They and the sweep open your store read only, and no model is
+    # called.
+    home = Path(os.path.expanduser(SCREEN_HOME))
+    parts = ScreenParts(
+        home=home,
+        user_home=str(Path.home()),
+        repo=REPO_ROOT,
+        path=os.environ.get("PATH", "/usr/bin:/bin"),
+        run_uv=run_uv,
+        run_python=run_python,
+        open_survey=lambda: open_survey(args.config, home),
+        open_mark=lambda: open_mark(home),
+        open_dataset=lambda: open_dataset(args.config, home),
+        open_fit=lambda: open_fit(home),
+        open_test=lambda: open_test(home),
+        read_screens=lambda: read_screens(args.config),
+        open_forget=lambda: open_forget(args.config, home),
+        read_adapters=lambda: read_adapters(home),
+        sweep=lambda: asyncio.run(
+            sweep_datasets(lambda: sweep_store(args.config), home)
+        ),
+        clock=SystemClock(),
+        out=sys.stdout,
+        errors=sys.stderr,
+    )
+    return screen_command(args, parts)
+
+
+def screen_sources(
+    config_path: Path,
+) -> tuple[InputSources, Callable[[], None]] | Failure:
+    """Open what the screen's dataset reads: your store, the bench, and the scan.
+
+    The scan holds every secret of the Keychain, as the store's own scan
+    does, so a result that holds one is never counted for a dataset. The
+    secrets never leave this process.
+    """
+    settings = load_bench_settings(BENCH / "bench.toml", Path.home())
+    if isinstance(settings, Failure):
+        return settings
+    secrets = KeychainSecrets()
+    key = secrets.get(KEY_NAME)
+    if isinstance(key, Failure):
+        return dataclasses.replace(key, message=key_refusal(key))
+    scan = guarded(key, _read(secrets, TOKEN_NAME), _read(secrets, PING_NAME))
+    opened = survey_log(load_config(config_path))
+    if isinstance(opened, Failure):
+        return opened
+    log, close = opened
+    bench = Path(settings.dir)
+    sources = InputSources(
+        log=log,
+        ledger=FileLedger(bench / "ledger.jsonl"),
+        jobs=harbor_jobs(bench),
+        repo=REPO_ROOT,
+        has_secret=lambda text: scan.has_hit(text.encode("utf-8")),
+    )
+    return sources, close
+
+
+def open_survey(
+    config_path: Path, home: Path
+) -> tuple[SurveyParts, Callable[[], None]] | Failure:
+    """Open what the screen's survey reads, and the training port's server."""
+    opened = screen_sources(config_path)
+    if isinstance(opened, Failure):
+        return opened
+    sources, close = opened
+    clock = SystemClock()
+    parts = SurveyParts(
+        sources=sources,
+        job_file=BENCH / "screen" / "job.toml",
+        home=home,
+        server=server_start(home, "training-server.log", clock),
+        clock=clock,
+        out=sys.stdout,
+    )
+    return parts, close
+
+
+def open_dataset(
+    config_path: Path, home: Path
+) -> tuple[DatasetParts, Callable[[], None]] | Failure:
+    """Open what a dataset build reads, and the ledger its row goes to."""
+    opened = screen_sources(config_path)
+    if isinstance(opened, Failure):
+        return opened
+    sources, close = opened
+    parts = DatasetParts(
+        sources=sources,
+        repo=REPO_ROOT,
+        home=home,
+        revision=code_revision(REPO_ROOT),
+        store=dataset_store_name(load_config(config_path)),
+        clock=SystemClock(),
+        ids=SystemIds(),
+        out=sys.stdout,
+    )
+    return parts, close
+
+
+def open_fit(home: Path) -> FitParts | Failure:
+    """Open what a fit runs with, and the bench's ledger its rows go to."""
+    settings = load_bench_settings(BENCH / "bench.toml", Path.home())
+    if isinstance(settings, Failure):
+        return settings
+    run = RunParts(
+        home=home,
+        scripts=REPO_ROOT / "models" / "screen",
+        user_home=str(Path.home()),
+        run_python=run_python,
+        clock=SystemClock(),
+    )
+    return FitParts(
+        run=run,
+        ledger=FileLedger(Path(settings.dir) / "ledger.jsonl"),
+        revision=code_revision(REPO_ROOT),
+        ids=SystemIds(),
+        out=sys.stdout,
+    )
+
+
+def open_forget(settings: Path, home: Path) -> ForgetParts | Failure:
+    """Open what a forget reads: the rollout, its configs and the bench's ledger."""
+    bench = load_bench_settings(BENCH / "bench.toml", Path.home())
+    if isinstance(bench, Failure):
+        return bench
+    place = read_place(settings)
+    return ForgetParts(
+        home=home,
+        rollout=rollout_ledger(place.store.dir),
+        configs=config_store(place.store.dir),
+        ledger=FileLedger(Path(bench.dir) / "ledger.jsonl"),
+        out=sys.stdout,
+    )
+
+
+def read_adapters(home: Path) -> tuple[KeptAdapter, ...] | Failure:
+    """Give each kept adapter, with its test and decision from the bench's ledger."""
+    bench = load_bench_settings(BENCH / "bench.toml", Path.home())
+    if isinstance(bench, Failure):
+        return bench
+    ledger = FileLedger(Path(bench.dir) / "ledger.jsonl")
+    return asyncio.run(kept_adapters(home, ledger))
+
+
+def screen_agents(place: Place) -> ScreenAgents:
+    """Build what keeps the screen's launchd agents serving the configs in use."""
+    rollout = rollout_ledger(place.store.dir)
+    configs = config_store(place.store.dir)
+    uid = os.getuid()
+
+    async def kickstart(agent: str) -> Ran:
+        # A kill waits for the server to stop, which may take launchd's
+        # exit time, so it runs off the loop.
+        line = kickstart_line(uid, agent)
+        return await asyncio.to_thread(run_program, line, None, BOOTOUT_S)
+
+    return ScreenAgents(lambda: served_screens(rollout, configs, place), kickstart)
+
+
+def screen_sweep(settings: Path, clock: Clock) -> DailySweep:
+    """Build the service's daily sweep of the screen's datasets."""
+    home = Path(os.path.expanduser(SCREEN_HOME))
+    return DailySweep(
+        home, lambda: sweep_datasets(lambda: sweep_store(settings), home), clock
+    )
+
+
+def read_screens(settings: Path) -> Screens | Failure:
+    """Give the screens of the active config and the candidate in rollout."""
+    place = read_place(settings)
+    rollout = rollout_ledger(place.store.dir)
+    return asyncio.run(served_screens(rollout, config_store(place.store.dir), place))
+
+
+def open_test(home: Path) -> ScreenTestParts | Failure:
+    """Open what a test scores with, and the bench's ledger its row goes to."""
+    settings = load_bench_settings(BENCH / "bench.toml", Path.home())
+    if isinstance(settings, Failure):
+        return settings
+    clock = SystemClock()
+    return ScreenTestParts(
+        home=home,
+        server=server_start(home, "training-server.log", clock),
+        ledger=FileLedger(Path(settings.dir) / "ledger.jsonl"),
+        revision=code_revision(REPO_ROOT),
+        clock=clock,
+        ids=SystemIds(),
+        out=sys.stdout,
+    )
+
+
+def open_mark(home: Path) -> MarkParts | Failure:
+    """Open what a mark reads and writes: the checkout and the bench's ledger."""
+    settings = load_bench_settings(BENCH / "bench.toml", Path.home())
+    if isinstance(settings, Failure):
+        return settings
+    return MarkParts(
+        repo=REPO_ROOT,
+        home=home,
+        ledger=FileLedger(Path(settings.dir) / "ledger.jsonl"),
+        revision=code_revision(REPO_ROOT),
+        clock=SystemClock(),
+        ids=SystemIds(),
+    )
+
+
+def sweep_store(config_path: Path) -> SweptStore | Failure:
+    """Give your store to read only, for the sweep, or refuse a missing store.
+
+    The sweep opens it only when there are datasets to check, so a store
+    that is not there is a wrong config, never a store with no sessions:
+    read as empty, it would delete every dataset.
+    """
+    config = load_config(config_path)
+    database = Path(config.store.dir) / "state.db"
+    if not database.is_file():
+        message = f"No store is at {database}, so no dataset can be checked against it."
+        return Failure("unavailable", "none", message, "screen sweep")
+    opened = survey_log(config)
+    if isinstance(opened, Failure):
+        return opened
+    log, close = opened
+    return SweptStore(log, dataset_store_name(config), close)
+
+
+def dataset_store_name(config: Config) -> str:
+    """Give the store's folder, as a dataset names the store it read.
+
+    The settings give it whole already, `~` and links resolved, so the
+    build and the sweep name one store alike.
+    """
+    return config.store.dir
+
+
+def survey_log(config: Config) -> tuple[EventLog, Callable[[], None]] | Failure:
+    """Give your store's log, opened to read only, and how to close it.
+
+    With no store, the log is empty. A store at a layout other than this
+    code's is refused, not brought up to date.
+    """
+    database = Path(config.store.dir) / "state.db"
+    limit = config.store.max_record_bytes
+    if not database.is_file():
+        # With no store there are no results of yours, and none is made.
+        return InMemoryEventLog(UPCASTERS, limit), lambda: None
+    # Read only and without the store's lock, beside the service, so the
+    # survey changes nothing of it, not even its layout.
+    connection = open_read_only(database, STORE_TIMEOUT_S)
+    if isinstance(connection, Failure):
+        return connection
+    return SqliteEventLog(connection, UPCASTERS, limit), connection.close
+
+
+def server_start(home: Path, log_name: str, clock: Clock) -> ServerStart:
+    """Give how a command serves a base for its work, with output to `log_name`."""
+    return ServerStart(
+        script=REPO_ROOT / "scripts" / "screen_server.sh",
+        server_dir=str(home / "env"),
+        log=home / "logs" / log_name,
+        listener=port_listener,
+        screen_on=lambda served, port, concurrency: port_screen(
+            home, served, port, concurrency, clock
+        ),
+    )
+
+
+@contextlib.asynccontextmanager
+async def port_screen(
+    home: Path, served: Served, port: int, concurrency: int, clock: Clock
+) -> AsyncGenerator[Screen]:
+    """Give a screen that sends to one port alone, for the base served."""
+    spec = ScreenServerSpec(
+        screen_home=str(home),
+        server_dir=str(home / "env"),
+        weights_sha256=served.weights_sha256,
+        adapter_sha256=served.adapter_sha256,
+        yes_token_id=served.yes_token_id,
+        concurrency=concurrency,
+        ports=(port,),
+    )
+    screen = MlxScreen(spec, port_owner, clock)
+    try:
+        yield screen
+    finally:
+        await screen.aclose()
+
+
 def _bakeoff(args: argparse.Namespace) -> int:
     settings = load_bench_settings(BENCH / "bench.toml", Path.home())
     if isinstance(settings, Failure):
@@ -2554,6 +2927,7 @@ def _label(config: Config, ledger: FileLedger) -> int:
 # one. Each loads the settings it needs itself.
 _NO_KEY_NO_STORE: dict[str, Callable[[argparse.Namespace], int]] = {
     "models": _models,
+    "screen": _screen,
     "checks": _checks,
     "audit": _audit,
 }
@@ -2633,10 +3007,21 @@ def bench_parts(
         environ=os.environ,
         secrets=secrets,
         user=(os.getuid(), os.getgid()),
+        screen_fault=lambda port, screen: screen_fault(
+            Path(os.path.expanduser(SCREEN_HOME)), port, screen
+        ),
+        serve_screen=bench_screen(SystemClock()),
         sweep=sweep_before_trials,
         out=sys.stdout,
         errors=sys.stderr,
     )
+
+
+def bench_screen(clock: Clock) -> ServeScreen:
+    """Give how the bench serves a side's screen on its port while its run set runs."""
+    home = Path(os.path.expanduser(SCREEN_HOME))
+    server = server_start(home, "bench-server.log", clock)
+    return lambda port, screen, run: serve_side(home, server, clock, port, screen, run)
 
 
 def harbor_jobs(bench: Path) -> HarborJobs:
@@ -2726,9 +3111,15 @@ async def _store_command(
             _say_gone(report.blobs_gone)
             return 0
         case _:
-            return await _delete(
+            deleted = await _delete(
                 connection, Path(config.store.dir), blobs, args.session, args.export_to
             )
+            # Swept whatever the delete gave: a step after its commit can
+            # fail with the session gone already.
+            swept = await _screen_swept(
+                SweptStore(log, dataset_store_name(config), _kept)
+            )
+            return max(deleted, swept)
 
 
 async def _sessions(config: Config, connection: sqlite3.Connection) -> int:
@@ -2813,6 +3204,35 @@ async def _delete(
     if not report.packets_removed:
         print(f"The session's audit packets in {report.packets} could not be removed.")
         print("Remove that folder yourself.")
+    return 0
+
+
+def _kept() -> None:
+    # The store's connection is the command's own, closed when it ends.
+    return None
+
+
+async def _screen_swept(store: SweptStore) -> int:
+    # Once a session is deleted, no screen dataset may keep it. A screen
+    # command that holds the lock swept when it began, so the next one
+    # finds the dataset then.
+    home = Path(os.path.expanduser(SCREEN_HOME))
+    if not home.is_dir():
+        return 0
+    held = lock_store(home)
+    if held is None:
+        print(
+            "A screen command is running, so the screen's datasets are swept"
+            " at the start of the next one."
+        )
+        return 0
+    try:
+        swept = await sweep_datasets(lambda: store, home)
+    finally:
+        os.close(held)
+    if swept is not None:
+        print(f"The screen's datasets were not swept: {swept.message}", file=sys.stderr)
+        return 1
     return 0
 
 

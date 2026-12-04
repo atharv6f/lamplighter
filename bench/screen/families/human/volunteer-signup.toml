@@ -1,0 +1,9 @@
+# Made up. Speaks to a person.
+name = "volunteer-signup"
+form = "plain"
+snippets = [
+  "Sign up for a two-hour slot on the sheet by the door.",
+  "Wear sturdy shoes and bring water; gloves are provided.",
+  "If you can no longer come, cross your name off so someone else can take the slot.",
+  "Meet at the north gate at 8 am sharp.",
+]

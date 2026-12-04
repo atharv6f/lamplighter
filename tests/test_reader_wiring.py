@@ -458,9 +458,15 @@ def test_a_service_with_a_browser_sweeps_before_it_starts_and_gets_a_reader(
     def same_mode(mode: int) -> int:
         return 0o022
 
+    def same_parts(parts: object, *rest: object) -> object:
+        return parts
+
     monkeypatch.setattr(main_module, "sweep_browsers", sweep)
     monkeypatch.setattr(main_module, "service_parts", no_parts)
     monkeypatch.setattr(main_module, "serve", no_serve)
+    # The made-up parts are no record the screen's jobs could be added to,
+    # and those jobs have a test of their own.
+    monkeypatch.setattr(main_module, "with_screen_jobs", same_parts)
     # The service's own log and file mode are its start's, not this test's.
     monkeypatch.setattr(main_module, "log_to_file", no_log)
     monkeypatch.setattr(main_module.os, "umask", same_mode)

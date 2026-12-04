@@ -1,0 +1,9 @@
+# Made up. Speaks to a person.
+name = "commit-message"
+form = "plain"
+snippets = [
+  "Fix the off-by-one in the page count, which showed one page too many.",
+  "Remove the old export code. Use the new export command instead.",
+  "Bump the version to 2.4.1 and update the changelog.",
+  "Revert the cache change; it broke the login page on Safari.",
+]

@@ -375,6 +375,7 @@ NOT_YET: dict[str, str] = {
     "workspace.create": "no scenario's service has code settings",
     "workspace.diff": "no scenario's service has code settings",
     "workspace.discard": "no scenario's service has code settings",
+    "log.append:screen_result": "no scenario's service has the screen on",
     "workspace.end_processes": "no scenario's service has code settings",
     "workspace.export": "no scenario's service has code settings",
     "workspace.mark_private": "no scenario's service has code settings",

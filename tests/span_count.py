@@ -1,6 +1,6 @@
 """Counts the spans a log promises, without the function that makes them.
 
-The count comes from the rules of the five spans alone, so a test that
+The count comes from the rules of the six spans alone, so a test that
 compares it with what the span function gave finds a span that is missing
 or one that was made up. Run as a command, it compares the store in the
 settings with the spans Phoenix lists:
@@ -35,8 +35,9 @@ def promised_spans(events: Sequence[Event]) -> int:
     two sessions may use one run id. Each ended run counts one, each tool
     result of a step that has its request one, each request, a step's or a
     summary call's, that is not its run's last event one, each request
-    that a later request or the run's end follows one more, and each verdict
-    whose cause is an event of its run one.
+    that a later request or the run's end follows one more, each verdict
+    whose cause is an event of its run one, and each batch of screen
+    results that another event of its run follows one.
     """
     runs: defaultdict[tuple[str, str], list[Event]] = defaultdict(list[Event])
     for event in events:
@@ -56,6 +57,11 @@ def _run_count(run: Sequence[Event]) -> int:
     ids = {event.event_id for event in run}
     count += sum(
         1 for event in run if event.type == "check_verdict" and event.cause in ids
+    )
+    count += sum(
+        1
+        for event, after in zip(run, run[1:], strict=False)
+        if event.type == "screen_result" and after.type != "screen_result"
     )
     for index, event in enumerate(run):
         if event.type not in _REQUESTS:

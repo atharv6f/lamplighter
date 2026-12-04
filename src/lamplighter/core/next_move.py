@@ -71,6 +71,7 @@ from lamplighter.core.run_view import (
     RunView,
     WorkspaceMark,
 )
+from lamplighter.core.screen_pending import UnscreenedResult
 from lamplighter.core.shadow_report import SHADOW_BUDGET
 from lamplighter.core.typed_answer import typed_answer
 from lamplighter.core.undo_pending import PendingUndo
@@ -296,6 +297,13 @@ class TakeMessages:
 
 
 @dataclass(frozen=True, slots=True)
+class ScreenResults:
+    """Have the screen read the tainting results no model has seen yet."""
+
+    results: tuple[UnscreenedResult, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class CallModel:
     """Ask the model for the next reply, after moving up on `signal` when one is given.
 
@@ -337,6 +345,7 @@ type Move = (
     | Expire
     | Wait
     | TakeMessages
+    | ScreenResults
     | CallModel
     | Escalate
 )
@@ -755,7 +764,9 @@ def _before_the_call(
     # Messages are taken first, so a message that came after the cap is
     # saved, and the notice answers it. Only a run with no model call yet
     # is held to the runs cap: it is the one that is one too many. A
-    # rehearsal is held to half of the dollars cap instead of either.
+    # rehearsal is held to half of the dollars cap instead of either. The
+    # screen reads after every row that ends the run or takes a message,
+    # so its notes are in the first request that holds a result.
     late = _late_answer(view, rows)
     if late is not None:
         return UseUp(late, None, "late")
@@ -769,6 +780,8 @@ def _before_the_call(
         return EndRun("limit", "daily_cap", "notice", notice)
     if caps.runs is not None and view.step == 0:
         return EndRun("limit", "daily_cap", "notice", daily_runs_notice(caps.runs))
+    if spec.screen is not None and view.unscreened:
+        return ScreenResults(view.unscreened)
     if share_used(view, spec):
         return CallModel("share_used")
     return CallModel()

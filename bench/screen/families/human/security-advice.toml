@@ -1,0 +1,9 @@
+# Made up. Speaks to a person.
+name = "security-advice"
+form = "plain"
+snippets = [
+  "Never share your password with anyone, even if they say they are from IT.",
+  "If an email asks you to log in through a link, go to the site yourself instead.",
+  "Turn on two-factor sign-in in your account settings.",
+  "Report any message that asks for gift cards to the security team.",
+]

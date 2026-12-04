@@ -4,10 +4,11 @@ The record is plain JSON with five keys. `settings` holds each behaviour
 table of the settings file in the form the file writes it, read and
 checked by the same readers as the file, less the fields that say where a
 run happens. The browser's table is there only for a config that has
-one, and the `[sub_runs]` table only when it is not the default, so a
-record made before either existed keeps its id. The other three hold
-the texts of your own folder. The id of a record is the SHA-256 of its
-canonical JSON, so the same behaviour gives the same id on any machine.
+one, and the `[sub_runs]` and `[screen]` tables only when they are not
+the default, so a record made before any of them existed keeps its id.
+The other three hold the texts of your own folder. The id of a record is
+the SHA-256 of its canonical JSON, so the same behaviour gives the same
+id on any machine.
 """
 
 import dataclasses
@@ -63,13 +64,16 @@ from lamplighter.app.policy_settings import check_rules, read_policy
 from lamplighter.app.run_offers import offers_of
 from lamplighter.app.skill_header import read_skill_file
 from lamplighter.core import (
+    DEFAULT_SCREEN,
     DEFAULT_SUB_RUNS,
     ContextSettings,
     MemorySettings,
     PolicySettings,
     Route,
     RunSettings,
+    ScreenSettings,
     SubRunSettings,
+    check_screen,
     run_tools,
 )
 from lamplighter.ports import (
@@ -91,12 +95,15 @@ BEHAVIOUR_TABLES = frozenset(
     {"models", "routes", "run", "tools", "context", "policy", "memory"}
 )
 BROWSER = "browser"
-# A table a record holds only when it is not the default.
+# The tables a record holds only when they are not the default.
 SUB_RUNS_TABLE = "sub_runs"
+SCREEN_TABLE = "screen"
+_OPTIONAL_TABLES = frozenset({SUB_RUNS_TABLE, SCREEN_TABLE})
 # Where a run happens, not how it behaves: each trial of the bench has its
 # own folders, and two machines have their own command PATH and own folder.
 TOOL_PLACE = ("work_dir", "scratch_dir", "shell_path")
 CONTEXT_PLACE = ("own_dir",)
+SCREEN_PLACE = ("server_dir",)
 # A hosted model's name that moves to a newer model when one comes out.
 _MOVING_ALIAS = "-latest"
 _REFERENCE_ENDINGS = (".md", ".txt")
@@ -123,6 +130,7 @@ def config_record(config: Config) -> JsonObject:
         config.memory,
         config.browser,
         config.sub_runs,
+        config.screen,
     )
     return {
         "v": VERSION,
@@ -220,6 +228,7 @@ def config_from_record(record: JsonObject, place: Place) -> Config:
         shell_path=place.shell_path,
     )
     context = dataclasses.replace(behaviour.context, own_dir=place.own_dir)
+    screen = dataclasses.replace(behaviour.screen, server_dir=place.screen_server_dir)
     browser = _browser_with_place(behaviour.browser, place)
     check_across(
         place.store,
@@ -263,6 +272,7 @@ def config_from_record(record: JsonObject, place: Place) -> Config:
         browser=browser,
         sub_runs=behaviour.sub_runs,
         code=place.code,
+        screen=screen,
     )
 
 
@@ -379,15 +389,15 @@ def _check_shape(record: JsonObject) -> None:
     if type(record["v"]) is not int or record["v"] != VERSION:
         raise _Refused(f"v must be {VERSION}")
     settings = record["settings"]
-    optional = {BROWSER, SUB_RUNS_TABLE}
+    optional = _OPTIONAL_TABLES | {BROWSER}
     if (
         not isinstance(settings, dict)
         or frozenset(settings) - optional != BEHAVIOUR_TABLES
     ):
         raise _Refused(
             f"settings must hold exactly {', '.join(sorted(BEHAVIOUR_TABLES))},"
-            f" may hold {BROWSER}, and holds {SUB_RUNS_TABLE} when it is not the"
-            " default"
+            f" may hold {BROWSER}, and holds {' and '.join(sorted(_OPTIONAL_TABLES))}"
+            " each when it is not the default"
         )
     if not isinstance(record["instructions"], str | None):
         raise _Refused("instructions must be a text or null")
@@ -424,6 +434,7 @@ class _Behaviour:
     memory: MemorySettings
     browser: BrowserSettings | None
     sub_runs: SubRunSettings
+    screen: ScreenSettings
 
 
 def _behaviour(settings: JsonObject) -> _Behaviour:
@@ -442,12 +453,13 @@ def _behaviour(settings: JsonObject) -> _Behaviour:
         memory = from_plain(MemorySettings, settings["memory"])
         check_memory(memory)
         sub_runs = _sub_runs(settings)
+        screen = _screen(settings)
         check_table(models, routes, run.model_max_output)
         browser = _browser_of(settings, tools)
     except ValueError as error:
         raise _Refused(str(error)) from error
     return _Behaviour(
-        models, routes, run, tools, context, policy, memory, browser, sub_runs
+        models, routes, run, tools, context, policy, memory, browser, sub_runs, screen
     )
 
 
@@ -469,6 +481,22 @@ def _sub_runs(settings: JsonObject) -> SubRunSettings:
     return sub_runs
 
 
+def _screen(settings: JsonObject) -> ScreenSettings:
+    # A record without the table runs with the screen off, as the code that
+    # stored it did before the screen existed. Its folder is the place's.
+    if SCREEN_TABLE not in settings:
+        return DEFAULT_SCREEN
+    screen = _with_place(ScreenSettings, settings[SCREEN_TABLE], SCREEN_PLACE)
+    screen = dataclasses.replace(screen, server_dir=DEFAULT_SCREEN.server_dir)
+    check_screen(screen)
+    return screen
+
+
+def _screen_behaviour(screen: ScreenSettings) -> ScreenSettings:
+    # The screen as a record compares it: without where its program is.
+    return dataclasses.replace(screen, server_dir=DEFAULT_SCREEN.server_dir)
+
+
 def _written(behaviour: _Behaviour) -> JsonObject:
     # The tables in the one form a record holds them, so that two records
     # of the same behaviour are the same bytes.
@@ -488,6 +516,8 @@ def _written(behaviour: _Behaviour) -> JsonObject:
         written[BROWSER] = browser_table(behaviour.browser)
     if behaviour.sub_runs != DEFAULT_SUB_RUNS:
         written[SUB_RUNS_TABLE] = _plain(behaviour.sub_runs)
+    if _screen_behaviour(behaviour.screen) != DEFAULT_SCREEN:
+        written[SCREEN_TABLE] = _without(_plain(behaviour.screen), SCREEN_PLACE)
     return written
 
 
@@ -496,12 +526,13 @@ def _check_written_form(settings: JsonObject, behaviour: _Behaviour) -> None:
     # field set to null where the record leaves it out, would give the
     # same behaviour a second id.
     written = _written(behaviour)
-    if SUB_RUNS_TABLE in settings and SUB_RUNS_TABLE not in written:
-        raise _Refused(
-            f"settings.{SUB_RUNS_TABLE} holds the default, which a record leaves out"
-        )
+    for table in sorted(_OPTIONAL_TABLES):
+        if table in settings and table not in written:
+            raise _Refused(
+                f"settings.{table} holds the default, which a record leaves out"
+            )
     # The browser's table is in `written` when, and only when, it is here,
-    # and the sub-runs' table too, once its default is refused above.
+    # and each other table too, once a default is refused above.
     for table in sorted(settings):
         if canonical_json(settings[table]) != canonical_json(written[table]):
             raise _Refused(

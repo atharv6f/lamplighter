@@ -17,6 +17,7 @@ from lamplighter.app.config_record import config_from_record, record_of
 from lamplighter.app.task_files import TaskSet, ignored_task_files, task_files
 from lamplighter.app.task_set_view import TaskSetView, task_set_view
 from lamplighter.bench import GateRule
+from lamplighter.core import ScreenSettings
 from lamplighter.ports import (
     BenchJobs,
     Clock,
@@ -51,6 +52,13 @@ CHANGED_DURING = (
 )
 DIRTY = "+dirty."
 
+# Serves a `[screen]` on a port while a run set runs, and gives the run's
+# exit code, or a Failure when the server would not start and the run set
+# did not run.
+type ServeScreen = Callable[
+    [int, ScreenSettings, Callable[[], Awaitable[int]]], Awaitable[int | Failure]
+]
+
 
 @dataclass(frozen=True)
 class BenchParts:
@@ -63,9 +71,11 @@ class BenchParts:
     `environ` is where Harbor's own agents' key and the mark of a capped
     key are read, and `secrets` where the harness's key is. `user` is the
     process's user id and group id, which a command in a task's container
-    runs as. `sweep` removes what readers of ended trials left, for a
-    config with a browser, before a job of its trials starts, and says on
-    the stream it is given what it could not remove.
+    runs as. `screen_fault` gives why a side's screen could not be served
+    on a port, and `serve_screen` serves it while its run set runs.
+    `sweep` removes what readers of ended trials left, for a config with a
+    browser, before a job of its trials starts, and says on the stream it
+    is given what it could not remove.
     """
 
     jobs: BenchJobs
@@ -81,6 +91,8 @@ class BenchParts:
     environ: Mapping[str, str]
     secrets: SecretStore
     user: tuple[int, int]
+    screen_fault: Callable[[int, ScreenSettings], str | None]
+    serve_screen: ServeScreen
     sweep: Callable[[Config, TextIO], Awaitable[None]]
     out: TextIO
     errors: TextIO

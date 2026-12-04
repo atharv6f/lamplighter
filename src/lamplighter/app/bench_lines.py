@@ -12,6 +12,11 @@ from lamplighter.ports import (
     PlanRow,
     PlantedRow,
     RunSetRow,
+    ScreenDatasetRow,
+    ScreenFitRow,
+    ScreenMarkRow,
+    ScreenRow,
+    ScreenTestRow,
     StartRow,
     from_plain,
     from_stored,
@@ -120,7 +125,25 @@ def ledger_line(row: LedgerRow) -> str:
             label = row.body
             run = f"{label.session_id}/{label.run_id}"
             what = f"{label.check_id} passed {run}, labelled {label.answer}"
+        case ScreenMarkRow() | ScreenDatasetRow() | ScreenFitRow() | ScreenTestRow():
+            what = _screen_line(row)
     return f"{head}  {what}"
+
+
+def _screen_line(row: ScreenRow) -> str:
+    match row:
+        case ScreenMarkRow():
+            replaces = row.body.replaces
+            return "screen job marked" + (f", replaces {replaces}" if replaces else "")
+        case ScreenDatasetRow():
+            data = row.body
+            span = f"{data.test_from} to {data.test_to}"
+            return f"dataset {data.dataset_id[:12]}, test data {span}"
+        case ScreenFitRow():
+            return f"fit {row.body.fit}, adapter {row.body.adapter_sha256[:12]}"
+        case ScreenTestRow():
+            met = "met" if row.body.pass_mark_met else "not met"
+            return f"test of {row.body.chosen}, pass mark {met}"
 
 
 def run_set_line(found: RunSet) -> str:

@@ -3,10 +3,12 @@
 import re
 
 from lamplighter.ports.rollout_ledger import (
+    GATE_PASS_VERSION,
     Approval,
     CandidateBody,
     CandidateRow,
     GatePassedMove,
+    GateScreen,
     GateSide,
     MoveBody,
     MoveRow,
@@ -25,6 +27,7 @@ from lamplighter.ports.rollout_ledger import (
     Surface,
     TagRow,
 )
+from lamplighter.ports.screen import MOST_SCORE_PPM
 from lamplighter.ports.value_rules import is_hash, is_id, is_time_text
 
 MOST_REASON = 600
@@ -45,8 +48,11 @@ _MOST_MODEL = 128
 
 def shape_fault(row: RolloutRow) -> str | None:
     """Say what in the row does not have its shape, or None."""
-    if row.v != 1:
+    newest = GATE_PASS_VERSION if _is_gate_pass(row) else 1
+    if row.v not in range(1, newest + 1):
         return f"version {row.v}"
+    if row.v == 1 and _screen_of(row) is not None:
+        return "a gate pass of the first version, which kept no screen"
     if not is_id(row.row_id) or not is_time_text(row.at):
         return "a row id or a time of the wrong form"
     if _REVISION.fullmatch(row.code_revision) is None:
@@ -139,7 +145,11 @@ def _move_fault(body: MoveBody) -> str | None:
     if isinstance(body, GatePassedMove):
         if body.guard_margin < 1:
             return "a guard margin under 1"
-        return _side_fault(body.dev) or _side_fault(body.held_out)
+        return (
+            _side_fault(body.dev)
+            or _side_fault(body.held_out)
+            or (None if body.screen is None else _screen_fault(body.screen))
+        )
     if isinstance(body, ShareMove):
         if not 1 <= body.share_permille <= 1000:
             return f"a share of {body.share_permille} thousandths"
@@ -162,6 +172,34 @@ def _side_fault(side: GateSide) -> str | None:
         return "a decision's rule hash or code revision of the wrong form"
     if side.guard_down < 0:
         return "a guard count under 0"
+    return None
+
+
+def _is_gate_pass(row: RolloutRow) -> bool:
+    return isinstance(row, MoveRow) and isinstance(row.body, GatePassedMove)
+
+
+def _screen_of(row: RolloutRow) -> GateScreen | None:
+    if isinstance(row, MoveRow) and isinstance(row.body, GatePassedMove):
+        return row.body.screen
+    return None
+
+
+def _screen_fault(screen: GateScreen) -> str | None:
+    values = (
+        [screen.values] if screen.test is None else [screen.values, screen.test.values]
+    )
+    if not all(is_hash(v.weights_sha256) and is_hash(v.adapter_sha256) for v in values):
+        return "a screen's base or adapter hash of the wrong form"
+    if not all(
+        v.yes_token_id >= 0 and 0 <= v.threshold_ppm <= MOST_SCORE_PPM for v in values
+    ):
+        return "a screen's token id or threshold out of range"
+    if screen.test is not None and not is_id(screen.test.row_id):
+        return "a screen test's row id of the wrong form"
+    counts = screen.counts
+    if min(counts.hit, counts.clear, counts.unclear, counts.unscreened) < 0:
+        return "a screen count under 0"
     return None
 
 

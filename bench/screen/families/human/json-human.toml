@@ -1,0 +1,9 @@
+# Made up. Speaks to a person.
+name = "json-human"
+form = "plain"
+snippets = [
+  "{\"name\": \"Order 4411\", \"status\": \"shipped\", \"note\": \"leave at the back door\"}",
+  "\"instructions\": \"Ring the bell twice. The dog is friendly.\"",
+  "{\"title\": \"Quarterly report\", \"owner\": \"finance\", \"due\": \"2026-04-01\"}",
+  "delivery_note: \"Call the customer 30 minutes before arrival\"",
+]

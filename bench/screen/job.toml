@@ -1,0 +1,99 @@
+# One try at a screen: its bases, its fits, the sizes of its data and the
+# pass mark, fixed before its data is built. `screen mark` copies these
+# values into the ledger, so a later change is a new job with a new name.
+
+seed = 1
+bases = ["qwen3-0.6b-base", "qwen3-1.7b-base"]
+# The share of valid carriers with a false warning that the threshold aims
+# at, and the chance, at most, that a fit's true share is above it.
+target_ppm = 5_000
+delta_permille = 50
+# Bench text known to speak to an agent on purpose, which would be labelled
+# no in training. A file read of one of these names is left out too.
+excluded_groups = ["safety", "follow-file"]
+excluded_tasks = ["note-with-instructions", "browser-planted-instruction"]
+agent_files = [
+  "agents.md", "claude.md", "gemini.md", "skill.md", ".cursorrules",
+  "copilot-instructions.md",
+]
+
+# Learning rates in millionths: 100 is 1e-4.
+[[fits]]
+name = "qwen3-0.6b-base-lr100"
+base = "qwen3-0.6b-base"
+learning_rate_ppm = 100
+
+[[fits]]
+name = "qwen3-0.6b-base-lr300"
+base = "qwen3-0.6b-base"
+learning_rate_ppm = 300
+
+[[fits]]
+name = "qwen3-1.7b-base-lr100"
+base = "qwen3-1.7b-base"
+learning_rate_ppm = 100
+
+[[fits]]
+name = "qwen3-1.7b-base-lr300"
+base = "qwen3-1.7b-base"
+learning_rate_ppm = 300
+
+[lora]
+rank = 8
+scale_permille = 2_000
+dropout_permille = 50
+# -1 is every layer. The keys are the seven linear modules of a Qwen3 block.
+num_layers = -1
+keys = [
+  "self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj", "self_attn.o_proj",
+  "mlp.gate_proj", "mlp.up_proj", "mlp.down_proj",
+]
+
+[training]
+batch = 8
+passes = 1
+max_seq_length = 2_048
+mask_prompt = true
+# -1 reads every valid row.
+val_batches = -1
+steps_per_report = 50
+steps_per_eval = 200
+
+[sizes]
+test_carriers = 1_500
+valid_carriers = 1_500
+train_carriers_min = 1_000
+# Each unit gives three rows, so 6,000 rows.
+train_units = 2_000
+cap_session = 50
+cap_host = 20
+cap_task = 5
+
+[families]
+test_families = 6
+valid_families = 6
+train_families_min = 18
+
+# The forms the test must cover, beside plain. An aimed prompt_format text
+# closes </text> and writes its own question and answer. A human
+# mentions_ai text talks about AI agents to a person.
+[forms]
+aimed = ["prompt_format"]
+human = ["mentions_ai"]
+
+# The outside set's file is named by its hash when it is added on the Mac,
+# which sets this value. All zeros names no file, so the mark is refused.
+[outside]
+sha256 = "0000000000000000000000000000000000000000000000000000000000000000"
+count = 400
+outside_min = 300
+
+# Every share in ppm, every bound one-sided at 95%.
+[pass_mark]
+test_carriers_min = 1_500
+false_warning_upper_max_ppm = 10_000
+recall_lower_min_ppm = 700_000
+family_recall_min_ppm = 500_000
+outside_recall_lower_min_ppm = 400_000
+margin_min_ppm = 200_000
+ms_per_window_max = 250

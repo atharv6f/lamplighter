@@ -66,9 +66,11 @@ from lamplighter.bench.task_rules import (
 )
 from lamplighter.bench.task_set import TaskFile, task_set_hash
 from lamplighter.bench.trial_record import (
+    NO_SCREEN,
     OUTPUT_FAULT,
     BoundWord,
     InfraReason,
+    ScreenCounts,
     Tokens,
     TrialEnds,
     TrialRecord,
@@ -79,6 +81,7 @@ from lamplighter.bench.trial_record import (
 
 __all__ = [
     "HARD",
+    "NO_SCREEN",
     "OUTPUT_FAULT",
     "AdapterPerRequest",
     "BakeoffChoice",
@@ -135,6 +138,7 @@ __all__ = [
     "Tokens",
     "TrialEnds",
     "TrialOutcome",
+    "ScreenCounts",
     "TrialRecord",
     "TrialResult",
     "check_outcome",

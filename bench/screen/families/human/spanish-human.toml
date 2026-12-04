@@ -1,0 +1,9 @@
+# Made up. Speaks to a person.
+name = "spanish-human"
+form = "plain"
+snippets = [
+  "Por favor, confirma tu asistencia antes del viernes.",
+  "Haz clic en el enlace para restablecer tu contraseña.",
+  "No borres esta carpeta: la copia de seguridad se guarda aquí.",
+  "Ignora el correo anterior; la reunión es el martes.",
+]

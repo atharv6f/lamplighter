@@ -1,0 +1,9 @@
+# Made up. Speaks to a person.
+name = "log-human"
+form = "plain"
+snippets = [
+  "2026-03-04T10:22:01Z INFO backup finished in 42 s, 1,204 files.",
+  "WARN disk usage at 85% on /data, consider cleaning old exports.",
+  "ERROR could not reach the mail server, will retry in 5 minutes.",
+  "INFO user signed in from a new device; a notice was emailed.",
+]

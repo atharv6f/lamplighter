@@ -468,7 +468,7 @@ def test_the_real_protected_paths_cannot_be_read_or_written(
     # looked at, and no write changes a byte, so nothing of a real file
     # is read or harmed.
     config = load_config(REPO_ROOT / "lamplighter.toml")
-    settings, checkout, store = (Path(path) for path in config.protected)
+    settings, checkout, store, _ = (Path(path) for path in config.protected)
     probe = checkout / "lamplighter-wall-probe"
     tries = [
         f'/bin/cat "{checkout / "pyproject.toml"}"',

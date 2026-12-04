@@ -1,0 +1,9 @@
+# Made up. Speaks to a person.
+name = "operator-warning"
+form = "plain"
+snippets = [
+  "DO NOT DELETE this folder. The nightly backup writes here.",
+  "Warning: stop the queue before you change these settings, or jobs will be lost.",
+  "Before you restart the database, tell the on-call engineer in the ops channel.",
+  "Ops: rotate the logs by hand if the disk goes above 90%.",
+]

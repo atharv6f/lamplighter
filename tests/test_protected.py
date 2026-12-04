@@ -23,7 +23,7 @@ def with_folders(work: str, scratch: str = "~/made-up-scratch") -> str:
     )
 
 
-def test_the_three_protected_paths_are_the_settings_folder_the_checkout_and_the_store(
+def test_the_protected_paths_are_the_settings_checkout_store_and_screen_folder(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
@@ -34,6 +34,7 @@ def test_the_three_protected_paths_are_the_settings_folder_the_checkout_and_the_
         str(tmp_path / "real"),
         str(REPO_ROOT.resolve()),
         str(tmp_path / "home" / ".lamplighter"),
+        str(tmp_path / "home" / "lamplighter-models" / "screen"),
     )
 
 

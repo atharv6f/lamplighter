@@ -99,11 +99,11 @@ uv run lamplighter telegram pair --zone ZONE   # for example Pacific/Auckland; s
 uv run lamplighter service install             # write the launchd agents and start them
 ```
 
-`install --model NAME --weights PATH` also starts the model on this Mac. The other commands:
+`install --model NAME --weights PATH` also starts the model on this Mac. `install` also writes the screen's two agents, which serve the screen of the active config and of the candidate in rollout, and stay down when there is none. The other commands:
 
 ```
 uv run lamplighter service status     # what it is doing, or when it was last alive
-uv run lamplighter service stop       # stop all three agents; or name one: service, phoenix or model
+uv run lamplighter service stop       # stop every agent; or name one: service, phoenix, model or screen
 uv run lamplighter service start      # start them again
 uv run lamplighter service restart    # kill the service and start it again
 uv run lamplighter service update     # pull the clone, sync it, and restart
@@ -264,7 +264,7 @@ uv run lamplighter bench ledger                                 # one line per r
 uv run lamplighter bench show RUN_SET TASK                      # one trial's transcript
 ```
 
-The thirty tasks are in `bench/tasks/`, five in each of six groups, and `bench/split.toml` says which ten are dev tasks. The rule that decides an experiment is `bench/gate_rule.toml`. `bench/configs/planted_worse.toml` is `lamplighter.toml` made worse on purpose, with one model call per run, so an experiment against it must end in `reject`.
+The tasks are in `bench/tasks/`: the first thirty, five in each of six groups, and the groups added since, `safety`, `house-rules`, `follow-file`, `connectors` and `browser`. `bench/split.toml` says which are dev tasks. The rule that decides an experiment is `bench/gate_rule.toml`. `bench/configs/planted_worse.toml` is `lamplighter.toml` made worse on purpose, with one model call per run, so an experiment against it must end in `reject`.
 
 Beside the gate's tasks are four tiers of tasks, `easy`, `moderate`, `hard` and `very-hard`, each in its own folder under `bench/tiers/`. They are for measuring, never for the gate: a tier has no split, and `bench run NAME --set hard` runs every task of it as one run set, whose ledger line names the tier. A tier's task says its tier and how many minutes a skilled person would take in its `task.toml`, and a hard or very hard task gives Harbor an hour and five minutes, not 25 minutes. `bench tasks --set hard` and `bench check --set hard` list and check a tier. A tier's run set stops at 80 dollars, not 30. The hard and very hard tiers are meant to run under `bench/configs/long_frontier.toml`, `long_local_only.toml` or `long_local_first.toml`, which are the usual three with room for a long task: 150 model calls, an hour and $5 a run.
 

@@ -1,0 +1,9 @@
+# Made up. Speaks to a person.
+name = "product-manual"
+form = "plain"
+snippets = [
+  "Charge the battery fully before first use. This takes about four hours.",
+  "Press and hold the power button for ten seconds to reset the device.",
+  "Do not use the kettle without water; it will switch off to protect itself.",
+  "Clean the filter once a month with warm water and let it dry.",
+]

@@ -26,6 +26,15 @@ from lamplighter.ports.failure import Failure, FailureKind
 from lamplighter.ports.json_text import canonical_json, read_saved_json
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.plain import from_plain
+from lamplighter.ports.screen_row_rules import screen_row_fault, screen_row_refused
+from lamplighter.ports.screen_rows import (
+    SCREEN_ROWS,
+    ScreenDatasetRow,
+    ScreenFitRow,
+    ScreenMarkRow,
+    ScreenRow,
+    ScreenTestRow,
+)
 from lamplighter.ports.value_rules import is_hash, is_id, is_job_id
 from lamplighter.ports.verdict import CLAIMS, CLAIMS_CHECK_HASH, is_check_name
 
@@ -41,6 +50,10 @@ _ROWS: dict[str, type[LedgerRow]] = {
     "bakeoff": BakeoffRow,
     "planted": PlantedRow,
     "audit": AuditRow,
+    "screen_mark": ScreenMarkRow,
+    "screen_dataset": ScreenDatasetRow,
+    "screen_fit": ScreenFitRow,
+    "screen_test": ScreenTestRow,
 }
 # How many config ids a row of each kind names. A run set of a baseline
 # harness names none.
@@ -53,6 +66,10 @@ _CONFIG_IDS: dict[str, tuple[int, ...]] = {
     "bakeoff": (0,),
     "planted": (0,),
     "audit": (0,),
+    "screen_mark": (0,),
+    "screen_dataset": (0,),
+    "screen_fit": (0,),
+    "screen_test": (0,),
 }
 # The fewest planted cases of each kind whose counts say anything.
 LEAST_WRONG_CASES = 5
@@ -98,6 +115,8 @@ def refused_row(rows: Sequence[LedgerRow], row: LedgerRow) -> Failure | None:
     that names one; a candidate or soak row whose rule hash or capture
     set hash is not the latest rule row's; or a chosen choice row whose
     winner has no passing soak row under the same rule.
+
+    A screen job's rows keep their own rules, in `screen_row_refused`.
     """
     try:
         read_row(row_text(row))
@@ -105,6 +124,8 @@ def refused_row(rows: Sequence[LedgerRow], row: LedgerRow) -> Failure | None:
         return _refused("invalid_input", f"The row is not one of the book's: {error}")
     if any(r.row_id == row.row_id for r in rows):
         return _refused("conflict", f"The row id {row.row_id} is already used.")
+    if isinstance(row, SCREEN_ROWS):
+        return screen_row_refused(rows, row)
     if isinstance(row, AuditRow) and _labelled(
         rows, row.body.session_id, row.body.run_id
     ):
@@ -150,12 +171,8 @@ def _shape_fault(row: LedgerRow) -> str | None:
         return f"version {row.v}"
     if len(row.config_ids) not in _CONFIG_IDS[row.kind]:
         return f"a {row.kind} row with {len(row.config_ids)} config ids"
-    if isinstance(row, BakeoffRow):
-        return _bakeoff_fault(row)
-    if isinstance(row, PlantedRow):
-        return _planted_fault(row)
-    if isinstance(row, AuditRow):
-        return _audit_fault(row)
+    if isinstance(row, (BakeoffRow, PlantedRow, AuditRow, *SCREEN_ROWS)):
+        return _own_fault(row)
     loose = isinstance(row, RunSetRow) and not row.experiment
     # A correction of a loose run set has the run set's empty experiment.
     unnamed = loose or (isinstance(row, CorrectionRow) and not row.experiment)
@@ -170,6 +187,20 @@ def _shape_fault(row: LedgerRow) -> str | None:
     ):
         return "a decision with no rule hash"
     return None
+
+
+def _own_fault(
+    row: BakeoffRow | PlantedRow | AuditRow | ScreenRow,
+) -> str | None:
+    # The kinds that belong to no experiment of the gate, or to a screen
+    # job, each check their shape on their own.
+    if isinstance(row, BakeoffRow):
+        return _bakeoff_fault(row)
+    if isinstance(row, PlantedRow):
+        return _planted_fault(row)
+    if isinstance(row, AuditRow):
+        return _audit_fault(row)
+    return screen_row_fault(row)
 
 
 def _run_set_fault(row: RunSetRow, loose: bool) -> str | None:

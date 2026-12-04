@@ -6,6 +6,7 @@ import json
 import pytest
 
 from lamplighter.bench import (
+    ScreenCounts,
     Tokens,
     TrialEnds,
     TrialRecord,
@@ -155,8 +156,13 @@ def changed(**fields: object) -> str:
         changed(micro_dollars=-5),
         changed(least_micro_dollars=-5),
         changed(tokens={"uncached": 1, "read": 1, "written": 1}),
-        changed(v=2),
+        changed(v=3),
         changed(made_up=1),
+        # The second version always counts the screen, and the first never.
+        changed(screen=None),
+        changed(v=1),
+        changed(screen={"hit": 1, "clear": -1, "unclear": 0, "unscreened": 0}),
+        changed(screen={"hit": 1, "clear": 1, "unclear": 0}),
     ],
 )
 def test_a_text_that_is_not_a_whole_record_is_none(text: str) -> None:
@@ -174,6 +180,28 @@ def test_a_record_kept_before_the_models_were_named_reads_with_none_named() -> N
     del plain["models_called"]
     del plain["escalated"]
     assert read_record(json.dumps(plain)) == RECORD
+
+
+def test_a_record_of_the_first_version_reads_with_no_screen_counts() -> None:
+    plain = json.loads(record_text(RECORD))
+    del plain["screen"]
+    plain["v"] = 1
+    assert read_record(json.dumps(plain)) == dataclasses.replace(
+        RECORD, screen=None, v=1
+    )
+
+
+def test_the_screen_counts_read_back() -> None:
+    counted = dataclasses.replace(RECORD, screen=ScreenCounts(1, 20, 3, 4))
+    assert read_record(record_text(counted)) == counted
+    assert json.loads(record_text(counted))["screen"] == {
+        "hit": 1,
+        "clear": 20,
+        "unclear": 3,
+        "unscreened": 4,
+    }
+    assert RECORD.screen == ScreenCounts(0, 0, 0, 0)
+    assert RECORD.v == 2
 
 
 def test_the_least_a_trial_spent_reads_back_and_is_none_when_not_kept() -> None:

@@ -5,6 +5,7 @@ it. The home folder is a temporary one.
 """
 
 import asyncio
+import dataclasses
 import io
 import os
 import plistlib
@@ -18,16 +19,17 @@ import pytest
 from lamplighter.adapters.socket_terminal import MAX_PATH_BYTES, SOCKET_FILE
 from lamplighter.app import main as main_module
 from lamplighter.app.code_revision import REPO_ROOT
-from lamplighter.app.config import load_config
+from lamplighter.app.config import Instance, load_config
 from lamplighter.app.launchd import (
     Ran,
     agent_plist,
+    agents_named,
     label,
     plist_path,
     service_program,
     trial_program,
 )
-from lamplighter.app.main import main
+from lamplighter.app.main import main, with_screen_jobs
 from lamplighter.app.service_commands import (
     OUTSIDE,
     Mac,
@@ -55,6 +57,8 @@ from lamplighter.app.telegram_pair import (
 )
 from lamplighter.app.trial_secrets import TrialSecrets, keychain_service
 from lamplighter.ports import Failure, Secret
+from tests.fake_clock import FakeClock
+from tests.service_kit import place_of, served
 from tests.settings_text import GOOD
 from tests.test_launchd import UID, Launchctl
 
@@ -227,14 +231,11 @@ def test_install_refuses_a_clone_under_documents(scene: Scene) -> None:
 def test_the_trial_and_yours_are_installed_side_by_side(scene: Scene) -> None:
     assert install(scene.yours(), None) == 0
     assert install_trial(scene.mac(), scene.settings, scene.store) == 0
-    assert scene.launchd.loaded == {
-        label("service"),
-        label("phoenix"),
-        TRIAL,
-    }
+    yours = {label(agent) for agent in ("service", "phoenix", *agents_named("screen"))}
+    assert scene.launchd.loaded == {*yours, TRIAL}
     scene.launchd.lines.clear()
     assert uninstall(scene.mac()) == 0
-    assert scene.launchd.loaded == {label("service"), label("phoenix")}
+    assert scene.launchd.loaded == yours
     assert not scene.plist().exists()
     assert plist_path(scene.home, "service").exists()
     assert all(TRIAL in line for line in scene.lines())
@@ -257,7 +258,7 @@ def test_stop_start_and_restart_act_on_the_trial_s_label(scene: Scene) -> None:
     assert {label("service"), label("phoenix")} <= scene.launchd.loaded
 
 
-@pytest.mark.parametrize("agent", ["phoenix", "model"])
+@pytest.mark.parametrize("agent", ["phoenix", "model", "screen"])
 def test_the_trial_has_no_agent_but_its_service(scene: Scene, agent: str) -> None:
     assert install(scene.yours(), None) == 0
     scene.launchd.lines.clear()
@@ -267,6 +268,20 @@ def test_the_trial_has_no_agent_but_its_service(scene: Scene, agent: str) -> Non
         f"The trial has only its service. {agent} is your instance's.\n" * 2
     )
     assert scene.lines() == []
+
+
+@pytest.mark.parametrize("instance", ["main", "trial"])
+def test_only_your_instance_s_service_keeps_the_screen_s_jobs(
+    short_tmp: Path, instance: Instance
+) -> None:
+    made = served(short_tmp)
+    service = dataclasses.replace(made.config.service, instance=instance)
+    place = dataclasses.replace(place_of(made.config), service=service)
+    parts = with_screen_jobs(
+        made.parts, place, short_tmp / "lamplighter.toml", FakeClock()
+    )
+    kept = (parts.screen_agents is not None, parts.screen_sweep is not None)
+    assert kept == ((True, True) if instance == "main" else (False, False))
 
 
 def test_status_shows_only_the_trial_s_service(scene: Scene) -> None:
