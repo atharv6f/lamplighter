@@ -145,11 +145,12 @@ class TelegramChannel:
         It never ends on a failure: it waits and polls again.
         """
         while True:
+            sent = self._clock.monotonic()
             found = await self._poll()
             if isinstance(found, Failure):
                 await self._wait_after(found)
                 continue
-            self._polled_well()
+            self._polled_well(self._clock.monotonic() - sent)
             for update in found:
                 inbound = await self._read(update)
                 if inbound is None:
@@ -393,13 +394,17 @@ class TelegramChannel:
             await self.tell(TAKEN_NOTICE)
         await self._wait(TAKEN_WAIT_S)
 
-    def _polled_well(self) -> None:
+    def _polled_well(self, held_s: float) -> None:
         # The log says when polling came back, as well as when it failed, so
-        # the time a network drop cost can be read from it.
+        # the time a network drop cost can be read from it. Telegram holds a
+        # poll until a message comes or its timeout ends, so the line says
+        # how long: the poll that worked was sent that long before the line.
         if self._failed_polls:
             _log.info(
-                "Polling Telegram works again, after %d failed polls.",
+                "Polling Telegram works again. Failed polls before it: %d."
+                " Telegram held the poll that worked for %.1f s.",
                 self._failed_polls,
+                held_s,
             )
             self._failed_polls = 0
         self._backoff_s = FIRST_BACKOFF_S
