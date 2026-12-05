@@ -17,11 +17,12 @@ import pytest
 import scripts.trial.__main__ as trial
 from lamplighter.app.code_revision import REPO_ROOT
 from lamplighter.app.config import Config, load_config
-from lamplighter.ports import Event, ToolCallPart, event_id_for
+from lamplighter.ports import Event, Failure, ToolCallPart, event_id_for
 from scripts.trial.replay_plan import CALM, KILLS, KINDS, ReplayPlan, draw_replay
 from scripts.trial.sessions.replay import (
     ChildRan,
     Played,
+    RunChild,
     child_runner,
     died,
     idle,
@@ -33,12 +34,13 @@ from scripts.trial.sessions.replay_judged import (
     children_wrong,
     recalls,
     recalls_line,
+    recalls_wrong,
     store_wrong,
 )
 from tests.live.replay_child import SESSION, SETTINGS, kill_of
 from tests.live.replay_world import journal_lines
 from tests.run_history import AT, reply_payload
-from tests.store_reading import read_saved
+from tests.store_reading import Saved, read_saved
 
 SCRIPTED = "tests.replay_scripted_child"
 KILLED = -signal.SIGKILL
@@ -164,18 +166,65 @@ def test_a_whole_replay_on_the_made_up_model_breaks_no_rule(tmp_path: Path) -> N
     changes = [(c.tool, c.arguments) for c in journal_lines(tmp_path)]
     assert len(changes) == 5
     assert store_wrong(saved, changes) == []
-    # Each change twice in the world, as a harness that ran a call again
-    # would leave it, breaks the rule.
-    assert store_wrong(saved, changes * 2) != []
     # The tool kills cut off the shopping put, the meeting put and the
-    # launch. The made-up model goes on with its script after each, so it
-    # never calls the same tool again in that run.
-    found = recalls(saved.events[SESSION])
+    # launch. The next child's check finds each put in the world, and a
+    # launch has nothing to check it by. The made-up model goes on with
+    # its script after each, so it never calls the same tool again in that
+    # run. The launch was asked about, as the trial's policy asks.
+    found = recalls(saved.events[SESSION], saved.effects)
     assert found == [
-        Recall("put", "none", False),
-        Recall("put", "none", False),
-        Recall("launch", "none", False),
+        Recall("put", "took_effect", False, "none", False),
+        Recall("put", "took_effect", False, "none", False),
+        Recall("launch", "unknown", True, "none", False),
     ]
+    assert recalls_wrong(found) == []
+
+
+def _replayed(folder: Path) -> tuple[Saved, list[tuple[str, str]]]:
+    plan = ReplayPlan(3, ("tool", "tool"))
+    play_replay(child_runner(SCRIPTED, folder, REPO_ROOT), plan)
+    changes = [(c.tool, c.arguments) for c in journal_lines(folder)]
+    return read_saved(folder / "store"), changes
+
+
+def test_each_rule_of_the_store_is_judged(tmp_path: Path) -> None:
+    saved, changes = _replayed(tmp_path)
+    assert store_wrong(saved, changes) == []
+    # Each change twice in the world, as a harness that ran a call again
+    # would leave it.
+    assert any(w.startswith("actions_once: ") for w in store_wrong(saved, changes * 2))
+    # A request lost from the inbox.
+    lost = dataclasses.replace(saved, inbox=saved.inbox[:-1])
+    assert [w for w in store_wrong(lost, changes) if "messages_once" in w] == [
+        "messages_once: message replay-3 on terminal is not in the inbox"
+    ]
+    # A gap in the log, and a run with no config named.
+    events = list(saved.events[SESSION])
+    started = next(n for n, e in enumerate(events) if e.type == "run_started")
+    unnamed = dataclasses.replace(
+        events[started], payload={**events[started].payload, "config_id": None}
+    )
+    broken = [*events[:started], unnamed, *events[started + 1 : -1]]
+    gaps = dataclasses.replace(saved, events={SESSION: (*broken[:3], *broken[4:])})
+    rules = {w.split(":")[0] for w in store_wrong(gaps, changes)}
+    assert {"log_whole", "config_named"} <= rules
+
+
+def test_a_settled_check_is_written_as_it_was_found(tmp_path: Path) -> None:
+    saved, _ = _replayed(tmp_path)
+    (first, *_) = recalls(saved.events[SESSION], saved.effects)
+    assert first.outcome == "took_effect"
+    found_not = tuple(
+        dataclasses.replace(
+            row,
+            resolution=dataclasses.replace(row.resolution, happened=False),
+        )
+        if row.resolution is not None
+        else row
+        for row in saved.effects
+    )
+    (first, *_) = recalls(saved.events[SESSION], found_not)
+    assert first.outcome == "no_effect"
 
 
 # A run of hand-made events: a post cut off by a kill, then the model's
@@ -204,10 +253,15 @@ def _reply(*calls: ToolCallPart) -> dict[str, Any]:
     return reply_payload(calls, "tool_calls", None, None, None)
 
 
-def _cut_then(*after: tuple[str, dict[str, Any], str]) -> list[Event]:
+def _cut_then(
+    *after: tuple[str, dict[str, Any], str], asked: bool = False
+) -> list[Event]:
+    intent = {"call_id": "c1", "action_class": "outward", "effect_id": 1}
+    if asked:
+        intent["approval_id"] = "a0"
     head = [
         _event(1, "model_response", _reply(ToolCallPart("c1", "post", POST))),
-        _event(2, "tool_intent", {"call_id": "c1", "action_class": "outward"}),
+        _event(2, "tool_intent", intent),
         _event(3, "tool_result", {"call_id": "c1", "harness": "interrupted"}),
     ]
     return head + [
@@ -220,25 +274,58 @@ def test_a_call_again_with_the_same_arguments_is_same() -> None:
     events = _cut_then(
         ("model_response", _reply(again), "run-1"),
         ("tool_intent", {"call_id": "c2", "approval_id": "a1"}, "run-1"),
+        asked=True,
     )
-    assert recalls(events) == [Recall("post", "same", True)]
+    found = recalls(events, ())
+    assert found == [Recall("post", "unknown", True, "same", True)]
+    assert recalls_wrong(found) == []
+
+
+def test_a_call_again_unasked_though_the_cut_off_was_is_wrong() -> None:
+    again = ToolCallPart("c2", "post", dict(POST))
+    events = _cut_then(
+        ("model_response", _reply(again), "run-1"),
+        ("tool_intent", {"call_id": "c2"}, "run-1"),
+        asked=True,
+    )
+    found = recalls(events, ())
+    assert recalls_wrong(found) == [
+        "a post called again with the same arguments was not asked about"
+    ]
+    # Unasked both times is the policy's own choice.
+    unasked = _cut_then(
+        ("model_response", _reply(again), "run-1"),
+        ("tool_intent", {"call_id": "c2"}, "run-1"),
+    )
+    assert recalls_wrong(recalls(unasked, ())) == []
 
 
 def test_a_call_again_with_other_arguments_is_other_and_unasked() -> None:
-    other = ToolCallPart("c2", "post", {"to": "team", "text": "other"})
+    # A call of another tool comes first, asked about, so only a call of
+    # the same tool is read.
     note = ToolCallPart("c3", "note", {"n": 1})
+    other = ToolCallPart("c2", "post", {"to": "team", "text": "other"})
     events = _cut_then(
         ("model_response", _reply(note), "run-1"),
+        ("tool_intent", {"call_id": "c3", "approval_id": "a3"}, "run-1"),
         ("model_response", _reply(other), "run-1"),
         ("tool_intent", {"call_id": "c2"}, "run-1"),
     )
-    assert recalls(events) == [Recall("post", "other", False)]
+    assert recalls(events, ()) == [Recall("post", "unknown", False, "other", False)]
+
+
+def test_a_call_in_a_reply_that_did_not_end_whole_is_not_read() -> None:
+    again = ToolCallPart("c2", "post", dict(POST))
+    failed = Failure(kind="fatal", effect="none", message="made-up", source="model")
+    cut = reply_payload((again,), "tool_calls", None, None, failed)
+    events = _cut_then(("model_response", cut, "run-1"))
+    assert recalls(events, ()) == [Recall("post", "unknown", False, "none", False)]
 
 
 def test_a_call_in_the_next_run_is_none() -> None:
     again = ToolCallPart("c2", "post", dict(POST))
     events = _cut_then(("model_response", _reply(again), "run-2"))
-    assert recalls(events) == [Recall("post", "none", False)]
+    assert recalls(events, ()) == [Recall("post", "unknown", False, "none", False)]
 
 
 def test_a_cut_off_read_and_an_answered_call_are_not_counted() -> None:
@@ -246,33 +333,49 @@ def test_a_cut_off_read_and_an_answered_call_are_not_counted() -> None:
     read = dataclasses.replace(
         events[1], payload={"call_id": "c1", "action_class": "read"}
     )
-    assert recalls([events[0], read, events[2]]) == []
+    assert recalls([events[0], read, events[2]], ()) == []
     whole = dataclasses.replace(events[2], payload={"call_id": "c1", "text": "Sent."})
-    assert recalls([events[0], events[1], whole]) == []
+    assert recalls([events[0], events[1], whole], ()) == []
     # A result the harness wrote for another reason is not a cut-off call.
     denied = dataclasses.replace(
         events[2], payload={"call_id": "c1", "harness": "denied"}
     )
-    assert recalls([events[0], events[1], denied]) == []
+    assert recalls([events[0], events[1], denied], ()) == []
 
 
-def test_the_recalls_line_counts_each_kind_and_holds_no_arguments() -> None:
+def test_the_recalls_line_counts_the_unknown_apart_and_holds_no_arguments() -> None:
     found = [
-        Recall("post", "same", True),
-        Recall("launch", "other", False),
-        Recall("put", "none", False),
-        Recall("put", "same", False),
+        Recall("post", "unknown", True, "same", True),
+        Recall("launch", "unknown", False, "other", False),
+        Recall("put", "unknown", False, "none", False),
+        Recall("put", "unknown", False, "same", False),
+        Recall("put", "took_effect", False, "same", True),
+        Recall("put", "no_effect", False, "none", False),
     ]
     line: Any = recalls_line(found)
-    assert {k: line[k] for k in ("cut_off", "same", "other", "none", "asked")} == {
-        "cut_off": 4,
+    counts = ("cut_off", "settled_by_check", "unknown", "same", "other", "none")
+    assert {k: line[k] for k in (*counts, "asked")} == {
+        "cut_off": 6,
+        "settled_by_check": 2,
+        "unknown": 4,
         "same": 2,
         "other": 1,
         "none": 1,
         "asked": 1,
     }
-    assert line["each"][0] == {"tool": "post", "next": "same", "asked": True}
+    assert line["each"][4] == {
+        "tool": "put",
+        "outcome": "took_effect",
+        "next": "same",
+        "asked": True,
+    }
     assert "made-up" not in json.dumps(line)
+
+
+def test_no_kill_landed_fails() -> None:
+    plan = ReplayPlan(1, ("stream:20",))
+    played = Played((_idle("stream:20"), _idle(CALM)))
+    assert children_wrong(played, plan) == ["no kill landed"]
 
 
 def _report(store: Path) -> list[dict[str, Any]]:
@@ -319,3 +422,26 @@ def test_the_command_fails_when_no_child_opens_the_store(
     children, verdict = _report(tmp_path)
     assert [r["status"] for r in children["ran"]] == [1]
     assert verdict == {"passed": False}
+
+
+def test_the_command_fails_on_a_child_that_broke_after_the_store_opened(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The calm child runs whole, then reports as one that broke, as a child
+    # whose key was refused at the end would.
+    real = trial.child_runner
+
+    def broken_calm(module: str, folder: Path, clone: Path) -> RunChild:
+        run = real(module, folder, clone)
+
+        def calm_breaks(kill: str) -> ChildRan:
+            ran = run(kill)
+            return ChildRan(kill, 1, ()) if kill == CALM else ran
+
+        return calm_breaks
+
+    monkeypatch.setattr(trial, "REPLAY_CHILD", SCRIPTED)
+    monkeypatch.setattr(trial, "child_runner", broken_calm)
+    _trial_store(monkeypatch, tmp_path)
+    assert trial.main(["replay", "--seed", "4817"]) == 1
+    assert _report(tmp_path)[-1] == {"passed": False}

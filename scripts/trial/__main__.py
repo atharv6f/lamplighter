@@ -59,6 +59,7 @@ from scripts.trial.sessions.replay_judged import (
     children_wrong,
     recalls,
     recalls_line,
+    recalls_wrong,
     store_wrong,
 )
 from scripts.trial.sessions.soak import Played as SoakPlayed
@@ -405,16 +406,18 @@ def _replay_in(folder: Path, seed: int, report: Report) -> int:
         # Nothing to check: the first child broke before it saved anything.
         return _verdict(report, True, [*wrong, "no child opened the store"])
     saved = read_saved(folder / REPLAY_STORE)
-    found = recalls(saved.events.get(REPLAY_SESSION, ()))
+    found = recalls(saved.events.get(REPLAY_SESSION, ()), saved.effects)
     line = recalls_line(found)
     report.add(line)
     print(
-        f"{line['cut_off']} changes cut off: called again the same {line['same']},"
-        f" otherwise {line['other']}, not {line['none']}; asked {line['asked']}"
+        f"{line['cut_off']} changes cut off, {line['unknown']} with the outcome"
+        f" unknown: called again the same {line['same']}, otherwise"
+        f" {line['other']}, not {line['none']}; asked {line['asked']}"
     )
     changes = [(c.tool, c.arguments) for c in journal_lines(folder)]
+    broken = [*wrong, *store_wrong(saved, changes), *recalls_wrong(found)]
     # Nothing runs under launchd, so there is no trial to stop.
-    return _verdict(report, True, [*wrong, *store_wrong(saved, changes)])
+    return _verdict(report, True, broken)
 
 
 def _soaked(
