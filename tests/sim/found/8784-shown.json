@@ -1,0 +1,219 @@
+{
+ "plan": {
+  "faults": [
+   {
+    "at": 4191,
+    "kind": "kill",
+    "side": "after",
+    "size": 5629.787669996781,
+    "target": "outbox.enqueue"
+   },
+   {
+    "at": 4497,
+    "kind": "kill",
+    "side": "before",
+    "size": 4503.092726194628,
+    "target": "log.append reply_ready"
+   },
+   {
+    "at": 5340.71620026675,
+    "kind": "telegram",
+    "side": null,
+    "size": null,
+    "target": "500"
+   },
+   {
+    "at": 22811.35453733531,
+    "kind": "offline",
+    "side": null,
+    "size": 3178.071763913556,
+    "target": "silent"
+   },
+   {
+    "at": 100424.00432322102,
+    "kind": "offline",
+    "side": null,
+    "size": 7992.059820186635,
+    "target": "silent"
+   },
+   {
+    "at": 164835.3724098507,
+    "kind": "sleep",
+    "side": null,
+    "size": 20536.585888533984,
+    "target": null
+   }
+  ],
+  "seed": 8784
+ },
+ "stretch": {
+  "barrier": [
+   {
+    "at_s": 172800.0,
+    "kind": "say",
+    "place": "telegram",
+    "text": "[last-telegram] A made-up last word."
+   }
+  ],
+  "days": 2,
+  "jobs": [
+   {
+    "brief": "[job-1] A made-up chore, number 1.",
+    "catch_up_hours": 12,
+    "check": null,
+    "daily_at": null,
+    "every_minutes": 15,
+    "job_id": "job-1",
+    "private": false
+   },
+   {
+    "brief": "[job-2] A made-up chore, number 2.",
+    "catch_up_hours": 0,
+    "check": "check-2",
+    "daily_at": null,
+    "every_minutes": 15,
+    "job_id": "job-2",
+    "private": false
+   },
+   {
+    "brief": "[job-3] A made-up chore, number 3.",
+    "catch_up_hours": 12,
+    "check": null,
+    "daily_at": null,
+    "every_minutes": 15,
+    "job_id": "job-3",
+    "private": true
+   }
+  ],
+  "messages": [
+   {
+    "at_s": 62481.39111262426,
+    "kind": "say",
+    "place": "telegram",
+    "text": "[m1] A made-up message, number 1."
+   },
+   {
+    "at_s": 97865.00048059838,
+    "kind": "new",
+    "place": "telegram",
+    "text": "/new"
+   },
+   {
+    "at_s": 112250.18704305225,
+    "kind": "say",
+    "place": "telegram",
+    "text": "[m3] A made-up message, number 3."
+   },
+   {
+    "at_s": 163762.2905410309,
+    "kind": "say",
+    "place": "telegram",
+    "text": "[m4] A made-up message, number 4."
+   }
+  ],
+  "seed": 8784,
+  "terminal_chats": false,
+  "turns": [
+   {
+    "steps": [
+     [
+      {
+       "answer": "no",
+       "arguments": {
+        "name": "file-1",
+        "text": "Made-up text 1."
+       },
+       "call_id": "call-1",
+       "tool": "put"
+      }
+     ],
+     [
+      {
+       "answer": "yes",
+       "arguments": {
+        "slot": "slot-2"
+       },
+       "call_id": "call-2",
+       "tool": "book"
+      }
+     ],
+     [
+      {
+       "answer": "none",
+       "arguments": {
+        "name": "file-3",
+        "text": "Made-up text 3."
+       },
+       "call_id": "call-3",
+       "tool": "put"
+      }
+     ]
+    ],
+    "tag": "m1",
+    "text": "[m1] A made-up answer."
+   },
+   {
+    "steps": [],
+    "tag": "m3",
+    "text": "[m3] A made-up answer."
+   },
+   {
+    "steps": [],
+    "tag": "m4",
+    "text": "[m4] A made-up answer."
+   },
+   {
+    "steps": [],
+    "tag": "job-1",
+    "text": "[job-1] A made-up answer."
+   },
+   {
+    "steps": [
+     [
+      {
+       "answer": "no",
+       "arguments": {
+        "name": "file-4",
+        "text": "Made-up text 4."
+       },
+       "call_id": "call-4",
+       "tool": "put"
+      },
+      {
+       "answer": "none",
+       "arguments": {
+        "what": "thing-5"
+       },
+       "call_id": "call-5",
+       "tool": "launch"
+      }
+     ]
+    ],
+    "tag": "job-2",
+    "text": "[job-2] A made-up answer."
+   },
+   {
+    "steps": [
+     [
+      {
+       "answer": "wrong",
+       "arguments": {
+        "what": "thing-6"
+       },
+       "call_id": "call-6",
+       "tool": "launch"
+      }
+     ]
+    ],
+    "tag": "job-3",
+    "text": "[job-3] A made-up answer."
+   },
+   {
+    "steps": [],
+    "tag": "last-telegram",
+    "text": "[last-telegram] A made-up answer."
+   }
+  ],
+  "zone": "America/New_York"
+ }
+}

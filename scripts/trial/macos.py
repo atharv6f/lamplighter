@@ -8,7 +8,9 @@ so a session runs nothing else.
 import re
 import subprocess
 import sys
+import tempfile
 from collections.abc import Callable, Sequence
+from datetime import datetime
 from pathlib import Path
 
 from lamplighter.app.launchd import Ran
@@ -25,6 +27,9 @@ _PROGRAMS = {
     "networksetup": "/usr/sbin/networksetup",
     "ifconfig": "/sbin/ifconfig",
     "footprint": "/usr/bin/footprint",
+    "ps": "/bin/ps",
+    "lsof": "/usr/sbin/lsof",
+    "ioreg": "/usr/sbin/ioreg",
     "security": "/usr/bin/security",
     "lamplighter": str(LAMPLIGHTER),
 }
@@ -33,6 +38,12 @@ _RUNS = re.compile(r"^\s*runs = (\d+)\s*$", re.MULTILINE)
 _ARGUMENTS = re.compile(r"^\s*arguments = \{\n(.*?)^\s*\}", re.MULTILINE | re.DOTALL)
 _PORT = re.compile(r"^Hardware Port: (.+)\nDevice: (\S+)$", re.MULTILINE)
 _POWER = re.compile(r"^Wi-Fi Power \(\S+\): (On|Off)$", re.MULTILINE)
+_IDLE = re.compile(r'"HIDIdleTime" = (\d+)')
+# `pmset -g sched` writes the year with two digits or four, by the release.
+_WAKE = re.compile(
+    r"^\s*\[\d+\]\s+wake at (\d\d/\d\d/(?:\d\d){1,2} \d\d:\d\d:\d\d)\b", re.MULTILINE
+)
+_LSOF_HEADER = "COMMAND "
 
 
 def run_command(line: Sequence[str], seconds: float) -> Ran:
@@ -109,3 +120,53 @@ def keychain_has(run: Run, service: str, account: str) -> bool:
     # Without -w or -g, `security` prints the item's attributes only.
     line = ["security", "find-generic-password", "-s", service, "-a", account]
     return run(line, 10.0).status == 0
+
+
+def idle_seconds(answer: str) -> float | None:
+    """Read `ioreg -c IOHIDSystem`: the seconds since the last key or pointer input."""
+    found = _IDLE.search(answer)
+    # The system counts it in nanoseconds.
+    return None if found is None else int(found.group(1)) / 1e9
+
+
+def armed_wakes(answer: str) -> list[datetime]:
+    """Read `pmset -g sched`: each wake armed, in the Mac's own clock time.
+
+    It gives every owner's wakes, so a caller looks for its own times among
+    them. A wake that also powers the Mac on is another kind of event, and
+    is left out.
+    """
+    wakes: list[datetime] = []
+    for text in _WAKE.findall(answer):
+        form = "%m/%d/%y %H:%M:%S" if len(text) == 17 else "%m/%d/%Y %H:%M:%S"
+        wakes.append(datetime.strptime(text, form))
+    return wakes
+
+
+def rss_in(answer: str) -> int | None:
+    """Read `ps -o rss= -p <pid>`: the resident size in KiB, or None for no process."""
+    text = answer.strip()
+    return int(text) if text.isdigit() else None
+
+
+def open_files_in(answer: str, pid: int) -> int | None:
+    """Read `lsof -p <pid>`: how many lines of the process it lists, or None for none.
+
+    Its folder, its program and the files it maps are lines too, a steady
+    number. Only lines whose second column is the pid are counted, so the
+    column names and any warning are not.
+    """
+    lines = answer.splitlines()
+    if not lines or not lines[0].startswith(_LSOF_HEADER):
+        return None
+    return sum(1 for line in lines[1:] if line.split()[1:2] == [str(pid)])
+
+
+def footprint_file(run: Run, pid: int) -> str | None:
+    """Give the text of the file footprint writes for the process, if it wrote one."""
+    with tempfile.TemporaryDirectory() as folder:
+        file = Path(folder) / "footprint.json"
+        line = ["footprint", "-p", str(pid), "-f", "bytes", "-j", str(file)]
+        if run(line, 60.0).status != 0 or not file.is_file():
+            return None
+        return file.read_text()

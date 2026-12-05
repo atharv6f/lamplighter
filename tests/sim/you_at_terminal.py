@@ -4,7 +4,8 @@ You open a chat on a session of your own at each start of the service,
 every ten minutes after, and at each time a line of yours is due, as you
 would with `lamplighter chat`. In it you type each line that is due, in
 order, and wait for its ack, then read what is shown until a minute
-passes with nothing new, and leave. A line whose ack you did not get,
+passes with nothing new, and leave, reading what is shown until the
+service ends the chat. A line whose ack you did not get,
 because the service stopped or was killed first, you type again at your
 next chat with the same id, which the inbox's key makes a no-op when the
 first was saved. Then, for each job's session that the `attached` frame
@@ -100,7 +101,8 @@ async def _open_chats(connect: Connect, clock: Clock, you: YouAtTerminal) -> Non
     reader, writer, first = attached
     you.session_id = str(first["session"])
     await _talk(reader, writer, clock, you, None)
-    await leave(writer)
+    for frame in await leave(reader, writer, clock):
+        _read(frame, you, str(you.session_id))
     others = waiting_sessions(first)
     others += [
         str(each.session)
@@ -119,7 +121,8 @@ async def _in_session(
         return
     reader, writer, _ = attached
     await _talk(reader, writer, clock, you, session_id)
-    await leave(writer)
+    for frame in await leave(reader, writer, clock):
+        _read(frame, you, session_id)
 
 
 async def _attached(
@@ -152,7 +155,8 @@ async def _talk(
 ) -> None:
     # Type what is due in this session, and read what is shown, until a
     # minute passes with nothing new. An answer to a question shown is due
-    # at once, so it is typed in the same chat. The session is None for
+    # at once, so it is typed in the same chat, unless the question is
+    # read as you leave: then at your next chat. The session is None for
     # your own.
     shown_in = session or str(you.session_id)
     while True:

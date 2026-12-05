@@ -20,6 +20,8 @@ NOT_REACHED = (
 ENDED = "[The service ended this chat.]"
 LEAVE_CODE = 130
 STATUS_S = 10.0
+# How long a chat that said bye waits for the service to end the connection.
+BYE_S = 10.0
 NO_STATUS = "The service did not give its status within 10 seconds."
 _KINDS = ("reply", "notice", "approval_request")
 
@@ -235,10 +237,12 @@ class _Chat:
         self._pressed = False
         self._leaving = asyncio.Event()
         self._input_ended = asyncio.Event()
+        self._saying_bye = False
 
     async def talk(self) -> int:
-        # Until the input ends and every line is saved, the service goes,
-        # or a second Ctrl-C leaves.
+        # Until the input ends and every line is saved, then the service
+        # ends the connection after the bye; or until the service goes, or
+        # a second Ctrl-C leaves.
         loop = asyncio.get_running_loop()
         loop.add_signal_handler(signal.SIGINT, self._ctrl_c)
         typing = asyncio.ensure_future(self._your_lines())
@@ -252,8 +256,7 @@ class _Chat:
             if leaving.done():
                 return LEAVE_CODE
             if done_typing.done():
-                await write_frame(self._sending, {"type": "bye"})
-                return 0
+                return await self._bye(typing, showing, leaving)
             self.terminal.show_line(NOT_REACHED if self._unacked else ENDED)
             return 1
         finally:
@@ -261,6 +264,27 @@ class _Chat:
             for task in (typing, showing, leaving, done_typing):
                 task.cancel()
             await asyncio.wait({typing, showing, leaving, done_typing})
+
+    async def _bye(
+        self,
+        typing: asyncio.Task[None],
+        showing: asyncio.Task[None],
+        leaving: asyncio.Task[bool],
+    ) -> int:
+        # The service counts a message as shown once it is written to the
+        # chat, so one it writes before it reads the bye must still be
+        # shown: the chat reads on until the service ends the connection,
+        # which it does once it reads the bye. Nothing typed now could be
+        # saved, as the service reads nothing after the bye, so the input
+        # is closed first, and Ctrl-C leaves at once.
+        typing.cancel()
+        await asyncio.wait({typing})
+        self._saying_bye = True
+        await write_frame(self._sending, {"type": "bye"})
+        await asyncio.wait(
+            {showing, leaving}, timeout=BYE_S, return_when=asyncio.FIRST_COMPLETED
+        )
+        return LEAVE_CODE if leaving.done() else 0
 
     async def _your_lines(self) -> None:
         async with aclosing(self.terminal.receive()) as typed:
@@ -320,7 +344,10 @@ class _Chat:
     def _ctrl_c(self) -> None:
         # As in a chat of its own: at the prompt the input ends, during a
         # run the first press stops it, and a second press leaves at once.
-        if self._at_prompt:
+        # Once the bye is said, there is nothing left to stop.
+        if self._saying_bye:
+            self._leaving.set()
+        elif self._at_prompt:
             self._input_ended.set()
         elif self._pressed:
             self._leaving.set()

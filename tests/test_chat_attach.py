@@ -278,6 +278,89 @@ def test_the_chat_shows_what_the_service_sends_and_leaves_once_its_lines_are_sav
     )
 
 
+def test_a_message_the_service_sends_as_the_chat_says_bye_is_still_shown(
+    short_tmp: Path,
+) -> None:
+    # The service counts a message as shown once written, so a reply it
+    # writes before it reads the bye must reach the screen.
+    async def answer(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
+        await played.read(reader)
+        write(writer, {"type": "attached", "session": "sess-terminal", "lines": []})
+        write(writer, {"type": "prompt"})
+        await writer.drain()
+        keyboard.close()
+        assert await played.read(reader) == {"type": "bye"}
+        shown: Frame = {
+            "type": "show",
+            "kind": "reply",
+            "text": "Made-up late reply.",
+            "maybe_duplicate": False,
+        }
+        write(writer, shown)
+        await writer.drain()
+
+    keyboard, screen, errs = Keyboard(), Screen(), io.StringIO()
+    played = Played(short_tmp / SOCKET_FILE, answer)
+    try:
+        chat = attached(played.path, "sess-terminal", keyboard, screen, errs)
+        assert asyncio.run(with_server(played, chat)) == 0
+    finally:
+        keyboard.done()
+    assert screen.getvalue() == "> Made-up late reply.\n"
+
+
+def test_a_service_that_does_not_end_the_chat_after_its_bye_is_left(
+    short_tmp: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(socket_client, "BYE_S", 0.1)
+
+    async def answer(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
+        await played.read(reader)
+        write(writer, {"type": "attached", "session": "sess-terminal", "lines": []})
+        await writer.drain()
+        keyboard.close()
+        assert await played.read(reader) == {"type": "bye"}
+        # The chat leaves by itself; the server waits for it to go.
+        assert await played.read(reader) is None
+
+    keyboard, screen, errs = Keyboard(), Screen(), io.StringIO()
+    played = Played(short_tmp / SOCKET_FILE, answer)
+    try:
+        chat = attached(played.path, "sess-terminal", keyboard, screen, errs)
+        assert asyncio.run(with_server(played, chat)) == 0
+    finally:
+        keyboard.done()
+
+
+def test_nothing_typed_after_the_bye_is_sent_and_ctrl_c_then_leaves(
+    short_tmp: Path,
+) -> None:
+    # The service reads nothing after the bye, so a line typed while the
+    # chat waits for the end would be lost with no word.
+    async def answer(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
+        await played.read(reader)
+        write(writer, {"type": "attached", "session": "sess-terminal", "lines": []})
+        write(writer, {"type": "prompt"})
+        await writer.drain()
+        await until(lambda: screen.getvalue().endswith("> "), "show the prompt")
+        signal.raise_signal(signal.SIGINT)
+        assert await played.read(reader) == {"type": "bye"}
+        keyboard.type(b"A made-up late line.\n")
+        with pytest.raises(TimeoutError):
+            await asyncio.wait_for(played.read(reader), 0.2)
+        # Ctrl-C now leaves at once, though the service has not ended it.
+        signal.raise_signal(signal.SIGINT)
+        assert await played.read(reader) is None
+
+    keyboard, screen, errs = Keyboard(), Screen(), io.StringIO()
+    played = Played(short_tmp / SOCKET_FILE, answer)
+    try:
+        chat = attached(played.path, "sess-terminal", keyboard, screen, errs)
+        assert asyncio.run(with_server(played, chat)) == LEAVE_CODE
+    finally:
+        keyboard.done()
+
+
 def test_ctrl_c_stops_the_run_then_leaves_and_at_the_prompt_ends_the_input(
     short_tmp: Path,
 ) -> None:
