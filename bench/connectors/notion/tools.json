@@ -14,6 +14,22 @@
             "internal",
             "user"
           ]
+        },
+        "filters": {
+          "type": "object",
+          "additionalProperties": {},
+          "properties": {
+            "created_date_range": {
+              "type": "object",
+              "properties": {
+                "start_date": {
+                  "type": "string",
+                  "format": "date",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                }
+              }
+            }
+          }
         }
       },
       "required": [
@@ -63,10 +79,59 @@
             "properties": {
               "properties": {
                 "type": "object",
-                "properties": {
-                  "title": {
-                    "type": "string"
-                  }
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "object",
+                            "required": [
+                              "type",
+                              "file_upload"
+                            ],
+                            "additionalProperties": {},
+                            "properties": {
+                              "type": {
+                                "type": "string",
+                                "enum": [
+                                  "file_upload"
+                                ]
+                              },
+                              "file_upload": {
+                                "type": "object",
+                                "required": [
+                                  "id"
+                                ],
+                                "additionalProperties": {},
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               },
               "content": {
@@ -74,6 +139,42 @@
               }
             }
           }
+        },
+        "position": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "page_end"
+                  ]
+                }
+              },
+              "required": [
+                "type"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "after_block"
+                  ]
+                },
+                "anchor": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "anchor"
+              ]
+            }
+          ]
         }
       },
       "required": [

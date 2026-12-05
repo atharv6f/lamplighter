@@ -24,11 +24,14 @@ redirect_port = 53119
 name = "notion"
 about = "Search and read your pages, and add private pages."
 
+# The search's filters hold a date pattern the argument check cannot
+# read, so the model searches by words alone.
 [[tool]]
 name = "search"
 server_tool = "notion-search"
 class = "read"
 seen_by_others = false
+drop = ["filters"]
 
 [[tool]]
 name = "fetch"
@@ -36,12 +39,14 @@ server_tool = "notion-fetch"
 class = "read"
 seen_by_others = false
 
-# With no parent, every page it adds is private to you. Notion's delete
-# tool moves pages to Trash, but its argument names are not published, so
-# this row has no undo until they are read from Notion's live tool list.
+# With no parent, every page it adds is private to you, and a position,
+# which places a page among its parent's blocks, has nothing to place it
+# against. Notion's delete tool moves pages to Trash, but its argument
+# names are not published, so this row has no undo until they are read
+# from Notion's live tool list.
 [[tool]]
 name = "create_page"
 server_tool = "notion-create-pages"
 class = "irreversible"
 seen_by_others = false
-drop = ["parent"]
+drop = ["parent", "position"]

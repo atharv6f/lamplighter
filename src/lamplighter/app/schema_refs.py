@@ -2,9 +2,9 @@
 
 A server can name a part of its schema once, under `$defs`, and point to
 it with `$ref` wherever it is used. The argument check reads only plain
-schemas, so each pointer where the check reads a schema, in `properties`
-or `items`, is replaced by a copy before the check sees the schema. A
-pointer anywhere else is left in place, where the check names it.
+schemas, so each pointer in `properties` or `items` is replaced by a
+copy before the check sees the schema. A pointer anywhere else, such as
+in an `anyOf`, is left in place, where the check names it.
 """
 
 import json

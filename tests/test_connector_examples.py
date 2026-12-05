@@ -125,7 +125,7 @@ WRITES: dict[
         "create_pull_request": ("create_pull_request", {}, set(), ("owner", "repo")),
     },
     "notion": {
-        "create_page": ("notion-create-pages", {}, {"parent"}, ()),
+        "create_page": ("notion-create-pages", {}, {"parent", "position"}, ()),
     },
     "slack": {
         "save_draft": ("slack_send_message_draft", {}, set(), ("channel_id",)),
@@ -177,6 +177,18 @@ def test_each_example_fits_the_bench_s_made_up_tools(
     definitions = {tool["name"]: tool for tool in tools}
     fitted = approved(read_example(server, tmp_path), definitions)
     assert isinstance(fitted, ConnectorServer), fitted
+
+
+def test_notion_s_search_takes_words_alone(tmp_path: Path) -> None:
+    tools = json.loads((FAKES / "notion" / "tools.json").read_text())
+    fitted = approved(
+        read_example("notion", tmp_path), {tool["name"]: tool for tool in tools}
+    )
+    assert isinstance(fitted, ConnectorServer), fitted
+    search = next(row for row in fitted.rows if row.model_name == "notion__search")
+    properties = search.arguments_schema["properties"]
+    assert isinstance(properties, dict)
+    assert sorted(properties) == ["query", "query_type"]
 
 
 def test_github_runs_its_four_toolsets_with_a_hash_you_fill_in(tmp_path: Path) -> None:

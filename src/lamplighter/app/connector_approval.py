@@ -213,6 +213,7 @@ def _row(
             raise _Refused(
                 f"{where}.drop", f"{name} is required, so it cannot be dropped"
             )
+    _check_whole_rules(schema, (*row.drop, *row.fixed), where)
     _check_fixed(row.fixed, properties, f"{where}.fixed")
     narrowed = _narrowed(schema, (*row.drop, *row.fixed))
     unknown = unsupported(narrowed)
@@ -283,6 +284,24 @@ def _properties(schema: JsonObject) -> Mapping[str, Any]:
 def _required(schema: JsonObject) -> tuple[str, ...]:
     # `_schema_of` has made sure `required`, when there, is a list of names.
     return tuple(cast(list[str], schema.get("required", [])))
+
+
+def _check_whole_rules(
+    schema: JsonObject, removed: tuple[str, ...], where: str
+) -> None:
+    # A top-level `anyOf`, `propertyNames` or `enum` is a rule over all
+    # the arguments at once. The model's arguments are checked without the
+    # fixed and dropped ones, and the fixed values one at a time, so no
+    # check would see the call that is sent against such a rule.
+    if not removed:
+        return
+    for keyword in ("anyOf", "propertyNames", "enum"):
+        if keyword in schema:
+            raise _Refused(
+                where,
+                f"the check cannot read the top level's {keyword} without"
+                f" {', '.join(removed)}",
+            )
 
 
 def _check_fixed(fixed: JsonObject, properties: Mapping[str, Any], where: str) -> None:
