@@ -30,6 +30,8 @@ from tests.test_invariants import REPLY_SEQ, SESSION, clean
 
 LINE = Line("m1", "A made-up line.")
 REPLY = "A made-up reply."
+# Far more real time than any test here takes.
+REAL_BOUND_S = 30.0
 
 
 class QuickClock(FakeClock):
@@ -44,17 +46,21 @@ class MadeUpService:
     """One session's service. `tries` lists what each connection does in turn.
 
     A try is "reply": ack the line, show the reply, then mark it sent;
-    "odd": the same, with a frame of a kind no message has first; "kill":
-    ack the line, then end the connection; "silent": ack nothing and wait;
-    "late": ack the line, and write the reply only as the client next reads
-    the store, so the store says sent before the client has read it;
-    "refuse": refuse the hello. Once the list runs out, each further
-    connection replies. `saved` is the store the client reads.
+    "odd": the same, with a frame of a kind no message has first; "ack":
+    ack the line and show nothing; "kill": ack the line, then end the
+    connection; "silent": ack nothing; "late": ack the line, and write the
+    reply only as the client next reads the store, so the store says sent
+    before the client has read it; "slow": ack the line, and show the reply
+    only once the client says bye; "repeat": ack the line and show the
+    reply marked as a second showing; "refuse": refuse the hello. Each try but
+    a kill or a refusal closes once the client says bye, as the service
+    does. Once the list runs out, each further connection replies. `saved`
+    is the store the client reads.
     """
 
     def __init__(self, tries: list[str]) -> None:
         self.tries = tries
-        self.connections = 0
+        self.hellos: list[Frame] = []
         self.lines: list[Frame] = []
         self.saved = _store(done=False)
         self._late: asyncio.StreamWriter | None = None
@@ -70,9 +76,10 @@ class MadeUpService:
     async def serve(
         self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
     ) -> None:
-        self.connections += 1
         what = self.tries.pop(0) if self.tries else "reply"
-        await read_frame(reader)
+        hello = await read_frame(reader)
+        assert hello is not None
+        self.hellos.append(hello)
         if what == "refuse":
             await write_frame(writer, {"type": "refused", "text": "No."})
             writer.close()
@@ -86,13 +93,24 @@ class MadeUpService:
         if what == "kill":
             writer.close()
             return
+        await self._before_bye(what, writer)
+        while (frame := await read_frame(reader)) is not None:
+            if frame == {"type": "bye"}:
+                break
+        if what == "slow":
+            await self._reply(writer)
+        writer.close()
+
+    async def _before_bye(self, what: str, writer: asyncio.StreamWriter) -> None:
         if what == "odd":
             await write_frame(writer, {**_show("Odd."), "kind": "banner"})
         if what in ("reply", "odd"):
             await self._reply(writer)
         if what == "late":
             self._late = writer
-        await reader.read()
+        if what == "repeat":
+            await write_frame(writer, _show(REPLY, again=True))
+            self.saved = _store(done=True)
 
     async def _reply(self, writer: asyncio.StreamWriter) -> None:
         # As the sender does: the frame is written before the row is marked.
@@ -122,7 +140,8 @@ async def _with_service(
     path = folder / "s.sock"
     server = await asyncio.start_unix_server(service.serve, path)
     try:
-        return await use(at_socket(path))
+        # A client that never gives up fails here rather than hanging.
+        return await asyncio.wait_for(use(at_socket(path)), REAL_BOUND_S)
     finally:
         server.close()
 
@@ -162,22 +181,24 @@ def test_a_line_killed_before_its_reply_is_sent_again_with_the_same_id(
     assert clock.slept.count(RESEND_S) == 1
     # The killed try ended with its connection, not at its bound.
     assert sum(clock.slept) < TRY_S
+    # The try again attaches to the session the first was given.
+    assert [hello["session"] for hello in service.hellos] == [None, SESSION]
 
 
-def test_a_service_that_is_down_is_tried_again_ten_seconds_later(
+def test_a_refused_hello_is_tried_again_ten_seconds_later(
     short_tmp: Path,
 ) -> None:
     service, clock, talk = MadeUpService(["refuse", "refuse"]), QuickClock(), Talk()
     assert _say(short_tmp, service, clock, talk)
     assert clock.slept.count(RESEND_S) == 2
-    assert service.connections == 3
+    assert len(service.hellos) == 3
 
 
 def test_a_line_is_sent_at_most_thirty_times(short_tmp: Path) -> None:
     service = MadeUpService(["refuse"] * (MOST_SENDS + 1))
     clock, talk = QuickClock(), Talk()
     assert not _say(short_tmp, service, clock, talk)
-    assert service.connections == MOST_SENDS
+    assert len(service.hellos) == MOST_SENDS
     assert clock.slept.count(RESEND_S) == MOST_SENDS - 1
 
 
@@ -189,16 +210,16 @@ def test_no_socket_at_all_is_tried_thirty_times(short_tmp: Path) -> None:
     assert clock.slept == [RESEND_S] * (MOST_SENDS - 1)
 
 
-def test_a_line_the_store_has_done_is_not_done_until_this_try_is_acked(
+def test_a_line_the_store_has_done_is_not_done_until_the_service_acks_it(
     short_tmp: Path,
 ) -> None:
-    # An earlier try saved the line and its run ended, but this try's ack
-    # never came: the try waits it out, and the next is acked.
+    # The store says the line's run ended, but no ack came: the try waits
+    # it out, and the next is acked.
     service, clock, talk = MadeUpService(["silent"]), QuickClock(), Talk()
     service.saved = _store(done=True)
     assert _say(short_tmp, service, clock, talk)
     assert talk.taken == ["m1"]
-    assert service.connections == 2
+    assert len(service.hellos) == 2
 
 
 def test_frames_written_before_the_store_said_done_are_still_read(
@@ -207,6 +228,21 @@ def test_frames_written_before_the_store_said_done_are_still_read(
     service, clock, talk = MadeUpService(["late"]), QuickClock(), Talk()
     assert _say(short_tmp, service, clock, talk)
     assert talk.shown == [_shown_reply()]
+
+
+def test_a_reply_shown_after_bye_is_still_read(short_tmp: Path) -> None:
+    # The first try waits its whole bound, and the reply comes as it says
+    # bye. The next try finds the line done and shows nothing.
+    service, clock, talk = MadeUpService(["slow", "ack"]), QuickClock(), Talk()
+    assert _say(short_tmp, service, clock, talk)
+    assert talk.shown == [_shown_reply()]
+    assert len(service.hellos) == 2
+
+
+def test_a_second_showing_is_noted_as_one(short_tmp: Path) -> None:
+    service, clock, talk = MadeUpService(["repeat"]), QuickClock(), Talk()
+    assert _say(short_tmp, service, clock, talk)
+    assert talk.shown == [dataclasses.replace(_shown_reply(), maybe_duplicate=True)]
 
 
 def test_a_show_frame_of_a_kind_no_message_has_is_not_noted(short_tmp: Path) -> None:
@@ -257,3 +293,11 @@ def test_a_row_being_sent_is_not_yet_sent() -> None:
     )
     assert reply.out.out_id == out_id_for(SESSION, REPLY_SEQ)
     assert not line_done(sending, SESSION, "m1")
+
+
+def test_a_row_of_another_session_left_to_send_does_not_hold_a_line() -> None:
+    # A job's result waits for a chat on its own session.
+    saved = _store(done=True)
+    waiting = dataclasses.replace(saved.outbox[1].out, session_id="sess-job")
+    rows = (*saved.outbox, OutboxRow(waiting, "pending"))
+    assert line_done(dataclasses.replace(saved, outbox=rows), SESSION, "m1")

@@ -2,20 +2,24 @@
 
 The script sends each made-up line as `lamplighter chat --session` would,
 and reads what the service shows until the store says the run the line
-started has ended and every reply of its session is sent. A try that the
-service ends first, because the trial was killed or was down, is made
-again after 10 seconds with the same line id, which the inbox's key makes
-a no-op once the first was saved. The text of a line stays in memory.
+started has ended and every reply of its session is sent. Each try then
+says bye and reads every frame until the service closes, so a frame
+written before the store said sent is read too. A try that the service
+ends first, because the trial was killed or was down, or that waits too
+long, is made again after 10 seconds with the same line id, which the
+inbox's key makes a no-op once the first was saved. The text of a line
+stays in memory.
 """
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import AsyncGenerator, Callable
+from contextlib import aclosing
 from dataclasses import dataclass, field
 
 from lamplighter.app.socket_client import read_frame, write_frame
 from lamplighter.ports import Clock, JsonValue, Outbound, inbound_event_id
 from tests.invariants import Saved, of
-from tests.service_table.scripted_terminal import Connect, Frame, leave, say_hello
+from tests.service_table.scripted_terminal import Connect, Frame, say_hello
 
 CHANNEL = "terminal"
 RESEND_S = 10.0
@@ -25,6 +29,8 @@ MOST_SENDS = 30
 TRY_S = 300.0
 # How often a try reads the store while the service shows nothing.
 POLL_S = 1.0
+# How long a try that said bye waits for the service to close.
+CLOSE_S = 30.0
 # A row still to be sent, or being sent.
 _UNSENT = ("pending", "sending")
 _KINDS = ("reply", "notice", "approval_request")
@@ -96,17 +102,20 @@ async def _try(
     if reached is None:
         return False
     reader, writer, first = reached
+    attached = first.get("session")
+    if first.get("type") != "attached" or not isinstance(attached, str):
+        writer.close()
+        return False
+    talk.session_id = attached
     try:
-        attached = first.get("session")
-        if first.get("type") != "attached" or not isinstance(attached, str):
-            return False
-        talk.session_id = attached
         frame: Frame = {"type": "line", "id": line.native_id, "text": line.text}
         if not await write_frame(writer, frame):
             return False
         return await _read_until_done(reader, clock, read, talk, attached, line)
     finally:
-        await leave(writer)
+        await write_frame(writer, {"type": "bye"})
+        await _read_until_closed(reader, clock, talk, attached)
+        writer.close()
 
 
 async def _read_until_done(
@@ -117,31 +126,53 @@ async def _read_until_done(
     session_id: str,
     line: Line,
 ) -> bool:
-    # Reads frames until the store says the line is done, then until the
-    # next quiet poll, so the frames written before the store said so are
-    # read too. The ack is waited for even when an earlier try saved the
-    # line, so `taken` holds every line the inbox has.
+    # The ack is waited for even when an earlier try saved the line, so
+    # `taken` holds every line the inbox has.
     end = clock.monotonic() + TRY_S
-    done = False
+    async with aclosing(_polled(reader, clock)) as polled:
+        async for frame in polled:
+            if frame is not None:
+                _note(frame, talk, session_id)
+            elif line.native_id in talk.taken and line_done(
+                read(), session_id, line.native_id
+            ):
+                return True
+            if clock.monotonic() >= end:
+                return False
+    return False
+
+
+async def _read_until_closed(
+    reader: asyncio.StreamReader, clock: Clock, talk: Talk, session_id: str
+) -> None:
+    end = clock.monotonic() + CLOSE_S
+    async with aclosing(_polled(reader, clock)) as polled:
+        async for frame in polled:
+            if frame is not None:
+                _note(frame, talk, session_id)
+            if clock.monotonic() >= end:
+                return
+
+
+async def _polled(
+    reader: asyncio.StreamReader, clock: Clock
+) -> AsyncGenerator[Frame | None]:
+    # Each frame, or None once a poll passes with none, until the service
+    # closes. A read left waiting keeps its place in the stream.
     reading = asyncio.ensure_future(read_frame(reader))
     try:
-        while clock.monotonic() < end:
+        while True:
             waiting = asyncio.ensure_future(clock.sleep(POLL_S))
             await asyncio.wait({reading, waiting}, return_when=asyncio.FIRST_COMPLETED)
             waiting.cancel()
-            if reading.done():
-                frame = reading.result()
-                if frame is None:
-                    return False
-                _note(frame, talk, session_id)
-                reading = asyncio.ensure_future(read_frame(reader))
-            elif done:
-                return True
-            else:
-                done = line.native_id in talk.taken and line_done(
-                    read(), session_id, line.native_id
-                )
-        return False
+            if not reading.done():
+                yield None
+                continue
+            frame = reading.result()
+            if frame is None:
+                return
+            yield frame
+            reading = asyncio.ensure_future(read_frame(reader))
     finally:
         reading.cancel()
 
