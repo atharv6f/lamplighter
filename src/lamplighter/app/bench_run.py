@@ -73,7 +73,6 @@ from lamplighter.ports import (
     StartBody,
     StartRow,
     TrialFacts,
-    from_plain,
     from_stored,
     held_out_uses,
     to_plain,
@@ -480,7 +479,7 @@ async def _decide(parts: BenchParts, plan: PlanRow) -> int:
         if failed is not None:
             return parts.refuse(failed.message)
         rows.append(found)
-    for line in decision_lines(from_plain(GateDecision, found.body.decision)):
+    for line in decision_lines(from_stored(GateDecision, found.body.decision)):
         print(line, file=parts.out)
     print(noise_floor_line(rows), file=parts.out)
     return 0

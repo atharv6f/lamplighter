@@ -8,5 +8,6 @@ trials_per_task = 3
 infra_limit_permille = 50
 
 [guards]
-# The candidate's cost for each valid trial, as a share of the baseline's.
-cost_per_valid_trial_permille = 1250
+# The candidate's cost for each passed trial, as a share of the baseline's.
+# Per pass, not per trial, so a run that fails early does not count as cheap.
+cost_per_pass_permille = 1250

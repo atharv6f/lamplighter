@@ -281,10 +281,34 @@ def test_a_cost_guard_passes_only_when_the_gate_read_every_guard() -> None:
     assert decision_facts([stopped_decision(())], "made-up") == DecisionFacts(
         why="infra_over_limit", cost_guard_passed=False
     )
-    guard = GuardResult("cost_per_valid_trial", True, 10, 11)
+    guard = GuardResult("cost_per_pass", True, 10, 11)
     failed = dataclasses.replace(guard, passed=False)
     passed = decision_facts([stopped_decision((guard,))], "made-up")
     assert passed.cost_guard_passed
     assert not decision_facts(
         [stopped_decision((guard, failed))], "made-up"
     ).cost_guard_passed
+
+
+def test_a_decision_of_the_older_cost_rule_still_gives_its_facts() -> None:
+    # A row written before the guard counted a pass names its figures for
+    # each valid trial, fields the guard no longer has.
+    row = stopped_decision((GuardResult("cost_per_valid_trial", True),))
+    older = cast(
+        JsonObject,
+        {
+            **row.body.decision,
+            "guards": [
+                {
+                    "name": "cost_per_valid_trial",
+                    "passed": True,
+                    "baseline_micro_dollars_per_valid_trial": 10,
+                    "candidate_micro_dollars_per_valid_trial": 11,
+                }
+            ],
+        },
+    )
+    row = dataclasses.replace(row, body=dataclasses.replace(row.body, decision=older))
+    assert decision_facts([row], "made-up") == DecisionFacts(
+        why="infra_over_limit", cost_guard_passed=True
+    )

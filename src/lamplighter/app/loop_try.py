@@ -64,7 +64,6 @@ from lamplighter.ports import (
     SplitName,
     StartRow,
     TagRow,
-    from_plain,
     from_stored,
     rollout_state,
     screen_decision_fault,
@@ -461,7 +460,7 @@ def _gate_side(ledger: Sequence[LedgerRow], chosen: _Try, name: str) -> GateSide
         for r in ledger
         if isinstance(r, RunSetRow) and r.experiment == name
     }
-    decided = from_plain(GateDecision, decision.body.decision)
+    decided = from_stored(GateDecision, decision.body.decision)
     down = guard_down(
         sides["baseline"], sides["candidate"], chosen.groups, chosen.rule.guard_groups
     )

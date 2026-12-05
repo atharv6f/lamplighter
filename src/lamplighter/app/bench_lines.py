@@ -2,7 +2,7 @@
 
 from collections.abc import Sequence
 
-from lamplighter.bench import GateDecision, RunSet, SideSummary
+from lamplighter.bench import GateDecision, GuardResult, RunSet, SideSummary
 from lamplighter.ports import (
     AuditRow,
     BakeoffRow,
@@ -18,7 +18,6 @@ from lamplighter.ports import (
     ScreenRow,
     ScreenTestRow,
     StartRow,
-    from_plain,
     from_stored,
 )
 
@@ -46,10 +45,7 @@ def decision_lines(decision: GateDecision) -> list[str]:
         )
     lines.append(_side("Baseline", decision.baseline))
     lines.append(_side("Candidate", decision.candidate))
-    lines.extend(
-        f"Guard {g.name}: {'passed' if g.passed else 'failed'}."
-        for g in decision.guards
-    )
+    lines.extend(_guard(g) for g in decision.guards)
     lines.extend(
         f"Changed: {c.task}, {c.baseline_passes} of {c.baseline_valid} passed,"
         f" now {c.candidate_passes} of {c.candidate_valid}."
@@ -76,7 +72,7 @@ def noise_floor_line(rows: Sequence[LedgerRow]) -> str:
     )
     if newest is None:
         return "Noise floor: no A/A experiment has a decision yet."
-    decision = from_plain(GateDecision, newest.body.decision)
+    decision = from_stored(GateDecision, newest.body.decision)
     gap = (
         f"a difference of {_points(decision.difference_bp)} points"
         if decision.difference_bp is not None
@@ -108,7 +104,7 @@ def ledger_line(row: LedgerRow) -> str:
             # The split tells a tier's run set from a gate side's.
             what = f"on {found.split}, {run_set_line(found)}"
         case DecisionRow():
-            decision = from_plain(GateDecision, row.body.decision)
+            decision = from_stored(GateDecision, row.body.decision)
             what = f"{decision.outcome}, because {decision.why}"
         case CorrectionRow():
             what = f"corrects {row.body.corrects}: {row.body.note}"
@@ -177,6 +173,24 @@ def _side(name: str, side: SideSummary) -> str:
         f" time, {side.tasks_any_passed} at least once;"
         f" {'unknown' if cost is None else cost} micro-dollars a valid trial."
     )
+
+
+def _guard(guard: GuardResult) -> str:
+    line = f"Guard {guard.name}: {'passed' if guard.passed else 'failed'}"
+    base = guard.baseline_micro_dollars_per_pass
+    cand = guard.candidate_micro_dollars_per_pass
+    if base is None and cand is None:
+        # A guard of the older rule read back, or no figure on either side.
+        return f"{line}."
+    return (
+        f"{line}; micro-dollars a pass: candidate {_figure(cand)},"
+        f" baseline {_figure(base)}."
+    )
+
+
+def _figure(micro_dollars: int | None) -> str:
+    # None is a side with no pass, or one whose cost is unknown.
+    return "none" if micro_dollars is None else str(micro_dollars)
 
 
 def _points(bp: int) -> str:

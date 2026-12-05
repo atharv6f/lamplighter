@@ -72,11 +72,11 @@ def test_the_split_is_the_one_the_spec_names() -> None:
     assert len(view.split.held_out) == 39
 
 
-def test_the_rule_is_the_one_the_spec_names() -> None:
+def test_the_rule_in_the_bench_folder_is_the_pinned_one() -> None:
     rule = read_rule(BENCH / "gate_rule.toml")
     assert isinstance(rule, GateRule)
     assert rule_hash(rule) == (
-        "914fe7ad09f9cc3cf30f2a815cbc4aa826bc2f658c2240a5bf3880ec72574f32"
+        "78c3bcbcc57f0f2846ac010d7007652a71c51888a7fc43fe7380629315f0639d"
     )
 
 

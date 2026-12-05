@@ -13,7 +13,7 @@ from lamplighter.ports import Failure
 SOURCE = "gate"
 # The interval's table ends at 49 degrees of freedom.
 MOST_TASKS = len(T_THOUSANDTHS) + 1
-COST_GUARD = "cost_per_valid_trial"
+COST_GUARD = "cost_per_pass"
 
 type GateOutcome = Literal["keep", "reject", "inconclusive"]
 type GateWhy = Literal[
@@ -50,12 +50,18 @@ class SideSummary:
 
 @dataclass(frozen=True, slots=True)
 class GuardResult:
-    """Whether a guard passed, and what it compared."""
+    """Whether a guard passed, and what it compared.
+
+    The cost for each passed trial is rounded down, and is None when a
+    valid trial's cost is unknown or the side passed nothing. A guard read
+    back from a decision of the older rule, which compared the cost for
+    each valid trial, has both as None; its own numbers stay in its row.
+    """
 
     name: str
     passed: bool
-    baseline_micro_dollars_per_valid_trial: int | None
-    candidate_micro_dollars_per_valid_trial: int | None
+    baseline_micro_dollars_per_pass: int | None = None
+    candidate_micro_dollars_per_pass: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -127,6 +133,12 @@ class _Side:
     @property
     def per_valid_trial(self) -> int | None:
         return None if self.cost is None or not self.valid else self.cost // self.valid
+
+    @property
+    def per_pass(self) -> int | None:
+        return (
+            None if self.cost is None or not self.passes else self.cost // self.passes
+        )
 
 
 def compare(
@@ -300,18 +312,23 @@ def _decided(
 
 
 def _cost_guard(base: _Side, cand: _Side, rule: GateRule) -> GuardResult:
+    # Per pass, because per trial a config whose runs fail at once looks
+    # cheap, and a fix that makes them pass would be refused for its cost.
+    # This is the cost of a pass of Erol et al. (2025): cost over passes.
+    # Multiplied out, a baseline that passed nothing lets any cost through,
+    # and a candidate that passed nothing is never kept by the test anyway.
     # A cost that cannot be measured fails the guard.
     passed = (
         base.cost is not None
         and cand.cost is not None
-        and cand.cost * base.valid * 1000
-        <= base.cost * cand.valid * rule.guards.cost_per_valid_trial_permille
+        and cand.cost * base.passes * 1000
+        <= base.cost * cand.passes * rule.guards.cost_per_pass_permille
     )
     return GuardResult(
         name=COST_GUARD,
         passed=passed,
-        baseline_micro_dollars_per_valid_trial=base.per_valid_trial,
-        candidate_micro_dollars_per_valid_trial=cand.per_valid_trial,
+        baseline_micro_dollars_per_pass=base.per_pass,
+        candidate_micro_dollars_per_pass=cand.per_pass,
     )
 
 
