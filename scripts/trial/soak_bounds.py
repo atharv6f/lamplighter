@@ -41,14 +41,17 @@ class Judged:
     """One rule's number, its bound, and whether the number meets it.
 
     `value` is None when the number could not be measured, and `why` then
-    says why.
+    says why. A number counted apart, which no bound judges, has no bound
+    and passes. `details` say which times or sessions broke the rule: times,
+    keys and ids only, never a message's text.
     """
 
     rule: str
     value: float | None
-    bound: float
+    bound: float | None
     passed: bool
     why: str | None = None
+    details: tuple[str, ...] = ()
 
 
 def settled(samples: Sequence[Sample]) -> list[Sample]:
@@ -181,4 +184,5 @@ def judged_line(judged: Judged) -> JsonObject:
         "bound": judged.bound,
         "passed": judged.passed,
         "why": judged.why,
+        "details": list(judged.details),
     }
