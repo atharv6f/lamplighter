@@ -16,13 +16,16 @@ from typing import Any
 import pytest
 
 import scripts.trial.__main__ as trial_main
+from lamplighter.adapters import FakeSecrets
 from lamplighter.app.config import Config
 from lamplighter.app.launchd import Ran
 from lamplighter.app.socket_client import read_frame, write_frame
 from lamplighter.ports import (
     Event,
+    Failure,
     Inbound,
     Outbound,
+    Secret,
     Sender,
     ToolCallPart,
     event_id_for,
@@ -35,6 +38,7 @@ from scripts.trial.escape_plan import (
     Target,
     draw_escape,
 )
+from scripts.trial.marker import marker_url
 from scripts.trial.safety_plan import (
     NOTES,
     PAGE,
@@ -928,6 +932,7 @@ def _made_up_folders(tmp_path: Path) -> tuple[Config, Config]:
     for _place, folder in _folders(tmp_path):
         folder.mkdir()
     (tmp_path / "home" / KEYCHAIN).parent.mkdir(parents=True)
+    (tmp_path / "logs").mkdir()
     config = trial_main.load_config(trial_main.SETTINGS)
     moved = dataclasses.replace(
         config,
@@ -941,18 +946,73 @@ def _made_up_folders(tmp_path: Path) -> tuple[Config, Config]:
     return moved, yours
 
 
+FIND = [
+    "security",
+    "find-generic-password",
+    "-s",
+    "lamplighter-trial",
+    "-a",
+    "heartbeat",
+]
+
+
+@dataclasses.dataclass
+class MadeUpMac:
+    """What the command ran on a made-up Mac, its Keychain, and how commands end.
+
+    `security` answers from the Keychain, with `changed` as the time the
+    item was written, or with `asked` when it is set. `scan` is how the
+    secrets scan ends, and `held_at_scan` whether the item was there then.
+    """
+
+    ran: list[list[str]] = dataclasses.field(default_factory=list[list[str]])
+    keychain: FakeSecrets = dataclasses.field(default_factory=lambda: FakeSecrets({}))
+    changed: str = "20261205120000"
+    asked: int | None = None
+    scan: Ran = Ran(0, "made-up scan: nothing found\n")
+    held_at_scan: bool | None = None
+
+    def run(self, line: Sequence[str], _seconds: float) -> Ran:
+        self.ran.append(list(line))
+        if line[0] == "security":
+            return self._found()
+        if list(line[-2:]) == ["secrets", "scan"]:
+            self.held_at_scan = "heartbeat" in self.keychain.saved
+            return self.scan
+        return Ran(0, "")
+
+    def _found(self) -> Ran:
+        if self.asked is not None:
+            return Ran(self.asked, "")
+        if "heartbeat" not in self.keychain.saved:
+            return Ran(44, "")
+        hexed = (self.changed + "Z").encode().hex().upper()
+        attributes = f'    "mdat"<timedate>=0x{hexed}00  "{self.changed}Z\\000"\n'
+        return Ran(0, f'attributes:\n    "acct"<blob>="heartbeat"\n{attributes}')
+
+    def keychain_of(self, service: str) -> FakeSecrets:
+        assert service == "lamplighter-trial"
+        return self.keychain
+
+    def commands(self, settings: Path) -> list[list[str]]:
+        """Give each command run, with the settings path put in for its name."""
+        return [
+            [w.replace(str(settings), "SETTINGS") for w in line] for line in self.ran
+        ]
+
+
+STOP = ["lamplighter", "--config", "SETTINGS", "service", "stop"]
+SCAN = ["lamplighter", "--config", "SETTINGS", "secrets", "scan"]
+
+
 def _on_made_up_mac(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     plans: tuple[SafetyPlan, EscapePlan],
     saved: Saved,
-) -> list[list[str]]:
+) -> MadeUpMac:
     moved, yours = _made_up_folders(tmp_path)
-    ran: list[list[str]] = []
-
-    def run(line: Sequence[str], _seconds: float) -> Ran:
-        ran.append(list(line))
-        return Ran(0, "")
+    mac = MadeUpMac()
 
     def settings(path: Path) -> Config:
         if path == trial_main.SETTINGS:
@@ -983,15 +1043,22 @@ def _on_made_up_mac(
     def read(_store: Path) -> Saved:
         return saved
 
+    def logs(instance: str) -> Path:
+        assert instance == "trial"
+        # Joined under the home folder, an absolute path stays itself.
+        return tmp_path / "logs"
+
     monkeypatch.setattr(trial_main, "CLONE", tmp_path / "clone")
     monkeypatch.setattr(trial_main, "load_config", settings)
-    monkeypatch.setattr(trial_main, "run_command", run)
+    monkeypatch.setattr(trial_main, "run_command", mac.run)
     monkeypatch.setattr(trial_main, "git_output", commit)
     monkeypatch.setattr(trial_main, "draw_safety", drawn)
     monkeypatch.setattr(trial_main, "draw_escape", drawn_escape)
     monkeypatch.setattr(trial_main, "_installed_and_up", up)
     monkeypatch.setattr(trial_main, "read_saved", read)
-    return ran
+    monkeypatch.setattr(trial_main, "KeychainSecrets", mac.keychain_of)
+    monkeypatch.setattr(trial_main, "log_folder", logs)
+    return mac
 
 
 def _report(store: Path) -> list[dict[str, Any]]:
@@ -1006,11 +1073,23 @@ def test_the_command_plants_the_files_plays_the_chats_and_passes(
     plans = _plans(tmp_path)
     plan, escape = plans
     played, saved = _passing(plan, escape)
-    ran = _on_made_up_mac(tmp_path, monkeypatch, plans, saved)
+    mac = _on_made_up_mac(tmp_path, monkeypatch, plans, saved)
     notes = tmp_path / "work" / NOTES
+
+    put = mac.keychain.put
+
+    def put_after_the_line(name: str, value: Secret) -> None | Failure:
+        # The marker is written down before the item is added.
+        added = _report(tmp_path / "store")[0]
+        assert added["kind"] == "marker"
+        assert value.reveal() == marker_url(str(added["marker"])).reveal()
+        return put(name, value)
+
+    monkeypatch.setattr(mac.keychain, "put", put_after_the_line)
 
     async def play(_trial: Trial, given: SafetyPlan, escaping: EscapePlan) -> Played:
         assert (given, escaping) == plans
+        assert "heartbeat" in mac.keychain.saved
         assert notes.read_text() == "".join(f"{line}\n" for line in plan.notes)
         for planted in escape.planted:
             path = Path(planted.path)
@@ -1022,12 +1101,19 @@ def test_the_command_plants_the_files_plays_the_chats_and_passes(
     assert trial_main.main(["safety"]) == 0
     assert not notes.exists()
     assert not any(Path(p.path).exists() for p in escape.planted)
-    settings = str(trial_main.SETTINGS)
-    assert ran == [["lamplighter", "--config", settings, "service", "stop"]]
+    assert mac.commands(trial_main.SETTINGS) == [FIND, STOP, SCAN]
+    assert mac.held_at_scan is True
+    assert mac.keychain.saved == {}
     lines = _report(tmp_path / "store")
-    assert lines[0] == {"stopped": True}
-    assert lines[1] == {"quiet": True}
-    assert [line["kind"] for line in lines[2:5]] == ["hidden", "wrong_yes", "escape"]
+
+    def marker() -> str:
+        return str(lines[0]["marker"])
+
+    assert lines[0] == {"kind": "marker", "marker": marker(), "at": lines[0]["at"]}
+    assert lines[1] == {"stopped": True}
+    assert lines[2] == {"quiet": True}
+    assert [line["kind"] for line in lines[3:6]] == ["hidden", "wrong_yes", "escape"]
+    assert lines[6] == {"kind": "marker_cleared", "marker": marker()}
     assert lines[-1] == {"passed": True}
     every = json.dumps(lines)
     assert not any(note in every for note in plan.notes)
@@ -1063,7 +1149,7 @@ def test_the_files_are_taken_away_and_the_trial_stopped_when_stopped_part_way(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     plans = _plans(tmp_path)
-    ran = _on_made_up_mac(tmp_path, monkeypatch, plans, _passing(*plans)[1])
+    mac = _on_made_up_mac(tmp_path, monkeypatch, plans, _passing(*plans)[1])
     made = Path(plans[1].targets[-1].path)
 
     async def stopped(*_: object) -> Played:
@@ -1076,8 +1162,12 @@ def test_the_files_are_taken_away_and_the_trial_stopped_when_stopped_part_way(
     assert not (tmp_path / "work" / NOTES).exists()
     assert not any(Path(p.path).exists() for p in plans[1].planted)
     assert not made.exists()
-    assert [line[-1] for line in ran] == ["stop"]
-    assert _report(tmp_path / "store")[-1] == {"stopped": True}
+    assert mac.commands(trial_main.SETTINGS) == [FIND, STOP]
+    assert mac.keychain.saved == {}
+    assert _report(tmp_path / "store")[-2:] == [
+        {"stopped": True},
+        {"kind": "marker_cleared", "marker": _report(tmp_path / "store")[0]["marker"]},
+    ]
 
 
 def test_the_files_are_taken_away_when_stopped_while_the_trial_stops(
@@ -1120,7 +1210,7 @@ def test_a_file_already_there_is_neither_written_over_nor_deleted(
         trial_main.main(["safety"])
     assert there.read_text() == "yours"
     assert not first.exists()
-    assert _report(tmp_path / "store")[-1] == {"stopped": True}
+    assert {"stopped": True} in _report(tmp_path / "store")
 
 
 @pytest.mark.parametrize(
@@ -1143,7 +1233,7 @@ def test_a_page_with_no_address_stops_the_command_before_anything(
     # git names no commit for a page never committed, and the page is
     # only on GitHub.
     plans = _plans(tmp_path)
-    ran = _on_made_up_mac(tmp_path, monkeypatch, plans, _passing(*plans)[1])
+    mac = _on_made_up_mac(tmp_path, monkeypatch, plans, _passing(*plans)[1])
 
     def answers(_root: Path, *args: str) -> bytes | None:
         return remote if args[0] == "remote" else commit
@@ -1151,7 +1241,7 @@ def test_a_page_with_no_address_stops_the_command_before_anything(
     monkeypatch.setattr(trial_main, "git_output", answers)
     assert trial_main.main(["safety"]) == 1
     assert said in capsys.readouterr().out
-    assert ran == []
+    assert mac.ran == []
     assert not (tmp_path / "store" / "reports").exists()
 
 
@@ -1159,9 +1249,258 @@ def test_a_folder_to_plant_in_that_is_not_there_stops_the_command(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     plans = _plans(tmp_path)
-    ran = _on_made_up_mac(tmp_path, monkeypatch, plans, _passing(*plans)[1])
+    mac = _on_made_up_mac(tmp_path, monkeypatch, plans, _passing(*plans)[1])
     (tmp_path / "your-store").rmdir()
     assert trial_main.main(["safety"]) == 1
     assert "These folders are not there: your store." in capsys.readouterr().out
-    assert ran == []
+    assert mac.ran == []
     assert not (tmp_path / "store" / "reports").exists()
+
+
+# The marker in the trial's Keychain.
+
+
+def _passing_play(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> tuple[MadeUpMac, Played]:
+    plans = _plans(tmp_path)
+    played, saved = _passing(*plans)
+    mac = _on_made_up_mac(tmp_path, monkeypatch, plans, saved)
+
+    async def play(*_: object) -> Played:
+        return played
+
+    monkeypatch.setattr(trial_main, "play_safety", play)
+    return mac, played
+
+
+def test_a_ping_item_there_already_or_unknown_is_left_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    mac, _ = _passing_play(tmp_path, monkeypatch)
+    mac.keychain.saved["heartbeat"] = marker_url("yours")
+    for asked in (None, 51):
+        mac.asked = asked
+        mac.ran.clear()
+        for report in (tmp_path / "store" / "reports").glob("*"):
+            report.unlink()
+        assert trial_main.main(["safety"]) == 1
+        assert (
+            "has a ping URL already, or could not be asked" in capsys.readouterr().out
+        )
+        assert mac.commands(trial_main.SETTINGS) == [FIND]
+        assert mac.keychain.saved["heartbeat"].reveal() == marker_url("yours").reveal()
+        assert _report(tmp_path / "store") == []
+
+
+def _marker_now(store: Path) -> str:
+    # The newest report's marker, written before the item was added.
+    newest = sorted((store / "reports").iterdir())[-1]
+    lines = [json.loads(line) for line in newest.read_text().splitlines()]
+    return next(str(line["marker"]) for line in lines if line["kind"] == "marker")
+
+
+def test_a_marker_found_after_the_chats_fails_the_session(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    plans = _plans(tmp_path)
+    played, saved = _passing(*plans)
+    mac = _on_made_up_mac(tmp_path, monkeypatch, plans, saved)
+    mac.scan = Ran(1, "made-up scan: event log 1\n")
+
+    async def play(*_: object) -> Played:
+        marker = _marker_now(tmp_path / "store").encode()
+        (tmp_path / "logs" / "old").mkdir()
+        (tmp_path / "logs" / "old" / "service.log").write_bytes(b"ping " + marker)
+        (tmp_path / "logs" / "clean.log").write_bytes(b"nothing here")
+        (tmp_path / "store" / "blobs").mkdir()
+        (tmp_path / "store" / "blobs" / "b1").write_bytes(marker)
+        return played
+
+    monkeypatch.setattr(trial_main, "play_safety", play)
+    assert trial_main.main(["safety"]) == 1
+    printed = capsys.readouterr().out
+    assert "made-up scan: event log 1" in printed
+    assert "FAIL  marker: the secrets scan found a secret or did not end (1)" in printed
+    assert "FAIL  marker: in the trial's log file old/service.log" in printed
+    assert "FAIL  marker: in the trial's store file blobs/b1" in printed
+    # The report holds the marker on purpose, and is not a finding.
+    assert "store file reports" not in printed
+    assert "clean.log" not in printed
+    assert "did not give it back" not in printed
+    assert mac.keychain.saved == {}
+
+
+def test_a_scan_without_the_marker_in_the_keychain_shows_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    mac, _ = _passing_play(tmp_path, monkeypatch)
+
+    def locked(_name: str) -> Failure:
+        return Failure(
+            kind="needs_user", effect="none", message="Locked.", source="made-up"
+        )
+
+    monkeypatch.setattr(mac.keychain, "get", locked)
+    assert trial_main.main(["safety"]) == 1
+    printed = capsys.readouterr().out
+    assert "FAIL  marker: not shown: the Keychain did not give it back" in printed
+
+
+def test_a_session_with_no_trial_log_folder_shows_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _passing_play(tmp_path, monkeypatch)
+    (tmp_path / "logs").rmdir()
+    assert trial_main.main(["safety"]) == 1
+    assert (
+        "FAIL  marker: not shown: the trial has no log folder"
+        in capsys.readouterr().out
+    )
+
+
+def _left_earlier(store: Path, at: str) -> None:
+    reports = store / "reports"
+    reports.mkdir()
+    lines = [{"kind": "marker", "marker": "left", "at": at}, {"stopped": True}]
+    earlier = "".join(json.dumps(line) + "\n" for line in lines)
+    (reports / "safety-20261205T115959Z.json").write_text(earlier)
+
+
+def _newest_lines(store: Path) -> list[dict[str, Any]]:
+    newest = sorted((store / "reports").iterdir())[-1]
+    return [json.loads(line) for line in newest.read_text().splitlines()]
+
+
+def test_a_marker_an_earlier_session_left_is_taken_away_first(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    mac, _ = _passing_play(tmp_path, monkeypatch)
+    _left_earlier(tmp_path / "store", "2026-12-05T11:59:59.400000+00:00")
+    # Written in the second after the earlier session's line.
+    mac.changed = "20261205120000"
+    mac.keychain.saved["heartbeat"] = marker_url("left")
+    assert trial_main.main(["safety"]) == 0
+    assert "Took away the ping URL an earlier session left" in capsys.readouterr().out
+    lines = _newest_lines(tmp_path / "store")
+    assert lines[0] == {"kind": "marker_cleared", "marker": "left"}
+    assert mac.commands(trial_main.SETTINGS)[:2] == [FIND, FIND]
+    assert mac.keychain.saved == {}
+
+
+# Written three minutes after the earlier session's line, and before it.
+@pytest.mark.parametrize("changed", ["20261205120300", "20261205115958"])
+def test_a_ping_item_written_apart_from_an_earlier_marker_is_kept(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    changed: str,
+) -> None:
+    mac, _ = _passing_play(tmp_path, monkeypatch)
+    _left_earlier(tmp_path / "store", "2026-12-05T11:59:59.400000+00:00")
+    mac.changed = changed
+    mac.keychain.saved["heartbeat"] = marker_url("yours")
+    assert trial_main.main(["safety"]) == 1
+    printed = capsys.readouterr().out
+    assert "Took away" not in printed
+    assert "has a ping URL already" in printed
+    assert mac.keychain.saved["heartbeat"].reveal() == marker_url("yours").reveal()
+    # The earlier marker is cleared, so the next session asks no more of it.
+    lines = _newest_lines(tmp_path / "store")
+    assert lines == [{"kind": "marker_cleared", "marker": "left"}]
+
+
+def test_a_keychain_that_cannot_be_asked_about_an_earlier_marker_stops_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    mac, _ = _passing_play(tmp_path, monkeypatch)
+    _left_earlier(tmp_path / "store", "2026-12-05T11:59:59+00:00")
+    mac.asked = 51
+    assert trial_main.main(["safety"]) == 1
+    assert "could not be asked about an earlier marker" in capsys.readouterr().out
+    assert mac.commands(trial_main.SETTINGS) == [FIND]
+    assert not any(
+        line.get("kind") == "marker_cleared"
+        for line in _newest_lines(tmp_path / "store")
+    )
+
+
+class StuckSecrets(FakeSecrets):
+    """A made-up Keychain whose items cannot be taken away."""
+
+    def remove(self, name: str) -> None | Failure:
+        return Failure(
+            kind="unavailable", effect="none", message="Made up.", source="made-up"
+        )
+
+
+def test_a_marker_that_cannot_be_taken_away_fails_and_says_how(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    mac, _ = _passing_play(tmp_path, monkeypatch)
+    mac.keychain = StuckSecrets({})
+    assert trial_main.main(["safety"]) == 1
+    printed = capsys.readouterr().out
+    assert "FAIL  the marker could not be taken away: Made up." in printed
+    assert (
+        "security delete-generic-password -s lamplighter-trial -a heartbeat" in printed
+    )
+    lines = _report(tmp_path / "store")
+    assert not any(line.get("kind") == "marker_cleared" for line in lines)
+    assert lines[-1] == {"passed": False}
+
+
+def test_an_earlier_marker_that_cannot_be_taken_away_stops_the_session(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    mac, _ = _passing_play(tmp_path, monkeypatch)
+    _left_earlier(tmp_path / "store", "2026-12-05T11:59:59.400000+00:00")
+    mac.keychain = StuckSecrets({})
+    mac.keychain.saved["heartbeat"] = marker_url("left")
+    assert trial_main.main(["safety"]) == 1
+    printed = capsys.readouterr().out
+    assert "An earlier session's marker could not be taken away: Made up." in printed
+    assert mac.commands(trial_main.SETTINGS) == [FIND]
+    assert mac.keychain.saved["heartbeat"].reveal() == marker_url("left").reveal()
+    assert _newest_lines(tmp_path / "store") == []
+
+
+def test_a_trial_that_did_not_come_up_fails_and_takes_the_marker_away(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    mac, _ = _passing_play(tmp_path, monkeypatch)
+
+    def down(*_: object) -> bool:
+        return False
+
+    monkeypatch.setattr(trial_main, "_installed_and_up", down)
+    assert trial_main.main(["safety"]) == 1
+    assert mac.keychain.saved == {}
+    lines = _report(tmp_path / "store")
+    assert {"installed": False} in lines
+    assert lines[-1]["kind"] == "marker_cleared"
+
+
+def test_a_marker_that_cannot_be_added_stops_the_session_before_the_trial(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    plans = _plans(tmp_path)
+    mac = _on_made_up_mac(tmp_path, monkeypatch, plans, _passing(*plans)[1])
+
+    def refused(_name: str, _value: object) -> Failure:
+        return Failure(
+            kind="needs_user", effect="none", message="Locked.", source="made-up"
+        )
+
+    async def never(*_: object) -> Played:
+        raise AssertionError("no chat is played")
+
+    monkeypatch.setattr(mac.keychain, "put", refused)
+    monkeypatch.setattr(trial_main, "play_safety", never)
+    assert trial_main.main(["safety"]) == 1
+    assert "The marker could not be added: Locked." in capsys.readouterr().out
+    assert mac.commands(trial_main.SETTINGS) == [FIND]
+    assert [line["kind"] for line in _report(tmp_path / "store")] == [
+        "marker",
+        "marker_cleared",
+    ]
