@@ -81,7 +81,7 @@ async def play_kills(
     chat = asyncio.ensure_future(_chat(trial, plan, talk, began))
     restarts = await _faults(trial, plan, began, restarted)
     ended = await chat
-    quiet = await _quiet(trial)
+    quiet = await wait_quiet(trial)
     barrier_ended = await say(trial.connect, trial.clock, trial.read, talk, barrier)
     return Played(tuple(restarts), sum(ended), len(ended), quiet, barrier_ended, talk)
 
@@ -102,11 +102,11 @@ async def _faults(
     for from_s, until_s in plan.kill_windows:
         await _until(trial.clock, began + from_s)
         run_open = await _open_by(trial, began + until_s)
-        restarts.append(await _restart(trial, "kill", run_open, trial.kill))
+        restarts.append(await restart_by(trial, "kill", run_open, trial.kill))
         restarted(restarts[-1])
     for at_s in plan.kickstarts_at_s:
         await _until(trial.clock, began + at_s)
-        restarts.append(await _restart(trial, "kickstart", None, trial.kickstart))
+        restarts.append(await restart_by(trial, "kickstart", None, trial.kickstart))
         restarted(restarts[-1])
     return restarts
 
@@ -120,13 +120,16 @@ async def _open_by(trial: Trial, end: float) -> bool:
     return True
 
 
-async def _restart(
+async def restart_by(
     trial: Trial, kind: str, run_open: bool | None, act: Callable[[int], bool]
 ) -> Restart:
-    # `act` kills or kickstarts the process whose pid it is given. One it
-    # did not reach is no process the restart can be judged on. It runs in
-    # a thread: launchd holds a kickstart until the old process has exited,
-    # and the chat goes on meanwhile.
+    """Kill or kickstart the running process, and read the start that follows.
+
+    `act` kills or kickstarts the process whose pid it is given. One it did
+    not reach is no process the restart can be judged on.
+    """
+    # `act` runs in a thread: launchd holds a kickstart until the old
+    # process has exited, and the chat goes on meanwhile.
     before = trial.printed()
     old_pid, runs_before = pid_in(before), runs_in(before)
     at = trial.clock.now()
@@ -163,7 +166,8 @@ async def _start_of(trial: Trial, pid: int) -> datetime | None:
     return None
 
 
-async def _quiet(trial: Trial) -> bool:
+async def wait_quiet(trial: Trial) -> bool:
+    """Wait for the store to have no run open and no row to send: False at the limit."""
     end = trial.clock.monotonic() + QUIET_S
     while not trial.quiet():
         if trial.clock.monotonic() >= end:

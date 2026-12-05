@@ -65,7 +65,8 @@ class Sampled:
 def take_sample(where: Sampled, pid: int | None, at: datetime, slept: bool) -> Sample:
     """Read one sample of the process `pid` at `at`, which is in UTC.
 
-    `slept` says whether the Mac slept since the sample before. Raises
+    `slept` says whether the session put the Mac to sleep since the sample
+    before: `pmset sleepnow` ended with 0. Raises
     ValueError for an `at` in another zone or none.
     """
     if at.utcoffset() != timedelta(0):

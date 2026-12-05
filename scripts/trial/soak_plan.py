@@ -110,10 +110,11 @@ class SoakLine:
 
 @dataclass(frozen=True, slots=True)
 class SoakPlan:
-    """The soak's plan: each kill, sleep, drop and line, all in UTC."""
+    """The soak's plan: its start and end, each kill, sleep, drop and line, in UTC."""
 
     seed: int
     began: datetime
+    ends: datetime
     kills: tuple[datetime, ...]
     sleeps: tuple[Fault, ...]
     drops: tuple[Fault, ...]
@@ -141,7 +142,13 @@ def draw_soak(seed: int, stamp: str, began: datetime, zone: tzinfo) -> SoakPlan:
         for n in range(count)
     )
     return SoakPlan(
-        seed, began, tuple(kills), _in_order(sleeps), _in_order(drops), lines
+        seed,
+        began,
+        began + SOAK,
+        tuple(kills),
+        _in_order(sleeps),
+        _in_order(drops),
+        lines,
     )
 
 
