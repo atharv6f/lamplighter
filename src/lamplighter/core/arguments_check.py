@@ -57,6 +57,11 @@ _NOTES = frozenset(
     }
 )
 _KNOWN = _CHECKED | _NOTES
+# A value is checked against every form of an `anyOf` in turn, and against
+# every form of any `anyOf` inside those, so nested forms multiply the work
+# of each call's check. The bound keeps it small: real tools nest a few
+# forms in a few.
+_MOST_FORMS = 64
 _TOP = "the arguments"
 # The sentences go back to the model in its next request. A list of
 # thousands of bad items would give thousands of them, and a long name the
@@ -94,7 +99,9 @@ def unsupported(schema: JsonObject) -> tuple[str, ...]:
     return tuple(found)
 
 
-def _known_parts(schema: JsonObject, where: str, found: list[str]) -> None:
+def _known_parts(
+    schema: JsonObject, where: str, found: list[str], forms_above: int = 1
+) -> None:
     for keyword, value in schema.items():
         named = f"{where}{keyword}"
         if keyword not in _KNOWN:
@@ -105,25 +112,32 @@ def _known_parts(schema: JsonObject, where: str, found: list[str]) -> None:
     if isinstance(properties, dict):
         for name, inner in properties.items():
             if isinstance(inner, dict):
-                _known_parts(inner, f"{where}{name}.", found)
+                _known_parts(inner, f"{where}{name}.", found, forms_above)
             else:
                 found.append(f"{where}properties.{name} as written")
-    for inner, place in _inner_schemas(schema, where):
-        _known_parts(inner, place, found)
+    for inner, place, forms in _inner_schemas(schema, where, forms_above):
+        if forms > _MOST_FORMS:
+            found.append(f"{where}anyOf nested past {_MOST_FORMS} forms in all")
+            return
+        _known_parts(inner, place, found, forms)
 
 
-def _inner_schemas(schema: JsonObject, where: str) -> list[tuple[JsonObject, str]]:
+def _inner_schemas(
+    schema: JsonObject, where: str, forms_above: int
+) -> list[tuple[JsonObject, str, int]]:
     # The schemas the check reads below this one, other than its
-    # properties, each with the place its keywords are named by.
-    inner: list[tuple[JsonObject, str]] = []
+    # properties: each with the place its keywords are named by, and how
+    # many ways the forms above it multiply into.
+    inner: list[tuple[JsonObject, str, int]] = []
     for keyword in ("items", "additionalProperties", "propertyNames"):
         value = schema.get(keyword)
         if isinstance(value, dict):
-            inner.append((value, f"{where}{keyword}."))
+            inner.append((value, f"{where}{keyword}.", forms_above))
     forms = schema.get("anyOf")
-    for place, form in enumerate(forms if isinstance(forms, list) else []):
+    listed = forms if isinstance(forms, list) else []
+    for place, form in enumerate(listed):
         if isinstance(form, dict):
-            inner.append((form, f"{where}anyOf[{place}]."))
+            inner.append((form, f"{where}anyOf[{place}].", forms_above * len(listed)))
     return inner
 
 

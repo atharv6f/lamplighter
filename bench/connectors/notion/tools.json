@@ -93,7 +93,39 @@
                     {
                       "type": "array",
                       "items": {
-                        "type": "string"
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "object",
+                            "required": [
+                              "type",
+                              "file_upload"
+                            ],
+                            "additionalProperties": {},
+                            "properties": {
+                              "type": {
+                                "type": "string",
+                                "enum": [
+                                  "file_upload"
+                                ]
+                              },
+                              "file_upload": {
+                                "type": "object",
+                                "required": [
+                                  "id"
+                                ],
+                                "additionalProperties": {},
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        ]
                       }
                     },
                     {

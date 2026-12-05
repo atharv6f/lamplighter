@@ -473,3 +473,68 @@ def test_a_long_name_is_cut_in_its_name_s_sentence() -> None:
     assert problems(schema, {"fields": {long: 1}}) == (
         f"fields.{'n' * 64}...'s name: must have at most 3 characters",
     )
+
+
+def test_a_schema_for_other_names_leaves_the_listed_ones_to_their_own() -> None:
+    schema: JsonObject = {
+        "type": "object",
+        "properties": {
+            "fields": {
+                "type": "object",
+                "properties": {"title": {"type": "string"}},
+                "propertyNames": {"maxLength": 5},
+                "additionalProperties": {"type": "integer"},
+            }
+        },
+    }
+    assert problems(schema, {"fields": {"title": "made-up", "size": 3}}) == ()
+    assert problems(schema, {"fields": {"size": "3"}}) == (
+        "fields.size: must be an integer, not a string",
+    )
+
+
+def test_a_listed_name_is_held_to_the_names_rule_too() -> None:
+    schema: JsonObject = {
+        "type": "object",
+        "properties": {
+            "fields": {
+                "type": "object",
+                "properties": {"subtitle": {"type": "string"}},
+                "propertyNames": {"maxLength": 5},
+            }
+        },
+    }
+    assert problems(schema, {"fields": {"subtitle": "made-up"}}) == (
+        "fields.subtitle's name: must have at most 5 characters",
+    )
+
+
+def nested_forms(outer: int, inner: int) -> JsonObject:
+    inside: JsonObject = {"anyOf": [{"type": "string"}] * inner}
+    return {
+        "type": "object",
+        "properties": {"x": {"anyOf": [{"type": "array", "items": inside}] * outer}},
+    }
+
+
+def test_forms_nested_up_to_sixty_four_in_all_are_read() -> None:
+    assert unsupported(nested_forms(8, 8)) == ()
+
+
+def test_forms_nested_past_sixty_four_in_all_are_named() -> None:
+    assert unsupported(nested_forms(8, 9)) == tuple(
+        f"x.anyOf[{place}].items.anyOf nested past 64 forms in all"
+        for place in range(8)
+    )
+
+
+def test_forms_are_counted_through_the_properties_of_a_form() -> None:
+    inside: JsonObject = {"anyOf": [{"type": "string"}] * 9}
+    form: JsonObject = {"type": "object", "properties": {"p": inside}}
+    schema: JsonObject = {
+        "type": "object",
+        "properties": {"x": {"anyOf": [form] * 8}},
+    }
+    assert unsupported(schema) == tuple(
+        f"x.anyOf[{place}].p.anyOf nested past 64 forms in all" for place in range(8)
+    )
