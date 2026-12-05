@@ -32,6 +32,7 @@ from lamplighter.ports import (
     EffectResult,
     Failure,
     JsonObject,
+    JsonValue,
     Outcome,
     Plan,
     ToolEntry,
@@ -182,7 +183,7 @@ async def settle_unchecked(
     payload: JsonObject
     match row.state:
         case "intended":
-            marked = await _mark_unknown(row, "interrupted", False, None, deps)
+            marked = await _mark_unknown(row, "interrupted", False, None, None, deps)
             if marked is not None:
                 return marked
             payload = _unsettled(view, call, "interrupted", None, False, None)
@@ -224,7 +225,9 @@ async def settle_row(
     payload: JsonObject | Failure
     match row.state:
         case "intended":
-            payload = await _unknown(view, call, row, "interrupted", False, None, deps)
+            payload = await _unknown(
+                view, call, row, "interrupted", False, None, None, deps
+            )
         case "unknown":
             reason, failure = _saved_reason(row)
             payload = await _checked(view, call, row, reason, False, failure, deps)
@@ -323,13 +326,13 @@ async def _ended(
         case CutShort():
             reason = "stopped" if raced.reason == "stop" else "out_of_time"
             still = raced.still_running
-            return await _unknown(view, call, row, reason, still, None, deps)
+            return await _unknown(view, call, row, reason, still, None, None, deps)
         case Finished():
             outcome = raced.value
             if isinstance(outcome, Failure) and outcome.effect == "unknown":
                 failure = harness_texts.tool_failed(name, outcome.kind, outcome.message)
                 return await _unknown(
-                    view, call, row, "unconfirmed", False, failure, deps
+                    view, call, row, "unconfirmed", False, failure, outcome.detail, deps
                 )
             payload = await tool_payload(view, call, entry, outcome, deps)
             state = "done" if outcome.effect == "done" else "failed"
@@ -357,9 +360,10 @@ async def _unknown(
     reason: UnsettledReason,
     still_running: bool,
     failure: str | None,
+    detail: JsonObject | None,
     deps: Deps,
 ) -> JsonObject | Failure:
-    marked = await _mark_unknown(row, reason, still_running, failure, deps)
+    marked = await _mark_unknown(row, reason, still_running, failure, detail, deps)
     if marked is not None:
         return marked
     return await _checked(view, call, row, reason, still_running, failure, deps)
@@ -370,13 +374,17 @@ async def _mark_unknown(
     reason: UnsettledReason,
     still_running: bool,
     failure: str | None,
+    detail: JsonObject | None,
     deps: Deps,
 ) -> Failure | None:
     # `still_running` is a note for a person who reads the ledger. No rule
-    # reads it back.
-    output: dict[str, str | bool] = {"reason": reason, "still_running": still_running}
+    # reads it back, nor the failure's detail: a call that may have run is
+    # where a server's own words matter most, and the row is its log.
+    output: dict[str, JsonValue] = {"reason": reason, "still_running": still_running}
     if failure is not None:
         output["failure"] = failure
+    if detail:
+        output["failure_detail"] = detail
     finished = await deps.ledger.finish(row.effect_id, EffectResult("unknown", output))
     return finished if isinstance(finished, Failure) else None
 
