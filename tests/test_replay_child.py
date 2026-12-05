@@ -4,6 +4,7 @@ The children run as real processes on a made-up model, so each kill is a
 real `SIGKILL` of a process with its store and its world's journal open.
 """
 
+import asyncio
 import json
 import signal
 import subprocess
@@ -12,8 +13,11 @@ from pathlib import Path
 
 import pytest
 
+from lamplighter.adapters import ScriptedBreak, SystemClock
 from lamplighter.app.code_revision import REPO_ROOT
-from lamplighter.ports import inbound_event_id
+from lamplighter.app.config import load_config
+from lamplighter.ports import Failure, ModelRequest, inbound_event_id
+from tests.crash.child import Reporter
 from tests.fake_clock import FakeClock
 from tests.invariants import (
     Seen,
@@ -25,8 +29,17 @@ from tests.invariants import (
     saves_once,
 )
 from tests.kill_kit import calls_wrong
-from tests.live.replay_child import REQUESTS, SESSION, Kill, kill_of
+from tests.live.replay_child import (
+    REQUESTS,
+    SESSION,
+    SETTINGS,
+    Brain,
+    Kill,
+    carry_on,
+    kill_of,
+)
 from tests.live.replay_world import JournaledTools, journal_lines, read_world
+from tests.model_by_request import ModelByRequest
 from tests.store_reading import read_saved
 
 # Every change the three requests make, once each, in order.
@@ -151,6 +164,28 @@ def test_a_result_kill_after_a_tool_kill_lands_after_a_tools_own_result(
 def test_a_stream_kill_past_every_piece_never_lands(tmp_path: Path) -> None:
     assert _child(tmp_path, "stream:100000") == (0, [IDLE])
     assert len(journal_lines(tmp_path)) == len(CHANGES)
+
+
+def test_a_child_says_how_each_run_ended(tmp_path: Path) -> None:
+    # A model that fails each request, as the trial's own model says it is,
+    # ends each run another way than done, which the session's rule for the
+    # calm child must see.
+    def refused(_request: ModelRequest) -> ScriptedBreak:
+        return ScriptedBreak((), Failure("fatal", "none", "Made up.", "model"))
+
+    config = load_config(SETTINGS)
+    models = {
+        entry.name: ModelByRequest(refused, profile=entry.profile)
+        for entry in config.models
+    }
+    assert [models[entry.name].profile for entry in config.models] == [
+        entry.profile for entry in config.models
+    ]
+    report = tmp_path / "report.jsonl"
+    brain = Brain(config, models)
+    none = kill_of("none")
+    asyncio.run(carry_on(tmp_path, none, Reporter(report), brain, SystemClock()))
+    assert _lines(report) == [{"op": "idle", "ends": ["failed", "failed", "failed"]}]
 
 
 def test_a_kill_is_read_from_its_name() -> None:

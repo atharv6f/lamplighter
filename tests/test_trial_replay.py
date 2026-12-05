@@ -424,6 +424,24 @@ def test_the_command_fails_when_no_child_opens_the_store(
     assert verdict == {"passed": False}
 
 
+@pytest.mark.parametrize("judge", ["store_wrong", "recalls_wrong"])
+def test_the_command_fails_on_a_rule_of_the_store_or_the_recalls_broken(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    judge: str,
+) -> None:
+    def broken(*_: object) -> list[str]:
+        return ["a made-up rule was broken"]
+
+    monkeypatch.setattr(trial, "REPLAY_CHILD", SCRIPTED)
+    monkeypatch.setattr(trial, judge, broken)
+    _trial_store(monkeypatch, tmp_path)
+    assert trial.main(["replay", "--seed", "4817"]) == 1
+    assert "FAIL  a made-up rule was broken" in capsys.readouterr().out
+    assert _report(tmp_path)[-1] == {"passed": False}
+
+
 def test_the_command_fails_on_a_child_that_broke_after_the_store_opened(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
