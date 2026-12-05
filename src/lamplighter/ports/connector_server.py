@@ -110,6 +110,19 @@ class UndoRule:
 
 
 @dataclass(frozen=True, slots=True)
+class ConfirmRule:
+    """How your yes answers a server that asks you to confirm a call.
+
+    A server may answer a call with a form of one choice, asking whether
+    you allow it. `field` is the form's one field, and `yes` the value your
+    yes sends in it. A no sends nothing.
+    """
+
+    field: str
+    yes: str
+
+
+@dataclass(frozen=True, slots=True)
 class ConnectorSet:
     """A set of a server's tools, which a run loads whole: its full name and about."""
 
@@ -148,7 +161,8 @@ class ConnectorServer:
 
     `timeout_seconds` is the most one call may take. `hashes` holds the
     hash of each approved definition by its tool's name, which the live
-    tools must still have.
+    tools must still have. `confirm` says how your yes answers the server
+    when it asks you to confirm a call, and is None when it may not ask.
     """
 
     name: str
@@ -158,6 +172,7 @@ class ConnectorServer:
     sets: tuple[ConnectorSet, ...]
     rows: tuple[ConnectorRow, ...]
     hashes: Mapping[str, str]
+    confirm: ConfirmRule | None
 
 
 def definition_hash(tool: JsonObject) -> str:

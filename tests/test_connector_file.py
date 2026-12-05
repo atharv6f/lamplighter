@@ -13,6 +13,7 @@ from lamplighter.app.connector_file import (
     read_mapping,
 )
 from lamplighter.ports import (
+    ConfirmRule,
     ConnectorSet,
     HttpServer,
     NoSignIn,
@@ -161,6 +162,7 @@ def test_an_http_file_gives_its_server_its_sign_in_its_sets_and_its_rows(
                 undo=UndoRule("delete_note", {}, {}, {"id": "/id"}, {}, "Made-up."),
             ),
         ),
+        confirm=None,
     )
 
 
@@ -882,3 +884,85 @@ def test_a_row_may_bound_a_list_argument(tmp_path: Path) -> None:
     )
     assert isinstance(found, MappingFile), found
     assert found.rows[1].most_items == {"tags": 20}
+
+
+CONFIRM = '\n[server.confirm]\nfield = "made_up_choice"\nyes = "MADE_UP_ONCE"\n'
+
+
+def with_confirm(table: str = CONFIRM) -> str:
+    return changed("\n[server.sign_in]", f"{table}\n[server.sign_in]")
+
+
+def test_a_server_may_say_how_your_yes_answers_its_question(tmp_path: Path) -> None:
+    found = read(with_confirm(), tmp_path)
+    assert isinstance(found, MappingFile), found
+    assert found.confirm == ConfirmRule(field="made_up_choice", yes="MADE_UP_ONCE")
+
+
+REFUSED = "must be 1 to 64 printable ASCII characters, with no space at either end"
+REFUSED_YES = f"server.confirm.yes: {REFUSED}"
+REFUSED_FIELD = f"server.confirm.field: {REFUSED}"
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "line"),
+    [
+        (
+            'yes = "MADE_UP_ONCE"\n',
+            "",
+            REFUSED_YES,
+        ),
+        ('"MADE_UP_ONCE"', '" MADE_UP"', REFUSED_YES),
+        ('"MADE_UP_ONCE"', '"MADE_UP "', REFUSED_YES),
+        ('"MADE_UP_ONCE"', '""', REFUSED_YES),
+        ('"MADE_UP_ONCE"', '"MADE_UP\\tONCE"', REFUSED_YES),
+        (
+            '"made_up_choice"',
+            f'"{"x" * 65}"',
+            REFUSED_FIELD,
+        ),
+        (
+            '"made_up_choice"',
+            '"made_up_\u00e9"',
+            REFUSED_FIELD,
+        ),
+        (
+            '"made_up_choice"',
+            "7",
+            REFUSED_FIELD,
+        ),
+        (
+            'yes = "MADE_UP_ONCE"',
+            'yes = "MADE_UP_ONCE"\nno = "MADE_UP_NEVER"',
+            "server.confirm: no is not a key of this table",
+        ),
+    ],
+)
+def test_the_confirm_table_is_checked_by_its_keys_and_values(
+    tmp_path: Path, old: str, new: str, line: str
+) -> None:
+    text = with_confirm(CONFIRM.replace(old, new))
+    assert read(text, tmp_path) == f"connectors/notes.toml: {line}."
+
+
+def test_a_confirm_that_is_not_a_table_is_refused(tmp_path: Path) -> None:
+    text = changed('url = "', 'confirm = "yes"\nurl = "')
+    assert (
+        read(text, tmp_path)
+        == "connectors/notes.toml: server.confirm: must be a table."
+    )
+
+
+def test_a_confirm_word_may_hold_a_space_inside(tmp_path: Path) -> None:
+    found = read(
+        with_confirm(CONFIRM.replace('"MADE_UP_ONCE"', '"Made up once"')), tmp_path
+    )
+    assert isinstance(found, MappingFile), found
+    assert found.confirm is not None and found.confirm.yes == "Made up once"
+
+
+def test_a_largest_confirm_word_is_read(tmp_path: Path) -> None:
+    text = with_confirm(CONFIRM.replace('"made_up_choice"', f'"{"x" * 64}"'))
+    found = read(text, tmp_path)
+    assert isinstance(found, MappingFile), found
+    assert found.confirm is not None and found.confirm.field == "x" * 64

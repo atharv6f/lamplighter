@@ -196,6 +196,7 @@ def approved(
         sets=mapping.sets,
         rows=rows,
         hashes={name: definition_hash(definitions[name]) for name in used},
+        confirm=mapping.confirm,
     )
 
 

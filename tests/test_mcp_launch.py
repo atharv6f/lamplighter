@@ -66,7 +66,7 @@ class Place:
             None if shown.kind == "none" else "NOTES_TOKEN",
             {"TELL_TO": str(self.told), **(env or {})},
         )
-        return ConnectorServer("notes", transport, shown, 30, (), (), {})
+        return ConnectorServer("notes", transport, shown, 30, (), (), {}, None)
 
     def wall(self, program: str, folder: str) -> tuple[str, ...]:
         self.walls.append((program, folder))

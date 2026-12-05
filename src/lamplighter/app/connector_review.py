@@ -17,7 +17,7 @@ from typing import Any, cast
 
 from lamplighter.adapters import replace_flushed
 from lamplighter.adapters.mcp import LiveTools, ServerLink
-from lamplighter.adapters.mcp_wire import SessionFailure
+from lamplighter.adapters.mcp_wire import MODERN, SessionFailure
 from lamplighter.app.connector_approval import (
     ApprovedCopy,
     approved,
@@ -238,9 +238,31 @@ def review_lines(
     lines += server_table_lines(text, old)
     mark = _SAME if old is not None and old.revision == live.revision else _CHANGED
     lines.append(f"{mark}It speaks MCP {escaped(live.revision)}.")
+    lines += _confirm_lines(record, live.revision)
     mapped = {row.model_name: row for row in mapping.rows}
     for row in record.rows:
         lines += ["", *row_lines(row, mapped[row.model_name], definitions)]
+    return lines
+
+
+def _confirm_lines(record: ConnectorServer, revision: str) -> list[str]:
+    """Give what your file's `[server.confirm]` lets the server ask, if it has one."""
+    confirm = record.confirm
+    if confirm is None:
+        return []
+    lines = [
+        f"  {record.name} may ask you to confirm a call. Lamplighter puts its"
+        f" question to you, and your yes answers {confirm.yes} to {confirm.field}."
+        " A no sends nothing."
+    ]
+    if revision != MODERN:
+        # An older server asks by a request of its own while the call is
+        # open, which this client does not serve: it answers only the newer
+        # revision's way, a result that names the input it wants.
+        lines.append(
+            f"  ! It speaks an older MCP than {MODERN}, where it cannot ask this"
+            " way, so the table does nothing."
+        )
     return lines
 
 

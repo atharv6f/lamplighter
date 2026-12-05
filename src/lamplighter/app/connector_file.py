@@ -20,6 +20,7 @@ from lamplighter.app.json_depth import deeper_than
 from lamplighter.core import escaped
 from lamplighter.ports import (
     ActionClass,
+    ConfirmRule,
     ConnectorSet,
     HttpServer,
     JsonObject,
@@ -55,8 +56,12 @@ _SERVER_KEYS = frozenset(
         "env",
         "timeout_seconds",
         "sign_in",
+        "confirm",
     }
 )
+_CONFIRM_KEYS = frozenset({"field", "yes"})
+# A form's field and its value are short words; a long one is a mistake.
+_MOST_CONFIRM_CHARS = 64
 _STDIO_KEYS = frozenset({"command", "command_sha256", "token_env", "env"})
 _OAUTH_KEYS = frozenset(
     {
@@ -167,6 +172,7 @@ class MappingFile:
     timeout_seconds: int
     sets: tuple[ConnectorSet, ...]
     rows: tuple[MappedRow, ...]
+    confirm: ConfirmRule | None
 
 
 def mapping_path(own_dir: str, server: str) -> Path:
@@ -224,6 +230,7 @@ def _mapping(server: str, text: bytes, limits: FileLimits) -> MappingFile:
     timeout = _whole(table, "timeout_seconds", "server", 1, _MOST_TIMEOUT_S)
     rows = _rows(server, top.get("tool"), limits)
     sets = _sets(server, top.get("set"), rows)
+    confirm = None if "confirm" not in table else _confirm(table["confirm"])
     return MappingFile(
         server=server,
         transport=transport,
@@ -231,6 +238,7 @@ def _mapping(server: str, text: bytes, limits: FileLimits) -> MappingFile:
         timeout_seconds=_DEFAULT_TIMEOUT_S if timeout is None else timeout,
         sets=sets,
         rows=rows,
+        confirm=confirm,
     )
 
 
@@ -261,6 +269,12 @@ def _known_keys(top: dict[str, Any]) -> None:
     _only(
         _table(server.get("sign_in"), "server.sign_in"), _SIGN_IN_KEYS, "server.sign_in"
     )
+    if "confirm" in server:
+        _only(
+            _table(server["confirm"], "server.confirm"),
+            _CONFIRM_KEYS,
+            "server.confirm",
+        )
     for place, entry in enumerate(_tables(top.get("set", []), "set"), 1):
         _only(entry, _SET_KEYS, f"set {place}")
     for place, entry in enumerate(_tables(top.get("tool", []), "tool"), 1):
@@ -413,6 +427,32 @@ def _extra_authorization(table: dict[str, Any]) -> dict[str, str]:
         if not isinstance(value, str):
             raise _Refused(f"{where}.{name}", "must be a text")
     return cast(dict[str, str], extra)
+
+
+def _confirm(given: object) -> ConfirmRule:
+    table = _table(given, "server.confirm")
+    return ConfirmRule(
+        field=_confirm_word(table, "field"), yes=_confirm_word(table, "yes")
+    )
+
+
+def _confirm_word(table: dict[str, Any], key: str) -> str:
+    # Printable ASCII only, since the word is shown in every question it
+    # answers and sent to the server as it is. A space at either end would
+    # not show in the question, so it is refused.
+    word = table.get(key)
+    if (
+        not isinstance(word, str)
+        or not 1 <= len(word) <= _MOST_CONFIRM_CHARS
+        or not all(" " <= character <= "~" for character in word)
+        or word != word.strip(" ")
+    ):
+        raise _Refused(
+            f"server.confirm.{key}",
+            f"must be 1 to {_MOST_CONFIRM_CHARS} printable ASCII characters,"
+            " with no space at either end",
+        )
+    return word
 
 
 def _check_token_env(

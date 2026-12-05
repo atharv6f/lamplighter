@@ -11,13 +11,19 @@ import httpx
 import pytest
 
 from lamplighter.adapters import FakeBroker
-from lamplighter.adapters.mcp import ServerLink
+from lamplighter.adapters.mcp import LiveTools, ServerLink
 from lamplighter.adapters.mcp_http import HttpTransport
 from lamplighter.adapters.mcp_wire import MODERN
-from lamplighter.app.connector_approval import copy_path, read_connector, read_copy
-from lamplighter.app.connector_file import mapping_path
-from lamplighter.app.connector_review import ReviewParts, review_command
+from lamplighter.app.connector_approval import (
+    approved,
+    copy_path,
+    read_connector,
+    read_copy,
+)
+from lamplighter.app.connector_file import MappingFile, mapping_path, read_mapping
+from lamplighter.app.connector_review import ReviewParts, review_command, review_lines
 from lamplighter.ports import (
+    ConfirmRule,
     ConnectorServer,
     Failure,
     Secret,
@@ -28,7 +34,7 @@ from lamplighter.ports import (
 )
 from tests.fake_clock import START, FakeClock
 from tests.test_connector_approval import TOOLS
-from tests.test_connector_file import HTTP_FILE, URL, limits
+from tests.test_connector_file import HTTP_FILE, URL, limits, with_confirm
 from tests.test_mcp_provider import NotesServer
 
 TOKEN = "made-up-token-1"
@@ -546,3 +552,63 @@ def test_a_server_tool_s_name_is_shown_as_printable_ascii(tmp_path: Path) -> Non
     )
     review.run()
     assert "  Server tool: list_n\\xf6tes." in review.said
+
+
+CONFIRM_LINE = (
+    "  notes may ask you to confirm a call. Lamplighter puts its question to"
+    " you, and your yes answers MADE_UP_ONCE to made_up_choice. A no sends"
+    " nothing."
+)
+
+
+def test_a_server_that_may_ask_says_what_your_yes_answers(tmp_path: Path) -> None:
+    review = Review(tmp_path)
+    review.write(with_confirm())
+    review.answer = "no"
+    review.run()
+    said = review.said
+    assert said[said.index("* It speaks MCP 2026-07-28.") + 1] == CONFIRM_LINE
+
+
+def test_a_changed_confirm_word_is_marked_and_holds_the_server_back(
+    tmp_path: Path,
+) -> None:
+    review = Review(tmp_path)
+    review.write(with_confirm())
+    assert review.run() == 0
+    started = read_connector(str(review.own), str(review.store), "notes", review.limits)
+    assert isinstance(started, ConnectorServer), started
+    assert started.confirm == ConfirmRule(field="made_up_choice", yes="MADE_UP_ONCE")
+    review.write(with_confirm().replace('"MADE_UP_ONCE"', '"MADE_UP_TWICE"'))
+    assert read_connector(
+        str(review.own), str(review.store), "notes", review.limits
+    ) == ("notes is held back until you review it: lamplighter connectors review notes")
+    review.answer = "no"
+    review.run()
+    assert '* server.confirm.yes = "MADE_UP_TWICE"' in review.said
+    assert '  server.confirm.field = "made_up_choice"' in review.said
+
+
+def test_a_server_that_may_not_ask_says_nothing_of_it(tmp_path: Path) -> None:
+    review = Review(tmp_path)
+    review.answer = "no"
+    review.run()
+    assert not any("confirm" in line for line in review.said)
+
+
+def test_an_older_server_s_confirm_table_is_said_to_do_nothing(
+    tmp_path: Path,
+) -> None:
+    text = with_confirm()
+    mapping = read_mapping("notes", text.encode(), limits(tmp_path))
+    assert isinstance(mapping, MappingFile), mapping
+    record = approved(mapping, TOOLS)
+    assert isinstance(record, ConnectorServer), record
+    live = LiveTools("2025-11-25", list(TOOLS.values()))
+    lines = review_lines(mapping, record, text.encode(), None, live, TOOLS)
+    at = lines.index("* It speaks MCP 2025-11-25.")
+    assert lines[at + 1 : at + 3] == [
+        CONFIRM_LINE,
+        f"  ! It speaks an older MCP than {MODERN}, where it cannot ask this way,"
+        " so the table does nothing.",
+    ]

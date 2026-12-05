@@ -37,6 +37,7 @@ from lamplighter.ports.config_store import (
     is_config_id,
 )
 from lamplighter.ports.connector_server import (
+    ConfirmRule,
     ConnectorRow,
     ConnectorServer,
     ConnectorSet,
@@ -531,6 +532,7 @@ __all__ = [
     "name_key",
     "protected_paths",
     "tree_problem",
+    "ConfirmRule",
     "ConnectorRow",
     "ConnectorServer",
     "ConnectorSet",
