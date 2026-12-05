@@ -50,6 +50,15 @@ def answered(history: History, text: str = "Done.") -> int:
     return history.reply(TextPart(text)).seq
 
 
+def log_of(plan: object) -> str:
+    """Give the log a compaction's request shows the history as."""
+    assert isinstance(plan, Compact), plan
+    (asked,) = plan.request.messages
+    log = asked.parts[0]
+    assert isinstance(log, TextPart)
+    return log.text
+
+
 def results(plan: object) -> list[str]:
     assert isinstance(plan, Send | Trim | Compact), plan
     built = plan.request if isinstance(plan, Compact) else plan.built
@@ -206,19 +215,14 @@ def test_a_summary_request_that_fits_only_in_its_shorter_form() -> None:
     for _ in range(3):
         step(history, "r" * 500)
     plan = plan_context(history.events, given(window=12_000))
-    assert isinstance(plan, Compact)
-    texts = [
-        part.text
-        for message in plan.request.messages
-        for part in message.parts
-        if isinstance(part, TextPart)
-    ]
+    log = log_of(plan)
     # The history starts at the cut in force, so no step is left out, and
     # the old message of yours is cut to a result's share.
-    assert texts[0].startswith(harness_texts.SUMMARY_NOTE)
-    assert texts[1] == "First look."
-    (long,) = [text for text in texts if text.startswith("w")]
-    assert len(long) < 30_000 and "[The output was 30000 characters long" in long
+    head = f"{harness_texts.WORK_LOG_LINE}\n\n--- user ---\n"
+    assert log.startswith(f"{head}{harness_texts.SUMMARY_NOTE}")
+    assert "--- assistant ---\nFirst look." in log
+    assert "w" * 30_000 not in log and "--- user ---\nwww" in log
+    assert "[The output was 30000 characters long" in log
 
 
 def test_a_summary_request_that_fits_only_in_its_shortest_form() -> None:
@@ -227,15 +231,10 @@ def test_a_summary_request_that_fits_only_in_its_shortest_form() -> None:
         step(history, "Seen.", said=f"{n}" * 3_000)
     plan = plan_context(history.events, given(window=12_000))
     assert isinstance(plan, Compact)
-    said = [
-        part.text
-        for message in plan.request.messages
-        for part in message.parts
-        if isinstance(part, TextPart)
-    ]
+    log = log_of(plan)
     # The oldest steps are left out until the rest fits the window.
-    assert "0" * 3_000 not in said
-    assert "8" * 3_000 in said
+    assert "0" * 3_000 not in log
+    assert "8" * 3_000 in log
     assert plan.request.estimate + plan.max_output <= 12_000
     # The call gets what the window leaves, up to the step's own, and that
     # holds at least the summary's share.
@@ -348,10 +347,9 @@ def test_the_summary_request_shows_the_results_whole_when_that_fits() -> None:
     for _ in range(10):
         step(history, "r" * 500)
     plan = plan_context(history.events, given())
-    assert isinstance(plan, Compact)
-    assert [text for text in results(plan) if len(text) == 1_800] == [
-        f"{n}" * 1_800 for n in range(3)
-    ]
+    blocks = log_of(plan).split("\n\n")
+    for n in range(3):
+        assert f"--- result of wait ---\n{str(n) * 1_800}" in blocks
 
 
 def many_at_once(history: History, count: int, size: int) -> int:

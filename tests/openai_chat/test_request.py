@@ -64,7 +64,9 @@ def test_a_request_that_allows_no_call_sends_no_tools() -> None:
     assert "tools" not in none and "tool_choice" not in none
 
 
-def test_a_request_that_allows_no_reasoning_turns_thinking_off_in_the_template() -> None:
+def test_a_request_that_allows_no_reasoning_turns_thinking_off_in_the_template() -> (
+    None
+):
     assert "chat_template_kwargs" not in body(REQUEST)
     off = body(dataclasses.replace(REQUEST, reasoning_allowed=False))
     assert off["chat_template_kwargs"] == {"enable_thinking": False}

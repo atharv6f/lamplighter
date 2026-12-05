@@ -594,7 +594,7 @@ def test_only_the_summary_call_asks_for_no_tool_call_and_no_reasoning() -> None:
         summaries = [r for r in model.requests if is_summary(r)]
         steps = [r for r in model.requests if not is_summary(r)]
         assert summaries and steps
-        assert all(not r.calls_allowed and r.tools for r in summaries)
+        assert all(not r.calls_allowed and not r.tools for r in summaries)
         assert all(not r.reasoning_allowed for r in summaries)
         assert all(r.calls_allowed and r.reasoning_allowed for r in steps)
 

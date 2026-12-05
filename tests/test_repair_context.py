@@ -244,8 +244,10 @@ def test_a_repair_s_summary_request_shows_the_check_s_message() -> None:
     seen = [e for e in history.events if e.seq >= shown.start]
     plan = plan_context(seen, dataclasses.replace(given(), repair=shown))
     assert isinstance(plan, Compact), plan
-    first = plan.request.messages[0]
-    assert first.parts[1] == TextPart(shown.check_message)
+    (asked,) = plan.request.messages
+    log = asked.parts[0]
+    assert isinstance(log, TextPart)
+    assert f"--- user ---\n{shown.check_message}" in log.text
 
 
 def test_a_second_repair_is_told_the_reply_of_the_attempt_it_repairs() -> None:

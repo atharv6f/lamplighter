@@ -100,7 +100,8 @@ def test_the_context_shows_it_wrapped_and_cuts_only_the_text_inside() -> None:
     rules = dataclasses.replace(rules_in_force(history.events), cut_yours=True)
     asked = summary_request(history.events, FRONT, CONTEXT, MODEL, 10_000, rules, cut)
     assert not isinstance(asked, Failure)
-    found = wrapped(texts_of(asked)[1])
+    (block,) = [b for b in texts_of(asked)[0].split("\n\n") if "outside_text" in b]
+    found = wrapped(block.removeprefix("--- user ---\n"))
     assert found["from"] == "forwarded"
     inner = found["outside_text"]
     assert isinstance(inner, str) and inner.startswith("w") and len(inner) < 20_000
