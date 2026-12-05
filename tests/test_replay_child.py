@@ -209,6 +209,16 @@ def test_each_request_is_saved_once_the_run_before_it_ended(tmp_path: Path) -> N
     assert starts == [inbound_event_id("terminal", n) for n, _ in REQUESTS]
 
 
+def test_each_request_asks_for_the_calls_the_made_up_model_makes() -> None:
+    # The made-up model's script stands for a model that does what each
+    # request says, so each call's tool and values are in its words.
+    assert len(CALLS) == len(REQUESTS)
+    for (_, text), calls in zip(REQUESTS, CALLS, strict=True):
+        for tool, arguments in calls:
+            assert f"use {tool} to" in text.lower()
+            assert all(str(value) in text for value in arguments.values())
+
+
 def test_the_world_is_read_back_from_its_journal(tmp_path: Path) -> None:
     assert read_world(tmp_path).changed == []
     _child(tmp_path, "none")

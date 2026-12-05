@@ -15,6 +15,7 @@ import pytest
 import scripts.trial.__main__ as trial_main
 from lamplighter.app.launchd import Ran
 from scripts.trial.clocks import Clocks, Reading, clocks_wrong, over_a_timer
+from scripts.trial.config_in_use import NotInUse
 from scripts.trial.macos import (
     arguments_in,
     pid_in,
@@ -117,12 +118,17 @@ def _clocks_after(moved: float) -> list[Clocks]:
     return [dict.fromkeys(names, 100.0), dict.fromkeys(names, 100.0 + moved)]
 
 
-def _in_use(in_use: str | None) -> Callable[[Path], str | None]:
+def _in_use(
+    in_use: str | None, rollout: bool = False
+) -> Callable[[Path], NotInUse | None]:
     # The config of the clone's settings file named is in use, or none is.
-    def wrong(settings: Path) -> str | None:
-        if settings == CLONE / str(in_use):
-            return None
-        return f"Made up: not the one {settings.name} makes."
+    # With a rollout, a candidate is in rollout beside it.
+    def wrong(settings: Path) -> NotInUse | None:
+        if settings != CLONE / str(in_use):
+            return NotInUse(f"Made up: not {settings.name}'s.", f"fix {settings.name}")
+        if rollout:
+            return NotInUse("Made up: in rollout.", "made-up withdraw", True)
+        return None
 
     return wrong
 
@@ -239,10 +245,19 @@ def test_a_config_in_use_that_neither_file_makes_says_how_to_use_one(
     failed = _failed(run_checks(mac))
     assert set(failed) == {"config"}
     assert failed["config"] == Checked(
-        "config",
-        "Made up: not the one trial-local.toml makes.",
-        f"cd {CLONE} && uv run lamplighter --config {CLONE}/trial-local.toml"
-        " config use",
+        "config", "Made up: not trial-local.toml's.", "fix trial-local.toml"
+    )
+
+
+def test_a_candidate_in_rollout_beside_the_config_in_use_is_named(
+    store: Path,
+) -> None:
+    in_use = _in_use("trial.toml", rollout=True)
+    mac = replace(_mac(MadeUpMac(), store, 0.01), in_use=in_use)
+    failed = _failed(run_checks(mac))
+    assert set(failed) == {"config"}
+    assert failed["config"] == Checked(
+        "config", "Made up: in rollout.", "made-up withdraw"
     )
 
 

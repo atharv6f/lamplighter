@@ -377,6 +377,21 @@ def test_the_recalls_line_counts_the_unknown_apart_and_holds_no_arguments() -> N
     assert "made-up" not in json.dumps(line)
 
 
+def test_the_session_goes_on_past_a_kill_that_did_not_land() -> None:
+    # A child whose kill found the work done ends idle, and the next child
+    # still runs, so the count of kills that landed is whole.
+    plan = ReplayPlan(1, ("tool", "stream:3", "model_response"))
+    asked: list[str] = []
+
+    def run(kill: str) -> ChildRan:
+        asked.append(kill)
+        return _idle(kill) if kill in ("stream:3", CALM) else _killed(kill)
+
+    played = play_replay(run, plan)
+    assert asked == ["tool", "stream:3", "model_response", CALM]
+    assert children_wrong(played, plan) == ["not shown: 2 of the 3 kills landed"]
+
+
 def test_a_kill_that_found_the_requests_done_fails_as_not_shown() -> None:
     plan = ReplayPlan(1, ("tool", "stream:20"))
     played = Played((_killed("tool"), _idle("stream:20"), _idle(CALM)))

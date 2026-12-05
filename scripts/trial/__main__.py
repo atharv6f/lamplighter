@@ -22,7 +22,7 @@ from lamplighter.app.trial_secrets import keychain_service
 from lamplighter.ports import JobsFile, Secret, SecretStore, read_jobs_file
 from scripts.numbers import read_store, reply_lines
 from scripts.trial.clocks import read_clocks
-from scripts.trial.config_in_use import config_use_line, in_use_wrong
+from scripts.trial.config_in_use import in_use_wrong
 from scripts.trial.escape_plan import EscapePlan, Target, draw_escape
 from scripts.trial.first_reply_plan import draw_first_reply
 from scripts.trial.kills_plan import JOBS_FILE, draw_kills
@@ -755,12 +755,8 @@ def _config_in_use(mac: OnMac, settings: Path) -> bool:
     wrong = in_use_wrong(mac.store, settings)
     if wrong is None:
         return True
-    print(
-        f"{wrong} Runs take the config in use, so this session would test"
-        f" another. Put the one {settings.name} makes in use, answering yes,"
-        " then start the session again:"
-    )
-    print(config_use_line(CLONE, settings), flush=True)
+    print(f"FAIL  config: {wrong.why} The session would test another config.")
+    print(f"To fix, then start the session again: {wrong.fix}", flush=True)
     return False
 
 

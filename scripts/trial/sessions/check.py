@@ -17,7 +17,7 @@ from lamplighter.app.secrets import KEY_NAME
 from lamplighter.app.telegram_pair import TOKEN_NAME, add_token
 from lamplighter.app.trial_secrets import keychain_service
 from scripts.trial.clocks import Clocks, clocks_wrong, over_a_timer
-from scripts.trial.config_in_use import config_use_line
+from scripts.trial.config_in_use import NotInUse
 from scripts.trial.macos import (
     Run,
     arguments_in,
@@ -42,8 +42,8 @@ class Mac:
     """What the checks read: the Mac's commands, your user id, the clone and the store.
 
     `alive` says whether a process id can be signalled, as `kill -0` does,
-    and `in_use` why the store's config in use is not the one a settings
-    file makes, or None when it is.
+    and `in_use` why runs would not all take the config a settings file
+    makes, or None when they would.
     """
 
     run: Run
@@ -52,7 +52,7 @@ class Mac:
     store: Path
     alive: Callable[[int], bool]
     clocks: Callable[[], Clocks]
-    in_use: Callable[[Path], str | None]
+    in_use: Callable[[Path], NotInUse | None]
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,17 +108,22 @@ def _install(mac: Mac) -> str:
 
 
 def config(mac: Mac) -> Checked:
-    """The config in use is the one one of this clone's trial settings files makes.
+    """Every run takes the config one of this clone's trial settings files makes.
 
     It names which, as each session puts the trial on one file and stops
-    when the other's config is in use.
+    when the other's config is in use. Each session installs its own
+    file, so the file the trial runs on now is not compared.
     """
     wrong = {name: mac.in_use(mac.clone / name) for name in SETTINGS}
     for name, why in wrong.items():
         if why is None:
             return Checked("config", f"in use: the one {name} makes")
-    local = mac.clone / "trial-local.toml"
-    return Checked("config", str(wrong[local.name]), config_use_line(mac.clone, local))
+    # A file whose config is in use says what else is wrong, a rollout;
+    # with neither in use, the fix puts the local one in, as `_install`.
+    found = [why for why in wrong.values() if why is not None and why.in_rollout]
+    shown = found[0] if found else wrong["trial-local.toml"]
+    assert shown is not None
+    return Checked("config", shown.why, shown.fix)
 
 
 def keychain(mac: Mac) -> Checked:
