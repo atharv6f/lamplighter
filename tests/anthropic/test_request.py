@@ -106,6 +106,12 @@ def test_a_request_that_allows_no_call_keeps_its_tools_and_says_none() -> None:
     assert none["tools"] == allowed["tools"]
 
 
+def test_a_request_that_allows_no_reasoning_is_sent_as_it_is() -> None:
+    # The model this adapter calls always reasons, so there is no setting
+    # to send, and the body is the same.
+    assert body(dataclasses.replace(REQUEST, reasoning_allowed=False)) == body(REQUEST)
+
+
 def test_no_choice_is_sent_for_a_request_with_no_tools() -> None:
     assert "tool_choice" not in body(dataclasses.replace(SMALL, calls_allowed=False))
 

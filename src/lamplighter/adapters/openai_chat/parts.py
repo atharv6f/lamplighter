@@ -60,6 +60,11 @@ def prompt(model: str, request: ModelRequest) -> dict[str, JsonValue]:
             }
             for tool in request.tools
         ]
+    if not request.reasoning_allowed:
+        # The chat template reads this per request; Qwen's then writes an
+        # empty thinking block and the reply starts with its text. A
+        # template that has no such switch leaves it unread.
+        body["chat_template_kwargs"] = {"enable_thinking": False}
     return body
 
 

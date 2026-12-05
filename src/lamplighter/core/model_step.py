@@ -56,15 +56,18 @@ _OUT_OF_TIME = ErrorEvent(
 @dataclass(frozen=True, slots=True)
 class _Kinds:
     # The event types a call saves before it and after it, and whether its
-    # reply may call a tool. A summary's may not: a call there is never run,
-    # so a summary call that makes one has failed.
+    # reply may call a tool or reason first. A summary's may not call: a
+    # call there is never run, so a summary call that makes one has failed.
+    # Nor is it asked to reason: a model that reasons on a summary request
+    # tends to carry on the task in its head instead of writing the summary.
     asked: str
     answered: str
     calls_allowed: bool
+    reasoning_allowed: bool
 
 
-_STEP = _Kinds(MODEL_REQUEST, MODEL_RESPONSE, True)
-_SUMMARY = _Kinds(COMPACTION_REQUEST, COMPACTION, False)
+_STEP = _Kinds(MODEL_REQUEST, MODEL_RESPONSE, True, True)
+_SUMMARY = _Kinds(COMPACTION_REQUEST, COMPACTION, False, False)
 
 
 async def call_model(
@@ -110,9 +113,9 @@ async def call_for_summary(
     """Save `compaction_request`, call the run's model for a summary, save `compaction`.
 
     The call is made as a step's is, with its own output limit, and counts
-    as a step. It asks the model for no tool call. Both events carry the
-    cut. Tool calls in the reply, if a model makes one anyway, are saved as
-    they came and never run.
+    as a step. It asks the model for no tool call and no reasoning. Both
+    events carry the cut. Tool calls in the reply, if a model makes one
+    anyway, are saved as they came and never run.
     """
     cut: JsonObject = {"cut": compact.cut}
     return await _exchange(
@@ -163,6 +166,7 @@ async def _exchange(
     request = replace(
         built.request(max_output, deadline_ms, spec.model_retries),
         calls_allowed=kinds.calls_allowed,
+        reasoning_allowed=kinds.reasoning_allowed,
     )
     run_id, step = open_run_id(view), view.step + 1
     started = ModelCallStarted(session_id, run_id, step, request)

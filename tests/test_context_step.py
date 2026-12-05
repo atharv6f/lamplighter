@@ -587,7 +587,7 @@ def test_after_a_compaction_the_task_is_pinned_and_the_approved_call_is_recent()
     assert result.text == "Wrote notes.txt, once you approved it."
 
 
-def test_only_the_summary_call_asks_for_no_tool_call() -> None:
+def test_only_the_summary_call_asks_for_no_tool_call_and_no_reasoning() -> None:
     async def scenario() -> None:
         model = ModelByRequest(Reader(24))
         await asked(reading(model))
@@ -595,7 +595,8 @@ def test_only_the_summary_call_asks_for_no_tool_call() -> None:
         steps = [r for r in model.requests if not is_summary(r)]
         assert summaries and steps
         assert all(not r.calls_allowed and r.tools for r in summaries)
-        assert all(r.calls_allowed for r in steps)
+        assert all(not r.reasoning_allowed for r in summaries)
+        assert all(r.calls_allowed and r.reasoning_allowed for r in steps)
 
     asyncio.run(scenario())
 
