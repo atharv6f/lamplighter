@@ -259,7 +259,10 @@ def summary_request(
     summarizer = Front(tools=(), system=(harness_texts.SUMMARIZER_SYSTEM,))
     # The anchor is read from the whole log, as for the step's request. A
     # summary request extends no request, so only the session's rate is read.
-    return _built(events, summarizer, under, context, model, walk, (asked,), None)
+    built = _built(events, summarizer, under, context, model, walk, (asked,), None)
+    # No later request starts as this one does, so marking it for the cache
+    # would only pay the higher price of a cache write.
+    return replace(built, cache_hints=())
 
 
 def _extends_after(events: Sequence[Event], under: str, rules: HistoryRules) -> int:

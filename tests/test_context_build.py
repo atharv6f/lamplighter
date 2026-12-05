@@ -478,8 +478,8 @@ def test_no_summary_form_sends_reasoning() -> None:
         summary_request(history.events, FRONT, CONTEXT, MODEL, LIMIT, rules, cut)
         for rules in (plain, shorter)
     ]
-    assert not isinstance(asked[0], Failure) and not isinstance(asked[1], Failure)
     for built in asked:
+        assert not isinstance(built, Failure)
         assert "First." in logged(built) and "Second." in logged(built)
         assert THOUGHT.text not in logged(built)
 
@@ -564,6 +564,18 @@ def test_the_summary_request_is_one_message_under_the_summarizer_text() -> None:
     assert blocks[1] == f'{CALL_MARK}wait {{"seconds": 1}}]'
     assert blocks[2].startswith("--- result of wait ---")
     assert len(blocks) == 3
+
+
+def test_a_summary_request_asks_for_no_cache() -> None:
+    history = History().start("Look.")
+    history.request()
+    cut = history.reply(TextPart("Done.")).seq
+    hinted = dataclasses.replace(
+        MODEL, profile=dataclasses.replace(MODEL.profile, cache_hints=4)
+    )
+    rules = summary_rules(history)
+    asked = summary_request(history.events, FRONT, CONTEXT, hinted, LIMIT, rules, cut)
+    assert not isinstance(asked, Failure) and asked.cache_hints == ()
 
 
 def test_a_summary_request_logs_a_reply_before_its_cut() -> None:
