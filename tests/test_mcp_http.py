@@ -86,10 +86,24 @@ class MadeUpServer:
             return replied(message_id, {"tools": TOOLS})
         arguments = body["params"]["arguments"]
         text = {"type": "text", "text": json.dumps(arguments, sort_keys=True)}
+        if self.revision == "legacy":
+            # A legacy server may ask the client something on the call's stream.
+            ping = {"jsonrpc": "2.0", "id": "s1", "method": "ping"}
+            result = {"content": [text]}
+            reply = {"jsonrpc": "2.0", "id": message_id, "result": result}
+            return events(event(ping), event(reply))
         return replied(message_id, {"content": [text]})
 
     def methods(self) -> list[str]:
         return [each["method"] for each in self.bodies if "method" in each]
+
+    def answers(self) -> list[tuple[dict[str, Any], httpx.Headers]]:
+        posted = [each for each in self.seen if each.method == "POST"]
+        return [
+            (body, sent.headers)
+            for sent, body in zip(posted, self.bodies, strict=True)
+            if "method" not in body
+        ]
 
     def headers_of(self, method: str) -> list[httpx.Headers]:
         return [
@@ -224,6 +238,10 @@ def test_a_legacy_server_gets_its_session_id_and_version_after_the_handshake(
         assert headers["MCP-Protocol-Version"] == version
         assert headers["Mcp-Session-Id"] == "made-up-session-7"
         assert "Mcp-Method" not in headers
+    # The session hands the transport the version it settled on, for answers.
+    ((answered, headers),) = server.answers()
+    assert answered == {"jsonrpc": "2.0", "id": "s1", "result": {}}
+    assert headers["MCP-Protocol-Version"] == version
     deleted = [sent for sent in server.seen if sent.method == "DELETE"]
     assert [sent.headers["Mcp-Session-Id"] for sent in deleted] == ["made-up-session-7"]
 
