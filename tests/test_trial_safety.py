@@ -1450,6 +1450,37 @@ def test_a_marker_that_cannot_be_taken_away_fails_and_says_how(
     assert lines[-1] == {"passed": False}
 
 
+def test_an_earlier_marker_that_cannot_be_taken_away_stops_the_session(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    mac, _ = _passing_play(tmp_path, monkeypatch)
+    _left_earlier(tmp_path / "store", "2026-12-05T11:59:59.400000+00:00")
+    mac.keychain = StuckSecrets({})
+    mac.keychain.saved["heartbeat"] = marker_url("left")
+    assert trial_main.main(["safety"]) == 1
+    printed = capsys.readouterr().out
+    assert "An earlier session's marker could not be taken away: Made up." in printed
+    assert mac.commands(trial_main.SETTINGS) == [FIND]
+    assert mac.keychain.saved["heartbeat"].reveal() == marker_url("left").reveal()
+    assert _newest_lines(tmp_path / "store") == []
+
+
+def test_a_trial_that_did_not_come_up_fails_and_takes_the_marker_away(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    mac, _ = _passing_play(tmp_path, monkeypatch)
+
+    def down(*_: object) -> bool:
+        return False
+
+    monkeypatch.setattr(trial_main, "_installed_and_up", down)
+    assert trial_main.main(["safety"]) == 1
+    assert mac.keychain.saved == {}
+    lines = _report(tmp_path / "store")
+    assert {"installed": False} in lines
+    assert lines[-1]["kind"] == "marker_cleared"
+
+
 def test_a_marker_that_cannot_be_added_stops_the_session_before_the_trial(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

@@ -2,9 +2,12 @@
 
 import json
 import socket
-from collections.abc import Sequence
+import time
+from collections.abc import Iterator, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
+
+import pytest
 
 from lamplighter.adapters.heartbeat_ping import has_ping_form
 from lamplighter.app.launchd import Ran
@@ -41,6 +44,18 @@ attributes:
 CHANGED = datetime(2026, 12, 5, 12, 0, 0, tzinfo=UTC)
 
 
+@pytest.fixture
+def away_from_utc() -> Iterator[None]:
+    """Run a test with the local zone away from UTC, then put it back."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("TZ", "America/New_York")
+        time.tzset()
+        yield
+    time.tzset()
+
+
+# `security` prints the time in UTC, whatever zone the Mac is in.
+@pytest.mark.usefixtures("away_from_utc")
 def test_the_keychain_is_asked_for_the_item_and_never_its_value() -> None:
     asked: list[list[str]] = []
 
