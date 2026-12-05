@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+import signal
 import stat
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import replace
@@ -463,3 +464,15 @@ def test_a_check_stopped_part_way_leaves_the_checks_it_finished_in_the_report(
     assert [json.loads(line)["check"] for line in report.read_text().splitlines()] == [
         "instance"
     ]
+
+
+def test_a_closed_terminal_or_a_kill_is_taken_as_ctrl_c() -> None:
+    kept = {each: signal.getsignal(each) for each in (signal.SIGHUP, signal.SIGTERM)}
+    try:
+        trial_main.stop_as_ctrl_c()
+        for each in kept:
+            with pytest.raises(KeyboardInterrupt):
+                signal.raise_signal(each)
+    finally:
+        for each, handler in kept.items():
+            signal.signal(each, handler)
