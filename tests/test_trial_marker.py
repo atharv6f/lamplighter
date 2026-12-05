@@ -3,16 +3,20 @@
 import json
 import socket
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 
 from lamplighter.adapters.heartbeat_ping import has_ping_form
 from lamplighter.app.launchd import Ran
 from scripts.trial.macos import Run
 from scripts.trial.marker import (
+    Left,
+    PingItem,
     files_holding,
     marker_url,
     markers_left,
-    ping_item_there,
+    ping_item,
+    written_for,
 )
 
 MARKER = "0f9e8d7c-6b5a-4f3e-8d2c-1b0a9f8e7d6c"
@@ -25,19 +29,33 @@ def test_the_marker_url_has_the_form_the_trial_takes() -> None:
     assert url.reveal() == f"https://hc-ping.com/{MARKER}"
 
 
+# The attributes `security` prints for an item, with no value.
+ATTRIBUTES = """keychain: "/Users/made-up/Library/Keychains/login.keychain-db"
+class: "genp"
+attributes:
+    "acct"<blob>="heartbeat"
+    "cdat"<timedate>=0x32303236313230313030303030305A00  "20261201000000Z\\000"
+    "mdat"<timedate>=0x32303236313230353132303030305A00  "20261205120000Z\\000"
+    "svce"<blob>="lamplighter-trial"
+"""
+CHANGED = datetime(2026, 12, 5, 12, 0, 0, tzinfo=UTC)
+
+
 def test_the_keychain_is_asked_for_the_item_and_never_its_value() -> None:
     asked: list[list[str]] = []
 
-    def answering(status: int) -> Run:
+    def answering(status: int, output: str = "") -> Run:
         def run(line: Sequence[str], _seconds: float) -> Ran:
             asked.append(list(line))
-            return Ran(status, "")
+            return Ran(status, output)
 
         return run
 
-    assert ping_item_there(answering(0), "lamplighter-trial") is True
-    assert ping_item_there(answering(44), "lamplighter-trial") is False
-    assert ping_item_there(answering(51), "lamplighter-trial") is None
+    service = "lamplighter-trial"
+    assert ping_item(answering(0, ATTRIBUTES), service) == PingItem(True, CHANGED)
+    assert ping_item(answering(0, "attributes:\n"), service) == PingItem(True, None)
+    assert ping_item(answering(44), service) == PingItem(False, None)
+    assert ping_item(answering(51), service) == PingItem(None, None)
     assert asked[0] == [
         "security",
         "find-generic-password",
@@ -53,22 +71,43 @@ def _write(path: Path, *lines: dict[str, object]) -> None:
     path.write_text("".join(json.dumps(line) + "\n" for line in lines))
 
 
-def test_a_marker_added_and_never_taken_away_is_left(tmp_path: Path) -> None:
+AT = "2026-12-05T11:59:59.400000+00:00"
+
+
+def test_a_marker_added_and_never_cleared_is_left(tmp_path: Path) -> None:
     _write(
         tmp_path / "safety-20261201T000000Z.json",
-        {"kind": "marker", "marker": "m1"},
+        {"kind": "marker", "marker": "m1", "at": AT},
         {"stopped": True},
     )
     _write(
         tmp_path / "safety-20261202T000000Z.json",
-        {"kind": "marker_removed", "marker": "m1"},
-        {"kind": "marker", "marker": "m2"},
-        {"kind": "marker_removed", "marker": "m2"},
-        {"kind": "marker", "marker": "m3"},
+        {"kind": "marker_cleared", "marker": "m1"},
+        {"kind": "marker", "marker": "m2", "at": AT},
+        {"kind": "marker_cleared", "marker": "m2"},
+        {"kind": "marker", "marker": "m3", "at": AT},
     )
-    _write(tmp_path / "kills-20261203T000000Z.json", {"kind": "marker", "marker": "m4"})
-    assert markers_left(tmp_path) == ["m3"]
+    _write(
+        tmp_path / "kills-20261203T000000Z.json",
+        {"kind": "marker", "marker": "m4", "at": AT},
+    )
+    assert markers_left(tmp_path) == [Left("m3", datetime.fromisoformat(AT))]
     assert markers_left(tmp_path / "none") == []
+
+
+def test_an_item_is_the_markers_only_when_written_just_after_its_line() -> None:
+    left = Left("m1", datetime.fromisoformat(AT))
+
+    def written_at(text: str | None) -> bool:
+        changed = None if text is None else datetime.fromisoformat(text)
+        return written_for(PingItem(True, changed), left)
+
+    # The Keychain keeps whole seconds, so the line's own second counts.
+    assert written_at("2026-12-05T11:59:59+00:00")
+    assert written_at("2026-12-05T12:01:59+00:00")
+    assert not written_at("2026-12-05T12:02:00+00:00")
+    assert not written_at("2026-12-05T11:59:58+00:00")
+    assert not written_at(None)
 
 
 def test_every_plain_file_holding_the_marker_is_found(short_tmp: Path) -> None:

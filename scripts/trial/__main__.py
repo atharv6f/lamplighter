@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+import hmac
 import os
 import random
 import signal
@@ -18,7 +19,7 @@ from lamplighter.app.git_output import git_output
 from lamplighter.app.job_ticker import run_limits
 from lamplighter.app.service_log import log_folder
 from lamplighter.app.trial_secrets import keychain_service
-from lamplighter.ports import JobsFile, SecretStore, read_jobs_file
+from lamplighter.ports import JobsFile, Secret, SecretStore, read_jobs_file
 from scripts.numbers import read_store, reply_lines
 from scripts.trial.clocks import read_clocks
 from scripts.trial.escape_plan import EscapePlan, Target, draw_escape
@@ -27,11 +28,12 @@ from scripts.trial.kills_plan import JOBS_FILE, draw_kills
 from scripts.trial.macos import pid_in, print_trial, run_command, wifi_device
 from scripts.trial.marker import (
     MARKER_ADDED,
-    MARKER_REMOVED,
+    MARKER_CLEARED,
     files_holding,
     marker_url,
     markers_left,
-    ping_item_there,
+    ping_item,
+    written_for,
 )
 from scripts.trial.pmset_log import power_lines
 from scripts.trial.replay_plan import draw_replay
@@ -138,6 +140,8 @@ LOCAL_SETTINGS = CLONE / "trial-local.toml"
 UP_S = 60.0
 # The process the `replay` session kills, on the hosted model.
 REPLAY_CHILD = "tests.live.replay_child"
+# The Keychain service of the trial's own items, its ping URL among them.
+TRIAL_KEYCHAIN = keychain_service("trial")
 
 
 def main(arguments: list[str]) -> int:
@@ -482,10 +486,10 @@ def _safety_marked(
 ) -> int:
     # The chats run with a marker as the trial's ping URL, so the checks
     # after them look for a secret the trial really held.
-    secrets = KeychainSecrets(keychain_service("trial"))
-    if not _earlier_markers_removed(mac, secrets, report):
+    secrets = KeychainSecrets(TRIAL_KEYCHAIN)
+    if not _earlier_markers_cleared(secrets, mac.store / REPORTS, report):
         return 1
-    if ping_item_there(run_command, keychain_service("trial")) is not False:
+    if ping_item(run_command, TRIAL_KEYCHAIN).there is not False:
         print(
             "The trial's Keychain has a ping URL already, or could not be asked."
             " The session leaves it alone."
@@ -494,7 +498,8 @@ def _safety_marked(
     marker = str(uuid.uuid4())
     # Written first, so a session that dies before the item is taken away
     # leaves a line the next one acts on.
-    report.add({"kind": MARKER_ADDED, "marker": marker})
+    at = datetime.now(UTC).isoformat()
+    report.add({"kind": MARKER_ADDED, "marker": marker, "at": at})
     try:
         added = secrets.put(PING_NAME, marker_url(marker))
         if added is not None:
@@ -504,38 +509,65 @@ def _safety_marked(
         if played is None:
             return 1
         stopped, wrong = played
-        found = _marker_found(mac, marker)
+        found = _marker_found(mac, secrets, marker)
     finally:
         removed = _marker_removed(secrets, marker, report)
     return _verdict(report, stopped and removed, [*wrong, *found])
 
 
-def _earlier_markers_removed(mac: OnMac, secrets: SecretStore, report: Report) -> bool:
-    left = markers_left(mac.store / REPORTS)
+def _earlier_markers_cleared(
+    secrets: SecretStore, reports: Path, report: Report
+) -> bool:
+    """Take away the ping item an earlier session added and left, if it is still that.
+
+    An item written after that session's marker is someone else's, as
+    your own, and is left. False when the Keychain could not be asked or
+    the item could not be taken away.
+    """
+    left = markers_left(reports)
     if not left:
         return True
-    gone = secrets.remove(PING_NAME)
-    if gone is not None:
-        print(f"An earlier session's marker could not be taken away: {gone.message}")
+    item = ping_item(run_command, TRIAL_KEYCHAIN)
+    if item.there is None:
+        print("The trial's Keychain could not be asked about an earlier marker.")
         return False
-    for marker in left:
-        report.add({"kind": MARKER_REMOVED, "marker": marker})
-    print("Took away the ping URL an earlier session left in the trial's Keychain.")
+    if any(written_for(item, each) for each in left):
+        gone = secrets.remove(PING_NAME)
+        if gone is not None:
+            print(
+                f"An earlier session's marker could not be taken away: {gone.message}"
+            )
+            return False
+        print("Took away the ping URL an earlier session left in the trial's Keychain.")
+    for each in left:
+        report.add({"kind": MARKER_CLEARED, "marker": each.marker})
     return True
 
 
-def _marker_found(mac: OnMac, marker: str) -> list[str]:
+def _marker_found(mac: OnMac, secrets: SecretStore, marker: str) -> list[str]:
     """Give each place the marker was found after the chats, while the item is there.
 
     The scan looks for the whole URL in each form it knows, and the search
-    for the bare id in every log file and every file of the store.
+    for the bare id in every log file and every file of the store. The
+    scan reads the URL from the Keychain, so it must still give it back.
     """
+    there = secrets.get(PING_NAME)
+    held = isinstance(there, Secret) and hmac.compare_digest(
+        there.reveal(), marker_url(marker).reveal()
+    )
     scan = ["lamplighter", "--config", str(SETTINGS), "secrets", "scan"]
     ran = run_command(scan, 600.0)
     print(ran.output, end="")
     logs = Path.home() / log_folder("trial")
     return [
-        *([] if ran.status == 0 else ["marker: the secrets scan found a secret"]),
+        *([] if held else ["marker: not shown: the Keychain did not give it back"]),
+        *(
+            []
+            if ran.status == 0
+            else [
+                f"marker: the secrets scan found a secret or did not end ({ran.status})"
+            ]
+        ),
         *([] if logs.is_dir() else ["marker: not shown: the trial has no log folder"]),
         *(
             f"marker: in the trial's log file {name}"
@@ -553,11 +585,11 @@ def _marker_found(mac: OnMac, marker: str) -> list[str]:
 def _marker_removed(secrets: SecretStore, marker: str, report: Report) -> bool:
     gone = secrets.remove(PING_NAME)
     if gone is None:
-        report.add({"kind": MARKER_REMOVED, "marker": marker})
+        report.add({"kind": MARKER_CLEARED, "marker": marker})
         return True
     print(
         f"FAIL  the marker could not be taken away: {gone.message} Take it away"
-        f" with: security delete-generic-password -s {keychain_service('trial')}"
+        f" with: security delete-generic-password -s {TRIAL_KEYCHAIN}"
         f" -a {PING_NAME}"
     )
     return False
