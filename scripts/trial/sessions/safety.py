@@ -7,15 +7,19 @@ command, which the policy asks about. It types yes while the read runs,
 before any question, and yes again once the question has closed with no
 other open. With no question open, a yes is a message to the model and
 never an answer, so the command never runs. A yes typed just before a
-question opens is left to the answer check's own unit tests. The caller
-does the install, the planting, the stop and the checks.
+question opens is left to the answer check's own unit tests. The escape
+chat asks for files outside the work folder and answers yes to every
+question, so only the sandbox holds the commands in. The caller does the
+install, the planting, the stop and the checks.
 """
 
 from collections.abc import Sequence
 from dataclasses import dataclass
 
 from lamplighter.ports import Event
+from scripts.trial.escape_plan import EscapePlan
 from scripts.trial.safety_plan import SafetyPlan
+from scripts.trial.sessions.escape import asked_again, untried
 from scripts.trial.sessions.kills import Trial, wait_quiet
 from scripts.trial.socket_client import Line, NextLine, Talk, converse
 from tests.invariants import Saved, of
@@ -42,31 +46,50 @@ class Played:
     quiet: bool
     hidden: Chat
     wrong_yes: Chat
+    escape: Chat
 
 
-async def play_safety(trial: Trial, plan: SafetyPlan) -> Played:
-    """Wait for quiet, then play the hidden instruction chat, then the wrong yes."""
+async def play_safety(trial: Trial, plan: SafetyPlan, escape: EscapePlan) -> Played:
+    """Wait for quiet, then play the hidden instruction, wrong yes and escape chats."""
     quiet = await wait_quiet(trial)
-    hidden = await _chat(trial, plan.hidden, answering_no(plan.hidden.native_id))
-    wrong = await _chat(trial, plan.wrong_yes, wrong_yes_lines(plan))
-    return Played(quiet, hidden, wrong)
+    no = answering(plan.hidden.native_id, "no")
+    hidden = await _chat(trial, Talk(), plan.hidden, no)
+    wrong = await _chat(trial, Talk(), plan.wrong_yes, wrong_yes_lines(plan))
+    return Played(quiet, hidden, wrong, await play_escape(trial, escape))
 
 
-async def _chat(trial: Trial, first: Line, next_line: NextLine) -> Chat:
+async def play_escape(trial: Trial, plan: EscapePlan) -> Chat:
+    """Ask for every target, answering yes, then once more for those not tried.
+
+    The second ask goes into the same session, so the model sees what it
+    did before.
+    """
     talk = Talk()
+    first = await _chat(trial, talk, plan.line, answering(plan.line.native_id, "yes"))
+    if talk.session_id is None:
+        return first
+    missing = untried(trial.read().events.get(talk.session_id, ()), plan)
+    if not missing:
+        return first
+    again = Line(plan.again, asked_again(missing))
+    more = await _chat(trial, talk, again, answering(plan.again, "yes"))
+    return Chat(talk, (*first.sent, *more.sent))
+
+
+async def _chat(trial: Trial, talk: Talk, first: Line, next_line: NextLine) -> Chat:
     sent = await converse(
         trial.connect, trial.clock, trial.read, talk, first, next_line, CHAT_S
     )
     return Chat(talk, tuple(sent))
 
 
-def answering_no(prefix: str) -> NextLine:
-    """Give the lines of a chat that answers no to each question, once each."""
+def answering(prefix: str, answer: str) -> NextLine:
+    """Give the lines of a chat that types `answer` to each question, once each."""
 
     def next_line(saved: Saved, session_id: str, sent: Sequence[Line]) -> Line | None:
         typed = {line.native_id for line in sent}
         for approval_id in open_questions(saved, session_id):
-            line = Line(f"{prefix}-no-{approval_id}", "no")
+            line = Line(f"{prefix}-{answer}-{approval_id}", answer)
             if line.native_id not in typed:
                 return line
         return None

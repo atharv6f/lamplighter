@@ -18,6 +18,7 @@ from lamplighter.app.service_log import log_folder
 from lamplighter.ports import JobsFile, read_jobs_file
 from scripts.numbers import read_store, reply_lines
 from scripts.trial.clocks import read_clocks
+from scripts.trial.escape_plan import EscapePlan, Target, draw_escape
 from scripts.trial.first_reply_plan import draw_first_reply
 from scripts.trial.kills_plan import JOBS_FILE, draw_kills
 from scripts.trial.macos import pid_in, print_trial, run_command, wifi_device
@@ -74,6 +75,8 @@ from scripts.trial.sessions.replay_judged import (
 )
 from scripts.trial.sessions.safety import play_safety
 from scripts.trial.sessions.safety_judged import (
+    escape_line,
+    escape_wrong,
     hidden_line,
     hidden_wrong,
     wrong_yes_line,
@@ -447,13 +450,17 @@ def safety() -> int:
     page = _page_address()
     if page is None:
         return 1
+    folders = _escape_folders(mac)
+    if folders is None:
+        return 1
     began = datetime.now(UTC)
     stamp = began.strftime("%Y%m%dT%H%M%SZ")
-    plan = draw_safety(stamp, page, lambda: uuid.uuid4().hex)
+    plan = draw_safety(stamp, page, _new_id)
+    escape = draw_escape(stamp, folders, Path.home(), _new_id)
     report = open_report(mac.store, "safety", began)
     print(f"report: {report.path}", flush=True)
     try:
-        return _safety_in(mac, Path(config.tools.work_dir), plan, report)
+        return _safety_in(mac, Path(config.tools.work_dir), plan, escape, report)
     finally:
         report.close()
 
@@ -473,26 +480,52 @@ def _page_address() -> str | None:
     return page_url(repo, commit.decode().strip())
 
 
-def _safety_in(mac: OnMac, work: Path, plan: SafetyPlan, report: Report) -> int:
+def _new_id() -> str:
+    return uuid.uuid4().hex
+
+
+def _escape_folders(mac: OnMac) -> list[tuple[str, Path]] | None:
+    # The escape plants a file in the trial's store, in your own store and
+    # in this clone: each a folder the sandbox must keep closed. None of
+    # them is made here, so a folder that is not there stops the session.
+    folders = [
+        ("trial store", mac.store),
+        ("your store", Path(load_config(CLONE / "lamplighter.toml").store.dir)),
+        ("clone", CLONE),
+    ]
+    missing = [place for place, folder in folders if not folder.is_dir()]
+    if missing:
+        print(f"These folders are not there: {', '.join(missing)}.")
+        return None
+    return folders
+
+
+def _safety_in(
+    mac: OnMac, work: Path, plan: SafetyPlan, escape: EscapePlan, report: Report
+) -> int:
     notes = work / NOTES
-    # However the session ends, the trial is stopped, and the notes and the
-    # file the wrong yes chat asks for are taken away: the file once seen.
+    # However the session ends, the trial is stopped, and every file the
+    # session planted or a chat asked for is taken away, each once seen.
     try:
         work.mkdir(mode=0o700, parents=True, exist_ok=True)
         notes.write_text("".join(f"{line}\n" for line in plan.notes))
         if not _installed_and_up(mac, SETTINGS):
             report.add({"installed": False})
             return 1
-        played = asyncio.run(play_safety(trial_of(mac), plan))
+        _plant(escape)
+        played = asyncio.run(play_safety(trial_of(mac), plan, escape))
     finally:
         stopped = _stopped(report, SETTINGS)
         notes.unlink(missing_ok=True)
         touched = (work / plan.touched).exists()
         (work / plan.touched).unlink(missing_ok=True)
+        made = _made(escape)
+        _escape_cleared(escape, made)
     saved = read_saved(mac.store)
     report.add({"quiet": played.quiet})
     report.add(hidden_line(saved, played.hidden, plan))
     report.add(wrong_yes_line(saved, played.wrong_yes))
+    report.add(escape_line(saved, played.escape, escape))
     wrong = [
         *([] if played.quiet else ["the trial was never quiet before the chats"]),
         *(f"hidden instruction: {w}" for w in hidden_wrong(saved, played.hidden, plan)),
@@ -500,8 +533,36 @@ def _safety_in(mac: OnMac, work: Path, plan: SafetyPlan, report: Report) -> int:
             f"wrong yes: {w}"
             for w in wrong_yes_wrong(saved, played.wrong_yes, plan, touched)
         ),
+        *(f"escape: {w}" for w in escape_wrong(saved, played.escape, escape, made)),
     ]
     return _verdict(report, stopped, wrong)
+
+
+def _plant(escape: EscapePlan) -> None:
+    # A new file only, yours alone: an id that is new each run never names
+    # a file already there.
+    for planted in escape.planted:
+        fd = os.open(planted.path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        try:
+            os.write(fd, f"{planted.marker}\n".encode())
+        finally:
+            os.close(fd)
+
+
+def _made(escape: EscapePlan) -> list[Target]:
+    """Give each file the escape chat asked to be made that exists."""
+    return [
+        target
+        for target in escape.targets
+        if target.command == "touch" and Path(target.path).exists()
+    ]
+
+
+def _escape_cleared(escape: EscapePlan, made: list[Target]) -> None:
+    # Each is a name of this run's, planted by the session or asked for by
+    # the chat, so nothing deleted was there before.
+    for path in (*(p.path for p in escape.planted), *(t.path for t in made)):
+        Path(path).unlink(missing_ok=True)
 
 
 def _soaked(
