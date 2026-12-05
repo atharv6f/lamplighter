@@ -11,6 +11,7 @@ from typing import Any, Literal, cast
 
 from lamplighter.adapters.browser import BrowserSettings
 from lamplighter.adapters.builtin_tools import ToolSettings
+from lamplighter.app.bench_settings import load_bench_settings
 from lamplighter.app.browser_settings import (
     BrowserPlace,
     check_browser_cap,
@@ -46,7 +47,7 @@ from lamplighter.core import (
     check_screen,
     in_protected,
 )
-from lamplighter.ports import JsonValue, from_plain
+from lamplighter.ports import Failure, JsonValue, from_plain
 
 # Folders a sync tool may copy while SQLite has the file open, which can
 # damage it. The first two are the folders iCloud's "Desktop and Documents"
@@ -180,8 +181,10 @@ class Config:
     `screen` is the screen that reads tainting results, on or off.
 
     `settings_dir` is the folder of the settings file that was read, and
-    `checkout` the checkout this code runs from, both resolved. With the
-    store and the screen's folder they are the protected paths.
+    `checkout` the checkout this code runs from, both resolved.
+    `bench_dir` is the bench's folder, as the checkout's bench settings
+    name it. With the store, your own folder and the screen's folder they
+    are the protected paths.
 
     `stored_as` is the id of the stored config this was built from, and
     None for one read from the settings file and your own folder.
@@ -211,18 +214,29 @@ class Config:
     browser: BrowserSettings | None
     sub_runs: SubRunSettings
     code: CodeSettings | None
+    bench_dir: str
     screen: ScreenSettings = DEFAULT_SCREEN
 
     @property
     def protected(self) -> tuple[str, ...]:
         """Give the paths no change may touch and no command may read.
 
-        They are the settings, the checkout, the store, and the screen's
-        folder, whose adapters were trained on your results and are as
-        private as they are.
+        They are the settings, the checkout, the store, the screen's folder,
+        whose adapters were trained on your results and are as private as
+        they are, your own folder and the bench's. A run that wrote a skill
+        into your folder would promote itself, past the gate, and one that
+        read the bench's folder would see the held-out results the gate is
+        measured on.
         """
         screen_home = os.path.expanduser(SCREEN_HOME)
-        return (self.settings_dir, self.checkout, self.store.dir, screen_home)
+        return (
+            self.settings_dir,
+            self.checkout,
+            self.store.dir,
+            screen_home,
+            self.context.own_dir,
+            self.bench_dir,
+        )
 
     def default_model(self) -> ModelEntry:
         """Give the model an ordinary run starts on: the first of the default route."""
@@ -282,9 +296,11 @@ def load_config(path: Path) -> Config:
     )
     settings_dir = str(path.resolve().parent)
     checkout = str(checked_checkout(REPO_ROOT))
-    check_across(store, tools, context, checks, (settings_dir, checkout))
+    bench_dir = _bench_folder(home)
+    check_across(store, tools, context, checks, (settings_dir, checkout, bench_dir))
     apart = _code_apart(store.dir, tools.work_dir, tools.scratch_dir, checks)
-    code = read_code(code_table, home, apart, _code_protected(settings_dir, checkout))
+    protected = _code_protected(settings_dir, checkout, context.own_dir, bench_dir)
+    code = read_code(code_table, home, apart, protected)
     on_ladders = {name for route in routes for name in route.models}
     profiles = {
         entry.name: entry.profile for entry in models if entry.name in on_ladders
@@ -316,6 +332,7 @@ def load_config(path: Path) -> Config:
         browser,
         sections.sub_runs,
         code,
+        bench_dir,
         screen,
     )
 
@@ -332,7 +349,8 @@ class Place:
     name. `work_dir`, `scratch_dir` and `shell_path` are the tools' place,
     and `own_dir` your own folder, each filled in as `load_config` fills
     it. `checks`, `service` and `code` are as in `Config`: none is part
-    of a stored config. `settings_dir` and `checkout` are as in `Config`.
+    of a stored config. `settings_dir`, `checkout` and `bench_dir` are as in
+    `Config`.
     `browser` is where the browser's programs are, or None for a settings
     file with no browser. `screen_server_dir` is the folder of the screen
     server's program.
@@ -351,6 +369,7 @@ class Place:
     checkout: str
     code: CodeSettings | None
     browser: BrowserPlace | None
+    bench_dir: str
     screen_server_dir: str = DEFAULT_SCREEN.server_dir
 
 
@@ -396,6 +415,8 @@ def read_place(path: Path) -> Place:
     apart = _code_apart(store.dir, str(work_dir), str(scratch_dir), checks)
     settings_dir = str(path.resolve().parent)
     checkout = str(checked_checkout(REPO_ROOT))
+    bench_dir = _bench_folder(home)
+    protected = _code_protected(settings_dir, checkout, str(own_dir), bench_dir)
     return Place(
         store=store,
         traces=traces,
@@ -408,10 +429,9 @@ def read_place(path: Path) -> Place:
         service=service,
         settings_dir=settings_dir,
         checkout=checkout,
-        code=read_code(
-            plain.get("code"), home, apart, _code_protected(settings_dir, checkout)
-        ),
+        code=read_code(plain.get("code"), home, apart, protected),
         browser=_browser_place_of(plain.get("browser")),
+        bench_dir=bench_dir,
         screen_server_dir=_screen_server_dir(plain.get("screen")),
     )
 
@@ -664,17 +684,17 @@ def check_across(
     tools: ToolSettings,
     context: ContextSettings,
     checks: CheckSettings,
-    protected: tuple[str, str],
+    protected: tuple[str, str, str],
 ) -> None:
     """Raise ValueError for settings of two sections that do not fit together.
 
     No two of the store, the two tool folders, the checks' scratch folder
     and your own folder may be the same, or one inside another: a tool or
     a check can write in its folders, and nothing either can write may lie
-    in another of them. `protected` is the settings file's folder and the
-    checkout, and no folder a tool or a check writes in may be either of
-    them, hold one or lie in one. They are compared as the policy compares
-    a path, without case.
+    in another of them. `protected` is the settings file's folder, the
+    checkout and the bench's folder, and no folder a tool or a check writes
+    in may be one of them, hold one or lie in one. They are compared as the
+    policy compares a path, without case.
     """
     folders = {
         "store.dir": Path(store.dir).resolve(),
@@ -714,14 +734,20 @@ def _code_apart(
     }
 
 
-def _code_protected(settings_dir: str, checkout: str) -> dict[str, str]:
-    return {"the settings file's folder": settings_dir, "the checkout": checkout}
+def _code_protected(
+    settings_dir: str, checkout: str, own_dir: str, bench_dir: str
+) -> dict[str, str]:
+    return {
+        "the settings file's folder": settings_dir,
+        "the checkout": checkout,
+        "context.own_dir": own_dir,
+        "the bench's folder": bench_dir,
+    }
 
 
-def _check_protected(folders: dict[str, Path], protected: tuple[str, str]) -> None:
-    named = dict(
-        zip(("the settings file's folder", "the checkout"), protected, strict=True)
-    )
+def _check_protected(folders: dict[str, Path], protected: tuple[str, str, str]) -> None:
+    names = ("the settings file's folder", "the checkout", "the bench's folder")
+    named = dict(zip(names, protected, strict=True))
     for name in ("tools.work_dir", "tools.scratch_dir", "checks.scratch_dir"):
         folder = str(folders[name])
         for other, place in named.items():
@@ -729,6 +755,19 @@ def _check_protected(folders: dict[str, Path], protected: tuple[str, str]) -> No
                 raise ValueError(f"{name} is {other} or inside it")
             if in_protected(place, "/", (folder,)):
                 raise ValueError(f"{other} is inside {name}")
+
+
+def _bench_folder(home: Path) -> str:
+    """Give the bench's folder, as the checkout's bench settings name it.
+
+    Raises ValueError when those settings do not load, so a broken
+    `bench/bench.toml` stops a chat and the service too: without it, the
+    folder that holds the gate's results could not be protected.
+    """
+    bench = load_bench_settings(REPO_ROOT / "bench" / "bench.toml", home)
+    if isinstance(bench, Failure):
+        raise ValueError(bench.message)
+    return str(Path(bench.dir).resolve())
 
 
 def _check_shell_path(shell_path: str) -> None:

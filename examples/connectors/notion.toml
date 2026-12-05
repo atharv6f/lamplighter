@@ -41,12 +41,18 @@ seen_by_others = false
 
 # With no parent, every page it adds is private to you, and a position,
 # which places a page among its parent's blocks, has nothing to place it
-# against. Notion's delete tool moves pages to Trash, but its argument
-# names are not published, so this row has no undo until they are read
-# from Notion's live tool list.
+# against. Draft mode makes Notion itself keep the page private. A create
+# run in the background answers with a task instead of the pages, so its
+# result has no page ids, and it is never asked for. The undo moves the
+# pages it made to Trash, by the ids in its result. Notion's delete tool
+# takes at most 20 pages, so a call makes at most 20, and it asks whether
+# you confirmed it: your yes to the undo is that confirmation.
 [[tool]]
 name = "create_page"
 server_tool = "notion-create-pages"
-class = "irreversible"
+class = "compensable"
 seen_by_others = false
+fixed = { creation_mode = "draft", allow_async = false }
 drop = ["parent", "position"]
+most_items = { pages = 20 }
+undo = { tool = "notion-delete-pages", fixed = { user_confirmed = true }, from_result_items = { page_ids = ["/pages", "/id"] }, note = "moves the pages to Trash with any changes made to them since, where Notion keeps them for a while" }

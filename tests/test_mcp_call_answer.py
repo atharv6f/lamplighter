@@ -1,5 +1,6 @@
 """What a connector call's answer becomes, its text, and its undo recipe."""
 
+import json
 from dataclasses import replace
 from typing import Any
 
@@ -16,6 +17,7 @@ UNDO = UndoRule(
     fixed={"hard": True},
     from_arguments={"why": "title"},
     from_result={"id": "/note/id"},
+    from_result_items={},
     note="Made-up note.",
 )
 CHANGE = ConnectorRow(
@@ -288,7 +290,7 @@ def test_an_undo_the_result_does_not_feed_says_so(
 
 
 def test_an_undo_with_no_pointers_needs_no_structure_and_no_note() -> None:
-    plain = UndoRule("delete_note", {}, {"id": "title"}, {}, None)
+    plain = UndoRule("delete_note", {}, {"id": "title"}, {}, {}, None)
     assert recipe("notes", plain, SENT, {}) == {
         "kind": "compensate",
         "v": 1,
@@ -346,10 +348,85 @@ def test_a_pointer_that_finds_null_gives_null_to_the_undo() -> None:
 def test_the_whole_result_pointed_to_must_be_there() -> None:
     # The empty pointer names the whole structure, and an absent one is not
     # `null`.
-    whole = UndoRule("restore_note", {}, {}, {"note": ""}, None)
+    whole = UndoRule("restore_note", {}, {}, {"note": ""}, {}, None)
     assert recipe("notes", whole, SENT, {"content": []}) == RESULT_LACKS_UNDO
     made = recipe("notes", whole, SENT, {"structuredContent": None})
     assert made["arguments"] == {"note": None}
+
+
+PAGES = UndoRule(
+    tool="delete_pages",
+    fixed={"confirmed": True},
+    from_arguments={},
+    from_result={},
+    from_result_items={"ids": ("/pages", "/id")},
+    note=None,
+)
+TWO_PAGES = {"pages": [{"id": "p-1", "url": "made-up"}, {"id": "p-2"}]}
+
+
+@pytest.mark.parametrize(
+    "result",
+    [
+        {"structuredContent": TWO_PAGES},
+        text(json.dumps(TWO_PAGES)),
+        {**text("Made-up words."), "structuredContent": TWO_PAGES},
+    ],
+    ids=["its structure", "the JSON of its one text", "structure before text"],
+)
+def test_an_undo_gathers_a_value_from_each_item_of_a_list(
+    result: dict[str, Any],
+) -> None:
+    assert recipe("pages", PAGES, {}, result) == {
+        "kind": "compensate",
+        "v": 1,
+        "server": "pages",
+        "tool": "delete_pages",
+        "arguments": {"confirmed": True, "ids": ["p-1", "p-2"]},
+    }
+
+
+@pytest.mark.parametrize(
+    "result",
+    [
+        text(json.dumps(TWO_PAGES), "Made-up second text."),
+        text("Made-up words."),
+        text(json.dumps([TWO_PAGES])),
+        text('{"pages": [{"id": NaN}]}'),
+        {"content": [{"type": "image", "data": "made-up"}]},
+        {"structuredContent": {"pages": []}},
+        {"structuredContent": {"pages": [{"id": "p-1"}, {"url": "made-up"}]}},
+        {"structuredContent": {"pages": {"id": "p-1"}}},
+        {"structuredContent": None},
+        {"structuredContent": {}, **text(json.dumps(TWO_PAGES))},
+    ],
+    ids=[
+        "two texts",
+        "a text that is not JSON",
+        "JSON that is not an object",
+        "JSON no save can hold",
+        "a block that is not text",
+        "an empty list",
+        "an item without the value",
+        "a table where a list was pointed to",
+        "a null structure",
+        "an empty structure before the text",
+    ],
+)
+def test_a_list_the_result_does_not_give_whole_leaves_no_recipe(
+    result: dict[str, Any],
+) -> None:
+    # Undoing only some of what a call made would look like the whole undo.
+    assert recipe("pages", PAGES, {}, result) == RESULT_LACKS_UNDO
+
+
+@pytest.mark.parametrize("words", ['"made-up"', "[1, 2]", "null"])
+def test_only_a_json_object_in_a_text_is_a_structure(words: str) -> None:
+    # The empty pointer takes the whole structure, whatever it is.
+    whole = UndoRule("restore_note", {}, {}, {"note": ""}, {}, None)
+    assert recipe("notes", whole, SENT, text(words)) == RESULT_LACKS_UNDO
+    made = recipe("notes", whole, SENT, text('{"a": 1}'))
+    assert made["arguments"] == {"note": {"a": 1}}
 
 
 @pytest.mark.parametrize("before", ["", "a"], ids=["even", "odd"])

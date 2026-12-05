@@ -234,6 +234,31 @@ def test_a_star_comes_and_goes(tmp_path: Path) -> None:
     assert run(scenario) == [["IMPORTANT", "STARRED"], ["IMPORTANT"]]
 
 
+def test_pages_made_go_to_trash_by_their_ids(tmp_path: Path) -> None:
+    fake = Fake(tmp_path, "notion", "modern")
+    two = {"pages": [{"content": "Made-up one"}, {"content": "Made-up two"}]}
+
+    async def scenario() -> dict[str, Any]:
+        session = await fake.opened()
+        try:
+            made = await call(session, "notion-create-pages", two)
+            ids = [page["id"] for page in made["structuredContent"]["pages"]]
+            unknown = {"page_ids": ["pages-9"], "user_confirmed": True}
+            refused = await call(session, "notion-delete-pages", unknown)
+            assert refused["isError"] is True
+            return await call(
+                session,
+                "notion-delete-pages",
+                {"page_ids": ids, "user_confirmed": True},
+            )
+        finally:
+            await session.close()
+
+    assert run(scenario)["structuredContent"] == {"deleted": ["pages-1", "pages-2"]}
+    pages = fake.saved()["items"]["pages"]
+    assert [page.get("in_trash") for page in pages] == [True, True]
+
+
 @pytest.mark.parametrize(
     ("service", "tool", "arguments", "kind"),
     [

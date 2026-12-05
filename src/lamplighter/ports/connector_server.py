@@ -92,15 +92,20 @@ class UndoRule:
     """How a row's change is put back: one call of another of the server's tools.
 
     The undo call's arguments are its `fixed` values, the values of the
-    original call's arguments named by `from_arguments`, and the values a
-    JSON Pointer of `from_result` finds in the original call's structured
-    result. `note` is your words for what the undo does beyond the call.
+    original call's arguments named by `from_arguments`, the values a JSON
+    Pointer of `from_result` finds in the original call's structured
+    result, and the lists `from_result_items` gathers there. Each of those
+    is two pointers: one finds a list in the result, and the other finds a
+    value in each of its items. The structured result is the result's
+    `structuredContent`, or, when it has none, the JSON object of its one
+    text block. `note` is your words for what the undo does beyond the call.
     """
 
     tool: str
     fixed: JsonObject
     from_arguments: Mapping[str, str]
     from_result: Mapping[str, str]
+    from_result_items: Mapping[str, tuple[str, str]]
     note: str | None
 
 

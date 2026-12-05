@@ -175,6 +175,17 @@
               ]
             }
           ]
+        },
+        "creation_mode": {
+          "type": "string",
+          "enum": [
+            "draft"
+          ],
+          "description": "Makes a private workspace-level page."
+        },
+        "allow_async": {
+          "type": "boolean",
+          "description": "Runs the create in the background, answering with a task instead of the pages."
         }
       },
       "required": [
@@ -183,6 +194,34 @@
     },
     "annotations": {
       "readOnlyHint": false
+    }
+  },
+  {
+    "name": "notion-delete-pages",
+    "description": "Moves pages to Trash.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "page_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "maxItems": 20
+        },
+        "user_confirmed": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "page_ids"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": false
     }
   }
 ]

@@ -5,7 +5,7 @@ service clone, on the Mac. It builds the loop's parts as
 `tests/live/test_loop.py` does, with the trial's hosted model and the
 Keychain's key, and the made-up world of `replay_world.py`, whose four
 tools are the only ones offered. It saves the
-three made-up requests one after another, each once the run before it has
+made-up requests one after another, each once the run before it has
 ended, and carries the session on until it is idle. A process started
 after a kill finds the requests already saved and carries on.
 
@@ -93,22 +93,88 @@ from tests.turn_parts_kit import same_parts
 SESSION = "replay"
 STORE = "store"
 SETTINGS = REPO_ROOT / "trial.toml"
-# Three made-up requests, each needing two to four of the world's tools.
+# Fifteen made-up requests, each needing two to four of the world's tools.
+# Enough that the work outlasts every kill, as a real model may do a
+# request in one or two replies, its calls side by side.
 REQUESTS = (
     (
         "replay-1",
-        "Use note to note the number 7. Then use put to set the text named"
-        " shopping to: mint tea. Then say done.",
+        "Use note to note the number 7. Then use put to set the text named "
+        "shopping to: mint tea. Then say done.",
     ),
     (
         "replay-2",
-        "Use put to set the text named meeting to: Tuesday at 10. Then use post"
-        " to send 'The meeting is Tuesday at 10.' to team. Then say done.",
+        "Use put to set the text named meeting to: Tuesday at 10. Then use post "
+        "to send 'The meeting is Tuesday at 10.' to team. Then say done.",
     ),
     (
         "replay-3",
-        "Use note to note the number 3. Then use launch to launch kite. Then"
-        " use post to send 'The kite is up.' to family. Then say done.",
+        "Use note to note the number 3. Then use launch to launch kite. Then "
+        "use post to send 'The kite is up.' to family. Then say done.",
+    ),
+    (
+        "replay-4",
+        "Use put to set the text named plants to: water the fern. Then use note "
+        "to note the number 12. Then say done.",
+    ),
+    (
+        "replay-5",
+        "Use launch to launch balloon. Then use post to send 'The balloon is "
+        "up.' to team. Then say done.",
+    ),
+    (
+        "replay-6",
+        "Use note to note the number 5. Then use put to set the text named "
+        "books to: return two. Then use post to send 'Two books go back.' to "
+        "family. Then say done.",
+    ),
+    (
+        "replay-7",
+        "Use put to set the text named bakery to: rye loaf. Then use launch to "
+        "launch glider. Then say done.",
+    ),
+    (
+        "replay-8",
+        "Use note to note the number 21. Then use post to send 'Twenty one "
+        "noted.' to team. Then say done.",
+    ),
+    (
+        "replay-9",
+        "Use launch to launch boat. Then use note to note the number 8. Then "
+        "use put to set the text named harbour to: boat out. Then use post to "
+        "send 'The boat is out.' to family. Then say done.",
+    ),
+    (
+        "replay-10",
+        "Use put to set the text named garden to: rake leaves. Then use post to "
+        "send 'Leaves today.' to team. Then say done.",
+    ),
+    (
+        "replay-11",
+        "Use note to note the number 44. Then use launch to launch drone. Then "
+        "say done.",
+    ),
+    (
+        "replay-12",
+        "Use put to set the text named dinner to: lentil soup. Then use note to "
+        "note the number 2. Then use post to send 'Soup tonight.' to family. "
+        "Then say done.",
+    ),
+    (
+        "replay-13",
+        "Use launch to launch lantern. Then use put to set the text named "
+        "evening to: lantern lit. Then say done.",
+    ),
+    (
+        "replay-14",
+        "Use note to note the number 9. Then use post to send 'Nine noted.' to "
+        "team. Then say done.",
+    ),
+    (
+        "replay-15",
+        "Use put to set the text named trip to: pack the tent. Then use launch "
+        "to launch canoe. Then use post to send 'The canoe is out.' to family. "
+        "Then say done.",
     ),
 )
 KINDS = ("model_response", "tool", "tool_result", "none")

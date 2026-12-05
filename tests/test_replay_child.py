@@ -16,7 +16,7 @@ import pytest
 from lamplighter.adapters import ScriptedBreak, SystemClock
 from lamplighter.app.code_revision import REPO_ROOT
 from lamplighter.app.config import load_config
-from lamplighter.ports import Failure, ModelRequest, inbound_event_id
+from lamplighter.ports import Failure, ModelRequest, canonical_json, inbound_event_id
 from tests.crash.child import Reporter
 from tests.fake_clock import FakeClock
 from tests.invariants import (
@@ -40,18 +40,23 @@ from tests.live.replay_child import (
 )
 from tests.live.replay_world import JournaledTools, journal_lines, read_world
 from tests.model_by_request import ModelByRequest
+from tests.replay_scripted_child import CALLS
 from tests.store_reading import read_saved
 
-# Every change the three requests make, once each, in order.
+# Every change the requests make, once each, in order, as the made-up
+# model's script calls them. A note changes nothing in the world.
 CHANGES = [
-    ("put", '{"name":"shopping","text":"mint tea"}'),
-    ("put", '{"name":"meeting","text":"Tuesday at 10"}'),
-    ("post", '{"text":"The meeting is Tuesday at 10.","to":"team"}'),
-    ("launch", '{"what":"kite"}'),
-    ("post", '{"text":"The kite is up.","to":"family"}'),
+    (tool, canonical_json(arguments))
+    for calls in CALLS
+    for tool, arguments in calls
+    if tool != "note"
 ]
+# The world after the script, each change made once.
+TEXTS = {a["name"]: a["text"] for calls in CALLS for t, a in calls if t == "put"}
+LAUNCHED = [a["what"] for calls in CALLS for t, a in calls if t == "launch"]
+POSTED = [(a["to"], a["text"]) for calls in CALLS for t, a in calls if t == "post"]
 # The line of a child that carried the session on to the end.
-IDLE = {"op": "idle", "ends": ["done", "done", "done"]}
+IDLE = {"op": "idle", "ends": ["done"] * len(REQUESTS)}
 
 
 def _child(folder: Path, kill: str) -> tuple[int, list[dict[str, object]]]:
@@ -141,7 +146,7 @@ def test_kills_after_each_change_in_turn_make_no_change_twice(tmp_path: Path) ->
         assert len(journal_lines(tmp_path)) == done
     assert _child(tmp_path, "none") == (0, [IDLE])
     assert [(c.tool, c.arguments) for c in journal_lines(tmp_path)] == CHANGES
-    assert read_world(tmp_path).launched == ["kite"]
+    assert read_world(tmp_path).launched == LAUNCHED
     assert _broken(tmp_path) == []
 
 
@@ -185,7 +190,7 @@ def test_a_child_says_how_each_run_ended(tmp_path: Path) -> None:
     brain = Brain(config, models)
     none = kill_of("none")
     asyncio.run(carry_on(tmp_path, none, Reporter(report), brain, SystemClock()))
-    assert _lines(report) == [{"op": "idle", "ends": ["failed", "failed", "failed"]}]
+    assert _lines(report) == [{"op": "idle", "ends": ["failed"] * len(REQUESTS)}]
 
 
 def test_a_kill_is_read_from_its_name() -> None:
@@ -204,16 +209,23 @@ def test_each_request_is_saved_once_the_run_before_it_ended(tmp_path: Path) -> N
     assert starts == [inbound_event_id("terminal", n) for n, _ in REQUESTS]
 
 
+def test_each_request_asks_for_the_calls_the_made_up_model_makes() -> None:
+    # The made-up model's script stands for a model that does what each
+    # request says, so each call's tool and values are in its words.
+    assert len(CALLS) == len(REQUESTS)
+    for (_, text), calls in zip(REQUESTS, CALLS, strict=True):
+        for tool, arguments in calls:
+            assert f"use {tool} to" in text.lower()
+            assert all(str(value) in text for value in arguments.values())
+
+
 def test_the_world_is_read_back_from_its_journal(tmp_path: Path) -> None:
     assert read_world(tmp_path).changed == []
     _child(tmp_path, "none")
     world = read_world(tmp_path)
-    assert world.texts == {"shopping": "mint tea", "meeting": "Tuesday at 10"}
-    assert world.launched == ["kite"]
-    assert world.posted == [
-        ("team", "The meeting is Tuesday at 10."),
-        ("family", "The kite is up."),
-    ]
+    assert world.texts == TEXTS
+    assert world.launched == LAUNCHED
+    assert world.posted == POSTED
     assert world.changed == CHANGES
 
 

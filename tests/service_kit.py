@@ -177,6 +177,7 @@ def place_of(config: Config) -> Place:
         service=config.service,
         settings_dir=config.settings_dir,
         checkout=config.checkout,
+        bench_dir=config.bench_dir,
         code=config.code,
         browser=_browser_place(config.browser),
     )

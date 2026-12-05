@@ -87,10 +87,15 @@ _TOOL_KEYS = frozenset(
         "drop",
         "output_cap",
         "target",
+        "most_items",
         "undo",
     }
 )
-_UNDO_KEYS = frozenset({"tool", "fixed", "from_arguments", "from_result", "note"})
+# The most items a file may let a list argument hold.
+_MOST_ITEMS = 10_000
+_UNDO_KEYS = frozenset(
+    {"tool", "fixed", "from_arguments", "from_result", "from_result_items", "note"}
+)
 # The variables the launcher sets itself, so a file cannot set them.
 _LAUNCHER_VARIABLES = frozenset({"HOME", "TMPDIR", "PATH", "LC_ALL"})
 # The parameters the sign-in puts in the authorization URL itself.
@@ -148,6 +153,7 @@ class MappedRow:
     drop: tuple[str, ...]
     output_cap: int
     target: tuple[str, ...]
+    most_items: Mapping[str, int]
     undo: UndoRule | None
 
 
@@ -459,6 +465,10 @@ def _row(
     drop = _names(table, "drop", where, 0, None)
     target = _names(table, "target", where, 0, 4)
     _apart(where, fixed, drop, target)
+    most_items = _most_items(table, where)
+    for name in most_items:
+        if name in fixed or name in drop:
+            raise _Refused(f"{where}.most_items", f"{name} is fixed or dropped")
     seen = _flag(table, "seen_by_others", where)
     cap = _whole(table, "output_cap", where, _LEAST_OUTPUT_CAP, limits.output_cap_chars)
     return MappedRow(
@@ -471,8 +481,23 @@ def _row(
         drop=drop,
         output_cap=limits.output_cap_chars if cap is None else cap,
         target=target,
+        most_items=most_items,
         undo=_undo_of(table, cast(ActionClass, action_class), where),
     )
+
+
+def _most_items(table: dict[str, Any], where: str) -> dict[str, int]:
+    # A bound on a list argument, so that what one call makes is never more
+    # than its undo can take back in one call. The approval keeps the
+    # server's own bound where it is lower.
+    given = _table(table.get("most_items", {}), f"{where}.most_items")
+    for name, value in given.items():
+        if not name or type(value) is not int or not 1 <= value <= _MOST_ITEMS:
+            raise _Refused(
+                f"{where}.most_items.{name}",
+                f"must be a whole number from 1 to {_MOST_ITEMS}",
+            )
+    return cast(dict[str, int], given)
 
 
 def _server_tool(table: dict[str, Any], name: str, where: str) -> str:
@@ -530,13 +555,30 @@ def _undo(table: dict[str, Any], where: str) -> UndoRule:
     for name, pointer in from_result.items():
         if not _is_pointer(pointer):
             raise _Refused(f"{where}.from_result.{name}", "must be a JSON Pointer")
-    named = [*fixed, *from_arguments, *from_result]
+    items = _pointer_pairs(table, f"{where}.from_result_items")
+    named = [*fixed, *from_arguments, *from_result, *items]
     if len(set(named)) != len(named):
         raise _Refused(where, "an argument is given two ways")
     note = table.get("note")
     if note is not None and not (isinstance(note, str) and 1 <= len(note) <= 200):
         raise _Refused(f"{where}.note", "must be a text of 1 to 200 characters")
-    return UndoRule(cast(str, tool), fixed, from_arguments, from_result, note)
+    return UndoRule(cast(str, tool), fixed, from_arguments, from_result, items, note)
+
+
+def _pointer_pairs(table: dict[str, Any], where: str) -> dict[str, tuple[str, str]]:
+    # Each name maps to two pointers: the list's, and each item's value's.
+    given = _table(table.get("from_result_items", {}), where)
+    pairs: dict[str, tuple[str, str]] = {}
+    for name, value in given.items():
+        both = cast(list[object], value) if isinstance(value, list) else []
+        if not (
+            name
+            and len(both) == 2
+            and all(isinstance(each, str) and _is_pointer(each) for each in both)
+        ):
+            raise _Refused(f"{where}.{name}", "must be two JSON Pointers")
+        pairs[name] = (cast(str, both[0]), cast(str, both[1]))
+    return pairs
 
 
 def _is_pointer(pointer: str) -> bool:

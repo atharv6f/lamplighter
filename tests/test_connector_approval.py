@@ -619,3 +619,77 @@ def test_a_rule_over_all_the_arguments_of_a_whole_tool_is_read(
     found = approved(mapping(tmp_path), {**TOOLS, "list_notes": tool})
     assert isinstance(found, ConnectorServer), found
     assert found.rows[0].arguments_schema["anyOf"] == tool["inputSchema"]["anyOf"]
+
+
+def test_an_undo_s_gathered_list_gives_its_argument(tmp_path: Path) -> None:
+    text = HTTP_FILE.replace(
+        'from_result = { id = "/id" }',
+        'from_result_items = { ids = ["/notes", "/id"] }',
+    )
+    many = {
+        "type": "object",
+        "properties": {"ids": {"type": "array", "items": {"type": "string"}}},
+        "required": ["ids"],
+    }
+    tools = {**TOOLS, "delete_note": {**DELETE_NOTE, "inputSchema": many}}
+    assert isinstance(approved(mapping(tmp_path, text), tools), ConnectorServer)
+    assert approved(mapping(tmp_path, text), TOOLS) == (
+        "connectors/notes.toml: tool add_note.undo: ids is not an argument of"
+        " delete_note."
+    )
+
+
+@pytest.mark.parametrize(("own", "kept"), [(None, 3), (50, 3), (2, 2)])
+def test_a_file_s_bound_on_a_list_holds_unless_the_server_s_is_lower(
+    tmp_path: Path, own: int | None, kept: int
+) -> None:
+    tags: dict[str, Any] = {"type": "array", "items": {"type": "string"}}
+    if own is not None:
+        tags["maxItems"] = own
+    tools = {**TOOLS, "create_note": with_property(CREATE_NOTE, "tags", tags)}
+    text = HTTP_FILE.replace(
+        "output_cap = 2000", "output_cap = 2000\nmost_items = { tags = 3 }"
+    )
+    found = approved(mapping(tmp_path, text), tools)
+    assert isinstance(found, ConnectorServer), found
+    properties = found.rows[1].arguments_schema["properties"]
+    assert isinstance(properties, dict)
+    assert properties["tags"] == {**tags, "maxItems": kept}
+    # The server's own definition is left as it came.
+    assert tags.get("maxItems") == own
+
+
+@pytest.mark.parametrize("name", ["title", "no_such"])
+def test_a_bound_is_only_for_a_list_the_model_sends(tmp_path: Path, name: str) -> None:
+    text = HTTP_FILE.replace(
+        "output_cap = 2000", f"output_cap = 2000\nmost_items = {{ {name} = 3 }}"
+    )
+    assert approved(mapping(tmp_path, text), TOOLS) == (
+        f"connectors/notes.toml: tool add_note.most_items.{name}: is not a list"
+        " the model sends."
+    )
+
+
+@pytest.mark.parametrize("own", [-1, "20", True, 10.0])
+def test_a_server_s_bound_that_is_not_a_whole_number_is_refused_not_overwritten(
+    tmp_path: Path, own: object
+) -> None:
+    tags = {"type": "array", "maxItems": own}
+    tools = {**TOOLS, "create_note": with_property(CREATE_NOTE, "tags", tags)}
+    text = HTTP_FILE.replace(
+        "output_cap = 2000", "output_cap = 2000\nmost_items = { tags = 3 }"
+    )
+    assert approved(mapping(tmp_path, text), tools) == (
+        "connectors/notes.toml: tool add_note: the check cannot read"
+        " tags.maxItems as written."
+    )
+
+
+def test_a_gathered_list_must_go_to_a_list_of_the_undo_tool(tmp_path: Path) -> None:
+    text = HTTP_FILE.replace(
+        'from_result = { id = "/id" }', 'from_result_items = { id = ["/notes", "/id"] }'
+    )
+    assert approved(mapping(tmp_path, text), TOOLS) == (
+        "connectors/notes.toml: tool add_note.undo.from_result_items.id:"
+        " delete_note takes no list there."
+    )
