@@ -29,6 +29,7 @@ _PROGRAMS = {
     "lamplighter": str(LAMPLIGHTER),
 }
 _PID = re.compile(r"^\s*pid = (\d+)\s*$", re.MULTILINE)
+_RUNS = re.compile(r"^\s*runs = (\d+)\s*$", re.MULTILINE)
 _ARGUMENTS = re.compile(r"^\s*arguments = \{\n(.*?)^\s*\}", re.MULTILINE | re.DOTALL)
 _PORT = re.compile(r"^Hardware Port: (.+)\nDevice: (\S+)$", re.MULTILINE)
 _POWER = re.compile(r"^Wi-Fi Power \(\S+\): (On|Off)$", re.MULTILINE)
@@ -65,6 +66,12 @@ def pid_in(printed: str) -> int | None:
     """Give the running process's id that `launchctl print` shows, if one runs."""
     found = _PID.search(printed)
     return None if found is None else int(found.group(1))
+
+
+def runs_in(printed: str) -> int | None:
+    """Give how many times launchd has started the job, from `launchctl print`."""
+    found = _RUNS.search(printed)
+    return int(found.group(1)) if found else None
 
 
 def arguments_in(printed: str) -> list[str]:
