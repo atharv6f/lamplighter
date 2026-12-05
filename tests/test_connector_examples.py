@@ -6,6 +6,7 @@ real servers' tool and argument names.
 
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -189,6 +190,17 @@ def test_notion_s_search_takes_words_alone(tmp_path: Path) -> None:
     properties = search.arguments_schema["properties"]
     assert isinstance(properties, dict)
     assert sorted(properties) == ["query", "query_type"]
+
+
+def test_notion_makes_no_more_pages_than_its_undo_takes(tmp_path: Path) -> None:
+    tools = json.loads((FAKES / "notion" / "tools.json").read_text())
+    definitions = {tool["name"]: tool for tool in tools}
+    fitted = approved(read_example("notion", tmp_path), definitions)
+    assert isinstance(fitted, ConnectorServer), fitted
+    row = next(row for row in fitted.rows if row.model_name == "notion__create_page")
+    pages: Any = row.arguments_schema["properties"]
+    undo_takes = definitions["notion-delete-pages"]["inputSchema"]["properties"]
+    assert pages["pages"]["maxItems"] == undo_takes["page_ids"]["maxItems"] == 20
 
 
 def test_github_runs_its_four_toolsets_with_a_hash_you_fill_in(tmp_path: Path) -> None:

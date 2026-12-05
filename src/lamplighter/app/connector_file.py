@@ -87,9 +87,12 @@ _TOOL_KEYS = frozenset(
         "drop",
         "output_cap",
         "target",
+        "most_items",
         "undo",
     }
 )
+# The most items a file may let a list argument hold.
+_MOST_ITEMS = 10_000
 _UNDO_KEYS = frozenset(
     {"tool", "fixed", "from_arguments", "from_result", "from_result_items", "note"}
 )
@@ -150,6 +153,7 @@ class MappedRow:
     drop: tuple[str, ...]
     output_cap: int
     target: tuple[str, ...]
+    most_items: Mapping[str, int]
     undo: UndoRule | None
 
 
@@ -461,6 +465,10 @@ def _row(
     drop = _names(table, "drop", where, 0, None)
     target = _names(table, "target", where, 0, 4)
     _apart(where, fixed, drop, target)
+    most_items = _most_items(table, where)
+    for name in most_items:
+        if name in fixed or name in drop:
+            raise _Refused(f"{where}.most_items", f"{name} is fixed or dropped")
     seen = _flag(table, "seen_by_others", where)
     cap = _whole(table, "output_cap", where, _LEAST_OUTPUT_CAP, limits.output_cap_chars)
     return MappedRow(
@@ -473,8 +481,22 @@ def _row(
         drop=drop,
         output_cap=limits.output_cap_chars if cap is None else cap,
         target=target,
+        most_items=most_items,
         undo=_undo_of(table, cast(ActionClass, action_class), where),
     )
+
+
+def _most_items(table: dict[str, Any], where: str) -> dict[str, int]:
+    # A bound on a list argument, below the server's own, so that what one
+    # call makes is never more than its undo can take back in one call.
+    given = _table(table.get("most_items", {}), f"{where}.most_items")
+    for name, value in given.items():
+        if not name or type(value) is not int or not 1 <= value <= _MOST_ITEMS:
+            raise _Refused(
+                f"{where}.most_items.{name}",
+                f"must be a whole number from 1 to {_MOST_ITEMS}",
+            )
+    return cast(dict[str, int], given)
 
 
 def _server_tool(table: dict[str, Any], name: str, where: str) -> str:

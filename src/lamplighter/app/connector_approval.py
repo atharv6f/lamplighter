@@ -216,6 +216,7 @@ def _row(
     _check_whole_rules(schema, (*row.drop, *row.fixed), where)
     _check_fixed(row.fixed, properties, f"{where}.fixed")
     narrowed = _narrowed(schema, (*row.drop, *row.fixed))
+    _bound_lists(narrowed, row.most_items, f"{where}.most_items")
     unknown = unsupported(narrowed)
     if unknown:
         raise _Refused(where, f"the check cannot read {', '.join(unknown)}")
@@ -323,6 +324,25 @@ def _check_fixed(fixed: JsonObject, properties: Mapping[str, Any], where: str) -
             raise _Refused(f"{where}.{name}", found[0].removeprefix(f"{name}: "))
 
 
+def _bound_lists(
+    narrowed: JsonObject, most_items: Mapping[str, int], where: str
+) -> None:
+    # The file's bound holds unless the server's own is already lower.
+    properties = cast(dict[str, Any], narrowed["properties"])
+    for name, most in most_items.items():
+        inner = properties.get(name)
+        if not isinstance(inner, dict) or not _is_list(cast(JsonObject, inner)):
+            raise _Refused(f"{where}.{name}", "is not a list the model sends")
+        bounded = dict(cast(JsonObject, inner))
+        own = bounded.get("maxItems")
+        bounded["maxItems"] = min(own, most) if type(own) is int else most
+        properties[name] = bounded
+
+
+def _is_list(schema: JsonObject) -> bool:
+    return schema.get("type") == "array"
+
+
 def _narrowed(schema: JsonObject, removed: tuple[str, ...]) -> JsonObject:
     narrowed = cast(dict[str, Any], copy.deepcopy(dict(schema)))
     properties = dict(_properties(narrowed))
@@ -355,6 +375,12 @@ def _check_undo(
     for name in _required(schema):
         if name not in given:
             raise _Refused(where, f"nothing gives {undo.tool} its {name}")
+    for name in sorted(undo.from_result_items):
+        inner = properties[name]
+        if not isinstance(inner, dict) or not _is_list(cast(JsonObject, inner)):
+            raise _Refused(
+                f"{where}.from_result_items.{name}", f"{undo.tool} takes no list there"
+            )
     for name, original in undo.from_arguments.items():
         if original not in sent:
             raise _Refused(

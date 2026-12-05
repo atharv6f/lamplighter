@@ -26,6 +26,7 @@ from lamplighter.app.connector_approval import (
 )
 from lamplighter.app.connector_file import (
     FileLimits,
+    MappedRow,
     MappingFile,
     mapping_bytes,
     read_mapping,
@@ -236,9 +237,9 @@ def review_lines(
     lines += server_table_lines(text, old)
     mark = _SAME if old is not None and old.revision == live.revision else _CHANGED
     lines.append(f"{mark}It speaks MCP {escaped(live.revision)}.")
-    dropped = {row.model_name: row.drop for row in mapping.rows}
+    mapped = {row.model_name: row for row in mapping.rows}
     for row in record.rows:
-        lines += ["", *row_lines(row, dropped[row.model_name], definitions)]
+        lines += ["", *row_lines(row, mapped[row.model_name], definitions)]
     return lines
 
 
@@ -276,7 +277,7 @@ def _flatten(key: str, value: object, into: dict[str, str]) -> None:
 
 
 def row_lines(
-    row: ConnectorRow, dropped: tuple[str, ...], definitions: Mapping[str, JsonObject]
+    row: ConnectorRow, mapped: MappedRow, definitions: Mapping[str, JsonObject]
 ) -> list[str]:
     """Give the lines of one row: what the model sees, and what the server says."""
     tool = definitions[row.server_tool]
@@ -297,8 +298,12 @@ def row_lines(
     lines.append(f"  Its arguments: {_json_line(row.arguments_schema)}")
     if row.fixed:
         lines.append(f"  Fixed by your file: {_json_line(row.fixed)}")
-    if dropped:
-        lines.append(f"  Dropped by your file: {escaped(', '.join(dropped))}.")
+    if mapped.drop:
+        lines.append(f"  Dropped by your file: {escaped(', '.join(mapped.drop))}.")
+    lines += [
+        f"  Bounded by your file: {escaped(name)} holds at most {most:,} items."
+        for name, most in sorted(mapped.most_items.items())
+    ]
     lines += _undo_lines(row)
     return lines
 

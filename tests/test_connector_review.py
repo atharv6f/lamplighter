@@ -467,6 +467,23 @@ def test_an_undo_says_which_list_of_its_result_it_gathers_from(
     )
 
 
+def test_a_bound_on_a_list_is_said_as_the_file_s(tmp_path: Path) -> None:
+    review = Review(tmp_path)
+    review.answer = "no"
+    created = tool_named("create_note")
+    schema = created["inputSchema"]
+    tags = {"tags": {"type": "array"}}
+    created["inputSchema"] = {**schema, "properties": {**schema["properties"], **tags}}
+    review.server.tools[1] = created
+    review.write(
+        HTTP_FILE.replace(
+            "output_cap = 2000", "output_cap = 2000\nmost_items = { tags = 1200 }"
+        )
+    )
+    review.run()
+    assert "  Bounded by your file: tags holds at most 1,200 items." in review.said
+
+
 def test_a_yes_with_spaces_around_it_is_a_yes(tmp_path: Path) -> None:
     review = Review(tmp_path)
     review.answer = "  yes\n"

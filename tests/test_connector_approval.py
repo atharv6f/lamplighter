@@ -637,3 +637,49 @@ def test_an_undo_s_gathered_list_gives_its_argument(tmp_path: Path) -> None:
         "connectors/notes.toml: tool add_note.undo: ids is not an argument of"
         " delete_note."
     )
+
+
+@pytest.mark.parametrize(("own", "kept"), [(None, 3), (50, 3), (2, 2)])
+def test_a_file_s_bound_on_a_list_holds_unless_the_server_s_is_lower(
+    tmp_path: Path, own: int | None, kept: int
+) -> None:
+    tags: dict[str, Any] = {"type": "array", "items": {"type": "string"}}
+    if own is not None:
+        tags["maxItems"] = own
+    tools = {**TOOLS, "create_note": with_property(CREATE_NOTE, "tags", tags)}
+    text = HTTP_FILE.replace(
+        "output_cap = 2000", "output_cap = 2000\nmost_items = { tags = 3 }"
+    )
+    found = approved(mapping(tmp_path, text), tools)
+    assert isinstance(found, ConnectorServer), found
+    properties = found.rows[1].arguments_schema["properties"]
+    assert isinstance(properties, dict)
+    assert properties["tags"] == {**tags, "maxItems": kept}
+    # The server's own definition is left as it came.
+    assert tags.get("maxItems") == own
+
+
+@pytest.mark.parametrize("name", ["title", "share_with", "no_such"])
+def test_a_bound_is_only_for_a_list_the_model_sends(tmp_path: Path, name: str) -> None:
+    text = HTTP_FILE.replace(
+        "output_cap = 2000", f"output_cap = 2000\nmost_items = {{ {name} = 3 }}"
+    )
+    found = read_mapping("notes", text.encode(), limits(tmp_path))
+    if isinstance(found, str):
+        # A dropped name is refused by the reader already.
+        assert name == "share_with"
+        return
+    assert approved(found, TOOLS) == (
+        f"connectors/notes.toml: tool add_note.most_items.{name}: is not a list"
+        " the model sends."
+    )
+
+
+def test_a_gathered_list_must_go_to_a_list_of_the_undo_tool(tmp_path: Path) -> None:
+    text = HTTP_FILE.replace(
+        'from_result = { id = "/id" }', 'from_result_items = { id = ["/notes", "/id"] }'
+    )
+    assert approved(mapping(tmp_path, text), TOOLS) == (
+        "connectors/notes.toml: tool add_note.undo.from_result_items.id:"
+        " delete_note takes no list there."
+    )
