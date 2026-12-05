@@ -496,7 +496,7 @@ def calls_wrong(
     one call.
     """
     wrong: list[str] = []
-    calls = _whole_calls(events)
+    calls = whole_calls(events)
     intents = Tally(
         str(e.payload["call_id"]) for e in events if e.type == "tool_intent"
     )
@@ -532,7 +532,7 @@ def calls_wrong(
     return wrong
 
 
-def _whole_calls(events: Sequence[Event]) -> dict[str, tuple[str, str]]:
+def whole_calls(events: Sequence[Event]) -> dict[str, tuple[str, str]]:
     """Give each call of a whole reply, by id, with its name and arguments."""
     calls: dict[str, tuple[str, str]] = {}
     for event in events:
@@ -696,7 +696,7 @@ def changes_wrong(
     `changed` holds each change the world saw, as its tool and arguments.
     """
     rows = _model_rows(rows)
-    calls = _whole_calls(events)
+    calls = whole_calls(events)
     intents = _intents_of(events)
     results = _results_of(events)
     return ledger_wrong(events, rows) + _world_wrong(
