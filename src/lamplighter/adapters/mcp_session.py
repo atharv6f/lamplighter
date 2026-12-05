@@ -8,6 +8,7 @@ from lamplighter.adapters.mcp_http import HttpTransport
 from lamplighter.adapters.mcp_stdio import StdioTransport
 from lamplighter.adapters.mcp_wire import (
     LEGACY,
+    LEGACY_VERSIONS,
     META_CAPABILITIES,
     META_VERSION,
     MODERN,
@@ -192,17 +193,19 @@ class McpSession:
         got = exchange.result()
         if isinstance(got, SessionFailure):
             return got
-        if got.get("protocolVersion") != LEGACY:
+        offered = got.get("protocolVersion")
+        if offered not in LEGACY_VERSIONS:
             return SessionFailure(
                 "protocol_error",
                 f"The {self._name} server offered another version of MCP"
-                f" than {LEGACY}.",
+                f" than {' or '.join(LEGACY_VERSIONS)}.",
             )
-        self._transport.serve_legacy_requests()
+        version = cast(str, offered)
+        self._transport.serve_legacy_requests(version)
         said = await self._transport.notify(
-            notification("notifications/initialized", {}), LEGACY
+            notification("notifications/initialized", {}), version
         )
-        return LEGACY if said is None else said
+        return version if said is None else said
 
     async def _all_tools(self) -> list[dict[str, Any]] | SessionFailure:
         tools: list[dict[str, Any]] = []
@@ -302,19 +305,19 @@ def _asks_input(result: dict[str, Any]) -> bool:
 
 def _offered(versions: object, name: str) -> str | SessionFailure | None:
     # What a server's list of versions means: the modern revision when it
-    # holds it, a legacy server when it holds the legacy one, and otherwise
+    # holds it, a legacy server when it holds a legacy one, and otherwise
     # a server this client cannot speak to.
     if not isinstance(versions, list):
         return None
     listed = [each for each in cast(list[object], versions) if isinstance(each, str)]
     if MODERN in listed:
         return MODERN
-    if LEGACY in listed:
+    if any(each in LEGACY_VERSIONS for each in listed):
         return None
     return SessionFailure(
         "protocol_error",
         f"The {name} server speaks MCP {', '.join(listed) or 'of no version'},"
-        f" and Lamplighter speaks {MODERN} and {LEGACY}.",
+        f" and Lamplighter speaks {', '.join((MODERN, *LEGACY_VERSIONS))}.",
     )
 
 

@@ -20,6 +20,8 @@ from lamplighter.adapters.mcp_wire import (
 from lamplighter.ports import Secret
 
 URL = "https://mcp.made-up.test/mcp"
+# An older legacy version a server may answer the handshake with.
+OLDER = "2025-06-18"
 TOKEN = "made-up-token-4f1c"
 TOOLS = [
     {
@@ -44,9 +46,12 @@ type Handler = Callable[[httpx.Request], Coroutine[Any, Any, httpx.Response]]
 class MadeUpServer:
     """A made-up MCP server of one revision, and every request it was sent."""
 
-    def __init__(self, revision: str, session_id: str | None = None) -> None:
+    def __init__(
+        self, revision: str, session_id: str | None = None, offered: str = LEGACY
+    ) -> None:
         self.revision = revision
         self.session_id = session_id
+        self.offered = offered
         self.seen: list[httpx.Request] = []
         self.bodies: list[dict[str, Any]] = []
 
@@ -72,7 +77,7 @@ class MadeUpServer:
             return replied(message_id, found)
         if method == "initialize":
             offered: dict[str, Any] = {
-                "protocolVersion": LEGACY,
+                "protocolVersion": self.offered,
                 "capabilities": {"tools": {}},
             }
             headers = {"Mcp-Session-Id": self.session_id} if self.session_id else {}
@@ -192,12 +197,15 @@ def test_a_modern_server_is_found_listed_and_called_with_its_headers() -> None:
     assert server.headers_of("server/discover")[0]["Mcp-Method"] == "server/discover"
 
 
-def test_a_legacy_server_gets_its_session_id_and_version_after_the_handshake() -> None:
-    server = MadeUpServer("legacy", session_id="made-up-session-7")
+@pytest.mark.parametrize("version", [LEGACY, OLDER])
+def test_a_legacy_server_gets_its_session_id_and_version_after_the_handshake(
+    version: str,
+) -> None:
+    server = MadeUpServer("legacy", session_id="made-up-session-7", offered=version)
 
     async def scenario() -> None:
         session = await opened(server)
-        assert session.revision == LEGACY
+        assert session.revision == version
         assert isinstance(await session.call_tool("echo", {}, 5), dict)
         await session.close()
 
@@ -213,7 +221,7 @@ def test_a_legacy_server_gets_its_session_id_and_version_after_the_handshake() -
     assert "Mcp-Session-Id" not in initialize
     for later in ("notifications/initialized", "tools/call"):
         (headers,) = server.headers_of(later)
-        assert headers["MCP-Protocol-Version"] == LEGACY
+        assert headers["MCP-Protocol-Version"] == version
         assert headers["Mcp-Session-Id"] == "made-up-session-7"
         assert "Mcp-Method" not in headers
     deleted = [sent for sent in server.seen if sent.method == "DELETE"]
@@ -489,11 +497,12 @@ def test_a_stream_that_ends_with_no_reply_is_a_bad_reply() -> None:
     assert isinstance(got, SessionFailure) and got.kind == "bad_reply"
 
 
-@pytest.mark.parametrize("revision", [MODERN, LEGACY])
+@pytest.mark.parametrize("revision", [MODERN, LEGACY, OLDER])
 def test_a_server_s_request_is_answered_only_in_the_legacy_revision(
     revision: str,
 ) -> None:
     posted: list[dict[str, Any]] = []
+    versions: list[str | None] = []
     ping: dict[str, Any] = {"jsonrpc": "2.0", "id": "s1", "method": "ping"}
     sampling: dict[str, Any] = {
         "jsonrpc": "2.0",
@@ -506,13 +515,14 @@ def test_a_server_s_request_is_answered_only_in_the_legacy_revision(
         body = json.loads(sent.content)
         if body.get("id") != 1:
             posted.append(body)
+            versions.append(sent.headers.get("MCP-Protocol-Version"))
             return httpx.Response(202)
         return events(event(ping), event(sampling), event(reply))
 
     async def scenario() -> tuple[HttpTransport, Any]:
         transport = HttpTransport(URL, httpx.MockTransport(handler))
-        if revision == LEGACY:
-            transport.serve_legacy_requests()
+        if revision != MODERN:
+            transport.serve_legacy_requests(revision)
         return transport, await transport.request(call(), revision)
 
     transport, got = run(scenario)
@@ -522,22 +532,26 @@ def test_a_server_s_request_is_answered_only_in_the_legacy_revision(
         return
     assert posted[0] == {"jsonrpc": "2.0", "id": "s1", "result": {}}
     assert posted[1]["id"] == "s2" and posted[1]["error"]["code"] == -32601
+    # Each answer carries the version the handshake settled on.
+    assert versions == [revision, revision]
 
 
 # Cancels.
 
 
-@pytest.mark.parametrize("revision", [MODERN, LEGACY])
+@pytest.mark.parametrize("revision", [MODERN, LEGACY, OLDER])
 def test_a_deadline_closes_the_stream_and_in_legacy_posts_the_cancel(
     revision: str,
 ) -> None:
     closed = asyncio.Event()
     posted: list[dict[str, Any]] = []
+    versions: list[str | None] = []
 
     async def handler(sent: httpx.Request) -> httpx.Response:
         body = json.loads(sent.content)
         if "id" not in body:
             posted.append(body)
+            versions.append(sent.headers.get("MCP-Protocol-Version"))
             return httpx.Response(202)
         return events(b": working\n\n", end=closed)
 
@@ -556,6 +570,7 @@ def test_a_deadline_closes_the_stream_and_in_legacy_posts_the_cancel(
         (cancel,) = posted
         assert cancel["method"] == "notifications/cancelled"
         assert cancel["params"]["requestId"] == 5
+        assert versions == [revision]
 
 
 # The bearer.

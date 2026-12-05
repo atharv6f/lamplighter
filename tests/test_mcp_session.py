@@ -25,6 +25,8 @@ from lamplighter.adapters.mcp_wire import (
 from tests.fake_clock import FakeClock
 
 SERVER = Path(__file__).with_name("mcp_test_server.py")
+# An older legacy version a server may answer the handshake with.
+OLDER = "2025-06-18"
 NAMES = [f"tool_{place}" for place in range(5)]
 
 
@@ -282,6 +284,47 @@ def test_a_cancel_during_the_legacy_handshake_closes_the_session(
     assert "notifications/cancelled" not in served.methods()
     (started,) = served.starts()
     assert not _alive(started["started"])
+
+
+def test_a_legacy_server_that_offers_the_older_legacy_version_is_spoken_in_it(
+    tmp_path: Path,
+) -> None:
+    served = serving(tmp_path, "--offer-version", OLDER, revision="legacy")
+
+    async def scenario() -> tuple[str | None, str]:
+        session = await served.opened()
+        tools = await session.list_tools(5)
+        assert isinstance(tools, list) and [tool["name"] for tool in tools] == NAMES
+        echoed = text_of(await session.call_tool("echo", {"x": 1}, 5))
+        await session.close()
+        return session.revision, echoed
+
+    assert run(scenario) == (OLDER, '{"x": 1}')
+    initialize = next(
+        each for each in served.read() if each.get("method") == "initialize"
+    )
+    # The client asks for its newest legacy version, and goes on in the one given.
+    assert initialize["params"]["protocolVersion"] == LEGACY
+
+
+def test_an_unsupported_version_error_that_names_only_the_older_one_falls_back(
+    tmp_path: Path,
+) -> None:
+    served = serving(
+        tmp_path,
+        "--unsupported",
+        f"{OLDER},2027-01-01",
+        "--offer-version",
+        OLDER,
+        revision="legacy",
+    )
+
+    async def scenario() -> str | None:
+        session = await served.opened()
+        await session.close()
+        return session.revision
+
+    assert run(scenario) == OLDER
 
 
 def test_a_legacy_server_that_offers_another_version_ends_the_session(

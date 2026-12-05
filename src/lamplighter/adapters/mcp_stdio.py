@@ -103,12 +103,15 @@ class StdioTransport:
         """The failure that ended the transport, or None while it lives."""
         return self._failure
 
-    def serve_legacy_requests(self) -> None:
+    def serve_legacy_requests(self, version: str) -> None:
         """Answer the server's own requests from now on, as a legacy server sends them.
 
         A modern server never sends one, and a client of the modern revision
         must not write a reply, so until this is called they are dropped.
+        `version` is the one the handshake settled on, which stdio carries
+        in no header and so does not use.
         """
+        del version
         self._serves_requests = True
 
     async def request(
