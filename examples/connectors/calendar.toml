@@ -5,9 +5,18 @@ v = 1
 
 [server]
 transport = "http"
-# The address for a client that cannot show a form: it leaves out every
-# tool that would need one, `delete_event` among them.
+# The address that leaves out every tool that always asks you first,
+# `delete_event` among them. Another call may still ask: see the confirm
+# table below.
 url = "https://calendarmcp.googleapis.com/mcp/v1self"
+
+# Google's server may ask you to confirm a call, a read of your mail
+# among them. Lamplighter puts its question to you, and your yes answers
+# "allow once"; a no sends nothing. Without this table the server refuses
+# such a call.
+[server.confirm]
+field = "approval_choice"
+yes = "ALLOW_ONCE"
 
 [server.sign_in]
 kind = "oauth"

@@ -17,7 +17,13 @@ from lamplighter.app.connector_file import (
     MappingFile,
     read_mapping,
 )
-from lamplighter.ports import ConnectorServer, OAuthSignIn, StaticSignIn, StdioServer
+from lamplighter.ports import (
+    ConfirmRule,
+    ConnectorServer,
+    OAuthSignIn,
+    StaticSignIn,
+    StdioServer,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 EXAMPLES = ROOT / "examples" / "connectors"
@@ -231,6 +237,20 @@ def test_the_google_files_ask_for_a_refresh_token(tmp_path: Path) -> None:
             "access_type": "offline",
             "prompt": "consent",
         }
+
+
+def test_only_the_google_files_let_their_server_ask_you(tmp_path: Path) -> None:
+    # Your yes answers "allow once", never an answer that would stand for
+    # later calls.
+    confirms = {server: read_example(server, tmp_path).confirm for server in ROWS}
+    google = ConfirmRule(field="approval_choice", yes="ALLOW_ONCE")
+    assert confirms == {
+        "calendar": google,
+        "gmail": google,
+        "github": None,
+        "notion": None,
+        "slack": None,
+    }
 
 
 def test_each_compensable_example_row_names_what_its_undo_needs(
