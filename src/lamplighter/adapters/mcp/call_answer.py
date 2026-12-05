@@ -114,6 +114,15 @@ def sign_in_missing(server: str) -> Failure:
     )
 
 
+def cannot_answer(server: str) -> Failure:
+    """Give the failure of a call whose server asked, before running it, for input.
+
+    It is input your yes cannot give. Nothing ran, so its effect is "none"
+    whatever the row's class.
+    """
+    return Failure("needs_user", "none", _asked_for_input(server), SOURCE)
+
+
 def unsent(server: str, got: SessionFailure) -> Failure:
     """Give the failure of a call that was never sent, as opening its session failed.
 
