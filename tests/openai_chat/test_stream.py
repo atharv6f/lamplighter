@@ -219,23 +219,38 @@ def test_a_marker_split_across_pieces_is_still_found(dialect: Dialect) -> None:
     assert end.failure.detail == {"model_output": "call_markup"}
 
 
-def test_the_same_text_with_no_tools_offered_is_a_whole_reply(
-    dialect: Dialect,
+@pytest.mark.parametrize(
+    "text",
+    [
+        "In this format a call opens with <tool_call>.",
+        'Summary. <tool_call>{"name": "read_file"}</tool_call>',
+    ],
+)
+def test_markup_inside_a_line_with_no_tools_offered_is_a_whole_reply(
+    dialect: Dialect, text: str
 ) -> None:
-    text = "In this format a call opens with <tool_call>."
     events = play(dialect, stream_of(chunk({"content": text}), ended()), ask(False))
     assert isinstance(last(events), StopEvent)
     assert fold_reply(events).message.parts == (TextPart(text=text),)
 
 
-def test_the_same_text_where_no_call_is_allowed_is_a_whole_reply(
-    dialect: Dialect,
+# Made-up replies to a request that offered no tools, each of which carries
+# the work on with a call written as the template lays one out.
+WRITTEN_CALLS = (
+    "<tool_call>\n<function=read_file>\n</function>\n</tool_call>",
+    "The totals are in.\n\n<tool_call>\n<function=shell>\n</function>\n</tool_call>",
+    "Next:\n  <function=read_file>\n</function>",
+)
+
+
+@pytest.mark.parametrize("text", WRITTEN_CALLS)
+def test_a_call_written_from_the_start_of_a_line_with_no_tools_failed(
+    dialect: Dialect, text: str
 ) -> None:
-    text = 'Summary. <tool_call>{"name": "read_file"}</tool_call>'
-    request = dataclasses.replace(ask(), calls_allowed=False)
-    events = play(dialect, stream_of(chunk({"content": text}), ended()), request)
-    assert isinstance(last(events), StopEvent)
-    assert fold_reply(events).message.parts == (TextPart(text=text),)
+    events = play(dialect, stream_of(chunk({"content": text}), ended()), ask(False))
+    end = last(events)
+    assert isinstance(end, ErrorEvent)
+    assert end.failure.detail == {"model_output": "call_markup"}
 
 
 def test_markup_in_reasoning_is_not_a_fault(dialect: Dialect) -> None:

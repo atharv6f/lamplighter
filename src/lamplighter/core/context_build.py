@@ -53,6 +53,7 @@ from lamplighter.core.token_estimate import (
 from lamplighter.core.tool_step import SAVED_TEXT
 from lamplighter.core.undo_note import undone_note
 from lamplighter.core.user_message import is_outside, shown_text
+from lamplighter.core.work_log import work_log
 from lamplighter.ports import (
     RUN_END,
     RUN_STARTED,
@@ -232,35 +233,38 @@ def summary_request(
 ) -> Built | Failure:
     """Give the request for a summary of the history below `cut`, shown by `rules`.
 
-    The line that asks for at most `summary_words` words, then
-    `SUMMARY_INSTRUCTION`, end it: two more texts of the last message when
-    that is on the user side, and one more user message after a reply.
+    The history is shortened by the same rules as the step's request, with
+    no reply keeping its reasoning, then written out as one log in a
+    single user message, under the summarizer's own system text and with
+    no tools. The line that asks for at most
+    `summary_words` words, then `SUMMARY_INSTRUCTION`, follow the log in
+    that message. Its size is counted as it is sent.
     """
     below = [event for event in events if event.seq < cut]
     under = built_under(front, context, limit)
-    extends_after = _extends_after(events, under, rules)
-    if rules != rules_in_force(events):
-        # A shorter form changes the history the replies below the cut
-        # answered, so none of them keeps its reasoning.
-        extends_after = max(extends_after, cut)
-    walk = _Walk(below, events, front, context, limit, rules, extends_after)
+    # The log leaves reasoning out, so the walk keeps none either, and what
+    # it measures as it shortens the history is what the log will hold.
+    walk = _Walk(below, events, front, context, limit, rules, extends_after=cut)
     failed = walk.run()
     if failed is not None:
         return failed
-    messages = walk.messages
     words = summary_words(front, context, limit)
-    asked = (
-        TextPart(harness_texts.summary_length(words)),
-        TextPart(harness_texts.SUMMARY_INSTRUCTION),
+    log = f"{harness_texts.WORK_LOG_LINE}\n\n{work_log(walk.messages)}"
+    asked = Message(
+        "user",
+        (
+            TextPart(log),
+            TextPart(harness_texts.summary_length(words)),
+            TextPart(harness_texts.SUMMARY_INSTRUCTION),
+        ),
     )
-    if messages and messages[-1].role == "user":
-        last = messages[-1]
-        messages[-1] = Message("user", (*last.parts, *asked))
-    else:
-        messages.append(Message("user", asked))
+    summarizer = Front(tools=(), system=(harness_texts.SUMMARIZER_SYSTEM,))
     # The anchor is read from the whole log, as for the step's request. A
     # summary request extends no request, so only the session's rate is read.
-    return _built(events, front, under, context, model, walk, tuple(messages), None)
+    built = _built(events, summarizer, under, context, model, walk, (asked,), None)
+    # No later request starts as this one does, so marking it for the cache
+    # would only pay the higher price of a cache write.
+    return replace(built, cache_hints=())
 
 
 def _extends_after(events: Sequence[Event], under: str, rules: HistoryRules) -> int:

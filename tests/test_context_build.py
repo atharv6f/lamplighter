@@ -46,6 +46,7 @@ from lamplighter.ports import (
     output_id,
 )
 from tests.run_history import CONTEXT, SPEC, History, call
+from tests.summary_log import log_lines
 
 MODEL = SPEC.models[0]
 # A limit no session here comes near, so nothing is cut.
@@ -225,6 +226,24 @@ def summary_asked(limit: int) -> tuple[TextPart, TextPart]:
         TextPart(harness_texts.summary_length(words)),
         TextPart(harness_texts.SUMMARY_INSTRUCTION),
     )
+
+
+def logged(built: Built) -> str:
+    """Give the log a summary request shows its history as."""
+    (asked,) = built.messages
+    log = asked.parts[0]
+    assert isinstance(log, TextPart)
+    return log.text
+
+
+def blocks_of(built: Built) -> list[dict[str, Any]]:
+    """Give the lines of a summary request's log, read."""
+    return log_lines(built.messages)
+
+
+# The arguments of the made-up `call`, and the two sides a text comes from.
+WAIT = {"seconds": 1}
+ROLES = ("user", "assistant")
 
 
 def built_of(history: History, limit: int = LIMIT) -> Built:
@@ -447,7 +466,7 @@ def test_under_a_summary_only_the_open_runs_replies_keep_their_reasoning() -> No
     assert thoughts_of(built_of(history)) == ["Second run."]
 
 
-def test_a_shorter_summary_form_sends_no_reasoning() -> None:
+def test_no_summary_form_sends_reasoning() -> None:
     history = History().start("Look.")
     made = call("call_a")
     signed_step(history, THOUGHT, TextPart("First."), made)
@@ -463,9 +482,10 @@ def test_a_shorter_summary_form_sends_no_reasoning() -> None:
         summary_request(history.events, FRONT, CONTEXT, MODEL, LIMIT, rules, cut)
         for rules in (plain, shorter)
     ]
-    assert not isinstance(asked[0], Failure) and not isinstance(asked[1], Failure)
-    assert thoughts_of(asked[0]) == ["First.", "Second."]
-    assert thoughts_of(asked[1]) == []
+    for built in asked:
+        assert not isinstance(built, Failure)
+        assert "First." in logged(built) and "Second." in logged(built)
+        assert THOUGHT.text not in logged(built)
 
 
 def test_a_result_over_its_share_of_the_room_is_cut_with_the_saved_note() -> None:
@@ -528,7 +548,7 @@ def summary_rules(history: History, **more: Any) -> HistoryRules:
     return dataclasses.replace(rules_in_force(history.events), **more)
 
 
-def test_the_summary_request_ends_with_the_instruction_on_the_user_side() -> None:
+def test_the_summary_request_is_one_message_under_the_summarizer_text() -> None:
     history = History().start("Look.")
     made = call("call_a")
     history.request()
@@ -540,13 +560,32 @@ def test_the_summary_request_ends_with_the_instruction_on_the_user_side() -> Non
         history.events, FRONT, CONTEXT, MODEL, LIMIT, summary_rules(history), cut
     )
     assert not isinstance(asked, Failure)
-    last = asked.messages[-1]
-    assert last.role == "user"
-    assert last.parts[-1] == TextPart(harness_texts.SUMMARY_INSTRUCTION)
-    assert isinstance(last.parts[0], ToolResultPart)
+    assert asked.front == Front(tools=(), system=(harness_texts.SUMMARIZER_SYSTEM,))
+    (only,) = asked.messages
+    assert only.role == "user" and only.parts[1:] == summary_asked(LIMIT)
+    blocks = blocks_of(asked)
+    assert blocks[0] == {"from": "user", "text": "Look."}
+    assert blocks[1] == {"from": "assistant", "call": "wait", "arguments": WAIT}
+    assert blocks[2].keys() == {"from", "result"} and blocks[2]["from"] == "wait"
+    assert len(blocks) == 3
+    # Its size is that of what is sent: the summarizer's front and the message.
+    sent = front_bytes((), (harness_texts.SUMMARIZER_SYSTEM,))
+    assert asked.size_bytes == sent + messages_bytes(asked.messages)
 
 
-def test_after_a_reply_the_instruction_is_a_user_message_of_its_own() -> None:
+def test_a_summary_request_asks_for_no_cache() -> None:
+    history = History().start("Look.")
+    history.request()
+    cut = history.reply(TextPart("Done.")).seq
+    hinted = dataclasses.replace(
+        MODEL, profile=dataclasses.replace(MODEL.profile, cache_hints=4)
+    )
+    rules = summary_rules(history)
+    asked = summary_request(history.events, FRONT, CONTEXT, hinted, LIMIT, rules, cut)
+    assert not isinstance(asked, Failure) and asked.cache_hints == ()
+
+
+def test_a_summary_request_logs_a_reply_before_its_cut() -> None:
     history = History().start("Look.")
     history.request()
     history.reply(TextPart("Done."))
@@ -557,8 +596,8 @@ def test_after_a_reply_the_instruction_is_a_user_message_of_its_own() -> None:
         history.events, FRONT, CONTEXT, MODEL, LIMIT, summary_rules(history), cut
     )
     assert not isinstance(asked, Failure)
-    assert asked.messages[-2].role == "assistant"
-    assert asked.messages[-1] == Message("user", summary_asked(LIMIT))
+    assert {"from": "assistant", "text": "Done."} in blocks_of(asked)
+    assert "Again." not in logged(asked)
 
 
 def test_the_shorter_form_stubs_every_result_and_cuts_your_messages() -> None:
@@ -573,13 +612,20 @@ def test_the_shorter_form_stubs_every_result_and_cuts_your_messages() -> None:
     )
     asked = summary_request(history.events, FRONT, CONTEXT, MODEL, 10_000, rules, cut)
     assert not isinstance(asked, Failure)
-    assert results_of(asked) == [
-        harness_texts.stub("wait", 5, blob_id("short")),
-        harness_texts.stub("load_skill", 4, blob_id("tiny")),
+    blocks = blocks_of(asked)
+    results = [block for block in blocks if block["from"] not in ROLES]
+    # The wait was interrupted, so its result is an error.
+    assert results == [
+        {"from": "wait", "error": harness_texts.stub("wait", 5, blob_id("short"))},
+        {
+            "from": "load_skill",
+            "result": harness_texts.stub("load_skill", 4, blob_id("tiny")),
+        },
     ]
-    yours = texts_of(asked)[0]
-    assert yours.startswith("w") and len(yours) < 20_000
-    assert blob_id("w" * 20_000) in yours
+    # Your message is cut, with the note that names where it was saved.
+    assert blocks[0]["from"] == "user" and blocks[0]["text"].startswith("w")
+    assert "w" * 20_000 not in logged(asked)
+    assert blob_id("w" * 20_000) in logged(asked)
 
 
 def test_the_shortest_form_leaves_out_the_history_below_its_start() -> None:
@@ -593,11 +639,16 @@ def test_the_shortest_form_leaves_out_the_history_below_its_start() -> None:
     rules = summary_rules(history, start=first.seq)
     asked = summary_request(history.events, FRONT, CONTEXT, MODEL, LIMIT, rules, cut)
     assert not isinstance(asked, Failure)
-    assert asked.messages[0] == Message("assistant", (made,))
+    assert blocks_of(asked)[0] == {
+        "from": "assistant",
+        "call": "wait",
+        "arguments": WAIT,
+    }
+    assert "Look." not in logged(asked)
     rules = summary_rules(history, start=cut)
     asked = summary_request(history.events, FRONT, CONTEXT, MODEL, LIMIT, rules, cut)
     assert not isinstance(asked, Failure)
-    assert asked.messages == (Message("user", summary_asked(LIMIT)),)
+    assert blocks_of(asked) == []
 
 
 def test_a_summary_request_reads_the_newest_count_of_either_kind_as_a_rate() -> None:

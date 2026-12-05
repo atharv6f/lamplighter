@@ -45,10 +45,7 @@ def prompt(model: str, request: ModelRequest) -> dict[str, JsonValue]:
     for message in request.messages:
         messages += _messages(message)
     body: dict[str, JsonValue] = {"model": model, "messages": messages}
-    # llama.cpp still shows the tools and their call format to the model when
-    # told `"tool_choice": "none"`, and only stops reading calls, so a model
-    # may still write a call as text. A request with no tools shows neither.
-    if request.tools and request.calls_allowed:
+    if request.tools:
         body["tools"] = [
             {
                 "type": "function",
@@ -60,6 +57,11 @@ def prompt(model: str, request: ModelRequest) -> dict[str, JsonValue]:
             }
             for tool in request.tools
         ]
+    if not request.reasoning_allowed:
+        # The chat template reads this per request; Qwen's then writes an
+        # empty thinking block and the reply starts with its text. A
+        # template that has no such switch leaves it unread.
+        body["chat_template_kwargs"] = {"enable_thinking": False}
     return body
 
 

@@ -204,6 +204,24 @@ def test_the_last_reply_s_output_fault_is_kept() -> None:
     assert summary is not None and summary.output_fault is None
 
 
+def test_a_summary_s_output_fault_is_kept_and_a_later_step_clears_it() -> None:
+    history = History().start()
+    asked(history, "local")
+    cut = history.reply(TextPart(text="Looked.")).seq
+    history.summarized(cut, error=markup_failure())
+    history.end("failed", "compaction_failed")
+    summary = run_summary(history.events)
+    assert summary is not None and summary.output_fault == "call_markup"
+    history = History().start()
+    asked(history, "local")
+    cut = history.reply(error=markup_failure()).seq
+    history.summarized(cut)
+    asked(history, "local")
+    history.reply(TextPart(text="Done."))
+    summary = run_summary(history.events)
+    assert summary is not None and summary.output_fault is None
+
+
 def test_a_reply_with_no_price_leaves_the_cost_unknown_but_not_the_least() -> None:
     # A call that failed before it was billed has no price. The run's cost is
     # then not known, but what its other replies cost was still spent, and

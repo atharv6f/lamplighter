@@ -1,6 +1,7 @@
 """The plan of the context step: each row, with a session built by hand for each."""
 
 import dataclasses
+from typing import Any
 
 from lamplighter.core import harness_texts
 from lamplighter.core.context_build import (
@@ -20,6 +21,7 @@ from lamplighter.core.context_plan import (
 from lamplighter.core.prompt_front import Front
 from lamplighter.ports import Failure, ReasoningPart, TextPart, ToolResultPart, ToolSpec
 from tests.run_history import CONTEXT, SPEC, History, call
+from tests.summary_log import log_lines, texts_from
 
 FRONT = Front(
     (ToolSpec("wait", "Wait a while.", {"type": "object"}),),
@@ -50,12 +52,17 @@ def answered(history: History, text: str = "Done.") -> int:
     return history.reply(TextPart(text)).seq
 
 
+def log_of(plan: object) -> list[dict[str, Any]]:
+    """Give the lines of the log a compaction's request shows the history as."""
+    assert isinstance(plan, Compact), plan
+    return log_lines(plan.request.messages)
+
+
 def results(plan: object) -> list[str]:
-    assert isinstance(plan, Send | Trim | Compact), plan
-    built = plan.request if isinstance(plan, Compact) else plan.built
+    assert isinstance(plan, Send | Trim), plan
     return [
         part.text
-        for message in built.messages
+        for message in plan.built.messages
         for part in message.parts
         if isinstance(part, ToolResultPart)
     ]
@@ -206,18 +213,13 @@ def test_a_summary_request_that_fits_only_in_its_shorter_form() -> None:
     for _ in range(3):
         step(history, "r" * 500)
     plan = plan_context(history.events, given(window=12_000))
-    assert isinstance(plan, Compact)
-    texts = [
-        part.text
-        for message in plan.request.messages
-        for part in message.parts
-        if isinstance(part, TextPart)
-    ]
+    log = log_of(plan)
     # The history starts at the cut in force, so no step is left out, and
     # the old message of yours is cut to a result's share.
-    assert texts[0].startswith(harness_texts.SUMMARY_NOTE)
-    assert texts[1] == "First look."
-    (long,) = [text for text in texts if text.startswith("w")]
+    yours = texts_from(log, "user")
+    assert yours[0].startswith(harness_texts.SUMMARY_NOTE)
+    assert "First look." in texts_from(log, "assistant")
+    (long,) = [text for text in yours if text.startswith("w")]
     assert len(long) < 30_000 and "[The output was 30000 characters long" in long
 
 
@@ -227,12 +229,7 @@ def test_a_summary_request_that_fits_only_in_its_shortest_form() -> None:
         step(history, "Seen.", said=f"{n}" * 3_000)
     plan = plan_context(history.events, given(window=12_000))
     assert isinstance(plan, Compact)
-    said = [
-        part.text
-        for message in plan.request.messages
-        for part in message.parts
-        if isinstance(part, TextPart)
-    ]
+    said = texts_from(log_of(plan), "assistant")
     # The oldest steps are left out until the rest fits the window.
     assert "0" * 3_000 not in said
     assert "8" * 3_000 in said
@@ -348,10 +345,9 @@ def test_the_summary_request_shows_the_results_whole_when_that_fits() -> None:
     for _ in range(10):
         step(history, "r" * 500)
     plan = plan_context(history.events, given())
-    assert isinstance(plan, Compact)
-    assert [text for text in results(plan) if len(text) == 1_800] == [
-        f"{n}" * 1_800 for n in range(3)
-    ]
+    lines = log_of(plan)
+    for n in range(3):
+        assert {"from": "wait", "result": str(n) * 1_800} in lines
 
 
 def many_at_once(history: History, count: int, size: int) -> int:

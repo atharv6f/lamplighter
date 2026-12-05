@@ -27,6 +27,7 @@ from lamplighter.ports import (
 from tests.loop_kit import in_memory
 from tests.model_by_request import ModelByRequest
 from tests.run_history import CONTEXT, SESSION, History, call
+from tests.summary_log import log_lines, texts_from
 from tests.test_context_build import FRONT, LIMIT, MODEL
 from tests.test_context_plan import TOO_LARGE, given
 from tests.test_repairs import (
@@ -244,8 +245,7 @@ def test_a_repair_s_summary_request_shows_the_check_s_message() -> None:
     seen = [e for e in history.events if e.seq >= shown.start]
     plan = plan_context(seen, dataclasses.replace(given(), repair=shown))
     assert isinstance(plan, Compact), plan
-    first = plan.request.messages[0]
-    assert first.parts[1] == TextPart(shown.check_message)
+    assert shown.check_message in texts_from(log_lines(plan.request.messages), "user")
 
 
 def test_a_second_repair_is_told_the_reply_of_the_attempt_it_repairs() -> None:

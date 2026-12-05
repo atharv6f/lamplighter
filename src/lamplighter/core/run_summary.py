@@ -36,8 +36,8 @@ class RunSummary:
     `models_called` are the names of the models it asked, in the order it
     first asked each. `escalated` says it moved up its ladder on a signal
     and then asked the model it moved to. `output_fault` is what the
-    adapter's end checks found in its last reply, such as `call_markup`,
-    or None.
+    adapter's end checks found in its last reply, a step's or a summary's,
+    such as `call_markup`, or None.
     """
 
     run_id: str
@@ -137,7 +137,9 @@ def _escalated(events: list[Event]) -> bool:
 
 
 def _output_fault(events: list[Event]) -> str | None:
-    replies = [e.payload for e in events if e.type == MODEL_RESPONSE]
+    # A summary's reply passes the same end checks as a step's, and a run
+    # can end on either.
+    replies = [e.payload for e in events if e.type in (MODEL_RESPONSE, COMPACTION)]
     end = replies[-1].get("end") if replies else None
     failure = end.get("failure") if isinstance(end, dict) else None
     detail = failure.get("detail") if isinstance(failure, dict) else None
