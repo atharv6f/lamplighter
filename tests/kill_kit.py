@@ -695,24 +695,23 @@ def changes_wrong(
 
     `changed` holds each change the world saw, as its tool and arguments.
     """
-    # The row of an undo's call to a connector has no intent: it is checked
-    # by `undos_once`, which every caller with such rows runs.
-    rows = {
-        key: row
-        for key, row in rows.items()
-        if not (
-            row.action.tool == UNDO_TOOL and row.action.action_class == "compensable"
-        )
-    }
+    rows = _model_rows(rows)
     calls = _whole_calls(events)
-    intents = {
-        int(str(e.payload["effect_id"])): str(e.payload["call_id"])
-        for e in events
-        if e.type == "tool_intent" and "effect_id" in e.payload
-    }
-    results = {
-        str(e.payload["call_id"]): e.payload for e in events if e.type == "tool_result"
-    }
+    intents = _intents_of(events)
+    results = _results_of(events)
+    return ledger_wrong(events, rows) + _world_wrong(
+        rows, calls, intents, results, changed
+    )
+
+
+def ledger_wrong(events: Sequence[Event], rows: Mapping[int, Effect]) -> list[str]:
+    """Give each rule about changes that the log and the ledger break, with no world.
+
+    A run that cannot see the world, as on the Mac, runs this part alone.
+    """
+    rows = _model_rows(rows)
+    intents = _intents_of(events)
+    results = _results_of(events)
     wrong: list[str] = []
     for effect_id, call_id in intents.items():
         row = rows.get(effect_id)
@@ -722,7 +721,33 @@ def changes_wrong(
             wrong.append(f"call {call_id} has a result and its row is intended")
     for row in rows.values():
         wrong += _row_wrong(row, events, intents, results)
-    return wrong + _world_wrong(rows, calls, intents, results, changed)
+    return wrong
+
+
+def _model_rows(rows: Mapping[int, Effect]) -> dict[int, Effect]:
+    # The row of an undo's call to a connector has no intent: it is checked
+    # by `undos_once`, which every caller with such rows runs.
+    return {
+        key: row
+        for key, row in rows.items()
+        if not (
+            row.action.tool == UNDO_TOOL and row.action.action_class == "compensable"
+        )
+    }
+
+
+def _intents_of(events: Sequence[Event]) -> dict[int, str]:
+    return {
+        int(str(e.payload["effect_id"])): str(e.payload["call_id"])
+        for e in events
+        if e.type == "tool_intent" and "effect_id" in e.payload
+    }
+
+
+def _results_of(events: Sequence[Event]) -> dict[str, JsonObject]:
+    return {
+        str(e.payload["call_id"]): e.payload for e in events if e.type == "tool_result"
+    }
 
 
 def _row_wrong(
