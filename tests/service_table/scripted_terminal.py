@@ -81,9 +81,10 @@ async def _open_chat(connect: Connect, clock: Clock, you: TerminalYou) -> None:
     attached = await attach(connect, you.session_id)
     if attached is None:
         return
-    _, writer, first = attached
-    you.session_id = str(first["session"])
-    await leave(writer)
+    reader, writer, first = attached
+    own = you.session_id = str(first["session"])
+    for frame in await leave(reader, writer, clock):
+        _shown(you, own, frame)
     for session_id in waiting_sessions(first):
         await _read_session(connect, clock, you, session_id)
     wanted = you.to_undo()
@@ -99,9 +100,14 @@ async def _read_session(
         return
     reader, writer, _ = attached
     while (frame := await next_frame(reader, clock)) is not None:
-        if frame.get("type") == "show":
-            you.shown(session_id, frame)
-    await leave(writer)
+        _shown(you, session_id, frame)
+    for frame in await leave(reader, writer, clock):
+        _shown(you, session_id, frame)
+
+
+def _shown(you: TerminalYou, session_id: str, frame: Frame) -> None:
+    if frame.get("type") == "show":
+        you.shown(session_id, frame)
 
 
 async def attach(
@@ -210,7 +216,21 @@ async def next_frame(reader: asyncio.StreamReader, clock: Clock) -> Frame | None
     return read.result()
 
 
-async def leave(writer: asyncio.StreamWriter) -> None:
-    """Say bye and close the connection, as a chat does when you leave."""
+async def leave(
+    reader: asyncio.StreamReader, writer: asyncio.StreamWriter, clock: Clock
+) -> list[Frame]:
+    """Say bye and read until the service ends the connection, as a chat does.
+
+    Gives each frame read after the bye. The service counts a message as
+    shown once it is written, so one written before it read the bye is
+    shown too. Unlike a chat, which waits 10 seconds in all, this waits up
+    to a minute for each frame: the service here always ends the chat at
+    the bye, so the simulation cannot find a loss that only a slow service
+    would cause.
+    """
     await write_frame(writer, {"type": "bye"})
+    frames: list[Frame] = []
+    while (frame := await next_frame(reader, clock)) is not None:
+        frames.append(frame)
     writer.close()
+    return frames
