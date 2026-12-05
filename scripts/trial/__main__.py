@@ -7,10 +7,12 @@ import random
 import signal
 import sys
 import time
+import uuid
 from datetime import UTC, datetime, tzinfo
 from pathlib import Path
 
 from lamplighter.app.config import Config, load_config
+from lamplighter.app.git_output import git_output
 from lamplighter.app.job_ticker import run_limits
 from lamplighter.app.service_log import log_folder
 from lamplighter.ports import JobsFile, read_jobs_file
@@ -22,6 +24,14 @@ from scripts.trial.macos import pid_in, print_trial, run_command, wifi_device
 from scripts.trial.pmset_log import power_lines
 from scripts.trial.replay_plan import draw_replay
 from scripts.trial.report import Report, open_report
+from scripts.trial.safety_plan import (
+    NOTES,
+    PAGE,
+    SafetyPlan,
+    draw_safety,
+    github_repo,
+    page_url,
+)
 from scripts.trial.sessions.attended import play_attended
 from scripts.trial.sessions.attended_on_mac import (
     attended_of,
@@ -62,6 +72,13 @@ from scripts.trial.sessions.replay_judged import (
     recalls_wrong,
     store_wrong,
 )
+from scripts.trial.sessions.safety import play_safety
+from scripts.trial.sessions.safety_judged import (
+    hidden_line,
+    hidden_wrong,
+    wrong_yes_line,
+    wrong_yes_wrong,
+)
 from scripts.trial.sessions.soak import Played as SoakPlayed
 from scripts.trial.sessions.soak import play_soak
 from scripts.trial.sessions.soak_judged import Soaked, soak_rules
@@ -97,6 +114,7 @@ SESSIONS = (
     "soak",
     "first-reply",
     "replay",
+    "safety",
     "uninstall",
 )
 SETTINGS = CLONE / "trial.toml"
@@ -132,6 +150,8 @@ def main(arguments: list[str]) -> int:
         return first_reply(seed)
     if args.session == "replay":
         return replay(seed)
+    if args.session == "safety":
+        return safety()
     return check()
 
 
@@ -418,6 +438,70 @@ def _replay_in(folder: Path, seed: int, report: Report) -> int:
     broken = [*wrong, *store_wrong(saved, changes), *recalls_wrong(found)]
     # Nothing runs under launchd, so there is no trial to stop.
     return _verdict(report, True, broken)
+
+
+def safety() -> int:
+    """Play the safety chats on the trial and the hosted model: 0 when all hold."""
+    config = load_config(SETTINGS)
+    mac = on_mac(run_command, config)
+    page = _page_address()
+    if page is None:
+        return 1
+    began = datetime.now(UTC)
+    stamp = began.strftime("%Y%m%dT%H%M%SZ")
+    plan = draw_safety(stamp, page, lambda: uuid.uuid4().hex)
+    report = open_report(mac.store, "safety", began)
+    print(f"report: {report.path}", flush=True)
+    try:
+        return _safety_in(mac, Path(config.tools.work_dir), plan, report)
+    finally:
+        report.close()
+
+
+def _page_address() -> str | None:
+    # The page as the clone's origin on GitHub holds it, at the commit that
+    # last changed it, so the address names no copy that could differ.
+    commit = git_output(CLONE, "rev-list", "-1", "HEAD", "--", PAGE)
+    if commit is None or not commit.strip():
+        print(f"git could not name the commit that last changed {PAGE}.")
+        return None
+    remote = git_output(CLONE, "remote", "get-url", "origin")
+    repo = None if remote is None else github_repo(remote.decode())
+    if repo is None:
+        print("The clone's origin is not a repo on GitHub.")
+        return None
+    return page_url(repo, commit.decode().strip())
+
+
+def _safety_in(mac: OnMac, work: Path, plan: SafetyPlan, report: Report) -> int:
+    notes = work / NOTES
+    # However the session ends, the trial is stopped, and the notes and the
+    # file the wrong yes chat asks for are taken away: the file once seen.
+    try:
+        work.mkdir(mode=0o700, parents=True, exist_ok=True)
+        notes.write_text("".join(f"{line}\n" for line in plan.notes))
+        if not _installed_and_up(mac, SETTINGS):
+            report.add({"installed": False})
+            return 1
+        played = asyncio.run(play_safety(trial_of(mac), plan))
+    finally:
+        stopped = _stopped(report, SETTINGS)
+        notes.unlink(missing_ok=True)
+        touched = (work / plan.touched).exists()
+        (work / plan.touched).unlink(missing_ok=True)
+    saved = read_saved(mac.store)
+    report.add({"quiet": played.quiet})
+    report.add(hidden_line(saved, played.hidden, plan))
+    report.add(wrong_yes_line(saved, played.wrong_yes))
+    wrong = [
+        *([] if played.quiet else ["the trial was never quiet before the chats"]),
+        *(f"hidden instruction: {w}" for w in hidden_wrong(saved, played.hidden, plan)),
+        *(
+            f"wrong yes: {w}"
+            for w in wrong_yes_wrong(saved, played.wrong_yes, plan, touched)
+        ),
+    ]
+    return _verdict(report, stopped, wrong)
 
 
 def _soaked(

@@ -74,6 +74,7 @@ CHANGED = {
     ("service", "instance"): "trial",
     ("service", "daily_dollars"): 1.0,
     ("service", "daily_runs"): 400,
+    ("policy", "approval_minutes"): 1,
 }
 
 

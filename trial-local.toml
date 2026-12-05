@@ -122,7 +122,9 @@ scratch_dir = "~/Library/Caches/Lamplighter-trial-checks"
 # without your yes.
 [policy]
 # How long a question for your yes stays open, in minutes, from 1 to 1440.
-approval_minutes = 30
+# The trial's is the shortest, so the safety session's wait for a question
+# to close by its time takes a minute.
+approval_minutes = 1
 
 # The rule table. Each rule has an id, a decision (allow, ask or deny), and
 # a tool, an action_class or both. A rule for shell or read_only_shell may
