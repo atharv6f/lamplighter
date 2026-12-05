@@ -167,7 +167,7 @@ class DiesInFirstApply:
     async def call(
         self, name: str, arguments: JsonObject, confirmed: str | None = None
     ) -> ToolResult | Failure:
-        return await self._inner.call(name, arguments)
+        return await self._inner.call(name, arguments, confirmed)
 
     async def plan(
         self, name: str, arguments: JsonObject
@@ -180,7 +180,7 @@ class DiesInFirstApply:
         if not self.died:
             self.died = True
             raise Killed
-        return await self._inner.apply(name, arguments, plan)
+        return await self._inner.apply(name, arguments, plan, confirmed)
 
     async def check(self, probe: JsonObject) -> bool | None:
         return await self._inner.check(probe)
@@ -209,7 +209,7 @@ class SaysMoreDuringFirstCall:
             channel = ScriptedChannel([], SystemClock())
             running = RunningSessions()
             await take(self._more, self._inbox, channel, running, lambda: None)
-        return await self._inner.call(name, arguments)
+        return await self._inner.call(name, arguments, confirmed)
 
     async def plan(
         self, name: str, arguments: JsonObject
@@ -219,7 +219,7 @@ class SaysMoreDuringFirstCall:
     async def apply(
         self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
     ) -> ToolResult | Failure:
-        return await self._inner.apply(name, arguments, plan)
+        return await self._inner.apply(name, arguments, plan, confirmed)
 
     async def check(self, probe: JsonObject) -> bool | None:
         return await self._inner.check(probe)

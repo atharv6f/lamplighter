@@ -18,6 +18,7 @@ from lamplighter.ports import (
     ToolResult,
     ToolSpec,
 )
+from tests.port_counter import CountedTools, Counter
 from tests.run_history import SPEC
 
 ASKED = "made-up-question-hash"
@@ -101,6 +102,9 @@ WRAPPERS: dict[str, Callable[[Recording], ToolProvider]] = {
     "only": lambda inner: OnlyTools(inner, ["look", "put"]),
     "visible": VisibleResults,
     "with_load_tools": lambda inner: WithLoadTools(inner, SPEC, (), ()),
+    # The kill tests wrap the real tools in it, so a confirmed call that
+    # lost its yes there would test nothing.
+    "counted": lambda inner: CountedTools(inner, Counter()),
 }
 
 

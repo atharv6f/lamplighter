@@ -497,7 +497,7 @@ class HiddenTime(StubTools):
     async def call(
         self, name: str, arguments: JsonObject, confirmed: str | None = None
     ) -> ToolResult | Failure:
-        found = await super().call(name, arguments)
+        found = await super().call(name, arguments, confirmed)
         if isinstance(found, Failure):
             return found
         return dataclasses.replace(found, text=found.text + "\u200b")

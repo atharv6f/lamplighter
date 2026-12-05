@@ -300,7 +300,7 @@ class CountedTools:
         self, name: str, arguments: JsonObject, confirmed: str | None = None
     ) -> ToolResult | Failure:
         return await self.counter.around(
-            f"tools.call {name}", lambda: self.inner.call(name, arguments)
+            f"tools.call {name}", lambda: self.inner.call(name, arguments, confirmed)
         )
 
     async def plan(
@@ -314,7 +314,8 @@ class CountedTools:
         self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
     ) -> ToolResult | Failure:
         return await self.counter.around(
-            f"tools.apply {name}", lambda: self.inner.apply(name, arguments, plan)
+            f"tools.apply {name}",
+            lambda: self.inner.apply(name, arguments, plan, confirmed),
         )
 
     async def check(self, probe: JsonObject) -> bool | None:
