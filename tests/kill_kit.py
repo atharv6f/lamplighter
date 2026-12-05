@@ -616,9 +616,11 @@ class ArrivingTools:
     def target(self, name: str, arguments: JsonObject) -> str:
         return self._inner.target(name, arguments)
 
-    async def call(self, name: str, arguments: JsonObject) -> ToolResult | Failure:
+    async def call(
+        self, name: str, arguments: JsonObject, confirmed: str | None = None
+    ) -> ToolResult | Failure:
         await self._arrival.now(name)
-        return await self._inner.call(name, arguments)
+        return await self._inner.call(name, arguments, confirmed)
 
     async def plan(
         self, name: str, arguments: JsonObject
@@ -626,10 +628,10 @@ class ArrivingTools:
         return await self._inner.plan(name, arguments)
 
     async def apply(
-        self, name: str, arguments: JsonObject, plan: Plan
+        self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
     ) -> ToolResult | Failure:
         await self._arrival.now(name)
-        return await self._inner.apply(name, arguments, plan)
+        return await self._inner.apply(name, arguments, plan, confirmed)
 
     async def check(self, probe: JsonObject) -> bool | None:
         return await self._inner.check(probe)

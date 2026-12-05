@@ -184,7 +184,9 @@ class BrowserTools:
         """Give the one short text that names what this call touches."""
         return checks.target(name, arguments)
 
-    async def call(self, name: str, arguments: JsonObject) -> ToolResult | Failure:
+    async def call(
+        self, name: str, arguments: JsonObject, confirmed: str | None = None
+    ) -> ToolResult | Failure:
         """Run a read, and give the page or why it could not."""
         refused = self._refusal(name, arguments, change=False)
         if refused is not None:
@@ -222,7 +224,7 @@ class BrowserTools:
         return Plan(target=self.target(name, arguments), probe=None, undo=None)
 
     async def apply(
-        self, name: str, arguments: JsonObject, plan: Plan
+        self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
     ) -> ToolResult | Failure:
         """Check the change again on the page, then do it once."""
         del plan

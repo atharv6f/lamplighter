@@ -38,9 +38,11 @@ class JoinedTools:
         """Give the target from the provider that lists the tool."""
         return self._of[name].target(name, arguments)
 
-    async def call(self, name: str, arguments: JsonObject) -> ToolResult | Failure:
+    async def call(
+        self, name: str, arguments: JsonObject, confirmed: str | None = None
+    ) -> ToolResult | Failure:
         """Run the read on the provider that lists it."""
-        return await self._of[name].call(name, arguments)
+        return await self._of[name].call(name, arguments, confirmed)
 
     async def plan(
         self, name: str, arguments: JsonObject
@@ -49,10 +51,10 @@ class JoinedTools:
         return await self._of[name].plan(name, arguments)
 
     async def apply(
-        self, name: str, arguments: JsonObject, plan: Plan
+        self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
     ) -> ToolResult | Failure:
         """Apply the change on the provider that lists it."""
-        return await self._of[name].apply(name, arguments, plan)
+        return await self._of[name].apply(name, arguments, plan, confirmed)
 
     async def check(self, probe: JsonObject) -> bool | None:
         """Give the answer of the first provider that knows the probe, or None."""

@@ -118,7 +118,9 @@ class CodingTools:
             return self._pushing.place.target()
         return f"workspace:{self._workspace_id}"
 
-    async def call(self, name: str, arguments: JsonObject) -> ToolResult | Failure:
+    async def call(
+        self, name: str, arguments: JsonObject, confirmed: str | None = None
+    ) -> ToolResult | Failure:
         """Run `run_tests` on the copy's newest save."""
         if name != RUN_TESTS:
             return _no_such(name, "a read")
@@ -140,7 +142,7 @@ class CodingTools:
         return await plan_push(self._pushing, str(arguments["message"]))
 
     async def apply(
-        self, name: str, arguments: JsonObject, plan: Plan
+        self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
     ) -> ToolResult | Failure:
         """Push the commit the plan holds."""
         if name != PUSH_BRANCH or self._pushing is None:

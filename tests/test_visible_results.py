@@ -29,7 +29,9 @@ class Saying:
     def target(self, name: str, arguments: JsonObject) -> str:
         return f"{name}:{HIDDEN}"
 
-    async def call(self, name: str, arguments: JsonObject) -> ToolResult | Failure:
+    async def call(
+        self, name: str, arguments: JsonObject, confirmed: str | None = None
+    ) -> ToolResult | Failure:
         return ToolResult(HIDDEN, is_error=False, effect="none")
 
     async def plan(
@@ -38,7 +40,7 @@ class Saying:
         return self.planned
 
     async def apply(
-        self, name: str, arguments: JsonObject, plan: Plan
+        self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
     ) -> ToolResult | Failure:
         return Failure(kind="unavailable", effect="unknown", message=HIDDEN, source="x")
 

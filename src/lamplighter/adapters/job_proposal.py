@@ -201,7 +201,9 @@ class JobProposals:
         del name
         return f"job:{arguments.get('id')}"
 
-    async def call(self, name: str, arguments: JsonObject) -> ToolResult | Failure:
+    async def call(
+        self, name: str, arguments: JsonObject, confirmed: str | None = None
+    ) -> ToolResult | Failure:
         """Refuse: the tool is a change, which is planned and applied."""
         del arguments
         return ToolResult(f"{name} is not a read.", is_error=True, effect="none")
@@ -231,7 +233,7 @@ class JobProposals:
         return Plan(target=self.target(name, arguments), probe=probe, undo=None)
 
     async def apply(
-        self, name: str, arguments: JsonObject, plan: Plan
+        self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
     ) -> ToolResult | Failure:
         """Add the job to the file, or change nothing and say why."""
         del name, plan

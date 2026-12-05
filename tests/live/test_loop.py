@@ -164,7 +164,9 @@ class DiesInFirstApply:
     def target(self, name: str, arguments: JsonObject) -> str:
         return self._inner.target(name, arguments)
 
-    async def call(self, name: str, arguments: JsonObject) -> ToolResult | Failure:
+    async def call(
+        self, name: str, arguments: JsonObject, confirmed: str | None = None
+    ) -> ToolResult | Failure:
         return await self._inner.call(name, arguments)
 
     async def plan(
@@ -173,7 +175,7 @@ class DiesInFirstApply:
         return await self._inner.plan(name, arguments)
 
     async def apply(
-        self, name: str, arguments: JsonObject, plan: Plan
+        self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
     ) -> ToolResult | Failure:
         if not self.died:
             self.died = True
@@ -199,7 +201,9 @@ class SaysMoreDuringFirstCall:
     def target(self, name: str, arguments: JsonObject) -> str:
         return self._inner.target(name, arguments)
 
-    async def call(self, name: str, arguments: JsonObject) -> ToolResult | Failure:
+    async def call(
+        self, name: str, arguments: JsonObject, confirmed: str | None = None
+    ) -> ToolResult | Failure:
         if not self.said:
             self.said = True
             channel = ScriptedChannel([], SystemClock())
@@ -213,7 +217,7 @@ class SaysMoreDuringFirstCall:
         return await self._inner.plan(name, arguments)
 
     async def apply(
-        self, name: str, arguments: JsonObject, plan: Plan
+        self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
     ) -> ToolResult | Failure:
         return await self._inner.apply(name, arguments, plan)
 

@@ -143,6 +143,11 @@ class ToolProvider(Protocol):
     - No method raises for bad arguments. A mistake the model can fix is a
       ToolResult with `is_error` set. An expected failure is a Failure.
     - The UTF-8 form of a tool's text is at most 26,214,400 bytes.
+    - `confirmed` on `call` and `apply` is the hash of a question a tool's
+      server asked before running the call, which you said yes to. Only a
+      provider whose server can ask reads it, and it answers that server's
+      question only when the question asked now has that same hash. A
+      provider that wraps another passes it on as it is.
     - A provider never asks anyone anything, never decides whether a call is
       allowed, and never writes to the log or the ledger.
     """
@@ -155,7 +160,9 @@ class ToolProvider(Protocol):
         """Give the one short text that names what this call touches."""
         ...
 
-    async def call(self, name: str, arguments: JsonObject) -> ToolResult | Failure:
+    async def call(
+        self, name: str, arguments: JsonObject, confirmed: str | None = None
+    ) -> ToolResult | Failure:
         """Run the read `name` with these arguments, and give what it said."""
         ...
 
@@ -166,7 +173,7 @@ class ToolProvider(Protocol):
         ...
 
     async def apply(
-        self, name: str, arguments: JsonObject, plan: Plan
+        self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
     ) -> ToolResult | Failure:
         """Carry out exactly this plan, or change nothing and say why."""
         ...

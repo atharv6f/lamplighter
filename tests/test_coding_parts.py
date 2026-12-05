@@ -494,7 +494,9 @@ class ListedTools:
 class HiddenTime(StubTools):
     """Stub tools whose time comes with a character no one can see."""
 
-    async def call(self, name: str, arguments: JsonObject) -> ToolResult | Failure:
+    async def call(
+        self, name: str, arguments: JsonObject, confirmed: str | None = None
+    ) -> ToolResult | Failure:
         found = await super().call(name, arguments)
         if isinstance(found, Failure):
             return found

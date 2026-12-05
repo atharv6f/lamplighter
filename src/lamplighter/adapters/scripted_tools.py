@@ -97,7 +97,9 @@ class ScriptedTools:
         del name, arguments
         return "."
 
-    async def call(self, name: str, arguments: JsonObject) -> ToolResult | Failure:
+    async def call(
+        self, name: str, arguments: JsonObject, confirmed: str | None = None
+    ) -> ToolResult | Failure:
         """Run the named tool's function, and note the start and the end."""
         tool = self._tools.get(name)
         if tool is None:
@@ -124,7 +126,7 @@ class ScriptedTools:
         return _not_a_change(name)
 
     async def apply(
-        self, name: str, arguments: JsonObject, plan: Plan
+        self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
     ) -> ToolResult | Failure:
         """Refuse: every scripted tool is a read."""
         del arguments, plan

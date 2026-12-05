@@ -64,7 +64,9 @@ class McpToolProvider:
         ]
         return "/".join((name, *values))
 
-    async def call(self, name: str, arguments: JsonObject) -> ToolResult | Failure:
+    async def call(
+        self, name: str, arguments: JsonObject, confirmed: str | None = None
+    ) -> ToolResult | Failure:
         """Run the read on its server."""
         row = self._rows.get(name)
         if row is None:
@@ -76,7 +78,7 @@ class McpToolProvider:
         return Plan(self.target(name, arguments), probe=None, undo=None)
 
     async def apply(
-        self, name: str, arguments: JsonObject, plan: Plan
+        self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
     ) -> ToolResult | Failure:
         """Make the change on its server, once."""
         del plan

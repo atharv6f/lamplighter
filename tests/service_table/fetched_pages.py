@@ -55,9 +55,11 @@ class FetchedPages:
             return str(arguments.get("url"))
         return self._inner.target(name, arguments)
 
-    async def call(self, name: str, arguments: JsonObject) -> ToolResult | Failure:
+    async def call(
+        self, name: str, arguments: JsonObject, confirmed: str | None = None
+    ) -> ToolResult | Failure:
         if name != FETCH.spec.name:
-            return await self._inner.call(name, arguments)
+            return await self._inner.call(name, arguments, confirmed)
         url = str(arguments.get("url"))
         self._fetching(url)
         page = self._pages.get(url)
@@ -71,9 +73,9 @@ class FetchedPages:
         return await self._inner.plan(name, arguments)
 
     async def apply(
-        self, name: str, arguments: JsonObject, plan: Plan
+        self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
     ) -> ToolResult | Failure:
-        return await self._inner.apply(name, arguments, plan)
+        return await self._inner.apply(name, arguments, plan, confirmed)
 
     async def check(self, probe: JsonObject) -> bool | None:
         return await self._inner.check(probe)

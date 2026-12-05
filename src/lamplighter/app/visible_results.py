@@ -45,9 +45,11 @@ class VisibleResults:
         """Give the target as the provider gives it."""
         return self._provider.target(name, arguments)
 
-    async def call(self, name: str, arguments: JsonObject) -> ToolResult | Failure:
+    async def call(
+        self, name: str, arguments: JsonObject, confirmed: str | None = None
+    ) -> ToolResult | Failure:
         """Run the read on the provider, and show what it gave."""
-        return _shown(await self._provider.call(name, arguments))
+        return _shown(await self._provider.call(name, arguments, confirmed))
 
     async def plan(
         self, name: str, arguments: JsonObject
@@ -57,10 +59,10 @@ class VisibleResults:
         return planned if isinstance(planned, Plan) else _shown(planned)
 
     async def apply(
-        self, name: str, arguments: JsonObject, plan: Plan
+        self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
     ) -> ToolResult | Failure:
         """Apply the change on the provider, and show what it gave."""
-        return _shown(await self._provider.apply(name, arguments, plan))
+        return _shown(await self._provider.apply(name, arguments, plan, confirmed))
 
     async def check(self, probe: JsonObject) -> bool | None:
         """Give the provider's answer to the probe."""

@@ -86,7 +86,9 @@ class JournaledTools:
         """Give what a change changes, as the world's tools say."""
         return self._tools.target(name, arguments)
 
-    async def call(self, name: str, arguments: JsonObject) -> ToolResult | Failure:
+    async def call(
+        self, name: str, arguments: JsonObject, confirmed: str | None = None
+    ) -> ToolResult | Failure:
         """Run a read."""
         return await self._tools.call(name, arguments)
 
@@ -97,7 +99,7 @@ class JournaledTools:
         return await self._tools.plan(name, arguments)
 
     async def apply(
-        self, name: str, arguments: JsonObject, plan: Plan
+        self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
     ) -> ToolResult | Failure:
         """Make the change, write it down, then return."""
         before = len(self._world.changed)

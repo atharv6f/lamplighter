@@ -183,13 +183,15 @@ class WithLoadTools:
             return f"{LOAD_TOOLS}/{arguments['set']}"
         return self._tools.target(name, arguments)
 
-    async def call(self, name: str, arguments: JsonObject) -> ToolResult | Failure:
+    async def call(
+        self, name: str, arguments: JsonObject, confirmed: str | None = None
+    ) -> ToolResult | Failure:
         """Answer `load_tools`, or run the provider's read."""
         if name == LOAD_TOOLS:
             set_name = arguments["set"]
             assert isinstance(set_name, str), "the argument check holds it to the list"
             return load_answer(set_name, self._spec, self._events, self._listed)
-        return await self._tools.call(name, arguments)
+        return await self._tools.call(name, arguments, confirmed)
 
     async def plan(
         self, name: str, arguments: JsonObject
@@ -198,10 +200,10 @@ class WithLoadTools:
         return await self._tools.plan(name, arguments)
 
     async def apply(
-        self, name: str, arguments: JsonObject, plan: Plan
+        self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
     ) -> ToolResult | Failure:
         """Apply the provider's change."""
-        return await self._tools.apply(name, arguments, plan)
+        return await self._tools.apply(name, arguments, plan, confirmed)
 
     async def check(self, probe: JsonObject) -> bool | None:
         """Check the provider's probe."""

@@ -165,7 +165,9 @@ class WorldTools:
         """
         self._gone = True
 
-    async def call(self, name: str, arguments: JsonObject) -> ToolResult | Failure:
+    async def call(
+        self, name: str, arguments: JsonObject, confirmed: str | None = None
+    ) -> ToolResult | Failure:
         """Run one of the reads."""
         if name not in ("note", "big", "page"):
             return _refused(name, "is not a read")
@@ -220,7 +222,7 @@ class WorldTools:
         return Plan(target=named, probe=probe, undo=undo)
 
     async def apply(
-        self, name: str, arguments: JsonObject, plan: Plan
+        self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
     ) -> ToolResult | Failure:
         """Carry out the plan, or change nothing when the world moved on."""
         self._world.started.append((name, canonical_json(arguments)))
