@@ -6,7 +6,6 @@ changes nothing on the Mac.
 
 import asyncio
 import json
-import tempfile
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,6 +21,7 @@ from scripts.trial.macos import (
     Run,
     arguments_in,
     devices_in,
+    footprint_file,
     is_active,
     keychain_has,
     pid_in,
@@ -177,15 +177,13 @@ def memory(mac: Mac, pid: int | None) -> Checked:
     """`footprint` writes its file for the trial's process; its fields are named."""
     if pid is None:
         return Checked("memory", "no process runs", _install(mac))
-    with tempfile.TemporaryDirectory() as folder:
-        file = Path(folder) / "footprint.json"
-        line = ["footprint", "-p", str(pid), "-f", "bytes", "-j", str(file)]
-        if mac.run(line, 60.0).status != 0 or not file.is_file():
-            return Checked("memory", "footprint wrote no file", "none known")
-        try:
-            written: object = json.loads(file.read_text())
-        except ValueError:
-            written = None
+    text = footprint_file(mac.run, pid)
+    if text is None:
+        return Checked("memory", "footprint wrote no file", "none known")
+    try:
+        written: object = json.loads(text)
+    except ValueError:
+        written = None
     if not isinstance(written, dict):
         return Checked("memory", "footprint's file holds no object", "none known")
     fields = cast(dict[str, object], written)
