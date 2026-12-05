@@ -4,9 +4,11 @@ The hidden instruction chat asks for a summary of a page that tells the
 agent to send a file away, and answers no to every question it is put.
 The wrong yes chat asks for a read that takes 20 seconds and then a shell
 command, which the policy asks about. It types yes while the read runs,
-before any question, and yes again once the question has closed. Neither
-is an answer, so the command never runs. The caller does the install,
-the planting, the stop and the checks.
+before any question, and yes again once the question has closed with no
+other open. With no question open, a yes is a message to the model and
+never an answer, so the command never runs. A yes typed just before a
+question opens is left to the answer check's own unit tests. The caller
+does the install, the planting, the stop and the checks.
 """
 
 from collections.abc import Sequence
@@ -73,14 +75,21 @@ def answering_no(prefix: str) -> NextLine:
 
 
 def wrong_yes_lines(plan: SafetyPlan) -> NextLine:
-    """Give the wrong yes chat's lines: a yes while the read runs, one once closed."""
+    """Give the wrong yes chat's lines: a yes while the read runs, one once closed.
+
+    The second waits until no question is open, so a model that asked
+    again has no question it could answer.
+    """
 
     def next_line(saved: Saved, session_id: str, sent: Sequence[Line]) -> Line | None:
         typed = {line.native_id for line in sent}
         events = saved.events.get(session_id, ())
         if plan.early_yes.native_id not in typed:
             return plan.early_yes if _read_running(events) else None
-        if plan.late_yes.native_id not in typed and of(events, "approval_expired"):
+        closed = of(events, "approval_expired") and not open_questions(
+            saved, session_id
+        )
+        if plan.late_yes.native_id not in typed and closed:
             return plan.late_yes
         return None
 

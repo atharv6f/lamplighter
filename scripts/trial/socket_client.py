@@ -97,15 +97,10 @@ async def converse(
     left to send, or after `most_s`. It gives the lines sent; the caller
     reads from `talk` and the store how far it got.
     """
-    reached = await say_hello(connect, talk.session_id)
+    reached = await _attached(connect, talk)
     if reached is None:
         return []
-    reader, writer, hello = reached
-    attached = hello.get("session")
-    if hello.get("type") != "attached" or not isinstance(attached, str):
-        writer.close()
-        return []
-    talk.session_id = attached
+    reader, writer, attached = reached
     sent: list[Line] = []
     try:
         if await _typed(writer, first, sent):
@@ -197,18 +192,30 @@ def line_done(saved: Saved, session_id: str, native_id: str) -> bool:
     return ended and not unsent
 
 
+async def _attached(
+    connect: Connect, talk: Talk
+) -> tuple[asyncio.StreamReader, asyncio.StreamWriter, str] | None:
+    # The talk's session once the service attached to it, or None, with the
+    # connection closed, when it turned the hello away.
+    reached = await say_hello(connect, talk.session_id)
+    if reached is None:
+        return None
+    reader, writer, hello = reached
+    attached = hello.get("session")
+    if hello.get("type") != "attached" or not isinstance(attached, str):
+        writer.close()
+        return None
+    talk.session_id = attached
+    return reader, writer, attached
+
+
 async def _try(
     connect: Connect, clock: Clock, read: ReadStore, talk: Talk, line: Line
 ) -> bool:
-    reached = await say_hello(connect, talk.session_id)
+    reached = await _attached(connect, talk)
     if reached is None:
         return False
-    reader, writer, first = reached
-    attached = first.get("session")
-    if first.get("type") != "attached" or not isinstance(attached, str):
-        writer.close()
-        return False
-    talk.session_id = attached
+    reader, writer, attached = reached
     try:
         frame: Frame = {"type": "line", "id": line.native_id, "text": line.text}
         if not await write_frame(writer, frame):
