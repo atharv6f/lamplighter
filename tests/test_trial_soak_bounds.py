@@ -208,11 +208,13 @@ def test_a_store_with_no_database_or_no_samples_fails() -> None:
 
 
 def test_a_rule_s_line_holds_its_number_bound_and_verdict() -> None:
-    assert judged_line(Judged("open files", 6, 5, False)) == {
+    judged = Judged("open files", 6, 5, False, details=("pid 2: 6 more",))
+    assert judged_line(judged) == {
         "kind": "rule",
         "rule": "open files",
         "value": 6,
         "bound": 5,
         "passed": False,
         "why": None,
+        "details": ["pid 2: 6 more"],
     }
