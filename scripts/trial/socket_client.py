@@ -12,7 +12,7 @@ stays in memory.
 """
 
 import asyncio
-from collections.abc import AsyncGenerator, Callable
+from collections.abc import AsyncGenerator, Callable, Sequence
 from contextlib import aclosing
 from dataclasses import dataclass, field
 
@@ -59,6 +59,9 @@ class Talk:
 
 # Reads the store, read-only, while the service runs.
 type ReadStore = Callable[[], Saved]
+# What a chat types now, given the store, its session and the lines it
+# sent so far, or None for nothing yet.
+type NextLine = Callable[[Saved, str, Sequence[Line]], Line | None]
 
 
 async def say(
@@ -74,6 +77,105 @@ async def say(
         if tries < MOST_SENDS:
             await clock.sleep(RESEND_S)
     return False
+
+
+async def converse(
+    connect: Connect,
+    clock: Clock,
+    read: ReadStore,
+    talk: Talk,
+    first: Line,
+    next_line: NextLine,
+    most_s: float,
+) -> list[Line]:
+    """Send `first`, then each line `next_line` gives, until the chat is quiet.
+
+    One connection is held for the whole chat, so a line can be typed while
+    a run is open, as a yes typed while a call runs. The store is read on
+    each poll that shows no frame. The chat ends once every line it sent
+    is taken into its session and the session has no run open and nothing
+    left to send, or after `most_s`. It gives the lines sent; the caller
+    reads from `talk` and the store how far it got.
+    """
+    reached = await say_hello(connect, talk.session_id)
+    if reached is None:
+        return []
+    reader, writer, hello = reached
+    attached = hello.get("session")
+    if hello.get("type") != "attached" or not isinstance(attached, str):
+        writer.close()
+        return []
+    talk.session_id = attached
+    sent: list[Line] = []
+    try:
+        if await _typed(writer, first, sent):
+            await _converse(reader, writer, clock, read, talk, next_line, most_s, sent)
+    finally:
+        await write_frame(writer, {"type": "bye"})
+        await _read_until_closed(reader, clock, talk, attached)
+        writer.close()
+    return sent
+
+
+async def _converse(
+    reader: asyncio.StreamReader,
+    writer: asyncio.StreamWriter,
+    clock: Clock,
+    read: ReadStore,
+    talk: Talk,
+    next_line: NextLine,
+    most_s: float,
+    sent: list[Line],
+) -> None:
+    session_id = talk.session_id
+    assert session_id is not None, "a chat converses once it is attached"
+    end = clock.monotonic() + most_s
+    async with aclosing(_polled(reader, clock)) as polled:
+        async for frame in polled:
+            if frame is not None:
+                _note(frame, talk, session_id)
+                continue
+            saved = read()
+            line = next_line(saved, session_id, sent)
+            if line is not None and not await _typed(writer, line, sent):
+                return
+            if line is None and chat_quiet(saved, session_id, sent, talk):
+                return
+            if clock.monotonic() >= end:
+                return
+
+
+async def _typed(writer: asyncio.StreamWriter, line: Line, sent: list[Line]) -> bool:
+    frame: Frame = {"type": "line", "id": line.native_id, "text": line.text}
+    if not await write_frame(writer, frame):
+        return False
+    sent.append(line)
+    return True
+
+
+def chat_quiet(saved: Saved, session_id: str, sent: Sequence[Line], talk: Talk) -> bool:
+    """Say whether every line sent is taken into the session, with no run open.
+
+    A line is taken once the service acked it and its inbox row names the
+    session, as a message, an answer or one used up. Nothing of the session
+    may be left to send.
+    """
+    taken = {
+        row.inbound.native_id
+        for row in saved.inbox
+        if row.routed is not None and row.routed[0] == session_id
+    }
+    if any(
+        line.native_id not in taken or line.native_id not in talk.taken for line in sent
+    ):
+        return False
+    events = saved.events.get(session_id, ())
+    starts = len(of(events, "run_started"))
+    unsent = any(
+        row.out.session_id == session_id and row.state in _UNSENT
+        for row in saved.outbox
+    )
+    return starts == len(of(events, "run_end")) and not unsent
 
 
 def line_done(saved: Saved, session_id: str, native_id: str) -> bool:
