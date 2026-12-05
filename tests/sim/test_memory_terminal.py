@@ -13,7 +13,9 @@ import pytest
 
 from lamplighter.adapters.socket_terminal import MAX_LINE_BYTES, TerminalConnection
 from lamplighter.ports import Failure
-from tests.service_table.scripted_terminal import TerminalYou, use_terminal
+from tests.hex_ids import HexIds
+from tests.service_table.scripted_terminal import READ_S, TerminalYou, use_terminal
+from tests.sim.clock import SimClock
 from tests.sim.loop import LoopTime, VirtualLoop
 from tests.sim.memory_terminal import MemoryTerminals
 from tests.test_socket_terminal import QUESTION, TERM, Chat, Frame, Served
@@ -171,6 +173,54 @@ def test_the_scripted_terminal_attaches_in_memory(tmp_path: Path) -> None:
     # The service gave you a session of your own, and you left it.
     assert you.session_id is not None
     assert served.link.channel_of(you.session_id) is None
+
+
+def test_the_scripted_terminal_sees_what_is_shown_as_it_leaves() -> None:
+    # The service counts a message as shown once written, so one it writes
+    # before it reads the bye is seen: in your own session and in a job's.
+    time = LoopTime()
+    clock = SimClock(time)
+    seen: list[tuple[str, Frame]] = []
+    you = TerminalYou(shown=lambda session_id, frame: seen.append((session_id, frame)))
+    waiting = (
+        "[A made-up job has a result waiting. See it with:"
+        " lamplighter chat --session made-up-job]"
+    )
+
+    def late(session_id: str) -> Frame:
+        return {
+            "type": "show",
+            "kind": "reply",
+            "text": f"A made-up reply in {session_id}.",
+            "maybe_duplicate": False,
+        }
+
+    async def handle(connection: TerminalConnection) -> None:
+        hello = await connection.read_frame()
+        assert hello is not None
+        session_id = str(hello["session"] or "made-up-own")
+        lines = (waiting,) if session_id == "made-up-own" else ()
+        await connection.attach(session_id, False, lines)
+        while (frame := await connection.read_frame()) is not None:
+            if frame == {"type": "bye"}:
+                await connection.write(late(session_id))
+                return
+
+    async def whole() -> None:
+        terminals = MemoryTerminals(clock, HexIds())
+        assert await terminals.open(handle) is None
+        using = asyncio.ensure_future(use_terminal(terminals.connect, clock, you))
+        # Past the minute you read a job's session for, and before the
+        # next chat.
+        await asyncio.sleep(READ_S * 2)
+        using.cancel()
+        await terminals.close()
+
+    asyncio.run(whole(), loop_factory=lambda: VirtualLoop(time))
+    assert seen == [
+        ("made-up-own", late("made-up-own")),
+        ("made-up-job", late("made-up-job")),
+    ]
 
 
 def test_a_write_after_the_close_is_dropped(tmp_path: Path) -> None:

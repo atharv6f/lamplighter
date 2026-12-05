@@ -12,6 +12,10 @@ from tests.sim.memory_terminal import MemoryTerminals
 from tests.sim.you_at_terminal import Typed, YouAtTerminal, use_terminal
 
 SESSION = "made-up-session"
+WAITING = (
+    "[A made-up job has a result waiting. See it with:"
+    " lamplighter chat --session made-up-job]"
+)
 
 
 def _typed_lines(acks: bool) -> tuple[list[JsonValue], YouAtTerminal]:
@@ -103,3 +107,43 @@ def test_a_question_shown_gets_what_you_type_for_it() -> None:
     assert asked == [(SESSION, question)]
     # Typed at once, in the chat the question was shown in.
     assert read == ["yes"]
+
+
+def test_a_message_shown_as_you_leave_is_seen() -> None:
+    # The service counts a message as shown once written, so one it writes
+    # before it reads your bye is read before you go: in your own session
+    # and in a job's.
+    time = LoopTime()
+    clock = SimClock(time)
+    seen: list[tuple[str, Frame]] = []
+    you = YouAtTerminal(
+        [], lambda session, frame: seen.append((session, frame)), lambda s, f: []
+    )
+    late: Frame = {
+        "type": "show",
+        "kind": "reply",
+        "text": "A made-up late reply.",
+        "maybe_duplicate": False,
+    }
+
+    async def handle(connection: TerminalConnection) -> None:
+        hello = await connection.read_frame()
+        assert hello is not None
+        session_id = str(hello["session"] or SESSION)
+        lines = (WAITING,) if session_id == SESSION else ()
+        await connection.attach(session_id, False, lines)
+        while (frame := await connection.read_frame()) is not None:
+            if frame == {"type": "bye"}:
+                await connection.write(late)
+                return
+
+    async def whole() -> None:
+        terminals = MemoryTerminals(clock, HexIds())
+        assert await terminals.open(handle) is None
+        using = asyncio.ensure_future(use_terminal(terminals.connect, clock, you))
+        await asyncio.sleep(OPEN_EVERY_S / 2)
+        using.cancel()
+        await terminals.close()
+
+    asyncio.run(whole(), loop_factory=lambda: VirtualLoop(time))
+    assert seen == [(SESSION, late), ("made-up-job", late)]

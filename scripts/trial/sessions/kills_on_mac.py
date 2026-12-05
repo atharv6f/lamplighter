@@ -26,14 +26,15 @@ from lamplighter.app.service_commands import (
 )
 from lamplighter.app.socket_client import NO_STATUS, ask_status
 from lamplighter.ports import JsonObject
-from scripts.trial.kills_plan import JOBS_FILE, KillsPlan
+from scripts.trial.kills_plan import KillsPlan
 from scripts.trial.mac_checker import mac_problems
 from scripts.trial.macos import TRIAL_LABEL, Run, print_trial
 from scripts.trial.report import Report
 from scripts.trial.restarts import Restart, restart_wrong, start_after
 from scripts.trial.sessions.kills import Played, Trial
-from scripts.trial.socket_client import Line
+from scripts.trial.socket_client import Line, Talk
 from tests.invariants import Saved, open_jobs
+from tests.service_table.scripted_terminal import Connect
 from tests.store_reading import read_saved
 
 WORKING = "Working:"
@@ -57,12 +58,19 @@ def on_mac(run: Run, config: Config) -> OnMac:
     return OnMac(run, os.getuid(), store, service_frame_bytes(config))
 
 
+def connect_to(mac: OnMac) -> Connect:
+    """Give a new connection to the trial's socket each time, with its frame limit."""
+
+    async def connect() -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
+        socket = mac.store / SOCKET_FILE
+        return await asyncio.open_unix_connection(socket, limit=mac.frame_bytes)
+
+    return connect
+
+
 def trial_of(mac: OnMac) -> Trial:
     """Give the running trial as the session acts on it."""
     socket = mac.store / SOCKET_FILE
-
-    async def connect() -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
-        return await asyncio.open_unix_connection(socket, limit=mac.frame_bytes)
 
     async def run_open() -> bool:
         return is_working(await ask_status(socket, mac.frame_bytes))
@@ -74,7 +82,7 @@ def trial_of(mac: OnMac) -> Trial:
 
     return Trial(
         clock=SystemClock(),
-        connect=connect,
+        connect=connect_to(mac),
         read=lambda: read_saved(mac.store),
         printed=lambda: print_trial(mac.run, mac.uid).output,
         last_start=lambda: last_start(mac.store, datetime.now(UTC)),
@@ -143,13 +151,19 @@ async def your_instance_in_the_way(
     return None
 
 
-def put_jobs(store: Path) -> None:
-    """Write the session's jobs file into the trial's store, readable by you alone."""
+def put_jobs(store: Path, text: str) -> None:
+    """Write a session's jobs file into the trial's store, readable by you alone.
+
+    It is written beside the file and renamed over it, so a running service
+    never reads it half written.
+    """
     store.mkdir(mode=0o700, parents=True, exist_ok=True)
     path = store / JOBS_NAME
-    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    written = path.with_name(f".{JOBS_NAME}.new")
+    descriptor = os.open(written, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(descriptor, "w") as file:
-        file.write(JOBS_FILE)
+        file.write(text)
+    os.replace(written, path)
 
 
 def barrier_of(plan: KillsPlan, stamp: str) -> Line:
@@ -208,9 +222,9 @@ def write_played(report: Report, played: Played) -> None:
     )
 
 
-def write_checked(report: Report, saved: Saved, played: Played) -> list[str]:
+def write_checked(report: Report, saved: Saved, talk: Talk) -> list[str]:
     """Run the checker, write how often each rule broke, and give its lines."""
-    found = mac_problems(saved, [played.talk])
+    found = mac_problems(saved, [talk])
     counts: JsonObject = {}
     for line in found:
         rule = line.split(":", 1)[0]
