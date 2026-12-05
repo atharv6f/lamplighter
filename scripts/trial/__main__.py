@@ -4,15 +4,20 @@ import argparse
 import asyncio
 import os
 import random
+import signal
 import sys
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, tzinfo
 from pathlib import Path
 
-from lamplighter.app.config import load_config
+from lamplighter.app.config import Config, load_config
+from lamplighter.app.job_ticker import run_limits
+from lamplighter.app.service_log import log_folder
+from lamplighter.ports import JobsFile, read_jobs_file
 from scripts.trial.clocks import read_clocks
 from scripts.trial.kills_plan import JOBS_FILE, draw_kills
 from scripts.trial.macos import pid_in, print_trial, run_command, wifi_device
+from scripts.trial.pmset_log import power_lines
 from scripts.trial.report import Report, open_report
 from scripts.trial.sessions.attended import play_attended
 from scripts.trial.sessions.attended_on_mac import (
@@ -38,10 +43,32 @@ from scripts.trial.sessions.kills_on_mac import (
     write_played,
     your_instance_in_the_way,
 )
+from scripts.trial.sessions.soak import Played as SoakPlayed
+from scripts.trial.sessions.soak import play_soak
+from scripts.trial.sessions.soak_judged import Soaked, soak_rules
+from scripts.trial.sessions.soak_on_mac import (
+    LOG,
+    armed_too_late,
+    log_aside,
+    missing_wakes,
+    noted_writer,
+    on_mac_models,
+    plan_line,
+    played_line,
+    put_check,
+    report_cancel_lines,
+    soak_of,
+    soak_wrong,
+)
+from scripts.trial.sessions.soak_on_mac import barrier_of as barrier_of_soak
+from scripts.trial.soak_bounds import judged_line
+from scripts.trial.soak_plan import JOBS_FILE as SOAK_JOBS
+from scripts.trial.soak_plan import SoakPlan, arm_line, cancel_lines, draw_soak
+from scripts.trial.soak_wakes import zone_of
 from tests.store_reading import read_saved
 
 CLONE = Path(__file__).resolve().parents[2]
-SESSIONS = ("check", "kills", "attended", "uninstall")
+SESSIONS = ("check", "kills", "attended", "soak", "uninstall")
 SETTINGS = CLONE / "trial.toml"
 LOCAL_SETTINGS = CLONE / "trial-local.toml"
 # How long the install has to bring the trial up.
@@ -53,17 +80,33 @@ def main(arguments: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="python -m scripts.trial")
     parser.add_argument("session", choices=SESSIONS)
     parser.add_argument("--seed", type=int, default=None)
+    # The field of footprint's file that holds the physical footprint, as
+    # the `check` session lists its fields.
+    parser.add_argument("--footprint-field", default=None)
     args = parser.parse_args(arguments)
+    stop_as_ctrl_c()
+    seed = random.SystemRandom().randrange(2**32) if args.seed is None else args.seed
     if args.session == "uninstall":
         return uninstall()
     if args.session == "kills":
-        seed = (
-            random.SystemRandom().randrange(2**32) if args.seed is None else args.seed
-        )
         return kills(seed)
     if args.session == "attended":
         return attended()
+    if args.session == "soak":
+        if args.footprint_field is None:
+            parser.error("soak needs --footprint-field, a field `check` lists")
+        return soak(seed, args.footprint_field)
     return check()
+
+
+def stop_as_ctrl_c() -> None:
+    """Take a closed terminal or a `kill` as Ctrl-C, so a session cleans up.
+
+    By default either ends Python with no `finally` run, which would leave
+    Wi-Fi off, the trial running with its job, and the wakes uncancelled.
+    """
+    for each in (signal.SIGHUP, signal.SIGTERM):
+        signal.signal(each, lambda _signal, _frame: signal.raise_signal(signal.SIGINT))
 
 
 def uninstall() -> int:
@@ -150,8 +193,7 @@ def attended() -> int:
 
 
 def _attended_in(mac: OnMac, stamp: str, report: Report) -> int:
-    listed = run_command(["networksetup", "-listallhardwareports"], 10.0).output
-    device = wifi_device(listed)
+    device = _wifi_device()
     if device is None:
         print("This Mac has no Wi-Fi device that networksetup names.")
         return 1
@@ -174,6 +216,135 @@ def _attended_in(mac: OnMac, stamp: str, report: Report) -> int:
         print(line)
     found = write_checked(report, read_saved(mac.store), played.talk)
     return _verdict(report, stopped, [*attended_wrong(played), *found])
+
+
+def soak(seed: int, footprint_field: str) -> int:
+    """Soak the trial 72 hours through kills, sleeps and drops, then judge it."""
+    print(f"seed: {seed}", flush=True)
+    config = load_config(LOCAL_SETTINGS)
+    mac = on_mac(run_command, config)
+    zone = zone_of(Path("/etc/localtime"))
+    device = _wifi_device()
+    if zone is None or device is None:
+        print("This Mac's zone, or its Wi-Fi device, could not be read.")
+        return 1
+    in_the_way = asyncio.run(
+        your_instance_in_the_way(Path.home(), CLONE, mac.frame_bytes)
+    )
+    if in_the_way is not None:
+        print(in_the_way)
+        return 1
+    began = datetime.now(UTC)
+    stamp = began.strftime("%Y%m%dT%H%M%SZ")
+    plan = draw_soak(seed, stamp, began, zone)
+    report = open_report(mac.store, "soak", began)
+    print(f"report: {report.path}", flush=True)
+    # However the session ends once the line that arms the wakes is shown,
+    # the wakes still ahead are given to cancel. After a whole soak, none is.
+    try:
+        report.add(plan_line(plan))
+        report.add({"kind": "footprint_field", "field": footprint_field})
+        if not _wakes_armed(mac, plan, zone, report):
+            return 1
+        return _soak_in(mac, config, plan, device, footprint_field, report)
+    finally:
+        report_cancel_lines(cancel_lines(plan, zone, datetime.now(UTC)))
+        report.close()
+
+
+def _wakes_armed(mac: OnMac, plan: SoakPlan, zone: tzinfo, report: Report) -> bool:
+    # Before the install, so a refusal leaves nothing running.
+    print("Arm the soak's wakes: run this in another terminal, then press Enter.")
+    print(arm_line(plan, zone), flush=True)
+    input()
+    late = armed_too_late(plan, datetime.now(UTC))
+    missing = missing_wakes(mac, plan, zone)
+    report.add(
+        {
+            "kind": "wakes",
+            "missing": [wake.isoformat() for wake in missing],
+            "late": late,
+        }
+    )
+    if late:
+        print("FAIL  The wakes took more than 10 minutes to arm. Start again.")
+    if missing:
+        print(f"FAIL  pmset -g sched does not show {len(missing)} of the wakes.")
+    return not late and not missing
+
+
+def _soak_in(
+    mac: OnMac,
+    config: Config,
+    plan: SoakPlan,
+    device: str,
+    footprint_field: str,
+    report: Report,
+) -> int:
+    stamp = plan.began.strftime("%Y%m%dT%H%M%SZ")
+    soaking = soak_of(mac, device, Path.home(), footprint_field)
+    first_at: datetime | None = None
+    # As in `kills`, the trial is stopped and its job taken away however
+    # the session ends, from the moment its job is written.
+    try:
+        put_jobs(mac.store, SOAK_JOBS)
+        put_check(mac.store)
+        aside = log_aside(Path(config.tools.work_dir), stamp)
+        report.add({"kind": "log", "set_aside": aside is not None})
+        if not _installed_and_up(mac, LOCAL_SETTINGS):
+            report.add({"installed": False})
+            return 1
+        first = last_start(mac.store, datetime.now(UTC))
+        first_at = first[0] if first else None
+        soaking.hold_awake()
+        noted = noted_writer(report, first_at)
+        played = asyncio.run(play_soak(soaking, plan, barrier_of_soak(stamp), noted))
+    finally:
+        soaking.let_sleep()
+        stopped = _stopped(report, LOCAL_SETTINGS)
+        stopped_at = datetime.now(UTC)
+        (mac.store / JOBS_NAME).unlink(missing_ok=True)
+    report.add(played_line(played))
+    soaked = _soaked(mac, config, plan, played, first_at or plan.began, stopped_at)
+    judged = soak_rules(soaked)
+    for each in judged:
+        report.add(judged_line(each))
+        print(f"{'pass' if each.passed else 'FAIL'}  {each.rule}: {each.value}")
+    found = write_checked(report, soaked.saved, played.talk)
+    broken = [f"the rule {j.rule} was not met" for j in judged if not j.passed]
+    return _verdict(report, stopped, [*soak_wrong(played, first_at), *broken, *found])
+
+
+def _soaked(
+    mac: OnMac,
+    config: Config,
+    plan: SoakPlan,
+    played: SoakPlayed,
+    up_at: datetime,
+    stopped_at: datetime,
+) -> Soaked:
+    log = Path(config.tools.work_dir) / LOG
+    jobs = read_jobs_file(SOAK_JOBS.encode(), run_limits(config))
+    # The soak's own jobs file, which its tests read, is a bug if refused.
+    assert isinstance(jobs, JobsFile)
+    power = run_command(["pmset", "-g", "log"], 120.0).output
+    return Soaked(
+        saved=read_saved(mac.store),
+        played=played,
+        job=jobs.jobs[0],
+        began=plan.began,
+        up_at=up_at,
+        stopped_at=stopped_at,
+        log=log.read_text() if log.exists() else "",
+        logs=Path.home() / log_folder("trial"),
+        on_mac=on_mac_models(config),
+        power=power_lines(power, plan.began),
+    )
+
+
+def _wifi_device() -> str | None:
+    listed = run_command(["networksetup", "-listallhardwareports"], 10.0).output
+    return wifi_device(listed)
 
 
 def _verdict(report: Report, stopped: bool, wrong: list[str]) -> int:
