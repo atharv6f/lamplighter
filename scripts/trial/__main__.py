@@ -20,6 +20,7 @@ from scripts.trial.first_reply_plan import draw_first_reply
 from scripts.trial.kills_plan import JOBS_FILE, draw_kills
 from scripts.trial.macos import pid_in, print_trial, run_command, wifi_device
 from scripts.trial.pmset_log import power_lines
+from scripts.trial.replay_plan import draw_replay
 from scripts.trial.report import Report, open_report
 from scripts.trial.sessions.attended import play_attended
 from scripts.trial.sessions.attended_on_mac import (
@@ -52,6 +53,15 @@ from scripts.trial.sessions.kills_on_mac import (
     write_played,
     your_instance_in_the_way,
 )
+from scripts.trial.sessions.replay import child_runner, play_replay
+from scripts.trial.sessions.replay_judged import (
+    children_line,
+    children_wrong,
+    recalls,
+    recalls_line,
+    recalls_wrong,
+    store_wrong,
+)
 from scripts.trial.sessions.soak import Played as SoakPlayed
 from scripts.trial.sessions.soak import play_soak
 from scripts.trial.sessions.soak_judged import Soaked, soak_rules
@@ -74,14 +84,27 @@ from scripts.trial.soak_bounds import judged_line
 from scripts.trial.soak_plan import JOBS_FILE as SOAK_JOBS
 from scripts.trial.soak_plan import SoakPlan, arm_line, cancel_lines, draw_soak
 from scripts.trial.soak_wakes import zone_of
+from tests.live.replay_child import SESSION as REPLAY_SESSION
+from tests.live.replay_child import STORE as REPLAY_STORE
+from tests.live.replay_world import journal_lines
 from tests.store_reading import read_saved
 
 CLONE = Path(__file__).resolve().parents[2]
-SESSIONS = ("check", "kills", "attended", "soak", "first-reply", "uninstall")
+SESSIONS = (
+    "check",
+    "kills",
+    "attended",
+    "soak",
+    "first-reply",
+    "replay",
+    "uninstall",
+)
 SETTINGS = CLONE / "trial.toml"
 LOCAL_SETTINGS = CLONE / "trial-local.toml"
 # How long the install has to bring the trial up.
 UP_S = 60.0
+# The process the `replay` session kills, on the hosted model.
+REPLAY_CHILD = "tests.live.replay_child"
 
 
 def main(arguments: list[str]) -> int:
@@ -107,6 +130,8 @@ def main(arguments: list[str]) -> int:
         return soak(seed, args.footprint_field)
     if args.session == "first-reply":
         return first_reply(seed)
+    if args.session == "replay":
+        return replay(seed)
     return check()
 
 
@@ -353,6 +378,46 @@ def _first_reply_in(mac: OnMac, seed: int, stamp: str, report: Report) -> int:
         print(line)
     report.add(numbers_line(timed, played, configs_of(events, played)))
     return _verdict(report, stopped, first_reply_wrong(timed, played))
+
+
+def replay(seed: int) -> int:
+    """Kill the replay's children on the hosted model, then check: 0 on a pass."""
+    print(f"seed: {seed}", flush=True)
+    store = Path(load_config(SETTINGS).store.dir)
+    began = datetime.now(UTC)
+    # A folder of its own each time, so no child finds an earlier replay's work.
+    folder = store / f"replay-{began.strftime('%Y%m%dT%H%M%SZ')}"
+    folder.mkdir(mode=0o700, parents=True)
+    report = open_report(store, "replay", began)
+    print(f"report: {report.path}", flush=True)
+    print(f"folder: {folder}", flush=True)
+    try:
+        return _replay_in(folder, seed, report)
+    finally:
+        report.close()
+
+
+def _replay_in(folder: Path, seed: int, report: Report) -> int:
+    plan = draw_replay(seed)
+    played = play_replay(child_runner(REPLAY_CHILD, folder, CLONE), plan)
+    report.add(children_line(played, plan))
+    wrong = children_wrong(played, plan)
+    if not (folder / REPLAY_STORE / "state.db").exists():
+        # Nothing to check: the first child broke before it saved anything.
+        return _verdict(report, True, [*wrong, "no child opened the store"])
+    saved = read_saved(folder / REPLAY_STORE)
+    found = recalls(saved.events.get(REPLAY_SESSION, ()), saved.effects)
+    line = recalls_line(found)
+    report.add(line)
+    print(
+        f"{line['cut_off']} changes cut off, {line['unknown']} with the outcome"
+        f" unknown: called again the same {line['same']}, otherwise"
+        f" {line['other']}, not {line['none']}; asked {line['asked']}"
+    )
+    changes = [(c.tool, c.arguments) for c in journal_lines(folder)]
+    broken = [*wrong, *store_wrong(saved, changes), *recalls_wrong(found)]
+    # Nothing runs under launchd, so there is no trial to stop.
+    return _verdict(report, True, broken)
 
 
 def _soaked(
