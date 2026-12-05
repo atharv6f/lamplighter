@@ -29,9 +29,11 @@ check refuses fails the test, with the place it was saved.
   makes the step again: about 4 live calls and 10 cents. Each stops at
   $1.
 - `test_compaction`: a made-up history of about 60,000 tokens is summed
-  up. The summary must be whole and the request after it must fit, and
-  the next step must read the front from the cache. Its words against
-  the words asked for are printed, not checked. About 30 to 50 cents.
+  up. The summary must be whole and the request after it must fit. The
+  summary call asks for no cache, so it must write none, and the next
+  step, the first live call with the agent's front, must write it. Its
+  words against the words asked for are printed, not checked. About 40
+  to 60 cents, since the summary call reads nothing from the cache.
 
 A long scripted reply is kept out of every history the real model reads
 before a summary: five of 3,000 characters were refused by the API's
@@ -523,6 +525,8 @@ def test_compaction(config: Config, anthropic_key: Secret) -> None:
     after = [reply for event, reply in replies(events) if event.seq > summary.seq]
     assert after, "no step after the summary"
     check_accepted(after[0])
-    read = after[0].usage.cache_read if after[0].usage else None
-    print(f"the step after the summary read {read}")
-    assert reads_the_front(read), read
+    summed = from_stored(Reply, summary.payload).usage
+    assert summed is not None and summed.cache_write == 0, summed
+    written = after[0].usage.cache_write if after[0].usage else None
+    print(f"the step after the summary wrote {written}")
+    assert isinstance(written, int) and written > 0, written

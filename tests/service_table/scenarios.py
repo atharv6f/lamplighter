@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from lamplighter.adapters import ScriptedBreak, ScriptedReply
 from lamplighter.app.code_settings import CodeRepo, CodeSettings
 from lamplighter.app.config import Config
-from lamplighter.core.harness_texts import SUMMARY_INSTRUCTION
+from lamplighter.core.harness_texts import SUMMARY_INSTRUCTION, WORK_LOG_LINE
 from lamplighter.core.policy import Rule
 from lamplighter.ports import (
     ActionClass,
@@ -40,6 +40,7 @@ from tests.folder_scenarios import write
 from tests.kill_kit import HARNESS_NOTE, answers, last_said
 from tests.kill_scenarios import calls, text
 from tests.model_by_request import Choose, check_request
+from tests.summary_log import log_lines, texts_from
 
 type Asked = Callable[[ModelRequest], bool]
 
@@ -53,18 +54,27 @@ def your_texts(request: ModelRequest) -> list[str]:
     """Give each text you wrote that the request holds, in order.
 
     A compaction replaces the start of a run with its note, which quotes
-    your messages from that part word for word, so those count too.
+    your messages from that part word for word, so those count too. A
+    summary call shows the history as one log, whose user texts are read
+    the same way.
     """
     found: list[str] = []
     for message in request.messages:
         for part in message.parts:
             if not isinstance(part, TextPart) or message.role != "user":
                 continue
-            if part.text.startswith(HARNESS_NOTE):
-                found += _QUOTED.findall(part.text)
+            if part.text.startswith(WORK_LOG_LINE):
+                for logged in texts_from(log_lines(request.messages), "user"):
+                    found += _yours(logged)
             else:
-                found.append(part.text)
+                found += _yours(part.text)
     return found
+
+
+def _yours(text: str) -> list[str]:
+    if text.startswith(HARNESS_NOTE):
+        return _QUOTED.findall(text)
+    return [text]
 
 
 @dataclass(frozen=True, slots=True)

@@ -14,6 +14,7 @@ from datetime import UTC, datetime, timedelta
 
 from lamplighter.adapters.redacting import Redaction
 from lamplighter.core import MAX_REPAIRS
+from lamplighter.core.harness_texts import SUMMARIZER_SYSTEM
 from lamplighter.core.undo_plan import MAY_HAVE_RUN, UNDO_TOOL
 from lamplighter.ports import (
     CLAIMS_CHECK_HASH,
@@ -568,10 +569,16 @@ def _no_hit(store: str, name: str) -> None:
 
 
 def stable_prompt_front(seen: Seen) -> list[str]:
-    """In each session every request starts with the same system texts and tools."""
+    """In each session every step's request starts with the same system texts and tools.
+
+    A summary call is left out: it is a one-off prompt under the
+    summarizer's own system text, which no step's request starts with.
+    """
     fronts: dict[str, set[str]] = {}
     for seen_request in seen.requests:
         request = seen_request.request
+        if request.system == (SUMMARIZER_SYSTEM,):
+            continue
         front = canonical_json(to_plain((request.system, request.tools)))
         fronts.setdefault(seen_request.session_id, set()).add(front)
     return [

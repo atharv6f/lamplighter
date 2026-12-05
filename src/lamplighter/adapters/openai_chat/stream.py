@@ -84,7 +84,9 @@ class ReplyAssembler:
 
         `body` is the request's bytes, for made ids. `has_tools` says
         whether the request offered tools, and `call_markers` are texts only
-        a call in the model's own markup holds.
+        a call in the model's own markup holds. A reply that writes a call
+        in that markup ends as a failure: anywhere in its text when tools
+        were offered, and from the start of a line when none were.
         """
         self.finished = False
         self._body = body
@@ -213,9 +215,9 @@ class ReplyAssembler:
 
     def _end(self) -> list[ModelEvent]:
         closed = self._close()
-        if self._has_tools and any(m in self._reply.text for m in self._markers):
-            # A call the server could not parse, passed on as text. Shown as
-            # the answer, it would be markup the person cannot use.
+        if self._wrote_markup():
+            # Shown as the answer, or kept as a summary, a call written in
+            # markup is text nobody can use.
             return self.fail(failure("transient", {"model_output": "call_markup"}))
         if self._reason == "tool_calls" and self._reply.calls == 0:
             # MLX drops a call it cannot parse and still says it made calls.
@@ -230,6 +232,19 @@ class ReplyAssembler:
             skipped=0,
         )
         return [*closed, *usage, stop]
+
+    def _wrote_markup(self) -> bool:
+        text = self._reply.text
+        if self._has_tools:
+            # The server parses every call it was offered tools for, so
+            # markup anywhere in the text is a call it could not parse.
+            return any(marker in text for marker in self._markers)
+        # With no tools offered the server parses nothing, and a model that
+        # carries the work on writes its next call as the template lays one
+        # out, from the start of a line. Markup inside a line is text about
+        # calls, as a summary of work on a chat template can hold.
+        starts = tuple(self._markers)
+        return any(line.lstrip().startswith(starts) for line in text.splitlines())
 
 
 class _StreamFault(Exception):
