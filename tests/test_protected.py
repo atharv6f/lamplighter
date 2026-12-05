@@ -5,7 +5,8 @@ from pathlib import Path
 import pytest
 
 from lamplighter.app.code_revision import REPO_ROOT
-from lamplighter.app.config import load_config
+from lamplighter.app.config import load_config, read_place
+from lamplighter.app.config_record import config_from_record, config_record
 from lamplighter.app.protected import ENV_NOTICE, checked_checkout, env_notice
 from tests.settings_text import GOOD
 
@@ -23,7 +24,7 @@ def with_folders(work: str, scratch: str = "~/made-up-scratch") -> str:
     )
 
 
-def test_the_protected_paths_are_the_settings_checkout_store_and_screen_folder(
+def test_the_protected_paths_are_the_settings_checkout_store_screen_own_and_bench(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
@@ -35,7 +36,15 @@ def test_the_protected_paths_are_the_settings_checkout_store_and_screen_folder(
         str(REPO_ROOT.resolve()),
         str(tmp_path / "home" / ".lamplighter"),
         str(tmp_path / "home" / "lamplighter-models" / "screen"),
+        str(tmp_path / "home" / "made-up-own"),
+        # As the checkout's bench settings name it.
+        str(tmp_path / "home" / "lamplighter-bench"),
     )
+    # A config read from a stored one keeps both, from where it runs.
+    stored = config_from_record(
+        config_record(config), read_place(tmp_path / "link" / "settings.toml")
+    )
+    assert stored.protected == config.protected
 
 
 def test_the_checkout_is_this_projects_own() -> None:
@@ -82,6 +91,7 @@ def test_a_env_file_in_the_checkout_is_named_and_never_opened(tmp_path: Path) ->
         ("{root}", "~/s", "the settings file's folder is inside tools.work_dir"),
         ("~/w", "{checkout}/scratch", "tools.scratch_dir is the checkout"),
         ("~/w", "{above}", "the checkout is inside tools.scratch_dir"),
+        ("~/lamplighter-bench/w", "~/s", "tools.work_dir is the bench's folder"),
     ],
 )
 def test_no_tool_folder_may_be_hold_or_lie_in_a_protected_path(

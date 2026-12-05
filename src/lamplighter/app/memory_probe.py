@@ -258,7 +258,7 @@ def _attempt_config(config: Config, folder: Path) -> Config:
         tools,
         config.context,
         config.checks,
-        (config.settings_dir, config.checkout),
+        (config.settings_dir, config.checkout, config.bench_dir),
     )
     return dataclasses.replace(config, store=store, tools=tools)
 

@@ -362,11 +362,14 @@ def _trial_spec(
     )
     # The trial's own store is the store of this run.
     store = str(harness / "store")
+    # The trial's box lies in the bench's folder, so the run is kept from
+    # the bench's own files in it instead: the ledger and the run sets.
+    kept = tuple(path for path in chat_spec.protected if path != config.bench_dir)
     # A trial's reader reads only the task's pages, so it is offered no site.
     return dataclasses.replace(
         chat_spec,
         kind="trial",
-        protected=(*chat_spec.protected, *parts.protected, store),
+        protected=(*kept, *parts.protected, store),
         site_names=(),
     )
 

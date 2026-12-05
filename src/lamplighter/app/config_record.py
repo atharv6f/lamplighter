@@ -235,7 +235,7 @@ def config_from_record(record: JsonObject, place: Place) -> Config:
         tools,
         context,
         place.checks,
-        (place.settings_dir, place.checkout),
+        (place.settings_dir, place.checkout, place.bench_dir),
     )
     # The models of the ladders, as `load_config` counts the front with.
     on_ladders = {name for route in behaviour.routes for name in route.models}
@@ -272,6 +272,7 @@ def config_from_record(record: JsonObject, place: Place) -> Config:
         browser=browser,
         sub_runs=behaviour.sub_runs,
         code=place.code,
+        bench_dir=place.bench_dir,
         screen=screen,
     )
 

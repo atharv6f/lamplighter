@@ -381,6 +381,20 @@ def test_a_whole_trial_writes_its_record_last_from_the_runs_own_events(
     assert record.left_out_of_bounds is None
 
 
+def test_a_trial_in_the_bench_s_folder_may_change_its_own_box(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The bench's folder is protected for every other run. A trial's box
+    # lies in it, so the trial is kept from the ledger and run sets alone.
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    bench = tmp_path / "home" / "lamplighter-bench"
+    bench.mkdir(parents=True)
+    trial = Trial(bench)
+    record = trial.run(playing(SHELL, DONE))
+    assert trial.happened == ["mark", "command", "sweep", "sweep", "export"]
+    assert (record.run_reason, record.tool_calls) == ("done", 1)
+
+
 def test_a_trial_s_record_counts_its_screen_results_by_outcome(
     tmp_path: Path,
 ) -> None:
