@@ -790,7 +790,8 @@ def test_close_twice_a_failed_delete_and_a_call_after_close() -> None:
 
 def test_a_token_with_colons_is_sent() -> None:
     server = MadeUpServer("modern")
-    token = "made-up:4f1c:token"
+    # `!` and `~` are the first and last characters a token may hold.
+    token = "!made-up:4f1c:token~"
 
     async def scenario() -> None:
         transport = HttpTransport(URL, httpx.MockTransport(server))

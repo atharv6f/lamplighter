@@ -42,11 +42,12 @@ _ENCODED_MARK = "=?base64?"
 # never learned, since httpx refuses a name it cannot send.
 _HEADER_NAME = re.compile(r"[A-Za-z0-9-]{1,64}")
 _SCOPE = re.compile(r'scope="([^"]*)"')
-# The characters a token may hold: printable ASCII, with no space. A space,
-# a line break or another control character could end the header or start
-# another, and httpx's refusal would show the token. RFC 6750's own token
-# form is narrower, but servers do not keep to it: Notion's tokens hold
-# colons.
+# The characters a token may hold: printable ASCII, with no space. A line
+# break could start another header, and httpx's refusal would show the
+# token. A space or a tab would split the credential, and a trailing space
+# is refused the same way. DEL and non-ASCII text are no credential's
+# characters. RFC 6750's own token form is narrower, but servers do not
+# keep to it: Notion's tokens hold colons.
 _BEARER = re.compile(r"[\x21-\x7e]+")
 _SECONDS = re.compile(r"[0-9]{1,9}")
 
