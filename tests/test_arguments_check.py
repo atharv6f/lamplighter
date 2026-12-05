@@ -146,8 +146,8 @@ def test_a_whole_schema_of_the_checked_keywords_is_understood() -> None:
         ({"type": "object", "oneOf": []}, ("oneOf",)),
         ({"type": "object", "anyOf": []}, ("anyOf",)),
         (
-            {"type": "object", "properties": {"l": {"items": {"format": "uri"}}}},
-            ("l.items.format",),
+            {"type": "object", "properties": {"l": {"items": {"uniqueItems": True}}}},
+            ("l.items.uniqueItems",),
         ),
         (
             {"type": "object", "properties": {"l": {"items": [{"type": "string"}]}}},
@@ -182,6 +182,33 @@ def test_a_whole_schema_of_the_checked_keywords_is_understood() -> None:
             {"type": "object", "properties": {"c": {"$comment": 7}}},
             ("c.$comment as written",),
         ),
+        (
+            {"type": "object", "properties": {"f": {"format": ["date-time"]}}},
+            ("f.format as written",),
+        ),
+        (
+            {"type": "object", "properties": {"r": {"readOnly": "yes"}}},
+            ("r.readOnly as written",),
+        ),
+        (
+            {
+                "type": "object",
+                "properties": {"k": {"x-google-enum-descriptions": [7]}},
+            },
+            ("k.x-google-enum-descriptions as written",),
+        ),
+        (
+            {
+                "type": "object",
+                "properties": {"k": {"x-google-enum-descriptions": "a"}},
+            },
+            ("k.x-google-enum-descriptions as written",),
+        ),
+        (
+            {"type": "object", "properties": {"p": {"$ref": "#/$defs/Place"}}},
+            ("p.$ref",),
+        ),
+        ({"type": "object", "$defs": {}}, ("$defs",)),
         (
             {"type": "object", "additionalProperties": {}},
             ("additionalProperties as written",),
@@ -262,7 +289,14 @@ def test_the_keywords_that_assert_nothing_are_passed_over() -> None:
                 "examples": ["made-up-org"],
                 "deprecated": False,
                 "x-mcp-header": "Owner",
-            }
+            },
+            "since": {"type": "string", "format": "date-time"},
+            "size": {"type": "integer", "format": "int32", "readOnly": True},
+            "kind": {
+                "type": "string",
+                "enum": ["a", "b"],
+                "x-google-enum-descriptions": ["The first.", "The second."],
+            },
         },
     }
     assert unsupported(schema) == ()
@@ -272,6 +306,13 @@ def test_the_keywords_that_assert_nothing_are_passed_over() -> None:
     assert problems(schema, {"owner": 7}) == (
         "owner: must be a string, not an integer",
     )
+    # A format is the server's to read: a text that is not a date passes
+    # here, and only the type around it is checked.
+    assert problems(schema, {"since": "made-up", "size": 3}) == ()
+    assert problems(schema, {"size": "3"}) == (
+        "size: must be an integer, not a string",
+    )
+    assert problems(schema, {"kind": "c"}) == ('kind: must be one of "a", "b"',)
 
 
 ROWS: JsonObject = {

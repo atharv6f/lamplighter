@@ -188,10 +188,10 @@ def nested_schema(levels: int) -> dict[str, Any]:
             {
                 **TOOLS,
                 "create_note": with_property(
-                    CREATE_NOTE, "folder", {"type": "string", "format": "path"}
+                    CREATE_NOTE, "folder", {"type": "string", "pattern": "^a"}
                 ),
             },
-            "tool add_note.fixed.folder: the check cannot read folder.format",
+            "tool add_note.fixed.folder: the check cannot read folder.pattern",
         ),
         (
             {
@@ -309,6 +309,121 @@ def test_a_schema_nested_to_the_bound_is_read() -> None:
         },
     }
     assert isinstance(approved(mapping(Path("/"), HTTP_FILE), tools), ConnectorServer)
+
+
+# A made-up tool written the way Google's servers write theirs: shared
+# definitions under `$defs`, pointed to with `$ref`, and notes the check
+# passes over.
+SHARED_PARTS: dict[str, Any] = {
+    **CREATE_NOTE,
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "title": {"type": "string", "description": "Its title."},
+            "folder": {"$ref": "#/$defs/Folder", "description": "Where it goes."},
+            "share_with": {"type": "array", "items": {"$ref": "#/$defs/Person"}},
+            "size": {"type": "integer", "format": "int32", "readOnly": True},
+        },
+        "required": ["title", "folder"],
+        "$defs": {
+            "Folder": {
+                "type": "string",
+                "description": "A folder.",
+                "enum": ["inbox", "archive"],
+                "x-google-enum-descriptions": ["New notes.", "Old notes."],
+            },
+            "Person": {"type": "string", "format": "byte"},
+        },
+    },
+}
+
+
+def test_shared_parts_are_written_out_where_they_are_used(tmp_path: Path) -> None:
+    found = approved(mapping(tmp_path), {**TOOLS, "create_note": SHARED_PARTS})
+    assert isinstance(found, ConnectorServer), found
+    assert found.rows[1].arguments_schema == {
+        "type": "object",
+        "properties": {
+            "title": {"type": "string", "description": "Its title."},
+            "size": {"type": "integer", "format": "int32", "readOnly": True},
+        },
+        "required": ["title"],
+        "additionalProperties": False,
+    }
+    # The fixed folder was held to the written-out enum: a value outside
+    # it is refused.
+    text = HTTP_FILE.replace('folder = "inbox"', 'folder = "made-up"')
+    refused = approved(mapping(tmp_path, text), {**TOOLS, "create_note": SHARED_PARTS})
+    assert refused == (
+        'connectors/notes.toml: tool add_note.fixed.folder: must be one of "inbox",'
+        ' "archive".'
+    )
+    # The hash is of the tool as the server sent it.
+    assert found.hashes["create_note"] == definition_hash(SHARED_PARTS)
+
+
+@pytest.mark.parametrize(
+    ("pointer", "line"),
+    [
+        (
+            "#/$defs/Nobody",
+            "tool add_note: create_note's $defs cannot be written out:"
+            " share_with.items.$ref as written",
+        ),
+        (
+            "#/$defs/Group",
+            "tool add_note: create_note's $defs cannot be written out:"
+            " $defs.Group refers to itself",
+        ),
+    ],
+)
+def test_a_pointer_that_cannot_be_written_out_is_refused(
+    tmp_path: Path, pointer: str, line: str
+) -> None:
+    schema = SHARED_PARTS["inputSchema"]
+    defs = {
+        **schema["$defs"],
+        "Group": {"type": "object", "properties": {"in": {"$ref": "#/$defs/Group"}}},
+    }
+    items = {"$ref": pointer}
+    tool = {
+        **SHARED_PARTS,
+        "inputSchema": {
+            **schema,
+            "properties": {
+                **schema["properties"],
+                "share_with": {"type": "array", "items": items},
+            },
+            "$defs": defs,
+        },
+    }
+    found = approved(mapping(tmp_path), {**TOOLS, "create_note": tool})
+    assert found == f"connectors/notes.toml: {line}."
+
+
+def test_shared_parts_that_nest_past_the_bound_once_written_out_are_refused(
+    tmp_path: Path,
+) -> None:
+    # Sent, the pointer is 4 deep and the definition reaches 32, so the
+    # tool is within the bound; written out, the definition starts at the
+    # pointer's place and reaches 33.
+    tools = {
+        **TOOLS,
+        "list_notes": {
+            **LIST_NOTES,
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "limit": {"type": "array", "items": {"$ref": "#/$defs/Deep"}}
+                },
+                "$defs": {"Deep": nested_schema(29)},
+            },
+        },
+    }
+    assert approved(mapping(tmp_path), tools) == (
+        "connectors/notes.toml: tool list_notes: list_notes's schema nests more"
+        " than 32 deep."
+    )
 
 
 def test_an_undo_s_fixed_value_is_held_to_the_undo_tool_s_schema(
