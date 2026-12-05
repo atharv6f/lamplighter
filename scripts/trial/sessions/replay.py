@@ -18,9 +18,11 @@ from pathlib import Path
 from lamplighter.ports import JsonObject
 from scripts.trial.replay_plan import CALM, ReplayPlan
 
-# How long one child may take. The calm child may make every call left,
-# each of a hosted model's few seconds to a minute.
-CHILD_S = 900.0
+# How long one child may take. The calm child may make every call left:
+# when the kills used up little, most of the fifteen requests' 2 to 4
+# calls and a closing reply each, about 60, each of a hosted model's few
+# seconds to a minute.
+CHILD_S = 3600.0
 # The file each child writes its lines to, in the folder.
 CHILDREN = "children.jsonl"
 
