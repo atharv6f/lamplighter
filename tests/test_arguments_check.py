@@ -144,7 +144,21 @@ def test_a_whole_schema_of_the_checked_keywords_is_understood() -> None:
             ("p.pattern",),
         ),
         ({"type": "object", "oneOf": []}, ("oneOf",)),
-        ({"type": "object", "anyOf": []}, ("anyOf",)),
+        ({"type": "object", "anyOf": []}, ("anyOf as written",)),
+        ({"type": "object", "anyOf": [True]}, ("anyOf as written",)),
+        (
+            {"type": "object", "anyOf": [{"type": "string", "pattern": "a"}]},
+            ("anyOf[0].pattern",),
+        ),
+        (
+            {"type": "object", "additionalProperties": {"pattern": "a"}},
+            ("additionalProperties.pattern",),
+        ),
+        (
+            {"type": "object", "propertyNames": {"pattern": "a"}},
+            ("propertyNames.pattern",),
+        ),
+        ({"type": "object", "propertyNames": True}, ("propertyNames as written",)),
         (
             {"type": "object", "properties": {"l": {"items": {"uniqueItems": True}}}},
             ("l.items.uniqueItems",),
@@ -210,7 +224,7 @@ def test_a_whole_schema_of_the_checked_keywords_is_understood() -> None:
         ),
         ({"type": "object", "$defs": {}}, ("$defs",)),
         (
-            {"type": "object", "additionalProperties": {}},
+            {"type": "object", "additionalProperties": 7},
             ("additionalProperties as written",),
         ),
         ({"properties": {}}, ("the top level is not an object schema",)),
@@ -345,3 +359,117 @@ def test_a_long_name_the_model_made_up_is_cut_in_its_sentence() -> None:
     schema: JsonObject = {"type": "object", "additionalProperties": False}
     found = problems(schema, {"x" * 100_000: 1})
     assert found == (f"{'x' * 64}...: is not an argument of this tool",)
+
+
+# A made-up tool shaped like a page-making server's: each page holds a map
+# from any name to one of four kinds of value.
+PAGES: JsonObject = {
+    "type": "object",
+    "properties": {
+        "pages": {
+            "type": "array",
+            "maxItems": 2,
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "properties": {
+                    "fields": {
+                        "type": "object",
+                        "propertyNames": {"type": "string", "maxLength": 8},
+                        "additionalProperties": {
+                            "anyOf": [
+                                {"type": "string"},
+                                {"type": "number"},
+                                {
+                                    "type": "array",
+                                    "items": {
+                                        "anyOf": [
+                                            {"type": "string"},
+                                            {
+                                                "type": "object",
+                                                "required": ["id"],
+                                                "additionalProperties": {},
+                                                "properties": {
+                                                    "id": {"type": "string"}
+                                                },
+                                            },
+                                        ]
+                                    },
+                                },
+                                {"type": "null"},
+                            ]
+                        },
+                    },
+                    "content": {"type": "string"},
+                },
+            },
+        }
+    },
+}
+
+
+@pytest.mark.parametrize(
+    ("arguments", "found"),
+    [
+        ({"pages": [{"fields": {"title": "made-up", "size": 3, "gone": None}}]}, ()),
+        (
+            {"pages": [{"fields": {"files": ["a", {"id": "made-up", "more": 1}]}}]},
+            (),
+        ),
+        (
+            {"pages": [{"fields": {"title": True}}]},
+            ("pages[0].fields.title: fits none of the 4 forms it may take",),
+        ),
+        (
+            {"pages": [{"fields": {"files": [{"name": "made-up"}]}}]},
+            ("pages[0].fields.files: fits none of the 4 forms it may take",),
+        ),
+        (
+            {"pages": [{"fields": {"much-too-long": "made-up"}}]},
+            ("pages[0].fields.much-too-long's name: must have at most 8 characters",),
+        ),
+        (
+            {"pages": [{"content": "made-up", "extra": 1}]},
+            ("pages[0].extra: is not an argument of this tool",),
+        ),
+    ],
+)
+def test_a_map_of_names_to_one_of_several_forms_is_checked(
+    arguments: JsonObject, found: tuple[str, ...]
+) -> None:
+    assert unsupported(PAGES) == ()
+    assert problems(PAGES, arguments) == found
+
+
+def test_any_of_and_the_keywords_beside_it_both_apply() -> None:
+    schema: JsonObject = {
+        "type": "object",
+        "properties": {
+            "size": {
+                "type": "integer",
+                "minimum": 1,
+                "anyOf": [{"maximum": 5}, {"minimum": 10}],
+            }
+        },
+    }
+    assert unsupported(schema) == ()
+    assert problems(schema, {"size": 3}) == ()
+    assert problems(schema, {"size": 12}) == ()
+    assert problems(schema, {"size": 7}) == (
+        "size: fits none of the 2 forms it may take",
+    )
+    assert problems(schema, {"size": 0}) == ("size: must be at least 1",)
+    assert problems(schema, {"size": "3"}) == (
+        "size: must be an integer, not a string",
+    )
+
+
+def test_a_long_name_is_cut_in_its_name_s_sentence() -> None:
+    schema: JsonObject = {
+        "type": "object",
+        "properties": {"fields": {"type": "object", "propertyNames": {"maxLength": 3}}},
+    }
+    long = "n" * 100
+    assert problems(schema, {"fields": {long: 1}}) == (
+        f"fields.{'n' * 64}...'s name: must have at most 3 characters",
+    )

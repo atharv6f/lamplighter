@@ -1,6 +1,6 @@
 """Checks a tool call's arguments against the tool's schema, before anything runs.
 
-Twelve keywords of JSON Schema are checked, and eleven more that assert
+Fourteen keywords of JSON Schema are checked, and eleven more that assert
 nothing are passed over. That covers every built-in tool and nearly every
 tool of the connectors' servers. A schema with any other keyword is
 refused before it is used, so the check never passes a rule it did not
@@ -29,6 +29,8 @@ _CHECKED = frozenset(
         "items",
         "minItems",
         "maxItems",
+        "anyOf",
+        "propertyNames",
     }
 )
 # Keywords that say something to a reader and assert nothing of a value,
@@ -106,21 +108,41 @@ def _known_parts(schema: JsonObject, where: str, found: list[str]) -> None:
                 _known_parts(inner, f"{where}{name}.", found)
             else:
                 found.append(f"{where}properties.{name} as written")
-    items = schema.get("items")
-    if isinstance(items, dict):
-        _known_parts(items, f"{where}items.", found)
+    for inner, place in _inner_schemas(schema, where):
+        _known_parts(inner, place, found)
+
+
+def _inner_schemas(schema: JsonObject, where: str) -> list[tuple[JsonObject, str]]:
+    # The schemas the check reads below this one, other than its
+    # properties, each with the place its keywords are named by.
+    inner: list[tuple[JsonObject, str]] = []
+    for keyword in ("items", "additionalProperties", "propertyNames"):
+        value = schema.get(keyword)
+        if isinstance(value, dict):
+            inner.append((value, f"{where}{keyword}."))
+    forms = schema.get("anyOf")
+    for place, form in enumerate(forms if isinstance(forms, list) else []):
+        if isinstance(form, dict):
+            inner.append((form, f"{where}anyOf[{place}]."))
+    return inner
 
 
 def _well_formed(keyword: str, value: JsonValue) -> bool:  # noqa: C901
     # One branch per keyword keeps each shape next to its name.
     if keyword == "type":
         return _type_names(value) is not None
-    if keyword in ("properties", "items"):
+    if keyword in ("properties", "items", "propertyNames"):
         return isinstance(value, dict)
     if keyword == "required":
         return isinstance(value, list) and all(isinstance(n, str) for n in value)
     if keyword == "additionalProperties":
-        return isinstance(value, bool)
+        return isinstance(value, bool | dict)
+    if keyword == "anyOf":
+        return (
+            isinstance(value, list)
+            and bool(value)
+            and all(isinstance(form, dict) for form in value)
+        )
     if keyword == "enum":
         return isinstance(value, list) and bool(value)
     if keyword in ("minimum", "maximum"):
@@ -160,6 +182,7 @@ def _check(schema: JsonObject, value: JsonValue, where: str, found: list[str]) -
         named = " or ".join(_named(name) for name in wanted)
         found.append(f"{where}: must be {named}, not {_kind_of(value)}")
         return
+    _check_forms(schema, value, where, found)
     _check_enum(schema, value, where, found)
     _check_bounds(schema, value, where, found)
     _check_lengths(schema, value, where, found)
@@ -167,6 +190,23 @@ def _check(schema: JsonObject, value: JsonValue, where: str, found: list[str]) -
         _check_object(schema, value, where, found)
     elif isinstance(value, list):
         _check_items(schema, value, where, found)
+
+
+def _check_forms(
+    schema: JsonObject, value: JsonValue, where: str, found: list[str]
+) -> None:
+    forms = schema.get("anyOf")
+    if not isinstance(forms, list):
+        return
+    for form in forms:
+        missed: list[str] = []
+        _check(cast(JsonObject, form), value, where, missed)
+        if not missed:
+            return
+    # Each form's own sentences would say the value is wrong in several
+    # ways at once, most of them about forms the model never meant, so one
+    # sentence stands for all.
+    found.append(f"{where}: fits none of the {len(forms)} forms it may take")
 
 
 def _check_enum(
@@ -214,17 +254,22 @@ def _check_object(
     for name in required if isinstance(required, list) else []:
         if isinstance(name, str) and name not in value:
             found.append(f"{_inside(where, name)}: is required")
-    closed = schema.get("additionalProperties") is False
+    others = schema.get("additionalProperties")
+    names = schema.get("propertyNames")
     for name, given in value.items():
+        shown = (
+            name if len(name) <= _MOST_NAME_CHARS else f"{name[:_MOST_NAME_CHARS]}..."
+        )
+        if isinstance(names, dict):
+            _check(
+                cast(JsonObject, names), name, f"{_inside(where, shown)}'s name", found
+            )
         inner = listed.get(name)
         if isinstance(inner, dict):
             _check(inner, given, _inside(where, name), found)
-        elif closed:
-            shown = (
-                name
-                if len(name) <= _MOST_NAME_CHARS
-                else f"{name[:_MOST_NAME_CHARS]}..."
-            )
+        elif isinstance(others, dict):
+            _check(cast(JsonObject, others), given, _inside(where, shown), found)
+        elif others is False:
             found.append(f"{_inside(where, shown)}: is not an argument of this tool")
 
 
