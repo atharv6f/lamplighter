@@ -61,13 +61,20 @@ def test_a_fault_starts_once_the_mac_has_been_idle_10_minutes() -> None:
     assert may_start(FIRST, SHORTEST_SLEEP, NOW, None) == "wait"
 
 
+def test_a_fault_drawn_at_its_shortest_starts_a_moment_late() -> None:
+    shortest = Fault(FIRST.at, SHORTEST_SLEEP.total_seconds())
+    late = FIRST.at + timedelta(seconds=5)
+    assert may_start(shortest, SHORTEST_SLEEP, late, IDLE_S) == "start"
+
+
 @pytest.mark.parametrize(
     ("left", "shortest", "start"),
     [
-        (timedelta(minutes=20), SHORTEST_SLEEP, "start"),
-        (timedelta(minutes=20) - timedelta(seconds=1), SHORTEST_SLEEP, "skip"),
-        (timedelta(minutes=2), SHORTEST_DROP, "start"),
-        (timedelta(minutes=2) - timedelta(seconds=1), SHORTEST_DROP, "skip"),
+        # A minute late is on time.
+        (timedelta(minutes=19), SHORTEST_SLEEP, "start"),
+        (timedelta(minutes=19) - timedelta(seconds=1), SHORTEST_SLEEP, "skip"),
+        (timedelta(minutes=1), SHORTEST_DROP, "start"),
+        (timedelta(minutes=1) - timedelta(seconds=1), SHORTEST_DROP, "skip"),
     ],
 )
 def test_a_fault_with_less_than_its_shortest_left_is_skipped(

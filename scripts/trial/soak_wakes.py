@@ -21,6 +21,10 @@ from scripts.trial.soak_plan import DROP_MINUTES, SLEEP_MINUTES, Fault
 IDLE_ENOUGH = timedelta(minutes=10)
 SHORTEST_SLEEP = timedelta(minutes=SLEEP_MINUTES[0])
 SHORTEST_DROP = timedelta(minutes=DROP_MINUTES[0])
+# How late a fault may start and still count its shortest length as left.
+# The script reaches a fault a moment after its time, and a fault drawn at
+# its shortest would otherwise never start.
+ON_TIME = timedelta(minutes=1)
 
 type Start = Literal["start", "wait", "skip"]
 
@@ -60,10 +64,12 @@ def may_start(
 
     It is skipped once less than `shortest` is left before its planned end,
     the wake armed for a sleep, so the Mac never sleeps past a wake that
-    has gone. Otherwise it starts when the Mac has been idle long enough,
-    and waits when not, or when the idle time cannot be read.
+    has gone. A start within a minute of the fault's time is on time, and
+    may leave up to that minute less. Otherwise it starts when the Mac has
+    been idle long enough, and waits when not, or when the idle time cannot
+    be read.
     """
-    if fault.ends - now < shortest:
+    if fault.ends - now < shortest - ON_TIME:
         return "skip"
     if idle_s is None or idle_s < IDLE_ENOUGH.total_seconds():
         return "wait"
