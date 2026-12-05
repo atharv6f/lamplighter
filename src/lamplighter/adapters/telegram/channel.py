@@ -118,6 +118,7 @@ class TelegramChannel:
         self._offset: int | None = None
         self._waiting: _Waiting | None = None
         self._backoff_s = FIRST_BACKOFF_S
+        self._failed_polls = 0
         self._taken_from: float | None = None
         self._last_send: float | None = None
         # Each run's progress message, and the text it shows now.
@@ -376,6 +377,7 @@ class TelegramChannel:
             await self._another_reader()
             return
         _log.warning("Polling Telegram failed: %s", failure.message)
+        self._failed_polls += 1
         await self._wait(self._backoff_s)
         self._backoff_s = min(MOST_BACKOFF_S, self._backoff_s * 2)
 
@@ -392,6 +394,14 @@ class TelegramChannel:
         await self._wait(TAKEN_WAIT_S)
 
     def _polled_well(self) -> None:
+        # The log says when polling came back, as well as when it failed, so
+        # the time a network drop cost can be read from it.
+        if self._failed_polls:
+            _log.info(
+                "Polling Telegram works again, after %d failed polls.",
+                self._failed_polls,
+            )
+            self._failed_polls = 0
         self._backoff_s = FIRST_BACKOFF_S
         self._taken_from = None
         self.taken_since = None
