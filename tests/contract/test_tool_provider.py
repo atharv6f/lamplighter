@@ -29,6 +29,7 @@ from lamplighter.ports import (
     Failure,
     JsonObject,
     Plan,
+    ServerQuestion,
     TestReport,
     ToolProvider,
     ToolResult,
@@ -641,7 +642,7 @@ def test_apply_changes_the_world_and_says_done(
     before = made.snapshot()
     change = _change(changing).call
 
-    async def scene() -> ToolResult | Failure:
+    async def scene() -> ToolResult | ServerQuestion | Failure:
         return await made.tools.apply(*change, await _planned(made, change))
 
     result = asyncio.run(scene())
@@ -656,7 +657,7 @@ def test_apply_after_the_world_changed_refuses_and_changes_nothing(
     made = changing.make(tmp_path, WaitingClock())
     change = _change(changing).call
 
-    async def scene() -> tuple[ToolResult | Failure, object]:
+    async def scene() -> tuple[ToolResult | ServerQuestion | Failure, object]:
         plan = await _planned(made, change)
         made.disturb()
         disturbed = made.snapshot()
@@ -712,6 +713,7 @@ def test_apply_of_a_plan_made_in_another_place_refuses_and_changes_nothing(
     before = made.snapshot()
     plan = asyncio.run(_planned(made, change))
     result = asyncio.run(made.elsewhere.apply(*change, plan))
+    assert not isinstance(result, ServerQuestion), result
     assert result.effect == "none"
     assert isinstance(result, Failure) or result.is_error
     assert made.snapshot() == before

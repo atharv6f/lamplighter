@@ -58,6 +58,15 @@ def action_hash(tool: str, arguments: JsonObject, target: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def question_bound_hash(action_hash: str, question_hash: str) -> str:
+    """Give the hash a yes is bound to for a call whose server asked a question.
+
+    So a yes to one question of the server never answers another.
+    """
+    text = canonical_json(["question_bound", action_hash, question_hash])
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
 def save_bound_hash(action_hash: str, commit: str | None) -> str:
     """Give the hash a yes is bound to for a call on a saved copy: the action
     and the save's commit.

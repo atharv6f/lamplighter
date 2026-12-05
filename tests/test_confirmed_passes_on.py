@@ -1,6 +1,10 @@
-"""Every tool provider that wraps another passes your yes to a server's question on."""
+"""Every tool provider that wraps another passes your yes to a server's question on.
+
+And it passes the server's question back as it is.
+"""
 
 import asyncio
+import dataclasses
 from collections.abc import Callable
 
 import pytest
@@ -18,6 +22,7 @@ from lamplighter.ports import (
     ToolResult,
     ToolSpec,
 )
+from tests.asking_tools import QUESTION, AskingTools
 from tests.port_counter import CountedTools, Counter
 from tests.run_history import SPEC
 
@@ -97,7 +102,7 @@ class Empty:
         return None
 
 
-WRAPPERS: dict[str, Callable[[Recording], ToolProvider]] = {
+WRAPPERS: dict[str, Callable[[ToolProvider], ToolProvider]] = {
     "joined": lambda inner: JoinedTools(Empty(), inner),
     "only": lambda inner: OnlyTools(inner, ["look", "put"]),
     "visible": VisibleResults,
@@ -110,7 +115,7 @@ WRAPPERS: dict[str, Callable[[Recording], ToolProvider]] = {
 
 @pytest.mark.parametrize("wrap", WRAPPERS.values(), ids=list(WRAPPERS))
 def test_a_wrapper_passes_confirmed_on_to_a_read_and_a_change(
-    wrap: Callable[[Recording], ToolProvider],
+    wrap: Callable[[ToolProvider], ToolProvider],
 ) -> None:
     inner = Recording()
     tools = wrap(inner)
@@ -122,3 +127,19 @@ def test_a_wrapper_passes_confirmed_on_to_a_read_and_a_change(
 
     asyncio.run(scene())
     assert inner.given == [ASKED, ASKED, None]
+
+
+@pytest.mark.parametrize("wrap", WRAPPERS.values(), ids=list(WRAPPERS))
+def test_a_wrapper_gives_a_server_s_question_back_as_it_is(
+    wrap: Callable[[ToolProvider], ToolProvider],
+) -> None:
+    # A hidden character shows a wrapper that would rewrite the words.
+    hidden = dataclasses.replace(QUESTION, text="Made-up\u200b mail asks.")
+    tools = wrap(AskingTools(question=hidden))
+
+    async def scene() -> list[object]:
+        looked = await tools.call("look", {})
+        put = await tools.apply("put", {}, PLAN)
+        return [looked, put]
+
+    assert asyncio.run(scene()) == [hidden, hidden]

@@ -6,6 +6,7 @@ from lamplighter.ports import (
     Failure,
     JsonObject,
     Plan,
+    ServerQuestion,
     ToolEntry,
     ToolProvider,
     ToolResult,
@@ -47,7 +48,7 @@ class VisibleResults:
 
     async def call(
         self, name: str, arguments: JsonObject, confirmed: str | None = None
-    ) -> ToolResult | Failure:
+    ) -> ToolResult | ServerQuestion | Failure:
         """Run the read on the provider, and show what it gave."""
         return _shown(await self._provider.call(name, arguments, confirmed))
 
@@ -60,7 +61,7 @@ class VisibleResults:
 
     async def apply(
         self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
-    ) -> ToolResult | Failure:
+    ) -> ToolResult | ServerQuestion | Failure:
         """Apply the change on the provider, and show what it gave."""
         return _shown(await self._provider.apply(name, arguments, plan, confirmed))
 
@@ -69,7 +70,11 @@ class VisibleResults:
         return await self._provider.check(probe)
 
 
-def _shown(given: ToolResult | Failure) -> ToolResult | Failure:
+def _shown[T: ToolResult | ServerQuestion | Failure](given: T) -> T:
+    if isinstance(given, ServerQuestion):
+        # Its words are escaped where they are put to you, and your yes is
+        # bound to them as the server sent them.
+        return given
     if isinstance(given, ToolResult):
         return replace(given, text=shown_text(given.text))
     return replace(given, message=shown_text(given.message))

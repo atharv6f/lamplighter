@@ -25,6 +25,7 @@ from lamplighter.ports import (
     Failure,
     JsonObject,
     Plan,
+    ServerQuestion,
     ToolEntry,
     ToolProvider,
     ToolResult,
@@ -185,7 +186,7 @@ class WithLoadTools:
 
     async def call(
         self, name: str, arguments: JsonObject, confirmed: str | None = None
-    ) -> ToolResult | Failure:
+    ) -> ToolResult | ServerQuestion | Failure:
         """Answer `load_tools`, or run the provider's read."""
         if name == LOAD_TOOLS:
             set_name = arguments["set"]
@@ -201,7 +202,7 @@ class WithLoadTools:
 
     async def apply(
         self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
-    ) -> ToolResult | Failure:
+    ) -> ToolResult | ServerQuestion | Failure:
         """Apply the provider's change."""
         return await self._tools.apply(name, arguments, plan, confirmed)
 

@@ -32,6 +32,9 @@ NO_RULE = "no_rule"
 POLICY_ERROR = "policy_error"
 APPROVAL_MISMATCH = "approval_mismatch"
 TOO_LONG_TO_SHOW = "too_long_to_show"
+# A call whose server asked you to confirm it always asks, with the
+# server's question, whatever the table says. Only a refusal stands.
+SERVER_ASKS = "server_asks"
 RESERVED_IDS = (
     PROTECTED_PATH,
     FROZEN_PATH,
@@ -46,6 +49,7 @@ RESERVED_IDS = (
     POLICY_ERROR,
     APPROVAL_MISMATCH,
     TOO_LONG_TO_SHOW,
+    SERVER_ASKS,
 )
 _STRICTNESS: dict[Verdict, int] = {"allow": 0, "ask": 1, "deny": 2}
 # The file tools never need to change git's own files, and a line planted

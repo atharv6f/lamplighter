@@ -38,6 +38,7 @@ from lamplighter.core.reply_shape import is_cut, is_whole, tool_calls
 from lamplighter.core.route_signals import standing_signal
 from lamplighter.core.run_spec import CLAIMS_REF
 from lamplighter.core.screen_pending import UnscreenedResult, unscreened_results
+from lamplighter.core.server_questions import AskedQuestion, server_questions
 from lamplighter.core.session_privacy import session_is_private
 from lamplighter.core.taint import holds_outside_text
 from lamplighter.core.tick import ON_TIME
@@ -147,6 +148,14 @@ class Request:
     def rule_id(self) -> str:
         """Give the id of the rule that asked."""
         return _field(self.payload, "rule_id")
+
+    @property
+    def question_hash(self) -> str | None:
+        """Give the hash of the server's question it put, or None when it put none."""
+        value = self.payload.get("question_hash")
+        if value is not None and not isinstance(value, str):
+            raise ValueError("approval_asked has a question hash that is not a text")
+        return value
 
     @property
     def code_reason(self) -> CodeReason | None:
@@ -334,6 +343,9 @@ class RunView:
 
     `wake_checks` are the ids of the job's messages whose wake test has
     been run, so a test whose answer is saved is never run again.
+    `server_questions` are the questions tools' servers asked in the
+    session, in any run, that no yes has answered yet, by the hash of the
+    action each was asked for.
 
     `trigger` and `attempt` are what started the open run, as its
     `run_started` saved them: a job's brief is attempt 0, and a repair of
@@ -362,6 +374,9 @@ class RunView:
     event_ids: Mapping[str, int]
     parent_session: str | None = None
     wake_checks: frozenset[str] = frozenset()
+    server_questions: Mapping[str, AskedQuestion] = dataclasses.field(
+        default_factory=dict[str, AskedQuestion]
+    )
     session_private: bool = False
     tainted: bool = False
     tainted_from: int | None = None
@@ -462,6 +477,7 @@ def view_of(events: Sequence[Event]) -> RunView | Failure:
             event_ids={event.event_id: event.seq for event in events},
             parent_session=_parent_session(events),
             wake_checks=_wake_checks(events),
+            server_questions=server_questions(events),
             session_private=session_is_private(events),
             tainted=tainted_from is not None,
             tainted_from=tainted_from,
@@ -580,6 +596,7 @@ def _run_view(
         event_ids=base.event_ids,
         parent_session=base.parent_session,
         wake_checks=base.wake_checks,
+        server_questions=base.server_questions,
         session_private=base.session_private,
         tainted=base.tainted,
         tainted_from=base.tainted_from,

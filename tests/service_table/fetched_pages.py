@@ -6,6 +6,7 @@ from lamplighter.ports import (
     Failure,
     JsonObject,
     Plan,
+    ServerQuestion,
     ToolEntry,
     ToolProvider,
     ToolResult,
@@ -57,7 +58,7 @@ class FetchedPages:
 
     async def call(
         self, name: str, arguments: JsonObject, confirmed: str | None = None
-    ) -> ToolResult | Failure:
+    ) -> ToolResult | ServerQuestion | Failure:
         if name != FETCH.spec.name:
             return await self._inner.call(name, arguments, confirmed)
         url = str(arguments.get("url"))
@@ -74,7 +75,7 @@ class FetchedPages:
 
     async def apply(
         self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
-    ) -> ToolResult | Failure:
+    ) -> ToolResult | ServerQuestion | Failure:
         return await self._inner.apply(name, arguments, plan, confirmed)
 
     async def check(self, probe: JsonObject) -> bool | None:

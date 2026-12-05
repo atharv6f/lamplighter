@@ -4,6 +4,7 @@ from lamplighter.ports import (
     Failure,
     JsonObject,
     Plan,
+    ServerQuestion,
     ToolEntry,
     ToolProvider,
     ToolResult,
@@ -40,7 +41,7 @@ class JoinedTools:
 
     async def call(
         self, name: str, arguments: JsonObject, confirmed: str | None = None
-    ) -> ToolResult | Failure:
+    ) -> ToolResult | ServerQuestion | Failure:
         """Run the read on the provider that lists it."""
         return await self._of[name].call(name, arguments, confirmed)
 
@@ -52,7 +53,7 @@ class JoinedTools:
 
     async def apply(
         self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
-    ) -> ToolResult | Failure:
+    ) -> ToolResult | ServerQuestion | Failure:
         """Apply the change on the provider that lists it."""
         return await self._of[name].apply(name, arguments, plan, confirmed)
 

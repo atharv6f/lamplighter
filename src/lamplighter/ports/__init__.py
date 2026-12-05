@@ -387,11 +387,13 @@ from lamplighter.ports.tests_verdict import (
 )
 from lamplighter.ports.tool_provider import (
     Plan,
+    ServerQuestion,
     TestsOnTree,
     ToolEffect,
     ToolEntry,
     ToolProvider,
     ToolResult,
+    question_hash,
 )
 from lamplighter.ports.trace_cursor import CursorMark, TraceCursor
 from lamplighter.ports.trace_sink import Span, SpanEvent, SpanKind, TraceSink
@@ -732,6 +734,8 @@ __all__ = [
     "ToolEffect",
     "ToolEntry",
     "ToolResult",
+    "ServerQuestion",
+    "question_hash",
     "TestsOnTree",
     "ToolProvider",
     "Outbound",

@@ -6,6 +6,7 @@ from lamplighter.ports import (
     Failure,
     JsonObject,
     Plan,
+    ServerQuestion,
     ToolEntry,
     ToolProvider,
     ToolResult,
@@ -41,7 +42,7 @@ class OnlyTools:
 
     async def call(
         self, name: str, arguments: JsonObject, confirmed: str | None = None
-    ) -> ToolResult | Failure:
+    ) -> ToolResult | ServerQuestion | Failure:
         """Run the read on the provider, when the tool is one of the named."""
         if name not in self._names:
             return _not_offered(name)
@@ -57,7 +58,7 @@ class OnlyTools:
 
     async def apply(
         self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
-    ) -> ToolResult | Failure:
+    ) -> ToolResult | ServerQuestion | Failure:
         """Apply the change on the provider, when the tool is one of the named."""
         if name not in self._names:
             return _not_offered(name)

@@ -10,13 +10,20 @@ from lamplighter.core.harness_texts import ASKED_BY_SUB_RUN
 from lamplighter.core.policy import (
     NO_RULE,
     READER_CHANGE,
+    SERVER_ASKS,
     STANDING_CHANGE,
     TAINTED_OUTWARD,
     TAINTED_STANDING,
     Decision,
     not_plain_reason,
 )
-from lamplighter.ports import ActionClass, JsonObject, JsonValue, saved_json
+from lamplighter.ports import (
+    ActionClass,
+    JsonObject,
+    JsonValue,
+    ServerQuestion,
+    saved_json,
+)
 
 # The most characters the whole summary may take. Nobody can check a
 # longer question, and a yes to it would be a guess. It also keeps every
@@ -73,6 +80,31 @@ def summary_of(
     for name in sorted(arguments):
         lines.append(f"  {escaped(name)}: {value_text(arguments[name])}")
     return "\n".join(lines)
+
+
+def server_asks_decision(policy: Decision) -> Decision:
+    """Give the decision of a call whose server asked you, from the policy's own.
+
+    The policy allowed the call or asked about it. Its reason is kept in
+    the question, so you see why your rules would have run it or asked.
+    """
+    if policy.decision == "allow":
+        why = f"Your rules allow it ({policy.rule_id}), and its server asks you too."
+    else:
+        why = f"{_why(policy)} Its server asks you too."
+    return Decision("ask", SERVER_ASKS, why)
+
+
+def server_lines(question: ServerQuestion) -> str:
+    """Give the server's question as shown under the call: its words, and your yes.
+
+    The words are shown whole, since your yes is bound to all of them.
+    """
+    return (
+        f"{escaped(question.server)} asks: {escaped(question.text)}\n"
+        f"Your yes sends {escaped(question.yes)} (the server calls it"
+        f' "{escaped(question.label)}").'
+    )
 
 
 def minute_text(at: str) -> str:
@@ -137,6 +169,8 @@ def _why(decision: Decision) -> str:
         return "A reader asks before each step that can act as you."
     if decision.rule_id == NO_RULE:
         return "No rule allows it."
+    if decision.rule_id == SERVER_ASKS:
+        return decision.reason
     if decision.reason == not_plain_reason(decision.rule_id):
         return (
             "The line cannot be read for sure, and the rule"

@@ -982,7 +982,7 @@ def test_the_built_in_tools_reach_the_web_only_through_the_access_given(
     fetched = asyncio.run(
         built.tools.call("web_fetch", {"url": "https://made-up.example/"})
     )
-    assert not isinstance(fetched, Failure)
+    assert isinstance(fetched, ToolResult), fetched
     assert fetched.is_error
     assert asked == ["made-up.example"]
 

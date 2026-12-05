@@ -26,6 +26,7 @@ type HarnessKind = Literal[
     "sub_run_cannot_ask",
     "sub_run_no_change",
     "shadow_skipped",
+    "server_asks",
 ]
 
 # Why a change's outcome was not known when its result was written.
@@ -136,6 +137,18 @@ def unsettled(
 def not_run(name: str) -> str:
     """Tell the model a call was never started because the run ended."""
     return f"{name} was not run, because the run ended first."
+
+
+def server_asks(name: str, server: str) -> str:
+    """Tell the model a tool's server asked the person to confirm, so nothing ran.
+
+    The server's own words are never given: they are put to the person.
+    """
+    return (
+        f"{name} was not run: {server} asks the person to confirm this call first."
+        " Call it again now with the same arguments, and Lamplighter will put the"
+        " server's question to the person. Do not ask the person yourself."
+    )
 
 
 def denied(name: str, reason: str) -> str:

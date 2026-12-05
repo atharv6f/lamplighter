@@ -235,7 +235,7 @@ def fetch(tooling: Tooling) -> None:
     fetched = asyncio.run(
         tooling.tools.call("web_fetch", {"url": "https://made-up.example/"})
     )
-    assert not isinstance(fetched, Failure)
+    assert isinstance(fetched, ToolResult), fetched
     assert fetched.is_error
 
 
@@ -346,7 +346,7 @@ def test_a_command_s_undo_copies_the_copy(
     plan = asyncio.run(tools.plan("shell", arguments))
     assert isinstance(plan, Plan), plan
     ran = asyncio.run(tools.apply("shell", arguments, plan))
-    assert not isinstance(ran, Failure), ran
+    assert isinstance(ran, ToolResult), ran
     assert ran.undo is not None
     assert ran.undo["root"] == os.path.realpath(handle.folder)
 
@@ -465,7 +465,7 @@ def test_a_copy_s_tools_are_busy_while_a_change_is_written(
         again = await private.tooling.tools.plan("write_file", arguments)
         assert isinstance(again, Plan), again
         refused = await private.tooling.tools.apply("write_file", arguments, again)
-        assert not isinstance(refused, Failure)
+        assert isinstance(refused, ToolResult), refused
         assert refused.is_error
         assert "is still being written" in refused.text
         gate.set()

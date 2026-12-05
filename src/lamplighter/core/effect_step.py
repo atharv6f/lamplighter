@@ -25,7 +25,12 @@ from lamplighter.core.run_deps import Deps
 from lamplighter.core.run_events import elapsed_ms, in_run, open_run_id
 from lamplighter.core.run_spec import RunSpec
 from lamplighter.core.run_view import OpenCall, RunView
-from lamplighter.core.tool_step import harness_result, tool_payload, warned_if_repeated
+from lamplighter.core.tool_step import (
+    confirmed_of,
+    harness_result,
+    tool_payload,
+    warned_if_repeated,
+)
 from lamplighter.ports import (
     ActionClass,
     Effect,
@@ -35,6 +40,7 @@ from lamplighter.ports import (
     JsonValue,
     Outcome,
     Plan,
+    ServerQuestion,
     ToolEntry,
     ToolResult,
     ToolResultPart,
@@ -68,7 +74,10 @@ async def run_change(
     changes nothing: the result is saved with no
     intent and no new row. A row an earlier process began is the truth: its
     own target, probe and undo are used, and a row that is no longer
-    intended gives its saved result with no tool call.
+    intended gives its saved result with no tool call. A server that asks
+    you to confirm the change first ran nothing, so its row is failed,
+    and a decision that holds `confirmed`, your yes to its question, gives
+    it to the tool.
     """
     part = call.call
     if part.arguments is None:
@@ -119,7 +128,7 @@ async def run_change(
     plan = Plan(target=row.action.target, probe=row.probe, undo=row.undo)
     start = deps.clock.monotonic()
     raced = await interruptible(
-        deps.tools.apply(part.name, part.arguments, plan),
+        deps.tools.apply(part.name, part.arguments, plan, confirmed_of(decision)),
         deps.running.signal_for(session_id),
         deps.clock,
         allowance_s=time_left_ms(view, spec) / 1000,
@@ -313,7 +322,7 @@ async def _ended(
     call: OpenCall,
     entry: ToolEntry,
     row: Effect,
-    raced: Raced[ToolResult | Failure],
+    raced: Raced[ToolResult | ServerQuestion | Failure],
     deps: Deps,
 ) -> JsonObject | Failure:
     # In the ledger, failed means "did not happen". A tool that ran and
@@ -335,6 +344,8 @@ async def _ended(
                     view, call, row, "unconfirmed", False, failure, outcome.detail, deps
                 )
             payload = await tool_payload(view, call, entry, outcome, deps)
+            if isinstance(outcome, ServerQuestion):
+                return await _finished(row, "failed", payload, deps, None)
             state = "done" if outcome.effect == "done" else "failed"
             undo = outcome.undo if isinstance(outcome, ToolResult) else None
             return await _finished(row, state, payload, deps, undo)

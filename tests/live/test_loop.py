@@ -61,6 +61,7 @@ from lamplighter.ports import (
     Plan,
     Secret,
     Sender,
+    ServerQuestion,
     ToolEntry,
     ToolProvider,
     ToolResult,
@@ -166,7 +167,7 @@ class DiesInFirstApply:
 
     async def call(
         self, name: str, arguments: JsonObject, confirmed: str | None = None
-    ) -> ToolResult | Failure:
+    ) -> ToolResult | ServerQuestion | Failure:
         return await self._inner.call(name, arguments, confirmed)
 
     async def plan(
@@ -176,7 +177,7 @@ class DiesInFirstApply:
 
     async def apply(
         self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
-    ) -> ToolResult | Failure:
+    ) -> ToolResult | ServerQuestion | Failure:
         if not self.died:
             self.died = True
             raise Killed
@@ -203,7 +204,7 @@ class SaysMoreDuringFirstCall:
 
     async def call(
         self, name: str, arguments: JsonObject, confirmed: str | None = None
-    ) -> ToolResult | Failure:
+    ) -> ToolResult | ServerQuestion | Failure:
         if not self.said:
             self.said = True
             channel = ScriptedChannel([], SystemClock())
@@ -218,7 +219,7 @@ class SaysMoreDuringFirstCall:
 
     async def apply(
         self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
-    ) -> ToolResult | Failure:
+    ) -> ToolResult | ServerQuestion | Failure:
         return await self._inner.apply(name, arguments, plan, confirmed)
 
     async def check(self, probe: JsonObject) -> bool | None:

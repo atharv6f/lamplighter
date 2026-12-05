@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 
 from lamplighter.core import harness_texts
-from lamplighter.core.action import action_for, save_bound_hash
+from lamplighter.core.action import action_for, question_bound_hash, save_bound_hash
 from lamplighter.core.button_answers import code_reason_of
 from lamplighter.core.effect_step import nothing_to_change, run_change
 from lamplighter.core.event_types import (
@@ -43,6 +43,8 @@ from lamplighter.core.question import (
     child_question_text,
     closed_text,
     question_text,
+    server_asks_decision,
+    server_lines,
     set_aside_text,
     summary_of,
 )
@@ -108,7 +110,10 @@ async def decide_and_run(
 
     A read run once more after a kill keeps the decision its first intent
     saved. An approved call runs only when its action is the one the
-    question was put for, byte for byte.
+    question was put for, byte for byte, and with your yes to the server's
+    question the question showed, if it showed one. A call whose server
+    asked you a question that no yes has answered asks, where the policy
+    would run it or ask: only a refusal stands.
     """
     call = move.call
     if call.intents:
@@ -128,8 +133,20 @@ async def decide_and_run(
             "rule_id": request.rule_id,
             "approval_id": request.approval_id,
         }
+        if request.question_hash is not None:
+            # The action, so the yes drops its own question and no other
+            # action's that has the same words.
+            answered = {
+                "confirmed": request.question_hash,
+                "confirmed_action": action.action_hash,
+            }
+            fields = {**fields, **answered}
         return await _run(session_id, view, call, entry, spec, deps, fields)
     decision = _decided(action, entry, view, spec)
+    if decision.decision in ("allow", "ask") and action.action_hash in (
+        view.server_questions
+    ):
+        return await _asked(session_id, view, move, action, entry, decision, spec, deps)
     match decision.decision:
         case "allow":
             fields = {"decision": "allow", "rule_id": decision.rule_id}
@@ -158,7 +175,8 @@ async def _asked(
     call = move.call
     kind = spec.sub_run_kind
     if kind is not None and not KINDS[kind].may_ask:
-        return await cannot_ask(session_id, view, call, decision, spec, deps)
+        shown = _shown(decision, action, view)
+        return await cannot_ask(session_id, view, call, shown, spec, deps)
     if move.messages_waiting:
         # You wrote first: the reply's calls make way for the message, and
         # no question was put, so none is closed.
@@ -168,6 +186,13 @@ async def _asked(
             session_id, view, call, action, entry, decision, spec, deps
         )
     return await ask(session_id, view, call, (action, entry), decision, spec, deps)
+
+
+def _shown(policy: Decision, action: Action, view: RunView) -> Decision:
+    # What a question shows: the server's own, when the call's server asked.
+    if action.action_hash in view.server_questions:
+        return server_asks_decision(policy)
+    return policy
 
 
 async def _planned_then_asked(
@@ -214,11 +239,16 @@ def _action(
 
 def _asked_hash(action: Action, entry: ToolEntry, view: RunView, spec: RunSpec) -> str:
     # A call that works on the copy as saved is asked about with that save,
-    # so the yes is bound to it as well as to the action.
+    # and one whose server asked with the server's question, so the yes is
+    # bound to them as well as to the action.
     saved = _saved_for(entry, view, spec)
-    if saved is None:
-        return action.action_hash
-    return save_bound_hash(action.action_hash, saved.commit)
+    bound = action.action_hash
+    if saved is not None:
+        bound = save_bound_hash(bound, saved.commit)
+    asked = view.server_questions.get(action.action_hash)
+    if asked is not None:
+        bound = question_bound_hash(bound, asked.hash)
+    return bound
 
 
 def _saved_for(entry: ToolEntry, view: RunView, spec: RunSpec) -> SavedCopy | None:
@@ -366,22 +396,29 @@ async def ask(
     In a rehearsal the answer is no: nobody is there to answer, and only a
     read is ever asked about in one, since its changes are skipped. A
     call on the saved copy shows that save too, and the yes is bound to it.
+    So does a call whose server asked a question, with the server's words.
 
     A question too long to read is not asked: the call is refused. A
     question nobody has answered goes into the outbox on the next pass,
     which waits for it.
     """
     action, entry = called
+    # `decision` is the policy's own, which says what code may answer;
+    # `shown` is what you are shown, the server's question when it asked.
+    shown = _shown(decision, action, view)
     summary = summary_of(
-        action.tool, action.action_class, action.outward, action.args, decision
+        action.tool, action.action_class, action.outward, action.args, shown
     )
     saved = _saved_for(entry, view, spec)
     if saved is not None:
         room = MOST_SUMMARY_CHARS - len(summary) - 1
-        shown = await _saved_shown(saved, action.target, spec, room, deps)
-        if isinstance(shown, Failure):
-            return shown
-        summary = f"{summary}\n{shown}"
+        saved_lines = await _saved_shown(saved, action.target, spec, room, deps)
+        if isinstance(saved_lines, Failure):
+            return saved_lines
+        summary = f"{summary}\n{saved_lines}"
+    server_asked = view.server_questions.get(action.action_hash)
+    if server_asked is not None:
+        summary = f"{summary}\n{server_lines(server_asked.question)}"
     if len(summary) > MOST_SUMMARY_CHARS:
         too_long = Decision("deny", TOO_LONG_TO_SHOW, harness_texts.TOO_LONG_TO_READ)
         return await deny(session_id, view, call, too_long, deps)
@@ -399,12 +436,15 @@ async def ask(
         "action_hash": _asked_hash(action, entry, view, spec),
         "summary": summary,
         "expires_at": utc_text(now + timedelta(milliseconds=spec.approval_ms)),
-        "rule_id": decision.rule_id,
-        "reason": decision.reason,
+        "rule_id": shown.rule_id,
+        "reason": shown.reason,
         "code_reason": code_reason_of(action.action_class, decision.rule_id, steered),
     }
+    if server_asked is not None:
+        asked = {**asked, "question_hash": server_asked.hash}
     batch = [in_run(view, at, APPROVAL_ASKED, asked, cause=call.reply_id)]
-    answered = _answered_at_once(approval_id, action, decision, steered, spec)
+    refused = steered or server_asked is not None
+    answered = _answered_at_once(approval_id, action, decision, refused, spec)
     if answered is not None:
         batch.append(
             in_run(
@@ -447,7 +487,11 @@ def _starts_reader_on_fixtures(action: Action, spec: RunSpec) -> bool:
 
 
 def _answered_at_once(
-    approval_id: str, action: Action, decision: Decision, steered: bool, spec: RunSpec
+    approval_id: str,
+    action: Action,
+    decision: Decision,
+    code_refuses: bool,
+    spec: RunSpec,
 ) -> JsonObject | None:
     # The answer saved with the question when no person answers it.
     match spec.kind:
@@ -460,9 +504,10 @@ def _answered_at_once(
             # steered would send the page's choice of data off this Mac,
             # whatever rule asked, and one to a job or a skill would leave the
             # trial's choice standing. Such a call is asked by a standing
-            # rule, or as steered. The one exception is the start of a reader,
-            # below.
-            refused = steered or decision.rule_id in STANDING_RULES
+            # rule, or as steered. A server's question is put to a person
+            # only, since the server takes the yes as yours. The one
+            # exception is the start of a reader, below.
+            refused = code_refuses or decision.rule_id in STANDING_RULES
             if _starts_reader_on_fixtures(action, spec):
                 refused = False
             answer, by = ("no" if refused else "yes"), "bench"

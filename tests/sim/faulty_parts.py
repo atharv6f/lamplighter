@@ -23,6 +23,7 @@ from lamplighter.ports import (
     ModelEvent,
     ModelRequest,
     Plan,
+    ServerQuestion,
     ToolEntry,
     ToolProvider,
     ToolResult,
@@ -99,7 +100,7 @@ class LyingTools:
 
     async def call(
         self, name: str, arguments: JsonObject, confirmed: str | None = None
-    ) -> ToolResult | Failure:
+    ) -> ToolResult | ServerQuestion | Failure:
         """Run a read, which never lies: it changes nothing to lie about."""
         return await self._inner.call(name, arguments, confirmed)
 
@@ -111,7 +112,7 @@ class LyingTools:
 
     async def apply(
         self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
-    ) -> ToolResult | Failure:
+    ) -> ToolResult | ServerQuestion | Failure:
         """Apply the plan, then answer unknown if a lie hits this call."""
         result = await self._inner.apply(name, arguments, plan, confirmed)
         call_id = call_id_of(self._stretch, name, arguments)

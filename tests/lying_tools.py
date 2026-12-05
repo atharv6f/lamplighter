@@ -10,6 +10,7 @@ from lamplighter.ports import (
     Failure,
     JsonObject,
     Plan,
+    ServerQuestion,
     ToolEntry,
     ToolProvider,
     ToolResult,
@@ -42,7 +43,7 @@ class LyingTools:
 
     async def call(
         self, name: str, arguments: JsonObject, confirmed: str | None = None
-    ) -> ToolResult | Failure:
+    ) -> ToolResult | ServerQuestion | Failure:
         return await self._inner.call(name, arguments, confirmed)
 
     async def plan(
@@ -52,7 +53,7 @@ class LyingTools:
 
     async def apply(
         self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
-    ) -> ToolResult | Failure:
+    ) -> ToolResult | ServerQuestion | Failure:
         applied = await self._inner.apply(name, arguments, plan, confirmed)
         if self._lie.told:
             return applied
