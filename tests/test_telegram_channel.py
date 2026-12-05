@@ -339,6 +339,37 @@ def test_failed_polls_wait_twice_as_long_each_time_up_to_five_minutes() -> None:
     assert max(slept) == 15
 
 
+def test_a_good_poll_after_failed_ones_is_logged_once_with_how_long_it_was_held(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO)
+
+    def plan(api: FakeBotApi) -> None:
+        for _ in range(3):
+            api.break_with("getUpdates", httpx.ConnectError("made-up"))
+
+    async def scenario(channel: TelegramChannel, api: FakeBotApi) -> None:
+        # The first poll that works finds nothing, and is held its whole
+        # timeout. The message comes in time for the next.
+        api.ends_when_empty = False
+        polls: list[None] = []
+
+        def after_poll() -> None:
+            polls.append(None)
+            if len(polls) == 2:
+                api.message("One.")
+
+        api.after_poll = after_poll
+        await take(channel, 1)
+
+    run(scenario, plan)
+    again = [r.getMessage() for r in caplog.records if "works again" in r.getMessage()]
+    assert again == [
+        "Polling Telegram works again. Failed polls before it: 3."
+        " Telegram held the poll that worked for 50.0 s."
+    ]
+
+
 def test_a_429_on_a_poll_waits_as_long_as_telegram_asked() -> None:
     def plan(api: FakeBotApi) -> None:
         api.refuse("getUpdates", 429, parameters={"retry_after": 7})

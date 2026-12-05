@@ -118,6 +118,7 @@ class TelegramChannel:
         self._offset: int | None = None
         self._waiting: _Waiting | None = None
         self._backoff_s = FIRST_BACKOFF_S
+        self._failed_polls = 0
         self._taken_from: float | None = None
         self._last_send: float | None = None
         # Each run's progress message, and the text it shows now.
@@ -144,11 +145,12 @@ class TelegramChannel:
         It never ends on a failure: it waits and polls again.
         """
         while True:
+            sent = self._clock.monotonic()
             found = await self._poll()
             if isinstance(found, Failure):
                 await self._wait_after(found)
                 continue
-            self._polled_well()
+            self._polled_well(self._clock.monotonic() - sent)
             for update in found:
                 inbound = await self._read(update)
                 if inbound is None:
@@ -376,6 +378,7 @@ class TelegramChannel:
             await self._another_reader()
             return
         _log.warning("Polling Telegram failed: %s", failure.message)
+        self._failed_polls += 1
         await self._wait(self._backoff_s)
         self._backoff_s = min(MOST_BACKOFF_S, self._backoff_s * 2)
 
@@ -391,7 +394,19 @@ class TelegramChannel:
             await self.tell(TAKEN_NOTICE)
         await self._wait(TAKEN_WAIT_S)
 
-    def _polled_well(self) -> None:
+    def _polled_well(self, held_s: float) -> None:
+        # The log says when polling came back, as well as when it failed, so
+        # the time a network drop cost can be read from it. Telegram holds a
+        # poll until a message comes or its timeout ends, so the line says
+        # how long: the poll that worked was sent that long before the line.
+        if self._failed_polls:
+            _log.info(
+                "Polling Telegram works again. Failed polls before it: %d."
+                " Telegram held the poll that worked for %.1f s.",
+                self._failed_polls,
+                held_s,
+            )
+            self._failed_polls = 0
         self._backoff_s = FIRST_BACKOFF_S
         self._taken_from = None
         self.taken_since = None
