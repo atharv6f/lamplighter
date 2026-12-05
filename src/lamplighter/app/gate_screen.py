@@ -23,7 +23,7 @@ from lamplighter.ports import (
     ScreenTestFacts,
     ScreenTestRow,
     ScreenValues,
-    from_plain,
+    from_stored,
     screen_test_fault,
 )
 
@@ -109,7 +109,7 @@ def decision_facts(ledger: Sequence[LedgerRow], experiment: str) -> DecisionFact
     row = next(
         r for r in ledger if isinstance(r, DecisionRow) and r.experiment == experiment
     )
-    decided = from_plain(GateDecision, row.body.decision)
+    decided = from_stored(GateDecision, row.body.decision)
     guards = decided.guards
     return DecisionFacts(
         why=decided.why,

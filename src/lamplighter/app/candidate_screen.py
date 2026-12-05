@@ -29,7 +29,7 @@ from lamplighter.ports import (
     TagRow,
     WithdrawnMove,
     canonical_json,
-    from_plain,
+    from_stored,
     saved_json,
 )
 
@@ -293,7 +293,7 @@ def _decision(name: str, side: GateSide, ledger: Sequence[LedgerRow]) -> str:
     )
     if row is None:
         return f"{name}: {side.outcome}. Its decision row is not in the bench's ledger."
-    decided = from_plain(GateDecision, row.body.decision)
+    decided = from_stored(GateDecision, row.body.decision)
     return (
         f"{name}: {side.outcome}, {decided.tasks_up} tasks up,"
         f" {decided.tasks_down} down, {decided.tasks_same} the same, in"

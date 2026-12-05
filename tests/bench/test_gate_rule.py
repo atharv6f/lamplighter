@@ -19,8 +19,8 @@ trials_per_task = 3
 infra_limit_permille = 50
 
 [guards]
-# The candidate's cost for each valid trial, as a share of the baseline's.
-cost_per_valid_trial_permille = 1250
+# The candidate's cost for each passed trial, as a share of the baseline's.
+cost_per_pass_permille = 1250
 """
 # The same values, with no comments and in another order.
 SHUFFLED_TEXT = """\
@@ -30,9 +30,9 @@ method = "paired_sign_flip_mid_p"
 alpha_permille = 50
 metric = "pass_fraction_per_task"
 [guards]
-cost_per_valid_trial_permille = 1250
+cost_per_pass_permille = 1250
 """
-SPEC_HASH = "914fe7ad09f9cc3cf30f2a815cbc4aa826bc2f658c2240a5bf3880ec72574f32"
+RULE_HASH = "78c3bcbcc57f0f2846ac010d7007652a71c51888a7fc43fe7380629315f0639d"
 
 
 def _plain(text: str) -> JsonValue:
@@ -51,7 +51,7 @@ def _changed(**values: JsonValue) -> JsonValue:
     return plain
 
 
-def test_the_rule_of_the_spec_reads_and_gives_its_printed_hash() -> None:
+def test_the_rule_reads_and_gives_its_pinned_hash() -> None:
     rule = _rule(RULE_TEXT)
     assert rule == GateRule(
         metric="pass_fraction_per_task",
@@ -59,13 +59,13 @@ def test_the_rule_of_the_spec_reads_and_gives_its_printed_hash() -> None:
         alpha_permille=50,
         trials_per_task=3,
         infra_limit_permille=50,
-        guards=GateGuards(cost_per_valid_trial_permille=1250),
+        guards=GateGuards(cost_per_pass_permille=1250),
     )
-    assert rule_hash(rule) == SPEC_HASH
+    assert rule_hash(rule) == RULE_HASH
 
 
 def test_comments_and_the_order_of_lines_do_not_change_the_hash() -> None:
-    assert rule_hash(_rule(SHUFFLED_TEXT)) == SPEC_HASH
+    assert rule_hash(_rule(SHUFFLED_TEXT)) == RULE_HASH
 
 
 @pytest.mark.parametrize(
@@ -74,13 +74,13 @@ def test_comments_and_the_order_of_lines_do_not_change_the_hash() -> None:
         {"alpha_permille": 49},
         {"trials_per_task": 2},
         {"infra_limit_permille": 51},
-        {"guards": {"cost_per_valid_trial_permille": 1251}},
+        {"guards": {"cost_per_pass_permille": 1251}},
     ],
 )
 def test_each_value_changed_is_a_new_hash(change: dict[str, JsonValue]) -> None:
     rule = gate_rule(_changed(**change))
     assert isinstance(rule, GateRule)
-    assert rule_hash(rule) != SPEC_HASH
+    assert rule_hash(rule) != RULE_HASH
 
 
 @pytest.mark.parametrize(
@@ -94,8 +94,8 @@ def test_each_value_changed_is_a_new_hash(change: dict[str, JsonValue]) -> None:
         {"trials_per_task": 4},
         {"infra_limit_permille": -1},
         {"infra_limit_permille": 1001},
-        {"guards": {"cost_per_valid_trial_permille": 0}},
-        {"guards": {"cost_per_valid_trial_permille": 1250, "steps_permille": 1}},
+        {"guards": {"cost_per_pass_permille": 0}},
+        {"guards": {"cost_per_pass_permille": 1250, "steps_permille": 1}},
         {"guards": {}},
         {"seed": 1},
         {"alpha_permille": True},
@@ -147,5 +147,5 @@ def test_the_edges_of_each_range_are_allowed(key: str, edge: int) -> None:
 
 
 def test_a_cost_guard_of_one_is_allowed() -> None:
-    rule = gate_rule(_changed(guards={"cost_per_valid_trial_permille": 1}))
+    rule = gate_rule(_changed(guards={"cost_per_pass_permille": 1}))
     assert isinstance(rule, GateRule)

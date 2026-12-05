@@ -13,11 +13,11 @@ SOURCE = "gate_rule"
 class GateGuards:
     """What the candidate may not do worse, whatever its passes.
 
-    `cost_per_valid_trial_permille` is the candidate's cost for each valid
-    trial as a share of the baseline's, in thousandths.
+    `cost_per_pass_permille` is the candidate's cost for each passed trial
+    as a share of the baseline's, in thousandths.
     """
 
-    cost_per_valid_trial_permille: int
+    cost_per_pass_permille: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,7 +50,7 @@ def gate_rule(plain: JsonValue) -> GateRule | Failure:
         return _refused("The gate rule's trials_per_task must be 1, 2 or 3.")
     if not 0 <= rule.infra_limit_permille <= 1000:
         return _refused("The gate rule's infra_limit_permille must be 0 to 1000.")
-    if rule.guards.cost_per_valid_trial_permille < 1:
+    if rule.guards.cost_per_pass_permille < 1:
         return _refused("The gate rule's cost guard must be 1 or more.")
     return rule
 

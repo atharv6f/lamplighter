@@ -48,7 +48,7 @@ trials_per_task = 3
 infra_limit_permille = 50
 
 [guards]
-cost_per_valid_trial_permille = 1250
+cost_per_pass_permille = 1250
 """
 SEED = "made-up-seed"
 # Two tasks in each of the six groups: twelve, of which ten are dev.

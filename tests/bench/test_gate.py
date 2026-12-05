@@ -30,7 +30,7 @@ RULE = GateRule(
     alpha_permille=50,
     trials_per_task=3,
     infra_limit_permille=50,
-    guards=GateGuards(cost_per_valid_trial_permille=1250),
+    guards=GateGuards(cost_per_pass_permille=1250),
 )
 # Letters for a trial's outcome: a pass, a fail, an infra trial, and an infra
 # trial stopped by the run set's money.
@@ -356,9 +356,35 @@ def test_a_task_with_no_valid_trial_makes_it_inconclusive() -> None:
 
 
 def test_a_dearer_better_candidate_is_rejected_by_the_guard() -> None:
+    # 20 passes for 60 trials at 1,000 against 24 for 60 at 2,000.
     decision = _decided(_side("a", _tasks(20, "pff")), _side("b", FOUR_UP, 2_000))
     assert (decision.outcome, decision.why) == ("reject", "guard_failed")
-    assert decision.guards == (GuardResult(COST_GUARD, False, 1_000, 2_000),)
+    assert decision.guards == (GuardResult(COST_GUARD, False, 3_000, 5_000),)
+
+
+def test_a_dearer_trial_that_passes_twice_as_often_costs_the_same_a_pass() -> None:
+    # Twice the cost of a trial, but 40 passes against 20: 3,000 a pass on
+    # both sides, so the guard lets it through.
+    decision = _decided(_side("a", _tasks(20, "pff")), _side("b", SAME, 2_000))
+    assert (decision.outcome, decision.why) == ("keep", "better")
+    assert decision.guards == (GuardResult(COST_GUARD, True, 3_000, 3_000),)
+
+
+def test_a_candidate_that_passes_nothing_fails_the_guard_unless_it_is_free() -> None:
+    # Never a keep, since the test rejects it, but the guard's record says so.
+    nothing = _decided(_side("a", SAME), _side("b", _tasks(20, "fff")))
+    assert (nothing.outcome, nothing.why) == ("reject", "worse")
+    assert nothing.guards == (GuardResult(COST_GUARD, False, 1_500, None),)
+    free = _decided(_side("a", SAME), _side("b", _tasks(20, "fff"), 0))
+    assert free.guards == (GuardResult(COST_GUARD, True, 1_500, None),)
+
+
+def test_a_fix_for_runs_that_failed_cheaply_is_kept_whatever_it_costs() -> None:
+    # A baseline that passes nothing has no cost for a pass to beat.
+    cheap_failures = _side("a", _tasks(20, "fff"), 100)
+    decision = _decided(cheap_failures, _side("b", _tasks(20, "ppf"), 5_000))
+    assert (decision.outcome, decision.why) == ("keep", "better")
+    assert decision.guards == (GuardResult(COST_GUARD, True, None, 7_500),)
 
 
 def test_a_guard_that_fails_on_a_reject_or_an_inconclusive_changes_nothing() -> None:
@@ -370,11 +396,13 @@ def test_a_guard_that_fails_on_a_reject_or_an_inconclusive_changes_nothing() -> 
 
 
 def test_the_guard_holds_at_exactly_its_share_and_fails_a_micro_dollar_over() -> None:
+    # 3,000 a pass on the baseline, so at most 3,750 a pass for 24 passes in
+    # 60 trials, which is 1,500 a trial.
     baseline = _side("a", _tasks(20, "pff"))
-    at = _decided(baseline, _side("b", FOUR_UP, 1_250))
+    at = _decided(baseline, _side("b", FOUR_UP, 1_500))
     assert (at.outcome, at.guards[0].passed) == ("keep", True)
-    over = _side("b", FOUR_UP, 1_250)
-    first = dataclasses.replace(over.trials[0], micro_dollars=1_251)
+    over = _side("b", FOUR_UP, 1_500)
+    first = dataclasses.replace(over.trials[0], micro_dollars=1_501)
     over = dataclasses.replace(over, trials=(first, *over.trials[1:]))
     assert _decided(baseline, over).why == "guard_failed"
 
@@ -390,7 +418,7 @@ def test_a_valid_trial_of_unknown_cost_fails_the_guard(side: str) -> None:
     sides[side] = dataclasses.replace(unknown, trials=(first, *unknown.trials[1:]))
     decision = _decided(sides["baseline"], sides["candidate"])
     assert decision.why == "guard_failed"
-    assert getattr(decision.guards[0], f"{side}_micro_dollars_per_valid_trial") is None
+    assert getattr(decision.guards[0], f"{side}_micro_dollars_per_pass") is None
 
 
 def test_an_infra_trial_of_unknown_cost_is_not_counted() -> None:
