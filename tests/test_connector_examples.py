@@ -126,7 +126,12 @@ WRITES: dict[
         "create_pull_request": ("create_pull_request", {}, set(), ("owner", "repo")),
     },
     "notion": {
-        "create_page": ("notion-create-pages", {}, {"parent", "position"}, ()),
+        "create_page": (
+            "notion-create-pages",
+            {"creation_mode": "draft", "allow_async": False},
+            {"parent", "position"},
+            (),
+        ),
     },
     "slack": {
         "save_draft": ("slack_send_message_draft", {}, set(), ("channel_id",)),

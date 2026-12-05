@@ -175,6 +175,17 @@
               ]
             }
           ]
+        },
+        "creation_mode": {
+          "type": "string",
+          "enum": [
+            "draft"
+          ],
+          "description": "Makes a private workspace-level page."
+        },
+        "allow_async": {
+          "type": "boolean",
+          "description": "Runs the create in the background, answering with a task instead of the pages."
         }
       },
       "required": [
