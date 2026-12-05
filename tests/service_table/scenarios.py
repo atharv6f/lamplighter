@@ -40,6 +40,7 @@ from tests.folder_scenarios import write
 from tests.kill_kit import HARNESS_NOTE, answers, last_said
 from tests.kill_scenarios import calls, text
 from tests.model_by_request import Choose, check_request
+from tests.summary_log import log_lines, texts_from
 
 type Asked = Callable[[ModelRequest], bool]
 
@@ -47,8 +48,6 @@ type Asked = Callable[[ModelRequest], bool]
 _CODE = re.compile(r"[0-9]{4}")
 # How a compaction's note quotes your messages from the part it replaced.
 _QUOTED = re.compile(r"<user_message>(.*?)</user_message>", re.DOTALL)
-# A user text in a summary call's log, up to the next block of the log.
-_LOGGED = re.compile(r"--- user ---\n(.*?)(?=\n\n--- |\n\n\[call |\Z)", re.DOTALL)
 
 
 def your_texts(request: ModelRequest) -> list[str]:
@@ -65,7 +64,7 @@ def your_texts(request: ModelRequest) -> list[str]:
             if not isinstance(part, TextPart) or message.role != "user":
                 continue
             if part.text.startswith(WORK_LOG_LINE):
-                for logged in _LOGGED.findall(part.text):
+                for logged in texts_from(log_lines(request.messages), "user"):
                     found += _yours(logged)
             else:
                 found += _yours(part.text)

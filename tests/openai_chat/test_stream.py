@@ -238,6 +238,28 @@ def test_the_same_text_where_no_call_is_allowed_is_a_whole_reply(
     assert fold_reply(events).message.parts == (TextPart(text=text),)
 
 
+# Made-up replies to a request that offered no tools, each of which carries
+# the work on with a call written as the template lays one out.
+WRITTEN_CALLS = (
+    "<tool_call>\n<function=read_file>\n</function>\n</tool_call>",
+    "The totals are in.\n\n<tool_call>\n<function=shell>\n</function>\n</tool_call>",
+    "Next:\n  <function=read_file>\n</function>",
+)
+
+
+@pytest.mark.parametrize("text", WRITTEN_CALLS)
+@pytest.mark.parametrize("tools", [False, True], ids=["no_tools", "no_calls"])
+def test_a_call_written_from_the_start_of_a_line_with_no_tools_failed(
+    dialect: Dialect, text: str, tools: bool
+) -> None:
+    # Tools that are listed where no call is allowed are not offered.
+    request = dataclasses.replace(ask(tools), calls_allowed=not tools)
+    events = play(dialect, stream_of(chunk({"content": text}), ended()), request)
+    end = last(events)
+    assert isinstance(end, ErrorEvent)
+    assert end.failure.detail == {"model_output": "call_markup"}
+
+
 def test_markup_in_reasoning_is_not_a_fault(dialect: Dialect) -> None:
     field = REASONING_FIELD[dialect]
     body = stream_of(

@@ -233,9 +233,10 @@ def summary_request(
 ) -> Built | Failure:
     """Give the request for a summary of the history below `cut`, shown by `rules`.
 
-    The history is shown as the step's request would show it, then written
-    out as one log in a single user message, under the summarizer's own
-    system text and with no tools. The line that asks for at most
+    The history is shortened by the same rules as the step's request, with
+    no reply keeping its reasoning, then written out as one log in a
+    single user message, under the summarizer's own system text and with
+    no tools. The line that asks for at most
     `summary_words` words, then `SUMMARY_INSTRUCTION`, follow the log in
     that message. Its size is counted as it is sent.
     """

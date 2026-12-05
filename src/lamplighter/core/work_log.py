@@ -1,15 +1,21 @@
-"""Writes a request's history as one plain document, for a summary call. Pure.
+"""Writes a request's history as one log to read, for a summary call. Pure.
 
 A summary request that looks like the next turn of the task is answered
 like one by some models: they carry the work on, or write the next call.
 So the history goes to the summary call as a log to read, not as turns
 to answer.
+
+Each line of the log is one JSON object, so a text's own newlines are
+escaped inside it. A tool's output that holds a line written like the
+log's own cannot pass for a line of the log: in the agent's requests the
+roles are kept apart by the request's structure, and here by this.
 """
 
 import json
 from collections.abc import Sequence
 
 from lamplighter.ports import (
+    JsonValue,
     Message,
     Part,
     ReasoningPart,
@@ -18,45 +24,40 @@ from lamplighter.ports import (
     ToolResultPart,
 )
 
-# How a call starts its line in the log. A summary is never written in it,
-# so a summary that holds a line starting with it copied the log's way of
-# writing a call instead of summing up.
-CALL_MARK = "[call "
-
 
 def work_log(messages: Sequence[Message]) -> str:
     """Give the messages as a log: each side's text, each call and each result.
 
-    Reasoning is left out, since the summary is of what was said and done.
-    A result is headed by the name of the call it answers.
+    Every line says whom it is from: a side, or the tool a result came
+    from. Reasoning is left out, since the summary is of what was said and
+    done. Every result answers a call made before it.
     """
     names: dict[str, str] = {}
-    blocks: list[str] = []
+    lines: list[str] = []
     for message in messages:
         for part in message.parts:
-            block = _block(message.role, part, names)
-            if block is not None:
-                blocks.append(block)
-    return "\n\n".join(blocks)
+            line = _line(message.role, part, names)
+            if line is not None:
+                lines.append(json.dumps(line, ensure_ascii=False))
+    return "\n".join(lines)
 
 
-def _block(role: str, part: Part, names: dict[str, str]) -> str | None:
+def _line(role: str, part: Part, names: dict[str, str]) -> dict[str, JsonValue] | None:
     match part:
         case TextPart():
-            return f"--- {role} ---\n{part.text}"
+            return {"from": role, "text": part.text}
         case ToolCallPart():
             names[part.id] = part.name
-            return f"{CALL_MARK}{part.name} {_arguments(part)}]"
+            return {"from": role, "call": part.name, "arguments": _arguments(part)}
         case ToolResultPart():
-            name = names.get(part.call_id, "a tool")
-            heading = "error from" if part.is_error else "result of"
-            return f"--- {heading} {name} ---\n{part.text}"
+            outcome = "error" if part.is_error else "result"
+            return {"from": names[part.call_id], outcome: part.text}
         case ReasoningPart():
             return None
 
 
-def _arguments(call: ToolCallPart) -> str:
+def _arguments(call: ToolCallPart) -> JsonValue:
     # Arguments that did not parse are shown as the model wrote them.
     if call.arguments is None:
         return call.raw_arguments or ""
-    return json.dumps(call.arguments, ensure_ascii=False, sort_keys=True)
+    return call.arguments

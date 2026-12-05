@@ -30,7 +30,6 @@ from lamplighter.core.token_estimate import (
 )
 from lamplighter.core.tool_step import SAVED_TEXT
 from lamplighter.core.transcript import rebuild_messages
-from lamplighter.core.work_log import CALL_MARK
 from lamplighter.ports import (
     BlobHandle,
     CacheHint,
@@ -47,6 +46,7 @@ from lamplighter.ports import (
     output_id,
 )
 from tests.run_history import CONTEXT, SPEC, History, call
+from tests.summary_log import log_lines
 
 MODEL = SPEC.models[0]
 # A limit no session here comes near, so nothing is cut.
@@ -236,10 +236,14 @@ def logged(built: Built) -> str:
     return log.text
 
 
-def blocks_of(built: Built) -> list[str]:
-    """Give the blocks of a summary request's log, after its first line."""
-    head = f"{harness_texts.WORK_LOG_LINE}\n\n"
-    return logged(built).removeprefix(head).split("\n\n")
+def blocks_of(built: Built) -> list[dict[str, Any]]:
+    """Give the lines of a summary request's log, read."""
+    return log_lines(built.messages)
+
+
+# The arguments of the made-up `call`, and the two sides a text comes from.
+WAIT = {"seconds": 1}
+ROLES = ("user", "assistant")
 
 
 def built_of(history: History, limit: int = LIMIT) -> Built:
@@ -560,10 +564,13 @@ def test_the_summary_request_is_one_message_under_the_summarizer_text() -> None:
     (only,) = asked.messages
     assert only.role == "user" and only.parts[1:] == summary_asked(LIMIT)
     blocks = blocks_of(asked)
-    assert blocks[0] == "--- user ---\nLook."
-    assert blocks[1] == f'{CALL_MARK}wait {{"seconds": 1}}]'
-    assert blocks[2].startswith("--- result of wait ---")
+    assert blocks[0] == {"from": "user", "text": "Look."}
+    assert blocks[1] == {"from": "assistant", "call": "wait", "arguments": WAIT}
+    assert blocks[2].keys() == {"from", "result"} and blocks[2]["from"] == "wait"
     assert len(blocks) == 3
+    # Its size is that of what is sent: the summarizer's front and the message.
+    sent = front_bytes((), (harness_texts.SUMMARIZER_SYSTEM,))
+    assert asked.size_bytes == sent + messages_bytes(asked.messages)
 
 
 def test_a_summary_request_asks_for_no_cache() -> None:
@@ -589,7 +596,7 @@ def test_a_summary_request_logs_a_reply_before_its_cut() -> None:
         history.events, FRONT, CONTEXT, MODEL, LIMIT, summary_rules(history), cut
     )
     assert not isinstance(asked, Failure)
-    assert "--- assistant ---\nDone." in blocks_of(asked)
+    assert {"from": "assistant", "text": "Done."} in blocks_of(asked)
     assert "Again." not in logged(asked)
 
 
@@ -606,17 +613,17 @@ def test_the_shorter_form_stubs_every_result_and_cuts_your_messages() -> None:
     asked = summary_request(history.events, FRONT, CONTEXT, MODEL, 10_000, rules, cut)
     assert not isinstance(asked, Failure)
     blocks = blocks_of(asked)
-    results = [
-        block for block in blocks if block.startswith(("--- result", "--- error"))
-    ]
+    results = [block for block in blocks if block["from"] not in ROLES]
     # The wait was interrupted, so its result is an error.
     assert results == [
-        f"--- error from wait ---\n{harness_texts.stub('wait', 5, blob_id('short'))}",
-        "--- result of load_skill ---\n"
-        + harness_texts.stub("load_skill", 4, blob_id("tiny")),
+        {"from": "wait", "error": harness_texts.stub("wait", 5, blob_id("short"))},
+        {
+            "from": "load_skill",
+            "result": harness_texts.stub("load_skill", 4, blob_id("tiny")),
+        },
     ]
     # Your message is cut, with the note that names where it was saved.
-    assert blocks[0].startswith("--- user ---\nw")
+    assert blocks[0]["from"] == "user" and blocks[0]["text"].startswith("w")
     assert "w" * 20_000 not in logged(asked)
     assert blob_id("w" * 20_000) in logged(asked)
 
@@ -632,12 +639,16 @@ def test_the_shortest_form_leaves_out_the_history_below_its_start() -> None:
     rules = summary_rules(history, start=first.seq)
     asked = summary_request(history.events, FRONT, CONTEXT, MODEL, LIMIT, rules, cut)
     assert not isinstance(asked, Failure)
-    assert blocks_of(asked)[0] == f'{CALL_MARK}wait {{"seconds": 1}}]'
+    assert blocks_of(asked)[0] == {
+        "from": "assistant",
+        "call": "wait",
+        "arguments": WAIT,
+    }
     assert "Look." not in logged(asked)
     rules = summary_rules(history, start=cut)
     asked = summary_request(history.events, FRONT, CONTEXT, MODEL, LIMIT, rules, cut)
     assert not isinstance(asked, Failure)
-    assert blocks_of(asked) == [""]
+    assert blocks_of(asked) == []
 
 
 def test_a_summary_request_reads_the_newest_count_of_either_kind_as_a_rate() -> None:

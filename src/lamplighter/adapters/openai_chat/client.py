@@ -157,7 +157,7 @@ class OpenAIChatModel:
                 yield ErrorEvent(failure=room, model_reported=None, skipped=0)
                 return
         body = render_request(self._profile.model, request)
-        # The end checks look for calls only where calls were offered.
+        # The end checks read markup more strictly where calls were offered.
         has_tools = bool(request.tools) and request.calls_allowed
         attempt = 0
         while True:
