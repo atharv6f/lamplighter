@@ -189,18 +189,23 @@ def _late(t: datetime, row: OccurrenceRow | None) -> str:
 
 
 def hosted_calls(
-    events: Mapping[str, Sequence[Event]], hosted: Collection[str]
+    events: Mapping[str, Sequence[Event]], on_mac: Collection[str], since: datetime
 ) -> Judged:
-    """No call to a model named a model that runs off the Mac.
+    """No call to a model since the soak began named a model off the Mac.
 
-    `hosted` names the models whose profile does not stay on the Mac. A
+    `on_mac` names the models whose profile stays on the Mac. A model with
+    no such profile counts as off it, so a name the settings no longer hold
+    is not missed. The store may hold runs from before the soak, under
+    other settings, so only calls saved at or after `since` count. A
     request to shorten the context is a call to a model too.
     """
     called = [
         session_id
         for session_id, session in sorted(events.items())
         for event in session
-        if event.type in _MODEL_CALLS and event.payload.get("model_name") in hosted
+        if event.type in _MODEL_CALLS
+        and instant(event.at) >= since
+        and event.payload.get("model_name") not in on_mac
     ]
     details = tuple(f"session {s}: {n} calls" for s, n in Counter(called).items())
     return Judged("hosted calls", len(called), 0, not called, details=details)

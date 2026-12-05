@@ -110,7 +110,7 @@ def _shell(command: str, session: str = "s1", reply_seq: int = 1) -> Effect:
     return _effect("shell", {"command": command}, ".", session, reply_seq)
 
 
-def _ask(session: str, seq: int, kind: str, model: str) -> Event:
+def _ask(session: str, seq: int, kind: str, model: str, at: str = "01:15:03") -> Event:
     return Event(
         session,
         seq,
@@ -119,7 +119,7 @@ def _ask(session: str, seq: int, kind: str, model: str) -> Event:
         kind,
         1,
         {"model_name": model},
-        "2026-12-05T01:15:03Z",
+        f"2026-12-05T{at}.000Z",
         "run-1",
         None,
         None,
@@ -413,9 +413,25 @@ def test_a_call_to_a_model_off_the_mac_fails() -> None:
         # A reply names its model too, and is no call of its own.
         _ask("s2", 3, "model_response", "frontier"),
     ]
-    assert hosted_calls({"s1": local}, {"frontier"}) == Judged(
+    assert hosted_calls({"s1": local}, {"local"}, T1) == Judged(
         "hosted calls", 0, 0, True
     )
-    assert hosted_calls({"s1": local, "s2": hosted}, {"frontier"}) == Judged(
+    assert hosted_calls({"s1": local, "s2": hosted}, {"local"}, T1) == Judged(
         "hosted calls", 2, 0, False, details=("session s2: 2 calls",)
     )
+
+
+def test_a_model_the_settings_do_not_name_is_off_the_mac() -> None:
+    events = {"s1": [_ask("s1", 1, "model_request", "renamed")]}
+    assert hosted_calls(events, {"local"}, T1).value == 1
+
+
+def test_only_calls_since_the_soak_began_count() -> None:
+    # An earlier session under the hosted settings, the second before the start.
+    events = {
+        "s1": [
+            _ask("s1", 1, "model_request", "frontier", at="01:14:59"),
+            _ask("s1", 2, "model_request", "frontier", at="01:15:00"),
+        ]
+    }
+    assert hosted_calls(events, {"local"}, T1).value == 1
