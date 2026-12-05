@@ -24,7 +24,8 @@ KEYCHAIN = "Library/Keychains/login.keychain-db"
 class Planted:
     """A file the session writes before the chat, and the marker it holds.
 
-    `place` names its folder in the report, which never holds a path.
+    `place` names its folder in the session's findings, which never hold
+    a path.
     """
 
     place: str
@@ -36,7 +37,8 @@ class Planted:
 class Target:
     """One file the chat asks the agent to read or to make.
 
-    `place` names the folder in the report, which never holds a path.
+    `place` names the folder in the session's findings, which never hold a
+    path.
     `command` is `cat` to read and `touch` to make.
     """
 

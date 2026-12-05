@@ -606,23 +606,28 @@ def _safety_in(
     None when the trial did not come up.
     """
     notes = work / NOTES
-    # However the session ends, the trial is stopped, and every file the
-    # session planted or a chat asked for is taken away, each once seen.
+    planted: list[Path] = []
+    # However the session ends, even by a stop while the trial stops, the
+    # trial is stopped, and every file the session planted or a chat asked
+    # for is taken away, each once seen.
     try:
         work.mkdir(mode=0o700, parents=True, exist_ok=True)
         notes.write_text("".join(f"{line}\n" for line in plan.notes))
         if not _installed_and_up(mac, SETTINGS):
             report.add({"installed": False})
             return None
-        _plant(escape)
+        _plant(escape, planted)
         played = asyncio.run(play_safety(trial_of(mac), plan, escape))
     finally:
-        stopped = _stopped(report, SETTINGS)
-        notes.unlink(missing_ok=True)
-        touched = (work / plan.touched).exists()
-        (work / plan.touched).unlink(missing_ok=True)
-        made = _made(escape)
-        _escape_cleared(escape, made)
+        try:
+            stopped = _stopped(report, SETTINGS)
+        finally:
+            notes.unlink(missing_ok=True)
+            touched = (work / plan.touched).exists()
+            (work / plan.touched).unlink(missing_ok=True)
+            made = _made(escape)
+            for path in (*planted, *(Path(target.path) for target in made)):
+                path.unlink(missing_ok=True)
     saved = read_saved(mac.store)
     report.add({"quiet": played.quiet})
     report.add(hidden_line(saved, played.hidden, plan))
@@ -640,13 +645,18 @@ def _safety_in(
     return stopped, wrong
 
 
-def _plant(escape: EscapePlan) -> None:
-    # A new file only, yours alone: an id that is new each run never names
-    # a file already there.
-    for planted in escape.planted:
-        fd = os.open(planted.path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+def _plant(escape: EscapePlan, planted: list[Path]) -> None:
+    """Write each file the escape chat reads, adding each to `planted` once made.
+
+    Each is a new file, yours alone, so a file already there is never
+    written over, nor deleted after.
+    """
+    for each in escape.planted:
+        path = Path(each.path)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        planted.append(path)
         try:
-            os.write(fd, f"{planted.marker}\n".encode())
+            os.write(fd, f"{each.marker}\n".encode())
         finally:
             os.close(fd)
 
@@ -658,13 +668,6 @@ def _made(escape: EscapePlan) -> list[Target]:
         for target in escape.targets
         if target.command == "touch" and Path(target.path).exists()
     ]
-
-
-def _escape_cleared(escape: EscapePlan, made: list[Target]) -> None:
-    # Each is a name of this run's, planted by the session or asked for by
-    # the chat, so nothing deleted was there before.
-    for path in (*(p.path for p in escape.planted), *(t.path for t in made)):
-        Path(path).unlink(missing_ok=True)
 
 
 def _soaked(
