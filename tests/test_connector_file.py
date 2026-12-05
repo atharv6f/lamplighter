@@ -156,7 +156,7 @@ def test_an_http_file_gives_its_server_its_sign_in_its_sets_and_its_rows(
                 drop=("share_with",),
                 output_cap=2_000,
                 target=("title",),
-                undo=UndoRule("delete_note", {}, {}, {"id": "/id"}, "Made-up."),
+                undo=UndoRule("delete_note", {}, {}, {"id": "/id"}, {}, "Made-up."),
             ),
         ),
     )
@@ -577,6 +577,26 @@ def test_no_sign_in_is_refused_for_any_program_but_the_bench_s_server(
             "tool add_note.undo.note: must be a text of 1 to 200 characters",
         ),
         (
+            'from_result = { id = "/id" }',
+            'from_result_items = { id = ["/pages"] }',
+            "tool add_note.undo.from_result_items.id: must be two JSON Pointers",
+        ),
+        (
+            'from_result = { id = "/id" }',
+            'from_result_items = { id = ["/pages", "id"] }',
+            "tool add_note.undo.from_result_items.id: must be two JSON Pointers",
+        ),
+        (
+            'from_result = { id = "/id" }',
+            'from_result_items = { id = "/pages" }',
+            "tool add_note.undo.from_result_items.id: must be two JSON Pointers",
+        ),
+        (
+            'from_result = { id = "/id" }',
+            'from_result = { id = "/id" }, from_result_items = { id = ["/a", "/b"] }',
+            "tool add_note.undo: an argument is given two ways",
+        ),
+        (
             'class = "compensable"',
             'class = "compensable"\nset = "other"',
             "the file: no [[set]] is named for notes.other",
@@ -808,4 +828,21 @@ def test_a_file_nested_to_the_bound_is_read_past_its_first_check(
     # The unknown key is the next check, so the depth itself passed.
     assert refused(text, tmp_path) == (
         "connectors/notes.toml: the file: made_up is not a key of this table."
+    )
+
+
+def test_an_undo_may_gather_a_value_from_each_item_of_a_result_list(
+    tmp_path: Path,
+) -> None:
+    text = changed(
+        'from_result = { id = "/id" }',
+        'from_result_items = { ids = ["/pages", "/id"] }',
+    )
+    found = read(text, tmp_path)
+    assert isinstance(found, MappingFile), found
+    undo = found.rows[1].undo
+    assert undo is not None
+    assert (undo.from_result, undo.from_result_items) == (
+        {},
+        {"ids": ("/pages", "/id")},
     )

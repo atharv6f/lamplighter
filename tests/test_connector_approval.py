@@ -619,3 +619,21 @@ def test_a_rule_over_all_the_arguments_of_a_whole_tool_is_read(
     found = approved(mapping(tmp_path), {**TOOLS, "list_notes": tool})
     assert isinstance(found, ConnectorServer), found
     assert found.rows[0].arguments_schema["anyOf"] == tool["inputSchema"]["anyOf"]
+
+
+def test_an_undo_s_gathered_list_gives_its_argument(tmp_path: Path) -> None:
+    text = HTTP_FILE.replace(
+        'from_result = { id = "/id" }',
+        'from_result_items = { ids = ["/notes", "/id"] }',
+    )
+    many = {
+        "type": "object",
+        "properties": {"ids": {"type": "array", "items": {"type": "string"}}},
+        "required": ["ids"],
+    }
+    tools = {**TOOLS, "delete_note": {**DELETE_NOTE, "inputSchema": many}}
+    assert isinstance(approved(mapping(tmp_path, text), tools), ConnectorServer)
+    assert approved(mapping(tmp_path, text), TOOLS) == (
+        "connectors/notes.toml: tool add_note.undo: ids is not an argument of"
+        " delete_note."
+    )

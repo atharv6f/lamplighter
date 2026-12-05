@@ -343,7 +343,12 @@ def _check_undo(
 ) -> None:
     schema = _schema_of(undo.tool, definitions, where)
     properties = _properties(schema)
-    given = {*undo.fixed, *undo.from_arguments, *undo.from_result}
+    given = {
+        *undo.fixed,
+        *undo.from_arguments,
+        *undo.from_result,
+        *undo.from_result_items,
+    }
     for name in sorted(given):
         if name not in properties:
             raise _Refused(where, f"{name} is not an argument of {undo.tool}")

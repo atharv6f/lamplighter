@@ -443,6 +443,30 @@ def test_an_undo_says_where_each_of_its_values_comes_from(tmp_path: Path) -> Non
     assert '  The undo\'s fixed values: {"kind":"made-up"}' in review.said
 
 
+def test_an_undo_says_which_list_of_its_result_it_gathers_from(
+    tmp_path: Path,
+) -> None:
+    review = Review(tmp_path)
+    review.answer = "no"
+    deleted = tool_named("delete_note")
+    deleted["inputSchema"] = {
+        "type": "object",
+        "properties": {"ids": {"type": "array", "items": {"type": "string"}}},
+    }
+    review.server.tools[2] = deleted
+    review.write(
+        HTTP_FILE.replace(
+            'from_result = { id = "/id" }',
+            'from_result_items = { ids = ["/notes", "/id"] }',
+        )
+    )
+    review.run()
+    assert (
+        "  Undone by: delete_note, with ids from each item of its result at"
+        " /notes, at /id." in review.said
+    )
+
+
 def test_a_yes_with_spaces_around_it_is_a_yes(tmp_path: Path) -> None:
     review = Review(tmp_path)
     review.answer = "  yes\n"

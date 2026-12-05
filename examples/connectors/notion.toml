@@ -41,12 +41,13 @@ seen_by_others = false
 
 # With no parent, every page it adds is private to you, and a position,
 # which places a page among its parent's blocks, has nothing to place it
-# against. Notion's delete tool moves pages to Trash, but its argument
-# names are not published, so this row has no undo until they are read
-# from Notion's live tool list.
+# against. The undo moves the pages it made to Trash, by the ids in its
+# result. Notion's delete tool asks whether you confirmed it, and your yes
+# to the undo is that confirmation.
 [[tool]]
 name = "create_page"
 server_tool = "notion-create-pages"
-class = "irreversible"
+class = "compensable"
 seen_by_others = false
 drop = ["parent", "position"]
+undo = { tool = "notion-delete-pages", fixed = { user_confirmed = true }, from_result_items = { page_ids = ["/pages", "/id"] }, note = "moves the pages to Trash, where Notion keeps them for a while" }

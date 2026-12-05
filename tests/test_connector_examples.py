@@ -63,7 +63,7 @@ ROWS: dict[str, dict[str, tuple[str, bool, str | None]]] = {
     "notion": {
         "search": ("read", False, None),
         "fetch": ("read", False, None),
-        "create_page": ("irreversible", False, None),
+        "create_page": ("compensable", False, "notion-delete-pages"),
     },
     "slack": {
         "search": ("read", False, None),
@@ -231,6 +231,12 @@ def test_each_compensable_example_row_names_what_its_undo_needs(
         "repo": "repo",
         "pullNumber": "pullNumber",
     }
+    pages = _row(read_example("notion", tmp_path), "create_page").undo
+    assert pages is not None
+    # The tool asks whether the person confirmed it, and the yes to the undo
+    # is that confirmation.
+    assert pages.fixed == {"user_confirmed": True}
+    assert pages.from_result_items == {"page_ids": ("/pages", "/id")}
 
 
 @pytest.mark.parametrize("server", sorted(ROWS))

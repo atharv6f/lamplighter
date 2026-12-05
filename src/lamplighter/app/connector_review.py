@@ -312,6 +312,10 @@ def _undo_lines(row: ConnectorRow) -> list[str]:
         name: f"from the call's {key}" for name, key in undo.from_arguments.items()
     }
     given |= {name: f"from its result at {at}" for name, at in undo.from_result.items()}
+    given |= {
+        name: f"from each item of its result at {at}, at {inner}"
+        for name, (at, inner) in undo.from_result_items.items()
+    }
     parts = ", ".join(f"{name} {how}" for name, how in sorted(given.items()))
     lines = [f"  Undone by: {escaped(undo.tool)}, with {escaped(parts) or 'nothing'}."]
     if undo.fixed:

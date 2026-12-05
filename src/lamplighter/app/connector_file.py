@@ -90,7 +90,9 @@ _TOOL_KEYS = frozenset(
         "undo",
     }
 )
-_UNDO_KEYS = frozenset({"tool", "fixed", "from_arguments", "from_result", "note"})
+_UNDO_KEYS = frozenset(
+    {"tool", "fixed", "from_arguments", "from_result", "from_result_items", "note"}
+)
 # The variables the launcher sets itself, so a file cannot set them.
 _LAUNCHER_VARIABLES = frozenset({"HOME", "TMPDIR", "PATH", "LC_ALL"})
 # The parameters the sign-in puts in the authorization URL itself.
@@ -530,13 +532,30 @@ def _undo(table: dict[str, Any], where: str) -> UndoRule:
     for name, pointer in from_result.items():
         if not _is_pointer(pointer):
             raise _Refused(f"{where}.from_result.{name}", "must be a JSON Pointer")
-    named = [*fixed, *from_arguments, *from_result]
+    items = _pointer_pairs(table, f"{where}.from_result_items")
+    named = [*fixed, *from_arguments, *from_result, *items]
     if len(set(named)) != len(named):
         raise _Refused(where, "an argument is given two ways")
     note = table.get("note")
     if note is not None and not (isinstance(note, str) and 1 <= len(note) <= 200):
         raise _Refused(f"{where}.note", "must be a text of 1 to 200 characters")
-    return UndoRule(cast(str, tool), fixed, from_arguments, from_result, note)
+    return UndoRule(cast(str, tool), fixed, from_arguments, from_result, items, note)
+
+
+def _pointer_pairs(table: dict[str, Any], where: str) -> dict[str, tuple[str, str]]:
+    # Each name maps to two pointers: the list's, and each item's value's.
+    given = _table(table.get("from_result_items", {}), where)
+    pairs: dict[str, tuple[str, str]] = {}
+    for name, value in given.items():
+        both = cast(list[object], value) if isinstance(value, list) else []
+        if not (
+            name
+            and len(both) == 2
+            and all(isinstance(each, str) and _is_pointer(each) for each in both)
+        ):
+            raise _Refused(f"{where}.{name}", "must be two JSON Pointers")
+        pairs[name] = (cast(str, both[0]), cast(str, both[1]))
+    return pairs
 
 
 def _is_pointer(pointer: str) -> bool:
