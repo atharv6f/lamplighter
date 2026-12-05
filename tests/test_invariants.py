@@ -921,6 +921,11 @@ def _job_session(*kinds: str) -> tuple[Event, ...]:
     payloads: dict[str, dict[str, Any]] = {
         "wake_checked": {"result": "nothing_new"},
         "wake_checked:wake": {"result": "wake"},
+        "run_started:job": {"trigger": "job", "attempt": 0},
+        "run_started:repair": {"trigger": "repair", "attempt": 1},
+        "run_started:second_repair": {"trigger": "repair", "attempt": 2},
+        "reply_ready:repair": {"repair": True},
+        "reply_ready:no_repair": {"repair": False},
     }
     return tuple(
         _event(seq, kind.partition(":")[0], payloads.get(kind, {}))
@@ -938,6 +943,54 @@ def _job_session(*kinds: str) -> tuple[Event, ...]:
         (("run_started", "run_end", "run_started"), True),
         (("wake_checked",), False),
         (("wake_checked", "run_started"), False),
+        (("run_started:job", "reply_ready:no_repair", "run_end"), False),
+        (("run_started:job", "reply_ready:repair", "run_end"), True),
+        (
+            (
+                "run_started:job",
+                "reply_ready:repair",
+                "run_end",
+                "run_started",
+                "run_end",
+            ),
+            True,
+        ),
+        (
+            (
+                "run_started:job",
+                "reply_ready:repair",
+                "run_end",
+                "run_started:repair",
+                "reply_ready",
+                "run_end",
+            ),
+            False,
+        ),
+        (
+            (
+                "run_started:job",
+                "reply_ready:repair",
+                "run_end",
+                "run_started:repair",
+                "reply_ready:repair",
+                "run_end",
+            ),
+            True,
+        ),
+        (
+            (
+                "run_started:job",
+                "reply_ready:repair",
+                "run_end",
+                "run_started:repair",
+                "reply_ready:repair",
+                "run_end",
+                "run_started:second_repair",
+                "reply_ready:no_repair",
+                "run_end",
+            ),
+            False,
+        ),
     ],
     ids=[
         "to_come",
@@ -947,6 +1000,12 @@ def _job_session(*kinds: str) -> tuple[Event, ...]:
         "started_again",
         "nothing_new",
         "nothing_new_then_yours",
+        "no_repair_asked",
+        "repair_to_come",
+        "yours_ended_before_the_repair",
+        "repair_ended",
+        "second_repair_to_come",
+        "second_repair_ended",
     ],
 )
 def test_a_job_s_run_is_open_from_its_claim_to_its_end(
