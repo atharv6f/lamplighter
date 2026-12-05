@@ -3,8 +3,9 @@
 This is the fourth check of a mapping file. It runs at start against the
 definitions in the approved copy, and at review against the server's
 live tools, so a file is held to exactly the tools the model will see.
-Each row's schema is narrowed here: the fixed and dropped arguments are
-taken out, and no other argument is allowed.
+Each row's schema is narrowed here: shared definitions are written out
+where they are used, the fixed and dropped arguments are taken out, and
+no other argument is allowed.
 """
 
 import copy
@@ -23,6 +24,7 @@ from lamplighter.app.connector_file import (
     read_mapping,
 )
 from lamplighter.app.json_depth import deeper_than
+from lamplighter.app.schema_refs import inlined
 from lamplighter.core import escaped, problems, unsupported
 from lamplighter.ports import (
     ConnectorRow,
@@ -252,6 +254,15 @@ def _schema_of(
         raise _Refused(
             where, f"{tool}'s schema nests more than {_MOST_SCHEMA_NESTING} deep"
         )
+    written = inlined(schema)
+    if isinstance(written, str):
+        raise _Refused(where, f"{tool}'s $defs cannot be written out: {written}")
+    # Copies of shared definitions can nest deeper than the schema as sent.
+    if deeper_than(written, _MOST_SCHEMA_NESTING):
+        raise _Refused(
+            where, f"{tool}'s schema nests more than {_MOST_SCHEMA_NESTING} deep"
+        )
+    schema = written
     # These two are read before the core's check sees the schema, so a
     # shape the check would refuse must not be read as empty first.
     if not isinstance(schema.get("properties", {}), dict):
@@ -261,7 +272,7 @@ def _schema_of(
         isinstance(name, str) for name in cast(list[object], required)
     ):
         raise _Refused(where, f"{tool}'s required is not a list of names")
-    return cast(JsonObject, schema)
+    return schema
 
 
 def _properties(schema: JsonObject) -> Mapping[str, Any]:

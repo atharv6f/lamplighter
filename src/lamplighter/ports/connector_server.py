@@ -117,10 +117,11 @@ class ConnectorRow:
     """One tool of a server, as the model sees it: a row of your mapping file.
 
     `model_name` is `<server>__<row>`. `arguments_schema` is the server's
-    schema with the `fixed` names and the dropped ones taken out, and no
-    other arguments allowed, and `description` is the approved one. The
-    class and `seen_by_others` are yours. `target` names the arguments
-    whose values say what a call touches.
+    schema with its `$defs` written out where they are used, the `fixed`
+    names and the dropped ones taken out, and no other arguments allowed,
+    and `description` is the approved one. The class and `seen_by_others`
+    are yours. `target` names the arguments whose values say what a call
+    touches.
     """
 
     model_name: str

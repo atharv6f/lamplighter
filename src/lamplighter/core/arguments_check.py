@@ -1,6 +1,6 @@
 """Checks a tool call's arguments against the tool's schema, before anything runs.
 
-Twelve keywords of JSON Schema are checked, and eight more that assert
+Twelve keywords of JSON Schema are checked, and eleven more that assert
 nothing are passed over. That covers every built-in tool and nearly every
 tool of the connectors' servers. A schema with any other keyword is
 refused before it is used, so the check never passes a rule it did not
@@ -34,6 +34,11 @@ _CHECKED = frozenset(
 # Keywords that say something to a reader and assert nothing of a value,
 # so the check passes them over. An MCP server's schemas use them, and
 # `x-mcp-header` is MCP's own, naming a header the argument is sent in.
+# `format` (such as "int32" or "byte") is a note too: JSON Schema
+# 2020-12 makes it an annotation unless a schema asks for its assertion
+# vocabulary, so a value in another format is the server's to refuse.
+# Google's servers put `x-google-enum-descriptions` beside an enum: one
+# line about each of its values.
 _NOTES = frozenset(
     {
         "description",
@@ -41,9 +46,12 @@ _NOTES = frozenset(
         "default",
         "examples",
         "deprecated",
+        "readOnly",
         "$schema",
         "$comment",
+        "format",
         "x-mcp-header",
+        "x-google-enum-descriptions",
     }
 )
 _KNOWN = _CHECKED | _NOTES
@@ -127,7 +135,9 @@ def _well_formed_note(keyword: str, value: JsonValue) -> bool:
         return True
     if keyword == "examples":
         return isinstance(value, list)
-    if keyword == "deprecated":
+    if keyword == "x-google-enum-descriptions":
+        return isinstance(value, list) and all(isinstance(n, str) for n in value)
+    if keyword in ("deprecated", "readOnly"):
         return isinstance(value, bool)
     return isinstance(value, str)
 
