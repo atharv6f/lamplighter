@@ -161,8 +161,9 @@ async def tool_payload(
     gone. Outside text is wrapped as one JSON object after the cut, and
     marked `outside`. A result from a tool that taints is marked `tainted`,
     whatever it says, failures included. A `Failure` saves its kind as
-    `failure_kind`, and this is the one place that writes the field. What
-    a tool found of the tests is saved as `tests`, for the footer.
+    `failure_kind`, and this is the one place that writes the field. A
+    `Failure` with a detail saves it too, as `failure_detail`. What a tool
+    found of the tests is saved as `tests`, for the footer.
     """
     name = call.call.name
     if isinstance(outcome, Failure):
@@ -175,6 +176,12 @@ async def tool_payload(
         # The kind is saved as a word of its own, so a reader never has to
         # find it inside the sentence for the model.
         payload["failure_kind"] = outcome.kind
+        # The detail is for logs, and this event is the call's log: without
+        # it, why a server refused a call is known only by calling again.
+        # The model is given only `text`, so it never sees the detail, which
+        # may be another program's own words.
+        if outcome.detail:
+            payload["failure_detail"] = outcome.detail
     shown, note = text, None
     cut = fit(text, entry.output_cap)
     if cut is not None:

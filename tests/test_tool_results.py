@@ -183,6 +183,40 @@ def test_a_tool_that_taints_marks_its_failure_too() -> None:
     assert payload["tainted"] is True
 
 
+def test_a_failure_keeps_its_detail_in_the_result_and_never_shows_it() -> None:
+    server_words = "Made-up server words: this action needs a confirmation."
+
+    async def fails(arguments: JsonObject) -> Failure:
+        del arguments
+        return Failure(
+            kind="denied",
+            effect="none",
+            message="The server refused it.",
+            source="test",
+            detail={"code": -32021, "server_text": server_words},
+        )
+
+    loop = loop_saying(HOSTILE)
+    loop.tools = ScriptedTools([ScriptedTool(SAY, fails)])
+    payload = result_of(run_once(loop))
+    assert payload["failure_detail"] == {"code": -32021, "server_text": server_words}
+    # The request after the call is where the model would see it.
+    assert isinstance(loop.model, ModelByRequest)
+    assert server_words not in repr(loop.model.requests[-1])
+
+
+def test_a_failure_with_no_detail_saves_none() -> None:
+    async def fails(arguments: JsonObject) -> Failure:
+        del arguments
+        return Failure(
+            kind="unavailable", effect="none", message="It broke.", source="test"
+        )
+
+    loop = loop_saying(HOSTILE)
+    loop.tools = ScriptedTools([ScriptedTool(SAY, fails)])
+    assert "failure_detail" not in result_of(run_once(loop))
+
+
 def test_outside_text_from_a_tool_that_taints_is_wrapped_and_marked_both_ways() -> None:
     payload = result_of(run_once(loop_saying(HOSTILE, taints=True, outside=True)))
     assert (payload["tainted"], payload["outside"]) == (True, True)

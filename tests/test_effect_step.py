@@ -358,6 +358,24 @@ def test_a_failure_that_says_it_changed_the_world_has_a_done_row() -> None:
     assert scene.world.texts == {"tea": "mint"}
 
 
+def test_a_change_that_may_have_run_keeps_its_failure_detail_in_the_row() -> None:
+    scene = scene_of(asks(put("tea", "mint")))
+    detail: JsonObject = {"code": -32603, "server_text": "Made-up server words."}
+    cut = Failure(
+        kind="unavailable",
+        effect="unknown",
+        message="The line broke during the call.",
+        source="t",
+        detail=detail,
+    )
+    scene.tools.after_apply = lambda _: cut
+    payload = result_of(played(scene))
+    assert payload["harness"] == "unconfirmed"
+    assert "Made-up server words." not in payload["text"]
+    assert scene.row.result is not None
+    assert scene.row.result.output["failure_detail"] == detail
+
+
 class FailingPuts:
     """A blob store whose every put fails."""
 
