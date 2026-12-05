@@ -594,6 +594,16 @@ def test_no_sign_in_is_refused_for_any_program_but_the_bench_s_server(
             "tool add_note.most_items: share_with is fixed or dropped",
         ),
         (
+            "output_cap = 2000",
+            "output_cap = 2000\nmost_items = { folder = 5 }",
+            "tool add_note.most_items: folder is fixed or dropped",
+        ),
+        (
+            "output_cap = 2000",
+            "output_cap = 2000\nmost_items = { tags = 10001 }",
+            "tool add_note.most_items.tags: must be a whole number from 1 to 10000",
+        ),
+        (
             'from_result = { id = "/id" }',
             'from_result_items = { id = ["/pages"] }',
             "tool add_note.undo.from_result_items.id: must be two JSON Pointers",

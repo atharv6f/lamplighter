@@ -327,15 +327,18 @@ def _check_fixed(fixed: JsonObject, properties: Mapping[str, Any], where: str) -
 def _bound_lists(
     narrowed: JsonObject, most_items: Mapping[str, int], where: str
 ) -> None:
-    # The file's bound holds unless the server's own is already lower.
+    # The file's bound holds unless the server's own is already lower. A
+    # server's bound that is not a whole number is left for the check to
+    # refuse, never written over.
     properties = cast(dict[str, Any], narrowed["properties"])
     for name, most in most_items.items():
         inner = properties.get(name)
         if not isinstance(inner, dict) or not _is_list(cast(JsonObject, inner)):
             raise _Refused(f"{where}.{name}", "is not a list the model sends")
         bounded = dict(cast(JsonObject, inner))
-        own = bounded.get("maxItems")
-        bounded["maxItems"] = min(own, most) if type(own) is int else most
+        own = bounded.get("maxItems", most)
+        if type(own) is int:
+            bounded["maxItems"] = min(own, most)
         properties[name] = bounded
 
 

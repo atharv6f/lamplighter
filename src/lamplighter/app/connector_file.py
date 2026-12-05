@@ -487,8 +487,9 @@ def _row(
 
 
 def _most_items(table: dict[str, Any], where: str) -> dict[str, int]:
-    # A bound on a list argument, below the server's own, so that what one
-    # call makes is never more than its undo can take back in one call.
+    # A bound on a list argument, so that what one call makes is never more
+    # than its undo can take back in one call. The approval keeps the
+    # server's own bound where it is lower.
     given = _table(table.get("most_items", {}), f"{where}.most_items")
     for name, value in given.items():
         if not name or type(value) is not int or not 1 <= value <= _MOST_ITEMS:

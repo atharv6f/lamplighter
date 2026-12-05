@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import pytest
 
 from lamplighter.adapters import FakeBroker
 from lamplighter.adapters.mcp import ServerLink
@@ -451,7 +452,9 @@ def test_an_undo_says_which_list_of_its_result_it_gathers_from(
     deleted = tool_named("delete_note")
     deleted["inputSchema"] = {
         "type": "object",
-        "properties": {"ids": {"type": "array", "items": {"type": "string"}}},
+        "properties": {
+            "ids": {"type": "array", "items": {"type": "string"}, "maxItems": 20}
+        },
     }
     review.server.tools[2] = deleted
     review.write(
@@ -465,15 +468,35 @@ def test_an_undo_says_which_list_of_its_result_it_gathers_from(
         "  Undone by: delete_note, with ids from each item of its result at"
         " /notes, at /id." in review.said
     )
+    assert "  The undo's ids takes at most 20 items." in review.said
 
 
-def test_a_bound_on_a_list_is_said_as_the_file_s(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("tags", "line"),
+    [
+        (
+            {"type": "array"},
+            "  Bounded by your file: tags holds at most 1,200 items.",
+        ),
+        (
+            {"type": "array", "maxItems": 30},
+            "  Bounded: tags holds at most 30 items, the server's own bound,"
+            " which is below your file's 1,200.",
+        ),
+    ],
+    ids=["the file's", "the server's lower one"],
+)
+def test_a_bound_on_a_list_is_said_as_the_one_that_holds(
+    tmp_path: Path, tags: dict[str, Any], line: str
+) -> None:
     review = Review(tmp_path)
     review.answer = "no"
     created = tool_named("create_note")
     schema = created["inputSchema"]
-    tags = {"tags": {"type": "array"}}
-    created["inputSchema"] = {**schema, "properties": {**schema["properties"], **tags}}
+    created["inputSchema"] = {
+        **schema,
+        "properties": {**schema["properties"], "tags": tags},
+    }
     review.server.tools[1] = created
     review.write(
         HTTP_FILE.replace(
@@ -481,7 +504,7 @@ def test_a_bound_on_a_list_is_said_as_the_file_s(tmp_path: Path) -> None:
         )
     )
     review.run()
-    assert "  Bounded by your file: tags holds at most 1,200 items." in review.said
+    assert line in review.said
 
 
 def test_a_yes_with_spaces_around_it_is_a_yes(tmp_path: Path) -> None:

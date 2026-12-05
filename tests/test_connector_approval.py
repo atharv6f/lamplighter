@@ -659,19 +659,29 @@ def test_a_file_s_bound_on_a_list_holds_unless_the_server_s_is_lower(
     assert tags.get("maxItems") == own
 
 
-@pytest.mark.parametrize("name", ["title", "share_with", "no_such"])
+@pytest.mark.parametrize("name", ["title", "no_such"])
 def test_a_bound_is_only_for_a_list_the_model_sends(tmp_path: Path, name: str) -> None:
     text = HTTP_FILE.replace(
         "output_cap = 2000", f"output_cap = 2000\nmost_items = {{ {name} = 3 }}"
     )
-    found = read_mapping("notes", text.encode(), limits(tmp_path))
-    if isinstance(found, str):
-        # A dropped name is refused by the reader already.
-        assert name == "share_with"
-        return
-    assert approved(found, TOOLS) == (
+    assert approved(mapping(tmp_path, text), TOOLS) == (
         f"connectors/notes.toml: tool add_note.most_items.{name}: is not a list"
         " the model sends."
+    )
+
+
+@pytest.mark.parametrize("own", [-1, "20", True, 10.0])
+def test_a_server_s_bound_that_is_not_a_whole_number_is_refused_not_overwritten(
+    tmp_path: Path, own: object
+) -> None:
+    tags = {"type": "array", "maxItems": own}
+    tools = {**TOOLS, "create_note": with_property(CREATE_NOTE, "tags", tags)}
+    text = HTTP_FILE.replace(
+        "output_cap = 2000", "output_cap = 2000\nmost_items = { tags = 3 }"
+    )
+    assert approved(mapping(tmp_path, text), tools) == (
+        "connectors/notes.toml: tool add_note: the check cannot read"
+        " tags.maxItems as written."
     )
 
 
