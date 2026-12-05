@@ -788,7 +788,28 @@ def test_close_twice_a_failed_delete_and_a_call_after_close() -> None:
     assert len(deletes) == 1
 
 
-def test_a_token_that_is_not_a_bearer_token_is_never_sent_or_shown() -> None:
+def test_a_token_with_colons_is_sent() -> None:
+    server = MadeUpServer("modern")
+    token = "made-up:4f1c:token"
+
+    async def scenario() -> None:
+        transport = HttpTransport(URL, httpx.MockTransport(server))
+        transport.use_token(Secret("made_up_token", token))
+        await transport.request(call(), MODERN)
+
+    run(scenario)
+    (sent,) = server.seen
+    assert sent.headers["Authorization"] == f"Bearer {token}"
+
+
+@pytest.mark.parametrize(
+    "tail",
+    ["\r\nX-Made-Up: 1", " made-up", "\tmade-up", "\x7fmade-up", "-m\u00e4de-up"],
+    ids=["line break", "space", "tab", "delete", "not ASCII"],
+)
+def test_a_token_that_is_not_a_bearer_token_is_never_sent_or_shown(
+    tail: str,
+) -> None:
     seen: list[httpx.Request] = []
 
     async def handler(sent: httpx.Request) -> httpx.Response:
@@ -797,7 +818,7 @@ def test_a_token_that_is_not_a_bearer_token_is_never_sent_or_shown() -> None:
 
     async def scenario() -> Any:
         transport = HttpTransport(URL, httpx.MockTransport(handler))
-        transport.use_token(Secret("made_up_token", TOKEN + "\r\nX-Made-Up: 1"))
+        transport.use_token(Secret("made_up_token", TOKEN + tail))
         return await transport.request(call(), MODERN)
 
     got = run(scenario)
