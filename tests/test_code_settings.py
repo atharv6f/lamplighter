@@ -564,6 +564,27 @@ def test_the_settings_file_refuses_code_in_the_settings_files_folder(
         read_place(settings_file(tmp_path, text))
 
 
+@pytest.mark.parametrize(
+    ("folder", "protected"),
+    [("~/own", "context.own_dir"), ("~/lamplighter-bench", "the bench's folder")],
+)
+def test_the_settings_file_refuses_code_in_your_own_folder_or_the_bench_s(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, folder: str, protected: str
+) -> None:
+    # Every change in a copy there would be refused as a protected path.
+    home = Home(tmp_path)
+    # The home folder holds your own folder, `own/`, as the kit makes it.
+    monkeypatch.setenv("HOME", str(tmp_path))
+    text = GOOD + _code_text(home.git, home.uv).replace(
+        "[code]\n", f'[code]\ndir = "{folder}/copies"\n'
+    ).replace("~/code/notes-app", "~/home/code/notes-app")
+    says = f"code.dir must not be {protected}"
+    with pytest.raises(ValueError, match=says):
+        loaded(tmp_path, text)
+    with pytest.raises(ValueError, match=says):
+        read_place(settings_file(tmp_path, text))
+
+
 def test_the_example_in_lamplighter_toml_reads_once_its_signs_are_taken_away(
     tmp_path: Path,
 ) -> None:

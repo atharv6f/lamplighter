@@ -138,8 +138,8 @@ def read_code(
     `taken` names the folders, by their setting, that the copies' folder
     and each repository must stay apart from: the store, the tool folders
     and the checks' scratch folder. `protected` names the folders no run
-    may change, the settings file's and the checkout, which the copies'
-    folder must stay apart from too: a copy inside one could not be
+    may change, such as the settings file's and the checkout, which the
+    copies' folder must stay apart from too: a copy inside one could not be
     changed at all. A repository may be one of them, since only a copy is
     ever written. Raises ValueError for a key the table
     does not know, a value of the wrong type or out of its range, or a
