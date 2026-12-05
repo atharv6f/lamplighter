@@ -48,14 +48,18 @@ class Served:
         ]
         self.transport: StdioTransport | None = None
 
-    async def session(self, probe_seconds: float = 10.0) -> McpSession:
+    async def session(
+        self, probe_seconds: float = 10.0, capabilities: dict[str, Any] | None = None
+    ) -> McpSession:
         started = await StdioTransport.start(self.argv, {}, str(self.folder))
         assert isinstance(started, StdioTransport), started
         self.transport = started
-        return McpSession(started, "made-up", "0", probe_seconds)
+        return McpSession(started, "made-up", "0", probe_seconds, capabilities)
 
-    async def opened(self, probe_seconds: float = 10.0) -> McpSession:
-        made = await self.session(probe_seconds)
+    async def opened(
+        self, probe_seconds: float = 10.0, capabilities: dict[str, Any] | None = None
+    ) -> McpSession:
+        made = await self.session(probe_seconds, capabilities)
         assert await made.open() is None
         return made
 
@@ -828,7 +832,7 @@ def test_a_link_kills_the_program_of_its_open_session(tmp_path: Path) -> None:
 
     async def scenario() -> bool:
         clock = FakeClock()
-        link = ServerLink("notes", {}, started_transport, clock, print, "0")
+        link = ServerLink("notes", {}, started_transport, clock, print, "0", None)
         # Nothing is open yet, so there is nothing to kill.
         link.kill_now()
         assert isinstance(await link.ready(None, 5), McpSession)
@@ -852,7 +856,7 @@ def test_a_link_kills_a_program_whose_session_is_still_opening(
         return made
 
     async def scenario() -> bool:
-        link = ServerLink("notes", {}, started_transport, FakeClock(), print, "0")
+        link = ServerLink("notes", {}, started_transport, FakeClock(), print, "0", None)
         opening = asyncio.ensure_future(link.ready(None, 5))
         while not served.starts():
             await asyncio.sleep(0.02)

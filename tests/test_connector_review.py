@@ -72,6 +72,7 @@ class Review:
         transport: ServerTransport,
         sign_in: SignIn,
         hashes: Mapping[str, str],
+        confirm: ConfirmRule | None,
     ) -> ServerLink:
         async def open_transport(token: Secret | None) -> HttpTransport | Failure:
             if self.refusal is not None:
@@ -80,7 +81,9 @@ class Review:
             transport.use_token(token)
             return transport
 
-        return ServerLink(server, hashes, open_transport, FakeClock(), print, "0")
+        return ServerLink(
+            server, hashes, open_transport, FakeClock(), print, "0", confirm
+        )
 
     def ask(self) -> str:
         return self.answer

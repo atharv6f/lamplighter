@@ -10,7 +10,7 @@ from lamplighter.adapters.mcp_http import HttpTransport
 from lamplighter.adapters.mcp_session import McpSession, Transport
 from lamplighter.adapters.mcp_stdio import StdioTransport
 from lamplighter.adapters.mcp_wire import SessionFailure
-from lamplighter.ports import Clock, Failure, Secret, definition_hash
+from lamplighter.ports import Clock, ConfirmRule, Failure, Secret, definition_hash
 
 # How long the live tools are trusted to match the approved ones before a
 # call checks them again. A server can change its tools while it runs, and
@@ -41,6 +41,10 @@ class ServerLink:
     share one new session, never two: a lock covers the whole opening. A
     server whose tools changed is held back for the rest of the process,
     and `on_held_back` hears of it once.
+
+    Every session it opens, a listing's included, offers to answer a form
+    when the server's file says how your yes answers one, and offers
+    nothing otherwise, so a review lists the tools a run would see.
     """
 
     def __init__(
@@ -51,14 +55,20 @@ class ServerLink:
         clock: Clock,
         on_held_back: OnHeldBack,
         client_version: str,
+        confirm: ConfirmRule | None,
     ) -> None:
-        """Link `server`, whose approved tools have these definition hashes."""
+        """Link `server`, whose approved tools have these definition hashes.
+
+        `confirm` is the rule of the server's file for answering its
+        question, or None when it has none.
+        """
         self._server = server
         self._hashes = dict(hashes)
         self._open_transport = open_transport
         self._clock = clock
         self._on_held_back = on_held_back
         self._client_version = client_version
+        self._capabilities = _capabilities(confirm)
         self._opening = asyncio.Lock()
         self._session: McpSession | None = None
         self._transport: Transport | None = None
@@ -99,7 +109,7 @@ class ServerLink:
             transport = await self._open_transport(token)
             if isinstance(transport, SessionFailure | Failure):
                 return transport
-            session = McpSession(transport, self._server, self._client_version)
+            session = self._new_session(transport)
             try:
                 opened = await _opened(session)
                 if opened is not None:
@@ -147,7 +157,7 @@ class ServerLink:
         # Held from the start, so a process that leaves while the session
         # is still opening kills the program too.
         self._transport = transport
-        session = McpSession(transport, self._server, self._client_version)
+        session = self._new_session(transport)
         opened = await _opened(session)
         if opened is not None:
             self._transport = None
@@ -155,6 +165,14 @@ class ServerLink:
         self._session = session
         self._checked_at = None
         return session
+
+    def _new_session(self, transport: Transport) -> McpSession:
+        return McpSession(
+            transport,
+            self._server,
+            self._client_version,
+            capabilities=self._capabilities,
+        )
 
     def _needs_check(self) -> bool:
         if self._checked_at is None:
@@ -182,6 +200,15 @@ class ServerLink:
 
     def _refusal(self, reason: str) -> Failure:
         return Failure("denied", "none", f"{reason}.", "ToolProvider/mcp")
+
+
+def _capabilities(confirm: ConfirmRule | None) -> dict[str, Any]:
+    # A form is the only input this client can give a server, and only
+    # through your yes, so only a server whose file says how a yes answers
+    # its form is told the client can answer one.
+    if confirm is None:
+        return {}
+    return {"elicitation": {"form": {}}}
 
 
 async def _opened(session: McpSession) -> SessionFailure | None:

@@ -2,6 +2,8 @@
 
 import asyncio
 import logging
+from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Any, cast
 
 from lamplighter.adapters.mcp_http import HttpTransport
@@ -43,6 +45,19 @@ _ENDS_OPEN = ("unreachable", "sign_in_needed", "throttled")
 _log = logging.getLogger(__name__)
 
 
+@dataclass(frozen=True, slots=True)
+class InputAsked:
+    """A call the server runs only once it is given input.
+
+    `requests` is the result's `inputRequests`, by key, as the server sent
+    them. `state` is its `requestState`, to be sent back as it came, or None
+    when it gave none.
+    """
+
+    requests: dict[str, Any]
+    state: str | None
+
+
 class McpSession:
     """A session with one MCP server, over one transport.
 
@@ -59,6 +74,9 @@ class McpSession:
       and nothing starts a new process or handshake. Whoever owns it makes
       a new one. `ended` turns true when that happens, on stdio as soon as
       the server's output ends, with no call.
+    - A modern session sends its client capabilities on every request,
+      `server/discover` and tool lists included, and a legacy one sends
+      none.
     """
 
     def __init__(
@@ -67,12 +85,18 @@ class McpSession:
         name: str,
         client_version: str,
         probe_seconds: float = PROBE_SECONDS,
+        capabilities: Mapping[str, Any] | None = None,
     ) -> None:
-        """Speak over `transport` to the server called `name` in the log."""
+        """Speak over `transport` to the server called `name` in the log.
+
+        `capabilities` are the client's, which the modern revision sends in
+        each request's `_meta`. None sends none.
+        """
         self._transport = transport
         self._name = name
         self._client_version = client_version
         self._probe_seconds = probe_seconds
+        self._capabilities = dict(capabilities or {})
         self._ids = RequestIds()
         self._revision: str | None = None
         self._failure: SessionFailure | None = None
@@ -126,13 +150,68 @@ class McpSession:
 
         A result asking for input that names none is asked again, at most
         three times, with its `requestState` sent back as it came. One with
-        no `requestState` is not asked again.
+        no `requestState` is not asked again. One that names input it
+        wants is an `input_required` failure.
         """
         try:
             async with asyncio.timeout(timeout_s):
-                return await self._call(name, arguments)
+                got = await self._call(name, arguments)
         except TimeoutError:
             return _timed_out()
+        if isinstance(got, dict) and _asks_input(got):
+            return self._input_required()
+        return got
+
+    async def ask_tool(
+        self, name: str, arguments: dict[str, Any], timeout_s: float
+    ) -> dict[str, Any] | InputAsked | SessionFailure:
+        """Call a tool as `call_tool` does, but give the input it names as `InputAsked`.
+
+        Only a caller that can put the server's question to you uses it. A
+        `requestState` that is not a text, or `inputRequests` that are not a
+        map, are a bad reply.
+        """
+        try:
+            async with asyncio.timeout(timeout_s):
+                got = await self._call(name, arguments)
+        except TimeoutError:
+            return _timed_out()
+        if isinstance(got, dict) and _asks_input(got):
+            return _input_asked(got)
+        return got
+
+    async def answer_tool(
+        self,
+        name: str,
+        arguments: dict[str, Any],
+        asked: InputAsked,
+        responses: dict[str, Any],
+        timeout_s: float,
+    ) -> dict[str, Any] | SessionFailure:
+        """Call the tool again once, with `responses` to what `asked` named.
+
+        The request has a new id, the same name and arguments, and the
+        state of `asked` sent back as it came, or none when it had none. A
+        result that asks for input again is an `input_required` failure:
+        the call is answered once, never twice. The caller gives each
+        `InputAsked` to it at most once, with the name and arguments of the
+        call that gave it, since a state is never used for another request.
+        """
+        params: dict[str, Any] = {
+            "name": name,
+            "arguments": arguments,
+            "inputResponses": responses,
+        }
+        if asked.state is not None:
+            params["requestState"] = asked.state
+        try:
+            async with asyncio.timeout(timeout_s):
+                got = await self._send("tools/call", params)
+        except TimeoutError:
+            return _timed_out()
+        if isinstance(got, SessionFailure) or not _asks_input(got):
+            return got
+        return self._input_required()
 
     async def close(self) -> None:
         """Close the transport. The session is dead after it."""
@@ -149,7 +228,7 @@ class McpSession:
     async def _probe(self) -> str | SessionFailure | None:
         # The modern revision, a failure that ends the session, or None for
         # a server that is not modern.
-        params = {"_meta": _modern_meta()}
+        params = {"_meta": self._modern_meta()}
         try:
             async with asyncio.timeout(self._probe_seconds):
                 got = await self._exchange("server/discover", params, MODERN)
@@ -233,13 +312,14 @@ class McpSession:
     async def _call(
         self, name: str, arguments: dict[str, Any]
     ) -> dict[str, Any] | SessionFailure:
+        # The result, which asks for input only when it names the input.
         params: dict[str, Any] = {"name": name, "arguments": arguments}
         for _ in range(_INPUT_RETRIES + 1):
             result = await self._send("tools/call", params)
             if isinstance(result, SessionFailure) or not _asks_input(result):
                 return result
             if result.get("inputRequests"):
-                break
+                return result
             state = result.get("requestState")
             if state is not None and not isinstance(state, str):
                 return _bad_reply("A result's requestState was not a text.")
@@ -250,6 +330,9 @@ class McpSession:
                 break
             # The spec: echo the state exactly.
             params = {"name": name, "arguments": arguments, "requestState": state}
+        return self._input_required()
+
+    def _input_required(self) -> SessionFailure:
         return SessionFailure(
             "input_required", f"The {self._name} server asked for input."
         )
@@ -261,7 +344,7 @@ class McpSession:
         # modern, and a result whose `resultType` this code knows.
         assert self._revision is not None, "the session is opened first"
         if self._revision == MODERN:
-            params = {**params, "_meta": _modern_meta()}
+            params = {**params, "_meta": self._modern_meta()}
         got = await self._exchange(method, params, self._revision)
         if isinstance(got, SessionFailure):
             return got
@@ -292,15 +375,26 @@ class McpSession:
             self._failure = failure
         await self._transport.close()
 
-
-def _modern_meta() -> dict[str, Any]:
-    # Empty capabilities: this client offers no sampling, roots or
-    # elicitation, so a modern server may not ask it for input.
-    return {META_VERSION: MODERN, META_CAPABILITIES: {}}
+    def _modern_meta(self) -> dict[str, Any]:
+        # A server may ask only for what the capabilities offer, so a
+        # session built with none is never asked for input.
+        return {META_VERSION: MODERN, META_CAPABILITIES: self._capabilities}
 
 
 def _asks_input(result: dict[str, Any]) -> bool:
     return result.get("resultType") == "input_required"
+
+
+def _input_asked(result: dict[str, Any]) -> InputAsked | SessionFailure:
+    # The spec makes `inputRequests` a map, whose keys the answer repeats.
+    requests, state = result.get("inputRequests"), result.get("requestState")
+    if state is not None and not isinstance(state, str):
+        return _bad_reply("A result's requestState was not a text.")
+    if not isinstance(requests, dict) or not all(
+        isinstance(key, str) for key in cast(dict[object, object], requests)
+    ):
+        return _bad_reply("A result's inputRequests was not a map.")
+    return InputAsked(cast(dict[str, Any], requests), state)
 
 
 def _offered(versions: object, name: str) -> str | SessionFailure | None:

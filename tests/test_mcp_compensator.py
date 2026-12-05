@@ -141,7 +141,7 @@ def test_an_undo_that_cannot_open_its_session_was_not_sent(
         return transport
 
     built.link = ServerLink(
-        "notes", server_record().hashes, open_transport, built.clock, print, "0"
+        "notes", server_record().hashes, open_transport, built.clock, print, "0", None
     )
     built.compensator = compensator_of(built, server_record())
     got = compensated(built)

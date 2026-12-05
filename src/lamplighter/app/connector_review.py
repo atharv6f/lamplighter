@@ -34,6 +34,7 @@ from lamplighter.app.connector_file import (
 from lamplighter.core import CLASS_WORDS, escaped
 from lamplighter.ports import (
     Clock,
+    ConfirmRule,
     ConnectorRow,
     ConnectorServer,
     CredentialBroker,
@@ -48,9 +49,12 @@ from lamplighter.ports import (
     utc_text,
 )
 
-# `link_for(server, transport, sign_in, hashes)` gives a link to a server
-# held to `hashes`, which a listing that compares nothing leaves empty.
-type LinkFor = Callable[[str, ServerTransport, SignIn, Mapping[str, str]], ServerLink]
+# `link_for(server, transport, sign_in, hashes, confirm)` gives a link to a
+# server held to `hashes`, which a listing that compares nothing leaves
+# empty. `confirm` is the rule of its file for answering its question.
+type LinkFor = Callable[
+    [str, ServerTransport, SignIn, Mapping[str, str], ConfirmRule | None], ServerLink
+]
 
 YES = "yes"
 NOTHING = "Nothing was approved."
@@ -131,7 +135,9 @@ async def _live(mapping: MappingFile, parts: ReviewParts) -> LiveTools | str:
         if isinstance(got, Failure) and got.kind != "needs_user":
             return f"The sign-in of {server} could not be read: {escaped(got.message)}"
         token = got if isinstance(got, Secret) else None
-    link = parts.link_for(mapping.server, mapping.transport, mapping.sign_in, {})
+    link = parts.link_for(
+        mapping.server, mapping.transport, mapping.sign_in, {}, mapping.confirm
+    )
     live = await listed_tools(link, mapping, token)
     if (
         isinstance(live, SessionFailure)

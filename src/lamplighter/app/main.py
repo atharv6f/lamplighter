@@ -309,6 +309,7 @@ from lamplighter.ports import (
     Check,
     ChildStart,
     Clock,
+    ConfirmRule,
     ConnectorServer,
     CopyWall,
     Event,
@@ -801,6 +802,7 @@ def connector_link_for(
         transport: ServerTransport,
         sign_in: SignIn,
         hashes: Mapping[str, str],
+        confirm: ConfirmRule | None,
     ) -> ServerLink:
         wall = connector_wall(config, sign_in)
 
@@ -821,6 +823,7 @@ def connector_link_for(
             SystemClock(),
             on_held_back,
             version,
+            confirm,
         )
 
     return link_for
@@ -1909,7 +1912,7 @@ def _connectors_of(
     held_back = HeldBackNotices()
     link_for = connector_link_for(config, held_back.say)
     links = {
-        s.name: link_for(s.name, s.transport, s.sign_in, s.hashes)
+        s.name: link_for(s.name, s.transport, s.sign_in, s.hashes, s.confirm)
         for s in ready.servers
     }
 
@@ -2414,6 +2417,7 @@ def bench_links(servers: tuple[ConnectorServer, ...], homes: Path) -> TrialLinks
             # ones, so none is ever held back.
             lambda name, text: None,
             version,
+            server.confirm,
         )
         for server in servers
     }

@@ -133,6 +133,7 @@ class Built:
             self.clock,
             lambda name, why: self.held_back.append((name, why)),
             "0",
+            record.confirm,
         )
         self.provider = McpToolProvider(
             [record], {"notes": self.link}, self.broker, self.clock
@@ -341,7 +342,7 @@ def test_a_change_that_cannot_open_its_session_was_not_made() -> None:
         return transport
 
     built.link = ServerLink(
-        "notes", server_record().hashes, open_transport, built.clock, print, "0"
+        "notes", server_record().hashes, open_transport, built.clock, print, "0", None
     )
     built.provider = McpToolProvider(
         [server_record()], {"notes": built.link}, built.broker, built.clock
@@ -372,7 +373,7 @@ def test_a_call_gets_only_what_is_left_of_the_server_s_timeout(
         return transport
 
     built.link = ServerLink(
-        "notes", server_record().hashes, slow_open, built.clock, print, "0"
+        "notes", server_record().hashes, slow_open, built.clock, print, "0", None
     )
     built.provider = McpToolProvider(
         [server_record()], {"notes": built.link}, built.broker, built.clock
@@ -492,7 +493,7 @@ def test_a_failed_live_check_holds_nothing_back_and_is_tried_again() -> None:
         return transport
 
     built.link = ServerLink(
-        "notes", server_record().hashes, open_transport, built.clock, print, "0"
+        "notes", server_record().hashes, open_transport, built.clock, print, "0", None
     )
     built.provider = McpToolProvider(
         [server_record()], {"notes": built.link}, built.broker, built.clock
@@ -588,7 +589,7 @@ def test_a_change_whose_session_broke_while_opening_was_not_made() -> None:
         return transport
 
     built.link = ServerLink(
-        "notes", server_record().hashes, open_transport, built.clock, print, "0"
+        "notes", server_record().hashes, open_transport, built.clock, print, "0", None
     )
     built.provider = McpToolProvider(
         [server_record()], {"notes": built.link}, built.broker, built.clock
@@ -642,7 +643,7 @@ def test_an_opening_past_the_server_s_time_is_closed_and_changed_nothing(
         return transport
 
     built.link = ServerLink(
-        "notes", record.hashes, open_transport, built.clock, print, "0"
+        "notes", record.hashes, open_transport, built.clock, print, "0", None
     )
     built.provider = McpToolProvider(
         [record], {"notes": built.link}, built.broker, built.clock
