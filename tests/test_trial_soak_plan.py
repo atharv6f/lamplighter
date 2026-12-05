@@ -67,6 +67,7 @@ def test_a_start_in_your_zone_draws_the_plan_of_its_instant_in_utc() -> None:
     local = draw_soak(7, STAMP, BEGAN.astimezone(PACIFIC), PACIFIC)
     assert local == draw_soak(7, STAMP, BEGAN, PACIFIC)
     assert local.began.tzinfo is UTC and local.lines[0].at.tzinfo is UTC
+    assert local.ends == local.began + timedelta(hours=72)
 
 
 def test_a_seed_draws_one_plan_and_another_seed_another() -> None:
