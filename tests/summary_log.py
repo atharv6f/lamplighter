@@ -16,8 +16,9 @@ def log_lines(messages: Sequence[Message]) -> list[dict[str, Any]]:
     (asked,) = messages
     log = asked.parts[0]
     assert isinstance(log, TextPart) and log.text.startswith(WORK_LOG_LINE)
-    lines = log.text.removeprefix(f"{WORK_LOG_LINE}\n\n").splitlines()
-    return [json.loads(line) for line in lines]
+    # Split on newlines alone: a text may hold other line breaks unescaped.
+    body = log.text.removeprefix(f"{WORK_LOG_LINE}\n\n")
+    return [json.loads(line) for line in body.split("\n") if line]
 
 
 def texts_from(lines: Sequence[dict[str, Any]], side: str) -> list[str]:

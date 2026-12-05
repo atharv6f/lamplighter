@@ -158,7 +158,7 @@ class OpenAIChatModel:
                 return
         body = render_request(self._profile.model, request)
         # The end checks read markup more strictly where calls were offered.
-        has_tools = bool(request.tools) and request.calls_allowed
+        has_tools = bool(request.tools)
         attempt = 0
         while True:
             refused = None

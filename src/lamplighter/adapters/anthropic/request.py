@@ -47,10 +47,6 @@ def _prompt(model: str, request: ModelRequest) -> dict[str, JsonValue]:
         body["system"] = _system(request)
     if request.tools:
         body["tools"] = [_tool(tool) for tool in request.tools]
-        if not request.calls_allowed:
-            # The tools stay listed, so the cached tools and system text
-            # still match, and the API is told to answer without a call.
-            body["tool_choice"] = {"type": "none"}
     return body
 
 

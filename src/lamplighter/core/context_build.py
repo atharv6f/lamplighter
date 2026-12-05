@@ -242,7 +242,8 @@ def summary_request(
     """
     below = [event for event in events if event.seq < cut]
     under = built_under(front, context, limit)
-    # The log leaves reasoning out, so no reply below the cut keeps it.
+    # The log leaves reasoning out, so the walk keeps none either, and what
+    # it measures as it shortens the history is what the log will hold.
     walk = _Walk(below, events, front, context, limit, rules, extends_after=cut)
     failed = walk.run()
     if failed is not None:

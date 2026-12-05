@@ -59,11 +59,10 @@ def log_of(plan: object) -> list[dict[str, Any]]:
 
 
 def results(plan: object) -> list[str]:
-    assert isinstance(plan, Send | Trim | Compact), plan
-    built = plan.request if isinstance(plan, Compact) else plan.built
+    assert isinstance(plan, Send | Trim), plan
     return [
         part.text
-        for message in built.messages
+        for message in plan.built.messages
         for part in message.parts
         if isinstance(part, ToolResultPart)
     ]

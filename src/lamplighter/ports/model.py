@@ -92,13 +92,6 @@ class ModelRequest:
     long the whole call may take, with retries and waits included. `retries`
     is how many more attempts may be made after the first.
 
-    With `calls_allowed` False the adapter asks for a reply with no tool
-    call, in the way its server keeps to best: a setting where the server
-    has one, or else by leaving the tools out. The model, not the adapter,
-    keeps to it, so a caller still checks the reply. `tools` still lists
-    the tools, so a request that only forbids calls is built as the
-    requests around it are.
-
     With `reasoning_allowed` False the adapter asks the server to answer
     with no reasoning, where the server has a setting for that. Where it
     has none, as for a model that always reasons, the request is sent as
@@ -112,7 +105,6 @@ class ModelRequest:
     cache_hints: tuple[CacheHint, ...]
     deadline_ms: int
     retries: int
-    calls_allowed: bool = True
     reasoning_allowed: bool = True
 
 

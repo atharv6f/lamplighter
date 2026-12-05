@@ -98,22 +98,10 @@ def test_an_empty_system_and_no_tools_are_left_out() -> None:
     assert "tools" not in bare
 
 
-def test_a_request_that_allows_no_call_keeps_its_tools_and_says_none() -> None:
-    allowed = body(REQUEST)
-    none = body(dataclasses.replace(REQUEST, calls_allowed=False))
-    assert "tool_choice" not in allowed
-    assert none["tool_choice"] == {"type": "none"}
-    assert none["tools"] == allowed["tools"]
-
-
 def test_a_request_that_allows_no_reasoning_is_sent_as_it_is() -> None:
     # The model this adapter calls always reasons, so there is no setting
     # to send, and the body is the same.
     assert body(dataclasses.replace(REQUEST, reasoning_allowed=False)) == body(REQUEST)
-
-
-def test_no_choice_is_sent_for_a_request_with_no_tools() -> None:
-    assert "tool_choice" not in body(dataclasses.replace(SMALL, calls_allowed=False))
 
 
 def test_the_output_limit_and_the_model_are_sent_and_the_reply_is_streamed() -> None:

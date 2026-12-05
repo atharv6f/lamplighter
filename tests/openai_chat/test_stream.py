@@ -219,21 +219,17 @@ def test_a_marker_split_across_pieces_is_still_found(dialect: Dialect) -> None:
     assert end.failure.detail == {"model_output": "call_markup"}
 
 
-def test_the_same_text_with_no_tools_offered_is_a_whole_reply(
-    dialect: Dialect,
+@pytest.mark.parametrize(
+    "text",
+    [
+        "In this format a call opens with <tool_call>.",
+        'Summary. <tool_call>{"name": "read_file"}</tool_call>',
+    ],
+)
+def test_markup_inside_a_line_with_no_tools_offered_is_a_whole_reply(
+    dialect: Dialect, text: str
 ) -> None:
-    text = "In this format a call opens with <tool_call>."
     events = play(dialect, stream_of(chunk({"content": text}), ended()), ask(False))
-    assert isinstance(last(events), StopEvent)
-    assert fold_reply(events).message.parts == (TextPart(text=text),)
-
-
-def test_the_same_text_where_no_call_is_allowed_is_a_whole_reply(
-    dialect: Dialect,
-) -> None:
-    text = 'Summary. <tool_call>{"name": "read_file"}</tool_call>'
-    request = dataclasses.replace(ask(), calls_allowed=False)
-    events = play(dialect, stream_of(chunk({"content": text}), ended()), request)
     assert isinstance(last(events), StopEvent)
     assert fold_reply(events).message.parts == (TextPart(text=text),)
 
@@ -248,13 +244,10 @@ WRITTEN_CALLS = (
 
 
 @pytest.mark.parametrize("text", WRITTEN_CALLS)
-@pytest.mark.parametrize("tools", [False, True], ids=["no_tools", "no_calls"])
 def test_a_call_written_from_the_start_of_a_line_with_no_tools_failed(
-    dialect: Dialect, text: str, tools: bool
+    dialect: Dialect, text: str
 ) -> None:
-    # Tools that are listed where no call is allowed are not offered.
-    request = dataclasses.replace(ask(tools), calls_allowed=not tools)
-    events = play(dialect, stream_of(chunk({"content": text}), ended()), request)
+    events = play(dialect, stream_of(chunk({"content": text}), ended()), ask(False))
     end = last(events)
     assert isinstance(end, ErrorEvent)
     assert end.failure.detail == {"model_output": "call_markup"}

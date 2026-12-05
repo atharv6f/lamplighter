@@ -56,14 +56,6 @@ def test_a_small_request_becomes_exactly_these_bytes() -> None:
     assert render_request("made-up-local", SMALL) == expected.encode("utf-8")
 
 
-def test_a_request_that_allows_no_call_sends_no_tools() -> None:
-    # llama.cpp still shows listed tools to the model under "none", so the
-    # tools are left out instead.
-    assert "tools" in body(REQUEST)
-    none = body(dataclasses.replace(REQUEST, calls_allowed=False))
-    assert "tools" not in none and "tool_choice" not in none
-
-
 def test_a_request_that_allows_no_reasoning_turns_thinking_off_in_the_template() -> (
     None
 ):
