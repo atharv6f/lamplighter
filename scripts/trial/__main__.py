@@ -14,7 +14,9 @@ from lamplighter.app.config import Config, load_config
 from lamplighter.app.job_ticker import run_limits
 from lamplighter.app.service_log import log_folder
 from lamplighter.ports import JobsFile, read_jobs_file
+from scripts.numbers import read_store, reply_lines
 from scripts.trial.clocks import read_clocks
+from scripts.trial.first_reply_plan import draw_first_reply
 from scripts.trial.kills_plan import JOBS_FILE, draw_kills
 from scripts.trial.macos import pid_in, print_trial, run_command, wifi_device
 from scripts.trial.pmset_log import power_lines
@@ -28,6 +30,13 @@ from scripts.trial.sessions.attended_on_mac import (
 )
 from scripts.trial.sessions.attended_on_mac import barrier_of as barrier_of_attended
 from scripts.trial.sessions.check import Checked, Mac, run_checks
+from scripts.trial.sessions.first_reply import play_first_reply
+from scripts.trial.sessions.first_reply_judged import (
+    configs_of,
+    first_reply_wrong,
+    numbers_line,
+    timed_messages,
+)
 from scripts.trial.sessions.kills import play_kills
 from scripts.trial.sessions.kills_on_mac import (
     JOBS_NAME,
@@ -68,7 +77,7 @@ from scripts.trial.soak_wakes import zone_of
 from tests.store_reading import read_saved
 
 CLONE = Path(__file__).resolve().parents[2]
-SESSIONS = ("check", "kills", "attended", "soak", "uninstall")
+SESSIONS = ("check", "kills", "attended", "soak", "first-reply", "uninstall")
 SETTINGS = CLONE / "trial.toml"
 LOCAL_SETTINGS = CLONE / "trial-local.toml"
 # How long the install has to bring the trial up.
@@ -96,6 +105,8 @@ def main(arguments: list[str]) -> int:
         if args.footprint_field is None:
             parser.error("soak needs --footprint-field, a field `check` lists")
         return soak(seed, args.footprint_field)
+    if args.session == "first-reply":
+        return first_reply(seed)
     return check()
 
 
@@ -141,13 +152,8 @@ def kills(seed: int) -> int:
     """Kill and kickstart the trial while it works, then check it: 0 when it passed."""
     print(f"seed: {seed}", flush=True)
     mac = on_mac(run_command, load_config(LOCAL_SETTINGS))
-    in_the_way = asyncio.run(
-        your_instance_in_the_way(Path.home(), CLONE, mac.frame_bytes)
-    )
-    if in_the_way is not None:
-        print(in_the_way)
+    if not _your_instance_clear(mac):
         return 1
-    print("Your own instance has no run open.", flush=True)
     began = datetime.now(UTC)
     report = open_report(mac.store, "kills", began)
     print(f"report: {report.path}", flush=True)
@@ -228,11 +234,7 @@ def soak(seed: int, footprint_field: str) -> int:
     if zone is None or device is None:
         print("This Mac's zone, or its Wi-Fi device, could not be read.")
         return 1
-    in_the_way = asyncio.run(
-        your_instance_in_the_way(Path.home(), CLONE, mac.frame_bytes)
-    )
-    if in_the_way is not None:
-        print(in_the_way)
+    if not _your_instance_clear(mac):
         return 1
     began = datetime.now(UTC)
     stamp = began.strftime("%Y%m%dT%H%M%SZ")
@@ -315,6 +317,44 @@ def _soak_in(
     return _verdict(report, stopped, [*soak_wrong(played, first_at), *broken, *found])
 
 
+def first_reply(seed: int) -> int:
+    """Time the first reply to 60 messages on the local model: 0 when each has one."""
+    print(f"seed: {seed}", flush=True)
+    mac = on_mac(run_command, load_config(LOCAL_SETTINGS))
+    if not _your_instance_clear(mac):
+        return 1
+    began = datetime.now(UTC)
+    report = open_report(mac.store, "first-reply", began)
+    print(f"report: {report.path}", flush=True)
+    try:
+        return _first_reply_in(mac, seed, began.strftime("%Y%m%dT%H%M%SZ"), report)
+    finally:
+        report.close()
+
+
+def _first_reply_in(mac: OnMac, seed: int, stamp: str, report: Report) -> int:
+    plan = draw_first_reply(seed, stamp)
+    report.add({"seed": seed, "messages": sum(len(chat) for chat in plan.chats)})
+    # A jobs file a session killed part way left would run its job beside
+    # the messages, on the same model.
+    (mac.store / JOBS_NAME).unlink(missing_ok=True)
+    # The trial is stopped however the session ends, so a script that fails
+    # part way leaves nothing running.
+    try:
+        if not _installed_and_up(mac, LOCAL_SETTINGS):
+            report.add({"installed": False})
+            return 1
+        played = asyncio.run(play_first_reply(trial_of(mac), plan))
+    finally:
+        stopped = _stopped(report, LOCAL_SETTINGS)
+    events, arrivals, sendings = read_store(mac.store)
+    timed = timed_messages(plan, played, events, arrivals, sendings)
+    for line in reply_lines([t for t in timed if t is not None]):
+        print(line)
+    report.add(numbers_line(timed, played, configs_of(events, played)))
+    return _verdict(report, stopped, first_reply_wrong(timed, played))
+
+
 def _soaked(
     mac: OnMac,
     config: Config,
@@ -345,6 +385,15 @@ def _soaked(
 def _wifi_device() -> str | None:
     listed = run_command(["networksetup", "-listallhardwareports"], 10.0).output
     return wifi_device(listed)
+
+
+def _your_instance_clear(mac: OnMac) -> bool:
+    # A session that loads the Mac starts only with no run of yours open.
+    in_the_way = asyncio.run(
+        your_instance_in_the_way(Path.home(), CLONE, mac.frame_bytes)
+    )
+    print(in_the_way or "Your own instance has no run open.", flush=True)
+    return in_the_way is None
 
 
 def _verdict(report: Report, stopped: bool, wrong: list[str]) -> int:

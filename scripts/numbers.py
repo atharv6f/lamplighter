@@ -304,7 +304,7 @@ def report(
     times = [
         t for session in events.values() for t in reply_times(session, by_id, rows)
     ]
-    lines += _reply_lines(times)
+    lines += reply_lines(times)
     lines.append("")
     lines += _block(
         "Delivery lag, Telegram to the inbox",
@@ -341,7 +341,8 @@ def _cost_lines(
     return lines
 
 
-def _reply_lines(times: Sequence[ReplyTime]) -> list[str]:
+def reply_lines(times: Sequence[ReplyTime]) -> list[str]:
+    """Give the lines that print the reply times: by model, then the time shown."""
     by_model: dict[str, list[ReplyTime]] = defaultdict(list)
     for time in sorted(times, key=lambda t: t.received_at):
         if time.first_text_ms is not None:
