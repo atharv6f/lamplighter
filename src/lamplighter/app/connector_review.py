@@ -26,6 +26,7 @@ from lamplighter.app.connector_approval import (
 )
 from lamplighter.app.connector_file import (
     FileLimits,
+    MappedRow,
     MappingFile,
     mapping_bytes,
     read_mapping,
@@ -41,6 +42,7 @@ from lamplighter.ports import (
     Secret,
     ServerTransport,
     SignIn,
+    UndoRule,
     definition_hash,
     saved_json,
     utc_text,
@@ -236,9 +238,9 @@ def review_lines(
     lines += server_table_lines(text, old)
     mark = _SAME if old is not None and old.revision == live.revision else _CHANGED
     lines.append(f"{mark}It speaks MCP {escaped(live.revision)}.")
-    dropped = {row.model_name: row.drop for row in mapping.rows}
+    mapped = {row.model_name: row for row in mapping.rows}
     for row in record.rows:
-        lines += ["", *row_lines(row, dropped[row.model_name], definitions)]
+        lines += ["", *row_lines(row, mapped[row.model_name], definitions)]
     return lines
 
 
@@ -276,7 +278,7 @@ def _flatten(key: str, value: object, into: dict[str, str]) -> None:
 
 
 def row_lines(
-    row: ConnectorRow, dropped: tuple[str, ...], definitions: Mapping[str, JsonObject]
+    row: ConnectorRow, mapped: MappedRow, definitions: Mapping[str, JsonObject]
 ) -> list[str]:
     """Give the lines of one row: what the model sees, and what the server says."""
     tool = definitions[row.server_tool]
@@ -297,13 +299,33 @@ def row_lines(
     lines.append(f"  Its arguments: {_json_line(row.arguments_schema)}")
     if row.fixed:
         lines.append(f"  Fixed by your file: {_json_line(row.fixed)}")
-    if dropped:
-        lines.append(f"  Dropped by your file: {escaped(', '.join(dropped))}.")
-    lines += _undo_lines(row)
+    if mapped.drop:
+        lines.append(f"  Dropped by your file: {escaped(', '.join(mapped.drop))}.")
+    lines += _bound_lines(row, mapped)
+    lines += _undo_lines(row, definitions)
     return lines
 
 
-def _undo_lines(row: ConnectorRow) -> list[str]:
+def _bound_lines(row: ConnectorRow, mapped: MappedRow) -> list[str]:
+    # The bound that holds is the lower of the file's and the server's.
+    properties = cast(dict[str, Any], row.arguments_schema["properties"])
+    lines: list[str] = []
+    for name, most in sorted(mapped.most_items.items()):
+        held = cast(int, properties[name]["maxItems"])
+        if held == most:
+            said = (
+                f"  Bounded by your file: {escaped(name)} holds at most {most:,} items."
+            )
+        else:
+            said = (
+                f"  Bounded: {escaped(name)} holds at most {held:,} items, the"
+                f" server's own bound, which is below your file's {most:,}."
+            )
+        lines.append(said)
+    return lines
+
+
+def _undo_lines(row: ConnectorRow, definitions: Mapping[str, JsonObject]) -> list[str]:
     if row.undo is None:
         return []
     undo = row.undo
@@ -312,12 +334,40 @@ def _undo_lines(row: ConnectorRow) -> list[str]:
         name: f"from the call's {key}" for name, key in undo.from_arguments.items()
     }
     given |= {name: f"from its result at {at}" for name, at in undo.from_result.items()}
+    given |= {
+        name: f"from each item of its result at {at}, at {inner}"
+        for name, (at, inner) in undo.from_result_items.items()
+    }
     parts = ", ".join(f"{name} {how}" for name, how in sorted(given.items()))
     lines = [f"  Undone by: {escaped(undo.tool)}, with {escaped(parts) or 'nothing'}."]
+    lines += _gathered_bound_lines(undo, definitions[undo.tool])
     if undo.fixed:
         lines.append(f"  The undo's fixed values: {_json_line(undo.fixed)}")
     if undo.note is not None:
         lines.append(f"  Your note on it: {escaped(undo.note)}")
+    return lines
+
+
+def _gathered_bound_lines(undo: UndoRule, tool: JsonObject) -> list[str]:
+    # A list the undo takes may be shorter than what the call can make, so
+    # its bound is shown beside the call's own.
+    schema = tool.get("inputSchema")
+    found = (
+        cast(dict[str, Any], schema).get("properties")
+        if isinstance(schema, dict)
+        else None
+    )
+    properties = cast(dict[str, Any], found) if isinstance(found, dict) else {}
+    lines: list[str] = []
+    for name in sorted(undo.from_result_items):
+        inner = properties.get(name)
+        most = (
+            cast(dict[str, Any], inner).get("maxItems")
+            if isinstance(inner, dict)
+            else None
+        )
+        if type(most) is int:
+            lines.append(f"  The undo's {escaped(name)} takes at most {most:,} items.")
     return lines
 
 

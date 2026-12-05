@@ -184,5 +184,33 @@
     "annotations": {
       "readOnlyHint": false
     }
+  },
+  {
+    "name": "notion-delete-pages",
+    "description": "Moves pages to Trash.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "page_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "maxItems": 20
+        },
+        "user_confirmed": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "page_ids"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": false
+    }
   }
 ]

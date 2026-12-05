@@ -291,6 +291,17 @@ def _create_pages(arguments: Json, items: Json) -> Json:
     return {"pages": [{"id": page["id"]} for page in made]}
 
 
+def _delete_pages(arguments: Json, items: Json) -> Json:
+    # A page moved to Trash is kept, as Notion keeps it, marked as there.
+    pages = {page["id"]: page for page in cast(list[Json], items.get("pages", []))}
+    for page_id in arguments["page_ids"]:
+        if page_id not in pages:
+            raise Refused(f"There is no page {page_id}.")
+    for page_id in arguments["page_ids"]:
+        pages[page_id]["in_trash"] = True
+    return {"deleted": arguments["page_ids"]}
+
+
 # Slack
 
 
@@ -317,7 +328,10 @@ CHANGES: dict[str, dict[str, Callable[[Json, Json], Json]]] = {
         "push_files": _push_files,
         "create_pull_request": _create_pull_request,
     },
-    "notion": {"notion-create-pages": _create_pages},
+    "notion": {
+        "notion-create-pages": _create_pages,
+        "notion-delete-pages": _delete_pages,
+    },
     "slack": {
         "slack_send_message_draft": _save_draft,
         "slack_send_message": _send_message,
