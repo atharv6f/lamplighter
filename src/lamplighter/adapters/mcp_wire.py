@@ -14,6 +14,12 @@ from lamplighter.ports import saved_json
 # The two revisions of MCP this client speaks, by the spec's own names.
 MODERN = "2026-07-28"
 LEGACY = "2025-11-25"
+# The versions a legacy server may answer `initialize` with, the one asked
+# for first. A server may answer with an older version than the client
+# asked for, and the client goes on in it if it speaks it. Slack's server
+# answers 2025-06-18, which has the same handshake, headers and tool
+# messages as the ones this client uses from 2025-11-25.
+LEGACY_VERSIONS = (LEGACY, "2025-06-18")
 # The keys a modern request carries in `params._meta`.
 META_VERSION = "io.modelcontextprotocol/protocolVersion"
 META_CAPABILITIES = "io.modelcontextprotocol/clientCapabilities"

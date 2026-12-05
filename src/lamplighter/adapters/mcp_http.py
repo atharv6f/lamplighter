@@ -11,7 +11,7 @@ from typing import Any, cast
 import httpx
 
 from lamplighter.adapters.mcp_wire import (
-    LEGACY,
+    LEGACY_VERSIONS,
     MAX_MESSAGE_BYTES,
     MODERN,
     Notification,
@@ -73,7 +73,8 @@ class HttpTransport:
         self._auth = _BearerAuth()
         self._client = mcp_http_client(self._auth, network)
         self._failure: SessionFailure | None = None
-        self._serves_requests = False
+        # The legacy version the handshake settled on, once it has.
+        self._legacy_version: str | None = None
         self._session_id: str | None = None
         self._argument_headers: dict[str, dict[str, str]] = {}
         self.dropped = 0
@@ -95,9 +96,12 @@ class HttpTransport:
         """Send `token` as the bearer on each request from now on, or none."""
         self._auth.token = token
 
-    def serve_legacy_requests(self) -> None:
-        """Answer the server's own requests from now on, as only a legacy one sends."""
-        self._serves_requests = True
+    def serve_legacy_requests(self, version: str) -> None:
+        """Answer the server's own requests from now on, as only a legacy one sends.
+
+        `version` is the one the handshake settled on, sent with each answer.
+        """
+        self._legacy_version = version
 
     async def request(
         self, message: dict[str, Any], revision: str | None
@@ -115,8 +119,8 @@ class HttpTransport:
         try:
             got = await self._exchange(message, revision)
         except asyncio.CancelledError:
-            if revision == LEGACY:
-                await asyncio.shield(self._cancel(message["id"]))
+            if revision in LEGACY_VERSIONS:
+                await asyncio.shield(self._cancel(message["id"], revision))
             raise
         if isinstance(got, Reply) and message["method"] == "tools/list":
             self._learn_headers(got)
@@ -196,8 +200,8 @@ class HttpTransport:
         if revision == MODERN:
             wanted = self._argument_headers.get(_called_tool(message), {})
             headers.update(modern_headers(message, wanted))
-        elif revision == LEGACY:
-            headers["MCP-Protocol-Version"] = LEGACY
+        elif revision in LEGACY_VERSIONS:
+            headers["MCP-Protocol-Version"] = revision
             if self._session_id is not None:
                 headers["Mcp-Session-Id"] = self._session_id
         return headers
@@ -271,18 +275,18 @@ class HttpTransport:
             return None
         if isinstance(message, Reply) and message.id == request_id:
             return message
-        if isinstance(message, ServerRequest) and self._serves_requests:
+        if isinstance(message, ServerRequest) and self._legacy_version is not None:
             # Only `ping` is answered: this client declares no capability a
             # server could ask it to use.
             said = answer(message.id, {}) if message.method == "ping" else None
             # The answer is its own POST. Its failure is not the request's:
             # the reply being read may still come.
-            await self._post(said or refusal(message.id), LEGACY, _taken)
+            await self._post(said or refusal(message.id), self._legacy_version, _taken)
         elif not isinstance(message, Notification):
             self.dropped += 1
         return None
 
-    async def _cancel(self, request_id: int) -> None:
+    async def _cancel(self, request_id: int, revision: str) -> None:
         reason = "The caller stopped waiting."
         cancel = notification(
             "notifications/cancelled", {"requestId": request_id, "reason": reason}
@@ -291,7 +295,7 @@ class HttpTransport:
         # it must not hold the caller.
         with contextlib.suppress(TimeoutError):
             async with asyncio.timeout(_CANCEL_SECONDS):
-                await self.notify(cancel, LEGACY)
+                await self.notify(cancel, revision)
 
     def _learn_headers(self, page: Reply) -> None:
         tools = (page.result or {}).get("tools")
