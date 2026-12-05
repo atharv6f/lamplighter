@@ -10,8 +10,7 @@ import asyncio
 import dataclasses
 import json
 import plistlib
-import time
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -46,6 +45,7 @@ from scripts.trial.sessions.kills_on_mac import (
 )
 from scripts.trial.socket_client import Line, Talk
 from tests.invariants import OutboxRow, Saved
+from tests.scaled_clock import WALL, ScaledClock
 from tests.service_table.scripted_terminal import Frame, at_socket
 from tests.test_invariants import clean
 from tests.test_job_runs import LIMITS
@@ -54,36 +54,6 @@ SESSION = "sess-kills"
 STAMP = "20261205T000000Z"
 AT = "2026-11-26T07:35:12.345Z"
 REPLY = "A made-up answer to the line."
-WALL = datetime(2026, 12, 5, 1, 0, 0, tzinfo=UTC)
-
-
-class ScaledClock:
-    """A clock whose seconds pass 500 times faster than real ones, for tasks at once.
-
-    A fake clock that moves only when slept on would add up the sleeps of
-    the chat and the faults, which wait side by side.
-    """
-
-    SCALE = 500.0
-
-    def __init__(self) -> None:
-        self._began = time.monotonic()
-
-    @property
-    def seconds(self) -> float:
-        return (time.monotonic() - self._began) * self.SCALE
-
-    def monotonic(self) -> float:
-        return self.seconds
-
-    def now(self) -> datetime:
-        return WALL + timedelta(seconds=self.seconds)
-
-    async def sleep(self, seconds: float) -> None:
-        await asyncio.sleep(seconds / self.SCALE)
-
-    async def sleep_until(self, when: datetime) -> None:
-        await self.sleep((when - self.now()).total_seconds())
 
 
 class MadeUpTrial:
@@ -134,7 +104,7 @@ class MadeUpTrial:
     def kill(self, pid: int) -> bool:
         assert pid == self.pid
         self.written_before.append(len(self.written))
-        self.killed.append((self.clock.seconds, pid))
+        self.killed.append((self.clock.monotonic(), pid))
         if self.reaches and self.restarts_after_kill:
             self._start()
         return self.reaches
@@ -162,7 +132,7 @@ class MadeUpTrial:
         await write_frame(writer, {"type": "ack", "id": native_id})
         if native_id not in self.lines:
             self.lines.append(native_id)
-            self.sent_at.append(self.clock.seconds)
+            self.sent_at.append(self.clock.monotonic())
         show: Frame = {
             "type": "show",
             "kind": "reply",
@@ -462,7 +432,7 @@ def test_the_report_holds_no_line_s_text_or_reply(short_tmp: Path) -> None:
     for restart in played.restarts:
         written(restart)
     write_played(report, played)
-    write_checked(report, made_up.read(), played)
+    write_checked(report, made_up.read(), played.talk)
     report.close()
     written = report.path.read_text()
     plan = draw_kills(7, STAMP)
@@ -558,7 +528,7 @@ def test_no_settings_of_yours_is_no_run_open(short_tmp: Path) -> None:
 
 
 def test_the_jobs_file_is_written_for_you_alone(short_tmp: Path) -> None:
-    put_jobs(short_tmp / "store")
+    put_jobs(short_tmp / "store", JOBS_FILE)
     path = short_tmp / "store" / "jobs.toml"
     assert path.read_text() == JOBS_FILE
     assert path.stat().st_mode & 0o777 == 0o600

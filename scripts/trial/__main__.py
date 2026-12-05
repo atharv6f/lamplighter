@@ -11,9 +11,17 @@ from pathlib import Path
 
 from lamplighter.app.config import load_config
 from scripts.trial.clocks import read_clocks
-from scripts.trial.kills_plan import draw_kills
-from scripts.trial.macos import pid_in, print_trial, run_command
+from scripts.trial.kills_plan import JOBS_FILE, draw_kills
+from scripts.trial.macos import pid_in, print_trial, run_command, wifi_device
 from scripts.trial.report import Report, open_report
+from scripts.trial.sessions.attended import play_attended
+from scripts.trial.sessions.attended_on_mac import (
+    attended_of,
+    attended_wrong,
+    sleep_model_said,
+    step_writer,
+)
+from scripts.trial.sessions.attended_on_mac import barrier_of as barrier_of_attended
 from scripts.trial.sessions.check import Checked, Mac, run_checks
 from scripts.trial.sessions.kills import play_kills
 from scripts.trial.sessions.kills_on_mac import (
@@ -33,7 +41,8 @@ from scripts.trial.sessions.kills_on_mac import (
 from tests.store_reading import read_saved
 
 CLONE = Path(__file__).resolve().parents[2]
-SESSIONS = ("check", "kills", "uninstall")
+SESSIONS = ("check", "kills", "attended", "uninstall")
+SETTINGS = CLONE / "trial.toml"
 LOCAL_SETTINGS = CLONE / "trial-local.toml"
 # How long the install has to bring the trial up.
 UP_S = 60.0
@@ -52,6 +61,8 @@ def main(arguments: list[str]) -> int:
             random.SystemRandom().randrange(2**32) if args.seed is None else args.seed
         )
         return kills(seed)
+    if args.session == "attended":
+        return attended()
     return check()
 
 
@@ -106,11 +117,11 @@ def kills(seed: int) -> int:
 def _kills_in(mac: OnMac, seed: int, stamp: str, report: Report) -> int:
     plan = draw_kills(seed, stamp)
     report.add({"seed": seed, "kill_windows": [list(w) for w in plan.kill_windows]})
-    put_jobs(mac.store)
+    put_jobs(mac.store, JOBS_FILE)
     # The trial is stopped and its job taken away however the session ends,
     # so a script that fails part way leaves nothing running or due.
     try:
-        if not _installed_and_up(mac):
+        if not _installed_and_up(mac, LOCAL_SETTINGS):
             report.add({"installed": False})
             return 1
         first = last_start(mac.store, datetime.now(UTC))
@@ -119,22 +130,64 @@ def _kills_in(mac: OnMac, seed: int, stamp: str, report: Report) -> int:
         written = restart_writer(report, first_at)
         played = asyncio.run(play_kills(trial_of(mac), plan, barrier, written))
     finally:
-        stopped = _stopped(report)
+        stopped = _stopped(report, LOCAL_SETTINGS)
         (mac.store / JOBS_NAME).unlink(missing_ok=True)
     write_played(report, played)
-    found = write_checked(report, read_saved(mac.store), played)
-    wrong = kills_wrong(played, first_at)
-    for line in [*wrong, *found]:
+    found = write_checked(report, read_saved(mac.store), played.talk)
+    return _verdict(report, stopped, [*kills_wrong(played, first_at), *found])
+
+
+def attended() -> int:
+    """Take you through the lid closes and the Wi-Fi drop, then check: 0 on a pass."""
+    mac = on_mac(run_command, load_config(SETTINGS))
+    began = datetime.now(UTC)
+    report = open_report(mac.store, "attended", began)
+    print(f"report: {report.path}", flush=True)
+    try:
+        return _attended_in(mac, began.strftime("%Y%m%dT%H%M%SZ"), report)
+    finally:
+        report.close()
+
+
+def _attended_in(mac: OnMac, stamp: str, report: Report) -> int:
+    listed = run_command(["networksetup", "-listallhardwareports"], 10.0).output
+    device = wifi_device(listed)
+    if device is None:
+        print("This Mac has no Wi-Fi device that networksetup names.")
+        return 1
+    zone = datetime.now().astimezone().tzinfo or UTC
+    att = attended_of(mac, device, Path.home(), zone)
+    # As in `kills`, the trial is stopped and its job taken away however
+    # the session ends.
+    try:
+        if not _installed_and_up(mac, SETTINGS):
+            report.add({"installed": False})
+            return 1
+        played = asyncio.run(
+            play_attended(att, stamp, barrier_of_attended(stamp), step_writer(report))
+        )
+    finally:
+        stopped = _stopped(report, SETTINGS)
+        (mac.store / JOBS_NAME).unlink(missing_ok=True)
+    report.add({"quiet": played.quiet, "barrier_ended": played.barrier_ended})
+    for line in sleep_model_said(played.steps):
+        print(line)
+    found = write_checked(report, read_saved(mac.store), played.talk)
+    return _verdict(report, stopped, [*attended_wrong(played), *found])
+
+
+def _verdict(report: Report, stopped: bool, wrong: list[str]) -> int:
+    for line in wrong:
         print(f"FAIL  {line}")
-    passed = stopped and not (wrong or found)
+    passed = stopped and not wrong
     report.add({"passed": passed})
     print("pass" if passed else "The session failed.")
     return 0 if passed else 1
 
 
-def _stopped(report: Report) -> bool:
+def _stopped(report: Report, settings: Path) -> bool:
     # Said at once, as a session that fails part way ends right after it.
-    stop = ["lamplighter", "--config", str(LOCAL_SETTINGS), "service", "stop"]
+    stop = ["lamplighter", "--config", str(settings), "service", "stop"]
     ran = run_command(stop, 120.0)
     report.add({"stopped": ran.status == 0})
     if ran.status != 0:
@@ -142,8 +195,8 @@ def _stopped(report: Report) -> bool:
     return ran.status == 0
 
 
-def _installed_and_up(mac: OnMac) -> bool:
-    install = ["lamplighter", "--config", str(LOCAL_SETTINGS), "service", "install"]
+def _installed_and_up(mac: OnMac, settings: Path) -> bool:
+    install = ["lamplighter", "--config", str(settings), "service", "install"]
     ran = run_command(install, 120.0)
     print(ran.output, end="")
     if ran.status != 0:
