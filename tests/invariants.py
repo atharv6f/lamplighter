@@ -510,8 +510,9 @@ def open_jobs(saved: Saved) -> frozenset[str]:
     """Give each job with a time not yet settled whose session has a run open.
 
     A session that has not started its run counts as open, since its run
-    is still to come. One whose wake test found nothing new will start
-    none, so it is not.
+    is still to come, and so does one whose last attempt asked for a
+    repair. One whose wake test found nothing new will start none, so it
+    is not.
     """
     return frozenset(
         row.job_id
@@ -522,14 +523,26 @@ def open_jobs(saved: Saved) -> frozenset[str]:
 
 
 def run_open(events: Sequence[Event]) -> bool:
-    """Say whether a job's session has its run still to come, or one not ended."""
+    """Say whether a job's session has its run still to come, or one not ended.
+
+    A repair still to come counts too: once an attempt has ended asking
+    for one, the job is still at work until the repair's run ends.
+    """
     if any(
         e.type == "wake_checked" and e.payload.get("result") == "nothing_new"
         for e in events
     ):
         return False
     kinds = [e.type for e in events if e.type in ("run_started", "run_end")]
-    return not kinds or kinds[-1] == "run_started"
+    if not kinds or kinds[-1] == "run_started":
+        return True
+    # The last run ended, so the last attempt has too: the service's ticker
+    # counts it open while its end asked for a repair whose run has not begun.
+    attempts = _attempts(events)
+    return bool(attempts) and any(
+        e.type == "reply_ready" and e.payload.get("repair") is True
+        for e in attempts[-1]
+    )
 
 
 def _instant(text: str) -> datetime:
