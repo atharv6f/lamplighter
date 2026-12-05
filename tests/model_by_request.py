@@ -32,21 +32,27 @@ class ModelByRequest:
     """Plays the reply that `choose` picks for each request. Satisfies ModelClient.
 
     With a clock and `seconds`, each call first waits that long on the clock,
-    so a call takes time a test can see.
+    so a call takes time a test can see. `profile` is what the model says
+    it is, for a test that runs it in the place of a real model's settings.
     """
 
     def __init__(
-        self, choose: Choose, clock: Clock | None = None, seconds: float = 0.0
+        self,
+        choose: Choose,
+        clock: Clock | None = None,
+        seconds: float = 0.0,
+        profile: ModelProfile = PROFILE,
     ) -> None:
         self._choose = choose
         self._clock = clock
         self._seconds = seconds
+        self._profile = profile
         self.requests: list[ModelRequest] = []
         self.closed = 0
 
     @property
     def profile(self) -> ModelProfile:
-        return PROFILE
+        return self._profile
 
     async def stream(self, request: ModelRequest) -> AsyncGenerator[ModelEvent]:
         check_request(request)
@@ -56,7 +62,9 @@ class ModelByRequest:
                 await self._clock.sleep(self._seconds)
             # A fresh generator each time, so the cuts in the text are the same
             # for the same reply, whatever came before it.
-            played = ScriptedModel(PROFILE, [self._choose(request)], random.Random(0))
+            played = ScriptedModel(
+                self._profile, [self._choose(request)], random.Random(0)
+            )
             async for event in played.stream(request):
                 yield event
         finally:

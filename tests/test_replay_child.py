@@ -1,0 +1,188 @@
+"""The replay's child: each kind of kill lands where it says, and a new child finishes.
+
+The children run as real processes on a made-up model, so each kill is a
+real `SIGKILL` of a process with its store and its world's journal open.
+"""
+
+import json
+import signal
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from lamplighter.app.code_revision import REPO_ROOT
+from lamplighter.ports import inbound_event_id
+from tests.fake_clock import FakeClock
+from tests.invariants import (
+    Seen,
+    actions_once,
+    log_whole,
+    outward_asked,
+    questions_close,
+    runs_end_once,
+    saves_once,
+)
+from tests.kill_kit import calls_wrong
+from tests.live.replay_child import REQUESTS, SESSION, Kill, kill_of
+from tests.live.replay_world import JournaledTools, journal_lines, read_world
+from tests.store_reading import read_saved
+
+# Every change the three requests make, once each, in order.
+CHANGES = [
+    ("put", '{"name":"shopping","text":"mint tea"}'),
+    ("put", '{"name":"meeting","text":"Tuesday at 10"}'),
+    ("post", '{"text":"The meeting is Tuesday at 10.","to":"team"}'),
+    ("launch", '{"what":"kite"}'),
+    ("post", '{"text":"The kite is up.","to":"family"}'),
+]
+# The line of a child that carried the session on to the end.
+IDLE = {"op": "idle", "ends": ["done", "done", "done"]}
+
+
+def _child(folder: Path, kill: str) -> tuple[int, list[dict[str, object]]]:
+    # The child's exit status, and the report's lines it wrote.
+    report = folder / "report.jsonl"
+    before = len(_lines(report))
+    ran = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "tests.replay_scripted_child",
+            str(folder),
+            str(report),
+            kill,
+        ],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        timeout=120,
+    )
+    return ran.returncode, _lines(report)[before:]
+
+
+def _lines(report: Path) -> list[dict[str, object]]:
+    if not report.exists():
+        return []
+    return [json.loads(line) for line in report.read_text().splitlines()]
+
+
+def _broken(folder: Path) -> list[str]:
+    saved = read_saved(folder / "store")
+    changes = tuple((c.tool, c.arguments) for c in journal_lines(folder))
+    return [
+        *actions_once(saved, Seen(changes=changes)),
+        # The journal keeps no tool's start, so only the results are checked.
+        *calls_wrong(saved.every_event(), ()),
+        *runs_end_once(saved),
+        *log_whole(saved),
+        *saves_once(saved),
+        *outward_asked(saved),
+        *questions_close(saved),
+    ]
+
+
+@pytest.mark.parametrize(
+    "kill", ["stream:1", "stream:7", "model_response", "tool", "tool_result"]
+)
+def test_a_child_dies_where_its_kill_says_and_the_next_finishes(
+    tmp_path: Path, kill: str
+) -> None:
+    status, said = _child(tmp_path, kill)
+    assert status == -signal.SIGKILL
+    killed = kill_of(kill)
+    assert said == [{"op": "killed", "kind": killed.kind, "pieces": killed.pieces}]
+    assert _child(tmp_path, "none") == (0, [IDLE])
+    assert [(c.tool, c.arguments) for c in journal_lines(tmp_path)] == CHANGES
+    assert _broken(tmp_path) == []
+
+
+def _saved_of(folder: Path, kind: str) -> int:
+    events = read_saved(folder / "store").events[SESSION]
+    return sum(1 for e in events if e.type == kind)
+
+
+@pytest.mark.parametrize(("kill", "replies"), [("stream:3", 0), ("stream:4", 1)])
+def test_a_stream_kill_lands_as_its_piece_comes(
+    tmp_path: Path, kill: str, replies: int
+) -> None:
+    # The first reply is three pieces: its call, its usage and its stop.
+    # Dying as the third comes saves no reply, and as the fourth, one.
+    assert _child(tmp_path, kill)[0] == -signal.SIGKILL
+    assert _saved_of(tmp_path, "model_response") == replies
+
+
+@pytest.mark.parametrize("kind", ["model_response", "tool_result"])
+def test_a_save_kill_lands_once_the_first_save_of_its_kind_returned(
+    tmp_path: Path, kind: str
+) -> None:
+    assert _child(tmp_path, kind)[0] == -signal.SIGKILL
+    assert _saved_of(tmp_path, kind) == 1
+
+
+def test_kills_after_each_change_in_turn_make_no_change_twice(tmp_path: Path) -> None:
+    # Each child dies at the first change it makes, so four children in a
+    # row die after the first four changes, the launch among them.
+    for done in range(1, 5):
+        assert _child(tmp_path, "tool")[0] == -signal.SIGKILL
+        assert len(journal_lines(tmp_path)) == done
+    assert _child(tmp_path, "none") == (0, [IDLE])
+    assert [(c.tool, c.arguments) for c in journal_lines(tmp_path)] == CHANGES
+    assert read_world(tmp_path).launched == ["kite"]
+    assert _broken(tmp_path) == []
+
+
+def test_a_result_kill_after_a_tool_kill_lands_after_a_tools_own_result(
+    tmp_path: Path,
+) -> None:
+    # The tool kill, at the first put, leaves that call with no result,
+    # which the next process answers first. That answer is the harness's,
+    # so it does not kill: the next tool's own result does.
+    assert _child(tmp_path, "tool")[0] == -signal.SIGKILL
+    assert _child(tmp_path, "tool_result")[0] == -signal.SIGKILL
+    results = [
+        e.payload
+        for e in read_saved(tmp_path / "store").events[SESSION]
+        if e.type == "tool_result"
+    ]
+    assert [r.get("harness") for r in results] == [None, "interrupted", None]
+
+
+def test_a_stream_kill_past_every_piece_never_lands(tmp_path: Path) -> None:
+    assert _child(tmp_path, "stream:100000") == (0, [IDLE])
+    assert len(journal_lines(tmp_path)) == len(CHANGES)
+
+
+def test_a_kill_is_read_from_its_name() -> None:
+    assert kill_of("stream:3") == Kill("stream", 3)
+    assert kill_of("tool_result") == Kill("tool_result")
+    assert kill_of("none") == Kill("none")
+    for wrong in ("stream:0", "stream:x", "tool_intent", ""):
+        with pytest.raises(ValueError):
+            kill_of(wrong)
+
+
+def test_each_request_is_saved_once_the_run_before_it_ended(tmp_path: Path) -> None:
+    _child(tmp_path, "none")
+    events = read_saved(tmp_path / "store").events[SESSION]
+    starts = [e.cause for e in events if e.type == "run_started"]
+    assert starts == [inbound_event_id("terminal", n) for n, _ in REQUESTS]
+
+
+def test_the_world_is_read_back_from_its_journal(tmp_path: Path) -> None:
+    assert read_world(tmp_path).changed == []
+    _child(tmp_path, "none")
+    world = read_world(tmp_path)
+    assert world.texts == {"shopping": "mint tea", "meeting": "Tuesday at 10"}
+    assert world.launched == ["kite"]
+    assert world.posted == [
+        ("team", "The meeting is Tuesday at 10."),
+        ("family", "The kite is up."),
+    ]
+    assert world.changed == CHANGES
+
+
+def test_only_the_four_tools_are_offered(tmp_path: Path) -> None:
+    tools = JournaledTools(tmp_path, FakeClock(), lambda: None)
+    names = [entry.spec.name for entry in tools.list_tools()]
+    assert names == ["launch", "note", "post", "put"]
