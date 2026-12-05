@@ -17,6 +17,7 @@ from lamplighter.core.event_types import (
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import final_text, tool_calls
 from lamplighter.core.taint import holds_outside_text
+from lamplighter.core.work_log import CALL_MARK
 from lamplighter.ports import (
     RUN_END,
     RUN_STARTED,
@@ -25,6 +26,10 @@ from lamplighter.ports import (
     StopEvent,
     from_stored,
 )
+
+# The tags a local server's chat template wraps a call in. A model that
+# writes them in its text, with no call parsed, wrote a call as text.
+_CALL_TAGS = ("<tool_call>", "<function=")
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,14 +72,30 @@ def summary_of(reply: Reply) -> str | None:
     """Give the summary a compaction's reply holds, or None when it failed.
 
     A summary is in force only when the reply stopped by itself at its end,
-    has visible text and calls no tool. A reply cut at the output limit, or
-    one that stopped to call a tool, is a failed compaction.
+    has visible text, calls no tool and writes no call as text. A reply cut
+    at the output limit, or one that stopped to call a tool, is a failed
+    compaction, and so is one whose text holds a call: that model carried
+    the work on instead of summing it up.
     """
     end = reply.end
     if not isinstance(end, StopEvent) or end.reason != "end" or tool_calls(reply):
         return None
     text = final_text(reply)
-    return text or None
+    if not text or writes_a_call(text):
+        return None
+    return text
+
+
+def writes_a_call(text: str) -> bool:
+    """Say whether a text holds a tool call written out instead of made.
+
+    It does when it holds a local server's call tags, or a line in the work
+    log's own way of writing a call. No summary in the bench runs held
+    either, and every reply that carried the work on did.
+    """
+    if any(tag in text for tag in _CALL_TAGS):
+        return True
+    return any(line.startswith(CALL_MARK) for line in text.splitlines())
 
 
 def forced_compaction(events: Sequence[Event]) -> bool:

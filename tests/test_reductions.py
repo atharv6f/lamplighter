@@ -66,6 +66,32 @@ def test_a_summary_that_calls_a_tool_is_not_in_force() -> None:
     assert reductions_in_force(history.events) == Reductions()
 
 
+# Made-up replies that carried the work on: a call in a local server's
+# tags after some text, two calls in a row, and a call in the work log's
+# own way of writing one.
+WRITTEN_CALLS = (
+    "The totals are in.\n\n<tool_call>\n<function=bash>\n<parameter=command>\n"
+    "ls\n</parameter>\n</function>\n</tool_call>",
+    "<tool_call>\n<function=read_file>\n</function>\n</tool_call>\n<tool_call>\n"
+    "<function=read_file>\n</function>\n</tool_call>",
+    '[call read_file {"path": "notes.txt"}]',
+)
+
+
+@pytest.mark.parametrize("text", WRITTEN_CALLS)
+def test_a_summary_that_writes_a_call_as_text_is_not_in_force(text: str) -> None:
+    history = worked()
+    history.summarized(5, TextPart(text))
+    assert reductions_in_force(history.events) == Reductions()
+
+
+def test_a_summary_that_only_tells_of_a_call_is_in_force() -> None:
+    told = "The agent made a call to read_file, [call it a check], and found two."
+    history = worked()
+    history.summarized(5, TextPart(told))
+    assert reductions_in_force(history.events).summary == told
+
+
 def test_a_summary_with_no_visible_text_is_not_in_force() -> None:
     history = worked()
     history.summarized(5, ReasoningPart("Only thinking.", "made-up", {}))

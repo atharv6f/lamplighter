@@ -531,6 +531,9 @@ def summary_length(words: int) -> str:
 # Why a summary failed, when its reply did not end in an error.
 SUMMARY_CUT_OFF = "the summary was cut off at its length limit."
 SUMMARY_CALLED_A_TOOL = "the model called a tool instead of writing a summary."
+SUMMARY_WROTE_A_CALL = (
+    "the model wrote a tool call as text instead of writing a summary."
+)
 SUMMARY_EMPTY = "the model wrote no summary."
 
 

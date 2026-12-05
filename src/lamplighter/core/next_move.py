@@ -28,6 +28,7 @@ from lamplighter.core.harness_texts import (
     SUMMARY_CALLED_A_TOOL,
     SUMMARY_CUT_OFF,
     SUMMARY_EMPTY,
+    SUMMARY_WROTE_A_CALL,
     HarnessKind,
     compaction_failed_notice,
     context_too_large_notice,
@@ -46,6 +47,7 @@ from lamplighter.core.limits import (
     time_is_up,
 )
 from lamplighter.core.model_choice import Signal, has_model_above
+from lamplighter.core.reductions import writes_a_call
 from lamplighter.core.repeat_rule import ends_the_run
 from lamplighter.core.reply import Reply
 from lamplighter.core.reply_shape import (
@@ -878,6 +880,8 @@ def _why_no_summary(failure: FailedCompaction) -> str:
         return SUMMARY_CUT_OFF
     if tool_calls(reply):
         return SUMMARY_CALLED_A_TOOL
+    if writes_a_call(final_text(reply)):
+        return SUMMARY_WROTE_A_CALL
     return SUMMARY_EMPTY
 
 

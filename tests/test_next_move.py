@@ -16,6 +16,7 @@ from lamplighter.core.harness_texts import (
     SUMMARY_CALLED_A_TOOL,
     SUMMARY_CUT_OFF,
     SUMMARY_EMPTY,
+    SUMMARY_WROTE_A_CALL,
     compaction_failed_notice,
     context_too_large_notice,
     limit_notice,
@@ -842,6 +843,7 @@ def summed_up(**reply: Any) -> History:
         ({"error": TIMEOUT}, "Too slow."),
         ({"parts": (TextPart("Half a sum"),), "reason": "max_output"}, SUMMARY_CUT_OFF),
         ({"parts": (TextPart("Look."), call("call_x"))}, SUMMARY_CALLED_A_TOOL),
+        ({"parts": (TextPart("<tool_call>\n<function=ls>"),)}, SUMMARY_WROTE_A_CALL),
         ({"parts": (REASONING,)}, SUMMARY_EMPTY),
     ],
 )
