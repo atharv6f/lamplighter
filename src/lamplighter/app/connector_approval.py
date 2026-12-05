@@ -289,18 +289,18 @@ def _required(schema: JsonObject) -> tuple[str, ...]:
 def _check_whole_rules(
     schema: JsonObject, removed: tuple[str, ...], where: str
 ) -> None:
-    # A top-level `anyOf` or `propertyNames` is a rule over all the
-    # arguments at once. The model's arguments are checked without the
+    # A top-level `anyOf`, `propertyNames` or `enum` is a rule over all
+    # the arguments at once. The model's arguments are checked without the
     # fixed and dropped ones, and the fixed values one at a time, so no
     # check would see the call that is sent against such a rule.
     if not removed:
         return
-    for keyword in ("anyOf", "propertyNames"):
+    for keyword in ("anyOf", "propertyNames", "enum"):
         if keyword in schema:
             raise _Refused(
                 where,
-                f"the check cannot read the top level's {keyword} once"
-                f" {', '.join(removed)} is taken out",
+                f"the check cannot read the top level's {keyword} without"
+                f" {', '.join(removed)}",
             )
 
 

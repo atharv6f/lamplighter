@@ -584,20 +584,24 @@ def test_a_file_that_fails_its_first_checks_says_so_before_its_copy(
     )
 
 
-@pytest.mark.parametrize("keyword", ["anyOf", "propertyNames"])
+@pytest.mark.parametrize("keyword", ["anyOf", "propertyNames", "enum"])
 def test_a_rule_over_all_the_arguments_cannot_have_some_taken_out(
     tmp_path: Path, keyword: str
 ) -> None:
     # Over all the arguments, such a rule would have to be read with the
     # fixed folder and the dropped share_with in place, and no check does.
-    rule: Any = [{"required": ["title"]}] if keyword == "anyOf" else {"maxLength": 9}
+    rules: dict[str, Any] = {
+        "anyOf": [{"required": ["title"]}],
+        "propertyNames": {"maxLength": 9},
+        "enum": [{"title": "made-up", "folder": "inbox"}],
+    }
     tool = {
         **CREATE_NOTE,
-        "inputSchema": {**CREATE_NOTE["inputSchema"], keyword: rule},
+        "inputSchema": {**CREATE_NOTE["inputSchema"], keyword: rules[keyword]},
     }
     assert approved(mapping(tmp_path), {**TOOLS, "create_note": tool}) == (
         f"connectors/notes.toml: tool add_note: the check cannot read the top"
-        f" level's {keyword} once share_with, folder is taken out."
+        f" level's {keyword} without share_with, folder."
     )
 
 
