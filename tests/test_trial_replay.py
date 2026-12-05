@@ -37,14 +37,18 @@ from scripts.trial.sessions.replay_judged import (
     recalls_wrong,
     store_wrong,
 )
-from tests.live.replay_child import SESSION, SETTINGS, kill_of
+from tests.live.replay_child import REQUESTS, SESSION, SETTINGS, kill_of
 from tests.live.replay_world import journal_lines
+from tests.replay_scripted_child import CALLS
 from tests.run_history import AT, reply_payload
 from tests.store_reading import Saved, read_saved
 
 SCRIPTED = "tests.replay_scripted_child"
+# The changes the made-up model's script makes, each once: a note changes
+# nothing in the world.
+CHANGES = sum(1 for calls in CALLS for tool, _ in calls if tool != "note")
 KILLED = -signal.SIGKILL
-DONE = {"op": "idle", "ends": ["done", "done", "done"]}
+DONE = {"op": "idle", "ends": ["done"] * len(REQUESTS)}
 
 
 def _killed(kill: str) -> ChildRan:
@@ -93,7 +97,7 @@ def test_children_run_in_turn_then_a_calm_one() -> None:
 
     def run(kill: str) -> ChildRan:
         asked.append(kill)
-        return _idle(kill) if kill in ("model_response", CALM) else _killed(kill)
+        return _idle(kill) if kill == CALM else _killed(kill)
 
     played = play_replay(run, plan)
     assert asked == ["tool", "stream:3", "model_response", CALM]
@@ -113,6 +117,7 @@ def test_the_session_stops_at_a_child_that_broke() -> None:
     assert asked == ["tool", "stream:3"]
     assert children_wrong(played, plan) == [
         "the child for stream:3 ended with status 1",
+        "not shown: 1 of the 3 kills landed",
         "the calm child never ran",
     ]
 
@@ -164,7 +169,7 @@ def test_a_whole_replay_on_the_made_up_model_breaks_no_rule(tmp_path: Path) -> N
     assert children_wrong(played, plan) == []
     saved = read_saved(tmp_path / "store")
     changes = [(c.tool, c.arguments) for c in journal_lines(tmp_path)]
-    assert len(changes) == 5
+    assert len(changes) == CHANGES
     assert store_wrong(saved, changes) == []
     # The tool kills cut off the shopping put, the meeting put and the
     # launch. The next child's check finds each put in the world, and a
@@ -196,7 +201,7 @@ def test_each_rule_of_the_store_is_judged(tmp_path: Path) -> None:
     # A request lost from the inbox.
     lost = dataclasses.replace(saved, inbox=saved.inbox[:-1])
     assert [w for w in store_wrong(lost, changes) if "messages_once" in w] == [
-        "messages_once: message replay-3 on terminal is not in the inbox"
+        f"messages_once: message replay-{len(REQUESTS)} on terminal is not in the inbox"
     ]
     # A gap in the log, and a run with no config named.
     events = list(saved.events[SESSION])
@@ -372,10 +377,12 @@ def test_the_recalls_line_counts_the_unknown_apart_and_holds_no_arguments() -> N
     assert "made-up" not in json.dumps(line)
 
 
-def test_no_kill_landed_fails() -> None:
-    plan = ReplayPlan(1, ("stream:20",))
-    played = Played((_idle("stream:20"), _idle(CALM)))
-    assert children_wrong(played, plan) == ["no kill landed"]
+def test_a_kill_that_found_the_requests_done_fails_as_not_shown() -> None:
+    plan = ReplayPlan(1, ("tool", "stream:20"))
+    played = Played((_killed("tool"), _idle("stream:20"), _idle(CALM)))
+    assert children_wrong(played, plan) == ["not shown: 1 of the 2 kills landed"]
+    none = Played((_idle("tool"), _idle("stream:20"), _idle(CALM)))
+    assert children_wrong(none, plan) == ["not shown: 0 of the 2 kills landed"]
 
 
 def _report(store: Path) -> list[dict[str, Any]]:
@@ -406,11 +413,13 @@ def test_the_command_plays_the_seed_and_passes(
     children, recalled, verdict = lines
     assert children["kind"] == "children"
     assert children["kills"] == list(draw_replay(4817).kills)
+    # With the requests enough to outlast them, every kill lands.
+    assert children["landed"] == KILLS
     assert children["ran"][-1] == {"kill": CALM, "status": 0, "said": [DONE]}
     assert recalled["kind"] == "recalls"
     assert verdict == {"passed": True}
     (folder,) = (p for p in tmp_path.iterdir() if p.name.startswith("replay-"))
-    assert len(journal_lines(folder)) == 5
+    assert len(journal_lines(folder)) == CHANGES
 
 
 def test_the_command_fails_when_no_child_opens_the_store(

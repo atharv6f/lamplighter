@@ -23,7 +23,10 @@ from tests.model_by_request import ModelByRequest
 
 # Each request's calls, in order, as the tool and its arguments.
 CALLS: tuple[tuple[tuple[str, JsonObject], ...], ...] = (
-    (("note", {"n": 7}), ("put", {"name": "shopping", "text": "mint tea"})),
+    (
+        ("note", {"n": 7}),
+        ("put", {"name": "shopping", "text": "mint tea"}),
+    ),
     (
         ("put", {"name": "meeting", "text": "Tuesday at 10"}),
         ("post", {"to": "team", "text": "The meeting is Tuesday at 10."}),
@@ -32,6 +35,59 @@ CALLS: tuple[tuple[tuple[str, JsonObject], ...], ...] = (
         ("note", {"n": 3}),
         ("launch", {"what": "kite"}),
         ("post", {"to": "family", "text": "The kite is up."}),
+    ),
+    (
+        ("put", {"name": "plants", "text": "water the fern"}),
+        ("note", {"n": 12}),
+    ),
+    (
+        ("launch", {"what": "balloon"}),
+        ("post", {"to": "team", "text": "The balloon is up."}),
+    ),
+    (
+        ("note", {"n": 5}),
+        ("put", {"name": "books", "text": "return two"}),
+        ("post", {"to": "family", "text": "Two books go back."}),
+    ),
+    (
+        ("put", {"name": "bakery", "text": "rye loaf"}),
+        ("launch", {"what": "glider"}),
+    ),
+    (
+        ("note", {"n": 21}),
+        ("post", {"to": "team", "text": "Twenty one noted."}),
+    ),
+    (
+        ("launch", {"what": "boat"}),
+        ("note", {"n": 8}),
+        ("put", {"name": "harbour", "text": "boat out"}),
+        ("post", {"to": "family", "text": "The boat is out."}),
+    ),
+    (
+        ("put", {"name": "garden", "text": "rake leaves"}),
+        ("post", {"to": "team", "text": "Leaves today."}),
+    ),
+    (
+        ("note", {"n": 44}),
+        ("launch", {"what": "drone"}),
+    ),
+    (
+        ("put", {"name": "dinner", "text": "lentil soup"}),
+        ("note", {"n": 2}),
+        ("post", {"to": "family", "text": "Soup tonight."}),
+    ),
+    (
+        ("launch", {"what": "lantern"}),
+        ("put", {"name": "evening", "text": "lantern lit"}),
+    ),
+    (
+        ("note", {"n": 9}),
+        ("post", {"to": "team", "text": "Nine noted."}),
+    ),
+    (
+        ("put", {"name": "trip", "text": "pack the tent"}),
+        ("launch", {"what": "canoe"}),
+        ("post", {"to": "family", "text": "The canoe is out."}),
     ),
 )
 

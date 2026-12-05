@@ -17,6 +17,7 @@ from lamplighter.app.secrets import KEY_NAME
 from lamplighter.app.telegram_pair import TOKEN_NAME, add_token
 from lamplighter.app.trial_secrets import keychain_service
 from scripts.trial.clocks import Clocks, clocks_wrong, over_a_timer
+from scripts.trial.config_in_use import config_use_line
 from scripts.trial.macos import (
     Run,
     arguments_in,
@@ -40,7 +41,9 @@ SETTINGS = ("trial.toml", "trial-local.toml")
 class Mac:
     """What the checks read: the Mac's commands, your user id, the clone and the store.
 
-    `alive` says whether a process id can be signalled, as `kill -0` does.
+    `alive` says whether a process id can be signalled, as `kill -0` does,
+    and `in_use` why the store's config in use is not the one a settings
+    file makes, or None when it is.
     """
 
     run: Run
@@ -49,6 +52,7 @@ class Mac:
     store: Path
     alive: Callable[[int], bool]
     clocks: Callable[[], Clocks]
+    in_use: Callable[[Path], str | None]
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,6 +72,7 @@ def run_checks(mac: Mac) -> Iterator[Checked]:
     """
     pid = pid_in(print_trial(mac.run, mac.uid).output)
     yield instance(mac)
+    yield config(mac)
     yield keychain(mac)
     yield bot(mac)
     yield model_server(mac)
@@ -100,6 +105,20 @@ def instance(mac: Mac) -> Checked:
 
 def _install(mac: Mac) -> str:
     return f"lamplighter --config {mac.clone / 'trial-local.toml'} service install"
+
+
+def config(mac: Mac) -> Checked:
+    """The config in use is the one one of this clone's trial settings files makes.
+
+    It names which, as each session puts the trial on one file and stops
+    when the other's config is in use.
+    """
+    wrong = {name: mac.in_use(mac.clone / name) for name in SETTINGS}
+    for name, why in wrong.items():
+        if why is None:
+            return Checked("config", f"in use: the one {name} makes")
+    local = mac.clone / "trial-local.toml"
+    return Checked("config", str(wrong[local.name]), config_use_line(mac.clone, local))
 
 
 def keychain(mac: Mac) -> Checked:

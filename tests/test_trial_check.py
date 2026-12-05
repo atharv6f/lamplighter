@@ -5,7 +5,7 @@ import json
 import os
 import signal
 import stat
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -117,10 +117,26 @@ def _clocks_after(moved: float) -> list[Clocks]:
     return [dict.fromkeys(names, 100.0), dict.fromkeys(names, 100.0 + moved)]
 
 
+def _in_use(in_use: str | None) -> Callable[[Path], str | None]:
+    # The config of the clone's settings file named is in use, or none is.
+    def wrong(settings: Path) -> str | None:
+        if settings == CLONE / str(in_use):
+            return None
+        return f"Made up: not the one {settings.name} makes."
+
+    return wrong
+
+
 def _mac(made_up: MadeUpMac, store: Path, clocks_moved: float = 60.0) -> Mac:
     readings = iter(_clocks_after(clocks_moved))
     return Mac(
-        made_up.run, UID, CLONE, store, lambda pid: pid == 4242, readings.__next__
+        made_up.run,
+        UID,
+        CLONE,
+        store,
+        lambda pid: pid == 4242,
+        readings.__next__,
+        _in_use("trial-local.toml"),
     )
 
 
@@ -151,6 +167,7 @@ def test_a_mac_set_up_for_the_trial_passes_every_check(store: Path) -> None:
     results = list(run_checks(_mac(MadeUpMac(), store, clocks_moved=0.01)))
     assert [each.name for each in results] == [
         "instance",
+        "config",
         "keychain",
         "bot",
         "model server",
@@ -164,6 +181,7 @@ def test_a_mac_set_up_for_the_trial_passes_every_check(store: Path) -> None:
     assert _failed(results) == {}
     found = {each.name: each.found for each in results}
     assert found["instance"] == f"installed on {CLONE}/trial-local.toml"
+    assert found["config"] == "in use: the one trial-local.toml makes"
     assert found["memory"] == "fields: processes, total footprint"
     assert found["wifi"] == "en0 is on and the only network"
 
@@ -204,6 +222,28 @@ def test_a_trial_on_other_settings_fails(store: Path) -> None:
     )
     failed = _failed(run_checks(_mac(made_up, store, clocks_moved=0.01)))
     assert set(failed) == {"instance"}
+
+
+def test_the_check_names_the_settings_file_whose_config_is_in_use(
+    store: Path,
+) -> None:
+    mac = replace(_mac(MadeUpMac(), store, 0.01), in_use=_in_use("trial.toml"))
+    results = {each.name: each for each in run_checks(mac)}
+    assert results["config"] == Checked("config", "in use: the one trial.toml makes")
+
+
+def test_a_config_in_use_that_neither_file_makes_says_how_to_use_one(
+    store: Path,
+) -> None:
+    mac = replace(_mac(MadeUpMac(), store, 0.01), in_use=_in_use(None))
+    failed = _failed(run_checks(mac))
+    assert set(failed) == {"config"}
+    assert failed["config"] == Checked(
+        "config",
+        "Made up: not the one trial-local.toml makes.",
+        f"cd {CLONE} && uv run lamplighter --config {CLONE}/trial-local.toml"
+        " config use",
+    )
 
 
 def test_a_key_not_read_or_a_bot_token_missing_fails_the_keychain(store: Path) -> None:

@@ -60,14 +60,19 @@ class Recall:
 
 
 def children_wrong(played: Played, plan: ReplayPlan) -> list[str]:
-    """Give each child that broke, no kill landed, or a calm child's unfinished run."""
+    """Give each child that broke, each kill that did not land, or an unfinished run.
+
+    A kill that did not land found the requests already done, so the
+    session did not show what that kill was drawn to show.
+    """
     wrong = [
         f"the child for {ran.kill} ended with status {ran.status}"
         for ran in played.children
         if not died(ran) and not idle(ran)
     ]
-    if not any(died(ran) for ran in played.children):
-        wrong.append("no kill landed")
+    landed = sum(1 for ran in played.children if died(ran))
+    if landed < len(plan.kills):
+        wrong.append(f"not shown: {landed} of the {len(plan.kills)} kills landed")
     if len(played.children) <= len(plan.kills):
         wrong.append("the calm child never ran")
         return wrong

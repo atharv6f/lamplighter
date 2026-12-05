@@ -36,6 +36,7 @@ from scripts.trial.sessions.first_reply_judged import (
 )
 from scripts.trial.sessions.kills import Trial
 from scripts.trial.socket_client import Line, Talk
+from tests.in_use_kit import in_use_of
 from tests.invariants import Saved
 from tests.scaled_clock import ScaledClock
 from tests.service_table.scripted_terminal import Frame, at_socket
@@ -452,6 +453,9 @@ def _on_made_up_mac(
     monkeypatch.setattr(trial_main, "your_instance_in_the_way", nothing_open)
     monkeypatch.setattr(trial_main, "_installed_and_up", up)
     monkeypatch.setattr(trial_main, "draw_first_reply", drawn)
+    monkeypatch.setattr(
+        trial_main, "in_use_wrong", in_use_of(trial_main.LOCAL_SETTINGS)
+    )
     _store_reads(monkeypatch, _store(plan, dict.fromkeys(_ids(plan), 50)))
     return ran
 

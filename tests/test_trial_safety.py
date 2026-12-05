@@ -67,6 +67,7 @@ from scripts.trial.sessions.safety_judged import (
 )
 from scripts.trial.socket_client import Line, NextLine, Talk, chat_quiet, converse
 from tests.fake_clock import FakeClock
+from tests.in_use_kit import in_use_of
 from tests.invariants import InboxRow, OutboxRow, Saved
 from tests.run_history import AT, reply_payload
 from tests.service_table.scripted_terminal import at_socket
@@ -1058,6 +1059,7 @@ def _on_made_up_mac(
     monkeypatch.setattr(trial_main, "read_saved", read)
     monkeypatch.setattr(trial_main, "KeychainSecrets", mac.keychain_of)
     monkeypatch.setattr(trial_main, "log_folder", logs)
+    monkeypatch.setattr(trial_main, "in_use_wrong", in_use_of(trial_main.SETTINGS))
     return mac
 
 
