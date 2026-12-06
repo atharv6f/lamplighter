@@ -83,9 +83,13 @@ def _why_words(
     why: ReportWhy | Literal["tripwire"], stage: ReportStage, rule: RolloutRule
 ) -> str:
     # The numbers come from the rule file, so the words change with it.
-    # Each stage has its own cost limit.
-    cost_permille = (
-        rule.shadow_cost_permille if stage == "shadow" else rule.share_cost_permille
+    # Each stage has its own cost limit, and its own yardstick.
+    cost = (
+        f"its rehearsals cost more than {rule.shadow_cost_permille / 1000:g}"
+        " times as much as the real runs that finished"
+        if stage == "shadow"
+        else f"it cost more than {rule.share_cost_per_pass_permille / 1000:g}"
+        " times as much for each run that passed"
     )
     match why:
         case "failed":
@@ -95,7 +99,7 @@ def _why_words(
         case "limit":
             return "a rehearsal run hit a limit its real run did not"
         case "cost":
-            return f"it cost more than {cost_permille / 1000:g} times as much"
+            return cost
         case "tripwire":
             return (
                 f"{rule.share_tripwire_fails} of its first"

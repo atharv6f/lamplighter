@@ -270,7 +270,7 @@ def test_the_wait_needs_the_rule_s_streak_of_promotions() -> None:
 
 def test_a_report_not_within_limits_withdraws_with_its_why() -> None:
     # The wait would apply, but never to a report not within limits.
-    rule = share_rule(share_cost_permille=1500, promotions_before_wait=0)
+    rule = share_rule(share_cost_per_pass_permille=1500, promotions_before_wait=0)
     rollout = in_share(rule)
     dear = (SECOND, "pass", 400, False)
     settled(rollout, dear, PASS_LIVE, dear, PASS_LIVE)
@@ -282,7 +282,7 @@ def test_a_report_not_within_limits_withdraws_with_its_why() -> None:
     assert SECOND in rollout_state(rollout.rows()).out_of_use
     assert rollout.told == [
         f"Candidate {SHOWN} was taken off your jobs: it cost more than 1.5 times"
-        " as much. Nothing else changed."
+        " as much for each run that passed. Nothing else changed."
     ]
 
 

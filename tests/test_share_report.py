@@ -152,9 +152,9 @@ def test_worse_comes_before_the_cost() -> None:
     assert share_verdict(dear, rule()).why == "worse"
 
 
-def test_the_cost_is_per_occurrence_on_sides_of_unequal_size() -> None:
+def test_the_cost_is_per_pass_on_sides_of_unequal_size() -> None:
     # Twenty of the candidate's against eighty live, as a share of a fifth
-    # gives: 125 an occurrence against 100 is the rule's 1,250 thousandths.
+    # gives: 125 a pass against 100 is the rule's 1,250 thousandths.
     live = side(False, 80, 80, micro=100)
     assert share_verdict(side(True, 20, 20, micro=125) + live, rule()).why is None
     assert share_verdict(side(True, 20, 20, micro=126) + live, rule()).why == "cost"
@@ -167,3 +167,27 @@ def test_the_report_names_the_sessions_it_read() -> None:
     assert verdict.runs[0] == "mine-made-up-job-0"
     assert verdict.runs[-1] == "live-made-up-job-19"
     assert not any("made-up-other" in run for run in verdict.runs)
+
+
+def test_a_dearer_candidate_that_passes_more_often_is_not_too_dear() -> None:
+    # 150 an occurrence against 100 is over the rule's share, but 20 passes
+    # against 12 make it 150 a pass against about 167.
+    live = side(False, 12, 20, micro=100)
+    assert share_verdict(side(True, 20, 20, micro=150) + live, rule()).why is None
+    # With the live side passing every time too, it is too dear.
+    every = side(False, 20, 20, micro=100)
+    assert share_verdict(side(True, 20, 20, micro=150) + every, rule()).why == "cost"
+
+
+def test_a_live_side_that_passes_nothing_lets_any_cost_through() -> None:
+    # The live config's runs stop early and cheaply: no pass to beat.
+    live = side(False, 0, 20, micro=25)
+    assert share_verdict(side(True, 20, 20, micro=10_000) + live, rule()).why is None
+
+
+def test_a_candidate_with_no_pass_beside_live_passes_is_too_dear() -> None:
+    # One live pass in twenty keeps the exact test from finding it worse,
+    # so the cost says what is wrong: nothing bought for its money.
+    live = side(False, 1, 20, micro=100)
+    assert share_verdict(side(True, 0, 20, micro=1) + live, rule()).why == "cost"
+    assert share_verdict(side(True, 0, 20, micro=0) + live, rule()).why is None

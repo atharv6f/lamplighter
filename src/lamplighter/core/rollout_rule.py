@@ -27,15 +27,16 @@ _AT_LEAST_ONE = (
 _PERMILLE = ("share_permille", "share_alpha_permille")
 # A cost factor below a thousand would refuse a candidate that costs the
 # same as the live config, and one over five thousand guards nothing.
-_COST_FACTOR = ("shadow_cost_permille", "share_cost_permille")
+_COST_FACTOR = ("shadow_cost_permille", "share_cost_per_pass_permille")
 
 
 @dataclass(frozen=True, slots=True)
 class RolloutRule:
     """The numbers of `bench/rollout_rule.toml`, each as its comment there says.
 
-    Permilles are thousandths. The cost factors are a candidate's cost per
-    run as a share of the live config's, in thousandths.
+    Permilles are thousandths. The cost factors are in thousandths: the
+    shadow's of the real runs that finished, and the share's for each
+    passed run of the live config's.
     """
 
     guard_groups: tuple[str, ...]
@@ -47,7 +48,7 @@ class RolloutRule:
     share_tripwire_fails: int
     share_checked_runs: int
     share_alpha_permille: int
-    share_cost_permille: int
+    share_cost_per_pass_permille: int
     stage_max_days: int
     promotion_wait_hours: int
     promotions_before_wait: int

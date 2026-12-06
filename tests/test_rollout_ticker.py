@@ -535,8 +535,9 @@ def test_a_report_left_by_a_kill_gets_its_move_at_the_next_tick() -> None:
     assert isinstance(moved.body, WithdrawnMove)
     assert moved.body.why == "cost"
     assert withdrawn_by.told == [
-        f"Candidate {SECOND[:8]} was taken off your jobs: it cost more than 1.25"
-        " times as much. Nothing else changed."
+        f"Candidate {SECOND[:8]} was taken off your jobs: its rehearsals cost"
+        " more than 1.25 times as much as the real runs that finished. Nothing"
+        " else changed."
     ]
 
 

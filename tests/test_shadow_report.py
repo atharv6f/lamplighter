@@ -144,6 +144,24 @@ def test_rehearsals_dearer_than_the_rule_allows_cost_too_much() -> None:
     assert due(five(rehearsal(0, shadow=end(micro=226)))).why == "cost"
 
 
+def test_the_cost_is_read_only_beside_real_runs_that_finished() -> None:
+    # The one real run that finished cost 100 and its rehearsal 126, over
+    # the rule's share. Beside the four that stopped at a limit, all five
+    # would come to 526 against 500, which is not.
+    stopped = end("limit", "max_steps")
+    rest = [rehearsal(n, real=stopped) for n in range(1, 5)]
+    dear = rehearsal(0, shadow=end(micro=126))
+    assert due([dear, *rest]).why == "cost"
+    assert due([rehearsal(0, shadow=end(micro=125)), *rest]).why is None
+
+
+def test_with_no_real_run_finished_no_cost_is_compared() -> None:
+    # A live config whose runs stop at once is cheap because it did less.
+    stopped = end("limit", "max_steps", micro=25)
+    pairs = [rehearsal(n, shadow=end(micro=1_000), real=stopped) for n in range(5)]
+    assert due(pairs).why is None
+
+
 def test_a_shadow_out_of_days_has_too_few_runs() -> None:
     verdict = shadow_ran_out([rehearsal(0), open_one(1, replied=True), rehearsal(2)])
     assert verdict.why == "too_few_runs"
