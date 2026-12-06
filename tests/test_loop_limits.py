@@ -202,6 +202,16 @@ def test_a_run_set_with_no_priced_valid_trial_gives_way_to_an_older_one() -> Non
     assert cost_per_valid_trial([priced(("pass", 7), split="dev")]) is None
 
 
+def test_a_run_set_that_cost_nothing_gives_way_to_an_older_one() -> None:
+    # A run set on the local model alone says nothing of a paid try's cost.
+    older = priced(("pass", 100))
+    free = priced(("pass", 0), ("fail", 0), ("fail", None))
+    assert cost_per_valid_trial([older, free]) == 100
+    assert cost_per_valid_trial([free]) is None
+    # A free trial beside a paid one is still part of the run set's cost.
+    assert cost_per_valid_trial([older, priced(("pass", 0), ("fail", 9))]) == 5
+
+
 def test_the_trials_not_run_are_those_of_sides_with_no_run_set() -> None:
     ledger: list[LedgerRow] = [
         run_set("loop-dev", "baseline"),

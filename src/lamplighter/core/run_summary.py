@@ -30,9 +30,9 @@ class RunSummary:
     `micro_dollars` is None when a reply had no price, so a comparison of
     costs never takes a part for the whole. `least_micro_dollars` is what
     the replies with a price cost: the least the run spent, which a money
-    stop adds up. A reply with no price is one with no token counts, such
-    as one that failed before it was billed, or one saved before a local
-    model's replies were priced at 0.
+    stop adds up. A reply has no price when a count its model charges for
+    is missing, such as one that failed before it was billed, or when it was
+    saved before a local model's replies were priced at 0.
 
     `models_called` are the names of the models it asked, in the order it
     first asked each. `escalated` says it moved up its ladder on a signal
