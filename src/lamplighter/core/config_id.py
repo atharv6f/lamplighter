@@ -35,6 +35,7 @@ def config_id(
     preloaded_sets: Sequence[str],
     check: CheckRef,
     max_repairs: int,
+    fixed_texts: Sequence[str],
     screen: ScreenSettings = DEFAULT_SCREEN,
 ) -> str:
     """Give the SHA-256 of the saved JSON of the parts, as 64 hex characters.
@@ -73,9 +74,12 @@ def config_id(
     its hash, so a job's run is never carried on under another check, nor
     another version of it. `max_repairs` is how many repairs a failed check
     may start, so a run never carries on one that would hold its reply
-    under another rule. `screen` is the `[screen]` table, hashed only when
-    it is not the default, so every id from before the screen existed
-    stays as it was.
+    under another rule. `fixed_texts` are the texts the code puts in every
+    front, the same under any settings, so a new code revision that changes
+    them gives a new id, and a run open at the upgrade is ended rather than
+    carried on under texts it did not start with. `screen` is the `[screen]`
+    table, hashed only when it is not the default, so every id from before
+    the screen existed stays as it was.
 
     A run saves it when it starts, so a run found open under other settings
     after a restart is ended and not carried on. The saved form is hashed,
@@ -98,6 +102,7 @@ def config_id(
         "offered": offered,
         "check": check,
         "max_repairs": max_repairs,
+        "fixed_texts": fixed_texts,
     }
     if browser is not None:
         hashed["browser"] = browser

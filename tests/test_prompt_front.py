@@ -2,20 +2,33 @@
 
 import pytest
 
-from lamplighter.core import SkillEntry, front_texts, skills_index
-from lamplighter.core.harness_texts import AUTHORITY_ORDER, LOAD_SKILL_LINE
+from lamplighter.core import (
+    FIXED_TEXTS,
+    Front,
+    SkillEntry,
+    front_texts,
+    session_front,
+    skills_index,
+)
+from lamplighter.core.harness_texts import (
+    ABOUT_LAMPLIGHTER,
+    AUTHORITY_ORDER,
+    LOAD_SKILL_LINE,
+)
+from lamplighter.ports import Event
 
 SYSTEM = "You are a made-up helper."
 SKILLS = (SkillEntry("zeta", "Made-up last."), SkillEntry("alpha", "Made-up first."))
 
 
-def test_the_four_texts_are_in_their_order() -> None:
+def test_the_five_texts_are_in_their_order() -> None:
     texts = front_texts(SYSTEM, "Answer in metric units.", SKILLS)
     assert texts == (
         SYSTEM,
         AUTHORITY_ORDER,
         "<standing_instructions>\nAnswer in metric units.\n</standing_instructions>",
         skills_index(SKILLS),
+        ABOUT_LAMPLIGHTER,
     )
 
 
@@ -25,16 +38,63 @@ def test_instructions_that_are_empty_are_left_out(instructions: str | None) -> N
         SYSTEM,
         AUTHORITY_ORDER,
         skills_index(SKILLS),
+        ABOUT_LAMPLIGHTER,
     )
 
 
 def test_the_index_is_left_out_when_there_is_no_skill() -> None:
-    assert front_texts(SYSTEM, None, ()) == (SYSTEM, AUTHORITY_ORDER)
+    assert front_texts(SYSTEM, None, ()) == (SYSTEM, AUTHORITY_ORDER, ABOUT_LAMPLIGHTER)
+
+
+def test_the_facts_come_after_the_instructions_when_there_is_no_skill() -> None:
+    texts = front_texts(SYSTEM, "Answer in metric units.", ())
+    assert texts[2:] == (
+        "<standing_instructions>\nAnswer in metric units.\n</standing_instructions>",
+        ABOUT_LAMPLIGHTER,
+    )
+
+
+def test_a_sessions_memory_index_comes_last_after_the_facts() -> None:
+    front = Front((), front_texts(SYSTEM, "A.", SKILLS))
+    snapshot = Event(
+        session_id="s",
+        seq=1,
+        pos=1,
+        event_id="e1",
+        type="memory_snapshot",
+        v=1,
+        payload={"text": "<memory>made up</memory>"},
+        at="2026-01-01T00:00:00.000000Z",
+        run_id="r",
+        step=None,
+        duration_ms=None,
+        cause=None,
+    )
+    texts = session_front(front, [snapshot]).system
+    assert texts[-2:] == (ABOUT_LAMPLIGHTER, "<memory>made up</memory>")
+
+
+def test_every_text_the_code_puts_in_the_front_is_one_of_the_fixed_texts() -> None:
+    # The config id hashes the fixed texts, so a text the code adds to the
+    # front and not to them would change under a run open across an upgrade.
+    yours = (
+        SYSTEM,
+        "<standing_instructions>\nA.\n</standing_instructions>",
+    )
+    for text in front_texts(SYSTEM, "A.", SKILLS):
+        if text in yours:
+            continue
+        if text == skills_index(SKILLS):
+            assert text.endswith(LOAD_SKILL_LINE)
+            assert LOAD_SKILL_LINE in FIXED_TEXTS
+            continue
+        assert text in FIXED_TEXTS
+    assert set(FIXED_TEXTS) == {AUTHORITY_ORDER, LOAD_SKILL_LINE, ABOUT_LAMPLIGHTER}
 
 
 def test_instructions_are_put_in_as_they_are() -> None:
     text = "  <b>keep</b> & this\r\n"
-    (_, _, wrapped) = front_texts(SYSTEM, text, ())
+    (_, _, wrapped, _) = front_texts(SYSTEM, text, ())
     assert wrapped == f"<standing_instructions>\n{text}\n</standing_instructions>"
 
 
