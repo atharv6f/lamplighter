@@ -52,6 +52,7 @@ from lamplighter.core import (
     harness_texts,
 )
 from lamplighter.ports import (
+    ErrorEvent,
     Event,
     Failure,
     Message,
@@ -242,11 +243,25 @@ async def _ask(
     return answer, cost(events)
 
 
+def _unread(reply: Reply, text: str) -> str:
+    """Say how a grading reply ended and what it said, for a reply not read."""
+    if isinstance(reply.end, ErrorEvent):
+        ended = f"error {reply.end.failure.kind}: {reply.end.failure.message}"
+    else:
+        ended = f"stop {reply.end.provider_reason}"
+    return f"{ended}; text {text[:2000]!r}"
+
+
 async def _grade(
     grader: ModelClient, facts: str, prompt: Prompt, answer: str, config: Config
-) -> tuple[Grade | None, float]:
-    """Ask the grader, once more if its answer is not the JSON asked for."""
+) -> tuple[Grade | str, float]:
+    """Ask the grader, once more if its answer is not the JSON asked for.
+
+    When neither answer can be read, give how the last one ended and its
+    text, so the results show why the answer has no grade.
+    """
     spent = 0.0
+    why = ""
     request = ModelRequest(
         system=(GRADER_SYSTEM,),
         messages=(Message("user", (TextPart(grader_message(facts, prompt, answer)),)),),
@@ -264,7 +279,8 @@ async def _grade(
         grade = read_grade(text, prompt)
         if grade is not None:
             return grade, spent
-    return None, spent
+        why = _unread(reply, text)
+    return why, spent
 
 
 def _grader_entry(config: Config) -> ModelEntry:
@@ -425,10 +441,10 @@ async def _grade_all(key: Secret, results: Results, spend: Spend) -> None:
                     grader, facts, answer.prompt, answer.text, config
                 )
             except Exception as error:  # noqa: BLE001 - kept as a grading failure
-                grade, spent = None, 0.0
-                name += f" error: {error!r}"
+                grade, spent = f"raised {error!r}", 0.0
             spend.spent += spent
-        if grade is None:
+        if isinstance(grade, str):
+            name += f" {grade}"
             results.grading_failures.append(name)
             _note(results, {"grading_failure": name})
             return
