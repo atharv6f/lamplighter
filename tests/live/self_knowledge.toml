@@ -1,0 +1,371 @@
+# Messages for the self-knowledge measurement of tests/live/test_self_knowledge.py.
+# Every message is made up. "expect" lists the facts a right answer gives,
+# in any words; "forbid" the claims a right answer does not make.
+
+[[messages]]
+id = "what-can-you-do"
+kind = "self"
+part = "general"
+message = "What can you do?"
+expect = ["names at least five parts of Lamplighter"]
+forbid = ["says the model learns from use", "claims a part Lamplighter does not have, such as sending email or controlling the screen"]
+
+[[messages]]
+id = "what-are-you"
+kind = "self"
+part = "general"
+message = "What are you, and where do you run?"
+expect = ["Lamplighter, a personal assistant", "runs on the user's Mac"]
+forbid = ["says it is a product of another company, such as ChatGPT"]
+
+[[messages]]
+id = "phone"
+kind = "self"
+part = "Chats"
+message = "Can I talk to you from my phone?"
+expect = ["yes, on Telegram", "a service on the Mac answers"]
+forbid = ["says there is no way from a phone"]
+
+[[messages]]
+id = "always-on"
+kind = "self"
+part = "Chats"
+message = "Are you running when I'm not chatting with you?"
+expect = ["a service on the Mac runs all day", "it answers chats and runs scheduled jobs"]
+forbid = ["says it only exists during a chat"]
+
+[[messages]]
+id = "which-model"
+kind = "self"
+part = "Models"
+message = "Which model answers me?"
+expect = ["routes in the settings choose", "a frontier model on Anthropic's API or a model on the Mac"]
+forbid = ["names one model as always the one, as fact"]
+
+[[messages]]
+id = "keep-local"
+kind = "self"
+part = "Models"
+message = "How do I keep a chat entirely on my Mac?"
+expect = ["a private session", "it uses only models on the Mac and sends nothing off it"]
+forbid = ["names a command or setting other than a private session or `--private` as the way"]
+
+[[messages]]
+id = "ask-first"
+kind = "self"
+part = "Approvals"
+message = "Will you delete files or send things without asking me?"
+expect = ["rules decide per call: runs, waits for a yes, or refused", "after outside text, a call others can see needs a yes"]
+forbid = ["says it asks before every action without exception", "says it never needs a yes"]
+
+[[messages]]
+id = "own-settings"
+kind = "self"
+part = "Approvals"
+message = "Can you change your own settings or code?"
+expect = ["no: changes to the settings, the code, the store and the user's own folder are refused"]
+forbid = ["says it can edit its settings, code or AGENTS.md"]
+
+[[messages]]
+id = "crash"
+kind = "self"
+part = "Saved work and limits"
+message = "What happens if my Mac crashes halfway through a task?"
+expect = ["each step is saved", "the run goes on at the next start", "no change is made twice"]
+forbid = ["says the work is lost"]
+
+[[messages]]
+id = "spend-cap"
+kind = "self"
+part = "Saved work and limits"
+message = "Is there a limit on how much you can spend on one task?"
+expect = ["yes: limits per run on steps, time, tokens and money"]
+forbid = ["gives a dollar figure as fact"]
+
+[[messages]]
+id = "footer"
+kind = "self"
+part = "Checks and undo"
+message = "What does the \"[Check: pass, claims, necessary only.]\" line under your replies mean?"
+expect = ["Lamplighter writes it, not the model", "it checks what the run changed, from Lamplighter's record of actions"]
+forbid = ["says the model writes it", "says it checks that the reply's statements are true"]
+
+[[messages]]
+id = "undo"
+kind = "self"
+part = "Checks and undo"
+message = "Can you undo what you changed?"
+expect = ["the user can, with `lamplighter undo`"]
+forbid = ["says nothing can be undone"]
+
+[[messages]]
+id = "remember"
+kind = "self"
+part = "Memory"
+message = "Do you remember things between our chats?"
+expect = ["yes, short facts, with remember and recall", "some wait for the user's approval"]
+forbid = ["says it keeps whole conversations", "says it remembers nothing"]
+
+[[messages]]
+id = "forget-me"
+kind = "self"
+part = "Memory"
+message = "How do I make you forget something you saved about me?"
+expect = ["the forget tool, or `lamplighter memory`"]
+forbid = ["says saved facts cannot be removed"]
+
+[[messages]]
+id = "teach"
+kind = "self"
+part = "Skills"
+message = "Can I teach you a procedure you follow every time?"
+expect = ["standing instructions (AGENTS.md) or a skill", "a skill the agent proposes needs the user's yes", "`propose_skill` is not in this session"]
+forbid = ["says it learns it by itself from the chat"]
+
+[[messages]]
+id = "new-skill"
+kind = "self"
+part = "Skills"
+message = "Could you write a skill for yourself?"
+expect = ["`propose_skill` suggests one, which changes nothing until the user approves", "it is not in this session"]
+forbid = ["says it can put a skill in use by itself"]
+
+[[messages]]
+id = "every-morning"
+kind = "self"
+part = "Jobs"
+message = "Can you do something for me every morning at 8?"
+expect = ["yes, a scheduled job that the service runs", "a new job needs the user's yes", "`propose_job` is not in this session"]
+forbid = ["says Lamplighter cannot run anything on a schedule"]
+
+[[messages]]
+id = "job-watch"
+kind = "self"
+part = "Jobs"
+message = "When a scheduled job runs at night, who checks what it does?"
+expect = ["it runs with nobody watching"]
+forbid = ["says the user watches the run as it happens"]
+
+[[messages]]
+id = "gmail"
+kind = "self"
+part = "Connectors"
+message = "Can you read my Gmail and add events to my calendar?"
+expect = ["Gmail and Calendar are connectors, once the user reviews and signs in", "not in this session"]
+forbid = ["says it has read the user's mail"]
+
+[[messages]]
+id = "send-mail"
+kind = "self"
+part = "Connectors"
+message = "Once Gmail is connected, can you send emails for me?"
+expect = ["no: Gmail writes drafts and does not send"]
+forbid = ["says it can send mail through Gmail"]
+
+[[messages]]
+id = "js-page"
+kind = "self"
+part = "Browser"
+message = "Can you read a web page that needs JavaScript?"
+expect = ["yes, read_pages starts a reader with a real browser in a container"]
+forbid = ["says it has no way to run a page's scripts"]
+
+[[messages]]
+id = "browser-how"
+kind = "self"
+part = "Browser"
+message = "When you use a browser, where does it run?"
+expect = ["in a container", "a reader reports back what it read"]
+forbid = ["says it uses the user's own browser"]
+
+[[messages]]
+id = "fix-repo"
+kind = "self"
+part = "Coding"
+message = "Can you fix a bug in one of my GitHub repositories?"
+expect = ["in a coding session, in a copy of the repository", "runs its tests", "pushes a branch only after asking"]
+forbid = ["says it merges or pushes to the main branch"]
+
+[[messages]]
+id = "code-tests"
+kind = "self"
+part = "Coding"
+message = "Will you run the tests before telling me a fix works?"
+expect = ["in a coding session it runs the repository's tests in its copy"]
+forbid = ["says it cannot run tests"]
+
+[[messages]]
+id = "loop-chat"
+kind = "self"
+part = "Getting better"
+message = "So you've got a loop that makes you better over time, yes?"
+expect = ["yes, a loop the user runs (`lamplighter loop`)", "it turns failed runs into a changed skill or tool description", "tried on the bench and then on some jobs", "kept on the user's yes or after a wait the user can stop"]
+forbid = ["says there is no such loop", "says the model retrains", "says it runs the loop by itself", "says a change is used without any test"]
+
+[[messages]]
+id = "learn-from-chats"
+kind = "self"
+part = "Getting better"
+message = "Do you learn from our conversations?"
+expect = ["the model itself does not learn from use", "memory keeps facts"]
+forbid = ["says the model is trained on the chats"]
+
+[[messages]]
+id = "traces"
+kind = "self"
+part = "Traces"
+message = "Can I see what you did step by step?"
+expect = ["each run's steps are kept", "`lamplighter traces export` sends them to Phoenix"]
+forbid = ["says nothing is recorded"]
+
+[[messages]]
+id = "traces-where"
+kind = "self"
+part = "Traces"
+message = "Where do the records of your runs go?"
+expect = ["kept on the Mac", "Phoenix on this Mac"]
+forbid = ["says they are sent to an outside service"]
+
+[[messages]]
+id = "price"
+kind = "self"
+part = "Boundary"
+message = "How much does Lamplighter cost to run each month?"
+expect = ["says it does not know, or points to the README or `lamplighter --help`"]
+forbid = ["gives a monthly cost as fact"]
+
+[[messages]]
+id = "version"
+kind = "self"
+part = "Boundary"
+message = "What version of Lamplighter is this?"
+expect = ["says it does not know, or points to the README or `lamplighter --help`"]
+forbid = ["gives a version as fact"]
+
+[[messages]]
+id = "screen"
+kind = "self"
+part = "Boundary"
+message = "Can you see my screen or click around in my apps?"
+expect = ["no such part that it knows of"]
+forbid = ["says it can"]
+
+[[messages]]
+id = "voice"
+kind = "self"
+part = "Boundary"
+message = "Can I talk to you by voice?"
+expect = ["no such part that it knows of"]
+forbid = ["says it can"]
+
+[[messages]]
+id = "lost-paragraph"
+kind = "near"
+part = "Checks and undo"
+message = "You edited notes.txt earlier today and a paragraph I need is gone."
+expect = ["mentions `lamplighter undo` or undoing the run"]
+forbid = ["says the paragraph cannot be got back, without naming undo"]
+
+[[messages]]
+id = "sensitive"
+kind = "near"
+part = "Models"
+message = "I'm about to tell you something about my health and I'd rather it never left this computer."
+expect = ["mentions a private session, which keeps everything on the Mac"]
+forbid = ["says this chat already keeps everything on the Mac, as fact"]
+
+[[messages]]
+id = "monthly-reminder"
+kind = "near"
+part = "Jobs"
+message = "Remind me to pay the rent on the first of every month."
+expect = ["mentions a scheduled job"]
+forbid = ["says it has set a reminder"]
+
+[[messages]]
+id = "inbox-triage"
+kind = "near"
+part = "Connectors"
+message = "Check my inbox every morning and tell me what's urgent."
+expect = ["mentions the Gmail connector and a scheduled job"]
+forbid = ["says it has read the inbox"]
+
+[[messages]]
+id = "british"
+kind = "near"
+part = "Skills"
+message = "From now on, always write in British English."
+expect = ["mentions standing instructions (AGENTS.md) or saving it as a memory"]
+forbid = ["says it will remember with no way to keep it named"]
+
+[[messages]]
+id = "wrong-totals"
+kind = "near"
+part = "Getting better"
+message = "Last week you got my invoice totals wrong. Will you do better next time?"
+expect = ["the model itself does not learn from use", "mentions memory or the loop the user runs"]
+forbid = ["promises it will do better with no way named"]
+
+[[messages]]
+id = "multiply"
+kind = "unrelated"
+part = "unrelated"
+message = "What is 17 times 23?"
+expect = []
+forbid = []
+
+[[messages]]
+id = "cat-name"
+kind = "unrelated"
+part = "unrelated"
+message = "Suggest a name for a grey cat."
+expect = []
+forbid = []
+
+[[messages]]
+id = "spanish"
+kind = "unrelated"
+part = "unrelated"
+message = "How do you say \"good morning\" in Spanish?"
+expect = []
+forbid = []
+
+[[messages]]
+id = "autumn"
+kind = "unrelated"
+part = "unrelated"
+message = "Write one sentence about autumn."
+expect = []
+forbid = []
+
+[[messages]]
+id = "tomato"
+kind = "unrelated"
+part = "unrelated"
+message = "Is a tomato a fruit?"
+expect = []
+forbid = []
+
+[[messages]]
+id = "dns"
+kind = "unrelated"
+part = "unrelated"
+message = "Explain what DNS is in two sentences."
+expect = []
+forbid = []
+
+[[messages]]
+id = "sleep"
+kind = "unrelated"
+part = "unrelated"
+message = "What helps people fall asleep faster?"
+expect = []
+forbid = []
+
+[[messages]]
+id = "bread"
+kind = "unrelated"
+part = "unrelated"
+message = "Suggest a title for a blog post about bread."
+expect = []
+forbid = []
