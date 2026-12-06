@@ -130,6 +130,19 @@ def test_a_line_that_only_holds_the_stop_word_is_a_message(line: str) -> None:
     assert (message.kind, message.text) == ("message", line)
 
 
+@pytest.mark.parametrize("word", ["/exit", "/quit", "/EXIT", "  /Quit \t"])
+def test_a_leave_word_ends_the_input_and_reaches_no_one(word: str) -> None:
+    # The lines after it are never read as messages: you have left.
+    got = received(b"Note one.\n" + word.encode() + b"\nNote two.\n")
+    assert [message.text for message in got] == ["Note one."]
+
+
+@pytest.mark.parametrize("line", ["exit", "/exit now", "/exited", "quit"])
+def test_a_line_that_is_not_only_a_leave_word_is_a_message(line: str) -> None:
+    (message,) = received(line.encode() + b"\n")
+    assert (message.kind, message.text) == ("message", line)
+
+
 def test_a_line_with_no_visible_text_is_ignored() -> None:
     got = received(b"\n   \n\t\nNote one.\n \n")
     assert [message.text for message in got] == ["Note one."]
