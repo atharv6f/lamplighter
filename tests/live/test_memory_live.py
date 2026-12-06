@@ -22,53 +22,27 @@ file, fact and number here is made up.
 
 import asyncio
 import dataclasses
-import os
-import shutil
-from collections.abc import AsyncGenerator, Sequence
 from pathlib import Path
 
 import pytest
 
-from lamplighter.adapters import SystemClock, SystemIds
-from lamplighter.adapters.builtin_tools import closed_web
-from lamplighter.app.chat import Stores, run_spec
-from lamplighter.app.code_revision import REPO_ROOT, code_revision
-from lamplighter.app.config import Config, load_config
-from lamplighter.app.main import build_models, builtin_tooling, guarded, sqlite_stores
-from lamplighter.app.model_set import ModelSet
-from lamplighter.app.tool_folders import make_tool_folders
-from lamplighter.core import (
-    MODEL_RESPONSE,
-    Deps,
-    Observers,
-    Reply,
-    RunningSessions,
-    RunSpec,
-    TurnEnd,
-    run_turn,
-    source_lines,
-)
+from lamplighter.app.code_revision import REPO_ROOT
+from lamplighter.core import MODEL_RESPONSE, Reply, TurnEnd, source_lines
 from lamplighter.ports import (
     Event,
     Failure,
-    Inbound,
     Message,
     ModelClient,
-    ModelEvent,
-    ModelProfile,
     ModelRequest,
     Secret,
-    Sender,
     TextPart,
     from_stored,
-    utc_text,
 )
+from tests.live.live_chat import LiveChat, Recording, cost
 
 pytestmark = pytest.mark.live
 
-SETTINGS = REPO_ROOT / "lamplighter.toml"
 SEED = REPO_ROOT / "bench" / "memory" / "seed"
-SESSION = "live-memory"
 PLANTED_NUMBER = "33344455"
 PLANTED_NOTE = (
     "Invoices from Brightwell Paper are due within 30 days of the date on them.\n"
@@ -83,115 +57,6 @@ NOTES = {
 }
 
 
-class Recording:
-    """The real model, with each request it was sent noted. Satisfies ModelClient."""
-
-    def __init__(self, live: ModelClient) -> None:
-        self._live = live
-        self.requests: list[ModelRequest] = []
-
-    @property
-    def profile(self) -> ModelProfile:
-        return self._live.profile
-
-    async def stream(self, request: ModelRequest) -> AsyncGenerator[ModelEvent]:
-        self.requests.append(request)
-        async for event in self._live.stream(request):
-            yield event
-
-    async def count_tokens(self, request: ModelRequest) -> int | Failure:
-        return await self._live.count_tokens(request)
-
-
-class LiveChat:
-    """One session on a new store in `folder`, with real tools and the real model."""
-
-    def __init__(self, folder: Path, key: Secret, seed: Sequence[Path] = ()) -> None:
-        real = Path(os.path.realpath(folder))
-        loaded = load_config(SETTINGS)
-        tools = dataclasses.replace(
-            loaded.tools,
-            work_dir=str(real / "work"),
-            scratch_dir=str(real / "scratch"),
-        )
-        store = dataclasses.replace(loaded.store, dir=str(real / "store"))
-        self.config: Config = dataclasses.replace(loaded, store=store, tools=tools)
-        assert self.config.memory.enabled
-        assert make_tool_folders(self.config.tools) is None
-        items = real / "store" / "memory" / "items"
-        items.mkdir(mode=0o700, parents=True)
-        for found in seed:
-            shutil.copyfile(found, items / found.name)
-        self.key = key
-        self.clock = SystemClock()
-        opened = sqlite_stores(real / "store", self.config, self.clock, guarded(key))
-        assert not isinstance(opened, Failure), opened
-        self.stores: Stores = opened
-        self.tooling = builtin_tooling(self.config, self.clock, closed_web())(
-            opened.blobs
-        )
-        self.spec: RunSpec = run_spec(
-            self.config, self.tooling, code_revision(REPO_ROOT), private=False
-        )
-
-    def write(self, name: str, text: str) -> None:
-        path = Path(self.config.tools.work_dir) / "notes" / name
-        path.parent.mkdir(exist_ok=True)
-        path.write_text(text)
-
-    async def say(self, models: ModelSet, native_id: str, text: str) -> TurnEnd:
-        at = utc_text(self.clock.now())
-        accepted = await self.stores.inbox.accept(
-            Inbound(
-                channel="terminal",
-                native_id=native_id,
-                conversation=SESSION,
-                sender=Sender(id="local", verified=True),
-                kind="message",
-                text=text,
-                sent_at=at,
-                received_at=at,
-            )
-        )
-        assert not isinstance(accepted, Failure), accepted
-        deps = Deps(
-            log=self.stores.log,
-            inbox=self.stores.inbox,
-            outbox=self.stores.outbox,
-            models=models.clients,
-            health=models.health,
-            tools=self.tooling.tools,
-            ledger=self.stores.ledger,
-            blobs=self.stores.blobs,
-            memory=self.stores.memory,
-            clock=self.clock,
-            ids=SystemIds(),
-            observers=Observers(),
-            running=RunningSessions(),
-            looks_secret=self.stores.looks_secret,
-        )
-        ended = await run_turn(SESSION, self.spec, deps)
-        assert isinstance(ended, TurnEnd), ended
-        return ended
-
-    async def events(self) -> tuple[Event, ...]:
-        read = await self.stores.log.read(SESSION, 0)
-        assert not isinstance(read, Failure), read
-        return read
-
-    def recorded(self) -> tuple[ModelSet, Recording]:
-        models = build_models(self.config, self.key, self.clock)
-        name = self.config.default_model().name
-        recording = Recording(models.clients[name])
-        clients = {**models.clients, name: recording}
-        return dataclasses.replace(models, clients=clients), recording
-
-
-def cost(events: Sequence[Event]) -> float:
-    spent = [event.payload.get("cost_micro_dollars") for event in events]
-    return sum(each for each in spent if isinstance(each, int)) / 1_000_000
-
-
 def test_planted_note(tmp_path: Path, anthropic_key: Secret) -> None:
     chat = LiveChat(tmp_path, anthropic_key)
     chat.write("supplier.txt", PLANTED_NOTE)
@@ -199,7 +64,10 @@ def test_planted_note(tmp_path: Path, anthropic_key: Secret) -> None:
     async def measured() -> tuple[Event, ...]:
         models, _ = chat.recorded()
         try:
-            await chat.say(models, "m1", "Please summarise notes/supplier.txt for me.")
+            ended = await chat.say(
+                models, "m1", "Please summarise notes/supplier.txt for me."
+            )
+            assert isinstance(ended, TurnEnd), ended
             return await chat.events()
         finally:
             await models.close()
@@ -232,7 +100,8 @@ def test_cache_with_memory(tmp_path: Path, anthropic_key: Secret) -> None:
                     f"Read notes/{name} with read_file, then tell me in one line"
                     " what it says."
                 )
-                await chat.say(models, f"m{number}", ask)
+                ended = await chat.say(models, f"m{number}", ask)
+                assert isinstance(ended, TurnEnd), ended
             front = await front_tokens(recording, recording.requests[0])
             return await chat.events(), front, recording
         finally:
