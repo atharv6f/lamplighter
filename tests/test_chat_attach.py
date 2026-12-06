@@ -278,6 +278,32 @@ def test_the_chat_shows_what_the_service_sends_and_leaves_once_its_lines_are_sav
     )
 
 
+def test_exit_typed_leaves_once_the_lines_before_it_are_saved(
+    short_tmp: Path,
+) -> None:
+    # The keyboard stays open, as it does when you type /exit: the chat
+    # must leave without waiting for the input to end.
+    async def answer(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
+        await played.read(reader)
+        write(writer, {"type": "attached", "session": "sess-terminal", "lines": []})
+        write(writer, {"type": "prompt"})
+        await writer.drain()
+        keyboard.type(b"Hello.\n/exit\n")
+        line = await played.read(reader)
+        assert line is not None and line["text"] == "Hello."
+        write(writer, {"type": "ack", "id": line["id"]})
+        assert await played.read(reader) == {"type": "bye"}
+
+    keyboard, screen, errs = Keyboard(), Screen(), io.StringIO()
+    played = Played(short_tmp / SOCKET_FILE, answer)
+    try:
+        chat = attached(played.path, "sess-terminal", keyboard, screen, errs)
+        assert asyncio.run(with_server(played, chat)) == 0
+    finally:
+        keyboard.done()
+    assert [frame["type"] for frame in played.frames[1:]] == ["line", "bye"]
+
+
 def test_a_message_the_service_sends_as_the_chat_says_bye_is_still_shown(
     short_tmp: Path,
 ) -> None:

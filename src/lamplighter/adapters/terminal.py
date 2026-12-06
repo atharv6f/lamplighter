@@ -25,8 +25,8 @@ PROMPT = "> "
 REPEAT_LINE = "(This may be a repeat.)"
 _STOP = "stop"
 _STOP_WORDS = (_STOP, "/" + _STOP)
-# Words a chat program commonly leaves on. Without them such a line was a
-# message, and cost a model call to say nothing.
+# Words a chat program commonly leaves on. A line meant only to leave
+# would otherwise go to the model as a message, and cost a model call.
 _LEAVE_WORDS = ("/exit", "/quit")
 _SOURCE = "Channel/terminal"
 _READ_BYTES = 65_536
@@ -83,6 +83,10 @@ class TerminalChannel:
                 continue
             word = line.strip().lower()
             if word in _LEAVE_WORDS:
+                # The reading thread is left blocked on the input, unlike at
+                # its end. That is safe: it is a daemon, it stops once the
+                # loop is closed, and nothing else in this process reads the
+                # input. A line typed after this is dropped.
                 return
             if word in _STOP_WORDS:
                 yield self.stop_message()
