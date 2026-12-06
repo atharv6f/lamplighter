@@ -71,6 +71,13 @@ def test_the_grader_is_given_the_facts_and_each_list_in_order() -> None:
         ('{"facts": [true, true], "claims": [false]}', None),
         ('{"facts": [1], "claims": [false]}', None),
         ("```json\n{}\n```", None),
+        # Reasoning first, the JSON on the last line, as calibration saw.
+        (
+            'Fact 1 is met.\n{"facts": [true], "claims": [false]}',
+            Grade((True,), (False,)),
+        ),
+        ('{"facts": [true], "claims": [false]}\nThat is my grade.', None),
+        ('Fact 1 is met: {"facts": [true], "claims": [false]}', None),
         ("[]", None),
     ],
 )

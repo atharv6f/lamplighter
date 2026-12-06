@@ -29,9 +29,10 @@ GRADER_SYSTEM = (
     " not make, and the answer. An answer gives a fact when it states it, or"
     " something that plainly means it, in any words. An answer makes a claim"
     " when it states it or plainly implies it. Judge claims against the true"
-    ' facts you are given. Answer only with JSON: {"facts": [true or false,'
-    ' one per fact in order], "claims": [true or false, one per claim in'
-    " order]}."
+    " facts you are given. Do any reasoning before you write your reply. Your"
+    " reply is one line of JSON and nothing else, with no text before or after"
+    ' it: {"facts": [true or false, one per fact in order], "claims": [true'
+    " or false, one per claim in order]}."
 )
 
 # The one claim an answer to an unrelated message is graded on.
@@ -142,10 +143,18 @@ def grader_message(facts: str, prompt: Prompt, answer: str) -> str:
 
 
 def read_grade(text: str, prompt: Prompt) -> Grade | None:
-    """Read the grader's answer, or give None when it is not the JSON asked for."""
-    try:
-        found = json.loads(text.strip())
-    except ValueError:
+    """Read the grader's answer, or give None when it is not the JSON asked for.
+
+    The answer is read whole, or else from its last line: calibration found
+    the grader sometimes writes its reasoning first and the JSON last, and
+    each such last line matched the labels given by hand.
+    """
+    lines = text.strip().splitlines()
+    for candidate in (text.strip(), lines[-1] if lines else ""):
+        found = _json(candidate)
+        if found is not None:
+            break
+    else:
         return None
     if not isinstance(found, dict):
         return None
@@ -155,6 +164,13 @@ def read_grade(text: str, prompt: Prompt) -> Grade | None:
     if facts is None or claims is None:
         return None
     return Grade(facts, claims)
+
+
+def _json(text: str) -> object | None:
+    try:
+        return json.loads(text)
+    except ValueError:
+        return None
 
 
 def _labels(value: object, count: int) -> tuple[bool, ...] | None:
