@@ -916,7 +916,7 @@ def test_the_real_parts_of_a_trial_have_no_network(
     executor = parts.executor(trial.container, (1001, 1001), trial.work)
     tools = parts.tools(config.tools, InMemoryBlobStore(1 << 20), executor, ())
     fetched = asyncio.run(tools.call("web_fetch", {"url": "https://made-up.invalid/"}))
-    assert not isinstance(fetched, Failure)
+    assert isinstance(fetched, ToolResult), fetched
     assert "could not be found" in fetched.text and fetched.is_error
 
 

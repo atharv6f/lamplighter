@@ -86,9 +86,11 @@ class JournaledTools:
         """Give what a change changes, as the world's tools say."""
         return self._tools.target(name, arguments)
 
-    async def call(self, name: str, arguments: JsonObject) -> ToolResult | Failure:
+    async def call(
+        self, name: str, arguments: JsonObject, confirmed: str | None = None
+    ) -> ToolResult | Failure:
         """Run a read."""
-        return await self._tools.call(name, arguments)
+        return await self._tools.call(name, arguments, confirmed)
 
     async def plan(
         self, name: str, arguments: JsonObject
@@ -97,11 +99,11 @@ class JournaledTools:
         return await self._tools.plan(name, arguments)
 
     async def apply(
-        self, name: str, arguments: JsonObject, plan: Plan
+        self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
     ) -> ToolResult | Failure:
         """Make the change, write it down, then return."""
         before = len(self._world.changed)
-        result = await self._tools.apply(name, arguments, plan)
+        result = await self._tools.apply(name, arguments, plan, confirmed)
         # An apply makes one change at most, and none when the world moved on.
         if len(self._world.changed) > before:
             self._write(*self._world.changed[-1])

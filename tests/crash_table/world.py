@@ -262,8 +262,10 @@ class _Cancelling:
     def target(self, name: str, arguments: JsonObject) -> str:
         return self._inner.target(name, arguments)
 
-    async def call(self, name: str, arguments: JsonObject) -> ToolResult | Failure:
-        return await self._inner.call(name, arguments)
+    async def call(
+        self, name: str, arguments: JsonObject, confirmed: str | None = None
+    ) -> ToolResult | Failure:
+        return await self._inner.call(name, arguments, confirmed)
 
     async def plan(
         self, name: str, arguments: JsonObject
@@ -271,9 +273,9 @@ class _Cancelling:
         return await self._inner.plan(name, arguments)
 
     async def apply(
-        self, name: str, arguments: JsonObject, plan: Plan
+        self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
     ) -> ToolResult | Failure:
-        applied = await self._inner.apply(name, arguments, plan)
+        applied = await self._inner.apply(name, arguments, plan, confirmed)
         if name != "book" or not isinstance(applied, ToolResult):
             return applied
         if applied.is_error:

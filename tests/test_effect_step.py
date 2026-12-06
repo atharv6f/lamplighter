@@ -66,8 +66,10 @@ class Hooked:
     def target(self, name: str, arguments: JsonObject) -> str:
         return self.inner.target(name, arguments)
 
-    async def call(self, name: str, arguments: JsonObject) -> ToolResult | Failure:
-        return await self.inner.call(name, arguments)
+    async def call(
+        self, name: str, arguments: JsonObject, confirmed: str | None = None
+    ) -> ToolResult | Failure:
+        return await self.inner.call(name, arguments, confirmed)
 
     async def plan(
         self, name: str, arguments: JsonObject
@@ -77,11 +79,11 @@ class Hooked:
         return await self.inner.plan(name, arguments)
 
     async def apply(
-        self, name: str, arguments: JsonObject, plan: Plan
+        self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
     ) -> ToolResult | Failure:
         if self.on_apply is not None:
             await self.on_apply()
-        applied = await self.inner.apply(name, arguments, plan)
+        applied = await self.inner.apply(name, arguments, plan, confirmed)
         return applied if self.after_apply is None else self.after_apply(applied)
 
     async def check(self, probe: JsonObject) -> bool | None:

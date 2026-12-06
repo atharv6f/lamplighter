@@ -37,6 +37,23 @@ PAGES: dict[str | None, tuple[int, str | None]] = {
 }
 
 
+# A made-up question that asks you to confirm a call, of one choice.
+FORM = {
+    "method": "elicitation/create",
+    "params": {
+        "mode": "form",
+        "message": "A made-up server asks: may it run this call?",
+        "requestedSchema": {
+            "type": "object",
+            "properties": {
+                "made_up_choice": {"type": "string", "enum": ["MADE_UP_ONCE"]}
+            },
+            "required": ["made_up_choice"],
+        },
+    },
+}
+
+
 def main() -> None:
     """Serve one client on standard input and output until its input ends."""
     options = _options()
@@ -73,6 +90,11 @@ def _options() -> argparse.Namespace:
     parser.add_argument("--input-with-requests", action="store_true")
     parser.add_argument("--input-without-state", action="store_true")
     parser.add_argument("--unknown-result-type", action="store_true")
+    parser.add_argument("--form", action="store_true")
+    parser.add_argument("--form-without-state", action="store_true")
+    parser.add_argument("--form-again", action="store_true")
+    parser.add_argument("--form-as-list", action="store_true")
+    parser.add_argument("--form-state-number", action="store_true")
     parser.add_argument("--stop-reading", action="store_true")
     parser.add_argument("--ignore-stdin-close", action="store_true")
     parser.add_argument("--ignore-term", action="store_true")
@@ -208,6 +230,8 @@ class _Server:
             os._exit(3)
 
     def asks_input(self, request_id: object, params: dict[str, Any]) -> bool:
+        if self.options.form:
+            return self.asks_form(request_id, params)
         if self.options.input_with_requests:
             asked: dict[str, Any] = {"name": {"method": "elicitation/create"}}
             self.reply(
@@ -226,6 +250,24 @@ class _Server:
         self.asked_input += 1
         state = f"state-{self.asked_input}"
         self.reply(request_id, {"resultType": "input_required", "requestState": state})
+        return True
+
+    def asks_form(self, request_id: object, params: dict[str, Any]) -> bool:
+        # A call with answers runs, unless the server asks again after them.
+        if "inputResponses" in params and not self.options.form_again:
+            return False
+        asked: object = (
+            [FORM] if self.options.form_as_list else {"made_up_choice": FORM}
+        )
+        result: dict[str, Any] = {
+            "resultType": "input_required",
+            "inputRequests": asked,
+        }
+        if self.options.form_state_number:
+            result["requestState"] = self.calls
+        elif not self.options.form_without_state:
+            result["requestState"] = f"made-up-state-{self.calls}"
+        self.reply(request_id, result)
         return True
 
     def tool(self, request_id: object, params: dict[str, Any]) -> None:

@@ -26,7 +26,9 @@ class ToolsGone:
         del arguments
         return name
 
-    async def call(self, name: str, arguments: JsonObject) -> ToolResult | Failure:
+    async def call(
+        self, name: str, arguments: JsonObject, confirmed: str | None = None
+    ) -> ToolResult | Failure:
         """Give why the tools are gone."""
         del name, arguments
         return self.failure
@@ -39,7 +41,7 @@ class ToolsGone:
         return self.failure
 
     async def apply(
-        self, name: str, arguments: JsonObject, plan: Plan
+        self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
     ) -> ToolResult | Failure:
         """Give why the tools are gone, and change nothing."""
         del name, arguments, plan

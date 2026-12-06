@@ -9,6 +9,7 @@ import json
 from collections.abc import Callable
 
 from lamplighter.core import harness_texts
+from lamplighter.core.action import action_hash
 from lamplighter.core.arguments_check import problems
 from lamplighter.core.event_types import TOOL_INTENT, TOOL_RESULT
 from lamplighter.core.harness_texts import HarnessKind, with_repeat_warning
@@ -25,6 +26,7 @@ from lamplighter.ports import (
     Failure,
     JsonObject,
     JsonValue,
+    ServerQuestion,
     ToolEntry,
     ToolResult,
     ToolResultPart,
@@ -32,6 +34,7 @@ from lamplighter.ports import (
     event_id_for,
     from_stored,
     output_id,
+    question_hash,
     to_plain,
     utc_text,
 )
@@ -57,7 +60,8 @@ async def run_call(
     same decision and anything else is never run again. A stop that is
     already known keeps the tool from starting. A stop, or the end of the
     run's time, cuts a running tool short. A tool that ends with a result
-    inside the cancel bound has that result saved.
+    inside the cancel bound has that result saved. A decision that holds
+    `confirmed`, your yes to a server's question, gives it to the tool.
     """
     part = call.call
     if part.arguments is None:
@@ -84,7 +88,7 @@ async def run_call(
     await notify(deps.observers.before_tool, started, deps.clock)
     start = deps.clock.monotonic()
     raced = await interruptible(
-        deps.tools.call(part.name, part.arguments),
+        deps.tools.call(part.name, part.arguments, confirmed_of(decision)),
         deps.running.signal_for(session_id),
         deps.clock,
         allowance_s=time_left_ms(view, spec) / 1000,
@@ -146,11 +150,19 @@ async def answer_call(
     return saved if isinstance(saved, Failure) else None
 
 
+def confirmed_of(decision: JsonObject) -> str | None:
+    """Give the hash of the server's question a decision says yes to, if any."""
+    confirmed = decision.get("confirmed")
+    if confirmed is not None and not isinstance(confirmed, str):
+        raise ValueError("a decision's confirmed hash is not a text")
+    return confirmed
+
+
 async def tool_payload(
     view: RunView,
     call: OpenCall,
     entry: ToolEntry,
-    outcome: ToolResult | Failure,
+    outcome: ToolResult | ServerQuestion | Failure,
     deps: Deps,
 ) -> JsonObject:
     """Give the payload of the result a tool gave, cut to its entry's cap.
@@ -163,9 +175,13 @@ async def tool_payload(
     whatever it says, failures included. A `Failure` saves its kind as
     `failure_kind`, and this is the one place that writes the field. A
     `Failure` with a detail saves it too, as `failure_detail`. What a tool
-    found of the tests is saved as `tests`, for the footer.
+    found of the tests is saved as `tests`, for the footer. A server's
+    question is saved whole, for the question put to you, and the model is
+    told only that the server asks.
     """
     name = call.call.name
+    if isinstance(outcome, ServerQuestion):
+        return _server_asks(view, call, entry, outcome, deps)
     if isinstance(outcome, Failure):
         text = harness_texts.tool_failed(name, outcome.kind, outcome.message)
         is_error = True
@@ -173,15 +189,7 @@ async def tool_payload(
         text, is_error = outcome.text, outcome.is_error
     payload: dict[str, JsonValue] = {"call_id": call.call.id, "is_error": is_error}
     if isinstance(outcome, Failure):
-        # The kind is saved as a word of its own, so a reader never has to
-        # find it inside the sentence for the model.
-        payload["failure_kind"] = outcome.kind
-        # The detail is for logs, and this event is the call's log: without
-        # it, why a server refused a call is known only by calling again.
-        # The model is given only `text`, so it never sees the detail, which
-        # may be another program's own words.
-        if outcome.detail:
-            payload["failure_detail"] = outcome.detail
+        payload.update(_failure_fields(outcome))
     shown, note = text, None
     cut = fit(text, entry.output_cap)
     if cut is not None:
@@ -202,6 +210,50 @@ async def tool_payload(
     if isinstance(outcome, ToolResult) and outcome.tests is not None:
         payload["tests"] = to_plain(outcome.tests)
     payload["text"] = warned_if_repeated(view, call, shown)
+    return payload
+
+
+def _failure_fields(failure: Failure) -> dict[str, JsonValue]:
+    # The kind is saved as a word of its own, so a reader never has to
+    # find it inside the sentence for the model.
+    fields: dict[str, JsonValue] = {"failure_kind": failure.kind}
+    # The detail is for logs, and this event is the call's log: without
+    # it, why a server refused a call is known only by calling again.
+    # The model is given only `text`, so it never sees the detail, which
+    # may be another program's own words.
+    if failure.detail:
+        fields["failure_detail"] = failure.detail
+    return fields
+
+
+def _server_asks(
+    view: RunView,
+    call: OpenCall,
+    entry: ToolEntry,
+    question: ServerQuestion,
+    deps: Deps,
+) -> JsonObject:
+    # The action's hash is the one its decision looks the question up by:
+    # the provider's own target, as for every call that reaches a tool.
+    part = call.call
+    if part.arguments is None:
+        raise ValueError("a call whose arguments did not parse is never run")
+    target = deps.tools.target(part.name, part.arguments)
+    text = harness_texts.server_asks(part.name, question.server)
+    asked = harness_result(call, "server_asks", warned_if_repeated(view, call, text))
+    payload: dict[str, JsonValue] = {
+        **asked,
+        "server_question": {
+            "server": question.server,
+            "text": question.text,
+            "yes": question.yes,
+            "label": question.label,
+            "hash": question_hash(question),
+            "action_hash": action_hash(part.name, part.arguments, target),
+        },
+    }
+    if entry.taints:
+        payload["tainted"] = True
     return payload
 
 
@@ -284,12 +336,14 @@ def _harness_text(
             | "sub_run_cannot_ask"
             | "sub_run_no_change"
             | "shadow_skipped"
+            | "server_asks"
         ):
             # The effect step writes the first, with the tool's own failure,
             # the approval step the next three, the ask a child may not
-            # make and the last, with the rule or the question, and a
-            # sub-run's start the cap, the budget and a review with no
-            # change, with its count or the save.
+            # make and the rehearsal's skip, with the rule or the question,
+            # a sub-run's start the cap, the budget and a review with no
+            # change, with its count or the save, and the tool step a
+            # server's question, with the question.
             raise ValueError(f"a call is never answered {harness} by the loop")
 
 

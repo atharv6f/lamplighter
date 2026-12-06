@@ -119,7 +119,9 @@ class BuiltinTools:
             return path_target(value, self._work.root)
         return value
 
-    async def call(self, name: str, arguments: JsonObject) -> ToolResult | Failure:
+    async def call(
+        self, name: str, arguments: JsonObject, confirmed: str | None = None
+    ) -> ToolResult | Failure:
         """Run a read: a file in a worker thread, and the rest behind the wall."""
         if name == "read_output":
             return await read_output.read_output(self._blobs, arguments)
@@ -157,7 +159,7 @@ class BuiltinTools:
         return _no_tool(name, "changes something")
 
     async def apply(
-        self, name: str, arguments: JsonObject, plan: Plan
+        self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
     ) -> ToolResult | Failure:
         """Run a command, or carry out a file change in a worker thread."""
         if name == "shell":

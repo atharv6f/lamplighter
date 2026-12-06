@@ -1,10 +1,12 @@
 """The port the core calls to list the tools, run reads, and plan and apply changes."""
 
+import hashlib
 from dataclasses import dataclass
 from typing import ClassVar, Literal, Protocol
 
 from lamplighter.ports.effect_ledger import ActionClass
 from lamplighter.ports.failure import Failure
+from lamplighter.ports.json_text import canonical_json
 from lamplighter.ports.json_value import JsonObject
 from lamplighter.ports.model import ToolSpec
 from lamplighter.ports.verdict import CheckOutcome
@@ -109,6 +111,37 @@ class ToolResult:
     tests: TestsOnTree | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class ServerQuestion:
+    """A question a tool's server asked you before it would run a call.
+
+    `server` is the server's name in your own files, never a name the
+    server gives itself, since the model is told it. `text` is all the
+    server asked, in its own words. `yes` is what your yes sends it, from
+    your own file, and `label` is what the server itself calls that
+    answer. Nothing ran.
+    """
+
+    server: str
+    text: str
+    yes: str
+    label: str
+
+
+def question_hash(question: ServerQuestion) -> str:
+    """Give the hash a yes to this question is bound to: all four of its fields."""
+    text = canonical_json(
+        [
+            "server_question",
+            question.server,
+            question.text,
+            question.yes,
+            question.label,
+        ]
+    )
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
 class ToolProvider(Protocol):
     """The tools the model may call.
 
@@ -143,6 +176,15 @@ class ToolProvider(Protocol):
     - No method raises for bad arguments. A mistake the model can fix is a
       ToolResult with `is_error` set. An expected failure is a Failure.
     - The UTF-8 form of a tool's text is at most 26,214,400 bytes.
+    - `call` and `apply` may give a `ServerQuestion`: the tool's server
+      asked you to confirm the call first, so nothing happened, and the
+      `apply` is that effect's one call. A later call of the same tool and
+      arguments that gives back the question's hash as `confirmed` has the
+      server's question answered with your yes, but only when the question
+      the server asks then has that same hash; otherwise it gives the new
+      question. Only a provider whose server can ask reads `confirmed`. A
+      provider that wraps another passes it on as it is, and passes a
+      question back as it is.
     - A provider never asks anyone anything, never decides whether a call is
       allowed, and never writes to the log or the ledger.
     """
@@ -155,7 +197,9 @@ class ToolProvider(Protocol):
         """Give the one short text that names what this call touches."""
         ...
 
-    async def call(self, name: str, arguments: JsonObject) -> ToolResult | Failure:
+    async def call(
+        self, name: str, arguments: JsonObject, confirmed: str | None = None
+    ) -> ToolResult | ServerQuestion | Failure:
         """Run the read `name` with these arguments, and give what it said."""
         ...
 
@@ -166,8 +210,8 @@ class ToolProvider(Protocol):
         ...
 
     async def apply(
-        self, name: str, arguments: JsonObject, plan: Plan
-    ) -> ToolResult | Failure:
+        self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
+    ) -> ToolResult | ServerQuestion | Failure:
         """Carry out exactly this plan, or change nothing and say why."""
         ...
 

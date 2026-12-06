@@ -193,9 +193,11 @@ class FolderTools:
     def target(self, name: str, arguments: JsonObject) -> str:
         return self._inner.target(name, arguments)
 
-    async def call(self, name: str, arguments: JsonObject) -> ToolResult | Failure:
+    async def call(
+        self, name: str, arguments: JsonObject, confirmed: str | None = None
+    ) -> ToolResult | Failure:
         self._folder.started.append((name, canonical_json(arguments)))
-        return await self._inner.call(name, arguments)
+        return await self._inner.call(name, arguments, confirmed)
 
     async def plan(
         self, name: str, arguments: JsonObject
@@ -203,14 +205,14 @@ class FolderTools:
         return await self._inner.plan(name, arguments)
 
     async def apply(
-        self, name: str, arguments: JsonObject, plan: Plan
+        self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
     ) -> ToolResult | Failure:
         key = (name, canonical_json(arguments))
         self._folder.started.append(key)
         before = snapshot(self._folder.work)
         self._applying = key
         try:
-            return await self._inner.apply(name, arguments, plan)
+            return await self._inner.apply(name, arguments, plan, confirmed)
         finally:
             self._applying = None
             if name in FILE_TOOLS and snapshot(self._folder.work) != before:

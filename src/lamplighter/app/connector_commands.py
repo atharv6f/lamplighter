@@ -247,7 +247,9 @@ async def _not_listed_with(
 ) -> str | None:
     """List the server's tools with a new token, and say why not when they are not."""
     server = mapping.server
-    link = parts.link_for(server, mapping.transport, mapping.sign_in, {})
+    link = parts.link_for(
+        server, mapping.transport, mapping.sign_in, {}, mapping.confirm
+    )
     live = await listed_tools(link, mapping, token)
     if isinstance(live, SessionFailure) and live.kind == "sign_in_needed":
         return f"{server} refused the new sign-in. Sign in again."
@@ -267,7 +269,9 @@ async def _refused_without(mapping: MappingFile, parts: ConnectorParts) -> bool:
     """
     if not isinstance(mapping.transport, HttpServer):
         return False
-    link = parts.link_for(mapping.server, mapping.transport, mapping.sign_in, {})
+    link = parts.link_for(
+        mapping.server, mapping.transport, mapping.sign_in, {}, mapping.confirm
+    )
     live = await listed_tools(link, mapping, None)
     return isinstance(live, SessionFailure) and live.kind == "sign_in_needed"
 
@@ -327,7 +331,9 @@ async def _live_matches(
     record: ConnectorServer, token: Secret | None, parts: ConnectorParts
 ) -> str | None:
     """Say why the server's live tools are not the ones you approved, if so."""
-    link = parts.link_for(record.name, record.transport, record.sign_in, record.hashes)
+    link = parts.link_for(
+        record.name, record.transport, record.sign_in, record.hashes, record.confirm
+    )
     try:
         async with asyncio.timeout(record.timeout_seconds):
             ready = await link.ready(token, record.timeout_seconds)

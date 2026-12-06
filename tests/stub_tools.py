@@ -70,7 +70,9 @@ class StubTools:
         del name, arguments
         return "."
 
-    async def call(self, name: str, arguments: JsonObject) -> ToolResult | Failure:
+    async def call(
+        self, name: str, arguments: JsonObject, confirmed: str | None = None
+    ) -> ToolResult | Failure:
         """Run one of the two tools."""
         if name == _CURRENT_TIME.name:
             if arguments:
@@ -118,7 +120,7 @@ class StubTools:
         return _not_a_change(name)
 
     async def apply(
-        self, name: str, arguments: JsonObject, plan: Plan
+        self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
     ) -> ToolResult | Failure:
         """Refuse: both stubs are reads."""
         del arguments, plan

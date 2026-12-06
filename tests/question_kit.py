@@ -101,12 +101,14 @@ class Joined:
             return self.scripted.target(name, arguments)
         return self.world.target(name, arguments)
 
-    async def call(self, name: str, arguments: JsonObject) -> ToolResult | Failure:
+    async def call(
+        self, name: str, arguments: JsonObject, confirmed: str | None = None
+    ) -> ToolResult | Failure:
         if self.before_call is not None:
             await self.before_call()
         if name in self._scripted:
-            return await self.scripted.call(name, arguments)
-        return await self.world.call(name, arguments)
+            return await self.scripted.call(name, arguments, confirmed)
+        return await self.world.call(name, arguments, confirmed)
 
     async def plan(
         self, name: str, arguments: JsonObject
@@ -114,9 +116,9 @@ class Joined:
         return await self.world.plan(name, arguments)
 
     async def apply(
-        self, name: str, arguments: JsonObject, plan: Plan
+        self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
     ) -> ToolResult | Failure:
-        return await self.world.apply(name, arguments, plan)
+        return await self.world.apply(name, arguments, plan, confirmed)
 
     async def check(self, probe: JsonObject) -> bool | None:
         return await self.world.check(probe)

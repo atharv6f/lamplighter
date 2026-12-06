@@ -59,6 +59,7 @@ from lamplighter.ports import (
     JsonObject,
     ModelRequest,
     Plan,
+    ServerQuestion,
     TextPart,
     ToolCallPart,
     ToolEntry,
@@ -308,9 +309,11 @@ class RecordedTools:
     def target(self, name: str, arguments: JsonObject) -> str:
         return self._inner.target(name, arguments)
 
-    async def call(self, name: str, arguments: JsonObject) -> ToolResult | Failure:
+    async def call(
+        self, name: str, arguments: JsonObject, confirmed: str | None = None
+    ) -> ToolResult | ServerQuestion | Failure:
         self._note(name, arguments)
-        return await self._inner.call(name, arguments)
+        return await self._inner.call(name, arguments, confirmed)
 
     async def plan(
         self, name: str, arguments: JsonObject
@@ -318,10 +321,10 @@ class RecordedTools:
         return await self._inner.plan(name, arguments)
 
     async def apply(
-        self, name: str, arguments: JsonObject, plan: Plan
-    ) -> ToolResult | Failure:
+        self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
+    ) -> ToolResult | ServerQuestion | Failure:
         self._note(name, arguments)
-        return await self._inner.apply(name, arguments, plan)
+        return await self._inner.apply(name, arguments, plan, confirmed)
 
     async def check(self, probe: JsonObject) -> bool | None:
         return await self._inner.check(probe)

@@ -6,6 +6,7 @@ from lamplighter.ports import (
     Failure,
     JsonObject,
     Plan,
+    ServerQuestion,
     ToolEntry,
     ToolProvider,
     ToolResult,
@@ -39,11 +40,13 @@ class OnlyTools:
         """Give the target as the provider gives it."""
         return self._provider.target(name, arguments)
 
-    async def call(self, name: str, arguments: JsonObject) -> ToolResult | Failure:
+    async def call(
+        self, name: str, arguments: JsonObject, confirmed: str | None = None
+    ) -> ToolResult | ServerQuestion | Failure:
         """Run the read on the provider, when the tool is one of the named."""
         if name not in self._names:
             return _not_offered(name)
-        return await self._provider.call(name, arguments)
+        return await self._provider.call(name, arguments, confirmed)
 
     async def plan(
         self, name: str, arguments: JsonObject
@@ -54,12 +57,12 @@ class OnlyTools:
         return await self._provider.plan(name, arguments)
 
     async def apply(
-        self, name: str, arguments: JsonObject, plan: Plan
-    ) -> ToolResult | Failure:
+        self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
+    ) -> ToolResult | ServerQuestion | Failure:
         """Apply the change on the provider, when the tool is one of the named."""
         if name not in self._names:
             return _not_offered(name)
-        return await self._provider.apply(name, arguments, plan)
+        return await self._provider.apply(name, arguments, plan, confirmed)
 
     async def check(self, probe: JsonObject) -> bool | None:
         """Give the provider's answer to the probe."""

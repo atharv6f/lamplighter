@@ -26,7 +26,7 @@ from lamplighter.app.connector_commands import (
     sign_out_command,
 )
 from lamplighter.app.connector_file import MappingFile, mapping_path, read_mapping
-from lamplighter.ports import Secret, ServerTransport, SignIn
+from lamplighter.ports import ConfirmRule, Secret, ServerTransport, SignIn
 from tests.broker_world import FlakySecrets, oauth_item
 from tests.fake_clock import FakeClock
 from tests.test_broker_sign_in import CODE, Browser, Service
@@ -77,13 +77,16 @@ class Commands:
         transport: ServerTransport,
         sign_in: SignIn,
         hashes: Mapping[str, str],
+        confirm: ConfirmRule | None,
     ) -> ServerLink:
         async def open_transport(token: Secret | None) -> HttpTransport:
             opened = HttpTransport(URL, httpx.MockTransport(self.notes))
             opened.use_token(token)
             return opened
 
-        return ServerLink(server, hashes, open_transport, FakeClock(), print, "0")
+        return ServerLink(
+            server, hashes, open_transport, FakeClock(), print, "0", confirm
+        )
 
     def parts(self) -> ConnectorParts:
         path = mapping_path(str(self.own), "notes")

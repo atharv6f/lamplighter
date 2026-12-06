@@ -66,7 +66,7 @@ class Place:
             None if shown.kind == "none" else "NOTES_TOKEN",
             {"TELL_TO": str(self.told), **(env or {})},
         )
-        return ConnectorServer("notes", transport, shown, 30, (), (), {})
+        return ConnectorServer("notes", transport, shown, 30, (), (), {}, None)
 
     def wall(self, program: str, folder: str) -> tuple[str, ...]:
         self.walls.append((program, folder))
@@ -237,7 +237,7 @@ def test_a_refused_start_is_the_link_s_failure_and_is_tried_again(
         starts.append(token)
         return await launcher.start(token)
 
-    link = ServerLink("notes", {}, counted, FakeClock(), print, "0")
+    link = ServerLink("notes", {}, counted, FakeClock(), print, "0", None)
 
     async def scenario() -> list[object]:
         return [await link.ready(None, 5) for _ in range(2)]

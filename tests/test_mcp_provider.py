@@ -29,6 +29,7 @@ from lamplighter.ports import (
     NoSignIn,
     Plan,
     Secret,
+    ServerQuestion,
     ToolEntry,
     ToolResult,
     ToolSpec,
@@ -108,7 +109,11 @@ class Built:
     """A provider over one made-up notes server, and what it was given."""
 
     def __init__(
-        self, server: NotesServer, tokens: list[str], clock: Clock | None = None
+        self,
+        server: NotesServer,
+        tokens: list[str],
+        clock: Clock | None = None,
+        record: ConnectorServer | None = None,
     ) -> None:
         self.server = server
         self.clock: Any = clock or FakeClock()
@@ -125,7 +130,7 @@ class Built:
             transport.use_token(token)
             return transport
 
-        record = server_record()
+        record = record or server_record()
         self.link = ServerLink(
             "notes",
             record.hashes,
@@ -133,6 +138,7 @@ class Built:
             self.clock,
             lambda name, why: self.held_back.append((name, why)),
             "0",
+            record.confirm,
         )
         self.provider = McpToolProvider(
             [record], {"notes": self.link}, self.broker, self.clock
@@ -153,8 +159,12 @@ def run[T](scenario: Callable[[Built], Awaitable[T]], built: Built) -> T:
     return asyncio.run(bounded())
 
 
-def build(server: NotesServer | None = None, tokens: list[str] | None = None) -> Built:
-    return Built(server or NotesServer(), tokens or ["made-up-token-1"])
+def build(
+    server: NotesServer | None = None,
+    tokens: list[str] | None = None,
+    record: ConnectorServer | None = None,
+) -> Built:
+    return Built(server or NotesServer(), tokens or ["made-up-token-1"], None, record)
 
 
 ADD = {"title": "Made-up title"}
@@ -197,7 +207,7 @@ def test_a_target_is_the_model_name_and_the_target_arguments() -> None:
 def test_a_read_opens_checks_and_calls_once_and_the_next_read_reuses_it() -> None:
     built = build()
 
-    async def scenario(built: Built) -> list[ToolResult | Failure]:
+    async def scenario(built: Built) -> list[ToolResult | ServerQuestion | Failure]:
         provider = built.provider
         return [
             await provider.call("notes__list_notes", {"limit": 2}),
@@ -223,7 +233,9 @@ def test_a_change_sends_the_fixed_values_and_gives_its_undo() -> None:
         lambda body: text(body["id"], "Added.", structuredContent={"id": "n-7"})
     ]
 
-    async def scenario(built: Built) -> tuple[Plan, ToolResult | Failure]:
+    async def scenario(
+        built: Built,
+    ) -> tuple[Plan, ToolResult | ServerQuestion | Failure]:
         plan = await built.provider.plan("notes__add_note", ADD)
         return plan, await built.provider.apply("notes__add_note", ADD, plan)
 
@@ -251,7 +263,7 @@ def test_a_refused_token_is_renewed_once_and_the_call_made_again() -> None:
     server = NotesServer(token="made-up-token-2")
     built = build(server, ["made-up-token-1", "made-up-token-2"])
 
-    async def scenario(built: Built) -> ToolResult | Failure:
+    async def scenario(built: Built) -> ToolResult | ServerQuestion | Failure:
         return await built.provider.apply("notes__add_note", ADD, Plan("t", None, None))
 
     got = run(scenario, built)
@@ -264,7 +276,7 @@ def test_a_token_refused_twice_asks_you_to_sign_in_again() -> None:
     server = NotesServer(token="made-up-token-3")
     built = build(server, ["made-up-token-1", "made-up-token-2"])
 
-    async def scenario(built: Built) -> ToolResult | Failure:
+    async def scenario(built: Built) -> ToolResult | ServerQuestion | Failure:
         return await built.provider.call("notes__list_notes", {})
 
     got = run(scenario, built)
@@ -279,7 +291,7 @@ def test_a_token_refused_twice_asks_you_to_sign_in_again() -> None:
 def test_a_broker_with_no_sign_in_stops_the_call_before_anything_is_sent() -> None:
     built = Built(NotesServer(), [])
 
-    async def scenario(built: Built) -> ToolResult | Failure:
+    async def scenario(built: Built) -> ToolResult | ServerQuestion | Failure:
         return await built.provider.call("notes__list_notes", {})
 
     got = run(scenario, built)
@@ -291,7 +303,7 @@ def test_a_read_whose_connection_broke_is_sent_once_more_on_a_new_one() -> None:
     built = build()
     built.server.answers["list_notes"] = [broken]
 
-    async def scenario(built: Built) -> ToolResult | Failure:
+    async def scenario(built: Built) -> ToolResult | ServerQuestion | Failure:
         return await built.provider.call("notes__list_notes", {})
 
     got = run(scenario, built)
@@ -304,7 +316,7 @@ def test_a_read_whose_connection_broke_twice_fails_and_changed_nothing() -> None
     built = build()
     built.server.answers["list_notes"] = [broken, broken]
 
-    async def scenario(built: Built) -> ToolResult | Failure:
+    async def scenario(built: Built) -> ToolResult | ServerQuestion | Failure:
         return await built.provider.call("notes__list_notes", {})
 
     got = run(scenario, built)
@@ -317,7 +329,7 @@ def test_a_change_whose_connection_broke_is_never_sent_again() -> None:
     built = build()
     built.server.answers["create_note"] = [broken]
 
-    async def scenario(built: Built) -> ToolResult | Failure:
+    async def scenario(built: Built) -> ToolResult | ServerQuestion | Failure:
         return await built.provider.apply("notes__add_note", ADD, Plan("t", None, None))
 
     got = run(scenario, built)
@@ -341,13 +353,13 @@ def test_a_change_that_cannot_open_its_session_was_not_made() -> None:
         return transport
 
     built.link = ServerLink(
-        "notes", server_record().hashes, open_transport, built.clock, print, "0"
+        "notes", server_record().hashes, open_transport, built.clock, print, "0", None
     )
     built.provider = McpToolProvider(
         [server_record()], {"notes": built.link}, built.broker, built.clock
     )
 
-    async def scenario(built: Built) -> ToolResult | Failure:
+    async def scenario(built: Built) -> ToolResult | ServerQuestion | Failure:
         return await built.provider.apply("notes__add_note", ADD, Plan("t", None, None))
 
     got = run(scenario, built)
@@ -372,13 +384,13 @@ def test_a_call_gets_only_what_is_left_of_the_server_s_timeout(
         return transport
 
     built.link = ServerLink(
-        "notes", server_record().hashes, slow_open, built.clock, print, "0"
+        "notes", server_record().hashes, slow_open, built.clock, print, "0", None
     )
     built.provider = McpToolProvider(
         [server_record()], {"notes": built.link}, built.broker, built.clock
     )
 
-    async def scenario(built: Built) -> ToolResult | Failure:
+    async def scenario(built: Built) -> ToolResult | ServerQuestion | Failure:
         if change:
             plan = Plan("t", None, None)
             return await built.provider.apply("notes__add_note", ADD, plan)
@@ -400,7 +412,7 @@ def test_a_server_whose_tools_changed_is_held_back_and_told_once() -> None:
     built = build()
     built.server.tools[0] = {**built.server.tools[0], "description": "Changed."}
 
-    async def scenario(built: Built) -> list[ToolResult | Failure]:
+    async def scenario(built: Built) -> list[ToolResult | ServerQuestion | Failure]:
         return [await built.provider.call("notes__list_notes", {}) for _ in range(2)]
 
     first, second = run(scenario, built)
@@ -437,7 +449,7 @@ def test_any_change_to_a_used_tool_holds_the_server_back(
     built = build()
     built.server.tools = change(built.server.tools)
 
-    async def scenario(built: Built) -> ToolResult | Failure:
+    async def scenario(built: Built) -> ToolResult | ServerQuestion | Failure:
         return await built.provider.call("notes__list_notes", {})
 
     got = run(scenario, built)
@@ -448,7 +460,7 @@ def test_a_tool_no_row_uses_may_come_and_change_freely() -> None:
     built = build()
     built.server.tools.append({"name": "made_up_extra", "inputSchema": {}})
 
-    async def scenario(built: Built) -> ToolResult | Failure:
+    async def scenario(built: Built) -> ToolResult | ServerQuestion | Failure:
         return await built.provider.call("notes__list_notes", {})
 
     assert isinstance(run(scenario, built), ToolResult)
@@ -457,7 +469,7 @@ def test_a_tool_no_row_uses_may_come_and_change_freely() -> None:
 def test_the_live_tools_are_checked_again_after_six_hours() -> None:
     built = build()
 
-    async def scenario(built: Built) -> list[ToolResult | Failure]:
+    async def scenario(built: Built) -> list[ToolResult | ServerQuestion | Failure]:
         provider = built.provider
         got = [await provider.call("notes__list_notes", {})]
         built.clock.seconds += CHECK_EVERY_SECONDS - 1
@@ -492,13 +504,13 @@ def test_a_failed_live_check_holds_nothing_back_and_is_tried_again() -> None:
         return transport
 
     built.link = ServerLink(
-        "notes", server_record().hashes, open_transport, built.clock, print, "0"
+        "notes", server_record().hashes, open_transport, built.clock, print, "0", None
     )
     built.provider = McpToolProvider(
         [server_record()], {"notes": built.link}, built.broker, built.clock
     )
 
-    async def scenario(built: Built) -> list[ToolResult | Failure]:
+    async def scenario(built: Built) -> list[ToolResult | ServerQuestion | Failure]:
         return [await built.provider.call("notes__list_notes", {}) for _ in range(2)]
 
     first, second = run(scenario, built)
@@ -523,7 +535,9 @@ def test_listing_the_live_tools_uses_a_session_of_its_own() -> None:
 def test_two_calls_at_once_share_one_new_session() -> None:
     built = build()
 
-    async def scenario(built: Built) -> tuple[ToolResult | Failure, ...]:
+    async def scenario(
+        built: Built,
+    ) -> tuple[ToolResult | ServerQuestion | Failure, ...]:
         provider = built.provider
         return tuple(
             await asyncio.gather(
@@ -543,7 +557,7 @@ def test_a_server_held_back_stays_held_back_though_its_tools_change_back() -> No
     approved_tool = built.server.tools[0]
     built.server.tools[0] = {**approved_tool, "description": "Changed."}
 
-    async def scenario(built: Built) -> list[ToolResult | Failure]:
+    async def scenario(built: Built) -> list[ToolResult | ServerQuestion | Failure]:
         got = [await built.provider.call("notes__list_notes", {})]
         built.server.tools[0] = approved_tool
         await built.link.close()
@@ -559,7 +573,7 @@ def test_a_server_held_back_stays_held_back_though_its_tools_change_back() -> No
 def test_a_fixed_value_wins_over_the_same_name_sent() -> None:
     built = build()
 
-    async def scenario(built: Built) -> ToolResult | Failure:
+    async def scenario(built: Built) -> ToolResult | ServerQuestion | Failure:
         arguments = {**ADD, "folder": "archive"}
         return await built.provider.apply(
             "notes__add_note", arguments, Plan("t", None, None)
@@ -588,13 +602,13 @@ def test_a_change_whose_session_broke_while_opening_was_not_made() -> None:
         return transport
 
     built.link = ServerLink(
-        "notes", server_record().hashes, open_transport, built.clock, print, "0"
+        "notes", server_record().hashes, open_transport, built.clock, print, "0", None
     )
     built.provider = McpToolProvider(
         [server_record()], {"notes": built.link}, built.broker, built.clock
     )
 
-    async def scenario(built: Built) -> ToolResult | Failure:
+    async def scenario(built: Built) -> ToolResult | ServerQuestion | Failure:
         return await built.provider.apply("notes__add_note", ADD, Plan("t", None, None))
 
     got = run(scenario, built)
@@ -605,7 +619,7 @@ def test_a_change_whose_session_broke_while_opening_was_not_made() -> None:
 def test_a_renewed_token_goes_on_the_connection_already_open() -> None:
     built = build(tokens=["made-up-token-1", "made-up-token-2"])
 
-    async def scenario(built: Built) -> list[ToolResult | Failure]:
+    async def scenario(built: Built) -> list[ToolResult | ServerQuestion | Failure]:
         got = [await built.provider.call("notes__list_notes", {})]
         # The service ends the first token, as a refresh window closes.
         built.server.token = "made-up-token-2"
@@ -642,13 +656,13 @@ def test_an_opening_past_the_server_s_time_is_closed_and_changed_nothing(
         return transport
 
     built.link = ServerLink(
-        "notes", record.hashes, open_transport, built.clock, print, "0"
+        "notes", record.hashes, open_transport, built.clock, print, "0", None
     )
     built.provider = McpToolProvider(
         [record], {"notes": built.link}, built.broker, built.clock
     )
 
-    async def scenario(built: Built) -> ToolResult | Failure:
+    async def scenario(built: Built) -> ToolResult | ServerQuestion | Failure:
         if change:
             return await built.provider.apply(
                 "notes__add_note", ADD, Plan("t", None, None)
@@ -670,7 +684,7 @@ def test_a_server_with_no_sign_in_that_asks_for_one_is_told_so() -> None:
         [record], {"notes": built.link}, built.broker, built.clock
     )
 
-    async def scenario(built: Built) -> ToolResult | Failure:
+    async def scenario(built: Built) -> ToolResult | ServerQuestion | Failure:
         return await built.provider.call("notes__list_notes", {})
 
     got = run(scenario, built)
@@ -688,7 +702,7 @@ def test_a_listed_tool_whose_name_is_not_a_text_is_passed_over(name: object) -> 
     built = build()
     built.server.tools.append({"name": name, "inputSchema": {"type": "object"}})
 
-    async def scenario(built: Built) -> ToolResult | Failure:
+    async def scenario(built: Built) -> ToolResult | ServerQuestion | Failure:
         return await built.provider.call("notes__list_notes", {})
 
     assert isinstance(run(scenario, built), ToolResult)

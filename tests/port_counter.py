@@ -55,6 +55,7 @@ from lamplighter.ports import (
     Outcome,
     Plan,
     PutBack,
+    ServerQuestion,
     SessionInfo,
     SessionState,
     Snapshot,
@@ -296,9 +297,11 @@ class CountedTools:
     def target(self, name: str, arguments: JsonObject) -> str:
         return self.inner.target(name, arguments)
 
-    async def call(self, name: str, arguments: JsonObject) -> ToolResult | Failure:
+    async def call(
+        self, name: str, arguments: JsonObject, confirmed: str | None = None
+    ) -> ToolResult | ServerQuestion | Failure:
         return await self.counter.around(
-            f"tools.call {name}", lambda: self.inner.call(name, arguments)
+            f"tools.call {name}", lambda: self.inner.call(name, arguments, confirmed)
         )
 
     async def plan(
@@ -309,10 +312,11 @@ class CountedTools:
         )
 
     async def apply(
-        self, name: str, arguments: JsonObject, plan: Plan
-    ) -> ToolResult | Failure:
+        self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
+    ) -> ToolResult | ServerQuestion | Failure:
         return await self.counter.around(
-            f"tools.apply {name}", lambda: self.inner.apply(name, arguments, plan)
+            f"tools.apply {name}",
+            lambda: self.inner.apply(name, arguments, plan, confirmed),
         )
 
     async def check(self, probe: JsonObject) -> bool | None:

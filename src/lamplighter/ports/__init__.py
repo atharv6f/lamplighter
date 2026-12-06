@@ -37,6 +37,7 @@ from lamplighter.ports.config_store import (
     is_config_id,
 )
 from lamplighter.ports.connector_server import (
+    ConfirmRule,
     ConnectorRow,
     ConnectorServer,
     ConnectorSet,
@@ -386,11 +387,13 @@ from lamplighter.ports.tests_verdict import (
 )
 from lamplighter.ports.tool_provider import (
     Plan,
+    ServerQuestion,
     TestsOnTree,
     ToolEffect,
     ToolEntry,
     ToolProvider,
     ToolResult,
+    question_hash,
 )
 from lamplighter.ports.trace_cursor import CursorMark, TraceCursor
 from lamplighter.ports.trace_sink import Span, SpanEvent, SpanKind, TraceSink
@@ -531,6 +534,7 @@ __all__ = [
     "name_key",
     "protected_paths",
     "tree_problem",
+    "ConfirmRule",
     "ConnectorRow",
     "ConnectorServer",
     "ConnectorSet",
@@ -730,6 +734,8 @@ __all__ = [
     "ToolEffect",
     "ToolEntry",
     "ToolResult",
+    "ServerQuestion",
+    "question_hash",
     "TestsOnTree",
     "ToolProvider",
     "Outbound",

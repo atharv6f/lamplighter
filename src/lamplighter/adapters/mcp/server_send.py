@@ -1,4 +1,9 @@
-"""One call on its way to a server: the session made ready in time, then sent once."""
+"""One call on its way to a server: the session made ready in time, then sent once.
+
+A server may ask for input before it runs a call. Only the provider asks
+that way, with `ask`, and answers once, with `answer`. The compensator's
+`attempt` never reads a question, so an undo never answers one.
+"""
 
 import asyncio
 from collections.abc import Mapping
@@ -6,6 +11,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from lamplighter.adapters.mcp.server_link import ServerLink
+from lamplighter.adapters.mcp_session import InputAsked, McpSession
 from lamplighter.adapters.mcp_wire import SessionFailure
 from lamplighter.ports import (
     Clock,
@@ -76,6 +82,51 @@ class ServerSend:
         deadline: float,
     ) -> Attempt:
         """Make the server's session ready, then send the call once, by `deadline`."""
+        session = await self._ready(server, token, deadline)
+        if not isinstance(session, McpSession):
+            return session
+        got = await session.call_tool(tool, dict(sent), self._left(deadline))
+        return Sent(got) if isinstance(got, SessionFailure) else got
+
+    async def ask(
+        self,
+        server: ConnectorServer,
+        tool: str,
+        sent: JsonObject,
+        token: Secret | None,
+        deadline: float,
+    ) -> Attempt | InputAsked:
+        """Send the call once as `attempt` does, and give the input it asks for."""
+        session = await self._ready(server, token, deadline)
+        if not isinstance(session, McpSession):
+            return session
+        got = await session.ask_tool(tool, dict(sent), self._left(deadline))
+        if isinstance(got, InputAsked):
+            return got
+        return Sent(got) if isinstance(got, SessionFailure) else got
+
+    async def answer(
+        self,
+        server: ConnectorServer,
+        tool: str,
+        sent: JsonObject,
+        asked: InputAsked,
+        responses: JsonObject,
+        token: Secret | None,
+        deadline: float,
+    ) -> Attempt:
+        """Send the call once more, with `responses` to what it asked."""
+        session = await self._ready(server, token, deadline)
+        if not isinstance(session, McpSession):
+            return session
+        left = self._left(deadline)
+        got = await session.answer_tool(tool, dict(sent), asked, dict(responses), left)
+        return Sent(got) if isinstance(got, SessionFailure) else got
+
+    async def _ready(
+        self, server: ConnectorServer, token: Secret | None, deadline: float
+    ) -> McpSession | Failure | Unsent:
+        # The session, ready with time left for a call, or why there is none.
         link = self._links[server.name]
         # Waiting for another caller's opening, starting a program and
         # finding its revision all count against the server's time.
@@ -95,8 +146,7 @@ class ServerSend:
             # call is not sent at all.
             ran_out = SessionFailure("timed_out", "No time was left for the call.")
             return Unsent(ran_out)
-        got = await session.call_tool(tool, dict(sent), left)
-        return Sent(got) if isinstance(got, SessionFailure) else got
+        return session
 
     def _left(self, deadline: float) -> float:
         return max(deadline - self._clock.monotonic(), 0.0)

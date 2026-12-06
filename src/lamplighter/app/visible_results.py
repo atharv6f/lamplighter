@@ -6,6 +6,7 @@ from lamplighter.ports import (
     Failure,
     JsonObject,
     Plan,
+    ServerQuestion,
     ToolEntry,
     ToolProvider,
     ToolResult,
@@ -45,9 +46,11 @@ class VisibleResults:
         """Give the target as the provider gives it."""
         return self._provider.target(name, arguments)
 
-    async def call(self, name: str, arguments: JsonObject) -> ToolResult | Failure:
+    async def call(
+        self, name: str, arguments: JsonObject, confirmed: str | None = None
+    ) -> ToolResult | ServerQuestion | Failure:
         """Run the read on the provider, and show what it gave."""
-        return _shown(await self._provider.call(name, arguments))
+        return _shown(await self._provider.call(name, arguments, confirmed))
 
     async def plan(
         self, name: str, arguments: JsonObject
@@ -57,17 +60,21 @@ class VisibleResults:
         return planned if isinstance(planned, Plan) else _shown(planned)
 
     async def apply(
-        self, name: str, arguments: JsonObject, plan: Plan
-    ) -> ToolResult | Failure:
+        self, name: str, arguments: JsonObject, plan: Plan, confirmed: str | None = None
+    ) -> ToolResult | ServerQuestion | Failure:
         """Apply the change on the provider, and show what it gave."""
-        return _shown(await self._provider.apply(name, arguments, plan))
+        return _shown(await self._provider.apply(name, arguments, plan, confirmed))
 
     async def check(self, probe: JsonObject) -> bool | None:
         """Give the provider's answer to the probe."""
         return await self._provider.check(probe)
 
 
-def _shown(given: ToolResult | Failure) -> ToolResult | Failure:
+def _shown[T: ToolResult | ServerQuestion | Failure](given: T) -> T:
+    if isinstance(given, ServerQuestion):
+        # Its words are escaped where they are put to you, and your yes is
+        # bound to them as the server sent them.
+        return given
     if isinstance(given, ToolResult):
         return replace(given, text=shown_text(given.text))
     return replace(given, message=shown_text(given.message))
