@@ -1,4 +1,10 @@
-"""Every fixed sentence is pinned here against its literal text."""
+"""Every fixed sentence is pinned here against its literal text.
+
+The facts about Lamplighter are held by their shape and size instead,
+since their words are meant to change with the product.
+"""
+
+import re
 
 import pytest
 
@@ -173,3 +179,70 @@ def test_the_notices_for_no_model_are_pinned() -> None:
         " are running and send your message again."
     )
     assert "answering: none." in texts.private_no_model_notice(())
+
+
+def _part_lines() -> list[str]:
+    return [
+        line for line in texts.ABOUT_LAMPLIGHTER.splitlines() if line.startswith("- ")
+    ]
+
+
+def test_the_facts_about_lamplighter_fit_their_budget() -> None:
+    # Every request carries them, and a front must fit four times in each
+    # model's limit. The tightest shipped settings, small_window.toml, have
+    # about 250 tokens to spare with them, about 500 bytes.
+    assert len(texts.ABOUT_LAMPLIGHTER.encode("utf-8")) <= 2_800
+
+
+def test_each_part_of_lamplighter_has_one_line_and_none_outweighs_the_rest() -> None:
+    # One line per part, and no line much longer than a typical one, so no
+    # part is told at more length than the others.
+    lines = _part_lines()
+    assert [line.split(":")[0] for line in lines] == [
+        "- Chats",
+        "- Models",
+        "- Approvals",
+        "- Saved work and limits",
+        "- Checks and undo",
+        "- Memory",
+        "- Skills",
+        "- Jobs",
+        "- Connectors",
+        "- Browser",
+        "- Coding",
+        "- Getting better",
+        "- Traces",
+    ]
+    sizes = sorted(len(line.encode("utf-8")) for line in lines)
+    median = sizes[len(sizes) // 2]
+    assert 2 * sizes[-1] <= 3 * median
+
+
+def test_the_facts_say_where_the_knowledge_ends() -> None:
+    last = texts.ABOUT_LAMPLIGHTER.splitlines()[-2]
+    assert last.startswith("Beyond these facts, your tools' descriptions and what")
+    assert "Say so rather than guess" in last
+
+
+# Words written in capitals that are names, not emphasis.
+_NAMES_IN_CAPITALS = {"API", "MCP", "README"}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [texts.AUTHORITY_ORDER, texts.LOAD_SKILL_LINE, texts.ABOUT_LAMPLIGHTER],
+)
+def test_no_fixed_text_of_the_front_shouts(text: str) -> None:
+    # Anthropic's prompting guide says its current models follow plain
+    # wording closely, and that words in capitals or "must" make them apply
+    # a rule where it does not fit. Code in backticks is left out, since it
+    # is a name the user types.
+    plain = re.sub(r"`[^`]*`", "", text)
+    shouted = {
+        word
+        for word in re.findall(r"[A-Za-z]{2,}", plain)
+        if word.isupper() and word not in _NAMES_IN_CAPITALS
+    }
+    assert shouted == set()
+    for word in ("must", "critical", "important"):
+        assert not re.search(rf"\b{word}\b", plain, re.IGNORECASE), word

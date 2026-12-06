@@ -29,6 +29,7 @@ from lamplighter.app.socket_client import attach
 from lamplighter.app.tool_folders import make_tool_folders
 from lamplighter.core import (
     CLAIMS_REF,
+    FIXED_TEXTS,
     DailyCaps,
     Deps,
     GrantedSet,
@@ -837,6 +838,7 @@ def run_spec(
             tooling.connectors.preloaded,
             check,
             max_repairs,
+            FIXED_TEXTS,
             config.screen,
         ),
         portable_config_id=(

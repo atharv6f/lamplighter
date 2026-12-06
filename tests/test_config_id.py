@@ -134,11 +134,13 @@ MEMORY = MemorySettings(
 )
 SUB_RUNS = SubRunSettings(max_per_run=4)
 OFFERED = ("explore",)
+# The texts the code puts in every front, made up.
+FIXED = ("Made-up order of authority.", "Made-up facts.")
 # Worked out once from the saved JSON text of the parts, with no browser
 # and no connector sets, checked by running sha256sum on that text, and
 # pinned here, so a change to how the id is made shows up as a change to
 # this value.
-PINNED = "a3326b99ccfba73e515a2c798fecd215c14c18452776246a60081e2a0042bd2a"
+PINNED = "2a41b40caba0b77f7ee85effccfb9a04cca4984a29c8ffe43f3954a78ae1c5f8"
 
 
 def made(
@@ -160,6 +162,7 @@ def made(
     preloaded_sets: tuple[str, ...] = (),
     check: CheckRef = CLAIMS_REF,
     max_repairs: int = 0,
+    fixed_texts: tuple[str, ...] = FIXED,
 ) -> str:
     return config_id(
         models,
@@ -180,6 +183,7 @@ def made(
         preloaded_sets,
         check,
         max_repairs,
+        fixed_texts,
     )
 
 
@@ -338,6 +342,8 @@ def test_a_change_to_any_part_gives_another_id() -> None:
         made(check=CheckRef("notes-tidy", "b" * 64)),
         made(check=CheckRef("csv-total", "a" * 64)),
         made(max_repairs=2),
+        made(fixed_texts=("Made-up order of authority.", "Other made-up facts.")),
+        made(fixed_texts=("Made-up order of authority.",)),
     ]
     assert made() not in changed
     assert len(set(changed)) == len(changed)

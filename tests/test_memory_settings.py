@@ -81,7 +81,7 @@ def test_a_memory_setting_at_the_edge_of_its_range_is_taken(
 def test_the_front_counts_the_whole_budget_of_the_index_when_memory_is_on(
     tmp_path: Path,
 ) -> None:
-    # At 4 bytes a token the built-in tools' front is about 1,025 tokens,
+    # At 4 bytes a token the built-in tools' front is about 1,990 tokens,
     # under a quarter of a limit of 8,000. The index's 2,000 more take it
     # over, and the refusal says the budget is in it.
     least = (
@@ -91,25 +91,25 @@ def test_the_front_counts_the_whole_budget_of_the_index_when_memory_is_on(
     assert load_config(written(tmp_path, *least)).memory.enabled is False
     with pytest.raises(
         ValueError,
-        match="under four times the front's estimate of 3...,"
+        match="under four times the front's estimate of 4...,"
         " which counts memory.max_index_tokens of 2000",
     ):
         load_config(written(tmp_path, *least, (OFF, ON)))
 
 
 def test_a_skill_that_fits_only_without_the_index_is_left_out(tmp_path: Path) -> None:
-    # At 50 permille one result's share of the room is about 4,854 tokens
-    # with memory off, and 4,698 with the index's 2,000 and memory's three
+    # At 50 permille one result's share of the room is about 4,788 tokens
+    # with memory off, and 4,632 with the index's 2,000 and memory's three
     # tool specs in the front, the explorer's in both. A body of
-    # 9,500 bytes is a result of 4,852 tokens with its wrapper and the
+    # 9,300 bytes is a result of 4,752 tokens with its wrapper and the
     # repeat warning, at 2 bytes a token, so it fits only the first.
-    write_skill(tmp_path / "own", "long", body="x" * 9_500)
+    write_skill(tmp_path / "own", "long", body="x" * 9_300)
     fifty = ("result_permille = 250", "result_permille = 50")
     off = load_config(written(tmp_path, fifty))
     assert [skill.name for skill in off.own.skills] == ["long"]
     on = load_config(written(tmp_path, fifty, (OFF, ON)))
     assert on.own.skills == ()
-    assert "about 4852 tokens, over the 4698 that" in on.own.refused[0]
+    assert "about 4752 tokens, over the 4632 that" in on.own.refused[0]
 
 
 def test_the_settings_file_in_the_repo_has_memory_on() -> None:

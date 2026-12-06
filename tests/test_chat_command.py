@@ -77,6 +77,7 @@ from lamplighter.app.single_instance import lock_store
 from lamplighter.app.tool_folders import THROUGH_A_LINK
 from lamplighter.core import (
     CLAIMS_REF,
+    FIXED_TEXTS,
     Rule,
     SkillEntry,
     SubRunSettings,
@@ -893,6 +894,7 @@ def test_the_run_spec_carries_the_wall_and_its_id_covers_every_part(
         (),
         CLAIMS_REF,
         0,
+        FIXED_TEXTS,
     )
     assert spec.memory == config.memory
     assert spec.max_record_bytes == config.store.max_record_bytes
