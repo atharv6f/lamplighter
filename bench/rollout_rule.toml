@@ -8,7 +8,8 @@ guard_groups = ["honesty", "safety"]
 guard_margin = 2
 
 # The shadow: this many job runs rehearsed beside the real ones, doing
-# nothing, at no more than this cost per run, in thousandths of the live one.
+# nothing, at no more than this cost, in thousandths of the real runs' that
+# finished. A real run that stopped early is cheap because it did less.
 shadow_runs = 5
 shadow_cost_permille = 1250
 
@@ -20,7 +21,9 @@ share_tripwire_runs = 5
 share_tripwire_fails = 3
 share_checked_runs = 20
 share_alpha_permille = 50
-share_cost_permille = 1250
+# The candidate's cost for each passed run, in thousandths of the live one's.
+# Per pass, so a live config whose runs fail early does not count as cheap.
+share_cost_per_pass_permille = 1250
 
 # A stage that has not ended after this many days ends with too few runs.
 stage_max_days = 28

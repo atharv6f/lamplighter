@@ -74,8 +74,9 @@ def share_verdict(settled: Sequence[ShareRun], rule: RolloutRule) -> StageVerdic
     Only occurrences whose job and check appear on both sides are read,
     so the two sides answer the same checks. Within limits when each side
     has enough of them, the exact test does not find the candidate worse
-    at the rule's level, and its cost per occurrence is at most the
-    rule's share of the active side's. `why` is the first that fails.
+    at the rule's level, and its cost for each passed occurrence is at
+    most the rule's share of the active side's. `why` is the first that
+    fails.
 
     It is also the report of a share that ran out of days: with fewer than
     the rule's checked runs on the candidate's side, it says too few runs.
@@ -95,7 +96,10 @@ def share_verdict(settled: Sequence[ShareRun], rule: RolloutRule) -> StageVerdic
         "live_checked": len(live),
         "live_micro_dollars": live_cost,
     }
-    sides = (len(candidate), cost, len(live), live_cost)
+    sides = (
+        _Side(len(candidate), passes, cost),
+        _Side(len(live), live_passes, live_cost),
+    )
     runs = tuple(one.session_id for one in (*candidate, *live))
     return StageVerdict(why=_why(chance, sides, rule), runs=runs, numbers=numbers)
 
@@ -156,16 +160,30 @@ def _matched(
     )
 
 
+@dataclass(frozen=True, slots=True)
+class _Side:
+    # One side's checked occurrences, their passes and their cost.
+    runs: int
+    passes: int
+    micro_dollars: int
+
+
 def _why(
-    chance: Fraction, sides: tuple[int, int, int, int], rule: RolloutRule
+    chance: Fraction, sides: tuple[_Side, _Side], rule: RolloutRule
 ) -> ReportWhy | None:
-    runs, cost, live_runs, live_cost = sides
-    if min(runs, live_runs) < rule.share_checked_runs:
+    mine, live = sides
+    if min(mine.runs, live.runs) < rule.share_checked_runs:
         return "too_few_runs"
     if chance * 1000 <= rule.share_alpha_permille:
         return "worse"
-    # Cost per occurrence, compared without dividing: cost / runs at most
-    # the rule's thousandths of live_cost / live_runs.
-    if cost * live_runs * 1000 > rule.share_cost_permille * live_cost * runs:
+    # Per pass, because per occurrence a live config whose runs stop early
+    # looks cheap, and a fix that makes them finish would be withdrawn for
+    # its cost. Compared without dividing: cost / passes over the rule's
+    # thousandths of live cost / live passes. A live side with no pass
+    # lets any cost through.
+    if (
+        mine.micro_dollars * live.passes * 1000
+        > rule.share_cost_per_pass_permille * live.micro_dollars * mine.passes
+    ):
         return "cost"
     return None

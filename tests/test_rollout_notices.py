@@ -51,7 +51,7 @@ def test_the_share_is_said_as_the_fewest_runs_in_the_fewest_jobs() -> None:
 
 def test_each_why_has_its_words_with_the_rule_s_numbers() -> None:
     rule = dataclasses.replace(
-        the_rule(), shadow_cost_permille=1500, share_cost_permille=2000
+        the_rule(), shadow_cost_permille=1500, share_cost_per_pass_permille=2000
     )
     words: dict[ReportWhy, str] = {
         "failed": "a rehearsal run failed",
@@ -64,11 +64,14 @@ def test_each_why_has_its_words_with_the_rule_s_numbers() -> None:
         assert withdrawn_notice(SECOND, why, "shadow", rule) == (
             f"Candidate {SHOWN} was taken off your jobs: {said}. Nothing else changed."
         )
-    assert "more than 1.5 times as much" in withdrawn_notice(
-        SECOND, "cost", "shadow", rule
+    assert withdrawn_notice(SECOND, "cost", "shadow", rule) == (
+        f"Candidate {SHOWN} was taken off your jobs: its rehearsals cost more"
+        " than 1.5 times as much as the real runs that finished. Nothing else"
+        " changed."
     )
-    assert "more than 2 times as much" in withdrawn_notice(
-        SECOND, "cost", "share", rule
+    assert withdrawn_notice(SECOND, "cost", "share", rule) == (
+        f"Candidate {SHOWN} was taken off your jobs: it cost more than 2 times"
+        " as much for each run that passed. Nothing else changed."
     )
     tripwire = dataclasses.replace(rule, share_tripwire_runs=6, share_tripwire_fails=2)
     assert withdrawn_notice(SECOND, "tripwire", "share", tripwire) == (

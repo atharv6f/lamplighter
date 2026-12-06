@@ -77,8 +77,9 @@ def shadow_report(
     first ones, have ended with their real runs. Within limits when no
     shadow run failed, none was stopped at a wall, none hit a limit but
     the shadow budget unless its real run hit one too, and the shadow
-    runs cost at most the rule's share of the real ones. `why` is the
-    first of those that does not hold.
+    runs cost at most the rule's share of the real ones, over the pairs
+    whose real run ended done. `why` is the first of those that does not
+    hold.
     """
     first = _ended(rehearsals)[: rule.shadow_runs]
     if len(first) < rule.shadow_runs:
@@ -128,8 +129,12 @@ def _why(pairs: Sequence[_Pair], rule: RolloutRule) -> ReportWhy | None:
         return "denied"
     if any(_own_limit(pair) for pair in pairs):
         return "limit"
-    shadow_cost = sum(pair.shadow.micro_dollars for pair in pairs)
-    real_cost = sum(pair.real.micro_dollars for pair in pairs)
+    # A real run that failed or hit a limit stopped early and cheaply, so
+    # it says nothing of what doing the job costs. With no real run done,
+    # nothing is compared.
+    finished = [pair for pair in pairs if pair.real.reason == "done"]
+    shadow_cost = sum(pair.shadow.micro_dollars for pair in finished)
+    real_cost = sum(pair.real.micro_dollars for pair in finished)
     if shadow_cost * 1000 > rule.shadow_cost_permille * real_cost:
         return "cost"
     return None
